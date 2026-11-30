@@ -295,3 +295,20 @@ runner now pins registered 0.1.9. The pinned Apple-M5 rerun passes with the same
 5,176-plus counts and Metal 1.12.1, so the Metal primitive evidence matches the
 CI dependency exactly. CUDA actual-NVIDIA and fixed-cost timing gates remain
 open.
+
+### Collision and implicit local science pass (2026-12-01)
+
+With Julia 1.13.1 and SpectralOperators 0.1.9, `test/test_collisions.jl` passes
+its BGK/Coulomb/MCC/ionization conservation, unequal-weight, odd-N,
+extreme-scale, determinism, transactional-failure and alias suites;
+`test/test_collisional_physics.jl` passes 896 + 60 invariants. P02 is recorded
+as `science accepted`; its complete-call timing/allocation/peak-memory campaign
+(M013) remains open.
+
+`test/test_implicit_hybrid.jl` passes 48 + 26 + 6 assertions (independent
+exact-rational Picard oracle, failure rollback, bitwise checkpoint/archive), and
+`test/test_empic_coupled_error_control.jl` passes 800 + 24 + 432 + 100 + 88 + 28
++ 46 (independent projected Euler–Heun reference, cuts/seam/pending force,
+rejection/rollback/schema4 restart, relativistic C1, exact right edge and view
+destinations). P17 and P30 move to `in progress`; temporal-order/EM/NGP/true-
+error/resource gates remain open.
