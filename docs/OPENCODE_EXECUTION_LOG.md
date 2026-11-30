@@ -312,3 +312,11 @@ exact-rational Picard oracle, failure rollback, bitwise checkpoint/archive), and
 rejection/rollback/schema4 restart, relativistic C1, exact right edge and view
 destinations). P17 and P30 move to `in progress`; temporal-order/EM/NGP/true-
 error/resource gates remain open.
+
+`test/test_empic_persistent_schedule.jl` passes 306+24+4+10+32+34 assertions on
+the same exact dependency: persistent nondividing calendar/force reference,
+admission/fractional caps/empty rows/tiny gaps, sampled adaptive decisions,
+transactional failure/retry, actual final midpoint current, and schema3
+raw/archive continuation/corruption rejection. P29 moves to `in progress`;
+independent corrected-current/endpoint continuity, species permutations and
+collection intersections remain open.
