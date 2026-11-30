@@ -397,3 +397,21 @@ started its own 29-job run, leaving eleven queued matrices. All superseded
 OpenCode-created docs/older-SHA runs were cancelled, retaining only
 `46477291639` for `30f9542`. This is a queue cleanup, not a pass; the source run
 is still queued.
+
+### Deeper validation cases 18–20 and 29–31 (2026-12-01)
+
+Local exact-dependency validation passes:
+
+- 18 hybrid ion-acoustic: relative frequency error 5.072e-4 (tol 0.03).
+- 19 CAM-CL/CN: ion-acoustic 5.072e-4, CAM-CL vs hybrid 0, CN modulus 0,
+  whistler energy 4.66e-15, Euler stiff margin 0, resolved agreement 2.25e-4,
+  CN stiff energy 3.77e-15.
+- 20 2D EMPIC transverse: relative frequency 1.364e-2 (tol 0.03), charge
+  residual 3.26e-12 (tol 1e-8).
+- 29 firehose: unstable growth, sub-threshold noise control, theoretical
+  threshold and stable-energy separation all pass.
+- 30 EMIC: same four threshold/growth/control checks pass.
+- 31 Weibel: unstable B_z growth, no-stream control, threshold and energy
+  separation pass.
+
+P25/P27 remain `in progress`; cases 24–28 and 32–35 are still unrun.
