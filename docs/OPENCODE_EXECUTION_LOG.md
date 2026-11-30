@@ -325,3 +325,19 @@ The P23 adaptive/periodic-adaptive composite electrostatic focused suites rerun
 locally on the same exact dependency and pass 325 + 384 assertions. P23 remains
 `in progress` for material/electrode/mixed-axis, independent refinement and
 resource gates.
+
+### 8-rank metadata runner stall, local pass (2026-12-01)
+
+Run `46448967006` at `a086156` was cancelled after the 8-rank
+`distributed FFT metadata regressions` step remained in progress for over an
+hour with no log artifact. The same launcher
+(`tools/ci_distributed_fft.jl metadata ... 8`) was run locally at eight ranks:
+all eight ranks passed 80/80 metadata-span checks and 11,016/11,016 collective
+alias-rejection checks, with per-rank durations 4:04-4:31 and no deadlock. The
+local process was CPU-bound in compilation, not blocked in MPI. The stall is
+therefore a runner/resource issue, not a test or collective-path defect.
+
+A replacement exact-head run, `46462118321`, was dispatched on the same `main`
+SHA. The cancelled run's remaining `cancelled` jobs are not evidence of test
+failure. P08 records the local 8-rank pass and stays `in progress` for broader
+layout/partition/restart gates.

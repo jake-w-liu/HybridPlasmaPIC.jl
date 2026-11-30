@@ -18,7 +18,7 @@ Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 | P05 General material boundaries | open | D2/3 crossed-cell/face/edge/corner and repeated events still missing. |
 | P06 Absorbers/open coupling | open | PML/conductive source exists; reflection spectra, corners and coupled plasma exits pending. |
 | P07 Nonperiodic production composition | open | Depends P05/P06/P10/P14/P31. |
-| P08 Distributed layout | open | Primitive operators focused; broader layout/conditioning and real-rank contract pending. |
+| P08 Distributed layout | in progress | Local 8-rank MPI metadata/alias run passes all 8 ranks: 80/80 span checks each and 11,016/11,016 collective rejection checks in ~4.5 min; this exercises the real 4x2 decomposition and every origin rank. Primitive operators/2/4/8-rank CI are green, but broader layout/conditioning, unequal/empty partitions and changed-rank restart remain open. |
 | P09 Pencil solver lifecycles | open | Some 2-rank model controls; production families/restart pending. |
 | P10 Broader distributed families | open | Depends P09/P35. |
 | P11 Repartition and scaling | open | Changed layout/rank and multi-node scaling pending. |

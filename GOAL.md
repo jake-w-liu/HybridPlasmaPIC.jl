@@ -57,7 +57,7 @@ presence, a focused test or a green primitive does not close a package.
 |---|---|
 | Main baseline | `8644e7f`; 29/29 CI jobs green |
 | Milestones | 23 checked / 56 open / 79 |
-| Packages | P00/P01 complete; P02/P04 science accepted; P12/P17/P23/P29/P30/P35 in progress; 34 open |
+| Packages | P00/P01 complete; P02/P04 science accepted; P08/P12/P17/P23/P29/P30/P35 in progress; 33 open |
 | Current work | CGL focused head green; actual-M5 Metal primitives green; P04 step allocates ~1.94 MB |
 | Hardware | CI covers 2/4/8-rank MPI and CUDA host loads; real devices and multi-node remain separate gates |
 
@@ -70,11 +70,17 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-11-30)
 
-- `main` is `a086156`; exact-head full CI run `46448967006` is in flight.
-- Branch `goal/complete-all-20261130` is `272a317`. Its changes after
-  `a086156` are documentation and the manual Metal runner only; the package
+- `main` is `a086156`; exact-head full CI run `46448967006` was cancelled after
+  its 8-rank metadata step stalled for over an hour. The replacement run is
+  `46462118321`, dispatched on the same `main` SHA.
+- The same 8-rank metadata test passes locally in ~4.5 minutes on all ranks:
+  80/80 span checks per rank and 11,016/11,016 collective-rejection checks.
+  The stall is a runner issue, not a test deadlock.
+- Branch `goal/complete-all-20261130` (tip recorded in the commit log) changes
+  only documentation and the manual Metal runner after `a086156`; the package
   source/test-suite tree is unchanged, and the actual-M5 Metal rerun is green.
-  P02 is science accepted; P17/P30 have local exact-dependency passes.
+  P02 is science accepted; P08/P17/P23/P29/P30 have local exact-dependency
+  passes.
 - When run `46448967006` is green, fast-forward `main` to the branch tip and
   record the exact-SHA URL. Do not start a duplicate full run before it finishes.
 - The next substantive blocker is P04 G9: the warmed 8-cell Yee step allocates
