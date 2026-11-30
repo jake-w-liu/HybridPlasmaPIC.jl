@@ -115,7 +115,7 @@ end
 @inline function _yee_cloud_edge_span(x, y, h, a, n)
     lower = max(zero(h), min(x, y) - a)
     upper = min(n * h, max(x, y) + a)
-    return floor(Int, lower/h):min(n-1, floor(Int, upper/h))
+    return floor(Int, lower / h):min(n - 1, floor(Int, upper / h))
 end
 
 @inline width(::NGP) = 1

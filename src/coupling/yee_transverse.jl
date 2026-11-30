@@ -14,7 +14,7 @@ end
 end
 @inline function _yee_cloud_node_span(x, y, h, a, n)
     edges = _yee_cloud_edge_span(x, y, h, a, n)
-    return max(1, first(edges)):min(n-1, last(edges)+1)
+    return max(1, first(edges)):min(n - 1, last(edges) + 1)
 end
 
 # Caller validates the complete field once. PEC endpoint E is stored zero;
