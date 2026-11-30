@@ -75,11 +75,12 @@ presence, a focused test or a green primitive does not close a package.
   `46499265429` passed 28/29 jobs; the only failure was formatting of a
   validation harness, fixed with the exact generated artifact and verified
   locally. The source tree is the tested `0266ea9` tree.
-- P16 branch `goal/p16-implicit-20261201` tip is `e8fdae4`: exact Jacobian
-  probe/scale cache, implicit step 6,373,488 -> 5,826,240 bytes (8.6%), all
-  implicit-hybrid/pressure/phase/checkpoint tests pass. Run `46502365278` is
-  23/29 green with 5 jobs running. Merge/rebase onto `main` and require a merged
-  exact-head run before fast-forwarding.
+- P16 branch `goal/p16-implicit-20261201` is merged with `main` at `82a2fa1`:
+  exact Jacobian probe/scale cache (implicit step 6,373,488 -> 5,826,240 bytes,
+  8.6%) plus the Yee/validation tree. The pre-merge run passed 27/29 with only
+  the formatter failing; the generated formatter artifact was applied. The
+  merged exact-head run is `46517282521`. Fast-forward `main` to `82a2fa1` when
+  green.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's old fixed `dt=0.02` was 1.74× `recommended_dt` at
   dx=0.16 and blew up; stable `dt` gives a finite cold gradient 7.939 vs

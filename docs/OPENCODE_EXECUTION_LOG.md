@@ -460,3 +460,10 @@ the implicit-hybrid, evolving-pressure, phase and checkpoint suites pass.
 Exact-head run `46502365278` is queued. P16 remains `in progress`: exact
 residual conversions, true residual/scaling/Jv/GMRES budgets, the timestep
 advisory and further FFT/Krylov work remain open.
+
+The P16 exact-head run `46502365278` passed 27/29; the only failure was the
+formatter on `implicit_hybrid.jl`. The generated `formatter.patch` was applied
+(`d3e06d6`), then `main` (`7510fd1`) was merged into the P16 branch at
+`82a2fa1`. The merged tree includes the 61% Yee optimization, the validation
+fixes and the P16 exact-probe cache. Merged exact-head run `46517282521` is the
+integration gate; `main` stays at `7510fd1` until it is green.
