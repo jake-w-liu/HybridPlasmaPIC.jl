@@ -70,18 +70,16 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-11-30)
 
-- `main` is `a086156`; exact-head full CI run `46448967006` was cancelled after
-  its 8-rank metadata step stalled for over an hour. The replacement run is
-  `46462118321`, dispatched on the same `main` SHA.
-- The same 8-rank metadata test passes locally in ~4.5 minutes on all ranks:
-  80/80 span checks per rank and 11,016/11,016 collective-rejection checks.
-  The stall is a runner issue, not a test deadlock.
-- Branch `goal/complete-all-20261130` is `9be7983`. `git diff a086156..9be7983`
-  changes only documentation and `test/run_metal_backend.jl`; the package
-  source/test-suite tree is unchanged, and the actual-M5 Metal rerun is green.
-  P02/P04/P29 are science accepted; P08/P12/P17/P19/P21/P23/P25/P27/P30/P35
+- `main` is `a086156`. Branch `goal/complete-all-20261130` is `30f9542`,
+  containing the exact Yee deposition optimization (warmed 8-cell step
+  1,944,576 → 763,184 bytes, 61%, exact outputs preserved). Its exact-head full
+  CI run is `46477291639`; the redundant docs-only runs were cancelled.
+- The 8-rank metadata test passes locally in ~4.5 minutes on all ranks:
+  80/80 span checks per rank and 11,016/11,016 collective-rejection checks. The
+  earlier CI stall was a runner issue, not a test deadlock.
+- P02/P04/P29 are science accepted; P08/P12/P17/P19/P21/P23/P25/P27/P30/P35
   have local exact-dependency passes. The quick validation matrix is 20/20 with
-  the test extras installed.
+  the test extras installed. P04 G9 remains open at ~0.76 MB/step.
 - When run `46448967006` is green, fast-forward `main` to the branch tip and
   record the exact-SHA URL. Do not start a duplicate full run before it finishes.
 - The next substantive blocker is P04 G9: the warmed 8-cell Yee step allocates

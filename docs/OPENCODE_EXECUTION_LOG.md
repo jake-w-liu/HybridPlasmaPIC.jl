@@ -391,3 +391,9 @@ independent two-kick continuity, work/energy defects, both polarizations,
 temporal refinement and checkpoint/archive; the particle-charge, bounded
 Maxwell, impact and absorbing suites also pass. P04 remains `science accepted`;
 G9 is still open at ~0.76 MB/step, and a new exact-head CI run is required.
+
+The source push also exposed a queue problem: every documentation push had
+started its own 29-job run, leaving eleven queued matrices. All superseded
+OpenCode-created docs/older-SHA runs were cancelled, retaining only
+`46477291639` for `30f9542`. This is a queue cleanup, not a pass; the source run
+is still queued.
