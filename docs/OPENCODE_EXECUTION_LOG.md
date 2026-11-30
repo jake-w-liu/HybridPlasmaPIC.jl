@@ -360,3 +360,15 @@ preflight, checkpoint/archive/strided restore) and `test_empic1d_species.jl`
 restart, dividing schedules, unequal-mass refinement order ~1.95, S1 migration).
 P29 moves to `science accepted`; exact-head full CI and broader
 collision/boundary/partition/device intersections remain open.
+
+### Quick validation matrix (2026-12-01)
+
+`validation/run_validation.jl --quick --no-plots` passes 18/20 cases in the
+base project. The two apparent failures are optional-extension cases 16 and 17;
+after installing HDF5/PencilArrays/PencilFFTs, both pass: case 16 reports HDF5
+roundtrip error 0 and case 17 reports forward FFT 0 and roundtrip
+4.61e-16 against 1e-11. The effective quick matrix is therefore 20/20, covering
+analytic Poisson, Hall, spectral, particle push/collision, coupling, boundaries,
+closures, metrics, IO, API, runtime, threads, pencil/MPI, HDF5, distributed FFT,
+published Preisser summary, spacecraft diagnostics and multidimensional ramps.
+P25/P27 move to `in progress`; deeper cases 18–20 and 24–35 remain unrun.
