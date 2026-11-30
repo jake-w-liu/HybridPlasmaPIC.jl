@@ -437,3 +437,16 @@ earlier `1.879e40` is retained as the failed fixed-dt observation.
 
 After the correction, case 26 reports pass,skip and the gated trend metrics pass.
 The remaining unrun validation cases are the external NHDS/Hybrid-VPIC 27/28.
+
+### P16 exact Jacobian probe cache (2026-12-01)
+
+A warmed 8-cell implicit-hybrid step allocates 6,373,488 bytes; the allocation
+profile attributes 2.1 MB to `_exact_rational` and another ~1.4 MB to repeated
+Jv/residual exact work. Branch `goal/p16-implicit-20261201` commit `e8fdae4`
+caches exact base `z` and per-index scales in `_ImplicitHybridJacobian`,
+refreshes `z` once per Newton iterate, and converts `epsilon`/`alpha` once per
+attempt. The step drops to 5,826,240 bytes (8.6%) with exact outputs preserved;
+the implicit-hybrid, evolving-pressure, phase and checkpoint suites pass.
+Exact-head run `46502365278` is queued. P16 remains `in progress`: exact
+residual conversions, true residual/scaling/Jv/GMRES budgets, the timestep
+advisory and further FFT/Krylov work remain open.
