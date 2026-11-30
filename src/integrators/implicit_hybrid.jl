@@ -1064,8 +1064,14 @@ function _implicit_hybrid_residual!(
     return vmax, bmax
 end
 
-struct _ImplicitHybridJacobian{S}
+mutable struct _ImplicitHybridJacobian{S}
     state::S
+    z_exact::Vector{Rational{BigInt}}
+    qscale::Vector{Rational{BigInt}}
+end
+function _ImplicitHybridJacobian(st)
+    n = length(st.work.z)
+    return _ImplicitHybridJacobian(st, zeros(Rational{BigInt}, n), zeros(Rational{BigInt}, n))
 end
 Base.size(A::_ImplicitHybridJacobian) = (length(A.state.work.z), length(A.state.work.z))
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitHybridStepper{D,T}}) where {D,T} = T
