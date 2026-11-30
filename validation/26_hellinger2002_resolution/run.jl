@@ -47,10 +47,24 @@ function _hellinger_maxgrad(dx::Float64, vthi::Float64; Lx = 80.0, U0 = 4.0, npp
         weight = wp,
         first_id = Np + 1,
     )
+    # Use the documented stable step for each resolution, keeping the same
+    # final time; the former fixed dt=0.02 is 1.74x the recommended step at
+    # dx=0.16 and produced a grid-scale blow-up.
+    probe = FourierGrid((N,), (T(Lx),))
+    dt_stable = recommended_dt(
+        probe;
+        NB = 2,
+        safety = 0.8,
+        d_i = 1.0,
+        Ω_ci = 1.0,
+        η = 0.02,
+    )
+    dt = min(0.02, dt_stable)
+    nsteps = max(1, ceil(Int, 18.0 / dt))
     g = Float64[]
-    for st = 1:900
-        step_shock!(sh, ps, 0.02; NB = 2, injector = inj)
-        if st * 0.02 >= 8 && st % 25 == 0
+    for st = 1:nsteps
+        step_shock!(sh, ps, dt; NB = 2, injector = inj)
+        if st * dt >= 8 && st % 25 == 0
             xf, _ = shock_front(sh.Bz, sh.x)
             (isfinite(xf) && 8 < xf < Lx - 8) || continue
             push!(g, maximum(abs.(diff(sh.Bz))) / dx2)
