@@ -76,11 +76,12 @@ presence, a focused test or a green primitive does not close a package.
 - The same 8-rank metadata test passes locally in ~4.5 minutes on all ranks:
   80/80 span checks per rank and 11,016/11,016 collective-rejection checks.
   The stall is a runner issue, not a test deadlock.
-- Branch `goal/complete-all-20261130` (tip recorded in the commit log) changes
-  only documentation and the manual Metal runner after `a086156`; the package
+- Branch `goal/complete-all-20261130` is `9be7983`. `git diff a086156..9be7983`
+  changes only documentation and `test/run_metal_backend.jl`; the package
   source/test-suite tree is unchanged, and the actual-M5 Metal rerun is green.
-  P02 is science accepted; P08/P17/P23/P29/P30 have local exact-dependency
-  passes.
+  P02/P04/P29 are science accepted; P08/P12/P17/P19/P21/P23/P25/P27/P30/P35
+  have local exact-dependency passes. The quick validation matrix is 20/20 with
+  the test extras installed.
 - When run `46448967006` is green, fast-forward `main` to the branch tip and
   record the exact-SHA URL. Do not start a duplicate full run before it finishes.
 - The next substantive blocker is P04 G9: the warmed 8-cell Yee step allocates
