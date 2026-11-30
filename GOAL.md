@@ -73,8 +73,9 @@ presence, a focused test or a green primitive does not close a package.
 - `main` is `a086156`. Branch `goal/complete-all-20261130` is `bf86bdd`; its
   source tree is identical to `30f9542`, which contains the exact Yee deposition
   optimization (warmed 8-cell step 1,944,576 → 763,184 bytes, 61%, exact outputs
-  preserved). Its exact-head full CI run is `46477291639`, still queued; the
-  redundant docs-only runs were cancelled.
+  preserved). Its exact-head full CI run is `46477291639`: 26/29 jobs green,
+  with the 8-rank MPI smoke and Julia 1.12 group 7 still running. Fast-forward
+  `main` to `f4f6f56` as soon as those two are green.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26 and 29–35
   pass locally. Case 26's old fixed `dt=0.02` was 1.74× `recommended_dt` at
   dx=0.16 and blew up; the stable-step rerun gives a finite cold gradient 7.939
