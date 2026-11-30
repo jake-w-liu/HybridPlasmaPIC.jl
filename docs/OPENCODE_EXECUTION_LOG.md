@@ -478,6 +478,15 @@ Jacobian probe cache (8.6%) together, with the validation fixes and formatter
 patches. P16 and P32 remain in progress for their broader scientific/resource
 gates.
 
+### P16 residual scalar hoist (2026-12-01)
+
+`351146c` hoists `Q(w.h)` and the velocity/magnetic/pressure scale conversions
+out of the element loops in `_implicit_hybrid_residual!`. Exact outputs and
+residuals are unchanged; the implicit-hybrid, evolving-pressure, phase and
+checkpoint suites pass. Warmed 8-cell step: 5,826,240 -> 5,510,496 bytes; with
+the earlier Jacobian cache, 6,373,488 -> 5,510,496 (13.5%). Exact-head run
+`46537275588` is queued.
+
 P32's existing D2/3 CIC isothermal numerical-reservoir source passes
 `test_open_hall_hybrid.jl` 34/34 locally. This only accepts the present
 essentials; the physical SAT/reflection regime, independent adjoint/face-work/
