@@ -51,14 +51,7 @@ function _hellinger_maxgrad(dx::Float64, vthi::Float64; Lx = 80.0, U0 = 4.0, npp
     # final time; the former fixed dt=0.02 is 1.74x the recommended step at
     # dx=0.16 and produced a grid-scale blow-up.
     probe = FourierGrid((N,), (T(Lx),))
-    dt_stable = recommended_dt(
-        probe;
-        NB = 2,
-        safety = 0.8,
-        d_i = 1.0,
-        Ω_ci = 1.0,
-        η = 0.02,
-    )
+    dt_stable = recommended_dt(probe; NB = 2, safety = 0.8, d_i = 1.0, Ω_ci = 1.0, η = 0.02)
     dt = min(0.02, dt_stable)
     nsteps = max(1, ceil(Int, 18.0 / dt))
     g = Float64[]
@@ -117,17 +110,15 @@ function case_26_hellinger2002_resolution(artifact_dir::AbstractString)
     _write_csv(
         informational,
         ("metric", "measured", "expected", "error_kind", "error", "tolerance", "status"),
-        (
-            (
-                "beta0.2_gradient_magnitude_informational",
-                g_cold_fine,
-                13.0,
-                "relative",
-                cold_magnitude_rel,
-                0.3,
-                "skip",
-            ),
-        ),
+        ((
+            "beta0.2_gradient_magnitude_informational",
+            g_cold_fine,
+            13.0,
+            "relative",
+            cold_magnitude_rel,
+            0.3,
+            "skip",
+        ),),
     )
     category = "published_shock_benchmark"
     reference = "Hellinger et al. 2002 GRL 29(24):2234, doi:10.1029/2002GL015915 (Fig 1)"
