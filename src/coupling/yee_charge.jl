@@ -363,6 +363,7 @@ end
 ) where {T}
     h = _exact_rational(g.L[1]) / g.n[1]
     a = _exact_rational(shape.half_width)
+    twoa2 = 2a^2
     for p in eachindex(ps.weight)
         charge = _yee_macrocharge(ps, p, Val(true))
         iszero(charge) && continue
@@ -370,19 +371,28 @@ end
             x = _exact_rational(ps.x[1][p])
             previous = one(h)
             edges = _yee_cloud_edge_span(x, x, h, a, g.n[1])
+            left = _yee_cloud_R(x - first(edges) * h, a, twoa2)
             for e in edges
-                cumulative, _ = _yee_cloud_edge(x, e * h, h, a)
+                right = _yee_cloud_R(x - (e + 1) * h, a, twoa2)
+                cumulative = (left - right) / h
                 sums[e+1] += charge * (previous - cumulative)
                 previous = cumulative
+                left = right
             end
             sums[last(edges)+2] += charge * previous
         else
             before = _exact_rational(old[p])
             after = _exact_rational(new[p])
-            for e in _yee_cloud_edge_span(before, after, h, a, g.n[1])
-                left, _ = _yee_cloud_edge(before, e * h, h, a)
-                right, _ = _yee_cloud_edge(after, e * h, h, a)
+            edges = _yee_cloud_edge_span(before, after, h, a, g.n[1])
+            left_before = _yee_cloud_R(before - first(edges) * h, a, twoa2)
+            left_after = _yee_cloud_R(after - first(edges) * h, a, twoa2)
+            for e in edges
+                right_before = _yee_cloud_R(before - (e + 1) * h, a, twoa2)
+                right_after = _yee_cloud_R(after - (e + 1) * h, a, twoa2)
+                left = (left_before - right_before) / h
+                right = (left_after - right_after) / h
                 sums[e+1] += charge * (right - left)
+                left_before, left_after = right_before, right_after
             end
         end
     end
@@ -599,18 +609,31 @@ yee_longitudinal_voltage(Ex, xold, xnew, g::YeeGrid; shape = CIC()) =
 function _yee_cloud_field_rational(Ex, old, new, g::YeeGrid{1}, shape::YeeTriangularCloud)
     h = _exact_rational(g.L[1]) / g.n[1]
     a = _exact_rational(shape.half_width)
+    twoa2 = 2a^2
     x = _exact_rational(old)
     y = new === nothing ? nothing : _exact_rational(new)
     total = zero(h)
-    for e in _yee_cloud_edge_span(x, y === nothing ? x : y, h, a, g.n[1])
-        cumulative, derivative = _yee_cloud_edge(x, e * h, h, a)
-        coefficient = if y === nothing
-            derivative
-        else
-            following, _ = _yee_cloud_edge(y, e * h, h, a)
-            following - cumulative
+    edges = _yee_cloud_edge_span(x, y === nothing ? x : y, h, a, g.n[1])
+    first_edge = first(edges)
+    if y === nothing
+        left = _yee_cloud_P(x - first_edge * h, a, twoa2)
+        for e in edges
+            right = _yee_cloud_P(x - (e + 1) * h, a, twoa2)
+            coefficient = (left - right) / h
+            total += _exact_rational(Ex[e+1]) * coefficient
+            left = right
         end
-        total += _exact_rational(Ex[e+1]) * coefficient
+    else
+        left_x = _yee_cloud_R(x - first_edge * h, a, twoa2)
+        left_y = _yee_cloud_R(y - first_edge * h, a, twoa2)
+        for e in edges
+            right_x = _yee_cloud_R(x - (e + 1) * h, a, twoa2)
+            right_y = _yee_cloud_R(y - (e + 1) * h, a, twoa2)
+            cumulative = (left_x - right_x) / h
+            following = (left_y - right_y) / h
+            total += _exact_rational(Ex[e+1]) * (following - cumulative)
+            left_x, left_y = right_x, right_y
+        end
     end
     return _exact_rational(g.dx[1]) * total
 end

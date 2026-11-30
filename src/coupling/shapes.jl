@@ -53,6 +53,40 @@ end
     return t, one(t)
 end
 
+# Cumulative R only. Charge and current deposition discard the derivative P;
+# keeping it out avoids an entire rational branch and allocation per endpoint.
+@inline _yee_cloud_R(t, a) = _yee_cloud_R(t, a, 2a^2)
+@inline function _yee_cloud_R(t, a, twoa2)
+    if t <= -a
+        return zero(t)
+    elseif t <= 0
+        shifted = t + a
+        r = shifted * shifted / twoa2
+        return r * shifted / 3
+    elseif t < a
+        shifted = a - t
+        r = shifted * shifted / twoa2
+        return t + r * shifted / 3
+    end
+    return t
+end
+
+# Cumulative derivative P only, used by the stationary work-adjoint gather.
+@inline _yee_cloud_P(t, a) = _yee_cloud_P(t, a, 2a^2)
+@inline function _yee_cloud_P(t, a, twoa2)
+    if t <= -a
+        return zero(t)
+    elseif t <= 0
+        shifted = t + a
+        return shifted * shifted / twoa2
+    elseif t < a
+        shifted = a - t
+        r = shifted * shifted / twoa2
+        return one(t) - r
+    end
+    return one(t)
+end
+
 @inline function _yee_cloud_edge(x, lower, h, a)
     left = _yee_cloud_primitives(x - lower, a)
     right = _yee_cloud_primitives(x - lower - h, a)
@@ -65,6 +99,11 @@ end
     positive(x) = max(zero(x), x)
     return (positive(t + a)^4 - 2 * positive(t)^4 + positive(t - a)^4) / (24a^2)
 end
+@inline _yee_cloud_U(t, a) = _yee_cloud_U(t, a, 24a^2)
+@inline function _yee_cloud_U(t, a, denom)
+    positive(x) = max(zero(x), x)
+    return (positive(t + a)^4 - 2 * positive(t)^4 + positive(t - a)^4) / denom
+end
 @inline function _yee_cloud_integrated_edge(x, lower, h, a)
     return (_yee_cloud_path_primitive(x - lower, a) - _yee_cloud_path_primitive(x - lower - h, a)) /
            h
@@ -76,7 +115,7 @@ end
 @inline function _yee_cloud_edge_span(x, y, h, a, n)
     lower = max(zero(h), min(x, y) - a)
     upper = min(n * h, max(x, y) + a)
-    return floor(Int, lower / h):min(n - 1, floor(Int, upper / h))
+    return floor(Int, lower/h):min(n-1, floor(Int, upper/h))
 end
 
 @inline width(::NGP) = 1

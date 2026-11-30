@@ -372,3 +372,22 @@ analytic Poisson, Hall, spectral, particle push/collision, coupling, boundaries,
 closures, metrics, IO, API, runtime, threads, pencil/MPI, HDF5, distributed FFT,
 published Preisser summary, spacecraft diagnostics and multidimensional ramps.
 P25/P27 move to `in progress`; deeper cases 18–20 and 24–35 remain unrun.
+
+### Yee exact-deposition allocation optimization (2026-12-01)
+
+The P04 G9 hotspot was attacked without changing the exact numerical contract:
+
+- Added cumulative-only `R`, derivative-only `P` and path-only `U` primitives and
+  reused the right endpoint of each edge/node as the next left endpoint.
+- Hoisted `2a²` and `24a²` per kernel instead of recomputing them in every
+  primitive call.
+- Fused the shared E1/B2/B3 derivative weights and E2/E3 nodal weights into one
+  gather pass per particle, replacing five geometry walks with two.
+
+Warmed local 8-cell/2-particle step allocation: **1,944,576 → 1,587,072 →
+1,009,696 → 965,920 → 763,184 bytes** (61% reduction). Exact outputs are
+preserved: the longitudinal and electromagnetic suites pass, including
+independent two-kick continuity, work/energy defects, both polarizations,
+temporal refinement and checkpoint/archive; the particle-charge, bounded
+Maxwell, impact and absorbing suites also pass. P04 remains `science accepted`;
+G9 is still open at ~0.76 MB/step, and a new exact-head CI run is required.
