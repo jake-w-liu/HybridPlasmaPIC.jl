@@ -468,6 +468,16 @@ formatter on `implicit_hybrid.jl`. The generated `formatter.patch` was applied
 fixes and the P16 exact-probe cache. Merged exact-head run `46517282521` is the
 integration gate; `main` stays at `7510fd1` until it is green.
 
+### Merged P16+Yee integration green (2026-12-01)
+
+Run `46517282521` at `82a2fa1` completed **29/29 jobs green** (both Julia
+versions, all groups, formatter, 2/4/8-rank MPI, physical-pencil and CUDA host
+loads). `main` was fast-forwarded `7510fd1 -> 82a2fa1`. This accepts the exact
+Yee deposition optimization (61% step-allocation reduction) and the P16 exact
+Jacobian probe cache (8.6%) together, with the validation fixes and formatter
+patches. P16 and P32 remain in progress for their broader scientific/resource
+gates.
+
 P32's existing D2/3 CIC isothermal numerical-reservoir source passes
 `test_open_hall_hybrid.jl` 34/34 locally. This only accepts the present
 essentials; the physical SAT/reflection regime, independent adjoint/face-work/

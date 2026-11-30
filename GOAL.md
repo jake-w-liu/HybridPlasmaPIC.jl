@@ -70,26 +70,21 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-12-01)
 
-- `main` is `7510fd1`: the exact Yee deposition optimization (1,944,576 ->
-  763,184 bytes, 61%) plus the formatter patch and validation/docs. Run
-  `46499265429` passed 28/29 jobs; the only failure was formatting of a
-  validation harness, fixed with the exact generated artifact and verified
-  locally. The source tree is the tested `0266ea9` tree.
-- P16 branch `goal/p16-implicit-20261201` is merged with `main` at `82a2fa1`:
-  exact Jacobian probe/scale cache (implicit step 6,373,488 -> 5,826,240 bytes,
-  8.6%) plus the Yee/validation tree. The pre-merge run passed 27/29 with only
-  the formatter failing; the generated formatter artifact was applied. The
-  merged exact-head run is `46517282521`. Fast-forward `main` to `82a2fa1` when
-  green.
+- `main` is `82a2fa1`; exact-head run `46517282521` is **29/29 green**. It
+  includes the exact Yee deposition optimization (1,944,576 -> 763,184 bytes,
+  61%), the P16 exact Jacobian probe cache (6,373,488 -> 5,826,240 bytes, 8.6%),
+  the validation fixes and the formatter patches.
+- P16 remains `in progress`: exact residual conversions still dominate the
+  ~5.8 MB/step implicit cost, and true residual/scaling/Jv/GMRES budgets, the
+  timestep advisory and further FFT/Krylov work are open.
+- P32 is `in progress`: existing open-Hall essentials pass 34/34; the physical
+  SAT/reflection regime, pressure/free-energy ledgers, reservoir/birth phase,
+  bounded time control and full RNG/controller restart remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
-  pass locally. Case 26's old fixed `dt=0.02` was 1.74× `recommended_dt` at
-  dx=0.16 and blew up; stable `dt` gives a finite cold gradient 7.939 vs
-  Hellinger ≈13, retained informational. Only external cases 27/28 remain.
-- 8-rank metadata passes locally in ~4.5 min: 80/80 span checks per rank and
-  11,016/11,016 collective-rejection checks; the earlier CI stall was
-  runner-specific.
-- P02/P04/P29 are science accepted; P08/P12/P16/P17/P19/P21/P23/P25/P27/P30/P35
-  are in progress. P04 G9 remains open at ~0.76 MB/step; P16 exact residual
-  conversions still dominate at ~5.8 MB/step.
+  pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
+  remains informational; only external cases 27/28 are unrun.
+- Next ready work: P16 exact-residual optimization or P32 coupled family; P04
+  G9 remains at ~0.76 MB/step; P08/P12/P17/P19/P21/P23/P25/P27/P30/P35 are
+  in progress.
 
 Detailed queue and dependencies: [PLAN.md](PLAN.md).
