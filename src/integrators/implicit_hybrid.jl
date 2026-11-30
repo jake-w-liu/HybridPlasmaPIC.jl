@@ -347,25 +347,25 @@ end
 
 function _implicit_hybrid_validate_report(r, ::Type{T}, time, step, h) where {T}
     r isa ImplicitHybridSolveReport{T} &&
-        r.step == step &&
-        isequal(r.time, time) &&
-        isequal(r.dt, h) ||
+    r.step == step &&
+    isequal(r.time, time) &&
+    isequal(r.dt, h) ||
         throw(ArgumentError("implicit hybrid report must match its completed clock/history"))
     all(
-            x -> isfinite(x) && _stored_nonnegative(x),
-            (r.initial_residual, r.tolerance, r.velocity_residual, r.magnetic_residual),
-        ) &&
-        all(x -> isfinite(x) && x >= one(T), (r.velocity_scale, r.magnetic_scale)) &&
-        max(r.velocity_residual, r.magnetic_residual) <= r.tolerance &&
-        (iszero(r.initial_residual) || r.tolerance > zero(T)) ||
+        x -> isfinite(x) && _stored_nonnegative(x),
+        (r.initial_residual, r.tolerance, r.velocity_residual, r.magnetic_residual),
+    ) &&
+    all(x -> isfinite(x) && x >= one(T), (r.velocity_scale, r.magnetic_scale)) &&
+    max(r.velocity_residual, r.magnetic_residual) <= r.tolerance &&
+    (iszero(r.initial_residual) || r.tolerance > zero(T)) ||
         throw(ArgumentError("implicit hybrid report has invalid residual metrics"))
     all(x -> x >= 0, (r.newton_iterations, r.linear_iterations, r.backtracks)) &&
-        r.residual_evaluations > 0 &&
-        !isnan(r.electron_free_energy_before) &&
-        !isnan(r.electron_free_energy_after) &&
-        !isnan(r.pressure_work) &&
-        !isnan(r.continuity_defect) &&
-        r.continuity_defect >= zero(T) ||
+    r.residual_evaluations > 0 &&
+    !isnan(r.electron_free_energy_before) &&
+    !isnan(r.electron_free_energy_after) &&
+    !isnan(r.pressure_work) &&
+    !isnan(r.continuity_defect) &&
+    r.continuity_defect >= zero(T) ||
         throw(ArgumentError("implicit hybrid report has invalid counters or work values"))
     finite_energy =
         isfinite(r.electron_free_energy_before) && isfinite(r.electron_free_energy_after)
@@ -405,27 +405,25 @@ function _implicit_hybrid_validate_report(
     all(x -> denominator(x) > 0, exact) ||
         throw(ArgumentError("implicit hybrid pressure report exact values must be finite"))
     isfinite(p.residual) &&
-        p.residual >= zero(T) &&
-        isfinite(p.scale) &&
-        p.scale >= one(T) &&
-        isfinite(p.gamma) &&
-        p.gamma > one(T) &&
-        0 <= p.exact_residual <= Q(r.solver.tolerance) &&
-        isequal(p.residual, _from_exact(T, p.exact_residual)) ||
+    p.residual >= zero(T) &&
+    isfinite(p.scale) &&
+    p.scale >= one(T) &&
+    isfinite(p.gamma) &&
+    p.gamma > one(T) &&
+    0 <= p.exact_residual <= Q(r.solver.tolerance) &&
+    isequal(p.residual, _from_exact(T, p.exact_residual)) ||
         throw(ArgumentError("implicit hybrid pressure report residual policy differs"))
     p.delta_electron - p.pressure_rate_work == p.pressure_residual_energy &&
-        p.defects == (
-            p.delta_kinetic - p.particle_work,
-            p.particle_work - p.ion_current_work,
-            p.delta_magnetic + p.current_work,
-            p.ion_current_work - p.current_work - p.pressure_work,
-            p.pressure_residual_energy,
-            p.pressure_rate_work + p.pressure_work,
-        ) &&
-        p.energy_change ==
-        p.delta_kinetic + p.delta_magnetic + p.delta_electron ==
-        sum(p.defects) &&
-        isequal(r.solver.pressure_work, _from_exact(T, p.pressure_work)) ||
+    p.defects == (
+        p.delta_kinetic - p.particle_work,
+        p.particle_work - p.ion_current_work,
+        p.delta_magnetic + p.current_work,
+        p.ion_current_work - p.current_work - p.pressure_work,
+        p.pressure_residual_energy,
+        p.pressure_rate_work + p.pressure_work,
+    ) &&
+    p.energy_change == p.delta_kinetic + p.delta_magnetic + p.delta_electron == sum(p.defects) &&
+    isequal(r.solver.pressure_work, _from_exact(T, p.pressure_work)) ||
         throw(ArgumentError("implicit hybrid complete pressure work identities differ"))
     return nothing
 end
@@ -452,10 +450,10 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
     )
     updates = BigInt(solver.newton_iterations)
     isequal(solver.tolerance, expected) &&
-        solver.newton_iterations <= c.max_newton &&
-        solver.linear_iterations <= updates * c.max_linear &&
-        solver.backtracks <= updates * c.max_backtrack &&
-        solver.residual_evaluations >= updates + 2 ||
+    solver.newton_iterations <= c.max_newton &&
+    solver.linear_iterations <= updates * c.max_linear &&
+    solver.backtracks <= updates * c.max_backtrack &&
+    solver.residual_evaluations >= updates + 2 ||
         throw(ArgumentError("implicit hybrid report differs from its fixed solver policy"))
     # Necessary metadata relations do not re-solve the preceding interval.
     return nothing
@@ -542,7 +540,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     g, w = st.g, st.work
     ns = length(st.owners)
     axes(st._species_scalars, 1) == Base.OneTo(ns) &&
-        axes(st._population_counts, 1) == Base.OneTo(ns) ||
+    axes(st._population_counts, 1) == Base.OneTo(ns) ||
         throw(DimensionMismatch("implicit hybrid binding storage differs from its ordered species"))
     for f in (st.fields, w.old, w.midpoint, w.endpoint)
         for (name, value) in pairs(_hybrid_field_state(f))
@@ -607,7 +605,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     size(w.pressure_rate) == (st.model.closure isa EvolvingElectrons ? g.n : ntuple(_ -> 0, D)) ||
         throw(DimensionMismatch("implicit hybrid pressure-rate storage differs"))
     n == _implicit_hybrid_dimension(g, old_count, st.model.closure isa EvolvingElectrons) &&
-        all(a -> length(a) == old_count, (w.Ep..., w.Bp...)) ||
+    all(a -> length(a) == old_count, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
     # Writers, cached bindings and particle containers are separate roles even
     # when empty. Read-only Fourier metadata may share only with other metadata.
@@ -694,8 +692,8 @@ function _implicit_hybrid_boundary(st::ImplicitHybridStepper{D,T}) where {D,T}
     _implicit_hybrid_report_policy(st, st.last_report)
     nf = _implicit_hybrid_model(st.model, T)
     all(a -> all(isfinite, a), _implicit_hybrid_field_arrays(st.fields)) &&
-        all(n -> n >= nf, st.fields.n) &&
-        st.fields.floor_count[] == 0 || throw(
+    all(n -> n >= nf, st.fields.n) &&
+    st.fields.floor_count[] == 0 || throw(
         ArgumentError("implicit hybrid public fields must be finite with inactive density floor"),
     )
     st.model.closure isa EvolvingElectrons && _validate_evolving_pressure(st.fields.pe, st.g)
@@ -826,7 +824,7 @@ function ImplicitHybridStepper(
     _implicit_hybrid_mode(T)
     _implicit_hybrid_model(model, T)
     species isa Vector{<:ParticleSet{D,T}} &&
-        all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
+    all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
         ArgumentError(
             "implicit hybrid requires an ordinary Vector of Vector-backed matching species",
         ),
@@ -1064,8 +1062,14 @@ function _implicit_hybrid_residual!(
     return vmax, bmax
 end
 
-struct _ImplicitHybridJacobian{S}
+mutable struct _ImplicitHybridJacobian{S}
     state::S
+    z_exact::Vector{Rational{BigInt}}
+    qscale::Vector{Rational{BigInt}}
+end
+function _ImplicitHybridJacobian(st)
+    n = length(st.work.z)
+    return _ImplicitHybridJacobian(st, zeros(Rational{BigInt}, n), zeros(Rational{BigInt}, n))
 end
 Base.size(A::_ImplicitHybridJacobian) = (length(A.state.work.z), length(A.state.work.z))
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitHybridStepper{D,T}}) where {D,T} = T

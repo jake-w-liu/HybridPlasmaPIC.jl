@@ -31,10 +31,10 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     cause = nothing
     for attempt = 0:st.controls.max_jv_shrink
         changed = false
+        qepsilon = Q(epsilon)
         try
             for i in eachindex(w.z)
-                scale = _implicit_pic_scale(st, i, nv)
-                value = _from_exact(T, Q(w.z[i]) + Q(epsilon) * Q(scale) * Q(p[i]))
+                value = _from_exact(T, A.z_exact[i] + qepsilon * A.qscale[i] * Q(p[i]))
                 isfinite(value) || throw(_implicit_pic_trial(st, :probe_range))
                 changed |= value != w.z[i]
                 w.probe[i] = value
@@ -76,9 +76,16 @@ function _implicit_pic_solve!(
     isfinite(w.tolerance) && (iszero(rho) || w.tolerance > zero(T)) ||
         throw(_implicit_pic_failure(st, :tolerance_range))
     A = _ImplicitHybridJacobian(st)
+    nv = 3length(w.Ep[1])
+    for i in eachindex(w.z)
+        A.qscale[i] = Q(_implicit_pic_scale(st, i, nv))
+    end
     for iteration = 0:controls.max_newton
         rho <= w.tolerance && break
         iteration == controls.max_newton && throw(_implicit_pic_failure(st, :nonlinear_limit))
+        for i in eachindex(w.z)
+            A.z_exact[i] = Q(w.z[i])
+        end
         for i in eachindex(w.rhs)
             w.rhs[i] = -w.residual[i]
         end
@@ -123,14 +130,13 @@ function _implicit_pic_solve!(
             throw(_implicit_pic_failure(st, :linear_residual))
         accepted = false
         cause = nothing
-        nv = 3length(w.Ep[1])
         alpha = one(T)
         for backtrack = 0:controls.max_backtrack
             changed = false
+            qalpha = Q(alpha)
             try
                 for i in eachindex(w.z)
-                    scale = _implicit_pic_scale(st, i, nv)
-                    value = _from_exact(T, Q(w.z[i]) + Q(alpha) * Q(scale) * Q(delta[i]))
+                    value = _from_exact(T, A.z_exact[i] + qalpha * A.qscale[i] * Q(delta[i]))
                     isfinite(value) || throw(_implicit_pic_trial(st, :line_range))
                     changed |= value != w.z[i]
                     w.trial[i] = value
@@ -138,7 +144,7 @@ function _implicit_pic_solve!(
                 changed || throw(_implicit_pic_failure(st, :unresolved_line_search))
                 metrics = _implicit_pic_residual!(w.trial_residual, st, w.trial)
                 trial_rho = max(metrics...)
-                armijo = _from_exact(T, (1 - Q(alpha) / 4) * Q(rho))
+                armijo = _from_exact(T, (1 - qalpha / 4) * Q(rho))
                 if trial_rho <= w.tolerance || trial_rho <= armijo
                     copyto!(w.z, w.trial)
                     copyto!(w.residual, w.trial_residual)
