@@ -29,9 +29,9 @@ Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 | P16 Implicit audit/common owner | open | Source + focused; redundant FFT/Krylov optimization and true-residual acceptance pending. |
 | P17 Coupled implicit hybrid | in progress | Local Julia 1.13.1/0.1.9 passes the independent exact-rational Picard oracle (48), failure rollback (26) and bitwise checkpoint/archive continuation (6). The evolving-pressure four-node/row, dependency-direction and schema2 tests exist but were not rerun in this pass. Temporal order/refinement, EM/geometry and measured resource gates remain open. |
 | P18 Coupled implicit EM | open | Source + focused; D2/3/boundary/relativity/backend and science pending. |
-| P19 Shear/toroidal annulus | open | Source + focused; weighted adjoint, boundary work and resource pending. |
+| P19 Shear/toroidal annulus | in progress | Local Julia 1.13.1/0.1.9 passes coupled toroidal-annulus essentials (98) and periodic-shear essentials (52), covering actual particle/field evolution and restart. Weighted adjoint, physical boundary work, equilibria and resource gates remain open. |
 | P20 Full curvilinear/toroidal | open | Axis/material/equilibria/imports/backends missing. |
-| P21 Slab gyrokinetics | open | Source + focused; collective mode/FLR/free-energy/science pending. |
+| P21 Slab gyrokinetics | in progress | Local Julia 1.13.1/0.1.9 passes full-f essentials (42) and independent oracles: Ring-TSC deposit/Larmor radius (10), full-k field solve with E×B/parallel drift and free-energy diagnostics (1174), invariant/domain guards (14). Collective mode/truncation order/refinement, solve-failure/reuse and resource gates remain open. |
 | P22 Broader gyrokinetics | open | Geometry/collision/kinetic-EM/backends missing. |
 | P23 Adaptive ES boundaries | in progress | Constructor defect fixed in `93acac8`; adaptive and periodic-adaptive focused suites passed both Julia runtimes (runs 42602594357/42602603461) and rerun locally on Julia 1.13.1/0.1.9 at 325+384 assertions. Material/electrode/mixed-axis, independent refinement and resource gates remain open. |
 | P24 Adaptive hybrid/EM/subcycling | open | Hybrid/EM AMR, subcycling and device hierarchy not implemented. |

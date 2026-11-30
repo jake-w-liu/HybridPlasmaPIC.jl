@@ -341,3 +341,13 @@ A replacement exact-head run, `46462118321`, was dispatched on the same `main`
 SHA. The cancelled run's remaining `cancelled` jobs are not evidence of test
 failure. P08 records the local 8-rank pass and stays `in progress` for broader
 layout/partition/restart gates.
+
+### Toroidal, sheared and slab-GK local science passes (2026-12-01)
+
+The same exact dependency passes coupled toroidal-annulus essentials (98),
+periodic-shear essentials (52), slab-GK full-f essentials (42), Ring-TSC
+deposit/Larmor radius (10), full-k field solve with E×B/parallel drift and
+free-energy diagnostics (1174), and invariant/domain guards (14). P19 and P21
+move to `in progress`; weighted adjoint/boundary work, collective GK mode,
+truncation order/refinement, solve-failure/reuse and resource gates remain
+open.
