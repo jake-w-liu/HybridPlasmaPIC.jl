@@ -33,7 +33,7 @@ Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 | P20 Full curvilinear/toroidal | open | Axis/material/equilibria/imports/backends missing. |
 | P21 Slab gyrokinetics | open | Source + focused; collective mode/FLR/free-energy/science pending. |
 | P22 Broader gyrokinetics | open | Geometry/collision/kinetic-EM/backends missing. |
-| P23 Adaptive ES boundaries | in progress | Constructor defect fixed in `93acac8`; adaptive and periodic-adaptive focused suites passed both Julia runtimes (runs 42602594357/42602603461). Material/electrode/mixed-axis, independent refinement and resource gates remain open. |
+| P23 Adaptive ES boundaries | in progress | Constructor defect fixed in `93acac8`; adaptive and periodic-adaptive focused suites passed both Julia runtimes (runs 42602594357/42602603461) and rerun locally on Julia 1.13.1/0.1.9 at 325+384 assertions. Material/electrode/mixed-axis, independent refinement and resource gates remain open. |
 | P24 Adaptive hybrid/EM/subcycling | open | Hybrid/EM AMR, subcycling and device hierarchy not implemented. |
 | P25 Pinned references/wave matrix | open | Existing campaigns; production oblique/kinetic/thermal/EM matrix and uncertainty pending. |
 | P26 Nonlinear profiles/datasets | open | Matched datasets/builds and full profiles pending. |

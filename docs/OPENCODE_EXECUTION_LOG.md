@@ -320,3 +320,8 @@ transactional failure/retry, actual final midpoint current, and schema3
 raw/archive continuation/corruption rejection. P29 moves to `in progress`;
 independent corrected-current/endpoint continuity, species permutations and
 collection intersections remain open.
+
+The P23 adaptive/periodic-adaptive composite electrostatic focused suites rerun
+locally on the same exact dependency and pass 325 + 384 assertions. P23 remains
+`in progress` for material/electrode/mixed-axis, independent refinement and
+resource gates.
