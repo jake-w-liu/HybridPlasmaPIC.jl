@@ -203,3 +203,28 @@ tree is byte-identical to `3d35fa3`.
 
 Remaining P01 scope: none. The broader CAP science/resource/hardware gates are
 separate packages and remain open.
+
+### CGL direct-restore failure was a fixture alias (2026-11-30)
+
+The recorded P35 failure at `test/test_collisional_cgl.jl:328` was re-debugged
+instead of accepting the loader workaround. The root cause is test scoping:
+
+- A minimal Julia control confirms that an inner function assigning a variable
+  already bound in its enclosing local scope captures and overwrites that
+  binding (`aliased=true`).
+- The inner `make()` assigned `st, ps`, which were also bound by the enclosing
+  `setprecision` block. Consequently `reference, rp = make()` returned the same
+  objects: the probe reported `st === reference` and
+  `st.inner === reference.inner`, and creating the reference reset the source
+  clock to zero before the checkpoint capture.
+- The production restore was therefore never exercised independently. The
+  loader workaround at `c43d539` compared the aliased object to itself.
+
+The repaired test uses distinct `state`/`particles` locals, asserts
+`reference !== st` and `reference.inner !== st.inner`, and restores the direct
+`_restore_checkpoint_state!` continuation assertion. On Julia 1.13.1 the
+`CGL original wide coefficient and fixed-context continuation` testset passes
+17/17; the four neighboring CGL testsets also pass. Exact-head 1.12.7/latest
+focused CI is the next gate. This supersedes the earlier conclusion that the
+direct-restore continuation path does not advance; that conclusion was an
+artifact of the aliased fixture.

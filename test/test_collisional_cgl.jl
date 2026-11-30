@@ -286,7 +286,10 @@ end
         # Cpar underflows in Float64, while Cpar*n^3/B^2 = 2^-920 is finite.
         closure = CGLElectrons{BigFloat}(BigFloat(0), BigFloat(2)^(-4000))
         function make()
-            st, ps = _composition_fixture(
+            # These names must not match the outer st/ps bindings. A closure
+            # that assigns a variable already present in the enclosing local
+            # scope captures and overwrites that binding, aliasing every fixture.
+            state, particles = _composition_fixture(
                 Val(1),
                 Float64,
                 Xoshiro;
@@ -296,15 +299,15 @@ end
                 closure,
                 magnetic = 2.0^(-40),
             )
-            for p in ps
+            for p in particles
                 fill!(p.weight, 2.0^998)
                 for i in eachindex(p.weight)
                     p.x[1][i] = (mod(i - 1, 4) + 0.25) * 0.5
                 end
                 foreach(v -> fill!(v, 0.0), p.v)
             end
-            init!(st, ps)
-            return st, ps
+            init!(state, particles)
+            return state, particles
         end
         st, ps = make()
         @test Float64(st.model.closure.Cpar) == 0 && st.model.closure.Cpar > 0
@@ -323,14 +326,12 @@ end
                 @test isequal(_composition_snapshot(target, tp), _composition_snapshot(st, ps))
                 step!(target, tp, target.dt)
                 reference, rp = make()
+                @test reference !== st
+                @test reference.inner !== st.inner
                 H._restore_checkpoint_state!(reference, rp, H._checkpoint_state(st, ps))
                 @test reference.inner.time[] == st.inner.time[]
                 @test reference.inner.step[] == st.inner.step[]
                 @test reference.dt == st.dt
-                # Continue through the public canonical loader as well. This is
-                # the supported restart path and keeps the target/reference
-                # comparison on identical restored state.
-                loader(reference, rp, path)
                 step!(reference, rp, reference.dt)
                 @test isequal(
                     _composition_snapshot(target, tp),

@@ -1,0 +1,71 @@
+# GOAL — complete HybridPlasmaPIC.jl
+
+**Status: ACTIVE**  
+Started: 2026-11-30  
+Integration owner: OpenCode  
+Baseline: `main@8644e7f` (29/29 exact-SHA CI jobs green)
+
+## Objective
+
+Close the complete versioned simulator scope:
+
+- All **79 rows** in `docs/OPENCODE_ACCEPTANCE_TRACKER.md`.
+- All **44 work packages P00–P43** in `docs/OPENCODE_IMPLEMENTATION_HANDOFF.md`
+  and `handoff/2026-11-09/WORK_PACKAGES.json`.
+- Every applicable **G1–G10** gate with evidence; unavailable hardware, ranks,
+  datasets or independent references stay explicitly pending, never faked.
+- Final independent audit (P42) and compatibility/release matrix (P43).
+- Publish each accepted source revision to `main` only after its exact-head CI
+  is green.
+
+This is the existing CAP-001–011 scope, not a new or reduced scope. Source
+presence, a focused test or a green primitive does not close a package.
+
+## Definition of done
+
+1. `docs/OPENCODE_ACCEPTANCE_TRACKER.md` has no open milestone that belongs to
+   the versioned scope.
+2. `docs/OPENCODE_PACKAGE_STATUS.md` records every package `complete` with exact
+   SHA, commands/workflows, raw logs, runtime/rank/device, and gate results.
+3. P42's fresh independent audit finds no unresolved confirmed defect.
+4. P43's support matrix, README, guides, examples, schemas and release records
+   match the accepted source.
+5. `main` is green at the final exact head, with all required jobs actually run.
+
+## Verification contract
+
+- **No claim without evidence.** Every causal, numerical or completion claim
+  points to a command, file/line, log, checksum or exact-SHA CI job.
+- **Deep-debug every slice:** freeze the parent; reproduce the failure or define
+  the independent oracle before editing; read every owner/caller; add a
+  discriminating control that fails the wrong method; run focused tests, then
+  neighbors, then the full exact-head matrix.
+- **Never weaken** a cap, filter, tolerance, resource gate, assertion or failed
+  candidate to obtain green CI. A skipped gate is not a pass.
+- **Preserve user work and inherited processes.** Do not reset, stash, delete or
+  overwrite dirty checkouts; do not stop a process without current-session
+  ownership proof.
+- **One writer per path.** Integration owns registrations, exports, shared IO,
+  workflows and global docs; package slices own their exact source paths.
+- **Main publication order:** validation branch → exact-head focused/full CI →
+  fast-forward `main` → record evidence. A post-merge source change needs a new
+  exact-head run.
+
+## Progress snapshot at goal start
+
+| Item | State |
+|---|---|
+| Main baseline | `8644e7f`; 29/29 CI jobs green |
+| Milestones | 23 checked / 56 open / 79 |
+| Packages | P01 complete; P00/P23/P30 in progress; 40 open |
+| Current work | CGL direct-restore test alias fixed and locally verified |
+| Hardware | CI covers 2/4/8-rank MPI and CUDA host loads; real devices and multi-node remain separate gates |
+
+## Execution log
+
+| Date | Item | Evidence | State |
+|---|---|---|---|
+| 2026-11-30 | Fast-forwarded `main` to `8644e7f` | `git push`; 29/29 exact-SHA CI run 42832925198 | done |
+| 2026-11-30 | CGL direct-restore mismatch root cause | test fixture closure alias; `st === reference` proven; local test 17/17 | fixed locally, remote pending |
+
+Detailed queue and dependencies: [PLAN.md](PLAN.md).
