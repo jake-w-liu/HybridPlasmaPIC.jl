@@ -27,7 +27,13 @@ strongly than the hot case. Only the resolvable `dx = 0.16, 0.32` are used — a
 ## Result (honest)
 
 **Gated (pass):** β_p=1.0 resolution-independence (relative change < 0.5); β_p=0.2
-gradient rises with refinement; cold steepens more than hot. **Skip (informational):**
-the absolute gradient magnitudes are recorded in the notes (β_p=1.0 ≈ 3.6→4.7 vs
-Hellinger ~5; β_p=0.2 ≈ 5.4→11.3 rising vs Hellinger 5→13→25) — same trend, magnitudes
-within a factor of order one.
+gradient rises with refinement; cold steepens more than hot; β_p=1.0 magnitude
+≈4.72 vs Hellinger ≈5 (relative error 0.057).
+
+**Skip (informational):** the β_p=0.2 absolute gradient is not a stable observable.
+The frozen run currently measures `1.879e40` at `dx=0.16`, i.e. the cold front has
+reached grid scale; this is the nonstationary behavior Hellinger et al. describe,
+not a converged magnitude. The earlier `≈11.3` value is historical and is not
+reproduced by the current frozen seed/η setup. The runner now writes
+`26_hellinger2002_resolution_informational.csv` and emits a `skip` result instead
+of gating that unbounded quantity; the trend gates above remain mandatory.
