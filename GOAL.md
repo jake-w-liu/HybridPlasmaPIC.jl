@@ -71,9 +71,10 @@ presence, a focused test or a green primitive does not close a package.
 ## In-flight state (2026-11-30)
 
 - `main` is `a086156`; exact-head full CI run `46448967006` is in flight.
-- Branch `goal/complete-all-20261130` is `488ecb8`. Its changes after
+- Branch `goal/complete-all-20261130` is `272a317`. Its changes after
   `a086156` are documentation and the manual Metal runner only; the package
   source/test-suite tree is unchanged, and the actual-M5 Metal rerun is green.
+  P02 is science accepted; P17/P30 have local exact-dependency passes.
 - When run `46448967006` is green, fast-forward `main` to the branch tip and
   record the exact-SHA URL. Do not start a duplicate full run before it finishes.
 - The next substantive blocker is P04 G9: the warmed 8-cell Yee step allocates
