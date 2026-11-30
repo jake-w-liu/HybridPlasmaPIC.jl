@@ -467,3 +467,9 @@ formatter on `implicit_hybrid.jl`. The generated `formatter.patch` was applied
 `82a2fa1`. The merged tree includes the 61% Yee optimization, the validation
 fixes and the P16 exact-probe cache. Merged exact-head run `46517282521` is the
 integration gate; `main` stays at `7510fd1` until it is green.
+
+P32's existing D2/3 CIC isothermal numerical-reservoir source passes
+`test_open_hall_hybrid.jl` 34/34 locally. This only accepts the present
+essentials; the physical SAT/reflection regime, independent adjoint/face-work/
+manufactured tests, pressure/free-energy ledgers, reservoir/birth phase, time
+control and full histories/RNG restart remain open.
