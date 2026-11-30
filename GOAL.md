@@ -70,15 +70,16 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-12-01)
 
-- `main` is `a086156`.
-- Yee branch `goal/complete-all-20261130` tip is `0266ea9`: source `30f9542`
-  (exact Yee deposition optimization, 1,944,576 -> 763,184 bytes, 61%) plus the
-  exact formatter spacing patch and validation/docs. Exact-head run
-  `46499265429` is queued. Fast-forward `main` to `0266ea9` when green.
+- `main` is `7510fd1`: the exact Yee deposition optimization (1,944,576 ->
+  763,184 bytes, 61%) plus the formatter patch and validation/docs. Run
+  `46499265429` passed 28/29 jobs; the only failure was formatting of a
+  validation harness, fixed with the exact generated artifact and verified
+  locally. The source tree is the tested `0266ea9` tree.
 - P16 branch `goal/p16-implicit-20261201` tip is `e8fdae4`: exact Jacobian
   probe/scale cache, implicit step 6,373,488 -> 5,826,240 bytes (8.6%), all
-  implicit-hybrid/pressure/phase/checkpoint tests pass. Exact-head run
-  `46502365278` is queued. Integrate only after that run is green.
+  implicit-hybrid/pressure/phase/checkpoint tests pass. Run `46502365278` is
+  23/29 green with 5 jobs running. Merge/rebase onto `main` and require a merged
+  exact-head run before fast-forwarding.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's old fixed `dt=0.02` was 1.74× `recommended_dt` at
   dx=0.16 and blew up; stable `dt` gives a finite cold gradient 7.939 vs

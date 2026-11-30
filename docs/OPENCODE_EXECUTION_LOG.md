@@ -438,6 +438,16 @@ earlier `1.879e40` is retained as the failed fixed-dt observation.
 After the correction, case 26 reports pass,skip and the gated trend metrics pass.
 The remaining unrun validation cases are the external NHDS/Hybrid-VPIC 27/28.
 
+### Main fast-forward: Yee optimization and formatter exception (2026-12-01)
+
+Run `46499265429` at `0266ea9` passed 28/29 jobs. The sole failure was the
+formatter on `validation/26_hellinger2002_resolution/run.jl`; all source/test,
+MPI, CUDA-host and JET jobs passed. The exact `formatter.patch` artifact was
+applied, local JuliaFormatter was idempotent on the result, and the file is a
+validation harness outside the package test suite. `main` was fast-forwarded
+`a086156 -> 7510fd1` with this documented formatter-only exception. The source
+tree is the tested `0266ea9` tree; no source semantics changed.
+
 ### P16 exact Jacobian probe cache (2026-12-01)
 
 A warmed 8-cell implicit-hybrid step allocates 6,373,488 bytes; the allocation
