@@ -257,11 +257,16 @@ A warmed `YeeElectromagneticPIC` step on the existing 8-cell/2-particle fixture
 measures **1.94 MB** (`@allocated`) and **31,779 allocations** per call on Julia
 1.13.1 with SpectralOperators 0.1.9. `Profile.Allocs` attributes the dominant
 bytes to `Base.GMP.MPQ._MPQ` and `BigInt`, i.e. the exact-rational step gates and
-energy/work diagnostics that run every step. This is a confirmed G9 resource
-gap, not noise and not a reason to weaken the numerical checks. Possible repair
-directions are preallocated GMP buffers, conditional exact replay with a proven
-a-priori certificate on ordinary paths, or cheaper interval checks; none is
-implemented or accepted here. P04 remains `science accepted`, not `complete`.
+energy/work diagnostics that run every step. The largest owners are
+`_yee_cloud_path_primitive` (~271 KB), `_yee_cloud_edge` (~221 KB),
+`_yee_cloud_primitives` (~411 KB across lines 44–51), `_exact_rational`
+(~86 KB), `_field_square_sum_exact` (~52 KB) and the transverse cloud rational
+helpers. This is a confirmed G9 resource gap, not noise and not a reason to
+weaken the numerical checks. Possible repair directions are preallocated GMP
+buffers, a bounded Int128 rational fast path with BigInt fallback, conditional
+exact replay with a proven a-priori certificate on ordinary paths, or cheaper
+interval checks; none is implemented or accepted here. P04 remains
+`science accepted`, not `complete`.
 
 ### Metal actual-device run and private-storage repair (2026-11-30)
 
@@ -279,6 +284,14 @@ Actual Apple M5 rerun with Metal 1.12.1 and private storage: **pass**. The
 runner reports 3,202/3,202 optional Metal particle-storage checks, 84 gathered
 finite-field admission checks, 220 metal gathered-field rejection checks, 44
 empty-population storage checks, 166 scheduling/native-bit checks and 42
-barrier/guarded-commit checks. This is actual-device evidence for the Metal
-primitive scope, not for a resident Metal solver or any CUDA device path; P12
-stays `in progress` and P13 stays open.
+barrier/guarded-commit checks. The extended runner also passes 522 uniform-push
+dimension/thread-group checks, 108 independent free-drift/electric checks, 96
+magnetic-rotation checks, 86 parameter-rejection checks, 78 original-factor
+admission checks, 12 unresolved-timestep checks and 516 shape-boundary checks.
+This is actual-device evidence for the Metal primitive scope, not for a resident
+Metal solver or any CUDA device path; P12 stays `in progress` and P13 stays
+open. The preceding run still used the GitHub SpectralOperators dependency; the
+runner now pins registered 0.1.9. The pinned Apple-M5 rerun passes with the same
+5,176-plus counts and Metal 1.12.1, so the Metal primitive evidence matches the
+CI dependency exactly. CUDA actual-NVIDIA and fixed-cost timing gates remain
+open.
