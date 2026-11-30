@@ -68,4 +68,16 @@ presence, a focused test or a green primitive does not close a package.
 | 2026-11-30 | Fast-forwarded `main` to `8644e7f` | `git push`; 29/29 exact-SHA CI run 42832925198 | done |
 | 2026-11-30 | CGL direct-restore mismatch root cause | test fixture closure alias; `st === reference` proven; local test 17/17 | fixed locally, remote pending |
 
+## In-flight state (2026-11-30)
+
+- `main` is `a086156`; exact-head full CI run `46448967006` is in flight.
+- Branch `goal/complete-all-20261130` is `488ecb8`. Its changes after
+  `a086156` are documentation and the manual Metal runner only; the package
+  source/test-suite tree is unchanged, and the actual-M5 Metal rerun is green.
+- When run `46448967006` is green, fast-forward `main` to the branch tip and
+  record the exact-SHA URL. Do not start a duplicate full run before it finishes.
+- The next substantive blocker is P04 G9: the warmed 8-cell Yee step allocates
+  ~1.94 MB/step, dominated by `Rational{BigInt}`/GMP `_MPQ` in
+  `src/coupling/shapes.jl` and exact energy diagnostics.
+
 Detailed queue and dependencies: [PLAN.md](PLAN.md).
