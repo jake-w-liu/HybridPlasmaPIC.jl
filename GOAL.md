@@ -57,8 +57,8 @@ presence, a focused test or a green primitive does not close a package.
 |---|---|
 | Main baseline | `8644e7f`; 29/29 CI jobs green |
 | Milestones | 23 checked / 56 open / 79 |
-| Packages | P00 and P01 complete; P23/P30 in progress; 40 open |
-| Current work | CGL direct-restore test alias fixed and locally verified |
+| Packages | P00/P01 complete; P04 science accepted; P23/P30/P35 in progress; 39 open |
+| Current work | CGL direct-restore test alias fixed; focused head passes both runtimes |
 | Hardware | CI covers 2/4/8-rank MPI and CUDA host loads; real devices and multi-node remain separate gates |
 
 ## Execution log

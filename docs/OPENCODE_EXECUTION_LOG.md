@@ -228,3 +228,25 @@ The repaired test uses distinct `state`/`particles` locals, asserts
 focused CI is the next gate. This supersedes the earlier conclusion that the
 direct-restore continuation path does not advance; that conclusion was an
 artifact of the aliased fixture.
+
+Focused exact-head evidence: `Implementation essentials` run
+[46446955997](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46446955997)
+at `8dc5016` passes `collisional-cgl` on Julia 1.12.7 and latest stable. The
+source/test tree is unchanged by the subsequent documentation commit
+`a086156`; that commit was fast-forwarded to `main`. The local rerun with the
+resolved SpectralOperators 0.1.9 environment also passes 80/80, 13/13, 19/19,
+36/36 and 17/17 in the five CGL testsets.
+
+### P04 bounded-Yee science acceptance (2026-11-30)
+
+The existing bounded-Yee tests already cover P04's close criteria for its
+declared scope. `test_bounded_maxwell.jl` passed locally on Julia 1.13.1 with
+SpectralOperators 0.1.9, including analytic periodic dispersion, PEC/mixed
+cavity modes, spatial/temporal second order, pulse transport/reflection,
+divergence and energy/Poynting. The four coupled Yee files cover independent
+two-kick continuity/work, both polarizations, force-driven refinement,
+late-failure undo and full checkpoint/archive continuation; they are in the
+green 29/29 exact-head run 42832925198 at `8644e7f`. P04 is recorded as
+`science accepted`, not `complete`: G9 whole-step resource/peak-memory
+acceptance and a fresh final audit remain, and P05–P07 keep the general
+material/absorber/production scope open.
