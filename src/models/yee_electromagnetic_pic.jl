@@ -214,17 +214,38 @@ function _ye_admit_step(st::YeeElectromagneticPIC, species, dt, energy)
     return nothing
 end
 function _ye_gather(fields, x, g, shape)
-    E = (
-        _yee_cloud_field_rational(fields.E[1], x, nothing, g, shape),
-        _yee_cloud_nodal_rational(fields.E[2], x, g, shape),
-        _yee_cloud_nodal_rational(fields.E[3], x, g, shape),
-    )
-    B = (
-        zero(E[1]),
-        _yee_cloud_field_rational(fields.B[2], x, nothing, g, shape),
-        _yee_cloud_field_rational(fields.B[3], x, nothing, g, shape),
-    )
-    return E, B
+    h = _exact_rational(g.L[1]) / g.n[1]
+    a = _exact_rational(shape.half_width)
+    twoa2 = 2a^2
+    position = _exact_rational(x)
+    # E1, B2 and B3 share the stationary cumulative-derivative weights.
+    e1 = b2 = b3 = zero(h)
+    edges = _yee_cloud_edge_span(position, position, h, a, g.n[1])
+    first_edge = first(edges)
+    left = _yee_cloud_P(position - first_edge * h, a, twoa2)
+    for e in edges
+        right = _yee_cloud_P(position - (e + 1) * h, a, twoa2)
+        coefficient = (left - right) / h
+        e1 += _exact_rational(fields.E[1][e+1]) * coefficient
+        b2 += _exact_rational(fields.B[2][e+1]) * coefficient
+        b3 += _exact_rational(fields.B[3][e+1]) * coefficient
+        left = right
+    end
+    # E2 and E3 share the nodal second-difference weights.
+    e2 = e3 = zero(h)
+    nodes = _yee_cloud_node_span(position, position, h, a, g.n[1])
+    first_node = first(nodes)
+    previous = _yee_cloud_R(position - (first_node - 1) * h, a, twoa2)
+    current = _yee_cloud_R(position - first_node * h, a, twoa2)
+    for node in nodes
+        following = _yee_cloud_R(position - (node + 1) * h, a, twoa2)
+        coefficient = (previous - 2 * current + following) / h
+        e2 += _exact_rational(fields.E[2][node+1]) * coefficient
+        e3 += _exact_rational(fields.E[3][node+1]) * coefficient
+        previous, current = current, following
+    end
+    dx = _exact_rational(g.dx[1])
+    return (dx * e1, e2, e3), (zero(e1), dx * b2, dx * b3)
 end
 
 function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}

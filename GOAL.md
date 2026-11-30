@@ -57,8 +57,8 @@ presence, a focused test or a green primitive does not close a package.
 |---|---|
 | Main baseline | `8644e7f`; 29/29 CI jobs green |
 | Milestones | 23 checked / 56 open / 79 |
-| Packages | P00 and P01 complete; P23/P30 in progress; 40 open |
-| Current work | CGL direct-restore test alias fixed and locally verified |
+| Packages | P00/P01 complete; P02/P04/P29 science accepted; P08/P12/P16/P17/P19/P21/P23/P25/P27/P30/P35 in progress; 28 open |
+| Current work | CGL focused head green; actual-M5 Metal primitives green; P04 step allocates ~1.94 MB |
 | Hardware | CI covers 2/4/8-rank MPI and CUDA host loads; real devices and multi-node remain separate gates |
 
 ## Execution log
@@ -67,5 +67,27 @@ presence, a focused test or a green primitive does not close a package.
 |---|---|---|---|
 | 2026-11-30 | Fast-forwarded `main` to `8644e7f` | `git push`; 29/29 exact-SHA CI run 42832925198 | done |
 | 2026-11-30 | CGL direct-restore mismatch root cause | test fixture closure alias; `st === reference` proven; local test 17/17 | fixed locally, remote pending |
+
+## In-flight state (2026-12-01)
+
+- `main` is `a086156`.
+- Yee branch `goal/complete-all-20261130` tip is `0266ea9`: source `30f9542`
+  (exact Yee deposition optimization, 1,944,576 -> 763,184 bytes, 61%) plus the
+  exact formatter spacing patch and validation/docs. Exact-head run
+  `46499265429` is queued. Fast-forward `main` to `0266ea9` when green.
+- P16 branch `goal/p16-implicit-20261201` tip is `e8fdae4`: exact Jacobian
+  probe/scale cache, implicit step 6,373,488 -> 5,826,240 bytes (8.6%), all
+  implicit-hybrid/pressure/phase/checkpoint tests pass. Exact-head run
+  `46502365278` is queued. Integrate only after that run is green.
+- Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
+  pass locally. Case 26's old fixed `dt=0.02` was 1.74× `recommended_dt` at
+  dx=0.16 and blew up; stable `dt` gives a finite cold gradient 7.939 vs
+  Hellinger ≈13, retained informational. Only external cases 27/28 remain.
+- 8-rank metadata passes locally in ~4.5 min: 80/80 span checks per rank and
+  11,016/11,016 collective-rejection checks; the earlier CI stall was
+  runner-specific.
+- P02/P04/P29 are science accepted; P08/P12/P16/P17/P19/P21/P23/P25/P27/P30/P35
+  are in progress. P04 G9 remains open at ~0.76 MB/step; P16 exact residual
+  conversions still dominate at ~5.8 MB/step.
 
 Detailed queue and dependencies: [PLAN.md](PLAN.md).

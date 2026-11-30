@@ -17,12 +17,22 @@ tmp_project = mktempdir(; prefix = "hybridplasmapic-metal-test-")
 
 try
     Pkg.activate(tmp_project)
-    Pkg.add(Pkg.PackageSpec(url = "https://github.com/jake-w-liu/SpectralOperators.jl.git"))
+    # The backend tests require device-only storage so scalar indexing cannot
+    # silently fall back to host memory. Metal defaults to unified memory,
+    # where scalar indexing is legal; opt into private storage for this run.
+    write(
+        joinpath(tmp_project, "LocalPreferences.toml"),
+        "[Metal]\ndefault_storage = \"private\"\n",
+    )
+    # Match the accepted dependency exactly; do not test an unreleased main.
+    Pkg.add(Pkg.PackageSpec(name = "SpectralOperators", version = "0.1.9"))
     Pkg.develop(Pkg.PackageSpec(path = PKG_DIR))
     Pkg.add(Pkg.PackageSpec(name = "Metal"))
     Pkg.instantiate()
 
     include(joinpath(TEST_DIR, "test_gpu_backend.jl"))
+    include(joinpath(TEST_DIR, "test_metal_uniform_push.jl"))
+    include(joinpath(TEST_DIR, "test_ngp_metal_boundaries.jl"))
 finally
     rm(tmp_project; force = true, recursive = true)
 end

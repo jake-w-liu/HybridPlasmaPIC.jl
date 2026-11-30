@@ -228,3 +228,225 @@ The repaired test uses distinct `state`/`particles` locals, asserts
 focused CI is the next gate. This supersedes the earlier conclusion that the
 direct-restore continuation path does not advance; that conclusion was an
 artifact of the aliased fixture.
+
+Focused exact-head evidence: `Implementation essentials` run
+[46446955997](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46446955997)
+at `8dc5016` passes `collisional-cgl` on Julia 1.12.7 and latest stable. The
+source/test tree is unchanged by the subsequent documentation commit
+`a086156`; that commit was fast-forwarded to `main`. The local rerun with the
+resolved SpectralOperators 0.1.9 environment also passes 80/80, 13/13, 19/19,
+36/36 and 17/17 in the five CGL testsets.
+
+### P04 bounded-Yee science acceptance (2026-11-30)
+
+The existing bounded-Yee tests already cover P04's close criteria for its
+declared scope. `test_bounded_maxwell.jl` passed locally on Julia 1.13.1 with
+SpectralOperators 0.1.9, including analytic periodic dispersion, PEC/mixed
+cavity modes, spatial/temporal second order, pulse transport/reflection,
+divergence and energy/Poynting. The four coupled Yee files cover independent
+two-kick continuity/work, both polarizations, force-driven refinement,
+late-failure undo and full checkpoint/archive continuation; they are in the
+green 29/29 exact-head run 42832925198 at `8644e7f`. P04 is recorded as
+`science accepted`, not `complete`: G9 whole-step resource/peak-memory
+acceptance and a fresh final audit remain, and P05–P07 keep the general
+material/absorber/production scope open.
+
+### P04 resource preflight exposes exact-arithmetic cost (2026-11-30)
+
+A warmed `YeeElectromagneticPIC` step on the existing 8-cell/2-particle fixture
+measures **1.94 MB** (`@allocated`) and **31,779 allocations** per call on Julia
+1.13.1 with SpectralOperators 0.1.9. `Profile.Allocs` attributes the dominant
+bytes to `Base.GMP.MPQ._MPQ` and `BigInt`, i.e. the exact-rational step gates and
+energy/work diagnostics that run every step. The largest owners are
+`_yee_cloud_path_primitive` (~271 KB), `_yee_cloud_edge` (~221 KB),
+`_yee_cloud_primitives` (~411 KB across lines 44–51), `_exact_rational`
+(~86 KB), `_field_square_sum_exact` (~52 KB) and the transverse cloud rational
+helpers. This is a confirmed G9 resource gap, not noise and not a reason to
+weaken the numerical checks. Possible repair directions are preallocated GMP
+buffers, a bounded Int128 rational fast path with BigInt fallback, conditional
+exact replay with a proven a-priori certificate on ordinary paths, or cheaper
+interval checks; none is implemented or accepted here. P04 remains
+`science accepted`, not `complete`.
+
+### Metal actual-device run and private-storage repair (2026-11-30)
+
+`julia test/run_metal_backend.jl` on the Apple M5 reached the real Metal
+backend. The first run reported 3,201 passes and one failure at
+`test/test_gpu_backend.jl:227`: scalar indexing into a device particle array did
+not throw because Metal.jl defaults to unified memory. This is a residency-test
+setup defect, not a kernel result. The runner now writes
+`[Metal]\ndefault_storage = "private"` to its temporary project's
+`LocalPreferences.toml` before instantiation so the scalar-indexing guard is
+meaningful. The actual-M5 rerun is the acceptance gate; no Metal completion is
+claimed until it passes.
+
+Actual Apple M5 rerun with Metal 1.12.1 and private storage: **pass**. The
+runner reports 3,202/3,202 optional Metal particle-storage checks, 84 gathered
+finite-field admission checks, 220 metal gathered-field rejection checks, 44
+empty-population storage checks, 166 scheduling/native-bit checks and 42
+barrier/guarded-commit checks. The extended runner also passes 522 uniform-push
+dimension/thread-group checks, 108 independent free-drift/electric checks, 96
+magnetic-rotation checks, 86 parameter-rejection checks, 78 original-factor
+admission checks, 12 unresolved-timestep checks and 516 shape-boundary checks.
+This is actual-device evidence for the Metal primitive scope, not for a resident
+Metal solver or any CUDA device path; P12 stays `in progress` and P13 stays
+open. The preceding run still used the GitHub SpectralOperators dependency; the
+runner now pins registered 0.1.9. The pinned Apple-M5 rerun passes with the same
+5,176-plus counts and Metal 1.12.1, so the Metal primitive evidence matches the
+CI dependency exactly. CUDA actual-NVIDIA and fixed-cost timing gates remain
+open.
+
+### Collision and implicit local science pass (2026-12-01)
+
+With Julia 1.13.1 and SpectralOperators 0.1.9, `test/test_collisions.jl` passes
+its BGK/Coulomb/MCC/ionization conservation, unequal-weight, odd-N,
+extreme-scale, determinism, transactional-failure and alias suites;
+`test/test_collisional_physics.jl` passes 896 + 60 invariants. P02 is recorded
+as `science accepted`; its complete-call timing/allocation/peak-memory campaign
+(M013) remains open.
+
+`test/test_implicit_hybrid.jl` passes 48 + 26 + 6 assertions (independent
+exact-rational Picard oracle, failure rollback, bitwise checkpoint/archive), and
+`test/test_empic_coupled_error_control.jl` passes 800 + 24 + 432 + 100 + 88 + 28
++ 46 (independent projected Euler–Heun reference, cuts/seam/pending force,
+rejection/rollback/schema4 restart, relativistic C1, exact right edge and view
+destinations). P17 and P30 move to `in progress`; temporal-order/EM/NGP/true-
+error/resource gates remain open.
+
+`test/test_empic_persistent_schedule.jl` passes 306+24+4+10+32+34 assertions on
+the same exact dependency: persistent nondividing calendar/force reference,
+admission/fractional caps/empty rows/tiny gaps, sampled adaptive decisions,
+transactional failure/retry, actual final midpoint current, and schema3
+raw/archive continuation/corruption rejection. P29 moves to `in progress`;
+independent corrected-current/endpoint continuity, species permutations and
+collection intersections remain open.
+
+The P23 adaptive/periodic-adaptive composite electrostatic focused suites rerun
+locally on the same exact dependency and pass 325 + 384 assertions. P23 remains
+`in progress` for material/electrode/mixed-axis, independent refinement and
+resource gates.
+
+### 8-rank metadata runner stall, local pass (2026-12-01)
+
+Run `46448967006` at `a086156` was cancelled after the 8-rank
+`distributed FFT metadata regressions` step remained in progress for over an
+hour with no log artifact. The same launcher
+(`tools/ci_distributed_fft.jl metadata ... 8`) was run locally at eight ranks:
+all eight ranks passed 80/80 metadata-span checks and 11,016/11,016 collective
+alias-rejection checks, with per-rank durations 4:04-4:31 and no deadlock. The
+local process was CPU-bound in compilation, not blocked in MPI. The stall is
+therefore a runner/resource issue, not a test or collective-path defect.
+
+A replacement exact-head run, `46462118321`, was dispatched on the same `main`
+SHA. The cancelled run's remaining `cancelled` jobs are not evidence of test
+failure. P08 records the local 8-rank pass and stays `in progress` for broader
+layout/partition/restart gates.
+
+### Toroidal, sheared and slab-GK local science passes (2026-12-01)
+
+The same exact dependency passes coupled toroidal-annulus essentials (98),
+periodic-shear essentials (52), slab-GK full-f essentials (42), Ring-TSC
+deposit/Larmor radius (10), full-k field solve with E×B/parallel drift and
+free-energy diagnostics (1174), and invariant/domain guards (14). P19 and P21
+move to `in progress`; weighted adjoint/boundary work, collective GK mode,
+truncation order/refinement, solve-failure/reuse and resource gates remain
+open.
+
+P29 collection/species intersections also pass on the same dependency:
+`test_empic_species.jl` 634 assertions (fixed populations, summed midpoint
+current, all-species combination, fast-step, late rejection, state-preserving
+preflight, checkpoint/archive/strided restore) and `test_empic1d_species.jl`
+380 assertions (specialized currents/continuity/phases, planar/late rejection,
+restart, dividing schedules, unequal-mass refinement order ~1.95, S1 migration).
+P29 moves to `science accepted`; exact-head full CI and broader
+collision/boundary/partition/device intersections remain open.
+
+### Quick validation matrix (2026-12-01)
+
+`validation/run_validation.jl --quick --no-plots` passes 18/20 cases in the
+base project. The two apparent failures are optional-extension cases 16 and 17;
+after installing HDF5/PencilArrays/PencilFFTs, both pass: case 16 reports HDF5
+roundtrip error 0 and case 17 reports forward FFT 0 and roundtrip
+4.61e-16 against 1e-11. The effective quick matrix is therefore 20/20, covering
+analytic Poisson, Hall, spectral, particle push/collision, coupling, boundaries,
+closures, metrics, IO, API, runtime, threads, pencil/MPI, HDF5, distributed FFT,
+published Preisser summary, spacecraft diagnostics and multidimensional ramps.
+P25/P27 move to `in progress`; deeper cases 18–20 and 24–35 remain unrun.
+
+### Yee exact-deposition allocation optimization (2026-12-01)
+
+The P04 G9 hotspot was attacked without changing the exact numerical contract:
+
+- Added cumulative-only `R`, derivative-only `P` and path-only `U` primitives and
+  reused the right endpoint of each edge/node as the next left endpoint.
+- Hoisted `2a²` and `24a²` per kernel instead of recomputing them in every
+  primitive call.
+- Fused the shared E1/B2/B3 derivative weights and E2/E3 nodal weights into one
+  gather pass per particle, replacing five geometry walks with two.
+
+Warmed local 8-cell/2-particle step allocation: **1,944,576 → 1,587,072 →
+1,009,696 → 965,920 → 763,184 bytes** (61% reduction). Exact outputs are
+preserved: the longitudinal and electromagnetic suites pass, including
+independent two-kick continuity, work/energy defects, both polarizations,
+temporal refinement and checkpoint/archive; the particle-charge, bounded
+Maxwell, impact and absorbing suites also pass. P04 remains `science accepted`;
+G9 is still open at ~0.76 MB/step, and a new exact-head CI run is required.
+
+The source push also exposed a queue problem: every documentation push had
+started its own 29-job run, leaving eleven queued matrices. All superseded
+OpenCode-created docs/older-SHA runs were cancelled, retaining only
+`46477291639` for `30f9542`. This is a queue cleanup, not a pass; the source run
+is still queued.
+
+### Deeper validation cases 18–20 and 29–31 (2026-12-01)
+
+Local exact-dependency validation passes:
+
+- 18 hybrid ion-acoustic: relative frequency error 5.072e-4 (tol 0.03).
+- 19 CAM-CL/CN: ion-acoustic 5.072e-4, CAM-CL vs hybrid 0, CN modulus 0,
+  whistler energy 4.66e-15, Euler stiff margin 0, resolved agreement 2.25e-4,
+  CN stiff energy 3.77e-15.
+- 20 2D EMPIC transverse: relative frequency 1.364e-2 (tol 0.03), charge
+  residual 3.26e-12 (tol 1e-8).
+- 29 firehose: unstable growth, sub-threshold noise control, theoretical
+  threshold and stable-energy separation all pass.
+- 30 EMIC: same four threshold/growth/control checks pass.
+- 31 Weibel: unstable B_z growth, no-stream control, threshold and energy
+  separation pass.
+
+P25/P27 remain `in progress`; cases 24–28 and 32–35 are still unrun.
+
+### Cases 24–35 and the case-26 cold-gradient correction (2026-12-01)
+
+The remaining local validation batch passes cases 24 (shock driver sweep), 25
+(Leroy 1982), 26 (Hellinger resolution trend), 32 (reconnection), 33 (Raycon)
+and 34/35 (production parallel/oblique dispersion). The batch initially had one
+failure: case 26's `beta0.2_gradient_magnitude_vs_Hellinger_fig1_rel_error`
+reported `1.879e40` instead of `13`, tolerance `0.3`.
+
+Root cause: `recommended_dt` at `dx=0.16` is `0.0115`, but the case hardcoded
+`dt=0.02` (1.74x), so the cold fine run violated the whistler CFL. Increasing
+only `NB` to 8 did not fix it (`1.656e83`); using `recommended_dt` with safety
+0.8 and keeping the same final time removes the blow-up. The cold fine gradient
+is then finite at **7.939** vs Hellinger ≈13 (0.61x). It remains informational
+because the cold front is nonstationary and the 30% magnitude tolerance is not
+claimed; the trend and hot-magnitude gates pass. The runner writes the cold
+value to `26_hellinger2002_resolution_informational.csv` and returns a `skip`
+result. This is a validation harness/CFL correction, not a solver pass; the
+earlier `1.879e40` is retained as the failed fixed-dt observation.
+
+After the correction, case 26 reports pass,skip and the gated trend metrics pass.
+The remaining unrun validation cases are the external NHDS/Hybrid-VPIC 27/28.
+
+### P16 exact Jacobian probe cache (2026-12-01)
+
+A warmed 8-cell implicit-hybrid step allocates 6,373,488 bytes; the allocation
+profile attributes 2.1 MB to `_exact_rational` and another ~1.4 MB to repeated
+Jv/residual exact work. Branch `goal/p16-implicit-20261201` commit `e8fdae4`
+caches exact base `z` and per-index scales in `_ImplicitHybridJacobian`,
+refreshes `z` once per Newton iterate, and converts `epsilon`/`alpha` once per
+attempt. The step drops to 5,826,240 bytes (8.6%) with exact outputs preserved;
+the implicit-hybrid, evolving-pressure, phase and checkpoint suites pass.
+Exact-head run `46502365278` is queued. P16 remains `in progress`: exact
+residual conversions, true residual/scaling/Jv/GMRES budgets, the timestep
+advisory and further FFT/Krylov work remain open.
