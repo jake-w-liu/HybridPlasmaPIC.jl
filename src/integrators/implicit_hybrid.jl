@@ -991,6 +991,10 @@ function _implicit_hybrid_residual!(
     i, offset = 0, 0
     vmax = zero(T)
     Q = _exact_rational
+    Qh = Q(w.h)
+    Qvscale = Q(w.velocity_scale)
+    Qbscale = Q(w.magnetic_scale)
+    Qpscale = Q(w.pressure_scale)
     for (mid, old) in zip(w.midpoint_species, w.old_species)
         n = length(old.weight)
         indices = (offset+1):(offset+n)
@@ -1020,7 +1024,7 @@ function _implicit_hybrid_residual!(
             all(isfinite, kicked) || throw(_ImplicitHybridTrialError(:boris_range))
             for c = 1:3
                 index = i + (c - 1) * n + p
-                value = _from_exact(T, (Q(z[index]) - Q(kicked[c])) / Q(w.velocity_scale))
+                value = _from_exact(T, (Q(z[index]) - Q(kicked[c])) / Qvscale)
                 isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
                 out[index] = value
                 vmax = max(vmax, abs(value))
@@ -1037,7 +1041,7 @@ function _implicit_hybrid_residual!(
         i += 1
         value = _from_exact(
             T,
-            (Q(z[i]) - Q(w.old.B[c][I]) - Q(w.h) * Q(w.rate[c][I])) / Q(w.magnetic_scale),
+            (Q(z[i]) - Q(w.old.B[c][I]) - Qh * Q(w.rate[c][I])) / Qbscale,
         )
         isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
         out[i] = value
@@ -1050,7 +1054,7 @@ function _implicit_hybrid_residual!(
         for I in eachindex(w.old.pe)
             i += 1
             exact =
-                (Q(z[i]) - Q(w.old.pe[I]) - Q(w.h) * Q(w.pressure_rate[I])) / Q(w.pressure_scale)
+                (Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])) / Qpscale
             value = _from_exact(T, exact)
             isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
             out[i] = value
