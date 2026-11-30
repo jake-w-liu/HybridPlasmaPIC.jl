@@ -250,3 +250,35 @@ green 29/29 exact-head run 42832925198 at `8644e7f`. P04 is recorded as
 `science accepted`, not `complete`: G9 whole-step resource/peak-memory
 acceptance and a fresh final audit remain, and P05–P07 keep the general
 material/absorber/production scope open.
+
+### P04 resource preflight exposes exact-arithmetic cost (2026-11-30)
+
+A warmed `YeeElectromagneticPIC` step on the existing 8-cell/2-particle fixture
+measures **1.94 MB** (`@allocated`) and **31,779 allocations** per call on Julia
+1.13.1 with SpectralOperators 0.1.9. `Profile.Allocs` attributes the dominant
+bytes to `Base.GMP.MPQ._MPQ` and `BigInt`, i.e. the exact-rational step gates and
+energy/work diagnostics that run every step. This is a confirmed G9 resource
+gap, not noise and not a reason to weaken the numerical checks. Possible repair
+directions are preallocated GMP buffers, conditional exact replay with a proven
+a-priori certificate on ordinary paths, or cheaper interval checks; none is
+implemented or accepted here. P04 remains `science accepted`, not `complete`.
+
+### Metal actual-device run and private-storage repair (2026-11-30)
+
+`julia test/run_metal_backend.jl` on the Apple M5 reached the real Metal
+backend. The first run reported 3,201 passes and one failure at
+`test/test_gpu_backend.jl:227`: scalar indexing into a device particle array did
+not throw because Metal.jl defaults to unified memory. This is a residency-test
+setup defect, not a kernel result. The runner now writes
+`[Metal]\ndefault_storage = "private"` to its temporary project's
+`LocalPreferences.toml` before instantiation so the scalar-indexing guard is
+meaningful. The actual-M5 rerun is the acceptance gate; no Metal completion is
+claimed until it passes.
+
+Actual Apple M5 rerun with Metal 1.12.1 and private storage: **pass**. The
+runner reports 3,202/3,202 optional Metal particle-storage checks, 84 gathered
+finite-field admission checks, 220 metal gathered-field rejection checks, 44
+empty-population storage checks, 166 scheduling/native-bit checks and 42
+barrier/guarded-commit checks. This is actual-device evidence for the Metal
+primitive scope, not for a resident Metal solver or any CUDA device path; P12
+stays `in progress` and P13 stays open.
