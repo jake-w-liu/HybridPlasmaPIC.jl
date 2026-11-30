@@ -351,3 +351,12 @@ free-energy diagnostics (1174), and invariant/domain guards (14). P19 and P21
 move to `in progress`; weighted adjoint/boundary work, collective GK mode,
 truncation order/refinement, solve-failure/reuse and resource gates remain
 open.
+
+P29 collection/species intersections also pass on the same dependency:
+`test_empic_species.jl` 634 assertions (fixed populations, summed midpoint
+current, all-species combination, fast-step, late rejection, state-preserving
+preflight, checkpoint/archive/strided restore) and `test_empic1d_species.jl`
+380 assertions (specialized currents/continuity/phases, planar/late rejection,
+restart, dividing schedules, unequal-mass refinement order ~1.95, S1 migration).
+P29 moves to `science accepted`; exact-head full CI and broader
+collision/boundary/partition/device intersections remain open.
