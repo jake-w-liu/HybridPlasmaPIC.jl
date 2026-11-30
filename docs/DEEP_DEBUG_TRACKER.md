@@ -530,14 +530,19 @@ integration state and remaining work are recorded above.
   checks compare with measured bare-array storage after retaining the original
   invalid payload-only estimate. Pushed as `839c109`; exact-SHA CI remains. No global simulator
   completeness or optimization claim follows from these passes.
-- [ ] Repair the inherited Boris coefficient range failure found during the
+- [x] Repair the inherited Boris coefficient range failure found during the
   ES collection audit. **VERIFIED:** finite q/m and dt with zero fields produce
-  `(NaN, NaN, NaN)` because `src/particles/boris.jl:16` forms an overflowing
-  coefficient before field multiplication. The Float32/64 equilibrium witness
-  retains two passes, two failures and two errors on Julia 1.12.7
-  (`electrostatic-species/zero-field-large-charge-before-112.log`). The ES agent
-  owns a separate complete-expression/priming repair; the frozen V7 collection
-  implementation and held radiation work remain separate.
+  `(NaN, NaN, NaN)` because the former `src/particles/boris.jl` formed an
+  overflowing coefficient before field multiplication. The Float32/64
+  equilibrium witness retained two passes, two failures and two errors on the
+  pre-repair Julia 1.12.7 run
+  (`electrostatic-species/zero-field-large-charge-before-112.log`).
+  **CLOSED 2026-11-30:** the retained witness now passes 6/6 on Julia 1.13.1 at
+  `8644e7f`; both precisions report `q/m*dt = Inf` but a direct zero-field kick
+  of `(0,0,0)`, and `step_espic!` preserves positions and velocities. The
+  complete-expression/certificate repair is `a15be1c`; the exact-head 29/29 CI
+  run 42832925198 covers the registered Boris accuracy group. The frozen V7
+  collection implementation and held radiation work remain separate.
 - [x] Earlier documentation `0461c80` and `5f99e3d` also pass all six jobs,
   625,494 / 625,495 assertions and the same complete compiler comparison.
   [First run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40031897947),
@@ -868,16 +873,17 @@ integration state and remaining work are recorded above.
   revision `61356f1` and the earlier plan revision `ff4a973` have all six
   exact-SHA CI jobs green. Complete logs on each verify 623,694 / 623,695
   assertions and unchanged full compiler trees (23 / 22 reports).
-- [ ] Repair the separate linear CN multiplier range defect. Both runtimes
-  retain 18 baseline passes and 35 failed assertions against exact-rational
-  component oracles, including a complete whistler packet with finite timestep.
-  Fixed-width integer multiplication also yields the wrong phase while retaining
-  unit modulus. Ordinary type/zero/nonfinite characterization is recorded; the
-  expanded matrix now retains 2,571 passes / 237 failures per runtime, including
-  17 complete-frequency failures. Rational/large-exponent characterization
-  records 132 passes / 16 failures and 13 explicit rational-input exceptions
-  per runtime. Independent near-quarter-turn components add 12 passes / 12
-  failures per runtime. Compatibility decisions and implementation remain open.
+- [x] Repair the separate linear CN multiplier range defect. The pre-repair
+  baseline retained 18 control passes and 35 failed exact-rational assertions
+  per runtime, including a finite-timestep whistler packet; fixed-width
+  multiplication also lost phase while retaining unit modulus. **CLOSED
+  2026-11-30:** the canonical repair `03e4eb3` passes all six exact-SHA CI jobs
+  and full compiler review, and the registered `test_linear_cn_range.jl`
+  (16,762 assertions) is green in the 29/29 exact-head run 42832925198 at
+  `8644e7f`. The historical 18/35 and expanded failure matrices remain retained
+  as pre-repair evidence. The separate frozen scalar/whole-packet cost contract
+  and broader coupled-implicit work stay open under CAP-005/P16; they are not
+  this range defect.
   [Scope and planned acceptance](LINEAR_CN_RANGE_PLAN.md).
 - [ ] Repair NORM-001: V7 passes 99,481 permanent assertions per runtime,
   plus isolated signed-root, endpoint and precision suites. Four-thread checks
