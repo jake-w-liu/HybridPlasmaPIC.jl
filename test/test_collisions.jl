@@ -1677,3 +1677,79 @@ end
         @test 0 < _mcc_default_bytes(T, 10001) <= 64 * 10001
     end
 end
+
+function _ionization_resource_fixture(::Type{T}, N = 1001) where {T}
+    electrons = ParticleSet{3,T}(N; q = -one(T), m = one(T))
+    ions = ParticleSet{3,T}(0; q = one(T), m = T(100))
+    for p = 1:N
+        electrons.v[1][p] = T(2)
+        electrons.x[1][p] = T(p) / T(N)
+        electrons.x[2][p] = zero(T)
+        electrons.x[3][p] = zero(T)
+    end
+    fill!(electrons.weight, one(T))
+    return electrons, ions
+end
+
+function _ionization_zero_rate_bytes(::Type{T}) where {T}
+    electrons, ions = _ionization_resource_fixture(T)
+    ionize_mcc!(
+        electrons,
+        ions,
+        T(0.1);
+        nσ_iz = zero(T),
+        E_iz = T(0.5),
+        rng = Xoshiro(5),
+    )
+    electrons, ions = _ionization_resource_fixture(T)
+    rng = Xoshiro(5)
+    return @allocated ionize_mcc!(
+        electrons,
+        ions,
+        T(0.1);
+        nσ_iz = zero(T),
+        E_iz = T(0.5),
+        rng = rng,
+    )
+end
+
+function _ionization_growth_bytes(::Type{T}) where {T}
+    electrons, ions = _ionization_resource_fixture(T)
+    ionize_mcc!(
+        electrons,
+        ions,
+        T(0.1);
+        nσ_iz = T(3),
+        E_iz = T(0.5),
+        T_n = zero(T),
+        m_n = T(100),
+        rng = Xoshiro(7),
+    )
+    electrons, ions = _ionization_resource_fixture(T)
+    rng = Xoshiro(7)
+    bytes = @allocated born = ionize_mcc!(
+        electrons,
+        ions,
+        T(0.1);
+        nσ_iz = T(3),
+        E_iz = T(0.5),
+        T_n = zero(T),
+        m_n = T(100),
+        rng = rng,
+    )
+    return bytes, born
+end
+
+@testset "Ionization growth cost and zero-rate closure" begin
+    for T in (Float32, Float64)
+        # Zero rate returns before allocating the born index list (64 B of
+        # keyword/RNG bookkeeping after warm-up).
+        @test _ionization_zero_rate_bytes(T) <= 256
+        # Frozen pre-optimization cap: complete growth stays below 1024 bytes
+        # per born pair at 1,001 incident electrons (measured 329 B Float32,
+        # 546 B Float64).
+        bytes, born = _ionization_growth_bytes(T)
+        @test born > 0
+        @test bytes <= 1024 * born
+    end
+end
