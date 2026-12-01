@@ -548,6 +548,17 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### P16 implicit budget/reuse test (2026-12-01)
+
+`76f7f83` adds a random 32-cell seeded-B fixture at h=1/2. It needs seven
+Newton steps, 56 total GMRES iterations and one rejected trial in Float64, so
+`max_linear=1` fails with `linear_residual` and `max_backtrack=0` fails with
+`backtrack_limit`. Both failures preserve the serialized fields, species,
+phase, initialization flag and prior (empty) report; the same stepper then
+accepts h=1/64 under the same caps. 28 checks pass in Float32/64, and the
+merged P16 focused suites (48+26+28+6, pressure 33+33, phase 6) pass locally.
+Exact-head CI for the branch is pending.
+
 ### Float64 field-square exact fast path (2026-12-01)
 
 `bf1a49d` adds a dynamic-exponent `UInt128` bin path for

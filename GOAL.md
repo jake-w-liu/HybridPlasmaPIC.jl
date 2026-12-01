@@ -78,8 +78,10 @@ presence, a focused test or a green primitive does not close a package.
   (6,373,488 -> 5,510,496 bytes, 13.5% total), validation fixes and formatter
   patches.
 - P16 remains `in progress`: exact residual conversions still dominate the
-  5.51 MB/step cost; true residual/scaling/Jv/GMRES budgets, the timestep
-  advisory and further FFT/Krylov work remain open.
+  5.51 MB/step cost. `76f7f83` now exercises real `max_linear`/`max_backtrack`
+  failures with intact public state and successful smaller-dt reuse (28 checks);
+  true residual/scaling/Jv/GMRES budgets, the timestep advisory and further
+  FFT/Krylov work remain open.
 - Field-square branch `goal/field-square-20261201` tip `10f8aca` adds an exact
   Float64 field-square bin path: a 1024-value energy sum drops from ~959 KB to
   ~2.5 KB, with 29 permanent exactness checks. The first run caught an
