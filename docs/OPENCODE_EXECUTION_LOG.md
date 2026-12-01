@@ -511,4 +511,5 @@ operator/faced-work slices.
 The follow-up `c1a700c` adds the uniform upstream Hall equilibrium control:
 uniform density, `B_z` and `u_x` give `J=0`, zero induction rate, finite uniform
 `E_y` and an exactly zero magnetic/Poynting ledger residual. It passes 16/16
-across D2/3 and Float32/64; exact-head run `46583509742` is queued.
+across D2/3 and Float32/64; exact-head run `46583509742` passed 29/29 and
+`main` is at `c1a700c`.
