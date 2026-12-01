@@ -1,5 +1,6 @@
 module ToroidalAnnulusHybridTests
 using Test
+using Random
 using HybridPlasmaPIC
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
@@ -254,6 +255,33 @@ end
                 @test isequal(H._checkpoint_state(st, species), future)
             end
         end
+    end
+end
+
+@testset "Weighted logical adjoint on the annulus quadrature" begin
+    for T in (Float32, Float64)
+        mesh = ToroidalAnnulusGrid((5, 5, 5); R0 = T(2), r_inner = T(1) / 2, r_outer = T(1), T)
+        op = mesh.op
+        rng = MersenneTwister(23)
+        f = rand(rng, T, op.n)
+        U = ntuple(_ -> rand(rng, T, op.n), 3)
+        # The homogeneous radial-trace subspace removes the SBP boundary term,
+        # leaving the exact weighted divergence/gradient adjoint identity.
+        f[1, :, :] .= zero(T)
+        f[end, :, :] .= zero(T)
+        U[1][1, :, :] .= zero(T)
+        U[1][end, :, :] .= zero(T)
+        gradient = ntuple(_ -> zeros(T, op.n), 3)
+        divergence = zeros(T, op.n)
+        mixed_gradient!(gradient, f, op)
+        mixed_divergence!(divergence, U, op)
+        weights = T[op.sbp.H[i] * op.dx[2] * op.dx[3] for i = 1:op.n[1]]
+        lhs = sum(weights[I[1]] * f[I] * divergence[I] for I in CartesianIndices(op.n))
+        rhs =
+            -sum(weights[I[1]] * gradient[c][I] * U[c][I] for c = 1:3,
+                I in CartesianIndices(op.n))
+        tol = T === Float32 ? T(1e-6) : T(1e-14)
+        @test isapprox(lhs, rhs; rtol = tol, atol = tol * max(one(T), abs(lhs), abs(rhs)))
     end
 end
 end
