@@ -548,6 +548,17 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### Next-slice integration green; main 531997b (2026-12-01)
+
+Run `46691665780` at `531997b` completed **29/29 jobs green** after the
+Coulomb resource formatter artifact. `main` was fast-forwarded
+`aea13be -> 531997b`. The accepted tree adds the P16 fresh-final-residual test
+(8 checks), P32 exact uniform `E=-u×B` (12 checks), P19 weighted adjoint,
+boundary work, Float64 equilibrium, Float32 rejection transaction and
+map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
+reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
+queued as run `46705940359`.
+
 ### P02 BGK/MCC complete-call resource baseline (2026-12-01, local)
 
 Branch `goal/p02-resources-20261202` (based on the Coulomb baseline) adds 16

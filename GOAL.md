@@ -112,8 +112,11 @@ presence, a focused test or a green primitive does not close a package.
   The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
-- Next branch `goal/next-20261201` (off the integration head) accumulates
-  locally-verified slices: P16 fresh final-residual reproduction (8 checks),
+- `main` is `531997b`; exact-head run `46691665780` passed **29/29**. The
+  accepted tree adds the P16 fresh-final-residual test, P32 exact uniform
+  `E=-u×B`, the P19 weighted adjoint/boundary/equilibrium/rollback/Jacobian
+  gates, and the P02 Coulomb complete-call resource baseline. The next branch
+  `goal/next-20261201` contained these slices: P16 fresh final-residual reproduction (8 checks),
   P32 exact uniform `E=-u×B` (12 checks), the P19 annulus weighted adjoint
   plus SBP boundary work (2+2 checks), the P19 Float64 vacuum-flux equilibrium
   (4 checks; Float32 is rejected by the documented Ohm source-risk range
@@ -124,8 +127,9 @@ presence, a focused test or a green primitive does not close a package.
   `goal/p02-resources-20261202` (16 checks, same 0 B/64 B-per-particle
   baselines). A mapped uniform Cartesian field reconstructs to roundoff but
   is rejected by the discrete divergence gate (0.0742 vs 2.31e-6 Float64), so
-  admissible mapped uniform fields remain open. Exact-head run `46691123646`
-  is queued.
+  admissible mapped uniform fields remain open. The follow-up
+  `goal/p02-resources-20261202` adds the BGK/MCC resource baselines with
+  exact-head run `46705940359` queued.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.
