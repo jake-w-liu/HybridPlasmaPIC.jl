@@ -125,11 +125,11 @@ presence, a focused test or a green primitive does not close a package.
   (0 B with reused scratch at 101–10,001 particles; default scratch capped at
   64 B/particle), plus the BGK/MCC equivalents on
   `goal/p02-resources-20261202` (16 checks, same 0 B/64 B-per-particle
-  baselines). A mapped uniform Cartesian field reconstructs to roundoff but
+  baselines) and an ionization growth/zero-rate baseline (6 checks). A mapped uniform Cartesian field reconstructs to roundoff but
   is rejected by the discrete divergence gate (0.0742 vs 2.31e-6 Float64), so
   admissible mapped uniform fields remain open. The follow-up
   `goal/p02-resources-20261202` adds the BGK/MCC resource baselines with
-  exact-head run `46705940359` queued.
+  final head `aaa4cde` is queued as run `46706457560`.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.

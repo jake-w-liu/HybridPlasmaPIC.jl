@@ -559,6 +559,15 @@ map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
 reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
 queued as run `46705940359`.
 
+### P02 ionization resource baseline (2026-12-01, local)
+
+`goal/p02-resources-20261202` now also freezes ionization: a warmed zero-rate
+`ionize_mcc!` call returns before the born index list and allocates 64 bytes
+(capped at 256); complete growth at 1,001 incident electrons costs below 1,024
+bytes per born pair (measured 329 B Float32 and 546 B Float64 for 439 births).
+The CI-pinned JuliaFormatter 1 reports the file formatted. Six checks; the
+final branch head `aaa4cde` is queued as run `46706457560`.
+
 ### P02 BGK/MCC complete-call resource baseline (2026-12-01, local)
 
 Branch `goal/p02-resources-20261202` (based on the Coulomb baseline) adds 16
