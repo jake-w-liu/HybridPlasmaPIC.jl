@@ -114,7 +114,10 @@ presence, a focused test or a green primitive does not close a package.
   full RNG/controller restart remain open.
 - `main` is `246bbb8`; exact-head run `46722756382` passed **29/29**. It adds
   the P16 Jacobian-action central-difference audit (2 checks; Float32 1.9e-4,
-  Float64 8.3e-9 relative) on top of the `aaa4cde` resource baselines. This
+  Float64 8.3e-9 relative) on top of the `aaa4cde` resource baselines. Branch
+  `goal/p02-timing-20261202` (`1c09906`) adds the controlled collision
+  timing/allocation benchmark (scratch 0 B, 9–21 ns/particle locally) with
+  exact-head run `46735756397` queued; per-case peak memory remains open. This
   adds the P02 BGK/MCC and ionization resource baselines on top of the previous
   `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform

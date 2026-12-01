@@ -559,6 +559,17 @@ map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
 reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
 queued as run `46705940359`.
 
+### P02 controlled collision timing/allocation campaign (2026-12-01, local)
+
+`benchmark/collisions.jl` warms each case once, reports the minimum of five
+wall-clock calls and the allocation of a further warmed call for Coulomb, BGK
+and MCC at N=101/1,001/10,001 in Float32/64. RNGs are constructed outside the
+measured expression, so the reused-scratch path reports 0 B. Local results:
+9–21 ns/particle with scratch, 12–33 B/particle with default scratch. No
+latency threshold is frozen; per-case peak memory needs fresh subprocesses and
+remains open. Branch `goal/p02-timing-20261202` (`1c09906`) is queued as run
+`46735756397`.
+
 ### P16 Jacobian action audit green on main (2026-12-01)
 
 Run `46722756382` at `246bbb8` completed **29/29 jobs green**; `main` was
