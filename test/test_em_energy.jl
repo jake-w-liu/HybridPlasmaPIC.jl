@@ -179,3 +179,23 @@ end
         @test all(isequal.(before, (E..., B...)))
     end
 end
+
+@testset "Float64 field square sum fast path stays exact" begin
+    H = HybridPlasmaPIC
+    generic(fields) = invoke(H._field_square_sum_exact, Tuple{Any}, fields)
+    rng = Xoshiro(71)
+    for scale in (1.0, 1e-300, 1e300, 2.0^-1074, 2.0^-1022, 2.0^1023), n in (0, 1, 7, 64)
+        a = scale .* (rand(rng, n) .- 0.5)
+        b = scale .* (rand(rng, n) .- 0.5)
+        @test isequal(H._field_square_sum_exact((a, b)), generic((a, b)))
+    end
+    for fields in (
+        (zeros(Float64, 8),),
+        (fill(-0.0, 8),),
+        (fill(5.0e-324, 8),),
+        ([1.0e300, 1.0e-300, 0.0], [2.0^500, 2.0^-500]),
+        (Float64[], Float64[]),
+    )
+        @test isequal(H._field_square_sum_exact(fields), generic(fields))
+    end
+end
