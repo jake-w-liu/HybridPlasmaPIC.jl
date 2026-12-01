@@ -284,4 +284,34 @@ end
         @test isapprox(lhs, rhs; rtol = tol, atol = tol * max(one(T), abs(lhs), abs(rhs)))
     end
 end
+
+@testset "Weighted logical adjoint boundary work" begin
+    for T in (Float32, Float64)
+        mesh = ToroidalAnnulusGrid((5, 5, 5); R0 = T(2), r_inner = T(1) / 2, r_outer = T(1), T)
+        op = mesh.op
+        rng = MersenneTwister(29)
+        f = rand(rng, T, op.n)
+        U = ntuple(_ -> rand(rng, T, op.n), 3)
+        gradient = ntuple(_ -> zeros(T, op.n), 3)
+        divergence = zeros(T, op.n)
+        mixed_gradient!(gradient, f, op)
+        mixed_divergence!(divergence, U, op)
+        weights = T[op.sbp.H[i] * op.dx[2] * op.dx[3] for i = 1:op.n[1]]
+        lhs = sum(weights[I[1]] * f[I] * divergence[I] for I in CartesianIndices(op.n))
+        volume =
+            -sum(weights[I[1]] * gradient[c][I] * U[c][I] for c = 1:3,
+                I in CartesianIndices(op.n))
+        transverse = op.dx[2] * op.dx[3]
+        boundary =
+            (sum(f[end, :, :] .* U[1][end, :, :]) -
+             sum(f[1, :, :] .* U[1][1, :, :])) * transverse
+        tol = T === Float32 ? T(1e-6) : T(1e-14)
+        @test isapprox(
+            lhs,
+            volume + boundary;
+            rtol = tol,
+            atol = tol * max(one(T), abs(lhs), abs(volume), abs(boundary)),
+        )
+    end
+end
 end
