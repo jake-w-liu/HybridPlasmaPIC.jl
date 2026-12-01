@@ -117,7 +117,11 @@ presence, a focused test or a green primitive does not close a package.
   P32 exact uniform `E=-u×B` (12 checks), the P19 annulus weighted adjoint plus
   SBP boundary work (2+2 checks), and the P19 Float64 vacuum-flux equilibrium
   (4 checks; Float32 is rejected by the documented Ohm source-risk range
-  policy and is not claimed). Exact-head run `46680790578` is queued.
+  policy and is not claimed), plus the annulus map-Jacobian orientation and the
+  Float32 rejection transaction. A mapped uniform Cartesian field reconstructs
+  to roundoff but is rejected by the discrete divergence gate (0.0742 vs
+  2.31e-6 Float64), so admissible mapped uniform fields remain open.
+  Exact-head run `46682176171` is queued.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.

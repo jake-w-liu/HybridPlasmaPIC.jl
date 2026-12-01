@@ -548,6 +548,20 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### P19 geometry, transaction and uniform-field limits (2026-12-01, local)
+
+Central differences of the annulus `to_cartesian` map give
+`det(Dx) = -tau^2*r*R` within 4.5e-5 relative in Float32 and 1.3e-9 in
+Float64, confirming both the cached volume element and the declared
+left-handed (r,theta,phi) orientation. The rejected Float32 source-risk
+near-equilibrium preserves the entire checkpoint state, clock, step, dt and
+prior report (6 checks). A constant Cartesian `B=(0.3,-0.2,0.5)` maps to the
+primary flux and reconstructs to 5.96e-8 (Float32) / 1.1e-16 (Float64), but
+`_tah_divergence` rejects it: residual 0.0742 against 0.0536 (Float32) and
+2.31e-6 (Float64) tolerances. The continuous uniform field is therefore not a
+discretely admissible annulus state under the current gate; mapped uniform
+fields remain open. No tolerance was changed.
+
 ### Combined integration green and main advanced (2026-12-01)
 
 Run `46656883440` at `aea13be` completed **29/29 jobs green**: both Julia
