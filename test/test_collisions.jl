@@ -1567,3 +1567,120 @@ end
         @test 0 < default_bytes <= 64 * 10001
     end
 end
+
+function _bgk_scratch_bytes(::Type{T}, N) where {T}
+    ps = _coulomb_resource_fixture(T, N)
+    work = ntuple(_ -> similar(ps.v[1]), 3)
+    selection = falses(N)
+    collide_bgk!(ps, T(0.5), T(0.1); rng = Xoshiro(11), work = work, selection_work = selection)
+    warm = Xoshiro(12)
+    return @allocated collide_bgk!(
+        ps,
+        T(0.5),
+        T(0.1);
+        rng = warm,
+        work = work,
+        selection_work = selection,
+    )
+end
+
+function _bgk_default_bytes(::Type{T}, N) where {T}
+    ps = _coulomb_resource_fixture(T, N)
+    collide_bgk!(ps, T(0.5), T(0.1); rng = Xoshiro(11))
+    warm = Xoshiro(12)
+    return @allocated collide_bgk!(ps, T(0.5), T(0.1); rng = warm)
+end
+
+function _bgk_scratch_matches_default(::Type{T}, N) where {T}
+    reusable, allocating = _coulomb_resource_fixture(T, N), _coulomb_resource_fixture(T, N)
+    work = ntuple(_ -> similar(reusable.v[1]), 3)
+    selection = falses(N)
+    collide_bgk!(
+        reusable,
+        T(0.5),
+        T(0.1);
+        rng = Xoshiro(99),
+        work = work,
+        selection_work = selection,
+    )
+    collide_bgk!(allocating, T(0.5), T(0.1); rng = Xoshiro(99))
+    return all(c -> reusable.v[c] == allocating.v[c], 1:3)
+end
+
+function _mcc_scratch_bytes(::Type{T}, N) where {T}
+    ps = _coulomb_resource_fixture(T, N)
+    work = ntuple(_ -> similar(ps.v[1]), 3)
+    collide_neutral_mcc!(
+        ps,
+        T(0.01);
+        nσ = T(1),
+        T_n = T(0.2),
+        m_n = T(1),
+        rng = Xoshiro(11),
+        work = work,
+    )
+    warm = Xoshiro(12)
+    return @allocated collide_neutral_mcc!(
+        ps,
+        T(0.01);
+        nσ = T(1),
+        T_n = T(0.2),
+        m_n = T(1),
+        rng = warm,
+        work = work,
+    )
+end
+
+function _mcc_default_bytes(::Type{T}, N) where {T}
+    ps = _coulomb_resource_fixture(T, N)
+    collide_neutral_mcc!(ps, T(0.01); nσ = T(1), T_n = T(0.2), m_n = T(1), rng = Xoshiro(11))
+    warm = Xoshiro(12)
+    return @allocated collide_neutral_mcc!(
+        ps,
+        T(0.01);
+        nσ = T(1),
+        T_n = T(0.2),
+        m_n = T(1),
+        rng = warm,
+    )
+end
+
+function _mcc_scratch_matches_default(::Type{T}, N) where {T}
+    reusable, allocating = _coulomb_resource_fixture(T, N), _coulomb_resource_fixture(T, N)
+    work = ntuple(_ -> similar(reusable.v[1]), 3)
+    collide_neutral_mcc!(
+        reusable,
+        T(0.01);
+        nσ = T(1),
+        T_n = T(0.2),
+        m_n = T(1),
+        rng = Xoshiro(99),
+        work = work,
+    )
+    collide_neutral_mcc!(
+        allocating,
+        T(0.01);
+        nσ = T(1),
+        T_n = T(0.2),
+        m_n = T(1),
+        rng = Xoshiro(99),
+    )
+    return all(c -> reusable.v[c] == allocating.v[c], 1:3)
+end
+
+@testset "Warmed BGK and MCC scratch reuse is occupancy-independent" begin
+    for T in (Float32, Float64)
+        @test _bgk_scratch_bytes(T, 101) == 0
+        @test _bgk_scratch_bytes(T, 10001) == 0
+        @test _bgk_scratch_matches_default(T, 1001)
+        # Frozen pre-optimization cap: default BGK scratch stays below 64
+        # bytes/particle at 10,001 (measured 15 B Float32 / 25 B Float64).
+        @test 0 < _bgk_default_bytes(T, 10001) <= 64 * 10001
+        @test _mcc_scratch_bytes(T, 101) == 0
+        @test _mcc_scratch_bytes(T, 10001) == 0
+        @test _mcc_scratch_matches_default(T, 1001)
+        # Frozen pre-optimization cap: default MCC scratch stays below 64
+        # bytes/particle at 10,001 (measured 15 B Float32 / 25 B Float64).
+        @test 0 < _mcc_default_bytes(T, 10001) <= 64 * 10001
+    end
+end
