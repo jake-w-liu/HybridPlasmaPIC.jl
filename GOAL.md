@@ -81,10 +81,12 @@ presence, a focused test or a green primitive does not close a package.
   5.51 MB/step cost; true residual/scaling/Jv/GMRES budgets, the timestep
   advisory and further FFT/Krylov work remain open.
 - P32 is `in progress`: commit `e3c1008` on `main` adds independent D2/3
-  Float32/64 SBP-adjoint, div-curl and curl-grad checks (18/18); exact-head run
-  `46548553785` passed 29/29. Existing open-Hall essentials pass 34/34. The
-  physical SAT/reflection regime, pressure/free-energy ledgers, reservoir/birth
-  phase, bounded time control and full RNG/controller restart remain open.
+  Float32/64 SBP-adjoint, div-curl and curl-grad checks; the follow-up
+  `77fa6f3` adds the exact magnetic power/current/Poynting face-work identity
+  (22/22 total), with exact-head run `46569194078` queued. Existing open-Hall
+  essentials pass 34/34. The physical SAT/reflection regime,
+  pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
+  full RNG/controller restart remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.
