@@ -97,9 +97,11 @@ presence, a focused test or a green primitive does not close a package.
   damping control passes 16/16 (negative SAT work, reduced |B_z|, births,
   finite density). Run `46637258750` was green except for a non-reproducible
   Whistler BigInt allocation flake; its group-1 rerun is in progress. The new
-  2D width/amplitude sweep passes 16/16 (run `46649103159` queued); the random
-  D3 sweep rejects at field-controller levels 6/10, so the 3D physical regime
-  remains unresolved. The full reflection/distance/mesh/time regime,
+  2D width/amplitude sweep passes 16/16 (run `46649103159` queued). The random
+  D3 sweep is safely rejected by `project_mixed_field!` because MINRES-QLP is
+  ill-conditioned (`solver_solved=false`, residual ≈7.7e-26 vs 2.25e-32;
+  constraints/work/energy pass), so the 3D physical regime remains unresolved.
+  The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35

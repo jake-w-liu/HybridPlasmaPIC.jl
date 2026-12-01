@@ -532,11 +532,16 @@ reflection/distance/mesh/time sweep regime and coupled rest of P32 remain open.
 The follow-up 2D multi-particle sweep (`d105265`) uses eight random particles
 per cell, widths L/4 and L/8, amplitudes 0.05/0.1, and passes 16/16 across
 Float32/64: negative SAT work, damped max|B_z|, replenishing births and finite
-density. The corresponding random-particle D3 sweep rejects at the field
-controller's level 6 and level 10 trial limits, even with h reduced from 1/8 to
-1/32; the structured one-particle D3 SAT control still passes. This is an
-explicit 3D boundary-regime limitation, not SAT arithmetic. Exact-head run
-`46649103159` is queued.
+density. The corresponding random-particle D3 sweep is rejected inside
+`project_mixed_field!`: MINRES-QLP reports `solver_solved=false` and
+`condition number seems too large for this machine` after 34 iterations; the
+equation residual is ≈7.7e-26 against a 2.25e-32 tolerance, while divergence,
+normal-current, orthogonality, work and energy gates pass. This is a
+projection-conditioning limitation, not SAT arithmetic or a density-floor
+failure; h=1/32 and `max_levels=10` do not remove it. The structured
+one-particle D3 SAT control still passes. Raw evidence:
+`audit-evidence/2026-12-01/p32-d3-projection-conditioning.{jl,log}`. Exact-head
+run `46649103159` is queued.
 
 ### Float64 field-square exact fast path (2026-12-01)
 
