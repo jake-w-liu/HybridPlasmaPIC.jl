@@ -1,6 +1,7 @@
 module ToroidalAnnulusHybridTests
 using Test
 using Random
+using LinearAlgebra
 using HybridPlasmaPIC
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
@@ -333,6 +334,30 @@ end
             rtol = tol,
             atol = tol * max(one(T), abs(lhs), abs(volume), abs(boundary)),
         )
+    end
+end
+
+@testset "Annulus metric matches the map Jacobian" begin
+    for T in (Float32, Float64)
+        mesh = ToroidalAnnulusGrid((5, 5, 5); R0 = T(2), r_inner = T(1) / 2, r_outer = T(1), T)
+        delta = T === Float32 ? T(1e-3) : T(1e-5)
+        tol = T === Float32 ? T(1e-3) : T(1e-7)
+        for point in ((T(1) / 8, T(1) / 5, T(1) / 3), (T(3) / 10, T(7) / 10, T(9) / 10))
+            jacobian = zeros(T, 3, 3)
+            for d = 1:3
+                plus = ntuple(i -> i == d ? point[i] + delta : point[i], 3)
+                minus = ntuple(i -> i == d ? point[i] - delta : point[i], 3)
+                forward, backward = to_cartesian(mesh, plus), to_cartesian(mesh, minus)
+                for row = 1:3
+                    jacobian[row, d] = (forward[row] - backward[row]) / (2delta)
+                end
+            end
+            r = T(mesh.r_inner) + point[1]
+            R = T(mesh.R0) + r * cospi(T(2) * point[2])
+            expected = T(mesh.tau)^2 * r * R
+            # The declared (r,theta,phi) order is left-handed relative to xyz.
+            @test isapprox(det(jacobian), -expected; rtol = tol, atol = tol * expected)
+        end
     end
 end
 
