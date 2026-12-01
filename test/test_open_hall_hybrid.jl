@@ -190,3 +190,49 @@ end
         @test all(isfinite, st.fields.n)
     end
 end
+
+@testset "Open Hall SAT 2D distance/perturbation sweep" begin
+    for T in (Float32, Float64), (frac, amp) in ((1 / 4, T(0.05)), (1 / 8, T(0.1)))
+        D = 2
+        n = (5, 4)
+        L = (T(2), T(3))
+        op = MixedShockOperators(n, L)
+        nppc = 8
+        count = nppc * prod(op.n)
+        p = ParticleSet{D,T}(count)
+        rng = MersenneTwister(91)
+        for k = 1:count, d = 1:D
+            p.x[d][k] = L[d] * T(rand(rng))
+        end
+        fill!(p.weight, prod(L) / count)
+        left = OpenHallReservoir(T(8), one(T), zero(T))
+        right = OpenHallReservoir(zero(T), zero(T), zero(T))
+        targets = ((zero(T), zero(T)), (zero(T), zero(T)))
+        Bseed = ntuple(_ -> zeros(T, op.n), 3)
+        width = L[1] * T(frac)
+        for I in CartesianIndices(op.n)
+            Bseed[3][I] = amp * exp(-op.coordinates[1][I[1]] / width)
+        end
+        st = OpenHallHybrid(
+            op,
+            HybridModel(IsothermalElectrons(zero(T))),
+            [p],
+            [(left, right)];
+            rng = Xoshiro(41),
+            max_levels = 6,
+            max_births = 128,
+            max_particles = 2048,
+            max_draws = 2048,
+            targets = targets,
+            sat_speeds = (T(0.5), T(0.5)),
+            B = Bseed,
+        )
+        init!(st, [p])
+        before = maximum(abs, st.fields.B[3])
+        step!(st, [p], T(1 / 8))
+        @test st.last_report.field.sat_work < 0
+        @test st.last_report.births > 0
+        @test maximum(abs, st.fields.B[3]) < maximum(abs, before)
+        @test all(isfinite, st.fields.n)
+    end
+end
