@@ -1918,8 +1918,9 @@ function _field_square_sum_exact(fields)
     return result
 end
 
-function _field_square_sum_exact(fields::Tuple{Vararg{AbstractArray{Float32}}})
-    isempty(fields) && return zero(Rational{BigInt})
+function _field_square_sum_exact(
+    fields::Tuple{AbstractArray{Float32},Vararg{AbstractArray{Float32}}},
+)
     # Finite binary32 values have at most 24 significand bits. Their squares
     # occupy 254 scales, -298:2:208; subnormals share the first scale. Each
     # square is below 2^48, so three Int64-sized arrays need fewer than 113
@@ -1950,6 +1951,46 @@ function _field_square_sum_exact(fields::Tuple{Vararg{AbstractArray{Float32}}})
         total = (total << 2) + bins[index]
     end
     return total // (BigInt(1) << 298)
+end
+
+function _field_square_sum_exact(
+    fields::Tuple{AbstractArray{Float64},Vararg{AbstractArray{Float64}}},
+)
+    # Finite binary64 values have 53 significand bits, so each square is below
+    # 2^106 and UInt128 bins can hold at most 2^22 terms before overflowing.
+    # Use only the represented exponent span instead of a fixed 2046-bin array.
+    minexp, maxexp, count = 2047, 0, UInt128(0)
+    for component in fields, value in component
+        bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
+        exponent = Int(bits >> 52)
+        exponent == 2047 && return invoke(_field_square_sum_exact, Tuple{Any}, fields)
+        exponent == 0 && (exponent = 1)
+        minexp = min(minexp, exponent)
+        maxexp = max(maxexp, exponent)
+        count += 1
+    end
+    count == 0 && return zero(Rational{BigInt})
+    maximum_square = ((UInt128(1) << 53) - 1)^2
+    count <= typemax(UInt128) ÷ maximum_square ||
+        return invoke(_field_square_sum_exact, Tuple{Any}, fields)
+    bins = zeros(UInt128, maxexp - minexp + 1)
+    @inbounds for component in fields, value in component
+        bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
+        exponent = Int(bits >> 52)
+        significand = UInt128(bits & 0x000fffffffffffff)
+        if exponent == 0
+            exponent = 1
+        else
+            significand |= UInt128(1) << 52
+        end
+        bins[exponent-minexp+1] += significand^2
+    end
+    total = BigInt(0)
+    for index = length(bins):-1:1
+        total = (total << 2) + bins[index]
+    end
+    shift = 2150 - 2minexp
+    return shift >= 0 ? total // (BigInt(1) << shift) : total * (BigInt(1) << -shift)
 end
 
 function _field_energy_rational(E, B, coefficient::Rational{BigInt}, dx)
