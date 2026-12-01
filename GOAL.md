@@ -70,15 +70,16 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-12-01)
 
-- `main` is `e9c9e9f`; the merged P16+Yee tree passed exact-head run
-  `46517282521` **29/29** at `82a2fa1`. It includes the exact Yee deposition
-  optimization (1,944,576 -> 763,184 bytes, 61%), the P16 exact Jacobian probe
-  cache and the validation/formatter patches.
-- P16 remains `in progress`: branch `goal/p16-implicit-20261201` tip `351146c`
-  also hoists residual step/scale conversions, cutting the implicit step to
-  5,510,496 bytes (13.5% total); its exact-head run `46537275588` is queued.
-  Exact residual conversions, true residual/scaling/Jv/GMRES budgets, the
-  timestep advisory and further FFT/Krylov work remain open.
+- `main` is `cca9207`; the merged P16+Yee tree passed exact-head run
+  `46517282521` **29/29** at `82a2fa1`. The P16 residual-hoist run
+  `46537275588` passed 28/29 with only the formatter failing; the exact
+  generated patch was applied and `main` fast-forwarded. It includes the Yee
+  deposition optimization (61%), the P16 Jacobian cache and residual hoist
+  (6,373,488 -> 5,510,496 bytes, 13.5% total), validation fixes and formatter
+  patches.
+- P16 remains `in progress`: exact residual conversions still dominate the
+  5.51 MB/step cost; true residual/scaling/Jv/GMRES budgets, the timestep
+  advisory and further FFT/Krylov work remain open.
 - P32 is `in progress`: existing open-Hall essentials pass 34/34; the physical
   SAT/reflection regime, pressure/free-energy ledgers, reservoir/birth phase,
   bounded time control and full RNG/controller restart remain open.

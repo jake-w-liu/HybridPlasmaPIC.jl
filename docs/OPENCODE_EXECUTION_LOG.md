@@ -485,7 +485,10 @@ out of the element loops in `_implicit_hybrid_residual!`. Exact outputs and
 residuals are unchanged; the implicit-hybrid, evolving-pressure, phase and
 checkpoint suites pass. Warmed 8-cell step: 5,826,240 -> 5,510,496 bytes; with
 the earlier Jacobian cache, 6,373,488 -> 5,510,496 (13.5%). Exact-head run
-`46537275588` is queued.
+`46537275588` passed 28/29; the only failure was the formatter on two line-wrap
+hunks. The exact generated artifact was applied (`cca9207`), and `main` was
+fast-forwarded `e9c9e9f -> cca9207` with that formatter-only exception. The
+source semantics are the tested `351146c` tree.
 
 P32's existing D2/3 CIC isothermal numerical-reservoir source passes
 `test_open_hall_hybrid.jl` 34/34 locally. This only accepts the present
