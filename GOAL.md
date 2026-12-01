@@ -58,7 +58,7 @@ presence, a focused test or a green primitive does not close a package.
 | Main baseline | `8644e7f`; 29/29 CI jobs green |
 | Milestones | 23 checked / 56 open / 79 |
 | Packages | P00/P01 complete; P02/P04/P29 science accepted; P08/P12/P16/P17/P19/P21/P23/P25/P27/P30/P32/P35 in progress; 27 open |
-| Current work | CGL focused head green; actual-M5 Metal primitives green; P04 step allocates ~1.94 MB |
+| Current work | Main `1388399` green; Yee 61%, P16 13.5%, P32 operator/face-work accepted; P04 G9 0.76 MB/step |
 | Hardware | CI covers 2/4/8-rank MPI and CUDA host loads; real devices and multi-node remain separate gates |
 
 ## Execution log
