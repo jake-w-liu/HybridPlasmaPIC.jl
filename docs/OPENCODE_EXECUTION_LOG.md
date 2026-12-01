@@ -548,6 +548,17 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### P19 weighted logical adjoint (2026-12-01, local)
+
+The annulus gradient/divergence pair satisfies the SBP quadrature identity under
+`W = H_r*dtheta*dz`. Random `Float32`/`Float64` fields on a `(5,5,5)` annulus
+give `<f,div U>_W + <grad f,U>_W = f_N.U_N - f_1.U_1` to roundoff: the
+nonzero-trace defect is 6e-17 relative in Float64 and 1.4e-8 in Float32; zero
+radial traces reduce it to the homogeneous adjoint. This is the weighted
+(logical) gate, distinct from the Euclidean `mixed_derivative_transpose!`
+identity. Two testsets (2+2 checks) are committed on `goal/next-20261201` and
+pass with the annulus essentials 98/98 locally; exact-head CI is pending.
+
 ### P32 SAT control exact-head green (2026-12-01)
 
 Run `46637258750` at `521aa4f` completed **29/29 jobs green**. The only prior
