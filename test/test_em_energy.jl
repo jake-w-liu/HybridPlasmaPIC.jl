@@ -189,6 +189,7 @@ end
         b = scale .* (rand(rng, n) .- 0.5)
         @test isequal(H._field_square_sum_exact((a, b)), generic((a, b)))
     end
+    @test iszero(H._field_square_sum_exact(()))
     for fields in (
         (zeros(Float64, 8),),
         (fill(-0.0, 8),),
