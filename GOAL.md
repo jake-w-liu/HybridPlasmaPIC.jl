@@ -100,9 +100,10 @@ presence, a focused test or a green primitive does not close a package.
   the density/moment floor, but that was a no-replenishment/`max_births=3` setup
   error; with the standard reservoir and `max_births=32`, the nonzero-SAT
   damping control passes 16/16 (negative SAT work, reduced |B_z|, births,
-  finite density). Run `46637258750` was green except for a non-reproducible
-  Whistler BigInt allocation flake; its group-1 rerun is in progress. The new
-  2D width/amplitude sweep passes 16/16 (run `46649103159` queued). The random
+  finite density). Exact-head run `46637258750` is now **29/29 green** at
+  `521aa4f` after the group-1 rerun; the earlier failure was the
+  non-reproducible 736-byte Whistler BigInt allocation flake. The new 2D
+  width/amplitude sweep passes 16/16 (run `46649103159` in progress). The random
   D3 sweep is rejected because the Float64 RHS has an unavoidable null-space
   component: exact projection gives 1.44e-26 against a 2.25e-32 gate, so no
   solver can pass it. MINRES-QLP's ill-conditioning status is a symptom of the

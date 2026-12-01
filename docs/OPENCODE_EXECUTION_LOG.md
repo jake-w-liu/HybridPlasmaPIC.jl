@@ -548,6 +548,15 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### P32 SAT control exact-head green (2026-12-01)
+
+Run `46637258750` at `521aa4f` completed **29/29 jobs green**. The only prior
+failure was Julia-1 group 1's 736-byte Whistler BigInt allocation excess, which
+did not reproduce on local Julia 1.13.4 ARM or x86 (108/108) and passed on the
+same-source group-1 rerun. This accepts the nonzero-SAT damping control
+(16/16: negative SAT work, reduced max|B_z|, births, finite density) as a P32
+prerequisite. The 2D width/amplitude sweep remains in its own exact-head run.
+
 ### P16 implicit budget/reuse test (2026-12-01)
 
 `76f7f83` adds a random 32-cell seeded-B fixture at h=1/2. It needs seven
