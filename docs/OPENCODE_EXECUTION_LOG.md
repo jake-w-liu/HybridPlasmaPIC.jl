@@ -514,14 +514,17 @@ uniform density, `B_z` and `u_x` give `J=0`, zero induction rate, finite uniform
 across D2/3 and Float32/64; exact-head run `46583509742` passed 29/29 and
 `main` is at `c1a700c`.
 
-### P32 nonzero-SAT perturbation rejected (2026-12-01)
+### P32 SAT perturbation: zero-source rejection corrected (2026-12-01)
 
-A damped `B_z` boundary pulse with `sat_speeds=0.5` (and a `max_levels=4`
-retry) was rejected by the current model:
+The first damped `B_z` boundary pulse test (`sat_speeds=0.5`) hit
 `open Hall complete moments require finite materialized density/momentum and
-strict n>=nfloor`. This is a real open-gate failure, not a numerical tolerance
-issue; the physical SAT/reflection regime is not accepted. The rejected test is
-retained at
-`audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch` and is not
-committed as a red test. The accepted operator/face-work/upstream slices remain
-on `main`.
+strict n>=nfloor`. That was a **setup error**, not SAT arithmetic: the test used
+zero reservoir density and `max_births=3`, so exiting particles evacuated
+boundary cells with no replenishment. With the standard left reservoir
+(`density=8`, `drift=1`) and `max_births=32`, the same perturbation passes
+16/16 across D2/3 and Float32/64: SAT work is negative (≈-1.5e-3 in 2D,
+-6.3e-3 in 3D), max|B_z| falls 0.100→0.0779 (2D) / 0.0829 (3D), births are
+3/12, and density remains finite. Exact-head run `46637258750` is queued. The
+rejected zero-source patch is retained at
+`audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch`. The full
+reflection/distance/mesh/time sweep regime and coupled rest of P32 remain open.
