@@ -81,3 +81,39 @@ using HybridPlasmaPIC
         end
     end
 end
+
+@testset "Mixed Hall operator identities" begin
+    for T in (Float32, Float64), D in (2, 3)
+        n = D == 2 ? (5, 4) : (4, 3, 3)
+        L = ntuple(d -> T(d + 1), D)
+        op = MixedShockOperators(n, L)
+        rng = MersenneTwister(19)
+        a = rand(rng, T, op.n)
+        b = rand(rng, T, op.n)
+        grad = ntuple(_ -> zeros(T, op.n), D)
+        mixed_gradient!(grad, a, op)
+        tol = T === Float32 ? T(2e-4) : T(2e-11)
+        for d = 1:D
+            dt = zeros(T, op.n)
+            mixed_derivative_transpose!(dt, b, op, d)
+            lhs = sum(grad[d] .* b)
+            rhs = sum(a .* dt)
+            @test isapprox(lhs, rhs; rtol = tol, atol = tol * max(one(T), abs(lhs), abs(rhs)))
+        end
+        A = ntuple(_ -> rand(rng, T, op.n), 3)
+        curlA = ntuple(_ -> zeros(T, op.n), 3)
+        mixed_curl!(curlA, A, op)
+        divcurl = zeros(T, op.n)
+        mixed_divergence!(divcurl, curlA, op)
+        scale = max(one(T), maximum(abs, curlA[1]))
+        @test maximum(abs, divcurl) <= tol * scale
+        f = rand(rng, T, op.n)
+        gf = ntuple(_ -> zeros(T, op.n), D)
+        mixed_gradient!(gf, f, op)
+        v = ntuple(c -> c <= D ? gf[c] : zeros(T, op.n), 3)
+        curlg = ntuple(_ -> zeros(T, op.n), 3)
+        mixed_curl!(curlg, v, op)
+        scale2 = max(one(T), maximum(abs, gf[1]))
+        @test maximum(maximum(abs, c) for c in curlg) <= tol * scale2
+    end
+end
