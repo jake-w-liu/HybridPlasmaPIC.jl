@@ -205,10 +205,8 @@ end
 
 @testset "Linear and backtracking caps fail safely and reuse state" begin
     for T in (Float32, Float64)
-        for (reason, kwargs) in (
-            (:linear_residual, (; max_linear = 1)),
-            (:backtrack_limit, (; max_backtrack = 0)),
-        )
+        for (reason, kwargs) in
+            ((:linear_residual, (; max_linear = 1)), (:backtrack_limit, (; max_backtrack = 0)))
             st, species = nonlinear_budget_fixture(T; kwargs...)
             init!(st, species)
             before = snapshot(st, species)
