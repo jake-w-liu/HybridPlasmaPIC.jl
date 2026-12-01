@@ -129,3 +129,21 @@ end
         @test relative <= tol
     end
 end
+
+@testset "Mixed Hall uniform upstream equilibrium" begin
+    for T in (Float32, Float64), D in (2, 3)
+        n = D == 2 ? (5, 4) : (4, 3, 3)
+        op = MixedShockOperators(n, ntuple(d -> T(d + 1), D))
+        B = (zeros(T, op.n), zeros(T, op.n), fill(T(0.7), op.n))
+        density = fill(T(1.3), op.n)
+        ui = (fill(T(0.4), op.n), zeros(T, op.n), zeros(T, op.n))
+        physics = HybridModel(IsothermalElectrons(T(0.2)))
+        work = MixedHallWorkspace(op)
+        out = ntuple(_ -> zeros(T, op.n), 3)
+        report = mixed_hall_rhs!(out, B, density, ui, physics, op, work)
+        @test all(a -> all(iszero, a), out)
+        @test all(a -> all(iszero, a), report.J)
+        @test all(a -> all(isfinite, a), report.E)
+        @test iszero(report.budget.identity_residual)
+    end
+end
