@@ -559,6 +559,14 @@ map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
 reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
 queued as run `46705940359`.
 
+### P16 Jacobian action audit (2026-12-01, local)
+
+At the staged implicit-hybrid base state, the production one-sided probe action
+`Jv(p)` agrees with `(r(z+delta p)-r(z-delta p))/(2 delta)` to 1.9e-4 relative
+in Float32 and 8.3e-9 in Float64, where `delta=sqrt(eps)*zscale` and `||p||=1`.
+This rejects a wrong residual baseline or per-index scale in the action. Two
+checks are on `goal/p16-jv-20261202`; exact-head run `46722756382` is queued.
+
 ### P02 resource baselines green on main (2026-12-01)
 
 Run `46706457560` at `aaa4cde` completed **29/29 jobs green** (formatter,

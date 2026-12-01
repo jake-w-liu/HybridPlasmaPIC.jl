@@ -112,7 +112,9 @@ presence, a focused test or a green primitive does not close a package.
   The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
-- `main` is `aaa4cde`; exact-head run `46706457560` passed **29/29**. This
+- `main` is `aaa4cde`; exact-head run `46706457560` passed **29/29**. Branch
+  `goal/p16-jv-20261202` (`246bbb8`) adds a P16 Jacobian-action central-difference
+  audit (2 checks) with exact-head run `46722756382` queued. This
   adds the P02 BGK/MCC and ionization resource baselines on top of the previous
   `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform
