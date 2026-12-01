@@ -113,8 +113,10 @@ presence, a focused test or a green primitive does not close a package.
   full RNG/controller restart remain open.
 - Next branch `goal/next-20261201` (off the integration head) adds four
   locally-verified slices awaiting exact-head CI: P16 fresh final-residual
-  reproduction (8 checks), P32 exact uniform `E=-u×B` (12 checks), and the P19
-  annulus weighted adjoint plus SBP boundary work (2+2 checks). The integration
+  reproduction (8 checks), P32 exact uniform `E=-u×B` (12 checks), the P19
+  annulus weighted adjoint plus SBP boundary work (2+2 checks), and the P19
+  Float64 vacuum-flux equilibrium (4 checks; Float32 is rejected by the
+  documented Ohm source-risk range policy and is not claimed). The integration
   head `aea13be` has exact-head run `46656883440` in progress.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and

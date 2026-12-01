@@ -559,6 +559,18 @@ radial traces reduce it to the homogeneous adjoint. This is the weighted
 identity. Two testsets (2+2 checks) are committed on `goal/next-20261201` and
 pass with the annulus essentials 98/98 locally; exact-head CI is pending.
 
+### P19 vacuum-flux annulus equilibrium (2026-12-01, local)
+
+A one-species annulus with zero flow, unit density, `pe=0.1` matching both
+pressure reservoirs and the unit vacuum toroidal flux is stationary in
+Float64: after one `h=1/64` step the beta change is at most 4.3e-32, pressure
+is unchanged and particle positions/velocities move by less than 1e-14
+(4/4 checks). The same state in Float32 is rejected by the documented
+`:reject_ohm_source_risk` policy: roundoff-level ion flows (~1e-19) make
+native `j*b` products fall below `floatmin(Float32)`, which is precisely the
+range event that policy refuses to bypass. The guard and its policy are
+unchanged; the Float32 limitation is recorded, not counted as a pass.
+
 ### P32 SAT control exact-head green (2026-12-01)
 
 Run `46637258750` at `521aa4f` completed **29/29 jobs green**. The only prior
