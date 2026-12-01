@@ -559,6 +559,15 @@ map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
 reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
 queued as run `46705940359`.
 
+### Whistler BigInt allocation flake on the benchmark run (2026-12-01)
+
+Run `46735756397` at `1c09906` (benchmark-only branch) had the same
+non-reproducible `test_whistler_bigint_count.jl:99` failure: 736 bytes against
+the unchanged 512-byte allowance on Julia-1 x86. The same source passes
+108/108 on local Julia 1.13.4 ARM and x86 (recorded earlier), and the benchmark
+branch touches no Whistler code. The failed group-1 job was rerun; no gate was
+changed.
+
 ### P02 controlled collision timing/allocation campaign (2026-12-01, local)
 
 `benchmark/collisions.jl` warms each case once, reports the minimum of five
