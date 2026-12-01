@@ -503,5 +503,7 @@ reservoir/birth phase, time control and full histories/RNG restart remain open.
 The follow-up `77fa6f3` adds the exact magnetic power/current/outward-Poynting
 face-work ledger for consistent `J=curl(B)` and `rate=-curl(E)`. The relative
 identity residual closes to stored-field roundoff (Float64 ~1e-17, Float32
-~1e-7), and the operator suite is now 22/22. Exact-head run `46569194078` is
-queued.
+~1e-7), and the operator suite is now 22/22. Exact-head run `46569194078`
+passed 28/29; the only failure was the formatter on two line-wrap hunks, fixed
+with the exact generated artifact (`7e26725`). `main` now contains both P32
+operator/faced-work slices.

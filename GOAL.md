@@ -70,7 +70,7 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-12-01)
 
-- `main` is `e3c1008`; the merged P16+Yee tree passed exact-head run
+- `main` is `7e26725`; the merged P16+Yee tree passed exact-head run
   `46517282521` **29/29** at `82a2fa1`. The P16 residual-hoist run
   `46537275588` passed 28/29 with only the formatter failing; the exact
   generated patch was applied and `main` fast-forwarded. It includes the Yee
@@ -80,13 +80,14 @@ presence, a focused test or a green primitive does not close a package.
 - P16 remains `in progress`: exact residual conversions still dominate the
   5.51 MB/step cost; true residual/scaling/Jv/GMRES budgets, the timestep
   advisory and further FFT/Krylov work remain open.
-- P32 is `in progress`: commit `e3c1008` on `main` adds independent D2/3
-  Float32/64 SBP-adjoint, div-curl and curl-grad checks; the follow-up
-  `77fa6f3` adds the exact magnetic power/current/Poynting face-work identity
-  (22/22 total), with exact-head run `46569194078` queued. Existing open-Hall
-  essentials pass 34/34. The physical SAT/reflection regime,
-  pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
-  full RNG/controller restart remain open.
+- P32 is `in progress`: commits `e3c1008`/`7e26725` on `main` add independent
+  D2/3 Float32/64 SBP-adjoint, div-curl, curl-grad and exact
+  power/current/Poynting face-work checks (22/22). The first slice passed 29/29;
+  the face-work run `46569194078` passed 28/29 with only the formatter failing,
+  fixed with the exact artifact. Existing open-Hall essentials pass 34/34. The
+  physical SAT/reflection regime, pressure/free-energy ledgers,
+  reservoir/birth phase, bounded time control and full RNG/controller restart
+  remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.
