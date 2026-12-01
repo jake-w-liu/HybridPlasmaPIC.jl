@@ -548,6 +548,17 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### P02 Coulomb complete-call resource baseline (2026-12-01, local)
+
+With caller-owned `work` and `index_work`, a warmed `collide_coulomb!` call
+allocates exactly 0 bytes at 101, 1,001 and 10,001 particles in Float32 and
+Float64; the same-seed default-scratch call produces bitwise-identical
+velocities. Default scratch is O(N) but frozen below 64 bytes/particle
+(measured 23 B/particle Float32 and 33 B/particle Float64 at 10,001). Eight
+checks are added to `test_collisions.jl`. This is the pre-optimization M013
+baseline for Coulomb only; BGK/MCC/ionization, timing/peak memory and the
+production workload remain open. Exact-head run `46691123646` is queued.
+
 ### P19 geometry, transaction and uniform-field limits (2026-12-01, local)
 
 Central differences of the annulus `to_cartesian` map give
