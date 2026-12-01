@@ -552,8 +552,13 @@ small, and the checked count bound falls back to the generic rational sum for
 nonfinite or oversized inputs. Exact equality against the generic sum passes 29
 permanent checks covering ordinary, extreme (`1e±300`, `2^1023`), subnormal,
 signed-zero and empty inputs. A 1024-value call allocates ~2.5 KB instead of
-~959 KB; EMPIC/EMPIC1D energy suites pass. Exact-head run `46645017414` is
-queued for the new branch. P04 G9 remains open at the whole-step level.
+~959 KB; EMPIC/EMPIC1D energy suites pass. The first exact-head run
+`46645017414` then exposed a real defect: `_field_square_sum_exact(::Tuple{})`
+was ambiguous between the generic and new vararg methods, failing JET and
+groups 3/11. `10f8aca` requires at least one array, giving the empty tuple one
+generic owner; `detect_ambiguities(HybridPlasmaPIC)` is 0 and the previously
+failing field-energy-accuracy suites pass. Replacement exact-head run
+`46649813971` is queued. P04 G9 remains open at the whole-step level.
 
 ### Whistler BigInt allocation gate flake (2026-12-01)
 
