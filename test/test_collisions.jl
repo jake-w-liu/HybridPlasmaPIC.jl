@@ -1514,14 +1514,7 @@ function _coulomb_scratch_bytes(::Type{T}, N) where {T}
     ps = _coulomb_resource_fixture(T, N)
     work = ntuple(_ -> similar(ps.v[1]), 3)
     index_work = zeros(Int, N)
-    collide_coulomb!(
-        ps,
-        T(0.8),
-        T(0.05);
-        rng = Xoshiro(11),
-        work = work,
-        index_work = index_work,
-    )
+    collide_coulomb!(ps, T(0.8), T(0.05); rng = Xoshiro(11), work = work, index_work = index_work)
     warm = Xoshiro(12)
     return @allocated collide_coulomb!(
         ps,
