@@ -87,8 +87,8 @@ presence, a focused test or a green primitive does not close a package.
   ~2.5 KB, with 29 permanent exactness checks. The first run caught an
   empty-`Tuple{}` method ambiguity; the vararg signature now requires at least
   one array, `detect_ambiguities` is 0 and the previously failing energy tests
-  pass. Replacement exact-head run `46649813971` is queued. P04 G9 remains open
-  at the whole-step level.
+  pass. Combined exact-head run `46656883440` at `aea13be` passed 29/29 and
+  `main` is now `aea13be`. P04 G9 remains open at the whole-step level.
 - P32 is `in progress`: commits `e3c1008`/`7e26725` on `main` add independent
   D2/3 Float32/64 SBP-adjoint, div-curl, curl-grad and exact
   power/current/Poynting face-work checks (22/22). The first slice passed 29/29;
@@ -103,7 +103,8 @@ presence, a focused test or a green primitive does not close a package.
   finite density). Exact-head run `46637258750` is now **29/29 green** at
   `521aa4f` after the group-1 rerun; the earlier failure was the
   non-reproducible 736-byte Whistler BigInt allocation flake. The new 2D
-  width/amplitude sweep passes 16/16 (run `46649103159` in progress). The random
+  width/amplitude sweep passes 16/16 and is accepted on `main` at `aea13be`
+  via combined run `46656883440` (29/29). The random
   D3 sweep is rejected because the Float64 RHS has an unavoidable null-space
   component: exact projection gives 1.44e-26 against a 2.25e-32 gate, so no
   solver can pass it. MINRES-QLP's ill-conditioning status is a symptom of the
@@ -111,13 +112,12 @@ presence, a focused test or a green primitive does not close a package.
   The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
-- Next branch `goal/next-20261201` (off the integration head) adds four
-  locally-verified slices awaiting exact-head CI: P16 fresh final-residual
-  reproduction (8 checks), P32 exact uniform `E=-u×B` (12 checks), the P19
-  annulus weighted adjoint plus SBP boundary work (2+2 checks), and the P19
-  Float64 vacuum-flux equilibrium (4 checks; Float32 is rejected by the
-  documented Ohm source-risk range policy and is not claimed). The integration
-  head `aea13be` has exact-head run `46656883440` in progress.
+- Next branch `goal/next-20261201` (off the integration head) adds five
+  locally-verified slices: P16 fresh final-residual reproduction (8 checks),
+  P32 exact uniform `E=-u×B` (12 checks), the P19 annulus weighted adjoint plus
+  SBP boundary work (2+2 checks), and the P19 Float64 vacuum-flux equilibrium
+  (4 checks; Float32 is rejected by the documented Ohm source-risk range
+  policy and is not claimed). Exact-head run `46680790578` is queued.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.

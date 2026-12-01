@@ -548,6 +548,18 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### Combined integration green and main advanced (2026-12-01)
+
+Run `46656883440` at `aea13be` completed **29/29 jobs green**: both Julia
+versions across all groups (including the group-3/group-11 JET jobs that caught
+the field-square ambiguity), formatter, 2/4/8-rank MPI, physical-pencil and
+CUDA host loads. `main` was fast-forwarded `af6cc3d -> aea13be`. The accepted
+tree contains the P32 SAT damping control and 2D sweep tests, the exact Float64
+field-square bin path with its empty-tuple ambiguity fix, and the P16
+linear/backtracking budget-reuse test. The next branch `goal/next-20261201`
+(with the P16 fresh-residual, P32 exact-E and P19 adjoint/equilibrium tests) is
+queued as run `46680790578`.
+
 ### P19 weighted logical adjoint (2026-12-01, local)
 
 The annulus gradient/divergence pair satisfies the SBP quadrature identity under
