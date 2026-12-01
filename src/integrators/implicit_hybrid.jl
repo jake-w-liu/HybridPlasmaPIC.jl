@@ -1039,10 +1039,7 @@ function _implicit_hybrid_residual!(
     bmax = zero(T)
     for c = 1:3, I in eachindex(w.old.B[c])
         i += 1
-        value = _from_exact(
-            T,
-            (Q(z[i]) - Q(w.old.B[c][I]) - Qh * Q(w.rate[c][I])) / Qbscale,
-        )
+        value = _from_exact(T, (Q(z[i]) - Q(w.old.B[c][I]) - Qh * Q(w.rate[c][I])) / Qbscale)
         isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
         out[i] = value
         bmax = max(bmax, abs(value))
@@ -1053,8 +1050,7 @@ function _implicit_hybrid_residual!(
         exactmax = zero(Rational{BigInt})
         for I in eachindex(w.old.pe)
             i += 1
-            exact =
-                (Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])) / Qpscale
+            exact = (Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])) / Qpscale
             value = _from_exact(T, exact)
             isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
             out[i] = value
