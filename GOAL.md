@@ -80,6 +80,10 @@ presence, a focused test or a green primitive does not close a package.
 - P16 remains `in progress`: exact residual conversions still dominate the
   5.51 MB/step cost; true residual/scaling/Jv/GMRES budgets, the timestep
   advisory and further FFT/Krylov work remain open.
+- Field-square branch `goal/field-square-20261201` tip `bf1a49d` adds an exact
+  Float64 field-square bin path: a 1024-value energy sum drops from ~959 KB to
+  ~2.5 KB, with 29 permanent exactness checks. Exact-head run `46645017414` is
+  queued. P04 G9 remains open at the whole-step level.
 - P32 is `in progress`: commits `e3c1008`/`7e26725` on `main` add independent
   D2/3 Float32/64 SBP-adjoint, div-curl, curl-grad and exact
   power/current/Poynting face-work checks (22/22). The first slice passed 29/29;
@@ -91,7 +95,8 @@ presence, a focused test or a green primitive does not close a package.
   the density/moment floor, but that was a no-replenishment/`max_births=3` setup
   error; with the standard reservoir and `max_births=32`, the nonzero-SAT
   damping control passes 16/16 (negative SAT work, reduced |B_z|, births,
-  finite density), exact-head run `46637258750` queued. The full
+  finite density); exact-head run `46637258750` is 25/29 green with 3 running.
+  The full
   reflection/distance/mesh/time sweep regime, pressure/free-energy ledgers,
   reservoir/birth phase, bounded time control and full RNG/controller restart
   remain open.

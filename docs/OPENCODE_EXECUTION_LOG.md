@@ -528,3 +528,15 @@ boundary cells with no replenishment. With the standard left reservoir
 rejected zero-source patch is retained at
 `audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch`. The full
 reflection/distance/mesh/time sweep regime and coupled rest of P32 remain open.
+
+### Float64 field-square exact fast path (2026-12-01)
+
+`bf1a49d` adds a dynamic-exponent `UInt128` bin path for
+`_field_square_sum_exact(::Tuple{Vararg{AbstractArray{Float64}}})`. Finite
+Float64 squares fit the bins; the represented exponent span keeps storage
+small, and the checked count bound falls back to the generic rational sum for
+nonfinite or oversized inputs. Exact equality against the generic sum passes 29
+permanent checks covering ordinary, extreme (`1e±300`, `2^1023`), subnormal,
+signed-zero and empty inputs. A 1024-value call allocates ~2.5 KB instead of
+~959 KB; EMPIC/EMPIC1D energy suites pass. Exact-head run `46645017414` is
+queued for the new branch. P04 G9 remains open at the whole-step level.
