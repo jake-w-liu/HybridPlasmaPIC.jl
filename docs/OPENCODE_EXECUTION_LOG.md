@@ -568,6 +568,12 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P19 SAT gate green; merge queued (2026-12-01)
+
+Run `46753583782` at `a1f5fd6` passed **29/29**. The merge with `main`
+`1c09906` is `1883ba6` and is queued as run `46765333144`; it combines the
+zero-inflow SAT gate with the accepted benchmark and P16 tree.
+
 ### P02 timing benchmark green; main 1c09906 (2026-12-01)
 
 After rerunning only the group-1 job, run `46735756397` at `1c09906`

@@ -118,7 +118,8 @@ presence, a focused test or a green primitive does not close a package.
   locally) on top of the P16 Jacobian-action audit and the `aaa4cde` resource
   baselines. Per-case peak memory remains open. Branch
   `goal/p19-sat-20261202` (`a1f5fd6`) adds the zero-inflow pressure-reservoir
-  SAT gate (5 checks; run `46753583782` in progress). This
+  SAT gate (5 checks; standalone run `46753583782` passed 29/29 at `a1f5fd6`,
+  merge with `main` queued as run `46765333144`). This
   adds the P02 BGK/MCC and ionization resource baselines on top of the previous
   `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform
