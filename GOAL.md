@@ -95,11 +95,13 @@ presence, a focused test or a green primitive does not close a package.
   the density/moment floor, but that was a no-replenishment/`max_births=3` setup
   error; with the standard reservoir and `max_births=32`, the nonzero-SAT
   damping control passes 16/16 (negative SAT work, reduced |B_z|, births,
-  finite density); exact-head run `46637258750` is 25/29 green with 3 running.
-  The full
-  reflection/distance/mesh/time sweep regime, pressure/free-energy ledgers,
-  reservoir/birth phase, bounded time control and full RNG/controller restart
-  remain open.
+  finite density). Run `46637258750` was green except for a non-reproducible
+  Whistler BigInt allocation flake; its group-1 rerun is in progress. The new
+  2D width/amplitude sweep passes 16/16 (run `46649103159` queued); the random
+  D3 sweep rejects at field-controller levels 6/10, so the 3D physical regime
+  remains unresolved. The full reflection/distance/mesh/time regime,
+  pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
+  full RNG/controller restart remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.
