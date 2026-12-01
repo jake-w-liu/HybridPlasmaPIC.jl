@@ -533,15 +533,20 @@ The follow-up 2D multi-particle sweep (`d105265`) uses eight random particles
 per cell, widths L/4 and L/8, amplitudes 0.05/0.1, and passes 16/16 across
 Float32/64: negative SAT work, damped max|B_z|, replenishing births and finite
 density. The corresponding random-particle D3 sweep is rejected inside
-`project_mixed_field!`: MINRES-QLP reports `solver_solved=false` and
-`condition number seems too large for this machine` after 34 iterations; the
-equation residual is ≈7.7e-26 against a 2.25e-32 tolerance, while divergence,
-normal-current, orthogonality, work and energy gates pass. This is a
-projection-conditioning limitation, not SAT arithmetic or a density-floor
-failure; h=1/32 and `max_levels=10` do not remove it. The structured
-one-particle D3 SAT control still passes. Raw evidence:
-`audit-evidence/2026-12-01/p32-d3-projection-conditioning.{jl,log}`. Exact-head
-run `46649103159` is queued.
+`project_mixed_field!`; the decisive cause is the input RHS, not the Krylov
+solver. Projecting the Float64 RHS exactly onto the constraint null space
+(exact rational RREF of the 54x108 constraint matrix) gives a maximum
+unavoidable component of 1.4367e-26, while the equation-gate tolerance is
+2.247e-32. Every image `N x` lies in the range, so no solver can cancel that
+null component; the gate is unsatisfiable for this RHS. MINRES-QLP's
+`condition number seems too large for this machine` status (equation residual
+4.23e-26, constraints/work/energy passing) is a symptom of the same rank
+deficiency. h=1/32 and `max_levels=10` do not remove it. The structured
+one-particle D3 SAT control still passes. Raw evidence and the exact projection:
+`audit-evidence/2026-12-01/p32-d3-rhs-nullcomponent.{jl,log}`; reproduction:
+`p32-d3-random-particle-repro.jl`. This is a formulation limitation, not SAT
+arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
+is queued.
 
 ### Float64 field-square exact fast path (2026-12-01)
 

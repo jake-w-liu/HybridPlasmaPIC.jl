@@ -101,9 +101,10 @@ presence, a focused test or a green primitive does not close a package.
   finite density). Run `46637258750` was green except for a non-reproducible
   Whistler BigInt allocation flake; its group-1 rerun is in progress. The new
   2D width/amplitude sweep passes 16/16 (run `46649103159` queued). The random
-  D3 sweep is safely rejected by `project_mixed_field!` because MINRES-QLP is
-  ill-conditioned (`solver_solved=false`, residual ≈7.7e-26 vs 2.25e-32;
-  constraints/work/energy pass), so the 3D physical regime remains unresolved.
+  D3 sweep is rejected because the Float64 RHS has an unavoidable null-space
+  component: exact projection gives 1.44e-26 against a 2.25e-32 gate, so no
+  solver can pass it. MINRES-QLP's ill-conditioning status is a symptom of the
+  same rank deficiency; the 3D physical regime remains unresolved.
   The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
