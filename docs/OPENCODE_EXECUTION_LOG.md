@@ -568,6 +568,16 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P02 timing benchmark green; main 1c09906 (2026-12-01)
+
+After rerunning only the group-1 job, run `46735756397` at `1c09906`
+completed **29/29 green**. The rerun proves the earlier 736-byte Whistler
+BigInt allocation failure was the known runner flake, not the benchmark. `main`
+was fast-forwarded `246bbb8 -> 1c09906`; the accepted tree adds the controlled
+collision timing/allocation campaign (scratch 0 B, 9–21 ns/particle,
+12–33 B/particle default). Per-case peak memory and the production workload
+remain open.
+
 ### P19 zero-inflow pressure reservoir gate (2026-12-01, local)
 
 With zero flow and pressure reservoirs `(0,1)`, the right annulus face has
