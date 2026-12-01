@@ -117,7 +117,10 @@ presence, a focused test or a green primitive does not close a package.
   Float64 8.3e-9 relative) on top of the `aaa4cde` resource baselines. Branch
   `goal/p02-timing-20261202` (`1c09906`) adds the controlled collision
   timing/allocation benchmark (scratch 0 B, 9–21 ns/particle locally) with
-  exact-head run `46735756397` queued; per-case peak memory remains open. This
+  exact-head run `46735756397` is rerunning after the known Whistler flake;
+  per-case peak memory remains open. Branch `goal/p19-sat-20261202` (`a1f5fd6`)
+  adds the zero-inflow pressure-reservoir SAT gate (5 checks; run
+  `46753583782` queued). This
   adds the P02 BGK/MCC and ionization resource baselines on top of the previous
   `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform

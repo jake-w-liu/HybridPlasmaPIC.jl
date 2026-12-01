@@ -568,6 +568,15 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P19 zero-inflow pressure reservoir gate (2026-12-01, local)
+
+With zero flow and pressure reservoirs `(0,1)`, the right annulus face has
+exactly zero SAT frequency and thermal source; the left face sees only the
+stationary state's roundoff normal flow (`nu<=1e-6`, measured ~7e-9; thermal
+source ~1.5e-18) and the pressure field is unchanged. Five checks are on
+`goal/p19-sat-20261202` (`a1f5fd6`), queued as run `46753583782`. This confirms
+the reservoir source is gated by normal flux, not pressure mismatch alone.
+
 ### P02 controlled collision timing/allocation campaign (2026-12-01, local)
 
 `benchmark/collisions.jl` warms each case once, reports the minimum of five
