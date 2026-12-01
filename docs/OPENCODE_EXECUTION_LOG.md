@@ -507,3 +507,8 @@ identity residual closes to stored-field roundoff (Float64 ~1e-17, Float32
 passed 28/29; the only failure was the formatter on two line-wrap hunks, fixed
 with the exact generated artifact (`7e26725`). `main` now contains both P32
 operator/faced-work slices.
+
+The follow-up `c1a700c` adds the uniform upstream Hall equilibrium control:
+uniform density, `B_z` and `u_x` give `J=0`, zero induction rate, finite uniform
+`E_y` and an exactly zero magnetic/Poynting ledger residual. It passes 16/16
+across D2/3 and Float32/64; exact-head run `46583509742` is queued.

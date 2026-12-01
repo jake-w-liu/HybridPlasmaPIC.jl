@@ -84,7 +84,9 @@ presence, a focused test or a green primitive does not close a package.
   D2/3 Float32/64 SBP-adjoint, div-curl, curl-grad and exact
   power/current/Poynting face-work checks (22/22). The first slice passed 29/29;
   the face-work run `46569194078` passed 28/29 with only the formatter failing,
-  fixed with the exact artifact. Existing open-Hall essentials pass 34/34. The
+  fixed with the exact artifact. The uniform upstream equilibrium control
+  (J=0, rate=0, zero ledger residual) passes 16/16; exact-head run
+  `46583509742` is queued. Existing open-Hall essentials pass 34/34. The
   physical SAT/reflection regime, pressure/free-energy ledgers,
   reservoir/birth phase, bounded time control and full RNG/controller restart
   remain open.
