@@ -540,3 +540,14 @@ permanent checks covering ordinary, extreme (`1e±300`, `2^1023`), subnormal,
 signed-zero and empty inputs. A 1024-value call allocates ~2.5 KB instead of
 ~959 KB; EMPIC/EMPIC1D energy suites pass. Exact-head run `46645017414` is
 queued for the new branch. P04 G9 remains open at the whole-step level.
+
+### Whistler BigInt allocation gate flake (2026-12-01)
+
+Run `46637258750` (P32 SAT + upstream tree) failed Julia `1` group 1 at
+`test/test_whistler_bigint_count.jl:99`: `abs(big_bytes - fixed_bytes) = 736`
+against the unchanged 512-byte allowance. The P32 SAT test in the same group
+passed 16/16. The exact same source and Julia 1.13.4 pass the allocation test
+108/108 on both local ARM and x86 installs; x86 1.13.4 was installed explicitly
+to check the CI architecture. This is a runner/GC allocation flake, not a P32
+or arithmetic regression. The gate stays unchanged; the failed job will be
+rerun and the result retained.
