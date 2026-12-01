@@ -1499,3 +1499,71 @@ end
         @test rand(rng) == rand(untouched_rng)
     end
 end
+
+function _coulomb_resource_fixture(::Type{T}, N) where {T}
+    ps = ParticleSet{3,T}(N; q = one(T), m = one(T))
+    rng = Xoshiro(7)
+    for p = 1:N, c = 1:3
+        ps.v[c][p] = T(randn(rng))
+    end
+    fill!(ps.weight, one(T))
+    return ps
+end
+
+function _coulomb_scratch_bytes(::Type{T}, N) where {T}
+    ps = _coulomb_resource_fixture(T, N)
+    work = ntuple(_ -> similar(ps.v[1]), 3)
+    index_work = zeros(Int, N)
+    collide_coulomb!(
+        ps,
+        T(0.8),
+        T(0.05);
+        rng = Xoshiro(11),
+        work = work,
+        index_work = index_work,
+    )
+    warm = Xoshiro(12)
+    return @allocated collide_coulomb!(
+        ps,
+        T(0.8),
+        T(0.05);
+        rng = warm,
+        work = work,
+        index_work = index_work,
+    )
+end
+
+function _coulomb_default_bytes(::Type{T}, N) where {T}
+    ps = _coulomb_resource_fixture(T, N)
+    collide_coulomb!(ps, T(0.8), T(0.05); rng = Xoshiro(11))
+    warm = Xoshiro(12)
+    return @allocated collide_coulomb!(ps, T(0.8), T(0.05); rng = warm)
+end
+
+function _coulomb_scratch_matches_default(::Type{T}, N) where {T}
+    reusable, allocating = _coulomb_resource_fixture(T, N), _coulomb_resource_fixture(T, N)
+    work = ntuple(_ -> similar(reusable.v[1]), 3)
+    index_work = zeros(Int, N)
+    collide_coulomb!(
+        reusable,
+        T(0.8),
+        T(0.05);
+        rng = Xoshiro(99),
+        work = work,
+        index_work = index_work,
+    )
+    collide_coulomb!(allocating, T(0.8), T(0.05); rng = Xoshiro(99))
+    return all(c -> reusable.v[c] == allocating.v[c], 1:3)
+end
+
+@testset "Warmed Coulomb scratch reuse is occupancy-independent" begin
+    for T in (Float32, Float64)
+        @test _coulomb_scratch_bytes(T, 101) == 0
+        @test _coulomb_scratch_bytes(T, 10001) == 0
+        @test _coulomb_scratch_matches_default(T, 1001)
+        # Frozen pre-optimization target: default scratch stays below 64 bytes
+        # per particle at 10,001 particles (measured 23 B Float32 / 33 B Float64).
+        default_bytes = _coulomb_default_bytes(T, 10001)
+        @test 0 < default_bytes <= 64 * 10001
+    end
+end
