@@ -147,3 +147,46 @@ end
         @test iszero(report.budget.identity_residual)
     end
 end
+
+@testset "Open Hall SAT perturbation control" begin
+    for T in (Float32, Float64), D in (2, 3)
+        n = D == 2 ? (5, 4) : (4, 3, 3)
+        op = MixedShockOperators(n, ntuple(d -> T(d + 1), D))
+        p = ParticleSet{D,T}(prod(op.n))
+        for (i, I) in enumerate(CartesianIndices(op.n))
+            for d = 1:D
+                p.x[d][i] = op.coordinates[d][I[d]]
+            end
+            p.weight[i] = op.sbp.H[I[1]] * prod(op.dx[2:end])
+        end
+        left = OpenHallReservoir(T(8), one(T), zero(T))
+        right = OpenHallReservoir(zero(T), zero(T), zero(T))
+        targets = ((zero(T), zero(T)), (zero(T), zero(T)))
+        Bseed = ntuple(_ -> zeros(T, op.n), 3)
+        width = op.L[1] / T(4)
+        for I in CartesianIndices(op.n)
+            Bseed[3][I] = T(0.1) * exp(-op.coordinates[1][I[1]] / width)
+        end
+        st = OpenHallHybrid(
+            op,
+            HybridModel(IsothermalElectrons(zero(T))),
+            [p],
+            [(left, right)];
+            rng = Xoshiro(41),
+            max_levels = 4,
+            max_births = 32,
+            max_particles = 256,
+            max_draws = 1024,
+            targets = targets,
+            sat_speeds = (T(0.5), T(0.5)),
+            B = Bseed,
+        )
+        init!(st, [p])
+        before = copy(st.fields.B[3])
+        step!(st, [p], T(1 / 8))
+        @test st.last_report.field.sat_work < 0
+        @test st.last_report.births > 0
+        @test maximum(abs, st.fields.B[3]) < maximum(abs, before)
+        @test all(isfinite, st.fields.n)
+    end
+end
