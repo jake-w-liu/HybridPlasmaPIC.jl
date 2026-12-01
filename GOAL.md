@@ -112,7 +112,9 @@ presence, a focused test or a green primitive does not close a package.
   The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
-- `main` is `531997b`; exact-head run `46691665780` passed **29/29**. The
+- `main` is `aaa4cde`; exact-head run `46706457560` passed **29/29**. This
+  adds the P02 BGK/MCC and ionization resource baselines on top of the previous
+  `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform
   `E=-u×B`, the P19 weighted adjoint/boundary/equilibrium/rollback/Jacobian
   gates, and the P02 Coulomb complete-call resource baseline. The next branch
@@ -129,7 +131,8 @@ presence, a focused test or a green primitive does not close a package.
   is rejected by the discrete divergence gate (0.0742 vs 2.31e-6 Float64), so
   admissible mapped uniform fields remain open. The follow-up
   `goal/p02-resources-20261202` adds the BGK/MCC resource baselines with
-  final head `aaa4cde` is queued as run `46706457560`.
+  final head `aaa4cde` passed exact-head run `46706457560` (29/29) and is on
+  `main`.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.

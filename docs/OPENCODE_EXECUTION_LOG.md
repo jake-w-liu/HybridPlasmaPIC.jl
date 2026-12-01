@@ -559,6 +559,15 @@ map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
 reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
 queued as run `46705940359`.
 
+### P02 resource baselines green on main (2026-12-01)
+
+Run `46706457560` at `aaa4cde` completed **29/29 jobs green** (formatter,
+all groups, 2/4/8-rank MPI, physical-pencil, CUDA host loads). `main` was
+fast-forwarded `531997b -> aaa4cde`. This accepts the P02 Coulomb (0 B with
+reused scratch), BGK/MCC (0 B with reused scratch; default <=64 B/particle) and
+ionization (64 B zero-rate; <=1,024 B per born pair) resource baselines. The
+P02 M013 timing/peak-memory and production-workload gates remain open.
+
 ### P02 ionization resource baseline (2026-12-01, local)
 
 `goal/p02-resources-20261202` now also freezes ionization: a warmed zero-rate
