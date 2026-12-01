@@ -513,3 +513,15 @@ uniform density, `B_z` and `u_x` give `J=0`, zero induction rate, finite uniform
 `E_y` and an exactly zero magnetic/Poynting ledger residual. It passes 16/16
 across D2/3 and Float32/64; exact-head run `46583509742` passed 29/29 and
 `main` is at `c1a700c`.
+
+### P32 nonzero-SAT perturbation rejected (2026-12-01)
+
+A damped `B_z` boundary pulse with `sat_speeds=0.5` (and a `max_levels=4`
+retry) was rejected by the current model:
+`open Hall complete moments require finite materialized density/momentum and
+strict n>=nfloor`. This is a real open-gate failure, not a numerical tolerance
+issue; the physical SAT/reflection regime is not accepted. The rejected test is
+retained at
+`audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch` and is not
+committed as a red test. The accepted operator/face-work/upstream slices remain
+on `main`.

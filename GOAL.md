@@ -87,10 +87,11 @@ presence, a focused test or a green primitive does not close a package.
   fixed with the exact artifact. The uniform upstream equilibrium control
   (J=0, rate=0, zero ledger residual) passes 16/16; exact-head run
   `46583509742` passed 29/29 and is on `main` at `c1a700c`. Existing open-Hall
-  essentials pass 34/34. The
-  physical SAT/reflection regime, pressure/free-energy ledgers,
-  reservoir/birth phase, bounded time control and full RNG/controller restart
-  remain open.
+  essentials pass 34/34. A nonzero-SAT perturbation control was rejected at
+  the strict density/moment floor; the failed test is retained at
+  `audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch`. The physical
+  SAT/reflection regime, pressure/free-energy ledgers, reservoir/birth phase,
+  bounded time control and full RNG/controller restart remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.
