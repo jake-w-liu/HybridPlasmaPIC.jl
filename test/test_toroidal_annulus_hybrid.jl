@@ -314,4 +314,41 @@ end
         )
     end
 end
+
+@testset "Vacuum toroidal flux supports a stationary annulus" begin
+    # Float32 currently rejects this near-equilibrium through the documented
+    # original-product Ohm source-risk policy once roundoff ion flows fall
+    # below floatmin; that limitation is recorded, not bypassed here.
+    T = Float64
+    mesh = ToroidalAnnulusGrid((5, 5, 5); R0 = T(2), r_inner = T(1) / 2, r_outer = T(1), T)
+    count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
+    p = ParticleSet{3,T}(count; q = one(T), m = one(T))
+    load_toroidal_annulus_cold!(
+        p,
+        mesh;
+        number_density = one(T),
+        velocity = (zero(T), zero(T), zero(T)),
+    )
+    p.id .= UInt64.(1:count)
+    fill!(p.tag, UInt32(0))
+    beta = toroidal_annulus_vacuum_flux(mesh; strength = one(T))
+    pressure = fill(T(1) / 10, mesh.n)
+    st = ToroidalAnnulusHybridPIC(
+        mesh,
+        [p];
+        beta0 = beta,
+        pe0 = pressure,
+        pressure_reservoir = (T(1) / 10, T(1) / 10),
+    )
+    init!(st, [p])
+    zero_beta = map(copy, st.beta)
+    zero_pressure = copy(st.fields.pe)
+    zero_x = map(copy, p.x)
+    zero_v = map(copy, p.v)
+    step!(st, [p], T(1) / 64)
+    @test maximum(maximum(abs, st.beta[c] - zero_beta[c]) for c = 1:3) <= T(1e-14)
+    @test maximum(abs, st.fields.pe - zero_pressure) <= T(1e-14)
+    @test maximum(maximum(abs, p.x[d] - zero_x[d]) for d = 1:3) <= T(1e-14)
+    @test maximum(maximum(abs, p.v[d] - zero_v[d]) for d = 1:3) <= T(1e-14)
+end
 end
