@@ -144,6 +144,12 @@ end
         @test all(a -> all(iszero, a), out)
         @test all(a -> all(iszero, a), report.J)
         @test all(a -> all(isfinite, a), report.E)
+        # Uniform flow has no current or pressure gradient, so the Ohm field is
+        # exactly -ui x B and spatially uniform in every component.
+        expected_ey = T(0.4) * T(0.7)
+        @test all(iszero, report.E[1])
+        @test all(==(expected_ey), report.E[2])
+        @test all(iszero, report.E[3])
         @test iszero(report.budget.identity_residual)
     end
 end
