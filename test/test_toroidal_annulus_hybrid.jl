@@ -278,8 +278,7 @@ end
         weights = T[op.sbp.H[i] * op.dx[2] * op.dx[3] for i = 1:op.n[1]]
         lhs = sum(weights[I[1]] * f[I] * divergence[I] for I in CartesianIndices(op.n))
         rhs =
-            -sum(weights[I[1]] * gradient[c][I] * U[c][I] for c = 1:3,
-                I in CartesianIndices(op.n))
+            -sum(weights[I[1]] * gradient[c][I] * U[c][I] for c = 1:3, I in CartesianIndices(op.n))
         tol = T === Float32 ? T(1e-6) : T(1e-14)
         @test isapprox(lhs, rhs; rtol = tol, atol = tol * max(one(T), abs(lhs), abs(rhs)))
     end
@@ -299,12 +298,10 @@ end
         weights = T[op.sbp.H[i] * op.dx[2] * op.dx[3] for i = 1:op.n[1]]
         lhs = sum(weights[I[1]] * f[I] * divergence[I] for I in CartesianIndices(op.n))
         volume =
-            -sum(weights[I[1]] * gradient[c][I] * U[c][I] for c = 1:3,
-                I in CartesianIndices(op.n))
+            -sum(weights[I[1]] * gradient[c][I] * U[c][I] for c = 1:3, I in CartesianIndices(op.n))
         transverse = op.dx[2] * op.dx[3]
         boundary =
-            (sum(f[end, :, :] .* U[1][end, :, :]) -
-             sum(f[1, :, :] .* U[1][1, :, :])) * transverse
+            (sum(f[end, :, :] .* U[1][end, :, :]) - sum(f[1, :, :] .* U[1][1, :, :])) * transverse
         tol = T === Float32 ? T(1e-6) : T(1e-14)
         @test isapprox(
             lhs,
