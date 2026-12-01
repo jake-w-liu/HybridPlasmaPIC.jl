@@ -1,5 +1,5 @@
 module ImplicitHybridAcceptanceTests
-using HybridPlasmaPIC, Test, Serialization, Random
+using HybridPlasmaPIC, Test, Serialization, Random, LinearAlgebra
 const H = HybridPlasmaPIC
 Q(x) = Rational{BigInt}(x)
 
@@ -245,6 +245,42 @@ end
         @test metrics[1] == st.last_report.velocity_residual
         @test metrics[2] == st.last_report.magnetic_residual
         @test maximum(metrics) <= st.last_report.tolerance
+    end
+end
+
+@testset "Jacobian action matches a central residual difference" begin
+    for T in (Float32, Float64)
+        st, species = fixture(T)
+        init!(st, species)
+        h = T(1) / 64
+        H._implicit_hybrid_stage!(st, species, h)
+        w = st.work
+        H._implicit_hybrid_residual!(w.residual, st, w.z)
+        A = H._ImplicitHybridJacobian(st)
+        nv = 3length(w.Ep[1])
+        for i in eachindex(w.z)
+            A.z_exact[i] = H._exact_rational(w.z[i])
+            A.qscale[i] = H._exact_rational(H._implicit_pic_scale(st, i, nv))
+        end
+        rng = Xoshiro(17)
+        p = randn(rng, T, length(w.z))
+        p ./= norm(p)
+        jv = similar(w.z)
+        mul!(jv, A, p)
+        zscale = one(T)
+        for i in eachindex(w.z)
+            zscale = max(zscale, abs(w.z[i] / H._implicit_pic_scale(st, i, nv)))
+        end
+        delta = sqrt(eps(T)) * zscale
+        plus = w.z .+ delta .* p
+        minus = w.z .- delta .* p
+        rplus = similar(w.residual)
+        rminus = similar(w.residual)
+        H._implicit_hybrid_residual!(rplus, st, plus)
+        H._implicit_hybrid_residual!(rminus, st, minus)
+        central = (rplus .- rminus) ./ (2delta)
+        tol = T === Float32 ? T(1e-3) : T(1e-7)
+        @test norm(jv - central) <= tol * max(norm(jv), norm(central), one(T))
     end
 end
 
