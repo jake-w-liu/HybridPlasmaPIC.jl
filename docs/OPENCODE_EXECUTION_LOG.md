@@ -548,6 +548,16 @@ one-particle D3 SAT control still passes. Raw evidence and the exact projection:
 arithmetic, density, or a solver-tolerance issue. Exact-head run `46649103159`
 is queued.
 
+### P02 BGK/MCC complete-call resource baseline (2026-12-01, local)
+
+Branch `goal/p02-resources-20261202` (based on the Coulomb baseline) adds 16
+checks: reused scratch makes warmed `collide_bgk!` and
+`collide_neutral_mcc!` calls allocate 0 bytes at 101 and 10,001 particles in
+Float32/64; same-seed scratch and default calls are bitwise identical; default
+scratch is frozen below 64 bytes/particle (measured 15 B Float32 and 25 B
+Float64 at 10,001). CI-formatter version 1 reports the file already formatted.
+Ionization growth, timing/peak memory and the production workload remain open.
+
 ### P02 Coulomb complete-call resource baseline (2026-12-01, local)
 
 With caller-owned `work` and `index_work`, a warmed `collide_coulomb!` call

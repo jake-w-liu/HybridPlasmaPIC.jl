@@ -120,7 +120,9 @@ presence, a focused test or a green primitive does not close a package.
   policy and is not claimed), the map-Jacobian orientation and Float32
   rejection transaction, and the P02 Coulomb complete-call resource baseline
   (0 B with reused scratch at 101–10,001 particles; default scratch capped at
-  64 B/particle). A mapped uniform Cartesian field reconstructs to roundoff but
+  64 B/particle), plus the BGK/MCC equivalents on
+  `goal/p02-resources-20261202` (16 checks, same 0 B/64 B-per-particle
+  baselines). A mapped uniform Cartesian field reconstructs to roundoff but
   is rejected by the discrete divergence gate (0.0742 vs 2.31e-6 Float64), so
   admissible mapped uniform fields remain open. Exact-head run `46691123646`
   is queued.
