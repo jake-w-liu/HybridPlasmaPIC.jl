@@ -42,7 +42,7 @@ function fixture(::Type{T}) where {T}
     return mesh, st, species
 end
 
-function annulus_equilibrium_fixture(::Type{T}) where {T}
+function annulus_equilibrium_fixture(::Type{T}; reservoirs = (T(1) / 10, T(1) / 10)) where {T}
     mesh = ToroidalAnnulusGrid((5, 5, 5); R0 = T(2), r_inner = T(1) / 2, r_outer = T(1), T)
     count = (mesh.n[1] - 1) * mesh.n[2] * mesh.n[3]
     p = ParticleSet{3,T}(count; q = one(T), m = one(T))
@@ -61,7 +61,7 @@ function annulus_equilibrium_fixture(::Type{T}) where {T}
         [p];
         beta0 = beta,
         pe0 = pressure,
-        pressure_reservoir = (T(1) / 10, T(1) / 10),
+        pressure_reservoir = reservoirs,
     )
     return mesh, st, p
 end
@@ -377,6 +377,22 @@ end
     @test maximum(abs, st.fields.pe - zero_pressure) <= T(1e-14)
     @test maximum(maximum(abs, p.x[d] - zero_x[d]) for d = 1:3) <= T(1e-14)
     @test maximum(maximum(abs, p.v[d] - zero_v[d]) for d = 1:3) <= T(1e-14)
+end
+
+@testset "Zero-flow pressure reservoir source vanishes" begin
+    T = Float64
+    _, st, p = annulus_equilibrium_fixture(T; reservoirs = (zero(T), one(T)))
+    init!(st, [p])
+    before = copy(st.fields.pe)
+    step!(st, [p], T(1) / 64)
+    report = st.last_report.endpoint
+    # The right face has no incoming flux; the left face only sees the
+    # roundoff-level normal flow of the stationary state.
+    @test report.nu[1] <= T(1e-6)
+    @test report.nu[2] == 0
+    @test abs(report.thermal_controller[1]) <= T(1e-15)
+    @test report.thermal_controller[2] == 0
+    @test st.fields.pe == before
 end
 
 @testset "Rejected Float32 source-risk stage preserves public state" begin
