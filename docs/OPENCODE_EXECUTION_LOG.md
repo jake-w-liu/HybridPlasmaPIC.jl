@@ -494,7 +494,8 @@ P32's existing D2/3 CIC isothermal numerical-reservoir source passes
 `test_open_hall_hybrid.jl` 34/34 locally. Branch `goal/p32-mixed-20261201`
 commit `e3c1008` adds independent operator checks: the Euclidean SBP transpose
 adjoint on every axis, div(curl(A))=0 and curl(grad(f))=0, for D2/3 and
-Float32/64 (18/18 pass). Exact-head run `46548553785` is queued. This accepts
-only the prerequisite identities; the physical SAT/reflection regime,
+Float32/64 (18/18 pass). Exact-head run `46548553785` passed 29/29 and the test
+is on `main` at `e3c1008`. This accepts only the prerequisite identities; the
+physical SAT/reflection regime,
 face-work/manufactured induction tests, pressure/free-energy ledgers,
 reservoir/birth phase, time control and full histories/RNG restart remain open.
