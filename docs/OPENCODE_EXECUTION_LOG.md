@@ -559,6 +559,14 @@ map-Jacobian orientation, and the P02 Coulomb resource baseline (0 B with
 reused scratch at 10,001 particles). The follow-up BGK/MCC resource branch is
 queued as run `46705940359`.
 
+### P16 Jacobian action audit green on main (2026-12-01)
+
+Run `46722756382` at `246bbb8` completed **29/29 jobs green**; `main` was
+fast-forwarded `aaa4cde -> 246bbb8`. The accepted tree contains the P16
+Jacobian-action central-difference audit (Float32 1.9e-4, Float64 8.3e-9
+relative at `delta=sqrt(eps)*zscale`) on top of the P02 Coulomb/BGK/MCC/
+ionization resource baselines and the earlier P16/P19/P32 gates.
+
 ### P16 Jacobian action audit (2026-12-01, local)
 
 At the staged implicit-hybrid base state, the production one-sided probe action
