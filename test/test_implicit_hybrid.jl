@@ -1,5 +1,5 @@
 module ImplicitHybridAcceptanceTests
-using HybridPlasmaPIC, Test, Serialization
+using HybridPlasmaPIC, Test, Serialization, Random
 const H = HybridPlasmaPIC
 Q(x) = Rational{BigInt}(x)
 
@@ -26,6 +26,32 @@ function fixture(::Type{T}; Te = T(1 / 64), masses = (2, 5), N = 8) where {T}
     model = HybridModel(IsothermalElectrons(Te); nfloor = T(1e-6))
     st = ImplicitHybridStepper(g, model, CIC(), species)
     fill!(st.fields.B[3], T(1 / 2))
+    return st, species
+end
+
+# A random 32-cell state with a seeded sinusoidal B is nonlinear enough to need
+# more than one GMRES iteration and one rejected trial at h = 1/2, so the
+# bounded solver's linear and backtracking caps can be exercised for real.
+function nonlinear_budget_fixture(::Type{T}; kwargs...) where {T}
+    N = 32
+    g = FourierGrid((N,), (one(T),))
+    species = [ParticleSet{1,T}(N; q = one(T), m = T(m)) for m in (2, 5)]
+    rng = MersenneTwister(7)
+    for (k, ps) in enumerate(species)
+        for p = 1:N
+            ps.x[1][p] = T(rand(rng))
+            for c = 1:3
+                ps.v[c][p] = T(0.1 * (rand(rng) - 0.5) + 0.05 * c * k)
+            end
+            ps.weight[p] = T(1 + 0.1 * (rand(rng) - 0.5))
+        end
+    end
+    model = HybridModel(IsothermalElectrons(T(1 / 64)); nfloor = T(1e-6))
+    st = ImplicitHybridStepper(g, model, CIC(), species; kwargs...)
+    for I in eachindex(st.fields.B[3])
+        x = (I - 1) / N
+        st.fields.B[3][I] = T(0.5 + 0.1 * sin(2π * x))
+    end
     return st, species
 end
 
@@ -174,6 +200,35 @@ end
         @test_throws ImplicitHybridConvergenceError step!(st0, species0, T(1 / 64))
         @test snapshot(st0, species0) == before0
         @test st0.last_report === nothing && iszero(st0.step[])
+    end
+end
+
+@testset "Linear and backtracking caps fail safely and reuse state" begin
+    for T in (Float32, Float64)
+        for (reason, kwargs) in (
+            (:linear_residual, (; max_linear = 1)),
+            (:backtrack_limit, (; max_backtrack = 0)),
+        )
+            st, species = nonlinear_budget_fixture(T; kwargs...)
+            init!(st, species)
+            before = snapshot(st, species)
+            err = try
+                step!(st, species, T(1 / 2))
+                nothing
+            catch caught
+                caught
+            end
+            @test err isa ImplicitHybridConvergenceError
+            @test err.reason == reason
+            @test snapshot(st, species) == before
+            @test st.last_report === nothing
+            @test iszero(st.step[])
+            # The bounded failure leaves a reusable state: the same stepper
+            # accepts a smaller step under the same caps and publishes only then.
+            step!(st, species, T(1 / 64))
+            @test st.step[] == 1
+            @test st.last_report !== nothing
+        end
     end
 end
 
