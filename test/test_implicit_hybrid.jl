@@ -230,6 +230,24 @@ end
     end
 end
 
+@testset "Final residuals are fresh and reproducible" begin
+    for T in (Float32, Float64)
+        st, species = nonlinear_budget_fixture(T)
+        init!(st, species)
+        step!(st, species, T(1 / 64))
+        w = st.work
+        stored = copy(w.residual)
+        fresh = similar(w.residual)
+        metrics = H._implicit_hybrid_residual!(fresh, st, w.z)
+        # The reported endpoint residual must be reproducible from the accepted
+        # unknown, not a stale Newton or line-search value.
+        @test fresh == stored
+        @test metrics[1] == st.last_report.velocity_residual
+        @test metrics[2] == st.last_report.magnetic_residual
+        @test maximum(metrics) <= st.last_report.tolerance
+    end
+end
+
 @testset "Checkpoint/archive round-trip continues bitwise" begin
     for T in (Float32, Float64)
         st, species = fixture(T)
