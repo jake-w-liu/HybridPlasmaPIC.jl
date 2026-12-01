@@ -115,5 +115,20 @@ end
         mixed_curl!(curlg, v, op)
         scale2 = max(one(T), maximum(abs, gf[1]))
         @test maximum(maximum(abs, c) for c in curlg) <= tol * scale2
+        B = ntuple(_ -> rand(rng, T, op.n), 3)
+        E = ntuple(_ -> rand(rng, T, op.n), 3)
+        J = ntuple(_ -> zeros(T, op.n), 3)
+        rate = ntuple(_ -> zeros(T, op.n), 3)
+        mixed_curl!(J, B, op)
+        mixed_curl!(rate, E, op)
+        foreach(a -> a .*= -one(T), rate)
+        budget = mixed_magnetic_rate_budget(B, E, J, rate, op)
+        reference =
+            abs(budget.magnetic_power) +
+            abs(budget.current_work) +
+            abs(budget.outward_poynting)
+        relative =
+            abs(budget.identity_residual) / max(one(budget.identity_residual), reference)
+        @test relative <= tol
     end
 end
