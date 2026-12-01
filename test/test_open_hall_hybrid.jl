@@ -124,11 +124,8 @@ end
         foreach(a -> a .*= -one(T), rate)
         budget = mixed_magnetic_rate_budget(B, E, J, rate, op)
         reference =
-            abs(budget.magnetic_power) +
-            abs(budget.current_work) +
-            abs(budget.outward_poynting)
-        relative =
-            abs(budget.identity_residual) / max(one(budget.identity_residual), reference)
+            abs(budget.magnetic_power) + abs(budget.current_work) + abs(budget.outward_poynting)
+        relative = abs(budget.identity_residual) / max(one(budget.identity_residual), reference)
         @test relative <= tol
     end
 end
