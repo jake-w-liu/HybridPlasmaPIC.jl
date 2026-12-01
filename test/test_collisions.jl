@@ -1693,14 +1693,7 @@ end
 
 function _ionization_zero_rate_bytes(::Type{T}) where {T}
     electrons, ions = _ionization_resource_fixture(T)
-    ionize_mcc!(
-        electrons,
-        ions,
-        T(0.1);
-        nσ_iz = zero(T),
-        E_iz = T(0.5),
-        rng = Xoshiro(5),
-    )
+    ionize_mcc!(electrons, ions, T(0.1); nσ_iz = zero(T), E_iz = T(0.5), rng = Xoshiro(5))
     electrons, ions = _ionization_resource_fixture(T)
     rng = Xoshiro(5)
     return @allocated ionize_mcc!(
