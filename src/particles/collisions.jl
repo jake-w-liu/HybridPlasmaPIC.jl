@@ -1089,15 +1089,44 @@ end
 
 @inline _record_ionization_cooling!(::Nothing, before, after, mass, weight, frame) = nothing
 
-# Each positive coefficient is the original stream amount times sigma / V.
-# The batch owns its scratch and the selected targets in birth order.
-struct _IonizationStreamBatch{T,N}
+# The constant law stores nσ in rates. Tabulated laws store n and apply
+# the exact cross section for the current primary and target before weighting.
+struct _IonizationStreamBatch{T,N,C}
     frames::NTuple{N,NTuple{3,Rational{BigInt}}}
     velocities::NTuple{N,NTuple{3,T}}
     rates::NTuple{N,Rational{BigInt}}
     threshold_speed_squared::Rational{BigInt}
+    cross_section::C
     hazards::Vector{Rational{BigInt}}
     targets::Vector{Int}
+end
+
+function _ionization_cross_section_at(table, energy)
+    knots, areas = table.energy, table.cross_section
+    energy < first(knots) && return zero(energy)
+    if energy > last(knots)
+        return table.above_table === :hold ? last(areas) : zero(energy)
+    end
+    energy == last(knots) && return last(areas)
+
+    lower, upper = firstindex(knots), lastindex(knots)
+    while upper - lower > 1
+        middle = lower + (upper - lower) ÷ 2
+        if knots[middle] <= energy
+            lower = middle
+        else
+            upper = middle
+        end
+    end
+    fraction = (energy - knots[lower]) / (knots[upper] - knots[lower])
+    return areas[lower] + fraction * (areas[upper] - areas[lower])
+end
+
+_ionization_target_coefficient(::Nothing, rate, speed_squared) = rate
+
+function _ionization_target_coefficient(table::NamedTuple, density, speed_squared)
+    area = _ionization_cross_section_at(table, table.energy_factor * speed_squared)
+    return iszero(area) ? nothing : density * area
 end
 
 _ionization_has_targets(frame, rate) = !iszero(rate)
@@ -1121,9 +1150,14 @@ function _ionization_select_target!(
         if !iszero(batch.rates[j])
             speed_squared = sum(abs2, map(-, v, batch.frames[j]))
             if speed_squared > batch.threshold_speed_squared
-                hazard = batch.rates[j] * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
-                multiple = first_eligible != 0
-                first_eligible = multiple ? first_eligible : j
+                coefficient = _ionization_target_coefficient(
+                    batch.cross_section, batch.rates[j], speed_squared,
+                )
+                if coefficient !== nothing
+                    hazard = coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+                    multiple = first_eligible != 0
+                    first_eligible = multiple ? first_eligible : j
+                end
             end
         end
         batch.hazards[j] = hazard

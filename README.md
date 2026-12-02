@@ -517,7 +517,8 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   energy-threshold bookkeeping and unique newborn particle ids.
 - `IonizingElectrostaticPIC` couples a finite cold neutral reservoir to periodic
   particle–field evolution. Use a bulk drift or a finite velocity distribution
-  with independently depleting streams. The optional `elastic_neutral` channel
+  with independently depleting streams, and a constant or tabulated ionization
+  cross section. The optional `elastic_neutral` channel
   adds a separate prescribed or recoiling reservoir with signed energy and
   momentum exchange before ionization. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
 - `electron_ion_drift_exchange!` applies homogeneous ion drag with recoil

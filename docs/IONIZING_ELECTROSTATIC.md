@@ -107,6 +107,41 @@ and half of the next actual duration. There is no electromagnetic current
 snapshot in this solver, and this phase rule does not implement an EM charge
 continuity contract.
 
+### Energy-dependent ionization cross section
+
+Supply a table instead of a scalar area to use a piecewise linear cross
+section in the normalized relative kinetic energy of each neutral target.
+
+```julia
+cross_section = (
+    energy = (0.125, 0.25, 1.0, 4.0),
+    cross_section = (0.0, 0.1, 0.5, 0.25),
+    above_table = :hold,
+)
+st = IonizingElectrostaticPIC(g, species;
+    neutral_inventory = 4.0, cross_section, E_iz = 0.125, rng = Xoshiro(42))
+```
+
+The two sequences may be tuples or vectors. At construction the solver
+stores them as immutable tuples in grid precision. Supply at least two
+finite nonnegative energies with strictly increasing represented values
+and one finite nonnegative area for each energy. Values that would round
+a nonzero knot to zero are rejected. The table gives zero below its first
+knot and its recorded area at each knot. Above its last knot, `:hold`
+extends the last area and `:zero` gives zero cross section.
+
+For each target, the independent strict binding threshold `K* > E_iz`
+still determines eligibility. The rate uses
+`lambda_j = (N_j/V)*sigma(K*)*|v-U_j|`, with the relative energy and
+interpolation evaluated on the exact represented inputs. The density
+and interpolated area multiply the precision-scaled relative-speed root
+before the combined optical depth is rounded. A zero-area target makes
+no contribution to either the Bernoulli probability or the conditional
+target draw. A single cold or moving target only needs the Bernoulli
+draw, and its newborns take its stored velocity. Finite streams still
+consume their own stock and record their selected targets and work. This
+table can be combined with either elastic reservoir described below.
+
 ### Elastic electron scattering
 
 Supply a separate cold elastic neutral channel through `elastic_neutral`.
@@ -243,10 +278,18 @@ weights to rebuild each stream debit and verify its stock bounds. It replays
 the last birth batch from the selected velocities to validate the carried
 half-phase and phase receipt before publishing.
 
+Tabulated stationary, moving and finite-stream sources use schemas 6, 7
+and 8, with policies `:tabulated_cold_post_drift_backprime`,
+`:tabulated_moving_cold_post_drift_backprime` and
+`:tabulated_neutral_quadrature_post_drift_backprime`, respectively. The
+source configuration contains the represented energy and area tuples and
+the above-table rule. Construct the destination with the same represented
+table, binding energy and targets.
+
 The elastic composition uses schema 4,
-`:cold_elastic_then_ionization_post_drift`. It contains the applicable schema
-1, 2 or 3 ionization state, the fixed elastic reservoir configuration, its
-advanced Xoshiro stream and its signed last and cumulative exchange. Restore
+`:cold_elastic_then_ionization_post_drift`. It contains the applicable
+ionization state, the fixed elastic reservoir configuration, its advanced
+Xoshiro stream and its signed last and cumulative exchange. Restore
 requires the same elastic policy and reservoir and validates both streams as
 independent storage. Use fresh destination seed values when desired. The
 advanced streams both come from the checkpoint.
@@ -258,15 +301,18 @@ and energy. The decoder also validates the preceding bath reconstructed
 from the last receipt. Its next Maxwellian uses the same represented state
 and the restored Xoshiro stream.
 
-The stationary path keeps the original threshold and draw order. Eligible
-primaries consume their Bernoulli draws in population order, followed by the
-canonical newborn draws in accepted event order. Moving mode changes which
-primaries qualify through the relative threshold. Rejected candidate steps
-preserve the live stream in either mode.
+The scalar stationary path keeps the original threshold and draw order.
+Eligible primaries consume their Bernoulli draws in population order,
+followed by the canonical newborn draws in accepted event order. Moving
+mode uses the relative threshold. The table uses its stored velocities
+directly for births. Both elastic policies keep their original outer
+schema and validate the nested source law and ionization phase on load.
+A rejected candidate preserves all live RNG streams.
 
 Continuous Maxwellian ionization targets, a recoiling ionization bath,
 differential secondary spectra, recombination, particle removal,
 electromagnetic current, multirate integration, accelerators and MPI remain
-open. Independent runtime checks include relative thresholds, competing
-hazards, stream exhaustion, cold and warm elastic work, thermal exhaustion
-rollback, repeat continuation and raw/archive restart.
+open. Independent runtime checks include relative thresholds, table
+interpolation and endpoint policies, competing hazards and debit, cold and
+warm elastic work, inventory exhaustion rollback, repeat continuation and
+raw/archive restart.

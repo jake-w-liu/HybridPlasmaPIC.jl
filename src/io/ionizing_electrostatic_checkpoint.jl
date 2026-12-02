@@ -32,11 +32,19 @@ const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
 )
 
 function _ionizing_es_checkpoint_policy(st)
-    st.neutral_streams !== nothing &&
-        return (3, :neutral_quadrature_post_drift_backprime, _STREAM_IONIZING_ES_CHECKPOINT_KEYS)
-    _ionizing_es_moving(st) &&
-        return (2, :moving_cold_post_drift_backprime, _MOVING_IONIZING_ES_CHECKPOINT_KEYS)
-    return 1, :cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS
+    tabulated = st.cross_section isa _IonizingESTabulatedSection
+    if st.neutral_streams !== nothing
+        return tabulated ?
+               (8, :tabulated_neutral_quadrature_post_drift_backprime, _STREAM_IONIZING_ES_CHECKPOINT_KEYS) :
+               (3, :neutral_quadrature_post_drift_backprime, _STREAM_IONIZING_ES_CHECKPOINT_KEYS)
+    elseif _ionizing_es_moving(st)
+        return tabulated ?
+               (7, :tabulated_moving_cold_post_drift_backprime, _MOVING_IONIZING_ES_CHECKPOINT_KEYS) :
+               (2, :moving_cold_post_drift_backprime, _MOVING_IONIZING_ES_CHECKPOINT_KEYS)
+    end
+    return tabulated ?
+           (6, :tabulated_cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS) :
+           (1, :cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS)
 end
 
 _ionizing_es_elastic_checkpoint_policy(::_IonizingESElasticNeutral) =
@@ -56,7 +64,7 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         runtime = _collisional_runtime(),
         rng = deepcopy(st.rng),
         initial_neutral = st.initial_neutral,
-        cross_section = st.cross_section,
+        cross_section = _ionizing_es_cross_section_config(st.cross_section),
         E_iz = st.E_iz,
         time = st.time,
         step = st.step,
@@ -66,15 +74,15 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         last = st.last,
         total = st.total,
     )
-    if version == 3
-        history = st.stream_history
+    history = st.stream_history
+    if history !== nothing
         state = merge(state, (
             neutral_streams = deepcopy(st.neutral_streams),
             birth_targets = copy(history.targets),
             last_bath_work = deepcopy(history.last_bath_work),
             bath_work = deepcopy(history.bath_work),
         ))
-    elseif version == 2
+    elseif _ionizing_es_moving(st)
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
     end
     elastic = st.elastic
@@ -143,13 +151,14 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
         s.integrator === :ionizing_espic &&
         s.schema_version === version && s.source_policy === policy ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
-    if version == 2
-        s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
-            throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
-    elseif version == 3
+    streamed = st.stream_history !== nothing
+    if streamed
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
             isequal(s.neutral_streams, st.neutral_streams) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity quadrature differs"))
+    elseif _ionizing_es_moving(st)
+        s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
+            throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
     end
     isequal(s.runtime, _collisional_runtime()) && s.rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES checkpoint requires its Xoshiro runtime and platform"))
@@ -161,16 +170,18 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
         owned = merge(owned, (elastic = st.elastic,))
         streams = (s.rng, elastic_rng)
     end
-    if version == 3
+    if streamed
         _validate_checkpoint_configuration(
             merge(owned, (stream_history = st.stream_history,)), st.inner, (streams..., s.birth_targets),
         )
     else
         _validate_checkpoint_configuration(owned, st.inner, streams)
     end
-    s.initial_neutral isa _IonizingESQ && s.cross_section isa T && s.E_iz isa T &&
+    section = _ionizing_es_cross_section_config(st.cross_section)
+    s.initial_neutral isa _IonizingESQ && typeof(s.cross_section) === typeof(section) &&
+        s.E_iz isa T &&
         isequal((s.initial_neutral, s.cross_section, s.E_iz),
-                (st.initial_neutral, st.cross_section, st.E_iz)) ||
+                (st.initial_neutral, section, st.E_iz)) ||
         throw(ArgumentError("ionizing ES checkpoint source configuration differs"))
     _validate_checkpoint_state(s.inner, st.inner)
     s.time isa T && s.step isa Int && s.inner.initialized === true ||
@@ -200,7 +211,7 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
     _ionizing_es_history(
         e, i, s.initial_counts, s.initial_nextid, s.nextid, s.total.events, s.total.neutral,
     )
-    history = version == 3 ? _ionizing_es_checkpoint_stream_history(s, st, e) : nothing
+    history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e) : nothing
     last_stock, total_stock = if history === nothing
         (_ionizing_es_bulk(st, s.last.neutral), _ionizing_es_bulk(st, s.total.neutral))
     else

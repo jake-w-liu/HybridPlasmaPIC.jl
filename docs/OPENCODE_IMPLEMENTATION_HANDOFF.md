@@ -565,7 +565,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P35](#p35), [P29](#p29).
 
-**Current state:** Periodic electrostatic ionization couples finite cold stocks or independently depleted velocity streams to pair growth and synchronized restart. A prescribed cold or finite recoiling elastic bath scatters primaries before ionization. The finite bath evolves its momentum and thermal energy and has its own schema-5 state. Runtime, continuous ionization targets, dynamically recoiling ionization, broader reactions and electromagnetic current remain open. [Source and restart](IONIZING_ELECTROSTATIC.md).
+**Current state:** Periodic electrostatic ionization couples finite cold stocks or independently depleted velocity streams to pair growth and synchronized restart. Tabulated energy-dependent cross sections use the exact relative energy and per-target hazards. Schemas 6–8 bind the table and target policy. A prescribed cold or finite recoiling elastic bath scatters primaries before ionization. The finite bath evolves its momentum and thermal energy and has its own schema-5 state. Runtime, continuous ionization targets, dynamically recoiling ionization, broader reactions and electromagnetic current remain open. [Source and restart](IONIZING_ELECTROSTATIC.md).
 
 **Read/change canonical owners:** `src/particles/collisions.jl`, `src/integrators/ionizing_electrostatic.jl`, `src/io/ionizing_electrostatic_checkpoint.jl`.
 

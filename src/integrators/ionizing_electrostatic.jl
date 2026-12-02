@@ -192,9 +192,14 @@ energy from the measured electron exchange. It samples a Maxwellian at
 the incoming bath state and updates the bath after the full elastic batch.
 Weights count particles in the solver's normalized units. The two ordered `Vector`-backed
 populations have opposite charges and initially globally distinct positive ids.
-`cross_section` is a nonnegative constant in the corresponding length units,
-`E_iz` is the nonnegative binding energy per event, and `rng` is a detached
-`Random.Xoshiro`. Call `init!` with physical initial velocities.
+`cross_section` is a nonnegative constant area or a table
+`(energy=(...), cross_section=(...), above_table=:hold)` interpolated in the
+electron's relative kinetic energy. Use `:hold` for the last area above the
+table or `:zero` to disable ionization there. The area is zero below the first
+knot. The strictly increasing represented energy knots and the areas are
+nonnegative. `E_iz` is the independent nonnegative binding energy per event,
+and `rng` is a detached `Random.Xoshiro`. Call `init!` with physical initial
+velocities.
 
 The field-first split samples from the electron's new-position carried-half
 velocity relative to each available target using density at the start of the batch.
@@ -204,12 +209,12 @@ Co-located opposite-charge newborns inherit the selected target velocity at birt
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
-mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R,E}
+mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R,E,C}
     const inner::S
     const species::Vector{_ElectrostaticHostParticle{D,T}}
     const factors::NTuple{2,Tuple{T,T}}
     const initial_neutral::_IonizingESQ
-    const cross_section::T
+    const cross_section::C
     const E_iz::T
     const neutral_velocity::NTuple{3,T}
     const neutral_streams::P
@@ -227,6 +232,54 @@ mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R,E}
     last::_IonizingESExchange
     total::_IonizingESExchange
 end
+
+struct _IonizingESTabulatedSection{C,L}
+    configuration::C
+    law::L
+    active::Bool
+end
+
+_ionizing_es_cross_section(::Type{T}, section::Real) where {T} =
+    _require_finite_nonnegative_real("cross_section", section, T)
+
+function _ionizing_es_table_values(::Type{T}, name, values) where {T}
+    return map(Tuple(values)) do value
+        value isa Real && isfinite(value) && _stored_nonnegative(value) ||
+            throw(ArgumentError("$name knots must be finite nonnegative reals"))
+        stored = _require_finite_nonnegative_real(name, value, T)
+        if _particle_stored_zero(stored)
+            _particle_stored_zero(value) ||
+                throw(ArgumentError("positive $name knots must survive precision conversion"))
+            return zero(T)
+        end
+        return stored
+    end
+end
+
+function _ionizing_es_cross_section(::Type{T}, table) where {T}
+    table isa NamedTuple && length(table) == 3 &&
+        all(key -> haskey(table, key), (:energy, :cross_section, :above_table)) ||
+        throw(ArgumentError("cross_section must be a real area or an energy, cross_section, above_table table"))
+    energy, areas, policy = table.energy, table.cross_section, table.above_table
+    energy isa Union{Tuple,AbstractVector} && areas isa Union{Tuple,AbstractVector} &&
+        length(energy) == length(areas) && length(energy) >= 2 ||
+        throw(ArgumentError("cross_section table requires equal energy and area sequences with at least two knots"))
+    (policy === :hold || policy === :zero) ||
+        throw(ArgumentError("cross_section above_table must be :hold or :zero"))
+    energy = _ionizing_es_table_values(T, "cross_section energy", energy)
+    areas = _ionizing_es_table_values(T, "cross_section area", areas)
+    all(k -> energy[k-1] < energy[k], 2:length(energy)) ||
+        throw(ArgumentError("cross_section energy knots must be strictly increasing at grid precision"))
+    configuration = (energy = energy, cross_section = areas, above_table = policy)
+    Q = _exact_rational
+    law = (energy = map(Q, energy), cross_section = map(Q, areas), above_table = policy)
+    return _IonizingESTabulatedSection(configuration, law, any(!iszero, areas))
+end
+
+_ionizing_es_has_cross_section(section::Real) = !iszero(section)
+_ionizing_es_has_cross_section(section::_IonizingESTabulatedSection) = section.active
+_ionizing_es_cross_section_config(section::Real) = section
+_ionizing_es_cross_section_config(section::_IonizingESTabulatedSection) = section.configuration
 
 function _ionizing_es_neutral_velocity(::Type{T}, velocity) where {T}
     velocity isa Tuple && length(velocity) == 3 && all(v -> v isa Real, velocity) ||
@@ -288,7 +341,7 @@ function IonizingElectrostaticPIC(
     g::FourierGrid{D,T},
     species::AbstractVector;
     neutral_inventory::Real,
-    cross_section::Real,
+    cross_section,
     E_iz::Real,
     rng::Random.Xoshiro,
     neutral_velocity::NTuple{3,<:Real} = ntuple(_ -> zero(T), 3),
@@ -301,10 +354,10 @@ function IonizingElectrostaticPIC(
     inner = ElectrostaticPIC(g, populations)
     factors = _ionizing_es_factors(populations)
     neutral = _require_finite_nonnegative_real("neutral_inventory", neutral_inventory, T)
-    σ = _require_finite_nonnegative_real("cross_section", cross_section, T)
+    σ = _ionizing_es_cross_section(T, cross_section)
     binding = _require_finite_nonnegative_real("E_iz", E_iz, T)
     (iszero(neutral_inventory) || !iszero(neutral)) &&
-        (iszero(cross_section) || !iszero(σ)) &&
+        (!(cross_section isa Real) || iszero(cross_section) || !iszero(σ)) &&
         (iszero(E_iz) || !iszero(binding)) ||
         throw(ArgumentError("positive ionization inputs must survive conversion"))
     drift = _ionizing_es_neutral_velocity(T, neutral_velocity)
@@ -639,19 +692,45 @@ function _ionizing_es_stream_debits(st, targets, weights, used)
     return debit
 end
 
-function _ionizing_es_stream_batch(st, rate_scale)
-    streams, used = st.neutral_streams, st.stream_history.used
-    velocities = map(row -> row.velocity, streams)
+function _ionizing_es_target_batch(st, rate_scale, section, remaining)
+    streams, history = st.neutral_streams, st.stream_history
+    velocities = streams === nothing ? (st.neutral_velocity,) : map(row -> row.velocity, streams)
     frames = map(v -> map(_exact_rational, v), velocities)
-    rates = ntuple(length(streams)) do j
-        return rate_scale * (_ionizing_es_stream_initial(st, j) - used[j])
+    rates = if history === nothing
+        (rate_scale * remaining,)
+    else
+        ntuple(length(streams)) do j
+            return rate_scale * (_ionizing_es_stream_initial(st, j) - history.used[j])
+        end
     end
     Q = _exact_rational
     threshold_speed_squared = 2Q(st.E_iz) / Q(st.factors[1][2])
     return _IonizationStreamBatch(
-        frames, velocities, rates, threshold_speed_squared,
-        fill(zero(_IonizingESQ), length(streams)), Int[],
+        frames, velocities, rates, threshold_speed_squared, section,
+        fill(zero(_IonizingESQ), length(velocities)), Int[],
     )
+end
+
+function _ionizing_es_target_rates(
+    st::IonizingElectrostaticPIC{D,T}, section::Real, remaining,
+) where {D,T}
+    rate_scale = _exact_rational(section) / prod(_exact_rational, st.inner.g.L)
+    if st.stream_history === nothing
+        rate = _from_exact(T, rate_scale * remaining)
+        isfinite(rate) && rate > 0 ||
+            throw(ArgumentError("ionizing ES collision rate must remain finite and represented"))
+        return rate, nothing
+    end
+    return zero(T), _ionizing_es_target_batch(st, rate_scale, nothing, remaining)
+end
+
+function _ionizing_es_target_rates(
+    st::IonizingElectrostaticPIC{D,T}, section::_IonizingESTabulatedSection, remaining,
+) where {D,T}
+    Q = _exact_rational
+    law = merge(section.law, (energy_factor = Q(st.factors[1][2]) / 2,))
+    inverse_volume = inv(prod(Q, st.inner.g.L))
+    return zero(T), _ionizing_es_target_batch(st, inverse_volume, law, remaining)
 end
 
 function _ionizing_es_motion_exchange(st, exchange)
@@ -744,7 +823,8 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     z = zero(_IonizingESQ)
     frame = batch === nothing ?
             (_ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing) : batch
-    cooling = _IonizingESCooling(z, (z, z, z), batch === nothing ? nothing : z)
+    history = st.stream_history
+    cooling = _IonizingESCooling(z, (z, z, z), history === nothing ? nothing : z)
     # The primitive allocates ids per population. These temporary ranges remain
     # private and are replaced with adjacent globally unique pairs before commit.
     nb = _ionize_mcc_batch!(
@@ -768,8 +848,8 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     consumed = _exact_float_sum(newborn_e.weight)
     consumed <= st.initial_neutral - st.total.neutral ||
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
-    debit = batch === nothing ? nothing :
-            _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, st.stream_history.used)
+    debit = history === nothing ? nothing :
+            _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
     stock = debit === nothing ? _ionizing_es_bulk(st, consumed) : _ionizing_es_stream_bulk(st, debit)
     nextid = _ionizing_es_pairs_after(st.nextid, nb)
     for k = 1:nb
@@ -830,20 +910,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         es = st.inner
         zero_stock = zero(_IonizingESQ)
         remaining = st.initial_neutral - st.total.neutral
-        active = !iszero(remaining) && !iszero(st.cross_section) && nparticles(st.species[1]) > 0
+        active = !iszero(remaining) && _ionizing_es_has_cross_section(st.cross_section) &&
+                 nparticles(st.species[1]) > 0
         history = st.stream_history
-        batch = nothing
-        rate = zero(T)
-        if active
-            rate_scale = _exact_rational(st.cross_section) / prod(_exact_rational, es.g.L)
-            if history === nothing
-                rate = _from_exact(T, rate_scale * remaining)
-                isfinite(rate) && rate > 0 ||
-                    throw(ArgumentError("ionizing ES collision rate must remain finite and represented"))
-            else
-                batch = _ionizing_es_stream_batch(st, rate_scale)
-            end
-        end
+        rate, batch = active ?
+                      _ionizing_es_target_rates(st, st.cross_section, remaining) : (zero(T), nothing)
         work = _espic_collection(es)
         _espic_collection_advance_candidate!(es, st.species, work, h)
         elastic = st.elastic
