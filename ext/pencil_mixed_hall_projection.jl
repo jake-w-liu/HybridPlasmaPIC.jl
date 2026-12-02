@@ -133,14 +133,9 @@ _mixed_pencil_projection_fields(w) = (
     w.masked..., w.adjoint..., w.correction..., w.candidate...,
 )
 
-function _mixed_pencil_projection_preflight(out, inputs, op, w)
+function _mixed_pencil_projection_storage(op, w)
     w isa DistributedMixedHallProjectionWorkspace && w.op === op ||
         throw(ArgumentError("distributed mixed projection workspace must belong to this operator"))
-    _require_mixed_components(out, 3, "projection output")
-    for v in inputs
-        _require_mixed_components(v, 3, "projection input")
-    end
-    operands = length(inputs) == 1 ? inputs[1] : (inputs[1]..., inputs[2]...)
     full = _mixed_pencil_projection_rows!(w.rows, op, true)
     length(w.full_rhs) == full || throw(DimensionMismatch("distributed mixed full row storage changed"))
     s, n = w.solver, length(w.rows)
@@ -158,9 +153,18 @@ function _mixed_pencil_projection_preflight(out, inputs, op, w)
     end
     stats = HybridPlasmaPIC._mixed_solver_stats(s)
     all(isempty, stats) || throw(ArgumentError("distributed mixed projection requires empty solver history"))
+    return (w.rows, w.full_rhs, map(v -> v.data, (active..., idle...))..., stats...)
+end
+
+function _mixed_pencil_projection_preflight(out, inputs, op, w)
+    _require_mixed_components(out, 3, "projection output")
+    for v in inputs
+        _require_mixed_components(v, 3, "projection input")
+    end
+    operands = length(inputs) == 1 ? inputs[1] : (inputs[1]..., inputs[2]...)
+    storage = _mixed_pencil_projection_storage(op, w)
     _mixed_pencil_preflight(
-        op, out, operands; extra = _mixed_pencil_projection_fields(w),
-        private_storage = (w.rows, w.full_rhs, map(v -> v.data, (active..., idle...))..., stats...),
+        op, out, operands; extra = _mixed_pencil_projection_fields(w), private_storage = storage,
     )
     return nothing
 end
@@ -321,7 +325,9 @@ function _mixed_pencil_project_candidate!(input, op::DistributedMixedShockOperat
     HybridPlasmaPIC.Krylov.minres_qlp!(
         w.solver, A, w.rhs;
         M = LinearAlgebra.I, λ = zero(T), linesearch = false, history = false,
-        Artol = zero(T), rtol = T(controls.rtol), atol = T(controls.atol),
+        Artol = zero(T),
+        rtol = HybridPlasmaPIC._from_exact(T, controls.rtol),
+        atol = HybridPlasmaPIC._from_exact(T, controls.atol),
         itmax = controls.maxiter, timemax = Inf,
     )
     adjoint = _mixed_pencil_adjoint!(w.solver.x, op, w)

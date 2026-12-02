@@ -120,14 +120,44 @@ and energy. Rate reports include the actual represented change in magnetic
 power against the checked field. A failed acceptance gate leaves the caller's
 output untouched. Returned correction fields borrow workspace storage.
 
+## Magnetic RK4 advance with prescribed moments
+
+Construct `distributed_mixed_hall_step_workspace(op; targets, sat_speeds)`.
+The optional SAT controls default to zero on both x faces. Call
+`advance_mixed_hall_field!(out, B, n, ui, physics, op, work, dt)` collectively.
+Use a grid-precision isothermal `HybridModel` with `η = ηH = de2 = 0`.
+The supplied density and bulk ion velocity are held fixed throughout the
+step, and the isothermal pressure is derived from that density. The input
+field must already satisfy the magnetic state acceptance gate. The duration
+must be positive and representable at grid precision.
+
+At each of the four RK stages the operator forms the Hall rate, applies SAT,
+and projects the combined rate. The intermediate fields and endpoint are
+formed with the original stored duration and exact RK4 affine expressions
+before rounding, then projected into the perpendicular constraint space.
+The three output components may be disjoint from the input or exactly the
+three input magnetic fields. All ranks complete the endpoint projection and
+magnetic ledger before any caller-owned output is copied. A rejected advance
+leaves the caller's fields intact.
+
+The report contains the represented duration, magnetic energy before and
+after the step, and the exact signed `field` and `faces` ledgers. Raw Hall
+power, current work, outward Poynting power, SAT work, and rate-projection
+work use the actual RK weights `dt * (1, 2, 2, 1) / 6`. The ledger separates
+SAT and rate assembly rounding, the magnetic RK defect, and endpoint
+projection work. Intermediate projection energy is reported separately.
+The face channels retain low-x and high-x contributions. The step retains
+the explicit solver's timestep restrictions. Successful algebraic gates
+alone give no estimate of timestep stability or accuracy.
+
 ## Integration and validation scope
 
-These entry points compute magnetic sources through SAT assembly and support
-the perpendicular projection described in
-[the serial mixed Hall guide](MIXED_HALL_OPERATORS.md). A distributed
-open-Hall advance still needs field and pressure time stages, particle gather
+These entry points advance the magnetic field for prescribed isothermal
+moments under the constraints described in
+[the serial mixed Hall guide](MIXED_HALL_OPERATORS.md). A coupled distributed
+open-Hall solver still needs evolving moments and pressure, particle gather
 and deposition on the mixed mesh, boundary particle and reservoir ownership,
-and rollback and restart for those coupled stages.
+and coupled clocks, rollback and restart.
 
 Actual MPI acceptance should compare serial and distributed D2/D3 operators
 and Hall sources in both precisions. It should cover a nonuniform transverse
@@ -142,5 +172,8 @@ Projection acceptance should cover global parity classes split among ranks,
 unequal owned row counts, zero-residual and nontrivial solves, failed
 iteration and work limits, fresh full divergence and both face currents, and
 composition with both Hall stage variants. MPI timing and iteration scaling
-with the exact scalar reductions remain to be measured. This implementation
-has received source review only.
+with the exact scalar reductions remain to be measured. Step acceptance
+should compare all four projected stages with serial fixed-moment RK4,
+including driven SAT, exact work closure, in-place publication, and a failed
+late projection with unchanged output. This implementation has received
+source review only.

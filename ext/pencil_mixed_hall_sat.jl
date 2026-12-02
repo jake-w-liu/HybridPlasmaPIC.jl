@@ -79,6 +79,12 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
     out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work::DistributedMixedHallSATWorkspace;
     pressure = nothing,
 ) where {D,T}
+    report = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
+    _mixed_pencil_publish!(out, report.rate, 3)
+    return report
+end
+
+function _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
     fields = _mixed_pencil_hall_fields!(
         out, B, n, ui, physics, op, work.hall; pressure, extra = work.assembled,
     )
@@ -103,7 +109,5 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
         assembly_work = assembly,
         magnetic_power = raw.magnetic_power + sum(stored) + sum(assembly),
     )
-    report = (hall = merge(fields, (; budget = raw)), rate = work.assembled, budget = budget)
-    _mixed_pencil_publish!(out, work.assembled, 3)
-    return report
+    return (hall = merge(fields, (; budget = raw)), rate = work.assembled, budget = budget)
 end

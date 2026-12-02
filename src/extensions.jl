@@ -99,6 +99,10 @@ distributed_mixed_hall_sat_workspace(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_mixed_hall_sat_workspace)
 distributed_mixed_hall_projection_workspace(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_mixed_hall_projection_workspace)
+distributed_mixed_hall_step_workspace(args...; kwargs...) =
+    _extension_missing(:pencilfft, :distributed_mixed_hall_step_workspace)
+advance_mixed_hall_field!(args...; kwargs...) =
+    _extension_missing(:pencilfft, :advance_mixed_hall_field!)
 distributed_field(args...; kwargs...) = _extension_missing(:pencilfft, :distributed_field)
 distributed_maxwell_vacuum(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_maxwell_vacuum)

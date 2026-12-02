@@ -1,0 +1,196 @@
+const _MIXED_PENCIL_ADVANCE = "Distributed mixed Hall magnetic advance"
+
+struct DistributedMixedHallStepWorkspace{S,P,R}
+    sat::S
+    projection::P
+    predicted::NTuple{3,R}
+    stage::NTuple{3,R}
+    rates::NTuple{4,NTuple{3,R}}
+end
+
+"""
+    distributed_mixed_hall_step_workspace(op; targets, sat_speeds)
+
+Collectively allocate private scratch for a projected RK4 magnetic advance with
+fixed tangential SAT controls. The default speeds and targets are zero. Each
+rank retains only its owned fields and multiplier rows. The workspace and its
+operator belong to one caller at a time.
+"""
+function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
+    op::DistributedMixedShockOperators{D,T};
+    targets = ((zero(T), zero(T)), (zero(T), zero(T))),
+    sat_speeds = (zero(T), zero(T)),
+) where {D,T}
+    sat = HybridPlasmaPIC.distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
+    projection = HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(op)
+    return HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_ADVANCE, "workspace allocation") do
+        V() = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
+        DistributedMixedHallStepWorkspace(sat, projection, V(), V(), ntuple(_ -> V(), 4))
+    end
+end
+
+function _mixed_pencil_advance_preflight(out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work, dt, settings) where {D,T}
+    configuration = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
+        work isa DistributedMixedHallStepWorkspace && work.sat.hall.op === op ||
+            throw(ArgumentError("distributed mixed Hall step workspace must belong to this operator"))
+        physics isa HybridPlasmaPIC.HybridModel && physics.closure isa HybridPlasmaPIC.IsothermalElectrons{T} ||
+            throw(ArgumentError("distributed mixed Hall advance requires a grid-precision isothermal HybridModel"))
+        all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
+            throw(ArgumentError("distributed mixed Hall advance requires original η=ηH=de2=0"))
+        dt isa Real || throw(ArgumentError("distributed mixed Hall advance dt must be real"))
+        h = HybridPlasmaPIC._require_finite_positive_real("dt", dt, T)
+        floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
+        temperature = HybridPlasmaPIC._require_finite_nonnegative_real("Te", physics.closure.Te, T)
+        control = HybridPlasmaPIC._mixed_projection_controls(T, settings...)
+        for v in (out, B, ui)
+            _require_mixed_components(v, 3, "magnetic advance vector")
+        end
+        inplace = all(c -> out[c] === B[c], 1:3)
+        fields = (
+            work.predicted..., work.stage..., Iterators.flatten(work.rates)...,
+            work.sat.assembled..., _mixed_pencil_hall_arrays(work.sat.hall)...,
+            _mixed_pencil_projection_fields(work.projection)...,
+        )
+        storage = _mixed_pencil_projection_storage(op, work.projection)
+        _mixed_pencil_preflight(
+            op, inplace ? () : out, (B..., n, ui...); extra = fields, private_storage = storage,
+        )
+        all(x -> x >= floor, parent(n)) ||
+            throw(ArgumentError("distributed mixed Hall advance density must be at least nfloor"))
+        (h, control, floor, temperature, inplace, work.sat.targets, work.sat.speeds)
+    end
+    h, control = configuration[1], configuration[2]
+    from_exact = HybridPlasmaPIC._from_exact
+    return h, (
+        rtol = from_exact(T, control.rtol),
+        atol = from_exact(T, control.atol),
+        work_rtol = from_exact(T, control.work_rtol),
+        work_atol = from_exact(T, control.work_atol),
+        maxiter = control.maxiter,
+    ), (
+        state_rtol = from_exact(T, control.state_rtol),
+        state_atol = from_exact(T, control.state_atol),
+    )
+end
+
+function _mixed_pencil_rk_affine!(out, initial, h, divisor, rates, weights, op)
+    HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_ADVANCE, "exact RK affine stage") do
+        affine = HybridPlasmaPIC._RK4Affine(h, divisor)
+        dst, base = map(parent, out), map(parent, initial)
+        for c = 1:3
+            terms = map(rate -> parent(rate[c]), rates)
+            for i in eachindex(dst[c], base[c])
+                values = map(rate -> rate[i], terms)
+                value = HybridPlasmaPIC._rk4_affine_exact(affine, base[c][i], values, weights)
+                isfinite(value) ||
+                    throw(ArgumentError("distributed mixed Hall RK field is outside grid range at component $c, owned index $i"))
+                dst[c][i] = value
+            end
+        end
+    end
+    return out
+end
+
+function _mixed_pencil_advance_rate!(out, B, n, ui, physics, op, work, volume, options)
+    result = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work.sat; pressure = nothing)
+    project = HybridPlasmaPIC.project_mixed_rate!(
+        out, result.rate, B, op, work.projection; options...,
+    )
+    raw, sat = result.hall.budget, result.budget
+    projection_power = volume * project.power_change
+    return (
+        raw = raw.magnetic_power,
+        current = raw.current_work,
+        poynting = (raw.outward_poynting_low, raw.outward_poynting_high),
+        identity = raw.identity_residual,
+        ideal_sat = sat.ideal_sat_work,
+        sat = sat.sat_work,
+        assembly = sat.assembly_work,
+        projection = projection_power,
+        rate_power = sat.magnetic_power + projection_power,
+        state_energy = volume * project.state_norm_squared / 2,
+    )
+end
+
+function _mixed_pencil_advance_receipt(h, powers, stage_energy, endpoint, volume)
+    sixth = HybridPlasmaPIC._exact_rational(h) / 6
+    coefficients = (sixth, 2 * sixth, 2 * sixth, sixth)
+    integral(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
+    faces(name) = ntuple(side -> sum(coefficients[i] * getproperty(powers[i], name)[side] for i = 1:4), 2)
+    initial = powers[1].state_energy
+    raw_final, final = volume * endpoint.energy_before, volume * endpoint.energy_after
+    outward, ideal_sat, sat, assembly = faces(:poynting), faces(:ideal_sat), faces(:sat), faces(:assembly)
+    ledger = HybridPlasmaPIC._OpenHallFieldLedger(
+        final - initial,
+        integral(:raw),
+        integral(:current),
+        sum(outward),
+        integral(:identity),
+        sum(sat),
+        sum(assembly),
+        integral(:projection),
+        raw_final - initial - integral(:rate_power),
+        final - raw_final,
+        stage_energy,
+    )
+    HybridPlasmaPIC._open_hall_field_ledger_valid(ledger)
+    return (
+        dt = h,
+        magnetic_energy_before = initial,
+        magnetic_energy_after = final,
+        field = ledger,
+        faces = (
+            outward_poynting = outward,
+            ideal_sat_work = ideal_sat,
+            sat_work = sat,
+            sat_rounding_work = map(-, sat, ideal_sat),
+            assembly_work = assembly,
+        ),
+    )
+end
+
+"""
+    advance_mixed_hall_field!(out, B, n, ui, physics, op, work, dt; projection controls...)
+
+Advance the magnetic field by one projected RK4 step with fixed, caller-owned
+density and bulk ion velocity, isothermal electrons, and the workspace's SAT.
+Use independent output storage or use exactly the three input B fields in
+place. The input B must satisfy the rate projection's state gate. All ranks call
+with a positive representable duration and the same projection settings.
+Publication waits for all four Hall and rate solves, all field projections, and
+the exact magnetic work ledger. The result does not advance a clock or moments.
+"""
+function HybridPlasmaPIC.advance_mixed_hall_field!(
+    out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work, dt;
+    rtol = 100eps(T), atol = zero(T), state_rtol = 100eps(T), state_atol = zero(T),
+    work_rtol = 100eps(T), work_atol = zero(T), maxiter = 200,
+) where {D,T}
+    settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
+    h, field_options, state_options = _mixed_pencil_advance_preflight(out, B, n, ui, physics, op, work, dt, settings)
+    rate_options = merge(field_options, state_options)
+    volume = prod(HybridPlasmaPIC._exact_rational, op.dx)
+    k = work.rates
+    first = _mixed_pencil_advance_rate!(k[1], B, n, ui, physics, op, work, volume, rate_options)
+    later = ntuple(Val(3)) do j
+        _mixed_pencil_rk_affine!(work.predicted, B, h, j == 3 ? 1 : 2, (k[j],), (1,), op)
+        projection = HybridPlasmaPIC.project_mixed_field!(
+            work.stage, work.predicted, op, work.projection; field_options...,
+        )
+        energy = volume * (projection.energy_after - projection.energy_before)
+        power = _mixed_pencil_advance_rate!(
+            k[j+1], work.stage, n, ui, physics, op, work, volume, rate_options,
+        )
+        return (; energy, power)
+    end
+    stage_energy = sum(s -> s.energy, later)
+    powers = (first, map(s -> s.power, later)...)
+    _mixed_pencil_rk_affine!(work.predicted, B, h, 6, k, (1, 2, 2, 1), op)
+    endpoint = HybridPlasmaPIC.project_mixed_field!(
+        work.stage, work.predicted, op, work.projection; field_options...,
+    )
+    report = HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_ADVANCE, "magnetic work ledger") do
+        _mixed_pencil_advance_receipt(h, powers, stage_energy, endpoint, volume)
+    end
+    _mixed_pencil_publish!(out, work.stage, 3)
+    return report
+end

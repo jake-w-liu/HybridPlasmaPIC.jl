@@ -430,8 +430,8 @@ function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w, contr
         linesearch = false,
         history = false,
         Artol = zero(T),
-        rtol = T(controls.rtol),
-        atol = T(controls.atol),
+        rtol = _from_exact(T, controls.rtol),
+        atol = _from_exact(T, controls.atol),
         itmax = controls.maxiter,
     )
     _mixed_finite(w.solver.x, "mixed solved multiplier")
