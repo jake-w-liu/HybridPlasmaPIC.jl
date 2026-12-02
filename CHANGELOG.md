@@ -20,6 +20,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 - `SlabGyrokineticPIC` supports an optional periodic, divergence-free planar
   mirror with local rings, mirror/curvature motion, and geometry-aware restart.
   [Mirror geometry](docs/SLAB_GYROKINETIC.md#static-planar-mirror-geometry).
+- The slab gyrokinetic model also supports local perpendicular polarization
+  with a self-adjoint tensor, an original-row residual and schema-4 restart.
+  [Local polarization](docs/SLAB_GYROKINETIC.md#local-perpendicular-polarization).
 - `AdaptiveMaxwellSourced` advances prescribed edge-current impulses with
   exact nodal continuity, signed field work and matching-topology restart.
   The path coupler deposits periodic and coarse/fine trajectories, shares

@@ -16,7 +16,11 @@ const _SG_CHECKPOINT_KEYS = (
 const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
-_sg_checkpoint_schema(st) = st.mirror !== nothing ? 3 : st.pitch === nothing ? 1 : 2
+function _sg_checkpoint_schema(st)
+    st.polarization !== nothing && return 4
+    st.mirror !== nothing && return 3
+    return st.pitch === nothing ? 1 : 2
+end
 
 function _sg_configuration(st)
     baseline = (
@@ -48,7 +52,7 @@ function _sg_configuration(st)
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
     if st.mirror !== nothing
-        return merge(
+        baseline = merge(
             baseline,
             (
                 magnetic_geometry = :periodic_planar_sine_tilt,
@@ -56,6 +60,17 @@ function _sg_configuration(st)
                 characteristic_policy = :planar_guiding_center_Bstar,
                 ring_policy = :local_B_smooth_perpendicular_frame_center_derivative,
                 polarization_policy = :homogeneous_reference_full_k_perpendicular,
+            ),
+        )
+    end
+    if st.polarization !== nothing
+        return merge(
+            baseline,
+            (
+                polarization_policy = :local_perpendicular_paired_periodic_differences,
+                coefficient_policy = :stored_reference_chi_times_original_inverse_B_squared,
+                field_solver = :normalized_cold_CG_augmented_mean,
+                field_norm = :exact_original_mean_absolute_bound_of_normalized_modes,
             ),
         )
     end

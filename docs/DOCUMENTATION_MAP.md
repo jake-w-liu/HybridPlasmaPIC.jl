@@ -49,7 +49,7 @@ records evidence for the current revision.
 
 - [docs/SLAB_GYROKINETIC.md](SLAB_GYROKINETIC.md) — self-consistent full-f
   electrostatic slab gyrocentres, reciprocal ring-TSC coupling, collective RK4,
-  full-k field/gauge gates, physical energy and complete checkpoint/archive.
+  full-k reference and local perpendicular field options, energy and restart.
   Runtime, scientific and resource acceptance remain open.
 
 - [docs/MIXED_HALL_OPERATORS.md](MIXED_HALL_OPERATORS.md) — real mixed operators,

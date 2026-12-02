@@ -164,15 +164,15 @@ derivative of the same gyroaveraged coupling, including the varying
 finite-Larmor-radius response. The ring model presumes the usual separation
 of gyro-radius and geometry scales.
 
-The self-consistent field uses homogeneous reference polarization and
-adiabatic response with `B0` and the reference x-y perpendicular projection.
+The default self-consistent field uses homogeneous reference polarization
+and adiabatic response with `B0` and the reference x-y perpendicular projection.
 Every stage and the endpoint redeposit the local rings before solving that
 field law. With exact spatial operators, the symmetric field quadratic
 gives the potential gradient `q*grad(psi)`. The continuous-time energy
 balance follows from `A⋅Xdot + m*vpar*vpardot = 0` and the field pairing.
 Transform, interpolation, geometric rounding and time advancement have
-separate numerical errors. The inhomogeneity in this model is in the kinetic
-geometry and ring coupling.
+separate numerical errors. With the default polarization, the inhomogeneity
+enters through the kinetic geometry and ring coupling.
 
 For a source-free orbit with constant potential, the particle invariant is
 `E=m*vpar²/2+mu*B(z)`. For `mu > 0` and `mu*B_min < E < mu*B_max`, the
@@ -186,6 +186,63 @@ The diagnostics use the current `mu*B(z)` energy and current local ring
 radii. The reported `k_perp*rho` coverage uses the full-k corner envelope
 relative to the local frame. Parallel momentum remains a diagnostic since
 the static mirror breaks parallel translation symmetry.
+
+### Local perpendicular polarization
+
+Set `polarization=:local_perpendicular` on the same constructor to make the
+polarization operator follow the static local field. It uses the uniform
+reference mass density and the existing coefficient `chi`, replacing the
+reference scalar perpendicular operator by the local tensor
+
+```text
+A(z) = chi/(1+u(z)^2) * (I - b(z)b(z)ᵀ)
+L    = (D₊ᵀ A D₊ + D₋ᵀ A D₋)/2 + alpha*P_yz
+```
+
+Here `P_yz` is the original subtraction of the y-z plane average for each
+x. `D₊` and `D₋` use periodic forward and backward differences with the
+grid spacings. Each gradient is attached to its base node, and the paired
+forms cancel the first-order difference terms for smooth fields and
+coefficients. The implementation applies each oriented row and accumulates
+its exact transpose. At a node the tensor quadratic is
+`chi*((Dx-u*Dz)^2/(1+u^2)^2 + Dy^2/(1+u^2))`. The tilt is sampled at the
+periodic Fourier grid nodes from the same analytic profile used by the ions.
+This construction is symmetric and positive semidefinite for the original
+represented factors. The fixed magnetic-moment model also admits zero
+mirror amplitude. Its local perpendicular x-y symbol then uses the usual
+`4 sin²(k_d dx_d/2)/dx_d²` of the paired differences. The default
+`polarization=:reference` retains the full-k Fourier operator.
+
+The only null mode of `L` is constant. Zero electron-response energy
+requires an x-only potential, and the x difference has a strictly positive
+coefficient on every plane since `b_z > 0`. This also treats the x Nyquist
+mode on even grids. On the zero-mean subspace, put
+`lambda_x = 16 min_z(A_xx)/(nx dx)^2` and
+`Lambda = 4 chi sum_d(1/dx_d^2)`. Here `lambda_x` bounds the x-only
+operator below and `Lambda` bounds the polarization operator above. Split
+an arbitrary zero-mean field into its zonal part and `P_yz` part. The squared
+triangle inequality for the polarization norm gives a lower bound on `L`
+of `min(lambda_x/2, alpha/(1+2*Lambda/lambda_x))`. This bound supplies the
+gauge scale in the shared field receipt.
+
+Each field stage forms the original projected source `rho_gc-mean(rho_gc)`.
+An augmented constant projector fixes the gauge during a normalized cold
+CG solve, which is capped at twice the number of nodes. The code then
+subtracts the exact mean of the candidate before rounding the stored grid
+potential. It recomputes `L*phi-(rho_gc-mean(rho_gc))` with the original
+rational rows and compares its mean absolute value to the existing
+`field_atol + field_rtol*source_norm`. The mean absolute value bounds all
+normalized Fourier components. The source norm keeps its original modal
+definition. The fresh residual excludes the gauge augmentation, includes
+every row, and remains independent of the CG residual estimate. It also
+checks the exact stored potential mean and the same electron-density domain.
+
+The diagnostic polarization energy uses `cell_volume * <phi,L_pol*phi>/2`
+from the same tensor rows. The electron term remains the quadratic of
+`alpha*P_yz`, and the pairing diagnostic uses the projected particle source.
+The four RK4 stages and final refresh still use the actual local-ring
+deposition and its matching gather. The bounded CG solve and tensor field
+actions operate on private scratch and can reject a step before publication.
 
 ## Optional local Lorentz pitch diffusion
 
@@ -303,6 +360,13 @@ validation. Restore requires the matching mirror configuration and moment
 inventory and retains the saved fields verbatim. The ring cache is derived
 scratch. The model is deterministic.
 
+Local perpendicular polarization uses schema 4, with matching geometry,
+discrete tensor and solver policies. Coefficient and CG scratch are rebuilt
+from the configuration and grid. Incoming density is redeposited and the
+saved potential is checked against the same original tensor residual, gauge,
+and electron response before restore. Schemas 1–3 retain their existing
+physical and stochastic contracts.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The active stream
 is preserved in the schema 2 payload. `load_archive!(simulation, species, "run.bin")` first
@@ -342,6 +406,10 @@ boundary guards, independent-code (e.g. GX-class) comparison, marker/ring/field
 resource budgets and MPI/device coverage. Runtime continuation, accuracy/
 refinement, package/JET, latest Julia and cost acceptance require
 exact-revision remote evidence.
+
+Local perpendicular polarization needs independent assembled-operator
+symmetry, nullspace, variable-coefficient refinement, energy, and schema-4
+continuation controls.
 
 The active pitch tests check the first two Legendre factors, kinetic
 rounding and a charged run with a changed ring, an injected field failure
