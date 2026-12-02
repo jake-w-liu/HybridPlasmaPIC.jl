@@ -245,21 +245,25 @@ function _electron_cell_inventory(st, species)
     return cells, moments, rows
 end
 
+struct _ElectronCellUpdate{T}
+    index::Int
+    velocity::NTuple{3,T}
+    thermal_energy::T
+end
+
 function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,T}
     Q = _exact_rational
     z = zero(_ElectronDriftQ)
     heating = fill(z, length(species))
     cells, moments, rows = _electron_cell_inventory(st, species)
-    if isempty(rows)
-        return (velocity = st.velocity, thermal = st.thermal_energy, ions = species, heating = heating)
-    end
     shifts = [Dict{Int,_ElectronDriftVector}() for _ in species]
     means = fill((z, z, z), length(species))
     old = similar(means)
     masses = fill(z, length(species))
     local_heat = similar(masses)
-    velocity = map(copy, st.velocity)
-    thermal = copy(st.thermal_energy)
+    updates = _ElectronCellUpdate{T}[]
+    momentum = (z, z, z)
+    kinetic_change = thermal_change = z
     for (cell, active) in rows
         for s in active
             m = moments[s][cell]
@@ -267,13 +271,15 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
             old[s] = means[s] = map(p -> p / m.mass, m.momentum)
             local_heat[s] = z
         end
-        old_ue = ntuple(c -> Q(st.velocity[c][cell]), 3)
+        old_velocity = ntuple(c -> st.velocity[c][cell], 3)
+        old_ue = map(Q, old_velocity)
+        electron_mass = Q(st.mass[cell])
         ue = _electron_drift_symmetric!(
-            means, masses, old_ue, Q(st.mass[cell]), active, st._full, st._half, local_heat,
+            means, masses, old_ue, electron_mass, active, st._full, st._half, local_heat,
         )
-        for c = 1:3
-            ue[c] == old_ue[c] ||
-                (velocity[c][cell] = _electron_drift_store(T, ue[c], "cell electron velocity"))
+        velocity = ntuple(3) do c
+            return ue[c] == old_ue[c] ? old_velocity[c] :
+                   _electron_drift_store(T, ue[c], "cell electron velocity")
         end
         heat = z
         for s in active
@@ -282,57 +288,51 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
             heating[s] += local_heat[s]
             heat += local_heat[s]
         end
-        iszero(heat) ||
-            (thermal[cell] = _electron_drift_store(T, Q(thermal[cell]) + heat, "cell electron heat"))
-    end
-    zero_shift = (z, z, z)
-    ions = map(species, cells, shifts) do ps, indices, row
-        isempty(row) && return (m = ps.m, weight = ps.weight, v = ps.v)
-        v = map(copy, ps.v)
-        for p in eachindex(indices)
-            shift = get(row, indices[p], zero_shift)
+        old_thermal = st.thermal_energy[cell]
+        new_thermal = iszero(heat) ? old_thermal :
+                      _electron_drift_store(T, Q(old_thermal) + heat, "cell electron heat")
+        if !isequal((velocity, new_thermal), (old_velocity, old_thermal))
+            push!(updates, _ElectronCellUpdate(cell, velocity, new_thermal))
             for c = 1:3
-                iszero(shift[c]) ||
-                    (v[c][p] = _electron_drift_store(T, Q(ps.v[c][p]) + shift[c], "cell ion velocity"))
+                old_value, new_value = old_ue[c], Q(velocity[c])
+                impulse = electron_mass * (new_value - old_value)
+                momentum = Base.setindex(momentum, momentum[c] + impulse, c)
+                kinetic_change += impulse * (old_value + new_value) / 2
+            end
+            thermal_change += Q(new_thermal) - Q(old_thermal)
+        end
+    end
+
+    zero_shift = (z, z, z)
+    velocities = Vector{NTuple{3,Vector{T}}}(undef, length(species))
+    for (s, ps) in enumerate(species)
+        row = shifts[s]
+        if isempty(row)
+            velocities[s] = ps.v
+            continue
+        end
+        velocity = map(copy, ps.v)
+        mass = Q(ps.m)
+        for p in eachindex(cells[s])
+            shift = get(row, cells[s][p], zero_shift)
+            all(iszero, shift) && continue
+            marker_mass = mass * Q(ps.weight[p])
+            for c = 1:3
+                iszero(shift[c]) && continue
+                old_value = Q(ps.v[c][p])
+                stored = _electron_drift_store(T, old_value + shift[c], "cell ion velocity")
+                new_value = Q(stored)
+                impulse = marker_mass * (new_value - old_value)
+                momentum = Base.setindex(momentum, momentum[c] + impulse, c)
+                kinetic_change += impulse * (old_value + new_value) / 2
+                velocity[c][p] = stored
             end
         end
-        return (m = ps.m, weight = ps.weight, v = v)
+        velocities[s] = velocity
     end
-    return (; velocity, thermal, ions, heating)
-end
-
-function _electron_cell_step_ledger(st, species, proposed)
-    proposed.ions === species && return _electron_cell_empty_ledger(length(species))
-    before = _electron_cell_budget(st, species, st.velocity, st.thermal_energy)
-    after = _electron_cell_budget(st, proposed.ions, proposed.velocity, proposed.thermal)
-    heat = sum(proposed.heating; init = zero(_ElectronDriftQ))
-    return _ElectronCellDragLedger(
-        proposed.heating,
-        map(-, after.momentum, before.momentum),
-        after.kinetic - before.kinetic + heat,
-        after.heat - before.heat - heat,
-    )
-end
-
-function _electron_cell_budget(st, ions, velocity, thermal)
-    Q = _exact_rational
-    z = zero(_ElectronDriftQ)
-    momentum = (z, z, z)
-    kinetic = heat = z
-    for ps in ions
-        m = _electron_drift_ion_moments(ps)
-        momentum = map(+, momentum, m.momentum)
-        kinetic += m.kinetic
-    end
-    for i in eachindex(st.mass)
-        m = Q(st.mass[i])
-        iszero(m) && continue
-        ue = ntuple(c -> Q(velocity[c][i]), 3)
-        momentum = map((p, u) -> p + m * u, momentum, ue)
-        kinetic += m * sum(abs2, ue) / 2
-        heat += Q(thermal[i])
-    end
-    return (; momentum, kinetic, heat)
+    heat = sum(heating; init = z)
+    last = _ElectronCellDragLedger(heating, momentum, kinetic_change + heat, thermal_change - heat)
+    return (; updates, velocities, last)
 end
 
 function step!(st::ElectronIonCellDrag{D,T}, species::AbstractVector, dt::Real = st.dt) where {D,T}
@@ -346,14 +346,18 @@ function step!(st::ElectronIonCellDrag{D,T}, species::AbstractVector, dt::Real =
         time, count = _validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("electron cell drag clock must advance"))
         proposed = _electron_cell_prepare(st, species)
-        last = _electron_cell_step_ledger(st, species, proposed)
+        last = proposed.last
         total = _electron_cell_accumulate(st._total, last)
         _electron_cell_phase(st, time, count, last, total)
-        for (ps, ion) in zip(species, proposed.ions), c = 1:3
-            ps.v[c] === ion.v[c] || copyto!(ps.v[c], ion.v[c])
+        for (ps, velocity) in zip(species, proposed.velocities), c = 1:3
+            ps.v[c] === velocity[c] || copyto!(ps.v[c], velocity[c])
         end
-        st.velocity === proposed.velocity || foreach(copyto!, st.velocity, proposed.velocity)
-        st.thermal_energy === proposed.thermal || copyto!(st.thermal_energy, proposed.thermal)
+        for update in proposed.updates
+            for c = 1:3
+                st.velocity[c][update.index] = update.velocity[c]
+            end
+            st.thermal_energy[update.index] = update.thermal_energy
+        end
         st.time, st.step, st._last, st._total = time, count, last, total
         return st
     finally

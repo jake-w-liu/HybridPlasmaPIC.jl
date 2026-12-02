@@ -55,6 +55,8 @@ composition of these coefficients. Each changed output rounds once.
 `electron_cell_drag_diagnostics` reports exact last-step and cumulative heat
 by species, signed total momentum defects, and separate kinetic and thermal
 rounding defects. Their energy sum is the represented source energy change.
+The source accumulates these differences from changed cells and markers, so
+it needs no full-grid before/after energy reduction or electron field copy.
 The ledger covers this operation's changes even when an outer mover advances
 the ions between source calls. Charge, positions, weights, IDs and tags retain
 their values during the source. A rejected candidate preserves every public
