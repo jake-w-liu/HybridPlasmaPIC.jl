@@ -641,6 +641,23 @@ end
             ),
         )
         @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, cyclic)
+        report = saved.coupled_phase.report
+        @test report.verification_costs.force_evals > 0
+        undercount = costs -> merge(costs, (force_evals = costs.force_evals - 1,))
+        edited = merge(
+            report,
+            (
+                verification_costs = undercount(report.verification_costs),
+                costs = undercount(report.costs),
+                cost_after = undercount(report.cost_after),
+            ),
+        )
+        phase = merge(saved.coupled_phase, (report = edited, costs = edited.cost_after))
+        @test_throws ArgumentError H._restore_checkpoint_state!(
+            es,
+            ps,
+            merge(saved, (coupled_phase = phase,)),
+        )
         # Both source arrays are numerically zero, so this packet differs only
         # in its original role graph, before any deepcopy could conceal it.
         @test all(iszero, saved.fields.rho_n) && all(iszero, saved.fields.rho_np1)

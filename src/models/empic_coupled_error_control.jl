@@ -1305,8 +1305,9 @@ function _ec_validate_phase(
     initialized::Bool,
     clock::Tuple,
     meter::_EMPICCoupledMeter;
-    replay::Bool = true,
+    recording_verification::Bool = false,
 )
+    before = _ec_costs(meter)
     _ec_phase_scalar_check(es, phase, length(species), initialized, clock)
     if initialized
         if iszero(clock[2])
@@ -1334,10 +1335,14 @@ function _ec_validate_phase(
         observed = _ec_observed_constraint_norm(constraint, fields, probe, probe, control)
         max(observed.electric, observed.magnetic) <= 1 ||
             throw(ArgumentError("coupled ending field constraint differs"))
-        phase.report === nothing ||
-            _ec_report_check(es, phase, species, fields, clock, meter; replay)
+        phase.report === nothing || _ec_report_check(es, phase, species, fields, clock, meter)
     end
-    return nothing
+    verification = _ec_cost_sub(_ec_costs(meter), before)
+    if phase.report !== nothing && !recording_verification
+        phase.report.verification_costs == verification ||
+            throw(ArgumentError("coupled saved verification costs differ from replay"))
+    end
+    return verification
 end
 function _empic_collection_validate_species_history(es, schedule::_EMPICCoupledSchedule)
     # Public controlled operations own the full observed/replayed admission.
@@ -1874,17 +1879,16 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             report.cost_after,
             report,
         )
-        before_verification = _ec_costs(meter)
-        _ec_validate_phase(
+        verification = _ec_validate_phase(
             es,
             phase,
             work.staged,
             _empic_event_fields(stage),
             true,
             (clock_value, count, duration, last(intervals).dt),
-            meter,
+            meter;
+            recording_verification = true,
         )
-        verification = _ec_cost_sub(_ec_costs(meter), before_verification)
         report = merge(
             report,
             (
