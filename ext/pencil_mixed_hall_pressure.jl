@@ -439,6 +439,10 @@ function _mixed_pencil_heat_receipt(faces::Tuple, stages, coefficients, h, op)
     ledger = HybridPlasmaPIC._open_hall_bath_integral(
         map(stage -> stage.thermal.bath_ledger, stages), coefficients,
     )
+    return _mixed_pencil_validate_heat_ledger(ledger, faces, h, op)
+end
+
+function _mixed_pencil_validate_heat_ledger(ledger, faces, h, op)
     all(>=(0), (ledger.inward..., ledger.outward..., ledger.ideal_joint_entropy,
                 ledger.represented_joint_entropy)) &&
         (!iszero(ledger.ideal_joint_entropy) || iszero(ledger.represented_joint_entropy)) ||

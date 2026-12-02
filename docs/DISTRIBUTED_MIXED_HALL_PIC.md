@@ -61,8 +61,34 @@ and their difference. The projected field and thermal reports cover
 the same real step. A failed projection, rate, pressure or endpoint
 density check leaves the complete published state unchanged.
 
-Particle injection, finite material laws, checkpoint/restart, and device
-execution remain open. MPI qualification should cover independent
+## Checkpoint and restart
+
+Call `save_mpi_checkpoint(dir, sim)` and `load_mpi_checkpoint!(sim, dir)`
+collectively on the same communicator. The destination simulation must
+match the saved physical pencil layout, grid precision, geometry, electron
+closure, projection and boundary controls, and ordered species charge and
+mass values. Its prior time, fields and local particle counts can differ.
+
+The checkpoint stores the accepted magnetic field, evolved pressure
+when configured, owned particle records, clock, and exact last field,
+thermal, and ion work and exit report. It also stores the exact global
+ion inventory. A synchronized step-zero state has no last report.
+Restore reads magnetic fields and evolved pressure unchanged and derives
+the ion moments, Ohm electric field, current and isothermal pressure.
+It checks the global ion inventory and the reported endpoint energies
+before publishing one complete replacement state.
+
+Use a shared filesystem and exclusive access to the checkpoint
+directory. Every rank file is checksummed. The root publishes the
+checksummed manifest only after all rank files have closed, so a
+recoverable failure before publication leaves the prior checkpoint
+available. Failure while cleaning a superseded generation is reported
+after the new generation has published. These files use trusted Julia
+Serialization.
+
+Particle injection, finite material laws, and device execution remain
+open. MPI qualification should cover independent
 one-rank/serial comparisons, unequal-width and corner migration, exit at
-the endpoint, exact particle and thermal ledgers, late collective
-rollback and complete-call cost.
+the endpoint, exact particle and thermal ledgers, checkpoint continuation
+with both closures, rejection of corrupted or mismatched checkpoints,
+late collective rollback and complete-call cost.
