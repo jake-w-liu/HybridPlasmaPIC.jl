@@ -166,10 +166,12 @@ function _ace_diagnostics_ready(
     electrode = state.operator.electrode
     if electrode !== nothing
         last_work = history === nothing ? state.last_electrode_work : history.state.last_electrode_work
+        profile = st.electrode_corners === nothing ? (gradient = st.electrode_gradient,) :
+                  (corner_voltages = st.electrode_corners,)
         diagnostics = merge(
             diagnostics,
             (electrode = (
-                gradient = st.electrode_gradient,
+                profile...,
                 vacuum_field_energy = electrode.field_energy,
                 voltage_energy = state.electrode_voltage_energy,
                 last_work = last_work,

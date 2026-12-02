@@ -25,6 +25,7 @@ const _ACE_CHECKPOINT_FIELDS = (
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_kind(st)
+    st.electrode_corners === nothing || return :corner_biased_adaptive_composite_es
     any(st.mesh.neumann_axes) && return :neumann_adaptive_composite_es
     _ace_electrode_active(st) && return :biased_adaptive_composite_es
     st.mesh.periodic && return :periodic_adaptive_composite_es
@@ -32,6 +33,7 @@ function _ace_checkpoint_kind(st)
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st)
+    st.electrode_corners === nothing || return 4
     any(st.mesh.neumann_axes) && return 3
     return _ace_electrode_active(st) ? 2 : 1
 end
@@ -149,7 +151,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     end
     _ace_values(mesh, populations, st._factors)
     private = _ace_copy(populations, Val(D), T)
-    operator = _acq_data(mesh, st.electrode_gradient)
+    operator = _acq_data(mesh, st.electrode_gradient, st.electrode_corners)
     source = _ace_source(st, mesh, private)
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
@@ -360,6 +362,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if st.electrode_corners !== nothing
+        return "fixed Cartesian corner electrode voltages, Neumann axes $(mesh.neumann_axes), periodic axes $(mesh.periodic_axes)"
+    end
     if any(mesh.neumann_axes)
         return "Cartesian composite box with Neumann axes $(mesh.neumann_axes) and periodic axes $(mesh.periodic_axes)"
     end

@@ -22,7 +22,8 @@ one level. Original finite positive Float32/64 lengths define exact rational
 geometry. All counts/indices must fit Int. No finest-grid array is allocated.
 
 `AdaptiveCompositeElectrostaticPIC(mesh,species;clouds,background_charge=0,
-rtol=sqrt(eps(T)),atol=0,maxiter=0,electrode_gradient=(0,...))` binds an ordered collection of ordinary
+rtol=sqrt(eps(T)),atol=0,maxiter=0,electrode_gradient=(0,...),electrode_corners=nothing)`
+binds an ordered collection of ordinary
 Vector-backed `ParticleSet{D,T}`. Each axis has an existing
 `YeeTriangularCloud(a)`; original width type/bits are retained independently,
 including mixed Float32/64 widths. Hold these physical widths fixed when
@@ -236,29 +237,47 @@ affine voltage, including at edges and corners. Each nonzero slope must
 survive conversion to the mesh precision. Zero slopes select the original
 boundary model and its checkpoint format.
 
-The affine lift is represented exactly on the constrained Q1 mesh. The
+Alternatively, pass `electrode_corners` to prescribe one finite voltage at
+each box corner. The first coordinate varies fastest. In 2D the order is
+`(V00, V10, V01, V11)`. In 3D the four values on the lower third-coordinate
+plane precede the four values on the upper plane. Corner values assign a
+single multi-affine voltage throughout the box. Its traces prescribe the
+conducting faces and share the same values on intersecting edges and corners.
+For example, `(0, 0, 0, 1)` in a conducting 2D box prescribes
+`Φ(x,y) = (x/L₁)(y/L₂)`. Paired corners along any periodic or Neumann axis
+must have equal voltages. Nonzero inputs must survive conversion to grid
+precision. The all-zero tuple selects the unbiased model.
+
+Both voltage lifts are represented exactly on the constrained Q1 mesh.
+Each multi-affine profile is harmonic because its second derivative along
+each coordinate vanishes. The
 operator checks that its free-row stiffness image vanishes. The public `phi`
 continues to store the homogeneous correction on the free rows. The total
 field is `−∇(phi + Φ)` in both particle kicks, field queries and adaptation.
 The cloud is clamped to the same boundary used by deposition, so a cloud
 straddling a conductor receives the field averaged over its support. The
 reported weak electrode charge includes the lift's nodal reaction. The field
-energy includes the exact vacuum energy `volume*|electrode_gradient|²/2`.
+energy includes the vacuum energy, checked exactly against the continuous
+box integral of `|∇Φ|²/2`.
 
 The electrode supplies signed work `W_e = −Φᵀ(b₁−b₀)` on each accepted
 step. The two represented endpoint clouds supply `b₀` and `b₁`. The work
 also checks against the stored particle paths using the exact one-axis
-clamped cloud moments. The self-field work in `source_work` is unchanged.
+clamped cloud moments. For a corner profile, each tensor product of shape
+functions averages as the product of the corresponding one-axis means.
+The self-field work in `source_work` is unchanged.
 The trajectory defect subtracts both self-field and electrode work, and
 `total_defect` is `ΔK + ΔU − W_e`. The `electrode` diagnostic reports the
 lift's field energy and reaction, plus last and cumulative work. A pure
-regrid leaves the affine cloud potential energy unchanged and records only
-the usual mesh work.
+regrid leaves the vacuum energy and the cloud's pairing with that voltage
+unchanged, and records the usual mesh work.
 
-Active bias uses `:biased_adaptive_composite_es` schema 2 in raw and archive
-state when all faces are grounded or periodic. A model with Neumann faces
-uses its schema 3. Both require the same slopes and boundary masks and retain the exact
-work reference and last completed trajectory, including across regrids.
+The affine slope policy uses `:biased_adaptive_composite_es` schema 2 when
+there are no Neumann faces and schema 3 otherwise. The corner policy uses
+`:corner_biased_adaptive_composite_es` schema 4 in both raw and archive state.
+Restore requires the same voltages or slopes and boundary masks. Both policies
+retain the exact work reference and last completed trajectory, including across
+regrids.
 Independent runtime, range, scientific and resource qualification are open.
 
 ## Steps, adaptation and actual work
@@ -333,7 +352,7 @@ runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
 The fully periodic stage has its own linked guide and runtime and scientific gates.
-Inhomogeneous Neumann loads, general electrode profiles and material events,
+Inhomogeneous Neumann loads, electrode profiles beyond multi-affine traces and material events,
 hybrid/EM compatible
 current/flux/divergence synchronization, local subcycling, partition/rebalance
 and device storage remain concrete later implementation stages. Scientific

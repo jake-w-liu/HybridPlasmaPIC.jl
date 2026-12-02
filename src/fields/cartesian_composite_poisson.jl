@@ -59,7 +59,7 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     end
     return K
 end
-function _acq_data(mesh, gradient)
+function _acq_data(mesh, gradient, corners = nothing)
     # Translating a dyadic cell leaves its exact Q1 stiffness unchanged.
     # Keep independent matrix containers while assembling one stencil per level.
     stencils = Dict{Int,Matrix{_CompositeQ}}()
@@ -84,12 +84,12 @@ function _acq_data(mesh, gradient)
     end
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("composite free Q1 diagonal is not positive"))
-    electrode = _acq_electrode(mesh, elements, gradient)
+    electrode = _acq_electrode(mesh, elements, gradient, corners)
     return _AdaptiveQ1Data(mesh, elements, diagonal, maximum(diagonal), electrode)
 end
-function _acq_validate(data, mesh, gradient)
+function _acq_validate(data, mesh, gradient, corners = nothing)
     data.mesh === mesh || throw(ArgumentError("composite Q1 operator mesh binding changed"))
-    expected = _acq_data(mesh, gradient)
+    expected = _acq_data(mesh, gradient, corners)
     isequal(data.elements, expected.elements) &&
         isequal(data.diagonal, expected.diagonal) &&
         data.scale == expected.scale &&
@@ -138,20 +138,47 @@ function _acq_apply(mesh, elements, u)
 end
 _acq_apply(data::_AdaptiveQ1Data, u) = _acq_apply(data.mesh, data.elements, u)
 
-function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, gradient) where {D}
+function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, gradient, ::Nothing) where {D}
     all(iszero, gradient) && return nothing
     slope = map(_exact_rational, gradient)
     voltage(point) = sum(d -> slope[d] * point[d], 1:D)
-    master = [voltage(mesh.vertices[i]) for i in mesh.masters]
-    raw = _acq_expand(mesh, master)
-    all(i -> raw[i] == voltage(mesh.vertices[i]), eachindex(raw)) ||
-        throw(ArgumentError("affine electrode voltage violates a composite constraint"))
+    energy = prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2
+    return _acq_electrode_lift(mesh, elements, voltage, energy)
+end
+
+@inline _acq_corner_voltage(value::Tuple{_CompositeQ}, ::Tuple{}) = only(value)
+@inline function _acq_corner_voltage(corners::NTuple{N,_CompositeQ}, x::Tuple) where {N}
+    # Collapse consecutive pairs along the next axis. Each Q1 blend uses
+    # one exact multiplication, including when it evaluates a cloud mean.
+    value = ntuple(Val(N ÷ 2)) do i
+        low, high = corners[2i-1], corners[2i]
+        low + first(x) * (high - low)
+    end
+    return _acq_corner_voltage(value, Base.tail(x))
+end
+
+function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, _, corners::Tuple) where {D}
+    lengths = map(_exact_rational, mesh.L)
+    values = map(_exact_rational, corners)
+    voltage(point) = _acq_corner_voltage(values, map(/, point, lengths))
+    # The profile is an exact Q1 polynomial on the complete box. Its
+    # vacuum energy can therefore also be integrated on one box element.
+    box = _acq_element(ntuple(_ -> zero(_CompositeQ), D), lengths)
+    energy =
+        sum(values[a] * box[a, b] * values[b] for a in eachindex(values), b in eachindex(values)) / 2
+    return _acq_electrode_lift(mesh, elements, voltage, energy)
+end
+
+function _acq_electrode_lift(mesh, elements, voltage, energy)
+    raw = map(voltage, mesh.vertices)
+    master = raw[mesh.masters]
+    _acq_expand(mesh, master) == raw ||
+        throw(ArgumentError("electrode voltage violates a composite constraint"))
     reaction = _acq_apply(mesh, elements, master)
     all(i -> iszero(reaction[i]), mesh.free) ||
-        throw(ArgumentError("affine electrode voltage is not discrete harmonic"))
-    energy = sum(i -> master[i] * reaction[i], eachindex(master)) / 2
-    energy == prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2 ||
-        throw(ArgumentError("affine electrode voltage lost its exact vacuum field energy"))
+        throw(ArgumentError("electrode voltage is not discrete harmonic"))
+    sum(i -> master[i] * reaction[i], eachindex(master)) / 2 == energy >= 0 ||
+        throw(ArgumentError("electrode voltage lost its exact vacuum field energy"))
     return _AdaptiveQ1Electrode(master, raw, reaction, energy)
 end
 

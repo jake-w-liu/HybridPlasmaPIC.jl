@@ -79,6 +79,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     maxiter::Int
     periodic_neutrality::Symbol
     const electrode_gradient::NTuple{D,T}
+    const electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
     _initial_electrode_voltage_energy::_CompositeQ
     _factors::F
     _configuration::NamedTuple
@@ -115,6 +116,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         maxiter::Int,
         periodic_neutrality::Symbol,
         electrode_gradient::NTuple{D,T},
+        electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
         _initial_electrode_voltage_energy::_CompositeQ,
         _factors::F,
         _configuration::NamedTuple,
@@ -149,6 +151,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             maxiter,
             periodic_neutrality,
             electrode_gradient,
+            electrode_corners,
             _initial_electrode_voltage_energy,
             _factors,
             _configuration,
@@ -161,8 +164,35 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         )
     end
 end
-_ace_electrode_active(st) = any(!iszero, st.electrode_gradient)
+_ace_electrode_active(st) = st.electrode_corners !== nothing || any(!iszero, st.electrode_gradient)
 _ace_carries_transport(st) = any(st.mesh.periodic_axes) || _ace_electrode_active(st)
+
+function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) where {D,T}
+    values === nothing && return nothing
+    count = 1 << D
+    values isa NTuple{count,Real} ||
+        throw(ArgumentError("adaptive composite needs one electrode voltage per box corner"))
+    for d in 1:D
+        _camr_grounded_axis(mesh, d) && continue
+        mask = 1 << (d - 1)
+        for i in 0:(count - 1)
+            (i & mask) == 0 || continue
+            values[i+1] == values[(i | mask)+1] || throw(
+                ArgumentError("adaptive composite electrode voltage must be constant along periodic and Neumann axes"),
+            )
+        end
+    end
+    corners = map(values) do voltage
+        value = _require_finite_real("adaptive composite electrode voltage", voltage, T)
+        iszero(value) && !_particle_stored_zero(voltage) &&
+            throw(ArgumentError("a nonzero adaptive composite electrode voltage must survive conversion"))
+        iszero(value) ? zero(T) : value
+    end
+    all(iszero, corners) && return nothing
+    _camr_has_gauge(mesh) &&
+        throw(ArgumentError("adaptive composite electrode voltage requires a conducting axis"))
+    return corners
+end
 
 function _ace_configuration(st)
     st.periodic_neutrality in (:require, :neutralize) &&
@@ -230,6 +260,13 @@ function _ace_configuration(st)
         )
     end
     _ace_electrode_active(st) || return base
+    st.electrode_corners === nothing || return merge(
+        base,
+        (
+            electrode = :fixed_multiaffine_dirichlet_v1,
+            electrode_corners = map(_sce_ieee_config, st.electrode_corners),
+        ),
+    )
     return merge(
         base,
         (
@@ -343,7 +380,8 @@ function _ace_storage(
     _ace_populations(species, Val(D), T)
     (st._state === nothing || st.mesh === st._state.mesh) ||
         throw(ArgumentError("adaptive composite physical mesh binding changed"))
-    st._state === nothing || _acq_validate(st._state.operator, st.mesh, st.electrode_gradient)
+    st._state === nothing ||
+        _acq_validate(st._state.operator, st.mesh, st.electrode_gradient, st.electrode_corners)
     isequal(st._configuration, _ace_configuration(st)) ||
         throw(ArgumentError("adaptive composite immutable configuration changed"))
     st.phi isa Vector{T} && length(st.phi) == length(st.mesh.free) ||
@@ -390,7 +428,7 @@ function _ace_physical(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     mesh,
     species;
-    operator = _acq_data(mesh, st.electrode_gradient),
+    operator = _acq_data(mesh, st.electrode_gradient, st.electrode_corners),
 ) where {D,T}
     _ace_values(mesh, species, st._factors)
     source = _ace_source(st, mesh, species)
@@ -499,7 +537,13 @@ function _ace_inventory(state, source::_GaugedCompositeSource)
     )
 end
 
-function _ace_electrode_path_work(st, state)
+_ace_electrode_path_work(st, state) = _ace_electrode_path_work(st, state, st.electrode_corners)
+
+@inline function _ace_clamped_first_moment(x, width, denominator, L)
+    return _yee_cloud_R(x, width, denominator) - _yee_cloud_R(x - L, width, denominator)
+end
+
+function _ace_electrode_path_work(st, state, ::Nothing)
     # Collapse the tensor integral along each nonzero slope direction. The
     # upper endpoint moment on [0,L] includes the clamped upper tail, so its
     # physical moment is R(x) - R(x-L), where R' is the cloud CDF.
@@ -511,13 +555,43 @@ function _ace_electrode_path_work(st, state)
         L = _exact_rational(state.mesh.L[d])
         width = _exact_rational(st.clouds[d].half_width)
         denominator = 2width^2
-        moment(x) = _yee_cloud_R(x, width, denominator) - _yee_cloud_R(x - L, width, denominator)
+        moment(x) = _ace_clamped_first_moment(x, width, denominator, L)
         for (s, ps) in enumerate(state.species), p in eachindex(ps.weight)
             charge = _yee_macrocharge(ps, p, Val(true))
             iszero(charge) && continue
             x0, x1 = _exact_rational(old_positions[s][d][p]), _exact_rational(ps.x[d][p])
             x0 == x1 || (work += charge * slope * (moment(x0) - moment(x1)))
         end
+    end
+    return work
+end
+
+function _ace_electrode_path_work(
+    st::AdaptiveCompositeElectrostaticPIC{D},
+    state,
+    corners::Tuple,
+) where {D}
+    # A product of normalized Q1 one-axis weights averages as the product
+    # of their individual averages under the independent tensor clouds.
+    values = map(_exact_rational, corners)
+    lengths = map(_exact_rational, state.mesh.L)
+    widths = map(cloud -> _exact_rational(cloud.half_width), st.clouds)
+    denominators = map(a -> 2a^2, widths)
+    grounded = ntuple(d -> _camr_grounded_axis(state.mesh, d), D)
+    old_positions = state.transport.old_positions
+    function average_voltage(positions, p)
+        means = ntuple(D) do d
+            grounded[d] || return zero(_CompositeQ)
+            x = _exact_rational(positions[d][p])
+            return _ace_clamped_first_moment(x, widths[d], denominators[d], lengths[d]) / lengths[d]
+        end
+        return _acq_corner_voltage(values, means)
+    end
+    work = zero(_CompositeQ)
+    for (s, ps) in enumerate(state.species), p in eachindex(ps.weight)
+        charge = _yee_macrocharge(ps, p, Val(true))
+        iszero(charge) && continue
+        work += charge * (average_voltage(old_positions[s], p) - average_voltage(ps.x, p))
     end
     return work
 end
@@ -759,13 +833,15 @@ function _ace_publish!(
     return st
 end
 """
-    AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, electrode_gradient, ...)
+    AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, electrode_gradient, electrode_corners, ...)
 
 Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded, periodic
 or homogeneous Neumann adaptive Q1 fields. The optional `electrode_gradient` sets the
 constant gradient of an affine Dirichlet voltage on the conducting faces.
-Periodic and Neumann directions require zero electrode slope. With no
-grounded faces, `periodic_neutrality` selects exact physical neutrality or
+Alternatively, `electrode_corners` sets the fixed corner voltages of a
+multi-affine profile, with the first coordinate varying fastest. The voltage
+must be constant along each periodic or Neumann axis. With no conducting faces,
+`periodic_neutrality` selects exact physical neutrality or
 an explicit compensating uniform background.
 """
 function AdaptiveCompositeElectrostaticPIC(
@@ -778,6 +854,7 @@ function AdaptiveCompositeElectrostaticPIC(
     maxiter::Integer = 0,
     periodic_neutrality::Symbol = :require,
     electrode_gradient = ntuple(_ -> zero(T), D),
+    electrode_corners = nothing,
 ) where {D,T}
     _sce_mode()
     _camr_validate(mesh)
@@ -811,6 +888,9 @@ function AdaptiveCompositeElectrostaticPIC(
             throw(ArgumentError("a nonzero adaptive composite electrode slope must survive conversion"))
         return iszero(value) ? zero(T) : value
     end
+    electrode_corners !== nothing && any(!iszero, gradient) &&
+        throw(ArgumentError("choose either adaptive composite electrode slopes or corner voltages"))
+    corners = _ace_corner_configuration(mesh, electrode_corners)
     _ace_populations(species, Val(D), T)
     factors = Tuple(_validated_charge_mass(ps) for ps in species)
     _ace_values(mesh, species, factors)
@@ -846,6 +926,7 @@ function AdaptiveCompositeElectrostaticPIC(
         Int(maxiter),
         periodic_neutrality,
         gradient,
+        corners,
         z,
         factors,
         (;),
@@ -1174,7 +1255,7 @@ function _ace_regrid!(
     private = _ace_copy(old.species, Val(D), T)
     state, newsource = _ace_physical(st, owned, private)
     state.electrode_voltage_energy == old.electrode_voltage_energy ||
-        throw(ArgumentError("adaptive composite regrid changed the exact affine electrode energy"))
+        throw(ArgumentError("adaptive composite regrid changed the exact electrode voltage energy"))
     before, after = _ace_inventory(old, _ace_source(st, old.mesh, old.species)),
     _ace_inventory(state, newsource)
     U0, U1, K0, K1 = _acq_energy(old.operator, old.phi),
