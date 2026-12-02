@@ -1918,6 +1918,22 @@ function _field_square_sum_exact(fields)
     return result
 end
 
+function _field_square_bin_sum(bins, carries = nothing)
+    total = BigInt(0)
+    previous = length(bins)
+    @inbounds for index = length(bins):-1:1
+        low = bins[index]
+        high = carries === nothing ? zero(UInt128) : carries[index]
+        iszero(low) && iszero(high) && continue
+        # Each skipped binary exponent increases the square weight by four.
+        # Combine the skipped shifts before adding the next occupied bin.
+        total = (total << (2 * (previous - index))) + low
+        iszero(high) || (total += BigInt(high) << 128)
+        previous = index
+    end
+    return iszero(total) ? total : total << (2 * (previous - 1))
+end
+
 function _field_square_sum_exact(
     fields::Tuple{AbstractArray{Float32},Vararg{AbstractArray{Float32}}},
 )
@@ -1946,10 +1962,7 @@ function _field_square_sum_exact(
         end
         bins[scale] += significand^2
     end
-    total = BigInt(0)
-    for index = 254:-1:1
-        total = (total << 2) + bins[index]
-    end
+    total = _field_square_bin_sum(bins)
     return total // (BigInt(1) << 298)
 end
 
@@ -1963,6 +1976,7 @@ function _field_square_sum_exact(
     minexp, maxexp = 2047, 0
     for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
+        iszero(bits) && continue
         exponent = Int(bits >> 52)
         exponent == 2047 && return invoke(_field_square_sum_exact, Tuple{Any}, fields)
         exponent == 0 && (exponent = 1)
@@ -1974,6 +1988,7 @@ function _field_square_sum_exact(
     carries = nothing
     @inbounds for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
+        iszero(bits) && continue
         exponent = Int(bits >> 52)
         significand = UInt128(bits & 0x000fffffffffffff)
         if exponent == 0
@@ -1990,13 +2005,7 @@ function _field_square_sum_exact(
         end
         bins[index] = updated
     end
-    total = BigInt(0)
-    for index = length(bins):-1:1
-        total = (total << 2) + bins[index]
-        if carries !== nothing && !iszero(carries[index])
-            total += BigInt(carries[index]) << 128
-        end
-    end
+    total = _field_square_bin_sum(bins, carries)
     shift = 2150 - 2minexp
     return shift >= 0 ? total // (BigInt(1) << shift) : total * (BigInt(1) << -shift)
 end
