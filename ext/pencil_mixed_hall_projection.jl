@@ -18,19 +18,11 @@ Base.similar(v::_MixedPencilRows) = _MixedPencilRows(similar(v.data), v.comm)
 end
 
 function _mixed_pencil_rows_dot(x::_MixedPencilRows, y::_MixedPencilRows)
-    exact = HybridPlasmaPIC._exact_rational
     return _pencil_exact_scalar_sum(
         x.comm, _MIXED_PENCIL_PROJECTION, "local Krylov inner product", "global Krylov inner product",
     ) do
         x.comm === y.comm || throw(ArgumentError("distributed Krylov vector communicators differ"))
-        value = zero(Rational{BigInt})
-        for i in eachindex(x.data, y.data)
-            xi, yi = x.data[i], y.data[i]
-            isfinite(xi) && isfinite(yi) ||
-                throw(ArgumentError("distributed mixed Krylov inner-product values must be finite"))
-            value += exact(xi) * exact(yi)
-        end
-        value
+        HybridPlasmaPIC._exact_float_dot(x.data, y.data)
     end
 end
 

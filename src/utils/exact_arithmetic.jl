@@ -477,6 +477,41 @@ function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Floa
     return quantum >= 0 ? Q(integer << quantum) : integer // (BigInt(1) << -quantum)
 end
 
+# For a precision-p operand, frexp exposes a signed integer significand
+# below 2^p and a binary exponent. A product of two such significands fits
+# Int128 for the supported IEEE formats. Accumulate on a common binary scale
+# and create a rational only after the exact integer reduction.
+function _exact_float_dot(x::AbstractVector{T}, y::AbstractVector{T}) where {T<:Union{Float16,Float32,Float64}}
+    axes(x) == axes(y) || throw(DimensionMismatch("exact dyadic dot requires matching axes"))
+    lowest, highest = typemax(Int), typemin(Int)
+    for i in eachindex(x, y)
+        a, b = x[i], y[i]
+        isfinite(a) && isfinite(b) || throw(ArgumentError("exact dyadic dot requires finite values"))
+        (iszero(a) || iszero(b)) && continue
+        power = last(frexp(Float64(a))) + last(frexp(Float64(b)))
+        lowest, highest = min(lowest, power), max(highest, power)
+    end
+    lowest == typemax(Int) && return zero(Rational{BigInt})
+    p = precision(T)
+    # Bound all absolute partial sums, even when the final dot cancels.
+    narrow = 2p + highest - lowest + ndigits(length(x); base = 2) <= 127
+    total = _exact_float_dot_integer(x, y, p, lowest, narrow ? Int128 : BigInt)
+    return _exact_binary_scale(total, lowest - 2p)
+end
+
+function _exact_float_dot_integer(x, y, precision_bits, lowest, ::Type{I}) where {I<:Integer}
+    total = zero(I)
+    for i in eachindex(x, y)
+        a, b = x[i], y[i]
+        (iszero(a) || iszero(b)) && continue
+        fa, ea = frexp(Float64(a))
+        fb, eb = frexp(Float64(b))
+        product = Int128(ldexp(fa, precision_bits)) * Int128(ldexp(fb, precision_bits))
+        total += I(product) << (ea + eb - lowest)
+    end
+    return total
+end
+
 function _exact_repeated_float_sum(values)
     Q = Rational{BigInt}
     total = Q(0)
