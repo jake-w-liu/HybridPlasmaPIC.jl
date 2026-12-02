@@ -23,6 +23,17 @@ J=(julia --startup-file=no --compiled-modules=existing --project=. --heap-size-h
 
 The aggregate generator runs stages serially and publishes a directory only after success. To run a single calculation, use `"${J[@]}" "$B/STAGE.jl" NEW_STAGE_DIR`, with `STAGE` one of `equilibrium`, `longitudinal`, `pulse`, `maxwell`, `stability`, `continuation` or `covariance`. `panels.jl FRESH_STAGE_ROOT NEW_PANEL_DIR` only postprocesses fresh Julia results; none of its output feeds a solver. Verifiers open the archive read-only and compare arrays, coordinates, signs and refinement data. The failure test corrupts disposable copies of **fresh stage outputs only**. No PDFs, large generated tables or archive files belong in git.
 
+## Render the six figures from native results
+
+After verifying the wave, local-peak and [layer](../layer/README.md) outputs, run:
+
+```sh
+"$PY" -B "$B/render.py" "$OUT" "$PEAK_CHECK" "$LAYER_OUT" "$NEW_FIGURES"
+"$PY" -B "$B/test_render.py"
+```
+
+The optional renderer uses NumPy and Matplotlib to produce six vector PDFs (with a rasterized joint-distribution map). It reads 16 Julia tables, not manuscript PDFs, NPZ files, or archived figure coordinates. `receipt.json` binds the input and PDF bytes. Lines and symbols distinguish the causal field from pole decay in Fig. 3 and the two finite-width layer meshes in Fig. 6. The zero-width point is the independent specular integral. This is postprocessing, not another solver or a replacement for the physics checks above. Choose a new directory outside the inputs and repositories.
+
 ## Inputs and conventions
 
 - Physical model: *Surface-Wave Sensitivity to Velocity Correlations at Zero Bulk Current and Heat Flux*, theory and figure captions in `paper/paper.tex`. The binomial weights, normal variances, alternating tangential drift and thermal variance are from the `TPSSurface.MatchedFamily` equilibrium. The reference implementations of the prescribed observables are `code/{kinetic_surface,generate_results,time_response,make_figures}.py`. Surface data and the transient use exp(+iωt): **positive Im ω means damping**. Angles are from the tangential drift axis toward the normal. Temperatures are variances, not most-probable speed squared.
