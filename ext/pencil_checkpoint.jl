@@ -79,7 +79,7 @@ function _pencil_checkpoint_rank_state(path, digest, label)
 end
 
 function _pencil_checkpoint_validate_cover(owned, n, label)
-    partitions = ntuple(d -> sort!(unique([r[d] for r in owned]); by = first), 3)
+    partitions = ntuple(d -> sort!(unique([r[d] for r in owned]); by = first), length(n))
     starts = map(axis -> map(first, axis), partitions)
     _pencil_partition_cover(partitions, starts, n)
     prod(axis -> BigInt(length(axis)), partitions) == length(owned) &&
@@ -89,8 +89,9 @@ function _pencil_checkpoint_validate_cover(owned, n, label)
 end
 
 function _pencil_checkpoint_source_ranges(owned, n, nranks, label)
+    D = length(n)
     owned isa Tuple && length(owned) == nranks &&
-        all(r -> r isa NTuple{3,UnitRange{Int}}, owned) ||
+        all(r -> r isa NTuple{D,UnitRange{Int}}, owned) ||
         throw(ArgumentError("$label saved rank ranges have the wrong shape or type"))
     all(r -> r[1] == 1:n[1], owned) ||
         throw(ArgumentError("$label saved input pencils must own the complete x axis"))
@@ -113,8 +114,9 @@ end
 # Each target uses logical global indices. A saved parent uses local indices in
 # memory order, whose axes can differ from both logical and destination order.
 function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned, order)
+    D = length(overlap)
     for I in CartesianIndices(overlap)
-        J = ntuple(d -> I[order[d]] - first(owned[order[d]]) + 1, 3)
+        J = ntuple(d -> I[order[d]] - first(owned[order[d]]) + 1, D)
         for c in eachindex(targets)
             targets[c][I] = fields[c][J...]
         end

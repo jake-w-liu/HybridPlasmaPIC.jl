@@ -296,13 +296,12 @@ function _mixed_pic_checkpoint_agreement(sim, dir, repartition)
     return _agree_configuration(sim.op.comm, _MIXED_PIC_CHECKPOINT) do
         dir isa AbstractString && !isempty(dir) ||
             throw(ArgumentError("mixed Hall checkpoint directory must be a nonempty string"))
-        repartition === false ||
-            throw(ArgumentError("mixed Hall PIC checkpoint requires matching physical pencils"))
-        String(dir), _mixed_pic_checkpoint_config(sim)
+        repartition isa Bool || throw(ArgumentError("mixed Hall checkpoint repartition must be Bool"))
+        String(dir), _mixed_pic_checkpoint_config(sim), repartition
     end
 end
 
-function _mixed_pic_manifest(path, configuration)
+function _mixed_pic_manifest(path, configuration; repartition = false)
     !islink(path) && isfile(path) ||
         throw(ArgumentError("mixed Hall checkpoint manifest must be an ordinary file"))
     envelope = HybridPlasmaPIC.Serialization.deserialize(path)
@@ -315,12 +314,26 @@ function _mixed_pic_manifest(path, configuration)
         throw(ArgumentError("mixed Hall checkpoint manifest checksum mismatch"))
     record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
     _mixed_pic_checkpoint_keys(record, (:configuration, :phase, :generation, :rank_files, :rank_sha256))
-    typeof(record.configuration) === typeof(configuration) && isequal(record.configuration, configuration) ||
+    expected = if repartition
+        _mixed_pic_checkpoint_keys(record.configuration, keys(configuration))
+        geometry = record.configuration.geometry
+        _mixed_pic_checkpoint_keys(geometry, keys(configuration.geometry))
+        owned = geometry.owned
+        owned isa Tuple && !isempty(owned) ||
+            throw(ArgumentError("mixed Hall checkpoint needs a nonempty saved pencil cover"))
+        ranges = _pencil_checkpoint_source_ranges(
+            owned, configuration.geometry.n, length(owned), _MIXED_PIC_CHECKPOINT_LABEL,
+        )
+        merge(configuration, (geometry = merge(configuration.geometry, (owned = ranges,)),))
+    else
+        configuration
+    end
+    typeof(record.configuration) === typeof(expected) && isequal(record.configuration, expected) ||
         throw(ArgumentError("mixed Hall checkpoint configuration differs from the destination"))
     record.generation isa String ||
         throw(ArgumentError("mixed Hall checkpoint generation must be a string"))
     _pencil_checkpoint_generation_name(record.generation, _MIXED_PIC_GENERATION, _MIXED_PIC_CHECKPOINT_LABEL)
-    files = ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, length(configuration.geometry.owned))
+    files = ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, length(expected.geometry.owned))
     isequal(record.rank_files, files) ||
         throw(ArgumentError("mixed Hall checkpoint uses unexpected rank filenames"))
     record.rank_sha256 isa Tuple && length(record.rank_sha256) == length(files) ||
@@ -340,7 +353,7 @@ function _mixed_pic_manifest_envelope(manifest)
     )
 end
 
-function _mixed_pic_checkpoint_local_fields(B, pe, sim)
+function _mixed_pic_checkpoint_local_fields(B, pe, sim, owned = sim.layout.by_rank[sim.layout.rank])
     op = sim.op
     T, D = eltype(op.L), length(op.n)
     B isa NTuple{3,Array{T,D}} ||
@@ -352,8 +365,9 @@ function _mixed_pic_checkpoint_local_fields(B, pe, sim)
             throw(ArgumentError("mixed Hall checkpoint needs strictly positive stored electron pressure"))
     end
     arrays = pe === nothing ? B : (B..., pe)
+    shape = map(length, owned)
     for a in arrays
-        size(a) == size(parent(op.stage[1])) ||
+        size(a) == shape ||
             throw(DimensionMismatch("mixed Hall checkpoint array does not match the local pencil"))
         HybridPlasmaPIC._mixed_finite(a, "mixed Hall checkpoint field")
     end
@@ -364,16 +378,17 @@ function _mixed_pic_checkpoint_local_fields(B, pe, sim)
     return arrays
 end
 
-function _mixed_pic_checkpoint_rank(state, manifest, sim)
+function _mixed_pic_checkpoint_rank(state, manifest, sim, rank)
     _mixed_pic_checkpoint_keys(
         state, (:schema, :generation, :rank, :owned, :time, :step, :B, :pressure, :species),
     )
-    rank, phase = sim.layout.rank, manifest.phase
+    owned = manifest.configuration.geometry.owned[rank]
+    phase = manifest.phase
     state.schema === manifest.configuration.schema && isequal(state.generation, manifest.generation) &&
-        state.rank === rank && isequal(state.owned, sim.layout.by_rank[rank]) &&
+        state.rank === rank && isequal(state.owned, owned) &&
         isequal(state.time, phase.time) && state.step === phase.step ||
         throw(ArgumentError("mixed Hall checkpoint rank, layout or phase differs from the manifest"))
-    arrays = _mixed_pic_checkpoint_local_fields(state.B, state.pressure, sim)
+    arrays = _mixed_pic_checkpoint_local_fields(state.B, state.pressure, sim, owned)
     scalars = manifest.configuration.species
     state.species isa Vector && length(state.species) == length(scalars) ||
         throw(ArgumentError("mixed Hall checkpoint population order differs from the configuration"))
@@ -388,7 +403,7 @@ function _mixed_pic_checkpoint_rank(state, manifest, sim)
         _pencil_pic_population(ps)
         push!(particles, ps)
     end
-    _pencil_owned_particles(particles, sim.op, sim.layout)
+    _pencil_owned_particles(particles, sim.op, owned)
     particle_arrays = Tuple(a for ps in particles for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
     HybridPlasmaPIC._mixed_noalias((arrays..., particle_arrays...), _MIXED_PIC_CHECKPOINT)
     return particles
@@ -467,7 +482,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
     op, state = sim.op, sim.state[]
     comm, context = op.comm, _MIXED_PIC_CHECKPOINT
     rank, nranks = sim.layout.rank, length(sim.layout.by_rank)
-    raw_dir, configuration = _mixed_pic_checkpoint_agreement(sim, dir, false)
+    raw_dir, configuration, _ = _mixed_pic_checkpoint_agreement(sim, dir, false)
     phase = first(_agree_configuration(comm, context) do
         wire = (
             time = state.time, step = state.step, totals = _mixed_pic_checkpoint_wire(state.totals),
@@ -572,39 +587,175 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
     return manifest_path
 end
 
-"""
-    load_mpi_checkpoint!(sim::_DistributedMixedHallPIC, dir; repartition=false) -> sim
-
-Restore into an existing simulation with matching physical pencils and
-controls. Stored magnetic fields and evolved pressure are copied unchanged.
-Owned ion moments, the Ohm field, current and isothermal pressure are rebuilt
-before the complete replacement state publishes on every rank.
-"""
-function HybridPlasmaPIC.load_mpi_checkpoint!(sim::_DistributedMixedHallPIC, dir; repartition = false)
-    op = sim.op
-    comm, context = op.comm, _MIXED_PIC_CHECKPOINT
-    raw_dir, configuration = _mixed_pic_checkpoint_agreement(sim, dir, repartition)
-    manifest, location = _agree_configuration(comm, context) do
-        directory = realpath(raw_dir)
-        record = _mixed_pic_manifest(joinpath(directory, _MIXED_PIC_MANIFEST), configuration)
-        record, _mixed_pic_checkpoint_generation(directory, record.generation)
-    end
-    saved, particles, phase = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore validation") do
+function _mixed_pic_checkpoint_restore_matching(sim, manifest, location)
+    op, context = sim.op, _MIXED_PIC_CHECKPOINT
+    saved, particles, phase = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "rank restore validation") do
         rank = sim.layout.rank
         file = joinpath(location, manifest.rank_files[rank])
-        phase = _mixed_pic_checkpoint_phase(manifest.phase, sim, configuration.species)
+        phase = _mixed_pic_checkpoint_phase(manifest.phase, sim, manifest.configuration.species)
         saved = _pencil_checkpoint_rank_state(file, manifest.rank_sha256[rank], context)
-        particles = _mixed_pic_checkpoint_rank(saved, manifest, sim)
-        return saved, particles, phase
+        return saved, _mixed_pic_checkpoint_rank(saved, manifest, sim, rank), phase
     end
     _mixed_pic_checkpoint_verify(phase, saved.B, saved.pressure, particles, sim)
-    B, pe = HybridPlasmaPIC._mpi_collective_stage(comm, context, "detached field preparation") do
+    return HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "detached field preparation") do
         function owned(a)
             field = HybridPlasmaPIC.distributed_field(op)
             copyto!(parent(field), a)
             return field
         end
-        return map(owned, saved.B), saved.pressure === nothing ? nothing : owned(saved.pressure)
+        B = map(owned, saved.B)
+        pe = saved.pressure === nothing ? nothing : owned(saved.pressure)
+        return B, pe, particles, phase
+    end
+end
+
+function _mixed_pic_checkpoint_overlap(a::NTuple{D,UnitRange{Int}}, b::NTuple{D,UnitRange{Int}}) where {D}
+    return ntuple(d -> max(first(a[d]), first(b[d])):min(last(a[d]), last(b[d])), Val(D))
+end
+
+function _mixed_pic_checkpoint_remap_packets(sim, manifest, location, source)
+    layout = sim.layout
+    nranks = length(layout.by_rank)
+    outgoing = [UInt8[] for _ in 1:nranks]
+    iszero(source) && return outgoing
+    file = joinpath(location, manifest.rank_files[source])
+    saved = _pencil_checkpoint_rank_state(file, manifest.rank_sha256[source], _MIXED_PIC_CHECKPOINT)
+    particles = _mixed_pic_checkpoint_rank(saved, manifest, sim, source)
+    P = eltype(particles)
+    migrants = [Tuple{Int,P}[] for _ in 1:nranks]
+    for (s, ps) in enumerate(particles)
+        indices = [Int[] for _ in 1:nranks]
+        for p in eachindex(ps.weight)
+            anchor = _pencil_particle_anchor(ps, sim.op, p)
+            push!(indices[_pencil_node_owner(layout, anchor)], p)
+        end
+        for r in eachindex(indices)
+            isempty(indices[r]) || push!(migrants[r], (s, HybridPlasmaPIC._subset_particles(ps, indices[r])))
+        end
+    end
+    old = manifest.configuration.geometry.owned[source]
+    for r in eachindex(layout.by_rank)
+        overlap = _mixed_pic_checkpoint_overlap(old, layout.by_rank[r])
+        if any(isempty, overlap)
+            isempty(migrants[r]) || throw(ArgumentError("mixed Hall checkpoint migrant lies outside its source intersection"))
+            continue
+        end
+        indices = map((box, region) -> (first(region)-first(box)+1):(last(region)-first(box)+1), old, overlap)
+        B = map(a -> a[indices...], saved.B)
+        pe = saved.pressure === nothing ? nothing : saved.pressure[indices...]
+        outgoing[r] = HybridPlasmaPIC._serialize_mpi_payload((
+            source = source, B = B, pressure = pe, species = migrants[r],
+        ))
+    end
+    return outgoing
+end
+
+function _mixed_pic_checkpoint_accept_packet!(targets, particles::Vector{P}, payload, source, overlap, sim) where {P}
+    packet = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, payload)
+    _mixed_pic_checkpoint_keys(packet, (:source, :B, :pressure, :species))
+    packet.source === source ||
+        throw(ArgumentError("mixed Hall checkpoint remap packet came from the wrong source"))
+    arrays = _mixed_pic_checkpoint_local_fields(packet.B, packet.pressure, sim, overlap)
+    order = ntuple(identity, length(overlap))
+    _pencil_checkpoint_copy_intersection!(targets, arrays, overlap, overlap, order)
+    packet.species isa Vector{Tuple{Int,P}} ||
+        throw(ArgumentError("mixed Hall checkpoint remap packet has invalid particle storage"))
+    previous = 0
+    for (s, ps) in packet.species
+        previous < s <= length(particles) ||
+            throw(ArgumentError("mixed Hall checkpoint remap populations are out of order"))
+        dst = particles[s]
+        isequal((ps.q, ps.m), (dst.q, dst.m)) ||
+            throw(ArgumentError("mixed Hall checkpoint remap population factors differ"))
+        _pencil_pic_population(ps)
+        _pencil_owned_particles((ps,), sim.op, overlap)
+        HybridPlasmaPIC.append_particles!(dst, ps)
+        previous = s
+    end
+    return length(CartesianIndices(overlap))
+end
+
+function _mixed_pic_checkpoint_restore_repartitioned(sim, manifest, location)
+    op, context = sim.op, _MIXED_PIC_CHECKPOINT
+    rank = sim.layout.rank
+    owner = sim.layout.by_rank[rank]
+    nranks = length(sim.layout.by_rank)
+    sources = manifest.configuration.geometry.owned
+    B, pe, targets, particles, phase = HybridPlasmaPIC._mpi_collective_stage(
+        op.comm, context, "repartitioned state allocation",
+    ) do
+        phase = _mixed_pic_checkpoint_phase(manifest.phase, sim, manifest.configuration.species)
+        T, D = eltype(op.L), length(op.n)
+        P = HybridPlasmaPIC._ElectrostaticHostParticle{D,T}
+        magnetic = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
+        pressure = sim.work.thermal === nothing ? nothing : HybridPlasmaPIC.distributed_field(op)
+        fields = pressure === nothing ? magnetic : (magnetic..., pressure)
+        particles = P[
+            HybridPlasmaPIC.ParticleSet{D,T}(0; q, m) for (q, m) in manifest.configuration.species
+        ]
+        return magnetic, pressure, map(PencilArrays.global_view, fields), particles, phase
+    end
+    copied = 0
+    for start in 1:nranks:length(sources)
+        readers = min(nranks, length(sources) - start + 1)
+        source = rank <= readers ? start + (rank - 1) : 0
+        packets = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "repartitioned source read") do
+            _mixed_pic_checkpoint_remap_packets(sim, manifest, location, source)
+        end
+        incoming = HybridPlasmaPIC._mpi_alltoallv_bytes(packets, op.comm)
+        copied = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "repartitioned intersection assembly") do
+            # Increasing reader index gives increasing source-shard order.
+            count = copied
+            for (reader, bytes) in enumerate(incoming)
+                if reader > readers
+                    isempty(bytes) || throw(ArgumentError("mixed Hall checkpoint remap has an unexpected sender"))
+                    continue
+                end
+                saved_rank = start + (reader - 1)
+                overlap = _mixed_pic_checkpoint_overlap(owner, sources[saved_rank])
+                if any(isempty, overlap)
+                    isempty(bytes) || throw(ArgumentError("mixed Hall checkpoint remap has an unexpected intersection"))
+                    continue
+                end
+                isempty(bytes) && throw(ArgumentError("mixed Hall checkpoint remap omitted an intersection"))
+                cells = _mixed_pic_checkpoint_accept_packet!(targets, particles, bytes, saved_rank, overlap, sim)
+                count = Base.checked_add(count, cells)
+            end
+            return count
+        end
+    end
+    HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "repartitioned cover and particle ownership") do
+        copied == length(parent(B[1])) ||
+            throw(ArgumentError("mixed Hall checkpoint intersections do not cover the destination pencil"))
+        _pencil_owned_particles(particles, op, sim.layout)
+    end
+    _mixed_pic_checkpoint_verify(phase, map(parent, B), pe === nothing ? nothing : parent(pe), particles, sim)
+    return B, pe, particles, phase
+end
+
+"""
+    load_mpi_checkpoint!(sim::_DistributedMixedHallPIC, dir; repartition=false) -> sim
+
+Restore into an existing simulation with matching physics and controls.
+By default the physical pencils must also match. With `repartition=true`,
+redistribute field intersections and particle records to a different rank
+count or physical layout. The stored fields, exact phase and report retain
+their values. Owned moments, the Ohm field, current and isothermal pressure
+are rebuilt before a complete replacement state publishes on every rank.
+"""
+function HybridPlasmaPIC.load_mpi_checkpoint!(sim::_DistributedMixedHallPIC, dir; repartition = false)
+    op = sim.op
+    comm, context = op.comm, _MIXED_PIC_CHECKPOINT
+    raw_dir, configuration, repartition = _mixed_pic_checkpoint_agreement(sim, dir, repartition)
+    manifest, location = _agree_configuration(comm, context) do
+        directory = realpath(raw_dir)
+        record = _mixed_pic_manifest(joinpath(directory, _MIXED_PIC_MANIFEST), configuration; repartition)
+        record, _mixed_pic_checkpoint_generation(directory, record.generation)
+    end
+    B, pe, particles, phase = if isequal(manifest.configuration.geometry.owned, configuration.geometry.owned)
+        _mixed_pic_checkpoint_restore_matching(sim, manifest, location)
+    else
+        _mixed_pic_checkpoint_restore_repartitioned(sim, manifest, location)
     end
     _mixed_pic_checkpoint_validate_B(B, sim, configuration.physics.controls)
     moments = _mixed_pencil_pic_moments(op, particles, sim.layout, configuration.physics.floor)

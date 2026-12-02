@@ -84,10 +84,21 @@ A birth that reaches a face before the endpoint also contributes to
 ## Checkpoint and restart
 
 Call `save_mpi_checkpoint(dir, sim)` and `load_mpi_checkpoint!(sim, dir)`
-collectively on the same communicator. The destination simulation must
-match the saved physical pencil layout, grid precision, geometry, electron
-closure, projection and boundary controls, and ordered species charge and
-mass values. Its prior time, fields and local particle counts can differ.
+collectively on the simulation's communicator. The destination simulation must
+match the saved grid precision, geometry, electron closure, projection
+and boundary controls, and ordered species charge and mass values. Its
+prior time, fields and local particle counts can differ.
+
+The default restore requires matching physical pencils. Use
+`load_mpi_checkpoint!(sim, dir; repartition=true)` when the destination
+uses different rank ranges or a different rank count. On a changed
+layout one reader checks and decodes each old shard. It sends only
+magnetic and evolved-pressure intersections and the particles belonging
+to each new owner. The destination checks its complete field cover and
+appends records in source-shard and stored marker order within each
+species. The global particle IDs and exact reservoir phase retain their
+values. To save a checkpoint on the changed layout, use a different
+directory from the source checkpoint.
 
 The checkpoint stores the accepted magnetic field, evolved pressure
 when configured, owned particle records, clock, and exact last field,
@@ -112,10 +123,10 @@ available. Failure while cleaning a superseded generation is reported
 after the new generation has published. These files use trusted Julia
 Serialization.
 
-Finite material laws, changed-layout restart and device execution remain
-open. MPI qualification should cover independent
+Finite material laws and device execution remain open. MPI qualification
+should cover independent
 one-rank/serial comparisons, unequal-width and corner migration, exit at
 the endpoint, invariant birth samples across rank layouts, exact particle
-and thermal ledgers, checkpoint continuation with both schemas and
-closures, rejection of corrupted or mismatched checkpoints, late collective
-rollback and complete-call cost.
+and thermal ledgers, checkpoint continuation on the same or changed
+layout with both schemas and closures, rejection of corrupted or
+mismatched checkpoints, late collective rollback and complete-call cost.
