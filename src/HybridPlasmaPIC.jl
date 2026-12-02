@@ -238,6 +238,7 @@ include("verification/oracles.jl")
 include("verification/metrics.jl")
 include("verification/dispersion.jl")
 include("verification/tps_surface.jl")
+include("verification/tps_surface_waves.jl")
 include("verification/tps_onset.jl")
 include("verification/tps_linear_iv.jl")
 include("verification/tps_trapped.jl")
@@ -572,7 +573,7 @@ export load_imbalance,
     balanced_tile_ranges,
     balanced_tile_loads,
     particle_load_balance
-export TPSSurface, TPSTrapped, TPSOnset, TPSLinearIV
+export TPSSurface, TPSSurfaceWaves, TPSTrapped, TPSOnset, TPSLinearIV
 export compare_to_reference,
     reproduce_established_shock,
     published_hybrid_reference_ids,

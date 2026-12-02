@@ -50,6 +50,7 @@ const HPIC_TEST_GROUPS = [
         "test_validation_frequency.jl",
         "test_mode_history.jl",
         "test_tps_surface.jl",
+        "tps_surfacewaves.jl",
         "test_tps_trapped.jl",
         "test_tps_onset.jl",
         "test_tps_linear_iv.jl",
