@@ -44,7 +44,7 @@ after publication. Billing exceptions require direct evidence.
 The release target is one canonical GitHub `main` branch containing the
 accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
 includes the initial published TPS commit and the extended studies through
-`bf9f5a4` in local merge `3c98f65`. Adopt subsequent paper changes from an
+`c558202` in local merge `7c1f2b3`. Adopt subsequent paper changes from an
 identified committed revision and qualify the combined tree.
 Consolidate auxiliary worktrees after recording the status of their changes.
 Clean idle checkouts with recoverable history can be removed, while dirty,

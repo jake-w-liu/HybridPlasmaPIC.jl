@@ -28,6 +28,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   pressure trace and uses schema-7 restart. Optional tensor heat diffusion
   transports the full temperature tensor and uses schema 8.
   [Ten-moment pressure](docs/YEE_COLD_ELECTRON_FLUID.md#ten-moment-pressure).
+- The Yee ten-moment fluid also projects field-aligned thermal conductivity
+  using the step's magnetic field. It conserves all six ideal tensor
+  transfers and replays the latest heat stage in schema 9.
+  [Field-aligned tensor heat](docs/YEE_COLD_ELECTRON_FLUID.md#field-aligned-tensor-heat).
 - Distributed mixed Hall PIC restores field intersections, particle IDs,
   and reservoir phase on a different physical-pencil layout.
   [Distributed restart](docs/DISTRIBUTED_MIXED_HALL_PIC.md#checkpoint-and-restart).
@@ -141,6 +145,18 @@ records scoped verification and remaining exact-revision acceptance gates.
   retains signed charge, momentum and energy through grouped steps and
   regrids.
   [Absorbing contacts](docs/ADAPTIVE_YEE_EMPIC.md#absorbing-pec-particle-contacts).
+- Adaptive Yee EMPIC emits prescribed particles from PEC at opening.
+  Schema 9 retains the issued IDs, signed wall exchanges and launch rows
+  through grouped steps and regrids.
+  [Prescribed emission](docs/ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission).
+- Persistent staggered EMPIC schedules compose with Coulomb collisions at
+  common physical endpoints. Schema 3 retains pending kicks and the
+  accepted RNG and work phase.
+  [Persistent collision endpoints](docs/COLLISIONAL_EMPIC.md#persistent-event-endpoint).
+- Metal adds a resident periodic D1/3V Float32 isothermal hybrid on
+  power-of-two grids. Device spectral operators drive Hall fields and
+  preserve the carried velocity phase across raw and archive restart.
+  [Resident Metal hybrid](docs/METAL_HYBRID.md).
 - Adaptive Yee EMPIC can refine or coarsen at a completed step with geometric
   field transfer, gradient-only Gauss correction, exact mesh work and restart.
   [Synchronized regridding](docs/ADAPTIVE_YEE_EMPIC.md#synchronized-regridding).

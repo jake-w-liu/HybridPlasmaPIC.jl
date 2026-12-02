@@ -1461,11 +1461,11 @@ the positive-ion validation used by collection stepping.
 including its full advanced RNG, source ledger, fixed configuration and all
 public hybrid fields. Its versioned payload requires the same Julia runtime and
 platform; the RNG seed alone does not describe a stochastic continuation.
-[`CollisionalEMPICStepper`](@ref) uses a distinct schema-1 payload containing its
-generic EMPIC collection state, fixed field-then-collision policy and timestep,
-full RNG and completed source ledger. It saves only initialized ready boundaries;
-its collision positions are at the new integer time and velocities remain at the
-carried fast half level. No second field or current snapshot is constructed.
+[`CollisionalEMPICStepper`](@ref) uses schemas 1–3 for generic EMPIC
+collections. The payload preserves the collision split, timestep, RNG and
+completed source ledger. The ready snapshot retains the velocities at their
+carried phase and the actual current from the last field advance. Persistent
+event schedules also retain pending kick deadlines.
 Both collision `epsilon0` and `weight_to_number` are explicit, positive and equal
 at the stored precision to match the unit Maxwell source coefficient.
 `CollisionalElectrostaticPIC` keeps full RNG, normalization and source clock.
@@ -1588,6 +1588,7 @@ function _save_checkpoint(
         MetalElectrostaticStepper,
         MetalMaxwellVacuum,
         MetalYeeEMStepper,
+        MetalHybridStepper,
         SlabGyrokineticPIC,
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,

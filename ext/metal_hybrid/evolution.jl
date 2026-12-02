@@ -1,0 +1,356 @@
+const _MHY_CONTEXT = "Metal hybrid"
+const _MHYModel = _MES.HybridModel{_MES.IsothermalElectrons{Float32}}
+const _MHYVector = NTuple{3,_MESF}
+const _MHYFields = @NamedTuple{
+    n::_MESF, ui::_MHYVector, B::_MHYVector, E::_MHYVector, J::_MHYVector,
+    pe::_MESF, gradp::_MESF, ninv::_MESF,
+}
+const _MHYMotion = @NamedTuple{
+    x::_MESF, v::_MHYVector, midpoint::_MESF, predictor::_MHYVector,
+}
+
+mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
+    const configuration::C
+    const device::D
+    const species::Vector{_MESParticle}
+    const fft::_MetalHybridFFT
+    const work::W
+    const tableau::R
+    const flag::_MESFlag
+    const busy::Threads.Atomic{Bool}
+    fields::_MHYFields
+    candidate::_MHYFields
+    motion::Vector{_MHYMotion}
+    binding::Vector{_MESBinding}
+    time::Float32
+    step::Int
+    initialized::Bool
+end
+
+_mhy_vector(n) = ntuple(_ -> _mes_float(n), 3)
+_mhy_fields(n, B = _mhy_vector(n)) = (
+    n = _mes_float(n), ui = _mhy_vector(n), B = B, E = _mhy_vector(n),
+    J = _mhy_vector(n), pe = _mes_float(n), gradp = _mes_float(n), ninv = _mes_float(n),
+)
+_mhy_fields_arrays(f) = (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp, f.ninv)
+_mhy_frozen_moments(n) = (
+    n = _mes_float(n), ui = _mhy_vector(n), E = _mhy_vector(n),
+    J = _mhy_vector(n), pe = _mes_float(n), gradp = _mes_float(n), ninv = _mes_float(n),
+)
+_mhy_motion(n) = (x = _mes_float(n), v = _mhy_vector(n), midpoint = _mes_float(n), predictor = _mhy_vector(n))
+_mhy_motion_arrays(w) = (w.x, w.v..., w.midpoint, w.predictor...)
+
+function _mhy_owned_grid(st)
+    w, fft = st.work, st.fft
+    f = w.frozen
+    return (
+        _mhy_fields_arrays(st.fields)..., _mhy_fields_arrays(st.candidate)...,
+        f.n, f.ui..., f.E..., f.J..., f.pe, f.gradp, f.ninv, w.raw..., w.trial...,
+        Iterators.flatten(w.rates)..., fft.modes, fft.forward..., fft.inverse...,
+    )
+end
+
+function _mhy_storage(st, species; bound = true)
+    dev, cfg = st.device, st.configuration
+    Metal.device() == dev ||
+        throw(ArgumentError("$_MHY_CONTEXT operation requires its bound task device"))
+    _MES._boris_accuracy_mode() ||
+        throw(ArgumentError("$_MHY_CONTEXT requires nearest host rounding and gradual underflow"))
+    axes(species, 1) == Base.OneTo(length(st.species)) ||
+        throw(ArgumentError("$_MHY_CONTEXT requires the original ordered populations"))
+
+    n = only(cfg.n)
+    grid = _mhy_owned_grid(st)
+    foreach(a -> _mes_storage_leaf(a, n, dev; owner = _MHY_CONTEXT), grid)
+    fft = st.fft
+    _mes_storage_leaf(fft.reverse, n, dev; owner = _MHY_CONTEXT)
+    foreach(a -> _mes_storage_leaf(a, n ÷ 2, dev; owner = _MHY_CONTEXT), (fft.cosine, fft.sine))
+    _mes_storage_leaf(st.flag, 1, dev; owner = _MHY_CONTEXT)
+    arrays = Any[grid..., fft.reverse, fft.cosine, fft.sine, st.flag]
+    length(st.motion) == length(st.binding) == length(species) ||
+        throw(ArgumentError("$_MHY_CONTEXT particle workspace inventory differs"))
+    for (i, ps) in enumerate(species)
+        ps === st.species[i] && isequal((ps.q, ps.m), cfg.species[i]) ||
+            throw(ArgumentError("$_MHY_CONTEXT population object, order or original factors changed"))
+        count = length(ps.weight)
+        count <= _MES_PARTICLE_LIMIT || throw(ArgumentError("$_MHY_CONTEXT particle count exceeds its index range"))
+        leaves = _mes_binding(ps)
+        if bound
+            all(j -> leaves[j] === st.binding[i][j], eachindex(leaves)) ||
+                throw(ArgumentError("$_MHY_CONTEXT particle binding changed; call init!"))
+        end
+        motion = _mhy_motion_arrays(st.motion[i])
+        foreach(a -> _mes_storage_leaf(a, count, dev; owner = _MHY_CONTEXT), leaves)
+        foreach(a -> _mes_storage_leaf(a, bound ? count : length(a), dev; owner = _MHY_CONTEXT), motion)
+        append!(arrays, (leaves..., motion...))
+    end
+    _mes_independent(arrays; owner = _MHY_CONTEXT)
+    return nothing
+end
+
+function _mhy_operation(f, st, species; bound = true)
+    _mes_acquire(st; owner = _MHY_CONTEXT)
+    try
+        _mhy_storage(st, species; bound)
+        return _mes_batch(f)
+    finally
+        _mes_release(st)
+    end
+end
+
+function _mhy_phase(cfg, time, step)
+    time isa Float32 && _mes_supported(time) && step isa Int && step >= 0 &&
+        (iszero(step) ? iszero(time) : time >= cfg.dt) ||
+        throw(ArgumentError("$_MHY_CONTEXT clock or carried phase differs"))
+    return nothing
+end
+
+function _mhy_configuration(n, L, model, owners, dt, NB)
+    h = _mvm_parameter("hybrid dt", dt)
+    NB > 0 && NB <= typemax(Int) || throw(ArgumentError("$_MHY_CONTEXT NB must be a positive Int"))
+    nb = Int(NB)
+    all(_MES._particle_stored_zero, (model.η, model.ηH, model.de2)) ||
+        throw(ArgumentError("$_MHY_CONTEXT requires η=ηH=de2=0"))
+    Te = model.closure.Te
+    _mes_supported(Te) && Te >= 0 ||
+        throw(ArgumentError("$_MHY_CONTEXT requires nonnegative zero or normal Te"))
+    floor = _mvm_parameter("hybrid density floor", model.nfloor)
+    floor < model.nfloor && (floor = nextfloat(floor))
+    isfinite(floor) || throw(ArgumentError("$_MHY_CONTEXT density floor exceeds Float32 range"))
+    Q = _MES._exact_rational
+    magnetic_dt = _MES._from_exact(Float32, Q(h) / nb)
+    tableau = map(divisor -> _MES._RK4Affine(magnetic_dt, divisor), (2, 1, 6))
+    _mes_supported(h / 2.0f0) && h / 2.0f0 > 0 &&
+        all(op -> _mes_supported(op.coefficient) && op.coefficient > 0, tableau) ||
+        throw(ArgumentError("$_MHY_CONTEXT fixed half-step or RK4 coefficient is outside its native range"))
+    grid = _MES.SpectralOperators._fourier_metadata((n,), (L,))
+    modes = imag.(only(grid.ik))
+    dx = only(grid.dx)
+    _mes_supported(dx) && dx > 0 && all(_mes_supported, modes) ||
+        throw(ArgumentError("$_MHY_CONTEXT spectral grid exceeds its native range"))
+    factors = Tuple((ps.q, ps.m) for ps in owners)
+    half_kick = map(factors) do (q, m)
+        q > 0 || throw(ArgumentError("$_MHY_CONTEXT requires positive ion charges"))
+        coefficient = _mes_half_kick(q, m, h)
+        isfinite(2.0f0 * coefficient) ||
+            throw(ArgumentError("$_MHY_CONTEXT Boris coefficient exceeds native range"))
+        coefficient
+    end
+    cfg = (
+        n = (n,), L = (L,), dx = (dx,), dt = h, NB = nb, Te = Te,
+        nfloor = floor, original_nfloor = model.nfloor, species = factors, half_kick = half_kick,
+        spectral = :radix2_collocated_odd_symbol, coupling = :nodal_cic,
+        motion = :leapfrog_boris_frozen_midpoint_and_carried_euler,
+    )
+    return cfg, tableau, modes
+end
+
+function _mhy_seed(B, n, dev)
+    if B isa NTuple{3,Vector{Float32}}
+        _mes_host_physical(B, n; owner = _MHY_CONTEXT)
+        return map(_mes_upload, B)
+    end
+    fields = _mhy_vector(n)
+    if B === nothing
+        foreach(a -> fill!(a, 0.0f0), fields)
+    elseif B isa _MHYVector
+        foreach(a -> _mes_storage_leaf(a, n, dev; owner = _MHY_CONTEXT), B)
+        foreach(copyto!, fields, B)
+    else
+        throw(ArgumentError("$_MHY_CONTEXT B requires three ordinary CPU or private Metal Float32 vectors"))
+    end
+    return fields
+end
+
+function _MES.metal_hybrid_stepper(n::Tuple, L::Tuple, model::_MES.HybridModel, species; kwargs...)
+    throw(ArgumentError("$_MHY_CONTEXT requires a Float32 D1 grid, Float32 isothermal electrons and private Metal particles"))
+end
+
+function _MES.metal_hybrid_stepper(
+    n::Tuple{Integer}, L::Tuple{Float32}, model::_MHYModel, species::AbstractVector;
+    dt::Real, NB::Integer = 1, B = nothing,
+)
+    cells, length_x = only(n), only(L)
+    2 <= cells <= _MES_GRID_LIMIT && ispow2(cells) ||
+        throw(ArgumentError("$_MHY_CONTEXT requires a power-of-two grid in its Metal index range"))
+    _mes_supported(length_x) && length_x > 0 ||
+        throw(ArgumentError("$_MHY_CONTEXT domain length must be positive normal Float32"))
+    !isempty(species) && axes(species, 1) == Base.OneTo(length(species)) &&
+        all(ps -> ps isa _MESParticle, species) ||
+        throw(ArgumentError("$_MHY_CONTEXT requires a nonempty ordered vector of ordinary private D1 populations"))
+    _MES._boris_accuracy_mode() ||
+        throw(ArgumentError("$_MHY_CONTEXT requires nearest host rounding and gradual underflow"))
+    _metal_functional() || throw(ArgumentError("$_MHY_CONTEXT requires a functional Metal device"))
+    dev, count = Metal.device(), Int(cells)
+    owners = _MESParticle[ps for ps in species]
+    for ps in owners
+        particles = length(ps.weight)
+        particles <= _MES_PARTICLE_LIMIT || throw(ArgumentError("$_MHY_CONTEXT particle count exceeds its index range"))
+        foreach(a -> _mes_storage_leaf(a, particles, dev; owner = _MHY_CONTEXT), _mes_binding(ps))
+    end
+    cfg, tableau, modes = _mhy_configuration(count, length_x, model, owners, dt, NB)
+    return _mes_batch() do
+        fields = _mhy_fields(count, _mhy_seed(B, count, dev))
+        fft = _mhy_fft(count, modes)
+        work = (
+            frozen = _mhy_frozen_moments(count), raw = ntuple(_ -> _mes_float(count), 4),
+            trial = _mhy_vector(count), rates = ntuple(_ -> _mhy_vector(count), 4),
+        )
+        motion = _MHYMotion[_mhy_motion(length(ps.weight)) for ps in owners]
+        st = _ResidentMetalHybrid(
+            cfg, dev, owners, fft, work, tableau, _MESFlag(UInt32[0]), Threads.Atomic{Bool}(false),
+            fields, _mhy_fields(count), motion, map(_mes_binding, owners), 0.0f0, 0, false,
+        )
+        return _MES.init!(st)
+    end
+end
+
+_MES.metal_hybrid_stepper(n::Tuple, L::Tuple, model::_MHYModel, ps::_MESParticle; kwargs...) =
+    _MES.metal_hybrid_stepper(n, L, model, _MESParticle[ps]; kwargs...)
+
+function _mhy_deposit_moments!(st, fields, positions, velocities, species)
+    cfg = st.configuration
+    n, dx = only(cfg.n), only(cfg.dx)
+    raw, accumulated = st.work.raw, (fields.n, fields.ui...)
+    foreach(a -> fill!(a, 0.0f0), accumulated)
+    for (ps, x, v) in zip(species, positions, velocities)
+        isempty(ps.weight) && continue
+        foreach(a -> fill!(a, 0.0f0), raw)
+        _mes_launch!(st, _mhy_deposit!, length(x), raw, x, v, ps.weight, dx, n)
+        _mes_launch!(st, _mhy_accumulate!, n, accumulated, raw, ps.q, dx)
+    end
+    _mes_launch!(st, _mhy_normalize!, n, fields.n, fields.ui, cfg.nfloor)
+    return nothing
+end
+
+function _mhy_prepare_pressure!(st, workspace, density)
+    cfg = st.configuration
+    _mes_launch!(st, _mhy_pressure!, only(cfg.n), workspace.pe, workspace.ninv, density, cfg.Te, cfg.nfloor)
+    _mhy_derivative!(st, workspace.gradp, nothing, workspace.pe, nothing, (1.0f0, 1.0f0))
+    return nothing
+end
+
+function _mhy_ohm_fields!(st, workspace, B, ui)
+    _mhy_curl!(st, workspace.J, B, 1.0f0)
+    _mes_launch!(
+        st, _mhy_ohm!, only(st.configuration.n),
+        workspace.E, ui, B, workspace.J, workspace.gradp, workspace.ninv,
+    )
+    return nothing
+end
+
+function _mhy_field_rhs!(st, out, B)
+    frozen = st.work.frozen
+    _mhy_ohm_fields!(st, frozen, B, frozen.ui)
+    _mhy_curl!(st, out, frozen.E, -1.0f0)
+    return nothing
+end
+
+function _mhy_advance_B!(st, B)
+    cfg, w = st.configuration, st.work
+    n = only(cfg.n)
+    half, whole, finish = st.tableau
+    k1, k2, k3, k4 = w.rates
+    for _ in 1:cfg.NB
+        _mhy_field_rhs!(st, k1, B)
+        _mes_launch!(st, _mhy_affine!, n, w.trial, B, (k1,), half)
+        _mhy_field_rhs!(st, k2, w.trial)
+        _mes_launch!(st, _mhy_affine!, n, w.trial, B, (k2,), half)
+        _mhy_field_rhs!(st, k3, w.trial)
+        _mes_launch!(st, _mhy_affine!, n, w.trial, B, (k3,), whole)
+        _mhy_field_rhs!(st, k4, w.trial)
+        _mes_launch!(st, _mhy_affine!, n, B, B, w.rates, finish)
+    end
+    return nothing
+end
+
+function _mhy_validate_fields!(st, fields)
+    cfg = st.configuration
+    _mes_launch!(st, _mes_validate_fields!, only(cfg.n), _mhy_fields_arrays(fields))
+    _mes_launch!(st, _mhy_axial_and_density!, only(cfg.n), fields.B[1], fields.n, cfg.nfloor)
+    return nothing
+end
+
+function _mhy_publish!(st, fields, binding, motion, time, step)
+    for (ps, leaves) in zip(st.species, binding)
+        ps.x = (leaves[1],)
+        ps.v = (leaves[2], leaves[3], leaves[4])
+        ps.weight, ps.id, ps.tag = leaves[5], leaves[6], leaves[7]
+    end
+    st.fields, st.candidate = fields, st.fields
+    st.binding, st.motion = binding, motion
+    st.time, st.step, st.initialized = time, step, true
+    return st
+end
+
+function _MES.init!(st::_ResidentMetalHybrid, species::AbstractVector = st.species)
+    return _mhy_operation(st, species; bound = false) do
+        cfg, next = st.configuration, st.candidate
+        motion = _MHYMotion[
+            length(ps.weight) == length(w.x) ? w : _mhy_motion(length(ps.weight))
+            for (ps, w) in zip(species, st.motion)
+        ]
+        binding = map(_mes_binding, st.species)
+        fill!(st.flag, UInt32(0))
+        _mes_validate_particles(st, species)
+        foreach(copyto!, next.B, st.fields.B)
+        _mes_launch!(st, _mes_validate_fields!, only(cfg.n), next.B)
+        _mes_launch!(st, _mhy_axial_and_density!, only(cfg.n), next.B[1], nothing, cfg.nfloor)
+        _mhy_deposit_moments!(st, next, (only(ps.x) for ps in species), (ps.v for ps in species), species)
+        _mhy_prepare_pressure!(st, next, next.n)
+        _mhy_ohm_fields!(st, next, next.B, next.ui)
+        _mhy_validate_fields!(st, next)
+        _mes_ready!(st, "initial phase"; owner = _MHY_CONTEXT)
+        return _mhy_publish!(st, next, binding, motion, 0.0f0, 0)
+    end
+end
+
+function _MES.step!(st::_ResidentMetalHybrid, species::AbstractVector = st.species; dt::Real = st.configuration.dt)
+    return _mhy_operation(st, species) do
+        cfg, next, current = st.configuration, st.candidate, st.fields
+        st.initialized || throw(ArgumentError("$_MHY_CONTEXT must be initialized before stepping"))
+        _mhy_phase(cfg, st.time, st.step)
+        h = _mes_duration(dt, cfg.dt)
+        n, dx, L = only(cfg.n), only(cfg.dx), only(cfg.L)
+        fill!(st.flag, UInt32(0))
+        _mes_validate_particles(st, species)
+        _mhy_validate_fields!(st, current)
+        if iszero(h)
+            _mes_ready!(st, "completed boundary"; owner = _MHY_CONTEXT)
+            return st
+        end
+        time, step = _MES._validated_step_clock(st.time, st.step, h)
+        time > st.time || throw(ArgumentError("$_MHY_CONTEXT dt does not advance its clock"))
+        for (s, (ps, w)) in enumerate(zip(species, st.motion))
+            _mes_launch!(
+                st, _mhy_push!, length(ps.weight), w.x, w.v, w.midpoint, only(ps.x), ps.v,
+                current.E, current.B, cfg.half_kick[s], h, L, dx, n, Val(iszero(st.step)),
+            )
+        end
+        frozen = st.work.frozen
+        _mhy_deposit_moments!(st, frozen, (w.midpoint for w in st.motion), (w.v for w in st.motion), species)
+        _mhy_prepare_pressure!(st, frozen, frozen.n)
+        foreach(copyto!, next.B, current.B)
+        _mhy_advance_B!(st, next.B)
+        _mhy_deposit_moments!(st, next, (w.x for w in st.motion), (w.v for w in st.motion), species)
+        _mhy_prepare_pressure!(st, next, next.n)
+        _mhy_ohm_fields!(st, next, next.B, next.ui)
+        for (s, w) in enumerate(st.motion)
+            _mes_launch!(st, _mhy_predict!, length(w.x), w.predictor, w.v, w.x, next.E, next.B, cfg.half_kick[s], dx, n)
+        end
+        _mhy_deposit_moments!(st, next, (w.x for w in st.motion), (w.predictor for w in st.motion), species)
+        _mhy_prepare_pressure!(st, next, next.n)
+        _mhy_ohm_fields!(st, next, next.B, next.ui)
+        _mhy_validate_fields!(st, next)
+        binding = _MESBinding[
+            (w.x, w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(species, st.motion)
+        ]
+        motion = _MHYMotion[
+            (x = only(ps.x), v = ps.v, midpoint = w.midpoint, predictor = w.predictor)
+            for (ps, w) in zip(species, st.motion)
+        ]
+        _mhy_phase(cfg, time, step)
+        _mes_ready!(st, "complete hybrid candidate"; owner = _MHY_CONTEXT)
+        return _mhy_publish!(st, next, binding, motion, time, step)
+    end
+end

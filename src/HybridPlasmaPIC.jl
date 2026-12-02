@@ -196,6 +196,7 @@ include("models/cuda_mpi_electrostatic.jl")
 include("models/metal_electrostatic.jl")
 include("models/metal_maxwell_vacuum.jl")
 include("models/metal_yee_em.jl")
+include("models/metal_hybrid.jl")
 include("initial_conditions/sheared_hybrid.jl")
 include("meshes/toroidal_annulus_mesh.jl")
 include("electrons/annulus_rf_heating.jl")
@@ -404,6 +405,10 @@ export HybridStepper,
     metal_yee_em_stepper,
     metal_yee_em_host_snapshot,
     metal_yee_em_host_diagnostics,
+    MetalHybridStepper,
+    metal_hybrid_stepper,
+    metal_hybrid_host_snapshot,
+    metal_hybrid_host_diagnostics,
     CollisionalHybridStepper,
     ElectronIonThermalExchange,
     ElectronDriftReservoir,
