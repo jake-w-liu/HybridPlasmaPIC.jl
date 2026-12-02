@@ -8,38 +8,47 @@ const _RADIATING_EMPIC_CHECKPOINT_FIELDS = (
     :source_clock,
     :ledger,
 )
+const _VARIABLE_RADIATING_EMPIC_CHECKPOINT_FIELDS = (_RADIATING_EMPIC_CHECKPOINT_FIELDS..., :source_phase)
 
 function _radiating_empic_schema(st)
     schedule = _empic_collection(st.inner).schedule
+    st.variable_dt && return schedule isa _EMPICEventSchedule ? 5 : 4
     schedule isa _EMPICEventSchedule && return 3
     return st.n_sub == 1 && schedule === nothing ? 1 : 2
 end
-_radiating_empic_source_policy(version) =
-    version == 1 ? :post_lorentz_pre_drift :
-    version == 2 ? :post_due_lorentz_pre_drift : :post_persistent_kick_pre_drift
+const _RADIATING_EMPIC_SOURCE_POLICIES = (
+    :post_lorentz_pre_drift,
+    :post_due_lorentz_pre_drift,
+    :post_persistent_kick_pre_drift,
+    :variable_post_due_lorentz_pre_drift,
+    :variable_post_persistent_kick_pre_drift,
+)
 
 function _checkpoint_state(st::RadiatingEMPICStepper, species::AbstractVector)
     _validate_radiating_empic_binding(st, species)
     _validate_radiating_empic_boundary(st)
     version = _radiating_empic_schema(st)
-    return (
+    state = (
         integrator = :radiating_empic,
         schema_version = version,
-        source_policy = _radiating_empic_source_policy(version),
+        source_policy = _RADIATING_EMPIC_SOURCE_POLICIES[version],
         inner = _checkpoint_state(st.inner, st.species),
         dt = st.dt,
         coefficients = st.coefficients,
         source_clock = st.source_clock,
         ledger = st.ledger,
     )
+    return st.variable_dt ? merge(state, (source_phase = st.source_phase,)) : state
 end
 
 function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,T}
-    _validate_checkpoint_container(s, _RADIATING_EMPIC_CHECKPOINT_FIELDS)
+    fields = st.variable_dt ? _VARIABLE_RADIATING_EMPIC_CHECKPOINT_FIELDS :
+             _RADIATING_EMPIC_CHECKPOINT_FIELDS
+    _validate_checkpoint_container(s, fields)
     version = _radiating_empic_schema(st)
-    keys(s) == _RADIATING_EMPIC_CHECKPOINT_FIELDS &&
+    keys(s) == fields &&
         s.integrator === :radiating_empic && s.schema_version === version &&
-        s.source_policy === _radiating_empic_source_policy(version) ||
+        s.source_policy === _RADIATING_EMPIC_SOURCE_POLICIES[version] ||
         throw(ArgumentError("unsupported radiating EMPIC checkpoint schema or source phase"))
     isequal(s.dt, st.dt) && s.dt isa T &&
         typeof(s.coefficients) === typeof(st.coefficients) &&
@@ -52,18 +61,15 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         inner.relativistic === true && inner.n_sub === st.n_sub && inner.initialized === true &&
         isequal(inner.c, st.c) && isequal(inner.shape, st.shape) &&
         inner.neutrality === :require && all(inner.mobile) ||
-        throw(ArgumentError("radiating EMPIC checkpoint requires its fixed relativistic model"))
+        throw(ArgumentError("radiating EMPIC checkpoint requires its matching relativistic model"))
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))
-    inner.step == 0 || isequal(inner.last_dt, st.dt) ||
-        throw(ArgumentError("radiating EMPIC checkpoint requires its fixed macro timestep history"))
-    _validate_empic_radiation_ledger(s.ledger, inner.step, any(!iszero, st.coefficients))
-    if version == 3
-        phase = inner.event_phase
-        _validate_radiating_empic_event(st, inner.step, phase.time, phase.report, s.ledger)
-    else
-        inner.step == 0 || isequal(inner.last_sub_dt, st.fast_dt) ||
-            throw(ArgumentError("radiating EMPIC checkpoint requires its fixed field timestep history"))
+    event = version in (3, 5) ? inner.event_phase : nothing
+    phase = st.variable_dt ? s.source_phase : nothing
+    _validate_radiating_empic_source_phase(
+        st, phase, inner.time, inner.step, inner.last_dt, inner.last_sub_dt, event, s.ledger,
+    )
+    if !st.variable_dt && event === nothing
         intervals = Base.checked_mul(inner.step, st.n_sub)
         isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) ||
             throw(ArgumentError("radiating EMPIC checkpoint time differs from the fixed field interval count"))
@@ -85,10 +91,12 @@ function _restore_checkpoint_state!(st::RadiatingEMPICStepper, species::Abstract
     _validate_radiating_empic_binding(st, species; values = false)
     _validate_checkpoint_state(s, st)
     ledger = deepcopy(s.ledger)
+    phase = st.variable_dt ? deepcopy(s.source_phase) : nothing
     # Preserve the collection's alias checks against the original incoming arrays.
     # It detaches the inner payload after those checks and before publication.
     _restore_checkpoint_state!(st.inner, st.species, s.inner)
     st.source_clock = s.source_clock
+    st.source_phase = phase
     st.ledger = ledger
     st.initialized = true
     return st

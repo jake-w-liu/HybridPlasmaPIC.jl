@@ -3,11 +3,10 @@
 `RadiatingEMPICStepper` adds reduced radiation reaction to the actual
 relativistic spectral EMPIC particle and field update. It supports periodic
 1D3V, 2D3V and 3D3V CPU Float32 or Float64, nearest rounding, gradual
-underflow and NGP, CIC or TSC. It uses an unscheduled generic `EMPIC`
-collection with all populations mobile, zero background charge,
-`neutrality=:require` and ordinary particle vectors. The fixed macro timestep
-can use several field intervals, dividing species strides or the staggered
-persistent event policy. The wrapper owns
+underflow and NGP, CIC or TSC. It uses a generic `EMPIC` collection with all
+populations mobile, zero background charge, `neutrality=:require` and ordinary
+particle vectors. A macro interval can use several field intervals, dividing
+species strides or the staggered persistent event policy. The wrapper owns
 the inner state and particles exclusively while advancing them.
 
 ```julia
@@ -33,12 +32,13 @@ Initialize with physical velocities, positions and seed fields at `t = 0`.
 At an established step, gather `Eⁿ` and centered `Bⁿ` at `xⁿ`. The Lorentz
 kick advances from the preceding to the outgoing half-level. At that same
 position, use its outgoing velocity and gathered fields to evaluate the drag
-invariant and apply the drag over `h = dt`. This is a Lorentz-then-drag split
-with a frozen rate. No higher-order source accuracy is claimed.
+invariant and apply drag over the interval between the two carried velocity
+centres. This is a Lorentz-then-drag split with a frozen rate.
 
 The first field step backs up the Lorentz velocity and magnetic field before
 the kick. In the synchronous policy the first drag covers half a field
-interval, and later kicks cover the full interval. For a dividing species,
+interval. Later kicks cover a full interval when that interval stays fixed,
+or the average of the previous and current adjacent intervals. For a dividing species,
 let `Hnew` be its new kick interval and `Hold` its previous interval.
 The first drag covers `Hnew/2`. After startup a due kick bridges the two
 represented velocity centres and applies the drag over
@@ -61,6 +61,14 @@ to the ledger. A carried velocity centre can lie ahead of the public
 field boundary, so the radiation receipt follows the carried phase.
 Use the persistent proposal keywords of `set_empic_schedule!` on the
 wrapper to change future selections. The pending kick deadlines stay fixed.
+
+Pass `variable_dt=true` at construction and call `step!(state, species, h)`
+to supply the next macro interval. The constructor's `dt` remains the default
+argument. In the unscheduled and dividing modes the actual field interval is
+the represented `h/n_sub`. The prior accepted field and species intervals still
+set the incoming half-levels. Persistent events carry the absolute kick
+deadlines, including deadlines that lie on or beyond the new macro boundary.
+The new macro interval chooses the end of the current call.
 
 The cooled velocity drives the actual wrapped displacement during the
 interval, the recorded midpoint current and endpoint charge. The canonical
@@ -104,12 +112,13 @@ state and ledger. Reuse restarts from the public boundary. Source evaluation
 is deterministic and contained within the field and particle transaction.
 
 `save_checkpoint` and `archive_run` store the canonical relativistic
-collection checkpoint, fixed source coefficients and interval, completed
-source clock and ledger. The unscheduled one-interval policy retains schema 1.
+collection checkpoint, fixed source coefficients, constructor interval,
+completed source clock and ledger. The fixed unscheduled one-interval policy
+retains schema 1.
 Subcycled or dividing policies use schema 2, which checks the fixed macro
 and fast durations, the original nested schedule and the count of actual
 field intervals represented by the saved clock.
-Persistent radiation uses schema 3 and carries the nested exact event
+Fixed persistent radiation uses schema 3 and carries the nested exact event
 calendar, represented field time, pending kicks and mechanical ledger.
 The exact time must equal the accepted macro count times its original
 macro duration. The latest ledger receipt is zero when the saved event
@@ -125,5 +134,17 @@ still require independent acceptance, including zero-source equivalence,
 field-coupled cooling and current, changes in dividing strides, rollback,
 and interval refinement. Persistent tests also need due kicks on both
 sides of a macro boundary, a macro interval without kicks and continuation
-with pending deadlines. The full-time Euler–Heun controller requires a
-separately derived radiation phase.
+with pending deadlines.
+
+Variable unscheduled/dividing radiation uses schema 4. The source stores the
+prior public clock and both exact endpoints of the latest accepted interval.
+Restore replays the `n_sub` represented additions from the saved public clock
+and checks their exact elapsed duration separately. Variable persistent
+radiation uses schema 5. It matches both exact endpoints and the prior public
+clock to the nested event report. Both policies expose these clocks as
+`source_phase` in the electromagnetic diagnostics. Previous accepted steps
+contribute to the retained exact clock, with the latest macro phase available
+for replay. Fixed and variable restores require the matching constructor policy.
+Variable-interval radiation also needs independent source-current refinement
+and restart cases with mixed intervals. The full-time Euler–Heun controller
+requires a separately derived radiation phase.

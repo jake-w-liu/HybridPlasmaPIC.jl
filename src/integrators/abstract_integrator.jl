@@ -19,12 +19,13 @@ function _validated_step_clock(time::T, step::Int, dt::T, substeps::Int = 1) whe
     return next_time, step + 1
 end
 
-# Reproduce a forward-progress clock started at +0 under nearest rounding
-# and gradual underflow. Callers validate the hardware mode and saved phase.
-function _fixed_step_replayed_time(dt::T, steps::Int) where {T<:Union{Float32,Float64}}
+# Reproduce a run of equal, strictly advancing represented intervals under
+# nearest rounding and gradual underflow. Callers validate the starting phase.
+function _fixed_step_replayed_time(
+    dt::T, steps::Int, time::T = zero(T),
+) where {T<:Union{Float32,Float64}}
     UIntT = T === Float32 ? UInt32 : UInt64
     fraction_bits = precision(T) - 1
-    time = zero(T)
     while steps > 0
         previous = reinterpret(UIntT, time)
         next = time + dt
