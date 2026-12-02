@@ -11,13 +11,13 @@ struct HeatTable
         logscale = (ns - 1) / log(20 / 0.002)
         q = [inv(1 + exp(-x)) for x in range(-24.0, 24.0; length = nq)]
         table = Matrix{Float64}(undef, nq, ns)
-        for k in 1:ns
+        for k = 1:ns
             s = exp(logs0 + (k - 1) / logscale)
             theta = range(0.0, min(pi, 10sqrt(s)); length = ntheta)
             mu = cos.(theta)
             p0, p1 = ones(ntheta), copy(mu)
             series = 1 .+ (3exp(-s)) .* p1
-            for l in 2:(ceil(Int, sqrt(70 / s)) + 3)
+            for l = 2:(ceil(Int, sqrt(70 / s))+3)
                 factor = (2l + 1) * exp(-l * (l + 1) * s / 2)
                 @inbounds @simd for j in eachindex(mu)
                     next = ((2l - 1) * mu[j] * p1[j] - (l - 1) * p0[j]) / l
@@ -66,33 +66,36 @@ end
 # for equal and unequal masses. Degenerate relative velocities stay unchanged.
 @inline function pair!(v, w, j, k, strength, a, beta, table, rng)
     @inbounds begin
-        x, y, z = v[1,j]-w[1,k], v[2,j]-w[2,k], v[3,j]-w[3,k]
-        h2 = x*x + y*y
-        r2 = h2 + z*z
+        x, y, z = v[1, j] - w[1, k], v[2, j] - w[2, k], v[3, j] - w[3, k]
+        h2 = x * x + y * y
+        r2 = h2 + z * z
         r = sqrt(r2)
-        c = heat_cosine(table, strength / max(r*r2, 1e-300), rand(rng))
+        c = heat_cosine(table, strength / max(r * r2, 1e-300), rand(rng))
         sp, cp = sincos(2pi * rand(rng))
-        sa = sqrt(max(0.0, 1-c*c))
+        sa = sqrt(max(0.0, 1 - c * c))
         g = sqrt(h2)
         if g < 1e-140
-            dx, dy, dz = r*sa*cp-x, r*sa*sp-y, (c-1)*z
+            dx, dy, dz = r * sa * cp - x, r * sa * sp - y, (c - 1) * z
         else
-            f = sa/g
-            dx = (c-1)*x + f*(r*cp*y+sp*z*x)
-            dy = (c-1)*y + f*(-r*cp*x+sp*z*y)
-            dz = (c-1)*z - sa*sp*g
+            f = sa / g
+            dx = (c - 1) * x + f * (r * cp * y + sp * z * x)
+            dy = (c - 1) * y + f * (-r * cp * x + sp * z * y)
+            dz = (c - 1) * z - sa * sp * g
         end
-        v[1,j] += a*dx; w[1,k] -= beta*dx
-        v[2,j] += a*dy; w[2,k] -= beta*dy
-        v[3,j] += a*dz; w[3,k] -= beta*dz
+        v[1, j] += a * dx
+        w[1, k] -= beta * dx
+        v[2, j] += a * dy
+        w[2, k] -= beta * dy
+        v[3, j] += a * dz
+        w[3, k] -= beta * dz
     end
     return nothing
 end
 
 function self_pairs!(v, n, strength, perm, table, rng)
     randperm!(rng, resize!(perm, n))
-    interval = isodd(n) ? strength*n/(n-1) : strength
-    @inbounds for j in 1:2:(n-1)
+    interval = isodd(n) ? strength * n / (n - 1) : strength
+    @inbounds for j = 1:2:(n-1)
         pair!(v, v, perm[j], perm[j+1], interval, 0.5, 0.5, table, rng)
     end
     return nothing
@@ -101,19 +104,22 @@ end
 """One ee, pp, then ep pairing sweep of equal-weight 3V markers (one column per marker)."""
 function collide!(e, i, ne::Int, nref::Int, mass, dt, table::HeatTable, rng, perm::Vector{Int})
     ni = size(i, 2)
-    size(e, 1) == size(i, 1) == 3 && 4 <= ne <= min(size(e, 2), ni) && nref > 0 &&
+    size(e, 1) == size(i, 1) == 3 &&
+        4 <= ne <= min(size(e, 2), ni) &&
+        nref > 0 &&
         !Base.mightalias(e, i) || throw(ArgumentError("invalid or aliased species arrays"))
-    isfinite(mass) && mass > 0 && isfinite(dt) && dt >= 0 || throw(ArgumentError("invalid collision parameters"))
+    isfinite(mass) && mass > 0 && isfinite(dt) && dt >= 0 ||
+        throw(ArgumentError("invalid collision parameters"))
     dt == 0 && return nothing
-    self_pairs!(e, ne, 4dt * (ne/nref), perm, table, rng)
-    self_pairs!(i, ni, 4dt * (ni/nref) / mass^2, perm, table, rng)
+    self_pairs!(e, ne, 4dt * (ne / nref), perm, table, rng)
+    self_pairs!(i, ni, 4dt * (ni / nref) / mass^2, perm, table, rng)
     # Each electron gets one distinct proton. Unlike strength uses *proton*
     # density, not electron density, and the reduced-mass factor is squared.
     randperm!(rng, perm)
     beta = inv(1 + mass)
-    strength = dt * (ni/nref) * (1 + inv(mass))^2
-    @inbounds for j in 1:ne
-        pair!(e, i, j, perm[j], strength, mass*beta, beta, table, rng)
+    strength = dt * (ni / nref) * (1 + inv(mass))^2
+    @inbounds for j = 1:ne
+        pair!(e, i, j, perm[j], strength, mass * beta, beta, table, rng)
     end
     return nothing
 end
