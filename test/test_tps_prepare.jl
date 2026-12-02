@@ -132,3 +132,86 @@ end
     @test Ca ≈ [0.5 0 0; 0 0.5 0; 0 0 0.5] atol = 0.022
     @test delta[4] ≈ sum(abs2, added) / (2si.p.nref) atol = 1e-13
 end
+
+module TPSPrepareCheckpointTest
+include(joinpath(@__DIR__, "../benchmark/tps_papers/prepare/bootstrap.jl"))
+using Test
+@testset "tps_prepare restart preserves the actual stream, fails on wrong history or corruption" begin
+    d = P.Driver(
+        [
+            0.0 0.25 0.5
+            0.0 0.2 -0.2
+            1.0 0.87 1.0
+            1.0 1.0 1.0
+            0.001 0.002 0.002
+            0.01 0.02 0.03
+            0.03 0.02 0.01
+            0.0001 0.0002 0.0003
+        ],
+    )
+    s = P.initialize(d, P.Parameters(128; escape = 0.8), 746)
+    table = P.HeatTable()
+    perm = Int[]
+    for t in P.time_grid(d, 0.0, 0.25, 0.04)
+        P.step!(s, d, t, table, perm)
+    end
+    mktempdir() do parent
+        folder = joinpath(parent, "checkpoint")
+        checkpoint(folder, s, d)
+        continuation = read_checkpoint(folder, d)
+        for t in P.time_grid(d, 0.25, 0.5, 0.04)
+            P.step!(s, d, t, table, perm)
+            P.step!(continuation, d, t, table, perm)
+        end
+        @test s.e[:, 1:s.n] == continuation.e[:, 1:continuation.n]
+        @test s.i == continuation.i
+        @test s.rng == continuation.rng && s.ledger.bath_e == continuation.ledger.bath_e
+        past_changed = copy(d.knots)
+        past_changed[5, 1] *= 2
+        @test_throws ErrorException read_checkpoint(folder, P.Driver(past_changed))
+        future_changed = copy(d.knots)
+        future_changed[5, end] *= 2
+        @test read_checkpoint(folder, P.Driver(future_changed)).t == 0.25
+        # One corrupted coordinate, one absent file: no restart from stale or
+        # partially materialized numbers. All test artifacts are synthetic.
+        open(joinpath(folder, "e.f64le"), "r+") do f
+            x = read(f, UInt8)
+            seekstart(f)
+            write(f, x ⊻ 0x01)
+        end
+        @test_throws ErrorException read_checkpoint(folder, d)
+        rm(joinpath(folder, "checkpoint.toml"))
+        @test_throws "No such file" read_checkpoint(folder, d)
+        @test_throws ErrorException newdir(joinpath(parent, "forbidden"), parent)
+    end
+end
+@testset "tps_prepare conditional 3V marker bootstrap" begin
+    rng = Xoshiro(854)
+    a = randn(rng, 3, 8192)
+    a[3, :] .= 0.3 .+ 0.6 .* a[1, :] .+ 0.3 .* a[2, :] .+ 0.5 .* (a[3, :] .^ 2 .- 1)
+    target = conditioning(a)
+    y, err = resample(target, rng)
+    mu, C = P.mean_cov(y, size(y, 2))
+    @test mu ≈ target.mu atol = 2e-13
+    @test C ≈ target.C atol = 2e-13
+    @test err < 2e-13 && maximum(abs, y - a) > 1
+    @test_throws ErrorException symmetric_power(zeros(3, 3), -0.5)
+end
+end # module TPSPrepareCheckpointTest
+
+@testset "tps_prepare collision frequency with unequal species populations" begin
+    # Two cold streams: both self-pair rotations are null. For an initial unit
+    # relative speed the actual ep sweep has a known dipole and quadrupole
+    # moment. Changing density/rate/mass factors would still conserve energy.
+    nref, ne, ni, m, dt = 50000, 30001, 40002, 5.0, 0.48
+    e = zeros(3, ne)
+    e[3, :] .= 1
+    i = zeros(3, ni)
+    TPSPrepare.collide!(e, i, ne, nref, m, dt, TPSPrepare.HeatTable(), Xoshiro(23391), Int[])
+    c = 1 .+ (e[3, :] .- 1) .* ((1 + m) / m)
+    s = dt * (ni / nref) * (1 + 1 / m)^2
+    @test sum(c) / ne ≈ exp(-s) atol = 0.009
+    @test sum(x -> 1.5 * x * x - 0.5, c) / ne ≈ exp(-3s) atol = 0.012
+    @test maximum(abs, sum(e[1:2, :]; dims = 2)) / ne < 0.01
+    @test count(iszero, view(i, 3, :)) == ni - ne
+end
