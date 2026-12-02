@@ -43,6 +43,14 @@ records scoped verification and remaining exact-revision acceptance gates.
   from an exact fixed-rate marker schedule. Schema 8 retains the source
   configuration and replays the latest keyed thermal samples.
   [Kinetic thermal inflow](docs/YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow).
+- Native open Hall pencils use capped field-aligned electron conduction
+  at every pressure stage and exchange conservative heat increments
+  across adjacent ranks. Live-ion schemas 3 and 4 bind the transport law.
+  [Pencil heat](docs/DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
+- Periodic electrostatic PIC optionally removes equal-weight electron–ion
+  pairs by cell-local recombination. Schema 9 preserves the independent
+  stream and records neutral, radiative and field energy exchange.
+  [Recombination](docs/IONIZING_ELECTROSTATIC.md#cell-local-electronion-recombination).
 - Serial open Hall evolves capped field-aligned heat from the actual stage
   magnetic field and pressure. Interior heat and independent face heat
   retain their stage receipts in schema 7.
