@@ -9,10 +9,15 @@ _gauss(v, u, s) = exp(-0.5 * ((v - u) / s)^2) / (sqrt(2π) * s)
 probability densities. `current[i]` is ∫v_y f_xy dv_y, **not** the conditional
 mean or the electric current. It is signed even when the net flux vanishes.
 """
-function velocity_distribution(f::MatchedFamily, vx::AbstractVector{<:Real}, vy::AbstractVector{<:Real})
+function velocity_distribution(
+    f::MatchedFamily,
+    vx::AbstractVector{<:Real},
+    vy::AbstractVector{<:Real},
+)
     x, y = collect(Float64, vx), collect(Float64, vy)
     for grid in (x, y)
-        !isempty(grid) && all(isfinite, grid) || throw(ArgumentError("need finite nonempty velocity axes"))
+        !isempty(grid) && all(isfinite, grid) ||
+            throw(ArgumentError("need finite nonempty velocity axes"))
     end
     joint = zeros(length(x), length(y))
     normal, parallel, current = zeros(length(x)), zeros(length(y)), zeros(length(x))
@@ -30,7 +35,7 @@ end
 # Gaussian raw moments by integration by parts, including non-central powers.
 function _moment(n, u, variance)
     m, prev = 1.0, 0.0
-    for j in 1:n
+    for j = 1:n
         m, prev = u * m + (j - 1) * variance * prev, m
     end
     return m
@@ -98,7 +103,12 @@ fit to finite-k roots. Supports positive real frequency (except the cold bulk
 zero) and the negative imaginary frequency axis. Returns two independent orders;
 throws if doubling changes either integral by more than 2e-8.
 """
-function surface_coefficients(f::MatchedFamily; omega::Number = inv(sqrt(2.0)), nq::Int = 96, nt::Int = 64)
+function surface_coefficients(
+    f::MatchedFamily;
+    omega::Number = inv(sqrt(2.0)),
+    nq::Int = 96,
+    nt::Int = 64,
+)
     z = ES._frequency(omega)
     (isreal(z) && real(z) > 0 && real(z) != 1 || real(z) == 0 && imag(z) < 0) ||
         throw(ArgumentError("unsupported coefficient frequency"))
