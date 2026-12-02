@@ -1,4 +1,4 @@
-# Full-f electrostatic slab gyrokinetics
+# Full-f slab gyrokinetics
 
 This family evolves a self-consistent gyrocentre population and potential in a
 3D periodic Cartesian box. Source implementation is separate from runtime,
@@ -42,8 +42,9 @@ uses uniform equilibrium densities. By default, it leaves magnetic moments
 fixed. The optional pitch diffusion source evolves them as described below.
 Counts, charges, masses and full-f number weights stay fixed. An optional
 static planar or full-vector field adds mirror and curvature forces. The
-kinetic electron policy is described below. Toroidal geometry, nonlinear polarization,
-magnetic perturbations and adaptive, MPI or device execution remain open.
+kinetic electron policy is described below. The constant-guide kinetic slab also
+admits a self-consistent parallel vector potential. Toroidal geometry, nonlinear
+polarization and adaptive, MPI or device execution remain open.
 
 Equations use coherent SI form. Supply Te in energy units for the modified
 adiabatic policy. The default e=1 is appropriate only when the selected
@@ -358,8 +359,9 @@ also includes both species' parallel and magnetic-moment energies and the
 polarization quadratic. Finite vacuum permittivity is part of the model.
 Small values can make purely parallel modes stiff for explicit RK4. The
 kinetic electron ordering, timestep and spatial/velocity resolution require
-problem-specific validation. Electromagnetic perturbations, a constrained
-quasineutral kinetic limit and interspecies collisions remain open.
+problem-specific validation. The parallel-vector-potential option is
+described below. A constrained quasineutral kinetic limit and interspecies
+collisions remain open.
 
 ## Optional local Lorentz pitch diffusion
 
@@ -445,6 +447,94 @@ changes. Changing a finite-radius ring can change charge deposition and
 field energy even with speed conserved. This receipt does not replace the
 usual field pairing diagnostic or establish a total-energy theorem.
 
+## Electromagnetic slab with kinetic electrons
+
+Pass a finite positive `permeability` along with `permittivity` and an
+exactly neutral signed collection. This selects paired local polarization
+and full vacuum permittivity by default. It advances the reduced parallel
+vector potential in a constant guide `B0`, with fixed magnetic moments
+and ring geometry. The mirror, pitch and reference spectral polarization
+options are outside this policy. Supply vacuum permeability and
+permittivity in the same units as the rest of the model.
+
+```julia
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, permeability=1, nring=16)
+init!(simulation)
+step!(simulation, [ions, electrons], 0.001)
+Ap = simulation.electromagnetic.apar
+budget = slab_gyrokinetic_diagnostics(simulation)
+```
+
+Let `G_p` be the average of the fixed TSC ring for gyrocentre `p`.
+The field equations share these shape rows with the characteristic.
+The TSC polynomials and their spatial derivatives are evaluated using
+the exact coordinates of the represented ring points with periodic cell
+lengths `L[d]/n[d]`. Charge is deposited from the ring adjoint
+`Gᵀ(wq)/ΔV`; the existing paired electrostatic operator and global
+potential gauge still apply. The field residual checks both the original
+ring charge and its rounded nodal representation.
+
+For the magnetic solve, let `P` remove the x–y plane mean at each z.
+The magnetic energy uses `L⊥ = (D_xᵀD_x + D_yᵀD_y)/permeability`
+with forward periodic perpendicular edge differences. The retained
+parallel vector potential satisfies `A∥ = P A∥` in the equations.
+The perpendicular magnetic perturbation is the compatible curl of
+`A∥ e_z`. This model omits the plane-mean parallel current channel,
+and reports the maximum absolute omitted plane mean in
+`last_ampere.excluded_current`. Compressional magnetic perturbations
+and displacement current are outside the reduced field model.
+
+The mover advances `U = p∥/m`, and the mechanical parallel velocity is
+`v∥ = U − (q/m) G(A∥)`. The model solves the shared current equation
+at each stage and completed endpoint.
+
+```text
+L⊥ A∥ + P Gᵀ diag(w q²/m) G P A∥ / ΔV = P Gᵀ(w q U) / ΔV
+F = ∇G(phi) − v∥ ∇G(A∥)
+Xdot = (-F_y/B0, F_x/B0, v∥)
+Udot = -(q/m) F_z
+```
+
+The first equation is the kinetic Ampère row `L⊥ A∥ = P Gᵀ(w q v∥)/ΔV`.
+The positive skin term in the canonical form uses each marker's gather
+and its exact transpose together. The perpendicular edge term is
+strictly positive on every retained mode, including even-grid
+checkerboards. The matrix-free normalized CG solve uses an independent
+plane-mean gauge row. A fresh check applies the original kinetic current
+equation and gauge to the candidate before it supplies particle rates.
+The endpoint also checks the current deposited from represented
+mechanical velocities. `ampere_atol` is an absolute current-density
+tolerance and `field_rtol` gives the relative tolerance. The published
+potential is a rounded array, so the plane mean has its own residual
+bound. The mover uses the exact plane projection of that array.
+[Parallel-canonical electromagnetic gyrokinetics](https://arxiv.org/abs/1905.01906)
+
+Initialization accepts mechanical velocities. It solves the projected
+Ampère row for the supplied current and builds the canonical
+velocities, then checks the resulting current and reconstructed
+velocities before publication. The initial mechanical-velocity change
+cannot exceed `max(field_rtol,8eps(T))` times the maximum supplied
+parallel speed. `GyrocentreSet.vpar` remains the represented mechanical
+velocity after initialization, each step and restore. Ready particle
+and field arrays are read-only between calls.
+
+In exact spatial arithmetic the constrained Hamiltonian is the sum of
+mechanical kinetic energy, fixed `mu*B0` energy, positive polarization
+and vacuum electric energies, and `ΔV*A∥ᵀ L⊥ A∥/2`. The variation of
+the last term against the shared kinetic current cancels the implicit
+A-dependent variation of the mechanical kinetic energy. The remaining
+derivatives are the gyrocentre force above and `m v∥`. The antisymmetric
+constant-guide bracket gives zero continuous-time energy derivative.
+[Gyrokinetic variational energy balance](https://arxiv.org/abs/1903.10812)
+
+The numerical method materializes represented fields, rates and states
+and uses explicit RK4. `energy.last_total_change` and
+`energy.cumulative_total_change` give the signed represented energy
+changes, and `last_ampere.current_pairing_defect` compares the magnetic
+energy to half the current–potential pairing. These receipts leave
+time-integration and field-admission errors visible.
+
 ## Diagnostics and restart
 
 Diagnostics report exact number/charge inventories, parallel momentum,
@@ -511,6 +601,14 @@ synchronized particles, positive parallel factor, and recomputed source
 before publication. With pitch active it also restores the existing RNG
 and collision receipt.
 
+The electromagnetic slab uses schema 8. It binds the permeability,
+Ampère tolerance, shape, gauge and canonical integrator policy and
+records A∥, the canonical parallel velocities and the Ampère and total
+energy receipts. Restore redeposits charge, reconstructs mechanical
+velocities from the detached canonical phase and applies the original
+projected Ampère row to the incoming A∥. The completed endpoint energy
+is recomputed before the incoming phase publishes.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
 preserves the active stream. `load_archive!(simulation, species, "run.bin")`
@@ -520,6 +618,14 @@ physical restore as `load_checkpoint!`. Omitting species selects the bound owner
 container or rejected destination leaves the public physical phase unchanged.
 
 ## Acceptance status
+
+The electromagnetic slab awaits actual Julia qualification on minimum
+and latest supported runtimes. The physics cases include a manufactured
+oblique current, plane-mean-only current, strong signed cancellation,
+a finite-Larmor-radius Alfvén wave and energy refinement. Also check
+initial conversion, rollback on a rejected field, raw and archive
+continuation and complete-step resource cost. Mirror, pitch, broader
+electromagnetic geometry and additional field components remain open.
 
 Full-vector geometry still needs independent constant-magnitude helix and
 unequal-amplitude bounce references, finite-radius frame derivative checks,
