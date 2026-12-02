@@ -23,12 +23,15 @@ function _pencil_empic_checkpoint_config(model::DistributedEMPIC, nranks)
     )
 end
 
-function _pencil_empic_checkpoint_agreement(model::DistributedEMPIC{T}, dir, nranks) where {T}
+function _pencil_empic_checkpoint_agreement(
+    model::DistributedEMPIC{T}, dir, nranks; repartition = false,
+) where {T}
     return _agree_configuration(model.g.fft.comm, "Pencil electromagnetic checkpoint") do
         _pencil_empic_mode(T)
         dir isa AbstractString || throw(ArgumentError("checkpoint directory must be a string"))
         !isempty(dir) || throw(ArgumentError("checkpoint directory must be nonempty"))
-        String(dir), _pencil_empic_checkpoint_config(model, nranks)
+        repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
+        String(dir), _pencil_empic_checkpoint_config(model, nranks), repartition
     end
 end
 
@@ -39,8 +42,9 @@ function _pencil_empic_checkpoint_keys(record, required)
     return nothing
 end
 
-function _pencil_empic_checkpoint_common(record, model::DistributedEMPIC{T}, nranks) where {T}
-    expected = _pencil_empic_checkpoint_config(model, nranks)
+function _pencil_empic_checkpoint_common(
+    record, model::DistributedEMPIC{T}, expected::NamedTuple,
+) where {T}
     for name in keys(expected)
         value, reference = getproperty(record, name), getproperty(expected, name)
         typeof(value) === typeof(reference) && isequal(value, reference) ||
@@ -103,7 +107,7 @@ _pencil_empic_remove_generation(dir, generation, nranks) = _pencil_checkpoint_re
 _pencil_empic_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil electromagnetic")
 
-function _pencil_empic_manifest(path, model, nranks)
+function _pencil_empic_manifest(path, model, nranks; repartition = false)
     envelope = HybridPlasmaPIC.Serialization.deserialize(path)
     _pencil_empic_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
     envelope.schema === 1 && envelope.model === :pencil_empic_manifest ||
@@ -114,23 +118,36 @@ function _pencil_empic_manifest(path, model, nranks)
     bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == digest ||
         throw(ArgumentError("Pencil electromagnetic manifest checksum mismatch"))
     record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
+    configuration = _pencil_empic_checkpoint_config(model, nranks)
     required = (
-        keys(_pencil_empic_checkpoint_config(model, nranks))...,
+        keys(configuration)...,
         _PENCIL_EMPIC_CHECKPOINT_PHASE...,
         :generation,
         :rank_files,
         :rank_sha256,
     )
     _pencil_empic_checkpoint_keys(record, required)
-    _pencil_empic_checkpoint_common(record, model, nranks)
+    source_ranks = nranks
+    if repartition
+        source_ranks = record.nranks
+        source_ranks isa Int && source_ranks > 0 ||
+            throw(ArgumentError("Pencil electromagnetic saved rank count must be a positive Int"))
+        owned = record.owned_ranges
+        owned isa Tuple && length(owned) == source_ranks &&
+            all(r -> r isa NTuple{3,UnitRange{Int}} && r[1] == 1:model.g.n[1], owned) ||
+            throw(ArgumentError("Pencil electromagnetic saved rank ranges are invalid"))
+        _pencil_checkpoint_validate_cover(owned, model.g.n, "Pencil electromagnetic")
+        configuration = merge(configuration, (owned_ranges = owned, nranks = source_ranks))
+    end
+    _pencil_empic_checkpoint_common(record, model, configuration)
     record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
     _pencil_empic_generation_name(record.generation)
-    expected_files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), nranks)
+    expected_files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), source_ranks)
     record.rank_files isa Tuple && isequal(record.rank_files, expected_files) || throw(
         ArgumentError("Pencil electromagnetic manifest requires canonical ordered rank filenames"),
     )
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == nranks ||
-        throw(ArgumentError("Pencil electromagnetic manifest requires one digest per rank"))
+    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
+        throw(ArgumentError("Pencil electromagnetic manifest requires one digest per saved rank"))
     foreach(_pencil_empic_digest, record.rank_sha256)
     return record
 end
@@ -193,7 +210,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedEMPIC)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil electromagnetic checkpoint"
-    raw_dir, _ = _pencil_empic_checkpoint_agreement(model, dir, nranks)
+    raw_dir, _, _ = _pencil_empic_checkpoint_agreement(model, dir, nranks)
     _pencil_empic_agreement(model, model.owners, context)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
@@ -312,16 +329,17 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedEMPIC)
     return manifest_path
 end
 
-function _pencil_empic_prepare_rank_state(
+function _pencil_empic_validate_rank_state(
     state,
     manifest,
     model::DistributedEMPIC{T,G,R,P},
     rank,
-    nranks,
+    configuration,
+    layout,
+    owned,
 ) where {T,G,R,P}
-    layout = _pencil_empic_checkpoint_layout(model)
     required = (
-        keys(_pencil_empic_checkpoint_config(model, nranks))...,
+        keys(configuration)...,
         _PENCIL_EMPIC_CHECKPOINT_PHASE...,
         :rank,
         keys(layout)...,
@@ -329,7 +347,7 @@ function _pencil_empic_prepare_rank_state(
         :species,
     )
     _pencil_empic_checkpoint_keys(state, required)
-    _pencil_empic_checkpoint_common(state, model, nranks)
+    _pencil_empic_checkpoint_common(state, model, configuration)
     state.rank isa Int && state.rank == rank ||
         throw(ArgumentError("Pencil electromagnetic checkpoint rank mismatch"))
     for name in _PENCIL_EMPIC_CHECKPOINT_PHASE
@@ -405,7 +423,7 @@ function _pencil_empic_prepare_rank_state(
         push!(populations, ps)
     end
     _pencil_empic_species(model, populations; bound = false, values = true, counts = false)
-    _pencil_owned_particles(populations, model.g, model._layout)
+    _pencil_owned_particles(populations, model.g, owned)
     for ps in populations, live in model.owners
         HybridPlasmaPIC._particle_sets_mightalias(ps, live) && throw(
             ArgumentError(
@@ -418,22 +436,113 @@ function _pencil_empic_prepare_rank_state(
             ArgumentError("Pencil electromagnetic incoming fields must not alias particle storage"),
         )
     end
+    return populations
+end
+
+function _pencil_empic_prepared_restore(state, particles, ::Type{T}) where {T}
+    scalars = Tuple{T,T}[(ps.q, ps.m) for ps in particles]
+    counts = Int[length(ps.weight) for ps in particles]
+    return (state = state, particles = particles, scalars = scalars, counts = counts)
+end
+
+function _pencil_empic_prepare_rank_state(
+    state,
+    manifest,
+    model::DistributedEMPIC{T,G,R,P},
+    rank,
+    nranks,
+) where {T,G,R,P}
+    populations = _pencil_empic_validate_rank_state(
+        state,
+        manifest,
+        model,
+        rank,
+        _pencil_empic_checkpoint_config(model, nranks),
+        _pencil_empic_checkpoint_layout(model),
+        model._layout.by_rank[rank+1],
+    )
     # File decoding detaches fields; complete same-type indexed copies prepare
     # every replacement leaf even when local counts change or a population empties.
     prepared = P[
         HybridPlasmaPIC._prepare_particle_replacement(ps, eachindex(ps.weight)) for
         ps in populations
     ]
-    scalars = Tuple{T,T}[(ps.q, ps.m) for ps in prepared]
-    counts = Int[length(ps.weight) for ps in prepared]
-    # Storage preflight fixed both cache lengths to this ordered species count.
-    return (state = state, particles = prepared, scalars = scalars, counts = counts)
+    return _pencil_empic_prepared_restore(state, prepared, T)
+end
+
+# Derive the expected source parent dimensions from the saved box and order.
+# The ordinary rank validator compares all raw geometry to these values.
+function _pencil_empic_saved_layout(state, owned)
+    state isa NamedTuple && hasproperty(state, :permutation) ||
+        throw(ArgumentError("Pencil electromagnetic saved rank needs a memory permutation"))
+    permutation = state.permutation
+    permutation isa NTuple{3,Int} && all(d -> 1 <= d <= 3, permutation) &&
+        allunique(permutation) ||
+        throw(ArgumentError("Pencil electromagnetic saved memory permutation is invalid"))
+    return (
+        logical_ranges = map(r -> (first(r), last(r)), owned),
+        permutation = permutation,
+        parent_size = ntuple(d -> length(owned[permutation[d]]), 3),
+    )
+end
+
+function _pencil_empic_repartition_rank(
+    model::DistributedEMPIC{T,G,R,P}, manifest, location,
+) where {T,G,R,P}
+    owned = model._layout.by_rank[model._layout.rank]
+    fields = model._candidate
+    targets = map(PencilArrays.global_view, _pencil_empic_field_arrays(fields))
+    populations = P[
+        HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars
+    ]
+    configuration = merge(
+        _pencil_empic_checkpoint_config(model, manifest.nranks),
+        (owned_ranges = manifest.owned_ranges,),
+    )
+    copied = 0
+    for (s, source) in enumerate(manifest.owned_ranges)
+        overlap = ntuple(
+            d -> max(first(owned[d]), first(source[d])):min(last(owned[d]), last(source[d])),
+            3,
+        )
+        any(isempty, overlap) && continue
+        path = joinpath(location, manifest.rank_files[s])
+        state = _pencil_empic_rank_state(path, manifest.rank_sha256[s])
+        layout = _pencil_empic_saved_layout(state, source)
+        incoming = _pencil_empic_validate_rank_state(
+            state, manifest, model, s - 1, configuration, layout, source,
+        )
+        _pencil_checkpoint_copy_intersection!(
+            targets, _pencil_empic_field_arrays(state.fields), overlap, source, layout.permutation,
+        )
+        copied += length(CartesianIndices(overlap))
+        for (destination, ps) in zip(populations, incoming)
+            indices = findall(
+                p -> _pencil_contains(owned, _pencil_particle_anchor(ps, model.g, p)),
+                eachindex(ps.weight),
+            )
+            isempty(indices) || HybridPlasmaPIC.append_particles!(
+                destination, HybridPlasmaPIC._prepare_particle_replacement(ps, indices),
+            )
+        end
+    end
+    copied == length(parent(model.rho_np1)) ||
+        throw(ArgumentError("Pencil electromagnetic saved fields do not cover this destination pencil"))
+    _pencil_empic_species(model, populations; bound = false, values = true, counts = false)
+    _pencil_owned_particles(populations, model.g, owned)
+    arrays = (
+        E = map(parent, fields.E), B = map(parent, fields.B), J = map(parent, fields.J),
+        rho_n = parent(fields.rho_n), rho_np1 = parent(fields.rho_np1),
+    )
+    _pencil_empic_phase_fields(arrays.J, arrays.rho_n, arrays.rho_np1, manifest.step)
+    return _pencil_empic_prepared_restore(merge(manifest, (fields = arrays,)), populations, T)
 end
 
 """
-    load_mpi_checkpoint!(model::DistributedEMPIC, dir) -> model
+    load_mpi_checkpoint!(model::DistributedEMPIC, dir; repartition=false) -> model
 
-Collectively restore exact cached configuration and actual rank/layout match.
+Collectively restore cached configuration and, by default, matching rank count
+and physical pencil layout.
 Old physical values, q/m, phase/clocks, local counts and count-cache entries may
 be stale; representation and immutable policy must remain valid. Source checksums,
 phase/current history, finite independent fields/particles and ownership validate,
@@ -442,16 +551,20 @@ source physical neutrality and publication. Counts may change, including zero.
 
 Publish saved q/m/leaves and all eleven physical fields verbatim, then prepared
 cache rows and typed phase/clock Refs. Owner/field/Ref/cache Vector identities
-persist. No ready destination phase/count check, public resizing, priming, migration,
-deposition, projection or current regeneration occurs. Derived scratch is omitted.
-The shared-filesystem/exclusive-access and trusted-Serialization/MPI/fatal-resource
-premises match save; runtime/restart/liveness/resource acceptance is deferred.
+persist. Derived scratch is omitted. Field samples, including both density
+endpoints and current, are copied directly from the saved boundary.
+
+With `repartition=true`, allow a different rank count or physical pencil layout
+of the same global grid. Each destination reads the saved files intersecting its
+owned box and redistributes their fields and marker records before publication.
+All ranks must agree on the mode. The shared-filesystem, exclusive-access and
+trusted-Serialization/MPI/fatal-resource premises match save.
 """
-function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedEMPIC, dir)
+function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedEMPIC, dir; repartition = false)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil electromagnetic checkpoint"
-    raw_dir, _ = _pencil_empic_checkpoint_agreement(model, dir, nranks)
+    raw_dir, _, repartition = _pencil_empic_checkpoint_agreement(model, dir, nranks; repartition)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "restore destination storage") do
         _pencil_empic_storage(model)
         _pencil_empic_species(
@@ -468,13 +581,16 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedEMPIC, dir)
     end)
     manifest = first(
         _agree_configuration(comm, context) do
-            record = _pencil_empic_manifest(joinpath(directory, _PENCIL_EMPIC_MANIFEST), model, nranks)
+            record = _pencil_empic_manifest(
+                joinpath(directory, _PENCIL_EMPIC_MANIFEST), model, nranks; repartition,
+            )
             _pencil_empic_generation_path(directory, record.generation)
             (record,)
         end,
     )
     saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preparation") do
         location = _pencil_empic_generation_path(directory, manifest.generation)
+        repartition && return _pencil_empic_repartition_rank(model, manifest, location)
         path = joinpath(location, manifest.rank_files[rank+1])
         state = _pencil_empic_rank_state(path, manifest.rank_sha256[rank+1])
         _pencil_empic_prepare_rank_state(state, manifest, model, rank, nranks)

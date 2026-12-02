@@ -7,10 +7,8 @@ collective on the model grid's communicator. Every rank supplies the same
 directory and cached configuration. Save requires an initialized boundary;
 loading restores that boundary without another initialization.
 
-This is a source implementation. Module loading, continuation, collective
-failure/liveness, allocation and resource acceptance remain unexecuted. No tests
-or runtime execution were added or performed for this slice. Changed-layout
-restart and completion of EM CAP-003 remain outside it.
+Matching-layout restart is the default. The opt-in changed-layout path below
+restores the same carried state on a destination with a different process grid.
 
 ## Physical state and exact matching
 
@@ -24,9 +22,9 @@ implemented family, rather than selectable checkpoint options.
 
 Precision, global n/L/dx, speed c, background charge, physical neutrality
 policy/tolerance, explicit `grid_dc=:project`, ordered cached species q/m,
-communicator rank count and actual rank-indexed owned ranges must match exactly.
-Each rank also matches its logical ranges, actual memory permutation and parent
-dimensions. Matching dimensions alone do not establish a matching layout.
+species count and order must match exactly. In the default mode, the communicator
+rank count and actual rank-indexed owned ranges also match, as do each rank's
+logical ranges, actual memory permutation and parent dimensions. Matching dimensions alone do not establish a matching layout.
 Species count/order stay fixed; local particle counts may change, including zero.
 
 Each rank retains eleven independent ordinary CPU arrays in parent memory order:
@@ -56,8 +54,8 @@ particle candidates, Bc/Jraw/curls, source spectrum, midpoint/ghost and FFT scra
 are omitted. The matching destination supplies valid storage for later staging.
 
 Unknown keys, versions, tags and policy values reject, as do serial EM, ES and
-Maxwell payloads. There is no schema migration, repartition or cross-version
-portability promise. These are trusted Julia Serialization files: SHA-256
+Maxwell payloads. Changed layouts require an explicit opt-in. Schema migration and
+cross-version portability remain unsupported. These are trusted Julia Serialization files: SHA-256
 detects changed bytes, rather than malicious payloads.
 
 ## Save publication and directory reuse
@@ -118,5 +116,43 @@ replacements. Scratch is reused through normal later staging.
 Within these premises, recoverable read/checksum/configuration/preparation
 failure leaves public particles, fields, caches and phase unchanged on every
 rank. Ordinary publication excludes custom setters, protected memory, concurrent
-mutation and fatal resource failure. Its runtime continuation and failure
-behavior remain unexecuted under the source-only instruction.
+mutation and fatal resource failure.
+
+
+## Restore with a different physical pencil layout
+
+Create the destination electromagnetic model and FFT plans on its own
+communicator. Its ordered species slots may be empty. Every destination rank
+calls `load_mpi_checkpoint!(model, directory; repartition=true)`. Precision,
+global grid, wave speed, particle factors, neutrality and discretization
+policies must still match the source. The schema-1 writer is unchanged. Use a
+new directory to save on the changed rank layout.
+
+The manifest records the old rank ranges. They must form an exact Cartesian
+cover. Each destination checks and decodes only the files that intersect its
+new box, then copies the eleven field intersections using the verified saved
+memory permutation. Marker records go to their unique new CIC anchor owner.
+Within each species, their order follows saved rank order and the selected order
+within each source rank. Positions, velocities, weights, IDs and tags retain
+all their saved values and multiplicities.
+
+Each source rank's typed phase and CFL history are validated before its data
+can be used. The destination keeps the carried magnetic and velocity half-step,
+corrected midpoint current and both charge endpoints verbatim. Step-zero
+checkpoints still require stored-zero current and identical density endpoints.
+All local preparation and the exact global physical neutrality check pass
+before the normal publication of fields, particles, caches and clocks. The
+retained state is bitwise at this boundary. Subsequent steps use the new FFT
+layout and may differ by floating-point roundoff.
+
+A destination processes one old payload at a time in addition to its local
+candidates. A saved file of size `B` read by `m` intersecting destinations costs
+about `2mB` filesystem bytes for checksum and decoding passes. There is no MPI
+payload transfer of fields or particles and no global assembled field. Full
+restore cost, peak memory and multihost filesystem measurements remain pending.
+
+The actual-rank control saves a charged wave on a half-sized subgroup, permutes
+a rank file in memory order, and checks exact restored states and numerical
+continuation. Separate checksum-valid perturbations test late rank phase failure
+and global nonneutrality. Both must preserve live state and allow a corrected
+retry. The new control requires GitHub MPI for acceptance.
