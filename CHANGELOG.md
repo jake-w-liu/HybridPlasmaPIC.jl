@@ -31,6 +31,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   charge and three momentum channels share one exact pencil exchange, and
   schema 6 retains TSC state across layout changes.
   [Pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md).
+- Bounded 1D3V Yee PIC supports prescribed inflow from both PEC faces,
+  with charge-compatible cloud creation, grouped capture, signed reservoir
+  receipts and schema 7.
+  [Prescribed inflow](docs/YEE_TERMINAL_CAPTURE.md#prescribed-opening-inflow-on-the-pec-faces).
 - Serial open Hall evolves capped field-aligned heat from the actual stage
   magnetic field and pressure. Interior heat and independent face heat
   retain their stage receipts in schema 7.

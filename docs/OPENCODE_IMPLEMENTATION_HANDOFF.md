@@ -175,7 +175,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04), [P05](#p05).
 
-**Current state:** Vacuum conductivity and ADE PML exist. Closed 1D3V charged Yee composes a transverse layer with terminal capture or a drift policy for one or several exact arrival groups. Open injections, reflection qualification and general plasma exits remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
+**Current state:** Vacuum conductivity and ADE PML exist. Bounded 1D3V charged Yee composes a transverse layer with terminal capture or a drift policy for one or several exact arrival groups. Prescribed both-face inflow uses the inverse stationary capture row, advances newborns through all live intervals and retains monotone IDs and signed reservoir work in schema 7. Broader inflow laws, reflection qualification and general plasma exits remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
 
 **Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`.
 
@@ -188,7 +188,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31).
 
-**Current state:** Bounded 1D3V Yee resolves tied and successive captures with live three-component current in each field interval, passive plate accounting and schema-6 restart. It composes with the transverse conductive layer. Relativistic or scheduled species, general materials, backends and runtime qualification remain open. [Capture](YEE_TERMINAL_CAPTURE.md#earliest-capture-during-the-drift).
+**Current state:** Bounded 1D3V Yee resolves tied and successive captures with live three-component current in each field interval, passive plate accounting and schema-6 restart. It composes with prescribed opening inflow and the transverse conductive layer. Relativistic or scheduled species, general materials, backends and runtime qualification remain open. [Capture](YEE_TERMINAL_CAPTURE.md#earliest-capture-during-the-drift).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`.
 
