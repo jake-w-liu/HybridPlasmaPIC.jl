@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -27,9 +28,10 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def checked_file(path, expected):
-    require(hashlib.sha256(path.read_bytes()).hexdigest() == expected, f"archive identity: {path}")
-    return path
+def checked_bytes(path, expected):
+    data = path.read_bytes()
+    require(hashlib.sha256(data).hexdigest() == expected, f"archive identity: {path}")
+    return data
 
 
 def linefit(t, y):
@@ -52,13 +54,13 @@ def verify(outputs, compact):
     require(set(rows) == {(s, w) for s in CASES for w in WINDOWS}, "incomplete fit inventory")
     time = np.arange(40001, dtype=float)
     sos = butter(4, 0.03 / np.pi, output="sos")  # unit output interval, angular cutoff 0.03
-    trace_path = checked_file(compact / "figure_initial_value.npz", TRACE_SHA)
+    trace = checked_bytes(compact / "figure_initial_value.npz", TRACE_SHA)
     report = {}
-    with np.load(trace_path, allow_pickle=False) as archived:
+    with np.load(io.BytesIO(trace), allow_pickle=False) as archived:
         plotted = (time >= 1000) & (time <= 36000)
         require(np.array_equal(archived["t"], time[plotted]), "archived plot grid")
         for name, digest in CASES.items():
-            ref = json.loads(checked_file(compact / f"{name}_reference.json", digest).read_bytes())
+            ref = json.loads(checked_bytes(compact / f"{name}_reference.json", digest))
             path = outputs / f"{name}.csv"
             with path.open() as stream:
                 require(stream.readline().strip() == "time,field_re,field_im,filtered_re,filtered_im", f"{name}: invalid columns")
