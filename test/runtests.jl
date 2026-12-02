@@ -57,6 +57,7 @@ const HPIC_TEST_GROUPS = [
         "tps_surfacewaves_tensor.jl",
         "tps_surface_layer.jl",
         "test_tps_forecast.jl",
+        "test_tps_prepare.jl",
         "test_parallel_wave_history.jl",
         "test_oblique_hall_history.jl",
         "test_migration.jl",
