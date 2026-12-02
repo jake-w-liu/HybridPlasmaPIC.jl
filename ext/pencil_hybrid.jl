@@ -34,7 +34,8 @@ _pencil_hybrid_has_force(f) = hasproperty(f, :E_force)
 _pencil_hybrid_force(f) = _pencil_hybrid_has_force(f) ? f.E_force : f.E
 function _pencil_hybrid_field_arrays(f)
     arrays = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
-    return _pencil_hybrid_has_force(f) ? (arrays..., f.E_force...) : arrays
+    _pencil_hybrid_has_force(f) && (arrays = (arrays..., f.E_force...))
+    return hasproperty(f, :cgl_dp) ? (arrays..., f.cgl_dp, f.pforce...) : arrays
 end
 _pencil_hybrid_arrays(model) = (
     _pencil_hybrid_field_arrays(model.fields)...,
@@ -55,6 +56,7 @@ _pencil_hybrid_metadata(model) = (
     model._layout.lookup,
     model._layout.partitions...,
     model._layout.starts...,
+    _pencil_pressure_metadata(model._pressure)...,
     _pencil_antenna_metadata(model._antenna)...,
 )
 _pencil_hybrid_particle_work(model) =
@@ -87,8 +89,11 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
             isfinite(closure.κ) && HybridPlasmaPIC._stored_nonnegative(closure.κ) ||
                 throw(ArgumentError("distributed hybrid conductivity must be finite and nonnegative"))
         end
+    elseif closure isa HybridPlasmaPIC.EvolvingCGLElectrons{T}
+        isfinite(closure.minimum_B) && HybridPlasmaPIC._stored_positive(closure.minimum_B) ||
+            throw(ArgumentError("distributed gyrotropic minimum_B must be finite and positive"))
     else
-        throw(ArgumentError("distributed hybrid requires a supported grid-precision scalar electron closure"))
+        throw(ArgumentError("distributed hybrid requires a supported grid-precision electron closure"))
     end
     all(HybridPlasmaPIC._particle_stored_zero, (physics.ηH, physics.de2)) ||
         throw(ArgumentError("distributed hybrid requires original ηH = de2 = 0"))
@@ -126,6 +131,7 @@ function _pencil_hybrid_storage(model::DistributedHybrid)
         model.step !== model._floor_count ||
         throw(ArgumentError("distributed hybrid phase/clock references must be independent"))
     _pencil_particle_layout_storage(model._layout, model.g)
+    _pencil_pressure_storage(model._pressure)
     arrays = _pencil_hybrid_arrays(model)
     for (i, a) in enumerate(arrays)
         _require_physical_field("hybrid storage", a, model.g, i)
@@ -263,7 +269,7 @@ end
 function _pencil_hybrid_finite_fields(fields, model)
     foreach(_finite_magnitude, _pencil_hybrid_field_arrays(fields))
     _pencil_hybrid_density(parent(fields.n), model.nfloor)
-    _pencil_hybrid_pressure_state(model._pressure, fields.pe)
+    _pencil_hybrid_validate_pressure(model, fields)
     if _pencil_hybrid_has_force(fields)
         for c in 1:3
             full, force, current = map(parent, (fields.E[c], fields.E_force[c], fields.J[c]))
@@ -328,7 +334,9 @@ adiabatic index use grid precision. Transport and conducting closures support co
 resistivity with grid-precision completion and a separately carried ideal
 ion force. The model requires ηH/de2 equal to zero.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
-evolving electrons, `model.fields.pe`. Call `init!` with full-time velocities.
+scalar evolving electrons, `model.fields.pe`. For ideal `EvolvingCGLElectrons`,
+seed both arrays returned by `gyrotropic_electron_pressures(model)` and meet the
+magnetic floor. Call `init!` with full-time velocities.
 Density must remain at least nfloor;
 no floor, Poisson neutralizer or replicated field/population is introduced.
 An optional globally specified antenna adds accounted magnetic work after the
@@ -390,6 +398,9 @@ function HybridPlasmaPIC.distributed_hybrid(
                 gradp = vector(),
                 ninv = HybridPlasmaPIC.distributed_field(g),
             )
+            if physics.closure isa HybridPlasmaPIC.EvolvingCGLElectrons
+                return merge(base, (cgl_dp = HybridPlasmaPIC.distributed_field(g), pforce = vector()))
+            end
             return force ? merge(base, (E_force = vector(),)) : base
         end
         P = _PencilParticle{T}
@@ -495,7 +506,8 @@ function _pencil_hybrid_ohm_prep!(
             HybridPlasmaPIC.electron_pressure!(parent(f.pe), parent(f.n), model.physics.closure)
             _finite_magnitude(f.pe)
         else
-            _pencil_hybrid_pressure_state(model._pressure, f.pe)
+            w = model._pressure
+            _pencil_hybrid_pressure_state(w, _pencil_hybrid_pressure_fields(w, f))
         end
     end
     gradient_needed = pressure_gradient || model._pressure === nothing
@@ -514,14 +526,19 @@ function _pencil_hybrid_ohm_prep!(
     end
 end
 
+# A prepared call carries J and the tensor force for this B and pressure.
 function _pencil_hybrid_ohm!(
     model::DistributedHybrid{T},
     B,
     context;
     differentiated = false,
+    prepared = false,
 ) where {T}
     f = model._candidate
-    SpectralOperators.curl!(f.J, B, model.g)
+    if !prepared
+        SpectralOperators.curl!(f.J, B, model.g)
+        _pencil_hybrid_prepare_pressure_force!(model._pressure, model, B, context)
+    end
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -537,7 +554,7 @@ function _pencil_hybrid_ohm!(
             map(parent, B),
             current,
             map(parent, model._lapJ),
-            map(parent, f.gradp),
+            map(parent, _pencil_hybrid_pressure_force(model._pressure, f)),
             parent(f.ninv),
             separate ? zero(T) : model.η,
             separate ? zero(T) : T(model.physics.ηH),
@@ -562,8 +579,8 @@ function _pencil_hybrid_ohm!(
     end
 end
 
-function _pencil_hybrid_rhs!(out, B, model, context)
-    _pencil_hybrid_ohm!(model, B, context; differentiated = true)
+function _pencil_hybrid_rhs!(out, B, model, context; prepared = false)
+    _pencil_hybrid_ohm!(model, B, context; differentiated = true, prepared)
     SpectralOperators.curl!(out, model._candidate.E, model.g)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -591,10 +608,17 @@ function _pencil_hybrid_rk_trial!(model, B, rate, pressure_rate, op, context)
         _finite_vector_magnitude(model._Btmp)
         work = model._pressure
         if work !== nothing
-            tmp, base, derivative =
-                parent(work.stage), parent(model._candidate.pe), parent(pressure_rate)
-            @. tmp = op(base, derivative)
-            _pencil_hybrid_pressure_state(work, work.stage)
+            trial = _pencil_pressure_stage(work)
+            pressure = _pencil_hybrid_pressure_fields(work, model._candidate)
+            for (tmp, base, derivative) in zip(
+                _pencil_pressure_components(trial),
+                _pencil_pressure_components(pressure),
+                _pencil_pressure_components(pressure_rate),
+            )
+                a, b, r = map(parent, (tmp, base, derivative))
+                @. a = op(b, r)
+            end
+            _pencil_hybrid_pressure_state(work, trial)
         end
         nothing
     end
@@ -602,9 +626,10 @@ end
 
 function _pencil_hybrid_rk4!(model, h, context)
     f = model._candidate
-    B, p = f.B, f.pe
+    B = f.B
     rates = (model._k1, model._k2, model._k3, model._k4)
     work = model._pressure
+    p = _pencil_hybrid_pressure_fields(work, f)
     pressure_rate = _pencil_pressure_rates(work)
     half, full, final = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -617,7 +642,7 @@ function _pencil_hybrid_rk4!(model, h, context)
     end
     stage1 = _pencil_hybrid_coupled_rhs!(model, rates[1], B, pressure_rate[1], p, context)
     _pencil_hybrid_rk_trial!(model, B, rates[1], pressure_rate[1], half, context)
-    stage_p = work === nothing ? p : work.stage
+    stage_p = work === nothing ? p : _pencil_pressure_stage(work)
     stage2 = _pencil_hybrid_coupled_rhs!(model, rates[2], model._Btmp, pressure_rate[2], stage_p, context)
     _pencil_hybrid_rk_trial!(model, B, rates[2], pressure_rate[2], half, context)
     stage3 = _pencil_hybrid_coupled_rhs!(model, rates[3], model._Btmp, pressure_rate[3], stage_p, context)
@@ -631,10 +656,12 @@ function _pencil_hybrid_rk4!(model, h, context)
         end
         _finite_vector_magnitude(B)
         work === nothing && return nothing
-        base = parent(p)
-        k1, k2, k3, k4 = map(parent, pressure_rate)
-        @. base = final(base, k1, k2, k3, k4)
-        _pencil_hybrid_pressure_state(work, p)
+        for (i, component) in enumerate(_pencil_pressure_components(p))
+            base = parent(component)
+            k1, k2, k3, k4 = map(rate -> parent(_pencil_pressure_components(rate)[i]), pressure_rate)
+            @. base = final(base, k1, k2, k3, k4)
+        end
+        _pencil_hybrid_validate_pressure(model, f)
         _pencil_pressure_quadrature(h, (stage1, stage2, stage3, stage4))
     end
 end
@@ -669,10 +696,10 @@ function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, cont
         ]
     end
     _pencil_hybrid_moments!(model, predicted, context)
-    # Stored pressure did not change between the endpoint field and its predictor.
-    # Isothermal pressure still depends on the freshly deposited density.
+    # The predictor redeposits ion moments on the same magnetic and pressure
+    # fields. Their current and gyrotropic force still belong to this endpoint.
     _pencil_hybrid_ohm_prep!(model, context; pressure_gradient = false)
-    return _pencil_hybrid_ohm!(model, f.B, context)
+    return _pencil_hybrid_ohm!(model, f.B, context; prepared = model._pressure isa _PencilCGLPressure)
 end
 
 function _pencil_hybrid_final(
@@ -738,7 +765,7 @@ function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
     _pencil_hybrid_agreement(model, species, context; ready = false)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field admission") do
         _finite_vector_magnitude(model.fields.B)
-        _pencil_hybrid_pressure_state(model._pressure, model.fields.pe)
+        _pencil_hybrid_validate_pressure(model, model.fields)
         if model._antenna !== nothing
             _pencil_antenna_check_curl(model._antenna, map(parent, model._antenna.curl))
         end
@@ -799,7 +826,8 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
     end
     if HybridPlasmaPIC._particle_stored_zero(h)
         _pencil_validate_saved_pressure(
-            model, parent(model.fields.pe), _pencil_hybrid_thermal(model._pressure), model.step[], context,
+            model, _pencil_hybrid_stored_pressure(model, model.fields),
+            _pencil_hybrid_thermal(model._pressure), model.step[], context,
         )
         return model
     end

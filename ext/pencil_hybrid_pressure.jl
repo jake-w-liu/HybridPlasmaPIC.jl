@@ -89,6 +89,26 @@ _pencil_hybrid_closure_config(c::HybridPlasmaPIC.ConductingElectrons) = (
     κ = c.κ,
     conduction_policy = :exact_quotient_scaled_native_laplacian_global_mean_v1,
 )
+_pencil_pressure_metadata(work) = ()
+_pencil_pressure_storage(work) = nothing
+_pencil_hybrid_pressure_fields(work, fields) = fields.pe
+_pencil_hybrid_stored_pressure(model, fields) =
+    _pencil_pressure_parents(_pencil_hybrid_pressure_fields(model._pressure, fields))
+_pencil_pressure_parents(pressure) = parent(pressure)
+_pencil_pressure_parents(pressure::Tuple) = map(parent, pressure)
+_pencil_pressure_components(pressure) = (pressure,)
+_pencil_pressure_components(pressure::Tuple) = pressure
+_pencil_pressure_stage(w::_PencilHybridPressure) = w.stage
+_pencil_hybrid_pressure_force(work, fields) = fields.gradp
+_pencil_hybrid_prepare_pressure_force!(work, model, B, context) = nothing
+_pencil_hybrid_pressure_magnetic(work, B, closure) = nothing
+
+function _pencil_hybrid_validate_pressure(model, fields)
+    w = model._pressure
+    _pencil_hybrid_pressure_state(w, _pencil_hybrid_pressure_fields(w, fields))
+    return _pencil_hybrid_pressure_magnetic(w, fields.B, model.physics.closure)
+end
+
 _pencil_pressure_arrays(::Nothing) = ()
 function _pencil_pressure_arrays(w::_PencilHybridPressure)
     arrays = (w.ue..., w.divergence, w.stage, w.rates...)
@@ -169,9 +189,12 @@ function _pencil_prepare_conduction(model, p, context)
     end
 end
 
-function _pencil_hybrid_coupled_rhs!(model, outB, B, outp, p, context)
-    w = model._pressure
-    w === nothing && return _pencil_hybrid_rhs!(outB, B, model, context)
+_pencil_hybrid_coupled_rhs!(model, outB, B, outp, p, context) =
+    _pencil_hybrid_coupled_rhs!(model._pressure, model, outB, B, outp, p, context)
+_pencil_hybrid_coupled_rhs!(::Nothing, model, outB, B, outp, p, context) =
+    _pencil_hybrid_rhs!(outB, B, model, context)
+
+function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, outp, p, context)
     f, g = model._candidate, model.g
     comm = g.fft.comm
     SpectralOperators.gradient!(f.gradp, p, g)
@@ -358,13 +381,17 @@ function _pencil_publish_pressure!(w::_PencilHybridPressure{R,C,H}, history::H) 
     return nothing
 end
 
+_pencil_stage_pressure_ledger(w::_PencilHybridPressure, change, work...) =
+    _pencil_pressure_ledger(change, work...)
+
 function _pencil_initial_pressure_history(model, context)
     w = model._pressure
     w === nothing && return nothing
-    energy = _pencil_global_pressure_energy(model, parent(model._candidate.pe), context)
+    stored = _pencil_hybrid_stored_pressure(model, model._candidate)
+    energy = _pencil_global_pressure_energy(model, stored, context)
     return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "initial thermal phase") do
         z = zero(_PencilPressureQ)
-        receipt = _pencil_pressure_ledger(z, _pencil_pressure_local_work(w)...)
+        receipt = _pencil_stage_pressure_ledger(w, z, _pencil_pressure_local_work(w)...)
         history = (initial_energy = energy, last = receipt, cumulative = receipt)
         _pencil_check_pressure_history(w, history, 0, energy)
         history
@@ -379,15 +406,15 @@ function _pencil_step_pressure_history(model, local_work, step, context)
         comm, context, "thermal work preparation", "thermal work accumulation",
         ntuple(_ -> zero(_PencilPressureQ), length(local_work) + 2), (a, b) -> map(+, a, b),
     ) do
-        before = _pencil_pressure_energy(model, parent(model.fields.pe))
-        after = _pencil_pressure_energy(model, parent(model._candidate.pe))
+        before = _pencil_pressure_energy(model, _pencil_hybrid_stored_pressure(model, model.fields))
+        after = _pencil_pressure_energy(model, _pencil_hybrid_stored_pressure(model, model._candidate))
         (before, after, local_work...)
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "completed thermal history") do
         before, after, work... = sums
         old = w.history[]
         _pencil_check_pressure_history(w, old, step - 1, before)
-        last = _pencil_pressure_ledger(after - before, work...)
+        last = _pencil_stage_pressure_ledger(w, after - before, work...)
         cumulative = NamedTuple{keys(last)}(map(+, values(old.cumulative), values(last)))
         history = (initial_energy = old.initial_energy, last = last, cumulative = cumulative)
         _pencil_check_pressure_history(w, history, step, after)
@@ -398,7 +425,8 @@ end
 function _pencil_hybrid_electron_energy(model::DistributedHybrid{T}, mechanical, context) where {T}
     w = model._pressure
     w === nothing && return _pencil_hybrid_free_energy(model, mechanical, context)
-    energy = _pencil_global_pressure_energy(model, parent(model.fields.pe), context)
+    stored = _pencil_hybrid_stored_pressure(model, model.fields)
+    energy = _pencil_global_pressure_energy(model, stored, context)
     return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "electron energy publication") do
         _pencil_check_pressure_history(w, w.history[], model.step[], energy)
         HybridPlasmaPIC._from_exact(T, energy), HybridPlasmaPIC._from_exact(T, mechanical + energy)
@@ -421,7 +449,8 @@ function _pencil_conduction_decay(model, density)
            HybridPlasmaPIC._conduction_laplacian_gain(model.g) / Q(density)
 end
 
-_pencil_conduction_active(model) = model._pressure !== nothing && model._pressure.conduction !== nothing
+_pencil_conduction_active(model) =
+    model._pressure isa _PencilHybridPressure && model._pressure.conduction !== nothing
 
 function _pencil_conduction_limit!(model::DistributedHybrid{T}, h, context) where {T}
     _pencil_conduction_active(model) || return nothing
@@ -479,3 +508,5 @@ function _pencil_diffusion_advisory(model::DistributedHybrid{T}, magnetic, NB, s
     h = candidate / NB
     return candidate >= 2 * floatmin(T) && !iszero(h) && Q(h) * decay < limit ? candidate : zero(T)
 end
+
+include("pencil_hybrid_cgl.jl")

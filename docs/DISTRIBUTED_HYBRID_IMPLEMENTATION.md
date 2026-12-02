@@ -1,8 +1,9 @@
 # Rank-owned kinetic-ion hybrid
 
 `distributed_hybrid(g, species, physics; shape=CIC())` source-implements periodic 3D CPU
-Float32/64 kinetic ions with isothermal, evolving adiabatic, conducting, or
-Ohmic transport scalar electron pressure on actual PencilFFTs physical pencils. It shares the
+Float32/64 kinetic ions with isothermal, evolving adiabatic, conducting,
+Ohmic transport or evolving gyrotropic electron pressure on actual PencilFFTs
+physical pencils. It shares the
 canonical ion prime/Boris/joint midpoint drift,
 Ohm scalar rows, Faraday sign and RK4 affine owners. It does not wrap a serial
 `HybridStepper`, construct a substitute `FourierGrid`, or replicate global fields
@@ -21,11 +22,13 @@ Load PencilArrays/PencilFFTs and HybridPlasmaPIC, construct a
 Use `EvolvingElectrons{T}(gamma)` for stored adiabatic pressure,
 `TransportElectrons{T}(gamma)` for stored pressure with Ohmic transport, or
 `ConductingElectrons{T}(gamma; κ)` for constant isotropic heat transport.
-Temperature, adiabatic index and conductivity use grid precision. Temperature
-and conductivity must be finite and nonnegative, and gamma must be finite and
+Use `EvolvingCGLElectrons{T}(minimum_B)` for two heat-flux-free gyrotropic
+pressures. The magnetic floor is finite and positive. Temperature, adiabatic
+index, conductivity and the magnetic floor use grid precision. Temperature and
+conductivity must be finite and nonnegative, and gamma must be finite and
 greater than one. Transport and conducting closures admit finite nonnegative
-`η` that remains represented at grid precision. Isothermal and adiabatic
-models require `η=0`. All variants require `ηH=de2=0`.
+`η` that remains represented at grid precision. Isothermal, adiabatic and
+gyrotropic models require `η=0`. All variants require `ηH=de2=0`.
 Original nfloor and its converted grid value
 must be finite and positive. Nonzero coefficients are not allowed to disappear
 through conversion. The original ion q/m factors feed the canonical mover.
@@ -41,10 +44,13 @@ moment deposits. At every moment stage, represented deposited `n` below
 
 `model.fields` exposes B/E/n/ui/pe/J/gradp/ninv, eighteen owned real pencil arrays.
 `TransportElectrons` and conducting models with positive `η` retain three
-additional components in `model.fields.E_force`.
-Seed finite B and, for evolving electrons, nonnegative finite `model.fields.pe`
-with their `PencilArrays.global_view`, then call
-`init!(model,species)` with physical full-time velocities. Init privately wraps,
+additional components in `model.fields.E_force`. Gyrotropic models use
+`pe` for perpendicular pressure, add `cgl_dp` for parallel pressure, and
+retain three components of `pforce` for the divergence of the pressure tensor.
+Seed finite B and, for scalar evolving electrons, nonnegative finite
+`model.fields.pe` through their `PencilArrays.global_view`. For gyrotropic
+electrons, seed both pressure pencils to finite positive values and satisfy
+the magnetic floor. Call `init!(model,species)` with physical full-time velocities. Init privately wraps,
 migrates, forms moments and Ohm fields, then publishes fields/particles/reset
 phase together. Old E and other derived fields may be stale. Reinit never infers
 or undoes a previous velocity half-phase. Initial B should be solenoidal; no
@@ -273,6 +279,51 @@ store the separate force and exact transport ledger. Conducting models with
 a force-free helical mode, DC and fully unresolved Nyquist modes, coupled
 conduction, collective rollback and matching/repartitioned restart.
 
+## Evolving gyrotropic electrons
+
+`gyrotropic_electron_pressures(model)` returns the owned `perpendicular` and
+`parallel` pencils. For example, on a Float64 grid with uniform initial
+pressures and a uniform magnetic guide field:
+
+```julia
+physics = HybridModel(EvolvingCGLElectrons(1e-6); nfloor)
+model = distributed_hybrid(g, species, physics; shape)
+pressure = gyrotropic_electron_pressures(model)
+fill!(parent(pressure.perpendicular), 0.2)
+fill!(parent(pressure.parallel), 0.3)
+fill!(parent(model.fields.B[3]), 1.0)
+init!(model, species)
+```
+
+Every pressure stage uses the frozen deposited ion moments, the current
+`J = curl(B)` of that stage and the stored reciprocal density. Let `b` be
+the magnetic unit vector, `u_e = u_i - J*ninv` and `s = b*b:∇u_e`.
+
+```text
+P      = p⊥ I + (p∥ - p⊥) b b
+E      = -u_i × B + (J × B)*ninv - div(P)*ninv
+∂t p⊥  = -div(p⊥ u_e) - p⊥ (div(u_e) - s)
+∂t p∥  = -div(p∥ u_e) - 2 p∥ s
+ε_e    = p⊥ + p∥/2
+```
+
+The native odd-derivative pencil operators act on each represented stress row
+and each represented advective flux. Exact local arithmetic forms their
+pointwise products, the aligned contraction and the work sums. B and both
+pressures use the coupled RK4 stages. Both pressures and the magnetic magnitude
+are checked against their bounds before accepting a step. The endpoint Ohm
+law uses the full pressure force in `pforce`, while `gradp` carries the
+perpendicular-pressure gradient. For a prescribed drive, the endpoint uses
+the updated magnetic field for both the force and the magnetic floor check.
+
+`gyrotropic_electron_diagnostics(model)` returns exact electron internal
+energy and signed stage work against the analytic strain, represented stress,
+and represented pressure force. It also reports the integrated represented
+pressure rate and RK completion defect through its last and cumulative ledgers.
+The sums combine rank-local exact reductions. The pressure fields, force and
+ledgers persist in base checkpoint schema 7. Actual-rank manufactured-solution,
+range and rollback, restart and resource measurements remain open.
+
 ## Prescribed magnetic antenna
 
 An optional [periodic antenna](DISTRIBUTED_HYBRID_ANTENNA.md) uses a single
@@ -319,6 +370,6 @@ performs no moment/Ohm/FFT reconstruction. See the
 numerical/compiler/rollback/resource acceptance remains deferred.
 
 The current scope excludes CAMCL, field-aligned or flux-limited heat transport,
-CGL, hyperresistivity, electron inertia, collisions, stochastic sources,
+hyperresistivity, electron inertia, collisions, stochastic sources,
 relativistic ions, NGP, shape and species schedules, boundaries and accelerators.
 Those and the remaining distributed original-source range work keep CAP-003 open.

@@ -29,16 +29,19 @@ conduction with `η=0`. Schema 4 uses `:distributed_transport_pressure_hybrid`
 for `TransportElectrons` or a conducting closure with positive η. It records
 the grid-precision resistivity, the split force policy, and the work ledger's
 Joule heating, magnetic Joule work and induction defect.
+CIC schema 7 uses `:distributed_gyrotropic_hybrid` and retains the exact
+magnetic floor, both gyrotropic pressures, three carried pressure-force
+components and the exact strain, stress, force, pressure-rate and RK work receipts.
 
 CIC schema 5 adds the [prescribed magnetic antenna](DISTRIBUTED_HYBRID_ANTENNA.md)
 to any of those base closures. It records the global mode and envelope, the
 source interval and exact work, and three owned curl components in each rank
 file. The same intersection reader transfers the stored curl on a changed
 layout. The restored magnetic endpoint energy must match the source history
-after an advanced step. CIC uses schemas 1–4 without an antenna.
+after an advanced step. Without an antenna, CIC uses base schemas 1–4 and 7.
 
 Schema 6 binds `TSC()`, the canonical periodic tensor stencil and its routed
-moment policy. It retains the base closure schema, thermal or Joule history
+moment policy. It retains the base closure schema, thermal work history
 when present, any antenna source configuration and its cached curl. Both restore
 modes require the configured destination shape to match the saved shape.
 Particle ownership and rank-shard indexing still follow the wrapped lower-cell
@@ -55,7 +58,10 @@ The split-force closure policy also stores the three carried `E_force`
 components used by the ion mover. The saved full `E` follows the canonical
 scalar `E_force+ηJ` completion on each row. Save and restore verify those stored values and
 retain both fields. Every rank's signed Joule and thermal receipts agree with
-the manifest and pass the exact work and pressure-energy checks.
+the manifest and pass the exact work and pressure-energy checks. For evolving
+gyrotropic pressure, `pe` is perpendicular pressure and `cgl_dp` is parallel
+pressure. Save and both restore modes check positive pressures, the magnetic
+floor, finite carried `pforce` and the global pressure-energy ledger.
 
 Complete ordered local particle x/v/weight/id/tag/q/m leaves and
 `initialized`, `primed`, `last_dt`, `time`, `step` accompany those fields. Positions
@@ -72,7 +78,7 @@ The physical hybrid charge/volume/divB diagnostics remain separate from checkpoi
 integrity; the manifest does not imply exact Gauss, continuity or energy conservation.
 
 The format omits derived count caches, floor-count scratch, RK stages,
-conduction scratch, candidate fields, particle/midpoint/predictor/gather
+conduction and gyrotropic scratch, candidate fields, particle/midpoint/predictor/gather
 buffers, layout lookup, FFT plans and
 communicator. It owns no RNG or stochastic continuation state. The saved particle
 leaves determine local counts when restoring; a species can become empty locally
@@ -152,7 +158,7 @@ layout and are compared numerically.
 Each destination processes one old rank payload at a time alongside its own
 prepared fields and particles. A saved file of size `B` read by `m` destinations
 costs about `2mB` filesystem bytes for checksum and decoding. Metadata and
-validation status cross MPI. Evolving and conducting pressure also sum one exact
+validation status cross MPI. Evolving pressure closures also sum one exact
 internal-energy partial per rank to check the carried thermal ledger. The restore avoids
 assembling a global field or particle collection. Full restore time, peak memory and multi-node filesystem
 behavior remain unmeasured. This path is for deterministic hybrid.
@@ -170,3 +176,6 @@ mismatches, invalid carried force or Joule receipts, and matching and
 repartitioned transport continuation. TSC still requires actual-rank science
 and restart qualification, including remote stencil taps, tiny periodic axes,
 cross-shape rejection, and the active antenna and Ohmic combinations.
+Schema 7 also needs actual-rank controls for gyrotropic floor and receipt
+rejection, stored pressure-force bits, and matching and repartitioned
+continuation with both pressures and an active antenna.

@@ -2,7 +2,6 @@
 const _PENCIL_HYBRID_MANIFEST = "pencil_hybrid_manifest.ser"
 const _PENCIL_HYBRID_GENERATION = "_pencil_hybrid_"
 const _PENCIL_HYBRID_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
-const _PENCIL_HYBRID_FIELD_NAMES = (:B, :E, :n, :ui, :pe, :J, :gradp, :ninv)
 
 function _pencil_hybrid_checkpoint_phase(model)
     phase = model._pressure === nothing ?
@@ -11,7 +10,9 @@ function _pencil_hybrid_checkpoint_phase(model)
 end
 
 function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
-    schema, family, policy = if _pencil_hybrid_has_force(model.fields)
+    schema, family, policy = if model._pressure isa _PencilCGLPressure
+        (7, :distributed_gyrotropic_hybrid, :canonical_boris_coupled_hall_gyrotropic_rk4_v1)
+    elseif _pencil_hybrid_has_force(model.fields)
         (4, :distributed_transport_pressure_hybrid, :canonical_boris_split_force_hall_transport_rk4_v1)
     elseif model.physics.closure isa HybridPlasmaPIC.ConductingElectrons
         (3, :distributed_conducting_pressure_hybrid, :canonical_boris_coupled_hall_conducting_pressure_rk4_v1)
@@ -96,7 +97,9 @@ function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTupl
         record.step,
     )
     base_schema = get(expected, :base_schema, expected.schema)
-    if base_schema >= 2
+    if base_schema == 7
+        _pencil_check_cgl_history(record.electron_thermal, record.step)
+    elseif base_schema >= 2
         transport = base_schema == 4
         history_type = transport ? _PencilTransportHistory :
                        (base_schema == 3 ? _PencilConductingHistory : _PencilPressureHistory)
@@ -228,7 +231,9 @@ schema 3. Schema 4 also retains the separate carried force and Joule ledger.
 Schema 5 adds the configured antenna mode, its actual rounded source curl and
 the exact external-work phase while retaining the selected base closure.
 Schema 6 records TSC deposition and interpolation along with the selected
-closure and any antenna. CIC uses schemas 1–5.
+closure and any antenna. Base schema 7 adds the magnetic floor, both
+gyrotropic pressures, carried pressure force and gyrotropic work ledger.
+Antenna and TSC configurations retain their existing outer schemas.
 Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
 Predictor ui/E and stored half-time velocities persist verbatim.
 
@@ -244,7 +249,8 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedHybrid)
     raw_dir, common, _ = _pencil_hybrid_checkpoint_agreement(model, dir, nranks)
     _pencil_hybrid_agreement(model, model.owners, context)
     _pencil_validate_saved_pressure(
-        model, parent(model.fields.pe), _pencil_hybrid_thermal(model._pressure), model.step[], context,
+        model, _pencil_hybrid_stored_pressure(model, model.fields),
+        _pencil_hybrid_thermal(model._pressure), model.step[], context,
     )
     _pencil_validate_saved_antenna(
         model, map(parent, model.fields.B), _pencil_antenna_history(model._antenna),
@@ -416,13 +422,14 @@ function _pencil_hybrid_validate_rank_state(
             throw(ArgumentError("Pencil hybrid checkpoint $name differs from current layout"))
     end
     transport = _pencil_hybrid_has_force(model.fields)
-    field_names = transport ? (_PENCIL_HYBRID_FIELD_NAMES..., :E_force) : _PENCIL_HYBRID_FIELD_NAMES
-    if model._antenna !== nothing
-        field_names = (field_names..., :antenna_curl)
-    end
+    field_names = keys(_pencil_hybrid_checkpoint_live_fields(model))
     _pencil_hybrid_checkpoint_keys(state.fields, field_names)
     vectors = (:B, :E, :ui, :J, :gradp)
     vector_names = transport ? (vectors..., :E_force) : vectors
+    gyrotropic = model._pressure isa _PencilCGLPressure
+    if gyrotropic
+        vector_names = (vector_names..., :pforce)
+    end
     if model._antenna !== nothing
         vector_names = (vector_names..., :antenna_curl)
     end
@@ -433,7 +440,8 @@ function _pencil_hybrid_validate_rank_state(
             ),
         )
     end
-    for name in (:n, :pe, :ninv)
+    scalars = (:n, :pe, :ninv)
+    for name in (gyrotropic ? (scalars..., :cgl_dp) : scalars)
         getproperty(state.fields, name) isa Array{T,3} ||
             throw(ArgumentError("Pencil hybrid checkpoint requires ordinary scalar Array fields"))
     end
@@ -530,7 +538,8 @@ function _pencil_hybrid_prepare_rank_state(
         ps in populations
     ]
     return _pencil_hybrid_prepared_restore(
-        model, state, prepared, _pencil_hybrid_checkpoint_arrays(state.fields), state.fields.pe,
+        model, state, prepared, _pencil_hybrid_checkpoint_arrays(state.fields),
+        _pencil_hybrid_stored_pressure(model, state.fields),
     )
 end
 
@@ -540,8 +549,8 @@ function _pencil_hybrid_repartition_rank(
     owned = model._layout.by_rank[model._layout.rank]
     fields = _pencil_hybrid_field_arrays(model._candidate)
     if model._antenna !== nothing
-        # The inactive hyperresistive work pencils can stage the incoming
-        # source curl. Normal stepping clears them before any Ohm evaluation.
+        # The reused derivative pencils stage the incoming source curl.
+        # The carried source is published before stepping reuses this scratch.
         fields = (fields..., model._lapJ...)
     end
     targets = map(PencilArrays.global_view, fields)
@@ -582,7 +591,8 @@ function _pencil_hybrid_repartition_rank(
     _pencil_hybrid_species(model, populations; bound = false, values = true, counts = false)
     _pencil_owned_particles(populations, model.g, owned)
     return _pencil_hybrid_prepared_restore(
-        model, manifest, populations, map(parent, fields), parent(model._candidate.pe),
+        model, manifest, populations, map(parent, fields),
+        _pencil_hybrid_stored_pressure(model, model._candidate),
     )
 end
 

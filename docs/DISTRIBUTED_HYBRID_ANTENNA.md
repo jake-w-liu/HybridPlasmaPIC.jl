@@ -36,8 +36,9 @@ unchanged by the drive.
 The source applies `B ← B - integral * curl(E_antenna)` after the canonical
 magnetic and pressure subcycles. The endpoint Ohm fields and the integer
 velocity predictor are rebuilt from that driven magnetic field. For an
-Ohmic closure this includes the separate carried ideal ion force. The
-source supplies direct magnetic work. Ion exchange, electron heating,
+Ohmic closure this includes the separate carried ideal ion force. An evolving
+gyrotropic closure evaluates its pressure tensor and magnetic floor on the
+driven field at that endpoint. The source supplies direct magnetic work. Ion exchange, electron heating,
 radiation, feedback, and total-energy conservation are outside this
 prescribed source model.
 
@@ -62,6 +63,7 @@ and loading restores the actual bits from the saved source. The loader
 checks the source interval and magnetic endpoint energy before publishing.
 
 Julia and actual-rank acceptance remain to be run. Exercise fixed and timed
-drives through a signed knot crossing, closure variants with carried force,
-live rollback after a local source range error, matching and changed-layout
+drives through a signed knot crossing, closure variants with carried force
+and both gyrotropic pressures, live rollback after a local source range error,
+matching and changed-layout
 continuation, and the literal old checkpoint schemas.
