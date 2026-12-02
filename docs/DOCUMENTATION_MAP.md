@@ -85,6 +85,8 @@ records evidence for the current revision.
   recoil, electron heating and the represented momentum and energy receipts.
 - [Accounted antenna](ANTENNA_HYBRID.md) covers the signed time envelope,
   magnetic work and source restart.
+- [Raycon annulus heating](RAYCON_ANNULUS_HEATING.md) covers calibrated
+  electron power transfer, stage work and restart.
 - [Radiating EMPIC](RADIATING_EMPIC.md) covers reduced drag coupled to the
   particle current, mechanical loss and restart phase.
 - [Cold-neutral ionization](IONIZING_ELECTROSTATIC.md) covers finite inventory,

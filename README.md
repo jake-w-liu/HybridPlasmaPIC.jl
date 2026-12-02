@@ -510,6 +510,9 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
 - `ElectronIonCellDrag` applies the same pair law to periodic grid cells,
   advancing local electron recoil and heating with exact source budgets and
   restart. [Spatial source](docs/ELECTRON_ION_CELL_DRAG.md).
+- `raycon_annulus_heating` maps a calibrated Raycon electron absorption
+  profile into the toroidal annulus pressure stages with work and restart.
+  [Raycon heating](docs/RAYCON_ANNULUS_HEATING.md).
 - `RadiatingEMPICStepper` applies reduced radiation drag before drift and current
   deposition in a fixed-step relativistic periodic EMPIC collection. It keeps
   a mechanical energy and momentum ledger through restart.

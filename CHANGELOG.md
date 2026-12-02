@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- The toroidal annulus can evolve pressure with a calibrated Raycon electron
+  absorption profile, including applied and outside power and restart.
+  [Raycon heating](docs/RAYCON_ANNULUS_HEATING.md).
 - Periodic electrostatic ionization supports moving cold neutrals, rest-frame
   thresholds, drifted newborns, explicit work and momentum, and schema-2 restart.
   [Ionizing electrostatics](docs/IONIZING_ELECTROSTATIC.md).

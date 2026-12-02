@@ -19,6 +19,7 @@ const _TAH_CHECKPOINT_KEYS = (
     :last_report,
     :last_endpoint,
 )
+const _TAH_RF_CHECKPOINT_KEYS = (_TAH_CHECKPOINT_KEYS..., :rf_elapsed)
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_keys(saved, expected)
@@ -102,9 +103,10 @@ end
 
 function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
     _tah_storage(st, st.owners; values = false)
-    _tah_checkpoint_keys(saved, _TAH_CHECKPOINT_KEYS)
+    rf = st.rf_heating !== nothing
+    _tah_checkpoint_keys(saved, rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS)
     saved.integrator === :toroidal_annulus_hybrid &&
-        saved.schema === 1 &&
+        saved.schema === (rf ? 2 : 1) &&
         saved.phase === :synchronous_integer &&
         saved.initialized === true ||
         throw(ArgumentError("unsupported annular checkpoint family/schema/phase"))
@@ -184,6 +186,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         saved.rk_defect,
         saved.last_report,
         saved.last_endpoint,
+        get(saved, :rf_elapsed, zero(_CompositeQ)),
     )
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
@@ -204,9 +207,10 @@ function _tah_checkpoint_state_locked(st::ToroidalAnnulusHybridPIC, species)
     _tah_ready(st, species)
     # One complete detach also separates the BigInt children of exact reports
     # and ledgers. No captured mutable leaf remains a live simulation reference.
-    saved = deepcopy((
+    rf = st.rf_heating !== nothing
+    state = (
         integrator = :toroidal_annulus_hybrid,
-        schema = 1,
+        schema = rf ? 2 : 1,
         configuration = st._configuration,
         phase = :synchronous_integer,
         initialized = st.initialized,
@@ -226,7 +230,8 @@ function _tah_checkpoint_state_locked(st::ToroidalAnnulusHybridPIC, species)
         rk_defect = st.rk_defect,
         last_report = st.last_report,
         last_endpoint = st.last_endpoint,
-    ))
+    )
+    saved = deepcopy(rf ? merge(state, (rf_elapsed = st.rf_elapsed,)) : state)
     _tah_validate_checkpoint_locked(saved, st)
     return saved
 end
@@ -250,7 +255,8 @@ function _tah_restore_checkpoint_locked!(st::ToroidalAnnulusHybridPIC, species, 
         saved.stage_defect,
         saved.rk_defect,
         saved.last_report,
-        saved.last_endpoint;
+        saved.last_endpoint,
+        get(saved, :rf_elapsed, zero(_CompositeQ));
         provenance = true,
     )
 end

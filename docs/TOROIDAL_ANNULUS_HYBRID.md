@@ -185,7 +185,8 @@ mu0 equal to one. Weights are physical particle numbers. Electron density is
 `n=sum(q*w*S)/V`, Ji is the charge-weighted Cartesian ion current, `ui=Ji/n` and
 `ue=ui-Jcurrent/n`. Only the ideal nonrelativistic, massless-electron closure
 `EvolvingElectrons` with gamma greater than one is admitted. Pressure is stored
-and evolved; it is not reconstructed from density. There are no resistive,
+and evolved. [Optional Raycon heating](RAYCON_ANNULUS_HEATING.md) adds
+a fixed calibrated electron power profile to the pressure equation. There are no resistive,
 hyperresistive, electron-inertia, conductive, collisional or active RNG channels.
 
 Canonical CIC coefficients use folded radial endpoint nodes and periodic angular
@@ -280,6 +281,7 @@ operator/shape/component/source policies, closure, tolerances, pressure
 reservoirs, frozen normal-beta data, every ordered particle leaf and provenance,
 primary beta/pe, complete derived fields including Eohm/E/Ecov, synchronous
 clock, endpoint receipt, complete last four-stage report and cumulative work.
+RF heating adds its fixed source profile and completed exposure in schema 2.
 Private FFT plans and warm scratch are rebuilt, not serialized.
 
 Restore checks original incoming aliases before detachment, exact fixed

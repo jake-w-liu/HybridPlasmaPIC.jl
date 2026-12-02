@@ -1,0 +1,102 @@
+function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) where {T}
+    Q = _exact_rational
+    # Classify against the original radii without a rounded hypot at a contact.
+    radial = R - Q(mesh.R0)
+    radius_squared = radial^2 + Z^2
+    Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return false
+    r = _sqrt_from_exact(T, radius_squared)
+    xi = Q(r) - Q(mesh.r_inner)
+    angle = atan(_from_exact(T, Z), _from_exact(T, radial)) / mesh.tau
+    turn = _periodic_coordinate(angle, zero(T), one(T), one(T))
+    stencil = (
+        _stencil1d(CIC(), xi / Q(mesh.dx[1])),
+        _stencil1d(CIC(), Q(turn) / Q(mesh.dx[2])),
+    )
+    for offset in ((1, 1), (2, 1), (1, 2), (2, 2))
+        i = _stencil_node_index(stencil, size(power), offset, Val(:fold_x))
+        power[i...] += amount * stencil[1][2][offset[1]] * stencil[2][2][offset[2]]
+    end
+    return true
+end
+
+"""
+    raycon_annulus_heating(mesh, prob, normalized_trace; electron_species, electron_power)
+    raycon_annulus_heating(mesh, units, prob; electron_species, electron_power, launch...)
+
+Prepare a fixed axisymmetric RF source for `ToroidalAnnulusHybridPIC(...; rf_heating)`.
+Supply a completed normalized `Raycon.trace_rays(units, prob; amplitude=true, ...)`
+result, or trace it with the launch keywords. `electron_power` is the calibrated
+power in the selected negative-charge channel, in the hybrid energy per time
+unit. Each nonnegative deposition increment is placed at its poloidal midpoint.
+Power outside the annulus is reported and does not heat its electrons.
+"""
+function raycon_annulus_heating(
+    mesh::ToroidalAnnulusGrid{T},
+    prob::Raycon.RayconProblem,
+    normalized_trace::NamedTuple;
+    electron_species::Integer,
+    electron_power::Real,
+) where {T}
+    _tah_geometry(mesh)
+    1 <= electron_species <= length(prob.acharge) && prob.acharge[electron_species] < 0 ||
+        throw(ArgumentError("Raycon electron_species must select a negative-charge channel"))
+    calibrated = _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
+    hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
+        throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
+    rays, amplitude = normalized_trace.rays, normalized_trace.amplitude
+    rays isa AbstractVector && amplitude isa AbstractVector &&
+        !isempty(rays) && length(rays) == length(amplitude) ||
+        throw(ArgumentError("RF heating requires one amplitude trajectory per ray"))
+    Base.require_one_based_indexing(rays, amplitude)
+    Q = _exact_rational
+    power = zeros(_CompositeQ, mesh.n[1], mesh.n[2])
+    total = mapped = zero(_CompositeQ)
+    for (ray, transport) in zip(rays, amplitude)
+        all(key -> hasproperty(transport, key), (:sigma, :y, :dep, :status)) &&
+            hasproperty(ray, :status) &&
+            ray.status in (:end_of_span, :left_domain) &&
+            transport.status in (:end_of_span, :left_domain) ||
+            throw(ArgumentError("RF heating requires a complete ray and amplitude result"))
+        sigma, y, dep = transport.sigma, transport.y, transport.dep
+        sigma isa Vector{Float64} && y isa Matrix{Float64} && dep isa Matrix{Float64} &&
+            !isempty(sigma) && size(y) == (4, length(sigma)) &&
+            size(dep) == (length(prob.acharge), length(sigma)) &&
+            all(isfinite, sigma) && all(isfinite, y) && all(isfinite, dep) &&
+            iszero(dep[electron_species, 1]) ||
+            throw(ArgumentError("invalid Raycon trajectory or electron deposition history"))
+        for k = 2:length(sigma)
+            change = Q(dep[electron_species, k]) - Q(dep[electron_species, k-1])
+            sigma[k] >= sigma[k-1] && change >= 0 &&
+                (sigma[k] > sigma[k-1] || iszero(change)) ||
+                throw(ArgumentError("Raycon heating requires ordered, nondecreasing absorption"))
+            iszero(change) && continue
+            all(j -> y[1, j] > 0, (k - 1, k)) ||
+                throw(ArgumentError("Raycon absorbing segment has nonpositive major radius"))
+            total += change
+            R = (Q(y[1, k-1]) + Q(y[1, k])) / 2
+            Z = (Q(y[2, k-1]) + Q(y[2, k])) / 2
+            _tah_ray_midpoint!(power, mesh, R, Z, change) && (mapped += change)
+        end
+    end
+    total > 0 || throw(ArgumentError("Raycon electron channel has no positive deposited history"))
+    sum(power) == mapped || throw(ArgumentError("Raycon annular CIC weights lost power"))
+    scale = Q(calibrated) / total
+    for I in CartesianIndices(power)
+        ring_volume = mesh.n[3] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1))
+        power[I] *= scale / ring_volume
+    end
+    return _AnnulusRFHeat{T}(_tah_rf_geometry(mesh), power, Int(electron_species), Q(calibrated),
+                             mapped * scale)
+end
+
+function raycon_annulus_heating(
+    mesh::ToroidalAnnulusGrid,
+    units::PlasmaUnits,
+    prob::Raycon.RayconProblem;
+    electron_species::Integer,
+    electron_power::Real,
+    launch...,
+)
+    traced = Raycon.trace_rays(units, prob; launch..., amplitude = true)
+    return raycon_annulus_heating(mesh, prob, traced; electron_species, electron_power)
+end

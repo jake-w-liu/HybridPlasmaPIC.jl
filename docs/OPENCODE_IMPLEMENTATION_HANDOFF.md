@@ -591,7 +591,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** The [accounted hybrid antenna](ANTENNA_HYBRID.md) and [reduced radiation–EMPIC coupling](RADIATING_EMPIC.md) have source implementations with restart. RF/ray transfer and broader radiation remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The [accounted hybrid antenna](ANTENNA_HYBRID.md) and [reduced radiation–EMPIC coupling](RADIATING_EMPIC.md) have source implementations with restart. [Calibrated Raycon electron heating](RAYCON_ANNULUS_HEATING.md) supplies a fixed axisymmetric annular pressure source and restart. Other receiving channels, evolving ray feedback and broader radiation remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 

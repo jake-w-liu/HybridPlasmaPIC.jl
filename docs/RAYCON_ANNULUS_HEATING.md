@@ -1,0 +1,81 @@
+# Raycon electron heating in the toroidal annulus
+
+`raycon_annulus_heating` maps a completed Raycon absorption history to a
+fixed electron heating profile for [ToroidalAnnulusHybridPIC](TOROIDAL_ANNULUS_HYBRID.md).
+Use the same reference scales to build the Raycon problem and interpret the
+hybrid mesh. The toroidal annulus uses ion inertial lengths and ion
+gyrofrequency time units.
+
+```julia
+rays = Raycon.trace_rays(units, problem;
+    s, theta, kr, kz, amplitude=true)
+rf = raycon_annulus_heating(mesh, problem, rays;
+    electron_species=1, electron_power=0.01)
+simulation = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0, rf_heating=rf)
+init!(simulation, ions)
+step!(simulation, ions, dt)
+budget = toroidal_annulus_diagnostics(simulation, ions).rf_heating
+```
+
+Here `units` defines the normalized Raycon problem `problem`, `ions` is
+the ordered population vector, and the remaining launch and initial values
+come from the simulation setup. The shorter
+`raycon_annulus_heating(mesh, units, problem; electron_species, electron_power, s, theta, kr, kz)`
+traces with amplitude transport before constructing the source. The overload
+for precomputed histories expects positions in the normalized `d_i` units
+returned by the `PlasmaUnits` Raycon API.
+
+## Power transfer
+
+`electron_species` selects one negative-charge Raycon row. For each ray
+branch the source uses nonnegative differences of cumulative absorption
+between consecutive accepted samples. The ledger starts at zero for each
+branch. Duplicate samples at a conversion carry no additional absorption.
+A normal end or a ray leaving the plasma can provide a completed interval.
+An incomplete or nonfinite trajectory, a decreasing absorption history or
+a failed parent branch rejects source construction.
+
+The WKB amplitude history determines the spatial distribution. Supply
+`electron_power` as the total calibrated power in the selected channel, in
+normalized total energy per unit time. Every increment receives the same
+scale, given by that power divided by the selected channel's total recorded
+absorption. An increment is evaluated at the poloidal midpoint of its
+recorded trajectory segment. A midpoint inside the annulus deposits through
+radial and poloidal CIC weights with exact represented partition of unity.
+The source assigns equal power to each toroidal sector and divides by the
+actual mapped SBP volume. Midpoints outside the admitted radial interval
+contribute to `outside_power`. The source preserves
+
+```text
+electron_power = annulus_power + outside_power
+annulus_power  = sum(node_volume * deposited_power_density)
+```
+
+The fixed source is one-way and axisymmetric. The hybrid evolution does
+not retrace the rays or change the selected-channel power. Ray resolution
+controls the midpoint approximation, especially near the radial surfaces.
+Other Raycon species, wave momentum transfer, evolving launch power and
+self-consistent deposition feedback remain open.
+
+## Evolution, work and restart
+
+At every actual annular RK stage, the pressure equation adds
+`(gamma-1)*deposited_power_density` before the complete rate rounds.
+The changed pressures feed the later-stage Ohm solve and the final field
+refresh. The source does not inject any charge or particle momentum.
+The RF work uses the exact sum of the represented accepted durations.
+The diagnostic separates this applied work and the power assigned outside
+the annulus from the remaining represented spatial and RK defects. The
+original annular report keeps its full stage-energy balance, including the
+source in its raw stage defect. `budget.cumulative_stage_defect` subtracts
+the RF work from that raw history.
+
+Raw checkpoints and checksummed archives use schema 2 with the complete
+fixed power profile and cumulative exposure when RF is active. Restore
+requires the matching mesh, fixed profile and physical model and checks
+the completed endpoint and exposure before publication. The unforced
+annular model retains schema 1. Rejected steps do not record source work.
+
+Exact-revision runtime, spatial deposition refinement, absorption
+calibration, equilibrium response, restart continuation and resource
+qualification remain open.

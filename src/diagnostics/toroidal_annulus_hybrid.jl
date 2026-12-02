@@ -82,7 +82,7 @@ function toroidal_annulus_diagnostics(
         )
         nominal = Q(mesh.tau)^2 * Q(mesh.R0) * (Q(mesh.r_outer)^2 - Q(mesh.r_inner)^2) / 2
         energy = sum(reservoirs)
-        return (
+        result = (
             time = st.time,
             step = st.step,
             last_dt = st.last_dt,
@@ -136,6 +136,25 @@ function toroidal_annulus_diagnostics(
             last_endpoint = deepcopy(st.last_endpoint),
             observed_endpoint = observed,
         )
+        heat = st.rf_heating
+        heat === nothing && return result
+        outside = heat.electron_power - heat.annulus_power
+        work = st.rf_elapsed * heat.annulus_power
+        last_work = Q(st.last_dt) * heat.annulus_power
+        rf = (
+            electron_species = heat.electron_species,
+            power_density = copy(heat.density),
+            total_electron_power = heat.electron_power,
+            annulus_power = heat.annulus_power,
+            outside_power = outside,
+            last_work = last_work,
+            cumulative_work = work,
+            cumulative_outside_energy = st.rf_elapsed * outside,
+            last_stage_defect = st.last_report === nothing ? zero(_CompositeQ) :
+                st.last_report.stage_defect - last_work,
+            cumulative_stage_defect = st.stage_defect - work,
+        )
+        return merge(result, (rf_heating = deepcopy(rf),))
     finally
         _tah_release(st)
     end

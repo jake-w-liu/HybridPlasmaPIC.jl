@@ -184,6 +184,7 @@ include("models/sheared_periodic_hybrid_pic.jl")
 include("models/cuda_hybrid.jl")
 include("initial_conditions/sheared_hybrid.jl")
 include("meshes/toroidal_annulus_mesh.jl")
+include("electrons/annulus_rf_heating.jl")
 include("coupling/toroidal_annulus_hybrid_coupling.jl")
 include("fields/toroidal_annulus_hybrid_operators.jl")
 include("models/toroidal_annulus_hybrid_pic.jl")
@@ -251,6 +252,7 @@ include("io/restart.jl")
 # --- Verification ---
 include("verification/normalization.jl")
 include("raycon/Raycon.jl")                   # RAYCON port (normalized API needs PlasmaUnits)
+include("raycon/annulus_heating.jl")
 include("verification/shock_sweep.jl")        # run_perp_shock (used by Oracles/Campaign)
 include("verification/shock_campaign.jl")
 include("verification/shock_convergence.jl")
@@ -633,7 +635,7 @@ export RayMedium,
     hybrid_wavenumbers,
     wave_group_velocity,
     trace_ray
-export Raycon
+export Raycon, raycon_annulus_heating
 export write_field, read_field, async_save
 export mach_sweep, convergence_study
 

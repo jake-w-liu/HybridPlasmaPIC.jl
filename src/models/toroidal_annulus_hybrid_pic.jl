@@ -54,7 +54,7 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
 """
     ToroidalAnnulusHybridPIC(mesh, species; closure, beta0, pe0=0,
         pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
-        refresh_rtol=sqrt(eps(T)))
+        refresh_rtol=sqrt(eps(T)), rf_heating=nothing)
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
@@ -67,6 +67,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const beta::NTuple{3,Array{T,3}}
     const fields::F
     const pressure_reservoir::NTuple{2,T}
+    const rf_heating::Union{Nothing,_AnnulusRFHeat{T}}
     const div_rtol::T
     const div_atol::T
     const refresh_rtol::T
@@ -87,6 +88,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
+    rf_elapsed::_CompositeQ
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
@@ -98,6 +100,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         beta::NTuple{3,Array{T,3}},
         fields::F,
         pressure_reservoir::NTuple{2,T},
+        rf_heating::Union{Nothing,_AnnulusRFHeat{T}},
         div_rtol::T,
         div_atol::T,
         refresh_rtol::T,
@@ -118,6 +121,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         controller_work::_CompositeQ,
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
+        rf_elapsed::_CompositeQ,
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
@@ -129,6 +133,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             beta,
             fields,
             pressure_reservoir,
+            rf_heating,
             div_rtol,
             div_atol,
             refresh_rtol,
@@ -149,6 +154,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             controller_work,
             stage_defect,
             rk_defect,
+            rf_elapsed,
             last_report,
             last_endpoint,
             busy,
@@ -158,7 +164,7 @@ end
 
 function _tah_configuration(st)
     m = st.mesh
-    return (
+    config = (
         precision = eltype(st.beta[1]),
         n = m.n,
         R0 = m.R0,
@@ -194,6 +200,8 @@ function _tah_configuration(st)
         div_atol = st.div_atol,
         refresh_rtol = st.refresh_rtol,
     )
+    heat = st.rf_heating
+    return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
 end
 
 function _tah_normal_flux(st, beta)
@@ -230,6 +238,9 @@ function _tah_owned_arrays(st)
         st._weights,
         st._components,
     ]
+    if st.rf_heating !== nothing
+        push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
+    end
     append!(arrays, st._weights)
     for p in st.owners
         append!(arrays, _tah_particle_arrays(p))
@@ -354,8 +365,10 @@ function ToroidalAnnulusHybridPIC(
     div_rtol = sqrt(eps(T)),
     div_atol = zero(T),
     refresh_rtol = sqrt(eps(T)),
+    rf_heating = nothing,
 ) where {T}
     _tah_geometry(mesh)
+    heat = _tah_rf_bind(mesh, rf_heating)
     closure isa EvolvingElectrons{T} ||
         throw(ArgumentError("annular hybrid requires grid-precision EvolvingElectrons"))
     closure.γ > one(T) && isfinite(closure.γ) ||
@@ -449,6 +462,7 @@ function ToroidalAnnulusHybridPIC(
         beta,
         fields,
         reservoirs,
+        heat,
         r,
         a,
         refresh,
@@ -469,11 +483,13 @@ function ToroidalAnnulusHybridPIC(
         z,
         z,
         z,
+        z,
         nothing,
         nothing,
         Threads.Atomic{Bool}(false),
     )
-    st._configuration = _tah_configuration(st)
+    config = _tah_configuration(st)
+    st._configuration = heat === nothing ? config : deepcopy(config)
     _tah_storage(st, species)
     return st
 end
@@ -696,6 +712,7 @@ function _tah_phase(
     rk,
     report,
     endpoint,
+    rf_elapsed,
 )
     T = eltype(st.beta[1])
     reservoirs isa NTuple{3,_CompositeQ} && all(x -> _sce_q_finite(x) && x >= 0, reservoirs) ||
@@ -715,6 +732,7 @@ function _tah_phase(
         energy - initial + outward - controller == defect + rk &&
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
+    _tah_rf_phase(st, time, count, h, rf_elapsed)
     _tah_report_valid(endpoint)
     isequal(endpoint.dt, h) ||
         throw(ArgumentError("annular endpoint duration differs from completed interval"))
@@ -798,6 +816,7 @@ function _tah_ready(st, species)
         st.rk_defect,
         st.last_report,
         st.last_endpoint,
+        st.rf_elapsed,
     )
     observed = _tah_rhs!(st.work.endpoint_rate, st, st._committed, st.last_dt)
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
@@ -819,7 +838,8 @@ function _tah_publish!(
     defect,
     rk,
     report,
-    endpoint;
+    endpoint,
+    rf_elapsed;
     provenance = false,
 )
     # All graph/range/source/boundary/ledger checks and allocations precede these stores.
@@ -841,6 +861,7 @@ function _tah_publish!(
     st.time, st.step, st.last_dt = time, count, h
     st.initial_energy, st.outward_work, st.controller_work = initial, outward, controller
     st.stage_defect, st.rk_defect = defect, rk
+    st.rf_elapsed = rf_elapsed
     st.last_report, st.last_endpoint = report, endpoint
     st.initialized = true
     return st
@@ -874,6 +895,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z,
             nothing,
             endpoint,
+            z,
         )
         _tah_storage(st, species)
         return _tah_publish!(
@@ -890,6 +912,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z,
             nothing,
             endpoint,
+            z,
         )
     finally
         _tah_release(st)
@@ -927,6 +950,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         outward, controller =
             st.outward_work + report.outward_work, st.controller_work + report.controller_work
         defect, rk = st.stage_defect + report.stage_defect, st.rk_defect + report.rk_defect
+        rf_elapsed = st.rf_heating === nothing ? st.rf_elapsed : st.rf_elapsed + _exact_rational(h)
         _tah_phase(
             st,
             after,
@@ -941,6 +965,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             rk,
             report,
             endpoint,
+            rf_elapsed,
         )
         _tah_storage(st, species)
         return _tah_publish!(
@@ -957,6 +982,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             rk,
             report,
             endpoint,
+            rf_elapsed,
         )
     finally
         _tah_release(st)
