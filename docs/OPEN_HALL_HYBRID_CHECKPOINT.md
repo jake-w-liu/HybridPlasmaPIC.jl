@@ -58,6 +58,13 @@ are rejected; there is no implicit migration. The complete saved carried fields
 are authoritative. Validation checks their finite/floor/zero/direct-constraint
 requirements without projecting or otherwise changing incoming B.
 
+The independent-row projector preserves the payload layout and the historical
+meaning of `worst_equation`, which records the largest residual across all
+original native constraint rows. Solver acceptance uses its separate retained
+rows and still checks every physical constraint. Schema 1 loads the historical
+fields and report as saved. Later steps use the current projector, so compare
+bitwise uninterrupted and resumed runs within the same implementation revision.
+
 Old destination physical values, public q/m, counts, clock/report and RNG
 metadata values are replaceable. The destination must still have its fixed
 ordinary storage, bound particle objects, geometry, cache shapes, independent

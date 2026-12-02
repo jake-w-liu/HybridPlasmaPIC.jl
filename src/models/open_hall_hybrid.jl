@@ -1315,7 +1315,8 @@ _open_hall_magnetic(B, op) = prod(_exact_rational, op.dx) * _mixed_qdot(B, B, op
 _open_hall_power(B, rate, op) = prod(_exact_rational, op.dx) * _mixed_qdot(B, rate, op)
 
 function _open_hall_projection_metrics!(w, report; field)
-    equation = report.solve.equation
+    # Keep the stored report quantity comparable to the full-row schema-1 history.
+    equation = report.solve.full_equation
     constraint = report.solve.constraints
     w.worst_equation = max(w.worst_equation, equation.residual)
     w.worst_constraint =

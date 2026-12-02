@@ -72,23 +72,38 @@ V = {v: div v=0, vx(left/right)=0, (curl v)x(left/right)=0}.
 ```
 
 It includes nontrivial transverse modes and arbitrary x-dependent tangential
-fields in the transverse derivative nullspace. It is not an arbitrary-normal-B
-or transparent Hall outflow law. All represented DC/Nyquist nulls and dependent
-constraint rows remain; no inverse wavenumber or rank cutoff removes them.
+fields in the transverse derivative nullspace. The space describes a
+perpendicular boundary and retains every represented DC and Nyquist mode.
 
-Projection first eliminates normal face DOFs structurally (Rn). With
-Gr=(dx·div, dx·left/right normal curl) and Q=I3⊗Qx, it solves the consistent
-singular equation `Gr Rn Q⁻¹ Grᵀ λ = Gr Rn v` using cold, unshifted,
-unpreconditioned MINRES-QLP. It builds the candidate and complete correction
-privately. O(cells + constraint rows) storage includes six full solver vectors,
-empty optional/history vectors, and fixed field/face/FFT packing buffers.
-No assembled matrix, inverse, iteration history or checkpointed warm state is
-used. Every matvec performs multiple mixed transforms. Convergence, native
-adjoint conditioning, allocation and cost are unmeasured.
+Projection first eliminates normal face DOFs structurally (`Rn`). Let
+`G = (dx·div, dx·left/right normal curl)` and `Q = I3 ⊗ Qx`. On every
+transverse mode with a nonzero odd derivative symbol, the tangential component
+along its wavevector spans the divergence rows, and its perpendicular
+component spans the face-current rows independently. In the joint transverse
+nullspace, the two dependencies in divergence are the `Qx`-weighted sums
+separately over odd and even x rows. Each face-current block has one sum
+constraint per joint-null class. An odd transverse axis contributes a single
+class, and an even one contributes one per parity (DC and Nyquist).
 
-A solver success flag is required and insufficient: every solve is followed by
-fresh exact stored-row true-residual comparison and direct divergence/normal
-current checks. Normal faces must be stored zero. Source-scaled direct gates
+Remove one representative row per dependency: the first odd and first even x
+row in each product of transverse classes, and the first row of each class on
+each face. The retained row map `K` gives the full-rank multiplier equation
+`K G Rn Q⁻¹ Gᵀ Kᵀ λ = K G Rn v`. It has the original Q projection in exact
+stored-symbol algebra for any rank permitted by the geometry. No numerical
+rank cutoff or approximate null vector chooses the rows. Cold, unshifted,
+unpreconditioned MINRES-QLP still has the original bounded iteration policy.
+The caller receives outputs only after the full represented checks. Workspace
+storage remains O(cells + rows) and no dense operator is assembled.
+
+The fresh exact comparison of stored rows, `solve.equation`, measures the
+retained system under the prescribed tolerances. `solve.full_equation` reports
+the historical residual observation over every original row. Since the native
+operator rounds each row separately, that full equation can have an incompatible
+null component even with valid input. It is a diagnostic. Fresh direct checks
+measure the actual divergence and normal current of the entire candidate,
+including the rows omitted from the multiplier equation, in addition to the
+solver's success and strict retained-equation gate.
+Normal faces must be stored zero. Source-scaled direct gates
 use stored-symbol bounds `gdiv=dx*(2/dx+Σ|ky|+Σ|kz|)` and
 `gj=dx*(Σ|ky|+Σ|kz|)`; these are scales, not FFT error theorems. Reports include
 actual residuals and thresholds. Exact rational comparisons prevent overflowed

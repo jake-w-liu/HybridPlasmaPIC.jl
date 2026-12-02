@@ -21,6 +21,8 @@ struct MixedHallProjectionWorkspace{D,T,S}
     n::NTuple{D,Int}
     L::NTuple{D,T}
     solver::S
+    constraint_rows::Vector{Int}
+    full_rhs::Vector{T}
     rhs::Vector{T}
     image::Vector{T}
     volume::Array{T,D}
@@ -34,15 +36,67 @@ struct MixedHallProjectionWorkspace{D,T,S}
     adjoint::NTuple{3,Array{T,D}}
 end
 
-function _mixed_constraint_count(op)
+# A transverse odd-derivative joint null consists of the constants on each
+# product of transverse parity classes. An odd axis contributes one class
+# (DC); an even axis contributes two (DC and Nyquist).
+function _mixed_constraint_layout(op::MixedShockOperators{D}) where {D}
+    tail = Base.tail(op.n)
     cells = _mixed_count(op.n)
-    faces = _mixed_count(Base.tail(op.n))
-    return Base.Checked.checked_add(cells, Base.Checked.checked_mul(2, faces))
+    faces = _mixed_count(tail)
+    classes = map(n -> iseven(n) ? 2 : 1, tail)
+    full = Base.Checked.checked_add(cells, Base.Checked.checked_mul(2, faces))
+    return (
+        cells = cells,
+        faces = faces,
+        classes = classes,
+        full = full,
+        rows = full - 4 * prod(classes),
+    )
+end
+
+# In each transverse null class, the two Qx-weighted divergence sums over odd
+# and even x nodes vanish once normal faces are masked. Each face also has a
+# zero sum of its normal-current rows in that class. Delete one representative
+# of each disjoint dependency. Every active transverse mode has independent
+# divergence and face-current rows, driven by its parallel and perpendicular
+# tangential components, respectively. The retained system has full row rank.
+function _mixed_constraint_basis!(indices::Vector{Int}, op, check::Bool)
+    layout = _mixed_constraint_layout(op)
+    length(indices) == layout.rows ||
+        throw(DimensionMismatch("mixed projection constraint basis size changed"))
+    transverse = CartesianIndices(Base.tail(op.n))
+    nx, cells, faces = op.n[1], layout.cells, layout.faces
+    used = 0
+    for row = 1:layout.full
+        column = row <= cells ? (row - 1) ÷ nx + 1 : mod1(row - cells, faces)
+        I = transverse[column]
+        representative = all(d -> I[d] <= layout.classes[d], eachindex(layout.classes))
+        if representative && (row > cells || mod1(row, nx) <= 2)
+            continue
+        end
+        used += 1
+        if check
+            indices[used] == row ||
+                throw(ArgumentError("mixed projection constraint basis changed"))
+        else
+            indices[used] = row
+        end
+    end
+    return indices
+end
+
+@inline function _mixed_constraint_face_index(row, nx, faces)
+    if row <= faces
+        return (row - 1) * nx + 1
+    end
+    return (row - faces) * nx
 end
 
 function MixedHallProjectionWorkspace(op::MixedShockOperators{D,T}) where {D,T}
     _mixed_storage(op)
-    rows = _mixed_constraint_count(op)::Int
+    layout = _mixed_constraint_layout(op)
+    rows = layout.rows
+    indices = _mixed_constraint_basis!(Vector{Int}(undef, rows), op, false)
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
     solver = Krylov.MinresQlpWorkspace(rows, rows, Vector{T})
@@ -50,6 +104,8 @@ function MixedHallProjectionWorkspace(op::MixedShockOperators{D,T}) where {D,T}
         op.n,
         op.L,
         solver,
+        indices,
+        zeros(T, layout.full)::Vector{T},
         zeros(T, rows)::Vector{T},
         zeros(T, rows)::Vector{T},
         A(),
@@ -80,6 +136,8 @@ _mixed_solver_empty(s) = (s.Δx, s.vₖ, s.npc_dir)
 _mixed_solver_stats(s) = (s.stats.residuals, s.stats.Aresiduals, s.stats.qvals, s.stats.Acond)
 _mixed_projection_arrays(w) = (
     _mixed_projection_fields(w)...,
+    w.constraint_rows,
+    w.full_rhs,
     w.rhs,
     w.image,
     _mixed_solver_full(w.solver)...,
@@ -90,7 +148,11 @@ _mixed_projection_arrays(w) = (
 function _mixed_projection_storage(w::MixedHallProjectionWorkspace{D,T}, op) where {D,T}
     w.n == op.n && w.L == op.L ||
         throw(ArgumentError("mixed projection workspace geometry changed"))
-    rows = _mixed_constraint_count(op)::Int
+    layout = _mixed_constraint_layout(op)
+    rows = layout.rows
+    length(w.full_rhs) == layout.full ||
+        throw(DimensionMismatch("mixed projection full constraint observation shape changed"))
+    _mixed_constraint_basis!(w.constraint_rows, op, true)
     s = w.solver
     s isa Krylov.MinresQlpWorkspace{T,T,Vector{T}} ||
         throw(ArgumentError("mixed projection requires the concrete CPU MINRES-QLP workspace"))
@@ -173,34 +235,39 @@ function _mixed_normal_current!(out, vector, op)
     return out
 end
 
-# Gr = (dx*div, dx*left/right Jx). Normal B DOFs are masked structurally.
+# G = (dx*div, dx*left/right Jx); select only independent multiplier rows.
+@inline function _mixed_constraint_value(row, op, w, layout)
+    if row <= layout.cells
+        return op.dx[1] * w.divergence[row]
+    end
+    face = _mixed_constraint_face_index(row - layout.cells, op.n[1], layout.faces)
+    return op.dx[1] * w.current[face]
+end
+
 function _mixed_constraints!(rows, vector, op::MixedShockOperators{D,T}, w) where {D,T}
     _mixed_divergence!(w.divergence, vector, op)
     _mixed_normal_current!(w.current, vector, op)
-    cells = length(w.divergence)
-    for i = 1:cells
-        rows[i] = op.dx[1] * w.divergence[i]
-    end
-    index = cells
-    for side in (1, op.n[1]), I in CartesianIndices(Base.tail(op.n))
-        index += 1
-        rows[index] = op.dx[1] * w.current[CartesianIndex((side, Tuple(I)...))]
+    layout = _mixed_constraint_layout(op)
+    for i in eachindex(w.constraint_rows)
+        rows[i] = _mixed_constraint_value(w.constraint_rows[i], op, w, layout)
     end
     _mixed_finite(rows, "mixed scaled constraints")
     return rows
 end
 
-# Ordinary Euclidean Gr^T; Q inverse and Rn follow separately.
+# Scatter the retained rows into the full inventory before applying G^T.
 function _mixed_constraint_transpose!(out, rows, op::MixedShockOperators{D,T}, w) where {D,T}
-    cells = length(w.volume)
-    for i = 1:cells
-        w.volume[i] = rows[i]
-    end
+    layout = _mixed_constraint_layout(op)
+    fill!(w.volume, zero(T))
     fill!(w.face, zero(T))
-    index = cells
-    for side in (1, op.n[1]), I in CartesianIndices(Base.tail(op.n))
-        index += 1
-        w.face[CartesianIndex((side, Tuple(I)...))] = rows[index]
+    for i in eachindex(w.constraint_rows)
+        row = w.constraint_rows[i]
+        if row <= layout.cells
+            w.volume[row] = rows[i]
+        else
+            face = _mixed_constraint_face_index(row - layout.cells, op.n[1], layout.faces)
+            w.face[face] = rows[i]
+        end
     end
     for c = 1:3
         _mixed_transpose!(out[c], w.volume, op, c)
@@ -271,17 +338,32 @@ function _mixed_direct_constraints(vector, op, w, relative, absolute, source)
     )
 end
 
-# Exact products of finite stored values; no rounded tolerance/subtraction accepts a solve.
-function _mixed_true_residual(rhs, image, controls)
-    residual = zero(Rational{BigInt})
-    magnitude = zero(Rational{BigInt})
-    for i in eachindex(rhs, image)
-        b, value = _exact_rational(rhs[i]), _exact_rational(image[i])
-        residual = max(residual, abs(b - value))
-        magnitude = max(magnitude, abs(b))
+# Compare the original uncompressed native rows and the actual multiplier
+# equation in one pass. Only the retained rows determine solver acceptance.
+function _mixed_projection_residual(w, op, layout, controls)
+    residual = magnitude = zero(Rational{BigInt})
+    full_residual = full_magnitude = zero(Rational{BigInt})
+    next = 1
+    for row in eachindex(w.full_rhs)
+        retained = next <= length(w.constraint_rows) && row == w.constraint_rows[next]
+        value = retained ? w.image[next] : _mixed_constraint_value(row, op, w, layout)
+        isfinite(value) || throw(ArgumentError("mixed scaled constraint image must be finite"))
+        b = _exact_rational(w.full_rhs[row])
+        defect = abs(b - _exact_rational(value))
+        full_residual = max(full_residual, defect)
+        full_magnitude = max(full_magnitude, abs(b))
+        if retained
+            residual = max(residual, defect)
+            magnitude = max(magnitude, abs(b))
+            next += 1
+        end
     end
     tolerance = controls.atol + controls.rtol * magnitude
-    return (residual = residual, tolerance = tolerance, passed = residual <= tolerance)
+    full_tolerance = controls.atol + controls.rtol * full_magnitude
+    return (
+        (residual = residual, tolerance = tolerance, passed = residual <= tolerance),
+        (residual = full_residual, tolerance = full_tolerance, passed = full_residual <= full_tolerance),
+    )
 end
 
 function _mixed_work_gate(value, norm1, norm2, relative, absolute)
@@ -317,6 +399,11 @@ end
 function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w, controls) where {D,T}
     _mixed_mask!(w.masked, input, op)
     _mixed_constraints!(w.rhs, w.masked, op, w)
+    layout = _mixed_constraint_layout(op)
+    for i in eachindex(w.full_rhs)
+        w.full_rhs[i] = _mixed_constraint_value(i, op, w, layout)
+    end
+    _mixed_finite(w.full_rhs, "mixed full scaled constraint source")
     operator = _MixedHallNormal{T,typeof(op),typeof(w)}(op, w)
     # No x0, preconditioner, shift, linesearch or history. The validated cold
     # workspace keeps the six-vector path; solver status is never sufficient.
@@ -342,13 +429,17 @@ function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w, contr
         w.candidate[c][I] = w.masked[c][I] - w.beta1[c][I]
     end
     foreach(a -> _mixed_finite(a, "mixed projected candidate"), (w.beta..., w.candidate...))
-    mul!(w.image, operator, w.solver.x)
-    equation = _mixed_true_residual(w.rhs, w.image, controls)
+    # beta1 is the fresh transpose image of the returned multiplier. The
+    # forward application here completes the same matvec without repeating
+    # the unchanged transpose, and leaves the full native rows available.
+    _mixed_constraints!(w.image, w.beta1, op, w)
+    equation, full_equation = _mixed_projection_residual(w, op, layout, controls)
     source = _exact_rational(max(_mixed_vector_maxabs(w.masked), _mixed_vector_maxabs(w.beta1)))
     constraints =
         _mixed_direct_constraints(w.candidate, op, w, controls.rtol, controls.atol, source)
     return (
         equation = equation,
+        full_equation = full_equation,
         constraints = constraints,
         iterations = w.solver.stats.niter,
         solver_solved = w.solver.stats.solved,
@@ -362,9 +453,11 @@ end
         work_rtol=100eps(T), work_atol=0, maxiter=200)
 
 Project onto mixed divergence-free fields with both face Bx and Jx zero. Uses
-normal-face DOF elimination and a consistent singular Q-orthogonal multiplier
-solve, retaining DC/Nyquist nulls. True equation, fresh direct constraints,
-orthogonality and energy gates must all pass before any output copies. Returns
+normal-face DOF elimination and an independent constraint row basis for the
+Q-orthogonal multiplier solve. Algebraically dependent DC/Nyquist rows are
+excluded from that equation. Its true residual, fresh direct checks of all
+physical constraints, orthogonality and energy must pass before output copies.
+The redundant full native equation residual is reported separately. Returns
 exact normalized-Q residual/work/energy ledgers and a borrowed private correction.
 This is a restrictive perpendicular boundary space, not a Hall shock solver.
 """

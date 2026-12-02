@@ -130,6 +130,64 @@ end
     end
 end
 
+@testset "Mixed Hall projection solves independent rows and checks every physical row" begin
+    # At k_y=k_z=1 form a feasible interior tangent wave plus a known
+    # correction: volume multiplier Qx*cos(y+z), right current multiplier
+    # cos(y+z), and a transverse-DC normal field. Both tangent corrections
+    # are derived from the Euclidean transpose and measured in Q units.
+    for T in (Float32, Float64), nx in (3, 4)
+        op = MixedShockOperators((nx, 4, 4), (T(nx - 1), T(2π), T(2π)))
+        target = ntuple(_ -> zeros(T, op.n), 3)
+        input = map(copy, target)
+        sine = T[0, 1, 0, -1]
+        for I in CartesianIndices(op.n)
+            x, y, z = Tuple(I)
+            wave = sine[mod1(y + z - 1, 4)] / 8
+            interior = 1 < x < nx
+            target[2][I] = interior ? wave : zero(T)
+            target[3][I] = -target[2][I]
+            input[1][I] = T(1 / 16)
+            input[2][I] = target[2][I] + wave - (x == nx ? 2wave : zero(T))
+            input[3][I] = target[3][I] + wave + (x == nx ? 2wave : zero(T))
+        end
+        out = map(similar, input)
+        report = project_mixed_field!(out, input, op, MixedHallProjectionWorkspace(op))
+        @test report.solve.equation.passed && report.solve.constraints.passed
+        @test report.work_passed && report.energy_passed
+        @test all(maximum(abs, out[c] .- target[c]) <= 128eps(T) for c in 1:3)
+    end
+
+    # A represented Float64 divergence can break a redundant SBP sum even
+    # on a nearly feasible field. In the odd-y/odd-z class, the x=3 rows
+    # (b - 1)/2 and (-b - 1)/2 round asymmetrically before transverse
+    # cancellation. The original full equation then has no algebraic solution.
+    n = (5, 4, 4)
+    op = MixedShockOperators(n, (4.0, Float64(2π), Float64(2π)))
+    feasible = ntuple(_ -> zeros(n), 3)
+    sine = (0.0, 1.0, 0.0, -1.0)
+    cosine = (1.0, 0.0, -1.0, 0.0)
+    for y = 1:4, z = 1:4
+        feasible[1][2, y, z] = cosine[y]
+        feasible[2][1, y, z] = -sine[y]
+        feasible[2][3, y, z] = sine[y] / 2
+    end
+    input = map(copy, feasible)
+    b = 2.0^-53
+    for z = 1:4
+        input[1][4, 1, z] = b * cosine[z]
+        input[3][3, 1, z] = -(b / 2) * sine[z]
+        input[3][5, 1, z] = b * sine[z]
+    end
+    out = map(similar, input)
+    report = project_mixed_field!(out, input, op, MixedHallProjectionWorkspace(op))
+    @test report.solve.equation.passed && report.solve.constraints.passed
+    @test report.work_passed && report.energy_passed
+    @test !report.solve.full_equation.passed
+    # In Q norm the exact projection cannot increase the distance to the
+    # known feasible field. 16b also allows for stored-sample rounding.
+    @test all(maximum(abs, out[c] .- feasible[c]) <= 16b for c in 1:3)
+end
+
 @testset "Mixed Hall uniform upstream equilibrium" begin
     for T in (Float32, Float64), D in (2, 3)
         n = D == 2 ? (5, 4) : (4, 3, 3)
