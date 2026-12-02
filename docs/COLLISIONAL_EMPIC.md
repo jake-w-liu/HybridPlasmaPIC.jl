@@ -13,8 +13,8 @@ positive masses and nonnegative weights. Every population is mobile. The inner
 state uses `relativistic=false`, zero background charge and
 `neutrality=:require`. The default `:carried_fast_half` policy requires
 unscheduled `n_sub=1`. The opt-in `:integer_endpoint` policy accepts any fixed
-positive `n_sub` and both synchronous and dividing-stride collections. NGP, CIC
-and TSC use the canonical EMPIC source and gather rules.
+positive `n_sub` with synchronous, dividing-stride or persistent-event
+collections. NGP, CIC and TSC use the canonical EMPIC source and gather rules.
 Nearest rounding and gradual underflow are required; no arithmetic mode is
 changed. The wrapper borrows the inner state exclusively.
 
@@ -30,6 +30,8 @@ step!(composed, species, dt)
 diagnostic = electromagnetic_diagnostics(composed, species)
 save_checkpoint(path, composed, species)
 archive_run(archive_path, composed, species; rng_seed)
+# Resume into another matching wrapper and its owned species.
+load_archive!(destination, destination_species, archive_path)
 ```
 
 Here `inner`, the ordered populations, positive resolved `dt`, explicit
@@ -38,10 +40,16 @@ by the caller. A scalar or symmetric species-by-species matrix supplies
 `coulomb_log`; zero entries disable channels. The wrapper deeply copies the RNG
 and logarithms. Particle objects, order, counts, charges, masses and field
 geometry are fixed. Under the endpoint policy, `dt` is the upper macro interval.
-Each positive call may use a different resolved interval up to that bound,
-with resolved `dt_call/n_sub`. For a dividing inner state,
+Each positive call may use a different resolved interval up to that bound.
+Synchronous and dividing states require resolved `dt_call/n_sub`. Persistent
+states apply the existing interval and event-budget rules to the actual
+deadline and field partition. For a dividing inner state,
 `set_empic_schedule!(composed; species_stride=[...])` updates future strides
-under the same guard and keeps completed per-row intervals. Initialization requires physical full-time
+and keeps completed per-row intervals. With `species_dt` on the inner state,
+the wrapper's schedule setter accepts the persistent proposal keywords
+`species_dt`, `species_adaptive`, `species_dt_min`, `schedule_limits` and
+`event_budget`. These settings apply to future decisions and preserve pending
+deadlines. Initialization requires physical full-time
 velocities and seeded physical E/B, resets the physical clock, and preserves the
 current RNG stream. Reinitializing a previously advanced inner state requires
 the caller to supply physical initial velocities and fields again.
@@ -64,10 +72,11 @@ normalization. D<3 retains the collision owner's unit reference transverse exten
 The collision kernel retains its original masses, signed charges, timestep,
 widths, count conversion and pair-rate factors. Equal macro-weights inherit its
 pairwise momentum/energy conservation to roundoff. Unequal macro-weights inherit
-its conservation in expectation. Finite collision intervals still have sampling
+its conservation in expectation. Populations without an active charged pair
+channel remain in their carried phase. Finite collision intervals still have sampling
 and discretization error. No relativistic collision substitution, bath, fixed
-background energy reservoir, source injection, particle growth, persistent
-event or coupled controller, or device/distributed evolution is supplied here.
+background energy reservoir, source injection, particle growth, full-time
+Euler–Heun error controller, or device/distributed evolution is supplied here.
 
 ## Ordering, publication and diagnostics
 
@@ -95,6 +104,32 @@ actual drift starts with the first collision's output. The second uses the
 new positions and completed intervals. Both calls use the same staged RNG.
 Weak stochastic order and convergence under changes in macro intervals or
 strides remain to be measured.
+
+### Persistent event endpoint
+
+Select `species_dt` on a generic `EMPIC` collection and use
+`collision_velocity_policy=:integer_endpoint` on the wrapper. The event
+calendar still sets the field segments and per-species kicks. At a collision
+boundary, the carried velocity for population `i` is centered at the exact
+calendar midpoint of `last[i]` and `next[i]`. The signed difference from this
+midpoint to the common boundary `time` gives the Boris map duration. The
+collision uses that exact rational duration with the stored charge, mass and
+gathered fields. A velocity centered in the future maps backward, a centered
+velocity already at the boundary needs no map, and a velocity centered in
+the past maps forward. Boundary E is gathered directly and B is centered
+using the preceding actual field segment. The inverse phase map uses the
+same fields. These frozen-field maps define the split convention.
+
+The field-first split scatters after the canonical event advance. The
+two-sided split also scatters before that advance at the previous boundary,
+using full-time velocities for the first step. A pending kick at the
+boundary remains due and is executed by the original event calendar when the
+following field advance begins. Only changed velocities are mapped back.
+The endpoint collision updates the staged velocity shadow. The completed
+segments and their charge and current history retain the actual preceding
+drift sources. The next trajectory uses the new velocities. Diagnostics
+report the exact calendar `source_time` and rounded `collision_public_time`.
+The source count tracks the completed inner macro calls in this policy.
 
 Collisions leave positions, charges, masses, weights and provenance unchanged.
 The stored current remains the actual preceding drift source, and charge
@@ -134,10 +169,15 @@ sources and declared velocity phases; the wrapper adds no injection-current mode
 
 ## Restart and remaining work
 
-Both `:collisional_empic` schemas tag the endpoint as
+The first two `:collisional_empic` schemas tag the endpoint as
 `collision_position_policy=:new_integer`. Schema 1 uses
 `collision_velocity_policy=:carried_fast_half` and `split_policy=1`.
 Schema 2 uses `:integer_endpoint` with last and cumulative work in both phases.
+Schema 3 uses `:integer_endpoint` with
+`collision_position_policy=:persistent_event_endpoint`. It embeds the
+canonical persistent payload with proposals, exact pending deadlines,
+segment reports and postcollision velocities, plus the collision work
+receipts. A destination must have the matching schedule family.
 `split_policy=1` stores the field-then-collision composition. `split_policy=2`
 stores the two-sided composition and its separate initial-half work.
 Each embeds the canonical generic EMPIC collection payload, the complete
@@ -147,7 +187,9 @@ when selected. Only initialized ready boundaries save. The original field/curren
 projection or recomputation. Full RNG state, not seed provenance, determines
 stochastic continuation in the same Julia runtime/platform.
 
-Restore validates and detaches the complete incoming graph before publication.
+Use `load_checkpoint!` for a raw checkpoint and `load_archive!` to verify
+the run checksum and restore its payload. Both validate and detach the complete
+incoming graph before publication.
 Destinations require matching fixed population counts and ordinary Vector
 storage; saved weights, ids/tags, phase space and physical fields replace their
 values in place. Field/collision configuration, normalization and RNG algorithm
@@ -160,7 +202,11 @@ compiler assertions and tolerances remain unchanged. The runtime acceptance gate
 reference with variable intervals, no-change and rejected-step controls,
 collision rates and relaxation, weak-order refinement of the two-sided split,
 exact work, raw/archive
-advanced-RNG continuation and complete-call cost. Broader CAP-010 physics and backends remain open.
+advanced-RNG continuation and complete-call cost. Persistent coverage also
+needs signed-offset oracles, deadline ties, late failure after an initial
+scatter, no-collision reduction and same-runtime continuation across pending
+events. The full-time controller needs a source receipt tied to its own
+accepted branch. Broader CAP-010 physics and backends remain open.
 
 The separate [actual-pencil collisional EM source](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 now composes the distributed model with the same local scheduler on admitted

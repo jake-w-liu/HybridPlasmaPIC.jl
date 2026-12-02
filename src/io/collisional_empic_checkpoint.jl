@@ -22,6 +22,10 @@ const _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS = (
 )
 const _COLLISIONAL_EMPIC_ENDPOINT_FIELDS = (:last_work, :cumulative_work)
 _collisional_empic_split_version(st) = st.split === :coulomb_field_coulomb ? 2 : 1
+_collisional_empic_schema(st) = _collisional_empic_persistent(st) ? 3 :
+    st.collision_velocity_policy === :integer_endpoint ? 2 : 1
+_collisional_empic_position_policy(st) = _collisional_empic_persistent(st) ?
+    :persistent_event_endpoint : :new_integer
 
 function _validate_collisional_empic_work(st, last_work, cumulative_work, initial_work, count)
     receipts = initial_work === nothing ?
@@ -51,9 +55,9 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
     split_version = _collisional_empic_split_version(st)
     state = (
         integrator = :collisional_empic,
-        schema = endpoint ? 2 : 1,
+        schema = _collisional_empic_schema(st),
         split_policy = split_version,
-        collision_position_policy = :new_integer,
+        collision_position_policy = _collisional_empic_position_policy(st),
         collision_velocity_policy = st.collision_velocity_policy,
         inner = _checkpoint_state(st.inner, st.species),
         dt = st.dt,
@@ -87,9 +91,9 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
     endpoint = st.collision_velocity_policy === :integer_endpoint
     split_version = _collisional_empic_split_version(st)
     s.integrator === :collisional_empic &&
-        s.schema === (endpoint ? 2 : 1) && s.split_policy === split_version ||
+        s.schema === _collisional_empic_schema(st) && s.split_policy === split_version ||
         throw(ArgumentError("unsupported collisional EMPIC checkpoint schema or split policy"))
-    s.collision_position_policy === :new_integer &&
+    s.collision_position_policy === _collisional_empic_position_policy(st) &&
         s.collision_velocity_policy === st.collision_velocity_policy ||
         throw(ArgumentError("collisional EMPIC checkpoint collision phase does not match"))
     if endpoint
@@ -249,6 +253,15 @@ function load_checkpoint!(
     _acquire_collisional_empic!(st)
     try
         return _restore_checkpoint_state!(st, species, deserialize(path))
+    finally
+        st.busy[] = false
+    end
+end
+
+function load_archive!(st::CollisionalEMPICStepper, species::AbstractVector, path::AbstractString)
+    _acquire_collisional_empic!(st)
+    try
+        return _restore_checkpoint_state!(st, species, load_run(path).state)
     finally
         st.busy[] = false
     end

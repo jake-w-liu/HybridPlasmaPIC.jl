@@ -2320,12 +2320,14 @@ function _empic_event_advance!(
     species::AbstractVector,
     work::_EMPICCollectionWork,
     charges,
-    duration::T,
+    duration::T;
+    prepared::Bool = false,
 ) where {T}
     schedule, Q = work.schedule, _exact_rational
     es.n_sub <= schedule.proposal.budget ||
         throw(ArgumentError("base field partition exceeds persistent event budget"))
-    _empic_collection_prepare!(es, species)
+    # A composing source can already have prepared and changed staged velocities.
+    prepared || _empic_collection_prepare!(es, species)
     stage = work.stage
     original = schedule.phase
     H, a, b = copy(original.interval), deepcopy(original.last), deepcopy(original.next)
