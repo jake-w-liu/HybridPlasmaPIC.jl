@@ -259,12 +259,11 @@ function _ionizing_es_birth_tail(ps::ParticleSet{D,T}, n) where {D,T}
     )
 end
 
-function _prime_ionizing_es_births!(es, work, newborn::ParticleSet{D,T}, h) where {D,T}
-    _resize_espic_particle_workspaces!(es, nparticles(newborn))
-    gather_vector!(es.Ep, work.E, newborn, es.g, CIC())
+function _prime_ionizing_es_births!(Ep, E, g, newborn::ParticleSet, h)
+    gather_vector!(Ep, E, newborn, g, CIC())
     factor = _validated_boris_factor(newborn)
     half = h / 2
-    _espic_prime!(newborn, es.Ep, half, factor, half * _boris_native_factor(factor), Val(true))
+    _espic_prime!(newborn, Ep, half, factor, half * _boris_native_factor(factor), Val(true))
     _require_finite_particle_velocities(newborn, "ionizing ES birth priming")
     return nothing
 end
@@ -325,8 +324,9 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) w
     _espic_collection_fields!(es, work.staged)
     field_rounding = _ionizing_es_field_energy(work.E, es.g) - old_field
     newborns = (newborn_e, newborn_i)
+    _resize_espic_particle_workspaces!(es, nb)
     for newborn in newborns
-        _prime_ionizing_es_births!(es, work, newborn, h)
+        _prime_ionizing_es_births!(es.Ep, work.E, es.g, newborn, h)
     end
     return (
         events = nb,

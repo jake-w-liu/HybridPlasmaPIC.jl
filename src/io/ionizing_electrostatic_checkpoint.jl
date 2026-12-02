@@ -125,9 +125,24 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where 
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
         )
+        _validate_ionizing_es_birth_phase(st.inner.g, s.inner.E, s.inner.last_dt, newborns)
         _kinetic_energy_rational(newborns) == s.last.birth_phase_energy &&
             _momentum_rational(newborns) == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
+    end
+    return nothing
+end
+
+function _validate_ionizing_es_birth_phase(g::FourierGrid{D,T}, E, dt, newborns) where {D,T}
+    count = nparticles(first(newborns))
+    sampled = ntuple(_ -> Vector{T}(undef, count), 3)
+    velocity = ntuple(_ -> Vector{T}(undef, count), 3)
+    for ps in newborns
+        foreach(a -> fill!(a, zero(T)), velocity)
+        expected = ParticleSet{D,T}(ps.x, velocity, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+        _prime_ionizing_es_births!(sampled, E, g, expected, dt)
+        isequal(expected.v, ps.v) ||
+            throw(ArgumentError("ionizing ES newborn velocity differs from the carried half step"))
     end
     return nothing
 end

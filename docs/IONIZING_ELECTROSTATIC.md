@@ -102,7 +102,9 @@ Xoshiro state. The archive uses the regular checksum container. Construct a
 fresh wrapper with matching grid, particle charges and masses, and fixed source
 settings, then load with `load_checkpoint!` or `load_archive!`. Destination
 particle counts may differ. Restoration writes the carried fields and phase
-verbatim and resumes the saved stream, with no fresh ionization or priming.
+verbatim and resumes the saved stream. Before publication it verifies the
+last newborn velocities by replaying their cold half-step on private vectors
+with the saved electric field and interval.
 
 This slice leaves moving and warm neutral reservoirs, differential secondary
 energy and recoil, recombination, particle removal, electromagnetic current,

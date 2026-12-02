@@ -133,6 +133,24 @@ end
         open(io -> serialize(io, edited), raw, "w")
         @test_throws ArgumentError load_checkpoint!(target, outgoing, raw)
         @test isequal(state(target, outgoing), entry)
+
+        # Changing a newborn's transverse velocity and both matching phase
+        # receipts passed the budget-only validation. Replay the saved half
+        # kick so the field and velocity must also agree row by row.
+        ion = payload.inner.species[2]
+        old = Q(ion.v[2][end])
+        ion.v[2][end] = 1.0
+        mass = Q(ion.m) * Q(ion.weight[end])
+        change = (
+            birth_phase_energy = payload.last.birth_phase_energy + mass * (1 - old^2) / 2,
+            birth_phase_momentum = payload.last.birth_phase_momentum .+ (0, mass * (1 - old), 0),
+        )
+        edited = merge(payload, (last = merge(payload.last, change), total = merge(payload.total, change)))
+        open(io -> serialize(io, edited), raw, "w")
+        @test_throws ArgumentError("ionizing ES newborn velocity differs from the carried half step") (
+            load_checkpoint!(target, outgoing, raw)
+        )
+        @test isequal(state(target, outgoing), entry)
     end
 end
 end # module
