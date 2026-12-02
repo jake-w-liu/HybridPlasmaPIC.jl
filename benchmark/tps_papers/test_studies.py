@@ -162,7 +162,10 @@ class CommandLine(unittest.TestCase):
         mod = subprocess.run([sys.executable, '-B', '-m', 'benchmark.tps_papers.reproduce', '--help'],
                              cwd=studies.PACKAGE, capture_output=True, text=True, env=env)
         self.assertEqual(mod.returncode, 0, mod.stderr)
-        self.assertEqual(mod.stdout, cli('--help').stdout)
+        # argparse on Python 3.14 names the -m invocation in the usage line.
+        heading = 'Extended studies in this checkout:'
+        self.assertIn(heading, mod.stdout)
+        self.assertEqual(mod.stdout.split(heading)[1], cli('--help').stdout.split(heading)[1])
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp); (t/'papers').mkdir()
             mod = subprocess.run([sys.executable, '-B', '-m', 'benchmark.tps_papers.reproduce',
