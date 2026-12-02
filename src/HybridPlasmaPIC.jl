@@ -246,6 +246,7 @@ include("verification/tps_surface_layer.jl")
 include("verification/tps_forecast.jl")
 include("verification/tps_prepare.jl")
 include("verification/tps_nonlinear.jl")
+include("verification/tps_open_kinetics.jl")
 
 export FourierGrid, deriv!, deriv, gradient!, divergence!, curl!, project_divfree!, laplacian!
 export ParticleSet,
@@ -583,6 +584,7 @@ export TPSSurfaceLayer
 export TPSForecast
 export TPSPrepare
 export TPSNonlinear
+export TPSOpenKinetics
 export compare_to_reference,
     reproduce_established_shock,
     published_hybrid_reference_ids,

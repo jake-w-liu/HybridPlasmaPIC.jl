@@ -59,6 +59,8 @@ const HPIC_TEST_GROUPS = [
         "test_tps_forecast.jl",
         "test_tps_prepare.jl",
         "tps_nonlinear.jl",
+        "test_tps_open_kinetics.jl",
+        "test_tps_open_kinetics_orbits.jl",
         "test_parallel_wave_history.jl",
         "test_oblique_hall_history.jl",
         "test_migration.jl",
