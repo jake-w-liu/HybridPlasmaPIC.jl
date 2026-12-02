@@ -21,7 +21,7 @@ electron_thermal_bath = (
 ```
 
 Provide the usual positive seed `pe` and pair of positive
-`electron_inflow_pressure` values. Interior isotropic `electron_conductivity`
+`electron_inflow_pressure` values. Interior scalar or diagonal `electron_conductivity`
 may be supplied independently. The bath represents an external thermostat
 whose temperature remains fixed while the ledger accounts for its heat
 exchange. It evolves neither a finite reservoir heat capacity nor the ion

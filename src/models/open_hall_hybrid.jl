@@ -322,29 +322,50 @@ function _open_hall_make_bath(spec, ::Type{T}) where {T}
     return _OpenHallElectronBath(faces, Ref{Union{Nothing,_OpenHallBathHistory}}(nothing))
 end
 
-struct _OpenHallConduction{D,T}
-    coefficient::T
+struct _OpenHallConduction{D,C}
+    coefficient::C
     temperature::Array{_OpenHallQ,D}
     power::Array{_OpenHallQ,D}
     history::Base.RefValue{Union{Nothing,_OpenHallConductionHistory}}
 end
 
-function _open_hall_make_conduction(op::MixedShockOperators{D,T}, coefficient) where {D,T}
-    coefficient === nothing && return nothing
+function _open_hall_conductivity_value(::Type{T}, coefficient) where {T}
     coefficient isa Real && isfinite(coefficient) && coefficient >= 0 ||
         throw(ArgumentError("open Hall electron conductivity must be finite and nonnegative"))
     value = _require_finite_nonnegative_real("electron_conductivity", coefficient, T)
-    if iszero(value)
-        iszero(coefficient) ||
-            throw(ArgumentError("open Hall electron conductivity disappears at grid precision"))
-        return nothing
+    iszero(value) && !iszero(coefficient) &&
+        throw(ArgumentError("open Hall electron conductivity disappears at grid precision"))
+    return value
+end
+
+function _open_hall_make_conduction(op::MixedShockOperators{D,T}, coefficient) where {D,T}
+    coefficient === nothing && return nothing
+    value = if coefficient isa Tuple
+        length(coefficient) == D ||
+            throw(DimensionMismatch("open Hall electron conductivity needs one coefficient per spatial axis"))
+        map(k -> _open_hall_conductivity_value(T, k), coefficient)
+    else
+        _open_hall_conductivity_value(T, coefficient)
     end
-    return _OpenHallConduction{D,T}(
+    all(iszero, value isa Tuple ? value : (value,)) && return nothing
+    return _OpenHallConduction(
         value,
         zeros(_OpenHallQ, op.n),
         zeros(_OpenHallQ, op.n),
         Ref{Union{Nothing,_OpenHallConductionHistory}}(nothing),
     )
+end
+
+_open_hall_directional_conduction(::Nothing) = false
+_open_hall_directional_conduction(work::_OpenHallConduction) = work.coefficient isa Tuple
+
+_open_hall_conductivity_axes(::Nothing, ::Val{D}) where {D} =
+    ntuple(_ -> zero(_OpenHallQ), Val(D))
+function _open_hall_conductivity_axes(work::_OpenHallConduction, ::Val{D}) where {D}
+    coefficient = work.coefficient
+    coefficient isa Tuple && return map(_exact_rational, coefficient)
+    exact = _exact_rational(coefficient)
+    return ntuple(_ -> exact, Val(D))
 end
 
 struct _OpenHallThermal{D,T,C,B}
@@ -389,7 +410,8 @@ function _open_hall_thermal_config(thermal)
     work = thermal.conduction
     if work !== nothing
         config = merge(config, (
-            conductive_policy = :insulated_orthogonal_edges_v1,
+            conductive_policy = _open_hall_directional_conduction(work) ?
+                                :insulated_diagonal_conductivity_edges_v1 : :insulated_orthogonal_edges_v1,
             electron_conductivity = work.coefficient,
         ))
     end
@@ -1458,8 +1480,9 @@ CPU D2/3 positive-ion CIC synchronous Hall numerical reservoir model.
 Isothermal electrons are the default closure. With `EvolvingElectrons`, seed
 strictly positive stored pressure and supply both electron inlet pressures.
 Each inlet is sampled only when the stage electron velocity points into the domain.
-A positive `electron_conductivity` adds isotropic temperature diffusion with
-insulated exterior by default. With `electron_thermal_bath`, each x face accepts
+A positive scalar `electron_conductivity` adds isotropic temperature diffusion.
+A D-tuple sets separate nonnegative conductivities along the fixed grid axes.
+Conductive edges have an insulated exterior by default. With `electron_thermal_bath`, each x face accepts
 `nothing`, `(coefficient=..., temperature=...)` for local Robin heat exchange,
 or `(outward_flux=...,)` for a signed prescribed heat flux per unit area.
 The intended perpendicular space has Bx=Jx=0 at both x faces; represented
@@ -1867,15 +1890,17 @@ function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed)
     return nothing
 end
 
-function _open_hall_heat_rowsum(st, work, bath)
+function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
     work === nothing && !_open_hall_has_robin_heat(bath) && return zero(_OpenHallQ)
     op, density = st.op, st.fields.n
     Q = _exact_rational
-    transverse = work === nothing ? zero(_OpenHallQ) :
-        sum((2 / Q(op.dx[d])^2 for d = 2:length(op.n) if op.n[d] > 1); init = zero(_OpenHallQ))
+    κ = _open_hall_conductivity_axes(work, Val(D))
+    transverse = sum(
+        (2 * κ[d] / Q(op.dx[d])^2 for d = 2:D if op.n[d] > 1);
+        init = zero(_OpenHallQ),
+    )
     x_spacing = Q(op.dx[1])
     γm1 = Q(st.model.closure.γ) - 1
-    conductivity = work === nothing ? zero(_OpenHallQ) : Q(work.coefficient)
     bath_conductance = bath === nothing ? nothing :
         map(face -> face === nothing || _open_hall_prescribed_heat(face) ? zero(_OpenHallQ) :
                     Q(face.coefficient), bath.faces)
@@ -1885,7 +1910,7 @@ function _open_hall_heat_rowsum(st, work, bath)
         H = Q(op.sbp.H[ix])
         neighbors = Int(ix > 1) + Int(ix < op.n[1])
         normal = neighbors / (x_spacing * H)
-        coefficient = conductivity * (normal + transverse)
+        coefficient = κ[1] * normal + transverse
         if bath_conductance !== nothing && (ix == 1 || ix == op.n[1])
             coefficient += bath_conductance[ix == 1 ? 1 : 2] / H
         end
@@ -1894,7 +1919,7 @@ function _open_hall_heat_rowsum(st, work, bath)
     return bound
 end
 
-function _open_hall_conductive_edges!(st, work, pe, density)
+function _open_hall_conductive_edges!(st::OpenHallHybrid{D}, work, pe, density) where {D}
     op = st.op
     Q = _exact_rational
     temperature, power = work.temperature, work.power
@@ -1902,11 +1927,13 @@ function _open_hall_conductive_edges!(st, work, pe, density)
         temperature[I] = Q(pe[I]) / Q(density[I])
     end
     fill!(power, zero(_OpenHallQ))
-    area_coefficient = prod(Q, Base.tail(op.dx)) * Q(work.coefficient)
+    area = prod(Q, Base.tail(op.dx))
+    κ = _open_hall_conductivity_axes(work, Val(D))
     entropy = zero(_OpenHallQ)
-    for d in eachindex(op.n)
+    for d = 1:D
         count = op.n[d]
-        count > 1 || continue
+        count > 1 && !iszero(κ[d]) || continue
+        area_coefficient = area * κ[d]
         metric = d == 1 ? area_coefficient / Q(op.dx[d]) : area_coefficient / Q(op.dx[d])^2
         for I in CartesianIndices(pe)
             # There is no exterior x edge. The transverse last edge wraps.

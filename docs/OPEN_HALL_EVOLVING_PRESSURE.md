@@ -92,12 +92,15 @@ states retain schema 1.
 The internal edge model below also composes with Robin or prescribed exterior
 face heat. [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
 
-Set `electron_conductivity` to a positive constant to add isotropic diffusion
-in the same actual pressure stages. Omit it or use zero to retain the
-nonconducting pressure map. The temperature is `Θ = p/n` using positive
-stored pressure and the frozen density in each stage.
+Set `electron_conductivity` to a positive scalar for isotropic diffusion
+or a tuple of D nonnegative coefficients in grid-axis order for diagonal
+conductivity. For example, `(0.01, 0.01, 0.10)` increases the z conductivity
+in a D3 run. Each coefficient is fixed in the mesh frame. Omit the argument,
+use zero, or use an all-zero tuple to retain the nonconducting map. The
+temperature is `Θ = p/n` at the represented pressure and frozen density
+of each stage.
 
-The heat law is `q = -κ grad(Θ)`. Its mixed-grid discretization uses
+The heat law in direction d is `q[d] = -κ[d] ∂[d]Θ`. Its mixed-grid discretization uses
 two-point face transfers with the existing stored SBP volumes and periodic
 axis spacings. Each internal x face has the transverse area and length
 `dx[1]`. Each transverse face has area `V_i/dx[d]` and length `dx[d]`.
@@ -106,7 +109,7 @@ periodically, including the two distinct faces on a two-node axis. The
 regular mixed Hall and advective operators continue to use their SBP/Fourier
 derivatives. The added diffusion uses the two-point discretization.
 
-For a face with conductance `G = κ * area / length` between nodes i and j,
+For a face with conductance `G = κ[d] * area / length` between nodes i and j,
 the internal-energy powers added to i and j are
 `G*(Θ_j-Θ_i)` and `-G*(Θ_j-Θ_i)`. The exact stage sum is zero and the
 entropy-production rate is
@@ -142,10 +145,11 @@ in `[-2ρ_row,0]`. Classical RK4 admits that interval under the row bound.
 The coupled Hall and pressure error and positivity checks still govern
 the actual step.
 
-Conducting pressure uses schema 3 with the exact fixed coefficient,
-insulated boundary policy and completed conduction ledger, alongside the
-existing pressure and physical/RNG phase. Schemas 1 and 2 retain their
-original payloads. Runtime, mixed-resolution diffusion, reflection,
-continuation and resource qualification remain pending. Cold states,
-field-aligned or flux-limited open conduction, arbitrary prescribed wall heat
-flux, dissipative heating, inertia and material/sheath physics remain open.
+Isotropic conduction with insulated exterior uses schema 3. Schema 6
+stores the diagonal coefficient tuple and the completed conduction ledger,
+with the same physical and RNG phase and either exterior heat policy.
+Previous scalar configurations retain their existing schemas.
+Runtime, directional diffusion, reflection, continuation and resource
+qualification remain pending. Cold states, evolving field-aligned or
+flux-limited conduction, spatially varying wall heat flux, dissipative
+heating, inertia and material or sheath physics remain open.

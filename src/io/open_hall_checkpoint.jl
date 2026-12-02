@@ -21,17 +21,20 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
 
 function _open_hall_checkpoint_schema(st)
     st.thermal === nothing && return 1
+    conduction = _open_hall_conduction(st)
+    _open_hall_directional_conduction(conduction) && return 6
     bath = _open_hall_electron_bath(st)
     bath === nothing || return _open_hall_has_prescribed_heat(bath) ? 5 : 4
-    return _open_hall_conduction(st) === nothing ? 2 : 3
+    return conduction === nothing ? 2 : 3
 end
 
 function _open_hall_checkpoint_fields(st)
     schema = _open_hall_checkpoint_schema(st)
     schema == 1 && return _OPEN_HALL_CHECKPOINT_FIELDS
     schema == 2 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
-    schema == 3 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
-    return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history, :bath_history)
+    fields = (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
+    _open_hall_electron_bath(st) === nothing && return fields
+    return (fields..., :bath_history)
 end
 
 function _open_hall_checkpoint_keys(s, required)
@@ -263,8 +266,9 @@ RNG. Isothermal states use schema 1 and nonconducting evolving pressure uses
 schema 2. Conducting pressure uses schema 3 with its fixed conductivity,
 insulated conductive boundary policy and exact history. Schema 4 adds the fixed
 Robin heat configuration and its separate accepted face history. Schema 5
-also supports prescribed face heat with elapsed-time receipts. Initialized completed
-boundaries only. The raw checkpoint has no separate checksum; `archive_run`
+also supports prescribed face heat with elapsed-time receipts. Schema 6 binds the
+diagonal conductivity tuple and either boundary heat policy. Save initialized
+completed boundaries. The raw checkpoint has no separate checksum; `archive_run`
 uses the existing checksummed run container.
 """
 function save_checkpoint(path::AbstractString, st::OpenHallHybrid, species::AbstractVector)
