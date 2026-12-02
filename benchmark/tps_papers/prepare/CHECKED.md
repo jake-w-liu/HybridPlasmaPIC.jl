@@ -2,6 +2,8 @@
 
 Runs below are new computations from the physical drivers, not reconstructions of the archive RNG. The pinned manifest SHA-256 and exact run settings accompany the evidence; the CLI commands and output schema are in [README.md](README.md). Large particle arrays are intentionally not in this repository. Signs are not acceptance thresholds for a particular random seed.
 
+**Historical receipt boundary.** The measurements and comparisons below were checked at `132314aac48faa244db77556d05d1d4c54939f81` against v1 completion records. V1 did not bind `run.toml`; those receipts are historical, not certified v2 inputs. Preserve the original small, control, bootstrap and marginal-sign findings, including disagreements. The v2 replay described separately below does not replace the independent statistical comparison.
+
 **Small end-to-end check.** Julia 1.13.1, `Nref=4096`, seed 744, production physical coefficients, steps 0.04/0.0025. The independently verified chronology has 4,004 preparation steps plus 161 per branch, 165 + 21 + 21 complete marginal pairs, and 1 + 8 + 8 full marker checkpoints. Maximum independently recomputed raw energy/momentum budget discrepancy is `5.35e-14` or less. The falling current zero is `160.09146352957504`; reset mean and covariance differences were `8.75e-17` and `4.45e-16` or less; ions and main RNG unchanged. An independent complex-velocity oracle checked all 540 fresh signed pole rows: maximum unscaled residual `4.93e-13`, maximum residual divided by K² `5.90e-10`.
 
 | Small case (retained / reset) | End-of-fall signed P | `K=0.14` signed growth / ωpe |

@@ -28,6 +28,65 @@ function puttoml(path, d)
         TOML.print(io, d; sorted = true)
     end
 end
+# Verify the exact bytes that will be parsed (not a separately reopened file).
+function checked_toml(path, digest)
+    bytes = read(path)
+    bytes2hex(sha256(bytes)) == digest || error("SHA-256 mismatch: $path")
+    return TOML.parse(String(bytes))
+end
+
+function bound_stage(dir; mode = nothing)
+    done = TOML.parsefile(joinpath(dir, "complete.toml"))
+    get(done, "schema", nothing) == "tps_prepare_complete_v2" ||
+        error("v2 run-bound completion required")
+    run = checked_toml(joinpath(dir, "run.toml"), done["run_sha256"])
+    run["schema"] == "tps_prepare_run_v1" && run["mode"] in ("preparation", "history", "reset") ||
+        error("invalid run metadata")
+    isnothing(mode) || run["mode"] == mode || error("unexpected stage mode")
+    return run, done
+end
+
+# A v1 completion cannot authenticate its run/markers. Only an independently
+# pinned historical cutoff is admissible for migration; never upgrade v1 in situ.
+function cutoff_provenance(path, historical_digest)
+    stage = dirname(dirname(path))
+    done = TOML.parsefile(joinpath(stage, "complete.toml"))
+    key = basename(path)
+    if isnothing(historical_digest)
+        run, receipt = bound_stage(stage; mode = "preparation")
+        digest = receipt["checkpoint_sha256"][key]
+        origin = "bound_preparation_v2"
+    else
+        done["schema"] == "tps_prepare_complete_v1" ||
+            error("explicit historical pin only applies to v1 preparation")
+        run = TOML.parsefile(joinpath(stage, "run.toml"))
+        run["schema"] == "tps_prepare_run_v1" && run["mode"] == "preparation" ||
+            error("expected a historical preparation")
+        digest = historical_digest
+        origin = "historical_v1_independently_pinned_checkpoint"
+    end
+    c = checked_toml(joinpath(path, "checkpoint.toml"), digest)
+    c["seed"] == run["seed"] &&
+        c["nref"] == run["nref"] &&
+        c["t"] == run["physical"]["cutoff"] == done["end"] ||
+        error("inconsistent preparation checkpoint")
+    return Dict("origin" => origin, "checkpoint_sha256" => digest)
+end
+
+function publish_complete(dir, complete, run_digest)
+    filehash(joinpath(dir, "run.toml")) == run_digest ||
+        error("run metadata changed during production")
+    complete["schema"] = "tps_prepare_complete_v2"
+    complete["run_sha256"] = run_digest
+    # Publish the readiness marker atomically, without replacing an existing receipt.
+    mktemp(dir) do pending, io
+        TOML.print(io, complete; sorted = true)
+        close(io)
+        mv(pending, joinpath(dir, "complete.toml"))
+    end
+    return nothing
+end
+
 function hdict(m)
     return Dict(
         "count" => m.count,
@@ -107,8 +166,11 @@ function checkpoint(dir, s, d)
     )
     return nothing
 end
-function read_checkpoint(dir, d)
-    c = TOML.parsefile(joinpath(dir, "checkpoint.toml"))
+function read_checkpoint(dir, d; expected_sha256 = nothing)
+    manifest = joinpath(dir, "checkpoint.toml")
+    c =
+        isnothing(expected_sha256) ? TOML.parsefile(manifest) :
+        checked_toml(manifest, expected_sha256)
     c["schema"] == "tps_prepare_checkpoint_v1" &&
         c["julia"] == string(VERSION) &&
         Base.ENDIAN_BOM == 0x04030201 || error("incompatible checkpoint")

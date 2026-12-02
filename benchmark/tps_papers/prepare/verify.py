@@ -212,14 +212,29 @@ def response_checks(dir_, done, run, obs):
     return dict(**errors, beam_quadrature_order96_128_delta=float(refine))
 
 
-def verify_stage(root, stage):
-    run = toml(stage / "run.toml")
+def bound_stage(stage, expected_mode=None):
     done = toml(stage / "complete.toml")
-    mode = run["mode"]
+    require(done.get("schema") == "tps_prepare_complete_v2", "v2 run-bound completion required")
+    run = tomllib.loads(checked(stage / "run.toml", done["run_sha256"]).decode())
     require(
-        run["schema"] == "tps_prepare_run_v1" and done["schema"] == "tps_prepare_complete_v1",
-        "schema",
+        run["schema"] == "tps_prepare_run_v1"
+        and run["mode"] in ("preparation", "history", "reset"),
+        "invalid run schema or mode",
     )
+    require(expected_mode is None or run["mode"] == expected_mode, "unexpected run mode")
+    return run, done
+
+
+def verify_stage(root, stage):
+    run, done = bound_stage(stage, stage.name)
+    mode = run["mode"]
+    if mode == "reset":
+        require(sha(stage / "reset.toml") == done["reset_sha256"], "reset record digest")
+    else:
+        require(
+            "reset_sha256" not in done and not (stage / "reset.toml").exists(),
+            "unexpected reset record",
+        )
     here = Path(__file__).resolve().parent
     source = {k: here / k for k in ("generate.jl", "io.jl", "response.jl", "driver.py")}
     source.update(
@@ -363,6 +378,7 @@ def verify_stage(root, stage):
         and absmax(np.asarray(expected) - done["observation_times"]) < 1e-9,
         "observation schedule",
     )
+    require(set(done["checkpoint_sha256"]) == {name(t) for t in cap}, "checkpoint digest set")
     expected_files = {name(t) + ".toml" for t in expected}
     require(
         set(done["histogram_sha256"])
@@ -375,8 +391,7 @@ def verify_stage(root, stage):
     for tt in expected:
         key = name(tt)
         path = stage / "histograms" / (key + ".toml")
-        require(sha(path) == done["histogram_sha256"][path.name], "histogram hash")
-        h = toml(path)
+        h = tomllib.loads(checked(path, done["histogram_sha256"][path.name]).decode())
         obs[key] = h
         require(
             h["schema"] == "tps_prepare_observer_v1"
@@ -405,10 +420,17 @@ def verify_stage(root, stage):
                     "trace/observer mismatch",
                 )
         if key in {name(t) for t in cap}:
+            require(
+                sha(stage / "states" / key / "checkpoint.toml") == done["checkpoint_sha256"][key],
+                "checkpoint manifest digest",
+            )
             x, y = raw_checks(stage / "states" / key, h, run)
             cov = max(cov, x)
             budget = max(budget, y)
     result = dict(
+        completion_schema=done["schema"],
+        complete_sha256=sha(stage / "complete.toml"),
+        run_sha256=done["run_sha256"],
         seed=run["seed"],
         nref=nref,
         dt=run["dt_max"],
@@ -424,6 +446,14 @@ def verify_stage(root, stage):
         elapsed_s=done["elapsed_s"],
     )
     if mode != "preparation":
+        parent = run["prepared_from"]
+        require(
+            parent["origin"]
+            in ("bound_preparation_v2", "historical_v1_independently_pinned_checkpoint")
+            and parent["checkpoint_sha256"] == done["checkpoint_sha256"][name(cut)],
+            "wrong parent cutoff",
+        )
+        result["prepared_from"] = parent
         result.update(response_checks(stage, done, run, obs))
     return result, zero
 
@@ -553,9 +583,16 @@ def spectrum_check(case, output, reference_root=None):
     comparisons = {}
     for mode in ("history", "reset"):
         stage = case / mode
-        d = toml(stage / "run.toml")["physical"]
+        run, done = bound_stage(stage, mode)
+        require(
+            manifest["input_runs"][mode] == done["run_sha256"], "wrong spectral input run digest"
+        )
+        d = run["physical"]
         path = stage / "histograms" / (name(d["cutoff"] + d["fall"]) + ".toml")
-        require(sha(path) == manifest["input_histograms"][mode], "spectrum not from this histogram")
+        require(
+            sha(path) == manifest["input_histograms"][mode] == done["histogram_sha256"][path.name],
+            "spectrum not from this histogram",
+        )
         h = toml(path)
         for beam in ("true", "false"):
             curve = [r for r in rows if r["branch"] == mode and r["beam"] == beam]
@@ -573,7 +610,6 @@ def spectrum_check(case, output, reference_root=None):
                 "not a continuous acoustic branch",
             )
             if reference_root is not None and beam == "true":
-                run = toml(stage / "run.toml")
                 archived = published_poles(
                     reference_root / "kinetic_transition" / "compact_inputs",
                     f"fast{run['seed']}_{mode}",
@@ -626,8 +662,9 @@ def spectrum_check(case, output, reference_root=None):
 
 
 def conditional_check(stage, output):
-    run = toml(stage / "run.toml")
+    run, done = bound_stage(stage, stage.name)
     s = toml(output / "summary.toml")
+    require(s["run_sha256"] == done["run_sha256"], "wrong conditional run digest")
     path = output / "replicates.csv"
     d = run["physical"]
     t = d["cutoff"] + d["fall"]
@@ -639,7 +676,9 @@ def conditional_check(stage, output):
         "wrong conditioned snapshot",
     )
     require(
-        sha(stage / "states" / name(t) / "checkpoint.toml") == s["checkpoint_sha256"]
+        sha(stage / "states" / name(t) / "checkpoint.toml")
+        == s["checkpoint_sha256"]
+        == done["checkpoint_sha256"][name(t)]
         and sha(path) == s["replicates_sha256"],
         "conditional raw evidence hash",
     )
@@ -679,6 +718,61 @@ def conditional_check(stage, output):
     )
 
 
+def compare_replay(stage, historical):
+    """Byte comparison ONLY: a v1 receipt is not a bound downstream input."""
+    run, done = bound_stage(stage, stage.name)
+    old_run, old = toml(historical / "run.toml"), toml(historical / "complete.toml")
+    require(
+        old["schema"] == "tps_prepare_complete_v1" and "run_sha256" not in old,
+        "expected historical (unbound) v1 comparison",
+    )
+    require(
+        all(
+            old_run[k] == run[k]
+            for k in ("mode", "seed", "nref", "dt_max", "physical", "npz_sha256", "json_sha256")
+        ),
+        "historical replay input mismatch",
+    )
+    require(
+        all(
+            old[k] == done[k]
+            for k in (
+                "trace_sha256",
+                "response_sha256",
+                "histogram_sha256",
+                "capture_times",
+                "observation_times",
+                "steps",
+                "end",
+            )
+        ),
+        "historical observation/trace/response mismatch",
+    )
+    science = {"trace.csv", "response.toml"}
+    science.update("histograms/" + k for k in done["histogram_sha256"])
+    for key in done["checkpoint_sha256"]:
+        science.update(
+            f"states/{key}/{k}" for k in ("checkpoint.toml", "e.f64le", "i.f64le", "rng.jls")
+        )
+    if run["mode"] == "reset":
+        science.add("reset.toml")
+    for dir_ in (stage, historical):
+        actual = {f.relative_to(dir_).as_posix() for f in dir_.rglob("*") if f.is_file()}
+        require(
+            actual == science | {"run.toml", "complete.toml"},
+            f"missing/extra scientific files in {dir_}",
+        )
+    for f in sorted(science):
+        require((stage / f).read_bytes() == (historical / f).read_bytes(), f"replay differs: {f}")
+    return dict(
+        scope="byte comparison against explicitly historical unbound v1; not a v2 certificate for v1",
+        historical_complete_sha256=sha(historical / "complete.toml"),
+        scientific_files_bitwise_equal=len(science),
+        raw_species_arrays=2 * len(done["checkpoint_sha256"]),
+        histograms=len(done["histogram_sha256"]),
+    )
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
@@ -692,13 +786,19 @@ def main():
     )
     p.add_argument("--spectrum", type=Path, help="verify a fresh full acoustic K scan")
     p.add_argument("--conditional", type=Path, help="verify fresh fixed-time resampling pairs")
+    p.add_argument(
+        "--historical-pair",
+        type=Path,
+        help="compare v2 science byte-for-byte with a historical v1 replay; never treats v1 as bound",
+    )
     args = p.parse_args()
     result = {}
     stages = ["history", "reset"] if args.branches_only else ["preparation", "history", "reset"]
     for mode in stages:
         stage = args.case / mode
-        require(toml(stage / "run.toml")["mode"] == mode, "mislabelled stage")
         result[mode], zero = verify_stage(args.root, stage)
+        if args.historical_pair and mode != "preparation":
+            result[mode]["replay"] = compare_replay(stage, args.historical_pair / mode)
         if args.paper and mode != "preparation":
             result[mode]["paper_comparison"] = paper_comparison(args.root, stage, result[mode])
     result["reset_event"] = check_pair(args.case, zero)

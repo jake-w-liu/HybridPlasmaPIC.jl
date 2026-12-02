@@ -197,6 +197,40 @@ end
     @test err < 2e-13 && maximum(abs, y - a) > 1
     @test_throws ErrorException symmetric_power(zeros(3, 3), -0.5)
 end
+@testset "tps_prepare completion binds a same-seed branch before any histogram is read" begin
+    mktempdir() do root
+        h, r = [mkdir(joinpath(root, m)) for m in ("history", "reset")]
+        for (dir, mode) in ((h, "history"), (r, "reset"))
+            puttoml(
+                joinpath(dir, "run.toml"),
+                Dict("schema" => "tps_prepare_run_v1", "seed" => 744, "mode" => mode),
+            )
+            puttoml(joinpath(dir, "end.toml"), Dict("v" => mode == "history" ? 0.3 : -0.2))
+            complete = Dict{String,Any}(
+                "histogram_sha256" => Dict("end.toml" => filehash(joinpath(dir, "end.toml"))),
+            )
+            @test_throws "No such file" bound_stage(dir)
+            publish_complete(dir, complete, filehash(joinpath(dir, "run.toml")))
+            run, done = bound_stage(dir; mode)
+            @test run["seed"] == 744 && done["run_sha256"] == filehash(joinpath(dir, "run.toml"))
+            @test checked_toml(joinpath(dir, "end.toml"), done["histogram_sha256"]["end.toml"])["v"] ==
+                  (mode == "history" ? 0.3 : -0.2)
+        end
+        cp(joinpath(r, "complete.toml"), joinpath(h, "complete.toml"); force = true)
+        cp(joinpath(r, "end.toml"), joinpath(h, "end.toml"); force = true)
+        @test_throws "SHA-256 mismatch" bound_stage(h; mode = "history")
+        @test_throws "unexpected stage mode" bound_stage(r; mode = "history")
+        open(io -> println(io, "# metadata only"), joinpath(r, "run.toml"), "a")
+        @test_throws "SHA-256 mismatch" bound_stage(r)
+        puttoml(joinpath(r, "complete.toml"), Dict("schema" => "tps_prepare_complete_v2"))
+        @test_throws KeyError bound_stage(r)
+        puttoml(joinpath(r, "complete.toml"), Dict("schema" => "tps_prepare_complete_v1"))
+        @test_throws "v2 run-bound completion required" bound_stage(r)
+        rm(joinpath(r, "complete.toml"))
+        @test_throws "metadata changed" publish_complete(r, Dict{String,Any}(), "wrong")
+        @test !isfile(joinpath(r, "complete.toml"))
+    end
+end
 end # module TPSPrepareCheckpointTest
 
 @testset "tps_prepare collision frequency with unequal species populations" begin

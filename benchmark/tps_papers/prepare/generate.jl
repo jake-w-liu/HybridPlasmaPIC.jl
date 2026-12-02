@@ -32,6 +32,7 @@ function provenance(dir, mode, s, dt, meta)
             ),
         ),
     )
+    return filehash(joinpath(dir, "run.toml"))
 end
 function execute(dir, s, d, hk, grid, observations, captures; reset_seed = nothing)
     # Incremental output: a crash leaves partial evidence but NO complete.toml.
@@ -92,11 +93,15 @@ function execute(dir, s, d, hk, grid, observations, captures; reset_seed = nothi
     next_obs > length(obs) && next_cap > length(cap) ||
         error("missed requested observation: $next_obs $next_cap")
     return Dict(
-        "schema" => "tps_prepare_complete_v1",
         "steps" => length(grid),
         "end" => s.t,
         "observation_times" => times,
         "capture_times" => cap,
+        "checkpoint_sha256" => Dict(
+            splitext(histname(t))[1] =>
+                filehash(joinpath(states, splitext(histname(t))[1], "checkpoint.toml")) for
+            t in cap
+        ),
         "trace_sha256" => filehash(joinpath(dir, "trace.csv")),
         "histogram_sha256" =>
             Dict(histname(t) => filehash(joinpath(hist, histname(t))) for t in times),
@@ -108,7 +113,7 @@ function preparation(root, out, seed, nref, dt, hk)
     p = P.Parameters(nref)
     s = P.initialize(d, p, seed)
     dir = newdir(out, root)
-    provenance(dir, "preparation", s, dt, meta)
+    run_digest = provenance(dir, "preparation", s, dt, meta)
     cutoff = meta["physical"]["cutoff"]
     rise = meta["physical"]["rise"]
     early = [0.1, 0.25, 0.5, 0.75] .* rise
@@ -121,20 +126,21 @@ function preparation(root, out, seed, nref, dt, hk)
     )
     observations = sort!([collect(s.t:1.0:cutoff); early])
     complete = execute(dir, s, d, hk, grid, observations, [cutoff])
-    puttoml(joinpath(dir, "complete.toml"), complete)
+    publish_complete(dir, complete, run_digest)
     return joinpath(dir, "states", splitext(histname(cutoff))[1])
 end
-function branch(root, prepared, out, mode, fall, dt, hk)
+function branch(root, prepared, out, mode, fall, dt, hk; historical_digest = nothing)
     mode in ("history", "reset") || error("expected history or reset branch")
     d, meta = driver(root, fall)
-    s = read_checkpoint(prepared, d)
+    meta["prepared_from"] = cutoff_provenance(prepared, historical_digest)
+    s = read_checkpoint(prepared, d; expected_sha256 = meta["prepared_from"]["checkpoint_sha256"])
     phys = meta["physical"]
     cut = phys["cutoff"]
     f = phys["fall"]
     stop = cut + f + 0.25
     s.t == cut || error("branch must start at prepared cutoff")
     dir = newdir(out, root)
-    provenance(dir, mode, s, dt, meta)
+    run_digest = provenance(dir, mode, s, dt, meta)
     dense = [cut + j * 0.025 for j = 0:round(Int, (f + 0.25) / 0.025)]
     z = only(filter(t -> cut < t < stop, d.zero_times))
     caps =
@@ -162,9 +168,15 @@ function branch(root, prepared, out, mode, fall, dt, hk)
     obs = unique(actual.([dense; cap]))
     reset_seed = mode == "reset" ? 1_000_000 + 1000 * s.seed + 160 : nothing
     complete = execute(dir, s, d, hk, grid, obs, cap; reset_seed)
+    complete["checkpoint_sha256"][splitext(histname(cut))[1]] ==
+    meta["prepared_from"]["checkpoint_sha256"] ||
+        error("branch cutoff is not byte-identical to prepared state")
     end_response(dir, meta)
     complete["response_sha256"] = filehash(joinpath(dir, "response.toml"))
-    puttoml(joinpath(dir, "complete.toml"), complete)
+    if mode == "reset"
+        complete["reset_sha256"] = filehash(joinpath(dir, "reset.toml"))
+    end
+    publish_complete(dir, complete, run_digest)
 end
 function main(args)
     hk = P.HeatTable()
@@ -186,11 +198,20 @@ function main(args)
             branch(root, prep, joinpath(out, mode), mode, "0.15", 0.0025, hk)
         end
     elseif cmd == "branch"
-        length(args) == 7 || error(
-            "usage: generate.jl branch PRIORITY3_COMPLETE CHECKPOINT NEW_DIR history|reset FALL DT",
+        length(args) in (7, 8) || error(
+            "usage: generate.jl branch PRIORITY3_COMPLETE CHECKPOINT NEW_DIR history|reset FALL DT [INDEPENDENT_HISTORICAL_CUTOFF_SHA256]",
         )
         _, root, prep, out, mode, fall, dt = args
-        branch(root, prep, out, mode, fall, parse(Float64, dt), hk)
+        branch(
+            root,
+            prep,
+            out,
+            mode,
+            fall,
+            parse(Float64, dt),
+            hk;
+            historical_digest = length(args) == 8 ? args[end] : nothing,
+        )
     else
         error("unknown stage: $cmd")
     end

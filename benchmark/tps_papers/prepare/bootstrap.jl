@@ -28,8 +28,7 @@ function resample(target, rng)
 end
 function conditional_interval(root, branchdir, out, reps, seed)
     reps >= 2 || throw(ArgumentError("at least two replicates required"))
-    meta = TOML.parsefile(joinpath(branchdir, "run.toml"))
-    done = TOML.parsefile(joinpath(branchdir, "complete.toml"))
+    meta, done = bound_stage(branchdir; mode = basename(abspath(branchdir)))
     meta["mode"] in ("history", "reset") || error("expected completed branch")
     phys = meta["physical"]
     t = phys["cutoff"] + phys["fall"]
@@ -38,7 +37,8 @@ function conditional_interval(root, branchdir, out, reps, seed)
     phys == from_driver["physical"] && meta["npz_sha256"] == from_driver["npz_sha256"] ||
         error("different physical driver")
     t in done["capture_times"] || error("end-of-fall particles not retained")
-    s = read_checkpoint(dir, d)
+    expected = done["checkpoint_sha256"][basename(dir)]
+    s = read_checkpoint(dir, d; expected_sha256 = expected)
     s.t == t || error("wrong raw particle time")
     newdir(out, root)
     te, ti = conditioning(view(s.e, :, 1:s.n)), conditioning(s.i)
@@ -92,7 +92,8 @@ function conditional_interval(root, branchdir, out, reps, seed)
         "max_moment_error" => maxerr,
         "quantiles_present_025_500_975" =>
             isempty(margins) ? Float64[] : quantile(margins, [0.025, 0.5, 0.975]),
-        "checkpoint_sha256" => filehash(joinpath(dir, "checkpoint.toml")),
+        "checkpoint_sha256" => expected,
+        "run_sha256" => done["run_sha256"],
         "replicates_sha256" => filehash(path),
         "source_sha256" => filehash(@__FILE__),
         "julia" => string(VERSION),
