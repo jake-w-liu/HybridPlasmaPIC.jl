@@ -29,7 +29,7 @@ Ohmic and hyperresistive transport. The canonical `ConductingElectrons`,
 `FieldAlignedSpitzerConductingElectrons` and
 `FaceFluxLimitedConductingElectrons` policies are also supported under their
 own grid, density, pressure, magnetic direction and timestep requirements.
-The face-flux policy requires a one-dimensional grid.
+The face-flux policy supports periodic Cartesian grids in one, two or three dimensions.
 
 Set
 `envelope = (times = [0.0, 0.1, 0.2, 0.3], gains = [0.0, 1.0, -1.0, 0.0])`
