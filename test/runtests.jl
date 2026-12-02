@@ -53,6 +53,7 @@ const HPIC_TEST_GROUPS = [
         "test_tps_trapped.jl",
         "test_tps_onset.jl",
         "test_tps_linear_iv.jl",
+        "tps_nonlinear.jl",
         "test_parallel_wave_history.jl",
         "test_oblique_hall_history.jl",
         "test_migration.jl",
