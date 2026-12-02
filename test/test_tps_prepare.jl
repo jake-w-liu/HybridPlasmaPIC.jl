@@ -231,6 +231,45 @@ end
         @test !isfile(joinpath(r, "complete.toml"))
     end
 end
+@testset "tps_prepare cutoff trust is explicit across schema versions" begin
+    mktempdir() do stage
+        state = mkpath(joinpath(stage, "states", "tau_0160.000000"))
+        data = Dict("seed" => 744, "nref" => 10, "t" => 160.0)
+        puttoml(joinpath(state, "checkpoint.toml"), data)
+        digest = filehash(joinpath(state, "checkpoint.toml"))
+        puttoml(
+            joinpath(stage, "run.toml"),
+            Dict(
+                "schema" => "tps_prepare_run_v1",
+                "mode" => "preparation",
+                "seed" => 744,
+                "nref" => 10,
+                "physical" => Dict("cutoff" => 160.0),
+            ),
+        )
+        puttoml(
+            joinpath(stage, "complete.toml"),
+            Dict("schema" => "tps_prepare_complete_v1", "end" => 160.0),
+        )
+        @test_throws "v2 run-bound" cutoff_provenance(state, nothing)
+        @test_throws "SHA-256 mismatch" cutoff_provenance(state, "not independently pinned")
+        @test cutoff_provenance(state, digest)["origin"] ==
+              "historical_v1_independently_pinned_checkpoint"
+        rm(joinpath(stage, "complete.toml"))
+        receipt =
+            Dict{String,Any}("end" => 160.0, "checkpoint_sha256" => Dict(basename(state) => digest))
+        publish_complete(stage, receipt, filehash(joinpath(stage, "run.toml")))
+        @test cutoff_provenance(state, nothing) ==
+              Dict("origin" => "bound_preparation_v2", "checkpoint_sha256" => digest)
+        @test_throws "only applies to v1" cutoff_provenance(state, digest)
+        open(
+            io -> println(io, "# benign decoded value, different bytes"),
+            joinpath(state, "checkpoint.toml"),
+            "a",
+        )
+        @test_throws "SHA-256 mismatch" cutoff_provenance(state, nothing)
+    end
+end
 end # module TPSPrepareCheckpointTest
 
 @testset "tps_prepare collision frequency with unequal species populations" begin

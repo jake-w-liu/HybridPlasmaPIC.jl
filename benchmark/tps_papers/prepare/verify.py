@@ -36,6 +36,12 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def checked_toml(path, digest):
+    data = path.read_bytes()
+    require(hashlib.sha256(data).hexdigest() == digest, f"SHA-256 mismatch: {path}")
+    return tomllib.loads(data.decode())
+
+
 def absmax(x):
     return float(np.max(np.abs(x)))
 
@@ -74,8 +80,8 @@ def verify_marginal(h, n, ion):
     require(edges[0] <= h["extrema"][0] < h["extrema"][1] <= edges[-1], "tail clipped")
 
 
-def raw_checks(state, h, run):
-    c = toml(state / "checkpoint.toml")
+def raw_checks(state, h, run, expected_digest):
+    c = checked_toml(state / "checkpoint.toml", expected_digest)
     total = np.zeros(4)
     max_cov = 0.0
     require(
@@ -166,8 +172,7 @@ def response_checks(dir_, done, run, obs):
     d = run["physical"]
     h = obs[name(t)]
     path = dir_ / "response.toml"
-    require(sha(path) == done["response_sha256"], "response hash")
-    o = toml(path)
+    o = checked_toml(path, done["response_sha256"])
     require(
         o["t"] == t and o["histogram_sha256"] == sha(dir_ / "histograms" / (name(t) + ".toml")),
         "wrong freeze",
@@ -215,7 +220,7 @@ def response_checks(dir_, done, run, obs):
 def bound_stage(stage, expected_mode=None):
     done = toml(stage / "complete.toml")
     require(done.get("schema") == "tps_prepare_complete_v2", "v2 run-bound completion required")
-    run = tomllib.loads(checked(stage / "run.toml", done["run_sha256"]).decode())
+    run = checked_toml(stage / "run.toml", done["run_sha256"])
     require(
         run["schema"] == "tps_prepare_run_v1"
         and run["mode"] in ("preparation", "history", "reset"),
@@ -378,7 +383,12 @@ def verify_stage(root, stage):
         and absmax(np.asarray(expected) - done["observation_times"]) < 1e-9,
         "observation schedule",
     )
-    require(set(done["checkpoint_sha256"]) == {name(t) for t in cap}, "checkpoint digest set")
+    require(
+        set(done["checkpoint_sha256"])
+        == {name(t) for t in cap}
+        == {p.name for p in (stage / "states").iterdir()},
+        "checkpoint digest or directory set",
+    )
     expected_files = {name(t) + ".toml" for t in expected}
     require(
         set(done["histogram_sha256"])
@@ -391,7 +401,7 @@ def verify_stage(root, stage):
     for tt in expected:
         key = name(tt)
         path = stage / "histograms" / (key + ".toml")
-        h = tomllib.loads(checked(path, done["histogram_sha256"][path.name]).decode())
+        h = checked_toml(path, done["histogram_sha256"][path.name])
         obs[key] = h
         require(
             h["schema"] == "tps_prepare_observer_v1"
@@ -420,11 +430,7 @@ def verify_stage(root, stage):
                     "trace/observer mismatch",
                 )
         if key in {name(t) for t in cap}:
-            require(
-                sha(stage / "states" / key / "checkpoint.toml") == done["checkpoint_sha256"][key],
-                "checkpoint manifest digest",
-            )
-            x, y = raw_checks(stage / "states" / key, h, run)
+            x, y = raw_checks(stage / "states" / key, h, run, done["checkpoint_sha256"][key])
             cov = max(cov, x)
             budget = max(budget, y)
     result = dict(
@@ -571,7 +577,7 @@ def spectrum_check(case, output, reference_root=None):
     manifest = toml(output / "complete.toml")
     path = output / "poles.csv"
     require(
-        manifest["schema"] == "tps_prepare_spectrum_v1" and sha(path) == manifest["poles_sha256"],
+        manifest["schema"] == "tps_prepare_spectrum_v2" and sha(path) == manifest["poles_sha256"],
         "incomplete spectrum",
     )
     with path.open() as f:
@@ -590,10 +596,10 @@ def spectrum_check(case, output, reference_root=None):
         d = run["physical"]
         path = stage / "histograms" / (name(d["cutoff"] + d["fall"]) + ".toml")
         require(
-            sha(path) == manifest["input_histograms"][mode] == done["histogram_sha256"][path.name],
+            manifest["input_histograms"][mode] == done["histogram_sha256"][path.name],
             "spectrum not from this histogram",
         )
-        h = toml(path)
+        h = checked_toml(path, done["histogram_sha256"][path.name])
         for beam in ("true", "false"):
             curve = [r for r in rows if r["branch"] == mode and r["beam"] == beam]
             require(
@@ -669,7 +675,7 @@ def conditional_check(stage, output):
     d = run["physical"]
     t = d["cutoff"] + d["fall"]
     require(
-        s["schema"] == "tps_prepare_conditional_v1"
+        s["schema"] == "tps_prepare_conditional_v2"
         and s["branch"] == run["mode"]
         and s["t"] == t
         and s["preparation_seed"] == run["seed"],
@@ -773,6 +779,31 @@ def compare_replay(stage, historical):
     )
 
 
+def verify_cutoff(case, external):
+    # The external path can be a separately pinned historical preparation. It
+    # is not enough for two TOML dictionaries to decode to the same numbers:
+    # verify the byte identity of the manifest *and* the actual marker/RNG blobs.
+    forks = [bound_stage(case / m, m) for m in ("history", "reset")]
+    start = forks[0][0]["start"]
+    key = name(start)
+    digest = forks[0][1]["checkpoint_sha256"][key]
+    for run, done in forks:
+        require(
+            run["start"] == start
+            and run["prepared_from"]["checkpoint_sha256"]
+            == digest
+            == done["checkpoint_sha256"][key],
+            "branch not from identical cutoff",
+        )
+    if external is not None:
+        c = checked_toml(external / "checkpoint.toml", digest)
+        for f in ("e.f64le", "i.f64le", "rng.jls"):
+            require(
+                sha(external / f) == c["sha256"][f], f"external prepared cutoff corruption: {f}"
+            )
+    return digest
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
@@ -802,20 +833,18 @@ def main():
         if args.paper and mode != "preparation":
             result[mode]["paper_comparison"] = paper_comparison(args.root, stage, result[mode])
     result["reset_event"] = check_pair(args.case, zero)
-    start = toml(args.case / "history" / "run.toml")["start"]
-    starts = [
-        toml(args.case / m / "states" / name(start) / "checkpoint.toml")
-        for m in ("history", "reset")
-    ]
-    if not args.branches_only:
-        starts.append(toml(args.case / "preparation" / "states" / name(start) / "checkpoint.toml"))
-    elif args.prepared:
-        starts.append(toml(args.prepared / "checkpoint.toml"))
-    require(
-        all(c == starts[0] for c in starts),
-        "branch not from identical cutoff coordinates, RNG, configuration and ledger",
-    )
-    result["prepared_checkpoint_link_checked"] = len(starts) == 3
+    if args.branches_only:
+        external = args.prepared
+    else:
+        prun, pdone = bound_stage(args.case / "preparation", "preparation")
+        key = name(prun["physical"]["cutoff"])
+        external = args.case / "preparation" / "states" / key
+        require(
+            sha(external / "checkpoint.toml") == pdone["checkpoint_sha256"][key],
+            "unbound prepared cutoff",
+        )
+    result["common_cutoff_sha256"] = verify_cutoff(args.case, external)
+    result["prepared_checkpoint_link_checked"] = external is not None
     if args.spectrum:
         result["spectrum"] = spectrum_check(
             args.case, args.spectrum, args.root if args.paper else None
