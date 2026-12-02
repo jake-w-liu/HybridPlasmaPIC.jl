@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
@@ -30,6 +30,7 @@ STUDIES = {
     'p3-controls': 'Both nominal preparations plus fall/step controls, full K sweeps and fixed-time resampling.',
     'p3-forces': 'Conditional collisional, residence and bath work from four fresh 3V branch states per branch; not wave work.',
     'p3-field': 'Linear fields from fresh end-of-fall observations; independent time and velocity refinements.',
+    'p3-prepared-forecast': 'Forward predictions from three fresh retained histories; project held-out times only after prediction.',
     'p3-forecast': 'Forward predictions from three archived initial observations; later observations for scoring only.',
     'p3-nonlinear': 'Nonlinear reference and common positive-seed endpoints from archived initial marginals.',
     'p3-nonlinear-matrix': 'All eight nonlinear endpoints and the work table from archived initial marginals (costly).',
@@ -41,8 +42,9 @@ ADAPTERS = {
     'p2-pulse': (*PULSE, 'p2pulse/compare.jl', 'p2pulse/figure.py'),
     'p3-field': ('onset_iv/prepared_inputs.py', 'onset_iv/verify_prepared.py'),
     'p3-forces': ('prepare/force.jl', 'prepare/verify_force.py'),
+    'p3-prepared-forecast': ('forecast/project_fresh.jl', 'forecast/verify_fresh.py'),
 }
-PREPARED_CONSUMERS = {'p3-field', 'p3-forces'}
+PREPARED_CONSUMERS = {'p3-field', 'p3-forces', 'p3-prepared-forecast'}
 
 
 def available_studies():
@@ -56,6 +58,11 @@ THREADS = {k: '1' for k in ('JULIA_NUM_THREADS', 'JULIA_NUM_GC_THREADS', 'OMP_NU
 
 
 @dataclass(frozen=True)
+class ProducerPin:
+    path: Path  # Filled by the successful local producing stage, never from an external input tree.
+
+
+@dataclass(frozen=True)
 class Stage:
     name: str
     phase: str
@@ -63,15 +70,27 @@ class Stage:
     args: tuple = ()
     copies: tuple = ()  # Explicit (source, destination) whitelist for a primary-input stage.
     completion: Path | None = None  # Lane-owned TOML record with complete=true.
+    seal: Path | None = None  # Bind a subsequent projector to this exact producer's bytes.
 
 
-def plan(selected, papers, prepared_root=None):
+def plan(selected, papers, prepared_root=None, history_pins=()):
     """Relative destinations and command arguments are rooted in the *new* run directory."""
     if not selected or set(selected) - STUDIES.keys() or len(set(selected)) != len(selected):
         raise ValueError(f'expected distinct named studies, got {selected}')
     using_prepared = bool(set(selected) & PREPARED_CONSUMERS)
     if prepared_root is not None and (not using_prepared or {'p3-prepare', 'p3-controls'} & set(selected)):
         raise ValueError('--prepared-root requires a prepared-state consumer, not a preparation request')
+    fresh_forecast = 'p3-prepared-forecast' in selected
+    pinned = {}
+    if history_pins or (fresh_forecast and prepared_root is not None):
+        if not (fresh_forecast and prepared_root is not None):
+            raise ValueError('--history-pin is only for p3-prepared-forecast with --prepared-root')
+        for key, digest in history_pins:
+            if key in pinned or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+                raise ValueError(f'duplicate seed or invalid lowercase SHA-256 in --history-pin {key}')
+            pinned[key] = digest
+        if set(pinned) != {'744', '746', '747'}:
+            raise ValueError('provide one trusted --history-pin SEED SHA256 for each of 744, 746, 747')
     surface, p2, p3 = (papers / name for name in ARCHIVES)
     compact = p3 / 'kinetic_transition/compact_inputs'
     steps, scoring, directories = [], [], set()
@@ -84,8 +103,8 @@ def plan(selected, papers, prepared_root=None):
     def primary(name, files):
         steps.append(Stage(name, 'primary', None, copies=tuple(files)))
 
-    def command(name, script, *args, phase='generate', completion=None):
-        (scoring if phase == 'score' else steps).append(Stage(name, phase, script, args, completion=completion))
+    def command(name, script, *args, phase='generate', completion=None, seal=None):
+        (scoring if phase == 'score' else steps).append(Stage(name, phase, script, args, completion=completion, seal=seal))
 
     def score(name, script, *args):
         command(name, script, *args, phase='score')
@@ -147,25 +166,27 @@ def plan(selected, papers, prepared_root=None):
                 score(study + '-samples', 'p2modes/verify_corner.py', p2, study,
                       *(['--partial'] if kind == 'full' else []))
 
-    prepare = {'p3-prepare', 'p3-controls'} & set(selected) or (using_prepared and prepared_root is None)
+    pairs = bool({'p3-prepare', 'p3-controls', 'p3-field', 'p3-forces'} & set(selected)) and prepared_root is None
+    generate_preps = pairs or (fresh_forecast and prepared_root is None)
     prepared = prepared_root if prepared_root is not None else Path('prepared')
     drivers = Path('primary/drivers')
-    if prepare or 'p3-forces' in selected:
+    if generate_preps or 'p3-forces' in selected:
         # Use the decoder's named driver files, never the archive as the particle generator's input.
         from prepare.driver import DRIVERS
         falls = ['0.15']
-        if prepare:
+        if generate_preps:
             falls.append('0.3')
         if 'p3-controls' in selected:
             falls.append('0.5')
         filenames = [Path('exploration_next/mirror') / (DRIVERS[fall][0] + ext)
                      for fall in falls for ext in ('.json', '.npz')]
         primary('preparation-drivers', ((p3 / f, drivers / f) for f in filenames))
-    if prepare:
+    if pairs:
         prepared = folder('prepared')
         for seed in (744, 746):
             case = prepared / f'seed{seed}'
-            command(f'prepare-{seed}', 'prepare/generate.jl', 'all', drivers, case, seed, 200000)
+            command(f'prepare-{seed}', 'prepare/generate.jl', 'all', drivers, case, seed, 200000,
+                    seal=case/'history/complete.toml' if fresh_forecast else None)
             extra = []
             if 'p3-controls' in selected:
                 spectrum = prepared / f'spectrum{seed}'
@@ -183,6 +204,29 @@ def plan(selected, papers, prepared_root=None):
             for kind in ('halfstep', 'original', 'slow'):
                 score('control-check-' + kind, 'prepare/verify.py', p3, controls/kind,
                       '--branches-only', '--prepared', checkpoint)
+
+    if fresh_forecast:
+        cohort = folder('prepared-forecast')
+        cases = []
+        for seed in (744, 746, 747):
+            case = prepared/f'seed{seed}'
+            prep, hist, marker = case/'preparation', case/'history', case/'history/complete.toml'
+            pin = pinned[str(seed)] if prepared_root is not None else ProducerPin(marker)
+            if prepared_root is None and (seed == 747 or not pairs):
+                folder(case)
+                dt = '0.02' if seed == 747 else '0.04'
+                command(f'cutoff-{seed}', 'prepare/generate.jl', 'prepare', drivers, prep, seed, 200000, dt)
+                command(f'retained-{seed}', 'prepare/generate.jl', 'branch', drivers, prep/'states/tau_0160.000000',
+                        hist, 'history', '0.15', '0.0025', seal=marker)
+            products = folder(cohort/f'seed{seed}')
+            initial, later = products/'initial', products/'held-out'
+            command(f'project-initial-{seed}', 'forecast/project_fresh.jl', 'initial', seed, pin, prep, hist, initial,
+                    phase='primary')
+            command(f'predict-{seed}', 'forecast/generate.jl', '--fresh', seed, initial, products/'predictions')
+            score(f'project-held-out-{seed}', 'forecast/project_fresh.jl', 'observed', seed, pin, prep, hist, later)
+            score(f'measure-{seed}', 'forecast/observed.jl', '--fresh', seed, later, products/'observations')
+            cases.extend(('--case', seed, pin, prep, hist))
+        score('prepared-forecast-check', 'forecast/verify_fresh.py', cohort, *cases)
 
     if 'p3-forces' in selected:
         for seed in (744, 746):
@@ -255,7 +299,7 @@ def write_json(path, value):
     tmp.replace(path)
 
 
-def execute(stage, work, jl, env):
+def execute(stage, work, jl, env, pins):
     name = stage.name
     receipt = dict(phase=stage.phase, status='incomplete', started=datetime.now(timezone.utc).isoformat())
     start = time.monotonic()
@@ -272,7 +316,7 @@ def execute(stage, work, jl, env):
         else:
             script = HERE / stage.script
             interpreter = jl if script.suffix == '.jl' else [sys.executable, '-B']
-            cmd = [*interpreter, str(script), *map(str, stage.args)]
+            cmd = [*interpreter, str(script), *(pins[a.path] if isinstance(a, ProducerPin) else str(a) for a in stage.args)]
             log, err = Path('logs') / (name + '.out'), Path('logs') / (name + '.err')
             receipt.update(command=cmd, script_sha256=sha(script), stdout=str(log), stderr=str(err))
             with (work/log).open('xb') as stdout, (work/err).open('xb') as stderr:
@@ -288,6 +332,9 @@ def execute(stage, work, jl, env):
                     if tomllib.load(stream).get('complete') is not True:
                         raise ValueError(f'{name} did not complete; see {marker}')
                 receipt['completion_sha256'] = sha(marker)
+            if stage.seal is not None:
+                pins[stage.seal] = sha(work/stage.seal)
+                receipt['bound_sha256'] = {str(stage.seal): pins[stage.seal]}
         receipt['status'] = 'passed'
     finally:
         receipt['seconds'] = round(time.monotonic() - start, 3)
@@ -327,18 +374,30 @@ def require_nominal_force_branches(prepared):
                 raise ValueError(f'{path}: expected the nominal 200k seed {seed} {mode} branch')
 
 
-def run_studies(papers, requested, julia, selected, prepared_root=None):
+def run_studies(papers, requested, julia, selected, prepared_root=None, history_pins=()):
     if sys.version_info < (3, 11) or os.name != 'posix':
         raise RuntimeError('extended studies require Python 3.11+ on POSIX')
     papers = papers.resolve(strict=True)
     if not papers.is_dir():
         raise NotADirectoryError(papers)
     out = destination(papers, requested)
+    packages = ['numpy', 'scipy']
+    if 'surfacewave' in selected:
+        packages.append('mpmath')
+    if 'p2-pulse' in selected:
+        packages.append('matplotlib')
+    try:
+        versions = {k: version(k) for k in packages}
+    except PackageNotFoundError as exc:
+        raise ValueError(f'install {exc.name} for the selected studies in {sys.executable}') from exc
+    manifest = PACKAGE/'Manifest.toml'
+    if not manifest.is_file():
+        raise FileNotFoundError(f'no Julia manifest at {manifest}; instantiate the package environment first')
     if prepared_root is not None:
         prepared_root = prepared_root.resolve(strict=True)
         if not prepared_root.is_dir() or out.is_relative_to(prepared_root):
             raise ValueError('choose an existing --prepared-root and an output outside it')
-    directories, stages = plan(selected, papers, prepared_root)
+    directories, stages = plan(selected, papers, prepared_root, history_pins)
     if 'p3-forces' in selected and prepared_root is not None:
         require_nominal_force_branches(prepared_root)
     for s in stages:
@@ -371,17 +430,18 @@ def run_studies(papers, requested, julia, selected, prepared_root=None):
         env['GIT_DIR'] = str(PACKAGE/'.git')
         env['GIT_WORK_TREE'] = str(PACKAGE)
     receipt = dict(schema='tps-studies/1', studies={s: STUDIES[s] for s in selected}, git_head=head,
-                   package=str(PACKAGE), julia=julia_version, python=sys.version, numpy=version('numpy'),
-                   scipy=version('scipy'), architecture=platform.machine(), threads=THREADS,
+                   package=str(PACKAGE), julia=julia_version, python=sys.version, **versions,
+                   architecture=platform.machine(), threads=THREADS,
                    external_prepared_root=str(prepared_root) if prepared_root else None,
-                   manifest_sha256=sha(PACKAGE/'Manifest.toml'),
+                   manifest_sha256=sha(manifest),
                    runner_sha256={n: sha(HERE/n) for n in ('reproduce.py', 'studies.py')})
     work = Path(tempfile.mkdtemp(prefix='.' + out.name + '.partial-', dir=out.parent))
     print(f'Working directory (retained on failure): {work}', file=sys.stderr, flush=True)
     for d in directories | {Path('logs'), Path('receipts')}:
         (work/d).mkdir(parents=True, exist_ok=True)
+    pins = {}
     for stage in stages:
-        execute(stage, work, jl, env)
+        execute(stage, work, jl, env, pins)
     # Hash each artifact once, after scoring (including reports, staged inputs and stage receipts).
     files = sorted(p for p in work.rglob('*') if p.is_file())
     manifest = work / 'artifacts.sha256'
