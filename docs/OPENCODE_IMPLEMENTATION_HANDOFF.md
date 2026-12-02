@@ -175,7 +175,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04), [P05](#p05).
 
-**Current state:** Vacuum conductivity and ADE PML exist. Closed 1D3V charged Yee composes a transverse layer with passive capture of one particle at the exact end of a step. Earlier/tied contacts, open injections, reflection qualification and general plasma exits remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Terminal capture](YEE_TERMINAL_CAPTURE.md).
+**Current state:** Vacuum conductivity and ADE PML exist. Closed 1D3V charged Yee composes a transverse layer with passive terminal capture or one passive earliest drift capture. Tied and repeated arrivals, open injections, reflection qualification and general plasma exits remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
 
 **Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`.
 
@@ -188,7 +188,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31).
 
-**Current state:** Broader relativistic/scheduled/backend boundaries missing. **Operator status:** open; owner not assigned.
+**Current state:** Bounded 1D3V Yee resolves one exact earliest drift capture with live three-component current in distinct field intervals, passive plate accounting and schema-5 restart. It composes with the transverse conductive layer. Tied/repeated capture, relativistic or scheduled species, general materials, backends and runtime qualification remain open. [Capture](YEE_TERMINAL_CAPTURE.md#earliest-capture-during-the-drift).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`.
 
@@ -227,9 +227,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P09](#p09), [P35](#p35).
 
-**Current state:** Actual-pencil hybrid evolves scalar pressure and constant isotropic conduction. Bare EMPIC adds relativistic particle motion with actual midpoint current, global diagnostics and matching/repartitioned restart. MPI runtime, resistive and tensor closures, broader shapes, schedules and relativistic source intersections remain open. [Pencil conduction](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-isotropic-conduction) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
+**Current state:** Actual-pencil hybrid evolves scalar pressure and constant isotropic conduction. Bare ES and EMPIC route CIC or TSC forces and moments through the physical pencils. EMPIC supports relativistic motion and uses the same shape in the physical midpoint current. Matching and repartitioned codecs bind the shape policy. MPI runtime, hybrid and collisional shape extensions, resistive and tensor closures, schedules and source intersections remain open. [Pencil conduction](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-isotropic-conduction) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
 
-**Read/change canonical owners:** `ext/pencil_hybrid.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`.
+**Read/change canonical owners:** `ext/pencil_hybrid.jl`, `ext/pencil_particles.jl`, `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`.
 
 **Deliver:** Extend admitted pressure/transport/CGL, shapes/schedules/relativity, source and mixed/open families using accepted serial physics and actual owned operators.
 
