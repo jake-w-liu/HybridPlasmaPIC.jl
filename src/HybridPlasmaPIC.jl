@@ -241,6 +241,7 @@ include("verification/tps_surface.jl")
 include("verification/tps_onset.jl")
 include("verification/tps_linear_iv.jl")
 include("verification/tps_trapped.jl")
+include("verification/tps_surface_waves.jl")
 
 export FourierGrid, deriv!, deriv, gradient!, divergence!, curl!, project_divfree!, laplacian!
 export ParticleSet,
@@ -573,6 +574,7 @@ export load_imbalance,
     balanced_tile_loads,
     particle_load_balance
 export TPSSurface, TPSTrapped, TPSOnset, TPSLinearIV
+export TPSSurfaceWaves
 export compare_to_reference,
     reproduce_established_shock,
     published_hybrid_reference_ids,
