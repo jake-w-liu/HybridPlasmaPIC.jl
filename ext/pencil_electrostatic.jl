@@ -1,4 +1,4 @@
-struct DistributedElectrostaticPIC{T,G,R,P}
+struct DistributedElectrostaticPIC{T,G,R,P,S<:_PencilPICShape}
     g::G
     E::NTuple{3,R}
     rho::R
@@ -6,6 +6,7 @@ struct DistributedElectrostaticPIC{T,G,R,P}
     neutrality::Symbol
     charge_rtol::T
     grid_dc::Symbol
+    shape::S
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
     initialized::Base.RefValue{Bool}
@@ -120,7 +121,8 @@ _pencil_es_phase(model) = _pencil_pic_phase_values(
 
 # Cached binding, not replaceable destination values: checkpoint restore may
 # validate its immutable model contract while old particle scalars are stale.
-function _pencil_es_bound_config(model::DistributedElectrostaticPIC{T}) where {T}
+function _pencil_es_bound_config(model::DistributedElectrostaticPIC{T}; allow_tsc = false) where {T}
+    _pencil_require_particle_shape(model.shape, allow_tsc)
     model.neutrality in (:require, :neutralize) && model.grid_dc === :project ||
         throw(ArgumentError("distributed electrostatic source policies are invalid"))
     isfinite(model.background_charge) &&
@@ -132,7 +134,7 @@ function _pencil_es_bound_config(model::DistributedElectrostaticPIC{T}) where {T
     for (q, m) in model._species_scalars
         HybridPlasmaPIC._validated_charge_mass(q, m, T)
     end
-    return (
+    configuration = (
         T = T,
         n = model.g.n,
         L = model.g.L,
@@ -144,10 +146,8 @@ function _pencil_es_bound_config(model::DistributedElectrostaticPIC{T}) where {T
         species_scalars = Tuple(model._species_scalars),
         owned_ranges = Tuple(model._layout.by_rank),
     )
+    return merge(configuration, _pencil_shape_configuration(model.shape))
 end
-
-_pencil_es_config(model, species) =
-    (_pencil_es_bound_config(model), Tuple((ps.q, ps.m) for ps in species))
 
 function _pencil_es_agreement(
     model::DistributedElectrostaticPIC{T},
@@ -155,9 +155,11 @@ function _pencil_es_agreement(
     context;
     ready = true,
     factors = true,
+    allow_tsc = false,
 ) where {T}
     return _agree_configuration(model.g.fft.comm, context) do
         _pencil_es_mode(T)
+        _pencil_require_particle_shape(model.shape, allow_tsc)
         _pencil_es_storage(model)
         _pencil_es_species(model, species; bound = ready, factors = factors)
         if ready
@@ -168,7 +170,7 @@ function _pencil_es_agreement(
             _finite_magnitude(model.rho)
         end
         (
-            _pencil_es_config(model, species),
+            (_pencil_es_bound_config(model; allow_tsc), Tuple((ps.q, ps.m) for ps in species)),
             ready ?
             (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
         )
@@ -177,7 +179,7 @@ end
 
 """
     distributed_electrostatic_pic(grid, species; grid_dc, background_charge=0,
-                                 neutrality=:require, charge_rtol=64eps(T))
+                                 neutrality=:require, charge_rtol=64eps(T), shape=CIC())
 
 Collectively allocate a periodic 3D CPU Float32/64 rank-owned electrostatic PIC
 collection. Each rank supplies the same ordered species (empty local populations
@@ -187,9 +189,9 @@ positive finite m and nonnegative finite weights. Initialize with `init_espic!`.
 `grid_dc=:project` is required explicitly: physical neutrality is checked against
 original particle/background charge, whereas represented deposited-grid charge
 is separately projected by the canonical Poisson zero-mode policy and reported.
-CIC charge contributions retain original factors through exact rank routing and
-one density rounding; this is a new map, not serial normal-density bit identity.
-Gather and leapfrog reuse canonical native owners. Component arrays may be
+CIC or TSC charge contributions retain original factors through exact rank
+routing and one density rounding. Gather and leapfrog reuse their canonical
+owners. Component arrays may be
 replaced on migration while ParticleSet owners remain stable. No global field or
 population is replicated. The caller owns its communicator/grid lifetime and must
 exclude concurrent use. See `docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md`.
@@ -201,6 +203,7 @@ function HybridPlasmaPIC.distributed_electrostatic_pic(
     background_charge = zero(T),
     neutrality = :require,
     charge_rtol = 64eps(T),
+    shape = HybridPlasmaPIC.CIC(),
 ) where {T}
     context = "Distributed electrostatic PIC"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -208,6 +211,7 @@ function HybridPlasmaPIC.distributed_electrostatic_pic(
     end
     parameters = _agree_configuration(g.fft.comm, context) do
         _pencil_es_mode(T)
+        _pencil_require_particle_shape(shape, true)
         species isa Vector{<:HybridPlasmaPIC.ParticleSet{3,T}} || throw(
             ArgumentError("species must be an ordinary Vector of matching 3D ParticleSets"),
         )
@@ -233,7 +237,8 @@ function HybridPlasmaPIC.distributed_electrostatic_pic(
         rtol,
         grid_dc,
         Tuple((ps.q, ps.m) for ps in species),
-        Tuple(layout.by_rank)
+        Tuple(layout.by_rank),
+        shape
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         P = _PencilParticle{T}
@@ -245,6 +250,7 @@ function HybridPlasmaPIC.distributed_electrostatic_pic(
             parameters[6],
             parameters[7],
             parameters[8],
+            last(parameters),
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
             Ref(false),
@@ -266,14 +272,15 @@ end
 
 function _pencil_es_fields!(model, species, context)
     _pencil_pic_charges(model, species, context)
-    _pencil_deposit_cic!(
+    _pencil_deposit_moments!(
         model._candidate_rho,
         species,
         model.g,
         model._layout,
         model.background_charge,
         0,
-        context,
+        context;
+        shape = model.shape,
     )
     # Explicit stored policy: do not weaken the standalone strict :require API.
     HybridPlasmaPIC.distributed_poisson_field!(
@@ -352,7 +359,7 @@ call `poisson_E!(model)` to refresh sources without resetting an existing phase.
 """
 function HybridPlasmaPIC.init_espic!(model::DistributedElectrostaticPIC{T}, species) where {T}
     context = "Distributed electrostatic initialization"
-    _pencil_es_agreement(model, species, context; ready = false)
+    _pencil_es_agreement(model, species, context; ready = false, allow_tsc = true)
     staged = _pencil_es_stages!(model, species, context)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     _pencil_es_fields!(model, prepared, context)
@@ -372,7 +379,7 @@ end
 function HybridPlasmaPIC.poisson_E!(model::DistributedElectrostaticPIC)
     context = "Distributed electrostatic refresh"
     species = model.owners
-    _pencil_es_agreement(model, species, context; factors = false)
+    _pencil_es_agreement(model, species, context; factors = false, allow_tsc = true)
     staged = _pencil_es_stages!(model, species, context)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     _pencil_es_fields!(model, prepared, context)
@@ -382,9 +389,10 @@ function HybridPlasmaPIC.poisson_E!(model::DistributedElectrostaticPIC)
 end
 
 # Includes canonical private first-step priming, but no public phase store.
-function _pencil_es_advance_candidate!(model, species, h, context)
+function _pencil_es_advance_candidate!(model, species, h, context; allow_tsc = false)
+    _pencil_require_particle_shape(model.shape, allow_tsc)
     staged = _pencil_es_stages!(model, species, context)
-    gathers = _pencil_gather(model.E, staged, model.g, model._layout, context)
+    gathers = _pencil_gather(model.E, staged, model.g, model._layout, context; shape = model.shape)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "canonical particle push") do
         for (ps, field) in zip(staged, gathers)
             HybridPlasmaPIC._espic_push!(ps, field, model.g, h, model.primed[], model.last_dt[])
@@ -406,7 +414,7 @@ excluded. Zero converted dt validates then leaves the complete state unchanged.
 """
 function HybridPlasmaPIC.step_espic!(model::DistributedElectrostaticPIC{T}, species, dt) where {T}
     context = "Distributed electrostatic step"
-    _pencil_es_agreement(model, species, context)
+    _pencil_es_agreement(model, species, context; allow_tsc = true)
     h, next_time, next_step = _agree_configuration(model.g.fft.comm, context) do
         dt isa Real || throw(ArgumentError("distributed electrostatic dt must be real"))
         h = HybridPlasmaPIC._require_resolved_dt(
@@ -431,7 +439,7 @@ function HybridPlasmaPIC.step_espic!(model::DistributedElectrostaticPIC{T}, spec
         _pencil_owned_particles(species, model.g, model._layout)
     end
     HybridPlasmaPIC._particle_stored_zero(h) && return model
-    prepared = _pencil_es_advance_candidate!(model, species, h, context)
+    prepared = _pencil_es_advance_candidate!(model, species, h, context; allow_tsc = true)
     scalars = _pencil_es_final(model, species, prepared, context)
     _pencil_es_commit!(model, species, prepared, scalars; dt = h, clock = (next_time, next_step))
     model.primed[] = true
@@ -453,7 +461,7 @@ function HybridPlasmaPIC.electrostatic_diagnostics(
     species,
 ) where {T}
     context = "Distributed electrostatic diagnostics"
-    _pencil_es_agreement(model, species, context)
+    _pencil_es_agreement(model, species, context; allow_tsc = true)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "particle ownership") do
         _pencil_owned_particles(species, model.g, model._layout)
     end

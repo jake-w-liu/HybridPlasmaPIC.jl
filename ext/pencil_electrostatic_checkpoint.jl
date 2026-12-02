@@ -2,17 +2,18 @@ const _PENCIL_ES_MANIFEST = "pencil_electrostatic_manifest.ser"
 const _PENCIL_ES_GENERATION = "_pencil_electrostatic_"
 const _PENCIL_ES_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
 
-function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks)
+function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks; allow_tsc = false)
+    tsc = model.shape isa HybridPlasmaPIC.TSC
     return merge(
         (
-            schema = 1,
+            schema = tsc ? 2 : 1,
             model = :distributed_electrostatic_pic,
-            integrator_policy = :shared_cic_leapfrog_v1,
-            charge_policy = :exact_original_cic_route_round_once_v1,
+            integrator_policy = tsc ? :shared_tsc_leapfrog_v1 : :shared_cic_leapfrog_v1,
+            charge_policy = tsc ? :exact_original_tsc_route_round_once_v1 : :exact_original_cic_route_round_once_v1,
             derivative_policy = :represented_odd_nyquist_zero_poisson_v1,
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
         ),
-        _pencil_es_bound_config(model),
+        _pencil_es_bound_config(model; allow_tsc),
         (nranks = nranks,),
     )
 end
@@ -28,7 +29,7 @@ function _pencil_es_checkpoint_agreement(
         dir isa AbstractString || throw(ArgumentError("checkpoint directory must be a string"))
         !isempty(dir) || throw(ArgumentError("checkpoint directory must be nonempty"))
         repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
-        String(dir), _pencil_es_checkpoint_config(model, nranks), repartition
+        String(dir), _pencil_es_checkpoint_config(model, nranks; allow_tsc = true), repartition
     end
 end
 
@@ -111,7 +112,7 @@ function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks
         throw(ArgumentError("Pencil electrostatic manifest checksum mismatch"))
     record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
     required = (
-        keys(_pencil_es_checkpoint_config(model, nranks))...,
+        keys(_pencil_es_checkpoint_config(model, nranks; allow_tsc = true))...,
         _PENCIL_ES_CHECKPOINT_PHASE...,
         :generation,
         :rank_files,
@@ -119,7 +120,7 @@ function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks
     )
     _pencil_es_checkpoint_keys(record, required)
     source_ranks = nranks
-    configuration = _pencil_es_checkpoint_config(model, nranks)
+    configuration = _pencil_es_checkpoint_config(model, nranks; allow_tsc = true)
     if repartition
         record.nranks isa Int && record.nranks > 0 ||
             throw(ArgumentError("Pencil electrostatic saved rank count must be a positive Int"))
@@ -158,7 +159,7 @@ end
 
 function _pencil_es_checkpoint_snapshot(model, rank, nranks)
     merge(
-        _pencil_es_checkpoint_config(model, nranks),
+        _pencil_es_checkpoint_config(model, nranks; allow_tsc = true),
         (
             initialized = model.initialized[],
             primed = model.primed[],
@@ -199,7 +200,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedElectrostati
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil electrostatic checkpoint"
     raw_dir, common, _ = _pencil_es_checkpoint_agreement(model, dir, nranks)
-    _pencil_es_agreement(model, model.owners, context)
+    _pencil_es_agreement(model, model.owners, context; allow_tsc = true)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
     end
@@ -499,7 +500,7 @@ function _pencil_es_prepare_rank_state(
         manifest,
         model,
         rank,
-        _pencil_es_checkpoint_config(model, nranks),
+        _pencil_es_checkpoint_config(model, nranks; allow_tsc = true),
         _pencil_es_checkpoint_layout(model),
         model._layout.by_rank[rank+1],
     )
@@ -526,7 +527,7 @@ function _pencil_es_repartition_rank(
         HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars
     ]
     configuration = merge(
-        _pencil_es_checkpoint_config(model, manifest.nranks),
+        _pencil_es_checkpoint_config(model, manifest.nranks; allow_tsc = true),
         (owned_ranges = manifest.owned_ranges,),
     )
     copied = 0

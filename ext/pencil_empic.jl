@@ -1,5 +1,5 @@
 # Actual physical-pencil electromagnetic PIC; no replicated fields or serial state.
-struct DistributedEMPIC{T,G,R,P,S,F}
+struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
     g::G
     E::NTuple{3,R}
     B::NTuple{3,R}
@@ -11,6 +11,7 @@ struct DistributedEMPIC{T,G,R,P,S,F}
     neutrality::Symbol
     charge_rtol::T
     grid_dc::Symbol
+    shape::A
     relativistic::Bool
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
@@ -209,8 +210,11 @@ function _pencil_empic_require_mover(model, allow_relativistic)
     return nothing
 end
 
-function _pencil_empic_bound_config(model::DistributedEMPIC{T}; allow_relativistic = false) where {T}
+function _pencil_empic_bound_config(
+    model::DistributedEMPIC{T}; allow_relativistic = false, allow_tsc = false,
+) where {T}
     _pencil_empic_require_mover(model, allow_relativistic)
+    _pencil_require_particle_shape(model.shape, allow_tsc)
     HybridPlasmaPIC._require_finite_positive_real("c", model.c, T)
     isequal(model._cfl, _distributed_maxwell_cfl(model.g, model.c)) ||
         throw(ArgumentError("distributed electromagnetic cached CFL does not match the grid/speed"))
@@ -238,6 +242,7 @@ function _pencil_empic_bound_config(model::DistributedEMPIC{T}; allow_relativist
         species_scalars = Tuple(model._species_scalars),
         owned_ranges = Tuple(model._layout.by_rank),
     )
+    configuration = merge(configuration, _pencil_shape_configuration(model.shape))
     return model.relativistic ?
            merge(configuration, (velocity_policy = :physical_v_supported_subluminal_v1,)) : configuration
 end
@@ -306,10 +311,12 @@ function _pencil_empic_agreement(
     context;
     ready = true,
     allow_relativistic = false,
+    allow_tsc = false,
 ) where {T}
     return _agree_configuration(model.g.fft.comm, context) do
         _pencil_empic_mode(T)
         _pencil_empic_require_mover(model, allow_relativistic)
+        _pencil_require_particle_shape(model.shape, allow_tsc)
         _pencil_empic_storage(model)
         _pencil_empic_species(model, species; bound = ready)
         if ready
@@ -319,7 +326,7 @@ function _pencil_empic_agreement(
             _pencil_empic_finite_fields(_pencil_empic_physical(model))
         end
         (
-            _pencil_empic_bound_config(model; allow_relativistic),
+            _pencil_empic_bound_config(model; allow_relativistic, allow_tsc),
             Tuple((ps.q, ps.m) for ps in species),
             ready ?
             (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
@@ -329,10 +336,10 @@ end
 
 """
     distributed_empic(grid, species; grid_dc, c=5, background_charge=0,
-                      neutrality=:require, charge_rtol=64eps(T), relativistic=false)
+                      neutrality=:require, charge_rtol=64eps(T), shape=CIC(), relativistic=false)
 
 Collectively allocate periodic 3D CPU Float32/64 electromagnetic PIC on actual
-physical pencils. All ordered Vector-backed populations are mobile and CIC,
+physical pencils. All ordered Vector-backed populations are mobile, use CIC or TSC,
 with one common particle/field step. `relativistic=true` uses the canonical
 relativistic Boris mover on physical stored velocities in its supported
 subluminal domain. Every rank supplies every species,
@@ -356,6 +363,7 @@ function HybridPlasmaPIC.distributed_empic(
     background_charge = zero(T),
     neutrality = :require,
     charge_rtol = 64eps(T),
+    shape = HybridPlasmaPIC.CIC(),
     relativistic = false,
 ) where {T}
     context = "Distributed electromagnetic PIC"
@@ -364,6 +372,7 @@ function HybridPlasmaPIC.distributed_empic(
     end
     parameters = _agree_configuration(g.fft.comm, context) do
         _pencil_empic_mode(T)
+        _pencil_require_particle_shape(shape, true)
         species isa Vector{<:HybridPlasmaPIC.ParticleSet{3,T}} || throw(
             ArgumentError("species must be an ordinary Vector of matching 3D ParticleSets"),
         )
@@ -398,7 +407,7 @@ function HybridPlasmaPIC.distributed_empic(
         grid_dc,
         Tuple((ps.q, ps.m) for ps in species),
         Tuple(layout.by_rank),
-        relativistic
+        (shape, relativistic)
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
@@ -411,6 +420,7 @@ function HybridPlasmaPIC.distributed_empic(
         )
         physical = fields()
         P = _PencilParticle{T}
+        admitted_shape, admitted_mover = last(parameters)
         model = DistributedEMPIC(
             g,
             physical.E,
@@ -423,7 +433,8 @@ function HybridPlasmaPIC.distributed_empic(
             parameters[7],
             parameters[8],
             parameters[9],
-            last(parameters),
+            admitted_shape,
+            admitted_mover,
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
             Int[length(ps.weight) for ps in species],
@@ -663,7 +674,9 @@ and reset phase/count bindings publish only after complete collective success.
 """
 function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic initialization"
-    _pencil_empic_agreement(model, species, context; ready = false, allow_relativistic = true)
+    _pencil_empic_agreement(
+        model, species, context; ready = false, allow_relativistic = true, allow_tsc = true,
+    )
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field validation") do
         _finite_vector_magnitude(model.E)
         _finite_vector_magnitude(model.B)
@@ -672,14 +685,15 @@ function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where 
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     _pencil_pic_charges(model, prepared, context)
     fields = model._candidate
-    _pencil_deposit_cic!(
+    _pencil_deposit_moments!(
         fields.rho_n,
         prepared,
         model.g,
         model._layout,
         model.background_charge,
         0,
-        context,
+        context;
+        shape = model.shape,
     )
     _pencil_empic_constraint!(
         model,
@@ -759,25 +773,28 @@ function _pencil_empic_advance_candidate!(
     next_step,
     context;
     allow_relativistic = false,
+    allow_tsc = false,
 ) where {T}
     _pencil_empic_require_mover(model, allow_relativistic)
+    _pencil_require_particle_shape(model.shape, allow_tsc)
     relativistic = model.relativistic
     staged = _pencil_empic_stages!(model, species, context)
     fields = model._candidate
-    _pencil_deposit_cic!(
+    _pencil_deposit_moments!(
         fields.rho_n,
         staged,
         model.g,
         model._layout,
         model.background_charge,
         0,
-        context,
+        context;
+        shape = model.shape,
     )
-    electric = _pencil_gather(fields.E, staged, model.g, model._layout, context)
+    electric = _pencil_gather(fields.E, staged, model.g, model._layout, context; shape = model.shape)
     _pencil_empic_curl!(model, fields.E, context)
     previous = model.primed[] ? model.last_dt[] : h
     if !model.primed[]
-        magnetic = _pencil_gather(fields.B, staged, model.g, model._layout, context)
+        magnetic = _pencil_gather(fields.B, staged, model.g, model._layout, context; shape = model.shape)
         HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "leapfrog priming") do
             for (ps, Ep, Bp) in zip(staged, electric, magnetic)
                 HybridPlasmaPIC._prime_leapfrog!(
@@ -802,7 +819,7 @@ function _pencil_empic_advance_candidate!(
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "magnetic centering") do
         _pencil_empic_magnetic!(model._Bc, fields.B, model._curl, previous, zero(T))
     end
-    magnetic = _pencil_gather(model._Bc, staged, model.g, model._layout, context)
+    magnetic = _pencil_gather(model._Bc, staged, model.g, model._layout, context; shape = model.shape)
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -828,7 +845,7 @@ function _pencil_empic_advance_candidate!(
         end
     end
     for c = 1:3
-        _pencil_deposit_cic!(
+        _pencil_deposit_moments!(
             model._Jraw[c],
             staged,
             model.g,
@@ -837,16 +854,18 @@ function _pencil_empic_advance_candidate!(
             c,
             context;
             midpoints = model._midpoints,
+            shape = model.shape,
         )
     end
-    _pencil_deposit_cic!(
+    _pencil_deposit_moments!(
         fields.rho_np1,
         staged,
         model.g,
         model._layout,
         model.background_charge,
         0,
-        context,
+        context;
+        shape = model.shape,
     )
     _pencil_empic_constraint!(
         model,
@@ -892,7 +911,7 @@ private work may change. True stored-zero dt validates and leaves work unchanged
 """
 function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) where {T}
     context = "Distributed electromagnetic step"
-    _pencil_empic_agreement(model, species, context; allow_relativistic = true)
+    _pencil_empic_agreement(model, species, context; allow_relativistic = true, allow_tsc = true)
     h, next_time, next_step = _agree_configuration(model.g.fft.comm, context) do
         dt isa Real || throw(ArgumentError("distributed electromagnetic dt must be real"))
         h = HybridPlasmaPIC._require_resolved_dt(
@@ -923,7 +942,7 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
     HybridPlasmaPIC._particle_stored_zero(h) && return model
     _pencil_pic_charges(model, species, context)
     prepared = _pencil_empic_advance_candidate!(
-        model, species, h, next_time, next_step, context; allow_relativistic = true,
+        model, species, h, next_time, next_step, context; allow_relativistic = true, allow_tsc = true,
     )
     binding = _pencil_empic_final(model, species, prepared, context)
     return _pencil_empic_commit!(
@@ -1192,7 +1211,7 @@ only. All numerical/compiler/collective/resource acceptance remains deferred.
 """
 function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic diagnostics"
-    _pencil_empic_agreement(model, species, context; allow_relativistic = true)
+    _pencil_empic_agreement(model, species, context; allow_relativistic = true, allow_tsc = true)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "particle ownership") do
         _pencil_owned_particles(species, model.g, model._layout)
     end

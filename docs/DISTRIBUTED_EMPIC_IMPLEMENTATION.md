@@ -2,7 +2,7 @@
 
 `distributed_empic(g,species; grid_dc=:project,...)` source-implements coupled
 3D CPU Float32/64 EM PIC on actual PencilFFTs physical pencils. It advances
-all-mobile nonrelativistic or relativistic CIC species with one common
+all-mobile nonrelativistic or relativistic CIC or TSC species with one common
 particle/field step. It builds
 on actual-pencil ownership/transport and the canonical vector Boris, midpoint,
 current-projection and Maxwell expressions. It does not wrap a serial EMPIC or
@@ -25,8 +25,9 @@ the nonrelativistic velocity domain. Use `distributed_empic(g, species;
 grid_dc=:project, c, relativistic=true)` to select the relativistic Boris mover.
 This mode uses the same represented `c` for Maxwell and particle dynamics,
 with the canonical supported subluminal guard on every population. The local
-Coulomb composition requires the nonrelativistic mover. All populations share
-the selected mode, the CIC shape and the same field interval.
+Coulomb composition requires the nonrelativistic mover and `CIC()`. All
+populations share the selected mover, shape and field interval. Select
+`shape=TSC()` for triangular-shaped cloud coupling. The default is `CIC()`.
 
 The new extension-owned `DistributedEMPIC` carries E/B/J three-tuples and both
 rho endpoints on its actual physical pencil. Seed owned E/B with
@@ -35,10 +36,11 @@ full-time velocities. Init privately wraps/migrates, forms rho, corrects only
 resolved longitudinal E, retains seed transverse/null E and seed B, zeros J,
 copies the density endpoints and resets time/phase. B divergence is not projected.
 
-Each particle belongs to the rank owning its wrapped CIC base node, using actual
-Pencil ranges/topology and the existing binary-search partition lookup. Eight
-CIC terms retain repeated nodes on tiny axes; only transport requests deduplicate
-nodes. Remote stencil values/exact moment terms route directly to actual owners.
+Each particle belongs to the rank owning its wrapped lower-cell node, using
+actual pencil ranges and topology. Both shapes use that ownership rule. The
+eight CIC or twenty-seven TSC terms retain repeated nodes on short axes. Only
+field node requests are deduplicated. The actual node owner supplies remote
+field values and accumulates exact moment contributions.
 Migration can cross any number of domains and retains x/v/weight/id/tag/q/m.
 Owner objects remain stable, but all component arrays can be replaced. References
 to old leaves do not follow migration; IDs are not renumbered or certified unique.
@@ -92,10 +94,12 @@ the same definitions in both mover modes.
 
 ## Represented source map and limits
 
-CIC charge/current use the existing exact moment callback: original q, weight,
-velocity and represented stencil coefficients add on node owners before division
-by the exact product of stored dx and one final T rounding. This is a deliberately
-new distributed moment map, not serial normal-path density/current bit identity.
+CIC and TSC charge/current use the existing exact moment callback. Original q,
+weight, velocity and represented stencil coefficients add on node owners before
+division by the exact product of stored dx and one final T rounding. The same
+shape supplies every force gather, both endpoint densities, and the midpoint
+current. The exact routed moment map can round differently from the serial
+normal path.
 One scalar route owner handles charge and each current component; current uses
 three routed passes, with the private midpoint borrow restored before communication.
 No duplicate native deposition or full-population assembly is used.
@@ -109,8 +113,8 @@ store. Common scaling has an upward-rounded finite conservative multiplier bound
 unsupported headroom, lost nonzero normalization, coefficients, modes or output
 ranges reject. FFT/source rounding and general conditioning remain qualified.
 
-The effective odd-Nyquist-zeroed wavevector is unchanged. Current keeps true DC
-from raw deposition and zeros all three components at every other all-zero
+The effective odd-Nyquist-zeroed wavevector is shared by both shapes. Current
+keeps true DC from raw deposition and zeros all three components at every other all-zero
 DC/Nyquist combination. Mixed axis-Nyquist modes with another resolved axis remain
 resolved/transverse under the canonical policy. Initial Gauss keeps seed null E;
 no operator can enforce arbitrary charge outside its derivative range. rho is
@@ -191,6 +195,9 @@ continuation/liveness/compiler/resource acceptance remains deferred.
 Relativistic actual-rank acceptance needs an original-factor prime and kick
 reference, physical-velocity current/continuity, cross-rank momentum
 cancellation and kinetic-plus-field rounding, late subluminal rejection with
-rollback, and matching/repartitioned schema-2 continuation. Fixed populations,
-other shapes, schedules/subcycling, relativistic collisions, nonperiodic
+rollback, and matching/repartitioned continuation. TSC needs actual-rank
+controls for independent tensor weights, cross-rank force and source routing,
+short periodic axes, represented continuity, and matching/repartitioned
+schema-3 continuation with either mover. Fixed populations, other shapes,
+schedules/subcycling, relativistic collisions, nonperiodic
 fields/particles, and GPU remain separate work.

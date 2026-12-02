@@ -15,10 +15,12 @@ checkpoint contracts.
 ## Saved state and exact matching
 
 The dedicated `pencil_electrostatic_manifest.ser` contains a checksummed envelope
-around a distinct schema-1 `:distributed_electrostatic_pic` manifest. It records
-the shared CIC/leapfrog, original-factor exact charge routing/one density
-rounding, represented odd-Nyquist-zero Poisson and matching physical-pencil/CIC
-anchor policies. Precision, global n/L/dx, background charge, physical neutrality
+around a `:distributed_electrostatic_pic` manifest. Schema 1 retains the CIC
+policies. Schema 2 requires `shape=TSC()` and records the periodic tensor TSC
+coupling policy. Both schemas retain the staggered leapfrog, original-factor
+exact charge routing, one density rounding, represented odd-Nyquist-zero
+Poisson and physical-pencil lower-cell ownership. Precision, shape, global
+n/L/dx, background charge, physical neutrality
 policy/tolerance and explicit `grid_dc=:project` must match exactly. So must the
 cached ordered species q/m, communicator rank count and actual rank-indexed
 owned ranges. Local particle counts may change on restore.
@@ -112,10 +114,10 @@ remain unexecuted under the current source-only instruction.
 Construct the destination electrostatic model and FFT plans for its own
 communicator. The ordered species slots may start empty. On every destination
 rank, call `load_mpi_checkpoint!(model, directory; repartition=true)`. The saved
-global grid, precision, species charge/mass, background, source policies and
-phase remain the same. The original rank count, logical boxes and parent-array
-permutations may differ. The writer and file format stay at schema 1. Use a new
-directory to save a subsequent generation on the changed layout.
+global grid, shape, precision, species charge/mass, background, source policies
+and phase remain the same. The original rank count, logical boxes and parent-array
+permutations may differ. Use a new directory to save a subsequent generation on
+the changed layout.
 
 The source manifest must describe an exact Cartesian cover of the global cells.
 A destination rank reads the saved rank files whose logical boxes intersect its
@@ -123,7 +125,7 @@ new box. It verifies each file checksum and original rank/phase/ownership before
 copying the intersection into private destination fields. The saved permutation
 maps each logical source index back to its parent-array element. The same overlap
 sets contain every marker that could belong to the destination, because the saved
-marker was on its CIC anchor owner. The destination keeps just the markers with
+marker was on its lower-cell anchor owner. The destination keeps just the markers with
 anchors in its new box. This preserves the multiplicity, position, velocity,
 weight, ID and tag of each saved marker. Saved IDs are not renumbered or required
 to be globally unique. Within each species, the new rank keeps source-rank order

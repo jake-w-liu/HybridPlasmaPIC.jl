@@ -1,8 +1,8 @@
 # Rank-owned periodic electrostatic PIC
 
 The source implements a 3D CPU Float32/64 electrostatic collection on actual
-physical PencilFFTs pencils: owned density/E, rank-local particles, complete CIC
-stencils, direct migration and a common leapfrog phase. The checksummed
+physical PencilFFTs pencils with owned density/E, rank-local particles, complete
+CIC or TSC stencils, direct migration and a common leapfrog phase. The checksummed
 [checkpoint](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md) retains complete particles,
 density/E and variable-step phase. It defaults to matching layouts and supports
 opt-in repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress)
@@ -10,7 +10,8 @@ records actual-rank verification and outstanding resource gates.
 
 Load PencilArrays/PencilFFTs with HybridPlasmaPIC, construct a
 `distributed_fourier_grid`, then call
-`distributed_electrostatic_pic(g, species; grid_dc=:project, ...)` on every rank.
+`distributed_electrostatic_pic(g, species; grid_dc=:project, shape=TSC())` on every
+rank for triangular-shaped cloud coupling. Omit `shape` for `CIC()`.
 The species collection itself is an ordinary Vector. Every rank supplies the same
 number/order of species, with the same q/m; each local population may be empty. Particle leaves must be independent ordinary Vectors of
 the matching precision with finite positions/velocities, nonnegative finite
@@ -31,11 +32,12 @@ unconditional timestep stability guarantee.
 
 Owner tables come from actual logical pencil ranges and topology rank mappings,
 with identical/congruent communicator ordering. A particle belongs to the rank
-owning its wrapped CIC base node. Its eight terms retain repeated nodes on tiny
-grids; transport deduplicates only requested field nodes. Remote positive-one-cell
-face/corner stencil values and exact charge contributions are routed only to their
-owners. Owned fields are accessed with global logical views, not raw parent
-indices. No global field/population is gathered or replicated.
+owning its wrapped lower-cell node for either shape. Each of the eight CIC or
+twenty-seven TSC tensor terms uses the canonical periodic stencil. Repeated nodes
+on short axes retain every weight term. The transport deduplicates only field-node
+requests. Remote field values and exact charge contributions are routed to their
+actual node owners, including across periodic seams. Each rank accesses its
+fields through global logical views.
 
 Migration can cross any number of domains in one step. It retains every position,
 velocity, weight, ID and tag; no particle is created/deleted. Population owner
@@ -54,8 +56,10 @@ correct local ownership and the bound factors used for its carried field.
 
 The three existing canonical owners are shared with serial code: periodic cell
 coordinates, original-factor exact moment contributions and one vector gather
-stencil row. Charge contributions cross ranks exactly before normalization by the
-product of original stored dx values. Each complete cell density, including the
+stencil row. The selected shape supplies both deposition and gather, including
+initialization and `poisson_E!` refresh. Charge contributions cross ranks
+exactly before normalization by the product of original stored dx values.
+Each complete cell density, including the
 uniform background, rounds once. This deliberately defines a new density map;
 serial normal-path density bits are not promised. Exact arithmetic and byte
 serialization have unmeasured cost. Native gather and the canonical pusher retain
@@ -115,6 +119,12 @@ documents the complete carried current, density endpoints and phase.
 
 A separate [distributed collisional ES source](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
 now composes this private candidate with canonical local Coulomb scheduling on
-admitted complete owned cells. It adds fixed normalization/interval, per-rank
-RNG staging, a source ledger and complete physical/RNG persistence; actual-rank
-statistical/restart/resource acceptance remains deferred.
+admitted complete owned cells. That composition requires `CIC()`. It adds fixed
+normalization and interval, per-rank RNG staging, a source ledger and complete
+physical/RNG persistence. Actual-rank statistical, restart and resource acceptance
+remains deferred.
+
+TSC still needs actual-rank checks for independent tensor weights and gathers,
+periodic seams, repeated nodes on short axes, failed collective admission and
+matching/repartitioned schema-2 continuation. Default CIC comparison and
+TSC communication and resource measurements also remain open.

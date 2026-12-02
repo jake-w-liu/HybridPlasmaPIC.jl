@@ -13,16 +13,17 @@ restores the same carried state on a destination with a different process grid.
 ## Physical state and exact matching
 
 The dedicated `pencil_empic_manifest.ser` wraps a checksummed
-`:distributed_empic` manifest. Schema 1 describes nonrelativistic evolution.
-Schema 2 records the canonical relativistic Boris mover and supported
-subluminal physical velocity policy. Both carry single-rate, all-mobile CIC
-evolution, magnetic/velocity phase,
+`:distributed_empic` manifest. Schema 1 records nonrelativistic CIC. Schema 2
+records CIC with the canonical relativistic Boris mover and supported
+subluminal physical velocity policy. Schema 3 records periodic tensor TSC with
+either mover and its matching shape/current tags. All carry single-rate,
+all-mobile evolution, magnetic/velocity phase,
 original-factor exact charge routing with one density rounding, represented
 odd-Nyquist-zero derivatives, and corrected midpoint current that retains raw
 true DC and zeros other fully derivative-null current modes. These identify the
 implemented family, rather than selectable checkpoint options.
 
-Precision, global n/L/dx, speed c, mover mode, background charge, physical neutrality
+Precision, global n/L/dx, speed c, mover mode, shape, background charge, physical neutrality
 policy/tolerance, explicit `grid_dc=:project`, ordered cached species q/m,
 species count and order must match exactly. In the default mode, the communicator
 rank count and actual rank-indexed owned ranges also match, as do each rank's
@@ -129,13 +130,13 @@ Create the destination electromagnetic model and FFT plans on its own
 communicator. Its ordered species slots may be empty. Every destination rank
 calls `load_mpi_checkpoint!(model, directory; repartition=true)`. Precision,
 global grid, wave speed, particle factors, neutrality and discretization
-policies must still match the source. The nonrelativistic writer keeps its
-schema-1 payload. Use a new directory to save on the changed rank layout.
+policies must still match the source. The CIC writer retains its existing schema
+for each mover. Use a new directory to save on the changed rank layout.
 
 The manifest records the old rank ranges. They must form an exact Cartesian
 cover. Each destination checks and decodes only the files that intersect its
 new box, then copies the eleven field intersections using the verified saved
-memory permutation. Marker records go to their unique new CIC anchor owner.
+memory permutation. Marker records go to their unique new lower-cell anchor owner.
 Within each species, their order follows saved rank order and the selected order
 within each source rank. Positions, velocities, weights, IDs and tags retain
 all their saved values and multiplicities.
@@ -161,6 +162,6 @@ continuation. Separate checksum-valid perturbations test late rank phase failure
 and global nonneutrality. Both must preserve live state and allow a corrected
 retry. The new control requires GitHub MPI for acceptance.
 
-Schema-2 continuation still requires independent actual-rank controls for
-matching and changed layouts, mode mismatch, unsupported saved velocities,
-and unchanged destinations after rejected restores.
+Schemas 2 and 3 still require independent actual-rank continuation controls
+for matching and changed layouts, mode and shape mismatches, unsupported saved
+relativistic velocities, and unchanged destinations after rejected restores.
