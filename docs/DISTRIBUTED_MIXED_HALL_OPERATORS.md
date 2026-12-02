@@ -150,14 +150,45 @@ The face channels retain low-x and high-x contributions. The step retains
 the explicit solver's timestep restrictions. Successful algebraic gates
 alone give no estimate of timestep stability or accuracy.
 
+## Coupled scalar electron pressure
+
+For grid-precision `EvolvingElectrons`, construct the same step workspace
+with `electron_inflow_pressure = (low, high)` and call
+`advance_mixed_hall_field!(out_B, out_pe, B, pe, n, ui, physics, op, work, dt)`.
+Both face pressures and all represented initial, intermediate, and final
+pressure values must be finite and strictly positive. Density and ion bulk
+velocity are still prescribed for the step.
+
+Each advancing pressure stage supplies the pressure gradient for its Hall
+field. The pressure equation uses that stage's stored current and density
+reciprocal to form `ue = ui - J * ninv`. Its rate is
+`-γ div(pe * ue) + (γ - 1) ue ⋅ grad(pe)`, with the flux stored in grid
+precision. The x-face correction replaces the stored outward normal trace
+with the upwind trace. Inflow uses the configured face pressure and outflow
+uses the local stage pressure. The two outward enthalpy contributions use
+`γ * pe_upwind * normal ⋅ ue / (γ - 1)` and the represented transverse
+cell area on each face.
+
+The coupled step uses the same four-stage RK update for the magnetic field
+and pressure. Pressure-range and positivity failures reject both outputs.
+Each output may independently reuse its own input storage, and the two
+fields publish together after the magnetic and thermal ledgers complete.
+In `report.thermal`, the two endpoint energies use SBP quadrature of
+`pe / (γ - 1)`. The ledger gives RK-integrated pressure work and separate
+signed low/high enthalpy, plus spatial and time-integration defects. The
+defects close the exact represented energy identity. This step advances
+adiabatic pressure with face enthalpy. Interior conduction and exterior
+thermal baths remain outside its scope.
+
 ## Integration and validation scope
 
-These entry points advance the magnetic field for prescribed isothermal
-moments under the constraints described in
-[the serial mixed Hall guide](MIXED_HALL_OPERATORS.md). A coupled distributed
-open-Hall solver still needs evolving moments and pressure, particle gather
-and deposition on the mixed mesh, boundary particle and reservoir ownership,
-and coupled clocks, rollback and restart.
+These entry points advance the magnetic field for prescribed ion moments
+under the constraints described in
+[the serial mixed Hall guide](MIXED_HALL_OPERATORS.md), with isothermal or
+evolving scalar electron pressure. A coupled distributed open-Hall solver
+still needs evolving moments, particle gather and deposition on the mixed
+mesh, boundary particle and reservoir ownership, and coupled clocks,
+rollback and restart.
 
 Actual MPI acceptance should compare serial and distributed D2/D3 operators
 and Hall sources in both precisions. It should cover a nonuniform transverse
@@ -175,5 +206,8 @@ composition with both Hall stage variants. MPI timing and iteration scaling
 with the exact scalar reductions remain to be measured. Step acceptance
 should compare all four projected stages with serial fixed-moment RK4,
 including driven SAT, exact work closure, in-place publication, and a failed
-late projection with unchanged output. This implementation has received
-source review only.
+late projection with unchanged output. Coupled pressure acceptance should
+also check upwind selection under flow reversal, nonuniform current and
+density, both signed enthalpy channels, exact thermal ledger closure, and a
+late pressure rejection leaving both caller fields unchanged. This
+implementation has received source review only.

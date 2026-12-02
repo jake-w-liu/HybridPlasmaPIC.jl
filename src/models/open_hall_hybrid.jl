@@ -1727,11 +1727,13 @@ function _open_hall_project_rate!(st, out, rate, B)
     return nothing
 end
 
-function _open_hall_electron_internal(st, pressure)
+_open_hall_electron_internal(st, pressure) = _open_hall_electron_internal(st.op, st.model.closure.γ, pressure)
+
+function _open_hall_electron_internal(op, gamma, pressure)
     Q = _exact_rational
-    gamma_minus_one = Q(st.model.closure.γ) - 1
-    area = prod(Q, Base.tail(st.op.dx))
-    weighted = sum(Q(st.op.sbp.H[I[1]]) * Q(pressure[I]) for I in CartesianIndices(pressure))
+    gamma_minus_one = Q(gamma) - 1
+    area = prod(Q, Base.tail(op.dx))
+    weighted = sum(Q(op.sbp.H[I[1]]) * Q(pressure[I]) for I in CartesianIndices(pressure))
     return area * weighted / gamma_minus_one
 end
 
@@ -1795,8 +1797,25 @@ function _open_hall_validate_thermal_history(
 end
 
 @inline function _open_hall_electron_velocity(ui, w, d, I)
+    return _open_hall_electron_velocity(ui[d][I], w.J[d][I], w.ninv[I])
+end
+
+@inline function _open_hall_electron_velocity(ion, current, reciprocal)
     Q = _exact_rational
-    return Q(ui[d][I]) - Q(w.J[d][I]) * Q(w.ninv[I])
+    return Q(ion) - Q(current) * Q(reciprocal)
+end
+
+@inline _open_hall_pressure_flux(pressure::T, velocity) where {T} =
+    _from_exact(T, _exact_rational(pressure) * velocity)
+
+@inline _open_hall_advective_pressure_rate(gamma, gamma_minus_one, divergence, work) =
+    -gamma * _exact_rational(divergence) + gamma_minus_one * work
+
+@inline function _open_hall_upwind_pressure(gamma, velocity, pressure, inflow, stored_flux, weight, normal)
+    outward = normal * velocity
+    boundary = outward * _exact_rational(outward < 0 ? inflow : pressure)
+    interior = normal * _exact_rational(stored_flux)
+    return gamma * (interior - boundary) / weight, boundary
 end
 
 function _open_hall_validate_conduction_history(history, step)
@@ -1986,7 +2005,7 @@ function _open_hall_pressure_rate!(
     area = prod(Q, Base.tail(op.dx))
     face_coefficient = area * gamma / gamma_minus_one
     for d = 1:D, I in CartesianIndices(pressure)
-        value = _from_exact(T, Q(pressure[I]) * _open_hall_electron_velocity(ui, w, d, I))
+        value = _open_hall_pressure_flux(pressure[I], _open_hall_electron_velocity(ui, w, d, I))
         isfinite(value) || throw(_OpenHallRetry(:pressure_flux_range, (axis = d, index = I)))
         thermal.flux[d][I] = value
     end
@@ -2017,15 +2036,15 @@ function _open_hall_pressure_rate!(
         weight = Q(op.sbp.H[I[1]])
         volume = area * weight
         work = sum(_open_hall_electron_velocity(ui, w, d, I) * Q(w.gradp[d][I]) for d = 1:D)
-        rate = -gamma * Q(thermal.divergence[I]) + gamma_minus_one * work
+        rate = _open_hall_advective_pressure_rate(gamma, gamma_minus_one, thermal.divergence[I], work)
         if I[1] == 1 || I[1] == op.n[1]
             side, normal = I[1] == 1 ? (1, -1) : (2, 1)
-            outward = normal * _open_hall_electron_velocity(ui, w, 1, I)
-            face_pressure = outward < 0 ? thermal.faces[side] : pressure[I]
-            flux = outward * Q(face_pressure)
-            interior = normal * Q(thermal.flux[1][I])
             # Replace the normal stored p*u trace by the upwind reservoir trace.
-            rate += gamma * (interior - flux) / weight
+            correction, flux = _open_hall_upwind_pressure(
+                gamma, _open_hall_electron_velocity(ui, w, 1, I), pressure[I],
+                thermal.faces[side], thermal.flux[1][I], weight, normal,
+            )
+            rate += correction
             faces = Base.setindex(faces, faces[side] + face_coefficient * flux, side)
         end
         represented = _from_exact(T, rate)
