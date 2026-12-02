@@ -23,6 +23,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Periodic electrostatic ionization supports moving cold neutrals, rest-frame
   thresholds, drifted newborns, explicit work and momentum, and schema-2 restart.
   [Ionizing electrostatics](docs/IONIZING_ELECTROSTATIC.md).
+- Ionizing electrostatic PIC also supports a finite neutral velocity
+  distribution with competing relative-speed hazards, independently depleted
+  stocks and schema-3 birth provenance. [Neutral streams](docs/IONIZING_ELECTROSTATIC.md#finite-neutral-velocity-distribution).
 - Compatible implicit Yee EMPIC integrates full signed periodic windings in
   the same charge-conserving current and gathers. Schema 2 records the expanded
   path rule and accepts valid schema-1 state. [Implicit Yee](docs/IMPLICIT_YEE_EM.md).

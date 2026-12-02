@@ -1,4 +1,4 @@
-# Cold-neutral ionization in periodic electrostatic PIC
+# Neutral ionization in periodic electrostatic PIC
 
 `IonizingElectrostaticPIC` composes the existing electron-impact MCC reaction
 with the real serial CIC Poisson and particle advance. The two ordered
@@ -55,6 +55,41 @@ stepper does not split macro weights or silently reduce the requested batch.
 Zero stock, zero cross section or an empty electron population skips rate
 conversion, the sampler and its draws.
 
+### Finite neutral velocity distribution
+
+For spatially mixed targets with velocity dispersion, supply a finite tuple
+of distinct velocity streams in place of `neutral_velocity`.
+
+```julia
+st = IonizingElectrostaticPIC(g, species;
+    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42),
+    neutral_streams = (
+        (fraction = 0.75, velocity = (-0.2, 0.0, 0.0)),
+        (fraction = 0.25, velocity = (0.6, 0.0, 0.0)),
+    ))
+```
+
+Positive fractions are converted to the grid precision and normalized exactly
+to partition `neutral_inventory`. Each stream keeps its own stock. For a primary
+with carried velocity `v`, let `N_j` be the stock of stream `j` at batch start
+and `V` the box volume. Its contribution to the ionization hazard is
+`lambda_j = (sigma/V)*N_j*|v-U_j|` when `m_e*|v-U_j|²/2 > E_iz`. Exhausted
+stocks and ineligible relative velocities contribute zero. The implementation
+compares the threshold on the original represented inputs. It rounds each
+relative speed as a precision-scaled root and sums the resulting weighted
+hazards before materializing the optical depth. The same hazard values feed
+the total event probability `1-exp(-dt*sum(lambda_j))` and the conditional
+target weights `lambda_j/sum(lambda_j)`.
+
+A positive represented probability takes one Bernoulli draw. An accepted event
+with multiple eligible targets takes a categorical draw. A sole eligible target
+needs no extra draw. Both newborns inherit the selected `U_j` and the primary
+cools in that same frame. Each birth debits its actual macro weight from the
+selected stock. A batch overdraw rejects the entire step and leaves source,
+fields, particles and live RNG unchanged. The explicit velocity quadrature can
+represent anisotropic velocity spread. It retains the supplied stream velocities
+throughout the run and includes only those discrete targets in its rate.
+
 Each step first privately advances the existing electrostatic particle and field
 candidate. Positions and charge are at its new integer endpoint. The reaction
 samples the carried half-time primary velocities at those new positions.
@@ -91,6 +126,14 @@ Galilean kinetic-energy identity. It can be negative in a moving bath.
 Tracking bath acceleration or finite-mass recoil heating requires a different
 reaction model.
 
+In velocity-quadrature mode the `neutral_stream_stock` diagnostic reports each
+remaining weight, the remaining mass, momentum and lab-frame energy, and the
+energy about the stock's mean velocity. It also reports the last and cumulative
+stock debits and bath work. The bath term sums `U_j⋅recoil_event` at the chosen
+target velocity for each event. This keeps the transferred newborn kinetic
+energy and the lab-frame primary loss distinct even as selective depletion
+changes the velocity distribution.
+
 `birth_phase_energy` and `birth_phase_momentum` report the signed difference
 between the stored half-step newborns and their physical lab-frame birth state.
 `field_rounding` is the represented Poisson energy change from redepositing
@@ -125,14 +168,22 @@ The saved last newborns are back-primed from that velocity and their signed
 phase receipts are checked against the same physical stock debit. Each
 checkpoint requires a matching source policy and configuration.
 
+The finite velocity quadrature uses schema 3,
+`:neutral_quadrature_post_drift_backprime`. It adds the normalized stream
+configuration, the selected stream of every birth pair, and the signed last
+and cumulative bath work. Restore uses the saved pair ordering and actual
+weights to rebuild each stream debit and verify its stock bounds. It replays
+the last birth batch from the selected velocities to validate the carried
+half-phase and phase receipt before publishing.
+
 The stationary path keeps the original threshold and draw order. Eligible
 primaries consume their Bernoulli draws in population order, followed by the
 canonical newborn draws in accepted event order. Moving mode changes which
 primaries qualify through the relative threshold. Rejected candidate steps
 preserve the live stream in either mode.
 
-Warm neutral distributions, dynamic bath recoil, differential secondary
-spectra, recombination, particle removal, electromagnetic current, multirate
-integration, accelerators and MPI remain open. Relative-threshold, momentum,
-phase and advanced-stream continuation still need independent runtime checks
-for moving neutrals.
+Continuous Maxwellian target sampling, dynamic bath recoil, differential
+secondary spectra, recombination, particle removal, electromagnetic current,
+multirate integration, accelerators and MPI remain open. Independent runtime
+checks remain for relative thresholds, competing hazards, stream exhaustion,
+momentum, phase, transactional retry and raw/archive continuation.

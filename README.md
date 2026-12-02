@@ -504,8 +504,8 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   a neutral Maxwellian reservoir, and electron-impact ionization with exact
   energy-threshold bookkeeping and unique newborn particle ids.
 - `IonizingElectrostaticPIC` couples a finite cold neutral reservoir to periodic
-  particle–field evolution. An optional bulk drift changes the ionization frame
-  and newborn velocities. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
+  particle–field evolution. Use a bulk drift or a finite velocity distribution
+  with independently depleting streams. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
 - `electron_ion_drift_exchange!` applies homogeneous ion drag with recoil
   and heating in a finite `ElectronDriftReservoir`. It reports exact
   stored momentum and energy defects for the supplied relaxation rates.

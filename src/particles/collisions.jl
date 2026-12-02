@@ -1080,7 +1080,88 @@ function ionize_mcc!(
     )
 end
 
-@inline _record_ionization_cooling!(::Nothing, before, after, mass, weight) = nothing
+@inline _record_ionization_cooling!(::Nothing, before, after, mass, weight, frame) = nothing
+
+# Each positive coefficient is the original stream amount times sigma / V.
+# The batch owns its scratch and the selected targets in birth order.
+struct _IonizationStreamBatch{T,N}
+    frames::NTuple{N,NTuple{3,Rational{BigInt}}}
+    velocities::NTuple{N,NTuple{3,T}}
+    rates::NTuple{N,Rational{BigInt}}
+    threshold_speed_squared::Rational{BigInt}
+    hazards::Vector{Rational{BigInt}}
+    targets::Vector{Int}
+end
+
+_ionization_has_targets(frame, rate) = !iszero(rate)
+_ionization_has_targets(batch::_IonizationStreamBatch, rate) = any(!iszero, batch.rates)
+
+@inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng)
+    probability = _ionization_candidate_probability(frame, velocity, me, Eiz, rate, dt)
+    return probability !== nothing && rand(rng, typeof(dt)) < probability
+end
+
+function _ionization_select_target!(
+    batch::_IonizationStreamBatch{T}, velocity, me, Eiz, rate, dt, rng,
+) where {T}
+    Q = _exact_rational
+    v = map(Q, velocity)
+    total = zero(Rational{BigInt})
+    first_eligible = 0
+    multiple = false
+    for j in eachindex(batch.hazards)
+        hazard = zero(total)
+        if !iszero(batch.rates[j])
+            speed_squared = sum(abs2, map(-, v, batch.frames[j]))
+            if speed_squared > batch.threshold_speed_squared
+                hazard = batch.rates[j] * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+                multiple = first_eligible != 0
+                first_eligible = multiple ? first_eligible : j
+            end
+        end
+        batch.hazards[j] = hazard
+        total += hazard
+    end
+    iszero(total) && return false
+    probability = -expm1(-_from_exact(T, Q(dt) * total))
+    !iszero(probability) && rand(rng, T) < probability || return false
+    target = first_eligible
+    if multiple
+        draw = Q(rand(rng, T)) * total
+        cumulative = zero(total)
+        for j in eachindex(batch.hazards)
+            cumulative += batch.hazards[j]
+            if draw < cumulative
+                target = j
+                break
+            end
+        end
+    end
+    push!(batch.targets, target)
+    return true
+end
+
+_ionization_event_frame(frame, k) = frame
+_ionization_event_frame(batch::_IonizationStreamBatch, k) = batch.frames[batch.targets[k]]
+
+@inline function _ionization_birth_velocities(frame, k, drift::NTuple{3,T}, vth, rng) where {T}
+    # The legacy owner consumes six normal draws, including at zero thermal speed.
+    return (
+        drift[1] + vth * randn(rng, T),
+        drift[2] + vth * randn(rng, T),
+        drift[3] + vth * randn(rng, T),
+        drift[1] + vth * randn(rng, T),
+        drift[2] + vth * randn(rng, T),
+        drift[3] + vth * randn(rng, T),
+    )
+end
+
+function _ionization_birth_velocities(
+    batch::_IonizationStreamBatch, k, drift::NTuple{3,T}, vth, rng,
+) where {T}
+    v = batch.velocities[batch.targets[k]]
+    return (v..., v...)
+end
 
 function _ionize_mcc_batch!(
     receipt,
@@ -1118,7 +1199,7 @@ function _ionize_mcc_batch!(
     unz = _require_finite_real("u_n[3]", u_n[3], T)
     _require_finite_particle_velocities(electrons, "ionize_mcc!")
     Ne = nparticles(electrons)
-    (Ne == 0 || iszero(nσT) || iszero(dtT)) && return 0
+    (Ne == 0 || !_ionization_has_targets(frame, nσT) || iszero(dtT)) && return 0
 
     vthn = sqrt(TnT / mnT)
     isfinite(vthn) || throw(ArgumentError("ionize_mcc!: neutral thermal speed must be finite"))
@@ -1130,9 +1211,7 @@ function _ionize_mcc_batch!(
     born = Int[]                                   # incident electrons that ionized
     @inbounds for p = 1:Ne
         velocity = (evx[p], evy[p], evz[p])
-        Pcoll = _ionization_candidate_probability(frame, velocity, me, Eiz, nσT, dtT)
-        Pcoll === nothing && continue
-        rand(rng, T) < Pcoll || continue
+        _ionization_select_target!(frame, velocity, me, Eiz, nσT, dtT, rng) || continue
         push!(born, p)
     end
     nb = length(born)
@@ -1176,12 +1255,9 @@ function _ionize_mcc_batch!(
             new_e.x[d][k] = ex[d][p]               # born at the incident position
             new_i.x[d][k] = ex[d][p]
         end
-        ev1 = unx + vthn * randn(rng, T)           # secondary e⁻ from neutral Maxwellian
-        ev2 = uny + vthn * randn(rng, T)
-        ev3 = unz + vthn * randn(rng, T)
-        iv1 = unx + vthn * randn(rng, T)           # ion from the neutral Maxwellian
-        iv2 = uny + vthn * randn(rng, T)
-        iv3 = unz + vthn * randn(rng, T)
+        ev1, ev2, ev3, iv1, iv2, iv3 = _ionization_birth_velocities(
+            frame, k, (unx, uny, unz), vthn, rng,
+        )
         (
             isfinite(ev1) &&
             isfinite(ev2) &&
@@ -1201,10 +1277,11 @@ function _ionize_mcc_batch!(
         new_e.id[k] = first_e + UInt64(k - 1)
         new_i.id[k] = first_i + UInt64(k - 1)
     end
-    @inbounds for p in born
+    @inbounds for (k, p) in enumerate(born)
         velocity = (evx[p], evy[p], evz[p])
-        cooled = _ionization_primary_after(frame, velocity, me, Eiz, ionization_speed)
-        _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p])
+        target_frame = _ionization_event_frame(frame, k)
+        cooled = _ionization_primary_after(target_frame, velocity, me, Eiz, ionization_speed)
+        _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p], target_frame)
         evx[p], evy[p], evz[p] = cooled
     end
     append_particles!(electrons, new_e)
