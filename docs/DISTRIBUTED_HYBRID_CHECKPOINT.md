@@ -1,7 +1,6 @@
-# Complete actual-pencil isothermal hybrid checkpoint
+# Actual-pencil hybrid checkpoint
 
-Matching-layout persistence is the default for the actual-pencil isothermal
-`DistributedHybrid`. The opt-in changed-layout path below restores the same
+Matching-layout persistence is the default for `DistributedHybrid`. The opt-in changed-layout path below restores the same
 carried boundary on another process grid.
 
 Every rank calls `save_mpi_checkpoint(dir, model)` on the same shared directory,
@@ -16,7 +15,10 @@ represented derivative, source-risk, layout and field-phase policies. It cannot
 silently load an electrostatic, electromagnetic or serial hybrid checkpoint.
 Physics and configuration retain their exact stored scalar types/values, including
 isothermal Te, original and converted nfloor, original absent η/ηH/de2, q/m,
-global n/L/dx, rank count and logical ownership ranges.
+global n/L/dx, rank count and logical ownership ranges. Evolving pressure
+uses schema 2 with `:distributed_evolving_pressure_hybrid`, the fixed
+adiabatic index and exact completed thermal history. Every rank's history
+must match the manifest. The original isothermal schema 1 is preserved.
 
 Each rank stores all eighteen public physical scalar arrays:
 
@@ -88,12 +90,12 @@ physical map, original-product Faraday admission boundary and excluded physics.
 
 ## Restore with a different physical pencil layout
 
-Create a destination isothermal hybrid model and FFT plans on its own
+Create a destination hybrid model with the saved closure and FFT plans on its own
 communicator. All destination ranks call
 `load_mpi_checkpoint!(model, directory; repartition=true)`. The destination
 can start with empty slots for the same ordered species. Grid, precision,
 physics and stored species factors must match. The rank count, ownership and
-parent order may differ. The schema-1 writer is unchanged. Save to a new
+parent order may differ. Save to a new
 directory on the new layout.
 
 The old rank ranges in the verified manifest must form an exact Cartesian
@@ -116,13 +118,15 @@ layout and are compared numerically.
 
 Each destination processes one old rank payload at a time alongside its own
 prepared fields and particles. A saved file of size `B` read by `m` destinations
-costs about `2mB` filesystem bytes for checksum and decoding. Only metadata and
-validation status cross MPI. The restore avoids assembling a global field or
-particle collection. Full restore time, peak memory and multi-node filesystem
-behavior remain unmeasured. This path is for deterministic isothermal hybrid.
+costs about `2mB` filesystem bytes for checksum and decoding. Metadata and
+validation status cross MPI. Evolving pressure also sums one exact internal-energy
+partial per rank to check the carried thermal ledger. The restore avoids
+assembling a global field or particle collection. Full restore time, peak memory and multi-node filesystem
+behavior remain unmeasured. This path is for deterministic hybrid.
 Stochastic rank-stream repartition and backend conversion are separate work.
 
 The actual-rank test saves on half of the destination ranks, changes one file's
 parent memory order, verifies strict density rejection with rollback, then
 checks bitwise restored fields and particles plus variable-duration continuation.
-GitHub MPI execution is required to accept the new path.
+The existing control covers isothermal hybrid. Evolving pressure still
+requires actual-rank stage, restart, repartition and resource qualification.

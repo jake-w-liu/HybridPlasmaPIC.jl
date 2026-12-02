@@ -334,7 +334,7 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 | **Distributed collisional ES PIC** | fixed-step 3D CPU ES/local-Coulomb source composition, owned-cell bins and full physical restart with a rank RNG or a [global-cell seed](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md); zero background, required neutrality and equal positive permittivity/count conversion; [scope and deferred acceptance](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) | `distributed_collisional_electrostatic_pic`, `init!`, `step!`, `electrostatic_diagnostics`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
 | **Distributed electromagnetic PIC** | source implementation of rank-owned periodic 3D CPU Float32/64 all-mobile nonrelativistic CIC collections, canonical Boris/carried B phase, exact routed midpoint current, represented-mode continuity and staged publication; [scope and deferred acceptance](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md), with restart acceptance deferred | `distributed_empic`, `init_empic!`, `step_empic!`, `maxwell_cfl`, `electromagnetic_diagnostics` |
 | **Distributed collisional EM PIC** | fixed-step actual-pencil EM/local-Coulomb source composition with owned cells, preserved eleven-field/current history and full physical restart with a rank RNG or a [global-cell seed](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md); [scope and deferred acceptance](docs/DISTRIBUTED_COLLISIONAL_EMPIC.md) | `distributed_collisional_empic`, `init!`, `step!`, `electromagnetic_diagnostics`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
-| **Distributed isothermal hybrid** | actual-pencil 3D CPU Float32/64 positive-ion CIC collections, canonical prime/Boris/midpoint motion, frozen-moment RK4 magnetic subcycles, endpoint predictor, strict density and global scalar diagnostics; [source scope](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), with runtime acceptance deferred | `distributed_hybrid`, `init!`, `step!`, `hybrid_diagnostics`, `recommended_dt`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
+| **Distributed hybrid** | actual-pencil 3D CPU Float32/64 positive-ion CIC collections, isothermal or evolving scalar electrons, canonical prime/Boris/midpoint motion, coupled Hall/pressure RK4 and global scalar diagnostics; [source scope](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), with runtime acceptance deferred | `distributed_hybrid`, `init!`, `step!`, `hybrid_diagnostics`, `recommended_dt`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
 | **Distributed periodic Poisson field** | static rank-owned 3D CPU Float32/64 field solve, canonical mode arithmetic, exact represented neutrality or explicit uniform compensator, staged fields and exact charge ledger; [source scope and deferred acceptance](docs/DISTRIBUTED_POISSON_FIELD.md); composes with the distributed ES model | `distributed_poisson_field!` |
 | **Distributed periodic Maxwell vacuum** | source implementation of rank-owned 3D CPU spectral KDK over physical PencilArrays, strict spectral CFL, staged fields and collective energy/divergence diagnostics; [scope and deferred acceptance](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_MAXWELL_CHECKPOINT.md) | `distributed_maxwell_vacuum`, `step_maxwell!`, `maxwell_cfl`, `em_field_energy`, `distributed_maxwell_diagnostics` |
 | **Prescribed-current Yee fields** | 1D current impulses on electric lattices, all-node charge including conducting surfaces, source work and fixed-step modified energy; [scope and example](docs/SOURCED_YEE_FIELDS.md) | `step_maxwell!(model, dt, impulse)`, `yee_electric_charge!`, `yee_source_work`, `yee_modified_energy` |
@@ -662,7 +662,7 @@ The deterministic actual-pencil solvers preserve their distinct checksummed
 checkpoint schemas. Their opt-in `repartition=true` readers copy carried state
 to a different physical pencil layout. Integrated rank acceptance is pending.
 [ES](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md), [EM](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md),
-[isothermal hybrid](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), and
+[hybrid](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), and
 [vacuum Maxwell](docs/DISTRIBUTED_MAXWELL_CHECKPOINT.md).
 
 **I/O.** The synchronous [implicit hybrid](docs/IMPLICIT_HYBRID.md#checkpoint-and-archive)
@@ -780,7 +780,7 @@ now composes all-mobile nonrelativistic CIC/Boris motion, corrected midpoint
 current and carried magnetic/velocity phase with staged all-rank publication.
 [EM checkpoint and repartition](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md)
 retains particles, all eleven fields and phase verbatim; runtime/restart acceptance,
-broader EM models and scaling remain open. The [actual-pencil isothermal hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
+broader EM models and scaling remain open. The [actual-pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 now adds positive-ion collections, frozen-midpoint RK4 magnetic subcycles,
 canonical endpoint prediction and global energy/charge/momentum diagnostics.
 It requires strict density coverage and zero original resistivity/inertia;

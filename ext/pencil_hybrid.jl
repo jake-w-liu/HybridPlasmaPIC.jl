@@ -1,5 +1,5 @@
-# Rank-owned kinetic ions and algebraic isothermal electrons; no serial grid/state.
-struct DistributedHybrid{T,G,R,P,M,F}
+# Rank-owned kinetic ions and electron closure on physical Fourier pencils.
+struct DistributedHybrid{T,G,R,P,M,F,W}
     g::G
     physics::M
     nfloor::T
@@ -24,6 +24,7 @@ struct DistributedHybrid{T,G,R,P,M,F}
     _midpoints::Vector{NTuple{3,Vector{T}}}
     _vpred::Vector{NTuple{3,Vector{T}}}
     _layout::_PencilParticleLayout
+    _pressure::W
 end
 
 _pencil_hybrid_field_arrays(f) = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
@@ -36,6 +37,7 @@ _pencil_hybrid_arrays(model) = (
     model._k4...,
     model._Btmp...,
     model._lapJ...,
+    _pencil_pressure_arrays(model._pressure)...,
 )
 _pencil_hybrid_metadata(model) = (
     model._species_scalars,
@@ -55,10 +57,18 @@ function _pencil_hybrid_mode(::Type{T}) where {T}
 end
 
 function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
-    physics isa HybridPlasmaPIC.HybridModel{HybridPlasmaPIC.IsothermalElectrons{T}} ||
-        throw(ArgumentError("distributed hybrid requires isothermal electrons at grid precision"))
-    isfinite(physics.closure.Te) && HybridPlasmaPIC._stored_nonnegative(physics.closure.Te) ||
-        throw(ArgumentError("distributed hybrid Te must be finite and nonnegative"))
+    physics isa HybridPlasmaPIC.HybridModel ||
+        throw(ArgumentError("distributed hybrid requires HybridModel"))
+    closure = physics.closure
+    if closure isa HybridPlasmaPIC.IsothermalElectrons{T}
+        isfinite(closure.Te) && HybridPlasmaPIC._stored_nonnegative(closure.Te) ||
+            throw(ArgumentError("distributed hybrid Te must be finite and nonnegative"))
+    elseif closure isa HybridPlasmaPIC.EvolvingElectrons{T}
+        isfinite(closure.γ) && closure.γ > one(T) ||
+            throw(ArgumentError("distributed hybrid evolving pressure requires finite gamma > 1"))
+    else
+        throw(ArgumentError("distributed hybrid requires grid-precision isothermal or evolving electrons"))
+    end
     all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
         throw(ArgumentError("distributed hybrid requires original η = ηH = de2 = 0"))
     return HybridPlasmaPIC._require_finite_positive_real(
@@ -185,12 +195,12 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
         HybridPlasmaPIC._stored_positive(q) ||
             throw(ArgumentError("distributed hybrid cached ion charge must be positive"))
     end
-    return (
+    return (;
         T = T,
         n = model.g.n,
         L = model.g.L,
         dx = model.g.dx,
-        Te = model.physics.closure.Te,
+        _pencil_hybrid_closure_config(model.physics.closure)...,
         original_nfloor = model.physics.nfloor,
         nfloor = model.nfloor,
         η = model.physics.η,
@@ -210,9 +220,10 @@ function _pencil_hybrid_density(n, nfloor)
     return nothing
 end
 
-function _pencil_hybrid_finite_fields(fields, nfloor)
+function _pencil_hybrid_finite_fields(fields, model)
     foreach(_finite_magnitude, _pencil_hybrid_field_arrays(fields))
-    _pencil_hybrid_density(parent(fields.n), nfloor)
+    _pencil_hybrid_density(parent(fields.n), model.nfloor)
+    _pencil_hybrid_pressure_state(model._pressure, fields.pe)
     return nothing
 end
 
@@ -239,24 +250,28 @@ function _pencil_hybrid_agreement(
         if ready
             model.initialized[] || throw(ArgumentError("initialize distributed hybrid before use"))
             _pencil_hybrid_phase(model)
-            _pencil_hybrid_finite_fields(model.fields, model.nfloor)
+            _pencil_hybrid_finite_fields(model.fields, model)
+            _pencil_hybrid_validate_thermal(model._pressure, model.step[])
         end
         (
             _pencil_hybrid_bound_config(model),
             Tuple((ps.q, ps.m) for ps in species),
             ready ?
             (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
+            ready ? _pencil_hybrid_thermal(model._pressure) : nothing,
         )
     end
 end
 
 """
-    distributed_hybrid(grid, species, physics::HybridModel{<:IsothermalElectrons})
+    distributed_hybrid(grid, species, physics::HybridModel)
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion CIC hybrid fields
-on actual physical pencils. Te has grid precision; original η/ηH/de2 are zero.
-All populations are mobile and use original q/m. Seed `model.fields.B`, then
-`init!` with physical full-time velocities. Density must remain at least nfloor;
+on actual physical pencils. Electron temperature or adiabatic index has grid
+precision. The ideal model requires η/ηH/de2 equal to zero.
+All populations are mobile and use original q/m. Seed `model.fields.B` and, for
+evolving electrons, `model.fields.pe`. Call `init!` with full-time velocities.
+Density must remain at least nfloor;
 no floor, Poisson neutralizer or replicated field/population is introduced.
 
 Calls require nearest rounding, gradual underflow, faithful Base alias reporting
@@ -333,6 +348,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             NTuple{3,Vector{T}}[],
             NTuple{3,Vector{T}}[],
             layout,
+            _pencil_hybrid_pressure_workspace(g, physics.closure),
         )
         _pencil_hybrid_storage(model)
         _pencil_hybrid_species(model, species)
@@ -403,20 +419,27 @@ function _pencil_hybrid_moments!(
     end
 end
 
-function _pencil_hybrid_ohm_prep!(model::DistributedHybrid{T}, context) where {T}
+function _pencil_hybrid_ohm_prep!(
+    model::DistributedHybrid{T}, context; midpoint = false,
+) where {T}
     f = model._candidate
-    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "isothermal pressure") do
+    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "electron pressure") do
         _pencil_hybrid_density(parent(f.n), model.nfloor)
-        HybridPlasmaPIC.electron_pressure!(parent(f.pe), parent(f.n), model.physics.closure)
-        _finite_magnitude(f.pe)
+        if model._pressure === nothing
+            HybridPlasmaPIC.electron_pressure!(parent(f.pe), parent(f.n), model.physics.closure)
+            _finite_magnitude(f.pe)
+        else
+            _pencil_hybrid_pressure_state(model._pressure, f.pe)
+        end
     end
-    SpectralOperators.gradient!(f.gradp, f.pe, model.g)
+    gradient_needed = !midpoint || model._pressure === nothing
+    gradient_needed && SpectralOperators.gradient!(f.gradp, f.pe, model.g)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
         "pressure gradient and reciprocal",
     ) do
-        _finite_vector_magnitude(f.gradp)
+        gradient_needed && _finite_vector_magnitude(f.gradp)
         HybridPlasmaPIC._ohm_ninv!(parent(f.ninv), parent(f.n), model.nfloor, model._floor_count)
         iszero(model._floor_count[]) ||
             throw(ArgumentError("distributed hybrid density clipping is unsupported"))
@@ -482,9 +505,31 @@ function _pencil_hybrid_rhs!(out, B, model, context)
     end
 end
 
-# Each local affine publication is agreed before the next collective RHS.
+# The trial block is admitted collectively before differentiating either field.
+function _pencil_hybrid_rk_trial!(model, B, rate, pressure_rate, op, context)
+    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK trial stage") do
+        for c = 1:3
+            tmp, base, derivative = parent(model._Btmp[c]), parent(B[c]), parent(rate[c])
+            @. tmp = op(base, derivative)
+        end
+        _finite_vector_magnitude(model._Btmp)
+        work = model._pressure
+        if work !== nothing
+            tmp, base, derivative =
+                parent(work.stage), parent(model._candidate.pe), parent(pressure_rate)
+            @. tmp = op(base, derivative)
+            _pencil_hybrid_pressure_state(work, work.stage)
+        end
+        nothing
+    end
+end
+
 function _pencil_hybrid_rk4!(model, h, context)
-    B = model._candidate.B
+    f = model._candidate
+    B, p = f.B, f.pe
+    rates = (model._k1, model._k2, model._k3, model._k4)
+    work = model._pressure
+    pressure_rate = _pencil_pressure_rates(work)
     half, full, final = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -494,42 +539,27 @@ function _pencil_hybrid_rk4!(model, h, context)
         HybridPlasmaPIC._RK4Affine(h, 1),
         HybridPlasmaPIC._RK4Affine(h, 6)
     end
-    _pencil_hybrid_rhs!(model._k1, B, model, context)
-    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK second stage") do
-        for c = 1:3
-            tmp, base, rate = parent(model._Btmp[c]), parent(B[c]), parent(model._k1[c])
-            @. tmp = half(base, rate)
-        end
-        _finite_vector_magnitude(model._Btmp)
-    end
-    _pencil_hybrid_rhs!(model._k2, model._Btmp, model, context)
-    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK third stage") do
-        for c = 1:3
-            tmp, base, rate = parent(model._Btmp[c]), parent(B[c]), parent(model._k2[c])
-            @. tmp = half(base, rate)
-        end
-        _finite_vector_magnitude(model._Btmp)
-    end
-    _pencil_hybrid_rhs!(model._k3, model._Btmp, model, context)
-    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK fourth stage") do
-        for c = 1:3
-            tmp, base, rate = parent(model._Btmp[c]), parent(B[c]), parent(model._k3[c])
-            @. tmp = full(base, rate)
-        end
-        _finite_vector_magnitude(model._Btmp)
-    end
-    _pencil_hybrid_rhs!(model._k4, model._Btmp, model, context)
+    stage1 = _pencil_hybrid_coupled_rhs!(model, rates[1], B, pressure_rate[1], p, context)
+    _pencil_hybrid_rk_trial!(model, B, rates[1], pressure_rate[1], half, context)
+    stage_p = work === nothing ? p : work.stage
+    stage2 = _pencil_hybrid_coupled_rhs!(model, rates[2], model._Btmp, pressure_rate[2], stage_p, context)
+    _pencil_hybrid_rk_trial!(model, B, rates[2], pressure_rate[2], half, context)
+    stage3 = _pencil_hybrid_coupled_rhs!(model, rates[3], model._Btmp, pressure_rate[3], stage_p, context)
+    _pencil_hybrid_rk_trial!(model, B, rates[3], pressure_rate[3], full, context)
+    stage4 = _pencil_hybrid_coupled_rhs!(model, rates[4], model._Btmp, pressure_rate[4], stage_p, context)
     return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "RK final field") do
         for c = 1:3
             base = parent(B[c])
-            k1, k2, k3, k4 = parent(model._k1[c]),
-            parent(model._k2[c]),
-            parent(model._k3[c]),
-            parent(model._k4[c])
+            k1, k2, k3, k4 = map(k -> parent(k[c]), rates)
             @. base = final(base, k1, k2, k3, k4)
         end
         _finite_vector_magnitude(B)
-        nothing
+        work === nothing && return nothing
+        base = parent(p)
+        k1, k2, k3, k4 = map(parent, pressure_rate)
+        @. base = final(base, k1, k2, k3, k4)
+        _pencil_hybrid_pressure_state(work, p)
+        _pencil_pressure_quadrature(h, (stage1, stage2, stage3, stage4))
     end
 end
 
@@ -582,7 +612,7 @@ function _pencil_hybrid_final(
     ) do
         _pencil_hybrid_species(model, prepared; counts = false)
         _pencil_owned_particles(prepared, model.g, model._layout)
-        _pencil_hybrid_finite_fields(model._candidate, model.nfloor)
+        _pencil_hybrid_finite_fields(model._candidate, model)
         _pencil_hybrid_phase_values(true, !reset, reset ? zero(T) : dt, clock[1], clock[2])
         length(prepared) == length(species) ||
             throw(ArgumentError("prepared hybrid species count changed"))
@@ -594,7 +624,7 @@ function _pencil_hybrid_final(
 end
 
 # Complete ordinary stores only, after the final all-rank preparation barrier.
-function _pencil_hybrid_commit!(model, species, prepared, binding, dt, clock; reset = false)
+function _pencil_hybrid_commit!(model, species, prepared, binding, dt, clock, thermal; reset = false)
     for (ps, replacement) in zip(species, prepared)
         HybridPlasmaPIC._publish_particle_replacement!(ps, replacement)
     end
@@ -611,6 +641,7 @@ function _pencil_hybrid_commit!(model, species, prepared, binding, dt, clock; re
     model.primed[] = !reset
     model.last_dt[] = reset ? zero(dt) : dt
     model.time[], model.step[] = clock
+    _pencil_publish_pressure!(model._pressure, thermal)
     return model
 end
 
@@ -618,15 +649,16 @@ end
     init!(model::DistributedHybrid, species)
 
 Collectively initialize from finite seeded B and physical full-time velocities.
-Private periodic migration, q-weighted moments and canonical isothermal Ohm fields
-complete before all eighteen physical fields, particles and reset phase publish.
+Private periodic migration, q-weighted moments and canonical Ohm fields complete
+before the eighteen physical fields, particles and reset phase publish.
 Old E/derived field values may be stale. No velocity unpriming is inferred.
 """
 function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
     context = "Distributed hybrid initialization"
     _pencil_hybrid_agreement(model, species, context; ready = false)
-    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed magnetic field") do
+    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field admission") do
         _finite_vector_magnitude(model.fields.B)
+        _pencil_hybrid_pressure_state(model._pressure, model.fields.pe)
     end
     staged = _pencil_hybrid_stages!(model, species, context)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
@@ -635,14 +667,15 @@ function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
     _pencil_hybrid_ohm!(model, model._candidate.B, context)
     clock = (zero(T), 0)
     binding = _pencil_hybrid_final(model, species, prepared, context, zero(T), clock; reset = true)
-    return _pencil_hybrid_commit!(model, species, prepared, binding, zero(T), clock; reset = true)
+    thermal = _pencil_initial_pressure_history(model, context)
+    return _pencil_hybrid_commit!(model, species, prepared, binding, zero(T), clock, thermal; reset = true)
 end
 
 """
     step!(model::DistributedHybrid, species, dt; NB=1)
 
-Collectively advance original-factor ions and NB frozen-midpoint RK4 magnetic
-subcycles. Carried E is recentered with the canonical forward half-kick predictor.
+Collectively advance original-factor ions and NB frozen-midpoint RK4 field
+subcycles. The evolving closure advances pressure in the same subcycles. Carried E is recentered with the canonical forward half-kick predictor.
 The timestep history preserves the variable-duration half-phase. Nonzero steps
 require finite resolved stages; differentiated original-product Ohm range events
 are explicitly unsupported. No nonlinear stability certificate is implied.
@@ -672,7 +705,12 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
     ) do
         _pencil_owned_particles(species, model.g, model._layout)
     end
-    HybridPlasmaPIC._particle_stored_zero(h) && return model
+    if HybridPlasmaPIC._particle_stored_zero(h)
+        _pencil_validate_saved_pressure(
+            model, parent(model.fields.pe), _pencil_hybrid_thermal(model._pressure), model.step[], context,
+        )
+        return model
+    end
     staged = _pencil_hybrid_stages!(model, species, context)
     electric = _pencil_gather(model._candidate.E, staged, model.g, model._layout, context)
     magnetic = _pencil_gather(model._candidate.B, staged, model.g, model._layout, context)
@@ -701,9 +739,11 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
         end
     end
     _pencil_hybrid_moments!(model, staged, context; midpoints = model._midpoints)
-    _pencil_hybrid_ohm_prep!(model, context)
+    _pencil_hybrid_ohm_prep!(model, context; midpoint = true)
+    pressure_work = _pencil_pressure_local_work(model._pressure)
     for _ = 1:subcycles
-        _pencil_hybrid_rk4!(model, h / subcycles, context)
+        rate_work = _pencil_hybrid_rk4!(model, h / subcycles, context)
+        pressure_work = _pencil_pressure_add_work(pressure_work, rate_work)
     end
     _pencil_hybrid_moments!(model, staged, context)
     _pencil_hybrid_ohm_prep!(model, context)
@@ -711,7 +751,8 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
     _pencil_hybrid_predictor!(model, staged, h, context)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     binding = _pencil_hybrid_final(model, species, prepared, context, h, clock)
-    return _pencil_hybrid_commit!(model, species, prepared, binding, h, clock)
+    thermal = _pencil_step_pressure_history(model, pressure_work, clock[2], context)
+    return _pencil_hybrid_commit!(model, species, prepared, binding, h, clock, thermal)
 end
 
 # Local log maps stay local. Only exact rational enclosure endpoints cross ranks.
@@ -801,8 +842,9 @@ end
 
 Collective original-factor particle totals, represented electron/ion charge and
 volume/deposition ledgers, magnetic/free-electron reservoirs and represented divB.
-Local canonical log maps are enclosed before global exact scalar endpoint sums;
-no rank-rounded energy or global density/log dictionary is summed or replicated.
+Isothermal log maps remain local. Evolving pressure reports the actual
+internal energy and signed pressure-work history. The scalar reductions keep
+physical fields and local log dictionaries on their owning ranks.
 Variable precision and rational communication have unmeasured cost. Complete
 reservoirs outside T can report Inf through canonical rounding. E² is absent.
 Velocities retain the nominal negative last_dt/2 offset; fields/predictor moments
@@ -881,7 +923,7 @@ function HybridPlasmaPIC.hybrid_diagnostics(model::DistributedHybrid{T}, species
     ) do
         kinetic + magnetic
     end
-    electron, total = _pencil_hybrid_free_energy(model, mechanical, context)
+    electron, total = _pencil_hybrid_electron_energy(model, mechanical, context)
     SpectralOperators.divergence!(model._k1[1], model.fields.B, model.g)
     local_stats = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -905,7 +947,7 @@ function HybridPlasmaPIC.hybrid_diagnostics(model::DistributedHybrid{T}, species
         declared_volume, grid_volume = prod(Q, model.g.L), prod(BigInt, model.g.n) * volume
         electron_charge = -grid_n * volume
         offset = model.primed[] ? -model.last_dt[] / 2 : zero(T)
-        (
+        before = (
             time = model.time[],
             step = model.step[],
             particle_count = numerator(count),
@@ -919,7 +961,16 @@ function HybridPlasmaPIC.hybrid_diagnostics(model::DistributedHybrid{T}, species
             momentum = map(value -> HybridPlasmaPIC._from_exact(T, value), momentum),
             kinetic = HybridPlasmaPIC._from_exact(T, kinetic),
             magnetic = HybridPlasmaPIC._from_exact(T, magnetic),
-            electron_free = electron,
+        )
+        electron_fields = if model._pressure === nothing
+            (electron_free = electron,)
+        else
+            (
+                electron_internal = electron,
+                electron_thermal = deepcopy(_pencil_hybrid_thermal(model._pressure)),
+            )
+        end
+        after = (
             total = total,
             density_min = density_min,
             density_max = density_max,
@@ -927,6 +978,7 @@ function HybridPlasmaPIC.hybrid_diagnostics(model::DistributedHybrid{T}, species
             velocity_time_offset = offset,
             field_time_offset = zero(T),
         )
+        return merge(before, electron_fields, after)
     end
 end
 

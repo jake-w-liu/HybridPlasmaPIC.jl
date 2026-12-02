@@ -1,15 +1,18 @@
 const SpectralOperators = HybridPlasmaPIC.SpectralOperators
 
-# Exact scalar contributions only: physical fields remain rank-owned. Local
-# value/serialization and receive/decode/add failures agree before communication.
+# Exact scalar or small fixed-tuple contributions. Physical fields stay owned.
+# Serialization and receive/decode/add failures agree before communication.
 function _pencil_exact_scalar_sum(f, comm, context, preparation, accumulation)
+    return _pencil_exact_sum(f, comm, context, preparation, accumulation, zero(Rational{BigInt}), +)
+end
+
+function _pencil_exact_sum(f, comm, context, preparation, accumulation, total::S, add) where {S}
     encoded = HybridPlasmaPIC._mpi_collective_stage(comm, context, preparation) do
-        value::Rational{BigInt} = f()
+        value::S = f()
         bytes = HybridPlasmaPIC._serialize_mpi_payload(value)
-        HybridPlasmaPIC._check_mpi_count(length(bytes), "distributed exact scalar")
+        HybridPlasmaPIC._check_mpi_count(length(bytes), "distributed exact sum")
         bytes
     end
-    total = zero(Rational{BigInt})
     for rank = 0:(MPI.Comm_size(comm)-1)
         count = MPI.Bcast(Cint(length(encoded)), rank, comm)
         payload = HybridPlasmaPIC._mpi_collective_stage(comm, context, "receive allocation") do
@@ -17,7 +20,7 @@ function _pencil_exact_scalar_sum(f, comm, context, preparation, accumulation)
         end
         MPI.Bcast!(payload, rank, comm)
         total = HybridPlasmaPIC._mpi_collective_stage(comm, context, accumulation) do
-            total + HybridPlasmaPIC._deserialize_mpi_payload(Rational{BigInt}, payload)
+            add(total, HybridPlasmaPIC._deserialize_mpi_payload(S, payload))
         end
     end
     return total

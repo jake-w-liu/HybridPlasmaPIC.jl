@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- Actual-pencil hybrid advances scalar electron pressure within the Hall RK4
+  stages, with exact thermal work and schema-2 repartitionable restart.
+  [Distributed pressure](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-adiabatic-pressure).
 - `EvolvingCGLElectrons` advances both gyrotropic pressures with the Hall
   stages, with tensor Ohm force, pressure-work diagnostics and restart.
   [Evolving gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md).

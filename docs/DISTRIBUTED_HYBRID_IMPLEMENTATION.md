@@ -1,7 +1,7 @@
-# Rank-owned isothermal kinetic-ion hybrid
+# Rank-owned kinetic-ion hybrid
 
 `distributed_hybrid(g,species,physics)` source-implements periodic 3D CPU
-Float32/64 kinetic ions and massless isothermal electrons on actual PencilFFTs
+Float32/64 kinetic ions with isothermal or evolving scalar electron pressure on actual PencilFFTs
 physical pencils. It shares the canonical ion prime/Boris/joint midpoint drift,
 Ohm scalar rows, Faraday sign and RK4 affine owners. It does not wrap a serial
 `HybridStepper`, construct a substitute `FourierGrid`, or replicate global fields
@@ -17,7 +17,9 @@ actual-rank verification and the remaining science and resource gates.
 Load PencilArrays/PencilFFTs and HybridPlasmaPIC, construct a
 `distributed_fourier_grid`, then collectively call
 `distributed_hybrid(g,species,HybridModel(IsothermalElectrons(Te);nfloor))`.
-Te has the grid's Float32/64 type and is finite/nonnegative. The original model
+Use `EvolvingElectrons{T}(gamma)` for stored adiabatic pressure. The temperature
+or adiabatic index has grid precision. Temperature must be finite and
+nonnegative, and gamma must be finite and greater than one. The original model
 η, ηH and de2 must be stored zero. Original nfloor and its converted grid value
 must be finite and positive. Nonzero coefficients are not allowed to disappear
 through conversion. The original ion q/m factors feed the canonical mover.
@@ -30,7 +32,8 @@ n must be at least nfloor. Insufficient coverage rejects; no density clipping or
 hidden background is used. There is no |v|<c gate in this nonrelativistic model.
 
 `model.fields` exposes B/E/n/ui/pe/J/gradp/ninv, eighteen owned real pencil arrays.
-Seed finite B with `PencilArrays.global_view(model.fields.B[c])`, then call
+Seed finite B and, for evolving electrons, nonnegative finite `model.fields.pe`
+with their `PencilArrays.global_view`, then call
 `init!(model,species)` with physical full-time velocities. Init privately wraps,
 migrates, forms moments and Ohm fields, then publishes fields/particles/reset
 phase together. Old E and other derived fields may be stale. Reinit never infers
@@ -67,7 +70,7 @@ n  = sum(q*w*S(x))/stored_cell_volume
 Ji = sum(q*w*v*S(x))/stored_cell_volume
 ui = Ji/n
 J  = curl(B)
-pe = Te*n
+pe = Te*n  # isothermal closure only
 E  = -ui×B + (J×B)*ninv - grad(pe)*ninv, ninv=round_T(1/n)
 dB = -curl(E)
 ```
@@ -75,7 +78,7 @@ dB = -curl(E)
 The deposit combines exact original q/weight/stencil terms across ranks before
 volume division and one T rounding. This differs from serial intermediate
 summation, so bitwise serial/distributed trajectories are not promised. The
-pressure product, derivative and stored reciprocal remain in canonical order;
+isothermal pressure product, derivative and stored reciprocal remain in canonical order;
 there is no `Te*grad(log n)` or product-rule rewrite. Normalization/clipping
 owners are reused only after strict density validation proves clipping inactive.
 
@@ -95,8 +98,9 @@ B has no Maxwell half-phase or retained CAMCL pair.
    up by the canonical h/2 Euler prime. Boris spans h initially and
    `last_dt/2+h/2` thereafter. The shared joint kick/coordinate admission records
    midpoint and endpoint positions, then wraps both periodically.
-3. Route midpoint q-weighted n/Ji, normalize, and prepare pe/gradp/ninv once.
-   These moments stay frozen throughout every RK stage and subcycle.
+3. Route midpoint q-weighted n/Ji, normalize, and prepare ninv once.
+   Ion moments stay frozen through every RK stage and subcycle.
+   Isothermal pe/gradp also stay frozen. Evolving pe/gradp follow the stage.
 4. Perform the same four-stage RK4 map for represented `hb=h/NB`, using existing
    original-h affine completion owners. Each local affine stage is validated
    collectively before the following RHS communication.
@@ -130,19 +134,47 @@ advisory and exact/bounded fallback on the actual spacings. It does not establis
 nonlinear hybrid, particle or ion-acoustic stability, and is not an automatic
 step limiter. NB may change: RK stages have no retained subcycle phase.
 
+## Evolving adiabatic pressure
+
+In the evolving closure the stored pressure and B share all four RK stages.
+At each abscissa the distributed gradient evaluates current stage pressure
+for Ohm's law. The stage current and the same frozen midpoint ion moments
+form the represented electron velocity, and the distributed divergence
+supplies its compression:
+
+```text
+J = curl(B)
+u_e = u_i - J/n
+∂p/∂t = -u_e · grad(p) - gamma*p*div(u_e)
+```
+
+The local pressure rate combines the original represented factors before
+rounding. Affine updates use the existing represented-duration RK4 owner.
+An invalid or negative stage pressure rejects collectively before the next
+FFT and leaves the public particles, fields and receipts at the completed
+boundary. The advanced pressure participates in both endpoint Ohm builds.
+
+The exact internal energy integrates `p/(gamma-1)` with the stored cell
+volume. The accepted work receipt compares `-integral(p*div(u_e))` with the
+quadrature of the represented pressure rates and the actual stored energy
+change. These comparisons distinguish spatial and RK defects. Four exact
+scalar contributions cross ranks per macro step. The pressure and
+derivative arrays remain on their physical pencils. Raw and changed-layout
+restore preserve the completed pressure and receipts in schema 2.
+
 ## Diagnostics and persistence
 
 `hybrid_diagnostics(model,species)` reports original-factor count, charge,
-momentum and kinetic energy; magnetic energy; `Te*integral(n*log(n))`; their
-complete global total; density extrema and represented divB. No E² reservoir is
+momentum and kinetic energy, magnetic energy, the selected electron reservoir,
+and their complete global total. It also reports density extrema and represented divB. No E² reservoir is
 included. It reports physical ion charge and represented electron charge
 separately, with deposition/rounding and stored-cell-volume/declared-volume
 ledgers. There is no Poisson solve, physical-neutrality rejection, background or
 DC neutralizer: electron density is the represented deposited positive charge.
 No exact discrete energy, Gauss or continuity guarantee is implied.
 
-Exact kinetic/magnetic partials are combined before final rounding. Electron
-energy keeps each rank's canonical log-coefficient dictionary local. Only exact
+Exact kinetic and magnetic partials are combined before final rounding. The
+isothermal free energy `Te*integral(n*log(n))` keeps each rank's canonical log-coefficient dictionary local. Only exact
 rational lower/upper endpoints cross ranks per common precision. Global any-odd
 and log(2)-coefficient bookkeeping identifies the zero-log case; positive endpoint
 odd coefficients preserve the canonical noncancellation premise. This is not an
@@ -166,7 +198,7 @@ performs no moment/Ohm/FFT reconstruction. See the
 [checkpoint guide](DISTRIBUTED_HYBRID_CHECKPOINT.md);
 numerical/compiler/rollback/resource acceptance remains deferred.
 
-The first slice excludes CAMCL, pressure evolution/transport/CGL, resistivity,
+The current scope excludes CAMCL, electron heat transport and CGL, resistivity,
 conduction, electron inertia, collisions/sources/RNG, relativistic ions, shape or
 species schedules, boundaries and accelerators. Those and
 the remaining distributed original-source range work keep CAP-003 open.
