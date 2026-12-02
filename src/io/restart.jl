@@ -75,6 +75,7 @@ direction and tensor-cap tags. It restores the original conductivities and B.
 reference temperature and temperature-law tag.
 `FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or 8 on 2D/3D
 Cartesian grids with the accepted last
+`JointFaceFluxLimitedConductingElectrons` uses policy 9 for the donor-vector cap.
 and cumulative half-map work and entropy history.
 Plain and collisional `load_archive!` verify the checksum and
 delegate to their canonical checkpoint restore. All are covered by the unchanged

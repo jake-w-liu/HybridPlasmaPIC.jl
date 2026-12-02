@@ -211,6 +211,11 @@ unverified. See
   cells in the standalone periodic 1D–3D CPU hybrid stepper. Policies 7
   (1D) and 8 (2D/3D) retain accepted work and entropy receipts.
   [Scope and acceptance](docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+- `JointFaceFluxLimitedConductingElectrons` uses a field-aligned tensor and
+  one outgoing saturation bound across each donor's faces. It handles mixed
+  cold and warm pressure with constant or capped Spitzer scaling. Policy 9
+  retains the thermal receipts.
+  [Joint face model](docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-field-aligned-face-cap).
 - `EvolvingCGLElectrons(minimum_B)` evolves separate perpendicular and
   parallel pressures with the periodic Hall stages and accounts for tensor
   work. [Evolving gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md).

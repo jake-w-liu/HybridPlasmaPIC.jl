@@ -11,6 +11,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- Periodic hybrid conduction supports a joint donor cap across field-aligned
+  face transfers, with cold-front heating, a finite-step ideal entropy
+  bound, and checkpoint policy 9.
+  [Joint face flux](docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-field-aligned-face-cap).
 - `QuasineutralInertialHybrid` couples periodic CIC ions to full electron
   inertia with a reciprocal nodal electric solve, signed energy rates,
   optional adiabatic pressure and synchronized restart.

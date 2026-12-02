@@ -177,7 +177,7 @@ end
 
 function _validate_conduction_substep(st::HybridStepper{D,T}, h::T) where {D,T}
     closure = st.model.closure
-    if closure isa FaceFluxLimitedConductingElectrons
+    if closure isa _FaceFluxTransportClosure
         _face_conduction_active(closure) || return nothing
         isfinite(h) && h > zero(T) ||
             throw(ArgumentError("face conduction requires a positive resolved subcycle"))
@@ -215,7 +215,7 @@ end
 _validate_conduction_stage(st, h, quotient, ::ElectronClosure) = nothing
 _rk_conductivity(closure::ElectronClosure, ::Type{T}) where {T} =
     _electron_conductivity(closure, T)
-_rk_conductivity(::FaceFluxLimitedConductingElectrons, ::Type{T}) where {T} = zero(T)
+_rk_conductivity(::_FaceFluxTransportClosure, ::Type{T}) where {T} = zero(T)
 
 function _validate_conduction_stage(
     st::HybridStepper{D,T},
@@ -295,7 +295,7 @@ function recommended_dt(
     iszero(κ) && return result
     floor = _require_finite_positive_real("nfloor", st.model.nfloor, T)
     closure = st.model.closure
-    if closure isa FaceFluxLimitedConductingElectrons
+    if closure isa _FaceFluxTransportClosure
         decay = _face_conduction_decay(closure, floor, st.g)
         limit = one(decay)
     else
@@ -1324,7 +1324,7 @@ function _advance_hybrid_fields!(st::HybridStepper{D,T}, dtT::T, NB::Integer) wh
         return report
     end
     closure = st.model.closure
-    if closure isa FaceFluxLimitedConductingElectrons && _face_conduction_active(closure)
+    if closure isa _FaceFluxTransportClosure && _face_conduction_active(closure)
         receipt = _FaceConductionReceipt()
         for cycle = 1:NB
             pre = _face_conduction_half!(st, hb, closure, g)
@@ -1752,20 +1752,20 @@ end
 @inline _apply_hybrid_source!(::Nothing, ps, dtT) = nothing
 
 _validate_hybrid_thermal_boundary(st, ::ElectronClosure) = _validate_gyrotropic_boundary(st)
-function _validate_hybrid_thermal_boundary(st, c::FaceFluxLimitedConductingElectrons)
+function _validate_hybrid_thermal_boundary(st, c::_FaceFluxTransportClosure)
     _validate_face_history(_face_conduction_history(st), st.step[], c)
     return nothing
 end
 
 _prepare_hybrid_initial_history(st, ::ElectronClosure) = _prepare_gyrotropic_initial_history(st)
-function _prepare_hybrid_initial_history(st, ::FaceFluxLimitedConductingElectrons)
+function _prepare_hybrid_initial_history(st, ::_FaceFluxTransportClosure)
     empty = _FaceConductionReceipt()
     return _FaceConductionHistory(0, empty, empty)
 end
 
 _prepare_hybrid_field_history(st, receipt, step, ::ElectronClosure) =
     _prepare_gyrotropic_step_history(st, receipt, step)
-function _prepare_hybrid_field_history(st, receipt, step, closure::FaceFluxLimitedConductingElectrons)
+function _prepare_hybrid_field_history(st, receipt, step, closure::_FaceFluxTransportClosure)
     old = _face_conduction_history(st)
     last = receipt === nothing ? _FaceConductionReceipt() : receipt
     history = _FaceConductionHistory(step, last, _add_face_conduction(old.cumulative, last))
@@ -1790,17 +1790,19 @@ finite entropy, and proven negative finite entropy changes have separate counts.
 """
 function face_flux_conduction_diagnostics(st::HybridStepper)
     c = st.model.closure
-    c isa FaceFluxLimitedConductingElectrons ||
-        throw(ArgumentError("face conduction diagnostics require FaceFluxLimitedConductingElectrons"))
+    c isa _FaceFluxTransportClosure ||
+        throw(ArgumentError("face conduction diagnostics require a face flux-limited closure"))
     history = _face_conduction_history(st)
     _validate_face_history(history, st.step[], c)
-    return (
+    result = (
         scope = :accepted_conduction_half_maps,
         time = st.time[],
         step = st.step[],
         last = deepcopy(_face_conduction_diagnostics(history.last)),
         cumulative = deepcopy(_face_conduction_diagnostics(history.cumulative)),
     )
+    c isa JointFaceFluxLimitedConductingElectrons || return result
+    return merge(result, (saturation_scope = :joint_directional_donor,))
 end
 
 # Body of `step!` for a validated nonzero `dtT`. A source sees positions and B at

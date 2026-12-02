@@ -116,6 +116,7 @@ include("electrons/energy_equation.jl")
 include("electrons/field_aligned_conduction.jl")
 include("electrons/flux_limited_conduction.jl")
 include("electrons/face_flux_limited_conduction.jl")
+include("electrons/joint_face_flux_conduction.jl")
 
 # --- Integrators ---
 include("integrators/abstract_integrator.jl")
@@ -328,7 +329,7 @@ export ElectronClosure,
     FluxLimitedConductingElectrons,
     FieldAlignedFluxLimitedConductingElectrons,
     FieldAlignedSpitzerConductingElectrons,
-    FaceFluxLimitedConductingElectrons,
+    FaceFluxLimitedConductingElectrons, JointFaceFluxLimitedConductingElectrons,
     face_flux_conduction_diagnostics,
     IsothermalElectrons,
     PolytropicElectrons,

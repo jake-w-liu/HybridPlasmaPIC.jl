@@ -41,8 +41,8 @@ A hot donor next to a cold receiver has a positive cap and can conduct into
 the receiver. The cap root is evaluated with downward rounding and a
 rational scale. The harmonic flux therefore stays strictly below the
 original hot-side cap at each active face. The cap applies to each oriented
-face independently. Field-aligned transport and a joint vector cap across
-the different face directions remain separate capabilities.
+face independently. Use the joint policy below for field-aligned transport
+and a common cap across outgoing directions.
 
 ## Coupled step
 
@@ -116,6 +116,80 @@ retains policy 7. Policy 8 binds 2D/3D Cartesian face conduction to the
 recorded grid dimensions and spacings.
 Restoring rebuilds local face scratch. This closure supports standalone
 serial `HybridStepper`, including its collection interface.
+
+## Joint field-aligned face cap
+
+Use `JointFaceFluxLimitedConductingElectrons` on the same periodic CPU
+grids and through the same pre- and post-RK4 half maps.
+
+```julia
+closure = JointFaceFluxLimitedConductingElectrons(5/3;
+    kappa_parallel = 0.03, kappa_perpendicular = 0.003,
+    magnetic_scale = 0.1, electron_mass = 1/1836,
+    reference_temperature = 1.0)
+```
+
+The conductivities obey `κ∥ ≥ κ⊥ ≥ 0`. The normalized field scale `B₀`
+must be positive. Each warm directional sample uses the symmetric tensor
+
+```text
+K(B) = κ∥ I − (κ∥−κ⊥) (|B|² I−B Bᵀ) / (|B|²+B₀²).
+```
+
+The field includes all three magnetic components in any grid dimension.
+The tensor is isotropic at a magnetic null and supports oblique heat
+flow through its off-diagonal terms. Omit `reference_temperature` for
+constant principal conductivities. Otherwise multiply by
+`min((Θ/Θref)^(5/2), 1)`, with a downward-bounded square root. Each
+conductive half map uses its actual magnetic field, and each Euler row
+recomputes its temperature. Setting both conductivities to zero disables
+these maps.
+
+Each cell provides forward and backward directional samples. For a
+warm edge with orientation `σ`, use the harmonic endpoint temperature
+`m = 2 Θ_i Θ_j/(Θ_i+Θ_j)` and the weighted entropy gradient
+`v_d = m σ (1/Θ_i−1/Θ_j)/dx[d]`. The tensor maps the vector of these
+gradients to heat transfers. The matched adjoint adds opposite powers
+to the two cells on each edge. Its warm contribution to the ideal
+entropy rate is proportional to the positive quadratic `vᵀ K v`.
+Edges with a cold endpoint use a separate diagonal heat flux based on
+the temperature difference and the hot-side temperature coefficient.
+They can warm a cold neighbor. A singleton axis contributes zero
+transfer. A two-cell periodic axis retains both faces.
+[Anisotropic diffusion and discrete entropy](https://arxiv.org/abs/0707.2616)
+
+For each donor, sum outgoing magnitudes along each axis across all its
+participating half-face samples. Use the Euclidean norm of this
+nonnegative vector as the total outgoing demand. The same scale
+applies to all components of a directional sample and is bounded by
+the most restrictive of its donors. Each donor uses the harmonic
+ratio `q_sat/(q_sat + demand)`, with a downward cap and upward
+demand norm. A second bound limits the outgoing pressure in an Euler
+row to half its starting pressure. The code checks the adopted
+outgoing norm and pressure budget from the actual pair transfers.
+Opposite faces never cancel in the saturation test.
+[Saturated electron heat flux](https://www.pas.rochester.edu/~shuleli/docs/cowiemckee1977.pdf)
+
+On an all-warm row, write `r_i = Δp_i/p_i` for the exact pressure
+change after those limits. The matched operator gives
+`A = Σ_i n_i r_i ≥ 0`. Since `r_i ≥ −1/2`,
+`log(1+r_i) ≥ r_i−r_i²`. If needed, an additional common scale
+`A / Σ_i n_i r_i²` makes this lower bound nonnegative. The pressure
+transfer still telescopes and the donor cap can only decrease. At
+fixed density, concavity of this entropy also covers the final SSPRK2
+combination before rounding. A row with any cold cell starts at
+negative-infinite entropy. The new policy guarantees nonnegative
+pressure and global ideal entropy, while oblique flux can move heat
+against the temperature difference on an individual warm face.
+
+For the full subcycle the isolated conduction bound is
+`8h(γ−1)κ∥(Σ_d 1/dx[d])²/min(n) < 1`. The same bound with
+`nfloor` drives the timestep recommendation. The diagnostic reports
+the largest squared fraction of the realized joint donor cap and
+marks its `saturation_scope`. The existing represented entropy
+interval and energy receipts retain their meaning. Checkpoint policy 9
+binds the operator, limiter and constant or capped Spitzer choice.
+The original face closure retains policies 7 and 8.
 
 Runtime checks remain open for mixed cold fronts on anisotropic grids, axis
 permutation, single- and two-cell periodic axes, late rejection and policy-8

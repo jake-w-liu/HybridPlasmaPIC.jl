@@ -37,7 +37,14 @@ struct _FaceConductionHistory
     cumulative::_FaceConductionReceipt
 end
 
-struct _FaceConductionWorkspace{D}
+struct _JointFaceConductionScratch{D}
+    samples::NTuple{2,NTuple{D,Array{_HeatFluxQ,D}}}
+    outgoing::NTuple{D,Array{_HeatFluxQ,D}}
+    limiter::Array{_HeatFluxQ,D}
+end
+
+struct _FaceConductionWorkspace{D,J}
+    joint::J
     temperature::Array{_HeatFluxQ,D}
     first::Array{_HeatFluxQ,D}
     candidate::Array{_HeatFluxQ,D}
@@ -45,19 +52,30 @@ struct _FaceConductionWorkspace{D}
     saved_history::Base.RefValue{Union{Nothing,_FaceConductionHistory}}
 end
 
-function _conduction_storage(g::FourierGrid{D}, ::FaceFluxLimitedConductingElectrons) where {D}
+function _conduction_storage(g::FourierGrid{D}, closure::_FaceFluxTransportClosure) where {D}
     D in (1, 2, 3) ||
         throw(ArgumentError("face flux-limited conduction requires a periodic 1D, 2D or 3D grid"))
+    blank() = zeros(_HeatFluxQ, g.n)
+    joint = if closure isa JointFaceFluxLimitedConductingElectrons
+        directions() = ntuple(_ -> blank(), Val(D))
+        _JointFaceConductionScratch((directions(), directions()), directions(), blank())
+    else
+        nothing
+    end
     return _FaceConductionWorkspace(
-        zeros(_HeatFluxQ, g.n), zeros(_HeatFluxQ, g.n),
+        joint, zeros(_HeatFluxQ, g.n), zeros(_HeatFluxQ, g.n),
         zeros(_HeatFluxQ, g.n),
         Ref{Union{Nothing,_FaceConductionHistory}}(nothing),
         Ref{Union{Nothing,_FaceConductionHistory}}(nothing),
     )
 end
 
+_joint_face_arrays(::Nothing) = ()
+_joint_face_arrays(w::_JointFaceConductionScratch) =
+    (w.samples[1]..., w.samples[2]..., w.outgoing..., w.limiter)
+
 _conduction_arrays(w::_FaceConductionWorkspace) =
-    (w.temperature, w.first, w.candidate)
+    (w.temperature, w.first, w.candidate, _joint_face_arrays(w.joint)...)
 
 _save_face_conduction_history!(work) = nothing
 function _save_face_conduction_history!(w::_FaceConductionWorkspace)
@@ -73,6 +91,7 @@ end
 
 _face_conduction_history(st) = st.pressure_work.conduction.history[]
 _face_conduction_active(c::FaceFluxLimitedConductingElectrons) = !iszero(c.κ)
+_face_conduction_active(c::JointFaceFluxLimitedConductingElectrons) = !iszero(c.κ_parallel)
 
 _face_conduction_gamma_minus_one(c, ::Type{T}) where {T} = _exact_rational(T(c.γ)) - 1
 
@@ -132,6 +151,11 @@ function _face_euler!(
     return peak
 end
 
+function _face_conduction_euler!(out, input, density, work, spacing, c::FaceFluxLimitedConductingElectrons, B,
+                                 cap_coefficient, scale, ::Type{T}) where {T}
+    return _face_euler!(out, input, density, work, spacing, _exact_rational(c.κ), cap_coefficient, scale, T)
+end
+
 const _FACE_LOG_TWO = _isothermal_fixed_logarithm_ratio(UInt64(1), UInt64(3))
 
 function _represented_face_entropy(before, after, density)
@@ -152,15 +176,17 @@ end
 
 # Advance one actual half map with frozen midpoint density. Both SSPRK2 Euler
 # rows operate on exact local fractions; only the final pressure is stored.
-function _face_conduction_half!(st, h, c::FaceFluxLimitedConductingElectrons, g::FourierGrid{D,T}) where {D,T}
+function _face_conduction_half!(st, h, c::_FaceFluxTransportClosure, g::FourierGrid{D,T}) where {D,T}
     pe, n, work = st.fields.pe, st.fn, st.pressure_work.conduction
     spacing = map(_exact_rational, g.dx)
     gamma_minus_one = _face_conduction_gamma_minus_one(c, T)
-    κ = _exact_rational(c.κ)
     cap_coefficient = _exact_rational(c.α)^2 / _exact_rational(c.electron_mass)
     scale = _exact_rational(h) * gamma_minus_one / 2
-    peak_first = _face_euler!(work.first, pe, n, work, spacing, κ, cap_coefficient, scale, T)
-    peak_second = _face_euler!(work.candidate, work.first, n, work, spacing, κ, cap_coefficient, scale, T)
+    B = st.fields.B
+    peak_first = _face_conduction_euler!(work.first, pe, n, work, spacing, c, B, cap_coefficient, scale, T)
+    peak_second = _face_conduction_euler!(
+        work.candidate, work.first, n, work, spacing, c, B, cap_coefficient, scale, T,
+    )
 
     candidate = st.pressure_work.ptmp
     energy = zero(_HeatFluxQ)

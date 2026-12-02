@@ -328,7 +328,7 @@ end
 
 _evolving_pressure_checkpoint_copy(s, ::ElectronClosure) = s
 _evolving_pressure_checkpoint_copy(
-    s, ::Union{EvolvingCGLElectrons,FaceFluxLimitedConductingElectrons},
+    s, ::Union{EvolvingCGLElectrons,_FaceFluxTransportClosure},
 ) = deepcopy(s)
 
 _restore_checkpoint_gyrotropic!(st, s, ::ElectronClosure) = nothing
@@ -349,6 +349,7 @@ const _FIELD_ALIGNED_FLUX_LIMITED_POLICY_VERSION = 5
 const _FIELD_ALIGNED_SPITZER_POLICY_VERSION = 6
 const _FACE_FLUX_LIMITED_POLICY_VERSION = 7
 const _CARTESIAN_FACE_FLUX_LIMITED_POLICY_VERSION = 8
+const _JOINT_FACE_FLUX_LIMITED_POLICY_VERSION = 9
 
 _validate_checkpoint_conduction_state(s, ::ElectronClosure) = nothing
 function _validate_checkpoint_conduction_state(s, ::ConductingElectrons)
@@ -397,7 +398,7 @@ function _validate_checkpoint_conduction_state(s, closure::_FluxLimitedTransport
     return nothing
 end
 
-function _validate_checkpoint_conduction_state(s, closure::FaceFluxLimitedConductingElectrons)
+function _validate_checkpoint_conduction_state(s, closure::_FaceFluxTransportClosure)
     expected = _conduction_checkpoint_state(closure, ndims(s.pe))
     _validate_checkpoint_container(s, (keys(expected)..., :conduction_history))
     all(key -> getproperty(s, key) === getproperty(expected, key), keys(expected)) ||
@@ -417,7 +418,7 @@ end
 function _validate_checkpoint_transport_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
     _validate_checkpoint_container(s, (:transport_policy_version, :Eforce))
     _validate_checkpoint_conduction_state(s, s.model.closure)
-    if !(s.model.closure isa Union{_FluxLimitedTransportClosure,FaceFluxLimitedConductingElectrons}) &&
+    if !(s.model.closure isa Union{_FluxLimitedTransportClosure,_FaceFluxTransportClosure}) &&
        (haskey(s, :conduction_saturation) || haskey(s, :conduction_admission))
         throw(ArgumentError("flux-limited conduction tags require a flux-limited closure"))
     end
@@ -819,10 +820,10 @@ function _validate_checkpoint_state(s, st::_HybridCheckpointStepper{D,T}) where 
         throw(ArgumentError("checkpoint shape type $(typeof(s.shape)) ≠ $(typeof(st.shape))"))
     _validate_evolving_model(s.model, T)
     if haskey(s, :conduction_temperature_law) &&
-       !(s.model.closure isa FieldAlignedSpitzerConductingElectrons)
-        throw(ArgumentError("checkpoint tensor temperature law requires field-aligned Spitzer conduction"))
+       !(s.model.closure isa Union{FieldAlignedSpitzerConductingElectrons,JointFaceFluxLimitedConductingElectrons})
+        throw(ArgumentError("checkpoint tensor temperature law differs from the configured closure"))
     end
-    if haskey(s, :conduction_history) && !(s.model.closure isa FaceFluxLimitedConductingElectrons)
+    if haskey(s, :conduction_history) && !(s.model.closure isa _FaceFluxTransportClosure)
         throw(ArgumentError("checkpoint face-conduction history requires the face flux-limited closure"))
     end
     if collection
@@ -970,6 +971,16 @@ function _conduction_checkpoint_state(::FaceFluxLimitedConductingElectrons, dime
         conduction_admission = :positive_ssprk2_symmetric_split,
     )
 end
+function _conduction_checkpoint_state(closure::JointFaceFluxLimitedConductingElectrons, dimensions)
+    return (
+        conduction_policy_version = _JOINT_FACE_FLUX_LIMITED_POLICY_VERSION,
+        conduction_operator = :periodic_entropy_adjoint_field_aligned_faces,
+        conduction_saturation = :joint_directional_donor_cap,
+        conduction_admission = :positive_entropy_guarded_ssprk2_split,
+        conduction_temperature_law = closure.reference_temperature === nothing ?
+                                     :constant_tensor : :capped_spitzer_tensor,
+    )
+end
 _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) = merge(
     (
         pe = st.fields.pe,
@@ -979,7 +990,7 @@ _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) 
     _conduction_checkpoint_state(closure),
 )
 
-function _pressure_checkpoint_state(st::HybridStepper{D}, c::FaceFluxLimitedConductingElectrons) where {D}
+function _pressure_checkpoint_state(st::HybridStepper{D}, c::_FaceFluxTransportClosure) where {D}
     return merge(
         (
             pe = st.fields.pe,
@@ -998,7 +1009,7 @@ function _restore_transport_checkpoint_force!(st::HybridStepper, s, ::_ScalarTra
 end
 
 function _restore_face_checkpoint_history!(st, s)
-    st.model.closure isa FaceFluxLimitedConductingElectrons || return nothing
+    st.model.closure isa _FaceFluxTransportClosure || return nothing
     _publish_hybrid_thermal_history!(st, s.conduction_history)
     return nothing
 end
@@ -1286,7 +1297,7 @@ end
 _require_thermal_checkpoint_particle_stores(ps, ::ElectronClosure) = nothing
 _require_thermal_checkpoint_particle_stores(ps, ::EvolvingCGLElectrons) =
     _require_particle_ordinary_stores(ps, "gyrotropic checkpoint restore")
-_require_thermal_checkpoint_particle_stores(ps, ::FaceFluxLimitedConductingElectrons) =
+_require_thermal_checkpoint_particle_stores(ps, ::_FaceFluxTransportClosure) =
     _require_particle_ordinary_stores(ps, "face conduction checkpoint restore")
 
 function _restore_validated_hybrid_checkpoint!(st, species::AbstractVector, s, count::Int)
@@ -1631,6 +1642,7 @@ the incoming three-component B. Derived flux and source arrays are recomputed.
 temperature-law tag and reference-temperature parameter.
 `FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or 8 on 2D/3D
 Cartesian grids and restores its accepted
+`JointFaceFluxLimitedConductingElectrons` uses policy 9 for the donor-vector cap.
 half-map energy, entropy and cold-front history.
 Collection destinations require the same number of ordered populations and
 matching dimension/precision. Each population keeps its existing storage while
