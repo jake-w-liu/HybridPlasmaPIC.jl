@@ -11,6 +11,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `AdaptiveYeeTopology` builds a compatible 3D coarse/fine Yee complex with
+  exact incidence operators and conservative restriction from aligned
+  periodic or conducting uniform Yee grids.
+  [Topology and transfer](docs/ADAPTIVE_YEE_TOPOLOGY.md).
 - Time envelopes for the periodic hybrid antenna integrate signed
   piecewise-linear gain over each stored interval and retain the external work and
   source phase in restart state. [Antenna guide](docs/ANTENNA_HYBRID.md).

@@ -83,6 +83,8 @@ records evidence for the current revision.
 - [docs/BOUNDED_PARTICLE_COUPLING_PLAN.md](BOUNDED_PARTICLE_COUPLING_PLAN.md) — static
   cloud primitives and the event-free longitudinal/1D3V electromagnetic source
   candidates, including original-geometry force completion and schema-2 policy.
+- [Adaptive Yee topology](ADAPTIVE_YEE_TOPOLOGY.md) covers the 3D oriented
+  complex and conservative restriction from aligned uniform Yee fields.
 - [docs/SOURCED_YEE_FIELDS.md](SOURCED_YEE_FIELDS.md)
 - [docs/YEE_CONDUCTIVE_LAYER.md](YEE_CONDUCTIVE_LAYER.md)
   — graded scalar E/B conductivity, exact loss/work/field-defect budgets, fixed
@@ -93,7 +95,7 @@ records evidence for the current revision.
 - [docs/MAXWELL_VACUUM_CHECKPOINT.md](MAXWELL_VACUUM_CHECKPOINT.md)
   — synchronized serial Yee vacuum state, matching-grid restore and archives.
 - [docs/YEE_IMPACT_LONGITUDINAL.md](YEE_IMPACT_LONGITUDINAL.md)
-  — one-cluster finite-cloud reflection, carried-error and restart source contract.
+  — bounded finite-cloud reflection clusters, carried error and restart.
 - [docs/YEE_ABSORBING_LONGITUDINAL.md](YEE_ABSORBING_LONGITUDINAL.md)
   — one isolated passive full-cloud capture, force-jump certificate and restart.
 - [docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md)

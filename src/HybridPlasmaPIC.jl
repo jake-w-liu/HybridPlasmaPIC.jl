@@ -56,8 +56,10 @@ include("meshes/periodic_shear_mesh.jl")
 include("meshes/adaptive_mesh_refinement.jl")
 include("meshes/static_amr_hierarchy.jl")
 include("meshes/cartesian_amr_hierarchy.jl")
+include("meshes/adaptive_yee_topology.jl")
 include("meshes/dynamic_composite_adaptation.jl")
 include("fields/yee_fields.jl")
+include("fields/adaptive_yee_transfer.jl")
 
 # --- Particles ---
 include("models/abstract_model.jl")
@@ -517,6 +519,8 @@ export CartesianAMRHierarchy,
     AdaptiveCompositeESRegridReport,
     composite_electric_field
 export composite_electrostatic_diagnostics, patch_electric_field
+export AdaptiveYeeTopology,
+    adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export YeeElectromagneticPIC, yee_electromagnetic_diagnostics
 export YeeImpactLongitudinalPIC, yee_impact_longitudinal_diagnostics
 export YeeAbsorbingLongitudinalPIC, yee_absorbing_longitudinal_diagnostics

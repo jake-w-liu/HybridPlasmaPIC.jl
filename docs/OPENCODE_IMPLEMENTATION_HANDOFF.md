@@ -409,9 +409,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** Compatible current/flux synchronization and broader hierarchy missing. **Operator status:** open; owner not assigned.
+**Current state:** The [3D primal Yee complex and conservative transfer](ADAPTIVE_YEE_TOPOLOGY.md) cover coarse/fine and mixed-boundary geometry. Dual electric operators, charged evolution and synchronization remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
-**Read/change canonical owners:** `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`, `src/fields/cartesian_composite_poisson.jl`.
+**Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 
 **Deliver:** Derive compatible face/edge currents, divergence/Gauss/reflux and work; implement all coupled stages/local time interpolation, pending subcycles, partition/rebalance and device hierarchy.
 

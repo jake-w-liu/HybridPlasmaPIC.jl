@@ -332,6 +332,7 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 | **Closed Yee static particle coupling** | CPU 1D point/CIC charge, longitudinal endpoint impulse and path voltage; optional finite physical-width triangular-cloud family with stationary work-adjoint field ([contract and pending CI](docs/BOUNDED_PARTICLE_COUPLING_PLAN.md)); point/CIC wall-contact models remain open; finite-cloud reflection and capture use separate coupled source candidates | `YeeChargeWorkspace`, `YeeTriangularCloud`, `yee_particle_charge!`, `yee_longitudinal_impulse!`, `yee_longitudinal_voltage`, `yee_longitudinal_field` |
 | **Static composite electrostatic PIC** | source-implemented CPU 1D nested 2:1 hierarchy, unique-leaf mixed Neumann field solve, fixed physical clouds, synchronous Verlet and real coarse/fine crossings, exact charge/work/rounding diagnostics and complete physical restart; [scope and pending acceptance](docs/STATIC_COMPOSITE_ELECTROSTATIC.md). The dynamic families below own regrids; interface self-force/convergence acceptance remains open | `StaticAMRHierarchy1D`, `StaticCompositeElectrostaticPIC`, `init!`, `step!`, `composite_electrostatic_diagnostics`, `patch_electric_field` |
 | **Dynamic 1D composite electrostatic PIC** | CPU 1D completed-boundary refine/coarsen with canonical physical-cloud Neumann/KDK epochs, preserved particles/global phase, actual mesh-energy exchange and complete topology-aware restart; [source scope and pending acceptance](docs/DYNAMIC_COMPOSITE_ELECTROSTATIC.md). Automatic tagging is two-level; hybrid/EM, subcycling and backends remain open | `DynamicCompositeElectrostaticPIC`, `init!`, `step!`, `regrid!`, `adapt!`, `composite_electrostatic_diagnostics` |
+| **3D adaptive Yee topology** | coarse/fine edge and face cochains, exact oriented grad/curl/divergence, and conservative restriction from aligned periodic or conducting Yee fields. [Topology and transfer](docs/ADAPTIVE_YEE_TOPOLOGY.md) | `AdaptiveYeeTopology`, `adaptive_yee_gradient`, `adaptive_yee_curl`, `adaptive_yee_divergence`, `adaptive_yee_restrict` |
 | **Adaptive 2D/3D composite electrostatic PIC** | coupled CPU species, balanced dyadic patches, constrained Q1 fields with grounded, periodic or mixed axes, tensor particle clouds, lifted transport, KDK accounting and full topology restart. [Model and boundaries](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) | `CartesianAMRHierarchy`, `AdaptiveCompositeElectrostaticPIC`, `init!`, `step!`, `regrid!`, `adapt!`, `composite_electric_field`, `composite_electrostatic_diagnostics` |
 | **Resident CUDA isothermal hybrid** | source-implemented optional single-device D1/3V Float64 CIC lifecycle, shared numerical owners, magnetic subcycles, full predictor diagnostics and physical checkpoint/archive; [source contract and required NVIDIA acceptance](docs/CUDA_HYBRID.md). Hosted extension-load checks do not establish device correctness or performance | `CUDAHybridStepper`, `cuda_hybrid_stepper`, `init!`, `step!`, `cuda_hybrid_host_snapshot`, `cuda_hybrid_host_diagnostics` |
 | **Event-free longitudinal cloud PIC** | source candidate for CPU 1D synchronized electrostatic Verlet coupling, background/free plates, strict impact-risk rejection, diagnostics and restart; [contract and pending GitHub acceptance](docs/BOUNDED_PARTICLE_COUPLING_PLAN.md#event-free-longitudinal-coupled-source-candidate) | `YeeLongitudinalPIC`, `init!`, `step!`, `yee_longitudinal_diagnostics` |
@@ -844,14 +845,14 @@ EM and comparative campaigns remain in the
   The separate [bounded Maxwell vacuum solver](docs/BOUNDED_MAXWELL_IMPLEMENTATION.md)
   supplies conducting cavities and mixed periodic/conducting fields.
   [Event-free closed 1D cloud coupling](docs/BOUNDED_PARTICLE_COUPLING_PLAN.md),
-  [one-cluster longitudinal reflection](docs/YEE_IMPACT_LONGITUDINAL.md) and
+  [bounded longitudinal reflection](docs/YEE_IMPACT_LONGITUDINAL.md) and
   [one isolated passive capture](docs/YEE_ABSORBING_LONGITUDINAL.md) have source
   implementations with diagnostics and distinct restart. Capture uses a separate
   carry across the force jump; it is not a general material/sheath law.
   GitHub numerical/JET/CI and resource acceptance remain open; the
   [audit tracker](docs/DEEP_DEBUG_TRACKER.md#current-progress) records current runs
-  and failed checks. Multiple
-  clusters/captures, transverse walls and backend integration remain open.
+  and failed checks. The opt-in repeated reflection path needs runtime qualification.
+  Multiple captures, transverse wall events and backend integration remain open.
   A separate [graded scalar-conductivity field layer](docs/YEE_CONDUCTIVE_LAYER.md)
   now supplies staged loss/work/defect ledgers and restart source. A separate
   [directional ADE PML](docs/YEE_PML.md) supplies causal memories, signed exchange
