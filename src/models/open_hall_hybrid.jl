@@ -1065,27 +1065,30 @@ function _open_hall_register_owned!(remember, backing, owned, st::OpenHallHybrid
 end
 
 function _open_hall_particle_totals(species)
-    result = _OpenHallExchange()
-    for ps in species, p in eachindex(ps.weight)
-        Q = _exact_rational
-        mass, charge = Q(ps.m) * Q(ps.weight[p]), Q(ps.q) * Q(ps.weight[p])
-        velocity = ntuple(c -> Q(ps.v[c][p]), 3)
-        event = _OpenHallExchange(
-            BigInt(1),
-            mass,
-            charge,
-            ntuple(c -> mass * velocity[c], 3),
-            zero(_OpenHallQ),
-        )
-        result = _open_hall_exchange_add(result, event)
+    Q = _exact_rational
+    z = zero(_OpenHallQ)
+    count = BigInt(0)
+    mass = charge = twice_kinetic = z
+    momentum = (z, z, z)
+    for ps in species
+        weight_sum = speed_sum = z
+        velocity_sum = (z, z, z)
+        for p in eachindex(ps.weight)
+            weight = Q(ps.weight[p])
+            velocity = ntuple(c -> Q(ps.v[c][p]), Val(3))
+            iszero(weight) && continue
+            weight_sum += weight
+            velocity_sum = map(+, velocity_sum, map(v -> weight * v, velocity))
+            speed_sum += weight * sum(abs2, velocity)
+        end
+        m = Q(ps.m)
+        count += length(ps.weight)
+        mass += m * weight_sum
+        charge += Q(ps.q) * weight_sum
+        momentum = map(+, momentum, map(v -> m * v, velocity_sum))
+        twice_kinetic += m * speed_sum
     end
-    return _OpenHallExchange(
-        result.count,
-        result.mass,
-        result.charge,
-        result.momentum,
-        _kinetic_energy_rational(species),
-    )
+    return _OpenHallExchange(count, mass, charge, momentum, twice_kinetic / 2)
 end
 # Q is a concrete scalar carrier, but Rational{BigInt}(n,0) can represent
 # infinities. Validate every leaf of our known report/ledger records explicitly;
