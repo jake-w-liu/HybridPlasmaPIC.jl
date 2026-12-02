@@ -96,6 +96,8 @@ records evidence for the current revision.
   complex and conservative restriction from aligned uniform Yee fields.
 - [Adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md) covers the fixed 3D
   coarse/fine field solver, Gauss diagnostics, timestep bound and restart.
+- [Adaptive Yee EMPIC](ADAPTIVE_YEE_EMPIC.md) covers self-consistent
+  nonrelativistic particles, compatible gathers, current, work and restart.
 - [Charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) covers
   prescribed trajectories, reciprocal electric gather, Gauss initialization,
   nodal continuity and field work.

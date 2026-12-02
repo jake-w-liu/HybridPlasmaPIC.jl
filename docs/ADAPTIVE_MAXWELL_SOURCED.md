@@ -64,8 +64,8 @@ electric curl, and distributes each leaf's divergence by tetrahedron volume.
 Grounded particle coordinates
 must remain strictly inside the box. The periodic start is canonical, and
 each periodic endpoint is specified in the lifted real coordinate. This mode
-advances the field from prescribed paths. A self-consistent particle mover,
-wall particle events, and dynamic remeshing remain open.
+advances the field from prescribed paths. [Adaptive Yee EMPIC](ADAPTIVE_YEE_EMPIC.md)
+generates those paths from its own synchronized particles and fields.
 
 ```julia
 using HybridPlasmaPIC

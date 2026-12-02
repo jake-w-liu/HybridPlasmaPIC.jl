@@ -44,6 +44,10 @@ end
 function _ams_restore_locked!(model, saved)
     _ams_storage(model)
     _validate_checkpoint_state(saved, model)
+    return _ams_publish_checkpoint!(model, saved)
+end
+
+function _ams_publish_checkpoint!(model, saved)
     phase = saved.field
     e, b, charge = copy(phase.electric), copy(phase.magnetic), copy(saved.charge)
     work = deepcopy(saved.last_current_work)

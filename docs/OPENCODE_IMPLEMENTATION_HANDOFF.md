@@ -409,7 +409,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** The [3D sourced Yee reference](ADAPTIVE_MAXWELL_SOURCED.md) advances fixed coarse/fine topology with reciprocal curl operators and exact prescribed-path continuity. It uses compatible electric gather and can initialize from Gauss. A self-consistent mover, remeshing and time synchronization remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The [3D sourced Yee reference](ADAPTIVE_MAXWELL_SOURCED.md) advances fixed coarse/fine topology with reciprocal curl operators and exact prescribed-path continuity. It uses compatible electric gather and can initialize from Gauss. The [coupled adaptive EMPIC model](ADAPTIVE_YEE_EMPIC.md) advances particles and fields with the same current and synchronized restart. Runtime, remeshing and local time synchronization remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 

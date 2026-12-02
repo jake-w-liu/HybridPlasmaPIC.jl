@@ -28,6 +28,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   The path coupler deposits periodic and coarse/fine trajectories, shares
   its electric gather with the deposition, and can initialize from Gauss.
   [Sourced Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md).
+- `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
+  Yee topology with Whitney electric and compatible magnetic gathers,
+  charge-conserving trajectory currents and synchronized restart.
+  [Adaptive Yee EMPIC](docs/ADAPTIVE_YEE_EMPIC.md).
 - Adaptive composite electrostatic PIC supports fixed affine electrode voltages,
   exact signed electrode work, and restart with the original slopes and history.
   [Electrode model](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#fixed-electrode-voltages).

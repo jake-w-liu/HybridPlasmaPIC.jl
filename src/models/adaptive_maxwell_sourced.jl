@@ -257,21 +257,26 @@ function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellSourced)
     field = model._field
     _amv_acquire(field)
     try
-        _ams_storage(model)
-        _ams_work(field.step, model.last_current_work)
-        charge = _ams_charge(field.topology, model._charge)
-        diagnostic = _amv_diagnostics_locked(field)
-        return merge(
-            diagnostic,
-            (
-                electric = copy(field.electric),
-                magnetic = copy(field.magnetic),
-                charge = copy(charge),
-                electric_gauss_defect = diagnostic.electric_gauss - charge[diagnostic.electric_nodes],
-                last_current_work = model.last_current_work,
-            ),
-        )
+        return _ams_diagnostics_locked(model)
     finally
         _amv_release(field)
     end
+end
+
+function _ams_diagnostics_locked(model)
+    field = model._field
+    _ams_storage(model)
+    _ams_work(field.step, model.last_current_work)
+    charge = _ams_charge(field.topology, model._charge)
+    diagnostic = _amv_diagnostics_locked(field)
+    return merge(
+        diagnostic,
+        (
+            electric = copy(field.electric),
+            magnetic = copy(field.magnetic),
+            charge = copy(charge),
+            electric_gauss_defect = diagnostic.electric_gauss - charge[diagnostic.electric_nodes],
+            last_current_work = model.last_current_work,
+        ),
+    )
 end

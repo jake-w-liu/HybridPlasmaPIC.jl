@@ -196,14 +196,25 @@ function _amv_duration(model::AdaptiveMaxwellVacuum{T}, dt) where {T}
     return tau
 end
 
-function _amv_step_candidate(model::AdaptiveMaxwellVacuum{T}, tau, e, b, impulse = nothing) where {T}
+function _amv_positive_clock(model, tau)
     iszero(model.step) || isequal(tau, model.last_dt) ||
         throw(ArgumentError("adaptive Maxwell requires a fixed represented duration"))
     tau < maxwell_cfl(model) ||
         throw(ArgumentError("adaptive Maxwell duration exceeds the strict stability bound"))
     time, step = _validated_step_clock(model.time, model.step, tau)
     time > model.time || throw(ArgumentError("adaptive Maxwell clock must advance strictly"))
+    return time, step
+end
 
+function _amv_step_candidate(
+    model::AdaptiveMaxwellVacuum{T},
+    tau,
+    e,
+    b,
+    impulse = nothing;
+    clock = _amv_positive_clock(model, tau),
+) where {T}
+    time, step = clock
     h = _exact_rational(tau)
     curl0 = adaptive_yee_curl(model.topology, e)
     half = b - (h / 2) * curl0
@@ -234,7 +245,17 @@ function _amv_step_candidate(model::AdaptiveMaxwellVacuum{T}, tau, e, b, impulse
     stored_curl = adaptive_yee_curl(model.topology, stored_e)
     stored_energy = _amv_energies(model, stored_e, stored_b, stored_curl, h).modified
     roundoff_work = stored_energy - exact_next
-    return (; electric, magnetic, electric_exact = e_next, time, step, roundoff_work, current_work)
+    return (;
+        electric,
+        magnetic,
+        electric_exact = e_next,
+        electric_stored = stored_e,
+        magnetic_stored = stored_b,
+        time,
+        step,
+        roundoff_work,
+        current_work,
+    )
 end
 
 """
