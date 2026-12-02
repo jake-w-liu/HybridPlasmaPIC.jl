@@ -9,5 +9,7 @@ using LinearAlgebra
 using ..TPSOnset: ReflectedBeam, LegendreRule, speed_ratio, clipped_energy, REST_ENERGY
 
 include("tps_nonlinear/source.jl")
+include("tps_nonlinear/radau.jl")
+include("tps_nonlinear/diagnostics.jl")
 
 end # module

@@ -86,15 +86,17 @@ function weighted_derivative(knots, values, v, weights)
 end
 
 """Conditional Gaussian projection ½⟨g⊥²/|g|³⟩, before density and mass factors."""
-function projected_diffusion(A, B, u, rule=LegendreRule(96))
+function projected_diffusion(A, B, u, rule=LegendreRule(160))
     all(x -> isfinite(x) && x > 0,(A,B)) && isfinite(u) || throw(ArgumentError("invalid covariance"))
-    # Laplace transform of |g|⁻³; x=y²/(1-y²) regularizes both endpoints.
+    # Laplace transform of |g|⁻³; x=tan(angle)² resolves the narrow
+    # endpoint layer when the ion parallel variance is much smaller than A.
     area = 0.0
     for j in eachindex(rule.x)
-        y = (1+rule.x[j])/2
-        z = 1-y^2
+        angle = (1+rule.x[j])*pi/4
+        y, c = sincos(angle)
+        z = c^2
         r = z+2B/A*y^2
-        area += rule.w[j]*y^2 / ((1+y^2)^2*sqrt(r)) * exp(-u^2/A*y^2/r)
+        area += rule.w[j]*(pi/2)*c*y^2 / ((1+y^2)^2*sqrt(r)) * exp(-u^2/A*y^2/r)
     end
     return 2area/sqrt(pi*A)
 end
