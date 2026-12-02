@@ -9,5 +9,7 @@ import ..TPSSurface as ES
 using ..TPSSurface: MatchedFamily
 
 include("tps_surface_waves/equilibrium.jl")
+include("tps_surface_waves/longitudinal.jl")
+include("tps_surface_waves/pulse.jl")
 
 end # module
