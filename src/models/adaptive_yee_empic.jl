@@ -25,6 +25,23 @@ struct _AdaptiveYeeRegridReport{T<:Union{Float32,Float64}}
     field_after::_CompositeQ
 end
 
+struct _AdaptiveYeeSubstepReport{T<:Union{Float32,Float64}}
+    current_work::_CompositeQ
+    roundoff_work::_CompositeQ
+    kinetic_change::_CompositeQ
+    wall_events::Union{Vector{_AdaptiveYeeWallEvent{T}},Vector{_AdaptiveYeeRestitutionEvent}}
+    wall_endpoints::Vector{T}
+end
+
+struct _AdaptiveYeeSubcycleReport{T<:Union{Float32,Float64}}
+    field::_AdaptiveMaxwellSubcycleReport{T}
+    kinetic_before::_CompositeQ
+    kinetic_after::_CompositeQ
+    regrid_count::Int
+    mesh_work::_CompositeQ
+    inner::Vector{_AdaptiveYeeSubstepReport{T}}
+end
+
 """
     AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
@@ -53,6 +70,8 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     _regrid_count::Int
     _mesh_work::_CompositeQ
     _last_regrid::Union{Nothing,_AdaptiveYeeRegridReport{T}}
+    _last_subcycle::Union{Nothing,_AdaptiveYeeSubcycleReport{T}}
+    _subcycle_stage::Union{Nothing,Vector{_ElectrostaticHostParticle{3,T}}}
     const _busy::Threads.Atomic{Bool}
 
     function AdaptiveYeeEMPIC(
@@ -93,6 +112,8 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             zero(_CompositeQ),
             0,
             zero(_CompositeQ),
+            nothing,
+            nothing,
             nothing,
             Threads.Atomic{Bool}(false),
         )
@@ -242,6 +263,8 @@ function init!(
         model._regrid_count = 0
         model._mesh_work = zero(_CompositeQ)
         model._last_regrid = nothing
+        model._last_subcycle = nothing
+        model._subcycle_stage = nothing
         return model
     finally
         _aep_release(model)
@@ -321,9 +344,16 @@ function _aep_wall_endpoint(::Type{T}, exact, length) where {T}
     return position
 end
 
-function _aep_verify_last_contacts(::AdaptiveYeeEMPIC{T}, species, key, recent, h, lengths) where {T}
+function _aep_wall_endpoint_match(position, expected)
+    isequal(position, expected) ||
+        throw(ArgumentError("adaptive EMPIC wall history differs from its ending position"))
+    return nothing
+end
+
+function _aep_verify_last_contacts(
+    ::AdaptiveYeeEMPIC{T}, verify_endpoint, key, recent, h, lengths,
+) where {T}
     iszero(key[1]) && return nothing
-    ps = species[key[1]]
     for d = 1:3
         last = recent[d]
         last === nothing && continue
@@ -333,13 +363,15 @@ function _aep_verify_last_contacts(::AdaptiveYeeEMPIC{T}, species, key, recent, 
         (isone(parameter) || iszero(outgoing) || 0 < exact < lengths[d]) ||
             throw(ArgumentError("adaptive EMPIC wall history misses the terminal contact"))
         position = _aep_wall_endpoint(T, exact, lengths[d])
-        isequal(position, ps.x[d][key[2]]) ||
-            throw(ArgumentError("adaptive EMPIC wall history differs from its ending position"))
+        verify_endpoint(key, d, position)
     end
     return nothing
 end
 
-function _aep_validate_wall_events(model::AdaptiveYeeEMPIC{T}, events, species, step, dt) where {T}
+function _aep_validate_wall_events(
+    model::AdaptiveYeeEMPIC{T}, events, species, step, dt;
+    verify_endpoint = (key, d, x) -> _aep_wall_endpoint_match(species[key[1]].x[d][key[2]], x),
+) where {T}
     restitution = _aep_restitution(model)
     expected = restitution ? Vector{_AdaptiveYeeRestitutionEvent} : Vector{_AdaptiveYeeWallEvent{T}}
     events isa expected ||
@@ -367,7 +399,7 @@ function _aep_validate_wall_events(model::AdaptiveYeeEMPIC{T}, events, species, 
         else
             isless(key, (s, p)) ||
                 throw(ArgumentError("adaptive EMPIC wall history particle order changed"))
-            _aep_verify_last_contacts(model, species, key, recent, h, lengths)
+            _aep_verify_last_contacts(model, verify_endpoint, key, recent, h, lengths)
             key = (s, p)
             recent = ntuple(_ -> nothing, 3)
         end
@@ -407,7 +439,7 @@ function _aep_validate_wall_events(model::AdaptiveYeeEMPIC{T}, events, species, 
             recent = Base.setindex(recent, (parameter, side, outgoing), d)
         end
     end
-    _aep_verify_last_contacts(model, species, key, recent, h, lengths)
+    _aep_verify_last_contacts(model, verify_endpoint, key, recent, h, lengths)
     return nothing
 end
 
@@ -467,6 +499,7 @@ end
 
 function _aep_specular_drift!(
     model::AdaptiveYeeEMPIC{T},
+    events,
     output,
     population,
     p,
@@ -501,7 +534,7 @@ function _aep_specular_drift!(
         end
         incoming = ntuple(d -> iszero(sides[d]) ? zero(T) : reflected[d], 3)
         push!(
-            model._candidate_wall_events,
+            events,
             _AdaptiveYeeWallEvent(population, p, parameter, sides, incoming),
         )
         reflected = ntuple(d -> iszero(sides[d]) ? reflected[d] : -reflected[d], 3)
@@ -540,6 +573,7 @@ end
 
 function _aep_restitution_drift!(
     model::AdaptiveYeeEMPIC{T},
+    events,
     output,
     population,
     p,
@@ -575,7 +609,7 @@ function _aep_restitution_drift!(
         if !iszero(contacts)
             incoming = map((side, v) -> iszero(side) ? zero(_CompositeQ) : v, sides, normal)
             push!(
-                model._candidate_wall_events,
+                events,
                 _AdaptiveYeeRestitutionEvent(population, p, elapsed / h, sides, incoming),
             )
             before = normal
@@ -613,19 +647,19 @@ function _aep_drift!(output, p, before, velocity, tau, h, lengths, periodic)
     end
 end
 
-function _aep_begin_particles!(model, e, b, tau, h, factors)
+function _aep_begin_particles!(model, source, destination, events, e, b, tau, h, factors)
     coupling = model.coupling
     lengths, periodic = coupling.topology.L, coupling.topology.periodic_axes
     exact_lengths = map(_exact_rational, lengths)
     wall_trace = _aep_wall_trace(model)
     restitution = _aep_restitution(model)
     remaining = model.max_wall_contacts
-    empty!(model._candidate_wall_events)
+    empty!(events)
     before_charge = copy(model._background)
     after_charge = copy(before_charge)
     impulse = fill(zero(_CompositeQ), length(coupling.topology.edges))
     half = h / 2
-    for (s, (old, next, factor)) in enumerate(zip(model._particles, model._candidate, factors))
+    for (s, (old, next, factor)) in enumerate(zip(source, destination, factors))
         for p in eachindex(old.weight)
             x = ntuple(d -> old.x[d][p], 3)
             point = map(_exact_rational, x)
@@ -634,13 +668,13 @@ function _aep_begin_particles!(model, e, b, tau, h, factors)
             charge = _yee_macrocharge(old, p, Val(true))
             if restitution
                 kicked, used = _aep_restitution_drift!(
-                    model, next, s, p, point, kicked, h, impulse, charge,
+                    model, events, next, s, p, point, kicked, h, impulse, charge,
                     exact_lengths, periodic, remaining,
                 )
                 remaining -= used
             elseif wall_trace
                 kicked, used = _aep_specular_drift!(
-                    model, next, s, p, point, kicked, h, impulse, charge,
+                    model, events, next, s, p, point, kicked, h, impulse, charge,
                     exact_lengths, periodic, remaining,
                 )
                 remaining -= used
@@ -665,11 +699,11 @@ function _aep_begin_particles!(model, e, b, tau, h, factors)
     return AdaptiveYeeCurrent(coupling.topology, before_charge, after_charge, impulse)
 end
 
-function _aep_finish_particles!(model, e, b, half, factors)
+function _aep_finish_particles!(model, source, destination, e, b, half, factors)
     Q = _exact_rational
     change = zero(_CompositeQ)
     wall_trace = _aep_wall_trace(model)
-    for (old, next, factor) in zip(model._particles, model._candidate, factors)
+    for (old, next, factor) in zip(source, destination, factors)
         half_mass = Q(old.m) / 2
         for p in eachindex(old.weight)
             point = ntuple(d -> Q(next.x[d][p]), 3)
@@ -691,19 +725,122 @@ function _aep_finish_particles!(model, e, b, half, factors)
     return change
 end
 
+function _aep_substep!(
+    model, source, destination, events, e, b, charge, dt, h, factors, clock,
+    ends = nothing,
+)
+    current = _aep_begin_particles!(model, source, destination, events, e, b, dt, h, factors)
+    sourced = model._sourced
+    after, impulse = _ams_transition(sourced, charge, current)
+    candidate = _ams_field_candidate(sourced._field, dt, e, b, charge, after, impulse, clock)
+    delta = _aep_finish_particles!(
+        model, source, destination, candidate.electric_stored, candidate.magnetic_stored, h / 2,
+        factors,
+    )
+    if ends === nothing
+        _aep_validate_wall_events(model, events, destination, candidate.step, dt)
+    else
+        function verify_endpoint(key, d, expected)
+            position = destination[key[1]].x[d][key[2]]
+            _aep_wall_endpoint_match(position, expected)
+            push!(ends, position)
+            return nothing
+        end
+        _aep_validate_wall_events(model, events, destination, candidate.step, dt; verify_endpoint)
+    end
+    return (; charge = after, field = candidate, kinetic_change = delta)
+end
+
+function _aep_publish_step!(model, particles, result, dt, report = nothing)
+    sourced = model._sourced
+    candidate = result.field
+    _amv_publish!(
+        sourced._field, candidate.electric, candidate.magnetic, candidate.time, candidate.step,
+        dt, candidate.roundoff_work,
+    )
+    _ams_publish_charge!(sourced, result.charge, candidate.current_work)
+    model._particles, model._candidate = particles, model._particles
+    model._wall_events, model._candidate_wall_events =
+        model._candidate_wall_events, model._wall_events
+    model.last_kinetic_change, model._last_subcycle = result.kinetic_change, report
+    return model
+end
+
+function _aep_inner_receipt(result, events, positions::Vector{T}) where {T}
+    field = result.field
+    return _AdaptiveYeeSubstepReport{T}(
+        field.current_work, field.roundoff_work, result.kinetic_change, copy(events), positions,
+    )
+end
+
+function _aep_subcycle_locked!(
+    model::AdaptiveYeeEMPIC{T}, duration, dt, count, clock, e, b, charge, factors,
+) where {T}
+    owned, first = model._particles, model._candidate
+    alternate = model._subcycle_stage
+    alternate === nothing && (alternate = _aep_copy(owned, T))
+    events = model._candidate_wall_events
+    inner = Vector{_AdaptiveYeeSubstepReport{T}}(undef, count)
+    h = _exact_rational(dt)
+    ends = T[]
+    result = _aep_substep!(model, owned, first, events, e, b, charge, dt, h, factors, clock, ends)
+    inner[1] = _aep_inner_receipt(result, events, ends)
+    modified_before = result.field.modified_before
+    source = first
+    for i in 2:count
+        destination = source === first ? alternate : first
+        candidate = result.field
+        clock = _amv_advance_clock(candidate.time, candidate.step, dt)
+        ends = T[]
+        result = _aep_substep!(
+            model, source, destination, events, candidate.electric_stored,
+            candidate.magnetic_stored, result.charge, dt, h, factors, clock, ends,
+        )
+        inner[i] = _aep_inner_receipt(result, events, ends)
+        source = destination
+    end
+
+    kinetic_before = _kinetic_energy_rational(owned)
+    kinetic_after = _kinetic_energy_rational(source)
+    kinetic_after - kinetic_before == sum(receipt -> receipt.kinetic_change, inner) ||
+        throw(ArgumentError("adaptive EMPIC subcycle kinetic change does not telescope"))
+    candidate = result.field
+    field = _ams_subcycle_report(
+        model._sourced._field, duration, count, sum(receipt -> receipt.current_work, inner),
+        sum(receipt -> receipt.roundoff_work, inner), modified_before, candidate.modified_after,
+    )
+    _ams_validate_subcycle(field, candidate.time, candidate.step, dt, candidate.modified_after)
+    report = _AdaptiveYeeSubcycleReport(
+        field, kinetic_before, kinetic_after, model._regrid_count, model._mesh_work, inner,
+    )
+    _aep_publish_step!(model, source, result, dt, report)
+    model._subcycle_stage = source === first ? alternate : first
+    return model
+end
+
 """
-    step!(model::AdaptiveYeeEMPIC, dt)
+    step!(model::AdaptiveYeeEMPIC, dt; substeps=1)
 
 Advance the owned particles and Maxwell cochains together. The represented
-drift supplies the exact Whitney current for the same field step.
+drift supplies the exact Whitney current for each synchronized field step.
+For multiple global substeps, the represented full duration must split exactly
+into equal positive inner steps that agree with the fixed field step. Every
+inner step recomputes its particle path and current and the group publishes once.
 """
-function step!(model::AdaptiveYeeEMPIC, dt::Real)
+function step!(model::AdaptiveYeeEMPIC, dt::Real; substeps::Integer = 1)
     _aep_acquire(model)
     try
+        1 <= substeps <= typemax(Int) ||
+            throw(ArgumentError("adaptive EMPIC substeps must be a positive Int"))
+        count = Int(substeps)
         sourced = model._sourced
         field = sourced._field
         _ams_storage(sourced)
-        tau = _amv_duration(field, dt)
+        if count == 1
+            tau = _amv_duration(field, dt)
+        else
+            duration, tau, clock = _amv_subcycle_phase(field, dt, count)
+        end
         _aep_clock(model)
         e, b = _amv_fields(field, field.electric, field.magnetic)
         charge = _ams_charge(field.topology, sourced._charge)
@@ -713,38 +850,94 @@ function step!(model::AdaptiveYeeEMPIC, dt::Real)
             return model
         end
 
-        clock = _amv_positive_clock(field, tau)
-        h = _exact_rational(tau)
         factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in model._particles]
-        current = _aep_begin_particles!(model, e, b, tau, h, factors)
-        after, impulse = _ams_transition(sourced, charge, current)
-        candidate = _amv_step_candidate(field, tau, e, b, impulse; clock)
-        _ams_verify_gauss(field, e, candidate.electric_exact, charge, after)
-        delta = _aep_finish_particles!(
-            model, candidate.electric_stored, candidate.magnetic_stored, h / 2, factors,
+        if count != 1
+            return _aep_subcycle_locked!(model, duration, tau, count, clock, e, b, charge, factors)
+        end
+        clock = _amv_positive_clock(field, tau)
+        result = _aep_substep!(
+            model, model._particles, model._candidate, model._candidate_wall_events,
+            e, b, charge, tau, _exact_rational(tau), factors, clock,
         )
-        _aep_validate_wall_events(
-            model, model._candidate_wall_events, model._candidate, candidate.step, tau,
-        )
-
-        _amv_publish!(
-            field,
-            candidate.electric,
-            candidate.magnetic,
-            candidate.time,
-            candidate.step,
-            tau,
-            candidate.roundoff_work,
-        )
-        _ams_publish_charge!(sourced, after, candidate.current_work)
-        model._particles, model._candidate = model._candidate, model._particles
-        model._wall_events, model._candidate_wall_events =
-            model._candidate_wall_events, model._wall_events
-        model.last_kinetic_change = delta
-        return model
+        return _aep_publish_step!(model, model._candidate, result, tau)
     finally
         _aep_release(model)
     end
+end
+
+function _aep_same_wall_event(a, b)
+    return typeof(a) === typeof(b) && a.population == b.population && a.particle == b.particle &&
+           isequal(a.parameter, b.parameter) && a.sides == b.sides &&
+           isequal(a.incoming_normal, b.incoming_normal)
+end
+
+function _aep_validate_inner_wall(model, entry, particles, step, dt, latest)
+    positions = entry.wall_endpoints
+    index = 0
+    function verify_endpoint(key, d, expected)
+        index += 1
+        index <= length(positions) ||
+            throw(ArgumentError("adaptive EMPIC substep wall endpoint history is incomplete"))
+        _aep_wall_endpoint_match(positions[index], expected)
+        latest && _aep_wall_endpoint_match(particles[key[1]].x[d][key[2]], expected)
+        return nothing
+    end
+    _aep_validate_wall_events(
+        model, entry.wall_events, particles, step, dt; verify_endpoint,
+    )
+    index == length(positions) ||
+        throw(ArgumentError("adaptive EMPIC substep has extra wall endpoint history"))
+    return nothing
+end
+
+_aep_mesh_ledger(model) =
+    (count = model._regrid_count, work = model._mesh_work, last = model._last_regrid)
+
+function _aep_validate_subcycle_field(report, phase, modified, mesh)
+    0 <= report.regrid_count <= mesh.count && isfinite(report.mesh_work) ||
+        throw(ArgumentError("adaptive EMPIC subcycle has an invalid mesh receipt"))
+    if mesh.count == report.regrid_count
+        mesh.work == report.mesh_work ||
+            throw(ArgumentError("adaptive EMPIC subcycle mesh work changed without a regrid"))
+    else
+        mesh.last !== nothing && mesh.last.step == phase.step ||
+            throw(ArgumentError("adaptive EMPIC subcycle mesh work differs from its end phase"))
+    end
+    physical_end = modified - (mesh.work - report.mesh_work)
+    _ams_validate_subcycle(report.field, phase.time, phase.step, phase.last_dt, physical_end)
+    return nothing
+end
+
+function _aep_validate_subcycle(
+    model::AdaptiveYeeEMPIC{T}, report, particles, events, phase, kinetic_change, current_work,
+    modified, mesh; kinetic = _kinetic_energy_rational(particles),
+) where {T}
+    report isa _AdaptiveYeeSubcycleReport{T} ||
+        throw(ArgumentError("adaptive EMPIC subcycle report has the wrong precision"))
+    _aep_validate_subcycle_field(report, phase, modified, mesh)
+    length(report.inner) == report.field.substeps ||
+        throw(ArgumentError("adaptive EMPIC subcycle is missing inner receipts"))
+    last = report.inner[end]
+    last.current_work == current_work && last.roundoff_work == phase.last_roundoff_work &&
+        last.kinetic_change == kinetic_change && length(last.wall_events) == length(events) &&
+        all(pair -> _aep_same_wall_event(pair...), zip(last.wall_events, events)) ||
+        throw(ArgumentError("adaptive EMPIC final inner receipt differs from its published phase"))
+
+    for (i, entry) in enumerate(report.inner)
+        all(isfinite, (entry.current_work, entry.roundoff_work, entry.kinetic_change)) ||
+            throw(ArgumentError("adaptive EMPIC inner work receipt must be finite"))
+        _aep_validate_inner_wall(
+            model, entry, particles, report.field.start_step + i, phase.last_dt,
+            i == report.field.substeps,
+        )
+    end
+    sum(entry -> entry.current_work, report.inner) == report.field.current_work &&
+        sum(entry -> entry.roundoff_work, report.inner) == report.field.roundoff_work &&
+        isfinite(report.kinetic_before) && report.kinetic_before >= 0 &&
+        report.kinetic_after == kinetic &&
+        sum(entry -> entry.kinetic_change, report.inner) == kinetic - report.kinetic_before ||
+        throw(ArgumentError("adaptive EMPIC subcycle work or kinetic receipt does not telescope"))
+    return nothing
 end
 
 function _aep_regrid_phase(
@@ -846,6 +1039,12 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
         throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
 
     old_curl = adaptive_yee_curl(field.topology, old_e)
+    h = _exact_rational(field.last_dt)
+    old_modified = _amv_energies(field, old_e, old_b, old_curl, h).modified
+    subcycle = model._last_subcycle
+    if subcycle !== nothing
+        _aep_validate_subcycle_field(subcycle, field, old_modified, _aep_mesh_ledger(model))
+    end
     e, b, transferred_curl = _ayc_transfer_fields(old_coupling, next, old_e, old_b, old_curl)
     adaptive_yee_curl(next.topology, e) == transferred_curl ||
         throw(ArgumentError("adaptive Yee field transfer does not commute with curl"))
@@ -863,7 +1062,6 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     stored_e, stored_b = _amv_fields(next_field, electric, magnetic)
     stored_curl = adaptive_yee_curl(next.topology, stored_e)
 
-    h = _exact_rational(field.last_dt)
     transferred = _amv_energies(next_field, e, b, transferred_curl, h)
     corrected_energy = transferred.modified - transferred.electric +
                        _amv_square_sum(next_field._hodge.electric, corrected) / 2
@@ -872,12 +1070,16 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
         field.step,
         old_mesh.refinements,
         next.mesh.refinements,
-        _amv_energies(field, old_e, old_b, old_curl, h).modified,
+        old_modified,
         transferred.modified,
         corrected_energy,
         _amv_energies(next_field, stored_e, stored_b, stored_curl, h).modified,
     )
     work = model._mesh_work + (report.field_after - report.field_before)
+    if subcycle !== nothing
+        mesh_receipt = (; count, work, last = report)
+        _aep_validate_subcycle_field(subcycle, field, report.field_after, mesh_receipt)
+    end
     _amv_publish!(
         next_field, electric, magnetic, field.time, field.step, field.last_dt,
         field.last_roundoff_work,
@@ -1062,6 +1264,15 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                         particle_work_defect - wall.wall_work - wall.wall_velocity_roundoff_work),
                 )
             end
+        end
+        subcycle = model._last_subcycle
+        if subcycle !== nothing
+            _aep_validate_subcycle(
+                model, subcycle, model._particles, model._wall_events, field,
+                model.last_kinetic_change, diagnostics.last_current_work,
+                diagnostics.modified_energy, _aep_mesh_ledger(model); kinetic,
+            )
+            account = merge(account, (; last_subcycle = deepcopy(subcycle)))
         end
         iszero(model._regrid_count) && return account
         return merge(

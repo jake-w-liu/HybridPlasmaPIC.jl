@@ -126,6 +126,44 @@ correction. The staged current satisfies exact all-node continuity and the
 original bulk Gauss-change and field-work identities. Endpoint rounding
 remains visible in the represented diagnoses.
 
+## Global coupled substeps
+
+Use `step!(model, 2h; substeps=2)` to advance the whole adaptive hierarchy
+and all particles over two equal inner intervals. The represented requested
+duration must divide exactly into a positive representable `h` of the mesh
+precision, below `maxwell_cfl(model)`. When the model has already advanced,
+`h` must equal its existing fixed interval. The number of inner intervals
+may change between batches.
+
+Every interval recomputes both Boris half-kicks, periodic or wall-resolved
+flight, endpoint charge, Whitney current, and the Maxwell candidate. Its
+starting fields and particles are the previous represented candidate.
+Its current and field still satisfy the per-interval continuity, exact
+Ampère bulk Gauss-change and modified-energy work checks. The contact cap
+applies to each inner step. The solver stages all intervals and publishes
+only the final particles, fields, charge and receipts. Failure at any
+interval leaves the previous synchronized state intact.
+
+The public clock uses repeated represented additions of `h`. The step
+counter counts inner intervals, and the existing work, field-rounding,
+kinetic and wall diagnostics describe the final one. `last_subcycle`
+gives the last batch's starting clock, full duration and count under
+`field`, initial and final modified field and kinetic energies, and
+per-interval work and wall events under `inner`. It records the represented
+ending coordinates of contacted axes as a compact geometry witness.
+Current, rounding and kinetic changes telescope across the batch. Manual
+and automatic regrids keep the physical-step receipts and record subsequent
+mesh work separately. The stored `h` must still fit the new field bound.
+
+The additional receipts use checkpoint schema 5 until another successful
+ordinary step replaces them. Restore validates the inner clock and totals,
+rechecks saved contact geometry and the last interval's actual ending
+positions, and matches the final modified field energy after applying any
+subsequent mesh work. The standard single-step schemas remain available.
+This advances all leaves at a common interval. Per-leaf time steps,
+interface-current synchronization and subcycling across a regrid inside an
+interval remain open.
+
 ## Specular PEC particle contacts
 
 Pass `particle_boundary=:specular` to reflect particles on the conducting
@@ -211,5 +249,5 @@ hierarchy in a destination with different refinements.
 
 The model uses classical particle kinematics. It admits mobile species and
 zero-weight tracers. Moving, thermal, and absorbing particle walls,
-subcycling, relativistic pushing, and accelerator and distributed backends
-remain open.
+local time-level stepping, relativistic pushing, and accelerator and
+distributed backends remain open.
