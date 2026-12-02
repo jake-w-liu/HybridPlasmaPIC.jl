@@ -1402,6 +1402,34 @@ function _ec_publish!(es, work, phase, shadow; particles)
     schedule.candidate, schedule.candidate_shadow = reset, nothing
     return es
 end
+function _ec_initialize_fields!(stage::EMPIC, meter)
+    _empic_fft_charge!(meter, 7)
+    return _empic_collection_initialize_fields!(stage)
+end
+function _ec_initialize_fields!(stage::EMPIC1D, meter)
+    Ex = stage.Ex
+    n = length(Ex)
+    odd_mean, even_mean = if iseven(n)
+        # On an even grid the span of DC and Nyquist is exactly the span of
+        # the two parity indicators. Retain their means without rounding.
+        ntuple(i -> _exact_float_sum(view(Ex, i:2:n)) / (n ÷ 2), Val(2))
+    else
+        mean = _exact_float_sum(Ex) / n
+        (mean, mean)
+    end
+    _empic_fft_charge!(meter, 2)
+    _empic_collection_initialize_fields!(stage)
+    # The legacy charge solve fills only the nonzero-k modes. Add the seed
+    # null modes to that result before rounding each complete field value.
+    if odd_mean == even_mean
+        iszero(odd_mean) || _empic_complete_charge_shift!(Ex, -odd_mean)
+    else
+        iszero(odd_mean) || _empic_complete_charge_shift!(view(Ex, 1:2:n), -odd_mean)
+        iszero(even_mean) || _empic_complete_charge_shift!(view(Ex, 2:2:n), -even_mean)
+    end
+    all(isfinite, Ex) || throw(ArgumentError("coupled initialized longitudinal field is nonfinite"))
+    return stage
+end
 function _empic_coupled_init!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector)
     work = es.collection
     schedule = work.schedule
@@ -1416,20 +1444,9 @@ function _empic_coupled_init!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector)
         _empic_collection_prepare!(es, species)
         meter = _ec_meter(schedule.control)
         stage = work.stage
-        # EMPIC1D derives Ex from charge, which would erase a seeded uniform
-        # (zero-k) longitudinal mode. The controller contract retains excluded
-        # homogeneous modes, so preserve the original mean and restore it after
-        # the charge-gauge projection. Nonzero-k Ex remains charge-derived.
-        seeded_dc =
-            stage isa EMPIC1D ? _from_exact(T, _exact_float_sum(stage.Ex) / length(stage.Ex)) :
-            zero(T)
         target = _empic_collection_charge_target(es, work, charges)
         _ec_source!(stage.rho_n, stage, work.staged, target, meter)
-        _empic_fft_charge!(meter, stage isa EMPIC ? 7 : 2)
-        _empic_collection_initialize_fields!(stage)
-        if stage isa EMPIC1D && !iszero(seeded_dc)
-            @. stage.Ex += seeded_dc
-        end
+        _ec_initialize_fields!(stage, meter)
         stage.time[], stage.step[] = zero(T), 0
         stage.last_dt[], stage.last_sub_dt[] = zero(T), zero(T)
         K, U = _ec_energy(stage, work.staged)
