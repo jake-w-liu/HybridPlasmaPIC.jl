@@ -8,7 +8,9 @@ stored density and momentum have one degree of freedom at each periodic Yee
 node. The model advances the following system in one spatial dimension with
 all three components of momentum and both fields. The default is pressureless.
 The barotropic law derives pressure from density. The adiabatic law evolves
-internal energy and recovers pressure from it.
+internal energy and recovers pressure from it. The ten-moment law evolves
+a symmetric pressure tensor and replaces the scalar flux term below with its
+longitudinal column.
 
 ```text
 ∂ₜ n + ∂ₓ(n uₓ) = 0
@@ -155,6 +157,47 @@ recover a small positive internal reservoir. Unrepresentable or nonpositive
 candidate density or internal energy rejects the step. The combined
 plasma/acoustic guard uses the incoming and transported maxima. The shared
 number flux still supplies longitudinal Ampère, including with mobile ions.
+
+## Ten-moment pressure
+
+Set `ten_moment=true` and use the default scalar pressure and conductivity
+options. Before `init!`, fill the arrays returned by
+`yee_electron_pressure_tensor(model)`. They hold
+`(Pxx, Pyy, Pzz, Pxy, Pxz, Pyz)` at the Yee nodes. For instance, a positive
+isotropic initial pressure has equal positive diagonal components and zero
+off-diagonal components. Each node must have a strictly positive-definite
+tensor. Treat the components as read-only between accepted steps.
+
+Let `p = m n u` be momentum density, `Π` the centered pressure tensor and
+`M = Π + p uᵀ` the raw mass moment. With zero centered heat-flux tensor, the
+conservative variables are `(n, p, M)` and their x fluxes are
+
+```text
+F_n = n uₓ
+F_p = uₓ p + Π[:,x]
+F_M[a,b] = uₓ M[a,b] + u[a] Π[b,x] + u[b] Π[a,x]
+```
+
+These fluxes include transverse pressure forces. The Rusanov speed is bounded
+upward by using an upward square root in
+`max(abs(uₓ)) + max(sqrt(3 Πxx/(m n)))`. The step requires the product of this
+speed and the timestep to be strictly smaller than the node spacing. The
+same face number flux supplies longitudinal Ampère, including when kinetic
+ions are active. The centered tensor is recovered from the exact candidate
+raw moment and bulk velocity before rounding. The model rejects a candidate
+if either the exact tensor or the represented tensor fails the positive
+principal-minor checks. The combined acoustic and plasma limit covers the
+entering, first-kicked, advected and final represented states.
+[Ten-moment flux and characteristic speeds](https://ammar-hakim.org/_static/files/1013-tenmom-eigsys.pdf)
+
+Each Lorentz half-kick rotates the centered tensor as `R Π Rᵀ`, using the
+same magnetic Cayley map as the bulk momentum. The electric force acts on the
+bulk mean. The unrounded rotation preserves the trace, and the unrounded
+transport preserves the periodic sum of the raw trace. The diagnostic
+`internal_energy` is the integral of half the stored pressure trace.
+`tensor_rotation_storage` records the represented trace-energy changes
+for the two half-kicks, both for the latest step and cumulatively. Those
+changes are included in the existing kick-storage ledger.
 
 ## Electron heat conduction
 
@@ -310,6 +353,14 @@ its last and cumulative storage work. Restore checks the preconduction
 acoustic limit and replays the last heat map against the stored nodal
 energy and exact storage receipt. Conductivity zero uses the original
 pressure-law schema.
+
+The ten-moment policy uses schema 6, with separate fixed- and mobile-ion
+tags. Restore checks six stored pressure vectors, positive definiteness,
+the exact energy and charge history, the acoustic limit and the rotation
+receipt format. The raw moments and stage tensors are rebuilt for the next
+step. Runtime qualification remains open for anisotropic wave speeds,
+magnetic rotation, transported off-diagonal pressure, the energy ledger,
+rollback, restart and complete-call cost.
 
 Qualification remains open on supported Julia runtimes. It includes independent
 two-fluid plasma and acoustic dispersion, advected internal energy and the Euler

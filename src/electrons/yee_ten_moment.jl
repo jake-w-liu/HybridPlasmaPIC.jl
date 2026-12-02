@@ -1,0 +1,202 @@
+const _YEE_PRESSURE_COMPONENTS = ((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3))
+const _YeeTensorRotationReceipt = NamedTuple{
+    (:last, :cumulative),NTuple{2,NTuple{2,_YeeColdElectronQ}},
+}
+
+struct _YeeElectronTensor{T}
+    pressure::NTuple{6,Vector{T}}
+    half::NTuple{6,Vector{T}}
+    advected::NTuple{6,Vector{T}}
+    candidate::NTuple{6,Vector{T}}
+    raw::NTuple{6,Vector{_YeeColdElectronQ}}
+    flux::NTuple{6,Vector{_YeeColdElectronQ}}
+    rotations::Base.RefValue{_YeeTensorRotationReceipt}
+end
+
+function _yee_ten_moment_zero_rotations()
+    z = zero(_YeeColdElectronQ)
+    return (last = (z, z), cumulative = (z, z))
+end
+
+function _yee_ten_moment_workspace(::Type{T}, n) where {T}
+    pressure() = ntuple(_ -> zeros(T, n), Val(6))
+    exact() = ntuple(_ -> Vector{_YeeColdElectronQ}(undef, n), Val(6))
+    return _YeeElectronTensor(
+        pressure(), pressure(), pressure(), pressure(), exact(), exact(),
+        Ref(_yee_ten_moment_zero_rotations()),
+    )
+end
+
+_yee_ten_moment_arrays(::Nothing) = ()
+_yee_ten_moment_arrays(w::_YeeElectronTensor) =
+    (w.pressure..., w.half..., w.advected..., w.candidate..., w.raw..., w.flux...)
+_yee_ten_moment_pressure(::Nothing) = nothing
+_yee_ten_moment_pressure(w::_YeeElectronTensor) = w.pressure
+_electron_fluid_pressure_state(model) =
+    model._tensor === nothing ? model.internal_energy : model._tensor.pressure
+
+"""
+    yee_electron_pressure_tensor(model)
+
+Return the six stored nodal pressure components `(Pxx, Pyy, Pzz, Pxy, Pxz, Pyz)`
+for a ten-moment Yee electron fluid. Set them to a strictly positive-definite
+tensor before `init!`. Between accepted steps treat these arrays as read-only.
+"""
+function yee_electron_pressure_tensor(model::YeeColdElectronFluid)
+    tensor = _yee_ten_moment_pressure(model._tensor)
+    tensor === nothing && throw(ArgumentError("electron pressure tensor requires ten_moment=true"))
+    return tensor
+end
+
+@inline _yee_tensor_exact(comps, i) = ntuple(c -> _exact_rational(comps[c][i]), Val(6))
+@inline _yee_tensor_trace(P) = P[1] + P[2] + P[3]
+
+function _yee_tensor_positive(P, message)
+    xx, yy, zz, xy, xz, yz = P
+    leading = xx * yy - xy^2
+    determinant = zz * leading + 2 * xy * xz * yz - xx * yz^2 - yy * xz^2
+    xx > 0 && leading > 0 && determinant > 0 || throw(ArgumentError(message))
+    return nothing
+end
+
+function _yee_ten_moment_internal(g, pressure)
+    n = only(g.n)
+    all(c -> length(c) == n && all(isfinite, c), pressure) ||
+        throw(ArgumentError("electron pressure tensor must use finite nodal components"))
+    energy = zero(_YeeColdElectronQ)
+    for i in 1:n
+        P = _yee_tensor_exact(pressure, i)
+        _yee_tensor_positive(P, "electron pressure tensor must be strictly positive definite")
+        energy += _yee_tensor_trace(P)
+    end
+    return _exact_rational(only(g.dx)) * energy / 2
+end
+
+function _electron_fluid_internal(
+    model, density, pressure::NTuple{6,Vector{T}}, ::Type{_YeeAdiabaticElectronHistory},
+) where {T}
+    return _yee_ten_moment_internal(model.g, pressure)
+end
+
+function _electron_fluid_sound_squared(model, density, pressure::NTuple{6,Vector{T}}, mass) where {T}
+    value = maximum(eachindex(density)) do i
+        _exact_rational(pressure[1][i]) / (mass * _exact_rational(density[i]))
+    end
+    return 3 * value
+end
+
+function _yee_tensor_store!(dest, i, exact, message, ::Type{T}) where {T}
+    _yee_tensor_positive(exact, "ten-moment exact pressure tensor left the positive-definite domain")
+    native = map(x -> _cold_represent(T, x, message), exact)
+    represented = map(_exact_rational, native)
+    _yee_tensor_positive(represented, "ten-moment stored pressure tensor left the positive-definite domain")
+    for c in eachindex(dest)
+        dest[c][i] = native[c]
+    end
+    return _yee_tensor_trace(represented) / 2
+end
+
+function _yee_ten_moment_rotate_row!(dest, source, i, B, ratio, duration, ::Type{T}) where {T}
+    P = _yee_tensor_exact(source, i)
+    if all(iszero, B)
+        for c in eachindex(dest)
+            dest[c][i] = source[c][i]
+        end
+        return _yee_tensor_trace(P) / 2
+    end
+    # The same right-cross-product Cayley map as the shared Boris kick.
+    scale = ratio * duration / 2
+    t = map(b -> scale * b, B)
+    tx, ty, tz = t
+    t2 = sum(abs2, t)
+    denominator = 1 + t2
+    z = zero(t2)
+    cross = ((z, tz, -ty), (-tz, z, tx), (ty, -tx, z))
+    R = ntuple(Val(3)) do row
+        ntuple(Val(3)) do col
+            identity_part = row == col ? 1 - t2 : z
+            (identity_part + 2 * (cross[row][col] + t[row] * t[col])) / denominator
+        end
+    end
+    pressure_rows = ((P[1], P[4], P[5]), (P[4], P[2], P[6]), (P[5], P[6], P[3]))
+    rotated_left = ntuple(Val(3)) do row
+        ntuple(Val(3)) do col
+            sum(k -> R[row][k] * pressure_rows[k][col], 1:3)
+        end
+    end
+    rotated = map(_YEE_PRESSURE_COMPONENTS) do indices
+        row, col = indices
+        sum(k -> rotated_left[row][k] * R[col][k], 1:3)
+    end
+    _yee_tensor_trace(rotated) == _yee_tensor_trace(P) ||
+        error("exact Boris pressure rotation did not preserve its trace")
+    return _yee_tensor_store!(dest, i, rotated, "Boris-rotated pressure", T)
+end
+
+function _yee_ten_moment_flux_row(s, w, density, i, mass)
+    n = _exact_rational(density[i])
+    p = _cold_vector(s.half, i)
+    P = _yee_tensor_exact(w.half, i)
+    u = map(x -> x / (mass * n), p)
+    raw = map(_YEE_PRESSURE_COMPONENTS, P) do indices, pressure
+        a, b = indices
+        pressure + p[a] * u[b]
+    end
+    for c in eachindex(raw)
+        w.raw[c][i] = raw[c]
+    end
+    px = (P[1], P[4], P[5])
+    flux_p = ntuple(c -> u[1] * p[c] + px[c], Val(3))
+    flux_raw = map(_YEE_PRESSURE_COMPONENTS, raw) do indices, moment
+        a, b = indices
+        u[1] * moment + u[a] * px[b] + u[b] * px[a]
+    end
+    return (; n, p, raw, flux_p, flux_raw)
+end
+
+function _yee_ten_moment_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q, sound_squared) where {T}
+    w, s, density = model._tensor, model._stage, model.density
+    materialize = model._ions === nothing
+    largest_u = maximum(eachindex(density)) do i
+        abs(_exact_rational(s.half[1][i])) / (mass * _exact_rational(density[i]))
+    end
+    speed = largest_u + _scaled_positive_rational_root(T, sound_squared, RoundUp)
+    h * speed < dx || throw(ArgumentError("ten-moment transport requires dt*(max|u_x|+max tensor wave speed) < dx"))
+
+    first_row = _yee_ten_moment_flux_row(s, w, density, 1, mass)
+    left = first_row
+    half = h / 2
+    for i in eachindex(density)
+        j = _cold_next(i, length(density))
+        right = j == 1 ? first_row : _yee_ten_moment_flux_row(s, w, density, j, mass)
+        s.flux[i] = half * ((left.p[1] + right.p[1]) / mass - speed * (right.n - left.n))
+        for c = 1:3
+            s.momentum_flux[c][i] =
+                half * (left.flux_p[c] + right.flux_p[c] - speed * (right.p[c] - left.p[c]))
+        end
+        for c in eachindex(w.flux)
+            w.flux[c][i] =
+                half * (left.flux_raw[c] + right.flux_raw[c] - speed * (right.raw[c] - left.raw[c]))
+        end
+        materialize &&
+            (s.impulse[1][i] = _cold_represent(T, q * s.flux[i], "longitudinal current impulse"))
+        left = right
+    end
+
+    kinetic = internal = zero(_YeeColdElectronQ)
+    for i in eachindex(density)
+        left = _cold_previous(i, length(density))
+        ideal_n, ideal_p, stored_kinetic = _electron_fluid_transport_row!(
+            s, i, _exact_rational(density[i]), h, dx, mass, q, materialize, T,
+        )
+        ideal_velocity = map(x -> x / (mass * ideal_n), ideal_p)
+        P = ntuple(Val(6)) do c
+            a, b = _YEE_PRESSURE_COMPONENTS[c]
+            raw = w.raw[c][i] - (w.flux[c][i] - w.flux[c][left]) / dx
+            raw - ideal_p[a] * ideal_velocity[b]
+        end
+        internal += _yee_tensor_store!(w.advected, i, P, "transported pressure tensor", T)
+        kinetic += stored_kinetic
+    end
+    return (kinetic = dx * kinetic, internal = dx * internal)
+end

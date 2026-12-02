@@ -21,6 +21,8 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         (config = merge(config, (pressure_coefficient = model.pressure_coefficient,)))
     _adiabatic_electrons(model) &&
         (config = merge(config, (adiabatic_index = model.adiabatic_index,)))
+    model._tensor === nothing ||
+        (config = merge(config, (tensor_closure = :zero_heat_flux,)))
     heat = model._conduction
     heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
     ions = model._ions
@@ -29,6 +31,10 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
 end
 
 function _electron_fluid_checkpoint_policy(model)
+    if model._tensor !== nothing
+        return model._ions === nothing ? (6, :periodic_ten_moment_yee_v6) :
+               (6, :periodic_cloud_ten_moment_ions_v6)
+    end
     if model._conduction !== nothing
         return model._ions === nothing ? (5, :periodic_conducting_euler_v5) :
                (5, :periodic_cloud_conducting_euler_ions_v5)
@@ -65,6 +71,13 @@ function _cold_checkpoint_locked(model::YeeColdElectronFluid)
         history = _cold_history(model),
     )
     _adiabatic_electrons(model) && (data = merge(data, (internal_energy = model.internal_energy,)))
+    tensor = model._tensor
+    if tensor !== nothing
+        data = merge(data, (
+            pressure_tensor = tensor.pressure,
+            tensor_rotation_storage = tensor.rotations[],
+        ))
+    end
     heat = model._conduction
     if heat !== nothing
         data = merge(data, (conduction = (before = heat.before, history = heat.history[]),))
@@ -196,6 +209,8 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _cold_arithmetic(T)
     expected = model._ions === nothing ? _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS : _YEE_FLUID_ION_CHECKPOINT_FIELDS
     _adiabatic_electrons(model) && (expected = (expected..., :internal_energy))
+    tensor = model._tensor
+    tensor === nothing || (expected = (expected..., :pressure_tensor, :tensor_rotation_storage))
     work = model._conduction
     work === nothing || (expected = (expected..., :conduction))
     _validate_checkpoint_container(saved, expected)
@@ -232,7 +247,23 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     arrays = (
         saved.density, saved.momentum..., fields.E..., fields.B..., saved.last_impulse...,
     )
-    internal = if _adiabatic_electrons(model)
+    internal = if tensor !== nothing
+        pressure = saved.pressure_tensor
+        pressure isa NTuple{6,Vector{T}} ||
+            throw(ArgumentError("ten-moment checkpoint needs six ordinary pressure vectors"))
+        arrays = (arrays..., pressure...)
+        rotations = saved.tensor_rotation_storage
+        rotations isa _YeeTensorRotationReceipt && all(values -> all(isfinite, values), rotations) ||
+            throw(ArgumentError("ten-moment checkpoint rotation storage must use finite exact receipts"))
+        if iszero(saved.step)
+            all(values -> all(iszero, values), rotations) ||
+                throw(ArgumentError("ten-moment checkpoint initial rotation storage must be zero"))
+        elseif saved.step == 1
+            rotations.last == rotations.cumulative ||
+                throw(ArgumentError("ten-moment checkpoint first rotation must equal cumulative storage"))
+        end
+        pressure
+    elseif _adiabatic_electrons(model)
         saved.internal_energy isa Vector{T} ||
             throw(ArgumentError("adiabatic electron checkpoint energy must use the model's CPU precision"))
         arrays = (arrays..., saved.internal_energy)
@@ -299,6 +330,11 @@ function _restore_checkpoint_state!(model::YeeColdElectronFluid, state)
         ions = _cold_validate_checkpoint(saved, model)
         copyto!(model.density, saved.density)
         _adiabatic_electrons(model) && copyto!(model.internal_energy, saved.internal_energy)
+        tensor = model._tensor
+        if tensor !== nothing
+            foreach(copyto!, tensor.pressure, saved.pressure_tensor)
+            tensor.rotations[] = saved.tensor_rotation_storage
+        end
         for c = 1:3
             copyto!(model.momentum[c], saved.momentum[c])
             copyto!(model.last_impulse[c], saved.last_impulse[c])
@@ -332,6 +368,8 @@ Schema 3 keeps the synchronized mobile ion populations and coupled work.
 Schema 4 keeps adiabatic internal energy and, when configured, mobile ions.
 Schema 5 adds active electron conductivity and its exact storage and face-update
 history.
+Schema 6 stores the six ten-moment pressure components and the rotation storage
+receipt.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

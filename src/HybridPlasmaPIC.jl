@@ -158,6 +158,7 @@ include("integrators/implicit_yee_em.jl")
 include("integrators/implicit_pic_nonlinear.jl")
 include("models/maxwell_vacuum.jl")
 include("models/yee_cold_electron_fluid.jl")
+include("electrons/yee_ten_moment.jl")
 include("models/yee_fluid_ions.jl")
 include("models/adaptive_maxwell_vacuum.jl")
 include("models/adaptive_maxwell_sourced.jl")
@@ -602,6 +603,7 @@ export AdaptiveYeeCoupling,
 export adaptive_yee_gather_magnetic
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
+export yee_electron_pressure_tensor
 export YeeElectromagneticPIC, yee_electromagnetic_diagnostics
 export YeeImpactLongitudinalPIC, yee_impact_longitudinal_diagnostics
 export YeeAbsorbingLongitudinalPIC, yee_absorbing_longitudinal_diagnostics
