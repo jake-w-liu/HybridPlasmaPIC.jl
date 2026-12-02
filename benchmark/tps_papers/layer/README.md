@@ -25,6 +25,8 @@ preallocation limit of 2.5 GB (decimal) for **all** retained orbit tables, separ
 Julia, BLAS and small dense solve workspaces. The largest production table set is
 2,251,080,000 bytes. Tables are released between widths and never exported.
 
+The [surface figure renderer](../surfacewave/README.md#render-the-six-figures-from-native-results) plots the three Fig. 6 panels from `profile.csv` and `fig6.csv` alongside the five specular figures. It does not use archive plots.
+
 ## Equations and provenance
 
 Distances are in v₀/ωₚ, velocities in v₀, frequencies in ωₚ. For ℓ>0 the electron
