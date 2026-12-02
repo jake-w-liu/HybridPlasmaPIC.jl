@@ -5,7 +5,6 @@ returns 3 for a valid *incomplete* diagnostic and cannot publish a certificate.
 """
 import argparse
 from collections import Counter
-from hashlib import sha256
 import io
 import json
 import os
@@ -13,10 +12,10 @@ from pathlib import Path
 import sys
 import tempfile
 import numpy as np
-from census_replay import (ABS, RAT, BOUNDS, SECTORS, MODELS, LIMIT, coordinate, finite,
-                           fields, need, phase, replay, turns)
+from census_replay import ABS, RAT, BOUNDS, SECTORS, MODELS, LIMIT, finite, need, phase, replay, turns
+from census_extension_replay import replay_extension
 from live_blocks import manifest, checked, BASIS, MANIFEST
-from verify import checkpoint
+from verify import checkpoint, check_mode
 
 
 REF = {'em':'coupled/dilute8p6_A010_EM_BOUNDED_CERTIFIED_COUNT',
@@ -171,11 +170,31 @@ def cross_poles(rel):
     return dict(counts=dict(counts), roots=records)
 
 
-def verify(root,folder,*,prefix=False,witness=None):
-    pts,report=replay(folder,prefix=prefix,witness=witness)
+def cross_native_pairs(rel, folder, poles):
+    """Additional independent check on the eight fresh coarse tracked modes, not a census."""
+    matched=[]
+    for model in MODELS:
+        kind='es' if model=='es' else 'em'; net=model if model in TAUS else 'open'
+        for s in (-1,1):
+            row=check_mode(rel.root,rel.catalog,Path(folder)/f'coarse_{s}_{kind}','coarse',s,kind,net)
+            z=complex(*row['pole']); candidates=[r for r in poles['roots'] if r['model']==model and r['parity']==s
+                                                  and abs(z-complex(*r['lambda_value']))<2e-8]
+            need(len(candidates)==1,'missing or ambiguous fresh physical pole: '+model)
+            matched.append(dict(model=model,parity=s,lambda_value=row['pole'],reference=candidates[0]['checkpoint'],
+                                pole_error=row['pole_error'],full_current_residual=row['full_residual']))
+    return matched
+
+
+def verify(root,folder,*,prefix=False,witness=None,native_modes=None):
+    folder=Path(folder)
+    if (folder/'uniform').is_dir():
+        need(not prefix and witness is None,'adaptive certificates require the complete captured source and extension witnesses')
+        pts,report=replay_extension(folder); method='native_uniform_plus_triadic_neighbours'
+    else:
+        pts,report=replay(folder,prefix=prefix,witness=witness); method='native_uniform'
     rel=Release(root); tables,ref=release_curves(rel)
     shared=cross_samples(pts,tables,not prefix)
-    result=dict(schema='p2modes.native-bounded-census.v1',complete=False,
+    result=dict(schema='p2modes.native-bounded-census.v1',native_method=method,complete=False,
                 status='prefix_not_a_certificate',bounds=list(BOUNDS),
                 mesh='24 cells, degree 5; CCW closed in gamma+i*omega',native=report,
                 archive_shared_samples=shared,archive_manifest_sha256=MANIFEST)
@@ -187,23 +206,27 @@ def verify(root,folder,*,prefix=False,witness=None):
         result.update(complete=True,status='verified_native_bounded_count',windings=ints,
                       physical_counts={m:sum(ints[m+':'+s] for s in ('-1','1')) for m in MODELS},
                       archive_pole_crosscheck=poles)
+        if native_modes is not None:
+            result['fresh_tracked_coarse_subset']=cross_native_pairs(rel,native_modes,poles)
     result['reference_sha256']=rel.files
     return result
 
 
 def publish_new(path,data):
     # Atomic create-only; a late failure or repeated run cannot replace a valid receipt.
-    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
-        tmp=Path(f.name)
+    fd,tmp=tempfile.mkstemp(dir=path.parent)
     try:
-        tmp.write_bytes(data); os.link(tmp,path)
-    finally: tmp.unlink(missing_ok=True)
+        with os.fdopen(fd,'wb') as f:
+            f.write(data); f.flush(); os.fsync(f.fileno())
+        os.link(tmp,path)
+    finally: Path(tmp).unlink(missing_ok=True)
 
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('archive',type=Path); p.add_argument('census',type=Path)
     p.add_argument('--output',type=Path); p.add_argument('--witness',type=Path)
+    p.add_argument('--native-modes',type=Path,help='also verify all eight fresh coarse tracked modes as a subset')
     p.add_argument('--audit-prefix',action='store_true')
     a=p.parse_args(argv)
     try:
@@ -211,7 +234,8 @@ def main(argv=None):
             need(not a.audit_prefix,'no certificate output for a prefix')
             need(not a.output.resolve().is_relative_to(a.archive.resolve()) and
                  not a.output.resolve().is_relative_to(a.census.resolve()),'certificate must be outside its inputs')
-        result=verify(a.archive,a.census,prefix=a.audit_prefix,witness=a.witness)
+        need(not (a.audit_prefix and a.native_modes), 'cross-pole endpoint option is not available for a prefix')
+        result=verify(a.archive,a.census,prefix=a.audit_prefix,witness=a.witness,native_modes=a.native_modes)
         data=(json.dumps(result,allow_nan=False,indent=2,sort_keys=True)+'\n').encode()
         if a.output: publish_new(a.output,data)
         else: sys.stdout.buffer.write(data)
