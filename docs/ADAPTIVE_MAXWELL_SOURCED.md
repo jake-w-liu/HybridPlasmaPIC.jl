@@ -36,6 +36,54 @@ field record, nodal charge, and last current work. Load requires the original
 topology, speed and precision and validates the fixed clock before publication.
 The caller supplies subsequent source impulses.
 
+## Ohmic material regions
+
+Pass `conductivity` to `AdaptiveMaxwellSourced` as a finite nonnegative
+scalar or as a vector in the topology's canonical `addresses` order. A
+scalar applies to every leaf. A vector can model a layer or an interior
+region by assigning nonzero conductivity to the relevant leaves. The model
+owns a detached profile. An all-zero profile selects the original sourced
+model and checkpoint schemas.
+
+Each leaf contributes its electric Hodge block `Hₑ,ℓ` to the conductivity
+form `Hσ = Σℓ σℓ Hₑ,ℓ`. Both magnetic half-kicks still use the original curl.
+The electric step solves the free edge rows of
+
+```text
+Hₑ (e_after - e_before) = h*c²*Cᵀ*H_b*b_half - I_prescribed - I_ohmic
+I_ohmic                 = h*Hσ*(e_before + e_after)/2
+```
+
+The solve is exact on the represented inputs before the final field rounding.
+It checks the original Ampère rows and the modified-energy balance. The
+material dissipates the nonnegative work
+`I_ohmicᵀ*(e_before + e_after)/2`. The vacuum Maxwell CFL still applies.
+For a constant periodic field and uniform conductivity, the electric
+amplification factor before rounding is `(1-h*σ/2)/(1+h*σ/2)`.
+
+The Ohmic impulse carries material charge through the same nodal incidence
+as a prescribed current. Its all-node charge change is exactly
+`Gᵀ I_ohmic`. Material charge starts at zero under either `init!` entry point
+and retains zero net charge. The prescribed current continues to start from
+the model's preceding prescribed charge. Diagnostics distinguish
+`prescribed_charge` and `material_charge`, and `charge` is their total.
+Bulk Gauss uses the total. `last_current_work` includes both currents.
+`last_prescribed_work` and `last_joule_work` give the two contributions.
+Grouped intervals apply the constitutive update in each interval and expose
+`subcycle_joule_work` for the group.
+
+Raw and archive checkpoints use schema 3 when material is active. Restore
+requires the same topology and leaf profile. The latest preceding fields,
+Ohmic charge and prescribed impulse replay the exact material step and
+validate its ending fields, charge and work. A grouped record also retains
+each interval's Joule work. This fixed-topology material branch has no
+manual or automatic regrid entry point. The charged adaptive EMPIC model
+uses its existing unweighted field path. Carrying material across a
+regrid or using different time steps on different leaves remains open.
+
+Independent adaptive interface, damping, restart and resource qualification
+remain open.
+
 ## Deposit prescribed particle paths
 
 `AdaptiveYeeCoupling(mesh)` uses the canonical balanced Cartesian hierarchy.

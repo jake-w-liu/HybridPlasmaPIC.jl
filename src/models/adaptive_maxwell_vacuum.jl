@@ -221,6 +221,45 @@ function _amv_subcycle_phase(model::AdaptiveMaxwellVacuum{T}, dt, count::Int) wh
     return duration, h, _amv_positive_clock(model, h)
 end
 
+function _amv_electric_stage(model, e, half, h, ::Nothing, ::Nothing)
+    next = e + (h * model._speed_squared) * _amv_adjoint_curl(model, half)
+    return next, zero(_CompositeQ), nothing, zero(_CompositeQ)
+end
+
+function _amv_electric_stage(model, e, half, h, impulse, conductivity)
+    hodge = model._hodge
+    free = hodge.free_edges
+    electric = hodge.electric
+    load = _amv_adjoint_curl_load(model, half)
+    scale = h * model._speed_squared
+    for i in eachindex(load)
+        free[i] || continue
+        external = impulse === nothing ? zero(_CompositeQ) : impulse[i]
+        load[i] = scale * load[i] - external
+    end
+    if conductivity === nothing
+        next = e + _ayh_inverse(electric, free, load)
+        return next, _ayh_dot(impulse, e + next) / 2, nothing, zero(_CompositeQ)
+    end
+    # Solve for the electric midpoint so the same constitutive current
+    # closes Ampère, nodal continuity and the discrete work equation.
+    combined = map(sigma -> 1 + (h / 2) * sigma, conductivity)
+    midpoint_rhs = map((u, f) -> u + f / 2, _ayh_apply(electric, e), load)
+    midpoint = _ayh_inverse(electric, free, midpoint_rhs, combined)
+    next = 2 * midpoint - e
+    ohmic = _ayh_apply(electric, midpoint, conductivity)
+    for i in eachindex(ohmic)
+        ohmic[i] = free[i] ? h * ohmic[i] : zero(_CompositeQ)
+    end
+    change = _ayh_apply(electric, next - e)
+    all(i -> !free[i] || change[i] + ohmic[i] == load[i], eachindex(free)) ||
+        throw(ArgumentError("adaptive Maxwell Ohmic solve violates its original free Ampère equation"))
+    work = _ayh_dot(ohmic, midpoint)
+    work >= 0 || throw(ArgumentError("adaptive Maxwell Ohmic material produced negative Joule work"))
+    external = impulse === nothing ? zero(_CompositeQ) : _ayh_dot(impulse, midpoint)
+    return next, external + work, ohmic, work
+end
+
 function _amv_step_candidate(
     model::AdaptiveMaxwellVacuum{T},
     tau,
@@ -228,24 +267,14 @@ function _amv_step_candidate(
     b,
     impulse = nothing;
     clock = _amv_positive_clock(model, tau),
+    conductivity = nothing,
 ) where {T}
     time, step = clock
     h = _exact_rational(tau)
     curl0 = adaptive_yee_curl(model.topology, e)
     half = b - (h / 2) * curl0
-    scale = h * model._speed_squared
-    if impulse === nothing
-        e_next = e + scale * _amv_adjoint_curl(model, half)
-        current_work = zero(_CompositeQ)
-    else
-        load = _amv_adjoint_curl_load(model, half)
-        free = model._hodge.free_edges
-        for i in eachindex(load)
-            free[i] && (load[i] = scale * load[i] - impulse[i])
-        end
-        e_next = e + _ayh_inverse(model._hodge.electric, free, load)
-        current_work = _ayh_dot(impulse, e + e_next) / 2
-    end
+    e_next, current_work, ohmic, joule_work =
+        _amv_electric_stage(model, e, half, h, impulse, conductivity)
     curl1 = adaptive_yee_curl(model.topology, e_next)
     b_next = half - (h / 2) * curl1
     _amv_pec(model._hodge, e_next, b_next)
@@ -260,7 +289,7 @@ function _amv_step_candidate(
     stored_curl = adaptive_yee_curl(model.topology, stored_e)
     stored_energy = _amv_energies(model, stored_e, stored_b, stored_curl, h).modified
     roundoff_work = stored_energy - exact_next
-    return (;
+    candidate = (;
         electric,
         magnetic,
         electric_exact = e_next,
@@ -273,6 +302,8 @@ function _amv_step_candidate(
         modified_before = before,
         modified_after = stored_energy,
     )
+    conductivity === nothing && return candidate
+    return merge(candidate, (; ohmic, joule_work))
 end
 
 """

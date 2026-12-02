@@ -123,11 +123,23 @@ function _ayh_block(entities, weights, consistency, volume, measures, directions
     return _AdaptiveYeeHodgeBlock(entities, weights, consistency, volume, lumped)
 end
 
-function _ayh_form(blocks, directions, measures)
-    diagonal = fill(zero(_CompositeQ), length(directions))
-    for block in blocks, (id, weight) in zip(block.entities, block.weights)
-        diagonal[id] += weight
+@inline _ayh_scale(weight, ::Nothing) = weight
+@inline _ayh_scale(weight, scale) = scale * weight
+
+function _ayh_reference_diagonal(blocks, count, scales = nothing)
+    diagonal = fill(zero(_CompositeQ), count)
+    for (k, block) in enumerate(blocks)
+        scale = scales === nothing ? nothing : scales[k]
+        scale !== nothing && iszero(scale) && continue
+        for (id, weight) in zip(block.entities, block.weights)
+            diagonal[id] += _ayh_scale(weight, scale)
+        end
     end
+    return diagonal
+end
+
+function _ayh_form(blocks, directions, measures)
+    diagonal = _ayh_reference_diagonal(blocks, length(directions))
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("adaptive vacuum Hodge has an entity without positive support"))
     return _AdaptiveYeeFormHodge(blocks, directions, measures, diagonal)
@@ -228,14 +240,16 @@ function _amv_hodge(topology)
     )
 end
 
-function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input)
+function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = nothing)
     output = fill(zero(_CompositeQ), length(hodge.diagonal))
     average = fill(zero(_CompositeQ), 3)
     correction = similar(average)
-    for block in hodge.blocks
+    for (k, block) in enumerate(hodge.blocks)
+        scale = scales === nothing ? nothing : scales[k]
+        scale !== nothing && iszero(scale) && continue
         if block.lumped
             for (id, weight) in zip(block.entities, block.weights)
-                output[id] += weight * input[id]
+                output[id] += _ayh_scale(weight * input[id], scale)
             end
             continue
         end
@@ -250,11 +264,11 @@ function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input)
         for (id, weight) in zip(block.entities, block.weights)
             axis, measure = hodge.directions[id], hodge.measures[id]
             z = weight * (input[id] - measure * average[axis])
-            output[id] += z
+            output[id] += _ayh_scale(z, scale)
             correction[axis] -= measure * z / block.volume
         end
         for (id, row) in zip(block.entities, block.consistency), d = 1:3
-            output[id] += row[d] * correction[d]
+            output[id] += _ayh_scale(row[d] * correction[d], scale)
         end
     end
     return output
@@ -276,11 +290,13 @@ end
 
 _ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
-function _ayh_inverse(hodge, free, rhs)
+function _ayh_inverse(hodge, free, rhs, scales = nothing)
+    diagonal = scales === nothing ? hodge.diagonal :
+               _ayh_reference_diagonal(hodge.blocks, length(hodge.diagonal), scales)
     if all(block -> block.lumped, hodge.blocks)
-        return [free[i] ? rhs[i] / hodge.diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
+        return [free[i] ? rhs[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
     end
-    return _ayh_positive_solve(input -> _ayh_apply(hodge, input), hodge.diagonal, free, rhs)
+    return _ayh_positive_solve(input -> _ayh_apply(hodge, input, scales), diagonal, free, rhs)
 end
 
 function _ayh_positive_solve(apply, diagonal, free, rhs)

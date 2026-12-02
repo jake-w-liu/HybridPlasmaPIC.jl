@@ -42,23 +42,63 @@ struct _AdaptiveMaxwellSubcycleReport{T}
     modified_after::_CompositeQ
 end
 
+struct _AdaptiveOhmicStep{T}
+    electric_before::Vector{T}
+    magnetic_before::Vector{T}
+    prescribed_impulse::Union{Nothing,Vector{_CompositeQ}}
+    charge_before::Vector{_CompositeQ}
+    joule_work::_CompositeQ
+end
+
+mutable struct _AdaptiveOhmicMaterial{T}
+    const conductivity::Vector{_CompositeQ}
+    const charge::Vector{_CompositeQ}
+    last_step::Union{Nothing,_AdaptiveOhmicStep{T}}
+    subcycle_work::Union{Nothing,Vector{_CompositeQ}}
+end
+
+function _ams_material(field::AdaptiveMaxwellVacuum{T}, conductivity) where {T}
+    conductivity === nothing && return nothing
+    leaves = length(field.topology.addresses)
+    values = if conductivity isa Union{Integer,Rational,Float32,Float64}
+        isfinite(conductivity) || throw(ArgumentError("adaptive Maxwell conductivity must be finite"))
+        fill(_exact_rational(conductivity), leaves)
+    elseif conductivity isa AbstractVector
+        collect(_ayt_values(conductivity, leaves))
+    else
+        throw(ArgumentError("adaptive Maxwell conductivity requires a scalar or one value per leaf"))
+    end
+    all(>=(zero(_CompositeQ)), values) ||
+        throw(ArgumentError("adaptive Maxwell conductivity must be nonnegative"))
+    all(iszero, values) && return nothing
+    charge = fill(zero(_CompositeQ), length(field.topology.vertices))
+    return _AdaptiveOhmicMaterial{T}(deepcopy(values), charge, nothing, nothing)
+end
+
 """
-    AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1)
+    AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1, conductivity=nothing)
 
 Fixed-topology 3D adaptive Maxwell evolution with prescribed, charge-conserving
-current impulses. The model owns its nodal charge and synchronized field state.
+current impulses. Optional nonnegative conductivity is uniform or one scalar
+per leaf in topology address order. The model owns its prescribed and material
+nodal charges and synchronized field state.
 Use `init!` and `step_maxwell!` to replace and advance the physical state.
 """
 mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
     const _field::AdaptiveMaxwellVacuum{T}
     const _charge::Vector{_CompositeQ}
+    const _material::Union{Nothing,_AdaptiveOhmicMaterial{T}}
     last_current_work::_CompositeQ
     _last_subcycle::Union{Nothing,_AdaptiveMaxwellSubcycleReport{T}}
 
-    function AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology{T}; c = 1) where {T}
+    function AdaptiveMaxwellSourced(
+        topology::AdaptiveYeeTopology{T}; c = 1, conductivity = nothing,
+    ) where {T}
+        field = AdaptiveMaxwellVacuum(topology; c)
         return new{T}(
-            AdaptiveMaxwellVacuum(topology; c),
+            field,
             fill(zero(_CompositeQ), length(topology.vertices)),
+            _ams_material(field, conductivity),
             zero(_CompositeQ),
             nothing,
         )
@@ -81,9 +121,21 @@ function _ams_work(step, work)
 end
 
 function _ams_storage(model)
-    _amv_storage(model._field)
-    length(model._charge) == length(model._field.topology.vertices) ||
+    field = model._field
+    _amv_storage(field)
+    length(model._charge) == length(field.topology.vertices) ||
         throw(DimensionMismatch("adaptive Maxwell nodal charge storage size differs"))
+    material = model._material
+    if material !== nothing
+        length(material.charge) == length(model._charge) &&
+            length(material.conductivity) == length(field.topology.addresses) ||
+            throw(DimensionMismatch("adaptive Maxwell material storage does not match its topology"))
+        all(value -> isfinite(value) && value >= 0, material.conductivity) &&
+            any(>(zero(_CompositeQ)), material.conductivity) ||
+            throw(ArgumentError("adaptive Maxwell material conductivity is invalid"))
+        all(isfinite, material.charge) && iszero(sum(material.charge)) ||
+            throw(ArgumentError("adaptive Maxwell material charge must be finite and neutral"))
+    end
     return nothing
 end
 
@@ -93,10 +145,54 @@ function _ams_publish_charge!(model, charge, work, subcycle = nothing)
     return model
 end
 
+_ams_material_charge(::Nothing) = nothing
+_ams_material_charge(material::_AdaptiveOhmicMaterial) = material.charge
+
+_ams_publish_material!(::Nothing, charge, step, subcycle_work = nothing) = nothing
+function _ams_publish_material!(material::_AdaptiveOhmicMaterial, charge, step, subcycle_work = nothing)
+    copyto!(material.charge, charge)
+    material.last_step, material.subcycle_work = step, subcycle_work
+    return nothing
+end
+
+function _ams_material_phase(step, group, charge, last_step, work)
+    if iszero(step)
+        last_step === nothing && work === nothing && all(iszero, charge) ||
+            throw(ArgumentError("adaptive Maxwell initial material phase must be empty"))
+        return nothing
+    end
+    last_step !== nothing && isfinite(last_step.joule_work) && last_step.joule_work >= 0 ||
+        throw(ArgumentError("adaptive Maxwell last Joule work is missing or invalid"))
+    if group === nothing
+        work === nothing ||
+            throw(ArgumentError("adaptive Maxwell material subcycle work requires a grouped step"))
+    else
+        work !== nothing && !isempty(work) && length(work) == group.substeps &&
+            all(value -> isfinite(value) && value >= 0, work) &&
+            last(work) == last_step.joule_work ||
+            throw(ArgumentError("adaptive Maxwell material subcycle work differs from its phase"))
+    end
+    return nothing
+end
+
+function _ams_material_phase(model)
+    material = model._material
+    material === nothing && return nothing
+    return _ams_material_phase(
+        model._field.step, model._last_subcycle, material.charge, material.last_step,
+        material.subcycle_work,
+    )
+end
+
 function _ams_initialize!(model::AdaptiveMaxwellSourced{T}, e, b, charge) where {T}
     stored_e, stored_b = _amv_materialize(T, e), _amv_materialize(T, b)
     z = zero(_CompositeQ)
     _amv_publish!(model._field, stored_e, stored_b, zero(T), 0, zero(T), z)
+    material = model._material
+    if material !== nothing
+        fill!(material.charge, z)
+        material.last_step, material.subcycle_work = nothing, nothing
+    end
     return _ams_publish_charge!(model, charge, z)
 end
 
@@ -225,6 +321,37 @@ function _ams_field_candidate(field, h, e, b, before, after, impulse, clock)
     return candidate
 end
 
+function _ams_material_candidate(field, conductivity, charge_before, h, e, b, impulse, clock)
+    candidate = _amv_step_candidate(field, h, e, b, impulse; clock, conductivity)
+    charge = charge_before - _amv_nodal_divergence(field.topology, candidate.ohmic)
+    # Oriented incidence moves charge between endpoints. An initially
+    # neutral material therefore remains neutral even against a PEC wall.
+    sum(charge) == sum(charge_before) ||
+        throw(ArgumentError("adaptive Maxwell Ohmic nodal charge is not conserved"))
+    return candidate, charge
+end
+
+function _ams_field_candidate(
+    model::AdaptiveMaxwellSourced{T}, h, e, b, before, after, impulse, material_charge, clock;
+    retain_material = true,
+) where {T}
+    field, material = model._field, model._material
+    if material === nothing
+        return _ams_field_candidate(field, h, e, b, before, after, impulse, clock), nothing, nothing
+    end
+    candidate, charge = _ams_material_candidate(
+        field, material.conductivity, material_charge, h, e, b, impulse, clock,
+    )
+    _ams_verify_gauss(field, e, candidate.electric_exact, before + material_charge, after + charge)
+    retain_material || return candidate, charge, nothing
+    saved_impulse = impulse === nothing ? nothing : collect(impulse)
+    receipt = _AdaptiveOhmicStep{T}(
+        _amv_materialize(T, e), _amv_materialize(T, b), saved_impulse, copy(material_charge),
+        candidate.joule_work,
+    )
+    return candidate, charge, receipt
+end
+
 function _ams_subcycle_report(field, duration, count, work, roundoff, before, after)
     after - before == roundoff - work ||
         throw(ArgumentError("adaptive Maxwell subcycle modified-energy balance differs"))
@@ -269,6 +396,7 @@ function step_maxwell!(
         _ams_storage(model)
         tau = _amv_duration(field, dt)
         _ams_work(field.step, model.last_current_work)
+        _ams_material_phase(model)
         e, b = _amv_fields(field, field.electric, field.magnetic)
         charge = _ams_charge(field.topology, model._charge)
         after, impulse = _ams_transition(model, charge, current)
@@ -278,7 +406,9 @@ function step_maxwell!(
             return model
         end
         clock = _amv_positive_clock(field, tau)
-        candidate = _ams_field_candidate(field, tau, e, b, charge, after, impulse, clock)
+        material_charge = _ams_material_charge(model._material)
+        candidate, material_after, receipt =
+            _ams_field_candidate(model, tau, e, b, charge, after, impulse, material_charge, clock)
         _amv_publish!(
             field,
             candidate.electric,
@@ -288,7 +418,9 @@ function step_maxwell!(
             tau,
             candidate.roundoff_work,
         )
-        return _ams_publish_charge!(model, after, candidate.current_work)
+        _ams_publish_charge!(model, after, candidate.current_work)
+        _ams_publish_material!(model._material, material_after, receipt)
+        return model
     finally
         _amv_release(field)
     end
@@ -297,10 +429,12 @@ end
 step!(model::AdaptiveMaxwellSourced, dt::Real, current::Union{Nothing,AdaptiveYeeCurrent} = nothing) =
     step_maxwell!(model, dt, current)
 
-function _ams_substep(model, h, e, b, charge, current, clock)
+function _ams_substep(model, h, e, b, charge, material_charge, current, clock; retain_material)
     after, impulse = _ams_transition(model, charge, current)
-    candidate = _ams_field_candidate(model._field, h, e, b, charge, after, impulse, clock)
-    return after, candidate
+    candidate, material_after, receipt = _ams_field_candidate(
+        model, h, e, b, charge, after, impulse, material_charge, clock; retain_material,
+    )
+    return after, material_after, candidate, receipt
 end
 
 """
@@ -323,19 +457,26 @@ function step_maxwell!(
         Base.require_one_based_indexing(currents)
         _ams_storage(model)
         _ams_work(field.step, model.last_current_work)
+        _ams_material_phase(model)
         count = length(currents)
         duration, h, clock = _amv_subcycle_phase(field, dt, count)
         e, b = _amv_fields(field, field.electric, field.magnetic)
         charge = _ams_charge(field.topology, model._charge)
-        charge, candidate = _ams_substep(model, h, e, b, charge, currents[1], clock)
+        material_charge = _ams_material_charge(model._material)
+        material_work = model._material === nothing ? nothing : Vector{_CompositeQ}(undef, count)
+        charge, material_charge, candidate, receipt = _ams_substep(
+            model, h, e, b, charge, material_charge, currents[1], clock; retain_material = false,
+        )
+        material_work === nothing || (material_work[1] = candidate.joule_work)
         before = candidate.modified_before
         work, roundoff = candidate.current_work, candidate.roundoff_work
         for i in 2:count
             clock = _amv_advance_clock(candidate.time, candidate.step, h)
-            charge, candidate = _ams_substep(
+            charge, material_charge, candidate, receipt = _ams_substep(
                 model, h, candidate.electric_stored, candidate.magnetic_stored, charge,
-                currents[i], clock,
+                material_charge, currents[i], clock; retain_material = i == count,
             )
+            material_work === nothing || (material_work[i] = candidate.joule_work)
             work += candidate.current_work
             roundoff += candidate.roundoff_work
         end
@@ -343,11 +484,15 @@ function step_maxwell!(
             field, duration, count, work, roundoff, before, candidate.modified_after,
         )
         _ams_validate_subcycle(report, candidate.time, candidate.step, h, candidate.modified_after)
+        material_work === nothing ||
+            _ams_material_phase(candidate.step, report, material_charge, receipt, material_work)
         _amv_publish!(
             field, candidate.electric, candidate.magnetic, candidate.time, candidate.step, h,
             candidate.roundoff_work,
         )
-        return _ams_publish_charge!(model, charge, candidate.current_work, report)
+        _ams_publish_charge!(model, charge, candidate.current_work, report)
+        _ams_publish_material!(model._material, material_charge, receipt, material_work)
+        return model
     finally
         _amv_release(field)
     end
@@ -371,7 +516,10 @@ function _ams_diagnostics_locked(model)
     field = model._field
     _ams_storage(model)
     _ams_work(field.step, model.last_current_work)
-    charge = _ams_charge(field.topology, model._charge)
+    _ams_material_phase(model)
+    prescribed = _ams_charge(field.topology, model._charge)
+    material = model._material
+    charge = material === nothing ? prescribed : prescribed + material.charge
     diagnostic = _amv_diagnostics_locked(field)
     out = merge(
         diagnostic,
@@ -384,6 +532,21 @@ function _ams_diagnostics_locked(model)
         ),
     )
     report = model._last_subcycle
+    if material !== nothing
+        joule_work = material.last_step === nothing ? zero(_CompositeQ) : material.last_step.joule_work
+        group_work = material.subcycle_work === nothing ? nothing : sum(material.subcycle_work)
+        out = merge(
+            out,
+            (
+                prescribed_charge = copy(prescribed),
+                material_charge = copy(material.charge),
+                conductivity = copy(material.conductivity),
+                last_joule_work = joule_work,
+                last_prescribed_work = model.last_current_work - joule_work,
+                subcycle_joule_work = group_work,
+            ),
+        )
+    end
     report === nothing && return out
     _ams_validate_subcycle(report, field.time, field.step, field.last_dt, diagnostic.modified_energy)
     return merge(out, (; last_subcycle = deepcopy(report)))
