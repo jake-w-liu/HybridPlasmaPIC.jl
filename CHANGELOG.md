@@ -82,9 +82,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   stocks and schema-3 birth provenance. [Neutral streams](docs/IONIZING_ELECTROSTATIC.md#finite-neutral-velocity-distribution).
 - Compatible implicit Yee EMPIC integrates full signed periodic windings in
   the same charge-conserving current and gathers. Schema 2 records the expanded
-  path rule and accepts valid schema-1 state. The planar 2D3V model uses
-  paired tensor-orbit gathers and currents, checks both Gauss constraints, and
-  retains its state in schema 4. [Implicit Yee](docs/IMPLICIT_YEE_EM.md).
+  path rule and accepts valid schema-1 state. The 2D3V and 3D3V models
+  pair tensor-orbit gathers and currents, check both Gauss constraints, and
+  retain their state in schemas 4 and 5. [Implicit Yee](docs/IMPLICIT_YEE_EM.md).
 - The toroidal annulus has a deterministic finite-temperature rigid-rotation
   load and its matching analytic electron-pressure seed.
   [Rotating load](docs/TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load).
@@ -109,7 +109,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   [Pitch scattering](docs/SLAB_GYROKINETIC.md#optional-local-lorentz-pitch-diffusion).
 - Constant-guide electrostatic slabs can relax equal-weight gyrocentre pairs
   in one physical cell. The source tracks represented momentum and kinetic
-  rounding, finite-radius field work, and RNG state in schema 9.
+  rounding, finite-radius field work, and RNG state in schema 9. Planar
+  and full-vector mirrors exchange perpendicular pair energy at fixed
+  parallel velocities and retain their separate receipt in schema 10.
   [Conservative pairs](docs/SLAB_GYROKINETIC.md#optional-conservative-gyrocentre-pair-relaxation).
 - The reduced electromagnetic slab advances signed kinetic gyrocentres and the
   parallel vector potential using one gyroaveraged current and force coupling.
@@ -158,6 +160,12 @@ records scoped verification and remaining exact-revision acceptance gates.
   Schema 9 retains the issued IDs, signed wall exchanges and launch rows
   through grouped steps and regrids.
   [Prescribed emission](docs/ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission).
+- Adaptive PEC reservoirs can schedule thermal inflow by physical face area
+  and inner-step duration. Schema 10 retains the keyed births and source carry
+  through regrid and restart. [Thermal inflow](docs/ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+- The validation tools collect and score a cold-wave campaign at matched
+  physical error from pinned inputs, common sample times and retained trial
+  measurements. [Campaign guide](validation/ERROR_MATCHED_CAMPAIGN.md).
 - Persistent staggered EMPIC schedules compose with Coulomb collisions at
   common physical endpoints. Schema 3 retains pending kicks and the
   accepted RNG and work phase.

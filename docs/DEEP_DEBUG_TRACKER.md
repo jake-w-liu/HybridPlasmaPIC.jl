@@ -43,7 +43,7 @@ integration branch merges that exact commit and retains its test registration.
 The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46871174440)
 was canceled. Exact-revision CI for the combined candidate remains open.
 
-The current milestone rows contain 23 legacy checks, one complete milestone and 55 open. Checked or complete rows account for 30.4% of the 79-row checklist. The 44 work packages contain two complete, three science accepted, 36 in progress and three open. New implementations and partial checks stay in the evidence tables until their corresponding gates are met. [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md) · [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md).
+The current milestone rows contain 23 legacy checks, one complete milestone and 55 open. Checked or complete rows account for 30.4% of the 79-row checklist. The 44 work packages contain two complete, three science accepted, 37 in progress and two open. New implementations and partial checks stay in the evidence tables until their corresponding gates are met. [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md) · [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md).
 
 The current pass prioritizes implementation and source review. New test design
 and execution follow the implementation sweep. The published validation branch
@@ -54,7 +54,7 @@ recorded in the shared workspace. The published candidate `48af2c9` had all
 
 The local simulator integration includes the initial TPS source at `45db66e`
 and the later studies and follow-ups from `research/tps-studies-integration`
-through `1674835`. Merge `c043872`
+through `834f798`. Merge `c043872`
 preserves both changelog additions and the paper verifier's checked-byte
 reads and independent fitting checks. Follow-up merge `3c98f65` adds the
 native magnetic pulse, endpoint rates, prepared forecast and force CLI.
@@ -63,7 +63,10 @@ adds the prepared-wave seed and the independent census replay. Merge
 `c04db3a` adds the census continuation, fresh prepared-wave endpoints and
 force workflow, and independent checks for the eight-case nonlinear matrix.
 Merge `602f3ba` adds the independent supplied-work table control and merge
-`9197764` adds the fresh endpoint and conditional work verifier. CI group 2
+`9197764` adds the fresh endpoint and conditional work verifier. Merge
+`ee2b820` adds rendering for six surface and layer figures, and merge
+`c7e0dee` retains the prepared-arm exclusion in the full supplied-work table
+control. CI group 2
 registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
@@ -101,6 +104,11 @@ indexes. Their original paths, tips and Git archive refs are in
 `hpic-worktree-cleanup/relocated-c04db3ac0bfc.jsonl`, with 297 project-prefixed
 checkouts still directly beside the main checkout. Use `git worktree move`
 with the archived and original paths from the receipt to restore a checkout.
+The next pass archived the integrated 3D implicit Yee and mirror-pair worker
+checkouts under `refs/archive/hpic-integrated/`. The receipt is
+`hpic-worktree-cleanup/receipt-ecf8564-workers.jsonl`. The adaptive inflow
+checkout still had open files at the last check and remains registered. The
+latest inventory counted 332 registrations and zero prunable.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
@@ -178,8 +186,10 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | Global-cell Coulomb stream | A stock rank RNG follows whichever rank owns a cell and the order in which it visits records. The opt-in mode orders by stable particle ID and keys draws to the physical cell and source phase. | Actual-pencil ES/EM restore reuses the bare field remappers, retains the source epoch and checks global charge and particle moments before publication. MPI runtime, statistics and device sources remain open. [Global stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). |
 | Reduced drag coupled to relativistic EMPIC | Apply reduced drag after each actual Lorentz kick, before current-generating drift. The first receipt covers the physical half interval after initialization. | Local commits `7e19a73` and `3d4ac5f` couple fixed dividing and persistent staggered schedules through the canonical kick loops and use restart schemas 2 and 3. Independent cadence, current, order and resource qualification remain open. [Radiation and current](RADIATING_EMPIC.md#time-levels-and-current). |
 | Native pencil gyrotropic electron pressure | Both pressures evolve with Hall RK4 using native derivatives of the represented tensor and stage electron strain. | Local commit `7856e03` retains both pressure arrays, tensor force, thermal history and matching or changed-layout restart. New actual-rank manufactured evolution, rollback, restart and cost remain open. [Native pencil CGL](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-gyrotropic-electrons). |
-| Conservative gyrocentre pairs | Same-population equal-weight pairs conserve their parallel momentum and total kinetic energy before rounding. The new magnetic moments refresh finite-radius field coupling. | Local commit `054b799` records exact represented rounding, field work and RNG state in schema 9. Independent distribution and invariant checks, restart and cost remain open. [Pair relaxation](SLAB_GYROKINETIC.md#optional-conservative-gyrocentre-pair-relaxation). |
-| Planar compatible implicit Yee | Exact tensor-orbit current and paired gathers enter the shared Newton solve. Periodic incidence conditions the endpoint and the original represented Maxwell and Gauss rows gate publication. | Local commit `95756f0` admits both kinematics in periodic 2D3V and adds schema-4 restart. Independent oblique reference cases, multiple wraps, work, restart and resource qualification remain open. [Planar model](IMPLICIT_YEE_EM.md#planar-periodic-geometry). |
+| Conservative gyrocentre pairs | The constant-guide pair law conserves parallel momentum and energy before rounding. With a static mirror, the mechanical momentum vectors and configuration-dependent parallel phase factors stay fixed, while both markers exchange perpendicular energy using their own local B. | Local commits `054b799` and `48033d7` retain exact represented rounding, field work and RNG state in schemas 9 and 10. Independent same-cell distributions, signed field work, restart and resources remain open. [Pair relaxation](SLAB_GYROKINETIC.md#optional-conservative-gyrocentre-pair-relaxation). |
+| Periodic tensor implicit Yee | Exact tensor-orbit current and paired gathers enter the shared Newton solve. The 3D integration handles the degree-nine cloud products and keeps a signed-rule bound on the represented continuity defect. | Local commits `95756f0` and `1031ac5` support both kinematics and both Gauss constraints in 2D3V and 3D3V, with schemas 4 and 5. Independent oblique references, multiple wraps, physical work, restart and resources remain open. [3D model](IMPLICIT_YEE_EM.md#three-dimensional-periodic-geometry). |
+| Adaptive kinetic PEC inflow | Exact area-weighted source demand accrues per inner interval. Keyed draws and stable IDs compose with the prescribed opening transfer and Whitney current. | Local commit `ecf8564` carries births and source clocks across regrid and schema-10 restart. Per-axis statistics, first-flight contact support, rollback, restart qualification and cost remain open. [Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow). |
+| Error-matched effectiveness campaigns | Frozen observations use the raw independent uncertainty bounds and fixed resource budgets. Trials report phase times, memory, any applicable communication, and failures. | Local commits `d384a9c` and `e1e9c49` add the scorer and cold CPU wave producer on a common physical grid. Measurement execution, independent cross-code workloads and MPI/device scaling remain open. [Campaign guide](../validation/ERROR_MATCHED_CAMPAIGN.md). |
 | Charged transverse conductivity | Damping only transverse E/B leaves the closed 1D continuity and plate equations unchanged. Work is evaluated across the actual charged map before the final damping half. | Graded attenuation, exact per-face loss and matching active restart are source reviewed. Reflection, runtime and open particle coupling remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md). |
 | Full winding in compatible implicit Yee | A full period has nodal basis integral `dx` and edge integral 1. Both are exact on the admitted tiling and apply to each signed full winding before the original short remainder. | The original continuity, work and residual gates still cover the expanded path. Schema 2 restores valid schema 1 and uses the expanded rule on later steps. Runtime and broader geometry remain open. [Implicit Yee](IMPLICIT_YEE_EM.md). |
 | Compatible adaptive Yee fields | The 3D hierarchy supplies oriented leaf faces, split coarse/fine edge lines and periodic seam pairs. Leaf Hodge weights and shared face traces give reciprocal curl operators and exact admissible constant-field checks. | Topology, conservative restriction, vacuum evolution, both Gauss diagnostics and fixed-topology restart are source reviewed. Convergence, remeshing and local time remain open. [Adaptive vacuum](ADAPTIVE_MAXWELL_VACUUM.md). |

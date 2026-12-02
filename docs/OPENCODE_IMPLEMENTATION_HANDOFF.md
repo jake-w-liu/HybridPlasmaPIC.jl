@@ -162,7 +162,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04).
 
-**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular, passive restitution and diffuse thermal contacts on 3D faces, edges and corners. Thermal checkpoint schema 6 preserves the exact contact geometry, keyed samples and signed wall heat and impulse. Adaptive Yee capture terminates Whitney current at the exact first wall site. The collector cochain and signed receipts survive regrid and schema-7 restart. Schema 8 binds a thermal face velocity and replays the drifted sample, heat and mechanical work. The open policy supports prescribed opening emission from the same PEC collector in schema 9. Runtime, moving PEC geometry, autonomous emission and other material exits remain open. [Prescribed emission](ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission). [Tangential walls](ADAPTIVE_YEE_EMPIC.md#tangential-motion-of-thermal-material). [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
+**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular, passive restitution and diffuse thermal contacts on 3D faces, edges and corners. Thermal checkpoint schema 6 preserves the exact contact geometry, keyed samples and signed wall heat and impulse. Adaptive Yee capture terminates Whitney current at the exact first wall site. The collector cochain and signed receipts survive regrid and schema-7 restart. Schema 8 binds a thermal face velocity and replays the drifted sample, heat and mechanical work. The open policy supports prescribed opening emission in schema 9 or scheduled thermal inflow from the same PEC collector in schema 10. Runtime, moving PEC geometry, same-interval newborn capture and other material exits remain open. [Prescribed emission](ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission). [Tangential walls](ADAPTIVE_YEE_EMPIC.md#tangential-motion-of-thermal-material). [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`, `src/models/adaptive_yee_empic.jl`.
 
@@ -177,9 +177,21 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Current state:** Vacuum conductivity and ADE PML exist. Bounded 1D3V charged Yee composes a transverse layer with terminal capture or a drift policy for one or several exact arrival groups. Prescribed both-face inflow uses the inverse stationary capture row, advances newborns through all live intervals and retains monotone IDs and signed reservoir work in schema 7. The thermal policy uses a fixed exact flux schedule, keyed inward Rayleigh and tangential Gaussian draws, and schema-8 inventory and sample replay. Runtime, broader inflow laws, reflection and general plasma exits remain open. [Kinetic inflow](YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow). [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
 
-**Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`.
+The adaptive PEC collector schedules area-weighted thermal births at every
+inner interval and preserves draws and carry in schema 10.
+[Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+
+**Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/models/adaptive_yee_emission.jl`, `src/models/adaptive_yee_emission_thermal.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`, `src/io/adaptive_yee_empic_checkpoint.jl`.
 
 **Deliver:** Measure existing layers; derive charge-compatible PIC/source exits and injection; add general CPML parameters/conditions only with a concrete operator contract.
+
+For a newborn that arrives at PEC during its first interval, resolve the
+earliest exact contact and any tied faces from the original draw. Debit the
+emitter, deposit the live Whitney path up to the contact, credit the
+receiving collector and close the birth and capture receipts on the same
+ID. Exercise opposing and adjacent faces, tied corners, periodic tangential
+wraps, grouped and single calls, continuation from restart, and late rollback
+with the original sampled row reproduced.
 
 **Close only when:** Reflection versus angle/frequency/polarization/thickness/resolution, corner overlap and late-time behavior; actual layer memories/work and restart; plasma charge/Gauss/boundary flux and long-run stability tested together.
 
@@ -331,11 +343,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P16](#p16), [P04](#p04).
 
-**Current state:** Spectral and compatible periodic Yee maps exist. The 1D3V periodic Yee map supports signed winding integrals and a relativistic proper-momentum solve with a discrete-gradient orbit, bounded physical energy change and schema-3 restart. The planar 2D3V map pairs exact tensor orbit gathers and currents, verifies both Gauss constraints and publishes raw and archive schema 4 for either kinematics. Independent coupled solves, compatible D3, materials and backend qualification remain open. [Implicit Yee](IMPLICIT_YEE_EM.md).
+**Current state:** Spectral and compatible periodic Yee maps exist. The 1D3V periodic Yee map supports signed winding integrals and a relativistic proper-momentum solve with a discrete-gradient orbit, bounded physical energy change and schema-3 restart. The 2D3V and 3D3V maps pair exact tensor orbit gathers and currents, verify both Gauss constraints and publish raw and archive schemas 4/5 for either kinematics. Independent coupled solves, wider spacings, materials and backend qualification remain open. [Implicit Yee](IMPLICIT_YEE_EM.md).
 
 **Read/change canonical owners:** `src/integrators/implicit_em.jl`, `src/integrators/implicit_yee_em.jl`, `src/io/implicit_em_checkpoint.jl`.
 
-**Deliver:** Accept current spectral/Yee source-current-field/work equations, then implement D2/3 compatible paths, broader spacing and boundary/relativity/schedule/backend compositions.
+**Deliver:** Accept current spectral/Yee source-current-field/work equations, including the D2/3 tensor paths. Extend compatible spacing and boundary, relativistic schedule and backend composition.
 
 **Close only when:** Independent coupled solves and all published equation/continuity/Gauss/work defects, transverse and multi-cell/seam controls, order separated from mesh/particle error, exact phase restart and late failure. Tighter nonlinear tolerance cannot erase spatial correction work.
 
@@ -383,7 +395,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P21](#p21), [P20](#p20), [P35](#p35).
 
-**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity at every stage. Both polarization policies support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and symplectic factor. The constant-guide reduced electromagnetic slab uses paired polarization and couples canonical parallel momentum to the projected ring-adjoint Ampère row. Schema 8 rechecks that row and binds the canonical phase and field energy. Equal-weight pairs from the same population can now relax in one physical cell of the constant-guide electrostatic slab. Finite-radius field refresh, represented kinetic and momentum rounding, and RNG restart use schema 9. Runtime, Alfvén and FLR validation, general geometry, delta-f, wider collision laws and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
+**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity at every stage. Both polarization policies support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and symplectic factor. The constant-guide reduced electromagnetic slab uses paired polarization and couples canonical parallel momentum to the projected ring-adjoint Ampère row. Schema 8 rechecks that row and binds the canonical phase and field energy. Equal-weight pairs from the same population can now relax in one physical cell of the constant-guide electrostatic slab. Finite-radius field refresh, represented rounding and RNG restart use schema 9. In a planar or full-vector mirror, the same pair population can exchange perpendicular energy at fixed parallel velocities with schema-10 restart. Runtime, Alfvén and FLR validation, general geometry, delta-f, wider collision laws and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
 
 **Read/change canonical owners:** `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/models/slab_gyrokinetic_em.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`, `src/particles/collisions.jl`.
 
@@ -409,7 +421,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** Adaptive Yee groups genuine global substeps for prescribed currents or coupled particle and field evolution. The coupled path recomputes every current, retains inner wall and work history, and supports synchronized manual and field-driven regrids. The sourced path uses a common Ohmic midpoint impulse for Ampère, nodal continuity and Joule work. It transfers permittivity, permeability and conductivity across completed-state regrids while checking the separate PEC charge strata and weighted Gauss law. Schema 4 binds mesh work and pending transfers. Runtime, material-interface convergence and coupled particles, per-leaf stepping, adaptive hybrid and backends remain open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps).
+**Current state:** Adaptive Yee groups genuine global substeps for prescribed currents or coupled particle and field evolution. The coupled path recomputes every current, schedules optional thermal births at each inner opening, retains inner wall and work history, and supports synchronized manual and field-driven regrids. The sourced path uses a common Ohmic midpoint impulse for Ampère, nodal continuity and Joule work. It transfers permittivity, permeability and conductivity across completed-state regrids while checking the separate PEC charge strata and weighted Gauss law. Schema 4 binds mesh work and pending transfers. Runtime, material-interface convergence and coupled particles, per-leaf stepping, adaptive hybrid and backends remain open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps).
 
 **Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 
@@ -461,9 +473,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-007 · **Acceptance dependencies:** [P25](#p25), [P26](#p26), [P27](#p27), [P02](#p02).
 
-**Current state:** No universal leadership/optimization evidence exists. **Operator status:** open; owner not assigned.
+**Current state:** In progress. The campaign scorer binds a hashed problem, hardware, builds, reference and trial inventory, and scores the raw observations against held-out values and fixed budgets. The cold-wave adapter collects both production CPU solutions at a common physical cadence. Actual named-machine campaigns and cross-code, MPI and device scaling remain open. [Campaign guide](../validation/ERROR_MATCHED_CAMPAIGN.md).
 
-**Read/change canonical owners:** `validation/`, `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md`.
+**Read/change canonical owners:** `validation/error_matched_campaign.py`, `validation/34_production_parallel_dispersion/campaign_trial.jl`, `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md`.
 
 **Deliver:** Freeze problems, versions, named hardware, physical error/uncertainty and cost budgets; execute fair serial/rank/device comparisons including failed cases.
 

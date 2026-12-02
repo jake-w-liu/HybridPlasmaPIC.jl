@@ -833,6 +833,12 @@ performance comparisons separate in reported results.
   claim to the actual problems and machines; no single benchmark establishes
   worldwide superiority.
 
+The [matched cost and accuracy scorer](../validation/ERROR_MATCHED_CAMPAIGN.md)
+binds a frozen problem, reference and hardware allocation to the trial
+observations. The first cold-wave adapter collects both production CPU
+solutions at the same physical sample times. Measured comparisons across
+named hardware, independent solvers and machine sizes remain acceptance gates.
+
 The current reconnection helper defaults to `η=0.005` and constructs an
 isothermal model with that resistivity (`instability_sweep.jl:269,305–306`);
 case 32 checks coherent-mode growth versus a uniform control (`run.jl:30–57`).
