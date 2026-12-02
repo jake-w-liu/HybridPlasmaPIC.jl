@@ -41,25 +41,7 @@ function _ayh_face_corners(topology, face)
     return corners
 end
 
-function _ayh_electric_consistency(topology, entities, weights, desired, lengths, directions)
-    # Start with tensor lumping. Its discrepancy from the face trace is a
-    # balanced nodal load, which can be corrected by flows on a spanning tree.
-    rows = [
-        _ayh_direction(directions[id], weights[i] * lengths[id])
-        for (i, id) in enumerate(entities)
-    ]
-    vertices = sort!(unique!([v for id in entities for v in topology.edges[id].vertices]))
-    indices = Dict(v => i for (i, v) in enumerate(vertices))
-    zero_vector = ntuple(_ -> zero(_CompositeQ), 3)
-    residual = [get(desired, v, zero_vector) for v in vertices]
-    for (id, row) in zip(entities, rows)
-        tail, head = topology.edges[id].vertices
-        i, j = indices[tail], indices[head]
-        residual[i] = map(+, residual[i], row)
-        residual[j] = map(-, residual[j], row)
-    end
-    all(row -> all(iszero, row), residual) && return rows
-
+function _ayh_edge_tree(topology, entities, vertices, indices)
     adjacency = [Pair{Int,Int}[] for _ in vertices]
     for (row, id) in enumerate(entities)
         tail, head = topology.edges[id].vertices
@@ -82,8 +64,29 @@ function _ayh_electric_consistency(topology, entities, weights, desired, lengths
         cursor += 1
     end
     length(order) == length(vertices) ||
-        throw(ArgumentError("adaptive vacuum leaf edge graph is disconnected"))
+        throw(ArgumentError("adaptive Yee leaf edge graph is disconnected"))
+    return parent, parent_edge, order
+end
 
+function _ayh_electric_consistency(topology, entities, weights, desired, lengths, directions)
+    # Start with tensor lumping. Its discrepancy from the face trace is a
+    # balanced nodal load, which can be corrected by flows on a spanning tree.
+    rows = [
+        _ayh_direction(directions[id], weights[i] * lengths[id])
+        for (i, id) in enumerate(entities)
+    ]
+    vertices = sort!(unique!([v for id in entities for v in topology.edges[id].vertices]))
+    indices = Dict(v => i for (i, v) in enumerate(vertices))
+    zero_vector = ntuple(_ -> zero(_CompositeQ), 3)
+    residual = [get(desired, v, zero_vector) for v in vertices]
+    for (id, row) in zip(entities, rows)
+        tail, head = topology.edges[id].vertices
+        i, j = indices[tail], indices[head]
+        residual[i] = map(+, residual[i], row)
+        residual[j] = map(-, residual[j], row)
+    end
+    all(row -> all(iszero, row), residual) && return rows
+    parent, parent_edge, order = _ayh_edge_tree(topology, entities, vertices, indices)
     for index = length(order):-1:2
         i = order[index]
         row = parent_edge[i]
@@ -274,24 +277,28 @@ end
 _ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
 function _ayh_inverse(hodge, free, rhs)
-    # The restricted Hodge is SPD. Exact preconditioned CG terminates in at
-    # most the number of free edges. Keep the PEC rows zero in every image.
     if all(block -> block.lumped, hodge.blocks)
         return [free[i] ? rhs[i] / hodge.diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
     end
+    return _ayh_positive_solve(input -> _ayh_apply(hodge, input), hodge.diagonal, free, rhs)
+end
+
+function _ayh_positive_solve(apply, diagonal, free, rhs)
+    # The restricted operator is SPD. Exact preconditioned CG terminates
+    # within the free dimension. All removed rows remain zero.
     result = fill(zero(_CompositeQ), length(rhs))
-    residual = copy(rhs)
+    residual = [free[i] ? rhs[i] : zero(_CompositeQ) for i in eachindex(rhs)]
     all(iszero, residual) && return result
-    z = [residual[i] / hodge.diagonal[i] for i in eachindex(rhs)]
+    z = [free[i] ? residual[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
     direction = copy(z)
     rho = _ayh_dot(residual, z)
     for _ = 1:count(free)
-        image = _ayh_apply(hodge, direction)
+        image = apply(direction)
         for i in eachindex(image)
             free[i] || (image[i] = zero(_CompositeQ))
         end
         contraction = _ayh_dot(direction, image)
-        contraction > 0 || throw(ArgumentError("adaptive vacuum electric Hodge is not positive"))
+        contraction > 0 || throw(ArgumentError("adaptive Yee restricted operator is not positive"))
         alpha = rho / contraction
         for i in eachindex(result)
             result[i] += alpha * direction[i]
@@ -299,7 +306,7 @@ function _ayh_inverse(hodge, free, rhs)
         end
         all(iszero, residual) && return result
         for i in eachindex(z)
-            z[i] = residual[i] / hodge.diagonal[i]
+            free[i] && (z[i] = residual[i] / diagonal[i])
         end
         next_rho = _ayh_dot(residual, z)
         beta = next_rho / rho
@@ -308,5 +315,5 @@ function _ayh_inverse(hodge, free, rhs)
         end
         rho = next_rho
     end
-    throw(ArgumentError("adaptive vacuum electric Hodge did not reach the exact endpoint equation"))
+    throw(ArgumentError("adaptive Yee solve did not reach the exact restricted equation"))
 end

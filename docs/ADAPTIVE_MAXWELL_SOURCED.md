@@ -11,7 +11,13 @@ Calling the step without a current keeps the prescribed charge fixed.
 
 `init!(model, electric, magnetic, charge)` starts a fresh phase. The specified
 bulk Gauss discrepancy remains visible, and fully periodic topology requires
-exact total neutrality. The homogeneous PEC wall constrains tangential E and
+exact total neutrality. To initialize from deposited charge,
+`init!(model, charge; magnetic=nothing)` solves the original bulk Gauss equation
+for the curl-free electric field. PEC potential is zero. A torus pins one
+potential and still checks that row's charge balance. Field publication rounds
+once and diagnostics report any resulting represented discrepancy.
+
+The homogeneous PEC wall constrains tangential E and
 normal B. Nodal source charge on a wall remains part of the continuity ledger.
 Induced conductor charge is reported separately. Impulses on constrained wall
 edges are accounted for by continuity, while the reciprocal Ampère step and
@@ -29,3 +35,50 @@ The sourced checkpoint and archive kind stores the complete synchronized
 field record, nodal charge, and last current work. Load requires the original
 topology, speed and precision and validates the fixed clock before publication.
 The caller supplies subsequent source impulses.
+
+## Deposit prescribed particle paths
+
+`AdaptiveYeeCoupling(mesh)` uses the canonical balanced Cartesian hierarchy.
+It splits each actual face tile about its face center and cones those
+triangles to the leaf center. The shared face trace continues across a
+coarse/fine interface and through periodic cuts. Nonnegative barycentric
+weights distribute endpoint charge among the actual nodes. The tile center
+uses the tile's four corners and the leaf center uses the leaf's eight.
+
+`adaptive_yee_deposit_current` integrates the Whitney edge shape along each
+straight trajectory. It splits a periodic lift at each crossed cut and
+clips the remaining segments to the tetrahedra. Oriented chains lift each
+virtual edge back to physical edges. A shared face chain distributes the
+tile's circulation among the fan triangles by area. The constructor checks
+each virtual edge chain against the corresponding nodal endpoint weights. This gives exact
+continuity at wall nodes, hanging nodes and periodic seams. A stationary
+nodal background can be supplied at both endpoints.
+
+`adaptive_yee_gather_electric` evaluates the same interpolating edge field.
+Pairing its path integral with the particle macrocharge gives the per-path
+current paired with those electric cochains. This is compatible with the
+field step's midpoint-cochain work measurement. Grounded particle coordinates
+must remain strictly inside the box. The periodic start is canonical, and
+each periodic endpoint is specified in the lifted real coordinate. This mode
+advances the field from prescribed paths. A self-consistent particle mover,
+wall particle events, and dynamic remeshing remain open.
+
+```julia
+using HybridPlasmaPIC
+
+mesh = CartesianAMRHierarchy((4, 4, 4), (1.0, 1.0, 1.0), ((0, (2, 2, 2)),);
+                             periodic=(true, false, true))
+coupling = AdaptiveYeeCoupling(mesh)
+model = AdaptiveMaxwellSourced(coupling.topology)
+start = (7//8, 1//2, 1//2)
+reference = (3//8, 1//2, 1//2)
+paths = [AdaptiveYeeTrajectory(start, (9//8, 1//2, 1//2), 1),
+         AdaptiveYeeTrajectory(reference, reference, -1)]
+current = adaptive_yee_deposit_current(coupling, paths)
+init!(model, current.charge_before)
+step_maxwell!(model, 0.25 * maxwell_cfl(model), current)
+budget = adaptive_maxwell_diagnostics(model)
+```
+
+The path and field identities have source-level review. Runtime, convergence
+and measured resource costs still require qualification.

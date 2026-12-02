@@ -16,6 +16,8 @@ records scoped verification and remaining exact-revision acceptance gates.
   [Mirror geometry](docs/SLAB_GYROKINETIC.md#static-planar-mirror-geometry).
 - `AdaptiveMaxwellSourced` advances prescribed edge-current impulses with
   exact nodal continuity, signed field work and matching-topology restart.
+  The path coupler deposits periodic and coarse/fine trajectories, shares
+  its electric gather with the deposition, and can initialize from Gauss.
   [Sourced Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md).
 - Adaptive composite electrostatic PIC supports fixed affine electrode voltages,
   exact signed electrode work, and restart with the original slopes and history.

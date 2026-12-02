@@ -80,23 +80,84 @@ function _ams_publish_charge!(model, charge, work)
     return model
 end
 
+function _ams_initialize!(model::AdaptiveMaxwellSourced{T}, e, b, charge) where {T}
+    stored_e, stored_b = _amv_materialize(T, e), _amv_materialize(T, b)
+    z = zero(_CompositeQ)
+    _amv_publish!(model._field, stored_e, stored_b, zero(T), 0, zero(T), z)
+    return _ams_publish_charge!(model, charge, z)
+end
+
 """Replace sourced fields and nodal charge and reset the synchronized clock."""
 function init!(
-    model::AdaptiveMaxwellSourced{T},
+    model::AdaptiveMaxwellSourced,
     electric::AbstractVector,
     magnetic::AbstractVector,
     charge::AbstractVector,
-) where {T}
+)
     field = model._field
     _amv_acquire(field)
     try
         _ams_storage(model)
         q = _ams_charge(field.topology, charge)
         e, b = _amv_fields(field, electric, magnetic)
-        stored_e, stored_b = _amv_materialize(T, e), _amv_materialize(T, b)
-        z = zero(_CompositeQ)
-        _amv_publish!(field, stored_e, stored_b, zero(T), 0, zero(T), z)
-        return _ams_publish_charge!(model, q, z)
+        return _ams_initialize!(model, e, b, q)
+    finally
+        _amv_release(field)
+    end
+end
+
+function _ams_gauss_electric(field, charge)
+    topology, hodge = field.topology, field._hodge
+    free = copy(hodge.free_vertices)
+    all(topology.periodic_axes) && (free[1] = false)
+    diagonal = fill(zero(_CompositeQ), length(free))
+    for (i, edge) in enumerate(topology.edges)
+        tail, head = edge.vertices
+        tail == head && continue
+        weight = hodge.electric.diagonal[i]
+        diagonal[tail] += weight
+        diagonal[head] += weight
+    end
+    all(i -> !free[i] || diagonal[i] > 0, eachindex(free)) ||
+        throw(ArgumentError("adaptive Yee Gauss solve has a free vertex without edge support"))
+    function apply(potential)
+        gradient = adaptive_yee_gradient(topology, potential)
+        return -_amv_electric_charge(field, _ayh_apply(hodge.electric, gradient))
+    end
+    potential = _ayh_positive_solve(apply, diagonal, free, charge)
+    electric = -adaptive_yee_gradient(topology, potential)
+    represented = _amv_electric_charge(field, _ayh_apply(hodge.electric, electric))
+    all(
+        i -> !hodge.free_vertices[i] || represented[i] == charge[i],
+        eachindex(charge),
+    ) || throw(ArgumentError("adaptive Yee initial electric solve violates an original Gauss row"))
+    return electric
+end
+
+"""
+    init!(model::AdaptiveMaxwellSourced, charge; magnetic=nothing)
+
+Solve the original bulk Gauss equation and initialize its curl-free electric
+field. A fully periodic topology requires exact neutrality and pins its first
+vertex potential. Grounded potentials remain zero. An optional magnetic field
+is a vector of oriented face fluxes.
+"""
+function init!(
+    model::AdaptiveMaxwellSourced,
+    charge::AbstractVector;
+    magnetic = nothing,
+)
+    field = model._field
+    _amv_acquire(field)
+    try
+        _ams_storage(model)
+        topology = field.topology
+        q = _ams_charge(topology, charge)
+        b = magnetic === nothing ? fill(zero(_CompositeQ), length(topology.faces)) :
+            _ayt_values(magnetic, length(topology.faces))
+        e = _ams_gauss_electric(field, q)
+        _amv_pec(field._hodge, e, b)
+        return _ams_initialize!(model, e, b, q)
     finally
         _amv_release(field)
     end

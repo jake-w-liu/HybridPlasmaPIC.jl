@@ -156,6 +156,7 @@ include("integrators/implicit_pic_nonlinear.jl")
 include("models/maxwell_vacuum.jl")
 include("models/adaptive_maxwell_vacuum.jl")
 include("models/adaptive_maxwell_sourced.jl")
+include("coupling/adaptive_yee_current.jl")
 include("models/yee_conductive_layer.jl")
 include("models/yee_pml.jl")
 include("models/yee_longitudinal_pic.jl")
@@ -532,6 +533,8 @@ export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export AdaptiveMaxwellVacuum, adaptive_maxwell_diagnostics
 export AdaptiveMaxwellSourced, AdaptiveYeeCurrent
+export AdaptiveYeeCoupling,
+    AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
 export YeeElectromagneticPIC, yee_electromagnetic_diagnostics
 export YeeImpactLongitudinalPIC, yee_impact_longitudinal_diagnostics
 export YeeAbsorbingLongitudinalPIC, yee_absorbing_longitudinal_diagnostics

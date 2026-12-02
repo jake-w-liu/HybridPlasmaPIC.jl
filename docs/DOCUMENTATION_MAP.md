@@ -93,7 +93,8 @@ records evidence for the current revision.
 - [Adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md) covers the fixed 3D
   coarse/fine field solver, Gauss diagnostics, timestep bound and restart.
 - [Charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) covers
-  prescribed integrated currents, nodal continuity and field work.
+  prescribed trajectories, reciprocal electric gather, Gauss initialization,
+  nodal continuity and field work.
 - [docs/SOURCED_YEE_FIELDS.md](SOURCED_YEE_FIELDS.md)
 - [docs/YEE_CONDUCTIVE_LAYER.md](YEE_CONDUCTIVE_LAYER.md)
   — graded scalar E/B conductivity, exact loss/work/field-defect budgets, fixed
