@@ -1,8 +1,8 @@
-# Per-case peak-memory observation for the G9 Yee workoads. Each case runs in
+# Per-case peak-memory observation for the G9 Yee workloads. Each case runs in
 # a fresh Julia process so Sys.maxrss belongs to that case only. A zero-step
 # child isolates package load/compilation/warmup; the run child adds repeated
-# complete steps. Sys.maxrss is bytes on Darwin/BSD/Windows and kilobytes on
-# Linux, so it is normalized to bytes here. The delta is an allocator
+# complete steps. Sys.maxrss() supplies bytes on all supported platforms.
+# The delta is an allocator
 # high-water observation: stock BigInt/Rational loops also raise the process
 # peak while RSS later plateaus, so this is not a leak proof or an acceptance
 # threshold.
@@ -62,7 +62,7 @@ function child(profile::AbstractString, steps::Int)
         step!(st, ps, dt)
     end
     GC.gc()
-    peak = Sys.islinux() ? Sys.maxrss() * 1024 : Sys.maxrss()
+    peak = Sys.maxrss()
     println("PEAK ", profile, " ", steps, " ", peak)
     return nothing
 end

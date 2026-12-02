@@ -154,6 +154,18 @@ jobs:
                 include(joinpath("test", file))
               end
             end' 2>&1 | tee implementation-essentials.log
+      - name: Observe complete Yee step peak memory
+        if: ${{ inputs.suite == 'yee-electromagnetic-pic' }}
+        shell: bash
+        run: |
+          julia --project=. benchmark/yee_peak_memory.jl 2>&1 | tee yee-peak-memory.log
+      - name: Retain Yee peak-memory observations
+        if: ${{ always() && inputs.suite == 'yee-electromagnetic-pic' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: yee-peak-memory-${{ matrix.julia-version }}-${{ github.sha }}
+          path: yee-peak-memory.log
+          if-no-files-found: warn
       - name: Observe stored-zero context and generated operations
         if: ${{ always() && inputs.suite == 'longitudinal-pic' }}
         shell: bash

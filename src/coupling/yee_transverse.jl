@@ -49,6 +49,7 @@ function _yee_transverse_impulse!(out, species, candidates, g::YeeGrid{1,T}, sha
         iszero(charge) && continue
         x, y = _exact_rational(ps.x[1][p]), _exact_rational(candidate.x[1][p])
         factors = ntuple(c -> charge * tau * _exact_rational(candidate.v[c+1][p]) / delta, 2)
+        all(iszero, factors) && continue
         nodes = _yee_cloud_node_span(x, y, h, a, g.n[1])
         first_node = first(nodes)
         if x == y
@@ -63,14 +64,14 @@ function _yee_transverse_impulse!(out, species, candidates, g::YeeGrid{1,T}, sha
                 previous, current = current, following
             end
         else
-            previous_x = _yee_cloud_U(x - (first_node - 1) * h, a, path_denom)
-            current_x = _yee_cloud_U(x - first_node * h, a, path_denom)
-            previous_y = _yee_cloud_U(y - (first_node - 1) * h, a, path_denom)
-            current_y = _yee_cloud_U(y - first_node * h, a, path_denom)
+            previous_x = _yee_cloud_path_primitive(x - (first_node - 1) * h, a, path_denom)
+            current_x = _yee_cloud_path_primitive(x - first_node * h, a, path_denom)
+            previous_y = _yee_cloud_path_primitive(y - (first_node - 1) * h, a, path_denom)
+            current_y = _yee_cloud_path_primitive(y - first_node * h, a, path_denom)
             scale = inv(y - x)
             for node in nodes
-                following_x = _yee_cloud_U(x - (node + 1) * h, a, path_denom)
-                following_y = _yee_cloud_U(y - (node + 1) * h, a, path_denom)
+                following_x = _yee_cloud_path_primitive(x - (node + 1) * h, a, path_denom)
+                following_y = _yee_cloud_path_primitive(y - (node + 1) * h, a, path_denom)
                 primitive_x = (previous_x - 2 * current_x + following_x) / h
                 primitive_y = (previous_y - 2 * current_y + following_y) / h
                 coefficient = (primitive_y - primitive_x) * scale

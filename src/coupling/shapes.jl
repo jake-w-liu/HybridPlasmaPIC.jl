@@ -95,14 +95,17 @@ end
 
 # One further primitive U'=R supplies exact nodal path averages. Existing
 # A/g keep their original arithmetic; inputs here are original rationals.
-@inline function _yee_cloud_path_primitive(t, a)
-    positive(x) = max(zero(x), x)
-    return (positive(t + a)^4 - 2 * positive(t)^4 + positive(t - a)^4) / (24a^2)
-end
-@inline _yee_cloud_U(t, a) = _yee_cloud_U(t, a, 24a^2)
-@inline function _yee_cloud_U(t, a, denom)
-    positive(x) = max(zero(x), x)
-    return (positive(t + a)^4 - 2 * positive(t)^4 + positive(t - a)^4) / denom
+@inline _yee_cloud_path_primitive(t, a) = _yee_cloud_path_primitive(t, a, 24a^2)
+@inline function _yee_cloud_path_primitive(t, a, denom)
+    if t <= -a
+        return zero(t)
+    elseif t <= 0
+        return (t + a)^4 / denom
+    elseif t < a
+        return ((t + a)^4 - 2 * t^4) / denom
+    end
+    # Beyond the cloud, the three fourth powers cancel exactly to t²/2 + a²/12.
+    return t^2 / 2 + denom / 288
 end
 @inline function _yee_cloud_integrated_edge(x, lower, h, a)
     return (_yee_cloud_path_primitive(x - lower, a) - _yee_cloud_path_primitive(x - lower - h, a)) /
