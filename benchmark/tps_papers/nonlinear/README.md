@@ -53,6 +53,7 @@ The recipe and archive input identities are in `primary.py` and `load.jl`. The c
 
 ```sh
 j test/tps_nonlinear.jl
+j "$B/verify_seeds.jl" "$OUT/input-history-standard" "$OUT/input-history-positive" "$OUT/input-reset-positive"
 j "$B/source_probe.jl" "$OUT/input-history-standard" "$OUT/source-reference.toml" reference
 "$PYTHON" "$B/verify_source.py" "$P3" "$OUT/source-reference.toml"
 # Repeat for each completed case with its matching input directory:
