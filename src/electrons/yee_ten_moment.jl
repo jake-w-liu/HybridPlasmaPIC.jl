@@ -228,3 +228,109 @@ function _yee_ten_moment_transport!(model::YeeColdElectronFluid{T}, h, dx, mass,
     end
     return (kinetic = dx * kinetic, internal = dx * internal)
 end
+
+function _yee_tensor_heat_map!(
+    visit, dest, before, density, conductivity, h, dx, ::Type{T},
+) where {T}
+    # Match the scalar Fourier energy flux at isotropy, where tr(P) = 3p.
+    coefficient = 2 * h * _exact_rational(conductivity) / (3dx)
+    2 * coefficient < dx * _exact_rational(minimum(density)) ||
+        throw(ArgumentError("tensor heat requires 4*dt*electron_conductivity < 3*dx^2*min(density)"))
+    function row(i)
+        pressure = _yee_tensor_exact(before, i)
+        n = _exact_rational(density[i])
+        return pressure, map(p -> p / n, pressure)
+    end
+    heat_face(left, right) = map((a, b) -> coefficient * (a - b), left, right)
+    count = length(density)
+    first_row, last_row = row(1), row(count)
+    closing = heat_face(last_row[2], first_row[2])
+    current, incoming = first_row, closing
+    storage = zero(_YeeColdElectronQ)
+    for i in eachindex(density)
+        right = i == count ? first_row : i == count - 1 ? last_row : row(i + 1)
+        previous, temperature = current
+        outgoing = i == count ? closing : heat_face(temperature, right[2])
+        candidate = map((p, a, b) -> p + (a - b) / dx, previous, incoming, outgoing)
+        if candidate == previous
+            for c in eachindex(dest)
+                dest[c][i] = before[c][i]
+            end
+        else
+            internal = _yee_tensor_store!(dest, i, candidate, "conducted pressure tensor", T)
+            storage += internal - _yee_tensor_trace(candidate) / 2
+        end
+        visit === nothing || visit(i, _yee_tensor_trace(outgoing) / 2)
+        current, incoming = right, outgoing
+    end
+    return dx * storage
+end
+
+function _yee_fluid_stage_heat!(
+    model::YeeColdElectronFluid{T}, work::_YeeElectronConduction{T,NTuple{6,Vector{T}}}, h, dx,
+) where {T}
+    tensor = model._tensor
+    before = work.candidate_before
+    _yee_heat_copy!(before, tensor.advected)
+    # The transport and both kinetic/current impulse inputs have finished
+    # reading the first pressure stage.
+    storage = _yee_tensor_heat_map!(
+        nothing, tensor.half, before, model._stage.density, work.coefficient, h, dx, T,
+    )
+    return _yee_fluid_heat_receipt(work, storage), tensor.half
+end
+
+function _yee_fluid_validate_heat(
+    visit, model::YeeColdElectronFluid{T}, work::_YeeElectronConduction{T,NTuple{6,Vector{T}}},
+    before, history, density, pressure, dt, step; fields, source_storage,
+) where {T}
+    before_heat = _yee_ten_moment_internal(model.g, before)
+    all(isfinite, history) ||
+        throw(ArgumentError("ten-moment conductive storage receipts must be finite"))
+    if iszero(step)
+        isequal(dt, zero(T)) && all(iszero, history) && isequal(before, pressure) ||
+            throw(ArgumentError("unstepped conductive pressure must match its initial state"))
+        return zero(_YeeColdElectronQ)
+    end
+
+    isfinite(dt) && dt > zero(T) ||
+        throw(ArgumentError("ten-moment conductive history requires a finite positive timestep"))
+    h, dx = _exact_rational(dt), _exact_rational(only(model.g.dx))
+    replay = ntuple(_ -> Vector{T}(undef, length(density)), Val(6))
+    storage = _yee_tensor_heat_map!(visit, replay, before, density, work.coefficient, h, dx, T)
+    storage == history.last_storage_energy &&
+        (step != 1 || storage == history.cumulative_storage_energy) ||
+        throw(ArgumentError("ten-moment conductive storage differs from its face update"))
+    mass = _exact_rational(model.electron_mass)
+    sound = max(
+        _electron_fluid_sound_squared(model, density, before, mass),
+        _electron_fluid_sound_squared(model, density, replay, mass),
+    )
+    before_source = before_heat + storage
+    retention = _yee_ten_moment_deviator_retention(model._tensor, h / 2)
+    scale = (_exact_rational(model.electron_charge) / mass) * h / 4
+    after_source = zero(_YeeColdElectronQ)
+    for i in eachindex(density)
+        b = _cold_node_magnetic(fields, i, _cold_previous(i, length(density)))
+        after_source += _yee_ten_moment_source_row!(replay, replay, i, b, scale, retention, T)
+    end
+    isequal(replay, pressure) && dx * after_source - before_source == source_storage.last[2] ||
+        throw(ArgumentError("stored pressure differs from conductive and final-source replay"))
+    return sound
+end
+
+function _yee_fluid_heat_diagnostics(
+    model::YeeColdElectronFluid{T}, work::_YeeElectronConduction{T,NTuple{6,Vector{T}}},
+) where {T}
+    history = work.history[]
+    face_energy = zeros(_YeeColdElectronQ, only(model.g.n))
+    dt = model.last_dt[]
+    tensor = model._tensor
+    _yee_fluid_validate_heat(
+        model, work, work.before, history, model.density, tensor.pressure, dt, model.step[];
+        fields = model.fields, source_storage = tensor.source_storage[],
+    ) do i, energy
+        face_energy[i] = energy
+    end
+    return merge(history, (last_face_energy = face_energy, last_duration = _exact_rational(dt)))
+end

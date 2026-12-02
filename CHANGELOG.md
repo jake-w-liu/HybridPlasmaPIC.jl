@@ -17,7 +17,8 @@ records scoped verification and remaining exact-revision acceptance gates.
 - The finite-mass Yee fluid accepts zero-heat-flux ten-moment electrons
   with six evolving pressure components, optional kinetic ions, and schema-6
   tensor restart. Optional constant-rate isotropization preserves the ideal
-  pressure trace and uses schema-7 restart.
+  pressure trace and uses schema-7 restart. Optional tensor heat diffusion
+  transports the full temperature tensor and uses schema 8.
   [Ten-moment pressure](docs/YEE_COLD_ELECTRON_FLUID.md#ten-moment-pressure).
 - Distributed mixed Hall PIC restores field intersections, particle IDs,
   and reservoir phase on a different physical-pencil layout.

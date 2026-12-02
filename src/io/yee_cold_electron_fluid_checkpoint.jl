@@ -21,15 +21,15 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         (config = merge(config, (pressure_coefficient = model.pressure_coefficient,)))
     _adiabatic_electrons(model) &&
         (config = merge(config, (adiabatic_index = model.adiabatic_index,)))
-    tensor = model._tensor
+    tensor, heat = model._tensor, model._conduction
     if tensor !== nothing
-        config = merge(config, (tensor_closure = :zero_heat_flux,))
+        closure = heat === nothing ? :zero_heat_flux : :periodic_temperature_tensor_gradient
+        config = merge(config, (tensor_closure = closure,))
         _particle_stored_zero(tensor.isotropization_rate) || (config = merge(config, (
             electron_isotropization_rate = tensor.isotropization_rate,
             tensor_source_policy = :cayley_positive_rational_isotropization,
         )))
     end
-    heat = model._conduction
     heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
     ions = model._ions
     ions === nothing && return config
@@ -42,6 +42,10 @@ _yee_tensor_checkpoint_receipt(tensor) = _particle_stored_zero(tensor.isotropiza
 function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
+        if model._conduction !== nothing
+            return model._ions === nothing ? (8, :periodic_conducting_ten_moment_yee_v8) :
+                   (8, :periodic_cloud_conducting_ten_moment_ions_v8)
+        end
         if !_particle_stored_zero(tensor.isotropization_rate)
             return model._ions === nothing ? (7, :periodic_relaxing_ten_moment_yee_v7) :
                    (7, :periodic_cloud_relaxing_ten_moment_ions_v7)
@@ -290,10 +294,10 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     else
         record = saved.conduction
         _validate_checkpoint_container(record, (:before, :history))
-        length(keys(record)) == 2 && record.before isa Vector{T} &&
+        length(keys(record)) == 2 && typeof(record.before) === typeof(work.before) &&
             record.history isa _YeeElectronHeatHistory ||
             throw(ArgumentError("electron conductive checkpoint receipt policy differs"))
-        arrays = (arrays..., record.before)
+        arrays = (arrays..., _yee_heat_arrays(record.before)...)
         record
     end
     saved.history isa _electron_fluid_history_type(model) ||
@@ -304,22 +308,28 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _yee_check_independent_arrays((arrays..., leaves...))
     ion_charge = ions === nothing ? nothing : ions.charge
     _cold_validate_history(saved, model, fields, ion_charge, internal)
-    if heat !== nothing
+    heat_sound = if heat === nothing
+        zero(_YeeColdElectronQ)
+    elseif tensor === nothing
         _yee_fluid_validate_heat(
             model, work, heat.before, heat.history, saved.density, internal, saved.last_dt, saved.step,
         ) do _, _energy
             nothing
         end
+        iszero(saved.step) ? zero(_YeeColdElectronQ) :
+            _electron_fluid_sound_squared(model, saved.density, heat.before, _exact_rational(model.electron_mass))
+    else
+        _yee_fluid_validate_heat(
+            nothing, model, work, heat.before, heat.history, saved.density, internal, saved.last_dt, saved.step;
+            fields, source_storage = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor)),
+        )
     end
     if saved.step > 0
         dx = _exact_rational(only(model.g.dx))
         ion_frequency = _yee_fluid_ion_frequency(ions === nothing ? nothing : ions.populations, dx)
         mass = _exact_rational(model.electron_mass)
         sound = _electron_fluid_sound_squared(model, saved.density, internal, mass)
-        if heat !== nothing
-            preheat_sound = _electron_fluid_sound_squared(model, saved.density, heat.before, mass)
-            sound = max(sound, preheat_sound)
-        end
+        sound = max(sound, heat_sound)
         _electron_fluid_rest_limit(
             saved.density, _exact_rational(saved.last_dt), dx,
             _exact_rational(model.c), _exact_rational(model.electron_charge), mass, ion_frequency,
@@ -384,7 +394,8 @@ Schema 5 adds active electron conductivity and its exact storage and face-update
 history.
 Schema 6 stores the six ten-moment pressure components and the rotation storage
 receipt. Schema 7 also binds the active isotropization policy and rate and stores
-the combined pressure-source receipt.
+the combined pressure-source receipt. Schema 8 adds periodic tensor heat and
+replays the last heat stage and final pressure-source half-kick.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

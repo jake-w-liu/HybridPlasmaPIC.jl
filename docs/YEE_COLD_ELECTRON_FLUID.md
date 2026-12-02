@@ -160,17 +160,16 @@ number flux still supplies longitudinal Ampère, including with mobile ions.
 
 ## Ten-moment pressure
 
-Set `ten_moment=true` and use the default scalar pressure and conductivity
-options. Before `init!`, fill the arrays returned by
-`yee_electron_pressure_tensor(model)`. They hold
+Set `ten_moment=true` and use the default scalar pressure options. Before
+`init!`, fill the arrays returned by `yee_electron_pressure_tensor(model)`. They hold
 `(Pxx, Pyy, Pzz, Pxy, Pxz, Pyz)` at the Yee nodes. For instance, a positive
 isotropic initial pressure has equal positive diagonal components and zero
 off-diagonal components. Each node must have a strictly positive-definite
 tensor. Treat the components as read-only between accepted steps.
 
 Let `p = m n u` be momentum density, `Π` the centered pressure tensor and
-`M = Π + p uᵀ` the raw mass moment. With zero centered heat-flux tensor, the
-conservative variables are `(n, p, M)` and their x fluxes are
+`M = Π + p uᵀ` the raw mass moment. The conservative transport stage has zero centered heat flux. Its
+variables are `(n, p, M)` and their x fluxes are
 
 ```text
 F_n = n uₓ
@@ -187,7 +186,7 @@ ions are active. The centered tensor is recovered from the exact candidate
 raw moment and bulk velocity before rounding. The model rejects a candidate
 if either the exact tensor or the represented tensor fails the positive
 principal-minor checks. The combined acoustic and plasma limit covers the
-entering, first-kicked, advected and final represented states.
+entering, first-kicked, advected, heated when active, and final represented states.
 [Ten-moment flux and characteristic speeds](https://ammar-hakim.org/_static/files/1013-tenmom-eigsys.pdf)
 
 Each Lorentz half-kick rotates the centered tensor as `R Π Rᵀ`, using the
@@ -223,6 +222,38 @@ With a positive rate, `tensor_source_storage` reports the represented
 trace-energy changes for the combined magnetic and relaxation
 half-kicks. Their sum enters the kick-storage ledger once. With zero
 rate the diagnostic uses `tensor_rotation_storage`.
+
+### Tensor heat conduction
+
+Set `electron_conductivity=κ` with `ten_moment=true` to add a constant
+periodic temperature-tensor gradient closure. The explicit conduction stage
+uses the represented density and pressure after conservative transport.
+For a step of duration `h` the signed pressure-tensor transfer across face
+`i+1/2` is
+
+```text
+H[i+1/2] = 2 h κ/(3 dx) (Π[i]/n[i] − Π[i+1]/n[i+1])
+Π_new[i] = Π[i] + (H[i−1/2] − H[i+1/2])/dx
+```
+
+The pressure equation uses the longitudinal third-moment flux. At isotropy,
+half its trace gives the scalar Fourier energy transfer with the same
+`κ`. The stage holds density and momentum fixed. The condition
+`4 h κ < 3 dx² min(n)` gives positive center and neighbor coefficients
+for the update of `Π/n`, with their sum equal to one. This preserves the
+exact positive-definite domain and leaves all global pressure-component
+sums unchanged before rounding. Checks on the represented candidates
+precede publication. A uniform temperature tensor gives zero face
+transfer even when density varies. The final half-kick acts on the
+conducted tensor and can also include isotropization.
+[Temperature gradient closure](https://doi.org/10.1017/S002237781800048X)
+
+Diagnostics expose `conduction.last_face_energy`, the signed half-trace of
+each integrated face transfer, and the latest and cumulative rounding
+receipts. The heat storage receipt contributes once to the material
+transport ledger. Schema 8 retains the pressure before conduction and
+replays the last conduction stage and final half-kick from the saved
+density and magnetic field.
 
 ## Electron heat conduction
 
@@ -372,7 +403,7 @@ checks the represented internal energy, zero net ideal transport work,
 the acoustic limit, and the usual coupled field and charge receipts before
 copying into the destination.
 
-Active conduction uses schema 5. The configuration binds the conductivity,
+Adiabatic scalar conduction uses schema 5. The configuration binds the conductivity,
 and the payload retains the last preconduction energy at each node and
 its last and cumulative storage work. Restore checks the preconduction
 acoustic limit and replays the last heat map against the stored nodal
@@ -384,11 +415,11 @@ tags. Restore checks six stored pressure vectors, positive definiteness,
 the exact energy and charge history, the acoustic limit and the rotation
 receipt format. With a positive isotropization rate, schema 7 also binds
 the represented rate and source policy and carries the combined
-pressure-source receipt. The raw moments and stage tensors are rebuilt for the next
+pressure-source receipt. Schema 8 additionally binds tensor heat and
+its conductivity. The raw moments and stage tensors are rebuilt for the next
 step. Runtime qualification remains open for anisotropic wave speeds,
-magnetic rotation, transported off-diagonal pressure, isotropization
-and the energy ledger,
-rollback, restart and complete-call cost.
+magnetic rotation, transported off-diagonal pressure, isotropization, tensor
+heat, energy accounting, rollback, restart and complete-call cost.
 
 Qualification remains open on supported Julia runtimes. It includes independent
 two-fluid plasma and acoustic dispersion, advected internal energy and the Euler
