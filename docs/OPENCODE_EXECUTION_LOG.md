@@ -568,6 +568,23 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P19 normal-trace green; main 7a3d153 (2026-12-02)
+
+Run `46787815801` at `7a3d153` passed **29/29**; `main` advanced
+`1883ba6 -> 7a3d153`. The tree adds the exact radial normal-flux freeze gate
+(4 checks).
+
+### Yee peak-memory observation and BigInt control (2026-12-02, local)
+
+`benchmark/yee_peak_memory.jl` runs each G9 profile in a fresh process with a
+zero-step baseline and 10,000 complete 8-cell/2-particle steps. Local peak
+deltas: longitudinal 0.53 GB, EM zero-B 1.09 GB, EM nonzero-B 2.74 GB, with
+run-to-run allocator high-water variation. A control loop of bare
+`BigInt(i)//BigInt(1)` conversions reproduces the same `gc_live_bytes` growth
+(~32 B/conversion after full GC) while process RSS plateaus, so the observation
+is not evidence of a Yee-specific leak and is not an acceptance threshold.
+Branch `goal/p04-peak-20261202` (`f3fba9a`) is queued as run `46798933951`.
+
 ### P19 normal-trace freeze gate (2026-12-02, local)
 
 The annular electrical contacts freeze the radial normal-flux rate. In the

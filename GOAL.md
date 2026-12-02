@@ -120,8 +120,11 @@ presence, a focused test or a green primitive does not close a package.
   8-cell/2-particle Float64 492,552 B per two steps; EM zero-B 3,172,104 B and
   nonzero-B 5,102,456 B per two steps; peak memory still `:unmeasured`. Raw
   log `audit-evidence/2026-12-02/yee-g9-baseline-1883ba6.log`. Branch
-  `goal/p19-sat-20261202` (`7a3d153`) adds the exact normal-trace freeze gate
-  (4 checks); exact-head run `46787815801` is queued. This
+  `goal/p19-sat-20261202` (`7a3d153`) added the exact normal-trace freeze gate
+  (4 checks); run `46787815801` passed 29/29 and `main` is `7a3d153`. Branch
+  `goal/p04-peak-20261202` (`f3fba9a`) adds the fresh-process Yee peak-memory
+  observation (10k-step deltas 0.53/1.09/2.74 GB, allocator high-water; not a
+  leak proof); exact-head run `46798933951` is queued. This
   adds the P02 BGK/MCC and ionization resource baselines on top of the previous
   `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform
