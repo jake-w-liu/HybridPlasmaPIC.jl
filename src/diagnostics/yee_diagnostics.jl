@@ -664,7 +664,9 @@ separate transport and death work, and the signed combined energy defect.
 The single drift capture tier adds the exact elapsed event time and two
 live work brackets. The grouped tier records the ordered exact event times,
 incoming rows, group field transfer receipts and a live work bracket for
-every interval, including any final remainder.
+every interval, including any final remainder. For the open particle policy,
+`open_boundary` reports the opening source and the signed charge, energy and
+momentum received by each reservoir after capture and supply.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -711,10 +713,13 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     st._capture === nothing && return result
     capture = st._capture[]
     flight = st._drift_contact === nothing ? nothing : st._drift_contact[]
-    grouped = _ye_cluster_capture_totals(st, species, flight, st.last_dt[])
+    inflow = _ye_inflow_history(st)
+    opening = _ye_validate_inflow(st, inflow, species, st.step[], st.last_dt[])
+    grouped = _ye_cluster_capture_totals(st, species, flight, st.last_dt[], opening)
     _ye_validate_capture_ledger(
         st, capture, species, st.right_plate_charge[], st.time[], st.step[], st.last_dt[],
-        st.last_work[], st.last_physical_energy_change[], loss, field, grouped,
+        st.last_work[], st.last_physical_energy_change[], loss, field, grouped;
+        inflow, opening,
     )
     event = capture.last_event
     last = if grouped !== nothing && flight !== nothing
@@ -758,5 +763,40 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
         return merge(result, (terminal_capture = deepcopy(status),))
     end
     grouped === nothing && _ye_validate_drift_contact(st, flight, capture, st.last_dt[])
-    return merge(result, (drift_capture = deepcopy(merge(status, (; flight))),))
+    result = merge(result, (drift_capture = deepcopy(merge(status, (; flight))),))
+    inflow === nothing && return result
+    total = inflow.total
+    last = if opening === nothing
+        nothing
+    else
+        amount = opening.amounts
+        (
+            births = deepcopy(inflow.last.particles),
+            charge = amount.charge,
+            impulse_to_particles = amount.impulse,
+            kinetic_to_particles = amount.kinetic,
+            birth_work = amount.work,
+            energy_from_reservoirs = map(-, amount.kinetic, amount.work),
+            birth_field_defect = inflow.last.transfer.defect,
+            birth_row_residual = inflow.last.transfer.residual,
+        )
+    end
+    open_boundary = (
+        last = last,
+        last_issued_id = inflow.last_id,
+        cumulative_birth_count = total.count,
+        cumulative_birth_charge = total.charge,
+        cumulative_birth_work = total.work,
+        cumulative_birth_kinetic = total.kinetic,
+        cumulative_birth_impulse = total.impulse,
+        cumulative_reservoir_charge = map(-, capture.total_charge, total.charge),
+        cumulative_reservoir_energy = map(
+            (kinetic, death, supplied, birth) -> kinetic + death - supplied + birth,
+            capture.total_kinetic, capture.total_death_work, total.kinetic, total.work,
+        ),
+        cumulative_reservoir_impulse = map(
+            (capture, birth) -> map(-, capture, birth), capture.total_impulse, total.impulse,
+        ),
+    )
+    return merge(result, (; open_boundary = deepcopy(open_boundary)))
 end

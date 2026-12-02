@@ -3,8 +3,8 @@
 `YeeElectromagneticPIC` can absorb transverse waves in a graded layer while
 advancing the actual charged particles and their three deposited currents.
 The model retains a closed 1D PEC grid. Particles start inside the domain.
-The layer also composes with passive terminal capture and with single or
-grouped passive drift capture. [Capture policies](YEE_TERMINAL_CAPTURE.md).
+The layer also composes with passive terminal capture, passive drift capture
+and prescribed opening inflow. [Capture policies](YEE_TERMINAL_CAPTURE.md).
 
 ```julia
 grid = YeeGrid((64,), (1.0,))
@@ -56,8 +56,9 @@ applies. The transverse conductivity and magnetic attenuation are artificial
 sinks for this 1D wave layer. The terminal policy accounts for one stationary
 cloud-to-plate transfer after the complete live step. The drift policy applies
 the transfer within the sourced interval and advances any survivors through
-the remainder. Open particle exits, injection, CPML and multidimensional
-interfaces remain open.
+the remainder. The open policy also admits prescribed births at either
+plate during the opening drift phase. General open particle boundaries,
+CPML and multidimensional interfaces remain open.
 
 ## Exact field ledger
 
@@ -100,8 +101,8 @@ The model's checkpoint tag stays `:yee_electromagnetic_pic`. Active layers
 in the event-free model require schema 3, which records the profile, destination
 precision rates and exact ledgers. Event-free states with both faces disabled
 use schema 2. Terminal capture uses schema 4, single drift capture uses
-schema 5, and grouped drift capture uses schema 6. Each can run with or
-without the layer. Restore
+schema 5, and grouped drift capture uses schema 6. Prescribed opening inflow uses
+schema 7. Each can run with or without the layer. Restore
 requires the same layer configuration, validates the cumulative field
 balance, and detaches incoming values before publication. Both
 `load_checkpoint!(state, particles, path)` and

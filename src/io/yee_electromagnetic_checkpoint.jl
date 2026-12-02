@@ -61,6 +61,13 @@ const _YE_CHECKPOINT_FIELDS = (
 )
 
 function _ye_checkpoint_boundary_policies(st)
+    if st._inflow !== nothing
+        return (
+            :isolated_dynamic_free_plates,
+            :grouped_opening_birth_and_segmented_live_path_and_death,
+            :prescribed_opening_inflow_grouped_drift_capture,
+        )
+    end
     if st._capture === nothing
         return (
             :isolated_left_derived_right, :original_source_path_exact_rounded, :strict_event_free,
@@ -115,6 +122,7 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
 end
 
 function _ye_checkpoint_schema(st)
+    st._inflow !== nothing && return 7
     st._capture === nothing && return st._layer === nothing ? 2 : 3
     st._drift_contact === nothing && return 4
     return _ye_clustered_capture(st) ? 6 : 5
@@ -167,6 +175,15 @@ function _ye_validate_layer_checkpoint(s, st, fields)
 end
 
 function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
+    inflow = if st._inflow === nothing
+        !haskey(s, :inflow_history) ||
+            throw(ArgumentError("checkpoint inflow history requires the open policy"))
+        nothing
+    else
+        _validate_checkpoint_container(s, (:inflow_history,))
+        s.inflow_history
+    end
+    opening = _ye_validate_inflow(st, inflow, populations, s.step, s.last_dt)
     clustered = _ye_clustered_capture(st)
     if clustered
         _validate_checkpoint_container(s, (:max_drift_captures,))
@@ -195,11 +212,12 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     _validate_checkpoint_container(s, (:capture_history,))
     history = s.capture_history
     grouped = clustered ?
-        _ye_cluster_capture_totals(st, populations, s.drift_contact, s.last_dt) : nothing
+        _ye_cluster_capture_totals(st, populations, s.drift_contact, s.last_dt, opening) : nothing
     loss = layer === nothing ? zero(_YeeLayerQ) : sum(layer.last_face_loss)
     _ye_validate_capture_ledger(
         st, history, populations, s.right_plate_charge, s.time, s.step, s.last_dt, s.last_work,
-        s.last_physical_energy_change, loss, _yee_layer_energy(fields, st), grouped,
+        s.last_physical_energy_change, loss, _yee_layer_energy(fields, st), grouped;
+        inflow, opening,
     )
     layer === nothing || layer.last_defect == history.last_field_defect ||
         throw(ArgumentError("checkpoint layer and capture field budgets differ"))
@@ -334,6 +352,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         if _ye_clustered_capture(st)
             config = merge(config, (; max_drift_captures = st.max_drift_captures))
         end
+        if st._inflow !== nothing
+            config = merge(config, (; inflow_history = deepcopy(st._inflow[])))
+        end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end
     return config
@@ -355,6 +376,7 @@ function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
     layer === nothing || (layer.ledger[] = ledger)
     st._capture === nothing || (st._capture[] = saved.capture_history)
     st._drift_contact === nothing || (st._drift_contact[] = saved.drift_contact)
+    st._inflow === nothing || (st._inflow[] = saved.inflow_history)
     return st
 end
 
@@ -380,7 +402,8 @@ function archive_run(
     path::AbstractString,
     st::YeeElectromagneticPIC,
     species;
-    boundary_desc::AbstractString = "closed PEC",
+    boundary_desc::AbstractString = st._inflow === nothing ?
+                                   "closed PEC" : "PEC with plasma inflow and capture",
     kwargs...,
 )
     return _archive_run(

@@ -185,3 +185,88 @@ These policies resolve the represented linear drift. Continuous-force
 contact certification, sheaths, re-emission, moving or external-circuit
 walls remain open. Numerical, restart and resource qualification remains
 pending.
+
+## Prescribed opening inflow on the PEC faces
+
+Set `particle_boundary=:open` to supply particles from one or both faces
+while keeping the same PEC field boundaries. Each step may receive an
+ordered tuple or vector of prescribed inflow rows.
+
+```julia
+state = YeeElectromagneticPIC(grid;
+    shape=YeeTriangularCloud(0.0625),
+    particle_boundary=:open,
+    max_drift_captures=8)
+init!(state, particles)
+source = (
+    (population=1, side=:left, weight=0.01, velocity=(0.3, 0.1, 0.0), tag=1),
+    (population=1, side=:right, weight=0.01, velocity=(-0.3, 0.0, 0.1), tag=2),
+)
+step!(state, particles, dt; inflow=source)
+inflow = yee_electromagnetic_diagnostics(state, particles).open_boundary
+```
+
+Each row addresses an existing mobile species slot and inherits that
+population's mass and charge. The weight and all velocity components
+are stored in grid precision, with a strictly positive weight and an
+inward normal velocity at the selected face. A birth starts at the
+exact wall after the first half-kick of the already live particles.
+Its prescribed velocity is the drift velocity. The new particle
+follows the full live drift and receives the common final half-kick.
+Its exact line and its stored endpoint must both end strictly in the
+interior. A source row that would cross the entire slab in one
+drift rejects the step. Existing particles still use the grouped
+capture clock within the drift, including captures on the same step
+as the opening inflow. The source does not schedule injections after
+the opening. This path uses the ordinary nonrelativistic species
+mover and the same fixed external timestep and rest bounds, with
+the latter also checked against the enlarged population.
+
+The opening stationary transfer uses the opposite sign of the
+cloud-to-plate capture row. For signed macroparticle charge `Q` its
+longitudinal impulse is `Q*(A_e(wall)-Bside)`. The free plate loses
+`Q`, a complete cloud appears at the wall and the exact Gauss change
+is the negative of the stationary impulse. Both faces' rows share one
+rounding and electric midpoint. The stationary transfer adds no
+transverse current. The subsequent moving clouds contribute their
+own longitudinal and transverse impulses on every live interval.
+The stored total impulse rounds their sum together with the
+represented opening and capture impulses.
+
+Each birth has kinetic energy `K_birth`, impulse `m*w*v`, and signed
+electric field work `W_birth` from its stationary row and the common
+midpoint. The reservoir supplies `K_birth-W_birth` and `m*w*v`.
+Its recorded energy and momentum gains are the negatives of these
+terms, plus the signed receipts from the particles captured by that
+plate. Positive work transfers energy from the field. The layer keeps
+both outer damping brackets, and live work, opening work and death
+work retain their own electric endpoints. For field loss `D` from the
+layer and total live-domain energy change `Δ(K+U)`, the total defect is
+
+```text
+Δ(K+U) + D + Σ_face (K_capture + W_death + W_birth - K_birth)
+```
+
+The reservoir accounts for the charge and particle recoil of the
+prescribed source at the PEC surface. The caller chooses source rows
+each step. Omit `inflow` or supply an empty sequence to run that
+step without births. The `open_boundary` diagnostic holds the last
+birth records and exact work, face-resolved cumulative supplied
+quantities, and the cumulative signed reservoir gains. Capture
+receipts remain available through the sibling `drift_capture` diagnostic.
+
+Birth IDs increase in input order above the maximum initial ID across
+all species. A new ID is consumed only by a successful step. Particle
+storage requires ordinary resizable vectors. Incumbent survivors keep
+their order and newborns append in source order within each species.
+The model stages the source, field and population changes before
+publishing the new particles, plates, histories and clock together.
+
+Raw checkpoints and checksummed archives use schema 7. Restore
+requires the same open capture budget and layer configuration. The
+saved state carries free plates, full endpoint state, prior grouped
+captures, the cumulative source inventory and the last ordered opening
+rows. It checks the completed newborn endpoints, replays the represented
+stationary transfer and derives the signed reservoir work from the
+restored records. Subsequent rows are supplied on each call as before.
+The legacy schemas retain their existing boundary contracts.

@@ -106,6 +106,46 @@ struct _YeeEMCaptureLedger{T}
     last_total_defect::_YeeLayerQ
 end
 
+struct _YeeEMOpeningParticle{T}
+    population::Int
+    side::Int
+    id::UInt64
+    tag::UInt32
+    weight::T
+    velocity::NTuple{3,T}
+end
+
+struct _YeeEMPlateTransfer
+    work_per_charge::NTuple{2,_YeeLayerQ}
+    energy_change::_YeeLayerQ
+    defect::_YeeLayerQ
+    residual::_YeeLayerQ
+end
+
+struct _YeeEMOpeningTransfer{T}
+    step::Int
+    particles::Vector{_YeeEMOpeningParticle{T}}
+    electric_before::Vector{T}
+    transfer::_YeeEMPlateTransfer
+end
+
+struct _YeeEMOpeningAmounts
+    count::NTuple{2,Int}
+    charge::NTuple{2,_YeeLayerQ}
+    impulse::NTuple{2,NTuple{3,_YeeLayerQ}}
+    kinetic::NTuple{2,_YeeLayerQ}
+    work::NTuple{2,_YeeLayerQ}
+end
+
+struct _YeeEMOpeningLedger{T}
+    initial_last_id::UInt64
+    last_id::UInt64
+    population_counts::Vector{Int}
+    population_charges::Vector{_YeeLayerQ}
+    total::_YeeEMOpeningAmounts
+    last::Union{Nothing,_YeeEMOpeningTransfer{T}}
+end
+
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
@@ -148,6 +188,12 @@ second exit. A larger limit groups exact ties and admits successive arrivals
 up to the total limit per external step. Each group shares one instantaneous
 plate transfer. Only the survivors receive the final Boris kick.
 
+With `particle_boundary=:open`, `step!(state, particles, dt; inflow)` accepts
+prescribed `(population, side, weight, velocity, tag)` rows. Each row gives
+an inward 3D drift velocity at the opening of the step. Both plates can
+supply charge, and incumbent arrivals still use grouped drift capture.
+The closing endpoint of every newborn must lie strictly inside the domain.
+
 `last_modified_energy_defect` is rounded-diagnostic DeltaK minus field source
 work. `last_physical_energy_change` is the complete original-input change of
 physical K+U at the two stored states. Stepping requires finite old/new rounded
@@ -170,7 +216,7 @@ Read-only `Base.Experimental.Const` and atomic-only storage, including standard
 wrappers, reject during preflight. The rejection guarantee excludes OS protection
 changes, custom setter failures and concurrent mutation or stepping.
 """
-struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F}
+struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I}
     g::YeeGrid{1,T}
     shape::S
     background_charge::B
@@ -194,6 +240,7 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F}
     _layer::L
     _capture::C
     _drift_contact::F
+    _inflow::I
     max_drift_captures::Int
 end
 function YeeElectromagneticPIC(
@@ -207,11 +254,11 @@ function YeeElectromagneticPIC(
     max_drift_captures = 1,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
-    particle_boundary in (:reject, :terminal_capture, :drift_capture) ||
-        throw(ArgumentError("use :reject, :terminal_capture or :drift_capture for particle_boundary"))
+    particle_boundary in (:reject, :terminal_capture, :drift_capture, :open) ||
+        throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
-    (particle_boundary === :drift_capture || capture_limit == 1) ||
-        throw(ArgumentError("a capture limit above one requires :drift_capture"))
+    (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
+        throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
@@ -221,7 +268,9 @@ function YeeElectromagneticPIC(
     layer = _ye_make_layer(g, conductive_layer)
     capture = particle_boundary === :reject ?
         nothing : Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing)
-    contact = if capture_limit > 1
+    inflow = particle_boundary === :open ?
+        Ref{Union{Nothing,_YeeEMOpeningLedger{T}}}(nothing) : nothing
+    contact = if capture_limit > 1 || inflow !== nothing
         Ref{Union{Nothing,_YeeEMClusterFlight{T}}}(nothing)
     elseif particle_boundary === :drift_capture
         Ref{Union{Nothing,_YeeEMDriftContact{T}}}(nothing)
@@ -230,6 +279,7 @@ function YeeElectromagneticPIC(
     end
     return YeeElectromagneticPIC{
         T,typeof(shape),typeof(b),typeof(sigma),typeof(layer),typeof(capture),typeof(contact),
+        typeof(inflow),
     }(
         g,
         shape,
@@ -254,6 +304,7 @@ function YeeElectromagneticPIC(
         layer,
         capture,
         contact,
+        inflow,
         capture_limit,
     )
 end
@@ -279,13 +330,16 @@ function _yl_validate_populations(st::YeeElectromagneticPIC, species)
     return _yee_closed_validate_populations(st, species)
 end
 
-function _ye_free_left(st, history)
+function _ye_free_left(st, history, inflow = _ye_inflow_history(st))
     initial = _exact_rational(st.left_plate_charge)
-    return history === nothing ? initial : initial + history.total_charge[1]
+    history === nothing && return initial
+    supplied = inflow === nothing ? zero(initial) : inflow.total.charge[1]
+    return initial + history.total_charge[1] - supplied
 end
 
 _ye_capture_history(st) = st._capture === nothing ? nothing : st._capture[]
-_ye_clustered_capture(st) = st.max_drift_captures > 1
+_ye_inflow_history(st) = st._inflow === nothing ? nothing : st._inflow[]
+_ye_clustered_capture(st) = st.max_drift_captures > 1 || st._inflow !== nothing
 
 _yee_closed_plate_values(st::YeeElectromagneticPIC) =
     (_ye_free_left(st, _ye_capture_history(st)), st.right_plate_charge[])
@@ -373,6 +427,7 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
         layer === nothing || (ledger = _ye_empty_layer_ledger(energy))
         st._capture === nothing || (capture = _ye_initial_capture_ledger(T, species, energy))
     end
+    inflow = st._inflow === nothing ? nothing : _ye_initial_inflow(T, species)
     copyto!(st.fields.E[1], st._candidate.E[1])
     for a in st.last_impulse
         fill!(a, zero(T))
@@ -385,6 +440,7 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     layer === nothing || (layer.ledger[] = ledger)
     st._capture === nothing || (st._capture[] = capture)
     st._drift_contact === nothing || (st._drift_contact[] = nothing)
+    st._inflow === nothing || (st._inflow[] = inflow)
     st.initialized[] = true
     return st
 end
@@ -589,14 +645,260 @@ function _ye_capture_physics(event)
     )
 end
 
-function _ye_capture_right(st, history)
+function _ye_zero_opening_amounts()
+    z = zero(_YeeLayerQ)
+    return _YeeEMOpeningAmounts((0, 0), (z, z), ((z, z, z), (z, z, z)), (z, z), (z, z))
+end
+
+function _ye_initial_inflow(::Type{T}, species) where {T}
+    last_id = maximum((id for ps in species for id in ps.id); init = zero(UInt64))
+    return _YeeEMOpeningLedger{T}(
+        last_id, last_id, zeros(Int, length(species)), zeros(_YeeLayerQ, length(species)),
+        _ye_zero_opening_amounts(), nothing,
+    )
+end
+
+function _ye_opening_endpoint(st::YeeElectromagneticPIC{T}, row, duration) where {T}
+    Q = _exact_rational
+    limit = Q(st.g.L[1])
+    start = row.side == 1 ? zero(limit) : limit
+    endpoint = start + duration * Q(row.velocity[1])
+    0 < endpoint < limit ||
+        throw(ArgumentError("electromagnetic newborn must finish its drift strictly in the interior"))
+    return _ye_drift_endpoint(T, endpoint, limit)
+end
+
+function _ye_admit_inflow(st::YeeElectromagneticPIC{T}, species, inflow, duration) where {T}
+    inflow === nothing && return nothing
+    st._inflow !== nothing || throw(ArgumentError("inflow requires particle_boundary=:open"))
+    inflow isa Union{Tuple,AbstractVector} ||
+        throw(ArgumentError("inflow must be an ordered tuple or vector of birth rows"))
+    inflow isa AbstractVector && Base.require_one_based_indexing(inflow)
+    isempty(inflow) && return nothing
+    previous_id = _ye_inflow_history(st).last_id
+    rows = _YeeEMOpeningParticle{T}[]
+    sizehint!(rows, length(inflow))
+    for source in inflow
+        keys_required = (:population, :side, :weight, :velocity, :tag)
+        source isa NamedTuple && length(source) == length(keys_required) &&
+            all(name -> haskey(source, name), keys_required) ||
+            throw(ArgumentError("inflow rows require population, side, weight, velocity and tag"))
+        source.population isa Integer && 1 <= source.population <= length(species) ||
+            throw(ArgumentError("inflow population must name an existing species slot"))
+        side = source.side === :left ? 1 : source.side === :right ? 2 : 0
+        !iszero(side) || throw(ArgumentError("inflow side must be :left or :right"))
+        source.weight isa Real && isfinite(source.weight) && _stored_positive(source.weight) ||
+            throw(ArgumentError("inflow weight must be finite and positive"))
+        weight = _require_finite_positive_real("inflow weight", source.weight, T)
+        source.velocity isa NTuple{3,Real} && all(isfinite, source.velocity) ||
+            throw(ArgumentError("inflow velocity requires three finite Cartesian components"))
+        velocity = map(value -> _require_finite_real("inflow velocity", value, T), source.velocity)
+        (side == 1 ? velocity[1] > 0 : velocity[1] < 0) ||
+            throw(ArgumentError("inflow drift velocity must be representably inward"))
+        source.tag isa Integer && 0 <= source.tag <= typemax(UInt32) ||
+            throw(ArgumentError("inflow tag must fit in UInt32"))
+        id = Base.checked_add(previous_id, one(UInt64))
+        row = _YeeEMOpeningParticle{T}(
+            Int(source.population), side, id, UInt32(source.tag), weight, velocity,
+        )
+        _ye_opening_endpoint(st, row, duration)
+        push!(rows, row)
+        previous_id = id
+    end
+    return rows
+end
+
+function _ye_append_opening!(live, start, rows, limit)
+    for row in rows
+        ps = live[row.population]
+        wall = row.side == 1 ? zero(limit) : limit
+        push!(start[row.population], wall)
+        push!(ps.x[1], _from_exact(eltype(ps.weight), wall))
+        foreach(push!, ps.v, row.velocity)
+        push!(ps.weight, row.weight)
+        push!(ps.id, row.id)
+        push!(ps.tag, row.tag)
+    end
+    return nothing
+end
+
+function _ye_opening_amounts(rows, species, work_per_charge)
+    Q = _exact_rational
+    z = zero(_YeeLayerQ)
+    count, charge, impulse, kinetic = (0, 0), (z, z), ((z, z, z), (z, z, z)), (z, z)
+    population_counts = zeros(Int, length(species))
+    population_charges = zeros(_YeeLayerQ, length(species))
+    for row in rows
+        s, side = row.population, row.side
+        ps = species[s]
+        q, mass = Q(ps.q) * Q(row.weight), Q(ps.m) * Q(row.weight)
+        v = map(Q, row.velocity)
+        count = Base.setindex(count, count[side] + 1, side)
+        charge = Base.setindex(charge, charge[side] + q, side)
+        momentum = map((old, velocity) -> old + mass * velocity, impulse[side], v)
+        impulse = Base.setindex(impulse, momentum, side)
+        kinetic = Base.setindex(kinetic, kinetic[side] + mass * sum(abs2, v) / 2, side)
+        population_counts[s] += 1
+        population_charges[s] += q
+    end
+    work = map((q, k) -> -q * k, charge, work_per_charge)
+    return (
+        amounts = _YeeEMOpeningAmounts(count, charge, impulse, kinetic, work),
+        population_counts = population_counts,
+        population_charges = population_charges,
+        last_id = last(rows).id,
+    )
+end
+
+function _ye_next_inflow(
+    previous::_YeeEMOpeningLedger{T}, transfer, recent,
+) where {T}
+    total = previous.total
+    transfer === nothing && return _YeeEMOpeningLedger{T}(
+        previous.initial_last_id, previous.last_id, previous.population_counts,
+        previous.population_charges, total, nothing,
+    )
+    amount = recent.amounts
+    combined = _YeeEMOpeningAmounts(
+        map(Base.checked_add, total.count, amount.count),
+        map(+, total.charge, amount.charge),
+        map((a, b) -> map(+, a, b), total.impulse, amount.impulse),
+        map(+, total.kinetic, amount.kinetic),
+        map(+, total.work, amount.work),
+    )
+    return _YeeEMOpeningLedger{T}(
+        previous.initial_last_id, last(transfer.particles).id,
+        map(Base.checked_add, previous.population_counts, recent.population_counts),
+        map(+, previous.population_charges, recent.population_charges), combined, transfer,
+    )
+end
+
+function _ye_replay_opening(st::YeeElectromagneticPIC{T}, ledger, species, step, dt) where {T}
+    last_transfer = ledger.last
+    last_transfer === nothing && return nothing
+    rows = last_transfer.particles
+    !isempty(rows) && length(rows) <= sum(BigInt, ledger.total.count) &&
+        last_transfer.step == step && step > 0 && dt > 0 ||
+        throw(ArgumentError("electromagnetic inflow receipt has no completed birth step"))
+    previous = ledger.last_id - UInt64(length(rows))
+    for row in rows
+        1 <= row.population <= length(species) && row.side in (1, 2) &&
+            row.id == previous + one(UInt64) &&
+            isfinite(row.weight) && row.weight > 0 && all(isfinite, row.velocity) &&
+            (row.side == 1 ? row.velocity[1] > 0 : row.velocity[1] < 0) ||
+            throw(ArgumentError("electromagnetic inflow receipt has invalid particle or ID phase"))
+        previous = row.id
+    end
+    recent = _ye_opening_amounts(rows, species, last_transfer.transfer.work_per_charge)
+    remaining = [length(ps.weight) - born for (ps, born) in zip(species, recent.population_counts)]
+    all(>=(0), remaining) ||
+        throw(ArgumentError("electromagnetic inflow receipt exceeds the ending population"))
+    for row in rows
+        s = row.population
+        remaining[s] += 1
+        p = remaining[s]
+        ps = species[s]
+        isequal(ps.x[1][p], _ye_opening_endpoint(st, row, _exact_rational(dt))) &&
+            ps.id[p] == row.id && ps.tag[p] == row.tag && isequal(ps.weight[p], row.weight) ||
+            throw(ArgumentError("electromagnetic newborn differs from its opening receipt"))
+    end
+    before = last_transfer.electric_before
+    length(before) == st.g.n[1] && all(isfinite, before) ||
+        throw(ArgumentError("electromagnetic opening electric witness is invalid"))
+    transfer = _ye_plate_transfer!(
+        st, copy(before), map(-, recent.amounts.charge), _ye_plate_rows(st), nothing,
+    )
+    saved = last_transfer.transfer
+    matches = all(fieldnames(_YeeEMPlateTransfer)) do name
+        getfield(transfer, name) == getfield(saved, name)
+    end
+    matches || throw(ArgumentError("electromagnetic birth work differs from plate replay"))
+    return recent
+end
+
+function _ye_validate_inflow(st::YeeElectromagneticPIC{T}, ledger, species, step, dt) where {T}
+    if st._inflow === nothing
+        ledger === nothing || throw(ArgumentError("electromagnetic closed policy has inflow state"))
+        return nothing
+    end
+    ledger isa _YeeEMOpeningLedger{T} &&
+        length(ledger.population_counts) == length(ledger.population_charges) == length(species) ||
+        throw(ArgumentError("electromagnetic inflow configuration lacks a typed population ledger"))
+    a = ledger.total
+    count = sum(BigInt, a.count)
+    all(>=(0), a.count) && all(>=(0), ledger.population_counts) &&
+        count == sum(BigInt, ledger.population_counts) &&
+        BigInt(ledger.initial_last_id) + count == ledger.last_id &&
+        all(isfinite, ledger.population_charges) &&
+        sum(a.charge) == sum(ledger.population_charges) ||
+        throw(ArgumentError("electromagnetic inflow count, charge or ID phase disagrees"))
+    issued = Set{UInt64}()
+    for (s, ps) in enumerate(species)
+        n, q = ledger.population_counts[s], ledger.population_charges[s]
+        (iszero(q) || (n > 0 && sign(q) == sign(ps.q))) ||
+            throw(ArgumentError("electromagnetic inflow has inconsistent species charge"))
+        live_births = 0
+        for id in ps.id
+            id <= ledger.initial_last_id && continue
+            id <= ledger.last_id && !(id in issued) ||
+                throw(ArgumentError("electromagnetic inflow has a duplicate or unissued ID"))
+            push!(issued, id)
+            live_births += 1
+        end
+        live_births <= n ||
+            throw(ArgumentError("electromagnetic live inflow IDs exceed the species birth count"))
+    end
+    if step == 0
+        seed_id = maximum((id for ps in species for id in ps.id); init = zero(UInt64))
+        iszero(count) && ledger.last === nothing && ledger.initial_last_id == seed_id ||
+            throw(ArgumentError("electromagnetic initial inflow IDs differ from seed particles"))
+    end
+    recent = _ye_replay_opening(st, ledger, species, step, dt)
+    if step == 1
+        last_count = recent === nothing ? 0 : sum(BigInt, recent.amounts.count)
+        count == last_count ||
+            throw(ArgumentError("electromagnetic first-step birth count differs from the ledger"))
+    end
+    for side in 1:2
+        amounts = (a.charge[side], a.impulse[side]..., a.kinetic[side], a.work[side])
+        all(isfinite, amounts) && a.kinetic[side] >= 0 &&
+            (side == 1 ? a.impulse[side][1] >= 0 : a.impulse[side][1] <= 0) &&
+            (!iszero(a.count[side]) || all(iszero, amounts)) ||
+            throw(ArgumentError("electromagnetic inflow has invalid signed wall receipts"))
+        if recent !== nothing
+            b = recent.amounts
+            normal = side == 1 ? b.impulse[side][1] : -b.impulse[side][1]
+            b.count[side] <= a.count[side] && b.kinetic[side] <= a.kinetic[side] &&
+                normal <= abs(a.impulse[side][1]) ||
+                throw(ArgumentError("latest electromagnetic inflow exceeds wall receipts"))
+            if b.count[side] == a.count[side]
+                (b.charge[side], b.impulse[side]..., b.kinetic[side], b.work[side]) == amounts ||
+                    throw(ArgumentError("first electromagnetic inflow differs from wall receipts"))
+            end
+        end
+    end
+    if recent !== nothing
+        for (s, ps) in enumerate(species)
+            earlier = ledger.population_counts[s] - recent.population_counts[s]
+            older = ledger.population_charges[s] - recent.population_charges[s]
+            earlier >= 0 && (iszero(older) || (earlier > 0 && sign(older) == sign(ps.q))) ||
+                throw(ArgumentError("latest electromagnetic inflow exceeds species receipts"))
+        end
+    end
+    return recent
+end
+
+function _ye_capture_right(st, history, inflow = _ye_inflow_history(st))
     Q = _exact_rational
     initial_right = -Q(st.left_plate_charge) - Q(st.background_charge) * Q(st.g.L[1]) -
         sum(history.initial_charges; init = zero(_YeeLayerQ))
-    return initial_right + history.total_charge[2]
+    supplied = inflow === nothing ? zero(initial_right) : inflow.total.charge[2]
+    return initial_right + history.total_charge[2] - supplied
 end
 
-function _ye_cluster_capture_totals(st::YeeElectromagneticPIC{T}, species, flight, dt) where {T}
+function _ye_cluster_capture_totals(
+    st::YeeElectromagneticPIC{T}, species, flight, dt, opening = nothing,
+) where {T}
     _ye_clustered_capture(st) || return nothing
     z = zero(_YeeLayerQ)
     count, charge, impulse, kinetic, work = (0, 0), (z, z), ((z, z, z), (z, z, z)), (z, z), (z, z)
@@ -610,6 +912,8 @@ function _ye_cluster_capture_totals(st::YeeElectromagneticPIC{T}, species, fligh
         Q = _exact_rational
         limit, duration = Q(st.g.L[1]), Q(dt)
         elapsed = z
+        prior_id = opening === nothing ? typemax(UInt64) :
+            opening.last_id - UInt64(sum(opening.amounts.count))
         seen = Set{Tuple{Int,Int}}()
         for cluster in flight.clusters
             elapsed < cluster.elapsed <= duration && !isempty(cluster.arrivals) &&
@@ -626,7 +930,7 @@ function _ye_cluster_capture_totals(st::YeeElectromagneticPIC{T}, species, fligh
                 s, p, side = arrival.population, arrival.slot, arrival.side
                 key = (s, p)
                 1 <= s <= length(species) && p >= 1 && side in (1, 2) &&
-                    isless(previous, key) && !(key in seen) &&
+                    arrival.id <= prior_id && isless(previous, key) && !(key in seen) &&
                     length(seen) < st.max_drift_captures ||
                     throw(ArgumentError("electromagnetic capture group source or count is invalid"))
                 ps = species[s]
@@ -656,7 +960,8 @@ function _ye_cluster_capture_totals(st::YeeElectromagneticPIC{T}, species, fligh
                 throw(ArgumentError("electromagnetic grouped death work and field-energy change disagree"))
         end
         for (s, p) in seen
-            p <= Base.checked_add(length(species[s].weight), population_counts[s]) ||
+            born = opening === nothing ? 0 : opening.population_counts[s]
+            p <= Base.checked_add(length(species[s].weight) - born, population_counts[s]) ||
                 throw(ArgumentError("electromagnetic grouped arrival slot exceeds its starting population"))
         end
         (elapsed < duration || iszero(flight.final_live_work)) ||
@@ -668,7 +973,7 @@ end
 
 function _ye_validate_capture_ledger(
     st::YeeElectromagneticPIC{T}, ledger, species, right, time, step, dt, work, physical,
-    layer_loss, field, grouped = nothing,
+    layer_loss, field, grouped = nothing; inflow = _ye_inflow_history(st), opening = nothing,
 ) where {T}
     ledger isa _YeeEMCaptureLedger{T} ||
         throw(ArgumentError("electromagnetic capture ledger has the wrong precision or phase"))
@@ -678,8 +983,14 @@ function _ye_validate_capture_ledger(
         throw(ArgumentError("electromagnetic capture population inventory differs"))
     lost_count, lost_charge = BigInt(0), zero(_YeeLayerQ)
     for (s, (count, charge, ps)) in enumerate(zip(ledger.initial_counts, ledger.initial_charges, species))
-        count >= length(ps.weight) && isfinite(charge) ||
+        count >= 0 && isfinite(charge) ||
             throw(ArgumentError("electromagnetic capture initial population is invalid"))
+        if inflow !== nothing
+            count = Base.checked_add(count, inflow.population_counts[s])
+            charge += inflow.population_charges[s]
+        end
+        count >= length(ps.weight) ||
+            throw(ArgumentError("electromagnetic live population exceeds its source history"))
         missing = count - length(ps.weight)
         difference = charge - _ye_population_charge(ps)
         if count == length(ps.weight) || iszero(ps.q)
@@ -702,8 +1013,8 @@ function _ye_validate_capture_ledger(
     all(>=(0), ledger.total_count) && sum(BigInt, ledger.total_count) == lost_count <= capture_bound &&
         all(isfinite, ledger.total_charge) && sum(ledger.total_charge) == lost_charge ||
         throw(ArgumentError("electromagnetic capture wall and particle inventories differ"))
-    left = _ye_free_left(st, ledger)
-    right isa _YeeLayerQ && right == _ye_capture_right(st, ledger) &&
+    left = _ye_free_left(st, ledger, inflow)
+    right isa _YeeLayerQ && right == _ye_capture_right(st, ledger, inflow) &&
         right == _yee_closed_right_plate(left, st.background_charge, st.g.L[1], species) ||
         throw(ArgumentError("electromagnetic capture free plate charges differ"))
 
@@ -775,13 +1086,23 @@ function _ye_validate_capture_ledger(
     else
         event === nothing ? zero(_YeeLayerQ) : event.death_work
     end
-    exact_work = ledger.last_transport_work + death_work
+    birth_work = opening === nothing ? zero(_YeeLayerQ) : sum(opening.amounts.work)
+    supplied = opening === nothing ? zero(_YeeLayerQ) : sum(opening.amounts.kinetic) - birth_work
+    if opening !== nothing
+        Q = _exact_rational
+        opening_energy = Q(st.g.dx[1]) *
+            sum(x -> abs2(Q(x)), inflow.last.electric_before; init = zero(_YeeLayerQ)) / 2
+        opening_energy <= ledger.last_field_before ||
+            throw(ArgumentError("electromagnetic opening Ex exceeds pre-step field energy"))
+    end
+    exact_work = ledger.last_transport_work + death_work + birth_work
     isfinite(ledger.last_field_before) && ledger.last_field_before >= 0 &&
         ledger.last_field_defect == field - ledger.last_field_before + exact_work + layer_loss ||
         throw(ArgumentError("electromagnetic capture field work differs from stored fields"))
     energy = (ledger.last_transport_work, ledger.last_field_defect, ledger.last_total_defect)
+    physical_change = ledger.last_total_defect - received + supplied - layer_loss
     all(isfinite, energy) && isequal(_from_exact(T, exact_work), work) &&
-        isequal(_from_exact(T, ledger.last_total_defect - received - layer_loss), physical) ||
+        isequal(_from_exact(T, physical_change), physical) ||
         throw(ArgumentError("electromagnetic capture work differs from completed energy histories"))
     if iszero(step)
         event === nothing && all(iszero, energy) ||
@@ -1014,28 +1335,29 @@ function _ye_drift_capture!(
     return (; stage = next, event, physics, fields, contact)
 end
 
-# A tied group is one field impulse, including arrivals on opposite faces.
-# Each source owns its exact row dotted against the common electric midpoint.
-function _ye_cluster_death!(st::YeeElectromagneticPIC{T}, fields, arrivals, face_rows, net) where {T}
+_ye_plate_rows(st) =
+    ntuple(side -> _yee_cloud_death_sums(one(_YeeLayerQ), side, st.g, st.shape), 2)
+
+# Each face owns its exact row dotted against the common electric midpoint.
+# Positive transfer in this row moves signed charge from cloud to plate.
+function _ye_plate_transfer!(
+    st::YeeElectromagneticPIC{T}, electric, charges, face_rows, net,
+) where {T}
     Q = _exact_rational
     z = zero(_YeeLayerQ)
-    charges = (z, z)
-    for arrival in arrivals
-        side = arrival.side
-        charges = Base.setindex(charges, charges[side] + Q(arrival.q) * Q(arrival.weight), side)
-    end
-    electric, work = fields.E[1], st._charge_workspace
+    work = st._charge_workspace
     left_work = right_work = change = residual = z
     for i in eachindex(electric)
         left, right = face_rows[1][i], face_rows[2][i]
         raw = charges[1] * left + charges[2] * right
         impulse = _from_exact(T, raw)
-        isfinite(impulse) || throw(ArgumentError("electromagnetic capture group impulse must round finite"))
+        isfinite(impulse) ||
+            throw(ArgumentError("electromagnetic plate-transfer impulse must round finite"))
         work.candidate[i] = impulse
         before = Q(electric[i])
         if !iszero(impulse)
             electric[i] = _yee_source_row_exact(before, work.candidate, i, T)
-            net[i] += Q(impulse)
+            net === nothing || (net[i] += Q(impulse))
         end
         after = Q(electric[i])
         midpoint_sum = before + after
@@ -1048,7 +1370,18 @@ function _ye_cluster_death!(st::YeeElectromagneticPIC{T}, fields, arrivals, face
     work_per_charge = (metric * left_work, metric * right_work)
     energy_change = metric * change
     defect = energy_change + sum(map(*, charges, work_per_charge))
-    return (; work_per_charge, energy_change, defect, residual)
+    return _YeeEMPlateTransfer(work_per_charge, energy_change, defect, residual)
+end
+
+function _ye_cluster_death!(st, fields, arrivals, face_rows, net)
+    Q = _exact_rational
+    z = zero(_YeeLayerQ)
+    charges = (z, z)
+    for arrival in arrivals
+        side = arrival.side
+        charges = Base.setindex(charges, charges[side] + Q(arrival.q) * Q(arrival.weight), side)
+    end
+    return _ye_plate_transfer!(st, fields.E[1], charges, face_rows, net)
 end
 
 function _ye_add_live_impulse!(net, impulse)
@@ -1107,21 +1440,33 @@ function _ye_prepare_cluster_endpoints!(::Type{T}, finish, removed, limit, termi
 end
 
 function _ye_cluster_drift!(
-    st::YeeElectromagneticPIC{T}, species, stage, before, plan, duration,
+    st::YeeElectromagneticPIC{T}, species, stage, before, plan, duration, step;
+    inflow = nothing,
 ) where {T}
     Q = _exact_rational
     z = zero(_YeeLayerQ)
     limit = Q(st.g.L[1])
     next = _yl_make_stage(species, stage.candidates, T)
     live = next.candidates
-    slots = [collect(eachindex(ps.weight)) for ps in species]
     start = [map(Q, ps.x[1]) for ps in species]
-    face_rows = ntuple(s -> _yee_cloud_death_sums(one(z), s, st.g, st.shape), 2)
+    face_rows = _ye_plate_rows(st)
     net = map(a -> fill(z, length(a)), st._impulse)
     clusters = _YeeEMDriftCluster{T}[]
-    elapsed = z
+    elapsed, transport = z, z
     fields, output = before, st._candidate
-    spare = first(plan)[1] == duration ? nothing : YeeFields(st.g)
+    transfer = nothing
+    if inflow !== nothing
+        _ye_append_opening!(live, start, inflow, limit)
+        _ye_admit_rest(st, live, _from_exact(T, duration))
+        source = _ye_opening_amounts(inflow, live, (z, z))
+        electric = copy(before.E[1])
+        charges = map(-, source.amounts.charge)
+        receipt = _ye_plate_transfer!(st, electric, charges, face_rows, net[1])
+        transfer = _YeeEMOpeningTransfer(step, inflow, copy(before.E[1]), receipt)
+        fields = YeeFields{1,T}((electric, before.E[2], before.E[3]), before.B)
+    end
+    slots = [collect(eachindex(ps.weight)) for ps in live]
+    spare = isempty(plan) || first(plan)[1] == duration ? nothing : YeeFields(st.g)
     first_hit = firstindex(plan)
     while first_hit <= lastindex(plan)
         contact_time = plan[first_hit][1]
@@ -1141,6 +1486,7 @@ function _ye_cluster_drift!(
         _ye_prepare_cluster_endpoints!(T, finish, removed, limit, contact_time == duration)
         _ye_drift_impulse!(st, live, live, start, finish, interval)
         work = _ye_drift_field!(st, output, fields, interval)
+        transport += work
         _ye_add_live_impulse!(net, st._impulse)
         death = _ye_cluster_death!(st, output, arrivals, face_rows, net[1])
         push!(clusters, _YeeEMDriftCluster(
@@ -1171,10 +1517,11 @@ function _ye_cluster_drift!(
         fields = output
     end
     _ye_store_drift_impulse!(st, net)
-    return (; stage = next, fields, contact = _YeeEMClusterFlight(clusters, final_live_work))
+    contact = isempty(clusters) ? nothing : _YeeEMClusterFlight(clusters, final_live_work)
+    return (; stage = next, fields, contact, transfer, transport = transport + final_live_work)
 end
 
-function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
+function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothing) where {T}
     _yl_require_mode()
     species = _yl_species(particles)
     tau = _require_finite_positive_real("dt", dt, T)
@@ -1208,14 +1555,19 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
         )
         before, previous_loss = layer.before, sum(previous.last_face_loss)
     end
+    inflow_history = _ye_inflow_history(st)
     if capture_enabled
         capture_history = st._capture[]
-        grouped_before = clustered ?
-            _ye_cluster_capture_totals(st, species, st._drift_contact[], st.last_dt[]) : nothing
+        opening_before = _ye_validate_inflow(st, inflow_history, species, st.step[], st.last_dt[])
+        grouped_before = if clustered
+            _ye_cluster_capture_totals(st, species, st._drift_contact[], st.last_dt[], opening_before)
+        else
+            nothing
+        end
         _ye_validate_capture_ledger(
             st, capture_history, species, st.right_plate_charge[], st.time[], st.step[],
             st.last_dt[], st.last_work[], st.last_physical_energy_change[], previous_loss, oldfield,
-            grouped_before,
+            grouped_before; inflow = inflow_history, opening = opening_before,
         )
         if drift_capture && !clustered
             _ye_validate_drift_contact(st, st._drift_contact[], capture_history, st.last_dt[])
@@ -1234,6 +1586,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     stage, g = st._stage[], st.g
     Q = _exact_rational
     duration, length_exact = Q(tau), Q(g.L[1])
+    opening_rows = _ye_admit_inflow(st, species, inflow, duration)
     half = duration / 2
     capture = nothing
     plan = clustered ? Tuple{_YeeLayerQ,Int,Int,Int}[] : nothing
@@ -1280,11 +1633,25 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     tied && throw(ArgumentError("electromagnetic drift capture requires a unique earliest hit"))
     next_stage, fields = stage, st._candidate
     event, outgoing, contact = nothing, nothing, nothing
+    transfer, opening, grouped_transport = nothing, nothing, z
     group_hit = clustered && !isempty(plan)
-    if group_hit
-        _ye_exclude_exit(st, species, tau, oldenergy, Set((s, p) for (_, s, p, _) in plan))
-        result = _ye_cluster_drift!(st, species, stage, before, sort!(plan), duration)
+    if group_hit || opening_rows !== nothing
+        sort!(plan)
+        captured = Set((s, p) for (_, s, p, _) in plan)
+        opening_rows === nothing && _ye_exclude_exit(st, species, tau, oldenergy, captured)
+        result = _ye_cluster_drift!(
+            st, species, stage, before, plan, duration, next_step; inflow = opening_rows,
+        )
         next_stage, fields, contact = result.stage, result.fields, result.contact
+        transfer, grouped_transport = result.transfer, result.transport
+        if transfer !== nothing
+            opening = _ye_opening_amounts(
+                transfer.particles, species, transfer.transfer.work_per_charge,
+            )
+            supplied_kinetic = sum(opening.amounts.kinetic)
+            enlarged_energy = oldenergy + supplied_kinetic + max(z, transfer.transfer.energy_change)
+            _ye_exclude_exit(st, species, tau, enlarged_energy, captured)
+        end
     elseif drift_capture && capture !== nothing
         result = _ye_drift_capture!(st, species, stage, before, capture, elapsed, duration)
         next_stage, fields, event, outgoing, contact =
@@ -1323,8 +1690,10 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
         change = _ye_physical_energy(st, next_stage.candidates, fields) - oldenergy
     else
         # Preserve the endpoint bracket of each live map before any damping.
-        grouped = _ye_cluster_capture_totals(st, next_stage.candidates, contact, tau)
-        transport = if contact === nothing
+        grouped = _ye_cluster_capture_totals(st, next_stage.candidates, contact, tau, opening)
+        transport = if transfer !== nothing
+            grouped_transport
+        elseif contact === nothing
             _yee_source_work_rational(before.E, fields.E, st._impulse, g.dx[1])
         elseif clustered
             grouped.transport
@@ -1348,20 +1717,30 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
         else
             (z, z)
         end
-        exact_work = transport + death_work
+        birth_work = opening === nothing ? z : sum(opening.amounts.work)
+        supplied = opening === nothing ? z : sum(opening.amounts.kinetic) - birth_work
+        exact_work = transport + death_work + birth_work
         newfield = _yee_layer_energy(fields, st)
         work = _from_exact(T, exact_work)
         change = _kinetic_energy_rational(next_stage.candidates) + newfield - oldenergy
         if capture_enabled
             loss = sum(losses)
+            next_inflow_history = inflow_history === nothing ? nothing :
+                _ye_next_inflow(inflow_history, transfer, opening)
+            checked_opening = _ye_validate_inflow(
+                st, next_inflow_history, next_stage.candidates, next_step, tau,
+            )
             next_capture_history = _ye_next_capture_ledger(
                 capture_history, event, outgoing, transport, oldfield,
-                newfield - oldfield + exact_work + loss, change + wall_energy + loss, grouped,
+                newfield - oldfield + exact_work + loss,
+                change + wall_energy - supplied + loss,
+                grouped,
             )
-            right = _ye_capture_right(st, next_capture_history)
+            right = _ye_capture_right(st, next_capture_history, next_inflow_history)
             _ye_validate_capture_ledger(
                 st, next_capture_history, next_stage.candidates, right, next_time, next_step, tau,
-                work, _from_exact(T, change), loss, newfield, grouped,
+                work, _from_exact(T, change), loss, newfield, grouped;
+                inflow = next_inflow_history, opening = checked_opening,
             )
             if drift_capture && !clustered
                 _ye_validate_drift_contact(st, contact, next_capture_history, tau)
@@ -1383,12 +1762,18 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     all(isfinite, (defect, physical)) ||
         throw(ArgumentError("electromagnetic energy histories must round finite"))
     # Every required candidate, diagnostic and clock is complete before publication.
-    if capture === nothing && !group_hit
+    if capture === nothing && !group_hit && transfer === nothing
         for (ps, candidate) in zip(species, stage.candidates)
             copyto!(ps.x[1], candidate.x[1])
             foreach(copyto!, ps.v, candidate.v)
         end
     else
+        # Reserve every growing leaf before changes to any public lengths or values.
+        for (ps, candidate) in zip(species, next_stage.candidates)
+            for (out, input) in zip(_yl_particle_arrays(ps), _yl_particle_arrays(candidate))
+                length(out) < length(input) && sizehint!(out, length(input))
+            end
+        end
         for (ps, candidate) in zip(species, next_stage.candidates)
             for (out, input) in zip(_yl_particle_arrays(ps), _yl_particle_arrays(candidate))
                 resize!(out, length(input))
@@ -1409,5 +1794,6 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
         st.right_plate_charge[] = right
     end
     drift_capture && (st._drift_contact[] = contact)
+    st._inflow === nothing || (st._inflow[] = next_inflow_history)
     return st
 end
