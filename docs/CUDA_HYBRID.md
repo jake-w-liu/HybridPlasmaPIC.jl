@@ -37,10 +37,7 @@ from the ordinary extension tests. The main CI matrix checks exact CUDA 6.4.1
 on minimum Julia and supported CUDA 6.x on latest Julia. It imports the complete
 extension and checks dispatch, dependency provenance and pure host admission;
 it performs no resident evolution and establishes no NVIDIA numerical result.
-The latest hosted job at `38d1cd1` passes all 38 host checks on actual Julia
-1.13.3 ([job log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42556458252/job/128963184703));
-root checked the raw log and exact checkout. Minimum-Julia host acceptance and
-full integrated acceptance remain pending.
+Both hosted CUDA jobs passed at `f3fba9a` in [run 46798933951](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951), with Julia 1.12.7 and 1.13.4. They cover host admission and extension loading. NVIDIA execution remains pending.
 
 `test/test_cuda_hybrid_device.jl` requires functional CUDA/cuFFT and has no
 hardware skip. Its small odd/even cases compare complete resident evolution
@@ -158,6 +155,9 @@ stream restoration precede the host pointer/phase commit. Private scratch may
 change on failure. Fatal device/context loss, OOM and asynchronous driver errors
 propagate; reuse of a poisoned context is not promised. The solver does not
 destroy caller contexts or automatically reclaim the global memory pool.
+The factory leaves the caller's CUDA scalar-indexing policy in place. The device
+lifecycle tests run with scalar indexing disabled and include a separate check of
+the caller's scoped setting.
 
 ## Phase, diagnostics and continuation
 

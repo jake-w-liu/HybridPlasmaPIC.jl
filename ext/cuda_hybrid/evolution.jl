@@ -37,7 +37,6 @@ function _CH.cuda_hybrid_stepper(
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA hybrid requires a functional CUDA device and cuFFT"))
-    CUDA.allowscalar(false)
     owners = _ch_populations(species)
     scalars = Tuple{Float64,Float64}[]
     factors = _CH._BorisSpeciesFactors{Float64}[]

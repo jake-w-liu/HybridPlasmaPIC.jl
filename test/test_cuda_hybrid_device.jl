@@ -70,6 +70,17 @@ end
         @test ext._ch_independent(Any[a, b]) === nothing
         @test_throws ArgumentError ext._ch_independent(Any[a, alias])
     end
+    @testset "constructor preserves the caller's scalar-indexing scope" begin
+        host = loaded_species(4, 1)
+        particles = map(device_particle, host)
+        model = HybridModel(IsothermalElectrons(0.0))
+        CUDA.allowscalar() do
+            @test particles[1].x[1][1] == host[1].x[1][1]
+            cuda_hybrid_stepper((4,), (4.0,), model, particles; dt = 1 / 128)
+            @test particles[1].x[1][1] == host[1].x[1][1]
+        end
+        @test_throws ErrorException particles[1].x[1][1]
+    end
     for n in (8, 9)
         @testset "CPU discrete map and continuation N=$n" begin
             h, nb = 1 / 128, 2
