@@ -105,13 +105,7 @@ function _pencil_es_source_ranges(owned, n, nranks)
         throw(ArgumentError("Pencil electrostatic saved rank ranges have the wrong shape or type"))
     all(r -> r[1] == 1:n[1], owned) ||
         throw(ArgumentError("Pencil electrostatic saved input pencils must own the complete x axis"))
-    partitions = ntuple(d -> sort!(unique([r[d] for r in owned]); by = first), 3)
-    starts = map(axis -> map(first, axis), partitions)
-    _pencil_partition_cover(partitions, starts, n)
-    prod(axis -> BigInt(length(axis)), partitions) == nranks &&
-        length(Set(owned)) == nranks ||
-        throw(ArgumentError("Pencil electrostatic saved ranks do not form a unique Cartesian cover"))
-    return owned
+    return _pencil_checkpoint_validate_cover(owned, n, "Pencil electrostatic")
 end
 
 function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks; repartition = false) where {T}
@@ -541,16 +535,6 @@ function _pencil_es_saved_layout(state, owned)
     )
 end
 
-function _pencil_es_copy_intersection!(targets, fields, overlap, owned, permutation)
-    for I in CartesianIndices(overlap)
-        J = ntuple(d -> I[permutation[d]] - first(owned[permutation[d]]) + 1, 3)
-        for c = 1:4
-            targets[c][I] = fields[c][J...]
-        end
-    end
-    return nothing
-end
-
 function _pencil_es_repartition_rank(
     model::DistributedElectrostaticPIC{T,G,R,P},
     manifest,
@@ -576,7 +560,9 @@ function _pencil_es_repartition_rank(
         incoming = _pencil_es_validate_rank_state(
             state, manifest, model, s - 1, configuration, layout, source,
         )
-        _pencil_es_copy_intersection!(targets, (state.fields.E..., state.fields.rho), overlap, source, layout.permutation)
+        _pencil_checkpoint_copy_intersection!(
+            targets, (state.fields.E..., state.fields.rho), overlap, source, layout.permutation,
+        )
         copied += length(CartesianIndices(overlap))
         for (destination, ps) in zip(populations, incoming)
             indices = findall(p -> _pencil_contains(owned, _pencil_particle_anchor(ps, model.g, p)), eachindex(ps.weight))

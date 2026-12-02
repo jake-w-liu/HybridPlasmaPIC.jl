@@ -77,3 +77,25 @@ function _pencil_checkpoint_rank_state(path, digest, label)
         HybridPlasmaPIC.Serialization.deserialize(io)
     end
 end
+
+function _pencil_checkpoint_validate_cover(owned, n, label)
+    partitions = ntuple(d -> sort!(unique([r[d] for r in owned]); by = first), 3)
+    starts = map(axis -> map(first, axis), partitions)
+    _pencil_partition_cover(partitions, starts, n)
+    prod(axis -> BigInt(length(axis)), partitions) == length(owned) &&
+        allunique(owned) ||
+        throw(ArgumentError("$label saved ranks do not form a unique Cartesian cover"))
+    return owned
+end
+
+# Each target uses logical global indices. A saved parent uses local indices in
+# memory order, whose axes can differ from both logical and destination order.
+function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned, order)
+    for I in CartesianIndices(overlap)
+        J = ntuple(d -> I[order[d]] - first(owned[order[d]]) + 1, 3)
+        for c in eachindex(targets)
+            targets[c][I] = fields[c][J...]
+        end
+    end
+    return nothing
+end

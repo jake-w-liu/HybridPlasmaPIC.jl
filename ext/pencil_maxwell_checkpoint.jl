@@ -111,7 +111,7 @@ function _pencil_maxwell_manifest(path, model, nranks; repartition = false)
     _pencil_maxwell_checkpoint_keys(record, required)
     source_ranks = nranks
     if repartition
-        record.nranks isa Int && 1 <= record.nranks <= prod(Base.tail(model.g.n)) ||
+        record.nranks isa Int && 1 <= record.nranks <= prod(BigInt, Base.tail(model.g.n)) ||
             throw(ArgumentError("Pencil Maxwell saved rank count must fit the physical grid"))
         source_ranks = record.nranks
     end
@@ -414,12 +414,7 @@ function _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, n
     bounds = MPI.Allreduce(local_bounds, +, comm)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "saved pencil cover") do
         owned = [ntuple(d -> bounds[2d-1, source]:bounds[2d, source], 3) for source = 1:source_ranks]
-        partitions = ntuple(d -> sort!(unique([box[d] for box in owned]); by = first), 3)
-        _pencil_partition_cover(partitions, map(axis -> map(first, axis), partitions), model.g.n)
-        prod(axis -> BigInt(length(axis)), partitions) == source_ranks &&
-            length(Set(owned)) == source_ranks ||
-            throw(ArgumentError("Pencil Maxwell saved ranks do not form a unique Cartesian cover"))
-        owned
+        _pencil_checkpoint_validate_cover(owned, model.g.n, "Pencil Maxwell")
     end
 end
 
@@ -438,13 +433,7 @@ function _pencil_maxwell_repartition_rank(model, manifest, location, source_boxe
             throw(ArgumentError("Pencil Maxwell logical bounds differ from the discovered layout"))
         _pencil_maxwell_validate_rank_state(state, manifest, model, source - 1, manifest.nranks, layout)
         fields = (state.fields.E..., state.fields.B...)
-        order = layout.permutation
-        for I in CartesianIndices(overlap)
-            J = ntuple(d -> I[order[d]] - first(box[order[d]]) + 1, 3)
-            for c = 1:6
-                targets[c][I] = fields[c][J...]
-            end
-        end
+        _pencil_checkpoint_copy_intersection!(targets, fields, overlap, box, layout.permutation)
         copied += length(CartesianIndices(overlap))
     end
     copied == length(parent(model.fields.E[1])) ||

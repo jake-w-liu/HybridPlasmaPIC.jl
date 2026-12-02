@@ -622,3 +622,5 @@ end
         rank < half && MPI.free(source_comm)
     end
 end
+
+include("test_distributed_maxwell_repartition.jl")
