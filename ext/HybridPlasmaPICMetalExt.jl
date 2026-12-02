@@ -902,4 +902,8 @@ function HybridPlasmaPIC.disallow_scalar_indexing!(::Val{:metal})
     return nothing
 end
 
+include("metal_electrostatic/kernels.jl")
+include("metal_electrostatic/evolution.jl")
+include("metal_electrostatic/checkpoint.jl")
+
 end # module

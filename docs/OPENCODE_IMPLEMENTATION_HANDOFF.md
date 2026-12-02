@@ -266,11 +266,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P12](#p12).
 
-**Current state:** CUDA has D1 Float64 CIC isothermal hybrid and signed-species electrostatic resident lifecycles. The new electrostatic policy retains integer-time phase and reports its projected charge modes. Actual NVIDIA acceptance, Metal residency and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
+**Current state:** CUDA has D1 Float64 CIC isothermal hybrid and electrostatic lifecycles. Metal has a D1 Float32 resident electrostatic solver with signed CIC, a device Gauss scan and full integer-time restart. Actual NVIDIA and Apple GPU qualification and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md).
 
-**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/evolution.jl`, `ext/cuda_hybrid/checkpoint.jl`, `ext/cuda_electrostatic/evolution.jl`, `ext/cuda_electrostatic/checkpoint.jl`.
+**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_electrostatic/`, `ext/metal_electrostatic/`.
 
-**Deliver:** Accept the current CUDA family, then implement D2/3/F32/other shapes/variable intervals/range scope and a genuine Metal resident field-plus-particle lifecycle.
+**Deliver:** Accept current CUDA and Metal families. Extend dimensions, precision, shapes, variable intervals and active-range recovery.
 
 **Close only when:** Actual-device init/prime/repeated coupled steps, independent dispersion/constraints/work, late async rejection and changed-count raw/archive continuation; measured absence of per-step full field/particle host solves/copies.
 
@@ -279,7 +279,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P13](#p13), [P35](#p35).
 
-**Current state:** CUDA periodic D1/3V Float64 Yee EM stages nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the actual source. NVIDIA qualification, Metal field lifecycles, broader closures, sources and geometry/device combinations remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
+**Current state:** CUDA periodic D1/3V Float64 Yee EM stages nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the actual source. NVIDIA qualification, Metal hybrid and EM lifecycles, broader closures, sources and geometry/device combinations remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
 
 **Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/HybridPlasmaPICMetalExt.jl`.
 
