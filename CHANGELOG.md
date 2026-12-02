@@ -86,6 +86,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   perpendicular polarization. Staged magnetic moments drive both rings and
   mirror forces, with local kinetic and field work in schema-5 restart.
   [Pitch scattering](docs/SLAB_GYROKINETIC.md#optional-local-lorentz-pitch-diffusion).
+- The reduced electromagnetic slab advances signed kinetic gyrocentres and the
+  parallel vector potential using one gyroaveraged current and force coupling.
+  Schema 8 retains the canonical phase, magnetic energy and current diagnostics.
+  [Electromagnetic slab](docs/SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
 - `AdaptiveMaxwellSourced` advances prescribed edge-current impulses with
   exact nodal continuity, signed field work and matching-topology restart.
   The path coupler deposits periodic and coarse/fine trajectories, shares
@@ -98,6 +102,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   and permeability per leaf. Its weighted field metrics govern the update,
   CFL, Gauss, energy and restart, including when Ohmic current is active.
   [Linear media](docs/ADAPTIVE_MAXWELL_VACUUM.md).
+- Sourced adaptive Maxwell transfers completed states across dyadic meshes
+  that preserve material regions and PEC charge strata. Schema 4 replays
+  pending transfers and retains mesh work separately from physical work.
+  [Sourced regridding](docs/ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state).
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart.

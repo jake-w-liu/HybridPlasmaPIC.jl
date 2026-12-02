@@ -210,11 +210,12 @@ The public clock `time` advances by repeated represented additions of
 interval. The additional `last_subcycle` report gives the batch's start,
 duration, interval count, endpoint modified energies, and exact totals of
 current and rounding work. Its modified-energy change equals total rounding
-work minus total current work. A later successful single step clears this
-report.
+work minus total current work, which includes Joule work when conductivity
+is active. A later successful single step clears this report.
 
-A completed batch writes sourced schema 2. Restore accepts it alongside the
-older schema 1 single-step state and checks the batch's fixed-clock replay,
-duration, counted intervals and final modified energy. This is synchronized
-global substepping on adaptive geometry. Different time steps at different
-leaves and local interface current reconciliation remain open.
+A fixed-topology batch without conductivity writes sourced schema 2.
+With conductivity active, schema 3 also stores the individual Joule receipts.
+Schema 4 wraps the corresponding physical record after a regrid. Restore
+checks the batch's fixed clock, duration, interval count and endpoint
+modified energy. Per-leaf time steps and local interface current
+reconciliation remain open.
