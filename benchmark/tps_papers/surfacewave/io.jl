@@ -22,3 +22,15 @@ function table(path, rows)
         end
     end
 end
+
+function numeric_rows(path)
+    open(path) do io
+        h = Tuple(Symbol.(split(readline(io), ',')))
+        length(unique(h)) == length(h) || error("duplicate columns: $path")
+        map(eachline(io)) do line
+            v = Tuple(parse.(Float64, split(line, ',')))
+            all(isfinite, v) || error("nonfinite input: $path")
+            NamedTuple{h}(v)
+        end
+    end
+end
