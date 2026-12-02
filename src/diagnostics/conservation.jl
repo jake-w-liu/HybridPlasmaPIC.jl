@@ -368,21 +368,23 @@ end
 """
     electron_conduction_diagnostics(stepper, species)
 
-Instantaneous field-aligned conduction budget at the current integer-time
+Instantaneous field-aligned or flux-limited conduction budget at the current integer-time
 pressure and B, using a private fresh deposition of the supplied ions. Returns
 exact rational integrals of the computed, unrounded conduction source, prepared
 channel dissipation and measured adjoint defect. This is neither the last RK
 stage's history nor the rounded complete pressure source. FFTW and the two
 preparations can produce a nonzero defect. Public state and RNG are unchanged;
-the grid's usual nonconcurrent FFT scratch contract still applies.
+the grid's usual nonconcurrent FFT scratch contract still applies. Flux-limited
+diagnostics also return the positive-temperature entropy rate and its defects,
+the constitutive and prepared squared cap fractions, and the entropy domain.
 """
 function electron_conduction_diagnostics(
     st::HybridStepper{D,T},
     species::_HybridPopulations{D,T},
 ) where {D,T}
     closure, g = st.model.closure, st.g
-    closure isa FieldAlignedConductingElectrons ||
-        throw(ArgumentError("conduction diagnostics require FieldAlignedConductingElectrons"))
+    closure isa Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons} ||
+        throw(ArgumentError("conduction diagnostics require a field-aligned or flux-limited closure"))
     _validate_pressure_step_state(st, species)
     density = zeros(T, g.n)
     if species isa ParticleSet
@@ -400,6 +402,10 @@ function electron_conduction_diagnostics(
         end
     end
     _validate_transport_density(density, T(st.model.nfloor), "conduction diagnostic")
+    return _electron_conduction_budget(st, density, closure, g)
+end
+
+function _electron_conduction_budget(st, density, closure::FieldAlignedConductingElectrons, g::FourierGrid{D,T}) where {D,T}
     Q = Rational{BigInt}
     source = zeros(Q, g.n)
     quotient = zeros(Q, g.n)
@@ -431,6 +437,50 @@ function electron_conduction_diagnostics(
         variance_rate = variance_rate,
         channel_dissipation = channel_dissipation,
         adjoint_defect = variance_rate + coefficient * channel_dissipation,
+    )
+end
+
+function _electron_conduction_budget(
+    st,
+    density,
+    closure::FluxLimitedConductingElectrons,
+    g::FourierGrid{D,T},
+) where {D,T}
+    pe = st.fields.pe
+    coefficient = _exact_rational(_pressure_heat_gamma(T(closure.γ)))
+    volume = prod(_exact_rational, g.dx)
+    gminus = _exact_rational(T(closure.γ)) - 1
+    Q = Rational{BigInt}
+    source = zeros(Q, g.n)
+    quotient = zeros(Q, g.n)
+    # Both stages and diagnostics preserve the transport reduction at kappa=0.
+    if !iszero(closure.κ)
+        _conduction_quotient!(quotient, pe, density, g)
+    end
+    report = _flux_limited_conduction!(
+        source, quotient, coefficient, closure, pe, _conduction_storage(g, closure), g;
+        budget = true,
+    )
+    variance_rate = volume * sum(I -> quotient[I] * source[I], eachindex(source))
+    channel_dissipation = volume * report.dissipation
+    entropy_scale = volume * coefficient / gminus
+    return (
+        scope = :instantaneous,
+        time = st.time[],
+        step = st.step[],
+        pressure_time_offset = zero(T),
+        magnetic_time_offset = zero(T),
+        internal_energy_rate = volume * sum(source) / gminus,
+        variance_rate = variance_rate,
+        channel_dissipation = channel_dissipation,
+        adjoint_defect = variance_rate + coefficient * channel_dissipation,
+        entropy_domain = report.entropy_domain,
+        entropy_rate = entropy_scale * report.entropy_bracket,
+        entropy_target = entropy_scale * report.entropy_target,
+        entropy_chain_defect = entropy_scale * (report.entropy_adjoint_target - report.entropy_target),
+        entropy_adjoint_defect = entropy_scale * (report.entropy_bracket - report.entropy_adjoint_target),
+        max_constitutive_cap_fraction_squared = report.max_constitutive_cap_fraction_squared,
+        max_prepared_cap_fraction_squared = report.max_prepared_cap_fraction_squared,
     )
 end
 

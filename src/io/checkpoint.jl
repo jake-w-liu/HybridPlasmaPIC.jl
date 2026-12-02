@@ -293,6 +293,7 @@ const _TRANSPORT_POLICY_VERSION = 1
 # Original pressure/density quotient preparation and projected conduction.
 const _CONDUCTION_POLICY_VERSION = 2
 const _FIELD_ALIGNED_CONDUCTION_POLICY_VERSION = 3
+const _FLUX_LIMITED_CONDUCTION_POLICY_VERSION = 4
 
 _validate_checkpoint_conduction_state(s, ::ElectronClosure) = nothing
 function _validate_checkpoint_conduction_state(s, ::ConductingElectrons)
@@ -328,9 +329,25 @@ function _validate_checkpoint_conduction_state(s, closure::FieldAlignedConductin
     return nothing
 end
 
+function _validate_checkpoint_conduction_state(s, closure::FluxLimitedConductingElectrons)
+    expected = _conduction_checkpoint_state(closure)
+    _validate_checkpoint_container(s, keys(expected))
+    all(key -> getproperty(s, key) === getproperty(expected, key), keys(expected)) ||
+        throw(ArgumentError("unsupported flux-limited conduction checkpoint policy"))
+    _validate_flux_pressure(s.pe, closure)
+    for array in (s.B..., s.E...)
+        _validate_pressure_finite(array, "flux-limited checkpoint field")
+    end
+    return nothing
+end
+
 function _validate_checkpoint_transport_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
     _validate_checkpoint_container(s, (:transport_policy_version, :Eforce))
     _validate_checkpoint_conduction_state(s, s.model.closure)
+    if !(s.model.closure isa FluxLimitedConductingElectrons) &&
+       (haskey(s, :conduction_saturation) || haskey(s, :conduction_admission))
+        throw(ArgumentError("flux-limited conduction tags require a flux-limited closure"))
+    end
     s.transport_policy_version === _TRANSPORT_POLICY_VERSION || throw(
         ArgumentError(
             "checkpoint transport_policy_version $(repr(s.transport_policy_version)) ≠ $_TRANSPORT_POLICY_VERSION",
@@ -829,6 +846,13 @@ _conduction_checkpoint_state(::FieldAlignedConductingElectrons) = (
     conduction_operator = :odd_tensor_diagonal_nyquist,
     conduction_direction = :original_Q_nonzero_projector,
     conduction_preparation = :two_term_axis_null_gradient_flux,
+)
+_conduction_checkpoint_state(::FluxLimitedConductingElectrons) = (
+    conduction_policy_version = _FLUX_LIMITED_CONDUCTION_POLICY_VERSION,
+    conduction_operator = :odd_joint_diagonal_nyquist,
+    conduction_saturation = :harmonic_cm77_original_factors,
+    conduction_preparation = :two_term_axis_null_gradient_flux,
+    conduction_admission = :prepared_vector_cap_projected_entropy,
 )
 _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) = merge(
     (
@@ -1438,6 +1462,10 @@ Nyquist, direction and preparation tags. Incoming B is validated against the
 saved coefficients, including zero-to-active restore. Both original coefficients
 and gamma replace matching-concrete-type model values; derived norm and gradient
 scratch retain their identity and are not loaded.
+`FluxLimitedConductingElectrons` requires integer policy 4 and the exact
+harmonic cap, channel, preparation and admission tags. Restore validates the
+incoming pressure and model coefficients. Derived flux and source arrays are
+recomputed after restore.
 Collection destinations require the same number of ordered populations and
 matching dimension/precision. Each population keeps its existing storage while
 saved charge, mass, provenance and phase space replace its values. Every

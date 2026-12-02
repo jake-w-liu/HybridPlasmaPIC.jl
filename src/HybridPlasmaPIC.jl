@@ -111,6 +111,7 @@ include("electrons/ohms_law.jl")
 include("fields/sheared_hybrid_operators.jl")
 include("electrons/energy_equation.jl")
 include("electrons/field_aligned_conduction.jl")
+include("electrons/flux_limited_conduction.jl")
 
 # --- Integrators ---
 include("integrators/abstract_integrator.jl")
@@ -282,6 +283,7 @@ export ElectronClosure,
     TransportElectrons,
     ConductingElectrons,
     FieldAlignedConductingElectrons,
+    FluxLimitedConductingElectrons,
     IsothermalElectrons,
     PolytropicElectrons,
     CGLElectrons,

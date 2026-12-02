@@ -23,6 +23,7 @@ on:
           - rk4-affine
           - electron-conduction
           - field-aligned-conduction
+          - flux-limited-conduction
           - slab-gyrokinetic
           - sheared-hybrid
           - toroidal-annulus
@@ -96,7 +97,7 @@ jobs:
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()
-            if ENV["IMPLEMENTATION_SUITE"] in ("bounded-fields", "longitudinal-pic", "yee-electromagnetic-pic", "electron-conduction", "field-aligned-conduction", "source-representation")
+            if ENV["IMPLEMENTATION_SUITE"] in ("bounded-fields", "longitudinal-pic", "yee-electromagnetic-pic", "electron-conduction", "field-aligned-conduction", "flux-limited-conduction", "source-representation")
               Pkg.add("JET")
             end'
           julia --project=. -e '
@@ -125,6 +126,7 @@ jobs:
               "electromagnetic-continuity" => ("test_empic_relativistic_species.jl",),
               "electron-conduction" => ("test_electron_conduction.jl", "test_evolving_pressure.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl", "test_scalar_pressure_range.jl"),
               "field-aligned-conduction" => ("test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
+              "flux-limited-conduction" => ("test_flux_limited_conduction.jl", "test_field_aligned_conduction.jl", "test_electron_conduction.jl", "test_transport_electrons_io.jl", "test_scalar_pressure_range.jl", "test_implicit_hybrid_pressure.jl"),
               "yee-electromagnetic-pic" => ("test_yee_electromagnetic_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "longitudinal-pic" => ("test_yee_absorbing_longitudinal_pic.jl", "test_yee_impact_longitudinal_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "rk4-affine" => ("test_rk4_original_duration.jl", "test_rk4_mixed_stability.jl", "test_transport_electrons.jl", "test_phase_helpers.jl"),

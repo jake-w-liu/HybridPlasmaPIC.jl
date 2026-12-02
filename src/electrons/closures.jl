@@ -216,8 +216,111 @@ function _field_aligned_coefficient(name, value, ::Type{T}) where {T}
     return converted
 end
 
+"""
+    FluxLimitedConductingElectrons(γ=5/3; kappa, electron_mass, alpha=0.4*sqrt(2/pi),
+        conductivity=:constant, reference_temperature=1)
+
+Stored scalar electron pressure with isotropic harmonic flux limiting on a
+serial periodic CPU `HybridStepper`. The cap is
+`alpha*pe*sqrt((pe/ne)/electron_mass)`, with electron mass in reference ion
+mass units. `:constant` uses the supplied normalized `kappa` and `:spitzer`
+uses `kappa*((pe/ne)/reference_temperature)^(5/2)`.
+
+Set finite pressure before initialization. Active conduction admits positive
+pressure or a uniformly zero pressure state. Each nonuniform stage must pass
+the prepared vector flux cap and the projected conductive entropy check.
+`kappa=0` uses the existing transport arithmetic. See
+`docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md` for the numerical domain and policy-4
+checkpoint contract.
+"""
+struct FluxLimitedConductingElectrons{T<:Union{Float32,Float64}} <: ElectronClosure
+    γ::T
+    κ::T
+    electron_mass::T
+    α::T
+    conductivity::Symbol
+    reference_temperature::T
+
+    function FluxLimitedConductingElectrons{T}(
+        γ::Real = 5 / 3;
+        kappa::Real,
+        electron_mass::Real,
+        alpha::Real = 0.4 * sqrt(2 / pi),
+        conductivity::Symbol = :constant,
+        reference_temperature::Real = 1,
+    ) where {T<:Union{Float32,Float64}}
+        gamma = _require_finite_real("gamma", γ, T)
+        γ > 1 && gamma > one(T) ||
+            throw(ArgumentError("flux-limited electron gamma must be greater than one"))
+        κ = _field_aligned_coefficient("kappa", kappa, T)
+        mass = _flux_limited_positive("electron_mass", electron_mass, T)
+        α = _flux_limited_positive("alpha", alpha, T)
+        reference = _flux_limited_positive("reference_temperature", reference_temperature, T)
+        _validate_flux_conductivity_law(conductivity)
+        return new{T}(gamma, κ, mass, α, conductivity, reference)
+    end
+end
+
+function FluxLimitedConductingElectrons(
+    γ::Real = 5 / 3;
+    kappa::Real,
+    electron_mass::Real,
+    alpha::Real = 0.4 * sqrt(2 / pi),
+    conductivity::Symbol = :constant,
+    reference_temperature::Real = 1,
+)
+    T = float(promote_type(
+        typeof(γ),
+        typeof(kappa),
+        typeof(electron_mass),
+        typeof(alpha),
+        typeof(reference_temperature),
+    ))
+    T === Float32 || T === Float64 ||
+        throw(ArgumentError("flux-limited closure coefficients require Float32 or Float64"))
+    return FluxLimitedConductingElectrons{T}(
+        γ; kappa, electron_mass, alpha, conductivity, reference_temperature,
+    )
+end
+
+function _flux_limited_positive(name, value, ::Type{T}) where {T}
+    converted = _require_finite_real(name, value, T)
+    _stored_positive(value) && _stored_positive(converted) ||
+        throw(ArgumentError("$name must be positive at original and conduction precision"))
+    return converted
+end
+
+function _validate_flux_conductivity_law(conductivity)
+    conductivity === :constant || conductivity === :spitzer ||
+        throw(ArgumentError("flux-limited conductivity must be :constant or :spitzer"))
+    return nothing
+end
+
+closure_gamma(c::FluxLimitedConductingElectrons) = c.γ
+_evolves_pressure(::FluxLimitedConductingElectrons) = true
+_transports_electrons(::FluxLimitedConductingElectrons) = true
+electron_pressure!(::Any, ::Any, ::FluxLimitedConductingElectrons) =
+    throw(ArgumentError("FluxLimitedConductingElectrons requires stored pressure; use ohms_law!"))
+
+function _electron_conductivity(c::FluxLimitedConductingElectrons, ::Type{T}) where {T}
+    T === Float32 || T === Float64 ||
+        throw(ArgumentError("flux-limited conduction requires a Float32 or Float64 grid"))
+    _validate_flux_conductivity_law(c.conductivity)
+    _flux_limited_positive("electron_mass", c.electron_mass, T)
+    _flux_limited_positive("alpha", c.α, T)
+    _flux_limited_positive("reference_temperature", c.reference_temperature, T)
+    # This result selects the active scalar transport path. The flux itself
+    # uses the original closure coefficients, even if grid precision differs.
+    return _field_aligned_coefficient("kappa", c.κ, T)
+end
+
 const _ScalarTransportClosure =
-    Union{TransportElectrons,ConductingElectrons,FieldAlignedConductingElectrons}
+    Union{
+        TransportElectrons,
+        ConductingElectrons,
+        FieldAlignedConductingElectrons,
+        FluxLimitedConductingElectrons,
+    }
 closure_gamma(c::FieldAlignedConductingElectrons) = c.γ
 _evolves_pressure(::FieldAlignedConductingElectrons) = true
 _transports_electrons(::FieldAlignedConductingElectrons) = true

@@ -402,6 +402,21 @@ function _sqrt_from_exact(
     return negative ? -magnitude : magnitude
 end
 
+# Directed positive root with a rational output scale. The root mantissa stays
+# in [1, 2] even when the complete root cannot be represented in grid precision.
+function _scaled_positive_rational_root(::Type{T}, value::Rational{BigInt}, mode) where {T}
+    value > 0 || throw(ArgumentError("scaled square root requires a positive rational"))
+    n, d = numerator(value), denominator(value)
+    power = ndigits(n; base = 2) - ndigits(d; base = 2)
+    if power >= 0 ? n < d << power : n << -power < d
+        power -= 1
+    end
+    exponent = fld(power, 2)
+    reduced = _exact_binary_scale(value, -2exponent)
+    mantissa = _sqrt_from_exact(T, reduced, Int128(0), mode, false)
+    return _exact_binary_scale(mantissa, exponent)
+end
+
 # Exact totals use bounded integer accumulation when the represented exponents
 # permit it; the wider path retains every finite stored operand.
 function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Float32,Float64}}

@@ -192,6 +192,11 @@ unverified. See
   nonzero B. Serial periodic CPU and fixed-step ion-ion composition are the
   implemented scope, with complete policy-3 restart and fresh-density budgets.
   [Source contract and pending acceptance](docs/FIELD_ALIGNED_CONDUCTION.md).
+- `FluxLimitedConductingElectrons(γ=5/3; kappa, electron_mass)` evolves scalar
+  pressure with a joint vector heat-flux cap. Select constant conductivity or
+  `conductivity=:spitzer`. The serial periodic CPU implementation checks the
+  prepared flux and projected conductive entropy at each active stage and
+  saves policy-4 state. [Model, admitted domain and validation status](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 - `CGLElectrons(p⊥0, p∥0, n0, B0)` — anisotropic double-adiabatic
   (Chew–Goldberger–Low): `p_⊥ ∝ n·B`, `p_∥ ∝ n³/B²`, entering Ohm's law
   through the full gyrotropic pressure-tensor force `−(∇·P_e)/n`. (Note the

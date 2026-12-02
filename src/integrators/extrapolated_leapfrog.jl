@@ -51,14 +51,17 @@ _transport_force_storage(g::FourierGrid{D,T}, ::_ScalarTransportClosure) where {
 
 _conduction_quotient_storage(::FourierGrid, ::ElectronClosure) = nothing
 _conduction_quotient_storage(g::FourierGrid, ::ConductingElectrons) = zeros(Rational{BigInt}, g.n)
-_conduction_quotient_storage(g::FourierGrid, ::FieldAlignedConductingElectrons) =
+_conduction_quotient_storage(
+    g::FourierGrid,
+    ::Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons},
+) =
     zeros(Rational{BigInt}, g.n)
 
 function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
     _evolves_pressure(closure) || return nothing
     force = _transport_force_storage(g, closure)
     quotient = _conduction_quotient_storage(g, closure)
-    conduction = _field_aligned_storage(g, closure)
+    conduction = _conduction_storage(g, closure)
     return _PressureEvolutionWorkspace{D,T,typeof(force),typeof(quotient),typeof(conduction)}(
         ntuple(_ -> zeros(T, g.n), 3),
         zeros(T, g.n),
@@ -84,14 +87,15 @@ with deposition/gather `shape`. `N` is the initial total particle workspace
 length, resized as needed. Pass one proton `ParticleSet` or a vector of positive
 ion populations to [`init!`](@ref) and [`step!`](@ref), after setting the initial
 field in `stepper.fields.B`. With [`EvolvingElectrons`](@ref),
-[`TransportElectrons`](@ref), [`ConductingElectrons`](@ref) or
-[`FieldAlignedConductingElectrons`](@ref), also set finite nonnegative pressure
+[`TransportElectrons`](@ref), [`ConductingElectrons`](@ref),
+[`FieldAlignedConductingElectrons`](@ref) or [`FluxLimitedConductingElectrons`](@ref), also set finite nonnegative pressure
 in `stepper.fields.pe`; initialization preserves it. Algebraic closures compute
 pressure from their constitutive law. Scalar transport closures additionally
 allocate the carried ion force and its rollback copy (six grid arrays).
 Conducting closures also own a derived exact pressure/density quotient grid.
-Field-aligned conduction adds a norm grid and D gradient grids; all are derived
-scratch, including when coefficients start at zero.
+Field-aligned conduction adds a norm grid and D gradient grids. Flux limiting
+uses 2D channel grids, a transformed row, a heat-source grid and a cap grid.
+All are derived scratch, including when conductivities start at zero.
 """
 mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:HybridModel,W}
     g::FourierGrid{D,T}
@@ -166,21 +170,53 @@ function _conduction_laplacian_gain(g)
 end
 
 function _validate_conduction_substep(st::HybridStepper{D,T}, h::T) where {D,T}
-    κ = _electron_conductivity(st.model.closure, T)
+    closure = st.model.closure
+    # The flux-limited conductivity bound uses each actual pressure stage.
+    closure isa FluxLimitedConductingElectrons && return nothing
+    κ = _electron_conductivity(closure, T)
     iszero(κ) && return nothing
+    return _validate_frozen_conduction_substep(
+        h, T(closure.γ), _exact_rational(κ), minimum(st.fn), st.g,
+    )
+end
+
+function _validate_frozen_conduction_substep(h::T, γ::T, κ, nmin, g) where {T}
     isfinite(h) && h > zero(T) ||
         throw(ArgumentError("active electron conduction requires a positive resolved substep"))
-    nmin = minimum(st.fn)
-    γ = T(st.model.closure.γ)
     decay_step =
         _exact_rational(h) *
         _exact_rational(_pressure_heat_gamma(γ)) *
-        _exact_rational(κ) *
-        _conduction_laplacian_gain(st.g) / _exact_rational(nmin)
+        κ *
+        _conduction_laplacian_gain(g) / _exact_rational(nmin)
     decay_step < _exact_rational(_integrator_real_axis_limit(:rk4)) || throw(
         ArgumentError("electron conduction substep violates the strict pure-diffusion RK4 bound"),
     )
     return nothing
+end
+
+_validate_conduction_stage(st, h, quotient, ::ElectronClosure) = nothing
+function _validate_conduction_stage(
+    st::HybridStepper{D,T},
+    h,
+    quotient,
+    c::FluxLimitedConductingElectrons,
+) where {D,T}
+    h isa T || throw(ArgumentError("active flux-limited conduction requires the actual RK substep"))
+    κ = _flux_conductivity_upper(c, maximum(quotient), T)
+    return _validate_frozen_conduction_substep(h, T(c.γ), κ, minimum(st.fn), st.g)
+end
+
+_conduction_recommended_κ(st, κ, floor, ::ElectronClosure) = _exact_rational(κ)
+function _conduction_recommended_κ(
+    st::HybridStepper{D,T},
+    κ,
+    floor,
+    c::FluxLimitedConductingElectrons,
+) where {D,T}
+    _validate_evolving_pressure(st.fields.pe, st.g)
+    _validate_flux_pressure(st.fields.pe, c)
+    θmax = _exact_rational(maximum(st.fields.pe)) / _exact_rational(floor)
+    return _flux_conductivity_upper(c, θmax, T)
 end
 
 function _conduction_dt_down(::Type{T}, bound::Rational{BigInt}) where {T}
@@ -199,10 +235,11 @@ end
     recommended_dt(stepper::HybridStepper; NB=1, safety=0.8, d_i=1, Ω_ci=1)
 
 Return a grid-precision downward-rounded recommendation using this RK4
-stepper's magnetic transport coefficients. For active [`ConductingElectrons`](@ref)
-or [`FieldAlignedConductingElectrons`](@ref), also cap by the frozen
-pure-conduction RK4 bound using the maximum effective conductivity and `nfloor` as the conservative
-density lower bound. The cap uses full Nyquist modes and counts magnetic/pressure
+stepper's magnetic transport coefficients. Active conducting closures also cap the
+timestep by the frozen pure-conduction RK4 bound and use `nfloor` as the density
+lower bound. Flux-limited Spitzer conductivity uses the current maximum pressure
+and that density lower bound to estimate the maximum conductivity. Each actual
+pressure stage is checked independently. The cap uses full Nyquist modes and counts magnetic/pressure
 subcycles. It does not bound pressure advection/compression, guarantee combined
 nonlinear stability or preserve positivity. A bound below the public
 `2*floatmin(T)` full-step resolution or an unresolved zero substep returns zero.
@@ -235,9 +272,11 @@ function recommended_dt(
     iszero(gain) && return result
     γ = T(st.model.closure.γ)
     floor = _require_finite_positive_real("nfloor", st.model.nfloor, T)
+    κ_bound = _conduction_recommended_κ(st, κ, floor, st.model.closure)
+    iszero(κ_bound) && return result
     limit = _exact_rational(_integrator_real_axis_limit(:rk4))
     decay =
-        _exact_rational(_pressure_heat_gamma(γ)) * _exact_rational(κ) * gain /
+        _exact_rational(_pressure_heat_gamma(γ)) * κ_bound * gain /
         _exact_rational(floor)
     safety_exact = safety isa AbstractFloat ? _exact_rational(safety) : Rational{BigInt}(safety)
     bound = Rational{BigInt}(NB) * safety_exact * limit / decay
@@ -305,21 +344,21 @@ function _validate_pressure_storage(st::HybridStepper, ps)
     end
     _validate_transport_force_storage(st, ps, w.Eforce)
     _validate_conduction_quotient_storage(st, ps, w.quotient)
-    _validate_field_aligned_storage(st, ps, w.conduction)
+    _validate_conduction_storage(st, ps, w.conduction)
     return nothing
 end
 
-_validate_field_aligned_storage(st, ps, ::Nothing) = nothing
-function _validate_field_aligned_storage(st, ps, work::_FieldAlignedConductionWorkspace)
-    arrays = _field_aligned_arrays(work)
+_validate_conduction_storage(st, ps, ::Nothing) = nothing
+function _validate_conduction_storage(st, ps, work)
+    arrays = _conduction_arrays(work)
     for (i, a) in enumerate(arrays)
         # The same exact-grid role has the complete field/particle/FFT scan.
         _validate_conduction_quotient_storage(st, ps, a)
         _particle_arrays_mightalias(a, st.pressure_work.quotient) &&
-            throw(ArgumentError("field-aligned scratch must not alias electron quotient"))
+            throw(ArgumentError("conduction scratch must not alias electron quotient"))
         for j = 1:(i-1)
             _particle_arrays_mightalias(a, arrays[j]) &&
-                throw(ArgumentError("field-aligned scratch roles must be independent"))
+                throw(ArgumentError("conduction scratch roles must be independent"))
         end
     end
     return nothing
@@ -431,9 +470,9 @@ function _validate_transport_force_storage(
                 throw(ArgumentError("transport force must not alias electron quotient scratch"))
         end
     end
-    for b in _field_aligned_arrays(w.conduction), a in carried
+    for b in _conduction_arrays(w.conduction), a in carried
         _particle_arrays_mightalias(a, b) &&
-            throw(ArgumentError("transport force must not alias field-aligned scratch"))
+            throw(ArgumentError("transport force must not alias conduction scratch"))
     end
     grids = (
         f.n,
@@ -500,6 +539,7 @@ function _validate_pressure_step_state(st::HybridStepper{D,T}, ps) where {D,T}
         _validate_moment_particles(population)
     end
     _validate_evolving_pressure(st.fields.pe, st.g)
+    _validate_flux_pressure(st.fields.pe, st.model.closure)
     for a in (st.fields.B..., st.fields.E...)
         _validate_pressure_finite(a, "evolving-pressure field input")
     end
@@ -706,10 +746,11 @@ Collection calls combine positive ion populations with their own charge and mass
 using charge-weighted moments. Populations require independent storage and a
 common time level. Reinitialize when adding populations loaded at a new physical
 velocity time level. Empty populations contribute zero moments.
-[`TransportElectrons`](@ref), [`ConductingElectrons`](@ref) and
-[`FieldAlignedConductingElectrons`](@ref) also compute the carried ion force and require
+[`TransportElectrons`](@ref), [`ConductingElectrons`](@ref),
+[`FieldAlignedConductingElectrons`](@ref) and [`FluxLimitedConductingElectrons`](@ref) also compute the carried ion force and require
 the initial density to be finite and at least `nfloor` in every cell.
 Unequal field-aligned conductivities require a nonzero seeded B direction.
+Active flux-limited conduction requires positive pressure or a wholly cold state.
 """
 function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
     count = ps isa ParticleSet ? nparticles(ps) : _validate_hybrid_species(ps)
@@ -945,6 +986,7 @@ function _bpressure_rhs!(
     st::HybridStepper{D,T},
     cycle,
     stage,
+    h = nothing,
 ) where {D,T}
     f, w, g = st.fields, st.pressure_work, st.g
     _validate_evolving_pressure(ptrial, g; subcycle = cycle, stage)
@@ -971,6 +1013,7 @@ function _bpressure_rhs!(
     κ = _electron_conductivity(st.model.closure, T)
     if !iszero(κ)
         _conduction_quotient!(w.quotient, ptrial, st.fn, g)
+        _validate_conduction_stage(st, h, w.quotient, st.model.closure)
     end
     if _transports_electrons(st.model.closure) && !iszero(T(st.model.ηH))
         return _transport_hyperpressure_rhs!(outB, outp, Btrial, ptrial, st, g; κ)
@@ -1173,28 +1216,29 @@ end
 function _rk4_Bp!(st::HybridStepper{D,T}, h::T, cycle) where {D,T}
     B, pe, w = st.fields.B, st.fields.pe, st.pressure_work
     half, full, final = _RK4Affine(h, 2), _RK4Affine(h, 1), _RK4Affine(h, 6)
-    _bpressure_rhs!(st.k1, w.kp[1], B, pe, st, cycle, 1)
+    _bpressure_rhs!(st.k1, w.kp[1], B, pe, st, cycle, 1, h)
     for c = 1:3
         @. st.Btmp[c] = half(B[c], st.k1[c])
     end
     @. w.ptmp = half(pe, w.kp[1])
-    _bpressure_rhs!(st.k2, w.kp[2], st.Btmp, w.ptmp, st, cycle, 2)
+    _bpressure_rhs!(st.k2, w.kp[2], st.Btmp, w.ptmp, st, cycle, 2, h)
     for c = 1:3
         @. st.Btmp[c] = half(B[c], st.k2[c])
     end
     @. w.ptmp = half(pe, w.kp[2])
-    _bpressure_rhs!(st.k3, w.kp[3], st.Btmp, w.ptmp, st, cycle, 3)
+    _bpressure_rhs!(st.k3, w.kp[3], st.Btmp, w.ptmp, st, cycle, 3, h)
     for c = 1:3
         @. st.Btmp[c] = full(B[c], st.k3[c])
     end
     @. w.ptmp = full(pe, w.kp[3])
-    _bpressure_rhs!(st.k4, w.kp[4], st.Btmp, w.ptmp, st, cycle, 4)
+    _bpressure_rhs!(st.k4, w.kp[4], st.Btmp, w.ptmp, st, cycle, 4, h)
     for c = 1:3
         @. st.Btmp[c] = final(B[c], st.k1[c], st.k2[c], st.k3[c], st.k4[c])
         _validate_pressure_finite(st.Btmp[c], "evolving-pressure magnetic candidate")
     end
     @. w.ptmp = final(pe, w.kp[1], w.kp[2], w.kp[3], w.kp[4])
     _validate_evolving_pressure(w.ptmp, st.g; subcycle = cycle, stage = 5)
+    _validate_flux_pressure(w.ptmp, st.model.closure)
     _validate_field_aligned_direction(st.model.closure, st.Btmp, T)
     for c = 1:3
         copyto!(B[c], st.Btmp[c])
@@ -1673,6 +1717,7 @@ function _step_hybrid!(
         _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
         _advance_hybrid_fields!(st, dtT, NB)
         _apply_hybrid_source!(source, ps, dtT)
+        _validate_flux_pressure(st.fields.pe, st.model.closure)
 
         # 4. recompute carried E = E^{n+1} (n^{n+1}, u_i^{n+1/2}, B^{n+1}), then re-center u_i to n+1
         #    via a predictor half-kick so the carried E is 2nd-order accurate (see _recenter_carried_E!).

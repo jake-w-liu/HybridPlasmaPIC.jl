@@ -50,7 +50,7 @@ Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 | P37 Variable/higher-order source | open | Post-field stochastic split remains first order; order/retry/restart pending. |
 | P38 Accounted RF/ray/radiation | open | Standalone components; accounted reservoir/coupling/restart pending. |
 | P39 Rank/device sources/RNG growth | open | Depends P03/P10/P14/P36–P38. |
-| P40 Limited/state-dependent/anisotropic conduction | open | Frozen proposal unapproved; design/domain decisions and implementation absent. |
+| P40 Limited/state-dependent/anisotropic conduction | in progress | Constant and Spitzer isotropic harmonic flux limiting is integrated on the December validation branch. It uses the current RK stage, joint cap, projected entropy and policy-4 persistence. Remote Julia and science/resource acceptance are pending. Anisotropic limiting, active mixed-zero fronts and nonperiodic/backend composition remain open. [Current contract](FLUX_LIMITED_ELECTRON_CONDUCTION.md). |
 | P41 Full drag/inertia/tensors | open | Reduced exchange/algebraic CGL/transverse filter are not these models. |
 | P42 Whole-code audit/optimization | open | Depends all packages. |
 | P43 Compatibility/docs/release | open | Depends P42. |

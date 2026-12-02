@@ -15,6 +15,10 @@ end
 _field_aligned_arrays(::Nothing) = ()
 _field_aligned_arrays(w::_FieldAlignedConductionWorkspace) = (w.norm2, w.gradient...)
 
+# Pressure steppers validate every conduction workspace through one dispatch.
+_conduction_storage(g, closure) = _field_aligned_storage(g, closure)
+_conduction_arrays(w) = _field_aligned_arrays(w)
+
 _validate_field_aligned_direction(::ElectronClosure, B, ::Type) = nothing
 function _validate_field_aligned_direction(
     closure::FieldAlignedConductingElectrons,
@@ -56,7 +60,14 @@ end
 # One real odd-derivative or positive Nyquist channel. Both the original
 # quotient and the generally nondyadic tensor flux use this same bounded
 # preparation; only dyadic terms enter the banded FFT owner.
-function _field_aligned_channel!(out, values, d, nyquist, g::FourierGrid{D,T}) where {D,T}
+function _field_aligned_channel!(
+    out,
+    values,
+    d,
+    nyquist,
+    g::FourierGrid{D,T};
+    cap_remaining = nothing,
+) where {D,T}
     if nyquist && isodd(g.n[d])
         fill!(out, zero(Rational{BigInt}))
         return out
@@ -68,7 +79,16 @@ function _field_aligned_channel!(out, values, d, nyquist, g::FourierGrid{D,T}) w
         anchor = CartesianIndex(ntuple(c -> c == d ? 1 : I[c], D))
         residual = values[I] - values[anchor]
         active |= !iszero(residual)
-        input[I] = complex(_conduction_dyadic(T, residual))
+        prepared = _conduction_dyadic(T, residual)
+        input[I] = complex(prepared)
+        if cap_remaining !== nothing
+            # The transform drops the line anchor, but the local physical flux
+            # cap applies to the prepared residual plus that same anchor.
+            remaining = cap_remaining[I] - (prepared + values[anchor])^2
+            remaining >= 0 ||
+                throw(ArgumentError("prepared electron heat flux exceeds its local vector cap"))
+            cap_remaining[I] = remaining
+        end
     end
     if !active
         fill!(out, zero(Q))
@@ -172,6 +192,7 @@ function _add_transport_conduction!(
     quotient,
     coefficient,
     κ,
+    pe,
     g,
     closure::FieldAlignedConductingElectrons,
     B,

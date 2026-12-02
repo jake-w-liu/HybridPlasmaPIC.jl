@@ -393,7 +393,7 @@ function _add_conduction_pressure!(exact, quotient, coefficient, g::FourierGrid{
     return nothing
 end
 
-function _add_transport_conduction!(exact, quotient, coefficient, κ, g, closure, B, work)
+function _add_transport_conduction!(exact, quotient, coefficient, κ, pe, g, closure, B, work)
     _add_conduction_pressure!(exact, quotient, coefficient * _exact_rational(κ), g)
     return nothing
 end
@@ -453,6 +453,7 @@ end
             quotient,
             gamma_minus_one,
             κ,
+            pe,
             g,
             closure,
             B,

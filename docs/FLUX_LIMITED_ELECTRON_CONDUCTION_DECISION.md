@@ -1,9 +1,8 @@
 # Flux-limited electron conduction decision record
 
-Status: **design decisions settled for implementation; no production source has
-been added by this record.** This closes the pre-edit decision step requested by
-P40 and the frozen read-only proposal. It does not close any execution,
-scientific or resource gate. The original proposal remains
+This is the pre-edit decision record for P40. The current implementation,
+supported domain and outstanding acceptance are described in
+[flux-limited electron conduction](FLUX_LIMITED_ELECTRON_CONDUCTION.md). The original proposal remains
 `handoff/2026-11-09/flux-proposal/PRE_EDIT_CONTRACT.md`; this record is the
 operator disposition of its explicitly unapproved choices.
 
@@ -64,7 +63,8 @@ not admitted.**
   Conductive input is `R_cond=(gamma-1) H`, with `H=-div(q)` in the declared
   discrete map.
 - On the new active family, compute the projected-source entropy rate
-  `sigma=V*(gamma-1)*sum(H/Theta)` from actual original positive quotients and
+  `sigma=V*s/g*sum(H/Theta)`, where `s=Q(RN_T(gamma_grid-1))` and
+  `g=Q(gamma_grid)-1`, from actual original positive quotients and
   the full prepared/projected source. Reject a strictly negative `sigma`.
   This is a projected conductive-source gate, not an exact RK/full-step entropy
   theorem.

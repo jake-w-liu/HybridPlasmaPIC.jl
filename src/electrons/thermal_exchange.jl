@@ -74,6 +74,7 @@ function _bind_electron_ion(
     T(inner.model.closure.γ) == T(5 / 3) ||
         throw(ArgumentError("electron-ion thermal exchange requires grid gamma = T(5/3)"))
     mass = _require_finite_positive_real("electron_mass", request.electron_mass, T)
+    _validate_conduction_exchange_mass(inner.model.closure, mass)
     input = request.coulomb_log
     input isa Real ||
         length(input) == length(species) ||
@@ -172,6 +173,7 @@ function _validate_electron_ion_config(
         T(inner.model.closure.γ) == T(5 / 3) &&
         iszero(inner.model.de2) ||
         throw(ArgumentError("electron-ion thermal model and shape are fixed"))
+    _validate_conduction_exchange_mass(inner.model.closure, config.electron_mass)
     return nothing
 end
 
@@ -246,15 +248,7 @@ end
 
 function _electron_ion_root_scale(::Type{T}, value::_ElectronIonQ, mode) where {T}
     value > 0 || throw(ArgumentError("electron-ion scaled root requires positive energy"))
-    n, d = numerator(value), denominator(value)
-    power = ndigits(n; base = 2) - ndigits(d; base = 2)
-    if power >= 0 ? n < d << power : n << -power < d
-        power -= 1
-    end
-    exponent = fld(power, 2)
-    reduced = _exact_binary_scale(value, -2exponent)
-    mantissa = _sqrt_from_exact(T, reduced, Int128(0), mode, false)
-    return _exact_binary_scale(mantissa, exponent)
+    return _scaled_positive_rational_root(T, value, mode)
 end
 
 function _electron_ion_beta(::Type{T}, K::_ElectronIonQ, S::_ElectronIonQ, pi_bounds) where {T}
