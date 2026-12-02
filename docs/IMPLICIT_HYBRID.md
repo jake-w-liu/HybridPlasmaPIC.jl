@@ -302,8 +302,30 @@ exhaustion (`max_newton = 0`) failing as `ImplicitHybridConvergenceError` with
 untouched state and report; and checkpoint save/restore into a separately
 constructed destination continuing bitwise through further steps.
 
-Still open for 005B/C acceptance: non-uniform (genuinely spatial) residual
-oracles, temporal-order and dispersion measurements, continuous/discrete work
+The spatial amplification control in `test_implicit_hybrid.jl` seeds each
+fundamental circular polarization separately in 1D. With a single positive-ion
+population and a marker at every grid node, the helical mode has zero
+longitudinal velocity, constant density `n` and fixed guide field `Bx`. Write
+`U = vy + i*vz` and `W = By + i*Bz` for the ion and magnetic mode amplitudes,
+and let `k` be the signed wavenumber. At midpoint, the nodal Boris velocity
+satisfies the centered Lorentz equation. The motional electric force cancels
+its ion magnetic force, and the transverse current is `-k*W`. The resulting
+independent linear operator is
+
+```text
+A = i*Bx * [0          (q/m)*k/n;
+            k          k^2/n    ]
+```
+
+The test compares all accepted velocity and magnetic samples to
+`(I-h*A/2)^(-1)*(I+h*A/2)` applied to the initial amplitudes. The two step sizes
+sample a small Hall phase and a Hall phase of order one, in both Float32 and
+Float64. This gives a spatial oracle for one closed physical subspace. The
+full nonlinear timestep recommendation requires separate resolution evidence
+for particle motion, pressure dynamics and the coupled solver.
+
+Still open for 005B/C acceptance: general non-uniform residual oracles,
+temporal-order and dispersion measurements, continuous/discrete work
 and momentum error ledgers, compiler/JET coverage of the package-located frames,
 resource/performance budgets, and orbit-average, dissipative and preconditioning
 extensions. Evolving-pressure source is now implemented; its new actual spatial,

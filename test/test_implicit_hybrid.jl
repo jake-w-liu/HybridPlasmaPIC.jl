@@ -167,6 +167,62 @@ end
     end
 end
 
+@testset "Spatial helical mode follows the coupled midpoint amplification" begin
+    # On a four-node lattice the two fundamental helicities have exact real
+    # and imaginary samples. For U = vy + i*vz and W = By + i*Bz, curl(B)
+    # has transverse amplitude -k*W. Thus J×B has no longitudinal part.
+    # One stationary marker per node makes CIC gather/deposit the identity,
+    # and -ui×B cancels the magnetic part of the centered ion force. With
+    # constant density and Bx, the remaining equations on the mode are
+    #   U' = i*Bx*(q/m)*k*W/n,  W' = i*Bx*(k*U + k^2*W/n).
+    # Boris with fixed midpoint fields solves the centered Lorentz equation,
+    # so the coupled step is the Cayley map of this independent operator.
+    n0, Bx, mass = 1.0, 1 / 2, 2.0
+    initial = [1 / 32, 1 / 16]
+    for T in (Float32, Float64), sign in (-1, 1), dt in (1 / 128, 1 / 16)
+        g = FourierGrid((4,), (one(T),))
+        ps = ParticleSet{1,T}(4; q = one(T), m = T(mass))
+        x0 = T[0, 1 / 4, 1 / 2, 3 / 4]
+        copyto!(ps.x[1], x0)
+        set_density_weight!(ps, T(n0), g)
+        fill!(ps.v[1], zero(T))
+        mode = ComplexF64[1, sign * im, -1, -sign * im]
+        ps.v[2] .= real.(initial[1] .* mode)
+        ps.v[3] .= imag.(initial[1] .* mode)
+        model = HybridModel(IsothermalElectrons(zero(T)); nfloor = T(1 / 4))
+        species = [ps]
+        st = ImplicitHybridStepper(g, model, CIC(), species)
+        fill!(st.fields.B[1], T(Bx))
+        st.fields.B[2] .= real.(initial[2] .* mode)
+        st.fields.B[3] .= imag.(initial[2] .* mode)
+        init!(st, species)
+        step!(st, species, T(dt))
+
+        k = sign * 2π
+        A = im * Bx * [0.0 k / (mass * n0); k k^2 / n0]
+        half = dt / 2
+        expected = (I - half * A) \ ((I + half * A) * initial)
+        # Check all nodes, so contamination by other modes also fails. Eight
+        # times the absolute block residual budget covers combining real and
+        # imaginary parts and the residual-to-state conditioning of this
+        # two-mode control. All initial block scales equal one.
+        tol = 8 * Float64(st.last_report.tolerance) + 256eps(T)
+        velocity_error = norm(complex.(ps.v[2], ps.v[3]) .- expected[1] .* mode, Inf)
+        magnetic_error = norm(
+            complex.(st.fields.B[2], st.fields.B[3]) .- expected[2] .* mode,
+            Inf,
+        )
+        @info "Implicit hybrid spatial amplification" T sign dt velocity_error magnetic_error tol
+        @test velocity_error <= tol
+        @test magnetic_error <= tol
+        @test maximum(abs, ps.v[1]) <= tol
+        @test maximum(abs, st.fields.B[1] .- Bx) <= tol
+        @test maximum(abs, st.fields.n .- n0) <= tol
+        # A tiny numerical displacement at x=0 may wrap back across the seam.
+        @test all(δ -> min(abs(δ), 1 - abs(δ)) <= tol, ps.x[1] .- x0)
+    end
+end
+
 @testset "Failure leaves public state and prior report intact" begin
     for T in (Float32, Float64)
         st, species = fixture(T)
