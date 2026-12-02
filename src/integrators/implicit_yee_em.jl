@@ -134,8 +134,8 @@ _pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(mo
 _pyee_is_relativistic(mode::Val) = mode isa Val{:relativistic}
 function _pyee_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
     _implicit_em_mode(T)
-    D in (1, 2) && all(g.periodic) ||
-        throw(ArgumentError("compatible implicit Yee requires a 1D or planar all-periodic grid"))
+    all(g.periodic) ||
+        throw(ArgumentError("compatible implicit Yee requires an all-periodic grid"))
     a = _exact_rational(shape.half_width)
     for d = 1:D
         L, h = _exact_rational(g.L[d]), _exact_rational(g.dx[d])
@@ -174,15 +174,13 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, 
         max_jv_shrink = controls.max_jv_shrink,
         constraint_tolerances = constraints,
     )
-    if g isa YeeGrid{2}
-        configuration = merge(
-            configuration,
-            (
-                geometry = :periodic_planar_tensor_exact_tiling_v1,
-                path = :planar_union_knots_exact_polynomial_v1,
-                max_orbit_segments = limit,
-            ),
-        )
+    if !(g isa YeeGrid{1})
+        geometry, path = if g isa YeeGrid{2}
+            :periodic_planar_tensor_exact_tiling_v1, :planar_union_knots_exact_polynomial_v1
+        else
+            :periodic_3d_tensor_exact_tiling_v1, :tensor_union_knots_exact_polynomial_v1
+        end
+        configuration = merge(configuration, (; geometry, path, max_orbit_segments = limit))
     end
     _pyee_is_relativistic(mode) || return configuration
     return merge(
@@ -195,7 +193,7 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, 
     )
 end
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
-_pyee_magnetic_components(::YeeGrid{2}) = 1:3
+_pyee_magnetic_components(::YeeGrid) = 1:3
 _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
     Base.checked_mul(
@@ -831,13 +829,13 @@ function _pyee_condition_electric!(st, g::YeeGrid{1}, charge, failure)
     mean = sum(_exact_rational, st.work.endpoint.E[1]) / g.n[1]
     return _pyee_gauss_ex!(st, charge, mean, failure)
 end
-function _pyee_condition_electric!(st, g::YeeGrid{2}, charge, failure)
+function _pyee_condition_electric!(st, g::YeeGrid, charge, failure)
     w = st.work
-    return _pyee_planar_divergence!(w.endpoint.E, w.exact_electric_residual, charge, g, false, failure)
+    return _pyee_tensor_divergence!(w.endpoint.E, w.exact_electric_residual, charge, g, false, failure)
 end
 _pyee_condition_magnetic!(w, g::YeeGrid{1}, failure) = nothing
-_pyee_condition_magnetic!(w, g::YeeGrid{2}, failure) =
-    _pyee_planar_divergence!(w.endpoint.B, w.exact_magnetic_residual, nothing, g, true, failure)
+_pyee_condition_magnetic!(w, g::YeeGrid, failure) =
+    _pyee_tensor_divergence!(w.endpoint.B, w.exact_magnetic_residual, nothing, g, true, failure)
 _pyee_divergence(fields, i, g, forward) =
     sum(d -> _yee_difference_exact(fields[d], i, d, g, forward), eachindex(g.n))
 
@@ -877,11 +875,12 @@ end
     ImplicitYeeEMPICStepper(g::YeeGrid, species; shape::YeeTriangularCloud, c=1,
                             kinematics=:nonrelativistic, kwargs...)
 
-Synchronous periodic CPU 1D3V and planar 2D3V cloud midpoint PIC, with directly
-paired orbit current/electric gather and complete source/work residuals. Requires
-exact stored tiling, width<=L/2 and exact neutrality. The orbit integrals
-retain signed full-period windings in 1D. Planar paths use exact tensor
-integration with at most `max_orbit_segments` segments per path (default 4096).
+Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
+dimensions with three velocity components. Paired orbit current and electric
+gather share exact coefficients. Requires exact stored tiling, width <= L/2
+on every axis and exact neutrality. The orbit integrals retain signed full-period
+windings in 1D. In 2D and 3D, exact tensor integration admits at most
+`max_orbit_segments` segments per path (default 4096).
 One-dimensional Bx may be a nonzero constant.
 With `kinematics=:relativistic`, particle velocity slots store synchronized
 proper velocity `u=p/m`. The path, full Lorentz force and current share the
@@ -908,13 +907,13 @@ function ImplicitYeeEMPICStepper(
     _pyee_geometry(g, shape)
     limit = if D == 1
         max_orbit_segments === nothing ||
-            throw(ArgumentError("max_orbit_segments applies only to planar compatible Yee"))
+            throw(ArgumentError("max_orbit_segments applies to compatible Yee in 2D and 3D"))
         0
     elseif max_orbit_segments === nothing
         4096
     else
         max_orbit_segments isa Integer && !(max_orbit_segments isa Bool) &&
-            1 <= max_orbit_segments <= div(typemax(Int), 6) ||
+            1 <= max_orbit_segments <= div(typemax(Int), 3 * D) ||
             throw(ArgumentError("max_orbit_segments must be a positive integer within the storage range"))
         Int(max_orbit_segments)
     end
@@ -1058,4 +1057,4 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
     end
 end
 
-include("implicit_yee_em_planar.jl")
+include("implicit_yee_em_tensor.jl")

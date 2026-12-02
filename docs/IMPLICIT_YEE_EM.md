@@ -1,6 +1,6 @@
 # Compatible periodic Yee implicit electromagnetic PIC
 
-`ImplicitYeeEMPICStepper` implements synchronous CPU 1D3V and planar 2D3V midpoint PIC.
+`ImplicitYeeEMPICStepper` implements synchronous CPU midpoint PIC in 1D3V, 2D3V, and 3D3V.
 Its orbit-averaged current and electric gather consume the same original
 rational cloud coefficients. The default uses nonrelativistic kinematics.
 An optional relativistic mode stores synchronized proper velocity. Numerical,
@@ -8,8 +8,8 @@ compiler and restart regressions registered at main `9b4d363` passed the
 [26-job CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753).
 The independent transverse references subsequently passed on minimum/latest
 Julia at `62f985f` in [run 42552199520](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42552199520),
-with 366 assertions per job, including 38 new transverse checks. The planar extension
-awaits separate numerical, restart, compiler, and resource acceptance.
+with 366 assertions per job, including 38 new transverse checks. The 2D and 3D
+extensions await separate numerical, restart, compiler, and resource acceptance.
 
 ## Supported model and use
 
@@ -27,7 +27,7 @@ archive_run("state.run", state, species; rng_seed = provenance_seed)
 load_archive!(state, species, "state.run")
 ```
 
-Both geometries require Float32/64 nearest rounding with gradual underflow,
+All geometries require Float32/64 nearest rounding with gradual underflow,
 ordinary Vector-backed ordered mobile populations, finite signed q, positive m,
 nonnegative weights and exact physical neutrality. Empty populations and typed
 empty collections support vacuum. Normalization is epsilon0=1, mu0=1/c².
@@ -149,13 +149,55 @@ electric and magnetic endpoint cochains are conditioned before midpoint curl
 and force evaluation. The periodic prefix construction retains the x-row means
 of each first component and the global mean and zero-x-mean row parts of each
 second component in exact arithmetic. The third components pass through.
-Each complete reconstructed entry rounds to storage precision. The exact
-endpoint equations are identity on the Gauss-compatible fields. The solve
+Each complete reconstructed entry rounds to storage precision. The projection
+leaves any exact Gauss-compatible field unchanged before rounding. The solve
 retains all six unknown field rows. Final acceptance gates both the unknown
 rows and the actual represented Ampère and Faraday rows against the same
 nonlinear tolerance. The source constraints and magnetic divergence have a
 separate tolerance. Diagnostics expose the latter as `magnetic_gauss` and use
 it to check stored boundary data on ready use and restore.
+
+## Three-dimensional periodic geometry
+
+Use a three-axis grid and ordinary `ParticleSet{3,T}` populations with either
+kinematics policy.
+
+```julia
+g = YeeGrid((16, 8, 8), (1.0, 1.0, 2.0);
+    boundaries = (:periodic, :periodic, :periodic))
+state = ImplicitYeeEMPICStepper(g, species;
+    shape = YeeTriangularCloud(physical_half_width), c = light_speed,
+    max_orbit_segments = 4096)
+```
+
+The endpoint charge uses the three nodal factors `Sx*Sy*Sz`. The x electric
+edge uses `Gx*Sy*Sz`, and the x magnetic face uses `Sx*Gy*Gz`. The y and z
+bases follow by rotating the axes. The current and electric gather use each
+same orbit coefficient, with current scaled by `q*w*V` divided by cell volume.
+Continuity uses backward differences with each edge's face area. Evaluating
+the endpoint cloud change on the lifted path gives the same incidence term
+with the represented displacement. The report bounds the difference from
+`dt*V` and the error from rounding the stored current.
+
+The orbit quadrature splits at the union of all three axes' knots, including
+crossings after periodic wrapping. On each segment a nodal factor has degree
+at most three and an edge factor at most two. With three moving axes the
+electric and magnetic products have degrees at most eight and seven. The
+nine-point rational Newton–Cotes rule integrates through degree nine. Its
+signed weights remain in current and gather. The coordinate-rounding bound
+uses their absolute contributions. Paths with fewer moving axes use the
+same quadrature rules as in 2D, including the single stationary sample.
+The segment limit applies across the combined knot sequence.
+
+For both 2D and 3D, project the trial field by decomposing the required
+divergence correction into zero-mean line remainders and successive axis
+means. A centered cyclic prefix solves each remainder, and its correction
+broadcasts across the earlier axes. In 3D the final prefix consumes the xy
+plane averages along z. Each correction preserves the corresponding
+component's mean along its active axis. Electric backward and magnetic
+forward divergence use their own prefix orientation. The projected endpoint
+cochains supply the midpoint fields during the solve. Publication retains the
+same original-row, Gauss, continuity and work checks as in 2D.
 
 ## Charge, work and diagnostics
 
@@ -277,10 +319,13 @@ Planar checkpoints use schema 4. The configuration binds the planar basis and
 segment policy. Fields, currents and charges retain both dimensions. Both
 kinematics use schema 4, and restore requires the matching kinematic policy.
 
-Three-dimensional compatible paths and forms, broader spacing and width,
-bounded walls, collisions, schedules and distributed/device execution remain
-open. Relativistic numerical, restart, compiler and complete-step resource
-acceptance is pending.
+Three-dimensional checkpoints use schema 5 with a distinct tensor geometry and
+orbit policy. They store three-dimensional fields, currents, and exact charges.
+Schemas 1 through 4 retain their original dimensional and kinematic contracts.
+
+Broader spacing and width, bounded walls, collisions, schedules and
+distributed or device execution remain open. Relativistic numerical, restart,
+compiler and complete-step resource acceptance is pending.
 
 ## Acceptance scope
 
@@ -302,10 +347,11 @@ focused GitHub selector. The recorded two-job run above passed both references
 on Julia 1.12.7 and 1.13.3; every raw job log was checked against that revision.
 Full exact-head CI remains required before later integrated main publication.
 
-Planar qualification requires independent oblique Maxwell and particle references,
-including two-axis wraps, stationary and axis-aligned limits, continuity and both
-Gauss gates, complete work, rejection preservation, and raw/archive split restarts
-in Float32 and Float64.
+The 2D and 3D implementations require independent oblique Maxwell and particle
+references, stationary and axis-aligned limits, signed wraps on every active
+axis, continuity and both Gauss gates, complete work, rejection preservation,
+and raw/archive split restarts in Float32 and Float64. The 3D references should
+exercise a moving path with signed quadrature weights and all six field rows.
 
 Actual order/dispersion, nonuniform transverse transport, nonlinear conditioning
 and complete-step resource acceptance remain open. Compiler/format and all

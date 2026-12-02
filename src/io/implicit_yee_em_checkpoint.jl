@@ -21,17 +21,17 @@ function _pyee_checkpoint_keys(s, required)
         throw(ArgumentError("compatible Yee checkpoint contains unsupported fields"))
     return nothing
 end
+function _pyee_checkpoint_schema(st)
+    st.g isa YeeGrid{3} && return 5
+    st.g isa YeeGrid{2} && return 4
+    return _pyee_is_relativistic(st) ? 3 : 2
+end
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
     _pyee_checkpoint_keys(s, _COMPATIBLE_YEE_CHECKPOINT_FIELDS)
     relativistic = _pyee_is_relativistic(st)
-    schema_matches = if D == 2
-        s.schema === 4
-    elseif relativistic
-        s.schema === 3
-    else
-        s.schema === 1 || s.schema === 2
-    end
+    schema = _pyee_checkpoint_schema(st)
+    schema_matches = s.schema === schema || (schema === 2 && s.schema === 1)
     s.integrator === :implicit_periodic_yee_cloud_midpoint &&
         schema_matches &&
         s.phase === :synchronous_integer &&
@@ -168,7 +168,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
     _pyee_ready!(st)
     state = (
         integrator = :implicit_periodic_yee_cloud_midpoint,
-        schema = st.g isa YeeGrid{2} ? 4 : (_pyee_is_relativistic(st) ? 3 : 2),
+        schema = _pyee_checkpoint_schema(st),
         configuration = _pyee_configuration(
             st.g,
             st.shape,

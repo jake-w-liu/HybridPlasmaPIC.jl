@@ -63,7 +63,7 @@ function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
     end
     return nothing
 end
-function _pyee_charge!(out::Vector{Rational{BigInt}}, species, g, shape)
+function _pyee_charge!(out::Vector{Rational{BigInt}}, species, g::YeeGrid{1}, shape)
     fill!(out, zero(Rational{BigInt}))
     a = _exact_rational(shape.half_width)
     for ps in species, p in eachindex(ps.weight)

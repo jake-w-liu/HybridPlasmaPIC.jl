@@ -78,14 +78,16 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
 end
 
 _pyee_magnetic_gauss(fields, g::YeeGrid{1}) = zero(Rational{BigInt})
-function _pyee_magnetic_gauss(fields, g::YeeGrid{2})
+function _pyee_magnetic_gauss(fields, g::YeeGrid)
     Q = _exact_rational
-    dx, dy = map(Q, g.dx)
-    scale = max(one(Rational{BigInt}), dy * maximum(x -> abs(Q(x)), fields.B[1]),
-        dx * maximum(x -> abs(Q(x)), fields.B[2]))
-    area = dx * dy
+    h = map(Q, g.dx)
+    volume = prod(h)
+    flux_scale = maximum(eachindex(h)) do d
+        return (volume / h[d]) * maximum(x -> abs(Q(x)), fields.B[d])
+    end
+    scale = max(one(volume), flux_scale)
     return maximum(
-        i -> area * abs(_pyee_divergence(fields.B, i, g, true)) / scale,
+        i -> volume * abs(_pyee_divergence(fields.B, i, g, true)) / scale,
         CartesianIndices(fields.B[1]),
     )
 end
@@ -188,7 +190,7 @@ end
 
 function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
     w, Q = st.work, _exact_rational
-    if st.g isa YeeGrid{2}
+    if !(st.g isa YeeGrid{1})
         # Check the represented endpoints as well as the Newton coordinates.
         physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
         physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
@@ -331,7 +333,7 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
             current_time_offset = st.step[] == 0 ? zero(T) : -st.last_dt[] / 2,
             last_report = deepcopy(st.last_report),
         )
-        if st.g isa YeeGrid{2}
+        if !(st.g isa YeeGrid{1})
             result = merge(result, (magnetic_gauss = _pyee_magnetic_gauss(st.fields, st.g),))
         end
         bounds === nothing && return result
