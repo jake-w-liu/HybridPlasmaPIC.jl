@@ -386,6 +386,61 @@ and count. For the last inner interval, `wall_work` is launch kinetic
 energy less incoming captured kinetic energy. Grouped stepping also
 reports `subcycle_wall_work` across the completed group.
 
+## Kinetic thermal inflow
+
+An open collector can supply particles autonomously through a prescribed
+thermal reservoir. Pass `thermal_inflow` when constructing the model. The
+example below uses the lower x face and an existing population in slot 2.
+
+```julia
+thermal = (
+    seed = 42,
+    sources = (
+        (population=2, axis=1, side=:lower, flux=0.125, weight=0.01,
+         temperature=(0.01, 0.02, 0.02), drift=(0.125, 0.0), tag=4),
+    ),
+)
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+                         particle_boundary=:open, thermal_inflow=thermal)
+step!(model, dt)
+```
+
+Each source uses a nonperiodic axis and side `:lower` or `:upper`.
+`flux` is marker weight per unit physical face area per unit time.
+The two tangential coordinates sample the full chosen face uniformly on
+the keyed midpoint grid and round into the represented face interior.
+The Cartesian `temperature` components are positive thermal energies.
+The inward normal speed follows the flux-weighted half-Maxwellian.
+Tangential speeds follow centered Gaussian components shifted by optional
+`drift` in increasing tangential-axis order. The default drift is zero
+and the default tag is zero. No accepted draw depends on the current mesh
+refinements, Julia task scheduling or the number of prescribed births.
+
+The cumulative count per source at synchronized inner step `k` is
+`floor(k * h * face_area * flux / weight)`, where `h` is the fixed
+represented inner duration. Arithmetic is exact and the fractional marker
+weight remains as carry. Scheduled births launch at the opening of each
+inner interval. Grouping the same intervals preserves their source timing
+and keyed draws. At the first inner opening, explicit `emissions` precede
+scheduled births. Thermal sources run in configuration order and each
+source uses its cumulative birth ordinal. All launches receive IDs from
+the same monotone namespace.
+
+The optional positive `max_births` limits thermal launches per inner
+interval and defaults to 4096. All launches and captures share the existing
+face-contact budget. A launch whose exact or represented opening endpoint
+fails the interior requirement rejects the entire call. A failed late
+inner interval rolls back earlier intervals, IDs, source carry and wall
+receipts. Sources are not redrawn to satisfy endpoint or contact limits.
+
+Autonomous particles use the same opening current, collector debit and
+common closing kick as prescribed particles. `thermal_inflow` diagnostics
+report exact per-source cumulative counts and weight carry, and detached
+opening records for each inner interval in the latest accepted call.
+`emitted` reports cumulative face and population transfers and the final
+inner opening. `subcycle_wall_work` includes all launches and captures
+in the group.
+
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
@@ -443,9 +498,20 @@ each newly issued ID survives or appears in a later accepted capture.
 The stored counts, signed charge ledgers and projected net cochain must
 agree before restoring the physical state.
 
+Schema 10 adds the thermal source configuration and RNG runtime, the exact
+per-source schedule, and the ordered opening records of the latest accepted
+inner intervals. Raw and archive restore replay the latest keyed samples,
+validate the saved carry and the live or captured IDs, and continue from
+the same completed step. Regridding preserves the source configuration,
+birth ordinals and face samples and redeposits the net collector charge
+on the new mesh.
+
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
 mixed-axis capture and work, tangential drift and Galilean heat transfer,
 grouped retry, capture across refinement, and raw and archive continuation
-remains open. Moving PEC geometry, autonomous material emission laws, local time-level stepping,
-relativistic pushing, and accelerator and distributed backends remain open.
+remains open. Thermal inflow also needs independent face-position and
+velocity statistics, grouped/single history comparisons, late rejection
+and restart qualification. Moving PEC geometry, state-dependent emission
+laws, local time-level stepping, relativistic pushing, and accelerator and
+distributed backends remain open.

@@ -34,8 +34,20 @@ const _AEP_DRIFTING_WALL_CHECKPOINT_FIELDS = (_AEP_THERMAL_CHECKPOINT_FIELDS...,
 const _AEP_DRIFTING_WALL_MOVER_POLICY = :synchronized_boris_whitney_rt0_drifting_thermal_v8
 const _AEP_OPEN_CHECKPOINT_FIELDS = (_AEP_CAPTURE_CHECKPOINT_FIELDS..., :emission)
 const _AEP_OPEN_MOVER_POLICY = :synchronized_boris_whitney_rt0_opening_emission_v9
+const _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS =
+    (_AEP_OPEN_CHECKPOINT_FIELDS..., :thermal_inflow, :thermal_openings, :thermal_schedule)
+const _AEP_THERMAL_INFLOW_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal_inflow_v10
+
+_aep_inflow_checkpoint_configuration(inflow) = (
+    seed = inflow.seed,
+    max_births = inflow.max_births,
+    sources = deepcopy(inflow.sources),
+    policy = :exact_face_weight_flux_keyed_inner_openings_v1,
+    runtime = _collisional_runtime(),
+)
 
 _aep_checkpoint_mover(model) =
+    model._thermal_inflow !== nothing ? _AEP_THERMAL_INFLOW_MOVER_POLICY :
     _aep_open(model) ? _AEP_OPEN_MOVER_POLICY :
     _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
     _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
@@ -44,7 +56,8 @@ _aep_checkpoint_mover(model) =
     (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
 
 function _aep_checkpoint_subcycle(
-    model, report, particles, events, sourced, phase, kinetic, mesh; emission = model._emission,
+    model, report, particles, events, sourced, phase, kinetic, mesh;
+    emission = model._emission, trace = model._thermal_openings,
 )
     field = phase.field
     e, b = _amv_fields(sourced._field, field.electric, field.magnetic)
@@ -52,7 +65,7 @@ function _aep_checkpoint_subcycle(
     modified = _amv_energies(sourced._field, e, b, curl, _exact_rational(field.last_dt)).modified
     return _aep_validate_subcycle(
         model, report, particles, events, field, kinetic, phase.last_current_work, modified, mesh;
-        emission,
+        emission, trace,
     )
 end
 
@@ -71,19 +84,22 @@ function _aep_checkpoint_snapshot(model)
         throw(ArgumentError("adaptive EMPIC particle and field charge differ"))
     field = model._sourced._field
     emission = model._emission
+    inflow, trace = model._thermal_inflow, model._thermal_openings
     opening = _aep_opening_context(model, emission, field.step, model._particles)
     _aep_validate_wall_events(model, model._wall_events, model._particles, field.step, field.last_dt; opening)
     sourced = _ams_checkpoint_snapshot(model._sourced)
     dynamic = !iszero(model._regrid_count)
     subcycle = model._last_subcycle
     grouped = subcycle !== nothing
-    _aep_validate_emission(model, emission, model._particles, model._wall_events, subcycle, field.step, field.last_dt)
+    _aep_validate_emission(
+        model, emission, model._particles, model._wall_events, subcycle, field.step, field.last_dt; trace, replay = true,
+    )
     _aep_validate_capture_state(model, model._capture, model._particles, field.step)
     _aep_regrid_phase(
         model.coupling, field, model._regrid_count, model._mesh_work, model._last_regrid,
         field.time, field.step, field.last_dt, field.electric, field.magnetic,
     )
-    version = open ? 9 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : grouped ? 5 :
+    version = inflow !== nothing ? 10 : open ? 9 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : grouped ? 5 :
               restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
     state = (
         integrator = :adaptive_yee_empic,
@@ -136,9 +152,16 @@ function _aep_checkpoint_snapshot(model)
             end
         elseif absorbing
             events = _aep_report_events(subcycle, model._wall_events)
-            _aep_validate_capture_history(model._capture, events, model._particles; emission)
+            _aep_validate_capture_history(model._capture, events, model._particles; emission, trace)
             state = merge(state, (capture = deepcopy(model._capture),))
             open && (state = merge(state, (emission = deepcopy(emission),)))
+            if inflow !== nothing
+                state = merge(state, (
+                    thermal_inflow = _aep_inflow_checkpoint_configuration(inflow),
+                    thermal_openings = deepcopy(trace),
+                    thermal_schedule = _aep_inflow_schedule_receipt(model, field.step, field.last_dt),
+                ))
+            end
         end
         return state
     end
@@ -171,9 +194,12 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     dynamic = !extended_wall && !restitution && saved.schema_version === 3
     legacy_group = !extended_wall && saved.schema_version === 5
     mesh_receipt = dynamic || restitution || legacy_group || extended_wall
-    version = open ? 9 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : legacy_group ? 5 :
+    inflow = model._thermal_inflow
+    version = inflow !== nothing ? 10 : open ? 9 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : legacy_group ? 5 :
               restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
-    required = if open
+    required = if inflow !== nothing
+        _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS
+    elseif open
         _AEP_OPEN_CHECKPOINT_FIELDS
     elseif drifting_wall
         _AEP_DRIFTING_WALL_CHECKPOINT_FIELDS
@@ -205,6 +231,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
             throw(ArgumentError("adaptive EMPIC checkpoint wall contact budget differs"))
     end
     grouped = legacy_group || (extended_wall && saved.last_subcycle !== nothing)
+    if inflow !== nothing
+        expected = _aep_inflow_checkpoint_configuration(inflow)
+        typeof(saved.thermal_inflow) === typeof(expected) && isequal(saved.thermal_inflow, expected) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint thermal inflow configuration or RNG runtime differs"))
+    end
     if thermal
         saved.wall_temperature isa _AdaptiveYeeFaceVectors &&
             isequal(saved.wall_temperature, model.wall_temperature) &&
@@ -267,6 +298,19 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     _aep_validate_particles(coupling, particles; wall_trace = _aep_resident_wall_trace(model))
     capture = absorbing ? saved.capture : nothing
     emission = open ? saved.emission : nothing
+    trace = inflow === nothing ? nothing : saved.thermal_openings
+    if inflow !== nothing
+        (field.step == 0 ? trace === nothing : trace isa _AdaptiveYeeOpeningTrace{T}) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint thermal opening phase differs"))
+        _aep_thermal_inflow_populations(inflow, particles)
+        schedule = _aep_inflow_schedule_receipt(model, field.step, field.last_dt)
+        typeof(saved.thermal_schedule) === typeof(schedule) && isequal(saved.thermal_schedule, schedule) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint thermal count or carry differs"))
+        if trace !== nothing
+            push!(arrays, trace.batches)
+            append!(arrays, (batch.rows for batch in trace.batches))
+        end
+    end
     if open
         emission isa _AdaptiveYeeEmissionState{T} ||
             throw(ArgumentError("adaptive EMPIC checkpoint emission ledger differs"))
@@ -277,7 +321,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         append!(arrays, (capture.charge, capture.initial_counts, capture.initial_charge, capture.counts,
                          capture.population_charge, capture.faces))
     end
-    opening = _aep_opening_context(model, emission, field.step, particles)
+    opening = _aep_opening_context(model, emission, field.step, particles; trace)
     _aep_validate_wall_events(model, events, particles, field.step, field.last_dt; opening)
     if thermal
         ledger = _aep_thermal_ledger(model, events, particles)
@@ -305,12 +349,12 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     if grouped
         _aep_checkpoint_subcycle(
             model, subcycle, particles, events, sourced, saved.sourced, saved.last_kinetic_change,
-            (; count, work, last = report); emission,
+            (; count, work, last = report); emission, trace,
         )
     end
-    _aep_validate_emission(model, emission, particles, events, subcycle, field.step, field.last_dt)
-    _aep_validate_capture_history(capture, _aep_report_events(subcycle, events), particles; emission)
-    return (; particles, events, coupling, sourced, background, count, work, report, subcycle, capture, emission)
+    _aep_validate_emission(model, emission, particles, events, subcycle, field.step, field.last_dt; trace, replay = true)
+    _aep_validate_capture_history(capture, _aep_report_events(subcycle, events), particles; emission, trace)
+    return (; particles, events, coupling, sourced, background, count, work, report, subcycle, capture, emission, trace)
 end
 
 function _validate_checkpoint_state(saved, model::AdaptiveYeeEMPIC)
@@ -329,6 +373,7 @@ function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     subcycle = deepcopy(incoming.subcycle)
     capture = deepcopy(incoming.capture)
     emission = deepcopy(incoming.emission)
+    trace = deepcopy(incoming.trace)
     _ams_publish_checkpoint!(incoming.sourced, saved.sourced)
     model.coupling, model._sourced, model._background =
         incoming.coupling, incoming.sourced, incoming.background
@@ -336,6 +381,7 @@ function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     model._wall_events = events
     model._capture = capture
     model._emission = emission
+    model._thermal_openings = trace
     empty!(model._candidate_wall_events)
     model.last_kinetic_change = work
     model._regrid_count, model._mesh_work, model._last_regrid = incoming.count, mesh_work, report

@@ -38,28 +38,47 @@ function _aep_emission_flight(event::_AdaptiveYeeEmissionEvent{T}, h, topology) 
     return (; point, sides, stored = map(x -> x.wrapped, landing), lifted = map(x -> x.lifted, landing))
 end
 
-function _aep_prepare_emission(model::AdaptiveYeeEMPIC{T}, particles, request, step, h) where {T}
-    old = model._emission
+function _aep_prepare_emission(
+    model::AdaptiveYeeEMPIC{T}, particles, request, step, h; old = model._emission, trace = nothing,
+) where {T}
     request === nothing || _aep_open(model) ||
         throw(ArgumentError("emissions require particle_boundary=:open"))
     old === nothing && return nothing
-    if request === nothing || (request isa Union{Tuple,AbstractVector} && isempty(request))
-        isempty(old.opening) && return old
-        return _AdaptiveYeeEmissionState(
-            old.seed_last_id, old.last_id, old.counts, old.charge, old.faces, 0,
-            _AdaptiveYeeEmissionEvent{T}[],
-        )
-    end
+    request === nothing && (request = ())
     request isa Union{Tuple,AbstractVector} ||
         throw(ArgumentError("emissions must be an ordered tuple or one-based vector"))
     request isa AbstractVector && Base.require_one_based_indexing(request)
-    length(request) <= model.max_wall_contacts ||
+    prescribed = length(request)
+    prescribed <= model.max_wall_contacts ||
         throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
+
+    thermal_count, thermal_rows = 0, ()
+    if trace !== nothing
+        inflow = model._thermal_inflow
+        schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, h)
+        thermal_count = _aep_thermal_birth_count(schedule)
+        thermal_count <= inflow.max_births ||
+            throw(ArgumentError("adaptive EMPIC thermal inflow exceeds the configured per-inner birth limit"))
+        thermal_rows = _aep_thermal_birth_rows(model, particles, schedule)
+    end
+    total = prescribed + thermal_count
+    total <= model.max_wall_contacts ||
+        throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
+    total <= typemax(UInt64) - old.last_id ||
+        throw(OverflowError("adaptive EMPIC emission exhausted particle IDs"))
+    if iszero(total)
+        result = isempty(old.opening) ? old : _AdaptiveYeeEmissionState(
+            old.seed_last_id, old.last_id, old.counts, old.charge, old.faces, 0,
+            _AdaptiveYeeEmissionEvent{T}[],
+        )
+        return _aep_trace_opening!(trace, step, prescribed, result)
+    end
+
     counts, charge, faces = copy(old.counts), copy(old.charge), copy(old.faces)
     events = _AdaptiveYeeEmissionEvent{T}[]
-    sizehint!(events, length(request))
+    sizehint!(events, Int(total))
     id, budget = old.last_id, model.max_wall_contacts
-    for source in request
+    for source in Iterators.flatten((request, thermal_rows))
         fields = (:population, :position, :velocity, :weight)
         source isa NamedTuple && all(key -> haskey(source, key), fields) &&
             all(key -> key in (fields..., :tag), keys(source)) ||
@@ -87,7 +106,14 @@ function _aep_prepare_emission(model::AdaptiveYeeEMPIC{T}, particles, request, s
         charge[s] += amount.charge
         push!(events, event)
     end
-    return _AdaptiveYeeEmissionState(old.seed_last_id, id, counts, charge, faces, step, events)
+    result = _AdaptiveYeeEmissionState(old.seed_last_id, id, counts, charge, faces, step, events)
+    return _aep_trace_opening!(trace, step, prescribed, result)
+end
+
+_aep_trace_opening!(::Nothing, step, prescribed, state) = state
+function _aep_trace_opening!(trace, step, prescribed, state)
+    trace.batches[step - trace.first_step + 1] = _AdaptiveYeeOpeningBatch(prescribed, copy(state.opening))
+    return state
 end
 
 function _aep_opening_rows(emission, step)
@@ -95,8 +121,8 @@ function _aep_opening_rows(emission, step)
     return emission.opening
 end
 
-function _aep_opening_context(model, emission, step, species)
-    rows = _aep_opening_rows(emission, step)
+function _aep_opening_context(model, emission, step, species; trace = model._thermal_openings)
+    rows = trace === nothing ? _aep_opening_rows(emission, step) : _aep_trace_rows(trace, step)
     return isempty(rows) ? nothing : _aep_opening_account(rows, species, model.coupling.topology)
 end
 
@@ -144,22 +170,28 @@ function _aep_opening_account(rows, species, topology)
 end
 
 function _aep_validate_emission(
-    model::AdaptiveYeeEMPIC{T}, state, species, events, report, step, dt,
+    model::AdaptiveYeeEMPIC{T}, state, species, events, report, step, dt;
+    trace = model._thermal_openings, replay = false,
 ) where {T}
     if !_aep_open(model)
-        state === nothing || throw(ArgumentError("adaptive EMPIC policy has an unexpected emission ledger"))
+        state === nothing && trace === nothing ||
+            throw(ArgumentError("adaptive EMPIC policy has an unexpected emission ledger"))
         return nothing
     end
     state isa _AdaptiveYeeEmissionState{T} &&
         length(state.counts) == length(state.charge) == length(species) && size(state.faces) == (2, 3) ||
         throw(ArgumentError("invalid adaptive EMPIC emission ledger dimensions"))
+    _aep_validate_thermal_openings(model, state, species, trace, report, step, dt; replay)
     total = sum(BigInt, state.counts; init = BigInt(0))
+    recent_count = _aep_recent_emission_count(state, trace)
     all(>=(0), state.counts) && BigInt(state.seed_last_id) + total == state.last_id &&
-        length(state.opening) <= total <= BigInt(step) * model.max_wall_contacts ||
+        recent_count <= total <= BigInt(step) * model.max_wall_contacts ||
         throw(ArgumentError("adaptive EMPIC emission count or ID phase differs"))
-    expected_step = report === nothing ? step : report.field.start_step + 1
-    state.opening_step == (isempty(state.opening) ? 0 : expected_step) ||
-        throw(ArgumentError("adaptive EMPIC emission is outside the last opening phase"))
+    if trace === nothing
+        expected_step = report === nothing ? step : report.field.start_step + 1
+        state.opening_step == (isempty(state.opening) ? 0 : expected_step) ||
+            throw(ArgumentError("adaptive EMPIC emission is outside the last opening phase"))
+    end
     topology = model.coupling.topology
     for (s, ps) in enumerate(species)
         q = state.charge[s]
@@ -178,11 +210,11 @@ function _aep_validate_emission(
                 throw(ArgumentError("adaptive EMPIC emission has a receipt on an inactive face"))
         end
     end
-    _aep_verify_opening(model, state, species, events, report, step, dt)
+    _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count)
     return nothing
 end
 
-function _aep_verify_opening(model, state, species, events, report, step, dt)
+function _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count)
     topology = model.coupling.topology
     live = Dict{UInt64,Tuple{Int,Int}}()
     for (s, ps) in enumerate(species), p in eachindex(ps.id)
@@ -195,16 +227,16 @@ function _aep_verify_opening(model, state, species, events, report, step, dt)
         maximum(keys(live); init = zero(UInt64)) == state.seed_last_id ||
             throw(ArgumentError("adaptive EMPIC initial emission namespace differs"))
     end
-    captures = Dict{UInt64,eltype(events)}()
-    for event in _aep_report_events(report, events)
+    captures = Dict{UInt64,Tuple{Int,eltype(events)}}()
+    capture_first = report === nothing ? step : report.field.start_step + 1
+    capture_groups = report === nothing ? (events,) : (entry.wall_events for entry in report.inner)
+    for (i, group) in enumerate(capture_groups), event in group
         0 < event.id <= state.last_id && !haskey(captures, event.id) && !haskey(live, event.id) ||
             throw(ArgumentError("adaptive EMPIC captured ID is invalid, repeated or still live"))
-        captures[event.id] = event
+        captures[event.id] = (capture_first + (i - 1), event)
     end
-    isempty(state.opening) && return nothing
-    recent = _aep_opening_account(state.opening, species, topology)
-    recent.contact_count <= model.max_wall_contacts ||
-        throw(ArgumentError("adaptive EMPIC emission exceeds its opening contact budget"))
+    iszero(recent_count) && return nothing
+    recent = _aep_opening_account(_aep_recent_opening_rows(state, trace), species, topology)
     for (s, ps) in enumerate(species)
         remaining = state.counts[s] - recent.counts[s]
         charge = state.charge[s] - recent.charge[s]
@@ -218,27 +250,34 @@ function _aep_verify_opening(model, state, species, events, report, step, dt)
                 throw(ArgumentError("adaptive EMPIC complete emission differs from its face ledger"))
         end
     end
-    first_id = state.last_id - UInt64(length(state.opening))
-    opening_captures = report === nothing ? events : first(report.inner).wall_events
-    all(event -> event.id <= first_id, opening_captures) ||
-        throw(ArgumentError("adaptive EMPIC cannot collect a particle in its opening flight"))
-    for (k, event) in enumerate(state.opening)
-        event.id == first_id + UInt64(k) || throw(ArgumentError("adaptive EMPIC emission IDs changed order"))
-        flight = _aep_emission_flight(event, _exact_rational(dt), topology)
-        if haskey(live, event.id)
-            s, p = live[event.id]
-            ps = species[s]
-            s == event.population && ps.tag[p] == event.tag && isequal(ps.weight[p], event.weight) ||
-                throw(ArgumentError("adaptive EMPIC emitted particle identity or weight differs"))
-            if report === nothing
-                isequal(ntuple(d -> ps.x[d][p], 3), flight.stored) ||
-                    throw(ArgumentError("adaptive EMPIC emitted particle endpoint differs from its opening flight"))
+    id = state.last_id - UInt64(recent_count)
+    h = _exact_rational(dt)
+    batches = trace === nothing ? ((state.opening_step, state.opening),) :
+              ((trace.first_step + (i - 1), batch.rows) for (i, batch) in enumerate(trace.batches))
+    for (opening_step, rows) in batches
+        contacts = model.max_wall_contacts
+        for event in rows
+            id += one(UInt64)
+            event.id == id || throw(ArgumentError("adaptive EMPIC emission IDs changed order"))
+            flight = _aep_emission_flight(event, h, topology)
+            contacts -= count(!iszero, flight.sides)
+            contacts >= 0 || throw(ArgumentError("adaptive EMPIC emission exceeds its opening contact budget"))
+            if haskey(live, event.id)
+                s, p = live[event.id]
+                ps = species[s]
+                s == event.population && ps.tag[p] == event.tag && isequal(ps.weight[p], event.weight) ||
+                    throw(ArgumentError("adaptive EMPIC emitted particle identity or weight differs"))
+                if opening_step == step
+                    isequal(ntuple(d -> ps.x[d][p], 3), flight.stored) ||
+                        throw(ArgumentError("adaptive EMPIC emitted particle endpoint differs from its opening flight"))
+                end
+            else
+                capture = get(captures, event.id, nothing)
+                capture !== nothing && capture[1] > opening_step &&
+                    capture[2].population == event.population && capture[2].tag == event.tag &&
+                    isequal(capture[2].weight, event.weight) ||
+                    throw(ArgumentError("adaptive EMPIC emitted particle is missing or captured before its first completed flight"))
             end
-        else
-            captured = get(captures, event.id, nothing)
-            captured !== nothing && captured.population == event.population &&
-                captured.tag == event.tag && isequal(captured.weight, event.weight) ||
-                throw(ArgumentError("adaptive EMPIC emitted particle is missing from both the live and capture ledgers"))
         end
     end
     return nothing
