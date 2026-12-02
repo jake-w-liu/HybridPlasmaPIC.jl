@@ -2,6 +2,7 @@
 module TPSOpenKinetics
 
 using LinearAlgebra
+using SHA: sha256
 using ..TPSTrapped: TPSTrapped
 using ..TPSOnset: LegendreRule
 
@@ -230,5 +231,7 @@ function cold_action(c::ColdCore, λ, F::AbstractVecOrMat; diagnostics = false)
 end
 
 include("tps_open_kinetics_exterior.jl")
+include("tps_open_kinetics_orbits.jl")
+include("tps_open_kinetics_geometry.jl")
 
 end
