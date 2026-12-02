@@ -236,6 +236,9 @@ flux has no exterior entropy term.
 
 ## Integration and validation scope
 
+The [live-ion model](DISTRIBUTED_MIXED_HALL_PIC.md) uses this same field advance
+and adds owned particle evolution and absorbing x-face work.
+
 These entry points advance the magnetic field for prescribed ion moments
 under the constraints described in
 [the serial mixed Hall guide](MIXED_HALL_OPERATORS.md), with isothermal or

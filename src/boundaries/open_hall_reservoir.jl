@@ -54,24 +54,27 @@ end
 
 # Return the first normal exit or a once-rounded retained endpoint. Periodic
 # wrapping composes the complete displacement before one exact mod and round.
-function _open_hall_ballistic(position, velocity, age, op::MixedShockOperators{D,T}) where {D,T}
+_open_hall_ballistic(position, velocity, age, op::MixedShockOperators) =
+    _open_hall_ballistic(position, velocity, age, op.L)
+
+function _open_hall_ballistic(position, velocity, age, lengths::NTuple{D,T}) where {D,T}
     Q = _exact_rational
     x, vx = Q(position[1]), Q(velocity[1])
     if vx != 0
         face = vx > 0 ? 2 : 1
-        boundary = face == 1 ? zero(_OpenHallQ) : Q(op.L[1])
+        boundary = face == 1 ? zero(_OpenHallQ) : Q(lengths[1])
         exit_time = (boundary - x) / vx
         0 <= exit_time <= age && return (face = face, position = nothing)
     end
     endpoint = ntuple(Val(D)) do d
         value = _particle_coordinate_native(Q(position[d]), Q(velocity[d]), age)
-        d > 1 && (value = mod(value, Q(op.L[d])))
+        d > 1 && (value = mod(value, Q(lengths[d])))
         stored = _from_exact(T, value)
         isfinite(stored) || throw(
             ArgumentError("open Hall retained ballistic coordinate exceeds its finite range"),
         )
-        d > 1 && stored == op.L[d] && (stored = zero(T))
-        (d == 1 ? 0 <= stored <= op.L[d] : 0 <= stored < op.L[d]) ||
+        d > 1 && stored == lengths[d] && (stored = zero(T))
+        (d == 1 ? 0 <= stored <= lengths[d] : 0 <= stored < lengths[d]) ||
             throw(ArgumentError("open Hall retained coordinate crosses its physical domain"))
         return stored
     end

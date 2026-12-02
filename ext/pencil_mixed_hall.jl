@@ -415,14 +415,31 @@ function _mixed_pencil_hall_fields!(
     out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work;
     pressure, extra = (),
 ) where {D,T}
+    fields = _mixed_pencil_hall_electric!(
+        B, n, ui, physics, op, work; pressure, rate_output = Some(out), extra,
+    )
+    _mixed_pencil_curl!(work.rate, work.E, op)
+    HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
+    return merge(fields, (rate = work.rate, source_risk = false))
+end
+
+function _mixed_pencil_hall_electric!(
+    B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work;
+    pressure, rate_output = nothing, extra = (),
+) where {D,T}
     context = "Distributed mixed Hall stage"
     controls = _agree_configuration(op.comm, context) do
         physics isa HybridPlasmaPIC.HybridModel ||
             throw(ArgumentError("distributed mixed Hall needs a HybridModel"))
         work isa DistributedMixedHallWorkspace && work.op === op ||
             throw(ArgumentError("distributed mixed Hall workspace must belong to this operator"))
-        for v in (out, B, ui)
+        for v in (B, ui)
             _require_mixed_components(v, 3, "distributed mixed vector")
+        end
+        outputs = ()
+        if rate_output !== nothing
+            outputs = something(rate_output)
+            _require_mixed_components(outputs, 3, "distributed mixed rate output")
         end
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
             throw(ArgumentError("distributed mixed Hall requires original η=ηH=de2=0"))
@@ -439,7 +456,7 @@ function _mixed_pencil_hall_fields!(
             control = closure.γ
             inputs = (B..., n, ui..., pressure)
         end
-        _mixed_pencil_preflight(op, out, inputs; extra = (_mixed_pencil_hall_arrays(work)..., extra...))
+        _mixed_pencil_preflight(op, outputs, inputs; extra = (_mixed_pencil_hall_arrays(work)..., extra...))
         all(x -> x >= floor, parent(n)) ||
             throw(ArgumentError("distributed mixed Hall density must be at least nfloor"))
         pressure === nothing || all(>(zero(T)), parent(pressure)) ||
@@ -478,15 +495,5 @@ function _mixed_pencil_hall_fields!(
         risk && throw(ArgumentError("distributed mixed Hall original-product Faraday range recovery is unsupported"))
         foreach(a -> HybridPlasmaPIC._mixed_finite(a, "distributed mixed Hall electric field"), E)
     end
-    _mixed_pencil_curl!(work.rate, work.E, op)
-    HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
-    return (
-        E = work.E,
-        J = work.J,
-        pe = work.pe,
-        gradp = work.gradp,
-        ninv = work.ninv,
-        rate = work.rate,
-        source_risk = false,
-    )
+    return (E = work.E, J = work.J, pe = work.pe, gradp = work.gradp, ninv = work.ninv)
 end
