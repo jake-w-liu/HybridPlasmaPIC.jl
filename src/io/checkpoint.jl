@@ -1566,6 +1566,7 @@ function _save_checkpoint(
         ImplicitEMPICStepper,
         ImplicitYeeEMPICStepper,
         CUDAHybridStepper,
+        CUDAElectrostaticStepper,
         SlabGyrokineticPIC,
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,

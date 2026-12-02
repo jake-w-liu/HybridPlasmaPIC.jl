@@ -266,9 +266,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P12](#p12).
 
-**Current state:** CUDA D1/F64/CIC/isothermal lifecycle exists; real acceptance and other variants open. **Operator status:** open; owner not assigned.
+**Current state:** CUDA has D1 Float64 CIC isothermal hybrid and signed-species electrostatic resident lifecycles. The new electrostatic policy retains integer-time phase and reports its projected charge modes. Actual NVIDIA acceptance, Metal residency and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
 
-**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/types.jl`, `ext/cuda_hybrid/evolution.jl`, `ext/cuda_hybrid/checkpoint.jl`.
+**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/evolution.jl`, `ext/cuda_hybrid/checkpoint.jl`, `ext/cuda_electrostatic/evolution.jl`, `ext/cuda_electrostatic/checkpoint.jl`.
 
 **Deliver:** Accept the current CUDA family, then implement D2/3/F32/other shapes/variable intervals/range scope and a genuine Metal resident field-plus-particle lifecycle.
 

@@ -1,0 +1,370 @@
+struct _CUDAESFields
+    rho::_CHF
+    Ex::_CHF
+end
+
+struct _CUDAESMotion
+    x::_CHF
+    vx::_CHF
+end
+
+struct _CUDAESGrid
+    n::Tuple{Int}
+    L::Tuple{Float64}
+    dx::Tuple{Float64}
+    ik::_CHC
+    gain::Float64
+end
+
+mutable struct _ResidentCUDAElectrostatic{F,C} <: _CH.CUDAElectrostaticStepper
+    const g::_CUDAESGrid
+    const dt::Float64
+    const background::Float64
+    const configuration::C
+    const species::Vector{_CHParticle}
+    const kicks::Vector{Float64}
+    counts::Vector{Int}
+    binding::Vector{Tuple{_CHF,_CHF,_CHF,_CHF,_CHF,_CHI,_CHT}}
+    fields::_CUDAESFields
+    candidate::_CUDAESFields
+    motion::Vector{_CUDAESMotion}
+    const raw::_CHF
+    const fourier::F
+    const status::_CHStatus
+    const context::CUDA.CuContext
+    const device::CUDA.CuDevice
+    const stream::CUDA.CuStream
+    initialized::Bool
+    time::Float64
+    step::Int
+    last_dt::Float64
+    const busy::Threads.Atomic{Bool}
+end
+
+_ces_fields(n) = _CUDAESFields(_ch_float(n), _ch_float(n))
+_ces_motion(n) = _CUDAESMotion(_ch_float(n), _ch_float(n))
+_ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
+_ces_arrays(w::_CUDAESMotion) = (w.x, w.vx)
+_ces_scope(f, st) = _ch_scope(f, st.context, st.stream)
+
+function _ces_acquire(st)
+    Threads.atomic_cas!(st.busy, false, true) == false ||
+        throw(ArgumentError("CUDA electrostatic state already has an active operation"))
+    return nothing
+end
+
+_ces_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
+
+function _ces_signed(value::Real, name)
+    converted = Float64(value)
+    isfinite(value) && _ch_supported(converted) &&
+        (_CH._particle_stored_zero(value) || !_ch_zero(converted)) ||
+        throw(ArgumentError("CUDA electrostatic $name must be zero or normal Float64"))
+    return converted
+end
+
+function _ces_kick_factor(q, m, dt)
+    _ch_supported(q) && _ch_supported(m) && m > 0 ||
+        throw(ArgumentError("CUDA electrostatic requires finite normal mass and normal or zero charge"))
+    Q = _CH._exact_rational
+    coefficient = _CH._from_exact(Float64, Q(q) * Q(dt) / (2 * Q(m)))
+    _ch_supported(coefficient) && (_ch_zero(q) || !_ch_zero(coefficient)) ||
+        throw(ArgumentError("CUDA electrostatic original-factor half kick does not fit its native range"))
+    return coefficient
+end
+
+function _ces_metadata(n, L)
+    metadata = _CH.SpectralOperators._fourier_metadata(n, L)
+    k = metadata.kvec[1]
+    multiplier = Vector{ComplexF64}(undef, only(n))
+    for i in eachindex(multiplier, k)
+        projected = i == 1 || (iseven(only(n)) && i == only(n) ÷ 2 + 1)
+        if projected
+            multiplier[i] = zero(ComplexF64)
+        else
+            _ch_supported(k[i]) && !_ch_zero(k[i]) ||
+                throw(ArgumentError("CUDA electrostatic Fourier wavenumber exceeds native range"))
+            value = -inv(k[i])
+            _ch_supported(value) && !_ch_zero(value) ||
+                throw(ArgumentError("CUDA electrostatic Poisson multiplier exceeds native range"))
+            multiplier[i] = ComplexF64(0.0, value)
+        end
+    end
+    return metadata.dx, multiplier
+end
+
+function _ces_configuration(g, dt, background, species, kicks)
+    return (
+        n = g.n, L = g.L, dx = g.dx, gain = g.gain, dt = dt,
+        background_charge = background,
+        species = Tuple((ps.q, ps.m) for ps in species),
+        half_kick = Tuple(kicks),
+        shape = :CIC,
+        boundary = :periodic,
+        field_policy = :poisson_projected_dc_nyquist,
+        motion_policy = :synchronized_velocity_verlet,
+        arithmetic = :separate_rne_native_reject,
+    )
+end
+
+function _CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, species; kwargs...)
+    throw(ArgumentError("CUDA electrostatic requires Float64 D1 DeviceMemory particles"))
+end
+
+"""
+    cuda_electrostatic_stepper(n, L, species; dt, background_charge=0)
+
+Create a periodic resident single-device D1/3V Float64 electrostatic CIC solver.
+Every positive step advances synchronized positions, velocities and fields
+with velocity Verlet and an actual resident cuFFT Poisson solve. The electric
+operator projects grid DC and even-grid Nyquist modes; both remain in stored
+charge. See `docs/CUDA_ELECTROSTATIC.md` for phase and admission.
+"""
+function _CH.cuda_electrostatic_stepper(
+    n::Tuple, L::Tuple, species::AbstractVector; dt::Real, background_charge::Real = 0,
+)
+    Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
+    length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
+        throw(ArgumentError("CUDA electrostatic requires one integer count and Float64 length"))
+    2 <= n[1] <= _CH_INDEX_LIMIT ||
+        throw(ArgumentError("CUDA electrostatic grid exceeds its D1 index domain"))
+    _ch_positive("electrostatic L", only(L))
+    h = _ch_positive("electrostatic dt", _ch_duration(dt))
+    background = _ces_signed(background_charge, "background charge")
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
+    owners = _ch_populations(species)
+    kicks = [_ces_kick_factor(ps.q, ps.m, h) for ps in owners]
+    counts = Int[length(ps.weight) for ps in owners]
+    dimensions = (Int(only(n)),)
+    dx, multiplier = _ces_metadata(dimensions, L)
+    _ch_positive("electrostatic dx", only(dx))
+    CUDA.functional() && CUDA.cuFFT.functional() ||
+        throw(ArgumentError("CUDA electrostatic requires a functional CUDA device and cuFFT"))
+    ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])
+    for (ps, k) in zip(owners, counts)
+        0 <= k <= _CH_INDEX_LIMIT ||
+            throw(ArgumentError("CUDA electrostatic particle count exceeds its index domain"))
+        foreach(a -> _ch_leaf(a, k, ctx, dev), _ch_particle_leaves(ps))
+    end
+    _ch_independent(Any[a for ps in owners for a in _ch_particle_leaves(ps)])
+    CUDA.context()
+    CUDA.stream()
+    return CUDA.context!(ctx) do
+        stream = CUDA.CuStream()
+        _ch_scope(ctx, stream) do
+            count = only(dimensions)
+            ik = _ch_device_vector(multiplier)
+            g = _CUDAESGrid(dimensions, L, dx, ik, maximum(abs ∘ imag, multiplier))
+            fields, candidate = _ces_fields(count), _ces_fields(count)
+            for a in (_ces_arrays(fields)..., _ces_arrays(candidate)...)
+                fill!(a, 0.0)
+            end
+            state = _ResidentCUDAElectrostatic(
+                g, h, background, _ces_configuration(g, h, background, owners, kicks), owners, kicks,
+                counts, [_ch_binding(ps) for ps in owners], fields, candidate, map(_ces_motion, counts),
+                _ch_float(count), _ch_fourier(count),
+                CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3), ctx, dev, stream,
+                false, 0.0, 0, 0.0, Threads.Atomic{Bool}(false),
+            )
+            _ces_storage(state, owners)
+            _ces_particle_values(state, owners)
+            CUDA.synchronize(stream)
+            state
+        end
+    end
+end
+
+_CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, ps::_CHParticle; kwargs...) =
+    _CH.cuda_electrostatic_stepper(n, L, _CHParticle[ps]; kwargs...)
+
+function _ces_owned(st)
+    arrays = Any[
+        _ces_arrays(st.fields)..., _ces_arrays(st.candidate)..., st.raw, st.g.ik,
+        st.fourier.input, st.fourier.accumulator, st.status,
+    ]
+    for (ps, w) in zip(st.species, st.motion)
+        append!(arrays, _ch_particle_leaves(ps))
+        append!(arrays, _ces_arrays(w))
+    end
+    return arrays
+end
+
+function _ces_storage(st, species; bound = true)
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
+    species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
+        throw(ArgumentError("CUDA electrostatic requires its bound ordered populations"))
+    all(length(a) == length(st.species) for a in (st.counts, st.binding, st.motion, st.kicks)) ||
+        throw(ArgumentError("CUDA electrostatic population owners and workspace layouts differ"))
+    for (s, ps) in enumerate(species)
+        ps === st.species[s] && ps isa _CHParticle ||
+            throw(ArgumentError("CUDA electrostatic population object/order/type changed"))
+        isequal((ps.q, ps.m), st.configuration.species[s]) &&
+            isequal(st.kicks[s], st.configuration.half_kick[s]) ||
+            throw(ArgumentError("CUDA electrostatic original particle factors changed"))
+        np = length(ps.weight)
+        0 <= np <= _CH_INDEX_LIMIT ||
+            throw(ArgumentError("CUDA electrostatic particle count exceeds its index domain"))
+        leaves = _ch_binding(ps)
+        if bound
+            np == st.counts[s] && all(j -> leaves[j] === st.binding[s][j], eachindex(leaves)) ||
+                throw(ArgumentError("CUDA electrostatic particle binding changed; call init!"))
+        end
+        foreach(a -> _ch_leaf(a, np, st.context, st.device), leaves)
+        for a in _ces_arrays(st.motion[s])
+            _ch_leaf(a, bound ? np : length(a), st.context, st.device)
+        end
+    end
+    n = only(st.g.n)
+    for a in (
+        _ces_arrays(st.fields)..., _ces_arrays(st.candidate)..., st.raw, st.g.ik,
+        st.fourier.input, st.fourier.accumulator,
+    )
+        _ch_leaf(a, n, st.context, st.device)
+    end
+    for plan in (st.fourier.forward, st.fourier.inverse)
+        plan.ctx == st.context && plan.input_size == st.g.n && plan.output_size == st.g.n &&
+            plan.region == (1,) && plan.handle != C_NULL ||
+            throw(ArgumentError("CUDA electrostatic FFT plan binding changed"))
+    end
+    _ch_leaf(st.status, 3, st.context, st.device)
+    _ch_independent(_ces_owned(st))
+    return nothing
+end
+
+function _ces_particle_values(st, species)
+    for (s, ps) in enumerate(species)
+        _ch_launch!(
+            st, "electrostatic population $s", _ch_particle_values!, length(ps.weight),
+            ps.x[1], ps.v, ps.weight, only(st.g.L),
+        )
+    end
+    return nothing
+end
+
+function _ces_phase(initialized, time, step, last, dt)
+    initialized === true && time isa Float64 && step isa Int && last isa Float64 &&
+        isfinite(time) && step >= 0 ||
+        throw(ArgumentError("CUDA electrostatic requires an initialized synchronized phase"))
+    (step == 0 ? isequal(time, 0.0) && isequal(last, 0.0) : isequal(last, dt) && time >= dt) ||
+        throw(ArgumentError("CUDA electrostatic clock and fixed timestep disagree"))
+    return nothing
+end
+
+function _ces_boundary(st, species)
+    _ces_storage(st, species)
+    _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
+    _ces_particle_values(st, species)
+    _ch_launch!(st, "electrostatic fields", _ch_vector_values!, only(st.g.n), _ces_arrays(st.fields))
+    return nothing
+end
+
+function _ces_solve!(st, field, positions, species)
+    g = st.g
+    n, L, dx = only(g.n), only(g.L), only(g.dx)
+    fill!(field.rho, st.background)
+    for (x, ps) in zip(positions, species)
+        _ch_zero(ps.q) && continue
+        fill!(st.raw, 0.0)
+        _ch_launch!(st, "electrostatic CIC deposit", _ces_deposit!, length(x), st.raw, x, ps.weight, L, dx, n)
+        _ch_launch!(st, "electrostatic charge assembly", _ces_accumulate!, n, field.rho, st.raw, ps.q, dx)
+    end
+    scale = _ch_fft_scale(st, (field.rho,))
+    _ch_forward!(st, field.rho, scale)
+    _ch_launch!(
+        st, "electrostatic Poisson multiplier", _ces_poisson_mode!, n,
+        st.fourier.accumulator, st.fourier.input, g.ik,
+    )
+    _ch_inverse_store!(st, field.Ex, scale)
+    return nothing
+end
+
+function _ces_commit!(st, prepared)
+    # Every replacement is typed and prepared. Device and caller-scope work
+    # completes before these host stores publish the new boundary.
+    for (ps, leaves) in zip(st.species, prepared.binding)
+        ps.x = (leaves[1],)
+        ps.v = (leaves[2], leaves[3], leaves[4])
+        ps.weight, ps.id, ps.tag = leaves[5], leaves[6], leaves[7]
+    end
+    st.fields, st.candidate = prepared.fields, st.fields
+    st.motion, st.counts, st.binding = prepared.motion, prepared.counts, prepared.binding
+    st.time, st.step, st.last_dt = prepared.time, prepared.step, prepared.last_dt
+    st.initialized = true
+    return st
+end
+
+function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.species)
+    _ces_acquire(st)
+    try
+        prepared = _ces_scope(st) do
+            _ces_storage(st, species; bound = false)
+            _ces_particle_values(st, species)
+            counts = Int[length(ps.weight) for ps in species]
+            motion = map(_ces_motion, counts)
+            arrays = Any[_ces_owned(st)..., (a for w in motion for a in _ces_arrays(w))...]
+            _ch_independent(arrays)
+            _ces_solve!(st, st.candidate, (ps.x[1] for ps in species), species)
+            binding = [_ch_binding(ps) for ps in species]
+            CUDA.synchronize(st.stream)
+            (; fields = st.candidate, motion, counts, binding, time = 0.0, step = 0, last_dt = 0.0)
+        end
+        return _ces_commit!(st, prepared)
+    finally
+        _ces_release(st)
+    end
+end
+
+_CH.init!(st::_ResidentCUDAElectrostatic, ps::_CHParticle) =
+    _CH.init!(st, _CHParticle[ps])
+
+function _CH.step!(
+    st::_ResidentCUDAElectrostatic, species::AbstractVector = st.species; dt::Real = st.dt,
+)
+    _ces_acquire(st)
+    try
+        h = _ch_duration(dt, st.dt)
+        prepared = _ces_scope(st) do
+            _ces_boundary(st, species)
+            _ch_zero(h) && return nothing
+            time, step = _CH._validated_step_clock(st.time, st.step, h)
+            time > st.time || throw(ArgumentError("CUDA electrostatic time must advance"))
+            L, dx, n = only(st.g.L), only(st.g.dx), only(st.g.n)
+            for (s, ps) in enumerate(species)
+                w = st.motion[s]
+                _ch_launch!(
+                    st, "electrostatic half kick/drift", _ces_kick_drift!, length(ps.weight),
+                    w.x, w.vx, ps.x[1], ps.v[1], st.fields.Ex, st.kicks[s], h, L, dx, n,
+                )
+            end
+            _ces_solve!(st, st.candidate, (w.x for w in st.motion), species)
+            for (s, w) in enumerate(st.motion)
+                _ch_launch!(
+                    st, "electrostatic final half kick", _ces_finish_kick!, length(w.x),
+                    w.vx, w.x, st.candidate.Ex, st.kicks[s], L, dx, n,
+                )
+            end
+            binding = [
+                (w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag) for
+                (ps, w) in zip(species, st.motion)
+            ]
+            motion = [_CUDAESMotion(ps.x[1], ps.v[1]) for ps in species]
+            counts = st.counts
+            CUDA.synchronize(st.stream)
+            (; fields = st.candidate, motion, counts, binding, time, step, last_dt = h)
+        end
+        prepared === nothing && return st
+        return _ces_commit!(st, prepared)
+    finally
+        _ces_release(st)
+    end
+end
+
+_CH.step!(st::_ResidentCUDAElectrostatic, dt::Real) = _CH.step!(st; dt)
+_CH.step!(st::_ResidentCUDAElectrostatic, species::AbstractVector, dt::Real) =
+    _CH.step!(st, species; dt)
+_CH.step!(st::_ResidentCUDAElectrostatic, ps::_CHParticle; dt::Real = st.dt) =
+    _CH.step!(st, _CHParticle[ps]; dt)
+_CH.step!(st::_ResidentCUDAElectrostatic, ps::_CHParticle, dt::Real) =
+    _CH.step!(st, ps; dt)

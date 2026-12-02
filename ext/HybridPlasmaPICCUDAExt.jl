@@ -81,5 +81,8 @@ include("cuda_hybrid/fourier.jl")
 include("cuda_hybrid/evolution.jl")
 include("cuda_hybrid/snapshot.jl")
 include("cuda_hybrid/checkpoint.jl")
+include("cuda_electrostatic/kernels.jl")
+include("cuda_electrostatic/evolution.jl")
+include("cuda_electrostatic/checkpoint.jl")
 
 end # module

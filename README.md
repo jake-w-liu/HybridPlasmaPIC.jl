@@ -804,7 +804,10 @@ in the [audit tracker](docs/DEEP_DEBUG_TRACKER.md#current-progress).
 GPU backend storage is exposed through `particle_storage_backend`. Metal
 provides particle gather, deposit and push kernels. CUDA also has a single-device
 D1/3V Float64 CIC isothermal hybrid lifecycle with resident fields and particles.
-The CUDA lifecycle requires real NVIDIA verification. [Current support](docs/CUDA_HYBRID.md).
+The CUDA electrostatic lifecycle advances signed CIC populations with resident
+cuFFT solves, synchronized velocity Verlet and restart. Both lifecycles need
+NVIDIA execution and resource qualification. [CUDA hybrid](docs/CUDA_HYBRID.md) ·
+[CUDA electrostatics](docs/CUDA_ELECTROSTATIC.md).
 `backend_memory_status` returns independent telemetry counters as nonnegative
 integers fitting `Int`, or `nothing` when unavailable. Every `BackendMemoryStatus`
 constructor enforces that counter contract; [validation details](docs/BACKEND_MEMORY_CONSTRUCTOR_PLAN.md).
