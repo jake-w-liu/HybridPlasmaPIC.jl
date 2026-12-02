@@ -388,6 +388,33 @@ directly they coincide. `time` encloses the root at mesh precision, with
 adjacent values when the root lies between representable times. The query
 does not update particle phase, fields, work ledgers or restart state.
 
+### Single-contact specular reflection
+
+`toroidal_annulus_specular_contact(mesh, X, v, h)` uses the same first
+outward event and returns the velocity reflected off its stationary physical
+normal. It returns `nothing` when the contact query has no outward event.
+At the root, write `A=D+(Xz/κ)^2+R₀^2-r_w^2`. The positive identity
+`A=2*R₀*sqrt(D)` gives a polynomial normal proportional to the physical
+radial gradient. Its Cartesian components are
+`(Xx*(A-2*R₀^2), Xy*(A-2*R₀^2), A*Xz/κ^2)`. The inner face reverses the
+outward orientation of this normal.
+
+The reflection `v′=v-2*(v·N)*N/(N·N)` preserves kinetic energy in exact
+arithmetic. Component comparisons at the algebraic root determine nearest
+storage rounding without substituting a rounded contact coordinate. The
+incident velocity must point strictly outward and the stored result must
+point strictly inward in that same physical normal. An outward departure
+with zero normal speed, including an adverse start tangency, rejects. A
+tangential touch that stays admitted is skipped by the contact query.
+
+The result includes opposite ion and wall impulses per unit mass, zero
+wall heat, and the signed represented kinetic change per unit mass under
+`specific_velocity_rounding_work`. `remaining_time` contains the exact
+rational lower and upper bounds after the event. A nonzero remainder
+still needs propagation from the contact state. This query returns one
+reflected velocity and leaves positions, subsequent contacts, coupled
+fields and checkpoint state to a future material time integrator.
+
 ## Work observations, rollback and complete restart
 
 Primary reservoirs use exact rational expressions of admitted stored operands:
@@ -482,6 +509,10 @@ frozen revision, in both admitted precisions:
   tangent to the inner wall and a vertical elongated flight with an irrational
   root. Include initial and terminal contacts, near-grazing and closely spaced
   roots, both-wall flight order, and extreme finite represented scales.
+- Single-event reflection against an independent Cartesian normal on both
+  walls and both elongation paths, including irrational contact times, exact
+  ties in stored velocity, grazing rejection, speed, signed impulses, and
+  rounding work.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
@@ -496,6 +527,7 @@ Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annul
 [cold and rotating loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
 [coupling owner](../src/coupling/toroidal_annulus_hybrid_coupling.jl),
 [Cartesian contact query](../src/models/toroidal_annulus_contacts.jl),
+[single-contact specular reflection](../src/models/toroidal_annulus_specular.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and

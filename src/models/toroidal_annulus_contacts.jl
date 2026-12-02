@@ -1,8 +1,8 @@
-export toroidal_annulus_contact
+export toroidal_annulus_contact, toroidal_annulus_specular_contact
 
 # P(t) has the sign of the unsquared radial-level residual because
 # R0²-r_wall² > 0. Powers are in ascending order throughout this file.
-function _tah_contact_polynomial(mesh, point, velocity, radius)
+function _tah_contact_terms(mesh, point, velocity, radius)
     Q = _exact_rational
     x, y, z = point
     u, v, w = velocity
@@ -14,7 +14,12 @@ function _tah_contact_polynomial(mesh, point, velocity, radius)
     a = major2[1] + z^2 + R0^2 - Q(radius)^2
     b = major2[2] + 2 * z * w
     c = major2[3] + w^2
-    scale = 4 * R0^2
+    return (a, b, c), major2
+end
+
+function _tah_contact_polynomial(mesh, point, velocity, radius)
+    (a, b, c), major2 = _tah_contact_terms(mesh, point, velocity, radius)
+    scale = 4 * _exact_rational(mesh.R0)^2
     return _tah_contact_trim!(_CompositeQ[
         a^2 - scale * major2[1],
         2a * b - scale * major2[2],
@@ -41,7 +46,7 @@ end
 
 _tah_contact_derivative(poly) = _CompositeQ[(i - 1) * poly[i] for i in 2:length(poly)]
 
-function _tah_contact_negative_remainder(dividend, divisor)
+function _tah_contact_remainder(dividend, divisor)
     remainder = copy(dividend)
     while length(remainder) >= length(divisor)
         shift = length(remainder) - length(divisor)
@@ -51,19 +56,18 @@ function _tah_contact_negative_remainder(dividend, divisor)
         end
         _tah_contact_trim!(remainder)
     end
-    isempty(remainder) && return remainder
-    scale = abs(last(remainder))
-    for j in eachindex(remainder)
-        remainder[j] = -remainder[j] / scale
-    end
     return remainder
 end
 
 function _tah_contact_sturm(poly)
     chain = [poly, _tah_contact_derivative(poly)]
     while true
-        remainder = _tah_contact_negative_remainder(chain[end - 1], chain[end])
+        remainder = _tah_contact_remainder(chain[end - 1], chain[end])
         isempty(remainder) && return chain
+        scale = abs(last(remainder))
+        for j in eachindex(remainder)
+            remainder[j] = -remainder[j] / scale
+        end
         push!(chain, remainder)
     end
 end
@@ -189,7 +193,22 @@ function _tah_annular_contact(mesh::ToroidalAnnulusGrid{T}, point, velocity, dur
     face, bracket = _tah_contact_first_wall(inner_poly, inner, outer_poly, outer)
     poly, outward = face == 1 ? (inner_poly, -1) : (outer_poly, 1)
     exact, stored = _tah_contact_machine_bracket(T, poly, outward, bracket)
-    return (; face, wall = face == 1 ? :inner : :outer, outward_sign = outward, exact_time = exact, time = stored)
+    receipt = (;
+        face, wall = face == 1 ? :inner : :outer, outward_sign = outward,
+        exact_time = exact, time = stored,
+    )
+    return receipt, poly
+end
+
+function _tah_cartesian_flight(mesh::ToroidalAnnulusGrid{T}, point, velocity, duration) where {T}
+    _tah_geometry(mesh)
+    p = map(x -> _require_finite_real("annular flight position", x, T), point)
+    v = map(x -> _require_finite_real("annular flight velocity", x, T), velocity)
+    h = _require_finite_real("annular flight duration", duration, T)
+    duration >= 0 && (iszero(duration) || !iszero(h)) ||
+        throw(ArgumentError("annular flight duration must be nonnegative and survive conversion"))
+    Q = _exact_rational
+    return map(Q, p), map(Q, v), Q(h)
 end
 
 """
@@ -210,12 +229,9 @@ function toroidal_annulus_contact(
     velocity::NTuple{3,Real},
     duration::Real,
 ) where {T}
-    _tah_geometry(mesh)
-    p = map(x -> _require_finite_real("annular flight position", x, T), point)
-    v = map(x -> _require_finite_real("annular flight velocity", x, T), velocity)
-    h = _require_finite_real("annular flight duration", duration, T)
-    duration >= 0 && (iszero(duration) || !iszero(h)) ||
-        throw(ArgumentError("annular flight duration must be nonnegative and survive conversion"))
-    Q = _exact_rational
-    return _tah_annular_contact(mesh, map(Q, p), map(Q, v), Q(h))
+    p, v, h = _tah_cartesian_flight(mesh, point, velocity, duration)
+    contact = _tah_annular_contact(mesh, p, v, h)
+    return contact === nothing ? nothing : first(contact)
 end
+
+include("toroidal_annulus_specular.jl")
