@@ -1,5 +1,7 @@
 # Analytic oracles: Gaussian equilibrium moments/Frullani sheet integral,
 # normal Hamiltonian energy along a reflected orbit, cubic polynomial reproduction.
+module TPSSurfaceLayerTests
+
 using HybridPlasmaPIC: TPSSurface as S, TPSSurfaceLayer as L
 using LinearAlgebra: dot
 using Test
@@ -29,6 +31,20 @@ using Test
             h = 1e-5
             vel = (p(t - h) - p(t + h)) / (2h)
             @test vel^2 / 2 + exp(-p(t) / ell) ≈ E atol = 2e-8
+        end
+    end
+    # Energy and a symmetric velocity average alone do not distinguish the
+    # forward trajectory from the required backward trajectory.
+    for v in (-1.3, 1.3)
+        x, ell, h = 0.4, 0.3, 1e-5
+        y(t) = L.reflected_position(x, v, t, ell)
+        @test (-3y(0) + 4y(h) - y(2h)) / (2h) ≈ -v atol = 2e-8
+        if v > 0
+            V = exp(-x / ell)
+            E = V + v^2 / 2
+            turn_time = 2ell * asinh(v / sqrt(2V)) / sqrt(2E)
+            @test y(turn_time) ≈ -ell * log(E) atol = 8e-15
+            @test y(2turn_time) ≈ x atol = 8e-15
         end
     end
     @test L.reflected_position(90.0, 1.0, 200.0, 0.01) > 100 # V(x) underflows, still reflects
@@ -149,3 +165,5 @@ end
     m = L.build_layer(1e-5; h = 0.4, wall_points = 3, time_scale = 2.0, velocity_order = 6)
     @test_throws "unresolved unscaled layer equations" L.layer_pole(m, 1)
 end
+
+end # module TPSSurfaceLayerTests
