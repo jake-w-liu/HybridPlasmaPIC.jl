@@ -1,12 +1,13 @@
 #!/usr/bin/env julia
 # This *retrospective* measurement is not imported by the forecast generator.
 include("common.jl")
-function observe(inputs, out)
-    data = forecasts_input(inputs, "observed")
+function observe(inputs, out; fresh_seed = nothing)
+    source = isnothing(fresh_seed) ? nothing : forecast_source("observations")
+    data = forecasts_input(inputs, "observed"; fresh_seed)
     new_output(inputs, out) do tmp
         open(joinpath(tmp, "observed.csv"), "w") do io
             println(io, "seed,h,ion,time,P,phase,slope,current")
-            for seed in PRIMARY_SEEDS, h in E_WIDTHS, a in I_WIDTHS, t in OBS_TIMES
+            for seed in data.seeds, h in E_WIDTHS, a in I_WIDTHS, t in OBS_TIMES
                 s = make_forecast(data, seed, t, h, a).initial
                 c = TPSForecast.snapshot_core(s, data.driver)
                 csvrow(
@@ -24,7 +25,7 @@ function observe(inputs, out)
         end
         open(joinpath(tmp, "skewness.csv"), "w") do io
             println(io, "seed,time,skewness,kinetic,phase,gauss2,gc3")
-            for seed in PRIMARY_SEEDS, t in OBS_TIMES
+            for seed in data.seeds, t in OBS_TIMES
                 s = make_forecast(data, seed, t, 0.35, nothing).initial
                 ob = data.snapshots[(seed, t)]
                 edges = ob["e_edges"]
@@ -40,10 +41,9 @@ function observe(inputs, out)
                 csvrow(io, seed, t, skew, val(c, :P), val(c, :phase), val(g, :P), val(gc, :P))
             end
         end
-        open(io -> TOML.print(io, Dict("inputs" => data.hashes)), joinpath(tmp, "inputs.toml"), "w")
+        record_inputs(tmp, data, "observations", source)
     end
 end
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) == 2 || error("usage: observed.jl COMPACT_INPUTS NEW_OUTPUT_DIR")
-    observe(ARGS...)
+    forecast_cli(observe, "observed.jl", ARGS)
 end

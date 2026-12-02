@@ -63,7 +63,7 @@ end
 
 # Moment of incoming and ending characteristic and same-cell forced response
 # in each leg. Polynomials are unnormalized ordinary Legendre in t/τ∈[0,1].
-function _phase(p::PhaseRule, s, widths; local_block = true)
+function _phase(p::PhaseRule, s, widths; local_block = true, damping = nothing)
     d = p.d
     ns = length(widths)
     ee = Vector{ComplexF64}(undef, ns)
@@ -73,7 +73,7 @@ function _phase(p::PhaseRule, s, widths; local_block = true)
     moments = zeros(ComplexF64, 2d, ns)
     for j = 1:ns
         τ = widths[j]
-        z = s * τ
+        z = isnothing(damping) ? s * τ : (s + damping[j]) * τ
         ee[j] = exp(-z)
         v = view(moments, :, j)
         _lag!(v, p, z, ee[j])

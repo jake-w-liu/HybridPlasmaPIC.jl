@@ -155,6 +155,16 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "panels
     end
     v = collect(-1.0:0.25:1.0)
     @test spline_slopes(3v .+ 2.0, 0.25) ≈ fill(3.0, length(v))
+    # For a polynomial zero-mode defect and genuinely complex harmonic
+    # coefficients the two rates should be D*6 and 4 Re(sum(conj(E) b)).
+    E = [0.5 - im, 0.3im]
+    b = [im, 2.0 - im]
+    g = v .^ 2 .* transpose(b)
+    keep = 3:length(v)-2
+    wave, diffusive = endpoint_rates(3 .+ v .^ 3, fill(3.0, length(v)), g, E, 0.25, 0.25, keep)
+    @test wave ≈ fill(4real(dot(E, b)), length(keep))
+    @test diffusive ≈ fill(1.5, length(keep))
+    @test_throws ArgumentError endpoint_rates(v, v, g, E, 0.0, 0.25, 1:4)
     grid = collect(-3.0:0.2:3.0)
     values = max.(0.0, 1 .- grid .^ 2)
     rule = NL.LegendreRule(6)
