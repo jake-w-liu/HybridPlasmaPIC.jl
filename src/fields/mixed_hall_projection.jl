@@ -39,9 +39,11 @@ end
 # A transverse odd-derivative joint null consists of the constants on each
 # product of transverse parity classes. An odd axis contributes one class
 # (DC); an even axis contributes two (DC and Nyquist).
-function _mixed_constraint_layout(op::MixedShockOperators{D}) where {D}
-    tail = Base.tail(op.n)
-    cells = _mixed_count(op.n)
+_mixed_constraint_layout(op::MixedShockOperators) = _mixed_constraint_layout(op.n)
+
+function _mixed_constraint_layout(n::Tuple)
+    tail = Base.tail(n)
+    cells = _mixed_count(n)
     faces = _mixed_count(tail)
     classes = map(n -> iseven(n) ? 2 : 1, tail)
     full = Base.Checked.checked_add(cells, Base.Checked.checked_mul(2, faces))
@@ -52,6 +54,11 @@ function _mixed_constraint_layout(op::MixedShockOperators{D}) where {D}
         full = full,
         rows = full - 4 * prod(classes),
     )
+end
+
+@inline function _mixed_retain_constraint_row(ix, transverse, classes, face)
+    representative = all(d -> transverse[d] <= classes[d], eachindex(classes))
+    return !(representative && (face || ix <= 2))
 end
 
 # In each transverse null class, the two Qx-weighted divergence sums over odd
@@ -70,10 +77,7 @@ function _mixed_constraint_basis!(indices::Vector{Int}, op, check::Bool)
     for row = 1:layout.full
         column = row <= cells ? (row - 1) ÷ nx + 1 : mod1(row - cells, faces)
         I = transverse[column]
-        representative = all(d -> I[d] <= layout.classes[d], eachindex(layout.classes))
-        if representative && (row > cells || mod1(row, nx) <= 2)
-            continue
-        end
+        _mixed_retain_constraint_row(mod1(row, nx), I, layout.classes, row > cells) || continue
         used += 1
         if check
             indices[used] == row ||
@@ -210,7 +214,7 @@ function _mixed_projection_controls(
     )
 end
 
-function _mixed_mask!(out, input, op::MixedShockOperators{D,T}) where {D,T}
+function _mixed_mask!(out::NTuple{3,Array{T,D}}, input, op) where {T,D}
     for c = 1:3, I in CartesianIndices(out[c])
         normal_face = c == 1 && (I[1] == 1 || I[1] == op.n[1])
         out[c][I] = normal_face ? zero(T) : input[c][I]
@@ -218,7 +222,7 @@ function _mixed_mask!(out, input, op::MixedShockOperators{D,T}) where {D,T}
     return out
 end
 
-function _mixed_mask_qinverse!(vector, op::MixedShockOperators{D,T}) where {D,T}
+function _mixed_mask_qinverse!(vector::NTuple{3,Array{T,D}}, op) where {T,D}
     for c = 1:3, I in CartesianIndices(vector[c])
         face = I[1] == 1 || I[1] == op.n[1]
         vector[c][I] = c == 1 && face ? zero(T) : face ? T(2) * vector[c][I] : vector[c][I]
@@ -305,8 +309,10 @@ function _mixed_source_scales(op)
     for work in op.transverse, k in work.ky
         transverse += abs(_exact_rational(k))
     end
-    return (divergence = dx * (2 / dx + transverse), current = dx * transverse)
+    return _mixed_source_scales(dx, transverse)
 end
+
+_mixed_source_scales(dx, transverse) = (divergence = dx * (2 / dx + transverse), current = dx * transverse)
 
 _mixed_maxabs(a) = maximum(abs, a)
 _mixed_vector_maxabs(vector) = maximum(_mixed_maxabs, vector)
@@ -322,8 +328,13 @@ function _mixed_direct_constraints(vector, op, w, relative, absolute, source)
         current = max(current, abs(_exact_rational(w.current[K])))
         normal_zero &= _particle_stored_zero(vector[1][K])
     end
-    dx = _exact_rational(op.dx[1])
-    scales = _mixed_source_scales(op)
+    return _mixed_direct_constraint_report(
+        normal_zero, div, current, _exact_rational(op.dx[1]), _mixed_source_scales(op),
+        relative, absolute, source,
+    )
+end
+
+function _mixed_direct_constraint_report(normal_zero, div, current, dx, scales, relative, absolute, source)
     div_tolerance = absolute + relative * scales.divergence * source
     current_tolerance = absolute + relative * scales.current * source
     return (
@@ -358,12 +369,15 @@ function _mixed_projection_residual(w, op, layout, controls)
             next += 1
         end
     end
-    tolerance = controls.atol + controls.rtol * magnitude
-    full_tolerance = controls.atol + controls.rtol * full_magnitude
     return (
-        (residual = residual, tolerance = tolerance, passed = residual <= tolerance),
-        (residual = full_residual, tolerance = full_tolerance, passed = full_residual <= full_tolerance),
+        _mixed_equation_gate(residual, magnitude, controls),
+        _mixed_equation_gate(full_residual, full_magnitude, controls),
     )
+end
+
+function _mixed_equation_gate(residual, magnitude, controls)
+    tolerance = controls.atol + controls.rtol * magnitude
+    return (; residual, tolerance, passed = residual <= tolerance)
 end
 
 function _mixed_work_gate(value, norm1, norm2, relative, absolute)

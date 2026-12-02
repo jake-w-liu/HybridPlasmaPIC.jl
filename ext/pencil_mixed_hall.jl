@@ -137,7 +137,7 @@ function _require_mixed_components(v, count, name)
     return nothing
 end
 
-function _mixed_pencil_preflight(op, outputs, inputs; extra = ())
+function _mixed_pencil_preflight(op, outputs, inputs; extra = (), private_storage = ())
     _mixed_pencil_storage(op)
     for a in (outputs..., inputs..., extra...)
         _require_mixed_pencil(a, op, "distributed mixed operand")
@@ -145,7 +145,7 @@ function _mixed_pencil_preflight(op, outputs, inputs; extra = ())
     HybridPlasmaPIC._mixed_noalias(
         (
             map(parent, (outputs..., inputs..., extra..., op.stage..., op.temp, op.physical, op.spectral))...,
-            op.sbp.H, op.ik...,
+            op.sbp.H, op.ik..., private_storage...,
         ),
         "distributed mixed call",
     )
@@ -201,14 +201,20 @@ function _mixed_pencil_publish!(out, staging, count)
 end
 
 function _mixed_pencil_curl!(out, v, op)
-    for (c, plus, plus_axis, minus, minus_axis) in HybridPlasmaPIC._MIXED_CURL_CHANNELS
-        _mixed_pencil_derivative!(out[c], v[plus], op, plus_axis)
-        _mixed_pencil_derivative!(op.temp, v[minus], op, minus_axis)
-        HybridPlasmaPIC._mpi_collective_stage(op.comm, "Distributed mixed curl", "component subtraction") do
-            a = parent(out[c])
-            a .-= parent(op.temp)
-            HybridPlasmaPIC._mixed_finite(a, "distributed mixed curl")
-        end
+    for channel in HybridPlasmaPIC._MIXED_CURL_CHANNELS
+        _mixed_pencil_curl_component!(out[channel[1]], v, op, channel)
+    end
+    return out
+end
+
+function _mixed_pencil_curl_component!(out, v, op, channel)
+    _, plus, plus_axis, minus, minus_axis = channel
+    _mixed_pencil_derivative!(out, v[plus], op, plus_axis)
+    _mixed_pencil_derivative!(op.temp, v[minus], op, minus_axis)
+    HybridPlasmaPIC._mpi_collective_stage(op.comm, "Distributed mixed curl", "component subtraction") do
+        a = parent(out)
+        a .-= parent(op.temp)
+        HybridPlasmaPIC._mixed_finite(a, "distributed mixed curl")
     end
     return out
 end
@@ -234,14 +240,21 @@ function HybridPlasmaPIC.mixed_curl!(out, v, op::DistributedMixedShockOperators)
     return _mixed_pencil_publish!(out, op.stage, 3)
 end
 
-function HybridPlasmaPIC.mixed_divergence!(out, v, op::DistributedMixedShockOperators{D}) where {D}
+function HybridPlasmaPIC.mixed_divergence!(out, v, op::DistributedMixedShockOperators)
     context = "Distributed mixed divergence"
     HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "input validation") do
         _require_mixed_components(v, 3, "divergence input")
         _mixed_pencil_preflight(op, (out,), v)
     end
-    _mixed_pencil_derivative!(op.stage[1], v[1], op, 1)
-    staging = parent(op.stage[1])
+    _mixed_pencil_divergence!(op.stage[1], v, op)
+    copyto!(parent(out), parent(op.stage[1]))
+    return out
+end
+
+function _mixed_pencil_divergence!(out, v, op::DistributedMixedShockOperators{D}) where {D}
+    context = "Distributed mixed divergence"
+    _mixed_pencil_derivative!(out, v[1], op, 1)
+    staging = parent(out)
     for d = 2:D
         _mixed_pencil_derivative!(op.temp, v[d], op, d)
         HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "component sum") do
@@ -249,7 +262,6 @@ function HybridPlasmaPIC.mixed_divergence!(out, v, op::DistributedMixedShockOper
             HybridPlasmaPIC._mixed_finite(staging, "distributed mixed divergence")
         end
     end
-    copyto!(parent(out), staging)
     return out
 end
 
@@ -263,7 +275,14 @@ function HybridPlasmaPIC.mixed_derivative_transpose!(
         _mixed_pencil_preflight(op, (out,), (f,))
         (Int(axis),)
     end
-    staging = parent(op.stage[1])
+    _mixed_pencil_transpose!(op.stage[1], f, op, d)
+    copyto!(parent(out), parent(op.stage[1]))
+    return out
+end
+
+function _mixed_pencil_transpose!(out, f, op::DistributedMixedShockOperators{D,T}, d) where {D,T}
+    context = "Distributed mixed derivative transpose"
+    staging = parent(out)
     if d == 1
         weighted, raw = parent(op.temp), parent(f)
         HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "inverse norm") do
@@ -272,7 +291,7 @@ function HybridPlasmaPIC.mixed_derivative_transpose!(
             end
             HybridPlasmaPIC._mixed_finite(weighted, "distributed mixed transpose inverse norm")
         end
-        _mixed_pencil_derivative!(op.stage[1], op.temp, op, d)
+        _mixed_pencil_derivative!(out, op.temp, op, d)
         HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "norm and boundary term") do
             for I in CartesianIndices(staging)
                 q = I[1] == 1 || I[1] == op.n[1] ? T(1) / T(2) : one(T)
@@ -282,10 +301,9 @@ function HybridPlasmaPIC.mixed_derivative_transpose!(
             HybridPlasmaPIC._mixed_finite(staging, "distributed mixed transpose")
         end
     else
-        _mixed_pencil_derivative!(op.stage[1], f, op, d)
+        _mixed_pencil_derivative!(out, f, op, d)
         staging .*= -one(T)
     end
-    copyto!(parent(out), staging)
     return out
 end
 

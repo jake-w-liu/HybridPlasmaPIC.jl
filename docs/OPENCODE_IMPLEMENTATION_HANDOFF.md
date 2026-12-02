@@ -539,7 +539,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P33](#p33), [P10](#p10), [P14](#p14).
 
-**Current state:** Native D2/3 pencils own full SBP x lines and disjoint transverse tiles. The distributed mixed operators supply gradient, curl, divergence, ordinary transpose, Hall induction with optional tangential SAT and signed Poynting, SAT and assembly work at each x face. Projection, the coupled fields and pressure step, open particle and reservoir ownership, restart and actual MPI validation remain open. [Distributed mixed Hall](DISTRIBUTED_MIXED_HALL_OPERATORS.md).
+**Current state:** Native D2/3 pencils own full SBP x lines and disjoint transverse tiles. The distributed mixed operators supply gradient, curl, divergence, ordinary transpose, Hall induction with tangential SAT and signed work at each x face. Rank-owned projection constrains the magnetic field and rate with a global residual and work ledger. The coupled fields and pressure step, particle and reservoir ownership, restart and actual MPI validation remain open. [Distributed mixed Hall](DISTRIBUTED_MIXED_HALL_OPERATORS.md).
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `ext/pencil_mixed_hall.jl`, `ext/pencil_hybrid.jl`.
 

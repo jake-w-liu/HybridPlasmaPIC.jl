@@ -92,14 +92,42 @@ The raw outward Poynting terms remain in `hall.budget`. The penalty supplies
 an additional boundary-work channel. Normal-field and divergence constraints
 belong to the subsequent projection.
 
+## Perpendicular field and rate projection
+
+Allocate `distributed_mixed_hall_projection_workspace(op)` on all ranks.
+Call `project_mixed_field!(out, B, op, work)` for a magnetic field.
+Call `project_mixed_rate!(out, rate, B, op, work)` for a raw or SAT-assembled
+magnetic rate. Both calls use the serial controls for equation, constraint,
+and work tolerances. The rate projection checks the separately supplied
+magnetic field against its state tolerances.
+
+The projection targets the same perpendicular space as the serial solver.
+It sets the normal field to stored zero at both x faces and checks divergence
+and both face currents against their tolerances. Each rank keeps the
+independent multiplier rows for its transverse tile. The exclusion of
+dependent rows uses global transverse parity, including the odd-symbol DC and
+even Nyquist null modes. The solver checks that the total owned row count
+equals the original global retained count.
+
+The matrix-free MINRES-QLP solve uses the native SBP and transverse operators
+and their Euclidean transposes. Multiplier vectors remain rank-owned.
+The solver uses exact global sums of represented dot products and squares,
+then rounds the shared scalar coefficients to grid precision. It uses a
+common iteration bound. Every rank observes a fresh exact retained equation
+defect, the diagnostic full equation defect, and fresh divergence and face
+current on the actual stored candidate. Field reports include orthogonality
+and energy. Rate reports include the actual represented change in magnetic
+power against the checked field. A failed acceptance gate leaves the caller's
+output untouched. Returned correction fields borrow workspace storage.
+
 ## Integration and validation scope
 
-These entry points compute the magnetic source through SAT assembly. A
-distributed open-Hall advance still needs the constrained field/rate
-projection described in [the serial mixed Hall guide](MIXED_HALL_OPERATORS.md),
-field/pressure time stages, particle gather and deposition on the mixed mesh,
-boundary particle and reservoir ownership, and rollback and restart for those
-coupled stages.
+These entry points compute magnetic sources through SAT assembly and support
+the perpendicular projection described in
+[the serial mixed Hall guide](MIXED_HALL_OPERATORS.md). A distributed
+open-Hall advance still needs field and pressure time stages, particle gather
+and deposition on the mixed mesh, boundary particle and reservoir ownership,
+and rollback and restart for those coupled stages.
 
 Actual MPI acceptance should compare serial and distributed D2/D3 operators
 and Hall sources in both precisions. It should cover a nonuniform transverse
@@ -109,5 +137,10 @@ separate signed face budgets. SAT acceptance should compare both faces against
 the serial scalar rows with zero, driven, and absorbing targets, including a
 zero-speed face and the exact combined-rate power identity. A rank-local
 invalid operand, late Hall source event, or unrepresentable SAT or combined
-row should reject on all ranks with every caller-owned output unchanged. This
-implementation has received source review only.
+row should reject on all ranks with every caller-owned output unchanged.
+Projection acceptance should cover global parity classes split among ranks,
+unequal owned row counts, zero-residual and nontrivial solves, failed
+iteration and work limits, fresh full divergence and both face currents, and
+composition with both Hall stage variants. MPI timing and iteration scaling
+with the exact scalar reductions remain to be measured. This implementation
+has received source review only.
