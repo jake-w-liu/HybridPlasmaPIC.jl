@@ -73,3 +73,41 @@ replace independent-seed uncertainty studies. This case does not validate
 oblique propagation, kinetic damping, finite temperature, mass-ratio scans,
 electromagnetic PIC, nonperiodic boundaries or GPU/distributed evolution.
 Those remain in the [production dispersion plan](../../docs/PRODUCTION_DISPERSION_PLAN.md).
+
+## Fixed-sample cost and accuracy campaign
+
+[`campaign_trial.jl`](campaign_trial.jl) writes the reference and candidate
+CSV files for the [matched cost and accuracy scorer](../ERROR_MATCHED_CAMPAIGN.md).
+It compares the two production CPU solvers at zero resistivity on the same
+cold whistler or ion-cyclotron problem. The two runs use the same continuous
+magnetic and ion velocity perturbation sampled on their own grids or markers.
+The usual dispersion validation continues to use the single discrete CIC
+eigenmode for its hybrid runs.
+
+Put `branch`, `mode`, `amplitude`, `sample_interval`, `intervals` and
+`reference_uncertainty` in the problem TOML. The reference uses the closed
+form continuum branch in a periodic `2π` box and includes both endpoints.
+The uncertainty is the frozen absolute bound for each component. Set it from
+the independent reference evidence for the campaign. The variant TOML has
+`solver = "hall"` or `"hybrid"`, `cells`, `particles_per_cell`, `subcycles`
+and `dt`. Use a common exactly represented sample cadence that every
+configuration can reach directly, such as `0.03125` with `dt = 0.0078125`.
+The adapter rejects clock mismatches and never interpolates the histories.
+
+```sh
+julia --startup-file=no --project=validation \
+  validation/34_production_parallel_dispersion/campaign_trial.jl \
+  reference problem.toml new-reference-dir
+julia --startup-file=no --project=validation \
+  validation/34_production_parallel_dispersion/campaign_trial.jl \
+  observe problem.toml variant.toml new-observation-dir
+```
+
+Use a fresh process and output directory for each observation. The adapter
+reports runtime compile, setup and steady evolution phases, including the
+common-cadence diagnostics, and peak process RSS through the observation
+write. Measure launch-to-exit wall time in the supervisor and add its
+`wall_ns` to the trial receipt. The phase timers exclude module loading and
+output publication, which still contribute to the wall time. Pin the runtime
+and package build and retain the command and log. The cold lattice is
+deterministic, so use one seed identifier and multiple timed repetitions.

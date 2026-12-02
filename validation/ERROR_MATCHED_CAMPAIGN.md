@@ -43,11 +43,11 @@ reference_evidence = { path = "reference.txt", sha256 = "REFERENCE_EVIDENCE_DIGE
 
 [observable.B_real]
 norm = "rms"
-max_error = 0.001
+max_error = 0.000001
 
 [observable.B_imag]
 norm = "maximum"
-max_error = 0.002
+max_error = 0.000002
 
 [[variant]]
 id = "cpu-solver-dt01"
