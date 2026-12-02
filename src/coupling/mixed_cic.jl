@@ -6,10 +6,13 @@ function _particle_cell_position(
     d::Int,
     p::Int,
 ) where {D,T}
-    x = ps.x[d][p]
-    isfinite(x) && (d == 1 ? 0 <= x <= op.L[d] : 0 <= x < op.L[d]) ||
+    return _mixed_cic_cell_position(ps.x[d][p], op.L[d], op.dx[d], d)
+end
+
+function _mixed_cic_cell_position(x, extent, dx, d)
+    isfinite(x) && (d == 1 ? 0 <= x <= extent : 0 <= x < extent) ||
         throw(ArgumentError("mixed CIC positions are outside their physical domain"))
-    s = d == 1 ? x / op.dx[d] : _periodic_cell_position(x, op.L[d], op.dx[d])
+    s = d == 1 ? x / dx : _periodic_cell_position(x, extent, dx)
     isfinite(s) &&
         _exact_rational(typemin(Int)) <= _exact_rational(s) <= _exact_rational(typemax(Int) - 2) ||
         throw(ArgumentError("mixed CIC cell position is not safely Int-convertible"))

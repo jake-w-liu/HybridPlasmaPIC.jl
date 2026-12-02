@@ -101,16 +101,23 @@ function _pencil_pic_charges(model, species, context)
     end
 end
 
-struct _PencilParticleLayout
-    by_rank::Vector{NTuple{3,UnitRange{Int}}}
+struct _PencilPartitionLayout{D}
+    by_rank::Vector{NTuple{D,UnitRange{Int}}}
     rank::Int
-    partitions::NTuple{3,Vector{UnitRange{Int}}}
-    starts::NTuple{3,Vector{Int}}
-    lookup::Array{Int,3}
+    partitions::NTuple{D,Vector{UnitRange{Int}}}
+    starts::NTuple{D,Vector{Int}}
+    lookup::Array{Int,D}
 end
 
+const _PencilParticleLayout = _PencilPartitionLayout{3}
+
+_pencil_particle_comm(g::DistributedFourierGrid) = g.fft.comm
+_pencil_particle_boundary(::DistributedFourierGrid) = Val(:periodic)
+
 function _pencil_partition_cover(partitions, starts, n)
-    for d = 1:3
+    length(partitions) == length(starts) == length(n) ||
+        throw(DimensionMismatch("particle rank table dimension differs from the grid"))
+    for d in eachindex(n)
         length(starts[d]) == length(partitions[d]) ||
             throw(ArgumentError("particle partition starts have invalid length"))
         previous = 0
@@ -127,8 +134,8 @@ function _pencil_partition_cover(partitions, starts, n)
     return nothing
 end
 
-function _pencil_partition_coordinates(partitions, starts, owned)
-    return ntuple(3) do d
+function _pencil_partition_coordinates(partitions, starts, owned::NTuple{D,UnitRange{Int}}) where {D}
+    return ntuple(Val(D)) do d
         i = searchsortedfirst(starts[d], first(owned[d]))
         i <= length(partitions[d]) && partitions[d][i] == owned[d] ||
             throw(ArgumentError("physical pencil ranges do not form a Cartesian partition product"))
@@ -139,22 +146,24 @@ end
 function _pencil_particle_layout(g)
     pencil = PencilArrays.pencil(g.physical)
     comm = PencilArrays.get_comm(pencil)
-    MPI.Comm_compare(comm, g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) ||
+    collective = _pencil_particle_comm(g)
+    MPI.Comm_compare(comm, collective) in (MPI.IDENT, MPI.CONGRUENT) ||
         throw(ArgumentError("particle and Fourier communicators must have the same rank ordering"))
     topology = PencilArrays.topology(pencil)
-    nranks = MPI.Comm_size(g.fft.comm)
-    ranges = Vector{NTuple{3,UnitRange{Int}}}(undef, nranks)
+    nranks = MPI.Comm_size(collective)
+    D = length(g.n)
+    ranges = Vector{NTuple{D,UnitRange{Int}}}(undef, nranks)
     seen = falses(nranks)
     for I in CartesianIndices(size(topology))
         rank = Int(MPI.Cart_rank(comm, [i - 1 for i in Tuple(I)])) + 1
         1 <= rank <= nranks && !seen[rank] ||
             throw(ArgumentError("physical pencil topology does not identify each rank once"))
         remote = PencilArrays.range_remote(pencil, I, PencilArrays.LogicalOrder())
-        ranges[rank] = ntuple(d -> Int(first(remote[d])):Int(last(remote[d])), 3)
+        ranges[rank] = ntuple(d -> Int(first(remote[d])):Int(last(remote[d])), Val(D))
         seen[rank] = true
     end
     all(seen) || throw(ArgumentError("physical pencil topology omits a rank"))
-    partitions = ntuple(d -> sort!(unique([owned[d] for owned in ranges]); by = first), 3)
+    partitions = ntuple(d -> sort!(unique([owned[d] for owned in ranges]); by = first), Val(D))
     starts = map(axis -> [first(interval) for interval in axis], partitions)
     _pencil_partition_cover(partitions, starts, g.n)
     prod(axis -> BigInt(length(axis)), partitions) == nranks ||
@@ -167,20 +176,21 @@ function _pencil_particle_layout(g)
         lookup[coordinates...] = rank
     end
     all(>(0), lookup) || throw(ArgumentError("physical pencil partition product omits a rank"))
-    rank = MPI.Comm_rank(g.fft.comm) + 1
+    rank = MPI.Comm_rank(collective) + 1
     ranges[rank] == PencilArrays.range_local(pencil, PencilArrays.LogicalOrder()) ||
         throw(ArgumentError("physical pencil local ranges disagree with its rank table"))
-    return _PencilParticleLayout(ranges, rank, partitions, starts, lookup)
+    return _PencilPartitionLayout(ranges, rank, partitions, starts, lookup)
 end
 
 # Recheck only immutable layout representation, not physical values or clocks.
-function _pencil_particle_layout_storage(layout::_PencilParticleLayout, g)
+function _pencil_particle_layout_storage(layout::_PencilPartitionLayout, g)
     pencil = PencilArrays.pencil(g.physical)
     comm = PencilArrays.get_comm(pencil)
-    MPI.Comm_compare(comm, g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) ||
+    collective = _pencil_particle_comm(g)
+    MPI.Comm_compare(comm, collective) in (MPI.IDENT, MPI.CONGRUENT) ||
         throw(ArgumentError("particle and Fourier communicator rank ordering changed"))
-    length(layout.by_rank) == MPI.Comm_size(g.fft.comm) &&
-        layout.rank == MPI.Comm_rank(g.fft.comm) + 1 ||
+    length(layout.by_rank) == MPI.Comm_size(collective) &&
+        layout.rank == MPI.Comm_rank(collective) + 1 ||
         throw(ArgumentError("particle ownership table does not match the communicator"))
     _pencil_partition_cover(layout.partitions, layout.starts, g.n)
     size(layout.lookup) == map(length, layout.partitions) &&
@@ -202,13 +212,13 @@ function _pencil_particle_layout_storage(layout::_PencilParticleLayout, g)
     return nothing
 end
 
-@inline _pencil_contains(ranges, idx) = all(d -> idx[d] in ranges[d], 1:3)
+@inline _pencil_contains(ranges, idx) = all(d -> idx[d] in ranges[d], eachindex(ranges))
 
-function _pencil_node_owner(layout::_PencilParticleLayout, idx::_PencilNode)
+function _pencil_node_owner(layout::_PencilPartitionLayout{D}, idx::NTuple{D,Int}) where {D}
     _pencil_contains(layout.by_rank[layout.rank], idx) && return layout.rank
-    all(d -> 1 <= idx[d] <= last(last(layout.partitions[d])), 1:3) ||
+    all(d -> 1 <= idx[d] <= last(last(layout.partitions[d])), 1:D) ||
         throw(ArgumentError("stencil node is outside the physical pencil ownership table"))
-    coordinates = ntuple(d -> searchsortedlast(layout.starts[d], idx[d]), 3)
+    coordinates = ntuple(d -> searchsortedlast(layout.starts[d], idx[d]), Val(D))
     return layout.lookup[coordinates...]
 end
 
@@ -228,26 +238,32 @@ end
         shape,
         HybridPlasmaPIC._particle_cell_position(ps, g, d, p),
     ),
-    3,
+    length(g.n),
 )
-@inline _pencil_stencil_node(st, offset, n) =
-    ntuple(d -> HybridPlasmaPIC._wrapped_cell(st[d][1] + offset[d] - 1, n[d]), 3)
+@inline _pencil_stencil_node(st, offset, n, ::Val{:periodic}) =
+    ntuple(d -> HybridPlasmaPIC._wrapped_cell(st[d][1] + offset[d] - 1, n[d]), length(n))
+@inline _pencil_stencil_node(st, offset, n, boundary::Val{:fold_x}) =
+    HybridPlasmaPIC._stencil_node_index(st, n, offset, boundary)
 
 # Particles belong to their wrapped lower-cell node for every coupling shape.
 # Individual stencil nodes can belong to any rank.
-@inline _pencil_particle_anchor(ps, g, p) =
-    _pencil_stencil_node(_pencil_particle_stencil(HybridPlasmaPIC.CIC(), ps, g, p), (1, 1, 1), g.n)
+@inline function _pencil_particle_anchor(ps, g, p)
+    stencil = _pencil_particle_stencil(HybridPlasmaPIC.CIC(), ps, g, p)
+    return _pencil_stencil_node(stencil, ntuple(_ -> 1, length(g.n)), g.n, _pencil_particle_boundary(g))
+end
+
 @inline _pencil_particle_owner(ps, g, layout, p) =
     _pencil_node_owner(layout, _pencil_particle_anchor(ps, g, p))
 
-_pencil_owned_particles(species, g, layout::_PencilParticleLayout) =
+_pencil_owned_particles(species, g, layout::_PencilPartitionLayout) =
     _pencil_owned_particles(species, g, layout.by_rank[layout.rank])
 
-function _pencil_owned_particles(species, g, owned::NTuple{3,UnitRange{Int}})
+function _pencil_owned_particles(species, g, owned::NTuple{D,UnitRange{Int}}) where {D}
+    boundary = _pencil_particle_boundary(g)
     for ps in species, p in eachindex(ps.weight)
-        all(d -> zero(eltype(ps)) <= ps.x[d][p] < g.L[d], 1:3) || throw(
+        all(d -> _pencil_position_in_domain(ps.x[d][p], g.L[d], d, boundary), 1:D) || throw(
             ArgumentError(
-                "particle positions must be in the canonical periodic interval; refresh the distributed field",
+                "particle positions must be in the canonical grid domain; refresh the distributed field",
             ),
         )
         _pencil_contains(owned, _pencil_particle_anchor(ps, g, p)) || throw(
@@ -257,12 +273,19 @@ function _pencil_owned_particles(species, g, owned::NTuple{3,UnitRange{Int}})
     return nothing
 end
 
+@inline _pencil_position_in_domain(x, extent, d, ::Val{:periodic}) = zero(x) <= x < extent
+@inline _pencil_position_in_domain(x, extent, d, ::Val{:fold_x}) =
+    d == 1 ? zero(x) <= x <= extent : zero(x) <= x < extent
+
+_pencil_prepare_migrating_positions!(ps, ::DistributedFourierGrid) = ps
+
 # Every kept subset is detached, even when no particle moves. The retained
 # pre-push cache is never published and can safely be reused on the next call.
 function _pencil_migrate(species::Vector{P}, g, layout, context) where {P}
     nranks = length(layout.by_rank)
+    comm = _pencil_particle_comm(g)
     prepared, outgoing =
-        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "migration preparation") do
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "migration preparation") do
             result = P[]
             packets = [Tuple{Int,P}[] for _ = 1:nranks]
             for (s, ps) in enumerate(species)
@@ -270,14 +293,13 @@ function _pencil_migrate(species::Vector{P}, g, layout, context) where {P}
                 for p in eachindex(ps.weight)
                     push!(indices[_pencil_particle_owner(ps, g, layout, p)], p)
                 end
-                push!(
-                    result,
-                    HybridPlasmaPIC._prepare_particle_replacement(ps, indices[layout.rank]),
-                )
+                local_population = HybridPlasmaPIC._prepare_particle_replacement(ps, indices[layout.rank])
+                push!(result, _pencil_prepare_migrating_positions!(local_population, g))
                 for rank = 1:nranks
                     rank == layout.rank && continue
                     isempty(indices[rank]) && continue
-                    push!(packets[rank], (s, HybridPlasmaPIC._subset_particles(ps, indices[rank])))
+                    emigrants = HybridPlasmaPIC._subset_particles(ps, indices[rank])
+                    push!(packets[rank], (s, _pencil_prepare_migrating_positions!(emigrants, g)))
                 end
             end
             bytes = [
@@ -286,8 +308,8 @@ function _pencil_migrate(species::Vector{P}, g, layout, context) where {P}
             ]
             result, bytes
         end
-    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, g.fft.comm)
-    return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "migration assembly") do
+    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
+    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "migration assembly") do
         for chunk in chunks
             isempty(chunk) && continue
             incoming = HybridPlasmaPIC._deserialize_mpi_payload(Vector{Tuple{Int,P}}, chunk)
@@ -309,15 +331,27 @@ end
 function _pencil_gather(
     components, species, g, layout, context; shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
 )
+    return only(_pencil_gather_fields((components,), species, g, layout, context, shape, Val(false)))
+end
+
+function _pencil_gather_fields(
+    groups::NTuple{F}, species, g, layout::_PencilPartitionLayout{D}, context, shape, complete,
+) where {F,D}
+    # Use the same stencil request round trip for all field groups.
+    components = Tuple(Iterators.flatten(groups))
     T = eltype(parent(first(components)))
-    stamp = CartesianIndices(ntuple(_ -> HybridPlasmaPIC.width(shape), 3))
+    Node = NTuple{D,Int}
+    Values = NTuple{3F,T}
+    stamp = CartesianIndices(ntuple(_ -> HybridPlasmaPIC.width(shape), Val(D)))
+    comm, boundary = _pencil_particle_comm(g), _pencil_particle_boundary(g)
+    owned = layout.by_rank[layout.rank]
     requests, outgoing =
-        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "stencil request preparation") do
-            sets = [Set{_PencilNode}() for _ in layout.by_rank]
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil request preparation") do
+            sets = [Set{Node}() for _ in layout.by_rank]
             for ps in species, p in eachindex(ps.weight)
                 st = _pencil_particle_stencil(shape, ps, g, p)
                 for offset in stamp
-                    node = _pencil_stencil_node(st, Tuple(offset), g.n)
+                    node = _pencil_stencil_node(st, Tuple(offset), g.n, boundary)
                     rank = _pencil_node_owner(layout, node)
                     rank == layout.rank || push!(sets[rank], node)
                 end
@@ -326,9 +360,9 @@ function _pencil_gather(
             nodes,
             [isempty(row) ? UInt8[] : HybridPlasmaPIC._serialize_mpi_payload(row) for row in nodes]
         end
-    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, g.fft.comm)
+    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
     replies = HybridPlasmaPIC._mpi_collective_stage(
-        g.fft.comm,
+        comm,
         context,
         "stencil field response preparation",
     ) do
@@ -336,21 +370,21 @@ function _pencil_gather(
         result = [UInt8[] for _ in layout.by_rank]
         for rank in eachindex(chunks)
             isempty(chunks[rank]) && continue
-            nodes = HybridPlasmaPIC._deserialize_mpi_payload(Vector{_PencilNode}, chunks[rank])
-            values = NTuple{3,T}[]
+            nodes = HybridPlasmaPIC._deserialize_mpi_payload(Vector{Node}, chunks[rank])
+            values = Values[]
             for node in nodes
-                _pencil_contains(layout.by_rank[layout.rank], node) ||
+                _pencil_contains(owned, node) ||
                     throw(ArgumentError("stencil field request was delivered to a nonowner"))
-                push!(values, ntuple(c -> fields[c][node...], 3))
+                push!(values, ntuple(c -> fields[c][node...], Val(3F)))
             end
             result[rank] =
                 HybridPlasmaPIC._serialize_mpi_payload((nodes = nodes, values = values))
         end
         result
     end
-    returned = HybridPlasmaPIC._mpi_alltoallv_bytes(replies, g.fft.comm)
-    return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "stencil gather") do
-        ghosts = Dict{_PencilNode,NTuple{3,T}}()
+    returned = HybridPlasmaPIC._mpi_alltoallv_bytes(replies, comm)
+    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil gather") do
+        ghosts = Dict{Node,Values}()
         for rank in eachindex(returned)
             if isempty(requests[rank])
                 isempty(returned[rank]) || throw(ArgumentError("unexpected stencil field response"))
@@ -358,8 +392,8 @@ function _pencil_gather(
             end
             row = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, returned[rank])
             keys(row) == (:nodes, :values) &&
-                row.nodes isa Vector{_PencilNode} &&
-                row.values isa Vector{NTuple{3,T}} &&
+                row.nodes isa Vector{Node} &&
+                row.values isa Vector{Values} &&
                 isequal(row.nodes, requests[rank]) &&
                 length(row.values) == length(row.nodes) ||
                 throw(ArgumentError("stencil field response does not match its request"))
@@ -369,30 +403,31 @@ function _pencil_gather(
             end
         end
         fields = map(PencilArrays.global_view, components)
-        gathers = NTuple{3,Vector{T}}[]
-        field_at(node) =
-            _pencil_contains(layout.by_rank[layout.rank], node) ?
-            ntuple(c -> fields[c][node...], 3) : ghosts[node]
+        gathers = ntuple(_ -> NTuple{3,Vector{T}}[], Val(F))
         for ps in species
-            output = ntuple(_ -> Vector{T}(undef, length(ps.weight)), 3)
+            output = ntuple(_ -> ntuple(_ -> Vector{T}(undef, length(ps.weight)), Val(3)), Val(F))
             for p in eachindex(ps.weight)
-                values = HybridPlasmaPIC._gather_vector_stencil(
-                    field_at,
-                    _pencil_particle_stencil(shape, ps, g, p),
-                    g.n,
-                    stamp,
-                    T,
-                )
-                all(isfinite, values) || throw(
-                    ArgumentError(
-                        "distributed PIC gather exceeds the finite stored-field boundary",
-                    ),
-                )
-                for c = 1:3
-                    output[c][p] = values[c]
+                stencil = _pencil_particle_stencil(shape, ps, g, p)
+                for field in 1:F
+                    start = 3 * (field - 1)
+                    values = HybridPlasmaPIC._gather_vector_stencil(
+                        stencil, g.n, stamp, T, boundary, complete,
+                    ) do node
+                        if _pencil_contains(owned, node)
+                            return ntuple(c -> fields[start+c][node...], Val(3))
+                        end
+                        row = ghosts[node]
+                        return ntuple(c -> row[start+c], Val(3))
+                    end
+                    all(isfinite, values) || throw(
+                        ArgumentError("distributed PIC gather exceeds the finite stored-field boundary"),
+                    )
+                    for c = 1:3
+                        output[field][c][p] = values[c]
+                    end
                 end
             end
-            push!(gathers, output)
+            foreach(push!, gathers, output)
         end
         gathers
     end
