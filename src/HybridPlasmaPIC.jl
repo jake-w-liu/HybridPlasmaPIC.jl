@@ -120,6 +120,7 @@ include("electrons/flux_limited_conduction.jl")
 include("integrators/abstract_integrator.jl")
 include("integrators/gmres_storage.jl")
 include("integrators/extrapolated_leapfrog.jl")
+include("electrons/evolving_gyrotropic.jl")
 include("integrators/antenna_hybrid.jl")
 include("electrons/thermal_exchange.jl")
 include("electrons/drift_exchange.jl")
@@ -311,6 +312,9 @@ export ElectronClosure,
     IsothermalElectrons,
     PolytropicElectrons,
     CGLElectrons,
+    EvolvingCGLElectrons,
+    gyrotropic_electron_pressures,
+    gyrotropic_electron_diagnostics,
     cgl_pperp,
     cgl_ppar,
     is_anisotropic,

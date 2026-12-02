@@ -207,6 +207,9 @@ unverified. See
   `(pe/ne/reference_temperature)^(5/2)` at each pressure stage. Its default is
   parallel-only conduction. Policy 6 retains the reference temperature and law.
   [Field-aligned Spitzer model](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md#field-aligned-spitzer-conductivity).
+- `EvolvingCGLElectrons(minimum_B)` evolves separate perpendicular and
+  parallel pressures with the periodic Hall stages and accounts for tensor
+  work. [Evolving gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md).
 - `CGLElectrons(p⊥0, p∥0, n0, B0)` — anisotropic double-adiabatic
   (Chew–Goldberger–Low): `p_⊥ ∝ n·B`, `p_∥ ∝ n³/B²`, entering Ohm's law
   through the full gyrotropic pressure-tensor force `−(∇·P_e)/n`. (Note the

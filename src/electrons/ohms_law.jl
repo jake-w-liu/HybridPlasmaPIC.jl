@@ -17,7 +17,7 @@ their public state on rejection.
 """
 function ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}) where {D,T}
     _validate_evolving_model(model, T)
-    _evolves_pressure(model.closure) && _validate_evolving_pressure_storage(f, g)
+    _evolves_pressure(model.closure) && _validate_hybrid_electron_storage(f, g, model.closure)
     # Direct calls keep only the full field, so the ion force is formed in place.
     _transports_electrons(model.closure) && return _transport_ohms_law!(f, f.E, model, g)
     if is_anisotropic(model.closure)
@@ -25,6 +25,10 @@ function ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}
         # applied on all three E components. The `is_anisotropic` test is resolved at
         # compile time from the closure type, so scalar closures take the branch below
         # with zero overhead and byte-identical behavior.
+        if model.closure isa EvolvingCGLElectrons
+            _validate_transport_density(f.n, T(model.nfloor), "gyrotropic carried")
+            foreach(a -> _validate_pressure_finite(a, "gyrotropic carried ion velocity"), f.ui)
+        end
         _ohm_ninv!(f.ninv, f.n, T(model.nfloor), f.floor_count)
         _anisotropic_pressure_force!(f, f.n, f.B, model.closure, g)
         _ohm_Efield_aniso!(
@@ -57,6 +61,11 @@ function ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}
             f.floor_count,
             g,
         )
+    end
+    if model.closure isa EvolvingCGLElectrons
+        foreach(a -> _validate_pressure_finite(a, "gyrotropic electric field"), f.E)
+        foreach(a -> _validate_pressure_finite(a, "gyrotropic current"), f.J)
+        _validate_pressure_finite(f.ninv, "gyrotropic reciprocal density")
     end
     _apply_electron_inertia!(f.E, T(model.de2), g)      # E_⊥ ← E_⊥/(1+d_e²k²) if de2>0
     return f.E
@@ -796,6 +805,11 @@ function _anisotropic_pressure_force!(
         bf,
     )
 end
+
+_validate_hybrid_electron_storage(f, g, ::ElectronClosure) =
+    _validate_evolving_pressure_storage(f, g)
+_validate_hybrid_electron_storage(f, g, ::EvolvingCGLElectrons) =
+    _validate_gyrotropic_field_storage(f, g)
 
 # 1/n with the density floor — the closure-independent part of the Ohm prep, used by the
 # anisotropic path (scalar closures keep computing this inside `_ohm_prep!`, untouched).

@@ -30,7 +30,7 @@
 # closures use `nothing`, so their hot path carries no extra array storage.
 # `Eforce` is the transport-owned carried ion force and `saved_Eforce` its
 # rollback copy; both are `nothing` (zero storage) for EvolvingElectrons.
-mutable struct _PressureEvolutionWorkspace{D,T,F,C,A}
+mutable struct _PressureEvolutionWorkspace{D,T,F,C,A,G}
     ue::NTuple{3,Array{T,D}}
     divue::Array{T,D}
     kp::NTuple{4,Array{T,D}}
@@ -43,6 +43,7 @@ mutable struct _PressureEvolutionWorkspace{D,T,F,C,A}
     saved_Eforce::F
     quotient::C
     conduction::A
+    gyrotropic::G
 end
 
 _transport_force_storage(::FourierGrid, ::ElectronClosure) = nothing
@@ -61,12 +62,15 @@ function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
     force = _transport_force_storage(g, closure)
     quotient = _conduction_quotient_storage(g, closure)
     conduction = _conduction_storage(g, closure)
-    return _PressureEvolutionWorkspace{D,T,typeof(force),typeof(quotient),typeof(conduction)}(
+    gyrotropic = _gyrotropic_workspace(g, closure)
+    return _PressureEvolutionWorkspace{
+        D,T,typeof(force),typeof(quotient),typeof(conduction),typeof(gyrotropic),
+    }(
         ntuple(_ -> zeros(T, g.n), 3),
         zeros(T, g.n),
         ntuple(_ -> zeros(T, g.n), 4),
         zeros(T, g.n),
-        HybridFields{D,T}(g.n),
+        HybridFields{D,T}(g.n; anisotropic = closure isa EvolvingCGLElectrons),
         ntuple(_ -> zeros(T, count), D),
         ntuple(_ -> zeros(T, count), 3),
         (zero(T), 0, zero(T)),
@@ -74,6 +78,7 @@ function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
         _transport_force_storage(g, closure),
         quotient,
         conduction,
+        gyrotropic,
     )
 end
 
@@ -303,7 +308,8 @@ function _validate_pressure_storage(st::HybridStepper, ps)
     w = st.pressure_work
     w === nothing && return nothing
     f, g = st.fields, st.g
-    _validate_evolving_pressure_storage(f, g)
+    _validate_hybrid_electron_storage(f, g, st.model.closure)
+    w.gyrotropic === nothing || return _validate_gyrotropic_step_storage(st, ps, w.gyrotropic)
     for a in (
         st.fn,
         st.fui...,
@@ -541,6 +547,7 @@ function _validate_pressure_step_state(st::HybridStepper{D,T}, ps) where {D,T}
     end
     _validate_evolving_pressure(st.fields.pe, st.g)
     _validate_flux_pressure(st.fields.pe, st.model.closure)
+    _validate_gyrotropic_step_inputs(st, ps, st.pressure_work.gyrotropic)
     for a in (st.fields.B..., st.fields.E...)
         _validate_pressure_finite(a, "evolving-pressure field input")
     end
@@ -763,6 +770,8 @@ function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
         _hybrid_integer_moments!(st, ps)
         _carried_ohms_law!(st)
         _validate_pressure_electric!(st)
+        history = _prepare_gyrotropic_initial_history(st)
+        _publish_gyrotropic_history!(st, history)
         st.time[] = zero(T)                 # (re)start at t=0; step==0 triggers leapfrog priming
         st.step[] = 0
         st.last_dt[] = zero(T)
@@ -1257,9 +1266,11 @@ function _advance_hybrid_fields!(st::HybridStepper{D,T}, dtT::T, NB::Integer) wh
         for u in st.fui
             _validate_pressure_finite(u, "evolving-pressure midpoint ion velocity")
         end
-        _transports_electrons(st.model.closure) &&
+        (_transports_electrons(st.model.closure) || st.model.closure isa EvolvingCGLElectrons) &&
             _validate_transport_density(st.fn, T(st.model.nfloor), "midpoint")
         _ohm_ninv!(f.ninv, st.fn, T(st.model.nfloor), f.floor_count)
+        st.model.closure isa EvolvingCGLElectrons &&
+            _validate_pressure_finite(f.ninv, "gyrotropic midpoint reciprocal density")
     elseif is_anisotropic(st.model.closure)
         _ohm_ninv!(f.ninv, st.fn, T(st.model.nfloor), f.floor_count)
     else
@@ -1276,6 +1287,15 @@ function _advance_hybrid_fields!(st::HybridStepper{D,T}, dtT::T, NB::Integer) wh
     end
     hb = dtT / NB
     _validate_conduction_substep(st, hb)
+    if st.model.closure isa EvolvingCGLElectrons
+        isfinite(hb) && hb > zero(T) ||
+            throw(ArgumentError("gyrotropic RK4 requires a positive resolved substep"))
+        report = _GyrotropicLedger()
+        for _ = 1:NB
+            report = _add_gyrotropic_ledgers(report, _rk4_gyrotropic!(st, hb))
+        end
+        return report
+    end
     for cycle = 1:NB
         if _evolves_pressure(st.model.closure)
             _rk4_Bp!(st, hb, cycle)
@@ -1706,6 +1726,7 @@ function _step_hybrid!(
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
     count = _validate_hybrid_species(ps)
     _validate_pressure_step_state(st, ps)
+    _validate_gyrotropic_boundary(st)
     _save_pressure_transaction!(st, ps)
     completed = false
     try
@@ -1715,7 +1736,7 @@ function _step_hybrid!(
         kick_dt = st.step[] == 0 ? dtT : st.last_dt[] / 2 + h
         # 1–2. Push populations and combine all frozen n+1/2 charge moments.
         _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
-        _advance_hybrid_fields!(st, dtT, NB)
+        gyro = _advance_hybrid_fields!(st, dtT, NB)
         _apply_hybrid_source!(source, ps, dtT)
         _validate_flux_pressure(st.fields.pe, st.model.closure)
 
@@ -1725,6 +1746,8 @@ function _step_hybrid!(
         _carried_ohms_law!(st)
         _recenter_carried_E!(st, ps, dtT)
         _validate_pressure_electric!(st)
+        history = _prepare_gyrotropic_step_history(st, gyro, next_step)
+        _publish_gyrotropic_history!(st, history)
 
         st.time[] = next_time
         st.step[] = next_step
@@ -2513,6 +2536,8 @@ function _electron_internal_energy_checked(
     state::Val,
 ) where {D,T}
     _require_grid_array(:n, n, g)
+    closure isa EvolvingCGLElectrons &&
+        throw(ArgumentError("use gyrotropic_electron_diagnostics with the two stored pressures"))
     if _evolves_pressure(closure)
         pe === nothing && throw(
             ArgumentError(

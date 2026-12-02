@@ -284,6 +284,55 @@ function _validate_checkpoint_field_state(s, st::_HybridCheckpointStepper{D,T}) 
         _validate_evolving_pressure(s.pe, st.g; context = "checkpoint electron pressure")
     end
     _transports_electrons(s.model.closure) && _validate_checkpoint_transport_state(s, st)
+    _validate_checkpoint_gyrotropic_state(s, st, s.model.closure)
+    return nothing
+end
+
+const _GYROTROPIC_CHECKPOINT_POLICY = :stored_pressure_pair_projected_moment_rk4_v1
+
+function _validate_checkpoint_gyrotropic_state(s, st, ::ElectronClosure)
+    all(name -> !haskey(s, name), (:parallel_pressure, :gyrotropic_policy, :gyrotropic_history)) ||
+        throw(ArgumentError("gyrotropic checkpoint metadata requires EvolvingCGLElectrons"))
+    return nothing
+end
+
+function _validate_checkpoint_gyrotropic_state(
+    s, st::HybridStepper{D,T}, closure::EvolvingCGLElectrons,
+) where {D,T}
+    _validate_checkpoint_container(s, (:parallel_pressure, :gyrotropic_policy, :gyrotropic_history))
+    s.gyrotropic_policy === _GYROTROPIC_CHECKPOINT_POLICY ||
+        throw(ArgumentError("unsupported gyrotropic pressure checkpoint policy"))
+    s.parallel_pressure isa Array{T,D} &&
+        s.B isa NTuple{3,Array{T,D}} && s.E isa NTuple{3,Array{T,D}} ||
+        throw(ArgumentError("checkpoint gyrotropic fields require ordinary matching Arrays"))
+    foreach(a -> _validate_pressure_finite(a, "checkpoint gyrotropic electric field"), s.E)
+    populations = haskey(s, :particle_layout) ?
+        map(record -> _checkpoint_species(record, Val(D), T), s.species) :
+        (_checkpoint_species(s, Val(D), T),)
+    if !haskey(s, :particle_layout)
+        isone(only(populations).q) ||
+            throw(ArgumentError("gyrotropic scalar checkpoints require unit ion charge"))
+    end
+    particle_arrays = Tuple(a for ps in populations for a in
+                            (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    _gyrotropic_independent((s.pe, s.parallel_pressure, s.B..., s.E...), particle_arrays)
+    _require_independent_hybrid_species(populations)
+    for ps in populations
+        _validate_moment_particles(ps)
+        _require_finite_particle_velocities(ps, "checkpoint gyrotropic ions")
+    end
+    _validate_gyrotropic_state(s.pe, s.parallel_pressure, s.B, closure, st.g)
+    _validate_gyrotropic_history(s.gyrotropic_history, s.pe, s.parallel_pressure, st.g, s.step)
+    return nothing
+end
+
+_gyrotropic_checkpoint_copy(s, ::ElectronClosure) = s
+_gyrotropic_checkpoint_copy(s, ::EvolvingCGLElectrons) = deepcopy(s)
+
+_restore_checkpoint_gyrotropic!(st, s, ::ElectronClosure) = nothing
+function _restore_checkpoint_gyrotropic!(st::HybridStepper, s, ::EvolvingCGLElectrons)
+    copyto!(st.fields.cgl_dp, s.parallel_pressure)
+    _publish_gyrotropic_history!(st, s.gyrotropic_history)
     return nothing
 end
 
@@ -845,6 +894,16 @@ end
 # particle moments.
 # Only HybridStepper owns the force; other steppers reject the closure.
 _pressure_checkpoint_state(st, ::ElectronClosure) = (pe = st.fields.pe,)
+function _pressure_checkpoint_state(st::HybridStepper, closure::EvolvingCGLElectrons)
+    _validate_gyrotropic_state(st.fields.pe, st.fields.cgl_dp, st.fields.B, closure, st.g)
+    _validate_gyrotropic_boundary(st)
+    return (
+        pe = st.fields.pe,
+        parallel_pressure = st.fields.cgl_dp,
+        gyrotropic_policy = _GYROTROPIC_CHECKPOINT_POLICY,
+        gyrotropic_history = deepcopy(_gyrotropic_work(st).history[]),
+    )
+end
 _conduction_checkpoint_state(::ElectronClosure) = NamedTuple()
 _conduction_checkpoint_state(::ConductingElectrons) =
     (conduction_policy_version = _CONDUCTION_POLICY_VERSION,)
@@ -1134,6 +1193,8 @@ function _validate_hybrid_checkpoint_restore(
     N = length(s.weight)
     _validate_checkpoint_destination(ps, N)
     _evolves_pressure(st.model.closure) && _validate_pressure_storage(st, ps)
+    st.model.closure isa EvolvingCGLElectrons &&
+        _require_particle_ordinary_stores(ps, "gyrotropic checkpoint restore")
     return N
 end
 
@@ -1154,6 +1215,8 @@ function _validate_hybrid_checkpoint_restore(
     for (ps, record) in zip(species, s.species)
         count = length(record.weight)
         _validate_checkpoint_destination(ps, count)
+        st.model.closure isa EvolvingCGLElectrons &&
+            _require_particle_ordinary_stores(ps, "gyrotropic checkpoint restore")
         for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
             _check_particle_vector_axes(:checkpoint_destination, a, length(a))
         end
@@ -1164,12 +1227,14 @@ function _validate_hybrid_checkpoint_restore(
 end
 
 function _restore_validated_hybrid_checkpoint!(st, ps::ParticleSet, s, count::Int)
+    s = _gyrotropic_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     _restore_checkpoint_particles!(ps, s)
     return _restore_hybrid_checkpoint_fields!(st, s)
 end
 
 function _restore_validated_hybrid_checkpoint!(st, species::AbstractVector, s, count::Int)
+    s = _gyrotropic_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     for (ps, record) in zip(species, s.species)
         _restore_checkpoint_particles!(ps, record)
@@ -1204,6 +1269,7 @@ function _restore_hybrid_checkpoint_fields!(st::_HybridCheckpointStepper, s)
     end
     _evolves_pressure(st.model.closure) && copyto!(st.fields.pe, s.pe)
     _restore_transport_checkpoint_force!(st, s, st.model.closure)
+    _restore_checkpoint_gyrotropic!(st, s, st.model.closure)
     st.time[] = s.time
     st.step[] = s.step
     st.last_dt[] = s.last_dt

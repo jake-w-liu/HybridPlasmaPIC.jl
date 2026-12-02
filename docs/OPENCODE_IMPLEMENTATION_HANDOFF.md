@@ -630,7 +630,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P35](#p35), [P40](#p40), [P17](#p17).
 
-**Current state:** [Cell-local ion drag](ELECTRON_ION_CELL_DRAG.md) evolves spatial electron recoil and heat with restart. Advected electron momentum, field-coupled inertia, temperature sharing and evolving tensors remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** [Cell-local ion drag](ELECTRON_ION_CELL_DRAG.md) evolves spatial electron recoil and heat with restart. [Periodic gyrotropic pressure](EVOLVING_GYROTROPIC_ELECTRONS.md) evolves both pressures with the Hall stages and tensor work. Advected electron momentum, field-coupled inertia, temperature sharing with this pressure pair and full nongyrotropic tensors remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/electrons/thermal_exchange.jl`, `src/electrons/ohms_law.jl`, `src/fields/field_state.jl`, `src/models/hybrid_pic.jl`.
 

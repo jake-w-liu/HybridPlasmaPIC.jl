@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `EvolvingCGLElectrons` advances both gyrotropic pressures with the Hall
+  stages, with tensor Ohm force, pressure-work diagnostics and restart.
+  [Evolving gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md).
 - The toroidal annulus can evolve pressure with a calibrated Raycon electron
   absorption profile, including applied and outside power and restart.
   [Raycon heating](docs/RAYCON_ANNULUS_HEATING.md).

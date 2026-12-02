@@ -708,4 +708,34 @@ electron_pressure!(::Any, ::Any, ::CGLElectrons) = throw(
 is_anisotropic(::ElectronClosure) = false
 is_anisotropic(::CGLElectrons) = true
 
+"""
+    EvolvingCGLElectrons(minimum_B = 1e-12)
+
+Periodic gyrotropic electron pressure evolved by the canonical explicit hybrid
+field stages. Store strictly positive perpendicular and parallel pressure with
+`gyrotropic_electron_pressures(stepper)`. Every admitted field has magnetic
+magnitude at least `minimum_B` and density at least the configured floor,
+without activating the floor.
+This ideal scalar-pair model uses the heat-flux-free gyrotropic pressure moment.
+It requires `η = ηH = de2 = 0`. See `docs/EVOLVING_GYROTROPIC_ELECTRONS.md`.
+"""
+struct EvolvingCGLElectrons{T<:Union{Float32,Float64}} <: ElectronClosure
+    minimum_B::T
+    function EvolvingCGLElectrons{T}(minimum_B::Real) where {T<:Union{Float32,Float64}}
+        value = _require_finite_positive_real("minimum_B", minimum_B, T)
+        return new{T}(value)
+    end
+end
+
+EvolvingCGLElectrons(minimum_B::T) where {T<:Union{Float32,Float64}} =
+    EvolvingCGLElectrons{T}(minimum_B)
+EvolvingCGLElectrons(minimum_B::Real) = EvolvingCGLElectrons{Float64}(minimum_B)
+EvolvingCGLElectrons() = EvolvingCGLElectrons(1e-12)
+_evolves_pressure(::EvolvingCGLElectrons) = true
+is_anisotropic(::EvolvingCGLElectrons) = true
+
+electron_pressure!(::Any, ::Any, ::EvolvingCGLElectrons) =
+    throw(ArgumentError("evolving gyrotropic electrons require both stored pressures"))
+
+
 # ---------------------------------------------------------------- model + state

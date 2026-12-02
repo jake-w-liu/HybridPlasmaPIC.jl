@@ -9,7 +9,8 @@ magnetic `B`, electric `E`, current `J`, electron pressure `pe`, its gradient
 For [`EvolvingElectrons`](@ref), [`TransportElectrons`](@ref),
 [`ConductingElectrons`](@ref) and [`FieldAlignedConductingElectrons`](@ref),
 `pe` is persistent integer-time state alongside B; algebraic closures use it
-as derived pressure storage.
+as derived pressure storage. Evolving gyrotropic electrons use `pe` for
+perpendicular and `cgl_dp` for parallel pressure.
 """
 mutable struct HybridFields{D,T}
     n::Array{T,D}
@@ -22,7 +23,7 @@ mutable struct HybridFields{D,T}
     ninv::Array{T,D}
     lapJ::NTuple{3,Array{T,D}}        # ∇²J workspace (hyperresistivity)
     pforce::NTuple{3,Array{T,D}}      # ∇·P_e output (anisotropic/CGL only; 0-length for scalar)
-    cgl_dp::Array{T,D}                # p∥-p⊥ scratch (anisotropic/CGL only; 0-length for scalar)
+    cgl_dp::Array{T,D}                # algebraic CGL anisotropy scratch or evolving parallel pressure
     floor_count::Base.RefValue{Int}
 end
 

@@ -757,10 +757,14 @@ end
 # TransportElectrons has no replicated-field transport, force agreement or
 # distributed checkpoint support yet. Callers place this inside the first
 # collective validation, so ranks agree on the rejection before mutation.
-_mpi_reject_transport(st) =
+function _mpi_reject_transport(st)
+    st.model.closure isa EvolvingCGLElectrons &&
+        throw(ArgumentError("EvolvingCGLElectrons supports serial HybridStepper only"))
     _transports_electrons(st.model.closure) && throw(
         ArgumentError("TransportElectrons supports serial HybridStepper only; MPI is unsupported"),
     )
+    return nothing
+end
 
 function _mpi_hybrid_init_count(st, ps::ParticleSet, ctx)
     if _evolves_pressure(st.model.closure)

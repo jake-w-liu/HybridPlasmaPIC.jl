@@ -46,7 +46,9 @@ end
 # Also used at stepping and restore boundaries: positional model construction
 # and deserialization must not bypass the evolving closure's physical contract.
 function _validate_evolving_model(model::HybridModel, ::Type{T}) where {T}
-    if _evolves_pressure(model.closure)
+    if model.closure isa EvolvingCGLElectrons
+        _validate_gyrotropic_model(model, T)
+    elseif _evolves_pressure(model.closure)
         γ = _require_finite_real("γ", model.closure.γ, T)
         γ > one(T) ||
             throw(ArgumentError("evolving electron γ must be greater than one at grid precision"))
@@ -59,6 +61,18 @@ function _validate_evolving_model(model::HybridModel, ::Type{T}) where {T}
         end
         _require_finite_positive_real("nfloor", model.nfloor, T)
     end
+    return nothing
+end
+
+function _validate_gyrotropic_model(model::HybridModel, ::Type{T}) where {T}
+    T <: Union{Float32,Float64} ||
+        throw(ArgumentError("evolving gyrotropic electrons require a Float32/64 grid"))
+    _boris_accuracy_mode() ||
+        throw(ArgumentError("evolving gyrotropic electrons require nearest rounding and gradual underflow"))
+    all(iszero, (model.η, model.ηH, model.de2)) ||
+        throw(ArgumentError("evolving gyrotropic electrons require eta = etaH = de2 = 0"))
+    _require_finite_positive_real("nfloor", model.nfloor, T)
+    _require_finite_positive_real("minimum_B", model.closure.minimum_B, T)
     return nothing
 end
 
