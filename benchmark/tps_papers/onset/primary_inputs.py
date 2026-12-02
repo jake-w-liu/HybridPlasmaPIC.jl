@@ -35,11 +35,14 @@ def field(key, value):
     print(f"{key} = {json.dumps(value, allow_nan=False)}")
 
 
+DRIVER_FIELDS = ("rise", "cutoff", "fall", "amplitude", "mirror_ratio", "length_m",
+                 "v0_m_s", "nu_s_inv", "emin_kev", "emax_kev", "number_flux_index",
+                 "bath_proton_mass_ratio", "omega_pe_s_inv")
+
+
 def emit_driver(report):
     print("[driver]")
-    for key in ("rise", "cutoff", "fall", "amplitude", "mirror_ratio", "length_m",
-                "v0_m_s", "nu_s_inv", "emin_kev", "emax_kev", "number_flux_index",
-                "bath_proton_mass_ratio", "omega_pe_s_inv"):
+    for key in DRIVER_FIELDS:
         field(key, report[key])
 
 
