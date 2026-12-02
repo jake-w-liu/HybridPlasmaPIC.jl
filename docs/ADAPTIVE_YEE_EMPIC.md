@@ -364,27 +364,37 @@ step!(model, dt; emissions=launch)
 
 This example uses a conducting x axis with the stated position on its
 lower face. A corner or edge launch must point inward on every touching
-PEC face. The exact opening flight and the stored endpoint must both
-remain interior at its end. Periodic components may cross their seams.
-The launch velocity drives the full first drift and the newborn receives
-the common closing Boris half-kick. During a grouped step, only the first
-inner interval receives the prescribed source. Later inner intervals can
-capture those particles. Each touched emission or capture face consumes
-one place in the same per-inner contact budget.
+PEC face. The launch velocity drives the first drift to the earliest exact
+PEC contact or to the end of the interval. A contact at the interval
+endpoint is included. Opposing, adjacent and simultaneous receiving faces
+use the same first-contact rule as resident particles. Periodic components
+may cross their seams before a contact. A survivor ends at a represented
+interior point and receives the common closing Boris half-kick. A captured
+newborn keeps its issued ID in both wall receipts and receives no closing
+kick. During a grouped step, only the first inner interval receives the
+prescribed source. Each touched launch or receiving face consumes one
+place in the same per-inner contact budget as resident captures.
 
 At opening, the collector loses the same signed nodal charge that the
 particle gains at the wall. These cochains cancel pointwise and create
 no instantaneous edge current. The live Whitney current transports
-charge from that launch shape to the represented endpoint. The net
-collector cochain retains capture minus emission, and regridding
-redeposits these net amounts at the same physical PEC sites. The
+charge from the launch shape to the represented survivor endpoint or the
+exact receiving wall site. A terminal launch credits its signed charge on
+that site and divides its face amounts equally across tied receiving faces.
+The net collector cochain retains capture minus emission, and regridding
+redeposits those net amounts at the same physical PEC sites. The
 prescribed source can supply either sign of charge from the wall.
 
 The `emitted` diagnostic includes separate face transfer of launch
 momentum and kinetic energy, latest source records and cumulative charge
 and count. For the last inner interval, `wall_work` is launch kinetic
-energy less incoming captured kinetic energy. Grouped stepping also
-reports `subcycle_wall_work` across the completed group.
+energy less incoming captured kinetic energy. A newborn captured on its
+opening drift contributes no change to live kinetic energy. Its recorded
+launch and incident kinetic energies are equal and cancel in wall work.
+The path current still enters the field work balance. For a newborn
+capture, the reported particle slot is the logical launch slot after the
+starting resident rows, before any compaction. Grouped stepping reports
+`subcycle_wall_work` across the completed group.
 
 ## Kinetic thermal inflow
 
@@ -428,13 +438,15 @@ the same monotone namespace.
 
 The optional positive `max_births` limits thermal launches per inner
 interval and defaults to 4096. All launches and captures share the existing
-face-contact budget. A launch whose exact or represented opening endpoint
-fails the interior requirement rejects the entire call. A failed late
-inner interval rolls back earlier intervals, IDs, source carry and wall
-receipts. Sources are not redrawn to satisfy endpoint or contact limits.
+face-contact budget. The original thermal draw resolves its earliest
+contact, including a hit during the opening interval. An exactly interior
+endpoint that rounds onto a PEC wall or an exhausted contact budget
+rejects the entire call. A failed late inner interval rolls back earlier
+intervals, IDs, source carry and wall receipts. The same step and source
+configuration reproduce the same draw on retry.
 
-Autonomous particles use the same opening current, collector debit and
-common closing kick as prescribed particles. `thermal_inflow` diagnostics
+Autonomous particles use the same opening current, collector transfers
+and survivor closing kick as prescribed particles. `thermal_inflow` diagnostics
 report exact per-source cumulative counts and weight carry, and detached
 opening records for each inner interval in the latest accepted call.
 `emitted` reports cumulative face and population transfers and the final
@@ -491,27 +503,30 @@ step was grouped. Restore checks first-contact geometry and ordering,
 population inventory, surface projection on the saved mesh and exact
 total charge before publication.
 
-Schema 9 stores the open collector and emitted inventories, issued IDs,
-and the latest opening rows. It rechecks the launch geometry and, after a
-single interval, the represented endpoints. If grouped, it checks that
-each newly issued ID survives or appears in a later accepted capture.
-The stored counts, signed charge ledgers and projected net cochain must
-agree before restoring the physical state.
+Schema 11 stores the open collector and emission inventories, issued IDs
+and latest prescribed opening rows. Restore replays the opening geometry,
+checks represented survivor endpoints at the last inner interval and
+matches each terminal flight to its same-interval capture. Its receiving
+faces, exact site, velocity, logical slot and stable ID must agree. The
+stored counts, signed charge ledgers and projected net cochain must agree
+before restoring the physical state.
 
-Schema 10 adds the thermal source configuration and RNG runtime, the exact
-per-source schedule, and the ordered opening records of the latest accepted
+Schema 12 adds the thermal source configuration and RNG runtime, exact
+per-source schedule, and ordered opening records for the latest accepted
 inner intervals. Raw and archive restore replay the latest keyed samples,
 validate the saved carry and the live or captured IDs, and continue from
-the same completed step. Regridding preserves the source configuration,
-birth ordinals and face samples and redeposits the net collector charge
-on the new mesh.
+the same completed step. Existing schema 9 and 10 records remain readable
+with their interior opening rules. Regridding preserves source
+configuration, birth ordinals and face samples and redeposits the net
+collector charge on the new mesh.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
 mixed-axis capture and work, tangential drift and Galilean heat transfer,
 grouped retry, capture across refinement, and raw and archive continuation
 remains open. Thermal inflow also needs independent face-position and
-velocity statistics, grouped/single history comparisons, late rejection
+velocity statistics, grouped/single history comparisons, opposing and
+adjacent opening contacts, tied receivers, periodic wraps, late rejection
 and restart qualification. Moving PEC geometry, state-dependent emission
 laws, local time-level stepping, relativistic pushing, and accelerator and
 distributed backends remain open.

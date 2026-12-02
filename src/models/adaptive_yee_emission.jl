@@ -25,17 +25,22 @@ function _aep_emission_flight(event::_AdaptiveYeeEmissionEvent{T}, h, topology) 
     sides = _aep_touching_pec_faces(point, lengths, periodic)
     any(!iszero, sides) && all(d -> iszero(sides[d]) || sides[d] * velocity[d] < 0, 1:3) ||
         throw(ArgumentError("adaptive EMPIC emission must start on PEC and point inward on each touched face"))
+    interval, hit = _aep_next_contact(point, velocity, lengths, periodic, h)
+    endpoint = map((x, v) -> x + interval * v, point, velocity)
+    if any(!iszero, hit)
+        interval > 0 || throw(ArgumentError("adaptive EMPIC emission has no positive opening flight"))
+        site = _aep_canonical_wall_point(endpoint, lengths, periodic)
+        contact = (parameter = interval / h, sides = hit, point = site)
+        return (; point, sides, stored = nothing, lifted = endpoint, contact)
+    end
     landing = ntuple(3) do d
-        endpoint = point[d] + h * velocity[d]
-        periodic[d] && return _periodic_represented_lift(endpoint, topology.L[d])
-        0 < endpoint < lengths[d] ||
-            throw(ArgumentError("adaptive EMPIC emission must complete its opening flight in the interior"))
-        stored = _aep_wall_endpoint(T, endpoint, lengths[d])
-        0 < Q(stored) < lengths[d] ||
-            throw(ArgumentError("adaptive EMPIC emission endpoint rounds onto a wall"))
+        periodic[d] && return _periodic_represented_lift(endpoint[d], topology.L[d])
+        0 < endpoint[d] < lengths[d] ||
+            throw(ArgumentError("adaptive EMPIC surviving emission leaves the strict interior"))
+        stored = _aep_wall_endpoint(T, endpoint[d], lengths[d])
         return (wrapped = stored, lifted = Q(stored))
     end
-    return (; point, sides, stored = map(x -> x.wrapped, landing), lifted = map(x -> x.lifted, landing))
+    return (; point, sides, stored = map(x -> x.wrapped, landing), lifted = map(x -> x.lifted, landing), contact = nothing)
 end
 
 function _aep_prepare_emission(
@@ -99,6 +104,9 @@ function _aep_prepare_emission(
         event = _AdaptiveYeeEmissionEvent(s, id, UInt32(tag), weight, point, velocity)
         flight = _aep_emission_flight(event, h, model.coupling.topology)
         budget -= count(!iszero, flight.sides)
+        if flight.contact !== nothing
+            budget -= count(!iszero, flight.contact.sides)
+        end
         budget >= 0 || throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
         amount = _aep_wall_amount(particles[s], weight, velocity)
         _aep_add_capture_faces!(faces, flight.sides, amount)
@@ -126,28 +134,52 @@ function _aep_opening_context(model, emission, step, species; trace = model._the
     return isempty(rows) ? nothing : _aep_opening_account(rows, species, model.coupling.topology)
 end
 
-function _aep_emit_particles!(model, new_particles, capture, after, impulse, rows, h)
+function _aep_emit_particles!(
+    model, source, destination, capture, after, impulse, rows, opening, h, events, budget,
+)
+    Q = _exact_rational
     coupling = model.coupling
     topology = coupling.topology
-    lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
+    lengths, periodic = map(Q, topology.L), topology.periodic_axes
     for event in rows
-        ps = new_particles[event.population]
+        s = event.population
+        ps = destination[s]
         flight = _aep_emission_flight(event, h, topology)
+        contact = flight.contact
+        budget -= contact === nothing ? 0 : count(!iszero, contact.sides)
+        budget >= 0 || throw(ArgumentError("adaptive EMPIC newborn capture exceeds the contact budget"))
+        charge = Q(ps.q) * Q(event.weight)
+        _aep_collect_surface!(capture, coupling, flight.point, -charge)
+        if !iszero(charge)
+            _ayc_lifted_segment_current!(impulse, coupling, flight.point, flight.lifted, charge, lengths, periodic)
+        end
+        if contact !== nothing
+            # Opening slots follow all residents and keep their launch order
+            # even when a previous newborn was captured before publication.
+            slot = Base.checked_add(length(source[s].weight), opening.births[event.id].ordinal)
+            impact = _AdaptiveYeeCaptureEvent(
+                s, slot, contact.parameter, contact.sides, event.point, contact.point,
+                event.velocity, event.id, event.tag, event.weight,
+            )
+            _aep_record_capture!(capture, impact, ps, coupling)
+            push!(events, impact)
+            continue
+        end
         foreach(push!, ps.x, flight.stored)
         foreach(push!, ps.v, event.velocity)
         push!(ps.weight, event.weight)
         push!(ps.id, event.id)
         push!(ps.tag, event.tag)
-        charge = _yee_macrocharge(ps, lastindex(ps.weight), Val(true))
-        iszero(charge) && continue
-        _aep_collect_surface!(capture, coupling, flight.point, -charge)
-        _ayc_lifted_segment_current!(impulse, coupling, flight.point, flight.lifted, charge, lengths, periodic)
-        _ayc_nodal_charge!(after, coupling, map(_exact_rational, flight.stored), charge)
+        if !iszero(charge)
+            _ayc_nodal_charge!(after, coupling, map(Q, flight.stored), charge)
+        end
     end
     return nothing
 end
 
-function _aep_opening_account(rows, species, topology)
+function _aep_opening_account(rows, species, topology::AdaptiveYeeTopology{T}) where {T}
+    Birth = NamedTuple{(:launch, :ordinal),Tuple{_AdaptiveYeeEmissionEvent{T},Int}}
+    births = Dict{UInt64,Birth}()
     counts = zeros(Int, length(species))
     charge = zeros(_CompositeQ, length(species))
     faces = fill(_aep_zero_capture_amounts(), 2, 3)
@@ -164,14 +196,16 @@ function _aep_opening_account(rows, species, topology)
         amount = _aep_wall_amount(species[s], event.weight, event.velocity)
         _aep_add_capture_faces!(faces, sides, amount)
         counts[s] = Base.checked_add(counts[s], 1)
+        haskey(births, event.id) && throw(ArgumentError("adaptive EMPIC opening repeats an issued ID"))
+        births[event.id] = (launch = event, ordinal = counts[s])
         charge[s] += amount.charge
     end
-    return (; counts, charge, faces, contact_count, energy = sum(a -> a.energy, faces))
+    return (; counts, charge, faces, contact_count, births, energy = sum(a -> a.energy, faces))
 end
 
 function _aep_validate_emission(
     model::AdaptiveYeeEMPIC{T}, state, species, events, report, step, dt;
-    trace = model._thermal_openings, replay = false,
+    trace = model._thermal_openings, replay = false, opening_capture = true,
 ) where {T}
     if !_aep_open(model)
         state === nothing && trace === nothing ||
@@ -210,11 +244,13 @@ function _aep_validate_emission(
                 throw(ArgumentError("adaptive EMPIC emission has a receipt on an inactive face"))
         end
     end
-    _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count)
+    _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count, opening_capture)
     return nothing
 end
 
-function _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count)
+function _aep_verify_opening(
+    model, state, species, events, report, step, dt, trace, recent_count, opening_capture,
+)
     topology = model.coupling.topology
     live = Dict{UInt64,Tuple{Int,Int}}()
     for (s, ps) in enumerate(species), p in eachindex(ps.id)
@@ -262,7 +298,13 @@ function _aep_verify_opening(model, state, species, events, report, step, dt, tr
             flight = _aep_emission_flight(event, h, topology)
             contacts -= count(!iszero, flight.sides)
             contacts >= 0 || throw(ArgumentError("adaptive EMPIC emission exceeds its opening contact budget"))
-            if haskey(live, event.id)
+            capture = get(captures, event.id, nothing)
+            if flight.contact !== nothing
+                opening_capture && capture !== nothing && capture[1] == opening_step ||
+                    throw(ArgumentError("adaptive EMPIC terminal opening lacks a same-interval capture"))
+                contacts -= count(!iszero, flight.contact.sides)
+                contacts >= 0 || throw(ArgumentError("adaptive EMPIC terminal opening exceeds the contact budget"))
+            elseif haskey(live, event.id)
                 s, p = live[event.id]
                 ps = species[s]
                 s == event.population && ps.tag[p] == event.tag && isequal(ps.weight[p], event.weight) ||
@@ -272,7 +314,6 @@ function _aep_verify_opening(model, state, species, events, report, step, dt, tr
                         throw(ArgumentError("adaptive EMPIC emitted particle endpoint differs from its opening flight"))
                 end
             else
-                capture = get(captures, event.id, nothing)
                 capture !== nothing && capture[1] > opening_step &&
                     capture[2].population == event.population && capture[2].tag == event.tag &&
                     isequal(capture[2].weight, event.weight) ||

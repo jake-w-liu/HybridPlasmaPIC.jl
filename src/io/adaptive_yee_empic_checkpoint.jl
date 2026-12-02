@@ -37,6 +37,8 @@ const _AEP_OPEN_MOVER_POLICY = :synchronized_boris_whitney_rt0_opening_emission_
 const _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS =
     (_AEP_OPEN_CHECKPOINT_FIELDS..., :thermal_inflow, :thermal_openings, :thermal_schedule)
 const _AEP_THERMAL_INFLOW_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal_inflow_v10
+const _AEP_OPEN_CONTACT_MOVER_POLICY = :synchronized_boris_whitney_rt0_opening_contact_v11
+const _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal_inflow_contact_v12
 
 _aep_inflow_checkpoint_configuration(inflow) = (
     seed = inflow.seed,
@@ -46,9 +48,10 @@ _aep_inflow_checkpoint_configuration(inflow) = (
     runtime = _collisional_runtime(),
 )
 
-_aep_checkpoint_mover(model) =
-    model._thermal_inflow !== nothing ? _AEP_THERMAL_INFLOW_MOVER_POLICY :
-    _aep_open(model) ? _AEP_OPEN_MOVER_POLICY :
+_aep_checkpoint_mover(model; legacy_open = false) =
+    model._thermal_inflow !== nothing ?
+    (legacy_open ? _AEP_THERMAL_INFLOW_MOVER_POLICY : _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY) :
+    _aep_open(model) ? (legacy_open ? _AEP_OPEN_MOVER_POLICY : _AEP_OPEN_CONTACT_MOVER_POLICY) :
     _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
     _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
     _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
@@ -99,7 +102,7 @@ function _aep_checkpoint_snapshot(model)
         model.coupling, field, model._regrid_count, model._mesh_work, model._last_regrid,
         field.time, field.step, field.last_dt, field.electric, field.magnetic,
     )
-    version = inflow !== nothing ? 10 : open ? 9 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : grouped ? 5 :
+    version = inflow !== nothing ? 12 : open ? 11 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : grouped ? 5 :
               restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
     state = (
         integrator = :adaptive_yee_empic,
@@ -195,7 +198,9 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     legacy_group = !extended_wall && saved.schema_version === 5
     mesh_receipt = dynamic || restitution || legacy_group || extended_wall
     inflow = model._thermal_inflow
-    version = inflow !== nothing ? 10 : open ? 9 : drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : legacy_group ? 5 :
+    legacy_open = open && saved.schema_version === (inflow === nothing ? 9 : 10)
+    version = inflow !== nothing ? (legacy_open ? 10 : 12) : open ? (legacy_open ? 9 : 11) :
+              drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : legacy_group ? 5 :
               restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
     required = if inflow !== nothing
         _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS
@@ -220,7 +225,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     keys(saved) == required &&
         saved.integrator === :adaptive_yee_empic &&
         saved.schema_version === version &&
-        saved.mover === _aep_checkpoint_mover(model) ||
+        saved.mover === _aep_checkpoint_mover(model; legacy_open) ||
         throw(ArgumentError("adaptive EMPIC checkpoint kind, schema or mover differs"))
     if mesh_receipt
         saved.particle_boundary === model.particle_boundary &&
@@ -352,7 +357,10 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
             (; count, work, last = report); emission, trace,
         )
     end
-    _aep_validate_emission(model, emission, particles, events, subcycle, field.step, field.last_dt; trace, replay = true)
+    _aep_validate_emission(
+        model, emission, particles, events, subcycle, field.step, field.last_dt;
+        trace, replay = true, opening_capture = !legacy_open,
+    )
     _aep_validate_capture_history(capture, _aep_report_events(subcycle, events), particles; emission, trace)
     return (; particles, events, coupling, sourced, background, count, work, report, subcycle, capture, emission, trace)
 end

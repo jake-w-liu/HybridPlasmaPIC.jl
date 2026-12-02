@@ -1192,25 +1192,40 @@ function _aep_validate_capture_events(model, events, particles, step, dt, later,
             all(isfinite, event.start) && all(isfinite, event.incoming) &&
             isfinite(event.weight) && event.weight >= 0 ||
             throw(ArgumentError("adaptive EMPIC capture event ordering or inputs are invalid"))
-        start, velocity = map(_exact_rational, event.start), map(_exact_rational, event.incoming)
-        all(d -> periodic[d] ? 0 <= start[d] < lengths[d] : 0 < start[d] < lengths[d], 1:3) ||
-            throw(ArgumentError("adaptive EMPIC capture start leaves the strict particle domain"))
-        interval, sides = _aep_next_contact(start, velocity, lengths, periodic, h)
-        point = _aep_canonical_wall_point(map((x, u) -> x + interval * u, start, velocity), lengths, periodic)
-        contacts = count(!iszero, sides)
-        0 < contacts <= budget && event.parameter == interval / h &&
-            event.sides == sides && event.point == point ||
+        birth = opening === nothing ? nothing : get(opening.births, event.id, nothing)
+        contact = if birth === nothing
+            start, velocity = map(_exact_rational, event.start), map(_exact_rational, event.incoming)
+            all(d -> periodic[d] ? 0 <= start[d] < lengths[d] : 0 < start[d] < lengths[d], 1:3) ||
+                throw(ArgumentError("adaptive EMPIC resident capture start leaves the strict particle domain"))
+            interval, sides = _aep_next_contact(start, velocity, lengths, periodic, h)
+            point = _aep_canonical_wall_point(map((x, u) -> x + interval * u, start, velocity), lengths, periodic)
+            (parameter = interval / h, sides = sides, point = point)
+        else
+            launch = birth.launch
+            launch.population == s && launch.tag == event.tag && isequal(launch.weight, event.weight) &&
+                isequal(launch.point, event.start) && isequal(launch.velocity, event.incoming) ||
+                throw(ArgumentError("adaptive EMPIC newborn capture differs from its opening row"))
+            _aep_emission_flight(launch, h, topology).contact
+        end
+        contact === nothing &&
+            throw(ArgumentError("adaptive EMPIC newborn capture has no exact PEC intersection"))
+        contacts = count(!iszero, contact.sides)
+        0 < contacts <= budget && event.parameter == contact.parameter &&
+            event.sides == contact.sides && event.point == contact.point ||
             throw(ArgumentError("adaptive EMPIC capture differs from the first exact PEC intersection"))
         budget -= contacts
         counts[s] += 1
         push!(seen, (s, p))
         previous = key
     end
-    for (s, p) in seen
+    for event in events
+        s, p = event.population, event.particle
         later_loss = later === nothing ? 0 : later[s]
         supply = opening === nothing ? 0 : opening.counts[s]
-        p <= BigInt(length(particles[s].weight)) + counts[s] + later_loss - supply ||
-            throw(ArgumentError("adaptive EMPIC capture source slot exceeds its starting population"))
+        residents = BigInt(length(particles[s].weight)) + counts[s] + later_loss - supply
+        birth = opening === nothing ? nothing : get(opening.births, event.id, nothing)
+        valid_slot = birth === nothing ? p <= residents : residents >= 0 && p == residents + birth.ordinal
+        valid_slot || throw(ArgumentError("adaptive EMPIC capture source slot differs from its starting population"))
     end
     return nothing
 end
@@ -1449,7 +1464,9 @@ function _aep_begin_particles!(
         capture === model._capture && (capture = _aep_stage_capture(capture))
         # The launch shape and its opposite collector debit cancel at opening.
         # Only the newborn's actual drift contributes an edge current.
-        _aep_emit_particles!(model, destination, capture, after_charge, impulse, rows, h)
+        _aep_emit_particles!(
+            model, source, destination, capture, after_charge, impulse, rows, opening, h, events, remaining,
+        )
     end
     if capture !== nothing
         _aep_capture_support(model._sourced._field, capture.charge)
