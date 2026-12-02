@@ -70,13 +70,30 @@ mutable struct _IonizingESElasticNeutral{T}
     total::_IonizingESElasticExchange
 end
 
-function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng) where {T}
+mutable struct _IonizingESRecoilNeutral{T}
+    const nσ::T
+    const mass::T
+    const velocity::NTuple{3,T}
+    const inventory::_IonizingESQ
+    const cross_section::T
+    const thermal_energy::_IonizingESQ
+    const rng::Random.Xoshiro
+    const candidate_rng::Random.Xoshiro
+    last::_IonizingESElasticExchange
+    total::_IonizingESElasticExchange
+end
+
+function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) where {T}
     config === nothing && return nothing
-    config isa NamedTuple && length(config) == 4 &&
-        all(k -> hasproperty(config, k), (:nσ, :mass, :velocity, :rng)) &&
-        config.nσ isa Real && config.mass isa Real && config.rng isa Random.Xoshiro ||
-        throw(ArgumentError("elastic_neutral requires nσ, mass, velocity and a Xoshiro rng"))
-    nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
+    config isa NamedTuple && all(k -> hasproperty(config, k), (:mass, :velocity, :rng)) &&
+        config.mass isa Real && config.rng isa Random.Xoshiro ||
+        throw(ArgumentError("elastic_neutral requires mass, velocity and a Xoshiro rng"))
+    prescribed = length(config) == 4 && hasproperty(config, :nσ) && config.nσ isa Real
+    recoiling = length(config) == 6 &&
+        all(k -> hasproperty(config, k) && getproperty(config, k) isa Real,
+            (:inventory, :cross_section, :thermal_energy))
+    prescribed || recoiling ||
+        throw(ArgumentError("elastic_neutral requires nσ or inventory, cross_section and thermal_energy"))
     mass = _require_finite_positive_real("elastic neutral mass", config.mass, T)
     velocity = _ionizing_es_neutral_velocity(T, config.velocity)
     rng = config.rng
@@ -85,11 +102,76 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng) where {T}
     (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) ||
         throw(ArgumentError("elastic and ionization channels require different Xoshiro starting states"))
     empty = _zero_ionizing_es_elastic_exchange()
-    return _IonizingESElasticNeutral(nσ, mass, velocity, deepcopy(rng), deepcopy(rng), empty, empty)
+    if prescribed
+        nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
+        return _IonizingESElasticNeutral(nσ, mass, velocity, deepcopy(rng), deepcopy(rng), empty, empty)
+    end
+    stock = _require_finite_positive_real("elastic neutral inventory", config.inventory, T)
+    cross_section = _require_finite_positive_real("elastic neutral cross_section", config.cross_section, T)
+    thermal = _require_finite_nonnegative_real("elastic neutral thermal_energy", config.thermal_energy, T)
+    config.thermal_energy >= 0 && (iszero(config.thermal_energy) || thermal > 0) ||
+        throw(ArgumentError("positive elastic thermal energy must survive grid conversion"))
+    Q = _exact_rational
+    rate = _from_exact(T, Q(stock) * Q(cross_section) / prod(Q, lengths))
+    isfinite(rate) && rate > 0 ||
+        throw(ArgumentError("elastic neutral density times cross section must be represented"))
+    bath = _IonizingESRecoilNeutral(
+        rate, mass, velocity, Q(stock), cross_section, Q(thermal),
+        deepcopy(rng), deepcopy(rng), empty, empty,
+    )
+    _ionizing_es_recoil_parameters(bath, empty)
+    return bath
 end
 
-_ionizing_es_elastic_configuration(elastic) =
+_ionizing_es_elastic_configuration(elastic::_IonizingESElasticNeutral) =
     (nσ = elastic.nσ, mass = elastic.mass, velocity = elastic.velocity)
+_ionizing_es_elastic_configuration(elastic::_IonizingESRecoilNeutral) = (
+    inventory = elastic.inventory,
+    cross_section = elastic.cross_section,
+    mass = elastic.mass,
+    velocity = elastic.velocity,
+    thermal_energy = elastic.thermal_energy,
+    nσ = elastic.nσ,
+)
+
+function _ionizing_es_recoil_state(elastic::_IonizingESRecoilNeutral, exchange)
+    Q = _exact_rational
+    mass = Q(elastic.mass) * elastic.inventory
+    initial_velocity = map(Q, elastic.velocity)
+    momentum = map((v, p) -> mass * v + p, initial_velocity, exchange.bath_momentum)
+    energy = elastic.thermal_energy + mass * sum(abs2, initial_velocity) / 2 + exchange.bath_energy
+    bulk_energy = sum(abs2, momentum) / (2 * mass)
+    thermal_energy = energy - bulk_energy
+    thermal_energy >= 0 ||
+        throw(ArgumentError("elastic encounter batch exceeds the neutral reservoir thermal energy"))
+    return (; mass, momentum, energy, bulk_energy, thermal_energy)
+end
+
+function _ionizing_es_recoil_parameters(elastic::_IonizingESRecoilNeutral{T}, exchange) where {T}
+    state = _ionizing_es_recoil_state(elastic, exchange)
+    drift = map(state.momentum) do component
+        value = _from_exact(T, component / state.mass)
+        isfinite(value) && (iszero(component) || !iszero(value)) ||
+            throw(ArgumentError("elastic neutral bulk velocity must remain represented"))
+        value
+    end
+    thermal = _sqrt_from_exact(T, 2 * state.thermal_energy / (3 * state.mass))
+    isfinite(thermal) && (iszero(state.thermal_energy) || thermal > 0) ||
+        throw(ArgumentError("elastic neutral thermal speed must remain represented"))
+    return (; state, drift, thermal)
+end
+
+_ionizing_es_previous_elastic(total, last) = (
+    bath_energy = total.bath_energy - last.bath_energy,
+    bath_momentum = map(-, total.bath_momentum, last.bath_momentum),
+)
+
+_ionizing_es_elastic_state_valid(::_IonizingESElasticNeutral, last, total) = nothing
+function _ionizing_es_elastic_state_valid(elastic::_IonizingESRecoilNeutral, last, total)
+    _ionizing_es_recoil_parameters(elastic, total)
+    _ionizing_es_recoil_parameters(elastic, _ionizing_es_previous_elastic(total, last))
+    return nothing
+end
 
 """
     IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
@@ -104,6 +186,10 @@ inventory. Without streams, use the single cold bulk velocity.
 An optional `elastic_neutral=(nσ, mass, velocity, rng)` configuration applies
 cold elastic electron scattering against a separate prescribed reservoir before
 ionization. Supply a named tuple and an independent `Random.Xoshiro`.
+Alternatively give `elastic_neutral=(inventory, cross_section, mass, velocity,
+thermal_energy, rng)` to evolve the elastic bath's momentum and thermal
+energy from the measured electron exchange. It samples a Maxwellian at
+the incoming bath state and updates the bath after the full elastic batch.
 Weights count particles in the solver's normalized units. The two ordered `Vector`-backed
 populations have opposite charges and initially globally distinct positive ids.
 `cross_section` is a nonnegative constant in the corresponding length units,
@@ -227,8 +313,13 @@ function IonizingElectrostaticPIC(
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     _validate_collisional_rng(rng)
-    elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng)
+    elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
     counts = (nparticles(populations[1]), nparticles(populations[2]))
+    if elastic isa _IonizingESRecoilNeutral
+        electron_mass = factors[1][2]
+        min(elastic.mass, electron_mass) / max(elastic.mass, electron_mass) > 0 ||
+            throw(ArgumentError("elastic electron–neutral mass fractions must remain represented"))
+    end
     firstid = _ionizing_es_first_id(populations[1].id, populations[2].id)
     empty_exchange = _zero_ionizing_es_exchange()
     st = IonizingElectrostaticPIC(
@@ -341,6 +432,10 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
         throw(ArgumentError("ionizing ES completed fields must be finite"))
     0 <= st.total.neutral <= st.initial_neutral ||
         throw(ArgumentError("ionizing ES neutral inventory is out of range"))
+    elastic = st.elastic
+    if elastic isa _IonizingESRecoilNeutral
+        _ionizing_es_recoil_state(elastic, elastic.total)
+    end
     history = st.stream_history
     if history !== nothing
         length(history.targets) == st.total.events &&
@@ -569,38 +664,78 @@ function _ionizing_es_motion_exchange(st, exchange)
     )
 end
 
+_ionizing_es_elastic_distribution(elastic::_IonizingESElasticNeutral{T}) where {T} =
+    elastic.velocity, zero(T)
+function _ionizing_es_elastic_distribution(elastic::_IonizingESRecoilNeutral)
+    parameters = _ionizing_es_recoil_parameters(elastic, elastic.total)
+    return parameters.drift, parameters.thermal
+end
+
 function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T}, h) where {D,T}
     copy!(elastic.candidate_rng, elastic.rng)
     count = nparticles(electrons)
     count == 0 && return _zero_ionizing_es_elastic_exchange()
-    energy = _kinetic_energy_rational((electrons,))
-    momentum = _momentum_rational((electrons,))
+    _require_finite_particle_velocities(electrons, "ionizing ES elastic source")
+    drift, thermal = _ionizing_es_elastic_distribution(elastic)
+    z = zero(_IonizingESQ)
+    exchange = _IonizingESCooling(z, (z, z, z), nothing)
+    function receive(p, before, after)
+        before == after && return nothing
+        return _record_ionization_cooling!(
+            exchange, before, after, electrons.m, electrons.weight[p], nothing,
+        )
+    end
     _resize_espic_particle_workspaces!(es, count)
     # The electrostatic collection has completed its gather and drift. Its
     # private marker vectors can now hold the elastic velocity candidate.
-    collide_neutral_mcc!(
-        electrons,
-        h;
-        nσ = elastic.nσ,
-        T_n = zero(T),
-        m_n = elastic.mass,
-        u_n = elastic.velocity,
-        rng = elastic.candidate_rng,
-        work = es.Ep,
+    _neutral_mcc_apply!(
+        receive, electrons, h, elastic.nσ, thermal, elastic.mass, electrons.m,
+        drift, elastic.candidate_rng, es.Ep,
     )
-    return (
-        bath_energy = energy - _kinetic_energy_rational((electrons,)),
-        bath_momentum = map(-, momentum, _momentum_rational((electrons,))),
-    )
+    return (bath_energy = exchange.kinetic_loss, bath_momentum = exchange.recoil)
 end
 
-function _ionizing_es_elastic_diagnostics(elastic, exchange)
+function _ionizing_es_prescribed_exchange(elastic, exchange)
     drift_work = sum(c -> _exact_rational(elastic.velocity[c]) * exchange.bath_momentum[c], 1:3)
     return merge(exchange, (
         electron_kinetic_change = -exchange.bath_energy,
         drift_work = drift_work,
         bath_frame_energy = exchange.bath_energy - drift_work,
     ))
+end
+
+function _ionizing_es_elastic_diagnostics(elastic::_IonizingESElasticNeutral)
+    return (
+        configuration = _ionizing_es_elastic_configuration(elastic),
+        last = _ionizing_es_prescribed_exchange(elastic, elastic.last),
+        total = _ionizing_es_prescribed_exchange(elastic, elastic.total),
+    )
+end
+
+function _ionizing_es_recoil_exchange(exchange, before, after)
+    return merge(exchange, (
+        electron_kinetic_change = -exchange.bath_energy,
+        bath_bulk_change = after.bulk_energy - before.bulk_energy,
+        bath_thermal_change = after.thermal_energy - before.thermal_energy,
+    ))
+end
+
+function _ionizing_es_elastic_diagnostics(elastic::_IonizingESRecoilNeutral)
+    initial = _ionizing_es_recoil_state(elastic, _zero_ionizing_es_elastic_exchange())
+    previous = _ionizing_es_recoil_state(
+        elastic, _ionizing_es_previous_elastic(elastic.total, elastic.last),
+    )
+    actual = _ionizing_es_recoil_parameters(elastic, elastic.total)
+    return (
+        configuration = _ionizing_es_elastic_configuration(elastic),
+        reservoir = merge(actual.state, (
+            bulk_velocity = actual.drift,
+            thermal_speed = actual.thermal,
+            temperature_energy = 2 * actual.state.thermal_energy / (3 * elastic.inventory),
+        )),
+        last = _ionizing_es_recoil_exchange(elastic.last, previous, actual.state),
+        total = _ionizing_es_recoil_exchange(elastic.total, initial, actual.state),
+    )
 end
 
 function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, batch) where {D,T}
@@ -720,6 +855,9 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
                 bath_energy = elastic.total.bath_energy + recent.bath_energy,
                 bath_momentum = map(+, elastic.total.bath_momentum, recent.bath_momentum),
             )
+            if elastic isa _IonizingESRecoilNeutral
+                _ionizing_es_recoil_parameters(elastic, cumulative)
+            end
             (last = recent, total = cumulative)
         end
         last, next, debit, bath_work = if active
@@ -786,11 +924,7 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
         )
         elastic = st.elastic
         if elastic !== nothing
-            diagnostic = merge(diagnostic, (neutral_elastic = (
-                configuration = _ionizing_es_elastic_configuration(elastic),
-                last = deepcopy(_ionizing_es_elastic_diagnostics(elastic, elastic.last)),
-                total = deepcopy(_ionizing_es_elastic_diagnostics(elastic, elastic.total)),
-            ),))
+            diagnostic = merge(diagnostic, (neutral_elastic = deepcopy(_ionizing_es_elastic_diagnostics(elastic)),))
         end
         history = st.stream_history
         if history !== nothing

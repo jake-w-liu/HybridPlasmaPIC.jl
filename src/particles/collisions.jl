@@ -847,22 +847,28 @@ function collide_neutral_mcc!(
     uny = _require_finite_real("u_n[2]", u_n[2], T)
     unz = _require_finite_real("u_n[3]", u_n[3], T)
     _require_finite_particle_velocities(ps, "collide_neutral_mcc!")
-    N = nparticles(ps)
-    (N == 0 || iszero(nσT) || iszero(dtT)) && return ps
-
-    vx, vy, vz = ps.v
+    (nparticles(ps) == 0 || iszero(nσT) || iszero(dtT)) && return ps
     vthn = sqrt(TnT / mnT)                          # neutral thermal speed √(T_n/m_n)
     isfinite(vthn) ||
         throw(ArgumentError("collide_neutral_mcc!: neutral thermal speed must be finite"))
+    return _neutral_mcc_apply!(nothing, ps, dtT, nσT, vthn, mnT, mp, (unx, uny, unz), rng, work)
+end
+
+function _neutral_mcc_apply!(
+    receive, ps::ParticleSet{D,T}, dt::T, rate::T, vthn::T, neutral_mass::T, mp::T,
+    drift::NTuple{3,T}, rng, work,
+) where {D,T}
+    vx, vy, vz = ps.v
+    unx, uny, unz = drift
     # Form the mass fractions from a ratio ≤ 1. Directly evaluating mp + mnT or
     # mp*v can overflow even when the centre-of-mass velocity is representable.
-    if mp >= mnT
-        ratio = mnT / mp
+    if mp >= neutral_mass
+        ratio = neutral_mass / mp
         denom = one(T) + ratio
         μp = one(T) / denom
         μn = ratio / denom
     else
-        ratio = mp / mnT
+        ratio = mp / neutral_mass
         denom = one(T) + ratio
         μp = ratio / denom
         μn = one(T) / denom
@@ -870,7 +876,7 @@ function collide_neutral_mcc!(
     vnew = _collision_velocity_work(ps, work, "collide_neutral_mcc!")
     nvx, nvy, nvz = vnew
     twoπ = 2 * T(π)
-    @inbounds for p = 1:N
+    @inbounds for p = 1:nparticles(ps)
         vnx = unx + vthn * randn(rng, T)            # sample a neutral partner
         vny = uny + vthn * randn(rng, T)
         vnz = unz + vthn * randn(rng, T)
@@ -885,7 +891,7 @@ function collide_neutral_mcc!(
         isfinite(gmag) ||
             throw(ArgumentError("collide_neutral_mcc!: relative speed exceeds numeric range"))
         gmag > 0 || continue
-        Pcoll = _collision_probability(nσT, gmag, dtT) # 1 − exp(−nσ|g|dt)
+        Pcoll = _collision_probability(rate, gmag, dt) # 1 − exp(−nσ|g|dt)
         rand(rng, T) < Pcoll || continue
         Vx = μp * vx[p] + μn * vnx                  # centre-of-mass velocity
         Vy = μp * vy[p] + μn * vny
@@ -901,6 +907,7 @@ function collide_neutral_mcc!(
         nvx[p] = outx
         nvy[p] = outy
         nvz[p] = outz
+        receive === nothing || receive(p, (vx[p], vy[p], vz[p]), (outx, outy, outz))
     end
     for c = 1:3
         copyto!(ps.v[c], vnew[c])

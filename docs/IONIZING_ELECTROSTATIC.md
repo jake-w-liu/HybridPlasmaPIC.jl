@@ -131,6 +131,39 @@ The ordered source split permits an elastic encounter and ionization in the
 same interval. Elastic scattering continues if the ionizing stock is exhausted.
 Both trial streams roll back if a later ionization batch or field refresh fails.
 
+### Recoiling elastic reservoir
+
+For a finite elastic bath, replace the prescribed `nσ` with the bath's
+`inventory`, `cross_section` and initial total `thermal_energy`.
+The target mass, initial bulk velocity and separate Xoshiro remain explicit.
+
+```julia
+elastic = (inventory = 128.0, cross_section = 0.25, mass = 4.0,
+           velocity = (0.2, 0.0, 0.0), thermal_energy = 4.0, rng = Xoshiro(18))
+st = IonizingElectrostaticPIC(g, species;
+    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125,
+    rng = Xoshiro(42), elastic_neutral = elastic)
+```
+
+The inventory `W` and target mass `m_n` give a fixed total mass
+`M = m_n W`. The density and cross section give `nσ = W σ / volume`.
+The bath carries total kinetic energy `K` and momentum `P`, with internal
+energy `U = K - |P|²/(2M)`. Each elastic batch samples a Maxwellian with
+incoming bulk velocity `P/M` and component thermal speed
+`sqrt(2U/(3M))`. The distribution stays fixed through that batch.
+After scattering, the exact represented particle changes enter the bath
+with opposite sign. Its internal energy includes the complete change in
+bulk kinetic energy, including the quadratic recoil term.
+
+The solver rejects a batch whose resulting bath internal energy is negative
+or whose next bulk velocity or thermal speed exceeds the supported precision.
+Bath momentum, energy, both trial random streams and physical PIC state
+publish together after the later ionization and field work succeed. Elastic
+collisions keep their bath inventory. Ionization depletes its separate stock.
+This is a homogeneous moment closure with frozen parameters during each
+batch. Detailed balance and strong statistical accuracy with large marker
+weights require separate validation.
+
 ## Work, momentum and transaction
 
 `last_ionization` and `total_ionization` preserve the event count and exact
@@ -159,13 +192,14 @@ energy and the lab-frame primary loss distinct even as selective depletion
 changes the velocity distribution.
 
 `neutral_elastic.last` and `neutral_elastic.total` report the signed kinetic
-energy and momentum received by the prescribed elastic bath from the electron
-velocities before and after the elastic substep. `drift_work` is
+energy and momentum received by the elastic bath from the represented electron
+velocities before and after each scattering event. For the prescribed bath, `drift_work` is
 `U⋅bath_momentum` and
 `bath_frame_energy` is `bath_energy - drift_work`. The bath exchange is
 accounted separately from binding, ionization recoil, newborn phase energy,
-field energy and the electrostatic advance. The reservoir's density, mass
-and velocity remain prescribed in the elastic channel.
+field energy and the electrostatic advance. The recoiling policy also reports
+the bath state and the separate changes in bulk and thermal energy, which
+sum to `bath_energy`.
 
 `birth_phase_energy` and `birth_phase_momentum` report the signed difference
 between the stored half-step newborns and their physical lab-frame birth state.
@@ -217,15 +251,22 @@ requires the same elastic policy and reservoir and validates both streams as
 independent storage. Use fresh destination seed values when desired. The
 advanced streams both come from the checkpoint.
 
+The recoiling bath uses schema 5,
+`:recoiling_elastic_then_ionization_post_drift`. The initial finite bath
+configuration and exact cumulative exchange reconstruct its live momentum
+and energy. The decoder also validates the preceding bath reconstructed
+from the last receipt. Its next Maxwellian uses the same represented state
+and the restored Xoshiro stream.
+
 The stationary path keeps the original threshold and draw order. Eligible
 primaries consume their Bernoulli draws in population order, followed by the
 canonical newborn draws in accepted event order. Moving mode changes which
 primaries qualify through the relative threshold. Rejected candidate steps
 preserve the live stream in either mode.
 
-Continuous Maxwellian target hazards, dynamic bath recoil, differential
-secondary spectra, recombination, particle removal, electromagnetic current,
-multirate integration, accelerators and MPI remain open. Independent runtime
-checks remain for relative thresholds, competing hazards, stream exhaustion,
-the cold elastic center-of-mass and work identities, phase, transactional
-retry and raw/archive continuation.
+Continuous Maxwellian ionization targets, a recoiling ionization bath,
+differential secondary spectra, recombination, particle removal,
+electromagnetic current, multirate integration, accelerators and MPI remain
+open. Independent runtime checks include relative thresholds, competing
+hazards, stream exhaustion, cold and warm elastic work, thermal exhaustion
+rollback, repeat continuation and raw/archive restart.

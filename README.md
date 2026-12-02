@@ -516,8 +516,8 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
 - `IonizingElectrostaticPIC` couples a finite cold neutral reservoir to periodic
   particle–field evolution. Use a bulk drift or a finite velocity distribution
   with independently depleting streams. The optional `elastic_neutral` channel
-  adds a separate prescribed cold reservoir with signed energy and momentum
-  exchange. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
+  adds a separate prescribed or recoiling reservoir with signed energy and
+  momentum exchange before ionization. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
 - `electron_ion_drift_exchange!` applies homogeneous ion drag with recoil
   and heating in a finite `ElectronDriftReservoir`. It reports exact
   stored momentum and energy defects for the supplied relaxation rates.

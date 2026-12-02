@@ -39,6 +39,11 @@ function _ionizing_es_checkpoint_policy(st)
     return 1, :cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS
 end
 
+_ionizing_es_elastic_checkpoint_policy(::_IonizingESElasticNeutral) =
+    (4, :cold_elastic_then_ionization_post_drift)
+_ionizing_es_elastic_checkpoint_policy(::_IonizingESRecoilNeutral) =
+    (5, :recoiling_elastic_then_ionization_post_drift)
+
 function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector)
     _ionizing_es_validate_binding(st, species)
     _ionizing_es_boundary(st)
@@ -74,10 +79,11 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     end
     elastic = st.elastic
     elastic === nothing && return state
+    elastic_version, elastic_policy = _ionizing_es_elastic_checkpoint_policy(elastic)
     return (
         integrator = :ionizing_espic,
-        schema_version = 4,
-        source_policy = :cold_elastic_then_ionization_post_drift,
+        schema_version = elastic_version,
+        source_policy = elastic_policy,
         ionization = state,
         elastic_configuration = _ionizing_es_elastic_configuration(elastic),
         elastic_rng = deepcopy(elastic.rng),
@@ -241,8 +247,9 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     elastic === nothing && return _validate_ionizing_es_checkpoint(s, st, nothing)
     expected = _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
-    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === 4 &&
-        s.source_policy === :cold_elastic_then_ionization_post_drift ||
+    version, policy = _ionizing_es_elastic_checkpoint_policy(elastic)
+    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === version &&
+        s.source_policy === policy ||
         throw(ArgumentError("unsupported ionizing ES elastic checkpoint schema or source order"))
     config = _ionizing_es_elastic_configuration(elastic)
     typeof(s.elastic_configuration) === typeof(config) && isequal(s.elastic_configuration, config) ||
@@ -263,6 +270,7 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
         (phase.step != 0 && phase.initial_counts[1] > 0 || s.total_elastic == z) &&
         (phase.step != 1 || s.last_elastic == s.total_elastic) ||
         throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
+    _ionizing_es_elastic_state_valid(elastic, s.last_elastic, s.total_elastic)
     return history
 end
 
