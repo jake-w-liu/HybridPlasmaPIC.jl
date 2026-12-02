@@ -91,12 +91,14 @@ packet_bytes(n, nsteps, dt, method) = @allocated run_whistler(; n, nsteps, dt, m
             packet_bytes(n, count, dt, method)
             packet_bytes(n, steps, dt, method)
         end
-        for _ = 1:3
+        for sample = 1:3
             big_bytes = packet_bytes(n, count, dt, method)
             fixed_bytes = packet_bytes(n, steps, dt, method)
-            # Fixed per-call bookkeeping is allowed; per-step BigInt iteration
-            # is not. Retain every declared sample and the old 4096-byte gate.
-            @test abs(big_bytes - fixed_bytes) <= 512
+            difference = abs(big_bytes - fixed_bytes)
+            if difference > 512
+                @info "Whistler allocation sample exceeded its budget" method T n steps sample big_bytes fixed_bytes
+            end
+            @test difference <= 512
         end
     end
 end
