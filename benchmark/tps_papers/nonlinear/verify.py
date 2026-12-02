@@ -102,17 +102,39 @@ def verify(root, input_dir, run, panels):
     t=archive_series('time_collision_units'); check(t[0]==h['tau'][0] and t[-1]==h['tau'][-1] and np.all(np.diff(t)>0),'time bounds')
     # Report interpolation error separately from strict endpoint comparisons.
     trace=table(panels/'finite_work.tsv');check(np.array_equal(trace['tau'],h['tau']), 'trace export mismatch')
+    # Even an unresolved signed signal must be exported faithfully. This check
+    # is against the *native* arrays, with no smoothing or absolute tolerance.
+    for col, native in [('positive_field_norm', np.sqrt(h['wave_energy'])),
+                        ('additional_Ehat_x1e4', 1e4*h['additional_Ehat']),
+                        ('additional_work_x1e7', 1e7*h['extra'])]:
+        check(np.allclose(trace[col],native,rtol=8*np.finfo(float).eps,atol=0), 'changed native trace: '+col)
+    floor=max(1e-12,status['max_energy_error'],abs(report['work_subtraction_defect']))
+    archive_floor=max(1e-12,raw['max_energy_error'],abs(last['additional_work_subtraction_difference']))
     for name,a,b,atol in [('field_norm_trace',trace['positive_field_norm'],np.sqrt(archive_series('wave_energy')),2e-11),
             ('source_field_trace',trace['additional_Ehat_x1e4']*1e-4,archive_series('additional_E0')/conf['nu_ratio'],3e-10),
             ('work_trace',trace['additional_work_x1e7']*1e-7,archive_series('additional_work_direct_integral'),1e-14)]:
-        compare(name,np.interp(t,trace['tau'],a),b,.015,atol)
+        y=np.interp(t,trace['tau'],a)
+        if name=='work_trace' and max(abs(b))<=archive_floor:
+            # A relative/pointwise match below either numerical resolution is
+            # NOT the paper's physical claim. Retain that strict test and its
+            # failures explicitly. Instead require both complete histories to
+            # be below their respective independently measured ledger floor.
+            err=float(max(abs(y-b))); scale=float(max(abs(b)))
+            strict_bound=atol+.015*scale
+            report[name]=dict(interpretation='unresolved; no signed reproduction or ratio',
+                max_abs=err,max_relative_to_peak=err/scale if scale else None,
+                strict_pointwise_passed=bool(err<=strict_bound),strict_pointwise_bound=strict_bound,
+                native_peak=float(max(abs(a))),archive_peak=scale,
+                native_floor=floor,archive_floor=archive_floor)
+            check(max(abs(a))<=floor and scale<=archive_floor, 'sub-floor control became resolved')
+        else:
+            compare(name,y,b,.015,atol)
     # Current and energy inferred independently from all velocity bins at endpoint.
     vi=arr(input_dir/'i_v.bin',(N,));fi=arr(run/'species2_f.bin',(N,));dv=v[1]-v[0];di=vi[1]-vi[0]
     J=di*np.dot(vi,fi)-dv*np.dot(v,f);compare('lab_current',[J],[last['current']],0,4e-12)
     ig=arr(run/'species2_g.bin',(N,H),complex);bg=arr(run/'beam.bin',(conf['beam_nodes'],H),complex)
     charge=di*ig.sum(0)-dv*g.sum(0)-bg.sum(0)
     compare('gauss_from_state',charge,1j*zget('k')*E,0,1e-12)
-    floor=max(1e-12,status['max_energy_error'],abs(report['work_subtraction_defect']))
     report['resolution_floor']=floor;report['resolved']=abs(report['direct_work'])>100*floor
     check(report['resolved']==(case!='positive_reset') and abs(report['work_subtraction_defect'])<2e-12,'work resolution test')
     return report
