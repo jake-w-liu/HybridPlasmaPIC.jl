@@ -568,6 +568,20 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P30 fresh-process controller replay (2026-12-02, local)
+
+`test/test_empic_controller_replay.jl` builds a weighted EMPIC D1 fixture,
+saves a controller checkpoint after one step, takes one more parent step, then
+spawns a fresh Julia process. The child constructs its own target stepper (new
+FFT plans and buffers), loads the checkpoint, steps once, and serializes the
+full checkpoint state; the parent compares it with `isequal`. The two states
+match exactly (2 checks, ~33 s locally). The shared fixture module and child are
+registered in the coupled-error-control group. Branch
+`goal/p30-replay-20261202` (`fb29aef`) is queued as run `46817924881`. This
+settles the previously unexecuted fresh-process replay hypothesis for the
+permitted CIC environment; NGP jump, true-error/effectivity and resource gates
+remain open.
+
 ### P19 normal-trace green; main 7a3d153 (2026-12-02)
 
 Run `46787815801` at `7a3d153` passed **29/29**; `main` advanced
