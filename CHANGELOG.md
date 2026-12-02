@@ -88,6 +88,11 @@ records scoped verification and remaining exact-revision acceptance gates.
 - The toroidal annulus has a deterministic finite-temperature rigid-rotation
   load and its matching analytic electron-pressure seed.
   [Rotating load](docs/TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load).
+- The circular and elongated annulus can isolate the first outward contact
+  of a straight Cartesian flight using exact quartic signs and root brackets.
+  A single-contact reflection computes the stored inward velocity, opposite
+  impulses and kinetic rounding at the exact physical normal.
+  [Annular contact query](docs/TOROIDAL_ANNULUS_HYBRID.md#cartesian-outward-contact-queries).
 - `OpenHallHybrid` supports evolving scalar electron pressure with upwind
   electron-inlet enthalpy, exact thermal accounting and schema-2 restart.
   [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md).
@@ -137,6 +142,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   for fixed material regions. Diagnostics report displacement flux and
   biased electrode reaction work. Schema 5 binds the regions across restart.
   [Composite dielectrics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity).
+- Adaptive electrostatic PIC accepts prescribed outward displacement on
+  Neumann faces, with exact Q1 loads, mixed conductor and dielectric support,
+  and schema-6 restart. [Prescribed flux](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#prescribed-outward-displacement).
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart.
@@ -156,13 +164,12 @@ records scoped verification and remaining exact-revision acceptance gates.
   retains signed charge, momentum and energy through grouped steps and
   regrids.
   [Absorbing contacts](docs/ADAPTIVE_YEE_EMPIC.md#absorbing-pec-particle-contacts).
-- Adaptive Yee EMPIC emits prescribed particles from PEC at opening.
-  Schema 9 retains the issued IDs, signed wall exchanges and launch rows
-  through grouped steps and regrids.
-  [Prescribed emission](docs/ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission).
-- Adaptive PEC reservoirs can schedule thermal inflow by physical face area
-  and inner-step duration. Schema 10 retains the keyed births and source carry
-  through regrid and restart. [Thermal inflow](docs/ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+- Adaptive PEC walls admit prescribed particles at opening or schedule
+  thermal inflow by physical face area and inner-step duration. Prescribed
+  and thermal newborns use the live
+  Whitney path up to their first PEC arrival. Schemas 11 and 12 retain both
+  transfers on the same ID and read the earlier schemas 9 and 10.
+  [Thermal inflow](docs/ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
 - The validation tools collect and score a cold-wave campaign at matched
   physical error from pinned inputs, common sample times and retained trial
   measurements. [Campaign guide](validation/ERROR_MATCHED_CAMPAIGN.md).
@@ -192,7 +199,8 @@ records scoped verification and remaining exact-revision acceptance gates.
 - `RadiatingEMPICStepper` couples reduced drag to the due relativistic
   periodic EMPIC kicks that drive the current. Schemas 2 and 3 retain dividing
   and persistent staggered schedules and their mechanical loss ledger.
-  [Radiating EMPIC](docs/RADIATING_EMPIC.md).
+  Opt-in variable macro intervals use schemas 4 and 5. The gathered particle
+  loop reuses radiation scales for each kick. [Radiating EMPIC](docs/RADIATING_EMPIC.md).
 - `YeeElectromagneticPIC` can advance charged particles and fields with graded
   transverse field attenuation, exact per-face loss, and raw/archive restart.
   [Charged conductive layer](docs/YEE_TRANSVERSE_CONDUCTIVE_PIC.md).

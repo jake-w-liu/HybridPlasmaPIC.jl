@@ -1,5 +1,3 @@
-export toroidal_annulus_contact, toroidal_annulus_specular_contact
-
 # P(t) has the sign of the unsquared radial-level residual because
 # R0²-r_wall² > 0. Powers are in ascending order throughout this file.
 function _tah_contact_terms(mesh, point, velocity, radius)

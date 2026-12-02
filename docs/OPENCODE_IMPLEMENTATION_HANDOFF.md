@@ -162,7 +162,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04).
 
-**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular, passive restitution and diffuse thermal contacts on 3D faces, edges and corners. Thermal checkpoint schema 6 preserves the exact contact geometry, keyed samples and signed wall heat and impulse. Adaptive Yee capture terminates Whitney current at the exact first wall site. The collector cochain and signed receipts survive regrid and schema-7 restart. Schema 8 binds a thermal face velocity and replays the drifted sample, heat and mechanical work. The open policy supports prescribed opening emission in schema 9 or scheduled thermal inflow from the same PEC collector in schema 10. Runtime, moving PEC geometry, same-interval newborn capture and other material exits remain open. [Prescribed emission](ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission). [Tangential walls](ADAPTIVE_YEE_EMPIC.md#tangential-motion-of-thermal-material). [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
+**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular, passive restitution and diffuse thermal contacts on 3D faces, edges and corners. Thermal checkpoint schema 6 preserves the exact contact geometry, keyed samples and signed wall heat and impulse. Adaptive Yee capture terminates Whitney current at the exact first wall site. The collector cochain and signed receipts survive regrid and schema-7 restart. Schema 8 binds a thermal face velocity and replays the drifted sample, heat and mechanical work. The open policy supports prescribed and scheduled thermal inflow with exact first-flight capture in schemas 11/12. Runtime, moving PEC geometry and other material exits remain open. [Prescribed emission](ADAPTIVE_YEE_EMPIC.md#prescribed-particle-emission). [Tangential walls](ADAPTIVE_YEE_EMPIC.md#tangential-motion-of-thermal-material). [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`, `src/models/adaptive_yee_empic.jl`.
 
@@ -178,18 +178,16 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 **Current state:** Vacuum conductivity and ADE PML exist. Bounded 1D3V charged Yee composes a transverse layer with terminal capture or a drift policy for one or several exact arrival groups. Prescribed both-face inflow uses the inverse stationary capture row, advances newborns through all live intervals and retains monotone IDs and signed reservoir work in schema 7. The thermal policy uses a fixed exact flux schedule, keyed inward Rayleigh and tangential Gaussian draws, and schema-8 inventory and sample replay. Runtime, broader inflow laws, reflection and general plasma exits remain open. [Kinetic inflow](YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow). [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
 
 The adaptive PEC collector schedules area-weighted thermal births at every
-inner interval and preserves draws and carry in schema 10.
+inner interval and preserves draws and carry in schema 12.
 [Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
 
 **Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/models/adaptive_yee_emission.jl`, `src/models/adaptive_yee_emission_thermal.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`, `src/io/adaptive_yee_empic_checkpoint.jl`.
 
 **Deliver:** Measure existing layers; derive charge-compatible PIC/source exits and injection; add general CPML parameters/conditions only with a concrete operator contract.
 
-For a newborn that arrives at PEC during its first interval, resolve the
-earliest exact contact and any tied faces from the original draw. Debit the
-emitter, deposit the live Whitney path up to the contact, credit the
-receiving collector and close the birth and capture receipts on the same
-ID. Exercise opposing and adjacent faces, tied corners, periodic tangential
+The newborn drift now debits the emitter, deposits the Whitney path up to
+the exact first contact and credits the receiving collector under the same
+ID. Qualify opposing and adjacent faces, tied corners, periodic tangential
 wraps, grouped and single calls, continuation from restart, and late rollback
 with the original sampled row reproduced.
 
@@ -369,11 +367,11 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Shaped configurations have separate restart policies. Runtime, coupled equilibria, solid axis, material walls, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
+**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Standalone exact Cartesian queries isolate the first outward wall crossing for circular and elongated geometry and can compute the stored inward specular velocity. Shaped configurations have separate restart policies. Runtime, coupled equilibria, solid axis, material walls, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 
-**Deliver:** Add solid-axis topology/parity/crossings, curved material walls, finite-temperature/flow equilibria and imported/shaped/general topology, followed by owned/device implementations.
+**Deliver:** Couple the annular contact map to a synchronized material drift with a wall anchor, bounded repeated contacts and stored ion/field work and restart. Add thermal accommodation once that drift carries its exact phase. Implement solid-axis topology/parity/crossings, finite-temperature/flow equilibria and imported/shaped/general topology, followed by owned/device implementations.
 
 **Close only when:** Axis/orbit/metric refinement and physical force balance, invariant and work checks appropriate to symmetry, actual coupled evolution and full boundary/equilibrium persistence; independent geometry reference and error-matched resource evidence.
 
@@ -408,7 +406,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Static/dynamic 1D and D2/3 composite electrostatic PIC have source implementations. D2/3 admits periodic, conducting or homogeneous Neumann field axes, with charge-conserving folded clouds at Neumann faces and fixed affine or compatible multi-affine electrode voltages on conductors. D2/3 dielectric-weighted Q1 also supports fixed positive scalar permittivity regions, displacement diagnostics and reaction work for fixed electrodes. Schema 5 retains material regions after compatible regrids. Numerical qualification, broader electrode profiles and material laws remain open. [Fixed dielectric regions](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity). [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Static/dynamic 1D and D2/3 composite electrostatic PIC have source implementations. D2/3 admits periodic, conducting or Neumann field axes, with charge-conserving folded clouds and optional fixed outward displacement at Neumann faces and fixed affine or compatible multi-affine electrode voltages on conductors. D2/3 dielectric-weighted Q1 also supports fixed positive scalar permittivity regions, displacement diagnostics and reaction work for fixed electrodes. Schema 5 retains material regions after compatible regrids. Schema 6 binds the outward displacement profile, exact face loading and corrected gauge compatibility. Numerical qualification, broader electrode profiles and material laws remain open. [Fixed dielectric regions](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity). [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`.
 
@@ -512,7 +510,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P30](#p30), [P35](#p35), [P05](#p05), [P09](#p09), [P14](#p14).
 
-**Current state:** Generic periodic EMPIC implements common integer-time Coulomb scattering for synchronous and dividing schedules, with variable macro intervals and full phase/work/RNG restart. The staggered persistent event owner applies collisions at the common physical endpoint, keeps pending kicks, and binds the advanced phase in schema 3. Runtime, full-time coupled controller, boundary, device and additional-source intersections remain open. [Persistent collision endpoints](COLLISIONAL_EMPIC.md#persistent-event-endpoint). [Source and acceptance](COLLISIONAL_EMPIC.md).
+**Current state:** Generic periodic EMPIC implements common integer-time Coulomb scattering for synchronous and dividing schedules, with variable macro intervals and full phase/work/RNG restart. The staggered persistent event owner applies collisions at the common physical endpoint, keeps pending kicks, and binds the advanced phase in schema 3. The reduced relativistic radiation source accepts variable macro intervals in its dividing and persistent modes and checks the latest physical and public times on restore. Runtime, full-time coupled controller, boundary, device and additional-source intersections remain open. [Persistent collision endpoints](COLLISIONAL_EMPIC.md#persistent-event-endpoint). [Source and acceptance](COLLISIONAL_EMPIC.md).
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/integrators/collisional_empic.jl`, `src/integrators/collisional_electrostatic.jl`.
 
@@ -603,7 +601,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag acts at each due Lorentz kick before current-generating drift. Raw and archive schemas 2 and 3 retain fixed dividing substeps and persistent staggered deadlines. Calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, full-time radiation coupling and broader feedback remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
+**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag acts at each due Lorentz kick before current-generating drift. Raw and archive schemas 2 and 3 retain fixed dividing substeps and persistent staggered deadlines. Schemas 4 and 5 retain variable macro intervals and check the latest event or represented field-clock replay. Calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, full-time radiation coupling and broader feedback remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
 
 **Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 

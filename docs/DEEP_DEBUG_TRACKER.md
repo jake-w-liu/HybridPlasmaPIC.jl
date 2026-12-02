@@ -54,7 +54,7 @@ recorded in the shared workspace. The published candidate `48af2c9` had all
 
 The local simulator integration includes the initial TPS source at `45db66e`
 and the later studies and follow-ups from `research/tps-studies-integration`
-through `834f798`. Merge `c043872`
+through `4b4d5f7`. Merge `c043872`
 preserves both changelog additions and the paper verifier's checked-byte
 reads and independent fitting checks. Follow-up merge `3c98f65` adds the
 native magnetic pulse, endpoint rates, prepared forecast and force CLI.
@@ -66,8 +66,9 @@ Merge `602f3ba` adds the independent supplied-work table control and merge
 `9197764` adds the fresh endpoint and conditional work verifier. Merge
 `ee2b820` adds rendering for six surface and layer figures, and merge
 `c7e0dee` retains the prepared-arm exclusion in the full supplied-work table
-control. CI group 2
-registers four initial and twelve extended TPS source tests. All
+control. Merge `d9b3da2` requires the physical scoring stages, and merge
+`730616d` adds the separate calibrated native census with independent binary
+replay. CI group 2 registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
 the merged simulator tree, full study review and independent archive
@@ -106,9 +107,12 @@ checkouts still directly beside the main checkout. Use `git worktree move`
 with the archived and original paths from the receipt to restore a checkout.
 The next pass archived the integrated 3D implicit Yee and mirror-pair worker
 checkouts under `refs/archive/hpic-integrated/`. The receipt is
-`hpic-worktree-cleanup/receipt-ecf8564-workers.jsonl`. The adaptive inflow
-checkout still had open files at the last check and remains registered. The
-latest inventory counted 332 registrations and zero prunable.
+`hpic-worktree-cleanup/receipt-ecf8564-workers.jsonl`. The next pass verified
+and archived both adaptive inflow worktrees, the fixed-displacement
+electrostatic worktree and the annular contact worktree. Their refs and
+matching integration commits are recorded in
+`hpic-worktree-cleanup/receipt-d372e89-workers.jsonl`. The latest inventory
+counted 332 registrations and zero prunable.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
@@ -184,11 +188,13 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | Insulated open Hall conduction | Each edge moves equal and opposite internal energy through the actual SBP volumes. A directional conductivity tuple scales each axis consistently with the controller’s row bound and schema 6. Exact edge entropy and the rounded rate increment stay separate. | The coupled RK4 and controller retain positivity, a diffusion step bound and separate enthalpy. Schema 3 checks the conductive configuration and history. Mixed-grid refinement and exact-head runtime remain open. [Open conduction](OPEN_HALL_EVOLVING_PRESSURE.md#insulated-conductive-heat-flux). |
 | Open Hall Robin electron heat | Each actual stage exchanges signed heat at its SBP face with a fixed-temperature bath. Inward and outward work, joint entropy and represented rate defect use the same local stage pressure and density. | The accepted fine-stage receipt enters total energy balance separately from enthalpy. Schema 4 validates the policy and restores both face histories. Physical relaxation, rejection, restart and runtime remain open. [Robin heat](OPEN_HALL_THERMAL_BATH.md). |
 | Global-cell Coulomb stream | A stock rank RNG follows whichever rank owns a cell and the order in which it visits records. The opt-in mode orders by stable particle ID and keys draws to the physical cell and source phase. | Actual-pencil ES/EM restore reuses the bare field remappers, retains the source epoch and checks global charge and particle moments before publication. MPI runtime, statistics and device sources remain open. [Global stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). |
-| Reduced drag coupled to relativistic EMPIC | Apply reduced drag after each actual Lorentz kick, before current-generating drift. The first receipt covers the physical half interval after initialization. | Local commits `7e19a73` and `3d4ac5f` couple fixed dividing and persistent staggered schedules through the canonical kick loops and use restart schemas 2 and 3. Independent cadence, current, order and resource qualification remain open. [Radiation and current](RADIATING_EMPIC.md#time-levels-and-current). |
+| Reduced drag coupled to relativistic EMPIC | Apply drag after each actual Lorentz kick before current-generating drift. Velocity-centre intervals retain the previous accepted fast or species phase. The gathered loop reuses invariant radiation scales per kick. | Local commits `7e19a73`, `3d4ac5f`, `00e0c84` and `743781c` cover fixed and variable staggered macro intervals and ordinary or persistent schedules in schemas 1–5. Independent current, mixed-cadence order, restart and resource qualification remain open. [Radiation timing](RADIATING_EMPIC.md#time-levels-and-current). |
 | Native pencil gyrotropic electron pressure | Both pressures evolve with Hall RK4 using native derivatives of the represented tensor and stage electron strain. | Local commit `7856e03` retains both pressure arrays, tensor force, thermal history and matching or changed-layout restart. New actual-rank manufactured evolution, rollback, restart and cost remain open. [Native pencil CGL](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-gyrotropic-electrons). |
 | Conservative gyrocentre pairs | The constant-guide pair law conserves parallel momentum and energy before rounding. With a static mirror, the mechanical momentum vectors and configuration-dependent parallel phase factors stay fixed, while both markers exchange perpendicular energy using their own local B. | Local commits `054b799` and `48033d7` retain exact represented rounding, field work and RNG state in schemas 9 and 10. Independent same-cell distributions, signed field work, restart and resources remain open. [Pair relaxation](SLAB_GYROKINETIC.md#optional-conservative-gyrocentre-pair-relaxation). |
 | Periodic tensor implicit Yee | Exact tensor-orbit current and paired gathers enter the shared Newton solve. The 3D integration handles the degree-nine cloud products and keeps a signed-rule bound on the represented continuity defect. | Local commits `95756f0` and `1031ac5` support both kinematics and both Gauss constraints in 2D3V and 3D3V, with schemas 4 and 5. Independent oblique references, multiple wraps, physical work, restart and resources remain open. [3D model](IMPLICIT_YEE_EM.md#three-dimensional-periodic-geometry). |
-| Adaptive kinetic PEC inflow | Exact area-weighted source demand accrues per inner interval. Keyed draws and stable IDs compose with the prescribed opening transfer and Whitney current. | Local commit `ecf8564` carries births and source clocks across regrid and schema-10 restart. Per-axis statistics, first-flight contact support, rollback, restart qualification and cost remain open. [Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow). |
+| Adaptive kinetic PEC inflow | Area-weighted demand accrues per inner interval. Births that reach PEC during that interval contribute the exact live Whitney current and matching signed wall transfers under one ID. | Local commits `ecf8564` and `3fa24db` retain draws, counts and recent first-flight captures through regrid and schemas 11/12, with earlier open formats readable. `dd3291f` reuses validated launch energy in grouped diagnostics. Statistics, first-flight reference cases, rollback, restart and cost remain open. [Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow). |
+| Adaptive fixed Neumann displacement | The outward displacement contributes an exact Q1 boundary load on the same master rows as volume deposition. The gauge requires volume charge to match the boundary integral. | Local commit `9c4e474` combines the signed face loads with dielectric and fixed-potential boundaries, validates regrids and retains the fixed profile in schema 6. Independent physical and executable qualification remain open. [Prescribed flux](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#prescribed-outward-displacement). |
+| Cartesian annulus contact | Exact quartic signs give the physical wall residual without squaring ambiguity. Sturm isolation records the first outward contact before possible re-entry and returns outward-safe time bounds. | Local commits `d372e89` and `c6f5942` add exact first-contact and stationary specular reflection queries for circular and elongated annuli. The reflection verifies strict inward orientation and reports opposite impulses and represented kinetic rounding. Coupled ion wall evolution, independent analytic qualification and cost remain open. [Contact query](TOROIDAL_ANNULUS_HYBRID.md#cartesian-outward-contact-queries). |
 | Error-matched effectiveness campaigns | Frozen observations use the raw independent uncertainty bounds and fixed resource budgets. Trials report phase times, memory, any applicable communication, and failures. | Local commits `d384a9c` and `e1e9c49` add the scorer and cold CPU wave producer on a common physical grid. Measurement execution, independent cross-code workloads and MPI/device scaling remain open. [Campaign guide](../validation/ERROR_MATCHED_CAMPAIGN.md). |
 | Charged transverse conductivity | Damping only transverse E/B leaves the closed 1D continuity and plate equations unchanged. Work is evaluated across the actual charged map before the final damping half. | Graded attenuation, exact per-face loss and matching active restart are source reviewed. Reflection, runtime and open particle coupling remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md). |
 | Full winding in compatible implicit Yee | A full period has nodal basis integral `dx` and edge integral 1. Both are exact on the admitted tiling and apply to each signed full winding before the original short remainder. | The original continuity, work and residual gates still cover the expanded path. Schema 2 restores valid schema 1 and uses the expanded rule on later steps. Runtime and broader geometry remain open. [Implicit Yee](IMPLICIT_YEE_EM.md). |
