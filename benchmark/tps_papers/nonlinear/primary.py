@@ -76,6 +76,8 @@ def prepare(root, branch, seed, out):
             raise ValueError(f'fresh geometry does not match prescribed beam seed at {point}')
         indices.append(j)
         j += 1
+    if out.resolve().is_relative_to(root.resolve()):
+        raise ValueError("refusing to write in the read-only paper archive")
     if out.exists():
         raise FileExistsError(out)
     out.mkdir(parents=True)
@@ -117,7 +119,9 @@ def prepare(root, branch, seed, out):
     binary('times', times)
     for j, grid in enumerate(grids):
         binary('knots'+str(j+1), grid)
-    (out / 'inputs.toml').write_text('\n'.join(lines)+'\n')
+    manifest = ('\n'.join(lines)+'\n').encode()
+    (out/'inputs.toml').write_bytes(manifest)
+    (out/'inputs.sha256').write_text(hashlib.sha256(manifest).hexdigest()+'\n')
     print(f'{branch}/{seed}: {len(indices)} prescribed beam nodes, {len(times)} fresh knot grids')
 
 
