@@ -448,6 +448,17 @@ PAPER_SHA = {
 }
 
 
+def published_poles(ref, key):
+    spec = json.loads(
+        checked(
+            ref / "dispersion" / "spectrum.json",
+            "e1ec2d5129693ba3b004aaeac32e13b1d75af4558a65fab45e2338b9159436f7",
+        )
+    )
+    (case,) = [c for c in spec["cases"] if c["id"] == key]
+    return case["poles"]
+
+
 def paper_comparison(root, stage, row):
     key = f"fast{row['seed']}_{stage.name}"
     ref = root / "kinetic_transition" / "compact_inputs"
@@ -457,14 +468,8 @@ def paper_comparison(root, stage, row):
     )
     sig, hist_sig = PAPER_SHA[key]
     old = json.loads(checked(ref / (key + "_reference.json"), sig))
-    spec = json.loads(
-        checked(
-            ref / "dispersion" / "spectrum.json",
-            "e1ec2d5129693ba3b004aaeac32e13b1d75af4558a65fab45e2338b9159436f7",
-        )
-    )
-    (case,) = [c for c in spec["cases"] if c["id"] == key]
-    (pole,) = [p for p in case["poles"] if p["K"] == 0.14]
+    archived = published_poles(ref, key)
+    (pole,) = [p for p in archived if p["K"] == 0.14]
     h = toml(stage / "histograms" / (name(160.15) + ".toml"))
     moments = {}
     with np.load(io.BytesIO(checked(ref / (key + ".npz"), hist_sig)), allow_pickle=False) as hist:
@@ -532,7 +537,7 @@ def check_pair(case, zero):
     return dict(zero=zero, mean_error=mu, covariance_error=C, main_rng_and_ions_unchanged=True)
 
 
-def spectrum_check(case, output):
+def spectrum_check(case, output, reference_root=None):
     manifest = toml(output / "complete.toml")
     path = output / "poles.csv"
     require(
@@ -545,6 +550,7 @@ def spectrum_check(case, output):
     worst = 0.0
     worst_scaled = 0.0
     counts = {}
+    comparisons = {}
     for mode in ("history", "reset"):
         stage = case / mode
         d = toml(stage / "run.toml")["physical"]
@@ -557,6 +563,35 @@ def spectrum_check(case, output):
                 np.array_equal([float(r["K"]) for r in curve], np.arange(2, 137) / 400),
                 "invalid or missing K grid",
             )
+            phases = np.array(
+                [complex(float(r["phase_real"]), float(r["phase_imag"])) for r in curve]
+            )
+            require(
+                np.all((phases.real >= 0.025) & (phases.real <= 0.06))
+                and absmax(phases.imag) <= 0.005
+                and absmax(np.diff(phases)) < 0.01,
+                "not a continuous acoustic branch",
+            )
+            if reference_root is not None and beam == "true":
+                run = toml(stage / "run.toml")
+                archived = published_poles(
+                    reference_root / "kinetic_transition" / "compact_inputs",
+                    f"fast{run['seed']}_{mode}",
+                )
+                k = np.array([r["K"] for r in archived])
+                require(np.array_equal(k, np.arange(2, 137) / 400), "reference grid mismatch")
+                g0 = np.array([r["growth"] for r in archived])
+                g = k * phases.imag
+                disagree = np.sign(g) != np.sign(g0)
+                comparisons[mode] = dict(
+                    count=len(g),
+                    sign_disagreement_K=k[disagree].tolist(),
+                    growth_rms_delta=float(np.sqrt(np.mean((g - g0) ** 2))),
+                    growth_max_abs_delta=absmax(g - g0),
+                    max_frequency_delta=absmax(
+                        k * phases.real - [r["omega_real"] for r in archived]
+                    ),
+                )
             for r in curve:
                 k = float(r["K"])
                 z = complex(float(r["phase_real"]), float(r["phase_imag"]))
@@ -584,6 +619,7 @@ def spectrum_check(case, output):
     return dict(
         rows=len(rows),
         positive_samples=counts,
+        published_full_comparison=comparisons,
         independent_max_residual=worst,
         max_scaled_residual=worst_scaled,
     )
@@ -681,7 +717,9 @@ def main():
     )
     result["prepared_checkpoint_link_checked"] = len(starts) == 3
     if args.spectrum:
-        result["spectrum"] = spectrum_check(args.case, args.spectrum)
+        result["spectrum"] = spectrum_check(
+            args.case, args.spectrum, args.root if args.paper else None
+        )
     if args.conditional:
         for mode in ("history", "reset"):
             result[mode]["conditional"] = conditional_check(
