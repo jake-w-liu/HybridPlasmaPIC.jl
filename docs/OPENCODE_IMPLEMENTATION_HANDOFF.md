@@ -162,7 +162,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04).
 
-**Current state:** D2/3/general repeated events remain missing. **Operator status:** open; owner not assigned.
+**Current state:** The [closed 1D reflection model](YEE_IMPACT_LONGITUDINAL.md) admits bounded repeated contact clusters. D2/3 events, general capture/injection and material laws remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`.
 
@@ -396,11 +396,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Static/dynamic 1D and grounded/periodic D2/3 ES exist. **Operator status:** open; owner not assigned.
+**Current state:** Static/dynamic 1D and [grounded, periodic and mixed-axis D2/3 electrostatic PIC](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) have source implementations. Neumann, electrode and general material cases remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`.
 
-**Deliver:** Accept actual hierarchy/cloud/Q1/KDK/regrid histories, then add neutral-Neumann/material/electrode/mixed-axis/harmonic-source contracts to the canonical assembly.
+**Deliver:** Accept actual hierarchy/cloud/Q1/KDK/regrid histories, then add neutral-Neumann, material, electrode and harmonic-source contracts to the canonical assembly.
 
 **Close only when:** Independent constraints/dense quadrature/manufactured fields/all-row gauge residuals, arbitrary-width and interface/self-force work, separate fixed-width/time/space refinements, repeated no-step/regrid/changed-topology continuation and late solve/path failure.
 

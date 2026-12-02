@@ -372,13 +372,14 @@ function _ace_physical(
     )
     return state, source
 end
-function _ace_physical_check(
+# The boundary storage guard validates the bound old mesh/operator and their
+# array roles. New topology is built by CartesianAMRHierarchy and _acq_data.
+# This check admits the represented values without rebuilding either cache.
+function _ace_physical_values(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     state::_AdaptiveCompositePhysical{D,T},
     source = nothing,
 ) where {D,T}
-    _camr_validate(state.mesh)
-    _acq_validate(state.operator, state.mesh)
     _ace_values(state.mesh, state.species, st._factors)
     length(state.phi) == length(state.mesh.free) && all(isfinite, state.phi) ||
         throw(ArgumentError("adaptive composite physical potential is invalid"))
@@ -402,7 +403,6 @@ function _ace_physical_check(
     end
     _acq_means(state.mesh, state.phi)
     _acc_validate_bins(state.bins, state.species, state.mesh)
-    _ace_independent(_ace_physical_arrays(state))
     return source
 end
 _ace_energy(state) =
@@ -625,7 +625,7 @@ function _ace_ready(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::Abstrac
         isequal(st.phi, state.phi) &&
         _ace_species_equal(species, state.species) ||
         throw(ArgumentError("adaptive composite physical/source values changed; call init!"))
-    source = _ace_physical_check(st, state)
+    source = _ace_physical_values(st, state)
     _ace_phase_check(st, state, st._history, _ace_phase(st))
     return source
 end
@@ -945,7 +945,7 @@ function step!(
             ),
         )
         phi = copy(state.phi)
-        _ace_physical_check(st, state, newsource)
+        _ace_physical_values(st, state, newsource)
         _ace_phase_check(st, state, nothing, phase)
         _ace_prepared(st, state, species, phi, nothing)
         for (public, prepared) in zip(species, private)
@@ -1101,7 +1101,7 @@ function _ace_regrid!(
         ),
     )
     phi = copy(state.phi)
-    _ace_physical_check(st, state, newsource)
+    _ace_physical_values(st, state, newsource)
     _ace_phase_check(st, state, history, phase)
     _ace_prepared(st, state, species, phi, history)
     return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)

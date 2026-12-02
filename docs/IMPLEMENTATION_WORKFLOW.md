@@ -10,8 +10,9 @@ The December audit starts from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d
 
 Current implementation lanes cover mixed-axis adaptive electrostatic PIC,
 variable-step stochastic sources, repeated longitudinal wall events,
-time-dependent antenna forcing, and compatible adaptive Yee operators. The audit tracker records each integrated
-commit and its evidence. [Current audit](DEEP_DEBUG_TRACKER.md#current-progress).
+time-dependent antenna forcing, radiation drag, charged transverse damping and
+compatible adaptive Yee operators. The audit tracker records each integrated
+change and its evidence. [Current audit](DEEP_DEBUG_TRACKER.md#current-progress).
 
 ## File ownership and parallel work
 

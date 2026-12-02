@@ -159,7 +159,8 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         any(st.mesh.periodic_axes) ? deepcopy(record.transport) : nothing,
         st.mesh.periodic ? deepcopy(record.background_density) : nothing,
     )
-    _ace_physical_check(st, state)
+    _ace_independent(_ace_physical_arrays(state))
+    _ace_physical_values(st, state)
     return state
 end
 function _ace_validate_history(

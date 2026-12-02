@@ -20,10 +20,11 @@ Kaufman, PPCF 49 (2007) 43; Tracy, Kaufman & Jaun, PoP 14 (2007) 082102.
   wavenumber kφ = kant(2) held CONSTANT (upstream convention). Antenna IC via
   `adjust_disp_m([r,z,kant(1),kant(3)], m=0)`. Time span 5e-2 (units 1/freq… it is
   the ODE σ parameter span; rays traced as functions of ray parameter σ, not t).
-- Propagation: `ode45('trajectory', tspan, y, odeset(AbsTol=1e-7(Con)/[1e-8 1e-8 1e-6
-  1e-6](Trj), RelTol=1e-6, Events=on, InitialStep=1e-7*timespan, Refine=16))`.
-  RHS = `disp_eig(y,'Trj')`. After each segment: conversion detection, ray split,
-  repeat until σ>timespan or monErrAbort or numConvert≥3.
+- Propagation uses `ode45('trajectory', tspan, y, opts)` with `RelTol=1e-6`,
+  `Events=on`, `InitialStep=1e-7*timespan`, and `Refine=16`. `AbsTol` is `1e-7`
+  for `Con` and `[1e-8 1e-8 1e-6 1e-6]` for `Trj`.
+  The RHS is `disp_eig(y,'Trj')`. Each segment checks conversion and ray splitting.
+  Propagation continues until `σ>timespan`, `monErrAbort`, or `numConvert≥3`.
 - Conversion analysis uses `dispertok` (det-based U) at the stopped point with
   velocity/acceleration from 3-point divided differences of the stored trajectory.
 

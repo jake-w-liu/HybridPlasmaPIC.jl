@@ -487,6 +487,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Changed
 
+- Adaptive composite electrostatics assembles one exact stiffness stencil per
+  dyadic level and reuses the validated geometry and operator within a step.
+  The represented solve and work receipts still use the original exact operator.
 - The full test suite is sharded into eight contiguous groups selected by
   `HPIC_TEST_GROUP`; CI runs a group x Julia matrix while an unset variable
   still runs everything in order.

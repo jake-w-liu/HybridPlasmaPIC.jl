@@ -51,7 +51,16 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     return K
 end
 function _acq_data(mesh)
-    elements = [_acq_element(mesh.lower[k], mesh.upper[k]) for k in eachindex(mesh.addresses)]
+    # Translating a dyadic cell leaves its exact Q1 stiffness unchanged.
+    # Keep independent matrix containers while assembling one stencil per level.
+    stencils = Dict{Int,Matrix{_CompositeQ}}()
+    elements = Vector{Matrix{_CompositeQ}}(undef, length(mesh.addresses))
+    for (k, (level, _)) in enumerate(mesh.addresses)
+        stencil = get!(stencils, level) do
+            _acq_element(mesh.lower[k], mesh.upper[k])
+        end
+        elements[k] = copy(stencil)
+    end
     diagonal = fill(zero(_CompositeQ), length(mesh.free))
     for k in eachindex(elements),
         (a, raw_a) in enumerate(mesh.corners[k]),
