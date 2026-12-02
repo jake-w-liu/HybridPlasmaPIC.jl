@@ -1438,6 +1438,7 @@ function _save_checkpoint(
         AntennaHybridStepper,
         RadiatingEMPICStepper,
         CollisionalHybridStepper,
+        ElectronIonCellDrag,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,
         IonizingElectrostaticPIC,

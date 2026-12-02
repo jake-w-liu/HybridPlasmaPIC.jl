@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `ElectronIonCellDrag` evolves spatial electron recoil and heating from
+  cell-local ion drift with exact source ledgers and restart.
+  [Spatial source](docs/ELECTRON_ION_CELL_DRAG.md).
 - `SlabGyrokineticPIC` supports an optional periodic, divergence-free planar
   mirror with local rings, mirror/curvature motion, and geometry-aware restart.
   [Mirror geometry](docs/SLAB_GYROKINETIC.md#static-planar-mirror-geometry).

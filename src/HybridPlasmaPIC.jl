@@ -141,6 +141,7 @@ include("initial_conditions/instabilities.jl")
 
 # --- Models: full PIC ---
 include("models/electrostatic.jl")
+include("electrons/electron_ion_cell_drag.jl")
 include("models/empic_transaction.jl")
 include("models/full_pic.jl")
 include("models/empic_collection.jl")
@@ -212,6 +213,7 @@ include("parallel/mpi.jl")
 # --- IO ---
 include("io/publication.jl")
 include("io/checkpoint.jl")
+include("io/electron_ion_cell_drag_checkpoint.jl")
 include("io/antenna_hybrid_checkpoint.jl")
 include("io/static_composite_electrostatic_checkpoint.jl")
 include("io/dynamic_composite_electrostatic_checkpoint.jl")
@@ -342,6 +344,8 @@ export HybridStepper,
     ElectronIonThermalExchange,
     ElectronDriftReservoir,
     electron_ion_drift_exchange!,
+    ElectronIonCellDrag,
+    electron_cell_drag_diagnostics,
     CollisionalEMPICStepper,
     CollisionalElectrostaticPIC,
     IonizingElectrostaticPIC,

@@ -68,7 +68,9 @@ The supplied rate and electron heating partition are a homogeneous drift model.
 Microscopic Coulomb frequencies, ion heat partition and temperature
 equilibration, spatial electron momentum and inertia, field coupling,
 localization, checkpoint integration, and MPI/device implementations are
-outside this source. The massless hybrid closure continues to derive its
+outside the homogeneous source. [Spatial cell drag](ELECTRON_ION_CELL_DRAG.md)
+uses the same pair law across a grid and saves the cell momenta and heat.
+The massless hybrid closure continues to derive its
 electron velocity from ion moments and current, while the reduced
 [electron-ion thermal exchange](ELECTRON_ION_THERMAL_EXCHANGE.md) evolves
 thermal moments.

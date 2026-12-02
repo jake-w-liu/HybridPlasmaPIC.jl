@@ -501,6 +501,9 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   and heating in a finite `ElectronDriftReservoir`. It reports exact
   stored momentum and energy defects for the supplied relaxation rates.
   [Equation and scope](docs/ELECTRON_ION_DRIFT_EXCHANGE.md).
+- `ElectronIonCellDrag` applies the same pair law to periodic grid cells,
+  advancing local electron recoil and heating with exact source budgets and
+  restart. [Spatial source](docs/ELECTRON_ION_CELL_DRAG.md).
 - `RadiatingEMPICStepper` applies reduced radiation drag before drift and current
   deposition in a fixed-step relativistic periodic EMPIC collection. It keeps
   a mechanical energy and momentum ledger through restart.

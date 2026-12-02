@@ -92,6 +92,17 @@ function _electron_drift_pair(ue, ui, me, mi, transfer)
     return electron, ion, heat
 end
 
+function _electron_drift_symmetric!(means, masses, ue, me, active, full, half, heating)
+    count = length(active)
+    for j in Iterators.flatten((eachindex(active), (count-1):-1:1))
+        i = active[j]
+        transfer = j == count ? full[i] : half[i]
+        ue, means[i], heat = _electron_drift_pair(ue, means[i], me, masses[i], transfer)
+        heating[i] += heat
+    end
+    return ue
+end
+
 function _electron_drift_store(::Type{T}, value, name) where {T}
     stored = _from_exact(T, value)
     isfinite(stored) || throw(ArgumentError("electron drift $name is outside the stored range"))
@@ -201,20 +212,26 @@ function electron_ion_drift_exchange!(
         return !iszero(h) && !iszero(rates[i]) && !iszero(ion_moments[i].mass)
     end
     duration = Q(h)
-    transfers = [
-        _electron_drift_transfer(Q(rates[i]) * duration / (i == last(active) ? 1 : 2)) for
-        i in active
-    ]
-    for j in Iterators.flatten((eachindex(active), reverse(1:(length(active)-1))))
-        i = active[j]
-        electron_velocity, ion_mean[i], heat = _electron_drift_pair(
+    if !isempty(active)
+        full, half = fill(qzero, length(species)), fill(qzero, length(species))
+        for i in active
+            depth = Q(rates[i]) * duration
+            if i == last(active)
+                full[i] = _electron_drift_transfer(depth)
+            else
+                half[i] = _electron_drift_transfer(depth / 2)
+            end
+        end
+        electron_velocity = _electron_drift_symmetric!(
+            ion_mean,
+            map(m -> m.mass, ion_moments),
             electron_velocity,
-            ion_mean[i],
             electron_mass,
-            ion_moments[i].mass,
-            transfers[j],
+            active,
+            full,
+            half,
+            heating,
         )
-        heating[i] += heat
     end
     drift_heat = sum(heating; init = qzero)
     velocity = ntuple(3) do c

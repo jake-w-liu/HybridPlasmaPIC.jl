@@ -76,6 +76,8 @@ records evidence for the current revision.
 - [Flux-limited electron conduction](FLUX_LIMITED_ELECTRON_CONDUCTION.md) covers
   isotropic and field-aligned saturation, constant and Spitzer tensor laws, and
   their checkpoint policies.
+- [Spatial electron–ion drag](ELECTRON_ION_CELL_DRAG.md) covers local momentum,
+  heating, exact source budgets and restart.
 - [Electron–ion drift exchange](ELECTRON_ION_DRIFT_EXCHANGE.md) covers homogeneous
   recoil, electron heating and the represented momentum and energy receipts.
 - [Accounted antenna](ANTENNA_HYBRID.md) covers the signed time envelope,
