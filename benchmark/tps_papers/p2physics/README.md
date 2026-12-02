@@ -171,3 +171,10 @@ continuum projection control <0.1%). Refinement is **not** assumed monotone.
 potential, and Poisson-compatible ions, refining the resolved density minima.
 `orbit_model` and the geometry reader reject a nonphysical source before building
 its response. This numerical audit is not a positivity proof for arbitrary wells.
+
+[Measured comparisons and limitations](MEASUREMENTS.md) include the full-matrix
+component checks and the nonmonotone density/closure controls. Match `nx` and
+perpendicular degree across the passing interior and exterior; changing just an
+exterior guide field or ky describes a different model, not a matched boundary.
+The reference's tiny localized cold tail is not added to the specified uniform
+ambient density. The optional geometry hashing utility uses Python ≥3.11.
