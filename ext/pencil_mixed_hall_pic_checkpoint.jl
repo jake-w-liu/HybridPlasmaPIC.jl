@@ -40,13 +40,18 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
     species = sim.state[].species
     foreach(HybridPlasmaPIC._validated_boris_factor, species)
-    return (
+    base = (
         schema = 1, model = :pencil_mixed_hall_pic,
         phase_policy = :projected_integer_fields_absorbing_boris_then_drift,
         geometry = (T = T, n = op.n, L = op.L, dx = op.dx, owned = Tuple(sim.layout.by_rank)),
         physics = (; closure, floor, targets, speeds, controls),
         species = Tuple((ps.q, ps.m) for ps in species),
     )
+    sim.reservoir === nothing && return base
+    return merge(base, (
+        schema = 2, phase_policy = :projected_integer_fields_reservoir_boris_then_drift,
+        reservoir = sim.reservoir,
+    ))
 end
 
 function _mixed_pic_checkpoint_keys(record, required)
@@ -178,21 +183,37 @@ function _mixed_pic_checkpoint_field(data, sim, time)
 end
 
 function _mixed_pic_checkpoint_phase(record, sim, species)
-    _mixed_pic_checkpoint_keys(record, (:time, :step, :totals, :report))
+    config = sim.reservoir
+    keys = (:time, :step, :totals, :report)
+    config === nothing || (keys = (keys..., :reservoir_phase))
+    _mixed_pic_checkpoint_keys(record, keys)
     T = eltype(sim.op.L)
     HybridPlasmaPIC._validate_checkpoint_clock_state(record, T)
     time, step = record.time, record.step
     totals = _mixed_pic_checkpoint_exchange(record.totals)
+    reservoir_phase = if config === nothing
+        nothing
+    else
+        phase = record.reservoir_phase
+        _mixed_pencil_reservoir_validate_phase(config, phase)
+        totals.count <= config.max_particles ||
+            throw(ArgumentError("mixed Hall checkpoint exceeds its global reservoir population limit"))
+        phase
+    end
     if iszero(step)
         isequal(time, zero(T)) && record.report === nothing ||
             throw(ArgumentError("mixed Hall checkpoint step zero must have zero time and no report"))
-        return (; time, step, totals, report = nothing)
+        reservoir_phase === nothing || iszero(reservoir_phase.elapsed) ||
+            throw(ArgumentError("mixed Hall checkpoint step-zero reservoir phase must have zero elapsed duration"))
+        return (; time, step, totals, reservoir_phase, report = nothing)
     end
     data = record.report
-    _mixed_pic_checkpoint_keys(data, (
+    report_keys = (
         :field, :exits, :ion_before, :ion_after, :ion_energy_change, :ion_energy_lost,
         :kick_energy, :kick_work, :kick_momentum, :kick_defect,
-    ))
+    )
+    config === nothing || (report_keys = (report_keys..., :born, :ion_energy_injected, :reservoir_draws))
+    _mixed_pic_checkpoint_keys(data, report_keys)
     field = _mixed_pic_checkpoint_field(data.field, sim, time)
     data.exits isa Vector && length(data.exits) == Base.checked_mul(2, length(species)) ||
         throw(ArgumentError("mixed Hall checkpoint needs one exit total per species and face"))
@@ -211,17 +232,64 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         throw(ArgumentError("mixed Hall checkpoint ion work must use exact scalar records"))
     HybridPlasmaPIC._open_hall_finite_scalars((energy, data.kick_momentum))
     add = HybridPlasmaPIC._open_hall_exchange_add
-    lost = foldl(add, exits; init = HybridPlasmaPIC._OpenHallExchange())
+    empty = HybridPlasmaPIC._OpenHallExchange()
+    lost = foldl(add, exits; init = empty)
+    births = config === nothing ? nothing :
+             _mixed_pic_checkpoint_births(data, config, reservoir_phase, field.dt, time, step, species)
+    added = births === nothing ? empty : foldl(add, births; init = empty)
+    supply = add(before, added)
     accounted = add(after, lost)
     HybridPlasmaPIC._open_hall_exchange_equal(after, totals) &&
-        accounted.count == before.count && accounted.mass == before.mass && accounted.charge == before.charge &&
-        accounted.kinetic == before.kinetic + data.kick_energy &&
-        accounted.momentum == map(+, before.momentum, data.kick_momentum) &&
+        accounted.count == supply.count && accounted.mass == supply.mass && accounted.charge == supply.charge &&
+        accounted.kinetic == supply.kinetic + data.kick_energy &&
+        accounted.momentum == map(+, supply.momentum, data.kick_momentum) &&
         after.kinetic - before.kinetic == data.ion_energy_change && lost.kinetic == data.ion_energy_lost &&
         data.kick_energy - data.kick_work == data.kick_defect ||
         throw(ArgumentError("mixed Hall checkpoint ion inventory and work do not close"))
     report = merge(data, (field = field, exits = exits, ion_before = before, ion_after = after))
-    return (; time, step, totals, report)
+    if births !== nothing
+        supply.count <= config.max_particles || throw(ArgumentError("saved pre-exit ion count exceeds its limit"))
+        data.ion_energy_injected isa Q && data.ion_energy_injected == added.kinetic ||
+            throw(ArgumentError("mixed Hall checkpoint birth energy differs from its receipt"))
+        report = merge(report, (born = births,))
+    end
+    return (; time, step, totals, reservoir_phase, report)
+end
+
+function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, species)
+    exact = HybridPlasmaPIC._exact_rational
+    elapsed, duration = phase.elapsed, exact(h)
+    elapsed >= duration || throw(ArgumentError("mixed Hall checkpoint reservoir elapsed time precedes its last step"))
+    if step == 1
+        elapsed == duration == exact(time) ||
+            throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
+    else
+        # Each nearest-rounded positive clock addition loses at most this
+        # final finite clock spacing, including an upper binade transition.
+        spacing = exact(time) - exact(prevfloat(time))
+        abs(elapsed - exact(time)) <= step * spacing ||
+            throw(ArgumentError("mixed Hall checkpoint reservoir duration differs from its represented clock"))
+    end
+    data.born isa Vector && length(data.born) == length(config.rates) ||
+        throw(ArgumentError("mixed Hall checkpoint needs one birth receipt per species and face"))
+    births = HybridPlasmaPIC._OpenHallExchange[_mixed_pic_checkpoint_exchange(row) for row in data.born]
+    total = BigInt(0)
+    for (s, (q, m)) in enumerate(species), face in 1:2
+        slot = 2 * (s - 1) + face
+        rate = config.rates[slot]
+        n, _ = HybridPlasmaPIC._open_hall_split_carry(elapsed * rate)
+        previous, _ = HybridPlasmaPIC._open_hall_split_carry((elapsed - duration) * rate)
+        count = n - previous
+        weight = exact(config.sources[s][face].weight) * count
+        receipt = births[slot]
+        receipt.count == count && receipt.mass == exact(m) * weight && receipt.charge == exact(q) * weight ||
+            throw(ArgumentError("mixed Hall checkpoint birth receipt differs from its elapsed face flux"))
+        total += count
+    end
+    data.reservoir_draws isa BigInt && 0 <= data.reservoir_draws <= config.max_draws &&
+        total <= config.max_births && (iszero(data.reservoir_draws) == iszero(total)) ||
+        throw(ArgumentError("mixed Hall checkpoint birth or draw count differs from its limits"))
+    return births
 end
 
 function _mixed_pic_checkpoint_agreement(sim, dir, repartition)
@@ -301,7 +369,7 @@ function _mixed_pic_checkpoint_rank(state, manifest, sim)
         state, (:schema, :generation, :rank, :owned, :time, :step, :B, :pressure, :species),
     )
     rank, phase = sim.layout.rank, manifest.phase
-    state.schema === 1 && isequal(state.generation, manifest.generation) &&
+    state.schema === manifest.configuration.schema && isequal(state.generation, manifest.generation) &&
         state.rank === rank && isequal(state.owned, sim.layout.by_rank[rank]) &&
         isequal(state.time, phase.time) && state.step === phase.step ||
         throw(ArgumentError("mixed Hall checkpoint rank, layout or phase differs from the manifest"))
@@ -329,6 +397,17 @@ end
 function _mixed_pic_checkpoint_verify(phase, B, pe, species, sim)
     op, report = sim.op, phase.report
     totals = _mixed_pencil_pic_totals(species, op)
+    if sim.reservoir !== nothing
+        inventory = _mixed_pencil_reservoir_ids(sim.reservoir, species, op)
+        cursor = phase.reservoir_phase
+        inventory.count == totals.count &&
+            all(s -> inventory.high[s] < cursor.next_index[s], eachindex(inventory.high)) ||
+            throw(ArgumentError("mixed Hall checkpoint population IDs exceed the saved reservoir phase"))
+        if iszero(phase.step)
+            map(i -> i + UInt64(1), inventory.high) == cursor.initial_next_index ||
+                throw(ArgumentError("mixed Hall checkpoint initial reservoir indices disagree with the seed IDs"))
+        end
+    end
     if report === nothing
         HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PIC_CHECKPOINT, "initial particle inventory") do
             HybridPlasmaPIC._open_hall_exchange_equal(phase.totals, totals) ||
@@ -354,6 +433,16 @@ function _mixed_pic_checkpoint_verify(phase, B, pe, species, sim)
         pe === nothing || energy[2] == report.field.thermal.energy_after ||
             throw(ArgumentError("mixed Hall checkpoint electron energy differs from its last report"))
     end
+    return nothing
+end
+
+function _mixed_pic_checkpoint_validate_B(B, sim, controls)
+    op, work = sim.op, sim.work.projection
+    source = MPI.Allreduce(_mixed_pencil_vector_max(B), MPI.MAX, op.comm)
+    state = _mixed_pencil_direct_constraints(B, op, work, controls.state_rtol, controls.state_atol, source)
+    state.passed || throw(HybridPlasmaPIC.MixedHallProjectionError(
+        "distributed checkpoint B state constraint gate", state,
+    ))
     return nothing
 end
 
@@ -384,6 +473,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
             time = state.time, step = state.step, totals = _mixed_pic_checkpoint_wire(state.totals),
             report = _mixed_pic_checkpoint_wire(state.report),
         )
+        sim.reservoir === nothing || (wire = merge(wire, (; reservoir_phase = state.reservoir_phase)))
         (wire,)
     end)
     snapshot, decoded_phase = HybridPlasmaPIC._mpi_collective_stage(comm, context, "snapshot preparation") do
@@ -398,12 +488,13 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
         HybridPlasmaPIC._require_independent_hybrid_species(state.species)
         _pencil_owned_particles(state.species, op, sim.layout)
         snapshot = (
-            schema = 1, rank = rank, owned = sim.layout.by_rank[rank],
+            schema = configuration.schema, rank = rank, owned = sim.layout.by_rank[rank],
             time = state.time, step = state.step, B = B, pressure = pe,
             species = deepcopy(map(HybridPlasmaPIC._checkpoint_particle_state, state.species)),
         )
         return snapshot, _mixed_pic_checkpoint_phase(phase, sim, configuration.species)
     end
+    _mixed_pic_checkpoint_validate_B(state.fields.B, sim, configuration.physics.controls)
     _mixed_pic_checkpoint_verify(decoded_phase, snapshot.B, snapshot.pressure, state.species, sim)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "root directory setup") do
         rank == 1 && mkpath(raw_dir)
@@ -515,10 +606,13 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(sim::_DistributedMixedHallPIC, dir
         end
         return map(owned, saved.B), saved.pressure === nothing ? nothing : owned(saved.pressure)
     end
+    _mixed_pic_checkpoint_validate_B(B, sim, configuration.physics.controls)
     moments = _mixed_pencil_pic_moments(op, particles, sim.layout, configuration.physics.floor)
     fields = _mixed_pencil_pic_fields(B, moments, sim.physics, op, sim.work, pe)
     prepared = HybridPlasmaPIC._mpi_collective_stage(comm, context, "restore publication preflight") do
-        candidate = _MixedPencilPICState(phase.time, phase.step, fields, particles, phase.totals, phase.report)
+        candidate = _MixedPencilPICState(
+            phase.time, phase.step, fields, particles, phase.totals, phase.reservoir_phase, phase.report,
+        )
         candidate isa typeof(sim.state[]) ||
             throw(ArgumentError("mixed Hall checkpoint prepared state storage differs from the destination"))
         return candidate

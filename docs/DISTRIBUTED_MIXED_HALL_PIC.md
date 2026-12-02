@@ -2,7 +2,8 @@
 
 `distributed_mixed_hall_pic` advances a D2/3 hybrid PIC state on CPU
 pencils. Each rank stores complete SBP x lines, a transverse tile, and
-the ions owned by that tile. The two x faces absorb outgoing ions.
+the ions owned by that tile. The two x faces absorb outgoing ions and
+can inject independent Maxwellian fluxes.
 Transverse trajectories wrap periodically and can cross any number of
 pencil boundaries. The solver uses the same projected Hall RK4 field
 advance and boundary laws as the
@@ -61,6 +62,25 @@ and their difference. The projected field and thermal reports cover
 the same real step. A failed projection, rate, pressure or endpoint
 density check leaves the complete published state unchanged.
 
+## Ion injection
+
+Pass `sources` in species order with a `(low, high)` pair for each
+population. Each member is an `OpenHallReservoir`
+record. Zero density disables injection at that face. Set
+`reservoir_seed` and the global `max_births`, `max_particles` and
+`max_draws` limits explicitly. Positive ion populations must carry
+globally unique encoded IDs. The default namespaces follow species order
+starting at zero. Use `namespaces` to bind a different set of unique
+namespace values.
+
+Births are reserved from exact integrated face flux before the field
+advance. A newborn drifts over its sampled fraction of the interval and
+receives its first field kick on a later step. The report includes
+`born`, `ion_energy_injected` and the global `reservoir_draws` count.
+A birth that reaches a face before the endpoint also contributes to
+`exits`. The final state retains the exact flux carry and next IDs.
+[Sampling and ledger conventions](DISTRIBUTED_MIXED_HALL_RESERVOIR.md).
+
 ## Checkpoint and restart
 
 Call `save_mpi_checkpoint(dir, sim)` and `load_mpi_checkpoint!(sim, dir)`
@@ -73,10 +93,16 @@ The checkpoint stores the accepted magnetic field, evolved pressure
 when configured, owned particle records, clock, and exact last field,
 thermal, and ion work and exit report. It also stores the exact global
 ion inventory. A synchronized step-zero state has no last report.
+Schema 1 is the absorbing-only policy. Schema 2 additionally stores the
+reservoir configuration, exact elapsed source time, carry and IDs. Its
+continuation uses the bound Xoshiro runtime. The reader recomputes the
+last birth counts from exact elapsed face flux, verifies global ID
+uniqueness and checks that all live IDs precede the saved next indices.
 Restore reads magnetic fields and evolved pressure unchanged and derives
 the ion moments, Ohm electric field, current and isothermal pressure.
-It checks the global ion inventory and the reported endpoint energies
-before publishing one complete replacement state.
+It checks the global ion inventory, the reported endpoint energies and
+the accepted magnetic constraints before publishing one complete replacement
+state.
 
 Use a shared filesystem and exclusive access to the checkpoint
 directory. Every rank file is checksummed. The root publishes the
@@ -86,9 +112,10 @@ available. Failure while cleaning a superseded generation is reported
 after the new generation has published. These files use trusted Julia
 Serialization.
 
-Particle injection, finite material laws, and device execution remain
+Finite material laws, changed-layout restart and device execution remain
 open. MPI qualification should cover independent
 one-rank/serial comparisons, unequal-width and corner migration, exit at
-the endpoint, exact particle and thermal ledgers, checkpoint continuation
-with both closures, rejection of corrupted or mismatched checkpoints,
-late collective rollback and complete-call cost.
+the endpoint, invariant birth samples across rank layouts, exact particle
+and thermal ledgers, checkpoint continuation with both schemas and
+closures, rejection of corrupted or mismatched checkpoints, late collective
+rollback and complete-call cost.
