@@ -6,8 +6,9 @@ units with `ε₀ = 1` and `μ₀ = 1/c²`, its variables are electron number de
 `n`, momentum density `P = m n u`, and staggered fields `E` and `B`. The
 stored density and momentum have one degree of freedom at each periodic Yee
 node. The model advances the following system in one spatial dimension with
-all three components of momentum and both fields. The default has zero
-pressure; the optional barotropic law is described below.
+all three components of momentum and both fields. The default is pressureless.
+The barotropic law derives pressure from density. The adiabatic law evolves
+internal energy and recovers pressure from it.
 
 ```text
 ∂ₜ n + ∂ₓ(n uₓ) = 0
@@ -20,12 +21,12 @@ J = (q/m) P + Jᵢ,    ρ = ρfixed + ρᵢ + q n,    q < 0
 The constructor takes an immutable copy of the nonnegative fixed
 `ion_charge` density. With no mobile ions, `Jᵢ` and `ρᵢ` vanish.
 This is a standalone CPU Float32/Float64 fluid-Maxwell model.
-Finite-mass quasineutral Hall coupling, independent temperature evolution, relativistic
-inertia and higher-dimensional transport remain open. The pressureless
-single-fluid state describes single-valued velocity and uses donor mixing where
-different velocities enter the same node. It cannot resolve kinetic
-multistreaming. The nonrelativistic equations apply at fluid speeds small
-compared with `c`.
+Finite-mass quasineutral Hall coupling, conductive and collisional thermal
+sources, relativistic inertia and higher-dimensional transport remain open.
+The pressureless single-fluid state describes single-valued velocity and uses
+donor mixing where different velocities enter the same node. It cannot resolve
+kinetic multistreaming. The nonrelativistic equations apply at fluid speeds
+small compared with `c`.
 
 ## Synchronized initialization
 
@@ -112,6 +113,49 @@ envelope `2 max(sound_speed)/dx` at the incoming and transported densities.
 This guard complements the transverse Yee/plasma envelope and the Rusanov
 transport bound. Coupled wave stability and dispersion remain to be measured.
 
+## Adiabatic pressure
+
+Set `adiabatic_index=γ` with a represented `γ>1` and leave
+`pressure_coefficient` at zero. Seed strictly positive internal-energy
+density at each node. Using the grid from the initialization example,
+
+```julia
+warm = YeeColdElectronFluid(g; ion_charge = ones(64), electron_mass = 0.25,
+                            adiabatic_index = 5/3)
+warm.density .= 1.0
+warm.internal_energy .= 0.02
+warm.internal_energy[1] = 0.03
+init!(warm)
+step!(warm, 0.02)
+```
+
+The ideal-gas law is `pₑ=(γ-1)e`, where `e` is the internal-energy density.
+The total material-energy density is `G=e+|P|²/(2 m n)`. In the normalized
+equations it obeys
+
+```text
+∂ₜ G + ∂ₓ(uₓ (G+pₑ)) = q n u ⋅ E
+```
+
+Each Boris kick holds `e` fixed and supplies electric work through the change
+in bulk momentum. Between kicks the Rusanov update uses `(n,P,G)` and the
+energy flux `uₓ(G+pₑ)`. Pressure acts on longitudinal momentum and exchanges
+energy between bulk and internal reservoirs. The transport flux through each
+face appears with opposite signs in its two adjacent nodes, so the unrounded
+material-energy sum is unchanged in this stage. This update can evolve
+independent temperature profiles. The Rusanov flux adds numerical diffusion.
+
+The transport speed bounds `max(abs(uₓ)) + max(sqrt(γ pₑ/(m n)))` with an
+upward acoustic bound. Under the strict `h*a < dx` condition, the exact
+Euler row is a convex combination of the center state and two admissible
+flux-shifted neighbor states. The update recovers `e` from the exact
+candidate before rounding density, momentum and internal energy separately.
+This avoids subtracting independently rounded bulk energy from the total to
+recover a small positive internal reservoir. Unrepresentable or nonpositive
+candidate density or internal energy rejects the step. The combined
+plasma/acoustic guard uses the incoming and transported maxima. The shared
+number flux still supplies longitudinal Ampère, including with mobile ions.
+
 ## Mobile kinetic ions
 
 Pass a nonempty vector of ordinary grid-precision `ParticleSet{1}`
@@ -189,6 +233,13 @@ policy the fluid work closes as
 The sign of the complete numerical transport change is reported as measured
 by these terms. Physical total change includes the internal reservoir.
 
+Adiabatic diagnostics return the same warm-fluid terms. The periodic face
+fluxes cancel exactly, so `transport_work` is zero. `transport_storage`
+is the represented change in transported kinetic plus internal energy
+relative to the half-kicked state, including local kinetic diagnostic
+rounding. The fluid work identity includes the actual internal-energy
+change through both pressure work and the numerical transport.
+
 With mobile ions, `ion_kinetic_energy` reports their owned particle energy.
 `ion_last` and `ion_cumulative` separate ion Lorentz work and kick storage
 from the two exact pre-materialization current-work terms and their
@@ -213,7 +264,13 @@ combined field impulse and the separate current-work ledger. Restore checks
 the complete nodal Gauss and energy receipts against the reconstructed ion
 charge and checks the timestep against the saved ion inventory. Match the
 grid, cloud, population order, counts, charges, masses and pressure policy.
+The adiabatic policy uses schema 4 with the adiabatic index and nodal internal
+energy. Separate policy tags identify fixed and mobile ions. The decoder
+checks the represented internal energy, zero net ideal transport work,
+the acoustic limit, and the usual coupled field and charge receipts before
+copying into the destination.
 
-Independent two-fluid plasma and acoustic waves, signed winding and coupled
-continuity, positivity at admission, work, late rollback, restart and
-complete-call performance qualification remain open on supported Julia runtimes.
+Qualification remains open on supported Julia runtimes. It includes independent
+two-fluid plasma and acoustic dispersion, advected internal energy and the Euler
+material-energy flux, signed ion windings and combined continuity, positivity
+at admission, work, late rollback, exact restart and complete-call cost.
