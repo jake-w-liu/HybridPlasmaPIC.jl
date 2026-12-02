@@ -607,6 +607,26 @@ Run `46787815801` at `7a3d153` passed **29/29**; `main` advanced
 `1883ba6 -> 7a3d153`. The tree adds the exact radial normal-flux freeze gate
 (4 checks).
 
+### Paired G9 baseline exposes and fixes a Float64 fast-path regression (2026-12-02)
+
+The same `benchmark/yee_coupled_steps.jl` was run at baseline `8644e7f` and
+current `fb29aef` (logs
+`audit-evidence/2026-12-02/yee-g9-baseline-8644e7f.log` and
+`yee-g9-current-fb29aef.log`). The nonzero-B Float64 EM two-step traffic
+regressed 3,911,672 -> 5,102,456 B (+30.4%), while Float32 improved; the
+benchmark file is byte-identical across revisions. A 16-value mixed array
+`(zeros(8), fill(0.02,8))` allocated 472,704 B in the Float64 fast path versus
+17,408 B generic: zeros mapped to exponent 1, spanning ~1,000 bins, and the
+base-4 bin-to-BigInt accumulation is quadratic.
+
+`1c832d7` skips exact zeros in both passes and falls back to the generic exact
+sum when fewer than one value per eight bins exists (sparse wide spans).
+Measured after: mixed 656 B, sparse wide 12,168 B, 1,024-value narrow 2,976 B
+vs 1,998,984 B generic. Whole-step Float64: EM nonzero 1,333,416 B, EM zero
+1,283,400 B, longitudinal 492,552 B, all below the baseline. Permanent
+exactness/allocation checks are in `test_em_energy.jl` (36/36); the full
+EMPIC1D suite passes. Exact-head run `46890651871` is queued.
+
 ### Yee peak-memory harness green on main (2026-12-02)
 
 Run `46798933951` at `f3fba9a` completed **29/29 green**; `main` advanced
