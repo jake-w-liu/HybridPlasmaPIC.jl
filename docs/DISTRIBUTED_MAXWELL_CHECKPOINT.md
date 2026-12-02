@@ -6,10 +6,8 @@ source implementation of matching-rank/layout restart for
 collective on the model grid's communicator. Every rank must call the same
 operation with the same directory and immutable configuration.
 
-Runtime/restart/liveness, compiler/JET, formatting/CI and resource acceptance
-remain deferred under the current implementation-first policy. No tests or
-runtime execution were added or performed for this source slice. It supplies
-neither changed-layout restart nor completion of CAP-003.
+Matching-layout restart is the default. The opt-in path below restores the same
+physical Maxwell state on a destination with a different process grid.
 
 ## Saved state and compatibility
 
@@ -23,8 +21,8 @@ The manifest payload's checksum is verified before that payload is decoded.
 Each rank file stores its zero-based MPI rank, logical owned ranges, actual
 memory permutation and parent-array dimensions, plus six detached ordinary CPU
 Array fields in parent memory order. It repeats the common configuration/phase.
-Restore requires exact current ownership and permutation, even when local array
-sizes alone would match. Plans, pencils, communicators, Fourier metadata and
+The default restore requires exact current ownership and permutation, even when
+local array sizes alone would match. Plans, pencils, communicators, Fourier metadata and
 scratch are not serialized. No RunMetadata or artificial RNG seed is required.
 There is no schema migration, cross-model interchange or implicit repartition.
 These are trusted Julia Serialization files; digests detect changed bytes and
@@ -70,3 +68,37 @@ recomputed. Scratch is not restored and future stepping overwrites it. Recoverab
 read/checksum/validation failure leaves physical fields and clocks unchanged on
 every rank, within the stated filesystem/MPI premises. Actual continuation and
 failure behavior still require the deferred runtime validation pass.
+
+
+## Restore with a different rank layout
+
+Create a vacuum Maxwell model and FFT plans on the destination communicator.
+Every rank calls `load_mpi_checkpoint!(model, directory; repartition=true)`.
+Precision, global grid, vacuum wave speed and discretization policies must
+match. The source rank count, logical ownership and memory order may differ.
+The opt-in reader accepts the existing schema-1 files. Save to a new directory
+when publishing a checkpoint on the new rank layout.
+
+The Maxwell manifest lists rank files and checksums. Each rank record carries
+its own logical bounds and array permutation. The discovery pass assigns each
+saved file to one destination reader. It verifies the digest and rank payload,
+then shares only the six bounds per source pencil. The bounds must form a
+unique Cartesian cover of the mesh. Each destination reopens only the files
+whose boxes intersect its own and copies the six carried fields through their
+saved memory order into private storage. All preparation succeeds collectively
+before the usual field and clock publication. No field values cross MPI in
+this restore, and no rank assembles a global field.
+
+Each verified file open needs a checksum pass and a decode pass. Across all
+readers a file of size `B` with `m` intersecting destinations costs approximately
+`2(m+1)B` filesystem bytes, including the discovery pass. A destination retains
+its private fields and processes one saved payload at a time. The MPI metadata
+reduction exchanges six integers per source box. Full restore time, peak memory
+and multihost filesystem performance remain unmeasured.
+
+At the restored boundary, the six field arrays retain their saved bits and
+`time` and `step` retain their saved values. Later evolution uses the destination
+FFT layout and is compared numerically. The actual-rank regression saves on a
+half-sized subgroup, permutes one stored rank payload, checks collective
+corruption rollback and compares restored field bits plus variable-duration
+continuation. Remote execution is required to accept the new path.
