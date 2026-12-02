@@ -4,7 +4,7 @@ This source candidate composes the existing rank-owned periodic electrostatic
 PIC with canonical local nonrelativistic Coulomb scattering. Runtime, multi-rank,
 statistical, restart, compiler, formatting and resource acceptance are unverified.
 No tests were added or run for this implementation. This is a bounded CAP-010
-family; distributed collisional hybrid/EM evolution remains separate work.
+family. A separate [actual-pencil EM composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) has its own field/current phase. Distributed collisional hybrid remains open.
 
 Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls
 `distributed_collisional_electrostatic_pic(inner, species; dt, rng, coulomb_log,
@@ -13,7 +13,8 @@ epsilon0, weight_to_number, u_floor=1e-3)` with its actual
 returned extension-owned `DistributedCollisionalElectrostaticPIC` supports
 `init!(state, species)`, `step!(state, species, dt)`,
 `electrostatic_diagnostics(state, species)`, `save_mpi_checkpoint(dir, state)` and
-`load_mpi_checkpoint!(state, dir)` collectively.
+`load_mpi_checkpoint!(state, dir)` collectively. For the optional `collision_seed`
+and its rank-independent collision draw keys, see the [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 
 Use a 3D fully periodic CPU Float32/64 grid, all-mobile ordinary Vector particle
 leaves, zero background, `neutrality=:require` and explicit `grid_dc=:project`.
@@ -83,8 +84,8 @@ scratch can change and is reset/reused. Busy acquisition releases only flags
 acquired by the failed call. MPI failure, fatal resource exhaustion, protected
 memory, concurrent mutation/use and rank-divergent calls are excluded.
 
-`pencil_collisional_electrostatic_manifest.ser` has a distinct schema1 model and
-required split, collision-position, carried-velocity and canonical-owned-cell
+`pencil_collisional_electrostatic_manifest.ser` uses payload schema 1 with a stock RNG and requires
+split, collision-position, carried-velocity and canonical-owned-cell
 policies. One checksummed generation stores complete E/rho and ordered local
 particles, actual phase/clock/source ledger and the **full per-rank stock RNG**.
 It is not an independent ES save followed by an RNG sidecar. Private collision,

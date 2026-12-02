@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- Actual-pencil collisional ES and EM PIC accept `collision_seed` for a
+  reproducible global-cell draw stream with same-layout restart.
+  [Collision streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 - `RadiatingEMPICStepper` couples reduced drag to the relativistic periodic
   EMPIC motion and current, with a mechanical loss ledger and full restart.
   [Radiating EMPIC](docs/RADIATING_EMPIC.md).

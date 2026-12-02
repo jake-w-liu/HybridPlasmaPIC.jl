@@ -730,6 +730,11 @@ function _coulomb_active(species, coulomb_log, ::Type{T}) where {T}
     return active
 end
 
+# Parallel owners can supply a canonical within-cell order and draw stream
+# after binning. The serial and rank-local paths retain their incoming RNG.
+_coulomb_prepare_cell_order!(::Nothing, work, species) = nothing
+_coulomb_cell_rng(::Nothing, rng, cell, species_a, species_b) = rng
+
 # Validated geometry and work are supplied by the serial or rank-local owner.
 function _collide_coulomb_prepared!(
     species,
@@ -742,10 +747,12 @@ function _collide_coulomb_prepared!(
     rng,
     work,
     cell_index,
+    policy = nothing,
 ) where {D,T}
     for a in eachindex(species)
         _bin_coulomb_particles!(work.populations[a], species[a], p -> cell_index(species[a], p))
     end
+    _coulomb_prepare_cell_order!(policy, work, species)
     for a in eachindex(species), b = a:length(species)
         pa, pb = species[a], species[b]
         logarithm = _coulomb_log_value(coulomb_log, a, b, T)
@@ -754,18 +761,15 @@ function _collide_coulomb_prepared!(
         fa, fb = _coulomb_mass_fractions(pa.m, pb.m)
         wa, wb = work.populations[a], work.populations[b]
         for cell = 1:work.ncells
+            firsta, lasta = wa.offset[cell], wa.offset[cell+1] - 1
             if a == b
-                _coulomb_self_cell!(
-                    wa,
-                    pa,
-                    wa.offset[cell],
-                    wa.offset[cell+1] - 1,
-                    channel,
-                    uf,
-                    rng,
-                )
+                firsta < lasta || continue
+                stream = _coulomb_cell_rng(policy, rng, cell, a, b)
+                _coulomb_self_cell!(wa, pa, firsta, lasta, channel, uf, stream)
             else
-                _coulomb_cross_cell!(wa, wb, pa, pb, cell, channel, uf, fa, fb, rng)
+                firsta <= lasta && wb.offset[cell] < wb.offset[cell+1] || continue
+                stream = _coulomb_cell_rng(policy, rng, cell, a, b)
+                _coulomb_cross_cell!(wa, wb, pa, pb, cell, channel, uf, fa, fb, stream)
             end
         end
     end

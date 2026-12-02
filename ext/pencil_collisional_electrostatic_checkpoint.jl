@@ -1,4 +1,4 @@
-# One generation contains complete actual-pencil physical state and full rank RNG.
+# Each checksummed generation owns complete physical state and collision replay metadata.
 const _PENCIL_CES_MANIFEST = "pencil_collisional_electrostatic_manifest.ser"
 const _PENCIL_CES_GENERATION = "_pencil_collisional_electrostatic_"
 const _PENCIL_CES_POLICY = (
@@ -51,7 +51,7 @@ function _pencil_ces_manifest(path, st, nranks)
         record,
         (
             keys(_pencil_ces_checkpoint_config(st, nranks))...,
-            _PENCIL_CES_PHASE...,
+            _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)...,
             :generation,
             :rank_files,
             :rank_sha256,
@@ -79,8 +79,9 @@ end
     save_mpi_checkpoint(dir, st::DistributedCollisionalElectrostaticPIC)
 
 Collectively publish one checksummed generation containing complete E/rho,
-ordered rank-owned particles, actual clock/half phase and the full per-rank stock
-RNG. Requires a completed initialized boundary and matching fixed configuration.
+ordered rank-owned particles and the completed clock and half phase. The
+generation also records the stock rank RNG or the global collision seed and
+epoch. Use an initialized boundary and matching fixed configuration.
 Shared filesystem/exclusive access and trusted Serialization are required. Earlier
 failures preserve the prior manifest; superseded cleanup can report a usable new
 checkpoint. No crash durability, changed-layout or cross-runtime stream migration.
@@ -106,8 +107,8 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElec
                     (
                         rank = rank,
                         inner = _pencil_es_checkpoint_snapshot(st.inner, rank, nranks),
-                        rng = deepcopy(st.rng),
                     ),
+                    _pencil_collision_rank_rng_payload(st),
                 )
                 state, phase
             end
@@ -172,16 +173,16 @@ function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
         state,
         (
             keys(_pencil_ces_checkpoint_config(st, nranks))...,
-            _PENCIL_CES_PHASE...,
+            _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)...,
             :rank,
             :inner,
-            :rng,
+            _pencil_collision_rank_rng_fields(st)...,
         ),
     )
     _pencil_ces_checkpoint_common(state, st, nranks)
     state.rank isa Int && state.rank == rank ||
         throw(ArgumentError("Pencil collisional ES checkpoint rank mismatch"))
-    for name in _PENCIL_CES_PHASE
+    for name in _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
         isequal(getproperty(state, name), getproperty(manifest, name)) ||
             throw(ArgumentError("Pencil collisional ES rank phase differs from manifest"))
     end
@@ -200,13 +201,15 @@ function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
         isequal(getproperty(state.inner, name), getproperty(state, name)) ||
             throw(ArgumentError("Pencil collisional ES nested physical phase differs"))
     end
-    _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, state.rng)
+    rng = _pencil_collision_checkpoint_rng(st, state)
+    _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, rng)
     inner = _pencil_es_prepare_rank_state(state.inner, state.inner, st.inner, rank, nranks)
     _pencil_collision_cell_admission(st.inner, inner.particles)
     _pencil_ces_roles(st, inner.particles)
     return (
         inner = inner,
-        rng = state.rng,
+        rng = rng,
+        collision_epoch = st.collision_seed === nothing ? zero(UInt64) : state.collision_epoch,
         source_time = state.source_time,
         source_count = state.source_count,
     )
@@ -215,7 +218,7 @@ end
 """
     load_mpi_checkpoint!(st::DistributedCollisionalElectrostaticPIC, dir)
 
-Collectively restore one complete matching-layout physical/RNG generation.
+Collectively restore one complete matching-layout physical and collision generation.
 Destination physical, clock, phase and old RNG values may be stale; valid fixed
 configuration and stock writable storage are required. Incoming physical fields
 restore verbatim without migration/Poisson; counts may change via prepared leaves.
@@ -269,11 +272,11 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(st::DistributedCollisionalElectros
         _pencil_pic_charges(st.inner, saved.inner.particles, context)
         # Every fixed stock buffer size and ordinary replacement is prepared;
         # no validation, allocation, resize, normalization or arithmetic follows.
-        copy!(st.rng, saved.rng)
-        copy!(st.candidate_rng, saved.rng)
+        _pencil_collision_restore_rng!(st, saved.rng)
         _pencil_es_restore_prepared!(st.inner, saved.inner)
         st.source_time = saved.source_time
         st.source_count = saved.source_count
+        st.collision_epoch = saved.collision_epoch
         st.phase = :ready
         st
     end

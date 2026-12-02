@@ -12,7 +12,8 @@ weight_to_number, u_floor=1e-3)` on its actual `distributed_empic` model. The re
 extension-owned `DistributedCollisionalEMPIC` supports collective
 `init!(state,species)`, `step!(state,species,dt)`,
 `electromagnetic_diagnostics(state,species)`, `save_mpi_checkpoint(dir,state)` and
-`load_mpi_checkpoint!(state,dir)`.
+`load_mpi_checkpoint!(state,dir)`. For the optional `collision_seed` and its
+rank-independent collision draw keys, see the [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 
 The scope is fully periodic3D CPU Float32/64, all-mobile nonrelativistic CIC and
 one common fixed positive resolved particle/field interval, strictly below the
@@ -97,7 +98,7 @@ before reuse. Busy flags release only when acquired by that call. Fatal resource
 exhaustion, MPI loss, protected memory, custom setters and concurrent mutation are
 outside the ordinary-store contract.
 
-The distinct schema1 `pencil_collisional_empic_manifest.ser` requires fixed split,
+With a stock RNG, `pencil_collisional_empic_manifest.ser` uses payload schema 1 and requires fixed split,
 new-position/carried-half and canonical-owned-cell policies. One checksummed
 generation stores complete nested EM physical state (eleven fields, full ordered
 particle leaves/provenance/qm and actual initialized/primed/last_dt/time/step), fixed

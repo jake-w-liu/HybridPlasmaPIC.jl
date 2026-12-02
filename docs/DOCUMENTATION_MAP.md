@@ -60,13 +60,15 @@ records evidence for the current revision.
 
 - [docs/COLLISIONAL_HYBRID.md](COLLISIONAL_HYBRID.md)
 - [docs/COLLISIONAL_ELECTROSTATIC.md](COLLISIONAL_ELECTROSTATIC.md) — fixed-step
-  electrostatic PIC/local-Coulomb source composition, sole clock and RNG restart.
+  field-first and variable-step synchronous Coulomb splits with RNG restart.
 - [docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
   — actual-pencil cell-local ES/Coulomb composition, sole inner clock/source
-  ledger and complete per-rank RNG/physical persistence; runtime acceptance open.
+  ledger and complete same-layout restart; runtime acceptance open.
 - [docs/DISTRIBUTED_COLLISIONAL_EMPIC.md](DISTRIBUTED_COLLISIONAL_EMPIC.md)
-  — actual-pencil EM/Coulomb composition, carried field/current phase and full
-  per-rank RNG/physical persistence; runtime acceptance open.
+  — actual-pencil EM/Coulomb composition, carried field and current phase, and
+  same-layout restart; runtime acceptance open.
+- [Global collision streams](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) covers
+  particle identity, global cell keys and restart for both models.
 - [docs/COLLISIONAL_EMPIC.md](COLLISIONAL_EMPIC.md) — field-first electromagnetic
   PIC/local-Coulomb source composition, fixed normalization and full RNG restart.
 - [docs/EVOLVING_ELECTRONS.md](EVOLVING_ELECTRONS.md) — stored pressure, transport

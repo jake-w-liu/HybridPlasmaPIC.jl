@@ -27,6 +27,192 @@ function _pencil_collision_cell_admission(inner, species)
     return nothing
 end
 
+const _PENCIL_GLOBAL_COLLISION_POLICY = :sha256_cell_channel_counter_v1
+
+# Nine big-endian UInt64 words: domain, seed, solver, epoch, source count,
+# global cell, species a, species b and draw-block ordinal.
+mutable struct _PencilCollisionCounter
+    key::Vector{UInt8}
+    digest::Vector{UInt8}
+    block::UInt64
+    slot::Int
+end
+
+struct _PencilGlobalCollisions
+    owned::NTuple{3,UnitRange{Int}}
+    shape::NTuple{3,Int}
+    counter::_PencilCollisionCounter
+end
+
+function _pencil_collision_encode!(bytes, slot, word::UInt64)
+    offset = 8 * (slot - 1)
+    @inbounds for i = 1:8
+        bytes[offset+i] = UInt8((word >> (8 * (8 - i))) & 0xff)
+    end
+    return nothing
+end
+
+function _pencil_collision_word!(rng::_PencilCollisionCounter)
+    if rng.slot == 4
+        rng.block == typemax(UInt64) &&
+            throw(ArgumentError("global collision stream exhausted its draw counter"))
+        _pencil_collision_encode!(rng.key, 9, rng.block)
+        rng.digest = HybridPlasmaPIC.SHA.sha256(rng.key)
+        rng.block += UInt64(1)
+        rng.slot = 0
+    end
+    offset = 8 * rng.slot
+    value = zero(UInt64)
+    @inbounds for i = 1:8
+        value = (value << 8) | UInt64(rng.digest[offset+i])
+    end
+    rng.slot += 1
+    return value
+end
+
+function HybridPlasmaPIC.Random.rand(rng::_PencilCollisionCounter, indices::UnitRange{Int})
+    span = UInt64(length(indices))
+    # Discard the partial residue block at the low end of the UInt64 interval.
+    cutoff = mod(zero(UInt64) - span, span)
+    word = _pencil_collision_word!(rng)
+    while word < cutoff
+        word = _pencil_collision_word!(rng)
+    end
+    return first(indices) + Int(mod(word, span))
+end
+
+HybridPlasmaPIC.Random.rand(rng::_PencilCollisionCounter, ::Type{Float32}) =
+    ldexp(Float32(_pencil_collision_word!(rng) >> 40), -24)
+HybridPlasmaPIC.Random.rand(rng::_PencilCollisionCounter, ::Type{Float64}) =
+    ldexp(Float64(_pencil_collision_word!(rng) >> 11), -53)
+
+function HybridPlasmaPIC.Random.randn(
+    rng::_PencilCollisionCounter, ::Type{T},
+) where {T<:Union{Float32,Float64}}
+    u = HybridPlasmaPIC.Random.rand(rng, Float64)
+    while iszero(u)
+        u = HybridPlasmaPIC.Random.rand(rng, Float64)
+    end
+    phase = HybridPlasmaPIC.Random.rand(rng, Float64)
+    return T(sqrt(-2 * log(u)) * cospi(2 * phase))
+end
+
+function _pencil_collision_scheduler(st, next_step, family::UInt64)
+    seed = st.collision_seed
+    seed === nothing && return nothing
+    layout = st.inner._layout
+    counter = _PencilCollisionCounter(zeros(UInt8, 72), UInt8[], zero(UInt64), 4)
+    prefix = (UInt64(0x48504943434f4c31), seed, family, st.collision_epoch, UInt64(next_step))
+    for (i, word) in enumerate(prefix)
+        _pencil_collision_encode!(counter.key, i, word)
+    end
+    return _PencilGlobalCollisions(layout.by_rank[layout.rank], st.g.n, counter)
+end
+
+function HybridPlasmaPIC._coulomb_cell_rng(policy::_PencilGlobalCollisions, rng, cell, a, b)
+    owned = policy.owned
+    local_coords = CartesianIndices(map(length, owned))[cell]
+    coords = ntuple(d -> first(owned[d]) + (local_coords[d] - 1), 3)
+    global_cell = LinearIndices(policy.shape)[coords...]
+    counter = policy.counter
+    for (i, word) in enumerate((global_cell, a, b))
+        _pencil_collision_encode!(counter.key, 5 + i, UInt64(word))
+    end
+    counter.block = zero(UInt64)
+    counter.slot = 4
+    return counter
+end
+
+function _pencil_collision_sort_ids!(bins, ids)
+    for cell in eachindex(bins.cursor)
+        first, last = bins.offset[cell], bins.offset[cell+1] - 1
+        first < last || continue
+        sort!(view(bins.index, first:last); by = i -> ids[i])
+        for i = (first+1):last
+            ids[bins.index[i-1]] != ids[bins.index[i]] || throw(
+                ArgumentError("global collision stream requires distinct particle IDs per species and cell"),
+            )
+        end
+    end
+    return nothing
+end
+
+function HybridPlasmaPIC._coulomb_prepare_cell_order!(::_PencilGlobalCollisions, work, species)
+    for (bins, ps) in zip(work.populations, species)
+        _pencil_collision_sort_ids!(bins, ps.id)
+    end
+    return nothing
+end
+
+function _pencil_collision_resolve_seed(rng, seed)
+    if seed === nothing
+        rng isa Union{HybridPlasmaPIC.Random.Xoshiro,HybridPlasmaPIC.Random.MersenneTwister} ||
+            throw(ArgumentError("distributed collisional PIC requires a stock rng or collision_seed"))
+        HybridPlasmaPIC._validate_collisional_rng(rng)
+        return nothing
+    end
+    rng === nothing || throw(ArgumentError("choose only one of rng and collision_seed"))
+    seed isa Integer && !(seed isa Bool) && 0 <= seed <= typemax(UInt64) ||
+        throw(ArgumentError("collision_seed must be an integer in the UInt64 range"))
+    return UInt64(seed)
+end
+
+_pencil_collision_stream_config(rng, seed) =
+    seed === nothing ? typeof(rng) : (_PENCIL_GLOBAL_COLLISION_POLICY, seed)
+
+function _pencil_collision_next_epoch(st)
+    st.collision_seed === nothing && return zero(UInt64)
+    st.phase === :uninitialized && return st.collision_epoch
+    return Base.checked_add(st.collision_epoch, UInt64(1))
+end
+
+_pencil_collision_rng_buffers(::Nothing) = ()
+_pencil_collision_rng_buffers(rng) = HybridPlasmaPIC._collisional_rng_buffers(rng)
+
+function _pencil_collision_prepare_rng!(st, active)
+    active && st.rng !== nothing && copy!(st.candidate_rng, st.rng)
+    return nothing
+end
+
+function _pencil_collision_commit_rng!(st, active)
+    active && st.rng !== nothing && copy!(st.rng, st.candidate_rng)
+    return nothing
+end
+
+function _pencil_collision_apply!(st, species, dt, next_step, family)
+    policy = _pencil_collision_scheduler(st, next_step, family)
+    HybridPlasmaPIC._collide_coulomb_prepared!(
+        species,
+        st.g.dx,
+        dt,
+        st.epsilon0,
+        st.weight_to_number,
+        st.u_floor,
+        st.coulomb_log,
+        st.candidate_rng,
+        st.workspace,
+        (ps, p) -> _pencil_collision_cell(st.inner, ps, p),
+        policy,
+    )
+    st.rng === nothing || HybridPlasmaPIC._validate_collisional_rng(st.candidate_rng)
+    return nothing
+end
+
+function _pencil_collision_diagnostics(st)
+    result = (
+        split_policy = :field_then_coulomb,
+        source_time = st.source_time,
+        source_count = st.source_count,
+    )
+    st.collision_seed === nothing && return result
+    stream = (
+        policy = _PENCIL_GLOBAL_COLLISION_POLICY,
+        seed = st.collision_seed,
+        epoch = st.collision_epoch,
+    )
+    return merge(result, (collision_stream = stream,))
+end
+
 # Register actual pencil/solver roots while retaining the canonical configuration
 # traversal, native-resource rejection and serialization/alias semantics.
 function _pencil_collision_configuration(inner, extras, configuration)
@@ -40,6 +226,11 @@ end
 
 function _pencil_collision_rngs(st; values = true)
     live, candidate = st.rng, st.candidate_rng
+    if st.collision_seed !== nothing
+        live === nothing && candidate === nothing ||
+            throw(ArgumentError("global collision policy cannot retain stock RNG state"))
+        return nothing
+    end
     live !== candidate ||
         throw(ArgumentError("distributed collisional PIC RNGs must be independent"))
     values && HybridPlasmaPIC._validate_collisional_rng_pair(
@@ -115,7 +306,7 @@ function _pencil_collision_roles(st, writers, readonly, extra = ())
         append!(writers, (work.velocity..., HybridPlasmaPIC._coulomb_index_arrays(work)...))
     end
     for rng in (st.rng, st.candidate_rng)
-        append!(writers, HybridPlasmaPIC._collisional_rng_buffers(rng))
+        append!(writers, _pencil_collision_rng_buffers(rng))
     end
     for i in eachindex(writers)
         for j = 1:(i-1)
@@ -138,43 +329,45 @@ end
 function _pencil_collision_incoming_configuration(st, inner, logs, rng)
     typeof(rng) === typeof(st.rng) ||
         throw(ArgumentError("Pencil collisional PIC RNG algorithm differs"))
-    HybridPlasmaPIC._validate_collisional_rng(rng)
-    HybridPlasmaPIC._validate_collisional_rng_storage(rng)
-    # Check original incoming links before detachment can hide them. Old stream
-    # values may be stale, but incoming RNG must be detached from both streams.
-    _pencil_collision_configuration(
-        st.inner,
-        (
-            inner,
-            logs,
-            st.species,
-            st.identities,
-            st.busy,
-            st.workspace,
-            st.coulomb_log,
-            st.log_binding,
-            st.rng,
-            st.candidate_rng,
-        ),
-        (rng,),
-    )
-    _pencil_collision_configuration(
-        st.inner,
-        (
-            inner,
-            logs,
-            st.species,
-            st.identities,
-            st.busy,
-            st.workspace,
-            st.coulomb_log,
-            st.log_binding,
-            st.rng,
-            st.candidate_rng,
-            HybridPlasmaPIC._collisional_rng_buffers(rng),
-        ),
-        HybridPlasmaPIC._collisional_rng_metadata(rng),
-    )
+    if rng !== nothing
+        HybridPlasmaPIC._validate_collisional_rng(rng)
+        HybridPlasmaPIC._validate_collisional_rng_storage(rng)
+        # Check original incoming links before detachment can hide them. Old stream
+        # values may be stale, but incoming RNG must be detached from both streams.
+        _pencil_collision_configuration(
+            st.inner,
+            (
+                inner,
+                logs,
+                st.species,
+                st.identities,
+                st.busy,
+                st.workspace,
+                st.coulomb_log,
+                st.log_binding,
+                st.rng,
+                st.candidate_rng,
+            ),
+            (rng,),
+        )
+        _pencil_collision_configuration(
+            st.inner,
+            (
+                inner,
+                logs,
+                st.species,
+                st.identities,
+                st.busy,
+                st.workspace,
+                st.coulomb_log,
+                st.log_binding,
+                st.rng,
+                st.candidate_rng,
+                HybridPlasmaPIC._collisional_rng_buffers(rng),
+            ),
+            HybridPlasmaPIC._collisional_rng_metadata(rng),
+        )
+    end
     _pencil_collision_configuration(
         st.inner,
         (inner, rng, st.species, st.identities, st.busy, st.workspace, st.rng, st.candidate_rng),
@@ -185,7 +378,7 @@ end
 
 # Common fixed-collision payload metadata; family tags/inner schemas stay explicit.
 function _pencil_collision_checkpoint_config(st, inner_config, model)
-    return (
+    config = (
         schema = 1,
         model = model,
         split_policy = :field_then_coulomb_v1,
@@ -201,24 +394,64 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
         rng_algorithm = typeof(st.rng),
         runtime = HybridPlasmaPIC._collisional_runtime(),
     )
+    st.collision_seed === nothing && return config
+    return merge(
+        config,
+        (
+            schema = 2,
+            rng_algorithm = _PENCIL_GLOBAL_COLLISION_POLICY,
+            collision_seed = st.collision_seed,
+            collision_order_policy = :positive_weight_id_order_v1,
+        ),
+    )
 end
 
-_pencil_collision_checkpoint_phase(st) = (
-    initialized = st.inner.initialized[],
-    primed = st.inner.primed[],
-    last_dt = st.inner.last_dt[],
-    time = st.inner.time[],
-    step = st.inner.step[],
-    phase = st.phase,
-    source_time = st.source_time,
-    source_count = st.source_count,
-)
+function _pencil_collision_checkpoint_phase(st)
+    phase = (
+        initialized = st.inner.initialized[],
+        primed = st.inner.primed[],
+        last_dt = st.inner.last_dt[],
+        time = st.inner.time[],
+        step = st.inner.step[],
+        phase = st.phase,
+        source_time = st.source_time,
+        source_count = st.source_count,
+    )
+    st.collision_seed === nothing && return phase
+    return merge(phase, (collision_epoch = st.collision_epoch,))
+end
+
+_pencil_collision_phase_fields(st, fields) =
+    st.collision_seed === nothing ? fields : (fields..., :collision_epoch)
+
+_pencil_collision_rank_rng_payload(st) =
+    st.rng === nothing ? (;) : (rng = deepcopy(st.rng),)
+
+_pencil_collision_rank_rng_fields(st) = st.rng === nothing ? () : (:rng,)
+
+_pencil_collision_checkpoint_rng(st, record) = st.rng === nothing ? nothing : record.rng
+
+function _pencil_collision_restore_rng!(st, rng)
+    st.rng === nothing && return nothing
+    copy!(st.rng, rng)
+    copy!(st.candidate_rng, rng)
+    return nothing
+end
 
 function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) where {T}
     for name in keys(expected)
         value, reference = getproperty(record, name), getproperty(expected, name)
         typeof(value) === typeof(reference) && isequal(value, reference) ||
             throw(ArgumentError("Pencil collisional PIC checkpoint $name does not match"))
+    end
+    if st.collision_seed === nothing
+        all(key -> !haskey(record, key), (:collision_epoch, :collision_seed, :collision_order_policy)) ||
+            throw(ArgumentError("rank RNG checkpoints cannot contain global collision metadata"))
+    else
+        record.collision_epoch isa UInt64 ||
+            throw(ArgumentError("global collision checkpoint requires a UInt64 epoch"))
+        !haskey(record, :rng) ||
+            throw(ArgumentError("global collision checkpoints cannot contain a rank RNG"))
     end
     record.initialized === true &&
         record.primed isa Bool &&
@@ -242,5 +475,10 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
         (record.step == 0 || isequal(record.last_dt, st.dt)) || throw(
         ArgumentError("Pencil collisional PIC checkpoint source ledger or fixed interval differs"),
     )
+    if st.collision_seed !== nothing
+        replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, record.source_count)
+        isequal(replayed, record.source_time) ||
+            throw(ArgumentError("global collision checkpoint time differs from its source count"))
+    end
     return nothing
 end
