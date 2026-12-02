@@ -395,6 +395,19 @@ end
     @test st.fields.pe == before
 end
 
+@testset "Electrical contacts freeze the normal flux trace" begin
+    T = Float64
+    _, st, p = annulus_equilibrium_fixture(T)
+    init!(st, [p])
+    left = copy(st.beta[1][1, :, :])
+    right = copy(st.beta[1][end, :, :])
+    step!(st, [p], T(1) / 64)
+    @test all(iszero, left)
+    @test all(iszero, right)
+    @test st.beta[1][1, :, :] == left
+    @test st.beta[1][end, :, :] == right
+end
+
 @testset "Rejected Float32 source-risk stage preserves public state" begin
     T = Float32
     _, st, p = annulus_equilibrium_fixture(T)
