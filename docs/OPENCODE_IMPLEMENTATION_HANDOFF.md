@@ -1,6 +1,6 @@
 # OpenCode implementation and acceptance handoff
 
-Prepared 2026-11-09. **Codex stops after this handoff; OpenCode has not started.** The full simulator goal remains incomplete. This plan closes the versioned CAP-001–011 scope, all 79 existing milestones, and the compatibility, audit and resource requirements below. It cannot certify every conceivable plasma model or worldwide superiority.
+Prepared 2026-11-09 as the original handoff. The work packages below define the full simulator scope. The [current audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records OpenCode’s accepted baseline, the December audit and current implementation. The dated starting state and frozen packet below describe the original handoff.
 
 Use the [79-row acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md), [44 work-package records](../handoff/2026-11-09/WORK_PACKAGES.json), [priority issue register](../handoff/2026-11-09/ISSUE_REGISTER.json) and [portable packet index](../handoff/2026-11-09/README.md). The detailed source reviews supplement each package: [CAP-002–006](../handoff/2026-11-09/reviews/CAP002_006_REVIEW.md), [CAP-001 and CAP-007–011](../handoff/2026-11-09/reviews/CAP001_007_011_REVIEW.md), and [remaining source/transport slices](../handoff/2026-11-09/flux-proposal/REMAINING_CAP010_CAP011.md). These are frozen evidence, not proof that the proposed methods passed execution.
 

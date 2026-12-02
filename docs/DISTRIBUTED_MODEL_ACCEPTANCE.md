@@ -28,9 +28,9 @@ Maxwell arrays are compared with the saved and continued values.
 This checks matching-layout carried-state restart; other layouts, closures,
 precisions, shapes, backend combinations and scientific refinement remain open.
 
-The main workflow runs the file with 2 actual ranks on minimum and latest Julia.
-The minimum job reuses its existing distributed environment; a separate latest
-job resolves the current package in its own runner environment. Existing
+The workflow runs the file with 2, 4 and 8 actual ranks on minimum and latest
+Julia. The minimum jobs reuse their existing distributed environments. Separate
+latest jobs resolve the current package in their own runner environments. Existing
 operator and metadata failures remain failures, with separate retained logs.
 This MPI-only file is intentionally outside single-process test groups.
 
