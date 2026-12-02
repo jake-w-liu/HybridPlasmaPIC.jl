@@ -1452,6 +1452,94 @@ function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real
     end
 end
 
+function _implicit_hybrid_log_norm(components)
+    scale = maximum(components)
+    return iszero(scale) ? -Inf : log(scale) + log(sum(c -> abs2(c / scale), components)) / 2
+end
+
+function _implicit_hybrid_log_sum(a, b)
+    lo, hi = minmax(a, b)
+    return isinf(hi) ? hi : hi + log1p(exp(lo - hi))
+end
+
+function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) where {D,T}
+    g, f, closure = st.g, st.fields, st.model.closure
+    k = ntuple(d -> Float64(maximum(abs, g.ik[d])), Val(D))
+    all(isfinite, k) || throw(ArgumentError("implicit hybrid Fourier symbols must be finite"))
+    log_k = _implicit_hybrid_log_norm(k)
+    log_B = _implicit_hybrid_log_norm(map(a -> Float64(maximum(abs, a)), f.B))
+    log_n = log(Float64(minimum(f.n)))
+    log_qm, log_crossing = -Inf, -Inf
+    for ps in st.owners
+        isempty(ps.weight) && continue
+        log_qm = max(log_qm, log(Float64(ps.q)) - log(Float64(ps.m)))
+        for d = 1:D
+            log_v = log(Float64(maximum(abs, ps.v[d])))
+            log_crossing = max(log_crossing, log_v - log(Float64(g.dx[d])))
+        end
+    end
+
+    log_transport = -Inf
+    for d = 1:D
+        log_ui = log(Float64(maximum(abs, f.ui[d])))
+        log_J_over_n = log(Float64(maximum(abs, f.J[d]))) - log_n
+        log_ue = _implicit_hybrid_log_sum(log_ui, log_J_over_n)
+        log_transport = _implicit_hybrid_log_sum(log_transport, log(k[d]) + log_ue)
+    end
+
+    log_dp_dn = if closure isa EvolvingElectrons
+        log(Float64(T(closure.γ))) + log(Float64(maximum(f.pe))) - log_n
+    else
+        log(Float64(closure.Te))
+    end
+    # Combine the uniform parallel Hall branch and a frozen fast-wave estimate
+    # in log space. Large products/quotients need not fit if their duration does.
+    log_half_hall = 2log_k + log_B - log_n - log(2.0)
+    log_fast = log_k + (log_qm + _implicit_hybrid_log_sum(2log_B - log_n, log_dp_dn)) / 2
+    log_wave = _implicit_hybrid_log_sum(
+        log_half_hall,
+        _implicit_hybrid_log_sum(2log_half_hall, 2log_fast) / 2,
+    )
+    return max(log_crossing, log_qm + log_B, log_transport, log_wave)
+end
+
+"""
+    recommended_dt(st::ImplicitHybridStepper; safety=0.25, max_dt=floatmax(T))
+
+Estimate a timestep from the initialized integer-time state using a shared
+cell-crossing fraction and phase budget `safety ∈ (0, 1]`. The estimate uses
+particle motion and gyromotion, electron transport and frozen Hall/fast-wave
+scales on the grid's odd Fourier symbols. `max_dt` is a positive finite cap at
+grid precision and sets the interval when all estimated rates vanish. Returns
+zero if the capped estimate cannot resolve a half step or advance the clock
+and step count. This is accuracy advice. Nonlinear convergence, pressure
+positivity and accuracy of a particular step still require independent checks.
+"""
+function recommended_dt(
+    st::ImplicitHybridStepper{D,T};
+    safety::Real = 0.25,
+    max_dt::Real = floatmax(T),
+) where {D,T}
+    _acquire_implicit_hybrid!(st)
+    try
+        _implicit_hybrid_binding(st, st.owners)
+        _implicit_hybrid_boundary(st)
+        budget = _require_finite_positive_real("implicit hybrid safety", safety, Float64)
+        safety <= 1 || throw(ArgumentError("implicit hybrid safety must be in (0, 1]"))
+        cap = _require_finite_positive_real("implicit hybrid max_dt", max_dt, T)
+        time = st.time[]
+        limit = min(cap, floatmax(T) - time)
+        rate = _implicit_hybrid_resolution_log_rate(st)
+        h = T(min(Float64(limit), exp(log(budget) - rate)))
+        # The floating subtraction can round headroom up. One predecessor then
+        # falls below the exact headroom if the sum would overflow.
+        isfinite(time + h) || (h = prevfloat(h))
+        return h >= 2 * floatmin(T) && time + h > time && st.step[] < typemax(Int) ? h : zero(T)
+    finally
+        st.busy = false
+    end
+end
+
 """
     implicit_hybrid_diagnostics(st, species=st.owners)
 

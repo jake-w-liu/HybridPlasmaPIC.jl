@@ -189,6 +189,47 @@ preconditioner. Only owned `_ImplicitHybridTrialError` is caught for shrink or
 translated into a typed convergence failure. Other canonical exceptions and
 cancellation propagate. Counter overflow also propagates before publication.
 
+## Timestep advice
+
+Use `recommended_dt(st; safety=0.25, max_dt=...)` after initialization, with
+velocities, moments, `B` and active pressure at the same stored integer time.
+The dimensionless `safety` is both a fraction of a cell for particle travel and
+a phase budget in radians for the estimated rates. It must be in `(0, 1]` and
+remain positive as Float64. The optional `max_dt` is a positive finite cap at
+grid precision and defaults to `floatmax(T)`.
+
+For periodic axes `d`, let `K_d` be the largest absolute stored odd-derivative
+Fourier symbol and `K = sqrt(sum(K_d^2))`. Even-axis Nyquist modes are omitted.
+Use the minimum stored density `nmin`, the norm `Bmax` of the three componentwise
+maxima of `abs(B)`, and `a = max(q/m)` across nonempty bound populations. Let
+`c_p = Te` for isothermal electrons and `c_p = gamma_grid * max(p) / nmin` for
+evolving pressure. The estimate takes the largest of these four rates:
+
+```text
+particle travel  max_(s,i,d) abs(v[s,i,d]) / dx[d]
+particle gyro    a * Bmax
+electron flow    sum_d K_d * (max(abs(ui[d])) + max(abs(J[d])) / nmin)
+coupled waves    H/2 + hypot(H/2, F), with H = K^2 * Bmax / nmin
+                 and F = K * sqrt(a * (Bmax^2/nmin + c_p))
+```
+
+The electron rate uses the triangle bound on `ui - J/n`. The wave model
+recovers the upper parallel Hall branch for a uniform cold single-ion state
+with the field along the wavevector, and the acoustic estimate for unmagnetized
+ions. In spatially varying kinetic states these are frozen-state resolution
+scales. The advice is `safety / max(rate)` limited by `max_dt` and the finite
+clock range. If all rates vanish, the supplied cap and clock range set the
+interval. If the resulting interval cannot resolve a positive half step or
+advance the stored clock and count, the method returns zero. It reads the
+current state without an FFT, particle advance, residual evaluation or change
+to the prior solve report.
+
+These scales omit changes during the coupled interval, including acceleration,
+nonuniform compression and kinetic mode coupling. Check interval refinement for
+the observables of interest. The advice provides no guarantee of nonlinear
+convergence, positivity, or stability. `step!` independently applies all domain,
+iteration and residual checks, and each failure preserves the prior state.
+
 ## Physical phase, publication and diagnostics
 
 Accepted positions, velocities, B, E, moments and active pe are all integer-time values.
@@ -320,9 +361,10 @@ A = i*Bx * [0          (q/m)*k/n;
 The test compares all accepted velocity and magnetic samples to
 `(I-h*A/2)^(-1)*(I+h*A/2)` applied to the initial amplitudes. The two step sizes
 sample a small Hall phase and a Hall phase of order one, in both Float32 and
-Float64. This gives a spatial oracle for one closed physical subspace. The
-full nonlinear timestep recommendation requires separate resolution evidence
-for particle motion, pressure dynamics and the coupled solver.
+Float64. This gives a spatial oracle for one closed physical subspace.
+The timestep controls exercise the cold uniform Hall/gyro and pressure-wave
+scales, zero Nyquist and zero-rate caps. Resolution and nonlinear convergence
+across nonuniform kinetic states still require independent measurements.
 
 Still open for 005B/C acceptance: general non-uniform residual oracles,
 temporal-order and dispersion measurements, continuous/discrete work
@@ -334,6 +376,4 @@ full schema2 raw/archive and original BigFloat coefficient controls remain
 unexecuted pending exact-revision GitHub. The focused workflow also generates
 advanced schema1 raw/archive files at pinned pre-pressure b8a5e7d in a separate
 process and requires new-code restore/further continuation on both Julia lines;
-that compatibility execution is pending. `recommended_dt` remains a
-grid-level bound and does not accept the stepper (a `MethodError`), which is the
-recorded interface gap for this family.
+that compatibility execution is pending.

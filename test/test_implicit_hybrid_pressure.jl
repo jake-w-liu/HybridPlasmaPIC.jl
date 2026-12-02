@@ -72,6 +72,31 @@ function pressure_reference(st::ImplicitHybridStepper{D,T}) where {D,T}
     return reference
 end
 
+@testset "Implicit timestep responds to evolving pressure and electron transport" begin
+    for T in (Float32, Float64)
+        st, species = fixture(T, Val(1))
+        for ps in species, v in ps.v
+            fill!(v, zero(T))
+        end
+        foreach(a -> fill!(a, zero(T)), st.fields.B)
+        fill!(st.fields.pe, T(8))
+        init!(st, species)
+        # n = 1, max(q/m) = 1/2, gamma = 2, and the only surviving
+        # nonzero |k| is π/2. No particle or magnetic rate competes.
+        @test isapprox(recommended_dt(st), T(0.25 / ((π / 2) * sqrt(8))); rtol = 32eps(T))
+
+        fill!(st.fields.pe, zero(T))
+        init!(st, species)
+        @test recommended_dt(st; max_dt = T(2)) == T(2)
+        for ps in species
+            fill!(ps.v[1], T(8))
+        end
+        init!(st, species)
+        # The common electron drift gives |k*u_e| > abs(v_x)/dx.
+        @test isapprox(recommended_dt(st), T(0.25 / ((π / 2) * 8)); rtol = 32eps(T))
+    end
+end
+
 @testset "Joint evolving pressure / independent four-node Fourier rows" begin
     for (T, D) in ((Float32, 1), (Float64, 1), (Float64, 2), (Float64, 3))
         st, species = fixture(T, Val(D))

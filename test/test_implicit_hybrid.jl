@@ -162,8 +162,45 @@ end
         @test d.step == st.step[] == 1 && d.time == st.time[] == h
         before = snapshot(st, species)
         step!(st, species, zero(T))
+        @test zero(T) < recommended_dt(st) < T(1)
         @test snapshot(st, species) == before
-        @test_throws MethodError recommended_dt(st)
+    end
+end
+
+@testset "Implicit timestep resolves the active odd-symbol Hall and gyro scales" begin
+    for T in (Float32, Float64), N in (2, 8)
+        st, species = fixture(T; Te = zero(T), masses = (2,), N)
+        @test_throws ArgumentError recommended_dt(st)
+        for ps in species, v in ps.v
+            fill!(v, zero(T))
+        end
+        fill!(st.fields.B[3], zero(T))
+        fill!(st.fields.B[1], T(4))
+        init!(st, species)
+        # One ion per node and the guide field parallel to the wavevector.
+        # The two-cell odd derivative vanishes. At eight cells, |m|max = 3.
+        k = N == 2 ? 0.0 : 6π
+        n, alpha, B = N, 0.5, 4.0
+        half_hall = k^2 * B / (2n)
+        wave = half_hall + hypot(half_hall, k * B * sqrt(alpha / n))
+        expected = T(0.25 / max(alpha * B, wave))
+        h = recommended_dt(st)
+        @test h isa T
+        @test isapprox(h, expected; rtol = 32eps(T))
+        @test isapprox(recommended_dt(st; safety = 0.125), h / 2; rtol = 32eps(T))
+        @test recommended_dt(st; max_dt = h / 4) == h / 4
+        @test iszero(recommended_dt(st; max_dt = floatmin(T)))
+        @test_throws ArgumentError recommended_dt(st; safety = 1.01)
+        fill!(st.fields.B[1], T(8))
+        init!(st, species)
+        @test isapprox(recommended_dt(st), h / 2; rtol = 32eps(T))
+
+        if N == 2
+            fill!(st.fields.B[1], zero(T))
+            species[1].v[1][1] = T(4)
+            init!(st, species)
+            @test isapprox(recommended_dt(st), T(1 / 32); rtol = 32eps(T))
+        end
     end
 end
 
