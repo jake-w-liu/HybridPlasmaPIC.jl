@@ -1,11 +1,11 @@
 """
     HybridPlasmaPIC
 
-Dimension-parametric (1D3V/2D3V/3D3V) hybrid particle-in-cell plasma solver:
-kinetic ions, massless fluid electrons, spectral fields. Built on the standalone
-SpectralOperators.jl package (no global mutable state; configuration is passed
-explicitly). See `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md` for the
-implementation checklist.
+Plasma simulation toolkit with electrostatic and electromagnetic PIC,
+kinetic-ion hybrid models, and finite-mass electron fluids. Model families use
+periodic spectral operators, Yee differences, or adaptive meshes. Spectral
+operators are supplied by SpectralOperators.jl. See
+`docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md` for the implementation checklist.
 """
 module HybridPlasmaPIC
 

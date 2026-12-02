@@ -23,6 +23,15 @@ function _qni_cic(x, vx, dx, count)
     return left, _cold_next(left, count), 1 - fraction, fraction
 end
 
+@inline function _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
+    Q = _exact_rational
+    velocity = ntuple(c -> Q(ps.v[c][p]), Val(3))
+    i, j, a, b = _qni_cic(Q(ps.x[1][p]), velocity[1], dx, count)
+    B = (Bx, a * magnetic[1][i] + b * magnetic[1][j],
+             a * magnetic[2][i] + b * magnetic[2][j])
+    return i, j, a, b, velocity, _qni_cross(velocity, B)
+end
+
 function _qni_cyclic_solve(diagonal, edge, loads)
     count = length(diagonal)
     if count == 2
@@ -85,13 +94,9 @@ function _qni_ion_moments!(density, current, flow, current_rate, diagonal, edge,
         for p in eachindex(ps.weight)
             weight = Q(ps.weight[p])
             iszero(weight) && continue
-            v = ntuple(c -> Q(ps.v[c][p]), Val(3))
-            i, j, a, b = _qni_cic(Q(ps.x[1][p]), v[1], dx, count)
+            i, j, a, b, v, magnetic_acceleration = _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
             charge = q * weight * inv_dx
             force = charge * ratio
-            B = (Bx, a * magnetic[1][i] + b * magnetic[1][j],
-                     a * magnetic[2][i] + b * magnetic[2][j])
-            magnetic_acceleration = _qni_cross(v, B)
             density[i] += charge * a
             density[j] += charge * b
             crossing = charge * v[1]
@@ -121,11 +126,7 @@ function _qni_ion_rates(species, E, magnetic, Bx, dx)
         position = Vector{_QuasineutralQ}(undef, length(ps.weight))
         acceleration = ntuple(_ -> similar(position), Val(3))
         for p in eachindex(ps.weight)
-            v = ntuple(c -> Q(ps.v[c][p]), Val(3))
-            i, j, a, b = _qni_cic(Q(ps.x[1][p]), v[1], dx, count)
-            B = (Bx, a * magnetic[1][i] + b * magnetic[1][j],
-                     a * magnetic[2][i] + b * magnetic[2][j])
-            rotation = _qni_cross(v, B)
+            i, j, a, b, v, rotation = _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
             position[p] = v[1]
             for c = 1:3
                 acceleration[c][p] = ratio * (a * E[c][i] + b * E[c][j] + rotation[c])

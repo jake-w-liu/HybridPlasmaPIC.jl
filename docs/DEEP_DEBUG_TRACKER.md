@@ -67,9 +67,9 @@ was queued when checked on December 2.
 The initial workspace cleanup removed 102 clean idle auxiliary checkouts
 already reachable from the main baseline and pruned 19 missing directories.
 The subsequent passes removed four more idle checkouts reachable from main
-and five whose source changes were integrated on the simulator branch.
+and eight whose source changes were integrated on the simulator branch.
 Archive refs preserve the exact removed revisions. The most recent count
-was 361 worktree registrations and zero prunable. The scan found 211
+was 363 worktree registrations and zero prunable. The scan found 211
 auxiliary checkouts with local files or edits even though their commits
 were already in main. Those files, active checkouts, unmerged commits and
 reflog-only content remain available for reconciliation. The canonical
