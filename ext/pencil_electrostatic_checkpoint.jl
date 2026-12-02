@@ -99,15 +99,6 @@ _pencil_es_remove_generation(dir, generation, nranks) = _pencil_checkpoint_remov
 _pencil_es_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil electrostatic")
 
-function _pencil_es_source_ranges(owned, n, nranks)
-    owned isa Tuple && length(owned) == nranks &&
-        all(r -> r isa NTuple{3,UnitRange{Int}}, owned) ||
-        throw(ArgumentError("Pencil electrostatic saved rank ranges have the wrong shape or type"))
-    all(r -> r[1] == 1:n[1], owned) ||
-        throw(ArgumentError("Pencil electrostatic saved input pencils must own the complete x axis"))
-    return _pencil_checkpoint_validate_cover(owned, n, "Pencil electrostatic")
-end
-
 function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks; repartition = false) where {T}
     envelope = HybridPlasmaPIC.Serialization.deserialize(path)
     _pencil_es_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
@@ -133,7 +124,9 @@ function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks
         record.nranks isa Int && record.nranks > 0 ||
             throw(ArgumentError("Pencil electrostatic saved rank count must be a positive Int"))
         source_ranks = record.nranks
-        ranges = _pencil_es_source_ranges(record.owned_ranges, model.g.n, source_ranks)
+        ranges = _pencil_checkpoint_source_ranges(
+            record.owned_ranges, model.g.n, source_ranks, "Pencil electrostatic",
+        )
         configuration = merge(configuration, (owned_ranges = ranges, nranks = source_ranks))
     end
     _pencil_es_checkpoint_common(record, T, configuration)
@@ -519,22 +512,6 @@ function _pencil_es_prepare_rank_state(
     return (state = state, particles = prepared)
 end
 
-# Serialized parent axes are in stored memory order. The permutation records
-# the logical axis for each memory axis, just as PencilArray indexing does.
-function _pencil_es_saved_layout(state, owned)
-    state isa NamedTuple && hasproperty(state, :permutation) ||
-        throw(ArgumentError("Pencil electrostatic saved rank needs a memory permutation"))
-    permutation = getproperty(state, :permutation)
-    permutation isa NTuple{3,Int} &&
-        all(d -> 1 <= d <= 3, permutation) && allunique(permutation) ||
-        throw(ArgumentError("Pencil electrostatic saved memory permutation is invalid"))
-    return (
-        logical_ranges = map(r -> (first(r), last(r)), owned),
-        permutation = permutation,
-        parent_size = ntuple(d -> length(owned[permutation[d]]), 3),
-    )
-end
-
 function _pencil_es_repartition_rank(
     model::DistributedElectrostaticPIC{T,G,R,P},
     manifest,
@@ -556,7 +533,7 @@ function _pencil_es_repartition_rank(
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[s])
         state = _pencil_es_rank_state(path, manifest.rank_sha256[s])
-        layout = _pencil_es_saved_layout(state, source)
+        layout = _pencil_checkpoint_saved_layout(state, source, "Pencil electrostatic")
         incoming = _pencil_es_validate_rank_state(
             state, manifest, model, s - 1, configuration, layout, source,
         )

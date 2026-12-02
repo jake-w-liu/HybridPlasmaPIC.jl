@@ -88,6 +88,28 @@ function _pencil_checkpoint_validate_cover(owned, n, label)
     return owned
 end
 
+function _pencil_checkpoint_source_ranges(owned, n, nranks, label)
+    owned isa Tuple && length(owned) == nranks &&
+        all(r -> r isa NTuple{3,UnitRange{Int}}, owned) ||
+        throw(ArgumentError("$label saved rank ranges have the wrong shape or type"))
+    all(r -> r[1] == 1:n[1], owned) ||
+        throw(ArgumentError("$label saved input pencils must own the complete x axis"))
+    return _pencil_checkpoint_validate_cover(owned, n, label)
+end
+
+function _pencil_checkpoint_saved_layout(state, owned, label)
+    state isa NamedTuple && hasproperty(state, :permutation) ||
+        throw(ArgumentError("$label saved rank needs a memory permutation"))
+    order = state.permutation
+    order isa NTuple{3,Int} && allunique(order) && all(d -> 1 <= d <= 3, order) ||
+        throw(ArgumentError("$label saved memory permutation is invalid"))
+    return (
+        logical_ranges = map(r -> (first(r), last(r)), owned),
+        permutation = order,
+        parent_size = ntuple(d -> length(owned[order[d]]), 3),
+    )
+end
+
 # Each target uses logical global indices. A saved parent uses local indices in
 # memory order, whose axes can differ from both logical and destination order.
 function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned, order)

@@ -377,20 +377,14 @@ end
 # The v1 manifest doesn't duplicate rank-local bounds. Check the recorded
 # logical box and memory permutation before trusting either to locate samples.
 function _pencil_maxwell_saved_layout(state, n)
-    state isa NamedTuple && hasproperty(state, :logical_ranges) &&
-        hasproperty(state, :permutation) ||
-        throw(ArgumentError("Pencil Maxwell saved rank needs logical bounds and a memory permutation"))
-    ranges, order = state.logical_ranges, state.permutation
+    state isa NamedTuple && hasproperty(state, :logical_ranges) ||
+        throw(ArgumentError("Pencil Maxwell saved rank needs logical bounds"))
+    ranges = state.logical_ranges
     ranges isa NTuple{3,Tuple{Int,Int}} && ranges[1] == (1, n[1]) &&
         all(d -> 1 <= ranges[d][1] <= ranges[d][2] <= n[d], 1:3) ||
         throw(ArgumentError("Pencil Maxwell saved logical bounds are invalid"))
-    order isa NTuple{3,Int} && allunique(order) && all(d -> 1 <= d <= 3, order) ||
-        throw(ArgumentError("Pencil Maxwell saved memory permutation is invalid"))
-    return (
-        logical_ranges = ranges,
-        permutation = order,
-        parent_size = ntuple(d -> ranges[order[d]][2] - ranges[order[d]][1] + 1, 3),
-    )
+    owned = map(r -> r[1]:r[2], ranges)
+    return _pencil_checkpoint_saved_layout(state, owned, "Pencil Maxwell")
 end
 
 function _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, nranks, context)

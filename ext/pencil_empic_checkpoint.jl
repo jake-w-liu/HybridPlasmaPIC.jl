@@ -132,11 +132,9 @@ function _pencil_empic_manifest(path, model, nranks; repartition = false)
         source_ranks = record.nranks
         source_ranks isa Int && source_ranks > 0 ||
             throw(ArgumentError("Pencil electromagnetic saved rank count must be a positive Int"))
-        owned = record.owned_ranges
-        owned isa Tuple && length(owned) == source_ranks &&
-            all(r -> r isa NTuple{3,UnitRange{Int}} && r[1] == 1:model.g.n[1], owned) ||
-            throw(ArgumentError("Pencil electromagnetic saved rank ranges are invalid"))
-        _pencil_checkpoint_validate_cover(owned, model.g.n, "Pencil electromagnetic")
+        owned = _pencil_checkpoint_source_ranges(
+            record.owned_ranges, model.g.n, source_ranks, "Pencil electromagnetic",
+        )
         configuration = merge(configuration, (owned_ranges = owned, nranks = source_ranks))
     end
     _pencil_empic_checkpoint_common(record, model, configuration)
@@ -470,22 +468,6 @@ function _pencil_empic_prepare_rank_state(
     return _pencil_empic_prepared_restore(state, prepared, T)
 end
 
-# Derive the expected source parent dimensions from the saved box and order.
-# The ordinary rank validator compares all raw geometry to these values.
-function _pencil_empic_saved_layout(state, owned)
-    state isa NamedTuple && hasproperty(state, :permutation) ||
-        throw(ArgumentError("Pencil electromagnetic saved rank needs a memory permutation"))
-    permutation = state.permutation
-    permutation isa NTuple{3,Int} && all(d -> 1 <= d <= 3, permutation) &&
-        allunique(permutation) ||
-        throw(ArgumentError("Pencil electromagnetic saved memory permutation is invalid"))
-    return (
-        logical_ranges = map(r -> (first(r), last(r)), owned),
-        permutation = permutation,
-        parent_size = ntuple(d -> length(owned[permutation[d]]), 3),
-    )
-end
-
 function _pencil_empic_repartition_rank(
     model::DistributedEMPIC{T,G,R,P}, manifest, location,
 ) where {T,G,R,P}
@@ -508,7 +490,7 @@ function _pencil_empic_repartition_rank(
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[s])
         state = _pencil_empic_rank_state(path, manifest.rank_sha256[s])
-        layout = _pencil_empic_saved_layout(state, source)
+        layout = _pencil_checkpoint_saved_layout(state, source, "Pencil electromagnetic")
         incoming = _pencil_empic_validate_rank_state(
             state, manifest, model, s - 1, configuration, layout, source,
         )
