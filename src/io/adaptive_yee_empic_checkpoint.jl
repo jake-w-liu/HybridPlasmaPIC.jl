@@ -20,10 +20,19 @@ const _AEP_REGRID_CHECKPOINT_FIELDS = (
     :last_regrid,
 )
 
+const _AEP_RESTITUTION_CHECKPOINT_FIELDS = (_AEP_REGRID_CHECKPOINT_FIELDS..., :normal_restitution)
+const _AEP_RESTITUTION_MOVER_POLICY = :synchronized_boris_whitney_rt0_restitution_v4
+
+_aep_checkpoint_mover(model) =
+    _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
+    (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
+
 function _aep_checkpoint_snapshot(model)
     _aep_clock(model)
     specular = _aep_specular(model)
-    _aep_validate_particles(model.coupling, model._particles; wall_trace = specular)
+    restitution = _aep_restitution(model)
+    wall_trace = _aep_wall_trace(model)
+    _aep_validate_particles(model.coupling, model._particles; wall_trace)
     isequal(_aep_charge(model, model._particles), model._sourced._charge) ||
         throw(ArgumentError("adaptive EMPIC particle and field charge differ"))
     field = model._sourced._field
@@ -36,25 +45,26 @@ function _aep_checkpoint_snapshot(model)
     )
     state = (
         integrator = :adaptive_yee_empic,
-        schema_version = dynamic ? 3 : (specular ? 2 : 1),
-        mover = specular ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY,
+        schema_version = restitution ? 4 : (dynamic ? 3 : (specular ? 2 : 1)),
+        mover = _aep_checkpoint_mover(model),
         sourced = sourced,
         background_density = deepcopy(model.background_density),
         particles = [deepcopy(_checkpoint_particle_state(ps)) for ps in model._particles],
         last_kinetic_change = deepcopy(model.last_kinetic_change),
     )
-    if dynamic
-        return merge(
+    if dynamic || restitution
+        state = merge(
             state,
             (
                 particle_boundary = model.particle_boundary,
-                max_wall_contacts = specular ? model.max_wall_contacts : nothing,
+                max_wall_contacts = wall_trace ? model.max_wall_contacts : nothing,
                 wall_events = deepcopy(model._wall_events),
                 regrid_count = model._regrid_count,
                 mesh_work = deepcopy(model._mesh_work),
                 last_regrid = deepcopy(model._last_regrid),
             ),
         )
+        return restitution ? merge(state, (; normal_restitution = deepcopy(model.normal_restitution))) : state
     end
     specular || return state
     return merge(
@@ -74,34 +84,48 @@ end
 
 function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     specular = _aep_specular(model)
+    restitution = _aep_restitution(model)
+    wall_trace = _aep_wall_trace(model)
     _validate_checkpoint_container(saved, (:schema_version,))
-    dynamic = saved.schema_version === 3
-    required = dynamic ? _AEP_REGRID_CHECKPOINT_FIELDS :
-               (specular ? _AEP_SPECULAR_CHECKPOINT_FIELDS : _AEP_CHECKPOINT_FIELDS)
+    dynamic = !restitution && saved.schema_version === 3
+    version = restitution ? 4 : (dynamic ? 3 : (specular ? 2 : 1))
+    required = if restitution
+        _AEP_RESTITUTION_CHECKPOINT_FIELDS
+    elseif dynamic
+        _AEP_REGRID_CHECKPOINT_FIELDS
+    else
+        specular ? _AEP_SPECULAR_CHECKPOINT_FIELDS : _AEP_CHECKPOINT_FIELDS
+    end
     _validate_checkpoint_container(saved, required)
     keys(saved) == required &&
         saved.integrator === :adaptive_yee_empic &&
-        (dynamic || saved.schema_version === (specular ? 2 : 1)) &&
-        saved.mover === (specular ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY) ||
+        saved.schema_version === version &&
+        saved.mover === _aep_checkpoint_mover(model) ||
         throw(ArgumentError("adaptive EMPIC checkpoint kind, schema or mover differs"))
-    if dynamic
+    if dynamic || restitution
         saved.particle_boundary === model.particle_boundary &&
-            saved.max_wall_contacts === (specular ? model.max_wall_contacts : nothing) ||
-            throw(ArgumentError("adaptive EMPIC regrid checkpoint particle boundary differs"))
+            saved.max_wall_contacts === (wall_trace ? model.max_wall_contacts : nothing) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint particle boundary differs"))
     elseif specular
         saved.max_wall_contacts === model.max_wall_contacts ||
             throw(ArgumentError("adaptive EMPIC checkpoint wall contact budget differs"))
+    end
+    if restitution
+        saved.normal_restitution isa typeof(model.normal_restitution) &&
+            isequal(saved.normal_restitution, model.normal_restitution) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint wall restitution coefficients differ"))
     end
     saved.background_density isa _CompositeQ &&
         isequal(saved.background_density, model.background_density) ||
         throw(ArgumentError("adaptive EMPIC checkpoint background density differs"))
     coupling, sourced, background = model.coupling, model._sourced, model._background
     count, work, report = 0, zero(_CompositeQ), nothing
-    if dynamic
+    if dynamic || restitution
         count, work, report = saved.regrid_count, saved.mesh_work, saved.last_regrid
-        count isa Int && count > 0 && report isa _AdaptiveYeeRegridReport{T} ||
-            throw(ArgumentError("adaptive EMPIC regrid checkpoint receipt is absent"))
-        if !isequal(report.after_refinements, coupling.mesh.refinements)
+        count isa Int && (count > 0 || (restitution && iszero(count))) &&
+            (iszero(count) ? report === nothing : report isa _AdaptiveYeeRegridReport{T}) ||
+            throw(ArgumentError("adaptive EMPIC regrid checkpoint receipt differs"))
+        if !iszero(count) && !isequal(report.after_refinements, coupling.mesh.refinements)
             mesh = coupling.mesh
             replacement = CartesianAMRHierarchy(
                 mesh.nbase, mesh.L, report.after_refinements; periodic = mesh.periodic_axes,
@@ -118,7 +142,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     particles = _ElectrostaticHostParticle{3,T}[]
     field = saved.sourced.field
     arrays = Any[field.electric, field.magnetic, saved.sourced.charge]
-    events = (specular || dynamic) ? saved.wall_events : _AdaptiveYeeWallEvent{T}[]
+    events = (wall_trace || dynamic) ? saved.wall_events : _AdaptiveYeeWallEvent{T}[]
     for record in saved.particles
         _validate_checkpoint_container(record, _CHECKPOINT_PARTICLE_FIELDS)
         keys(record) == _CHECKPOINT_PARTICLE_FIELDS ||
@@ -129,11 +153,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         push!(particles, ps)
         append!(arrays, _aep_arrays(ps))
     end
-    _aep_validate_particles(coupling, particles; wall_trace = specular)
+    _aep_validate_particles(coupling, particles; wall_trace)
     _aep_validate_wall_events(model, events, particles, field.step, field.last_dt)
     push!(arrays, events)
     _yee_check_independent_arrays(arrays)
-    isequal(_aep_charge(coupling, background, particles, specular), saved.sourced.charge) ||
+    isequal(_aep_charge(coupling, background, particles, wall_trace), saved.sourced.charge) ||
         throw(ArgumentError("adaptive EMPIC checkpoint particle and field charge differ"))
     _aep_regrid_phase(
         coupling, sourced._field, count, work, report,

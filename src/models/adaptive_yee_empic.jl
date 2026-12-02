@@ -6,6 +6,14 @@ struct _AdaptiveYeeWallEvent{T<:Union{Float32,Float64}}
     incoming_normal::NTuple{3,T}
 end
 
+struct _AdaptiveYeeRestitutionEvent
+    population::Int
+    particle::Int
+    parameter::_CompositeQ
+    sides::NTuple{3,Int8}
+    incoming_normal::_AdaptiveYeePoint
+end
+
 struct _AdaptiveYeeRegridReport{T<:Union{Float32,Float64}}
     time::T
     step::Int
@@ -20,12 +28,13 @@ end
 """
     AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
-                    max_wall_contacts=4096)
+                    max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)))
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Periodic paths wind explicitly. The default requires strictly interior
-PEC particle trajectories. The specular policy reflects at PEC faces and
-admits closed-wall endpoints. The contact budget counts faces per step.
+PEC particle trajectories. The specular and restitution policies admit
+closed-wall endpoints. Restitution coefficients give the lower and upper
+face values for each axis. The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 """
 mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
@@ -35,10 +44,11 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     _background::Vector{_CompositeQ}
     const particle_boundary::Symbol
     const max_wall_contacts::Int
+    const normal_restitution::NTuple{3,NTuple{2,_CompositeQ}}
     _particles::Vector{_ElectrostaticHostParticle{3,T}}
     _candidate::Vector{_ElectrostaticHostParticle{3,T}}
-    _wall_events::Vector{_AdaptiveYeeWallEvent{T}}
-    _candidate_wall_events::Vector{_AdaptiveYeeWallEvent{T}}
+    _wall_events::Union{Vector{_AdaptiveYeeWallEvent{T}},Vector{_AdaptiveYeeRestitutionEvent}}
+    _candidate_wall_events::Union{Vector{_AdaptiveYeeWallEvent{T}},Vector{_AdaptiveYeeRestitutionEvent}}
     last_kinetic_change::_CompositeQ
     _regrid_count::Int
     _mesh_work::_CompositeQ
@@ -54,14 +64,20 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         magnetic = nothing,
         particle_boundary::Symbol = :reject,
         max_wall_contacts::Integer = 4096,
+        normal_restitution::NTuple{3,NTuple{2,_AycScalar}} = ((1, 1), (1, 1), (1, 1)),
     ) where {T,R}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
-        particle_boundary in (:reject, :specular) ||
-            throw(ArgumentError("adaptive EMPIC particle boundary must be :reject or :specular"))
+        particle_boundary in (:reject, :specular, :restitution) ||
+            throw(ArgumentError("adaptive EMPIC particle boundary must be :reject, :specular or :restitution"))
+        coefficients = _aep_wall_coefficients(
+            normal_restitution, particle_boundary, coupling.topology.periodic_axes,
+        )
         0 <= max_wall_contacts <= typemax(Int) ||
             throw(ArgumentError("adaptive EMPIC wall contact budget must be a nonnegative Int"))
         density = _exact_rational(background_density)
+        events = particle_boundary === :restitution ?
+            _AdaptiveYeeRestitutionEvent[] : _AdaptiveYeeWallEvent{T}[]
         model = new{T}(
             coupling,
             AdaptiveMaxwellSourced(coupling.topology; c),
@@ -69,10 +85,11 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             _aep_background(coupling, density),
             particle_boundary,
             Int(max_wall_contacts),
+            coefficients,
             _ElectrostaticHostParticle{3,T}[],
             _ElectrostaticHostParticle{3,T}[],
-            _AdaptiveYeeWallEvent{T}[],
-            _AdaptiveYeeWallEvent{T}[],
+            events,
+            similar(events),
             zero(_CompositeQ),
             0,
             zero(_CompositeQ),
@@ -101,6 +118,24 @@ function maxwell_cfl(model::AdaptiveYeeEMPIC)
 end
 
 _aep_specular(model) = model.particle_boundary === :specular
+_aep_restitution(model) = model.particle_boundary === :restitution
+_aep_wall_trace(model) = model.particle_boundary !== :reject
+_aep_face_index(side) = side < 0 ? 1 : 2
+
+function _aep_wall_coefficients(coefficients, policy, periodic)
+    return ntuple(3) do d
+        map(coefficients[d]) do coefficient
+            isfinite(coefficient) && 0 <= coefficient <= 1 ||
+                throw(ArgumentError("adaptive EMPIC restitution coefficient is outside [0, 1]"))
+            (policy === :restitution && !periodic[d]) || isone(coefficient) ||
+                throw(ArgumentError("adaptive EMPIC nonunit restitution requires a conducting restitution face"))
+            _exact_rational(coefficient)
+        end
+    end
+end
+
+_aep_outgoing_normal(model, d, side, incoming) =
+    -model.normal_restitution[d][_aep_face_index(side)] * incoming
 
 function _aep_background(coupling, density)
     values = fill(zero(_CompositeQ), length(coupling.topology.vertices))
@@ -163,7 +198,7 @@ function _aep_charge(coupling, background, species, wall_trace)
 end
 
 _aep_charge(model, species) =
-    _aep_charge(model.coupling, model._background, species, _aep_specular(model))
+    _aep_charge(model.coupling, model._background, species, _aep_wall_trace(model))
 
 function _aep_initial_fields(field, charge, electric, magnetic)
     topology = field.topology
@@ -194,7 +229,7 @@ function init!(
         sourced = model._sourced
         field = sourced._field
         _ams_storage(sourced)
-        _aep_validate_particles(model.coupling, species; wall_trace = _aep_specular(model))
+        _aep_validate_particles(model.coupling, species; wall_trace = _aep_wall_trace(model))
         particles = _aep_copy(species, T)
         candidate = _aep_copy(particles, T)
         charge = _aep_charge(model, particles)
@@ -277,7 +312,7 @@ end
 
 function _aep_wall_endpoint(::Type{T}, exact, length) where {T}
     0 <= exact <= length ||
-        throw(ArgumentError("adaptive EMPIC specular endpoint lies outside its PEC interval"))
+        throw(ArgumentError("adaptive EMPIC reflected endpoint lies outside its PEC interval"))
     position = _from_exact(T, exact)
     if 0 < exact < length
         0 < _exact_rational(position) < length ||
@@ -286,18 +321,18 @@ function _aep_wall_endpoint(::Type{T}, exact, length) where {T}
     return position
 end
 
-function _aep_verify_last_contacts(species, key, recent, h, lengths)
+function _aep_verify_last_contacts(::AdaptiveYeeEMPIC{T}, species, key, recent, h, lengths) where {T}
     iszero(key[1]) && return nothing
     ps = species[key[1]]
     for d = 1:3
         last = recent[d]
         last === nothing && continue
-        parameter, side, incoming = last
+        parameter, side, outgoing = last
         wall = side < 0 ? zero(_CompositeQ) : lengths[d]
-        exact = wall - (1 - parameter) * h * _exact_rational(incoming)
-        (isone(parameter) || 0 < exact < lengths[d]) ||
+        exact = wall + (1 - parameter) * h * outgoing
+        (isone(parameter) || iszero(outgoing) || 0 < exact < lengths[d]) ||
             throw(ArgumentError("adaptive EMPIC wall history misses the terminal contact"))
-        position = _aep_wall_endpoint(typeof(incoming), exact, lengths[d])
+        position = _aep_wall_endpoint(T, exact, lengths[d])
         isequal(position, ps.x[d][key[2]]) ||
             throw(ArgumentError("adaptive EMPIC wall history differs from its ending position"))
     end
@@ -305,10 +340,12 @@ function _aep_verify_last_contacts(species, key, recent, h, lengths)
 end
 
 function _aep_validate_wall_events(model::AdaptiveYeeEMPIC{T}, events, species, step, dt) where {T}
-    events isa Vector{_AdaptiveYeeWallEvent{T}} ||
+    restitution = _aep_restitution(model)
+    expected = restitution ? Vector{_AdaptiveYeeRestitutionEvent} : Vector{_AdaptiveYeeWallEvent{T}}
+    events isa expected ||
         throw(ArgumentError("adaptive EMPIC wall history requires canonical event records"))
     isempty(events) && return nothing
-    _aep_specular(model) && step > 0 && dt > 0 ||
+    _aep_wall_trace(model) && step > 0 && dt > 0 ||
         throw(ArgumentError("adaptive EMPIC wall history does not match the completed phase"))
     lengths = map(_exact_rational, model.coupling.topology.L)
     periodic = model.coupling.topology.periodic_axes
@@ -330,7 +367,7 @@ function _aep_validate_wall_events(model::AdaptiveYeeEMPIC{T}, events, species, 
         else
             isless(key, (s, p)) ||
                 throw(ArgumentError("adaptive EMPIC wall history particle order changed"))
-            _aep_verify_last_contacts(species, key, recent, h, lengths)
+            _aep_verify_last_contacts(model, species, key, recent, h, lengths)
             key = (s, p)
             recent = ntuple(_ -> nothing, 3)
         end
@@ -342,36 +379,53 @@ function _aep_validate_wall_events(model::AdaptiveYeeEMPIC{T}, events, species, 
         for d = 1:3
             side, incoming = event.sides[d], event.incoming_normal[d]
             if iszero(side)
-                isequal(incoming, zero(T)) ||
+                isequal(incoming, zero(typeof(incoming))) ||
                     throw(ArgumentError("adaptive EMPIC noncontact normal receipt must be zero"))
                 continue
             end
             side in (-1, 1) && !periodic[d] && isfinite(incoming) && side * incoming > 0 ||
                 throw(ArgumentError("adaptive EMPIC wall history incoming direction is invalid"))
+            normal = _exact_rational(incoming)
             previous = recent[d]
             if previous === nothing
+                if restitution
+                    represented = _from_exact(T, normal)
+                    isfinite(represented) && _exact_rational(represented) == normal ||
+                        throw(ArgumentError("adaptive EMPIC wall history has no represented starting velocity"))
+                end
                 wall = side < 0 ? zero(_CompositeQ) : lengths[d]
-                start = wall - parameter * h * _exact_rational(incoming)
+                start = wall - parameter * h * normal
                 0 <= start <= lengths[d] && _exact_rational(_from_exact(T, start)) == start ||
                     throw(ArgumentError("adaptive EMPIC wall history has no represented starting point"))
             else
-                prior_time, prior_side, prior_incoming = previous
-                side == -prior_side && isequal(incoming, -prior_incoming) &&
-                    (parameter - prior_time) * h * abs(_exact_rational(incoming)) == lengths[d] ||
+                prior_time, prior_side, prior_outgoing = previous
+                side == -prior_side && normal == prior_outgoing &&
+                    (parameter - prior_time) * h * abs(normal) == lengths[d] ||
                     throw(ArgumentError("adaptive EMPIC repeated contacts differ from the drift"))
             end
-            recent = Base.setindex(recent, (parameter, side, incoming), d)
+            outgoing = restitution ? _aep_outgoing_normal(model, d, side, normal) : -normal
+            recent = Base.setindex(recent, (parameter, side, outgoing), d)
         end
     end
-    _aep_verify_last_contacts(species, key, recent, h, lengths)
+    _aep_verify_last_contacts(model, species, key, recent, h, lengths)
     return nothing
 end
 
 function _aep_wall_receipts(model)
     impulse = fill(zero(_CompositeQ), 2, 3)
     work = zero(_CompositeQ)
+    roundoff = zero(_CompositeQ)
     contacts = 0
-    for event in model._wall_events
+    restitution = _aep_restitution(model)
+    # In reverse order, the first receipt for an axis supplies its exact
+    # terminal velocity before the single rounding at the end of the drift.
+    key = (0, 0)
+    seen = (false, false, false)
+    for event in Iterators.reverse(model._wall_events)
+        if (event.population, event.particle) != key
+            key = (event.population, event.particle)
+            seen = (false, false, false)
+        end
         ps = model._particles[event.population]
         mass = _exact_rational(ps.m) * _exact_rational(ps.weight[event.particle])
         for d = 1:3
@@ -379,17 +433,36 @@ function _aep_wall_receipts(model)
             iszero(side) && continue
             contacts += 1
             incoming = _exact_rational(event.incoming_normal[d])
-            outgoing = -incoming
-            impulse[side < 0 ? 1 : 2, d] += mass * (incoming - outgoing)
+            outgoing = restitution ? _aep_outgoing_normal(model, d, side, incoming) : -incoming
+            impulse[_aep_face_index(side), d] += mass * (incoming - outgoing)
             work += mass * (outgoing - incoming) * (outgoing + incoming) / 2
+            if restitution && !seen[d]
+                represented = _exact_rational(_from_exact(eltype(ps.v[d]), outgoing))
+                roundoff += mass * (represented - outgoing) * (represented + outgoing) / 2
+                seen = Base.setindex(seen, true, d)
+            end
         end
     end
-    return (
+    report = (
         wall_contact_count = contacts,
         wall_impulse = ntuple(d -> (impulse[1, d], impulse[2, d]), 3),
         wall_work = work,
         wall_events = deepcopy(model._wall_events),
     )
+    return restitution ? merge(report, (; wall_velocity_roundoff_work = roundoff)) : report
+end
+
+function _aep_reflected_endpoint!(model::AdaptiveYeeEMPIC{T}, output, p, exact, lengths, periodic) where {T}
+    return ntuple(3) do d
+        if periodic[d]
+            endpoint = _periodic_represented_lift(exact[d], model.coupling.topology.L[d])
+            output.x[d][p] = endpoint.wrapped
+            return endpoint.lifted
+        end
+        stored = _aep_wall_endpoint(T, exact[d], lengths[d])
+        output.x[d][p] = stored
+        return _exact_rational(stored)
+    end
 end
 
 function _aep_specular_drift!(
@@ -415,16 +488,7 @@ function _aep_specular_drift!(
         end
     end
     exact = position(one(_CompositeQ))
-    finish = ntuple(3) do d
-        if periodic[d]
-            endpoint = _periodic_represented_lift(exact[d], model.coupling.topology.L[d])
-            output.x[d][p] = endpoint.wrapped
-            return endpoint.lifted
-        end
-        stored = _aep_wall_endpoint(T, exact[d], lengths[d])
-        output.x[d][p] = stored
-        return _exact_rational(stored)
-    end
+    finish = _aep_reflected_endpoint!(model, output, p, exact, lengths, periodic)
 
     start = point
     reflected = velocity
@@ -447,6 +511,85 @@ function _aep_specular_drift!(
         _ayc_lifted_segment_current!(
             impulse, model.coupling, start, finish, charge, lengths, periodic,
         )
+    end
+    return reflected, used
+end
+
+function _aep_next_contact(point, velocity, lengths, periodic, remaining_time)
+    interval = remaining_time
+    empty_sides = (Int8(0), Int8(0), Int8(0))
+    sides = empty_sides
+    for d = 1:3
+        v = velocity[d]
+        (periodic[d] || iszero(v)) && continue
+        at_lower = v < 0
+        wall = at_lower ? zero(_CompositeQ) : lengths[d]
+        hit = (wall - point[d]) / v
+        hit >= 0 ||
+            throw(ArgumentError("adaptive EMPIC restitution drift leaves its PEC interval"))
+        if hit <= interval
+            if hit < interval
+                sides = empty_sides
+                interval = hit
+            end
+            sides = Base.setindex(sides, at_lower ? Int8(-1) : Int8(1), d)
+        end
+    end
+    return interval, sides
+end
+
+function _aep_restitution_drift!(
+    model::AdaptiveYeeEMPIC{T},
+    output,
+    population,
+    p,
+    point,
+    velocity,
+    h,
+    impulse,
+    charge,
+    lengths,
+    periodic,
+    remaining,
+) where {T}
+    initial_velocity = map(_exact_rational, velocity)
+    normal = initial_velocity
+    elapsed = zero(_CompositeQ)
+    used = 0
+    while elapsed < h
+        interval, sides = _aep_next_contact(point, normal, lengths, periodic, h - elapsed)
+        contacts = count(side -> !iszero(side), sides)
+        contacts <= remaining - used ||
+            throw(ArgumentError("adaptive EMPIC step exceeds its PEC wall contact budget"))
+        used += contacts
+        elapsed += interval
+        next = map((x, v) -> x + interval * v, point, normal)
+        if elapsed == h
+            next = _aep_reflected_endpoint!(model, output, p, next, lengths, periodic)
+        end
+        if !iszero(charge)
+            _ayc_lifted_segment_current!(
+                impulse, model.coupling, point, next, charge, lengths, periodic,
+            )
+        end
+        if !iszero(contacts)
+            incoming = map((side, v) -> iszero(side) ? zero(_CompositeQ) : v, sides, normal)
+            push!(
+                model._candidate_wall_events,
+                _AdaptiveYeeRestitutionEvent(population, p, elapsed / h, sides, incoming),
+            )
+            before = normal
+            normal = ntuple(3) do d
+                side = sides[d]
+                return iszero(side) ? before[d] : _aep_outgoing_normal(model, d, side, before[d])
+            end
+        end
+        point = next
+    end
+    # Retain the represented velocity of axes with no numerical change,
+    # including their original signed zero.
+    reflected = map(normal, initial_velocity, velocity) do after, before, stored
+        return after == before ? stored : _from_exact(T, after)
     end
     return reflected, used
 end
@@ -474,7 +617,8 @@ function _aep_begin_particles!(model, e, b, tau, h, factors)
     coupling = model.coupling
     lengths, periodic = coupling.topology.L, coupling.topology.periodic_axes
     exact_lengths = map(_exact_rational, lengths)
-    wall_trace = _aep_specular(model)
+    wall_trace = _aep_wall_trace(model)
+    restitution = _aep_restitution(model)
     remaining = model.max_wall_contacts
     empty!(model._candidate_wall_events)
     before_charge = copy(model._background)
@@ -488,7 +632,13 @@ function _aep_begin_particles!(model, e, b, tau, h, factors)
             velocity = ntuple(d -> old.v[d][p], 3)
             kicked = _aep_kick(coupling, e, b, point, velocity, factor, half, wall_trace)
             charge = _yee_macrocharge(old, p, Val(true))
-            if wall_trace
+            if restitution
+                kicked, used = _aep_restitution_drift!(
+                    model, next, s, p, point, kicked, h, impulse, charge,
+                    exact_lengths, periodic, remaining,
+                )
+                remaining -= used
+            elseif wall_trace
                 kicked, used = _aep_specular_drift!(
                     model, next, s, p, point, kicked, h, impulse, charge,
                     exact_lengths, periodic, remaining,
@@ -518,7 +668,7 @@ end
 function _aep_finish_particles!(model, e, b, half, factors)
     Q = _exact_rational
     change = zero(_CompositeQ)
-    wall_trace = _aep_specular(model)
+    wall_trace = _aep_wall_trace(model)
     for (old, next, factor) in zip(model._particles, model._candidate, factors)
         half_mass = Q(old.m) / 2
         for p in eachindex(old.weight)
@@ -691,7 +841,7 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     next_field = next_sourced._field
     _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
     background = _aep_background(next, model.background_density)
-    charge = _aep_charge(next, background, model._particles, _aep_specular(model))
+    charge = _aep_charge(next, background, model._particles, _aep_wall_trace(model))
     sum(charge; init = zero(_CompositeQ)) == sum(old_sourced._charge; init = zero(_CompositeQ)) ||
         throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
 
@@ -902,7 +1052,17 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                 last_modified_total_energy_defect = particle_work_defect + diagnostics.last_roundoff_work,
             ),
         )
-        _aep_specular(model) && (account = merge(account, _aep_wall_receipts(model)))
+        if _aep_wall_trace(model)
+            wall = _aep_wall_receipts(model)
+            account = merge(account, wall)
+            if _aep_restitution(model)
+                account = merge(
+                    account,
+                    (; particle_work_defect_after_wall =
+                        particle_work_defect - wall.wall_work - wall.wall_velocity_roundoff_work),
+                )
+            end
+        end
         iszero(model._regrid_count) && return account
         return merge(
             account,

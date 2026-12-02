@@ -151,6 +151,34 @@ total face count, and `wall_impulse` as signed normal reaction components
 in lower/upper order for each axis. The kinetic work of the stationary
 specular wall is exactly zero.
 
+## Passive PEC particle restitution
+
+Pass `particle_boundary=:restitution` with `normal_restitution` set to the
+lower and upper face coefficients for each of the x, y and z axes. For
+example, `normal_restitution=((1//2, 3//4), (1, 1), (1, 1))` damps normal
+velocity at the two x faces of a mesh with a conducting x axis.
+Coefficients are finite integers, rationals, or `Float32` and `Float64`
+values in `[0, 1]`. Periodic axes require unit coefficients.
+The default coefficient is one at every face.
+
+During the drift, a wall changes the incident normal velocity from `v⁻` to
+`v⁺ = -εv⁻`. The exact flight clock processes simultaneous faces at one
+time and leaves tangent velocities unchanged. A zero coefficient stops
+motion along its axis for the remainder of that drift. Tangential motion,
+including periodic winding, continues. A contact at the end of the drift
+changes the normal velocity before the final Boris half-kick. The same
+face budget, closed endpoint gather, and exact current continuity checks
+apply. Current follows the successive flight segments, and the closed
+drift transfers no charge through a conducting face.
+
+For each incident normal the wall receives impulse `mW(v⁻ - v⁺)`,
+where `mW` is the macroparticle mass. Its work on the particle is
+`mW(v⁺² - v⁻²)/2`, summed as `wall_work`. Velocities during the flight
+are exact, and rounding the outgoing velocities at the end of the drift
+contributes separately to `wall_velocity_roundoff_work`. The diagnostic
+`particle_work_defect_after_wall` subtracts both terms from the stored
+particle kinetic-energy change minus the electric current work.
+
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
@@ -173,6 +201,15 @@ It validates the rebuilt field configuration, the regridded endpoint charge,
 the original clock, and the last mesh-work receipt before publication.
 Restart preserves earlier physical-step receipts and resumes on the saved mesh.
 
+The restitution policy uses schema 4, including after regridding. It stores
+the wall coefficients, the grouped contacts with exact incoming normals,
+and the mesh ledger. Restore requires these same coefficients and contact
+budget. It checks the incident directions, represented starting state of
+each contacted axis, alternate-face flight times, and ending particle
+positions before publication. A stored regrid permits rebuilding the saved
+hierarchy in a destination with different refinements.
+
 The model uses classical particle kinematics. It admits mobile species and
-zero-weight tracers. Other particle wall laws, subcycling,
-relativistic pushing, and accelerator and distributed backends remain open.
+zero-weight tracers. Moving, thermal, and absorbing particle walls,
+subcycling, relativistic pushing, and accelerator and distributed backends
+remain open.

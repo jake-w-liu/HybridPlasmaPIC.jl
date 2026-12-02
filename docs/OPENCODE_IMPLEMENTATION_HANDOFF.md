@@ -162,9 +162,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04).
 
-**Current state:** The [closed 1D reflection model](YEE_IMPACT_LONGITUDINAL.md) admits bounded repeated contact clusters. [Adaptive Yee specular contacts](ADAPTIVE_YEE_EMPIC.md#specular-pec-particle-contacts) cover repeated 3D faces, edges and corners. General capture/injection, other material laws and broader solver composition remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular and passive per-face restitution on 3D faces, edges and corners. Runtime, moving and thermal walls, capture and emission, and broader composition remain open. [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
 
-**Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`.
+**Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`, `src/models/adaptive_yee_empic.jl`.
 
 **Deliver:** Add complete D2/3 crossed-cell/face/edge/corner paths, repeated impact/capture/injection, transverse/material/sheath/emission laws and surface reservoirs/IDs.
 
@@ -409,7 +409,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** The 3D sourced Yee reference advances fixed coarse/fine topology with reciprocal curl operators and prescribed-path continuity. Coupled adaptive EMPIC also supports grouped specular contacts, field-driven marking, synchronized refinement and coarsening, and hierarchy restart. Runtime qualification, local time synchronization, adaptive hybrid and backend composition remain open. [Sourced Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md).
+**Current state:** The 3D sourced Yee reference advances fixed coarse/fine topology with reciprocal curl operators and prescribed-path continuity. Coupled adaptive EMPIC also supports grouped specular and passive restitution contacts, field-driven marking, synchronized refinement and coarsening, and hierarchy restart. Runtime qualification, local time synchronization, adaptive hybrid and backend composition remain open. [Sourced Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md).
 
 **Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 
