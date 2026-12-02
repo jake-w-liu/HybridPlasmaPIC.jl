@@ -53,7 +53,7 @@ _conduction_quotient_storage(::FourierGrid, ::ElectronClosure) = nothing
 _conduction_quotient_storage(g::FourierGrid, ::ConductingElectrons) = zeros(Rational{BigInt}, g.n)
 _conduction_quotient_storage(
     g::FourierGrid,
-    ::Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons},
+    ::Union{FieldAlignedConductingElectrons,_FluxLimitedTransportClosure},
 ) = zeros(Rational{BigInt}, g.n)
 
 function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
@@ -171,7 +171,7 @@ end
 function _validate_conduction_substep(st::HybridStepper{D,T}, h::T) where {D,T}
     closure = st.model.closure
     # The flux-limited conductivity bound uses each actual pressure stage.
-    closure isa FluxLimitedConductingElectrons && return nothing
+    closure isa _FluxLimitedTransportClosure && return nothing
     κ = _electron_conductivity(closure, T)
     iszero(κ) && return nothing
     return _validate_frozen_conduction_substep(
@@ -202,7 +202,7 @@ function _validate_conduction_stage(
     st::HybridStepper{D,T},
     h,
     quotient,
-    c::FluxLimitedConductingElectrons,
+    c::_FluxLimitedTransportClosure,
 ) where {D,T}
     h isa T || throw(ArgumentError("active flux-limited conduction requires the actual RK substep"))
     κ = _flux_conductivity_upper(c, maximum(quotient), T)
@@ -214,7 +214,7 @@ function _conduction_recommended_κ(
     st::HybridStepper{D,T},
     κ,
     floor,
-    c::FluxLimitedConductingElectrons,
+    c::_FluxLimitedTransportClosure,
 ) where {D,T}
     _validate_evolving_pressure(st.fields.pe, st.g)
     _validate_flux_pressure(st.fields.pe, c)

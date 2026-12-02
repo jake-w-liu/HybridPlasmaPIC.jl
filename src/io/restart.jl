@@ -65,6 +65,8 @@ conductivities and gamma stay in the saved model. Derived norm/gradient scratch
 is not persisted. `FluxLimitedConductingElectrons` requires inner policy 4
 and the exact harmonic flux, channel, preparation and admission tags. Its
 closure parameters and pressure are saved with the carried force and phase.
+`FieldAlignedFluxLimitedConductingElectrons` requires policy 5 and its
+direction and tensor-cap tags. It restores the original conductivities and B.
 Plain and collisional `load_archive!` verify the checksum and
 delegate to their canonical checkpoint restore. All are covered by the unchanged
 schema-4 checksum; `load_archive` checks integrity, not destination compatibility.

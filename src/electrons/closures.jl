@@ -324,11 +324,91 @@ function _electron_conductivity(c::FluxLimitedConductingElectrons, ::Type{T}) wh
     return _field_aligned_coefficient("kappa", c.κ, T)
 end
 
+"""
+    FieldAlignedFluxLimitedConductingElectrons(γ=5/3; κ_parallel, κ_perpendicular=0,
+        electron_mass, alpha=0.4*sqrt(2/pi))
+
+Stored scalar pressure with field-aligned constant conductivity and one
+harmonic saturation factor for the full physical heat-flux vector and the
+diagonal Nyquist channels. The tensor uses all three components of the actual
+stage magnetic field. Unequal conductivities require a nonzero field at each
+cell. Equal conductivities reduce to isotropic constant flux limiting.
+
+See `docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md` for the scope of the cap, entropy
+admission, phase and policy-5 checkpoint.
+"""
+struct FieldAlignedFluxLimitedConductingElectrons{T<:Union{Float32,Float64}} <: ElectronClosure
+    γ::T
+    κ_parallel::T
+    κ_perpendicular::T
+    electron_mass::T
+    α::T
+
+    function FieldAlignedFluxLimitedConductingElectrons{T}(
+        γ::Real = 5 / 3;
+        κ_parallel::Real,
+        κ_perpendicular::Real = 0,
+        electron_mass::Real,
+        alpha::Real = 0.4 * sqrt(2 / pi),
+    ) where {T<:Union{Float32,Float64}}
+        gamma = _require_finite_real("gamma", γ, T)
+        γ > 1 && gamma > one(T) ||
+            throw(ArgumentError("flux-limited electron gamma must be greater than one"))
+        parallel = _field_aligned_coefficient("κ_parallel", κ_parallel, T)
+        perpendicular = _field_aligned_coefficient("κ_perpendicular", κ_perpendicular, T)
+        mass = _flux_limited_positive("electron_mass", electron_mass, T)
+        α = _flux_limited_positive("alpha", alpha, T)
+        return new{T}(gamma, parallel, perpendicular, mass, α)
+    end
+end
+
+function FieldAlignedFluxLimitedConductingElectrons(
+    γ::Real = 5 / 3;
+    κ_parallel::Real,
+    κ_perpendicular::Real = 0,
+    electron_mass::Real,
+    alpha::Real = 0.4 * sqrt(2 / pi),
+)
+    T = float(
+        promote_type(
+            typeof(γ),
+            typeof(κ_parallel),
+            typeof(κ_perpendicular),
+            typeof(electron_mass),
+            typeof(alpha),
+        ),
+    )
+    T === Float32 || T === Float64 ||
+        throw(ArgumentError("flux-limited closure coefficients require Float32 or Float64"))
+    return FieldAlignedFluxLimitedConductingElectrons{T}(
+        γ; κ_parallel, κ_perpendicular, electron_mass, alpha,
+    )
+end
+
+closure_gamma(c::FieldAlignedFluxLimitedConductingElectrons) = c.γ
+_evolves_pressure(::FieldAlignedFluxLimitedConductingElectrons) = true
+_transports_electrons(::FieldAlignedFluxLimitedConductingElectrons) = true
+electron_pressure!(::Any, ::Any, ::FieldAlignedFluxLimitedConductingElectrons) =
+    throw(ArgumentError("FieldAlignedFluxLimitedConductingElectrons requires stored pressure; use ohms_law!"))
+
+function _electron_conductivity(c::FieldAlignedFluxLimitedConductingElectrons, ::Type{T}) where {T}
+    T === Float32 || T === Float64 ||
+        throw(ArgumentError("flux-limited conduction requires a Float32 or Float64 grid"))
+    _flux_limited_positive("electron_mass", c.electron_mass, T)
+    _flux_limited_positive("alpha", c.α, T)
+    parallel = _field_aligned_coefficient("κ_parallel", c.κ_parallel, T)
+    perpendicular = _field_aligned_coefficient("κ_perpendicular", c.κ_perpendicular, T)
+    return max(parallel, perpendicular)
+end
+
+const _FluxLimitedTransportClosure =
+    Union{FluxLimitedConductingElectrons,FieldAlignedFluxLimitedConductingElectrons}
+
 const _ScalarTransportClosure = Union{
     TransportElectrons,
     ConductingElectrons,
     FieldAlignedConductingElectrons,
-    FluxLimitedConductingElectrons,
+    _FluxLimitedTransportClosure,
 }
 closure_gamma(c::FieldAlignedConductingElectrons) = c.γ
 _evolves_pressure(::FieldAlignedConductingElectrons) = true

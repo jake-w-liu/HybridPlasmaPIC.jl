@@ -75,6 +75,54 @@ density and the classical conductivity at each actual RK stage.
 Spitzer estimate. The nonlinear coupled stages can still reject a recommended
 step. Reduce and refine the timestep for the intended simulation.
 
+## Constant field-aligned conductivity
+
+Use `FieldAlignedFluxLimitedConductingElectrons` with `κ_parallel` and
+`κ_perpendicular` to keep directional heat transport under the same physical
+saturation law. Both conductivities are fixed normalized scalars. This
+closure does not apply the isotropic Spitzer temperature law to the tensor.
+
+```julia
+closure = FieldAlignedFluxLimitedConductingElectrons(
+    5 / 3;
+    κ_parallel = 0.02,
+    κ_perpendicular = 0.005,
+    electron_mass = 1 / 1836,
+)
+```
+
+At each actual pressure stage let
+`A = κ_perpendicular*I + (κ_parallel-κ_perpendicular)*B*Bᵀ/(B·B)`.
+The projector uses the three original stored components of B. Unequal
+coefficients require finite nonzero B, including at initialization,
+completed boundaries and restore. An exactly parallel-only or
+perpendicular-only conductivity is admissible. The equal-coefficient
+limit follows the constant-isotropic arithmetic and does not require
+nonzero B. Two zero coefficients follow inactive transport.
+
+Pad the odd spatial gradient `G_D` with zeros outside the grid dimensions
+and form the physical classical flux magnitude from all three components of
+`P=A*G_D`. The Nyquist completion uses `P_N,d=A_dd*N_d(Θ)` on each represented
+axis. One harmonic scale is shared by these rows:
+
+```text
+ℓ = 1 / (1 + sqrt((|P|² + |P_N|²)/q_sat²))
+q_D = -ℓ P
+q_N = -ℓ P_N
+```
+
+An out-of-plane component has zero divergence in D<3 but still limits the
+physical flux. Its exact square is subtracted from the local cap budget
+before the prepared odd and Nyquist components are checked. This certifies
+the same joint cap for the actual prepared inputs to the transforms and their
+remaining physical components. Only the represented odd and Nyquist rows
+enter the conservative source. Axis-line projection preserves zero global
+mean. In ideal channels, `sum(Θ*H) = -sum(ℓ*(G_Dᵀ A G_D + Σ A_dd G_N,d²))`
+is nonpositive since A is positive semidefinite. The code checks projected
+entropy separately from that quadratic argument. For each frozen stage,
+`max(κ_parallel, κ_perpendicular)` bounds the effective tensor norm and
+sets the conservative pure-diffusion cap.
+
 ## Diagnostics and restart
 
 `electron_conduction_diagnostics(st, species)` deposits fresh density at the
@@ -93,13 +141,19 @@ pressure, carried force, fields, phase and clock. They validate the exact
 saturation, channel, two-preparation and admission tags and reconstruct
 derived scratch. A plain matching-concrete-type destination can restore
 active saved parameters into an initially zero-conductivity instance.
-Policies 1–3 retain the existing valid payloads. Collisional composition
+Policy 5 adds the original conductivity pair and requires the full-tensor
+cap and magnetic direction tags. It validates the incoming magnetic field
+under the saved coefficient pair. Policies 1–4 retain their existing
+valid payloads. Collisional composition
 retains its fixed model and outer checkpoint schema. Optional electron–ion
 thermal exchange requires exact agreement with its bound electron mass and
 uses the existing grid gamma requirement of 5/3.
 
 The focused tests use independent four-point Fourier rows, a negative-entropy
 witness, complete steps, rollback and raw/archive continuation. Minimum/latest
-Julia CI and full-step resource validation are pending. Mixed cold fronts,
-anisotropic limiting, arbitrary coefficient fields, physical boundaries,
-implicit, device and MPI execution remain outside this implementation.
+Julia CI and full-step resource validation are pending for the field-aligned
+extension. Its controls compare against independent dense-tensor Fourier rows,
+test the omitted physical component's effect, and exercise the lifecycle and
+restart. Mixed cold fronts, state-dependent tensor coefficients, arbitrary
+coefficient fields, physical boundaries, implicit, device and MPI execution
+remain outside this implementation.

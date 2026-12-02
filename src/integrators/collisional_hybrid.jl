@@ -31,7 +31,7 @@ first-order Lie composition. Call `init!` before active stepping.
 Supports Float32/Float64, D=1:3, standard Vector particle storage, positive ions,
 NGP/CIC/TSC, ideal massless `IsothermalElectrons`, `EvolvingElectrons` or `CGLElectrons`, and
 `TransportElectrons`, `ConductingElectrons`, `FieldAlignedConductingElectrons` or
-`FluxLimitedConductingElectrons`
+`FluxLimitedConductingElectrons` and `FieldAlignedFluxLimitedConductingElectrons`
 with constant `η ≥ 0`, `ηH ≥ 0`
 and `de2 = 0`. Conduction retains its original-quotient numerical policy and guard.
 With stored pressure, initialize `inner.fields.pe` before `init!`; the field
@@ -93,7 +93,7 @@ function _validate_collisional_model(inner::HybridStepper{D,T}) where {D,T}
     model.closure isa
     Union{IsothermalElectrons,EvolvingElectrons,_ScalarTransportClosure,CGLElectrons} || throw(
         ArgumentError(
-            "CollisionalHybridStepper requires IsothermalElectrons, EvolvingElectrons, TransportElectrons, ConductingElectrons, FieldAlignedConductingElectrons, FluxLimitedConductingElectrons or CGLElectrons",
+            "CollisionalHybridStepper requires IsothermalElectrons, EvolvingElectrons, TransportElectrons, ConductingElectrons, FieldAlignedConductingElectrons, FluxLimitedConductingElectrons, FieldAlignedFluxLimitedConductingElectrons or CGLElectrons",
         ),
     )
     if _transports_electrons(model.closure)
@@ -122,6 +122,8 @@ _collisional_closure_values(c::FieldAlignedConductingElectrons) =
     (c.γ, c.κ_parallel, c.κ_perpendicular)
 _collisional_closure_values(c::FluxLimitedConductingElectrons) =
     (c.γ, c.κ, c.electron_mass, c.α, c.conductivity, c.reference_temperature)
+_collisional_closure_values(c::FieldAlignedFluxLimitedConductingElectrons) =
+    (c.γ, c.κ_parallel, c.κ_perpendicular, c.electron_mass, c.α)
 _collisional_closure_values(c::CGLElectrons) = (c.Cperp, c.Cpar)
 
 function _validate_collisional_cgl_coefficients(closure::CGLElectrons{C}) where {C}

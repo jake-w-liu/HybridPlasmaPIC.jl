@@ -62,7 +62,7 @@ end
         @test θ == Q.(pe) ./ Q.(n)
         actual = zeros(Q, g.n)
         work = H._conduction_storage(g, c)
-        report = H._flux_limited_conduction!(actual, θ, one(Q), c, pe, work, g; budget = true)
+        report = H._flux_limited_conduction!(actual, θ, one(Q), c, pe, nothing, work, g; budget = true)
         direct = reference(pe, n, g, c)
         @test norm(Float64.(actual - direct), Inf) <=
               1024eps(T) * max(norm(Float64.(direct), Inf), 1)
@@ -99,6 +99,7 @@ end
         one(Q),
         c,
         pe,
+        nothing,
         work,
         g,
     ))
@@ -225,4 +226,131 @@ end
     step!(coll, species, opts.dt)
     @test st.step[] == 1
 end
+function tensor_reference(pe, theta, B, c, g::FourierGrid{D}; omit_transverse = false) where {D}
+    rows = CartesianIndices(g.n)
+    flux = setprecision(BigFloat, 192) do
+        map(rows) do pos
+            unit = BigFloat[B[j][pos] for j = 1:3]
+            unit /= norm(unit)
+            tensor = BigFloat(c.κ_perpendicular) * Matrix{BigFloat}(LinearAlgebra.I, 3, 3) +
+                (BigFloat(c.κ_parallel) - BigFloat(c.κ_perpendicular)) * (unit * unit')
+            gradient = BigFloat[
+                d <= D ? reference_row(theta, pos, d, g, false) : 0 for d = 1:3
+            ]
+            odd = tensor * gradient
+            nyquist = BigFloat[
+                tensor[d, d] * reference_row(theta, pos, d, g, true) for d = 1:D
+            ]
+            cap = BigFloat(c.α) * BigFloat(pe[pos]) * sqrt(BigFloat(theta[pos]) / BigFloat(c.electron_mass))
+            physical = omit_transverse ? odd[1:D] : odd
+            scale = 1 / (1 + sqrt(sum(abs2, physical) + sum(abs2, nyquist)) / cap)
+            Q.(-scale .* vcat(odd[1:D], nyquist))
+        end
+    end
+    channels = ntuple(j -> map(v -> v[j], flux), 2D)
+    return map(rows) do pos
+        sum(d -> reference_row(channels[D+d], pos, d, g, true) -
+            reference_row(channels[d], pos, d, g, false), 1:D)
+    end
+end
+
+@testset "Tensor saturation includes physical flux outside the grid dimensions" begin
+    for T in (Float32, Float64)
+        g = FourierGrid((4, 4), (T(4), T(4)))
+        c = FieldAlignedFluxLimitedConductingElectrons{T}(
+            2; κ_parallel = 2, κ_perpendicular = 1 / 2, electron_mass = 1 / 2, alpha = 1 / 32,
+        )
+        wave = T[2, -1, 2, -3]
+        pe = map(I -> 1 + (wave[I[1]] + wave[I[2]]) / 64, CartesianIndices(g.n))
+        theta = Q.(pe)
+        B = (
+            map(I -> 1 + T(I[1] - 1) / 16, CartesianIndices(g.n)),
+            map(I -> T(1 / 2) - T(I[2] - 1) / 32, CartesianIndices(g.n)),
+            fill(T(2), g.n),
+        )
+        work = H._conduction_storage(g, c)
+        actual = zeros(Q, g.n)
+        report = H._flux_limited_conduction!(actual, theta, one(Q), c, pe, B, work, g; budget = true)
+        reference = tensor_reference(pe, theta, B, c, g)
+        truncated = tensor_reference(pe, theta, B, c, g; omit_transverse = true)
+        numerical_error = norm(Float64.(actual - reference), Inf)
+        @test numerical_error <= 1024eps(T) * max(norm(Float64.(reference), Inf), 1)
+        @test norm(Float64.(reference - truncated), Inf) > 8 * numerical_error
+        @test iszero(sum(actual)) && report.entropy_bracket == sum(actual ./ theta) > 0
+        @test report.dissipation > 0 && 0 < report.max_prepared_cap_fraction_squared <= 1
+        reversed = zeros(Q, g.n)
+        H._flux_limited_conduction!(reversed, theta, one(Q), c, pe, map(a -> -a, B), work, g)
+        @test reversed == actual
+
+        # A parallel-only tensor can have identically zero heat flux even
+        # with a nonzero perpendicular temperature gradient and Nyquist.
+        parallel = FieldAlignedFluxLimitedConductingElectrons{T}(
+            2; κ_parallel = 2, electron_mass = 1 / 2,
+        )
+        outofplane = (zeros(T, g.n), zeros(T, g.n), fill(T(2), g.n))
+        zero_flux = zeros(Q, g.n)
+        H._flux_limited_conduction!(zero_flux, theta, one(Q), parallel, pe, outofplane, work, g)
+        @test all(iszero, zero_flux)
+    end
+end
+
+@testset "Tensor pressure lifecycle, exact isotropic limit and policy 5" begin
+    coeffs = (electron_mass = 1 / 2, alpha = 1 / 16)
+    equal = FieldAlignedFluxLimitedConductingElectrons(
+        2; κ_parallel = 1 / 32, κ_perpendicular = 1 / 32, coeffs...,
+    )
+    iso = FluxLimitedConductingElectrons(2; kappa = 1 / 32, coeffs...)
+    st, ps = fixture(equal)
+    rs, rp = fixture(iso)
+    init!(st, ps)
+    init!(rs, rp)
+    step!(st, ps, 1 / 1024)
+    step!(rs, rp, 1 / 1024)
+    @test isequal(snapshot(st, ps), snapshot(rs, rp))
+    @test H._checkpoint_state(rs, rp).conduction_policy_version === 4
+    @test H._checkpoint_state(st, ps).conduction_policy_version === 5
+
+    c = FieldAlignedFluxLimitedConductingElectrons(
+        2; κ_parallel = 1 / 4, κ_perpendicular = 1 / 16, coeffs...,
+    )
+    st, ps = fixture(c; ηH = 1 / 128)
+    st.fields.B[1] .= 1
+    init!(st, ps)
+    original_work = st.pressure_work.conduction
+    before = snapshot(st, ps)
+    step!(st, ps, 1 / 1024; NB = 2)
+    @test before.fields.pe != st.fields.pe && before.fields.B != st.fields.B
+    d = electron_conduction_diagnostics(st, ps)
+    @test iszero(d.internal_energy_rate) && d.entropy_rate > 0
+    @test d.entropy_rate == d.entropy_target + d.entropy_chain_defect + d.entropy_adjoint_defect
+
+    saved = deepcopy(H._checkpoint_state(st, ps))
+    invalid_B = ntuple(_ -> zeros(Float64, st.g.n), 3)
+    stable = snapshot(st, ps)
+    @test_throws ArgumentError("unequal conductivities require nonzero magnetic direction") (
+        H._restore_checkpoint_state!(st, ps, merge(saved, (B = invalid_B,)))
+    )
+    @test isequal(snapshot(st, ps), stable)
+    @test_throws ArgumentError H._restore_checkpoint_state!(
+        st, ps, merge(saved, (conduction_direction = :wrong,)),
+    )
+    @test isequal(snapshot(st, ps), stable)
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "tensor.bin"), joinpath(dir, "tensor.hpr")
+        save_checkpoint(raw, st, ps)
+        archive_run(archive, st, ps; rng_seed = 17)
+        zero_c = FieldAlignedFluxLimitedConductingElectrons(2; κ_parallel = 0, coeffs...)
+        r, rp = fixture(zero_c; ηH = 1 / 128)
+        a, ap = fixture(zero_c; ηH = 1 / 128)
+        load_checkpoint!(r, rp, raw)
+        load_archive!(a, ap, archive)
+        step!(st, ps, 1 / 2048)
+        step!(r, rp, 1 / 2048)
+        step!(a, ap, 1 / 2048)
+        @test isequal(snapshot(st, ps), snapshot(r, rp))
+        @test isequal(snapshot(st, ps), snapshot(a, ap))
+    end
+    @test st.pressure_work.conduction === original_work
+end
+
 end

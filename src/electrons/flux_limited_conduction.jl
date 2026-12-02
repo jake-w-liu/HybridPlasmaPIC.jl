@@ -10,7 +10,7 @@ struct _FluxLimitedConductionWorkspace{D}
     cap_remaining::Array{_HeatFluxQ,D}
 end
 
-function _conduction_storage(g::FourierGrid{D}, ::FluxLimitedConductingElectrons) where {D}
+function _conduction_storage(g::FourierGrid{D}, ::_FluxLimitedTransportClosure) where {D}
     return _FluxLimitedConductionWorkspace{D}(
         ntuple(_ -> zeros(_HeatFluxQ, g.n), D),
         ntuple(_ -> zeros(_HeatFluxQ, g.n), D),
@@ -23,9 +23,18 @@ end
 _conduction_arrays(w::_FluxLimitedConductionWorkspace) =
     (w.odd..., w.nyquist..., w.channel, w.heat, w.cap_remaining)
 
+_flux_limited_active(c::FluxLimitedConductingElectrons) = !_particle_stored_zero(c.κ)
+_flux_limited_active(c::FieldAlignedFluxLimitedConductingElectrons) =
+    !_particle_stored_zero(c.κ_parallel) || !_particle_stored_zero(c.κ_perpendicular)
+
+function _validate_field_aligned_direction(c::FieldAlignedFluxLimitedConductingElectrons, B, ::Type)
+    c.κ_parallel == c.κ_perpendicular && return nothing
+    return _field_aligned_direction!(B)
+end
+
 _validate_flux_pressure(pe, ::ElectronClosure) = nothing
-function _validate_flux_pressure(pe, closure::FluxLimitedConductingElectrons)
-    _conduction_zero(closure.κ) && return nothing
+function _validate_flux_pressure(pe, closure::_FluxLimitedTransportClosure)
+    _flux_limited_active(closure) || return nothing
     any(_particle_stored_zero, pe) &&
         !all(_particle_stored_zero, pe) &&
         throw(
@@ -37,7 +46,7 @@ function _validate_flux_pressure(pe, closure::FluxLimitedConductingElectrons)
 end
 
 _validate_conduction_exchange_mass(::ElectronClosure, mass) = nothing
-function _validate_conduction_exchange_mass(closure::FluxLimitedConductingElectrons, mass)
+function _validate_conduction_exchange_mass(closure::_FluxLimitedTransportClosure, mass)
     _exact_rational(closure.electron_mass) == _exact_rational(mass) || throw(
         ArgumentError("flux limiting and electron-ion exchange require the same electron mass"),
     )
@@ -59,6 +68,10 @@ function _flux_conductivity_upper(
     c.conductivity === :constant && return κ
     κ2 = _flux_conductivity_factor(c, κ) * θmax^5
     return iszero(κ2) ? κ2 : _scaled_positive_rational_root(T, κ2, RoundUp)
+end
+
+function _flux_conductivity_upper(c::FieldAlignedFluxLimitedConductingElectrons, θmax, ::Type)
+    return max(_exact_rational(c.κ_parallel), _exact_rational(c.κ_perpendicular))
 end
 
 # c2 is the saturation cap squared. Enclose the mobility, using rational
@@ -87,47 +100,19 @@ end
 
 _flux_cap_square(cap_coefficient, pressure, θ) = cap_coefficient * _exact_rational(pressure)^2 * θ
 
-# Returns the same computed source used by both stage and diagnostic callers.
-# Extra integrations and reciprocal channels are evaluated only for diagnostics.
-function _flux_limited_conduction!(
-    exact,
-    quotient,
-    coefficient,
-    closure::FluxLimitedConductingElectrons,
-    pe,
+function _prepare_isotropic_limited_flux!(
     w::_FluxLimitedConductionWorkspace{D},
-    g::FourierGrid{D,T};
-    budget::Bool = false,
+    quotient,
+    pe,
+    κ,
+    κ_factor,
+    cap_coefficient,
+    spitzer,
+    u,
+    ::Type{T},
+    budget,
 ) where {D,T}
-    _require_conduction_quotient(quotient, g)
-    Q = _HeatFluxQ
-    zeroQ = zero(Q)
-    fill!(w.heat, zeroQ)
-    θ0 = first(quotient)
-    constant = all(==(θ0), quotient)
-    if iszero(closure.κ) || constant
-        return (
-            dissipation = zeroQ,
-            entropy_bracket = zeroQ,
-            entropy_target = zeroQ,
-            entropy_adjoint_target = zeroQ,
-            max_constitutive_cap_fraction_squared = zeroQ,
-            max_prepared_cap_fraction_squared = zeroQ,
-            entropy_domain = iszero(closure.κ) ? :inactive : iszero(θ0) ? :cold : :positive,
-        )
-    end
-    all(>(0), quotient) ||
-        throw(ArgumentError("active nonuniform electron conduction requires positive temperature"))
-    SpectralOperators._laplacian_gain(g.kfull)
-    for d = 1:D
-        _field_aligned_channel!(w.odd[d], quotient, d, false, g)
-        _field_aligned_channel!(w.nyquist[d], quotient, d, true, g)
-    end
-    κ = _exact_rational(closure.κ)
-    κ_factor = _flux_conductivity_factor(closure, κ)
-    cap_coefficient = _exact_rational(closure.α)^2 / _exact_rational(closure.electron_mass)
-    spitzer = closure.conductivity === :spitzer
-    u = BigInt(1) // (BigInt(1) << precision(T))
+    zeroQ = zero(_HeatFluxQ)
     dissipation = entropy_target = constitutive_fraction = zeroQ
     for I in eachindex(quotient)
         θ = quotient[I]
@@ -148,6 +133,121 @@ function _flux_limited_conduction!(
             w.nyquist[d][I] *= -a
         end
     end
+    return dissipation, entropy_target, constitutive_fraction
+end
+
+function _prepare_limited_flux!(
+    w, quotient, pe, closure::FluxLimitedConductingElectrons, B, cap_coefficient, u, T, budget,
+)
+    κ = _exact_rational(closure.κ)
+    κ_factor = _flux_conductivity_factor(closure, κ)
+    return _prepare_isotropic_limited_flux!(
+        w, quotient, pe, κ, κ_factor, cap_coefficient, closure.conductivity === :spitzer, u, T, budget,
+    )
+end
+
+function _prepare_limited_flux!(
+    w::_FluxLimitedConductionWorkspace{D},
+    quotient,
+    pe,
+    closure::FieldAlignedFluxLimitedConductingElectrons,
+    B,
+    cap_coefficient,
+    u,
+    ::Type{T},
+    budget,
+) where {D,T}
+    Q = _HeatFluxQ
+    perpendicular = _exact_rational(closure.κ_perpendicular)
+    difference = _exact_rational(closure.κ_parallel) - perpendicular
+    if iszero(difference)
+        return _prepare_isotropic_limited_flux!(
+            w, quotient, pe, perpendicular, perpendicular^2, cap_coefficient, false, u, T, budget,
+        )
+    end
+    zeroQ, oneQ = zero(Q), one(Q)
+    dissipation = entropy_target = constitutive_fraction = zeroQ
+    for I in eachindex(quotient)
+        θ = quotient[I]
+        c2 = _flux_cap_square(cap_coefficient, pe[I], θ)
+        direction = map(a -> _exact_rational(a[I]), B)
+        norm2 = sum(abs2, direction)
+        projection = difference * sum(d -> direction[d] * w.odd[d][I], 1:D) / norm2
+        # The physical odd flux has three components even in a reduced grid.
+        classical = ntuple(3) do d
+            resolved = d <= D ? perpendicular * w.odd[d][I] : zeroQ
+            resolved + projection * direction[d]
+        end
+        diagonal = ntuple(D) do d
+            _field_aligned_diagonal(direction[d], norm2, perpendicular, difference) *
+                w.nyquist[d][I]
+        end
+        flux2 = sum(abs2, classical) + sum(abs2, diagonal)
+        # The harmonic factor is dimensionless. Include all physical and
+        # completion channels in the same outward cap certificate.
+        factor = iszero(flux2) ? zeroQ : _flux_mobility(T, oneQ, oneQ, flux2, c2, false, u)
+        factor2 = factor^2
+        transverse2 = sum(d -> classical[d]^2, (D+1):3; init = zeroQ)
+        w.cap_remaining[I] = c2 - factor2 * transverse2
+        if budget
+            quadratic = factor * sum(
+                d -> w.odd[d][I] * classical[d] + w.nyquist[d][I] * diagonal[d], 1:D,
+            )
+            dissipation += quadratic
+            entropy_target += quadratic / θ^2
+            constitutive_fraction = max(constitutive_fraction, factor2 * flux2 / c2)
+        end
+        for d = 1:D
+            w.odd[d][I] = -factor * classical[d]
+            w.nyquist[d][I] = -factor * diagonal[d]
+        end
+    end
+    return dissipation, entropy_target, constitutive_fraction
+end
+
+# Returns the same computed source used by both stage and diagnostic callers.
+# Extra integrations and reciprocal channels are evaluated only for diagnostics.
+function _flux_limited_conduction!(
+    exact,
+    quotient,
+    coefficient,
+    closure::_FluxLimitedTransportClosure,
+    pe,
+    B,
+    w::_FluxLimitedConductionWorkspace{D},
+    g::FourierGrid{D,T};
+    budget::Bool = false,
+) where {D,T}
+    _require_conduction_quotient(quotient, g)
+    Q = _HeatFluxQ
+    zeroQ = zero(Q)
+    fill!(w.heat, zeroQ)
+    θ0 = first(quotient)
+    active = _flux_limited_active(closure)
+    constant = all(==(θ0), quotient)
+    _validate_field_aligned_direction(closure, B, T)
+    if !active || constant
+        return (
+            dissipation = zeroQ,
+            entropy_bracket = zeroQ,
+            entropy_target = zeroQ,
+            entropy_adjoint_target = zeroQ,
+            max_constitutive_cap_fraction_squared = zeroQ,
+            max_prepared_cap_fraction_squared = zeroQ,
+            entropy_domain = !active ? :inactive : iszero(θ0) ? :cold : :positive,
+        )
+    end
+    all(>(0), quotient) ||
+        throw(ArgumentError("active nonuniform electron conduction requires positive temperature"))
+    SpectralOperators._laplacian_gain(g.kfull)
+    for d = 1:D
+        _field_aligned_channel!(w.odd[d], quotient, d, false, g)
+        _field_aligned_channel!(w.nyquist[d], quotient, d, true, g)
+    end
+    cap_coefficient = _exact_rational(closure.α)^2 / _exact_rational(closure.electron_mass)
+    u = BigInt(1) // (BigInt(1) << precision(T))
+    dissipation, entropy_target, constitutive_fraction =
+        _prepare_limited_flux!(w, quotient, pe, closure, B, cap_coefficient, u, T, budget)
     for d = 1:D
         _accumulate_flux_channel!(w, w.odd[d], d, false, g)
         iseven(g.n[d]) && _accumulate_flux_channel!(w, w.nyquist[d], d, true, g)
@@ -201,10 +301,10 @@ function _add_transport_conduction!(
     κ,
     pe,
     g,
-    closure::FluxLimitedConductingElectrons,
+    closure::_FluxLimitedTransportClosure,
     B,
     work,
 )
-    _flux_limited_conduction!(exact, quotient, coefficient, closure, pe, work, g)
+    _flux_limited_conduction!(exact, quotient, coefficient, closure, pe, B, work, g)
     return nothing
 end

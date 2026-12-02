@@ -28,13 +28,18 @@ function _validate_field_aligned_direction(
 ) where {T}
     parallel, perpendicular = _field_aligned_conductivities(closure, T)
     parallel == perpendicular && return nothing
+    return _field_aligned_direction!(B, norm2)
+end
+
+function _field_aligned_direction!(B, norm2 = nothing)
     for I in eachindex(B[1], B[2], B[3])
         all(c -> isfinite(B[c][I]), 1:3) ||
             throw(ArgumentError("field-aligned conduction requires finite magnetic direction"))
-        magnitude = sum(c -> _exact_rational(B[c][I])^2, 1:3)
-        iszero(magnitude) &&
+        all(c -> _particle_stored_zero(B[c][I]), 1:3) &&
             throw(ArgumentError("unequal conductivities require nonzero magnetic direction"))
-        norm2 === nothing || (norm2[I] = magnitude)
+        if norm2 !== nothing
+            norm2[I] = sum(c -> _exact_rational(B[c][I])^2, 1:3)
+        end
     end
     return nothing
 end
@@ -111,8 +116,11 @@ end
 # Exact arithmetic here retains the original stored B components and the
 # resolved grid coefficients. The norm is never formed in native arithmetic.
 function _field_aligned_diagonal(B, norm2, I, d, perpendicular, difference)
-    return perpendicular + difference * _exact_rational(B[d][I])^2 / norm2[I]
+    return _field_aligned_diagonal(_exact_rational(B[d][I]), norm2[I], perpendicular, difference)
 end
+
+_field_aligned_diagonal(component, norm2, perpendicular, difference) =
+    perpendicular + difference * component^2 / norm2
 
 function _field_aligned_conduction!(
     exact,

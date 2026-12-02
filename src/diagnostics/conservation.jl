@@ -383,7 +383,7 @@ function electron_conduction_diagnostics(
     species::_HybridPopulations{D,T},
 ) where {D,T}
     closure, g = st.model.closure, st.g
-    closure isa Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons} || throw(
+    closure isa Union{FieldAlignedConductingElectrons,_FluxLimitedTransportClosure} || throw(
         ArgumentError("conduction diagnostics require a field-aligned or flux-limited closure"),
     )
     _validate_pressure_step_state(st, species)
@@ -449,7 +449,7 @@ end
 function _electron_conduction_budget(
     st,
     density,
-    closure::FluxLimitedConductingElectrons,
+    closure::_FluxLimitedTransportClosure,
     g::FourierGrid{D,T},
 ) where {D,T}
     pe = st.fields.pe
@@ -460,7 +460,7 @@ function _electron_conduction_budget(
     source = zeros(Q, g.n)
     quotient = zeros(Q, g.n)
     # Both stages and diagnostics preserve the transport reduction at kappa=0.
-    if !iszero(closure.κ)
+    if _flux_limited_active(closure)
         _conduction_quotient!(quotient, pe, density, g)
     end
     report = _flux_limited_conduction!(
@@ -469,6 +469,7 @@ function _electron_conduction_budget(
         coefficient,
         closure,
         pe,
+        st.fields.B,
         _conduction_storage(g, closure),
         g;
         budget = true,
