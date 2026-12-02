@@ -65,7 +65,8 @@ function _ye_checkpoint_boundary_policies(st)
         return (
             :isolated_dynamic_free_plates,
             :grouped_opening_birth_and_segmented_live_path_and_death,
-            :prescribed_opening_inflow_grouped_drift_capture,
+            st._thermal_inflow === nothing ? :prescribed_opening_inflow_grouped_drift_capture :
+                :deterministic_thermal_inflow_grouped_drift_capture,
         )
     end
     if st._capture === nothing
@@ -118,10 +119,23 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
         name -> getproperty(s, name) === _YE_CHECKPOINT_POLICY_VERSION,
         _YE_CHECKPOINT_POLICY_FIELDS,
     ) || throw(ArgumentError("unsupported Yee electromagnetic checkpoint policy version"))
+    if st._thermal_inflow === nothing
+        !haskey(s, :thermal_inflow) ||
+            throw(ArgumentError("checkpoint thermal inflow requires a thermal reservoir"))
+    else
+        _validate_checkpoint_container(s, (:thermal_inflow,))
+        expected = _ye_thermal_checkpoint_configuration(st._thermal_inflow)
+        typeof(s.thermal_inflow) === typeof(expected) && isequal(s.thermal_inflow, expected) ||
+            throw(ArgumentError("checkpoint thermal inflow configuration or RNG runtime differs"))
+    end
     return nothing
 end
 
+_ye_thermal_checkpoint_configuration(thermal) =
+    merge(thermal, (policy = :floor_exact_fixed_flux_with_keyed_thermal_draws, runtime = _collisional_runtime()))
+
 function _ye_checkpoint_schema(st)
+    st._thermal_inflow !== nothing && return 8
     st._inflow !== nothing && return 7
     st._capture === nothing && return st._layer === nothing ? 2 : 3
     st._drift_contact === nothing && return 4
@@ -183,7 +197,7 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
         _validate_checkpoint_container(s, (:inflow_history,))
         s.inflow_history
     end
-    opening = _ye_validate_inflow(st, inflow, populations, s.step, s.last_dt)
+    opening = _ye_validate_inflow(st, inflow, populations, s.step, s.last_dt; thermal_replay = true)
     clustered = _ye_clustered_capture(st)
     if clustered
         _validate_checkpoint_container(s, (:max_drift_captures,))
@@ -354,6 +368,10 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         end
         if st._inflow !== nothing
             config = merge(config, (; inflow_history = deepcopy(st._inflow[])))
+        end
+        if st._thermal_inflow !== nothing
+            thermal = deepcopy(_ye_thermal_checkpoint_configuration(st._thermal_inflow))
+            config = merge(config, (thermal_inflow = thermal,))
         end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end

@@ -270,3 +270,58 @@ rows. It checks the completed newborn endpoints, replays the represented
 stationary transfer and derives the signed reservoir work from the
 restored records. Subsequent rows are supplied on each call as before.
 The legacy schemas retain their existing boundary contracts.
+
+## Kinetic thermal inflow
+
+An open solver can supply its own opening rows from a fixed kinetic
+reservoir. Pass `thermal_inflow` when constructing the solver and call
+`step!(state, particles, dt)` without a prescribed `inflow` keyword.
+
+```julia
+thermal = (
+    seed=17,
+    max_births=128,
+    sources=(
+        (population=1, side=:left, flux=1//2, weight=1//100,
+         temperature=(1//20, 1//20, 1//20), drift=(0.1, 0.0), tag=1),
+        (population=1, side=:right, flux=1//4, weight=1//100,
+         temperature=(1//16, 1//16, 1//16), tag=2),
+    ),
+)
+state = YeeElectromagneticPIC(grid;
+    shape=YeeTriangularCloud(0.0625), particle_boundary=:open,
+    max_drift_captures=8, thermal_inflow=thermal)
+init!(state, particles)
+step!(state, particles, dt)
+```
+
+Each source supplies positive particle weight per unit time. Its
+`temperature` specifies Cartesian thermal energies. Optional `drift`
+sets the tangential y and z means, and `tag` defaults to zero. At
+completed step `k`, the expected cumulative count is
+`floor(k * dt * flux / weight)` using the exact represented fixed step,
+weight and original flux. The difference from step `k-1` sets the new
+birth count. The exact remainder stays below one marker weight per
+source. `max_births` caps the total births in one step and defaults to
+4,096. `open_boundary.thermal_sources` reports realized cumulative
+counts, latest counts and pending weight.
+
+The inward normal speed has the flux-weighted Rayleigh law with scale
+`sqrt(temperature[1]/mass)`. Tangential components use independent
+Gaussians with the corresponding thermal scales and prescribed means.
+Their deterministic streams are keyed by the source order and its
+cumulative emission ordinal. The initial step requires that the
+extreme normal samples on the open uniform grid both produce valid
+rounded interior endpoints during a full flight. A range or capacity
+failure leaves the source counts and all accepted physical fields
+and particles unchanged.
+
+Thermal births use the existing thickness-aware cloud transfer, path
+current, final kick and signed plate and reservoir budgets. Schema 8
+binds source order, flux, weights, temperatures, drift, tags, seed, birth
+limit and RNG runtime. It verifies the analytically scheduled species
+and face inventories, redraws the latest thermal velocities, and then
+restores the same field and particle phase as prescribed inflow. Actual
+sampling statistics, cold and hot admission limits, independently
+checked work, rollback, fresh-process continuation and resource usage
+remain open.

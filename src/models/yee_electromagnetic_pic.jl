@@ -150,7 +150,7 @@ end
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
                          conductive_layer=nothing, particle_boundary=:reject,
-                         max_drift_captures=1)
+                         max_drift_captures=1, thermal_inflow=nothing)
 
 Synchronized fixed-step nonrelativistic CPU Float32/64 1D3V electromagnetic cloud
 PIC on a closed PEC grid. All x/v/E/B are at integer time. Set admissible
@@ -193,6 +193,9 @@ prescribed `(population, side, weight, velocity, tag)` rows. Each row gives
 an inward 3D drift velocity at the opening of the step. Both plates can
 supply charge, and incumbent arrivals still use grouped drift capture.
 The closing endpoint of every newborn must lie strictly inside the domain.
+An optional `thermal_inflow` configures a fixed flux and flux-weighted
+thermal emission at these same openings. The reservoir supplies the rows
+internally and advances only when the physical step is accepted.
 
 `last_modified_energy_defect` is rounded-diagnostic DeltaK minus field source
 work. `last_physical_energy_change` is the complete original-input change of
@@ -216,7 +219,7 @@ Read-only `Base.Experimental.Const` and atomic-only storage, including standard
 wrappers, reject during preflight. The rejection guarantee excludes OS protection
 changes, custom setter failures and concurrent mutation or stepping.
 """
-struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I}
+struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R}
     g::YeeGrid{1,T}
     shape::S
     background_charge::B
@@ -241,6 +244,7 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I}
     _capture::C
     _drift_contact::F
     _inflow::I
+    _thermal_inflow::R
     max_drift_captures::Int
 end
 function YeeElectromagneticPIC(
@@ -252,6 +256,7 @@ function YeeElectromagneticPIC(
     conductive_layer = nothing,
     particle_boundary::Symbol = :reject,
     max_drift_captures = 1,
+    thermal_inflow = nothing,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open) ||
@@ -259,6 +264,7 @@ function YeeElectromagneticPIC(
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
         throw(ArgumentError("a capture limit above one requires :drift_capture or :open"))
+    thermal = _ye_thermal_configuration(T, thermal_inflow, particle_boundary)
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
@@ -279,7 +285,7 @@ function YeeElectromagneticPIC(
     end
     return YeeElectromagneticPIC{
         T,typeof(shape),typeof(b),typeof(sigma),typeof(layer),typeof(capture),typeof(contact),
-        typeof(inflow),
+        typeof(inflow),typeof(thermal),
     }(
         g,
         shape,
@@ -305,6 +311,7 @@ function YeeElectromagneticPIC(
         capture,
         contact,
         inflow,
+        thermal,
         capture_limit,
     )
 end
@@ -415,6 +422,7 @@ _ye_validate_phase(st::YeeElectromagneticPIC) = _ye_validate_phase_values(
 function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
     _yl_validate_populations(st, species)
+    _ye_thermal_populations(st._thermal_inflow, species)
     _ye_validate_fields(st, st.fields)
     stage = _yl_make_stage(species, species, T)
     right = _yee_closed_right_plate(st.left_plate_charge, st.background_charge, st.g.L[1], species)
@@ -650,6 +658,8 @@ function _ye_zero_opening_amounts()
     return _YeeEMOpeningAmounts((0, 0), (z, z), ((z, z, z), (z, z, z)), (z, z), (z, z))
 end
 
+include("yee_thermal_inflow.jl")
+
 function _ye_initial_inflow(::Type{T}, species) where {T}
     last_id = maximum((id for ps in species for id in ps.id); init = zero(UInt64))
     return _YeeEMOpeningLedger{T}(
@@ -816,7 +826,9 @@ function _ye_replay_opening(st::YeeElectromagneticPIC{T}, ledger, species, step,
     return recent
 end
 
-function _ye_validate_inflow(st::YeeElectromagneticPIC{T}, ledger, species, step, dt) where {T}
+function _ye_validate_inflow(
+    st::YeeElectromagneticPIC{T}, ledger, species, step, dt; thermal_replay = false,
+) where {T}
     if st._inflow === nothing
         ledger === nothing || throw(ArgumentError("electromagnetic closed policy has inflow state"))
         return nothing
@@ -885,6 +897,7 @@ function _ye_validate_inflow(st::YeeElectromagneticPIC{T}, ledger, species, step
                 throw(ArgumentError("latest electromagnetic inflow exceeds species receipts"))
         end
     end
+    _ye_validate_thermal_ledger(st, ledger, species, step, dt; replay = thermal_replay)
     return recent
 end
 
@@ -1586,7 +1599,15 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     stage, g = st._stage[], st.g
     Q = _exact_rational
     duration, length_exact = Q(tau), Q(g.L[1])
-    opening_rows = _ye_admit_inflow(st, species, inflow, duration)
+    thermal = st._thermal_inflow
+    opening_rows = if thermal === nothing
+        _ye_admit_inflow(st, species, inflow, duration)
+    else
+        inflow === nothing || throw(ArgumentError("prescribed inflow cannot override the thermal reservoir"))
+        st.step[] == 0 && _ye_thermal_velocity_support(st, species, duration)
+        phase = _ye_thermal_schedule(thermal, next_step, duration)
+        _ye_thermal_opening_rows(st, phase, species, duration, inflow_history.last_id)
+    end
     half = duration / 2
     capture = nothing
     plan = clustered ? Tuple{_YeeLayerQ,Int,Int,Int}[] : nothing

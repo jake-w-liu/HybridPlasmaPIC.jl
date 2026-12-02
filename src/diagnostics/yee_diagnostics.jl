@@ -798,5 +798,17 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
             (capture, birth) -> map(-, capture, birth), capture.total_impulse, total.impulse,
         ),
     )
+    thermal = st._thermal_inflow
+    if thermal !== nothing
+        schedule = _ye_thermal_schedule(thermal, st.step[], _exact_rational(st.last_dt[]))
+        sources = map(thermal.sources, schedule) do source, phase
+            (
+                population = source.population, side = source.side == 1 ? :left : :right,
+                cumulative_birth_count = phase.count, last_birth_count = phase.count - phase.previous,
+                pending_weight = phase.carry,
+            )
+        end
+        open_boundary = merge(open_boundary, (thermal_sources = sources,))
+    end
     return merge(result, (; open_boundary = deepcopy(open_boundary)))
 end
