@@ -22,6 +22,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Distributed mixed Hall PIC restores field intersections, particle IDs,
   and reservoir phase on a different physical-pencil layout.
   [Distributed restart](docs/DISTRIBUTED_MIXED_HALL_PIC.md#checkpoint-and-restart).
+- Periodic native hybrid accepts CIC or TSC for ion gathers and moments. The
+  charge and three momentum channels share one exact pencil exchange, and
+  schema 6 retains TSC state across layout changes.
+  [Pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md).
 - Actual-pencil hybrid advances scalar electron pressure within the Hall RK4
   stages, with exact thermal work and schema-2 repartitionable restart.
   [Distributed pressure](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-adiabatic-pressure).

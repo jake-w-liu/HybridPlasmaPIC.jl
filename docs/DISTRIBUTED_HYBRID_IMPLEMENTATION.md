@@ -54,8 +54,10 @@ magnetic divergence.
 Particle ownership follows the physical-pencil owner of the wrapped lower-cell
 node for either shape. The stencil visits eight terms for CIC or twenty-seven
 for TSC. Repeated periodic nodes on tiny axes retain all their weighted terms.
-Electric and magnetic gathers share the request for remote nodes. Exact moments
-route to their node owners, independently of which pencil owns the particle.
+Electric and magnetic gathers share the request for remote nodes. Each moment
+stage evaluates the stencil once for all four channels and routes one exact
+charge-and-momentum row per remote node in a single exchange. Each channel is
+rounded after its own global sum and volume division.
 Local counts can change through migration. Owner objects remain stable.
 Component leaves may be replaced, so
 references to old leaves do not track migration. IDs/tags persist without ID

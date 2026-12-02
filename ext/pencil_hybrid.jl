@@ -468,13 +468,10 @@ function _pencil_hybrid_moments!(
     midpoints = nothing,
 ) where {T}
     f = model._candidate
-    for (i, out) in enumerate((f.n, f.ui...))
-        _pencil_deposit_moments!(
-            out, species, model.g, model._layout, zero(T), i - 1, context;
-            midpoints,
-            shape = model.shape,
-        )
-    end
+    _pencil_deposit_moments!(
+        (f.n, f.ui...), species, model.g, model._layout, ntuple(_ -> zero(T), Val(4)),
+        (0, 1, 2, 3), context; midpoints, shape = model.shape,
+    )
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,

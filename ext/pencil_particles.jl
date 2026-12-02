@@ -433,8 +433,7 @@ function _pencil_gather_fields(
     end
 end
 
-# Exact contributions cross ranks before division/rounding, so no partial
-# density or charge product needs to fit the working precision.
+# Exact contributions cross ranks before volume division and grid rounding.
 function _pencil_deposit_moments!(
     out,
     species,
@@ -446,77 +445,99 @@ function _pencil_deposit_moments!(
     midpoints = nothing,
     shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
 )
+    return _pencil_deposit_moments!(
+        (out,), species, g, layout, (background,), (component,), context; midpoints, shape,
+    )
+end
+
+function _pencil_deposit_moments!(
+    outputs::NTuple{F},
+    species,
+    g,
+    layout,
+    backgrounds::NTuple{F},
+    components::NTuple{F,Int},
+    context;
+    midpoints = nothing,
+    shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
+) where {F}
+    Q = HybridPlasmaPIC._exact_rational
+    out = first(outputs)
+    storage = map(parent, outputs)
     T = eltype(parent(out))
-    sums, outgoing =
-        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "stencil moment preparation") do
-            0 <= component <= 3 || throw(ArgumentError("PIC moment component must be in 0:3"))
-            midpoints === nothing ||
-                length(midpoints) == length(species) ||
-                throw(ArgumentError("PIC midpoint rows must match species"))
-            exact = fill!(similar(out, _PencilCharge), zero(_PencilCharge))
-            owned = PencilArrays.global_view(exact)
-            packets = [Dict{_PencilNode,_PencilCharge}() for _ in layout.by_rank]
-            for (s, ps) in enumerate(species)
-                charge = HybridPlasmaPIC._exact_rational(ps.q)
-                factors = component == 0 ? (ps.weight,) : (ps.weight, ps.v[component])
-                midpoints === nothing ||
-                    HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
-                try
-                    HybridPlasmaPIC._foreach_exact_moment_contribution(
-                        ps,
-                        factors,
-                        g,
-                        shape,
-                    ) do node, weight
-                        value = charge * weight
-                        if !iszero(value)
-                            rank = _pencil_node_owner(layout, node)
-                            if rank == layout.rank
-                                owned[node...] += value
-                            else
-                                packets[rank][node] =
-                                    get(packets[rank], node, zero(_PencilCharge)) + value
-                            end
-                        end
-                    end
-                finally
-                    midpoints === nothing ||
-                        HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+    Row = NTuple{F,_PencilCharge}
+    zero_row = ntuple(_ -> zero(_PencilCharge), Val(F))
+    comm = g.fft.comm
+    sums, outgoing = HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment preparation") do
+        all(c -> 0 <= c <= 3, components) ||
+            throw(ArgumentError("PIC moment component must be in 0:3"))
+        all(a -> eltype(a) === T && axes(a) == axes(first(storage)), storage) ||
+            throw(DimensionMismatch("PIC moment outputs must match precision and local axes"))
+        midpoints === nothing || length(midpoints) == length(species) ||
+            throw(ArgumentError("PIC midpoint rows must match species"))
+        exact = fill!(similar(out, Row), zero_row)
+        owned = PencilArrays.global_view(exact)
+        packets = [Dict{_PencilNode,Row}() for _ in layout.by_rank]
+        for (s, ps) in enumerate(species)
+            charge = Q(ps.q)
+            function factors(p)
+                return map(components) do c
+                    c == 0 ? charge : charge * Q(ps.v[c][p])
                 end
             end
-            bytes = [
-                isempty(packet) ? UInt8[] :
-                HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
-                packet in packets
-            ]
-            exact, bytes
+            midpoints === nothing ||
+                HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+            try
+                HybridPlasmaPIC._foreach_exact_particle_contribution(
+                    ps, (ps.weight,), g, shape, Val(:periodic), factors,
+                ) do node, weight, marker_factors
+                    iszero(weight) && return nothing
+                    value = map(factor -> weight * factor, marker_factors)
+                    all(iszero, value) && return nothing
+                    rank = _pencil_node_owner(layout, node)
+                    if rank == layout.rank
+                        owned[node...] = map(+, owned[node...], value)
+                    else
+                        previous = get(packets[rank], node, zero_row)
+                        packets[rank][node] = map(+, previous, value)
+                    end
+                    return nothing
+                end
+            finally
+                midpoints === nothing ||
+                    HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+            end
         end
-    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, g.fft.comm)
-    return HybridPlasmaPIC._mpi_collective_stage(
-        g.fft.comm,
-        context,
-        "stencil moment assembly and rounding",
-    ) do
+        bytes = [
+            isempty(packet) ? UInt8[] :
+            HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
+            packet in packets
+        ]
+        return exact, bytes
+    end
+    chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
+    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment assembly and rounding") do
         owned = PencilArrays.global_view(sums)
         for chunk in chunks
             isempty(chunk) && continue
-            packet = HybridPlasmaPIC._deserialize_mpi_payload(
-                Vector{Pair{_PencilNode,_PencilCharge}},
-                chunk,
-            )
+            packet = HybridPlasmaPIC._deserialize_mpi_payload(Vector{Pair{_PencilNode,Row}}, chunk)
             for (node, value) in packet
                 _pencil_contains(layout.by_rank[layout.rank], node) ||
                     throw(ArgumentError("stencil moment contribution was delivered to a nonowner"))
-                owned[node...] += value
+                owned[node...] = map(+, owned[node...], value)
             end
         end
-        Q = HybridPlasmaPIC._exact_rational
-        volume, offset = prod(Q, g.dx), Q(background)
-        for I in eachindex(parent(out), parent(sums))
-            value = HybridPlasmaPIC._from_exact(T, offset + parent(sums)[I] / volume)
-            isfinite(value) || throw(ArgumentError("complete distributed stencil moment is not finite"))
-            parent(out)[I] = value
+        volume = prod(Q, g.dx)
+        offsets = map(Q, backgrounds)
+        total = parent(sums)
+        for I in eachindex(total)
+            row = total[I]
+            for c in eachindex(storage)
+                value = HybridPlasmaPIC._from_exact(T, offsets[c] + row[c] / volume)
+                isfinite(value) || throw(ArgumentError("complete distributed stencil moment is not finite"))
+                storage[c][I] = value
+            end
         end
-        nothing
+        return nothing
     end
 end
