@@ -1,4 +1,4 @@
-# Terminal particle capture in bounded Yee electromagnetics
+# Particle capture in bounded Yee electromagnetics
 
 `YeeElectromagneticPIC` can retire one particle into an isolated conducting
 plate at a synchronized step boundary. It evolves both transverse
@@ -82,9 +82,59 @@ underlying write permissions are outside the transaction contract.
 The terminal policy uses schema 4 in raw checkpoints and checksummed
 archives. Restore checks the policy and layer configuration, fixed clock,
 live and captured source inventory, derived plate charges, wall receipts
-and both endpoints of the last field-energy balance before publication. The original event-free
-schemas 2 and 3 remain available for their matching configurations.
-Earlier-in-step or simultaneous capture, continuous event localization,
-sheaths, re-emission, and moving or external-circuit walls remain open.
-Runtime numerical, restart, compiler and resource qualification for the
-terminal policy remains pending.
+and both endpoints of the last field-energy balance before publication.
+The original event-free schemas 2 and 3 remain available for their matching
+configurations.
+
+## Earliest capture during the drift
+
+Set `particle_boundary=:drift_capture` to allow one isolated arrival during
+the external drift:
+
+```julia
+state = YeeElectromagneticPIC(grid;
+    shape=YeeTriangularCloud(0.0625), particle_boundary=:drift_capture)
+init!(state, particles)
+step!(state, particles, dt)
+capture = yee_electromagnetic_diagnostics(state, particles).drift_capture
+```
+
+The opening Boris half-kick sets a represented drift velocity `u`.
+The solver finds the earliest exact positive `(wall-x)/uₓ` over the entire
+live population through the represented external `dt`. Exact ties reject.
+At the selected time, the solver advances the field with the live deposited
+current over the first segment. The arriving particle's entire cloud then
+transfers into the plate through the longitudinal death row. Its wall
+momentum and kinetic receipts use the incoming drift velocity. All surviving
+particles continue over any exact positive remainder and receive the final
+Boris half-kick. This order also applies to a hit at the end of the drift.
+The terminal policy above retains its own final kick before capture.
+
+The interior split uses exact elapsed time and exact intermediate centers.
+Each live segment deposits the longitudinal current and both transverse
+currents against its own start, endpoint, duration, and transverse
+velocities. Captured charge contributes no second live segment. Exact
+longitudinal continuity telescopes through the two live segments and the
+death impulse with the plate-charge increment. The final stored endpoint
+is used for the last live charge deposition. The solver applies the
+canonical Yee curl and source rows to each duration without first rounding
+it, then rounds the field stage outcomes to grid precision.
+
+Every live segment contributes its own energy-work bracket. The wall still
+uses the same signed passive receipt `K+Wdeath`. The optional conductive
+layer keeps its two outer damping stages and per-face loss measurement.
+The external clock retains its fixed represented `dt` and advances once.
+The entire transaction rejects if a survivor would hit a second wall within
+the same external drift, the later stage cannot be represented, or an
+energy or admissibility check fails. Ordinary particle vectors retain their
+identities and survivors keep their order.
+
+Checkpoints and archives use schema 5 for this policy. In addition to the
+common capture ledger, it stores the incoming start, exact local elapsed
+time and both live work terms. Restore checks the represented drift reaches
+its plate at that time and that the live work terms sum to the macro receipt.
+The elapsed time is relative to the last step. This map resolves an event
+of its linear drift; continuous-force contact certification, multiple in-step
+captures, sheaths, re-emission, and moving or external-circuit walls remain
+open. Runtime numerical, restart, compiler and resource qualification
+remain pending for both capture policies.

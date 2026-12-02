@@ -66,10 +66,22 @@ function _ye_checkpoint_boundary_policies(st)
             :isolated_left_derived_right, :original_source_path_exact_rounded, :strict_event_free,
         )
     end
+    if st._drift_contact === nothing
+        return (
+            :isolated_dynamic_free_plates,
+            :live_path_then_stationary_death,
+            :terminal_passive_capture,
+        )
+    end
     return (
-        :isolated_dynamic_free_plates, :live_path_then_stationary_death, :terminal_passive_capture,
+        :isolated_dynamic_free_plates,
+        :segmented_live_path_and_stationary_death,
+        :earliest_drift_capture,
     )
 end
+
+_ye_checkpoint_integrator_policy(st) = st._drift_contact === nothing ?
+    :synchronized_boris_kdk_yee : :synchronized_boris_segmented_drift_yee
 
 function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     _yee_closed_validate_checkpoint_configuration(s, st)
@@ -81,7 +93,7 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
         s.current_policy === current &&
         s.pec_policy === :stored_zero_tangent_E_Bx &&
         s.event_policy === event &&
-        s.integrator_policy === :synchronized_boris_kdk_yee &&
+        s.integrator_policy === _ye_checkpoint_integrator_policy(st) &&
         s.velocity_phase === :synchronized &&
         s.field_phase === :synchronized &&
         s.timestep_policy === :fixed_after_first_success &&
@@ -95,7 +107,10 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     return nothing
 end
 
-_ye_checkpoint_schema(st) = st._capture === nothing ? (st._layer === nothing ? 2 : 3) : 4
+function _ye_checkpoint_schema(st)
+    st._capture === nothing && return st._layer === nothing ? 2 : 3
+    return st._drift_contact === nothing ? 4 : 5
+end
 
 function _ye_layer_checkpoint_config(layer)
     return (
@@ -144,6 +159,12 @@ function _ye_validate_layer_checkpoint(s, st, fields)
 end
 
 function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
+    if st._drift_contact === nothing
+        !haskey(s, :drift_contact) ||
+            throw(ArgumentError("checkpoint drift phase requires the drift capture policy"))
+    else
+        _validate_checkpoint_container(s, (:drift_contact,))
+    end
     if st._capture === nothing
         !haskey(s, :capture_history) ||
             throw(ArgumentError("event-free Yee checkpoints cannot contain capture state"))
@@ -163,6 +184,9 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     )
     layer === nothing || layer.last_defect == history.last_field_defect ||
         throw(ArgumentError("checkpoint layer and capture field budgets differ"))
+    if st._drift_contact !== nothing
+        _ye_validate_drift_contact(st, s.drift_contact, history, s.last_dt)
+    end
     return nothing
 end
 
@@ -240,7 +264,7 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         current_policy = current,
         pec_policy = :stored_zero_tangent_E_Bx,
         event_policy = event,
-        integrator_policy = :synchronized_boris_kdk_yee,
+        integrator_policy = _ye_checkpoint_integrator_policy(st),
         velocity_phase = :synchronized,
         field_phase = :synchronized,
         timestep_policy = :fixed_after_first_success,
@@ -285,6 +309,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
     end
     if st._capture !== nothing
         config = merge(config, (; capture_history = deepcopy(st._capture[])))
+        if st._drift_contact !== nothing
+            config = merge(config, (; drift_contact = deepcopy(st._drift_contact[])))
+        end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end
     return config
@@ -305,6 +332,7 @@ function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
     st.last_physical_energy_change[] = saved.last_physical_energy_change
     layer === nothing || (layer.ledger[] = ledger)
     st._capture === nothing || (st._capture[] = saved.capture_history)
+    st._drift_contact === nothing || (st._drift_contact[] = saved.drift_contact)
     return st
 end
 

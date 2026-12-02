@@ -661,6 +661,8 @@ face loss, source work and the signed physical field-balance defect for
 the last step and cumulatively. The terminal capture tier also reports
 dynamic free plates, the terminal particle record, vector wall impulse,
 separate transport and death work, and the signed combined energy defect.
+The drift capture tier adds the exact elapsed event time and the two live
+segment work receipts.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -739,5 +741,10 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
         last_particle_transport_defect = capture.last_total_defect - capture.last_field_defect,
         last_total_defect = capture.last_total_defect,
     )
-    return merge(result, (terminal_capture = deepcopy(status),))
+    if st._drift_contact === nothing
+        return merge(result, (terminal_capture = deepcopy(status),))
+    end
+    flight = st._drift_contact[]
+    _ye_validate_drift_contact(st, flight, capture, st.last_dt[])
+    return merge(result, (drift_capture = deepcopy(merge(status, (; flight))),))
 end

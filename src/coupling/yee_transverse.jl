@@ -40,15 +40,24 @@ end
 # Complete original signed current entries. No per-particle grid matrices or
 # physical partial currents are published; final PEC endpoints remain zero.
 function _yee_transverse_impulse!(out, species, candidates, g::YeeGrid{1,T}, shape, dt::T) where {T}
+    start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], candidates)
+    return _yee_transverse_impulse!(out, species, candidates, g, shape, dt, start, finish)
+end
+
+function _yee_transverse_impulse!(
+    out, species, velocities, g::YeeGrid{1,T}, shape, dt, start, finish,
+) where {T}
     h, delta = _exact_rational(g.L[1]) / g.n[1], _exact_rational(g.dx[1])
     a, tau = _exact_rational(shape.half_width), _exact_rational(dt)
     twoa2, path_denom = 2a^2, 24a^2
     sums = ntuple(_ -> zeros(Rational{BigInt}, g.n[1] + 1), 2)
-    for (ps, candidate) in zip(species, candidates), p in eachindex(ps.weight)
+    for (ps, motion, before, after) in zip(species, velocities, start, finish),
+        p in eachindex(ps.weight)
+
         charge = _exact_rational(ps.q) * _exact_rational(ps.weight[p])
         iszero(charge) && continue
-        x, y = _exact_rational(ps.x[1][p]), _exact_rational(candidate.x[1][p])
-        factors = ntuple(c -> charge * tau * _exact_rational(candidate.v[c+1][p]) / delta, 2)
+        x, y = _exact_rational(before[p]), _exact_rational(after[p])
+        factors = ntuple(c -> charge * tau * _exact_rational(motion.v[c+1][p]) / delta, 2)
         all(iszero, factors) && continue
         nodes = _yee_cloud_node_span(x, y, h, a, g.n[1])
         first_node = first(nodes)
