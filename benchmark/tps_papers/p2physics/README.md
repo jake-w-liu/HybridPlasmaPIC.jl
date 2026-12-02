@@ -39,3 +39,26 @@ operator at **off-mode** frequencies in both sectors, and checks every complex
 entry, each work/storage/loss budget and two Hermite controls. The `.c128`
 files are little-endian complex Float64 matrices, column-major. Neither these
 raw local outputs nor any paper/source archive belongs in this repository.
+
+## Ambient half-space
+
+`e = TPSOpenKinetics.half_range_exterior(;nx=24,perpendicular_degree=2,
+electrostatic=false)`, `scattering(e,λ,:left)` and `scattering(e,λ,:right)`.
+The positive half-Gaussian measure is integrated in Julia (a reorthogonalized
+Stieltjes recurrence on a resolved auxiliary rule). The spatial generator
+retains the normal kinetic current. Ordered complex Schur selects solutions
+decaying into the specified half-space; `R = [ff fk; kf kk]` maps **outgoing
+to incoming** characteristics, with the photon channels first. The full unscaled
+outgoing/incoming characteristic maps are `co`, `ci`. In electrostatic control
+the field state is `(φ,λEx+Jx)` and there is one optical-coordinate pair rather
+than the two Maxwell pairs. No fitted radiation impedance enters either map.
+
+```sh
+julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/p2physics/exterior_probes.jl "$OUT/exterior_native"
+"$PYTHON" -B benchmark/tps_papers/p2physics/verify_exterior.py "$PAPER_ROOT/priority2_research" "$OUT/exterior_native"
+```
+
+The verifier rebuilds both production half-spaces at 24 and 32 velocities. It
+compares every entry in each of `ff`, `fk`, `kf`, `kk` for two off-pole frequencies
+and both faces, plus the velocity nodes and weights. Scattering is tested in the
+physical coordinates, not by comparing gauge-dependent Schur vectors.

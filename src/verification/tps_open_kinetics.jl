@@ -229,4 +229,6 @@ function cold_action(c::ColdCore, λ, F::AbstractVecOrMat; diagnostics = false)
     return answer, (; work, storage, upwind, closure, residual = work - storage - upwind - closure)
 end
 
+include("tps_open_kinetics_exterior.jl")
+
 end
