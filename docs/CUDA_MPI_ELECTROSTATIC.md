@@ -145,17 +145,32 @@ because atomic scatter and reduction trees round in execution order.
 `save_mpi_checkpoint(dir, st)` writes checksummed rank shards into a
 fresh generation on a shared filesystem. The rank-zero manifest
 publishes only after all shards close. Prior generations are retained
-for existing readers. `load_mpi_checkpoint!(st, dir)` requires the same
-rank order, grid, slab layout, fixed timestep, migration policy and
-species parameters. The neighbor policy uses schema 1. The arbitrary
-policy uses schema 2 and preserves the two global winding diagnostics.
+for existing readers. `load_mpi_checkpoint!(st, dir)` defaults to the
+saved rank count, rank order and slab layout. The neighbor policy uses
+schema 1. The arbitrary policy uses schema 2 and preserves the two
+global winding diagnostics.
 Each rank verifies its shard and prepares changed-count replacements.
 Restoring preserves its actual synchronized fields and particles
 without evolving or reconstructing them. Use exclusive coordination
 for checkpoint writers and trusted Julia serialization input.
 
+On a different number of ranks, construct the target with the same
+grid, fixed timestep, background, species factors and migration policy.
+Each target rank can supply empty seed populations of the saved species.
+Use `load_mpi_checkpoint!(st, dir; repartition=true)` collectively. The
+new ranks divide the old shard reads, verify each checksum and distribute
+the saved field values by contiguous geometric overlap. Each reader
+routes particle records to the new owners, which verify their device
+ownership before publication. Fields and particle values retain their
+stored bits, with particle order determined by reader round and source.
+The synchronized clock and global winding diagnostic carry over. The
+new layout starts with zero historical per-rank migration counts.
+Later trajectories can round differently as scatter order and the
+distributed Gauss reduction change. Save the repartitioned state to a
+different directory to keep the old layout's checkpoint available.
+
 Qualification requires actual multiple NVIDIA devices and MPI to
-measure cross-rank transport, restart, late rejection and resources at
-matched error. Dynamic load balancing, changed-layout restart, GPU-aware
-direct transport, higher-dimensional domains and electromagnetic
-dynamics remain separate capabilities.
+measure cross-rank transport, same- and changed-layout restart, late
+rejection and resources at matched error. Dynamic load balancing,
+GPU-aware direct transport, higher-dimensional domains and
+electromagnetic dynamics remain separate capabilities.

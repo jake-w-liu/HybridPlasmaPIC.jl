@@ -9,7 +9,7 @@ const _DCP_STATE_KEYS = (
 
 _dcp_phase(st) = (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
-_dcp_schema(st) = _dcp_is_arbitrary(st.configuration) ? 2 : 1
+_dcp_schema(cfg) = _dcp_is_arbitrary(cfg) ? 2 : 1
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
@@ -19,7 +19,7 @@ function _dcp_snapshot_locked(st)
     return _dcp_gpu(st, "owned snapshot") do
         _dcp_ready(st)
         state = (
-            integrator = :cuda_mpi_slab_es_d1, schema = _dcp_schema(st),
+            integrator = :cuda_mpi_slab_es_d1, schema = _dcp_schema(st.configuration),
             configuration = st.configuration,
             rank = st.rank, owned = _dcp_owned(st), phase = _dcp_phase(st),
             fields = (rho = Array(st.fields.rho), Ex = Array(st.fields.Ex)),
@@ -61,28 +61,34 @@ function _dcp_checkpoint_phase(p, st)
     return nothing
 end
 
-function _dcp_manifest(m, st)
+function _dcp_manifest(m, st; repartition = false)
     _ch_keys(m, (:integrator, :schema, :configuration, :phase, :generation, :sha256))
-    m.integrator === :cuda_mpi_slab_es_manifest && m.schema === _dcp_schema(st) &&
-        typeof(m.configuration) === typeof(st.configuration) &&
-        isequal(m.configuration, st.configuration) ||
+    cfg = st.configuration
+    m.integrator === :cuda_mpi_slab_es_manifest && m.schema === _dcp_schema(cfg) &&
+        typeof(m.configuration) === typeof(cfg) ||
+        throw(ArgumentError("MPI/CUDA slab checkpoint schema or configuration type differs"))
+    saved_ranks = m.configuration.ranks
+    expected = repartition ? merge(cfg, (ranks = saved_ranks,)) : cfg
+    2 <= saved_ranks <= only(cfg.n) && isequal(m.configuration, expected) ||
         throw(ArgumentError("MPI/CUDA slab requires its exact saved layout and configuration"))
     _dcp_checkpoint_phase(m.phase, st)
     m.generation isa String && startswith(m.generation, _DCP_GENERATION) &&
         basename(m.generation) == m.generation && !occursin('\\', m.generation) ||
         throw(ArgumentError("invalid MPI/CUDA slab checkpoint generation name"))
-    m.sha256 isa Vector{UInt8} && length(m.sha256) == 32 * st.size ||
+    m.sha256 isa Vector{UInt8} && length(m.sha256) == 32 * saved_ranks ||
         throw(ArgumentError("invalid MPI/CUDA slab checksum inventory"))
     return nothing
 end
 
-function _dcp_shard(s, st, phase)
-    arbitrary = _dcp_is_arbitrary(st.configuration)
+_dcp_shard(s, st, phase) = _dcp_shard(s, st.configuration, st.rank, _dcp_owned(st), phase)
+
+function _dcp_shard(s, cfg, rank, owned, phase)
+    arbitrary = _dcp_is_arbitrary(cfg)
     _ch_keys(s, arbitrary ? (_DCP_STATE_KEYS..., :winding) : _DCP_STATE_KEYS)
-    s.integrator === :cuda_mpi_slab_es_d1 && s.schema === _dcp_schema(st) &&
-        typeof(s.configuration) === typeof(st.configuration) &&
-        isequal(s.configuration, st.configuration) &&
-        isequal(s.rank, st.rank) && isequal(s.owned, _dcp_owned(st)) &&
+    s.integrator === :cuda_mpi_slab_es_d1 && s.schema === _dcp_schema(cfg) &&
+        typeof(s.configuration) === typeof(cfg) &&
+        isequal(s.configuration, cfg) &&
+        isequal(s.rank, rank) && isequal(s.owned, owned) &&
         isequal(s.phase, phase) ||
         throw(ArgumentError("MPI/CUDA slab rank snapshot policy, ownership or phase differs"))
     s.transfer isa NTuple{2,Int} && all(>=(0), s.transfer) &&
@@ -98,15 +104,15 @@ function _dcp_shard(s, st, phase)
     _ch_keys(s.fields, (:rho, :Ex))
     arrays = AbstractArray[]
     for a in values(s.fields)
-        _ch_host_vector(a, Float64, _dcp_count(st.slab))
+        _ch_host_vector(a, Float64, owned[2] - owned[1] + 1)
         push!(arrays, a)
     end
     _ch_host_supported(values(s.fields))
-    s.species isa Vector && length(s.species) == length(st.species) ||
+    s.species isa Vector && length(s.species) == length(cfg.species) ||
         throw(ArgumentError("MPI/CUDA slab snapshot populations differ"))
     for (i, p) in enumerate(s.species)
         _ch_keys(p, _CH_PARTICLE_KEYS)
-        p.q isa Float64 && p.m isa Float64 && isequal((p.q, p.m), st.configuration.species[i]) ||
+        p.q isa Float64 && p.m isa Float64 && isequal((p.q, p.m), cfg.species[i]) ||
             throw(ArgumentError("MPI/CUDA slab saved original particle factors differ"))
         p.x isa Tuple{Vector{Float64}} && p.v isa NTuple{3,Vector{Float64}} &&
             p.weight isa Vector{Float64} ||
@@ -118,7 +124,7 @@ function _dcp_shard(s, st, phase)
         _ch_host_vector(p.id, UInt64, count)
         _ch_host_vector(p.tag, UInt32, count)
         _ch_host_supported(physical)
-        all(x -> 0 <= x < only(st.configuration.L), only(p.x)) && all(>=(0), p.weight) ||
+        all(x -> 0 <= x < only(cfg.L), only(p.x)) && all(>=(0), p.weight) ||
             throw(ArgumentError("MPI/CUDA slab saved positions or weights are invalid"))
         append!(arrays, (physical..., p.id, p.tag))
     end
@@ -133,8 +139,8 @@ end
     save_mpi_checkpoint(dir, st::CUDAMPIElectrostaticStepper)
 
 Write each rank's owned state to a fresh generation in a shared directory.
-After all rank files are complete, atomically publish the common checksummed
-manifest. Prior generations remain available to existing readers.
+After all rank files are complete, atomically publish the common manifest
+with their checksums. Prior generations remain available to existing readers.
 """
 function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
     return _dcp_operation(st, :checkpoint_save) do
@@ -166,7 +172,7 @@ function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
         _dcp_stage(st, "checkpoint manifest publication") do
             if st.rank == 0
                 manifest = (
-                    integrator = :cuda_mpi_slab_es_manifest, schema = _dcp_schema(st),
+                    integrator = :cuda_mpi_slab_es_manifest, schema = _dcp_schema(st.configuration),
                     configuration = st.configuration, phase = state.phase,
                     generation = generation, sha256 = checksums,
                 )
@@ -201,33 +207,48 @@ function _dcp_restore!(st, state, phase)
     )
 end
 
+function _dcp_read_shard(base, manifest, rank, owned)
+    filename = _dcp_filename(joinpath(base, manifest.generation), rank)
+    begin_index = 32 * rank + 1
+    expected = view(manifest.sha256, begin_index:begin_index+31)
+    saved = open(filename, "r") do io
+        SHA.sha256(io) == expected ||
+            throw(ArgumentError("MPI/CUDA slab rank checkpoint checksum differs"))
+        seekstart(io)
+        Serialization.deserialize(io)
+    end
+    _dcp_shard(saved, manifest.configuration, rank, owned, manifest.phase)
+    return saved
+end
+
 """
-    load_mpi_checkpoint!(st::CUDAMPIElectrostaticStepper, dir)
+    load_mpi_checkpoint!(st::CUDAMPIElectrostaticStepper, dir; repartition=false)
 
 Verify all saved rank checksums and ownership against the same rank-ordered
-layout. Prepare changed-count device replacements and restore stored fields
-and the synchronized clock only after every rank admits its candidates.
+layout by default. Set `repartition=true` to redistribute the stored fields
+and particles to a different rank count on the same grid. Every rank must
+admit its replacements before the saved fields and clock are published.
 """
-function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir)
+function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir; repartition = false)
     return _dcp_operation(st, :checkpoint_restore) do
         base = _dcp_path(st, dir)
+        policy = _dcp_stage(st, "checkpoint repartition policy") do
+            repartition isa Bool || throw(ArgumentError("checkpoint repartition must be a Bool"))
+            repartition
+        end
+        _dcp_agree(st.comm, "checkpoint repartition policy", policy)
         manifest = _dcp_stage(st, "checkpoint manifest read") do
             st.rank == 0 ? Serialization.deserialize(joinpath(base, _DCP_MANIFEST)) : nothing
         end
         manifest = _DCPMPI.bcast(manifest, 0, st.comm)
+        _dcp_stage(st, "checkpoint manifest validation") do
+            _dcp_manifest(manifest, st; repartition = policy)
+        end
+        if manifest.configuration.ranks != st.size
+            return _dcp_restore_remapped!(st, base, manifest)
+        end
         state = _dcp_stage(st, "checksum and rank ownership validation") do
-            _dcp_manifest(manifest, st)
-            filename = _dcp_filename(joinpath(base, manifest.generation), st.rank)
-            begin_index = 32 * st.rank + 1
-            expected = view(manifest.sha256, begin_index:begin_index+31)
-            saved = open(filename, "r") do io
-                SHA.sha256(io) == expected ||
-                    throw(ArgumentError("MPI/CUDA slab rank checkpoint checksum differs"))
-                seekstart(io)
-                Serialization.deserialize(io)
-            end
-            _dcp_shard(saved, st, manifest.phase)
-            saved
+            _dcp_read_shard(base, manifest, st.rank, _dcp_owned(st))
         end
         if _dcp_is_arbitrary(st.configuration)
             _dcp_agree(st.comm, "restored global winding receipt", state.winding)
@@ -235,6 +256,8 @@ function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir)
         _dcp_restore!(st, state, manifest.phase)
     end
 end
+
+include("repartition.jl")
 
 """
     cuda_mpi_electrostatic_diagnostics(st)

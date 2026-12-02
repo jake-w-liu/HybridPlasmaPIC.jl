@@ -184,13 +184,8 @@ function _dcp_pack_routed!(
                 _ch_flag!(status, 4, p, 6)
                 return nothing
             end
-            send[offset + 1] = reinterpret(UInt64, x[p])
-            send[offset + 2] = reinterpret(UInt64, vx[p])
-            send[offset + 3] = reinterpret(UInt64, v2[p])
-            send[offset + 4] = reinterpret(UInt64, v3[p])
-            send[offset + 5] = reinterpret(UInt64, weight[p])
-            send[offset + 6] = id[p]
-            send[offset + 7] = UInt64(tag[p])
+            record = _dcp_record(x[p], vx[p], v2[p], v3[p], weight[p], id[p], tag[p])
+            _dcp_store_record!(send, offset, record)
             send[offset + 8] = UInt64(destination[p])
         end
     end
@@ -263,23 +258,26 @@ function _dcp_route_general(st, packed)
         send_counts, send_offsets, send = _dcp_stage(st, "rank-routed migrant preparation") do
             _dcp_routed_send(p, st)
         end
-        recv_counts = _DCPMPI.Alltoall(_DCPMPI.UBuffer(send_counts, 1), st.comm)
-        recv_offsets, recv = _dcp_stage(st, "rank-routed arrival allocation") do
-            all(c -> c >= 0 && rem(c, _DCP_WORDS) == 0, recv_counts) &&
-                iszero(recv_counts[st.rank + 1]) ||
-                throw(ArgumentError("MPI/CUDA slab routed arrival word count is invalid"))
-            offsets, count = _CH._mpi_byte_displacements(recv_counts)
-            p.kept + count ÷ _DCP_WORDS <= _DCP_LIMIT ||
-                throw(ArgumentError("MPI/CUDA slab arbitrary arrivals exceed local capacity"))
-            offsets, Vector{UInt64}(undef, count)
-        end
-        _DCPMPI.Alltoallv!(
-            _DCPMPI.VBuffer(send, send_counts, send_offsets),
-            _DCPMPI.VBuffer(recv, recv_counts, recv_offsets),
-            st.comm,
-        )
-        recv
+        _dcp_exchange_routed(st, send_counts, send_offsets, send, p.kept)
     end
+end
+
+function _dcp_exchange_routed(st, send_counts, send_offsets, send, kept)
+    recv_counts = _DCPMPI.Alltoall(_DCPMPI.UBuffer(send_counts, 1), st.comm)
+    recv_offsets, recv = _dcp_stage(st, "rank-routed arrival allocation") do
+        all(c -> c >= 0 && rem(c, _DCP_WORDS) == 0, recv_counts) &&
+            iszero(recv_counts[st.rank + 1]) ||
+            throw(ArgumentError("MPI/CUDA slab routed arrival word count is invalid"))
+        offsets, count = _CH._mpi_byte_displacements(recv_counts)
+        kept + count ÷ _DCP_WORDS <= _DCP_LIMIT ||
+            throw(ArgumentError("MPI/CUDA slab routed arrivals exceed local capacity"))
+        offsets, Vector{UInt64}(undef, count)
+    end
+    return _DCPMPI.Alltoallv!(
+        _DCPMPI.VBuffer(send, send_counts, send_offsets),
+        _DCPMPI.VBuffer(recv, recv_counts, recv_offsets),
+        st.comm,
+    )
 end
 
 function _dcp_winding_report(st, packed)

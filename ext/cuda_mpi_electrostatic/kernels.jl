@@ -126,6 +126,28 @@ end
 
 const _DCP_WORDS = 7
 
+@inline function _dcp_record(x, vx, v2, v3, weight, id, tag)
+    return (
+        reinterpret(UInt64, x), reinterpret(UInt64, vx), reinterpret(UInt64, v2),
+        reinterpret(UInt64, v3), reinterpret(UInt64, weight), id, UInt64(tag),
+    )
+end
+
+@inline function _dcp_store_record!(packet, offset, record)
+    @inbounds for c in 1:_DCP_WORDS
+        packet[offset + c] = record[c]
+    end
+    return nothing
+end
+
+@inline function _dcp_read_record(packet, offset)
+    @inbounds return (
+        reinterpret(Float64, packet[offset + 1]), reinterpret(Float64, packet[offset + 2]),
+        reinterpret(Float64, packet[offset + 3]), reinterpret(Float64, packet[offset + 4]),
+        reinterpret(Float64, packet[offset + 5]), packet[offset + 6], packet[offset + 7],
+    )
+end
+
 function _dcp_pack!(status, send, masks, scan, x, vx, v2, v3, weight, id, tag, count)
     p = _ch_index()
     if p <= count
@@ -133,13 +155,8 @@ function _dcp_pack!(status, send, masks, scan, x, vx, v2, v3, weight, id, tag, c
             if !iszero(masks[c][p])
                 offset = _DCP_WORDS * (Int(scan[c][p]) - 1)
                 packet = send[c - 1]
-                packet[offset + 1] = reinterpret(UInt64, x[p])
-                packet[offset + 2] = reinterpret(UInt64, vx[p])
-                packet[offset + 3] = reinterpret(UInt64, v2[p])
-                packet[offset + 4] = reinterpret(UInt64, v3[p])
-                packet[offset + 5] = reinterpret(UInt64, weight[p])
-                packet[offset + 6] = id[p]
-                packet[offset + 7] = UInt64(tag[p])
+                record = _dcp_record(x[p], vx[p], v2[p], v3[p], weight[p], id[p], tag[p])
+                _dcp_store_record!(packet, offset, record)
             end
         end
     end
@@ -165,18 +182,13 @@ function _dcp_unpack!(status, dest, packet, start, count)
         j = start + p
         offset = _DCP_WORDS * (p - 1)
         @inbounds begin
-            dest[1][j] = reinterpret(Float64, packet[offset + 1])
-            dest[2][j] = reinterpret(Float64, packet[offset + 2])
-            dest[3][j] = reinterpret(Float64, packet[offset + 3])
-            dest[4][j] = reinterpret(Float64, packet[offset + 4])
-            dest[5][j] = reinterpret(Float64, packet[offset + 5])
-            dest[6][j] = packet[offset + 6]
-            value = packet[offset + 7]
-            if value > typemax(UInt32)
+            x, vx, v2, v3, weight, id, tag = _dcp_read_record(packet, offset)
+            if tag > typemax(UInt32)
                 _ch_flag!(status, 1, p, 7)
                 return nothing
             end
-            dest[7][j] = UInt32(value)
+            dest[1][j], dest[2][j], dest[3][j] = x, vx, v2
+            dest[4][j], dest[5][j], dest[6][j], dest[7][j] = v3, weight, id, UInt32(tag)
         end
     end
     return nothing

@@ -53,6 +53,7 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
 end
 
 _dcp_count(slab) = slab.upper - slab.lower + 1
+_dcp_bounds(n, rank, ranks) = (rank * n ÷ ranks + 1, (rank + 1) * n ÷ ranks)
 _dcp_stage(f, comm, label) = _CH._mpi_collective_stage(f, comm, _DCP_CONTEXT, label)
 _dcp_stage(f, st::_ResidentCUDAMPIES, label) = _dcp_stage(f, st.comm, label)
 
@@ -223,7 +224,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
                 _ch_scope(context, stream) do
                     total = only(cfg.n)
                     slab = _DCPSlab(
-                        rank * total ÷ size + 1, (rank + 1) * total ÷ size,
+                        _dcp_bounds(total, rank, size)...,
                         mod(rank - 1, size), mod(rank + 1, size),
                     )
                     count = _dcp_count(slab)
