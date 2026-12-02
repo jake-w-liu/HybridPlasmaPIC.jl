@@ -5,7 +5,10 @@ Time convention: `exp(λt + i k_y y)`, with `λ = γ + iω`, normalized to `ω_p
 The target branches are the high-frequency minus and plus parity modes. A
 pairwise reversal is not a count of all unstable poles, or an independent
 initial-value experiment. See [the checked native run](RUN_RESULTS.md) for
-measured poles, signed work rates, profile changes and scope limits.
+measured poles, signed work rates, profile changes and scope limits. For a
+separate bounded-spectrum measurement seeded by one complete physical level,
+see [the calibrated adaptive experiment](ADAPTIVE_CENSUS.md). It neither waits
+for nor certifies a completed dyadic sweep.
 
 `native.jl` uses `TPSOpenKinetics` for freshly built trapped/passing orbits,
 localized cold Hermite–DG currents and the warm exterior, and `TPSOpenModes`
