@@ -2110,8 +2110,11 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                 last_modified_total_energy_defect = particle_work_defect + diagnostics.last_roundoff_work,
             ),
         )
+        launch_energy = zero(_CompositeQ)
         if _aep_wall_trace(model)
-            _aep_validate_emission(model, emission, model._particles, model._wall_events, subcycle, field.step, field.last_dt)
+            launch_energy = _aep_validate_emission(
+                model, emission, model._particles, model._wall_events, subcycle, field.step, field.last_dt,
+            )
             _aep_validate_capture_state(model, model._capture, model._particles, field.step)
             events = _aep_report_events(subcycle, model._wall_events)
             _aep_validate_capture_history(model._capture, events, model._particles; emission, trace)
@@ -2148,13 +2151,8 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                     ),
                 ))
                 if emission !== nothing
-                    supplied_energy = trace === nothing ? account.emitted.launch_energy :
-                                      _aep_opening_account(
-                                          _aep_recent_opening_rows(emission, trace), model._particles,
-                                          model.coupling.topology,
-                                      ).energy
                     account = merge(account, (
-                        subcycle_wall_work = supplied_energy - account.subcycle_capture.wall_energy,
+                        subcycle_wall_work = launch_energy - account.subcycle_capture.wall_energy,
                     ))
                 end
             end

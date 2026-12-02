@@ -210,7 +210,7 @@ function _aep_validate_emission(
     if !_aep_open(model)
         state === nothing && trace === nothing ||
             throw(ArgumentError("adaptive EMPIC policy has an unexpected emission ledger"))
-        return nothing
+        return zero(_CompositeQ)
     end
     state isa _AdaptiveYeeEmissionState{T} &&
         length(state.counts) == length(state.charge) == length(species) && size(state.faces) == (2, 3) ||
@@ -244,8 +244,7 @@ function _aep_validate_emission(
                 throw(ArgumentError("adaptive EMPIC emission has a receipt on an inactive face"))
         end
     end
-    _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count, opening_capture)
-    return nothing
+    return _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count, opening_capture)
 end
 
 function _aep_verify_opening(
@@ -271,7 +270,7 @@ function _aep_verify_opening(
             throw(ArgumentError("adaptive EMPIC captured ID is invalid, repeated or still live"))
         captures[event.id] = (capture_first + (i - 1), event)
     end
-    iszero(recent_count) && return nothing
+    iszero(recent_count) && return zero(_CompositeQ)
     recent = _aep_opening_account(_aep_recent_opening_rows(state, trace), species, topology)
     for (s, ps) in enumerate(species)
         remaining = state.counts[s] - recent.counts[s]
@@ -321,7 +320,7 @@ function _aep_verify_opening(
             end
         end
     end
-    return nothing
+    return recent.energy
 end
 
 function _aep_emission_diagnostics(model, wall, state, step)
