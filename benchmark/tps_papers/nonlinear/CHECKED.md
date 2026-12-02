@@ -16,6 +16,8 @@ One branch per row; each is a fresh evolution through **both** density half step
 | Run checked to τ=160.155 | Steps | Measured ΔW₀ | Final field energy | Maximum energy defect |
 |---|---:|---:|---:|---:|
 | reference | 3274 | 2.945321341507274e-7 | 3.829472666551007e-12 | 7.886e-13 |
+| grid | 4343 | 2.9416919417044773e-7 | 3.824487348030755e-12 | 3.244e-12 |
+| half_amplitude | 3149 | 2.4956283934842996e-7 | 4.557678302282528e-12 | 8.061e-13 |
 | positive_history | 3274 | 2.945150260744078e-7 | 3.829585533574601e-12 | 7.877e-13 |
 | positive_reset | 2535 | −3.781948909589342e-14 (unresolved) | 8.270192382487562e-31 | 1.734e-12 |
 
@@ -24,3 +26,5 @@ The reference work differs from the independent archive by `1.30e-14` absolute (
 Conditional comparison only: the reference duration `0.733310408 ms`, work `4.879745958e-9 J/m³`, and final additional field `−3.266662005e-4` (in `mₑv₀ν*/e` units) come from the new solve. `conditional_work.jl` uses the **archived conditional 3V force estimates** as comparators; it does not use them as a source, and does not recompute the collision baseline. At collision step `.0025` its full-window collision / escape+bath integrals are `1.2851811222566636e-4` / `2.1011822034111653e-6`. Native excess work is `0.225489%` of their sum and `0.00268781%` including wave-free ramp work. All three conditional-step integrals match the archived check within `3.87e-13` relative. No integrated uncertainty bound is inferred from per-snapshot conditional errors.
 
 **Adverse reset measurement:** the native and archived signed work traces do **not** agree to the separate strict pointwise bound `1.031e-14` (observed maximum difference `1.747e-14`, 86% of the archive peak). Neither trace reaches its own energy-resolution scale: peak `3.782e-14` vs `1.734e-12` native, `2.035e-14` vs `1e-12` archived. `verify.py` retains both the failed signed comparison and this below-floor control; an injected interior `8e-12` spike is rejected, even with the endpoint left unchanged. No reset work sign or relative amplification is resolved. The three newly solved finite-work branches and paired phase-space panels were checked; largest displayed reset `|δf|/Fref` is `1.92e-12`.
+
+The 32,769-node velocity/advection refinement changed the direct work by `−0.1232259%`, and halving all electric and particle seed modes gave `0.84731956` times the nominal work. The two complete traces and full-resolution endpoint slices were independently checked. The fine grid has a larger (`3.244e-12`) energy defect than the nominal grid: energy closure alone is not the convergence test.
