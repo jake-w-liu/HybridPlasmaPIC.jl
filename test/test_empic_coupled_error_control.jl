@@ -449,19 +449,13 @@ end
 @testset "Planar initialization retains the longitudinal Gauss null modes" begin
     for T in (Float32, Float64),
         (seed, expected) in (
-            ((3/8, -1/8, 1/4, -1/4), (5/16, -3/16, 5/16, -3/16)),
-            ((1/8, 1/4, 3/8), (1/4, 1/4, 1/4)),
+            ((3 / 8, -1 / 8, 1 / 4, -1 / 4), (5 / 16, -3 / 16, 5 / 16, -3 / 16)),
+            ((1 / 8, 1 / 4, 3 / 8), (1 / 4, 1 / 4, 1 / 4)),
         )
 
         g = FourierGrid((length(seed),), (one(T),))
         species = [ParticleSet{1,T}(1; q = zero(T))]
-        st = EMPIC1D(
-            g,
-            species;
-            species_dt = T[1/2],
-            event_budget = 32,
-            error_control = control(T),
-        )
+        st = EMPIC1D(g, species; species_dt = T[1/2], event_budget = 32, error_control = control(T))
         st.Ex .= T.(seed)
         init_empic!(st, species)
         @test Tuple(st.Ex) == T.(expected)

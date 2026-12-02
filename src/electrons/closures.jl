@@ -269,17 +269,25 @@ function FluxLimitedConductingElectrons(
     conductivity::Symbol = :constant,
     reference_temperature::Real = 1,
 )
-    T = float(promote_type(
-        typeof(γ),
-        typeof(kappa),
-        typeof(electron_mass),
-        typeof(alpha),
-        typeof(reference_temperature),
-    ))
-    T === Float32 || T === Float64 ||
+    T = float(
+        promote_type(
+            typeof(γ),
+            typeof(kappa),
+            typeof(electron_mass),
+            typeof(alpha),
+            typeof(reference_temperature),
+        ),
+    )
+    T === Float32 ||
+        T === Float64 ||
         throw(ArgumentError("flux-limited closure coefficients require Float32 or Float64"))
     return FluxLimitedConductingElectrons{T}(
-        γ; kappa, electron_mass, alpha, conductivity, reference_temperature,
+        γ;
+        kappa,
+        electron_mass,
+        alpha,
+        conductivity,
+        reference_temperature,
     )
 end
 
@@ -291,7 +299,8 @@ function _flux_limited_positive(name, value, ::Type{T}) where {T}
 end
 
 function _validate_flux_conductivity_law(conductivity)
-    conductivity === :constant || conductivity === :spitzer ||
+    conductivity === :constant ||
+        conductivity === :spitzer ||
         throw(ArgumentError("flux-limited conductivity must be :constant or :spitzer"))
     return nothing
 end
@@ -303,7 +312,8 @@ electron_pressure!(::Any, ::Any, ::FluxLimitedConductingElectrons) =
     throw(ArgumentError("FluxLimitedConductingElectrons requires stored pressure; use ohms_law!"))
 
 function _electron_conductivity(c::FluxLimitedConductingElectrons, ::Type{T}) where {T}
-    T === Float32 || T === Float64 ||
+    T === Float32 ||
+        T === Float64 ||
         throw(ArgumentError("flux-limited conduction requires a Float32 or Float64 grid"))
     _validate_flux_conductivity_law(c.conductivity)
     _flux_limited_positive("electron_mass", c.electron_mass, T)
@@ -314,13 +324,12 @@ function _electron_conductivity(c::FluxLimitedConductingElectrons, ::Type{T}) wh
     return _field_aligned_coefficient("kappa", c.κ, T)
 end
 
-const _ScalarTransportClosure =
-    Union{
-        TransportElectrons,
-        ConductingElectrons,
-        FieldAlignedConductingElectrons,
-        FluxLimitedConductingElectrons,
-    }
+const _ScalarTransportClosure = Union{
+    TransportElectrons,
+    ConductingElectrons,
+    FieldAlignedConductingElectrons,
+    FluxLimitedConductingElectrons,
+}
 closure_gamma(c::FieldAlignedConductingElectrons) = c.γ
 _evolves_pressure(::FieldAlignedConductingElectrons) = true
 _transports_electrons(::FieldAlignedConductingElectrons) = true

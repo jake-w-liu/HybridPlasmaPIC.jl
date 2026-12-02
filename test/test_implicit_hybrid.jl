@@ -182,11 +182,11 @@ end
     for T in (Float32, Float64), sign in (-1, 1), dt in (1 / 128, 1 / 16)
         g = FourierGrid((4,), (one(T),))
         ps = ParticleSet{1,T}(4; q = one(T), m = T(mass))
-        x0 = T[0, 1 / 4, 1 / 2, 3 / 4]
+        x0 = T[0, 1/4, 1/2, 3/4]
         copyto!(ps.x[1], x0)
         set_density_weight!(ps, T(n0), g)
         fill!(ps.v[1], zero(T))
-        mode = ComplexF64[1, sign * im, -1, -sign * im]
+        mode = ComplexF64[1, sign*im, -1, -sign*im]
         ps.v[2] .= real.(initial[1] .* mode)
         ps.v[3] .= imag.(initial[1] .* mode)
         model = HybridModel(IsothermalElectrons(zero(T)); nfloor = T(1 / 4))
@@ -199,7 +199,7 @@ end
         step!(st, species, T(dt))
 
         k = sign * 2π
-        A = im * Bx * [0.0 k / (mass * n0); k k^2 / n0]
+        A = im * Bx * [0.0 k/(mass*n0); k k^2/n0]
         half = dt / 2
         expected = (I - half * A) \ ((I + half * A) * initial)
         # Check all nodes, so contamination by other modes also fails. Eight
@@ -208,10 +208,7 @@ end
         # two-mode control. All initial block scales equal one.
         tol = 8 * Float64(st.last_report.tolerance) + 256eps(T)
         velocity_error = norm(complex.(ps.v[2], ps.v[3]) .- expected[1] .* mode, Inf)
-        magnetic_error = norm(
-            complex.(st.fields.B[2], st.fields.B[3]) .- expected[2] .* mode,
-            Inf,
-        )
+        magnetic_error = norm(complex.(st.fields.B[2], st.fields.B[3]) .- expected[2] .* mode, Inf)
         @info "Implicit hybrid spatial amplification" T sign dt velocity_error magnetic_error tol
         @test velocity_error <= tol
         @test magnetic_error <= tol

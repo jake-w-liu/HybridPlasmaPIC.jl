@@ -54,8 +54,7 @@ _conduction_quotient_storage(g::FourierGrid, ::ConductingElectrons) = zeros(Rati
 _conduction_quotient_storage(
     g::FourierGrid,
     ::Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons},
-) =
-    zeros(Rational{BigInt}, g.n)
+) = zeros(Rational{BigInt}, g.n)
 
 function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
     _evolves_pressure(closure) || return nothing
@@ -176,7 +175,11 @@ function _validate_conduction_substep(st::HybridStepper{D,T}, h::T) where {D,T}
     κ = _electron_conductivity(closure, T)
     iszero(κ) && return nothing
     return _validate_frozen_conduction_substep(
-        h, T(closure.γ), _exact_rational(κ), minimum(st.fn), st.g,
+        h,
+        T(closure.γ),
+        _exact_rational(κ),
+        minimum(st.fn),
+        st.g,
     )
 end
 
@@ -275,9 +278,7 @@ function recommended_dt(
     κ_bound = _conduction_recommended_κ(st, κ, floor, st.model.closure)
     iszero(κ_bound) && return result
     limit = _exact_rational(_integrator_real_axis_limit(:rk4))
-    decay =
-        _exact_rational(_pressure_heat_gamma(γ)) * κ_bound * gain /
-        _exact_rational(floor)
+    decay = _exact_rational(_pressure_heat_gamma(γ)) * κ_bound * gain / _exact_rational(floor)
     safety_exact = safety isa AbstractFloat ? _exact_rational(safety) : Rational{BigInt}(safety)
     bound = Rational{BigInt}(NB) * safety_exact * limit / decay
     # The largest represented admissible h avoids a potentially long search

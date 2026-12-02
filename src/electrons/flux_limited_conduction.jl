@@ -26,21 +26,28 @@ _conduction_arrays(w::_FluxLimitedConductionWorkspace) =
 _validate_flux_pressure(pe, ::ElectronClosure) = nothing
 function _validate_flux_pressure(pe, closure::FluxLimitedConductingElectrons)
     _conduction_zero(closure.κ) && return nothing
-    any(_particle_stored_zero, pe) && !all(_particle_stored_zero, pe) &&
-        throw(ArgumentError("active flux-limited conduction requires positive pressure or a wholly cold state"))
+    any(_particle_stored_zero, pe) &&
+        !all(_particle_stored_zero, pe) &&
+        throw(
+            ArgumentError(
+                "active flux-limited conduction requires positive pressure or a wholly cold state",
+            ),
+        )
     return nothing
 end
 
 _validate_conduction_exchange_mass(::ElectronClosure, mass) = nothing
 function _validate_conduction_exchange_mass(closure::FluxLimitedConductingElectrons, mass)
-    _exact_rational(closure.electron_mass) == _exact_rational(mass) ||
-        throw(ArgumentError("flux limiting and electron-ion exchange require the same electron mass"))
+    _exact_rational(closure.electron_mass) == _exact_rational(mass) || throw(
+        ArgumentError("flux limiting and electron-ion exchange require the same electron mass"),
+    )
     return nothing
 end
 
 function _flux_conductivity_factor(c::FluxLimitedConductingElectrons, κ::_HeatFluxQ)
     squared = κ^2
-    return c.conductivity === :spitzer ? squared / _exact_rational(c.reference_temperature)^5 : squared
+    return c.conductivity === :spitzer ? squared / _exact_rational(c.reference_temperature)^5 :
+           squared
 end
 
 function _flux_conductivity_upper(
@@ -78,8 +85,7 @@ function _flux_mobility(
     return lo
 end
 
-_flux_cap_square(cap_coefficient, pressure, θ) =
-    cap_coefficient * _exact_rational(pressure)^2 * θ
+_flux_cap_square(cap_coefficient, pressure, θ) = cap_coefficient * _exact_rational(pressure)^2 * θ
 
 # Returns the same computed source used by both stage and diagnostic callers.
 # Extra integrations and reciprocal channels are evaluated only for diagnostics.
@@ -147,8 +153,7 @@ function _flux_limited_conduction!(
         iseven(g.n[d]) && _accumulate_flux_channel!(w, w.nyquist[d], d, true, g)
     end
     entropy = sum(I -> w.heat[I] / quotient[I], eachindex(quotient))
-    entropy >= 0 ||
-        throw(ArgumentError("projected electron conductive source decreases entropy"))
+    entropy >= 0 || throw(ArgumentError("projected electron conductive source decreases entropy"))
     for I in eachindex(exact, w.heat)
         exact[I] += coefficient * w.heat[I]
     end

@@ -383,8 +383,9 @@ function electron_conduction_diagnostics(
     species::_HybridPopulations{D,T},
 ) where {D,T}
     closure, g = st.model.closure, st.g
-    closure isa Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons} ||
-        throw(ArgumentError("conduction diagnostics require a field-aligned or flux-limited closure"))
+    closure isa Union{FieldAlignedConductingElectrons,FluxLimitedConductingElectrons} || throw(
+        ArgumentError("conduction diagnostics require a field-aligned or flux-limited closure"),
+    )
     _validate_pressure_step_state(st, species)
     density = zeros(T, g.n)
     if species isa ParticleSet
@@ -405,7 +406,12 @@ function electron_conduction_diagnostics(
     return _electron_conduction_budget(st, density, closure, g)
 end
 
-function _electron_conduction_budget(st, density, closure::FieldAlignedConductingElectrons, g::FourierGrid{D,T}) where {D,T}
+function _electron_conduction_budget(
+    st,
+    density,
+    closure::FieldAlignedConductingElectrons,
+    g::FourierGrid{D,T},
+) where {D,T}
     Q = Rational{BigInt}
     source = zeros(Q, g.n)
     quotient = zeros(Q, g.n)
@@ -458,7 +464,13 @@ function _electron_conduction_budget(
         _conduction_quotient!(quotient, pe, density, g)
     end
     report = _flux_limited_conduction!(
-        source, quotient, coefficient, closure, pe, _conduction_storage(g, closure), g;
+        source,
+        quotient,
+        coefficient,
+        closure,
+        pe,
+        _conduction_storage(g, closure),
+        g;
         budget = true,
     )
     variance_rate = volume * sum(I -> quotient[I] * source[I], eachindex(source))
@@ -477,8 +489,10 @@ function _electron_conduction_budget(
         entropy_domain = report.entropy_domain,
         entropy_rate = entropy_scale * report.entropy_bracket,
         entropy_target = entropy_scale * report.entropy_target,
-        entropy_chain_defect = entropy_scale * (report.entropy_adjoint_target - report.entropy_target),
-        entropy_adjoint_defect = entropy_scale * (report.entropy_bracket - report.entropy_adjoint_target),
+        entropy_chain_defect = entropy_scale *
+                               (report.entropy_adjoint_target - report.entropy_target),
+        entropy_adjoint_defect = entropy_scale *
+                                 (report.entropy_bracket - report.entropy_adjoint_target),
         max_constitutive_cap_fraction_squared = report.max_constitutive_cap_fraction_squared,
         max_prepared_cap_fraction_squared = report.max_prepared_cap_fraction_squared,
     )

@@ -23,7 +23,8 @@ function reference(p, n, g::FourierGrid{D}, c) where {D}
         κ = BigFloat(c.κ)
         mobility = map(rows) do I
             temperature = BigFloat(θ[I])
-            k = c.conductivity === :spitzer ?
+            k =
+                c.conductivity === :spitzer ?
                 κ * (temperature / BigFloat(c.reference_temperature))^(BigFloat(5) / 2) : κ
             cap = BigFloat(c.α) * BigFloat(p[I]) * sqrt(temperature / BigFloat(c.electron_mass))
             magnitude = sqrt(sum(j -> BigFloat(gradient[j][I])^2, eachindex(gradient)))
@@ -33,8 +34,7 @@ function reference(p, n, g::FourierGrid{D}, c) where {D}
     end
     return map(rows) do I
         sum(
-            d -> reference_row(flux[D+d], I, d, g, true) -
-                 reference_row(flux[d], I, d, g, false),
+            d -> reference_row(flux[D+d], I, d, g, true) - reference_row(flux[d], I, d, g, false),
             1:D,
         )
     end
@@ -44,8 +44,12 @@ end
     for T in (Float32, Float64), law in (:constant, :spitzer)
         g = FourierGrid((4, 4), (T(4), T(4)))
         c = FluxLimitedConductingElectrons{T}(
-            2; kappa = 3 / 8, electron_mass = 1 / 2, alpha = 1 / 4,
-            conductivity = law, reference_temperature = 3 / 2,
+            2;
+            kappa = 3 / 8,
+            electron_mass = 1 / 2,
+            alpha = 1 / 4,
+            conductivity = law,
+            reference_temperature = 3 / 2,
         )
         # Both axes have odd and Nyquist content and exercise the common cap.
         # The small non-dyadic perturbation comes from the actual density.
@@ -60,7 +64,8 @@ end
         work = H._conduction_storage(g, c)
         report = H._flux_limited_conduction!(actual, θ, one(Q), c, pe, work, g; budget = true)
         direct = reference(pe, n, g, c)
-        @test norm(Float64.(actual - direct), Inf) <= 1024eps(T) * max(norm(Float64.(direct), Inf), 1)
+        @test norm(Float64.(actual - direct), Inf) <=
+              1024eps(T) * max(norm(Float64.(direct), Inf), 1)
         @test iszero(sum(actual))
         @test report.entropy_bracket == sum(actual ./ θ) > 0
         @test 0 < report.max_constitutive_cap_fraction_squared <= 1
@@ -88,9 +93,15 @@ end
     pe = [1.0, 1 / 1024, 16.0, 1 / 1024]
     actual = Q[1, 2, 3, 4]
     work = H._conduction_storage(g, c)
-    @test_throws ArgumentError("projected electron conductive source decreases entropy") (
-        H._flux_limited_conduction!(actual, θ, one(Q), c, pe, work, g)
-    )
+    @test_throws ArgumentError("projected electron conductive source decreases entropy") (H._flux_limited_conduction!(
+        actual,
+        θ,
+        one(Q),
+        c,
+        pe,
+        work,
+        g,
+    ))
     @test actual == Q[1, 2, 3, 4]
 end
 
@@ -114,9 +125,8 @@ snapshot(st, ps) = deepcopy((
 
 @testset "Pressure evolution and policy-4 restoration" begin
     for (law, ηH) in ((:constant, 0.0), (:spitzer, 1 / 128))
-        closure(k) = FluxLimitedConductingElectrons(
-            2; kappa = k, electron_mass = 1 / 2, conductivity = law,
-        )
+        closure(k) =
+            FluxLimitedConductingElectrons(2; kappa = k, electron_mass = 1 / 2, conductivity = law)
         st, ps = fixture(closure(1 / 32); ηH)
         init!(st, ps)
         before = snapshot(st, ps)
@@ -171,9 +181,9 @@ end
     init!(st, ps)
     before = snapshot(st, ps)
     @test recommended_dt(st) < 1 / 1024
-    @test_throws ArgumentError("electron conduction substep violates the strict pure-diffusion RK4 bound") (
-        step!(st, ps, 1 / 1024)
-    )
+    @test_throws ArgumentError(
+        "electron conduction substep violates the strict pure-diffusion RK4 bound",
+    ) (step!(st, ps, 1 / 1024))
     @test isequal(snapshot(st, ps), before)
     step!(st, ps, 1 / 65536)
     @test st.step[] == 1
@@ -191,15 +201,24 @@ end
 @testset "Fixed collisional electron mass" begin
     c = FluxLimitedConductingElectrons(; kappa = 1 / 64, electron_mass = 1 / 2)
     st, ps = fixture(c)
-    opts = (dt = 1 / 1024, rng = Xoshiro(36), coulomb_log = 0.0, epsilon0 = 1.0,
-        weight_to_number = 1.0)
+    opts = (
+        dt = 1 / 1024,
+        rng = Xoshiro(36),
+        coulomb_log = 0.0,
+        epsilon0 = 1.0,
+        weight_to_number = 1.0,
+    )
     @test_throws ArgumentError CollisionalHybridStepper(
-        st, [ps]; opts...,
+        st,
+        [ps];
+        opts...,
         electron_ion = ElectronIonThermalExchange(; electron_mass = 1 / 4, coulomb_log = 0.0),
     )
     species = [ps]
     coll = CollisionalHybridStepper(
-        st, species; opts...,
+        st,
+        species;
+        opts...,
         electron_ion = ElectronIonThermalExchange(; electron_mass = 1 / 2, coulomb_log = 0.0),
     )
     init!(coll, species)
