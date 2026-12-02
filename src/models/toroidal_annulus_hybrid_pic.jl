@@ -360,6 +360,7 @@ function ToroidalAnnulusHybridPIC(
     species::AbstractVector;
     closure = EvolvingElectrons{T}(T(5) / T(3)),
     beta0 = nothing,
+    axisymmetric_equilibrium = nothing,
     pe0 = zero(T),
     pressure_reservoir = (zero(T), zero(T)),
     div_rtol = sqrt(eps(T)),
@@ -379,7 +380,14 @@ function ToroidalAnnulusHybridPIC(
         _tah_particle_storage(p, T)
         _tah_particle_values(p, mesh)
     end
-    initial_beta = beta0 === nothing ? toroidal_annulus_vacuum_flux(mesh; strength = one(T)) : beta0
+    initial_beta = if axisymmetric_equilibrium !== nothing
+        beta0 === nothing || throw(ArgumentError("supply beta0 or axisymmetric_equilibrium"))
+        _tah_axisymmetric_equilibrium_flux(mesh, axisymmetric_equilibrium)
+    elseif beta0 === nothing
+        toroidal_annulus_vacuum_flux(mesh; strength = one(T))
+    else
+        beta0
+    end
     initial_beta isa NTuple{3,Array{T,3}} &&
         all(a -> size(a) == mesh.n && all(isfinite, a), initial_beta) ||
         throw(ArgumentError("annular beta0 requires matching finite ordinary arrays"))

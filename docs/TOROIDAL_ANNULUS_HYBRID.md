@@ -8,7 +8,7 @@ contacts with prescribed incoming electron-pressure reservoirs.
 
 This family excludes the coordinate axis. It does not complete CAP006A's
 solid-axis topology, material ion-wall events, closed thermal wall, toroidal
-boundary-qualified equilibria, imported geometry, general maps or distributed/device backends. Compiler,
+boundary-qualified equilibria, imported mesh geometry, general maps or distributed/device backends. Compiler,
 formatting, runtime, numerical, boundary-stability, convergence and resource
 acceptance are **unverified** until the frozen implementation passes its
 independent remote gates. Source implementation and exact work accounting alone
@@ -128,6 +128,65 @@ nodal factors as `beta3=J*strength/(h3*R)`. The phi-independent analytic profile
 provides a baseline seed; its actual differentiated current, force and discrete
 equilibrium residual must be measured. Cold stationary ions and constant
 pressure do not constitute a solved toroidal equilibrium.
+
+### Imported axisymmetric magnetic seed
+
+Pass an axisymmetric equilibrium table to the solver constructor to seed both
+poloidal and toroidal magnetic fields on the existing annulus. `R_data` and
+`Z_data` contain the cylindrical axes. `psi_RZ[i,j]` is the poloidal flux per
+radian at `(R_data[i], Z_data[j])`. `F` is the signed toroidal profile
+`R*B_phi` in the same normalization as the model.
+
+```julia
+magnetic_seed = (
+    R = R_data,
+    Z = Z_data,
+    psi = psi_RZ,
+    F = (psi = psi_profile, values = F_profile),
+)
+simulation = ToroidalAnnulusHybridPIC(mesh, species;
+    axisymmetric_equilibrium = magnetic_seed,
+    pe0 = electron_pressure,
+    pressure_reservoir = (p_inner, p_outer))
+init!(simulation, species)
+```
+
+Choose either `axisymmetric_equilibrium` or `beta0` for the magnetic seed.
+`F` can also be a constant. Each tabulated axis must be strictly monotone.
+The constructor accepts either direction and uses bilinear interpolation at the
+represented annular `(R,Z)` nodes. It linearly interpolates `F` at the original
+sampled flux label. The tables must cover the annular nodes and any flux labels
+used there. An uncovered node or flux label rejects the constructor.
+
+The convention is `B = grad(psi) × grad(phi) + (F(psi)/R)*e_phi`, with `phi`
+the toroidal angle in radians. In normalized turn coordinates the vector
+potential has `A_v=tau*psi`. The left-handed logical orientation gives
+
+```text
+beta^xi = -D_u A_v
+beta^u  =  D_xi A_v
+beta^v  =  J F(psi)/(h_v R)
+```
+
+The poloidal derivatives use the same represented radial SBP and poloidal
+Fourier operators as the solver. A constant gauge is removed before rounding
+the derivative input. The two tensor-product derivatives commute in discrete
+algebra, and the toroidal flux is independent of the toroidal turn. Floating
+field storage and FFTs can produce a residual, which `init!` measures against
+the same physical-divergence gate as every other seed. Initialization also
+refreshes the current, Ohm field, and pressure boundary from the actual
+particle and field data.
+
+The imported normal traces on both radial faces become the frozen contact flux.
+A constant sampled flux label on a radial face gives exactly zero normal flux.
+A varying imported trace describes field crossing that
+fixed electrical contact. The supplied ion distribution, `pe0`, and pressure
+reservoirs define the other coupled primaries. Establishing a compatible coupled
+equilibrium requires those data and measured force and boundary residuals.
+
+Checkpoints retain the evolving primary flux and both frozen normal traces.
+Use matching imported data or `beta0` with the same two traces when constructing
+a destination. The source interpolation table is only needed at construction.
 
 ### Finite-temperature rotating load
 
@@ -308,6 +367,9 @@ frozen revision, in both admitted precisions:
 
 - Map/inverse, orientation and nonconstant-J measures; independent marker-weight
   and nodal-flux references, including range and unresolved-coordinate rejection.
+- Imported manufactured flux surfaces with independent poloidal signs, toroidal
+  profile interpolation, both contact traces, out-of-domain rejection, divergence
+  and refinement measurements, and raw/archive continuation.
 - Nonuniform-weight, multispecies particle/grid work; both-face physical/logical
   curl and pressure work; independently assembled incoming/outgoing SAT signs,
   zero flux and outflow-reservoir independence.
@@ -328,7 +390,7 @@ frozen revision, in both admitted precisions:
 
 Full CAP006A still requires a solid-axis owner with regularity/parity and
 axis-crossing particles; actual curved-wall events and closed field/thermal-wall
-physics, boundary-qualified finite-temperature equilibria and imported references, general
+physics, boundary-qualified finite-temperature equilibria and independent imported references, general
 nonorthogonal maps/topologies; and distributed ownership and device operators.
 An annular cutout is not axis support and does not close those requirements.
 

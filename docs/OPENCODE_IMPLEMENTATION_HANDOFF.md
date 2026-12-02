@@ -357,7 +357,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** The annulus has [finite-temperature and rotating loading](TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load). Boundary-qualified equilibrium, solid axis, material walls, imports, general maps and backends remain open.
+**Current state:** The annulus has finite-temperature rotating loading and imports tabulated axisymmetric poloidal flux and toroidal field as a magnetic seed. Runtime qualification, boundary-qualified coupled equilibria, solid axis, material walls, imported mesh geometry, general maps and backends remain open. [Imported magnetic seed](TOROIDAL_ANNULUS_HYBRID.md#imported-axisymmetric-magnetic-seed).
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 

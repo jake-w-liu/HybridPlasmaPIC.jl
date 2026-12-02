@@ -248,3 +248,121 @@ function toroidal_annulus_vacuum_flux(mesh::ToroidalAnnulusGrid{T}; strength = o
     end
     return beta
 end
+
+function _tah_equilibrium_number(value, label)
+    value isa Union{Integer,Rational,Float16,Float32,Float64,BigFloat} && isfinite(value) ||
+        throw(ArgumentError("$label must be a finite real sample"))
+    return _exact_rational(value)
+end
+
+function _tah_equilibrium_axis(values, label)
+    values isa AbstractVector && length(values) >= 2 ||
+        throw(ArgumentError("$label needs at least two ordinates"))
+    Base.require_one_based_indexing(values)
+    axis = _CompositeQ[_tah_equilibrium_number(x, label) for x in values]
+    order = if first(axis) > last(axis)
+        reverse!(axis)
+        length(axis):-1:1
+    else
+        eachindex(axis)
+    end
+    all(i -> axis[i] < axis[i+1], 1:(length(axis)-1)) ||
+        throw(ArgumentError("$label must be strictly monotone"))
+    return axis, order
+end
+
+function _tah_equilibrium_bracket(axis, coordinate, label)
+    first(axis) <= coordinate <= last(axis) ||
+        throw(ArgumentError("annular equilibrium node is outside the imported $label domain"))
+    i = min(searchsortedlast(axis, coordinate), length(axis) - 1)
+    return i, (coordinate - axis[i]) / (axis[i+1] - axis[i])
+end
+
+function _tah_equilibrium_toroidal_profile(F)
+    F isa Real && return _tah_equilibrium_number(F, "annular equilibrium F")
+    F isa NamedTuple && length(F) == 2 && hasproperty(F, :psi) && hasproperty(F, :values) ||
+        throw(ArgumentError("annular equilibrium F requires a scalar or a (psi, values) table"))
+    axis, order = _tah_equilibrium_axis(F.psi, "annular equilibrium F flux axis")
+    F.values isa AbstractVector && length(F.values) == length(axis) ||
+        throw(DimensionMismatch("annular equilibrium F requires one value per flux ordinate"))
+    Base.require_one_based_indexing(F.values)
+    values = _CompositeQ[_tah_equilibrium_number(F.values[i], "annular equilibrium F") for i in order]
+    return (axis = axis, values = values)
+end
+
+_tah_equilibrium_F(F::_CompositeQ, psi) = F
+function _tah_equilibrium_F(F, psi)
+    i, f = _tah_equilibrium_bracket(F.axis, psi, "toroidal F flux")
+    return (1 - f) * F.values[i] + f * F.values[i+1]
+end
+
+function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
+    equilibrium isa NamedTuple && length(equilibrium) == 4 &&
+        all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) ||
+        throw(ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F"))
+    R, R_order = _tah_equilibrium_axis(equilibrium.R, "annular equilibrium R axis")
+    Z, Z_order = _tah_equilibrium_axis(equilibrium.Z, "annular equilibrium Z axis")
+    first(R) >= 0 || throw(ArgumentError("annular equilibrium R ordinates must be nonnegative"))
+    input = equilibrium.psi
+    input isa AbstractMatrix && size(input) == (length(R), length(Z)) ||
+        throw(DimensionMismatch("annular equilibrium psi must be a matrix indexed by R and Z"))
+    Base.require_one_based_indexing(input)
+    table = _CompositeQ[_tah_equilibrium_number(input[i, j], "annular poloidal flux") for i in R_order, j in Z_order]
+    F = _tah_equilibrium_toroidal_profile(equilibrium.F)
+    Q = _exact_rational
+    psi, toroidal = similar(mesh.R, _CompositeQ), similar(mesh.R, _CompositeQ)
+    for J in CartesianIndices(psi)
+        i, j = Tuple(J)
+        z = _tah_round(T, Q(mesh.r[i]) * Q(mesh.su[j]), "annular equilibrium node Z")
+        a, x = _tah_equilibrium_bracket(R, Q(mesh.R[J]), "R")
+        b, y = _tah_equilibrium_bracket(Z, Q(z), "Z")
+        lower = (1 - x) * table[a, b] + x * table[a+1, b]
+        upper = (1 - x) * table[a, b+1] + x * table[a+1, b+1]
+        psi[J] = (1 - y) * lower + y * upper
+        toroidal[J] = _tah_equilibrium_F(F, psi[J])
+    end
+    return psi, toroidal
+end
+
+function _tah_axisymmetric_equilibrium_flux(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
+    psi, toroidal = _tah_equilibrium_flux_samples(mesh, equilibrium)
+    Q = _exact_rational
+    minimum_psi, maximum_psi = extrema(psi)
+    span = maximum_psi - minimum_psi
+    dpsi = ntuple(_ -> zeros(T, size(psi)), 2)
+    scale = one(_CompositeQ)
+    if !iszero(span)
+        # Remove the flux-label gauge before materializing any samples. The
+        # binary scale also keeps the represented SBP/Fourier input order one.
+        center = (minimum_psi + maximum_psi) / 2
+        power = ndigits(numerator(span); base = 2) - ndigits(denominator(span); base = 2)
+        scale = _exact_binary_scale(one(_CompositeQ), power)
+        normalized = map(psi) do value
+            _tah_round(T, (value - center) / scale, "annular normalized poloidal flux";
+                       preserve_nonzero = true)
+        end
+        op = MixedShockOperators(size(psi), (mesh.L[1], mesh.L[2]))
+        mixed_gradient!(dpsi, normalized, op)
+        for i in axes(psi, 1)
+            # A constant flux row has only its zeroth Fourier mode.
+            all(==(psi[i, 1]), view(psi, i, :)) && fill!(view(dpsi[2], i, :), zero(T))
+        end
+    end
+
+    # A_v = tau*psi; the left-handed annulus stores beta = -curl(A_cov).
+    # The third component is seeded from F(psi)/R in the actual nodal metric.
+    gain = Q(mesh.tau) * scale
+    beta = ntuple(_ -> Array{T,3}(undef, mesh.n), 3)
+    for J in CartesianIndices(psi)
+        i, j = Tuple(J)
+        metric, volume = _tah_metric(mesh, CartesianIndex(i, j, 1))
+        poloidal = (-gain * Q(dpsi[2][J]), gain * Q(dpsi[1][J]))
+        ring = volume * toroidal[J] / (metric[3] * Q(mesh.R[J]))
+        flux = map(x -> _tah_round(T, x, "annular imported primary flux"; preserve_nonzero = true),
+                   (poloidal..., ring))
+        for c in 1:3, k in 1:mesh.n[3]
+            beta[c][i, j, k] = flux[c]
+        end
+    end
+    return beta
+end
