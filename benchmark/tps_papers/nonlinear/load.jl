@@ -5,6 +5,8 @@ using TOML, SHA
 const CASES = (
     reference = ("history", "standard", 16385, 8, 400.0, 0.8, 1.0, 1.0),
     positive_history = ("history", "positive", 16385, 8, 400.0, 0.8, 1.0, 1.0),
+    prepared_history = ("history", "fresh_positive", 16385, 8, 400.0, 0.8, 1.0, 1.0),
+    prepared_reset = ("reset", "fresh_positive", 16385, 8, 400.0, 0.8, 1.0, 1.0),
     positive_reset = ("reset", "positive", 16385, 8, 400.0, 0.8, 1.0, 1.0),
     half_amplitude = ("history", "standard", 16385, 8, 400.0, 0.8, 1.0, 0.5),
     time = ("history", "standard", 16385, 8, 200.0, 0.4, 1.0, 1.0),
@@ -13,15 +15,75 @@ const CASES = (
     diffusion2 = ("history", "standard", 16385, 8, 400.0, 0.8, 2.0, 1.0),
 )
 
-function load_case(path, case)
+function wave_background(hist, d)
+    record(s) = (
+        counts = hist[s*"_counts"],
+        edges = hist[s*"_edges"],
+        count = hist["N"*s],
+        mean = hist[s*"_parallel_mean"],
+        variance = hist[s*"_parallel_variance"],
+    )
+    return TPSOnset.frozen_state(
+        hist["t"],
+        hist["ne"],
+        hist["ni"],
+        hist["nref"],
+        d["bath_proton_mass_ratio"],
+        record("e"),
+        record("i"),
+    )
+end
+
+function wave_mirror(d, nenergy)
+    TPSOnset.ReflectedBeam(;
+        rise = d["rise"],
+        cutoff = d["cutoff"],
+        fall = d["fall"],
+        amplitude = d["amplitude"],
+        mirror_ratio = d["mirror_ratio"],
+        length_m = d["length_m"],
+        v0_m_s = d["v0_m_s"],
+        nu_s_inv = d["nu_s_inv"],
+        emin_kev = d["emin_kev"],
+        emax_kev = d["emax_kev"],
+        number_flux_index = d["number_flux_index"],
+        nenergy,
+    )
+end
+
+function wave_profile(v, mix, density)
+    return [
+        density / (mix.sigma * sqrt(2pi)) * sum(
+            mix.weights[k] * exp(-0.5 * ((x - mix.centers[k]) / mix.sigma)^2) for
+            k in eachindex(mix.weights)
+        ) for x in v
+    ]
+end
+
+function wave_beam_table(b, d, bt, vb, wt, getknots)
+    return mapreduce(hcat, eachindex(bt)) do j
+        knots = getknots(j)
+        values = [NL.response_marginal(b, x, bt[j] - d["cutoff"]) for x in knots]
+        NL.weighted_derivative(knots, values, vb, wt)
+    end
+end
+
+function load_case(path, case; expected_input_sha = nothing)
     branch, seed, N, H, dt, cfl, mult, amp = getproperty(CASES, Symbol(case))
     manifest = read(joinpath(path, "inputs.toml"))
     input_sha = bytes2hex(sha256(manifest))
     input_sha == strip(read(joinpath(path, "inputs.sha256"), String)) ||
         error("changed decoded input manifest")
     raw = TOML.parse(String(manifest))
-    raw["schema"] == "tps-nonlinear-primary-v1" && (raw["branch"], raw["seed"]) == (branch, seed) ||
-        error("case/input mismatch")
+    prepared = seed == "fresh_positive"
+    if prepared
+        input_sha == expected_input_sha || error("trusted prepared input digest required")
+        (raw["schema"], raw["particle_seed"], raw["histogram"]["nref"], raw["amplitude"]) ==
+        ("tps-prepared-wave-input-v1", 744, 200000, 5e-9) || error("wrong prepared-wave recipe")
+    else
+        raw["schema"] == "tps-nonlinear-primary-v1" || error("wrong supplied input schema")
+    end
+    (raw["branch"], raw["seed"]) == (branch, seed) || error("case/input mismatch")
     Base.ENDIAN_BOM == 0x04030201 || error("bridge expects a little-endian host")
     function arr(k, T = Float64)
         meta = raw["arrays"][k]
@@ -33,62 +95,27 @@ function load_case(path, case)
     end
     hist = raw["histogram"]
     d = raw["driver"]
-    record(s) = (
-        counts = hist[s*"_counts"],
-        edges = hist[s*"_edges"],
-        count = hist["N"*s],
-        mean = hist[s*"_parallel_mean"],
-        variance = hist[s*"_parallel_variance"],
-    )
-    state = TPSOnset.frozen_state(
-        hist["t"],
-        hist["ne"],
-        hist["ni"],
-        hist["nref"],
-        d["bath_proton_mass_ratio"],
-        record("e"),
-        record("i"),
-    )
-    function mirror(nenergy)
-        TPSOnset.ReflectedBeam(;
-            rise = d["rise"],
-            cutoff = d["cutoff"],
-            fall = d["fall"],
-            amplitude = d["amplitude"],
-            mirror_ratio = d["mirror_ratio"],
-            length_m = d["length_m"],
-            v0_m_s = d["v0_m_s"],
-            nu_s_inv = d["nu_s_inv"],
-            emin_kev = d["emin_kev"],
-            emax_kev = d["emax_kev"],
-            number_flux_index = d["number_flux_index"],
-            nenergy,
-        )
-    end
+    state = wave_background(hist, d)
     seed_time = 160.1125
     corner = d["cutoff"] + d["fall"]
     stop = 160.155
     wf = 0.0385
     state.t == seed_time && seed_time < corner < stop || error("wrong interval")
-    b = mirror(64)
+    b = wave_mirror(d, 64)
     qmin = TPSOnset.speed_ratio(b.emin, b.beta0)
     seed_time - b.delay_scale * b.muc / (qmin * (1 - b.muc^2)) >= d["rise"] ||
         error("source still samples rise")
     nu = d["nu_s_inv"] / d["omega_pe_s_inv"]
     ts = sort!(unique!([collect(range(seed_time, stop; length = 1001)); corner]))
     pitch = NL.LegendreRule(64)
-    b160 = mirror(160)
+    b160 = wave_mirror(d, 160)
     moments = [NL.source_moments(b160, t - d["cutoff"], pitch) for t in ts]
     current = getproperty.(moments, :current)
     density = state.ne .- (getproperty.(moments, :density) .- moments[1].density)
     bt = arr("times")
     vb = arr("b_v")
     wt = arr("weights")
-    table = mapreduce(hcat, eachindex(bt)) do j
-        knots = arr("knots$j")
-        values = [NL.response_marginal(b, x, bt[j] - d["cutoff"]) for x in knots]
-        NL.weighted_derivative(knots, values, vb, wt)
-    end
+    table = wave_beam_table(b, d, bt, vb, wt, j -> arr("knots$j"))
     first(bt) == seed_time &&
         last(bt) >= stop &&
         all(diff(bt) .> 0) &&
@@ -114,12 +141,7 @@ function load_case(path, case)
     for (i, (s, mix, V)) in enumerate(zip(("e", "i"), (state.electron, state.ion), (12.0, 0.15)))
         v = arr(s * "_v")
         length(v) == N && (v[1], v[end]) == (-V, V) || error("incorrect velocity grid")
-        f = [
-            dens[i] / (mix.sigma * sqrt(2pi)) * sum(
-                mix.weights[k] * exp(-0.5 * ((x - mix.centers[k]) / mix.sigma)^2) for
-                k in eachindex(mix.weights)
-            ) for x in v
-        ]
+        f = wave_profile(v, mix, dens[i])
         push!(
             ss,
             NL.Population(
@@ -139,7 +161,8 @@ function load_case(path, case)
     m = NL.WaveState(ss, 0.04, wf, E, vb, extend_modes(arr("b_modes", ComplexF64)))
     maximum(abs, NL.gauss(m)) < 1e-16 || error("inconsistent seed charge")
     initial_bounds = [NL.positivity(s.f, s.g) for s in ss]
-    all(>=(-2e-12), initial_bounds) && (seed != "positive" || all(>=(0), initial_bounds)) ||
+    all(>=(-2e-12), initial_bounds) &&
+        (!(seed in ("positive", "fresh_positive")) || all(>=(0), initial_bounds)) ||
         error("inadmissible prescribed seed")
     thermal = exp.(-ss[1].v .^ 2 ./ θ)
     thermal ./= sum(thermal) * ss[1].dv

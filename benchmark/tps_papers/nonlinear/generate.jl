@@ -93,19 +93,26 @@ function restore_history!(path, step, digest)
         mv(path * ".new", path; force = true)
     end
 end
-function run_case(input, out, case; max_steps = 0, resume = false)
+function run_case(input, out, case; max_steps = 0, resume = false, expected_input_sha = nothing)
     # Atomically exclude a second writer, including concurrent resume of a
     # running checkpoint. Never reclaim another process's lock or signal it.
     lockdir = abspath(out) * ".writer-lock"
     mkdir(lockdir)
     try
-        return run_owned_case(input, out, case; max_steps, resume)
+        return run_owned_case(input, out, case; max_steps, resume, expected_input_sha)
     finally
         rm(lockdir)
     end
 end
 
-function run_owned_case(input, out, case; max_steps = 0, resume = false)
+function run_owned_case(
+    input,
+    out,
+    case;
+    max_steps = 0,
+    resume = false,
+    expected_input_sha = nothing,
+)
     Threads.nthreads() == 1 && BLAS.get_num_threads() == 1 ||
         error("one Julia and BLAS thread required")
     max_steps >= 0 || error("negative step limit")
@@ -125,7 +132,7 @@ function run_owned_case(input, out, case; max_steps = 0, resume = false)
     )
     code_sha = bytes2hex(sha256(reduce(vcat, read.(code))))
     (!ispath(out) || resume) || error("choose a new output directory")
-    c = load_case(input, case)
+    c = load_case(input, case; expected_input_sha)
     m = c.m
     step = 0
     now = c.seed_time

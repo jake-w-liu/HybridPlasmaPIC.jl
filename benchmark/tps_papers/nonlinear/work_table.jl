@@ -35,7 +35,18 @@ function work_table(runs, out)
             resolved = abs(val("extra")) > 100floor,
         )
     end
-    Set(keys(data)) == Set(keys(CASES)) || error("all eight fixed-endpoint runs are required")
+    order = (
+        :reference,
+        :time,
+        :grid,
+        :harmonics,
+        :diffusion2,
+        :positive_history,
+        :positive_reset,
+        :half_amplitude,
+    )
+    Set(keys(data)) == Set(order) ||
+        error("all eight supplied-state fixed-endpoint runs are required")
     ref = data[:reference]
     ref.resolved || error("reference below work resolution")
     open(out, "w") do io
@@ -43,16 +54,7 @@ function work_table(runs, out)
             io,
             "case\twork\tchange_percent\tfield_Ehat\tfield_energy\tintegrated_field_energy_right_endpoint\tresolution_floor\tresolved",
         )
-        for k in (
-            :reference,
-            :time,
-            :grid,
-            :harmonics,
-            :diffusion2,
-            :positive_history,
-            :positive_reset,
-            :half_amplitude,
-        )
+        for k in order
             x = data[k]
             change = x.resolved ? 100 * (x.work / ref.work - 1) : "unresolved"
             println(
