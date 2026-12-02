@@ -49,18 +49,26 @@ recorded in the shared workspace. The published candidate `48af2c9` had all
 The integration branch includes the published TPS paper source at `45db66e`.
 The four upstream test files retain their CI group-2 registrations. The
 generators implement the scoped surface, stationary equilibrium and frozen
-kinetic response calculations using the documented inputs. The independent unpublished
-paper branches and the working paper directory retain their separate state.
-The paper branch's CI is queued, and exact-revision CI and archive
-regeneration for the combined tree remain open.
+kinetic response calculations using the documented inputs. The separate
+unpublished `research/tps-studies-integration` at `fc55d9e` adds seven
+study integrations. A Git merge preflight found no conflicts with the
+simulator candidate. The study code, scoped checks and archive reproduction
+still require review and acceptance. The working paper directory remains
+available to its independent workflow. The published paper branch's CI
+was queued when checked on December 2.
 [Paper benchmarks](../benchmark/tps_papers/README.md) · [Paper CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46856057335).
 
-Workspace cleanup removed 102 clean idle auxiliary checkouts whose commits
-are reachable from the accepted main baseline and pruned 19 registrations
-for already missing directories. Git reports 357 remaining registrations
-at this checkpoint. Worktrees with untracked, ignored, unmerged or
-reflog-only content and the known active worktrees remain available for
-reconciliation.
+The initial workspace cleanup removed 102 clean idle auxiliary checkouts
+already reachable from the main baseline and pruned 19 missing directories.
+The subsequent pass removed four more idle checkouts reachable from main
+and one whose source changes were integrated on the simulator branch.
+Archive refs preserve the exact removed revisions. At this checkpoint Git
+reports 356 worktree registrations and zero prunable. The scan found 211
+auxiliary checkouts with local files or edits even though their commits
+were already in main. Those files, active checkouts, unmerged commits and
+reflog-only content remain available for reconciliation. The canonical
+release branch is `main`. Retire integration branches after their accepted
+contents reach `main` and its CI passes.
 
 | Surface | Fresh audit entry points and obligations | Coverage at this snapshot |
 | --- | --- | --- |

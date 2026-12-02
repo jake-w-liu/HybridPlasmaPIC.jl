@@ -14,6 +14,12 @@ records scoped verification and remaining exact-revision acceptance gates.
 - `YeeColdElectronFluid` couples periodic 1D3V finite-mass cold electrons
   to Maxwell with an immobile ion profile, charge/work ledgers and restart.
   [Cold electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md).
+- The finite-mass Yee fluid accepts zero-heat-flux ten-moment electrons
+  with six evolving pressure components, optional kinetic ions, and schema-6
+  tensor restart. [Ten-moment pressure](docs/YEE_COLD_ELECTRON_FLUID.md#ten-moment-pressure).
+- Distributed mixed Hall PIC restores field intersections, particle IDs,
+  and reservoir phase on a different physical-pencil layout.
+  [Distributed restart](docs/DISTRIBUTED_MIXED_HALL_PIC.md#checkpoint-and-restart).
 - Actual-pencil hybrid advances scalar electron pressure within the Hall RK4
   stages, with exact thermal work and schema-2 repartitionable restart.
   [Distributed pressure](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-adiabatic-pressure).
@@ -59,6 +65,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   The path coupler deposits periodic and coarse/fine trajectories, shares
   its electric gather with the deposition, and can initialize from Gauss.
   [Sourced Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md).
+- Adaptive sourced Maxwell supports fixed-topology Ohmic regions, with a
+  midpoint Ampère update, material charge continuity, accounted Joule work
+  and schema-3 restart. [Ohmic regions](docs/ADAPTIVE_MAXWELL_SOURCED.md#ohmic-material-regions).
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart.
