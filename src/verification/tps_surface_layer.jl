@@ -24,7 +24,12 @@ function equilibrium(f::MatchedFamily, x::Real, ell::Real)
     isfinite(V) || throw(DomainError(V, "unrepresentable barrier energy"))
     pops = _populations(f)
     components = [w * exp(-V / sn^2) for (w, _, sn) in pops]
-    return (; V, components, density = sum(components), current = sum(n * p[2] for (n, p) in zip(components, pops)))
+    return (;
+        V,
+        components,
+        density = sum(components),
+        current = sum(n * p[2] for (n, p) in zip(components, pops)),
+    )
 end
 
 """Integral of the tangential particle flux on the whole line; the uniform bulk has zero flux."""
@@ -36,6 +41,11 @@ end
 
 # Unperturbed normal orbit: x = x_turn + 2ℓ log(cosh(η)), v = sqrt(2E) tanh(η).
 # Store the turning point and the rapidity in length units once for all time nodes.
+struct _SpecularOrbit
+    x::Float64
+    v::Float64
+end
+
 struct _Orbit
     turn::Float64
     phase::Float64
@@ -43,6 +53,7 @@ struct _Orbit
 end
 
 function _orbit(x, v, ell)
+    ell == 0 && return _SpecularOrbit(x, v)
     logV = -x / ell
     isfinite(logV) || throw(DomainError(logV, "unrepresentable log barrier energy"))
     lk = 2 * log(abs(v)) - log(2.0)
@@ -56,6 +67,8 @@ function _orbit(x, v, ell)
     return r
 end
 
+@inline _past(r::_SpecularOrbit, t, ell) = abs(muladd(-r.v, t, r.x))
+
 @inline function _past(r::_Orbit, t, ell)
     d = abs(muladd(-r.speed, t, r.phase))
     return r.turn + (d + 2ell * (log1p(exp(-d / ell)) - log(2.0)))
@@ -66,7 +79,7 @@ function reflected_position(x::Real, v::Real, t::Real, ell::Real)
     x, ell = _geometry(x, ell)
     v, t = Float64(v), Float64(t)
     isfinite(v) && isfinite(t) && t >= 0 || throw(ArgumentError("invalid velocity/lookback time"))
-    y = ell == 0 ? abs(muladd(-v, t, x)) : _past(_orbit(x, v, ell), t, ell)
+    y = _past(_orbit(x, v, ell), t, ell)
     isfinite(y) || throw(DomainError(y, "unrepresentable reflected position"))
     return y
 end
