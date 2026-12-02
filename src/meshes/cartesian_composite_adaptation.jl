@@ -97,6 +97,82 @@ function _aca_ensure!(refined, address)
     push!(refined, address)
     return nothing
 end
+
+function _aca_check_refinement_cap(refined, cap)
+    (cap === nothing || length(refined) <= cap) ||
+        throw(ArgumentError("adaptive Cartesian proposal exceeds its leaf budget"))
+    return nothing
+end
+
+function _aca_buffer_tags!(
+    refined,
+    mesh::CartesianAMRHierarchy{D},
+    tags,
+    denominators,
+    margin;
+    cap = nothing,
+) where {D}
+    for a in tags
+        sizes = denominators[a[1]+1]
+        counts = ntuple(D) do d
+            i, n = a[2][d], sizes[d]
+            if mesh.periodic_axes[d]
+                return margin >= n ÷ 2 ? n : 2 * margin + 1
+            end
+            return 1 + min(margin, i - 1) + min(margin, n - i)
+        end
+        total = 1
+        for width in counts
+            if cap !== nothing && width > cap ÷ total
+                throw(ArgumentError("adaptive Cartesian buffer alone exceeds its leaf budget"))
+            end
+            total = Base.checked_mul(total, width)
+        end
+        ranges = ntuple(
+            d ->
+                mesh.periodic_axes[d] ? _aca_periodic_buffer(a[2][d], sizes[d], margin) :
+                ((a[2][d]-min(margin, a[2][d] - 1)):(a[2][d]+min(margin, sizes[d] - a[2][d]))),
+            D,
+        )
+        for I in CartesianIndices(counts)
+            _aca_ensure!(refined, (a[1], ntuple(d -> ranges[d][I[d]], D)))
+            _aca_check_refinement_cap(refined, cap)
+        end
+    end
+    return nothing
+end
+
+function _aca_balance!(
+    refined,
+    mesh::CartesianAMRHierarchy{D},
+    denominators,
+    maximum_level;
+    cap = nothing,
+) where {D}
+    _aca_check_refinement_cap(refined, cap)
+    balanced = 0
+    while true
+        geometry = _aca_geometry(mesh, refined, denominators)
+        extra = Set{Tuple{Int,NTuple{D,Int}}}()
+        for k in eachindex(geometry.addresses),
+            j in _camr_neighbors(geometry, geometry.lower[k], geometry.upper[k])
+
+            if geometry.addresses[k][1] + 1 < geometry.addresses[j][1]
+                push!(extra, geometry.addresses[k])
+            end
+        end
+        isempty(extra) && return balanced
+        for a in sort!(collect(extra))
+            a[1] < maximum_level || throw(
+                ArgumentError("adaptive composite balance closure exceeds requested maximum level"),
+            )
+            _aca_ensure!(refined, a)
+            _aca_check_refinement_cap(refined, cap)
+            balanced = Base.checked_add(balanced, 1)
+        end
+    end
+end
+
 function _aca_proposal(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     refine_threshold::T,
@@ -176,42 +252,8 @@ function _aca_proposal(
         a for a in _aca_leaves(oldmesh.nbase, refined) if
         a[1] < maximum_level && high(a, refine_threshold)
     ]
-    for a in tags
-        sizes = denominators[a[1]+1]
-        ranges = ntuple(
-            d ->
-                periodic_axes[d] ? _aca_periodic_buffer(a[2][d], sizes[d], margin) :
-                ((a[2][d]-min(margin, a[2][d] - 1)):(a[2][d]+min(margin, sizes[d] - a[2][d]))),
-            D,
-        )
-        total = 1
-        for range in ranges
-            total = Base.checked_mul(total, length(range))
-        end
-        for I in CartesianIndices(ntuple(d -> length(ranges[d]), D))
-            _aca_ensure!(refined, (a[1], ntuple(d -> ranges[d][I[d]], D)))
-        end
-    end
-    balanced = 0
-    while true
-        geometry = _aca_geometry(oldmesh, refined, denominators)
-        extra = Set{Tuple{Int,NTuple{D,Int}}}()
-        for k in eachindex(geometry.addresses),
-            j in _camr_neighbors(geometry, geometry.lower[k], geometry.upper[k])
-
-            if geometry.addresses[k][1] + 1 < geometry.addresses[j][1]
-                push!(extra, geometry.addresses[k])
-            end
-        end
-        isempty(extra) && break
-        for a in sort!(collect(extra))
-            a[1] < maximum_level || throw(
-                ArgumentError("adaptive composite balance closure exceeds requested maximum level"),
-            )
-            _aca_ensure!(refined, a)
-            balanced = Base.checked_add(balanced, 1)
-        end
-    end
+    _aca_buffer_tags!(refined, oldmesh, tags, denominators, margin)
+    balanced = _aca_balance!(refined, oldmesh, denominators, maximum_level)
     mesh = CartesianAMRHierarchy(
         oldmesh.nbase,
         oldmesh.L,

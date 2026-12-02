@@ -59,6 +59,41 @@ after geometric transfer, after Gauss correction, and after rounding.
 All four values use the same step-size correction for modified field energy.
 The particle kinetic energy is unchanged by the mesh transaction.
 
+## Select the hierarchy from the fields
+
+Call `adapt!` at a synchronized boundary to select a hierarchy from the
+current fields:
+
+```julia
+adapt!(model; refine_threshold=0.05, coarsen_threshold=0.01,
+       max_level=2, buffer=1, max_leaves=2048)
+```
+
+The indicator takes exact component extrema of Whitney E and speed-scaled
+Raviart–Thomas B at the vertices of each leaf's fan tetrahedra. These
+reconstructions are affine on each tetrahedron, so their component extrema
+occur at its vertices. A leaf combines its range with the original ranges
+of its face neighbors, including across periodic seams. Its score is the
+largest of the six component ranges. Thresholds have the units of the
+normalized electric field amplitude. This is a field oscillation indicator.
+
+Complete sibling families can coarsen when the combined descendant score
+is at or below the coarsening threshold. Remaining leaves above the
+refinement threshold are tagged up to `max_level`. A same-level buffer
+wraps on periodic axes and clips at physical walls. Cartesian 2:1 closure
+also accounts for edge and corner neighbors. The completed tree must fit
+`max_leaves`, using the base leaf count plus seven leaves per refinement.
+`max_level` must accommodate the current deepest leaf. The thresholds
+are nonnegative and separated, with both zero allowed.
+
+The resulting hierarchy uses the same transfer and mesh-energy ledger as
+`regrid!`. If the current fixed duration is at or above the proposed field bound,
+or completing the hierarchy would exceed either budget, the transaction
+rejects. An unchanged proposal leaves the regrid ledger untouched. After
+an accepted change, `maxwell_cfl(model)` reports the new field bound. The
+caller chooses when to evaluate the indicator, so a restart needs only the
+saved physical state and hierarchy.
+
 ## Coupled step
 
 Each step applies a Boris half-kick using the old fields. The resulting
@@ -139,5 +174,5 @@ the original clock, and the last mesh-work receipt before publication.
 Restart preserves earlier physical-step receipts and resumes on the saved mesh.
 
 The model uses classical particle kinematics. It admits mobile species and
-zero-weight tracers. Automatic mesh selection, other particle wall laws, subcycling,
+zero-weight tracers. Other particle wall laws, subcycling,
 relativistic pushing, and accelerator and distributed backends remain open.

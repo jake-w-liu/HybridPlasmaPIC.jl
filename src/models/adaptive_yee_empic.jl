@@ -653,75 +653,221 @@ an exact gradient. The stored positive step must fit the new field bound.
 function regrid!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _aep_acquire(model)
     try
-        old_coupling = model.coupling
-        old_mesh = old_coupling.mesh
-        old_sourced = model._sourced
-        field = old_sourced._field
-        _ams_storage(old_sourced)
-        _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
-        old_e, old_b = _amv_fields(field, field.electric, field.magnetic)
-        _aep_clock(model)
-        _aep_validate_wall_events(model, model._wall_events, model._particles, field.step, field.last_dt)
-        isequal(_aep_charge(model, model._particles), old_sourced._charge) ||
-            throw(ArgumentError("adaptive EMPIC regrid requires its original endpoint charge"))
-        mesh.nbase == old_mesh.nbase && isequal(mesh.L, old_mesh.L) &&
-            mesh.periodic_axes == old_mesh.periodic_axes ||
-            throw(ArgumentError("adaptive EMPIC regrid must preserve base/domain and boundaries"))
-        if isequal(mesh.refinements, old_mesh.refinements)
-            _camr_validate(mesh)
-            return model
-        end
-        count = Base.checked_add(model._regrid_count, 1)
-        next = AdaptiveYeeCoupling(mesh)
-        next_sourced = AdaptiveMaxwellSourced(next.topology; c = field.c)
-        next_field = next_sourced._field
-        _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
-        background = _aep_background(next, model.background_density)
-        charge = _aep_charge(next, background, model._particles, _aep_specular(model))
-        sum(charge; init = zero(_CompositeQ)) == sum(old_sourced._charge; init = zero(_CompositeQ)) ||
-            throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
+        return _aep_regrid_locked!(model, mesh, _aep_regrid_inputs(model))
+    finally
+        _aep_release(model)
+    end
+end
 
-        old_curl = adaptive_yee_curl(field.topology, old_e)
-        e, b, transferred_curl = _ayc_transfer_fields(old_coupling, next, old_e, old_b, old_curl)
-        adaptive_yee_curl(next.topology, e) == transferred_curl ||
-            throw(ArgumentError("adaptive Yee field transfer does not commute with curl"))
-        _amv_magnetic_periods(next.topology, b) == _amv_magnetic_periods(field.topology, old_b) ||
-            throw(ArgumentError("adaptive Yee field transfer changed a magnetic seam flux"))
-        _ayc_verify_divergence_transfer(old_coupling, next, old_b, b)
-        _amv_pec(next_field._hodge, e, b)
+function _aep_regrid_inputs(model)
+    sourced = model._sourced
+    field = sourced._field
+    _ams_storage(sourced)
+    _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    electric, magnetic = _amv_fields(field, field.electric, field.magnetic)
+    _aep_clock(model)
+    _aep_validate_wall_events(model, model._wall_events, model._particles, field.step, field.last_dt)
+    isequal(_aep_charge(model, model._particles), sourced._charge) ||
+        throw(ArgumentError("adaptive EMPIC regrid requires its original endpoint charge"))
+    return electric, magnetic
+end
 
-        represented = _amv_electric_charge(next_field, _ayh_apply(next_field._hodge.electric, e))
-        corrected = e + _ams_gauss_electric(next_field, charge - represented)
-        adaptive_yee_curl(next.topology, corrected) == transferred_curl ||
-            throw(ArgumentError("adaptive Yee Gauss correction changed the transferred curl"))
-        _amv_pec(next_field._hodge, corrected, b)
-        electric, magnetic = _amv_materialize(T, corrected), _amv_materialize(T, b)
-        stored_e, stored_b = _amv_fields(next_field, electric, magnetic)
-        stored_curl = adaptive_yee_curl(next.topology, stored_e)
-
-        h = _exact_rational(field.last_dt)
-        transferred = _amv_energies(next_field, e, b, transferred_curl, h)
-        corrected_energy = transferred.modified - transferred.electric +
-                           _amv_square_sum(next_field._hodge.electric, corrected) / 2
-        report = _AdaptiveYeeRegridReport(
-            field.time,
-            field.step,
-            old_mesh.refinements,
-            next.mesh.refinements,
-            _amv_energies(field, old_e, old_b, old_curl, h).modified,
-            transferred.modified,
-            corrected_energy,
-            _amv_energies(next_field, stored_e, stored_b, stored_curl, h).modified,
-        )
-        work = model._mesh_work + (report.field_after - report.field_before)
-        _amv_publish!(
-            next_field, electric, magnetic, field.time, field.step, field.last_dt,
-            field.last_roundoff_work,
-        )
-        _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
-        model.coupling, model._sourced, model._background = next, next_sourced, background
-        model._regrid_count, model._mesh_work, model._last_regrid = count, work, report
+function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}, fields) where {T}
+    old_coupling = model.coupling
+    old_mesh = old_coupling.mesh
+    old_sourced = model._sourced
+    field = old_sourced._field
+    old_e, old_b = fields
+    mesh.nbase == old_mesh.nbase && isequal(mesh.L, old_mesh.L) &&
+        mesh.periodic_axes == old_mesh.periodic_axes ||
+        throw(ArgumentError("adaptive EMPIC regrid must preserve base/domain and boundaries"))
+    if isequal(mesh.refinements, old_mesh.refinements)
+        _camr_validate(mesh)
         return model
+    end
+    count = Base.checked_add(model._regrid_count, 1)
+    next = AdaptiveYeeCoupling(mesh)
+    next_sourced = AdaptiveMaxwellSourced(next.topology; c = field.c)
+    next_field = next_sourced._field
+    _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    background = _aep_background(next, model.background_density)
+    charge = _aep_charge(next, background, model._particles, _aep_specular(model))
+    sum(charge; init = zero(_CompositeQ)) == sum(old_sourced._charge; init = zero(_CompositeQ)) ||
+        throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
+
+    old_curl = adaptive_yee_curl(field.topology, old_e)
+    e, b, transferred_curl = _ayc_transfer_fields(old_coupling, next, old_e, old_b, old_curl)
+    adaptive_yee_curl(next.topology, e) == transferred_curl ||
+        throw(ArgumentError("adaptive Yee field transfer does not commute with curl"))
+    _amv_magnetic_periods(next.topology, b) == _amv_magnetic_periods(field.topology, old_b) ||
+        throw(ArgumentError("adaptive Yee field transfer changed a magnetic seam flux"))
+    _ayc_verify_divergence_transfer(old_coupling, next, old_b, b)
+    _amv_pec(next_field._hodge, e, b)
+
+    represented = _amv_electric_charge(next_field, _ayh_apply(next_field._hodge.electric, e))
+    corrected = e + _ams_gauss_electric(next_field, charge - represented)
+    adaptive_yee_curl(next.topology, corrected) == transferred_curl ||
+        throw(ArgumentError("adaptive Yee Gauss correction changed the transferred curl"))
+    _amv_pec(next_field._hodge, corrected, b)
+    electric, magnetic = _amv_materialize(T, corrected), _amv_materialize(T, b)
+    stored_e, stored_b = _amv_fields(next_field, electric, magnetic)
+    stored_curl = adaptive_yee_curl(next.topology, stored_e)
+
+    h = _exact_rational(field.last_dt)
+    transferred = _amv_energies(next_field, e, b, transferred_curl, h)
+    corrected_energy = transferred.modified - transferred.electric +
+                       _amv_square_sum(next_field._hodge.electric, corrected) / 2
+    report = _AdaptiveYeeRegridReport(
+        field.time,
+        field.step,
+        old_mesh.refinements,
+        next.mesh.refinements,
+        _amv_energies(field, old_e, old_b, old_curl, h).modified,
+        transferred.modified,
+        corrected_energy,
+        _amv_energies(next_field, stored_e, stored_b, stored_curl, h).modified,
+    )
+    work = model._mesh_work + (report.field_after - report.field_before)
+    _amv_publish!(
+        next_field, electric, magnetic, field.time, field.step, field.last_dt,
+        field.last_roundoff_work,
+    )
+    _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
+    model.coupling, model._sourced, model._background = next, next_sourced, background
+    model._regrid_count, model._mesh_work, model._last_regrid = count, work, report
+    return model
+end
+
+const _AepEnvelope = Tuple{NTuple{6,_CompositeQ},NTuple{6,_CompositeQ}}
+_aep_envelope_union(a, b) = (map(min, a[1], b[1]), map(max, a[2], b[2]))
+_aep_oscillation(envelope) = maximum(map(-, envelope[2], envelope[1]))
+
+function _aep_leaf_envelope(tetrahedra, e, b, speed)
+    zero_q = zero(_CompositeQ)
+    electric = fill(zero_q, 3, 4)
+    envelope = nothing
+    for tet in tetrahedra
+        gradients = _ayc_gradients(tet)
+        fill!(electric, zero_q)
+        # At a tetrahedron vertex one barycentric weight is one and the rest
+        # vanish. Compute every electric cochain once for all four traces.
+        for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
+            coefficient = _ayt_incidence_sum(row, e)
+            for d = 1:3
+                electric[d, i] += coefficient * gradients[j][d]
+                electric[d, j] -= coefficient * gradients[i][d]
+            end
+        end
+        flux = map(row -> _ayt_incidence_sum(row, b), tet.magnetic)
+        scale = speed / (3 * tet.volume)
+        slope = scale * sum(flux)
+        origin = ntuple(d -> -scale * sum(i -> flux[i] * tet.points[i][d], 1:4), 3)
+        for (i, point) in enumerate(tet.points)
+            values = (
+                electric[1, i], electric[2, i], electric[3, i],
+                (slope * point[1] + origin[1]),
+                (slope * point[2] + origin[2]),
+                (slope * point[3] + origin[3]),
+            )
+            sample = (values, values)
+            envelope = envelope === nothing ? sample : _aep_envelope_union(envelope, sample)
+        end
+    end
+    return envelope::_AepEnvelope
+end
+
+function _aep_field_envelopes(coupling, e, b, speed)
+    mesh = coupling.mesh
+    leaf_ranges = [_aep_leaf_envelope(tets, e, b, speed) for tets in coupling.tetrahedra]
+    neighbors = copy(leaf_ranges)
+    for face in coupling.topology.faces
+        left, right = face.cells
+        (iszero(left) || iszero(right)) && continue
+        # Always read the original leaf envelopes. A face traversal must not
+        # propagate one neighbor's range through a second face.
+        neighbors[left] = _aep_envelope_union(neighbors[left], leaf_ranges[right])
+        neighbors[right] = _aep_envelope_union(neighbors[right], leaf_ranges[left])
+    end
+    envelopes = Dict{Tuple{Int,NTuple{3,Int}},_AepEnvelope}(zip(mesh.addresses, neighbors))
+    for address in sort!(collect(mesh.refinements); rev = true)
+        children = _camr_children(address)
+        envelopes[address] = reduce(_aep_envelope_union, (envelopes[child] for child in children))
+    end
+    return envelopes
+end
+
+function _aep_refinement_cap(mesh, max_leaves)
+    base = prod(BigInt, mesh.nbase)
+    max_leaves >= base ||
+        throw(ArgumentError("adaptive EMPIC leaf budget cannot fit the base mesh"))
+    # A refinement replaces one leaf by eight, adding seven valid leaves.
+    return Int(fld(BigInt(max_leaves) - base, 7))
+end
+
+function _aep_adaptation(model, fields, hi, lo, maximum_level, margin, max_leaves)
+    coupling = model.coupling
+    mesh = coupling.mesh
+    maximum_level >= maximum(first, mesh.addresses) ||
+        throw(ArgumentError("adaptive EMPIC max_level is below the current deepest leaf"))
+    cap = _aep_refinement_cap(mesh, max_leaves)
+    denominators = _aca_denominators(mesh.nbase, maximum_level)
+    e, b = fields
+    speed = _exact_rational(model._sourced._field.c)
+    envelopes = _aep_field_envelopes(coupling, e, b, speed)
+    score(address) = _aep_oscillation(envelopes[address])
+
+    refined = Set{Tuple{Int,NTuple{3,Int}}}(mesh.refinements)
+    for address in sort!(collect(refined); rev = true)
+        any(child -> child in refined, _camr_children(address)) && continue
+        score(address) <= lo && delete!(refined, address)
+    end
+    tags = [
+        address for address in _aca_leaves(mesh.nbase, refined) if
+        address[1] < maximum_level && score(address) > hi
+    ]
+    _aca_check_refinement_cap(refined, cap)
+    _aca_buffer_tags!(refined, mesh, tags, denominators, margin; cap)
+    _aca_balance!(refined, mesh, denominators, maximum_level; cap)
+    return Tuple(sort!(collect(refined)))
+end
+
+"""
+    adapt!(model::AdaptiveYeeEMPIC; refine_threshold, coarsen_threshold,
+           max_level, buffer=0, max_leaves=typemax(Int))
+
+Select refinement and coarsening from the exact oscillation of Whitney E and
+speed-scaled Raviart–Thomas B over each leaf and its face neighbors. Complete
+low-oscillation families may coarsen. High leaves, their buffer, and Cartesian
+2:1 balance must fit the depth and leaf budgets. Accept the result through the
+same synchronized field and particle transfer as `regrid!`.
+"""
+function adapt!(
+    model::AdaptiveYeeEMPIC;
+    refine_threshold::_AycScalar,
+    coarsen_threshold::_AycScalar,
+    max_level::Integer,
+    buffer::Integer = 0,
+    max_leaves::Integer = typemax(Int),
+)
+    isfinite(refine_threshold) && isfinite(coarsen_threshold) ||
+        throw(ArgumentError("adaptive EMPIC oscillation thresholds must be finite"))
+    hi, lo = _exact_rational(refine_threshold), _exact_rational(coarsen_threshold)
+    0 <= lo <= hi && (iszero(hi) || lo < hi) ||
+        throw(ArgumentError("adaptive EMPIC requires separate nonnegative oscillation thresholds"))
+    0 <= max_level <= typemax(Int) && 0 <= buffer <= typemax(Int) &&
+        0 < max_leaves <= typemax(Int) ||
+        throw(ArgumentError("adaptive EMPIC adaptation sizes must fit supported Int bounds"))
+
+    _aep_acquire(model)
+    try
+        fields = _aep_regrid_inputs(model)
+        mesh = model.coupling.mesh
+        refinements = _aep_adaptation(
+            model, fields, hi, lo, Int(max_level), Int(buffer), Int(max_leaves),
+        )
+        isequal(refinements, mesh.refinements) && return model
+        next = CartesianAMRHierarchy(mesh.nbase, mesh.L, refinements; periodic = mesh.periodic_axes)
+        return _aep_regrid_locked!(model, next, fields)
     finally
         _aep_release(model)
     end
