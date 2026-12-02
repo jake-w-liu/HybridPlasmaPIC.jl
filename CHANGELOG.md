@@ -108,6 +108,11 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Adaptive Yee EMPIC supports diffuse thermal PEC contacts with signed wall
   heat and reaction impulse, exact trajectory current, and schema-6 restart.
   [Thermal walls](docs/ADAPTIVE_YEE_EMPIC.md#diffuse-thermal-pec-particle-contacts).
+- Adaptive Yee EMPIC collects particles at their first exact PEC arrival.
+  Whitney current terminates at a persistent surface charge. Schema 7
+  retains signed charge, momentum and energy through grouped steps and
+  regrids.
+  [Absorbing contacts](docs/ADAPTIVE_YEE_EMPIC.md#absorbing-pec-particle-contacts).
 - Adaptive Yee EMPIC can refine or coarsen at a completed step with geometric
   field transfer, gradient-only Gauss correction, exact mesh work and restart.
   [Synchronized regridding](docs/ADAPTIVE_YEE_EMPIC.md#synchronized-regridding).
