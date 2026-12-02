@@ -226,7 +226,9 @@ only after all validation and preparation.
 
 An active pitch source uses schema 2 with the same completed marker and field
 phase. It adds fixed pitch law and rate tags, advanced Xoshiro state and the
-last collision receipt. Incoming mu can differ from the destination's initial
+last collision receipt. Active restore requires the same Julia version, word
+size, architecture and kernel as the saved RNG stream. Incoming mu can differ
+from the destination's initial
 mu. Restore privately rebuilds radii from the saved moments before validating
 the saved density and field. A checkpoint must match the requested source
 family and configuration. The deterministic schema 1 layout is unchanged.

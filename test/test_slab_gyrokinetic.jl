@@ -192,6 +192,9 @@ end
             ),))
             stable = snapshot(st, populations)
             @test_throws ArgumentError H._restore_checkpoint_state!(st, populations, bad)
+            @test_throws ArgumentError H._restore_checkpoint_state!(
+                st, populations, merge(saved, (pitch_runtime = nothing,)),
+            )
             @test isequal(snapshot(st, populations), stable)
             rs, rp = fixture(T; rng = Xoshiro(12), initial_mu = T(1 / 8))
             ars, ap = fixture(T; rng = Xoshiro(13), initial_mu = T(1 / 8))

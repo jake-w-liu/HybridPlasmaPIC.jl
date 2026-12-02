@@ -13,7 +13,7 @@ const _SG_CHECKPOINT_KEYS = (
     :last_dt,
     :last_report,
 )
-const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_rng, :last_pitch_collision)
+const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_configuration(st)
@@ -132,6 +132,8 @@ end
 function _sg_checkpoint_radii(st::SlabGyrokineticPIC{T}, s, populations) where {T}
     pitch = st.pitch
     pitch === nothing && return st._radius
+    isequal(get(s, :pitch_runtime, nothing), _collisional_runtime()) ||
+        throw(ArgumentError("gyrokinetic pitch checkpoint requires its original Julia runtime and platform"))
     rng = get(s, :pitch_rng, nothing)
     rng isa Random.Xoshiro && rng !== pitch.rng && rng !== pitch.trial_rng ||
         throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
@@ -256,6 +258,7 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
     )
     if st.pitch !== nothing
         saved = merge(saved, (
+            pitch_runtime = _collisional_runtime(),
             pitch_rng = deepcopy(st.pitch.rng),
             last_pitch_collision = deepcopy(st.pitch.report[]),
         ))
