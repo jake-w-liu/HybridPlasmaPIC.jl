@@ -568,6 +568,13 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P19 normal-trace freeze gate (2026-12-02, local)
+
+The annular electrical contacts freeze the radial normal-flux rate. In the
+vacuum-flux equilibrium the `beta[1]` face traces are exactly zero before and
+after a Float64 step and remain bitwise unchanged (4 checks). The test is on
+`goal/p19-sat-20261202` (`7a3d153`), queued as run `46787815801`.
+
 ### P19 SAT merge green; main 1883ba6 (2026-12-02)
 
 Run `46765333144` at `1883ba6` completed **29/29 jobs green**; `main` advanced
