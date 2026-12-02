@@ -16,9 +16,11 @@ const _SG_CHECKPOINT_KEYS = (
 const _SG_EM_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :electromagnetic)
 const _SG_EM_STATE_KEYS = (:apar, :canonical, :ampere, :energy)
 const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
+const _SG_PAIR_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pair_runtime, :pair_rng, :last_pair_collision)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.pair === nothing || return 9
     st.electromagnetic === nothing || return 8
     st.mirror isa _SlabGyroVectorMirror && return 7
     _sg_kinetic_electrons(st) && return 6
@@ -116,6 +118,15 @@ function _sg_configuration(st)
             current_policy = :projected_ring_adjoint_kinetic_current,
         ))
     end
+    if st.pair !== nothing
+        return merge(baseline, (
+            fixed_invariants = :particle_counts_charge_mass_fullf_weight,
+            integrator_policy = :pair_half_full_collective_rk4_pair_half_endpoint_refresh,
+            pair_policy = :cell_local_same_population_microcanonical_relative_parallel,
+            pair_collision_rate = st.pair.rate,
+            pair_rng_type = Random.Xoshiro,
+        ))
+    end
     st.pitch === nothing && return baseline
     pitch_policy = st.mirror === nothing ? :fixed_X_lorentz_test_particle_two_moments :
                    :fixed_X_local_B_lorentz_test_particle_two_moments
@@ -150,7 +161,7 @@ function _sg_checkpoint_population(s, st::SlabGyrokineticPIC{T}, k) where {T}
     _sg_population(p)
     nparticles(p) == st._counts[k] &&
         isequal((p.q, p.m), st._qm[k]) &&
-        (st.pitch !== nothing || isequal(p.mu, st._mu[k])) &&
+        (_sg_collision(st) !== nothing || isequal(p.mu, st._mu[k])) &&
         isequal(p.weight, st._weight[k]) ||
         throw(ArgumentError("gyrokinetic checkpoint fixed population inventory/mu differs"))
     for d = 1:3, x in p.X[d]
@@ -205,32 +216,56 @@ function _sg_checkpoint_configuration(s, st)
     end
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
-function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) where {T}
-    pitch = st.pitch
-    pitch === nothing && return (st._radius, st._mu)
-    isequal(get(s, :pitch_runtime, nothing), _collisional_runtime()) ||
-        throw(ArgumentError("gyrokinetic pitch checkpoint requires its original Julia runtime and platform"))
-    rng = get(s, :pitch_rng, nothing)
-    rng isa Random.Xoshiro && rng !== pitch.rng && rng !== pitch.trial_rng ||
-        throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
-    _validate_collisional_rng(rng)
-    receipt = get(s, :last_pitch_collision, nothing)
+_sg_checkpoint_collision_data(s, ::_SlabPitchDiffusion) =
+    (s.pitch_runtime, s.pitch_rng, s.last_pitch_collision)
+
+_sg_checkpoint_collision_data(s, ::_SlabPairRelaxation) =
+    (s.pair_runtime, s.pair_rng, s.last_pair_collision)
+
+function _sg_checkpoint_collision_receipt(st, ::_SlabPitchDiffusion, receipt, step)
     receipt isa _SlabPitchReport ||
         throw(ArgumentError("gyrokinetic checkpoint requires its pitch collision receipt"))
     all(n -> 0 <= n <= sum(st._counts), receipt.scattered) &&
-        (s.step != 0 || all(iszero, receipt.scattered)) ||
+        (step != 0 || all(iszero, receipt.scattered)) ||
         throw(ArgumentError("gyrokinetic checkpoint pitch collision counts are invalid"))
     ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_impulse)
     all(q -> denominator(q) > 0, ledger) &&
         (!all(iszero, receipt.scattered) || all(iszero, ledger)) ||
         throw(ArgumentError("gyrokinetic checkpoint pitch collision receipt is invalid"))
+    return nothing
+end
+
+function _sg_checkpoint_collision_receipt(st, ::_SlabPairRelaxation, receipt, step)
+    receipt isa _SlabPairReport ||
+        throw(ArgumentError("gyrokinetic checkpoint requires its pair collision receipt"))
+    bound = sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
+    all(n -> 0 <= n <= bound, receipt.relaxed_pairs) &&
+        (step != 0 || all(iszero, receipt.relaxed_pairs)) ||
+        throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
+    ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_rounding)
+    all(q -> denominator(q) > 0, ledger) &&
+        (!all(iszero, receipt.relaxed_pairs) || all(iszero, ledger)) ||
+        throw(ArgumentError("gyrokinetic checkpoint pair collision receipt is invalid"))
+    return nothing
+end
+
+function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) where {T}
+    collision = _sg_collision(st)
+    collision === nothing && return (st._radius, st._mu)
+    runtime, rng, receipt = _sg_checkpoint_collision_data(s, collision)
+    isequal(runtime, _collisional_runtime()) ||
+        throw(ArgumentError("gyrokinetic collision checkpoint requires its original Julia runtime and platform"))
+    rng isa Random.Xoshiro && rng !== collision.rng && rng !== collision.trial_rng ||
+        throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
+    _validate_collisional_rng(rng)
+    _sg_checkpoint_collision_receipt(st, collision, receipt, s.step)
     for (k, pop) in enumerate(populations)
-        copyto!(pitch.mu[k], pop.mu)
+        copyto!(collision.mu[k], pop.mu)
         for i in eachindex(pop.mu)
-            pitch.radius[k][i] = _sg_radius(T, pop.q, pop.m, st.B0, pop.mu[i])
+            collision.radius[k][i] = _sg_radius(T, pop.q, pop.m, st.B0, pop.mu[i])
         end
     end
-    return pitch.radius, pitch.mu
+    return collision.radius, collision.mu
 end
 
 function _sg_em_checkpoint_arrays(st, saved)
@@ -263,7 +298,8 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
     active = st.pitch !== nothing
     em = st.electromagnetic
-    keys = em !== nothing ? _SG_EM_CHECKPOINT_KEYS :
+    keys = st.pair !== nothing ? _SG_PAIR_CHECKPOINT_KEYS :
+           em !== nothing ? _SG_EM_CHECKPOINT_KEYS :
            active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
     _sg_checkpoint_keys(s, keys)
     s.integrator === :slab_gyrokinetic_fullf &&
@@ -364,7 +400,13 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
         last_dt = st.last_dt,
         last_report = st.last_report,
     )
-    if st.pitch !== nothing
+    if st.pair !== nothing
+        saved = merge(saved, (
+            pair_runtime = _collisional_runtime(),
+            pair_rng = deepcopy(st.pair.rng),
+            last_pair_collision = deepcopy(st.pair.report[]),
+        ))
+    elseif st.pitch !== nothing
         saved = merge(saved, (
             pitch_runtime = _collisional_runtime(),
             pitch_rng = deepcopy(st.pitch.rng),
@@ -402,10 +444,10 @@ function _restore_checkpoint_state!(
     end
     # All storage, values, graphs, scalar conversions and private computations
     # are complete. Fixed-length ordinary stores are the sole remaining action.
-    if st.pitch !== nothing
-        rng = get(saved, :pitch_rng, nothing)::Random.Xoshiro
-        receipt = get(saved, :last_pitch_collision, nothing)::_SlabPitchReport
-        _sg_publish_pitch!(st, st.pitch, rng, receipt)
+    collision = _sg_collision(st)
+    if collision !== nothing
+        _, rng, receipt = _sg_checkpoint_collision_data(saved, collision)
+        _sg_publish_collision!(st, collision, rng, receipt)
     end
     for k in eachindex(st.owners), i in eachindex(st.owners[k].weight)
         @inbounds st.owners[k].mu[i] = incoming[k].mu[i]
@@ -425,7 +467,7 @@ function _restore_checkpoint_state!(
     )
 end
 
-"""Atomically save completed gyrocentre fields and marker phase, including pitch RNG when active."""
+"""Atomically save completed gyrocentre fields, marker phase and any active collision RNG."""
 function save_checkpoint(
     path::AbstractString,
     st::SlabGyrokineticPIC,

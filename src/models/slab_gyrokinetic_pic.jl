@@ -98,6 +98,7 @@ struct _SlabPitchDiffusion{T}
     radius::Vector{Vector{T}}
     report::Base.RefValue{_SlabPitchReport}
 end
+_sg_zero_collision_report(::_SlabPitchDiffusion) = _sg_zero_pitch_report()
 
 struct _SlabGyroMirrorRing{T}
     center::NTuple{3,T}
@@ -197,11 +198,12 @@ function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
 end
 
 include("slab_gyrokinetic_em.jl")
+include("slab_gyrokinetic_pairs.jl")
 
 """
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
                       field_rtol=sqrt(eps(T)), field_atol=0,
-                      pitch_collision_rate=0, collision_rng=nothing, mirror_amplitude=0,
+                      pitch_collision_rate=0, pair_collision_rate=0, collision_rng=nothing, mirror_amplitude=0,
                       mirror_y_amplitude=0, permeability=nothing, ampere_atol=0,
                       polarization=permeability === nothing ? :reference : :local_perpendicular)
 
@@ -214,6 +216,8 @@ vacuum Laplacian in addition to polarization.
 A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
 enable local test-particle pitch diffusion at fixed gyrocentre position and
 local magnetic magnitude, for either geometry and field response.
+A positive `pair_collision_rate` uses cell-local, equal-weight conservative
+pair relaxation in the constant-guide electrostatic slab, with an explicit Xoshiro.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -227,7 +231,7 @@ The default electrostatic field response uses homogeneous reference polarization
 `polarization=:local_perpendicular` uses a conservative local perpendicular tensor.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
-mutable struct SlabGyrokineticPIC{T,G,C}
+mutable struct SlabGyrokineticPIC{T,G,C,P}
     const g::G
     const owners::Vector{GyrocentreSet{T}}
     const B0::T
@@ -254,6 +258,7 @@ mutable struct SlabGyrokineticPIC{T,G,C}
     const _gain::T
     const work::_SlabGyroWork{T}
     const pitch::C
+    const pair::P
     const electromagnetic::Union{Nothing,_SlabGyroEM{T}}
     const mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T}}
     const polarization::Union{
@@ -271,6 +276,7 @@ end
 
 _sg_volume(g) = prod(_exact_rational, g.L)
 _sg_cell_volume(g) = _sg_volume(g) / length(g.cbuf)
+_sg_collision(st) = st.pitch === nothing ? st.pair : st.pitch
 function _sg_inventory(populations, g, e)
     Q = _exact_rational
     charge = mass = zero(Rational{BigInt})
@@ -327,10 +333,12 @@ function _sg_storage_arrays(st)
     append!(arrays, st._weight)
     append!(arrays, st._radius)
     append!(arrays, _sg_work_arrays(st.work))
-    if st.pitch !== nothing
-        append!(arrays, st.pitch.mu)
-        append!(arrays, st.pitch.radius)
+    collision = _sg_collision(st)
+    if collision !== nothing
+        append!(arrays, collision.mu)
+        append!(arrays, collision.radius)
     end
+    st.pair === nothing || push!(arrays, st.pair.cells, st.pair.order)
     if st.mirror !== nothing
         push!(arrays, st.mirror.rings)
         append!(arrays, st.mirror.rings)
@@ -420,13 +428,18 @@ function _sg_geometry(st)
                 throw(DimensionMismatch("gyrokinetic stage component geometry changed"))
         end
     end
-    if st.pitch !== nothing
-        length(st.pitch.mu) == N == length(st.pitch.radius) ||
-            throw(DimensionMismatch("gyrokinetic pitch workspace population count changed"))
+    collision = _sg_collision(st)
+    if collision !== nothing
+        length(collision.mu) == N == length(collision.radius) ||
+            throw(DimensionMismatch("gyrokinetic collision workspace population count changed"))
         for k in eachindex(st.owners)
-            length(st.pitch.mu[k]) == st._counts[k] == length(st.pitch.radius[k]) ||
-                throw(DimensionMismatch("gyrokinetic pitch workspace marker count changed"))
+            length(collision.mu[k]) == st._counts[k] == length(collision.radius[k]) ||
+                throw(DimensionMismatch("gyrokinetic collision workspace marker count changed"))
         end
+    end
+    if st.pair !== nothing
+        length(st.pair.cells) == length(st.pair.order) == maximum(st._counts) ||
+            throw(DimensionMismatch("gyrokinetic pair grouping workspace geometry changed"))
     end
     return nothing
 end
@@ -440,6 +453,7 @@ function _sg_bind(st::SlabGyrokineticPIC{T}, populations; values = true) where {
         throw(DimensionMismatch("gyrocentre population count changed"))
     _sg_grid(st.g)
     _sg_geometry(st)
+    collision = _sg_collision(st)
     for k in eachindex(st.owners)
         p = populations[k]
         p === st.owners[k] || throw(ArgumentError("gyrocentre population identity/order changed"))
@@ -449,14 +463,12 @@ function _sg_bind(st::SlabGyrokineticPIC{T}, populations; values = true) where {
         all(pair -> pair[1] === pair[2], zip(_sg_arrays(p), st._components[k])) ||
             throw(ArgumentError("gyrocentre component identities changed"))
         isequal((p.q, p.m), st._qm[k]) &&
-            ((st.pitch !== nothing && !values) || isequal(p.mu, st._mu[k])) &&
+            ((collision !== nothing && !values) || isequal(p.mu, st._mu[k])) &&
             isequal(p.weight, st._weight[k]) ||
             throw(ArgumentError("gyrokinetic fixed charges/masses/mu/weights changed"))
     end
-    if st.pitch !== nothing
-        st.pitch.rng === st.pitch.trial_rng &&
-            throw(ArgumentError("gyrokinetic live and trial collision RNG must be independent"))
-        _validate_collisional_rng(st.pitch.rng)
+    if collision !== nothing
+        _validate_collisional_rng_pair(collision.rng, collision.trial_rng, "gyrokinetic collisions")
     end
     _sg_storage(st)
     return nothing
@@ -499,6 +511,7 @@ function SlabGyrokineticPIC(
     field_rtol = sqrt(eps(T)),
     field_atol = zero(T),
     pitch_collision_rate::Real = zero(T),
+    pair_collision_rate::Real = zero(T),
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
     mirror_y_amplitude::Real = zero(T),
@@ -561,7 +574,15 @@ function SlabGyrokineticPIC(
     else
         nothing
     end
-    pitch = _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts)
+    pitch, pair = if iszero(pair_collision_rate)
+        _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing
+    else
+        iszero(pitch_collision_rate) ||
+            throw(ArgumentError("enable a single gyrocentre collision policy"))
+        mirror === nothing && permeability === nothing ||
+            throw(ArgumentError("gyrocentre pair relaxation requires a constant-guide electrostatic slab"))
+        nothing, _sg_pair_setup(T, pair_collision_rate, collision_rng, owners, counts, g)
+    end
     if permeability !== nothing
         kinetic && mirror === nothing && pitch === nothing && polarization === :local_perpendicular ||
             throw(ArgumentError(
@@ -609,7 +630,7 @@ function SlabGyrokineticPIC(
         zeros(Complex{T}, g.n),
         kinetic ? zeros(Rational{BigInt}, g.n) : nothing,
     )
-    st = SlabGyrokineticPIC{T,typeof(g),typeof(pitch)}(
+    st = SlabGyrokineticPIC{T,typeof(g),typeof(pitch),typeof(pair)}(
         g,
         owners,
         B,
@@ -636,6 +657,7 @@ function SlabGyrokineticPIC(
         gain,
         work,
         pitch,
+        pair,
         electromagnetic,
         mirror,
         tensor,
@@ -1637,7 +1659,10 @@ function _sg_pitch_row(::Type{T}, v, mu, mass, B, loss, cosine) where {T}
     return next_v, next_mu
 end
 
-function _sg_stage_pitch!(st::SlabGyrokineticPIC{T}, stage, work, law) where {T}
+_sg_collision_law(::Type{T}, work::_SlabPitchDiffusion, h) where {T} =
+    _sg_pitch_law(T, work.rate, h)
+
+function _sg_stage_collision!(st::SlabGyrokineticPIC{T}, stage, work::_SlabPitchDiffusion, law) where {T}
     Q = _exact_rational
     count = 0
     radius_changed = false
@@ -1681,24 +1706,28 @@ function _sg_stage_pitch!(st::SlabGyrokineticPIC{T}, stage, work, law) where {T}
     return (count = count, energy = energy, impulse = impulse, radius_changed = radius_changed)
 end
 
+_sg_collision_receipt(::_SlabPitchDiffusion, first, second, field_change) = _SlabPitchReport(
+    (first.count, second.count), first.energy + second.energy, field_change, first.impulse + second.impulse,
+)
+
 # Called only after marker, phase, field, history and RNG validation. Fixed
 # vector lengths and Xoshiro-to-Xoshiro copies leave no preparation here.
-function _sg_publish_pitch!(st, pitch, rng, report)
+function _sg_publish_collision!(st, collision, rng, report)
     for k in eachindex(st.owners)
-        copyto!(st.owners[k].mu, pitch.mu[k])
-        copyto!(st._mu[k], pitch.mu[k])
-        copyto!(st._radius[k], pitch.radius[k])
+        copyto!(st.owners[k].mu, collision.mu[k])
+        copyto!(st._mu[k], collision.mu[k])
+        copyto!(st._radius[k], collision.radius[k])
     end
-    copy!(pitch.rng, rng)
-    pitch.report[] = report
+    copy!(collision.rng, rng)
+    collision.report[] = report
     return nothing
 end
 
-function _sg_activate_pitch!(st, pitch)
-    copy!(pitch.trial_rng, pitch.rng)
+function _sg_activate_collision!(st, collision)
+    copy!(collision.trial_rng, collision.rng)
     for k in eachindex(st.owners)
-        copyto!(pitch.mu[k], st._mu[k])
-        copyto!(pitch.radius[k], st._radius[k])
+        copyto!(collision.mu[k], st._mu[k])
+        copyto!(collision.radius[k], st._radius[k])
     end
     return nothing
 end
@@ -1740,7 +1769,8 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
         report = _sg_field!(st)
         em_report = st.electromagnetic === nothing ? nothing : _sg_em_init!(st, st.work.endpoint)
         em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, true)
-        st.pitch === nothing || (st.pitch.report[] = _sg_zero_pitch_report())
+        collision = _sg_collision(st)
+        collision === nothing || (collision.report[] = _sg_zero_collision_report(collision))
         return _sg_publish!(
             st,
             st.work.endpoint,
@@ -1779,7 +1809,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         end
         time, count = _validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("gyrokinetic clock must advance at stored precision"))
-        w, pitch = st.work, st.pitch
+        w, collision = st.work, _sg_collision(st)
         _sg_copy!(w.old, populations)
         em = st.electromagnetic
         if em !== nothing
@@ -1787,12 +1817,12 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 copyto!(w.old[k].vpar, em.canonical[k])
             end
         end
-        if pitch === nothing
+        if collision === nothing
             radii, moments = st._radius, st._mu
         else
-            law = _sg_pitch_law(T, pitch.rate, h)
-            _sg_activate_pitch!(st, pitch)
-            first = _sg_stage_pitch!(st, w.old, pitch, law)
+            law = _sg_collision_law(T, collision, h)
+            _sg_activate_collision!(st, collision)
+            first = _sg_stage_collision!(st, w.old, collision, law)
             before_first = if first.radius_changed
                 initial_scale = one(T)
                 if st.polarization === nothing
@@ -1802,10 +1832,10 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             else
                 zero(_SlabPitchQ)
             end
-            radii, moments = pitch.radius, pitch.mu
+            radii, moments = collision.radius, collision.mu
         end
         first_scale = _sg_rhs!(w.rates[1], st, w.old, radii, moments)
-        if pitch !== nothing
+        if collision !== nothing
             first_field_change = first.radius_changed ?
                 sum(_sg_field_energy(st, first_scale)) - before_first : zero(_SlabPitchQ)
         end
@@ -1819,8 +1849,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         _sg_wrap!(w.endpoint, st.g)
         _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
-        if pitch !== nothing
-            second = _sg_stage_pitch!(st, w.endpoint, pitch, law)
+        if collision !== nothing
+            second = _sg_stage_collision!(st, w.endpoint, collision, law)
             last_field_change = zero(_SlabPitchQ)
             # At fixed X the represented radius determines the deposit.
             # Reuse the admitted field whenever every ring remains unchanged.
@@ -1830,13 +1860,11 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 report, endpoint_scale = _sg_field_and_scale!(st)
                 last_field_change = sum(_sg_field_energy(st, endpoint_scale)) - before_last
             end
-            receipt = _SlabPitchReport(
-                (first.count, second.count),
-                first.energy + second.energy,
-                first_field_change + last_field_change,
-                first.impulse + second.impulse,
+            receipt = _sg_collision_receipt(
+                collision, first, second, first_field_change + last_field_change,
             )
-            _sg_publish_pitch!(st, pitch, pitch.trial_rng, receipt)
+            _validate_collisional_rng(collision.trial_rng)
+            _sg_publish_collision!(st, collision, collision.trial_rng, receipt)
         end
         em_report = if em === nothing
             nothing
@@ -2001,8 +2029,12 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                 mirror_amplitude = mirror.amplitude,
             ))
         end
-        st.pitch === nothing && return diagnostics
-        return merge(diagnostics, (last_pitch_collision = st.pitch.report[],))
+        if st.pair !== nothing
+            return merge(diagnostics, (last_pair_collision = deepcopy(st.pair.report[]),))
+        elseif st.pitch !== nothing
+            return merge(diagnostics, (last_pitch_collision = st.pitch.report[],))
+        end
+        return diagnostics
     finally
         _sg_release(st)
     end
