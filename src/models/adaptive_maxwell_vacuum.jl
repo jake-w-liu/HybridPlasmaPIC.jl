@@ -201,9 +201,24 @@ function _amv_positive_clock(model, tau)
         throw(ArgumentError("adaptive Maxwell requires a fixed represented duration"))
     tau < maxwell_cfl(model) ||
         throw(ArgumentError("adaptive Maxwell duration exceeds the strict stability bound"))
-    time, step = _validated_step_clock(model.time, model.step, tau)
-    time > model.time || throw(ArgumentError("adaptive Maxwell clock must advance strictly"))
-    return time, step
+    return _amv_advance_clock(model.time, model.step, tau)
+end
+
+function _amv_advance_clock(time, step, tau)
+    after, next = _validated_step_clock(time, step, tau)
+    after > time || throw(ArgumentError("adaptive Maxwell clock must advance strictly"))
+    return after, next
+end
+
+function _amv_subcycle_phase(model::AdaptiveMaxwellVacuum{T}, dt, count::Int) where {T}
+    count >= 2 || throw(ArgumentError("adaptive Maxwell subcycling requires at least two segments"))
+    Base.checked_add(model.step, count)
+    duration = _amv_duration(model, dt)
+    exact_h = _exact_rational(duration) / count
+    h = _from_exact(T, exact_h)
+    h > 0 && _exact_rational(h) == exact_h ||
+        throw(ArgumentError("adaptive Maxwell duration must split into exact positive represented intervals"))
+    return duration, h, _amv_positive_clock(model, h)
 end
 
 function _amv_step_candidate(
@@ -255,6 +270,8 @@ function _amv_step_candidate(
         step,
         roundoff_work,
         current_work,
+        modified_before = before,
+        modified_after = stored_energy,
     )
 end
 

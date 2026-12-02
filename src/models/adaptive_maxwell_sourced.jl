@@ -31,6 +31,17 @@ struct AdaptiveYeeCurrent{T<:Union{Float32,Float64}}
     end
 end
 
+struct _AdaptiveMaxwellSubcycleReport{T}
+    start_time::T
+    start_step::Int
+    duration::T
+    substeps::Int
+    current_work::_CompositeQ
+    roundoff_work::_CompositeQ
+    modified_before::_CompositeQ
+    modified_after::_CompositeQ
+end
+
 """
     AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1)
 
@@ -42,12 +53,14 @@ mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
     const _field::AdaptiveMaxwellVacuum{T}
     const _charge::Vector{_CompositeQ}
     last_current_work::_CompositeQ
+    _last_subcycle::Union{Nothing,_AdaptiveMaxwellSubcycleReport{T}}
 
     function AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology{T}; c = 1) where {T}
         return new{T}(
             AdaptiveMaxwellVacuum(topology; c),
             fill(zero(_CompositeQ), length(topology.vertices)),
             zero(_CompositeQ),
+            nothing,
         )
     end
 end
@@ -74,9 +87,9 @@ function _ams_storage(model)
     return nothing
 end
 
-function _ams_publish_charge!(model, charge, work)
+function _ams_publish_charge!(model, charge, work, subcycle = nothing)
     copyto!(model._charge, charge)
-    model.last_current_work = work
+    model.last_current_work, model._last_subcycle = work, subcycle
     return model
 end
 
@@ -206,6 +219,38 @@ function _ams_verify_gauss(field, old_e, exact_e, old_q, new_q)
     return nothing
 end
 
+function _ams_field_candidate(field, h, e, b, before, after, impulse, clock)
+    candidate = _amv_step_candidate(field, h, e, b, impulse; clock)
+    _ams_verify_gauss(field, e, candidate.electric_exact, before, after)
+    return candidate
+end
+
+function _ams_subcycle_report(field, duration, count, work, roundoff, before, after)
+    after - before == roundoff - work ||
+        throw(ArgumentError("adaptive Maxwell subcycle modified-energy balance differs"))
+    return _AdaptiveMaxwellSubcycleReport(
+        field.time, field.step, duration, count, work, roundoff, before, after,
+    )
+end
+
+function _ams_validate_subcycle(report, time::T, step, h, modified) where {T}
+    report isa _AdaptiveMaxwellSubcycleReport{T} ||
+        throw(ArgumentError("adaptive Maxwell subcycle report has the wrong precision"))
+    0 <= report.start_step < step && report.substeps >= 2 &&
+        step - report.start_step == report.substeps && isfinite(report.duration) &&
+        isfinite(report.start_time) &&
+        _exact_rational(report.duration) == report.substeps * _exact_rational(h) ||
+        throw(ArgumentError("adaptive Maxwell subcycle report has an inconsistent duration or count"))
+    isequal(report.start_time, _fixed_step_replayed_time(h, report.start_step)) &&
+        isequal(time, _fixed_step_replayed_time(h, step)) ||
+        throw(ArgumentError("adaptive Maxwell subcycle report differs from its inner clock"))
+    energies = (report.current_work, report.roundoff_work, report.modified_before, report.modified_after)
+    all(isfinite, energies) && report.modified_after == modified &&
+        report.modified_after - report.modified_before == report.roundoff_work - report.current_work ||
+        throw(ArgumentError("adaptive Maxwell subcycle report has an inconsistent energy balance"))
+    return nothing
+end
+
 """
     step_maxwell!(model::AdaptiveMaxwellSourced, dt[, current])
 
@@ -232,8 +277,8 @@ function step_maxwell!(
                 throw(ArgumentError("zero duration cannot apply a nonzero adaptive Maxwell impulse"))
             return model
         end
-        candidate = _amv_step_candidate(field, tau, e, b, impulse)
-        _ams_verify_gauss(field, e, candidate.electric_exact, charge, after)
+        clock = _amv_positive_clock(field, tau)
+        candidate = _ams_field_candidate(field, tau, e, b, charge, after, impulse, clock)
         _amv_publish!(
             field,
             candidate.electric,
@@ -252,6 +297,65 @@ end
 step!(model::AdaptiveMaxwellSourced, dt::Real, current::Union{Nothing,AdaptiveYeeCurrent} = nothing) =
     step_maxwell!(model, dt, current)
 
+function _ams_substep(model, h, e, b, charge, current, clock)
+    after, impulse = _ams_transition(model, charge, current)
+    candidate = _ams_field_candidate(model._field, h, e, b, charge, after, impulse, clock)
+    return after, candidate
+end
+
+"""
+    step_maxwell!(model::AdaptiveMaxwellSourced, dt, currents::AbstractVector{<:AdaptiveYeeCurrent})
+
+Advance a synchronized group of two or more equal global intervals. Each
+current is integrated over its own interval and starts at the preceding
+endpoint charge. The represented full duration must split exactly into
+positive intervals below the field CFL and equal to any previous inner step.
+Only the final synchronized state is published.
+"""
+function step_maxwell!(
+    model::AdaptiveMaxwellSourced,
+    dt::Real,
+    currents::AbstractVector{<:AdaptiveYeeCurrent},
+)
+    field = model._field
+    _amv_acquire(field)
+    try
+        Base.require_one_based_indexing(currents)
+        _ams_storage(model)
+        _ams_work(field.step, model.last_current_work)
+        count = length(currents)
+        duration, h, clock = _amv_subcycle_phase(field, dt, count)
+        e, b = _amv_fields(field, field.electric, field.magnetic)
+        charge = _ams_charge(field.topology, model._charge)
+        charge, candidate = _ams_substep(model, h, e, b, charge, currents[1], clock)
+        before = candidate.modified_before
+        work, roundoff = candidate.current_work, candidate.roundoff_work
+        for i in 2:count
+            clock = _amv_advance_clock(candidate.time, candidate.step, h)
+            charge, candidate = _ams_substep(
+                model, h, candidate.electric_stored, candidate.magnetic_stored, charge,
+                currents[i], clock,
+            )
+            work += candidate.current_work
+            roundoff += candidate.roundoff_work
+        end
+        report = _ams_subcycle_report(
+            field, duration, count, work, roundoff, before, candidate.modified_after,
+        )
+        _ams_validate_subcycle(report, candidate.time, candidate.step, h, candidate.modified_after)
+        _amv_publish!(
+            field, candidate.electric, candidate.magnetic, candidate.time, candidate.step, h,
+            candidate.roundoff_work,
+        )
+        return _ams_publish_charge!(model, charge, candidate.current_work, report)
+    finally
+        _amv_release(field)
+    end
+end
+
+step!(model::AdaptiveMaxwellSourced, dt::Real, currents::AbstractVector{<:AdaptiveYeeCurrent}) =
+    step_maxwell!(model, dt, currents)
+
 """Show synchronized fields, prescribed charge, bulk Gauss defect and signed current work."""
 function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellSourced)
     field = model._field
@@ -269,7 +373,7 @@ function _ams_diagnostics_locked(model)
     _ams_work(field.step, model.last_current_work)
     charge = _ams_charge(field.topology, model._charge)
     diagnostic = _amv_diagnostics_locked(field)
-    return merge(
+    out = merge(
         diagnostic,
         (
             electric = copy(field.electric),
@@ -279,4 +383,8 @@ function _ams_diagnostics_locked(model)
             last_current_work = model.last_current_work,
         ),
     )
+    report = model._last_subcycle
+    report === nothing && return out
+    _ams_validate_subcycle(report, field.time, field.step, field.last_dt, diagnostic.modified_energy)
+    return merge(out, (; last_subcycle = deepcopy(report)))
 end

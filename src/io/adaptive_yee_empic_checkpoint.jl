@@ -135,7 +135,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
             background = _aep_background(coupling, model.background_density)
         end
     end
-    _validate_checkpoint_state(saved.sourced, sourced)
+    _validate_checkpoint_state(saved.sourced, sourced; allow_subcycles = false)
     _aep_kinetic_phase(saved.sourced.field.step, saved.last_kinetic_change)
     saved.particles isa Vector ||
         throw(ArgumentError("adaptive EMPIC checkpoint requires an ordered particle vector"))

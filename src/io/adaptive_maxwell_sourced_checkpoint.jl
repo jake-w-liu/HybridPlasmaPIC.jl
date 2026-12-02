@@ -6,15 +6,36 @@ const _AMS_CHECKPOINT_FIELDS = (
     :last_current_work,
 )
 
+const _AMS_SUBCYCLE_CHECKPOINT_FIELDS = (_AMS_CHECKPOINT_FIELDS..., :subcycle_policy, :last_subcycle)
+const _AMS_SUBCYCLE_CHECKPOINT_POLICY = :equal_global_chained_current_intervals_v1
+
+function _ams_validate_subcycle_checkpoint(field, saved, report)
+    e, b = _amv_fields(field, saved.electric, saved.magnetic)
+    curl = adaptive_yee_curl(field.topology, e)
+    modified = _amv_energies(field, e, b, curl, _exact_rational(saved.last_dt)).modified
+    _ams_validate_subcycle(report, saved.time, saved.step, saved.last_dt, modified)
+    return nothing
+end
+
 function _ams_checkpoint_snapshot(model)
     _ams_storage(model)
     _ams_work(model._field.step, model.last_current_work)
-    return (
+    report = model._last_subcycle
+    stored = (
         integrator = :adaptive_maxwell_sourced,
-        schema_version = 1,
+        schema_version = report === nothing ? 1 : 2,
         field = _amv_checkpoint_snapshot(model._field),
         charge = copy(_ams_charge(model._field.topology, model._charge)),
         last_current_work = deepcopy(model.last_current_work),
+    )
+    report === nothing && return stored
+    _ams_validate_subcycle_checkpoint(model._field, stored.field, report)
+    return merge(
+        stored,
+        (
+            subcycle_policy = _AMS_SUBCYCLE_CHECKPOINT_POLICY,
+            last_subcycle = deepcopy(report),
+        ),
     )
 end
 
@@ -27,13 +48,20 @@ function _checkpoint_state(model::AdaptiveMaxwellSourced)
     end
 end
 
-function _validate_checkpoint_state(saved, model::AdaptiveMaxwellSourced)
-    _validate_checkpoint_container(saved, _AMS_CHECKPOINT_FIELDS)
-    keys(saved) == _AMS_CHECKPOINT_FIELDS &&
-        saved.integrator === :adaptive_maxwell_sourced &&
-        saved.schema_version === 1 ||
-        throw(ArgumentError("adaptive Maxwell sourced checkpoint kind or keys differ"))
+function _validate_checkpoint_state(saved, model::AdaptiveMaxwellSourced; allow_subcycles = true)
+    _validate_checkpoint_container(saved, (:schema_version,))
+    grouped = allow_subcycles && saved.schema_version === 2
+    required = grouped ? _AMS_SUBCYCLE_CHECKPOINT_FIELDS : _AMS_CHECKPOINT_FIELDS
+    _validate_checkpoint_container(saved, required)
+    keys(saved) == required && saved.integrator === :adaptive_maxwell_sourced &&
+        saved.schema_version === (grouped ? 2 : 1) ||
+        throw(ArgumentError("adaptive Maxwell sourced checkpoint kind, schema or keys differ"))
     _validate_checkpoint_state(saved.field, model._field)
+    if grouped
+        saved.subcycle_policy === _AMS_SUBCYCLE_CHECKPOINT_POLICY ||
+            throw(ArgumentError("adaptive Maxwell sourced subcycle policy differs"))
+        _ams_validate_subcycle_checkpoint(model._field, saved.field, saved.last_subcycle)
+    end
     saved.charge isa Vector{_CompositeQ} ||
         throw(ArgumentError("adaptive Maxwell checkpoint nodal charge requires exact cochains"))
     _ams_charge(model._field.topology, saved.charge)
@@ -52,8 +80,9 @@ function _ams_publish_checkpoint!(model, saved)
     e, b, charge = copy(phase.electric), copy(phase.magnetic), copy(saved.charge)
     work = deepcopy(saved.last_current_work)
     roundoff = deepcopy(phase.last_roundoff_work)
+    report = deepcopy(get(saved, :last_subcycle, nothing))
     _amv_publish!(model._field, e, b, phase.time, phase.step, phase.last_dt, roundoff)
-    return _ams_publish_charge!(model, charge, work)
+    return _ams_publish_charge!(model, charge, work, report)
 end
 
 function _restore_checkpoint_state!(model::AdaptiveMaxwellSourced, saved)

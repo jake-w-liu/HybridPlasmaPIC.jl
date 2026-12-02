@@ -86,3 +86,41 @@ budget = adaptive_maxwell_diagnostics(model)
 
 The path and field identities have source-level review. Runtime, convergence
 and measured resource costs still require qualification.
+
+## Global source substeps
+
+Pass an ordered vector of at least two integrated currents to
+`step_maxwell!(model, dt, currents)`. Each entry owns the actual path over one
+equal fast interval. For example, with two successive path collections
+`paths_first` and `paths_second` whose endpoint charges agree, use
+
+```julia
+currents = [adaptive_yee_deposit_current(coupling, paths_first),
+            adaptive_yee_deposit_current(coupling, paths_second)]
+step_maxwell!(model, 2h, currents)
+```
+
+The represented `dt` must divide exactly into positive representable
+intervals `h` below the global Maxwell bound. After the first advance,
+each interval must equal the existing fixed step, including when switching
+between single steps and a batch. Each fast interval uses the previous
+represented fields. It enforces all-node continuity and the exact bulk
+Gauss-change and modified-energy identities with that interval's impulse.
+The entire hierarchy advances on each interval. Only the final fields,
+charge, clock, and receipts publish. A later invalid current rejects the
+whole batch.
+
+The public clock `time` advances by repeated represented additions of
+`h`, and `step` counts the completed fast intervals. `last_dt`,
+`last_current_work` and `last_roundoff_work` describe the final fast
+interval. The additional `last_subcycle` report gives the batch's start,
+duration, interval count, endpoint modified energies, and exact totals of
+current and rounding work. Its modified-energy change equals total rounding
+work minus total current work. A later successful single step clears this
+report.
+
+A completed batch writes sourced schema 2. Restore accepts it alongside the
+older schema 1 single-step state and checks the batch's fixed-clock replay,
+duration, counted intervals and final modified energy. This is synchronized
+global substepping on adaptive geometry. Different time steps at different
+leaves and local interface current reconciliation remain open.
