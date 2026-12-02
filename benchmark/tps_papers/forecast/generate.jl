@@ -1,15 +1,16 @@
 #!/usr/bin/env julia
 # Prospective data. No files from t>t0, reference curves, crossing rates or brackets.
 include("common.jl")
-function generate(inputs, out)
-    primary = forecasts_input(inputs, "initial")
-    refined = forecasts_input(inputs, "initial"; nenergy = 64, npitch = 32)
+function generate(inputs, out; fresh_seed = nothing)
+    source = isnothing(fresh_seed) ? nothing : forecast_source("predictions")
+    primary = forecasts_input(inputs, "initial"; fresh_seed)
+    refined = merge(primary, (; driver = forecast_driver(primary.meta, 64, 32)))
     t0 = first(OBS_TIMES)
     stop = primary.driver.beam.t
     new_output(inputs, out) do tmp
         open(joinpath(tmp, "forecast.csv"), "w") do io
             println(io, "seed,h,ion,time,phase,P,current,density,impulse,increment_residual")
-            for seed in PRIMARY_SEEDS, h in E_WIDTHS, a in I_WIDTHS
+            for seed in primary.seeds, h in E_WIDTHS, a in I_WIDTHS
                 m = make_forecast(primary, seed, t0, h, a)
                 r = TPSForecast.forecast_crossing(m, stop)
                 if isnothing(r)
@@ -33,7 +34,7 @@ function generate(inputs, out)
         end
         open(joinpath(tmp, "predicted_states.csv"), "w") do io
             println(io, "seed,h,ion,time,P,phase,slope,current,density,impulse,increment_residual")
-            for seed in PRIMARY_SEEDS, h in E_WIDTHS, a in I_WIDTHS
+            for seed in primary.seeds, h in E_WIDTHS, a in I_WIDTHS
                 m = make_forecast(primary, seed, t0, h, a)
                 for t in OBS_TIMES
                     p = TPSForecast.forecast_state(m, t)
@@ -57,11 +58,21 @@ function generate(inputs, out)
         end
         open(joinpath(tmp, "refinement.csv"), "w") do io
             println(io, "seed,time,phase,current,increment_residual")
-            for seed in PRIMARY_SEEDS
+            for seed in primary.seeds
                 m = make_forecast(refined, seed, t0, 0.35, nothing; steps_per_tenth = 1000)
                 r = TPSForecast.forecast_crossing(m, stop; points = 601)
-                isnothing(r) && error("no primary crossing on refined grid for seed $seed")
-                csvrow(io, seed, r.time, r.core.phase, r.state.current, r.moments.increment_error)
+                if isnothing(r)
+                    csvrow(io, seed, "", "", "", "")
+                else
+                    csvrow(
+                        io,
+                        seed,
+                        r.time,
+                        r.core.phase,
+                        r.state.current,
+                        r.moments.increment_error,
+                    )
+                end
             end
         end
         open(joinpath(tmp, "shape.csv"), "w") do sm
@@ -71,7 +82,7 @@ function generate(inputs, out)
                     "time,shape,current,P,phase,e_mean,e_variance,i_mean,i_variance,increment_residual",
                 )
                 println(bd, "seed,time,current,shape")
-                for seed in PRIMARY_SEEDS
+                for seed in primary.seeds
                     m = make_forecast(primary, seed, t0, 0.35, nothing)
                     for t in range(t0, stop; length = 41)
                         p = TPSForecast.forecast_state(m, t)
@@ -112,22 +123,9 @@ function generate(inputs, out)
                 end
             end
         end
-        open(
-            io -> TOML.print(
-                io,
-                Dict(
-                    "julia" => string(VERSION),
-                    "arch" => string(Sys.ARCH),
-                    "threads" => Threads.nthreads(),
-                    "inputs" => primary.hashes,
-                ),
-            ),
-            joinpath(tmp, "inputs.toml"),
-            "w",
-        )
+        record_inputs(tmp, primary, "predictions", source)
     end
 end
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) == 2 || error("usage: generate.jl INITIAL_INPUTS NEW_OUTPUT_DIR")
-    generate(ARGS...)
+    forecast_cli(generate, "generate.jl", ARGS)
 end
