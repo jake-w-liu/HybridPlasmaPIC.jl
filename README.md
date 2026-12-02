@@ -105,14 +105,16 @@ magnetic flux and adiabatic electron pressure through all four RK4 stages.
 Electrical contacts and incoming pressure reservoirs have explicit signed work;
 complete physical checkpoint/archive state retains the synchronous phase.
 Minimum/latest runtime, scientific and resource acceptance are pending. Solid-axis
-regularity, material walls, equilibria/imports and backends remain in the
+regularity, material walls, boundary-qualified equilibria, imports and backends remain in the
 [completeness plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 
 A separate [synchronous implicit EM family](docs/IMPLICIT_EM.md) now has complete
 CPU D1–3 source for a joint particle-velocity/E/B solve, canonical continuity
 current, actual constraint/work diagnostics and full physical restart. It admits
 exact-neutral all-mobile CIC collections on odd periodic grids. Runtime,
-scientific and resource acceptance remain open.
+scientific and resource acceptance remain open. The separate compatible
+[periodic implicit Yee solver](docs/IMPLICIT_YEE_EM.md) retains full signed
+windings in its 1D3V cloud current and gathers.
 
 ## The physics model
 

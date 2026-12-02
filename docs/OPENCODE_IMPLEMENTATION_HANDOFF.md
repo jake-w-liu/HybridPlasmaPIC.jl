@@ -331,11 +331,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P16](#p16), [P04](#p04).
 
-**Current state:** Spectral and compatible periodic Yee maps exist; broader forms missing. **Operator status:** open; owner not assigned.
+**Current state:** Spectral and compatible periodic Yee maps exist. The [1D3V periodic Yee map](IMPLICIT_YEE_EM.md) includes exact signed winding integrals and legacy restart. Independent coupled solves, wider cloud/spacing, broader compatible forms and boundaries remain open.
 
 **Read/change canonical owners:** `src/integrators/implicit_em.jl`, `src/integrators/implicit_yee_em.jl`, `src/io/implicit_em_checkpoint.jl`.
 
-**Deliver:** Accept current spectral/Yee source-current-field/work equations, then implement D2/3 compatible paths, wider admitted orbits/spacing and boundary/relativity/schedule/backend compositions.
+**Deliver:** Accept current spectral/Yee source-current-field/work equations, then implement D2/3 compatible paths, broader spacing and boundary/relativity/schedule/backend compositions.
 
 **Close only when:** Independent coupled solves and all published equation/continuity/Gauss/work defects, transverse and multi-cell/seam controls, order separated from mesh/particle error, exact phase restart and late failure. Tighter nonlinear tolerance cannot erase spatial correction work.
 

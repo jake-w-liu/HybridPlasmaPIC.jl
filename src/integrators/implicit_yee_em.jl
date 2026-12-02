@@ -133,7 +133,7 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints)
         geometry = :periodic_three_image_exact_tiling_v1,
         current = :orbit_adjoint_original_velocity_v1,
         force = :original_Q_lorentz_midpoint_v1,
-        path = :straight_less_than_one_period_v1,
+        path = :straight_periodic_full_cycles_v2,
         phase = :synchronous_integer,
         norm = :fixed_three_block_infinity_v1,
         solver = :newton_forward_jv_gmres_identity_armijo_v1,
@@ -503,7 +503,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_CompatibleYeeTrialError(:iterate_range))
-    L, tau = Q(g.L[1]), w.tau
+    tau = w.tau
     i, offset = 0, 0
     for (old, endpoint) in zip(w.old_species, w.endpoint_species)
         for c = 1:3, p in eachindex(old.weight)
@@ -514,13 +514,10 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         for p in eachindex(old.weight)
             index = offset + p
             x = Q(old.x[1][p])
-            drift = tau * w.average_velocity[1][index]
-            abs(drift) < L || throw(_CompatibleYeeTrialError(:transport))
             ideal = _coordinate_eval(Val(true), x, w.average_velocity[1][index], tau)
             represented = _periodic_represented_lift(ideal, g.L[1])
             endpoint.x[1][p] = represented.wrapped
             lifted = represented.lifted
-            abs(lifted - x) < L || throw(_CompatibleYeeTrialError(:represented_transport))
             w.lift[index] = lifted
             w.path_error[index] = lifted - ideal
         end
@@ -714,9 +711,9 @@ end
 
 Nonrelativistic synchronous periodic CPU1D3V cloud midpoint PIC, with directly
 paired orbit current/electric gather and complete source/work residuals. Requires
-exact stored tiling, width<=L/2, exact neutrality and less-than-one-period trial
-transport. Constant Bx may be nonzero. No exact floating-point conservation,
-nonlinear stability or speed claim is implied. See docs/IMPLICIT_YEE_EM.md.
+exact stored tiling, width<=L/2 and exact neutrality. The orbit integrals
+retain signed full-period windings. Constant Bx may be nonzero.
+See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(
     g::YeeGrid{1,T},

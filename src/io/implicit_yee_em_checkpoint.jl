@@ -25,7 +25,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
     _pyee_checkpoint_keys(s, _COMPATIBLE_YEE_CHECKPOINT_FIELDS)
     s.integrator === :implicit_periodic_yee_cloud_midpoint &&
-        s.schema === 1 &&
+        (s.schema === 1 || s.schema === 2) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported compatible Yee family/schema/phase"))
@@ -37,6 +37,9 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
         st.controls,
         st.constraint_tolerances,
     )
+    if s.schema === 1
+        configuration = merge(configuration, (path = :straight_less_than_one_period_v1,))
+    end
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("compatible Yee fixed grid/width/physics/solver policies must match"))
     _pyee_phase(st, s.initialized, s.time, s.step, s.last_dt, s.last_report)
@@ -149,7 +152,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
     _pyee_ready!(st)
     state = (
         integrator = :implicit_periodic_yee_cloud_midpoint,
-        schema = 1,
+        schema = 2,
         configuration = _pyee_configuration(
             st.g,
             st.shape,

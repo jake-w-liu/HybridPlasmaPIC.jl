@@ -58,12 +58,17 @@ No timestamp is reconstructed by subtracting dt from rounded time.
 
 Every nonlinear trial rebuilds exact endpoint-average velocity, lifted/wrapped
 endpoint, periodized charge and orbit-averaged current/gather from the same
-velocity/E/By/Bz unknown. The trial's ideal and represented transport must each
-be shorter than one period. Winding is retained across the seam; this is not a
-minimum-image trajectory. A zero represented path uses the analytic stationary
-basis, while any unresolved displacement remains in the recorded path residual.
-No curved-orbit integration, subcycling or physical hidden-event theorem is
-supplied.
+velocity/E/By/Bz unknown. The represented path retains its signed winding.
+Each complete period contributes an exact uniform term, using the period
+integrals `dx` for a nodal basis and 1 for an edge basis. A remaining segment
+shorter than one period uses the same cloud primitives and is normalized by
+the entire signed displacement. The complete-period contribution also
+applies to both transverse currents and gathers. The number of windings
+does not set the number of quadrature segments. A zero represented path
+uses the analytic stationary basis, and unresolved displacement remains in
+the recorded path residual. Curved-orbit integration and subcycling remain open.
+Full windings leave the nonlinear, range and constraint admission gates in
+force. Choose a timestep that resolves the intended particle and field motion.
 
 The longitudinal electric basis is the path average of `dx*g_e`; transverse
 components use the nodal cloud average. Those identical coefficients deposit
@@ -149,12 +154,12 @@ capacity before one public commit. Expected rejection preserves physical fields,
 particles, source snapshots/bindings, clock and report. Field/current/charge
 array and ParticleSet identities remain; particle leaves may be replaced.
 
-Distinct schema1 `:implicit_periodic_yee_cloud_midpoint` stores all6 fields,
+Schema 2 of `:implicit_periodic_yee_cloud_midpoint` stores all six fields,
 three interval currents, exact old/new charges, ordered particles/provenance,
 original width TYPE/value, fixed geometry/physics/solver policies, actual
 synchronous clock/history and report. Count0 requires zero current/equal sources,
-zero history and no report. Advanced history requires `0<last_dt<=time`, not
-`time==step*last_dt`. There is no RNG; archive seed is provenance. Raw checkpoints
+zero history and no report. Advanced history requires `0<last_dt<=time`.
+There is no RNG, and the archive seed is provenance. Raw checkpoints
 are atomic without a separate checksum; run-container4 verifies archive checksum.
 
 Restore validates original links before whole-graph detachment and revalidates
@@ -162,11 +167,13 @@ all incoming source/field/phase/report data. It prepares resized replacements,
 bindings and solver capacity before publication. Old destination physical,
 count/qm/source/history/report values may be stale; storage, owners and fixed
 configuration still match. Fields/current/exact sources copy verbatim, with no
-public redeposition, projection, priming or nonlinear solve. Past report checks
-are not a replay proof of old particle trajectories. Other implicit/explicit/
-closed-wall schemas reject without silent migration.
+public redeposition, projection, priming or nonlinear solve. Valid schema 1
+records require their original short-path policy and restore verbatim.
+Subsequent steps use the expanded path rule, and subsequent saves write
+schema 2. Existing sub-period trajectories use the original path integral.
+Past report checks do not replay particle trajectories.
 
-D2/3 compatible paths/forms, broader spacing/width/transport, bounded walls,
+D2/3 compatible paths/forms, broader spacing and width, bounded walls,
 collisions, relativity, schedules and distributed/device paths remain open.
 
 ## Acceptance scope

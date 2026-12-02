@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- Compatible implicit Yee EMPIC integrates full signed periodic windings in
+  the same charge-conserving current and gathers. Schema 2 records the expanded
+  path rule and accepts valid schema-1 state. [Implicit Yee](docs/IMPLICIT_YEE_EM.md).
 - The toroidal annulus has a deterministic finite-temperature rigid-rotation
   load and its matching analytic electron-pressure seed.
   [Rotating load](docs/TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load).
