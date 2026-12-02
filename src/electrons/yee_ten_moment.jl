@@ -97,13 +97,15 @@ function _yee_tensor_store!(dest, i, exact, message, ::Type{T}) where {T}
 end
 
 function _yee_ten_moment_rotate_row!(dest, source, i, B, ratio, duration, ::Type{T}) where {T}
-    P = _yee_tensor_exact(source, i)
-    if all(iszero, B)
+    xx, yy, zz, xy, xz, yz = map(component -> component[i], source)
+    isotropic = xx == yy == zz && iszero(xy) && iszero(xz) && iszero(yz)
+    if isotropic || all(iszero, B)
         for c in eachindex(dest)
             dest[c][i] = source[c][i]
         end
-        return _yee_tensor_trace(P) / 2
+        return (_exact_rational(xx) + _exact_rational(yy) + _exact_rational(zz)) / 2
     end
+    P = map(_exact_rational, (xx, yy, zz, xy, xz, yz))
     # The same right-cross-product Cayley map as the shared Boris kick.
     scale = ratio * duration / 2
     t = map(b -> scale * b, B)
@@ -137,7 +139,8 @@ function _yee_ten_moment_flux_row(s, w, density, i, mass)
     n = _exact_rational(density[i])
     p = _cold_vector(s.half, i)
     P = _yee_tensor_exact(w.half, i)
-    u = map(x -> x / (mass * n), p)
+    mass_density = mass * n
+    u = map(x -> x / mass_density, p)
     raw = map(_YEE_PRESSURE_COMPONENTS, P) do indices, pressure
         a, b = indices
         pressure + p[a] * u[b]
@@ -189,7 +192,8 @@ function _yee_ten_moment_transport!(model::YeeColdElectronFluid{T}, h, dx, mass,
         ideal_n, ideal_p, stored_kinetic = _electron_fluid_transport_row!(
             s, i, _exact_rational(density[i]), h, dx, mass, q, materialize, T,
         )
-        ideal_velocity = map(x -> x / (mass * ideal_n), ideal_p)
+        ideal_mass_density = mass * ideal_n
+        ideal_velocity = map(x -> x / ideal_mass_density, ideal_p)
         P = ntuple(Val(6)) do c
             a, b = _YEE_PRESSURE_COMPONENTS[c]
             raw = w.raw[c][i] - (w.flux[c][i] - w.flux[c][left]) / dx
