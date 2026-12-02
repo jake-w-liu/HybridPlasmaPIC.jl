@@ -91,6 +91,10 @@ distributed_fft_roundtrip_error(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_fft_roundtrip_error)
 distributed_fourier_grid(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_fourier_grid)
+distributed_mixed_shock_operators(args...; kwargs...) =
+    _extension_missing(:pencilfft, :distributed_mixed_shock_operators)
+distributed_mixed_hall_workspace(args...; kwargs...) =
+    _extension_missing(:pencilfft, :distributed_mixed_hall_workspace)
 distributed_field(args...; kwargs...) = _extension_missing(:pencilfft, :distributed_field)
 distributed_maxwell_vacuum(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_maxwell_vacuum)
