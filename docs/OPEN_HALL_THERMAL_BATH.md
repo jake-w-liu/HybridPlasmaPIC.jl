@@ -21,8 +21,8 @@ electron_thermal_bath = (
 ```
 
 Provide the usual positive seed `pe` and pair of positive
-`electron_inflow_pressure` values. Interior scalar or diagonal `electron_conductivity`
-may be supplied independently. The bath represents an external thermostat
+`electron_inflow_pressure` values. Interior scalar, diagonal or field-aligned
+`electron_conductivity` may be supplied independently. The bath represents an external thermostat
 whose temperature remains fixed while the ledger accounts for its heat
 exchange. It evolves neither a finite reservoir heat capacity nor the ion
 reservoir's particle distribution.
@@ -49,7 +49,8 @@ leaves the represented rate unchanged.
 The controller bounds the pure thermal row sum using the existing interior
 diffusion contribution and a face term `(γ−1)g/(H[x] n)`. With an active Robin
 bath, the coarse trial width times the maximum combined rate must be strictly
-less than one. This retains a positive diagonal weight for a pure thermal
+less than one. Field-aligned conduction uses its relative heat-loss bound in
+the same controller. This protects positive pressure for a pure thermal
 Euler row. The actual coupled RK4 pressure stages and endpoint must each
 remain finite and strictly positive. The field/pressure error and projection
 checks can also reject a trial. Only the accepted fine RK4 stages contribute
@@ -105,8 +106,9 @@ and validates the signed and cumulative energy balances before publication.
 Insulated schemas 1–3 keep their existing payloads.
 
 A prescribed face selects schema 5 for scalar or disabled interior
-conduction. A fixed-axis conductivity tuple uses schema 6 with either
-boundary policy. Restore requires the fixed fluxes and verifies signed last
+conduction. A fixed-axis conductivity tuple uses schema 6, and the
+field-aligned named tuple uses schema 7 with either boundary policy.
+Restore requires the fixed fluxes and verifies signed last
 and cumulative ideal heat against the saved interval and exact cumulative
 source time. The full boundary and pressure energy receipts still close
 after adding ideal net outward heat. Runtime qualification includes

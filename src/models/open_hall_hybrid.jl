@@ -343,16 +343,38 @@ function _open_hall_conductivity_value(::Type{T}, coefficient) where {T}
     return value
 end
 
+function _open_hall_aligned_conductivity(spec::NamedTuple, ::Type{T}) where {T}
+    names = (:parallel, :perpendicular, :reference_temperature, :magnetic_scale)
+    length(spec) == length(names) && all(name -> haskey(spec, name), names) ||
+        throw(ArgumentError("open Hall field-aligned conduction requires $(join(names, ", "))"))
+    parallel = _open_hall_conductivity_value(T, spec.parallel)
+    perpendicular = _open_hall_conductivity_value(T, spec.perpendicular)
+    spec.perpendicular <= spec.parallel && perpendicular <= parallel ||
+        throw(ArgumentError("open Hall perpendicular conductivity cannot exceed its parallel value"))
+    function positive(value, label)
+        value isa Real && isfinite(value) && value > 0 ||
+            throw(ArgumentError("open Hall $(label) must be finite and positive"))
+        return _require_finite_positive_real(label, value, T)
+    end
+    reference_temperature = positive(spec.reference_temperature, "reference_temperature")
+    magnetic_scale = positive(spec.magnetic_scale, "magnetic_scale")
+    return (; parallel, perpendicular, reference_temperature, magnetic_scale)
+end
+
 function _open_hall_make_conduction(op::MixedShockOperators{D,T}, coefficient) where {D,T}
     coefficient === nothing && return nothing
-    value = if coefficient isa Tuple
+    value = if coefficient isa NamedTuple
+        _open_hall_aligned_conductivity(coefficient, T)
+    elseif coefficient isa Tuple
         length(coefficient) == D ||
             throw(DimensionMismatch("open Hall electron conductivity needs one coefficient per spatial axis"))
         map(k -> _open_hall_conductivity_value(T, k), coefficient)
     else
         _open_hall_conductivity_value(T, coefficient)
     end
-    all(iszero, value isa Tuple ? value : (value,)) && return nothing
+    disabled = value isa NamedTuple ? iszero(value.parallel) :
+               all(iszero, value isa Tuple ? value : (value,))
+    disabled && return nothing
     return _OpenHallConduction(
         value,
         zeros(_OpenHallQ, op.n),
@@ -363,6 +385,13 @@ end
 
 _open_hall_directional_conduction(::Nothing) = false
 _open_hall_directional_conduction(work::_OpenHallConduction) = work.coefficient isa Tuple
+_open_hall_aligned_conduction(::Nothing) = false
+_open_hall_aligned_conduction(work::_OpenHallConduction) = work.coefficient isa NamedTuple
+
+_open_hall_conductive_policy(work) =
+    _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
+    _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
+    :insulated_orthogonal_edges_v1
 
 _open_hall_conductivity_axes(::Nothing, ::Val{D}) where {D} =
     ntuple(_ -> zero(_OpenHallQ), Val(D))
@@ -415,8 +444,7 @@ function _open_hall_thermal_config(thermal)
     work = thermal.conduction
     if work !== nothing
         config = merge(config, (
-            conductive_policy = _open_hall_directional_conduction(work) ?
-                                :insulated_diagonal_conductivity_edges_v1 : :insulated_orthogonal_edges_v1,
+            conductive_policy = _open_hall_conductive_policy(work),
             electron_conductivity = work.coefficient,
         ))
     end
@@ -1490,6 +1518,10 @@ strictly positive stored pressure and supply both electron inlet pressures.
 Each inlet is sampled only when the stage electron velocity points into the domain.
 A positive scalar `electron_conductivity` adds isotropic temperature diffusion.
 A D-tuple sets separate nonnegative conductivities along the fixed grid axes.
+A named tuple `(parallel=..., perpendicular=..., reference_temperature=...,
+magnetic_scale=...)` enables capped Spitzer field-aligned diffusion. The
+coefficients describe the high-magnetization limits, with a smooth isotropic
+limit at zero magnetic field. The temperature cap bounds conductivity.
 Conductive edges have an insulated exterior by default. With `electron_thermal_bath`, each x face accepts
 `nothing`, `(coefficient=..., temperature=...)` for local Robin heat exchange,
 or `(outward_flux=...,)` for a signed prescribed heat flux per unit area.
@@ -1921,12 +1953,7 @@ function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
     work === nothing && !_open_hall_has_robin_heat(bath) && return zero(_OpenHallQ)
     op, density = st.op, st.fields.n
     Q = _exact_rational
-    κ = _open_hall_conductivity_axes(work, Val(D))
-    transverse = sum(
-        (2 * κ[d] / Q(op.dx[d])^2 for d = 2:D if op.n[d] > 1);
-        init = zero(_OpenHallQ),
-    )
-    x_spacing = Q(op.dx[1])
+    normal, transverse = _open_hall_heat_loss_coefficients(op, work)
     γm1 = Q(st.model.closure.γ) - 1
     bath_conductance = bath === nothing ? nothing :
         map(face -> face === nothing || _open_hall_prescribed_heat(face) ? zero(_OpenHallQ) :
@@ -1936,8 +1963,7 @@ function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
         ix = I[1]
         H = Q(op.sbp.H[ix])
         neighbors = Int(ix > 1) + Int(ix < op.n[1])
-        normal = neighbors / (x_spacing * H)
-        coefficient = κ[1] * normal + transverse
+        coefficient = normal * neighbors / H + transverse
         if bath_conductance !== nothing && (ix == 1 || ix == op.n[1])
             coefficient += bath_conductance[ix == 1 ? 1 : 2] / H
         end
@@ -1946,14 +1972,42 @@ function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
     return bound
 end
 
+function _open_hall_heat_loss_coefficients(op::MixedShockOperators{D}, work) where {D}
+    Q = _exact_rational
+    if _open_hall_aligned_conduction(work)
+        inverse_spacing = map(h -> inv(Q(h)), op.dx)
+        # At either endpoint harmonic mean temperature is at most twice the
+        # endpoint temperature. The normalized gradient has magnitude at
+        # most 2/h. Each absolute tensor entry is bounded by κ_parallel.
+        bound = 4 * Q(work.coefficient.parallel) *
+                sum(inverse_spacing[d] for d = 1:D if op.n[d] > 1)
+        transverse = sum(
+            (2 * inverse_spacing[d] for d = 2:D if op.n[d] > 1);
+            init = zero(_OpenHallQ),
+        )
+        return bound, bound * transverse
+    end
+    κ = _open_hall_conductivity_axes(work, Val(D))
+    transverse = sum(
+        (2 * κ[d] / Q(op.dx[d])^2 for d = 2:D if op.n[d] > 1);
+        init = zero(_OpenHallQ),
+    )
+    return κ[1] / Q(op.dx[1]), transverse
+end
+
+function _open_hall_conduction_prepare!(work, pe, density)
+    Q = _exact_rational
+    for I in CartesianIndices(pe)
+        work.temperature[I] = Q(pe[I]) / Q(density[I])
+    end
+    fill!(work.power, zero(_OpenHallQ))
+    return work.temperature, work.power
+end
+
 function _open_hall_conductive_edges!(st::OpenHallHybrid{D}, work, pe, density) where {D}
     op = st.op
     Q = _exact_rational
-    temperature, power = work.temperature, work.power
-    for I in CartesianIndices(pe)
-        temperature[I] = Q(pe[I]) / Q(density[I])
-    end
-    fill!(power, zero(_OpenHallQ))
+    temperature, power = _open_hall_conduction_prepare!(work, pe, density)
     area = prod(Q, Base.tail(op.dx))
     κ = _open_hall_conductivity_axes(work, Val(D))
     entropy = zero(_OpenHallQ)
@@ -1976,6 +2030,73 @@ function _open_hall_conductive_edges!(st::OpenHallHybrid{D}, work, pe, density) 
             power[I] += transfer
             power[J] -= transfer
             entropy += transfer * difference / (left * right)
+        end
+    end
+    return entropy
+end
+
+@inline function _open_hall_entropy_edge(temperature, I, d, direction, n, inverse_spacing)
+    if n[d] == 1
+        zero_q = zero(_OpenHallQ)
+        return (node = I, weight = zero_q, gradient = zero_q)
+    end
+    i = I[d]
+    if d == 1 && ((i == 1 && direction < 0) || (i == n[d] && direction > 0))
+        direction = -direction
+    end
+    j = i + direction
+    j = j < 1 ? n[d] : j > n[d] ? 1 : j
+    J = CartesianIndex(Base.setindex(Tuple(I), j, d))
+    left, right = temperature[I], temperature[J]
+    scale = (2 * direction * inverse_spacing[d]) / (left + right)
+    # m*G(-1/Θ), where m = 2Θ_iΘ_j/(Θ_i+Θ_j). Keeping the
+    # cancellation explicit avoids two divisions by small temperatures.
+    return (node = J, weight = scale * left * right, gradient = scale * (right - left))
+end
+
+function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B) where {D,T}
+    op = st.op
+    Q = _exact_rational
+    temperature, power = _open_hall_conduction_prepare!(work, pe, density)
+    config = work.coefficient
+    parallel = Q(config.parallel)
+    difference = parallel - Q(config.perpendicular)
+    reference = Q(config.reference_temperature)
+    magnetic_scale2 = Q(config.magnetic_scale)^2
+    inverse_spacing = map(h -> inv(Q(h)), op.dx)
+    area_half = prod(Q, Base.tail(op.dx)) / 2
+    entropy = zero(_OpenHallQ)
+    for I in CartesianIndices(pe)
+        samples = map((-1, 1)) do direction
+            ntuple(Val(D)) do d
+                _open_hall_entropy_edge(temperature, I, d, direction, op.n, inverse_spacing)
+            end
+        end
+        any(edges -> any(edge -> !iszero(edge.gradient), edges), samples) || continue
+        θ = temperature[I]
+        temperature_scale = if θ >= reference
+            one(_OpenHallQ)
+        else
+            ratio = θ / reference
+            ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
+        end
+        field = iszero(difference) ? ntuple(_ -> zero(_OpenHallQ), 3) : map(a -> Q(a[I]), B)
+        norm2 = sum(abs2, field)
+        tensor_factor = iszero(norm2) ? zero(_OpenHallQ) : difference / (norm2 + magnetic_scale2)
+        isotropic = parallel - tensor_factor * norm2
+        measure = area_half * Q(op.sbp.H[I[1]]) * temperature_scale
+        for edges in samples
+            projection = iszero(tensor_factor) ?
+                         zero(_OpenHallQ) : sum(field[d] * edges[d].gradient for d = 1:D)
+            for d = 1:D
+                edge = edges[d]
+                iszero(edge.weight) && continue
+                flux = measure * (isotropic * edge.gradient + tensor_factor * field[d] * projection)
+                transfer = edge.weight * flux
+                power[I] += transfer
+                power[edge.node] -= transfer
+                entropy += edge.gradient * flux
+            end
         end
     end
     return entropy
@@ -2026,9 +2147,9 @@ end
     return power, affinity
 end
 
-_open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui) = nothing
+_open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui, B) = nothing
 function _open_hall_pressure_rate!(
-    st::OpenHallHybrid{D,T}, out::Array{T,D}, pressure, density, ui,
+    st::OpenHallHybrid{D,T}, out::Array{T,D}, pressure, density, ui, B,
 ) where {D,T}
     op, w, thermal = st.op, st.work.hall, st.thermal
     Q = _exact_rational
@@ -2044,8 +2165,13 @@ function _open_hall_pressure_rate!(
     _mixed_divergence!(thermal.divergence, thermal.flux, op)
     faces = (zero(_OpenHallQ), zero(_OpenHallQ))
     conduction = thermal.conduction
-    ideal_entropy = conduction === nothing ? zero(_OpenHallQ) :
+    ideal_entropy = if conduction === nothing
+        zero(_OpenHallQ)
+    elseif _open_hall_aligned_conduction(conduction)
+        _open_hall_aligned_edges!(st, conduction, pressure, density, B)
+    else
         _open_hall_conductive_edges!(st, conduction, pressure, density)
+    end
     bath = thermal.bath
     bath_faces = _open_hall_bath_stage_faces(bath === nothing ? nothing : bath.faces, area)
     bath_inward = bath_outward = bath_represented = faces
@@ -2163,7 +2289,7 @@ function _open_hall_rate!(st::OpenHallHybrid{D,T}, out, B, n, ui, pressure, pres
     w, op = st.work, st.op
     w.rhs_evaluations += 1
     result = mixed_hall_rhs!(w.combined, B, n, ui, st.model, op, w.hall; pressure)
-    thermal = _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui)
+    thermal = _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B)
     for a in w.sat
         fill!(a, zero(T))
     end
@@ -2275,7 +2401,7 @@ function _open_hall_field_flow!(st, h)
     w, thermal = st.work, st.thermal
     conduction = _open_hall_conduction(st)
     bath = _open_hall_electron_bath(st)
-    robin = _open_hall_has_robin_heat(bath)
+    strict_heat_bound = _open_hall_has_robin_heat(bath) || _open_hall_aligned_conduction(conduction)
     heat_rowsum = _open_hall_heat_rowsum(st, conduction, bath)
     pressure = thermal === nothing ? (base = nothing, coarse = nothing, half = nothing, fine = nothing) :
         thermal
@@ -2289,7 +2415,7 @@ function _open_hall_field_flow!(st, h)
             err isa ArgumentError || rethrow()
             throw(OpenHallControllerError(level, :duration, err))
         end
-        if robin && _exact_rational(delta) * heat_rowsum >= 1
+        if strict_heat_bound && _exact_rational(delta) * heat_rowsum >= 1
             detail = (conduction_interval = delta, heat_rowsum = heat_rowsum)
             continue
         elseif conduction !== nothing && _exact_rational(delta) * heat_rowsum > 1

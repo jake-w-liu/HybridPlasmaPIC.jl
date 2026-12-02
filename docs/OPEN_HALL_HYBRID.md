@@ -3,8 +3,9 @@
 `OpenHallHybrid` is a distinct CPU Float32/Float64 D2/3 numerical reservoir
 model with mobile positive ions, CIC, massless electrons, open x faces and
 periodic transverse axes. The original isothermal closure and an opt-in
-evolving scalar pressure closure are available. Pressure supports interior
-conduction and independent Robin or prescribed heat at either face.
+evolving scalar pressure closure are available. Pressure supports scalar,
+fixed-axis or capped field-aligned interior conduction and independent Robin
+or prescribed heat at either face.
 [Evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md) ·
 [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
 The model uses the actual mixed SBP/Fourier

@@ -150,6 +150,91 @@ stores the diagonal coefficient tuple and the completed conduction ledger,
 with the same physical and RNG phase and either exterior heat policy.
 Previous scalar configurations retain their existing schemas.
 Runtime, directional diffusion, reflection, continuation and resource
-qualification remain pending. Cold states, evolving field-aligned or
-flux-limited conduction, spatially varying wall heat flux, dissipative
-heating, inertia and material or sheath physics remain open.
+qualification remain pending.
+
+## Field-aligned conductive heat flux
+
+For a temperature-dependent, field-aligned interior law, use a named tuple
+for `electron_conductivity`.
+
+```julia
+electron_conductivity = (
+    parallel = 0.10,
+    perpendicular = 0.01,
+    reference_temperature = 1.0,
+    magnetic_scale = 0.1,
+)
+```
+
+Use `parallel ≥ perpendicular ≥ 0` and strictly positive reference
+temperature and magnetic scale. The selected values are represented at
+grid precision. Both conductivities equal to zero disable interior heat.
+
+At each actual RK stage, let `Θ = p/n` and let `B` be the stage magnetic
+field, including all three components. The active law is
+`q = -s(Θ) K(B) ∇Θ`, with
+
+```text
+s(Θ) = min((Θ/Θref)^(5/2), 1)
+K(B) = κ∥ I - (κ∥ - κ⊥) (|B|² I - B Bᵀ) / (|B|² + B₀²)
+```
+
+The temperature factor grows with the classical Spitzer exponent below
+`Θref` and stays at one at or above it. The flux still depends on the
+temperature gradient at high temperature. The parallel coefficient is
+`κ∥` before temperature scaling, the perpendicular coefficient tends to
+`κ⊥` as `|B|/B₀` grows, and `B=0` gives the isotropic coefficient
+`κ∥`. The full three-component norm also enters the two-dimensional
+calculation. [Classical conductivity](https://doi.org/10.1103/PhysRev.89.977)
+
+Each node contributes two samples of a matched gradient and its negative
+adjoint, one from forward edges and one from backward edges. Each has
+half the node's SBP volume. At an x endpoint both samples use its inward
+x neighbor. The transverse edges wrap, and a one-node direction is
+inactive. There is no conductive exterior x edge. A Robin or prescribed
+boundary heat rate still enters as a separate SBP face term.
+
+An edge with endpoint temperatures `Θ_i, Θ_j` and orientation sign
+`σ` uses harmonic mean `m = 2Θ_iΘ_j/(Θ_i+Θ_j)`. The component
+`v[d] = m σ (-1/Θ_j + 1/Θ_i)/dx[d]` is the weighted gradient of
+the entropy variable. The transfer into i from j is
+`F[d] = (V_i/2) m σ (s K v)[d]/dx[d]`; j receives its negative.
+The extensive internal powers therefore sum to zero. The ideal entropy
+rate of each sample is `(V_i/2) s vᵀ K v ≥ 0`. All terms in these two
+identities use the same stage temperature and magnetic field. The
+kernel evaluates the rational product for `v[d]` directly and rounds
+the below-cap square root downward. It reports the represented entropy
+separately after pressure rates round. The coupled step retains the
+usual transport, pressure-work and boundary contributions to entropy.
+[Anisotropic diffusion discretization](https://arxiv.org/abs/0707.2616)
+
+The controller bounds the conductive loss relative to each node's
+pressure. Let `A = 4κ∥ Σ_active d 1/dx[d]`, let `m_x` be the
+number of x neighbors, and let `H_i` denote the SBP x length.
+Then the relative loss rate is bounded by
+
+```text
+ρ_i = (γ-1)/n_i × A (m_x/H_i + Σ_active d>1 2/dx[d]).
+```
+
+This uses `m ≤ 2Θ` at either endpoint, `|v[d]| ≤ 2/dx[d]`, and
+`|s K[d,a]| ≤ κ∥`. The incidence sample volumes sum to one full x
+cell volume over each interior x edge and to the node volume on each
+transverse face. Two transverse faces remain distinct on a two-node
+periodic axis. Add the existing coefficient for Robin faces to the
+bound. The controller requires `segment_dt * max(ρ_i) < 1` with
+that addition, which protects positive pressure for a standalone
+forward-Euler heat source. The actual coupled RK stages and endpoint
+still need to pass their represented pressure and embedded error
+checks. A prescribed outward heat flux also needs the existing
+pressure and time-step checks.
+
+Schema 7 binds the fixed coefficients and policy and keeps the usual
+conduction and optional face ledgers with the completed physical and
+RNG phase. Earlier conductivity forms retain schemas 1–6. This policy
+is available on the serial CPU model for strictly positive pressure
+and density. Cold states, flux-magnitude limiting, material or sheath
+physics and MPI field-aligned heat remain open. Runtime qualification
+still needs an oblique manufactured solution, null-field and
+collapsed-axis cases, wall and mixed-boundary work checks, rejection
+and restart, and complete-step resource measurements.

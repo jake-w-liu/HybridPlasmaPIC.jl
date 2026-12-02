@@ -22,6 +22,7 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
 function _open_hall_checkpoint_schema(st)
     st.thermal === nothing && return 1
     conduction = _open_hall_conduction(st)
+    _open_hall_aligned_conduction(conduction) && return 7
     _open_hall_directional_conduction(conduction) && return 6
     bath = _open_hall_electron_bath(st)
     bath === nothing || return _open_hall_has_prescribed_heat(bath) ? 5 : 4
@@ -267,9 +268,10 @@ schema 2. Conducting pressure uses schema 3 with its fixed conductivity,
 insulated conductive boundary policy and exact history. Schema 4 adds the fixed
 Robin heat configuration and its separate accepted face history. Schema 5
 also supports prescribed face heat with elapsed-time receipts. Schema 6 binds the
-diagonal conductivity tuple and either boundary heat policy. Save initialized
-completed boundaries. The raw checkpoint has no separate checksum; `archive_run`
-uses the existing checksummed run container.
+diagonal conductivity tuple and either boundary heat policy. Schema 7 binds
+the capped field-aligned conductivity configuration and the same stage
+receipts. Save initialized completed boundaries. The raw checkpoint has no
+separate checksum. `archive_run` uses the existing checksummed run container.
 """
 function save_checkpoint(path::AbstractString, st::OpenHallHybrid, species::AbstractVector)
     _acquire_open_hall!(st)
