@@ -42,6 +42,26 @@ struct _AdaptiveMaxwellSubcycleReport{T}
     modified_after::_CompositeQ
 end
 
+struct _AdaptiveMaxwellRegridReport{T}
+    time::T
+    step::Int
+    before_refinements::Tuple
+    after_refinements::Tuple
+    field_before::_CompositeQ
+    field_transferred::_CompositeQ
+    field_corrected::_CompositeQ
+    field_after::_CompositeQ
+end
+
+struct _AdaptiveMaxwellRegridHistory{T}
+    count::Int
+    work::_CompositeQ
+    last::_AdaptiveMaxwellRegridReport{T}
+    physical::Union{Nothing,NamedTuple}
+    meshes::Vector{Tuple}
+    physical_energy::_CompositeQ
+end
+
 struct _AdaptiveOhmicStep{T}
     electric_before::Vector{T}
     magnetic_before::Vector{T}
@@ -71,19 +91,23 @@ end
     AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1, conductivity=nothing,
                           permittivity=nothing, permeability=nothing)
 
-Fixed-topology 3D adaptive Maxwell evolution with prescribed, charge-conserving
+Three-dimensional adaptive Maxwell evolution with prescribed, charge-conserving
 current impulses. Nonnegative conductivity and positive relative permittivity
 and permeability accept scalars or vectors in canonical leaf order. Electric
 Gauss uses free nodal charge from the prescribed and Ohmic currents, with
 polarization included in the displacement Hodge.
 Use `init!` and `step_maxwell!` to replace and advance the physical state.
+Use `regrid!` at a completed boundary to transfer fields and charge across a
+material-compatible dyadic mesh change.
 """
 mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
-    const _field::AdaptiveMaxwellVacuum{T}
-    const _charge::Vector{_CompositeQ}
-    const _material::Union{Nothing,_AdaptiveOhmicMaterial{T}}
+    _field::AdaptiveMaxwellVacuum{T}
+    _charge::Vector{_CompositeQ}
+    _material::Union{Nothing,_AdaptiveOhmicMaterial{T}}
+    const _busy::Threads.Atomic{Bool}
     last_current_work::_CompositeQ
     _last_subcycle::Union{Nothing,_AdaptiveMaxwellSubcycleReport{T}}
+    _regrid::Union{Nothing,_AdaptiveMaxwellRegridHistory{T}}
 
     function AdaptiveMaxwellSourced(
         topology::AdaptiveYeeTopology{T};
@@ -97,13 +121,28 @@ mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
             field,
             fill(zero(_CompositeQ), length(topology.vertices)),
             _ams_material(field, conductivity),
+            Threads.Atomic{Bool}(false),
             zero(_CompositeQ),
+            nothing,
             nothing,
         )
     end
 end
 
-maxwell_cfl(model::AdaptiveMaxwellSourced) = maxwell_cfl(model._field)
+function _ams_acquire(model::AdaptiveMaxwellSourced)
+    Threads.atomic_cas!(model._busy, false, true) == false ||
+        throw(ArgumentError("adaptive sourced Maxwell already has an active operation"))
+    return nothing
+end
+
+function maxwell_cfl(model::AdaptiveMaxwellSourced)
+    _ams_acquire(model)
+    try
+        return maxwell_cfl(model._field)
+    finally
+        _amv_release(model)
+    end
+end
 
 function _ams_charge(topology, charge)
     q = _ayt_values(charge, length(topology.vertices))
@@ -191,6 +230,7 @@ function _ams_initialize!(model::AdaptiveMaxwellSourced{T}, e, b, charge) where 
         fill!(material.charge, z)
         material.last_step, material.subcycle_work = nothing, nothing
     end
+    model._regrid = nothing
     return _ams_publish_charge!(model, charge, z)
 end
 
@@ -201,15 +241,15 @@ function init!(
     magnetic::AbstractVector,
     charge::AbstractVector,
 )
-    field = model._field
-    _amv_acquire(field)
+    _ams_acquire(model)
     try
+        field = model._field
         _ams_storage(model)
         q = _ams_charge(field.topology, charge)
         e, b = _amv_fields(field, electric, magnetic)
         return _ams_initialize!(model, e, b, q)
     finally
-        _amv_release(field)
+        _amv_release(model)
     end
 end
 
@@ -254,9 +294,9 @@ function init!(
     charge::AbstractVector;
     magnetic = nothing,
 )
-    field = model._field
-    _amv_acquire(field)
+    _ams_acquire(model)
     try
+        field = model._field
         _ams_storage(model)
         topology = field.topology
         q = _ams_charge(topology, charge)
@@ -266,7 +306,7 @@ function init!(
         _amv_pec(field._hodge, e, b)
         return _ams_initialize!(model, e, b, q)
     finally
-        _amv_release(field)
+        _amv_release(model)
     end
 end
 
@@ -388,9 +428,9 @@ function step_maxwell!(
     dt::Real,
     current::Union{Nothing,AdaptiveYeeCurrent} = nothing,
 )
-    field = model._field
-    _amv_acquire(field)
+    _ams_acquire(model)
     try
+        field = model._field
         _ams_storage(model)
         tau = _amv_duration(field, dt)
         _ams_work(field.step, model.last_current_work)
@@ -407,6 +447,7 @@ function step_maxwell!(
         material_charge = _ams_material_charge(model._material)
         candidate, material_after, receipt =
             _ams_field_candidate(model, tau, e, b, charge, after, impulse, material_charge, clock)
+        regrid = _ams_next_regrid_phase(model)
         _amv_publish!(
             field,
             candidate.electric,
@@ -418,9 +459,10 @@ function step_maxwell!(
         )
         _ams_publish_charge!(model, after, candidate.current_work)
         _ams_publish_material!(model._material, material_after, receipt)
+        model._regrid = regrid
         return model
     finally
-        _amv_release(field)
+        _amv_release(model)
     end
 end
 
@@ -449,9 +491,9 @@ function step_maxwell!(
     dt::Real,
     currents::AbstractVector{<:AdaptiveYeeCurrent},
 )
-    field = model._field
-    _amv_acquire(field)
+    _ams_acquire(model)
     try
+        field = model._field
         Base.require_one_based_indexing(currents)
         _ams_storage(model)
         _ams_work(field.step, model.last_current_work)
@@ -484,15 +526,17 @@ function step_maxwell!(
         _ams_validate_subcycle(report, candidate.time, candidate.step, h, candidate.modified_after)
         material_work === nothing ||
             _ams_material_phase(candidate.step, report, material_charge, receipt, material_work)
+        regrid = _ams_next_regrid_phase(model)
         _amv_publish!(
             field, candidate.electric, candidate.magnetic, candidate.time, candidate.step, h,
             candidate.roundoff_work,
         )
         _ams_publish_charge!(model, charge, candidate.current_work, report)
         _ams_publish_material!(model._material, material_charge, receipt, material_work)
+        model._regrid = regrid
         return model
     finally
-        _amv_release(field)
+        _amv_release(model)
     end
 end
 
@@ -501,12 +545,11 @@ step!(model::AdaptiveMaxwellSourced, dt::Real, currents::AbstractVector{<:Adapti
 
 """Show synchronized fields, prescribed charge, bulk Gauss defect and signed current work."""
 function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellSourced)
-    field = model._field
-    _amv_acquire(field)
+    _ams_acquire(model)
     try
         return _ams_diagnostics_locked(model)
     finally
-        _amv_release(field)
+        _amv_release(model)
     end
 end
 
@@ -545,7 +588,261 @@ function _ams_diagnostics_locked(model)
             ),
         )
     end
+    regrid = model._regrid
+    if regrid !== nothing
+        out = merge(out, (
+            regrid_count = regrid.count,
+            mesh_work = deepcopy(regrid.work),
+            last_regrid = deepcopy(regrid.last),
+        ))
+    end
+    physical_energy = _ams_validate_regrid_endpoint(model, diagnostic.modified_energy)
     report === nothing && return out
-    _ams_validate_subcycle(report, field.time, field.step, field.last_dt, diagnostic.modified_energy)
+    _ams_validate_subcycle(report, field.time, field.step, field.last_dt, physical_energy)
     return merge(out, (; last_subcycle = deepcopy(report)))
+end
+
+function _ams_topology_mesh(topology)
+    refined = Set{Tuple{Int,NTuple{3,Int}}}()
+    for leaf in topology.addresses
+        ancestor = leaf
+        while ancestor[1] > 0
+            ancestor = _camr_parent(ancestor)
+            ancestor in refined && break
+            push!(refined, ancestor)
+        end
+    end
+    mesh = CartesianAMRHierarchy(
+        topology.nbase, topology.L, sort!(collect(refined)); periodic = topology.periodic_axes,
+    )
+    isequal(mesh.addresses, topology.addresses) ||
+        throw(ArgumentError("adaptive Maxwell leaves are not a canonical dyadic hierarchy"))
+    return mesh
+end
+
+function _ams_regrid_model(model, old_mesh, new_mesh, topology)
+    field, material = model._field, model._material
+    e = field._hodge.electric.scales
+    inverse_mu = field._hodge.magnetic.scales
+    mu = inverse_mu === nothing ? nothing : map(inv, inverse_mu)
+    sigma = material === nothing ? nothing : material.conductivity
+    coefficients = (e, mu, sigma)
+    mapped = map(coefficients) do values
+        values === nothing ? nothing : Vector{_CompositeQ}(undef, length(new_mesh.addresses))
+    end
+    if any(!isnothing, coefficients)
+        for i in eachindex(new_mesh.addresses)
+            sources = _camr_query(old_mesh, new_mesh.lower[i], new_mesh.upper[i])
+            isempty(sources) &&
+                throw(ArgumentError("adaptive Maxwell regrid leaf has no physical material source"))
+            for (source, target) in zip(coefficients, mapped)
+                source === nothing && continue
+                value = source[first(sources)]
+                all(j -> source[j] == value, sources) ||
+                    throw(ArgumentError("adaptive Maxwell regrid would merge distinct material regions"))
+                target[i] = value
+            end
+        end
+    end
+    return AdaptiveMaxwellSourced(
+        topology; c = field.c, permittivity = mapped[1], permeability = mapped[2],
+        conductivity = mapped[3],
+    )
+end
+
+function _ams_wall_stratum(point, lengths, periodic)
+    return ntuple(3) do d
+        periodic[d] && return 0
+        return iszero(point[d]) ? -1 : Int(point[d] == lengths[d])
+    end
+end
+
+function _ams_regrid_charge!(next, next_coupling, model)
+    old = model._field.topology
+    new = next._field.topology
+    lengths = map(_exact_rational, old.L)
+    ids = Dict(point => i for (i, point) in enumerate(new.vertices))
+    old_material = _ams_material_charge(model._material)
+    material = _ams_material_charge(next._material)
+    z = zero(_CompositeQ)
+    function deposit!(id, weight, prescribed, conducted)
+        next._charge[id] += prescribed * weight
+        material === nothing || (material[id] += conducted * weight)
+        return nothing
+    end
+    for (i, point) in enumerate(old.vertices)
+        prescribed = model._charge[i]
+        conducted = old_material === nothing ? z : old_material[i]
+        iszero(prescribed) && iszero(conducted) && continue
+        id = get(ids, point, 0)
+        if !iszero(id)
+            deposit!(id, one(_CompositeQ), prescribed, conducted)
+            continue
+        end
+        region = _ams_wall_stratum(point, lengths, old.periodic_axes)
+        tet, barycentric = _ayc_point_tetrahedron(next_coupling, point; wall_trace = true)
+        for (row, coefficient) in zip(tet.nodal, barycentric)
+            iszero(coefficient) && continue
+            for (id, share) in row
+                iszero(share) && continue
+                _ams_wall_stratum(new.vertices[id], lengths, new.periodic_axes) == region ||
+                    throw(ArgumentError("adaptive Maxwell regrid would move charge across PEC wall strata"))
+                deposit!(id, coefficient * share, prescribed, conducted)
+            end
+        end
+    end
+    sum(next._charge) == sum(model._charge) &&
+        (material === nothing || sum(material) == sum(old_material)) ||
+        throw(ArgumentError("adaptive Maxwell regrid changed a free charge inventory"))
+    return nothing
+end
+
+function _ams_stored_modified_energy(field)
+    e, b = _amv_fields(field, field.electric, field.magnetic)
+    curl = adaptive_yee_curl(field.topology, e)
+    return _amv_energies(field, e, b, curl, _exact_rational(field.last_dt)).modified
+end
+
+function _ams_validate_regrid_endpoint(model, modified)
+    history = model._regrid
+    history === nothing && return modified
+    step = model._field.step
+    pending = history.physical !== nothing
+    work = history.work
+    report = history.last
+    history.count > 0 && isfinite(work) &&
+        all(x -> isfinite(x) && x >= 0, (
+            report.field_before, report.field_transferred, report.field_corrected, report.field_after,
+        )) && report.step >= 0 && report.step <= step &&
+        report.before_refinements != report.after_refinements &&
+        isequal(report.time, _fixed_step_replayed_time(model._field.last_dt, report.step)) &&
+        pending == (report.step == step) && pending == !isempty(history.meshes) &&
+        history.count >= length(history.meshes) ||
+        throw(ArgumentError("adaptive Maxwell regrid history differs from its phase"))
+    if pending
+        modified == report.field_after && last(history.meshes) == report.after_refinements &&
+            isfinite(history.physical_energy) && history.physical_energy >= 0 &&
+            (length(history.meshes) != history.count || work == modified - history.physical_energy) ||
+            throw(ArgumentError("adaptive Maxwell regrid work does not match the current fields"))
+        return history.physical_energy
+    end
+    return modified
+end
+
+function _ams_next_regrid_phase(model)
+    history = model._regrid
+    (history === nothing || history.physical === nothing) && return history
+    return _AdaptiveMaxwellRegridHistory(
+        history.count, history.work, history.last, nothing, Tuple[], zero(_CompositeQ),
+    )
+end
+
+function _ams_adopt!(model, next)
+    model._field, model._charge, model._material = next._field, next._charge, next._material
+    model.last_current_work, model._last_subcycle = next.last_current_work, next._last_subcycle
+    model._regrid = next._regrid
+    return model
+end
+
+"""
+    regrid!(model::AdaptiveMaxwellSourced, mesh::CartesianAMRHierarchy{3})
+
+Transfer a completed state to a dyadic mesh with the same domain and boundary
+axes. New leaves inherit their physical material coefficients. A coarsening
+must preserve distinct material regions and the PEC strata of nonzero free
+charge. The original material and source work stays tied to the physical
+step. Mesh work records the separate field-energy change from regridding.
+"""
+function regrid!(model::AdaptiveMaxwellSourced{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
+    _ams_acquire(model)
+    try
+        return _ams_regrid_locked!(model, mesh)
+    finally
+        _amv_release(model)
+    end
+end
+
+function _ams_regrid_locked!(model::AdaptiveMaxwellSourced{T}, mesh) where {T}
+    field = model._field
+    topology = field.topology
+    mesh.nbase == topology.nbase && isequal(mesh.L, topology.L) &&
+        mesh.periodic_axes == topology.periodic_axes && !any(mesh.neumann_axes) ||
+        throw(ArgumentError("adaptive Maxwell regrid must preserve domain and PEC or periodic axes"))
+    _ams_storage(model)
+    _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    _ams_work(field.step, model.last_current_work)
+    _ams_material_phase(model)
+    _ams_charge(topology, model._charge)
+    old_e, old_b = _amv_fields(field, field.electric, field.magnetic)
+    _camr_validate(mesh)
+    isequal(mesh.addresses, topology.addresses) && return model
+    old_mesh = _ams_topology_mesh(topology)
+    before, after = AdaptiveYeeCoupling(old_mesh), AdaptiveYeeCoupling(mesh)
+    canonical = before.topology
+    _ams_same_topology(canonical, topology) && canonical.cell_faces == topology.cell_faces &&
+        length(canonical.faces) == length(topology.faces) ||
+        throw(ArgumentError("adaptive Maxwell topology differs from its canonical field transfer"))
+    same_faces = all(zip(canonical.faces, topology.faces)) do (a, b)
+        (a.axis, a.lower, a.upper, a.cells, a.edges) ==
+            (b.axis, b.lower, b.upper, b.cells, b.edges)
+    end
+    same_faces || throw(ArgumentError("adaptive Maxwell face order differs from canonical transfer"))
+    next = _ams_regrid_model(model, old_mesh, mesh, after.topology)
+    destination = next._field
+    _amv_phase(destination, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    _ams_regrid_charge!(next, after, model)
+
+    h = _exact_rational(field.last_dt)
+    old_curl = adaptive_yee_curl(topology, old_e)
+    field_before = _amv_energies(field, old_e, old_b, old_curl, h).modified
+    physical_energy = _ams_validate_regrid_endpoint(model, field_before)
+    subcycle = model._last_subcycle
+    subcycle === nothing ||
+        _ams_validate_subcycle(subcycle, field.time, field.step, field.last_dt, physical_energy)
+    e, b, curl = _ayc_transfer_fields(before, after, old_e, old_b, old_curl)
+    adaptive_yee_curl(after.topology, e) == curl ||
+        throw(ArgumentError("adaptive Maxwell electric transfer does not commute with curl"))
+    _ayc_verify_divergence_transfer(before, after, old_b, b)
+    _amv_magnetic_periods(after.topology, b) == _amv_magnetic_periods(topology, old_b) ||
+        throw(ArgumentError("adaptive Maxwell magnetic transfer changed its seam flux"))
+    _amv_pec(destination._hodge, e, b)
+
+    charge = next._material === nothing ? next._charge : next._charge + next._material.charge
+    represented = _amv_electric_charge(destination, _ayh_apply(destination._hodge.electric, e))
+    corrected = e + _ams_gauss_electric(destination, charge - represented)
+    adaptive_yee_curl(after.topology, corrected) == curl ||
+        throw(ArgumentError("adaptive Maxwell Gauss correction changed the transferred curl"))
+    _amv_pec(destination._hodge, corrected, b)
+    electric, magnetic = _amv_materialize(T, corrected), _amv_materialize(T, b)
+    stored_e, stored_b = _amv_fields(destination, electric, magnetic)
+    stored_curl = adaptive_yee_curl(after.topology, stored_e)
+    transferred = _amv_energies(destination, e, b, curl, h)
+    corrected_energy = transferred.modified - transferred.electric +
+        _amv_square_sum(destination._hodge.electric, corrected) / 2
+    report = _AdaptiveMaxwellRegridReport(
+        field.time, field.step, old_mesh.refinements, mesh.refinements, field_before,
+        transferred.modified, corrected_energy,
+        _amv_energies(destination, stored_e, stored_b, stored_curl, h).modified,
+    )
+
+    history = model._regrid
+    count = history === nothing ? 1 : Base.checked_add(history.count, 1)
+    prior_work = history === nothing ? zero(_CompositeQ) : history.work
+    recorded = history !== nothing && history.physical !== nothing
+    physical = recorded ? history.physical : _ams_fixed_checkpoint_snapshot(model)
+    meshes = recorded ? Tuple[history.meshes..., mesh.refinements] : Tuple[mesh.refinements]
+    work = prior_work + report.field_after - field_before
+    next._regrid = _AdaptiveMaxwellRegridHistory(
+        count, work, report, physical, meshes, physical_energy,
+    )
+    if next._material !== nothing
+        next._material.last_step = model._material.last_step
+        next._material.subcycle_work = model._material.subcycle_work
+    end
+    next.last_current_work, next._last_subcycle = model.last_current_work, subcycle
+    _amv_publish!(
+        destination, electric, magnetic, field.time, field.step, field.last_dt, field.last_roundoff_work,
+    )
+    _ams_validate_regrid_endpoint(next, report.field_after)
+    return _ams_adopt!(model, next)
 end

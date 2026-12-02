@@ -1,7 +1,7 @@
 # Charge-conserving adaptive Maxwell
 
-`AdaptiveMaxwellSourced` evolves the same fixed 3D adaptive Yee topology and
-positive field Hodge as [adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md).
+`AdaptiveMaxwellSourced` evolves on a 3D adaptive Yee topology with the
+same positive field Hodge as [adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md).
 The model owns the synchronized electric edge integrals, magnetic face
 fluxes and extensive free nodal charge. It accepts the same leaf
 [permittivity and permeability profiles](ADAPTIVE_MAXWELL_VACUUM.md#permittivity-and-permeability).
@@ -35,11 +35,12 @@ bulk Gauss discrepancy. Fixed-step stability uses the weighted,
 source-free Maxwell bound for the configured medium.
 
 The sourced checkpoint and archive kind stores the complete synchronized
-field record, nodal charge, and last current work. Load requires matching
-topology, speed, precision and constitutive profiles and validates the
-fixed clock before publication. The field record uses schema 2 for
-active permittivity or permeability. The caller supplies subsequent source
-impulses.
+field record, nodal charge, and last current work. Fixed-topology
+records require matching topology, speed, precision and constitutive profiles
+and validate the fixed clock before publication. The field record uses
+schema 2 for active permittivity or permeability. Regridded states use
+the [mesh replay policy](#remesh-a-completed-state). The caller supplies
+subsequent source impulses.
 
 ## Ohmic material regions
 
@@ -80,18 +81,54 @@ Bulk Gauss uses the total. `last_current_work` includes both currents.
 Grouped intervals apply the constitutive update in each interval and expose
 `subcycle_joule_work` for the group.
 
-Raw and archive sourced checkpoints use schema 3 when conductivity is
-active. Restore requires matching topology, conductivity and constitutive
-profiles. The latest preceding fields, Ohmic charge and prescribed impulse
-replay the exact material step and validate its ending fields, charge and
-work. A grouped record also retains
-each interval's Joule work. This fixed-topology material branch has no
-manual or automatic regrid entry point. The charged adaptive EMPIC model
-uses its existing unweighted field path. Carrying material across a
-regrid or using different time steps on different leaves remains open.
+The fixed-topology source record uses schema 3 when conductivity is active.
+The latest preceding fields, Ohmic charge and prescribed impulse replay the
+exact material step and validate its ending fields, charge and work. A grouped
+record also retains each interval's Joule work.
 
-Independent adaptive interface, damping, restart and resource qualification
-remain open.
+## Remesh a completed state
+
+Call `regrid!(model, mesh)` with a balanced 3D dyadic hierarchy on the same
+base grid, box and PEC or periodic axes. Refined leaves inherit their
+material coefficients. A new leaf covering multiple old leaves is admitted
+when their intersecting regions have exactly equal permittivity,
+permeability and conductivity. A mesh change can therefore refine a material
+interface or coarsen inside a uniform region. The existing positive timestep
+must fit the new material-weighted CFL.
+
+Prescribed and Ohmic charges transfer separately. Common vertices keep their
+charge at the same point. A disappearing vertex uses the same nonnegative
+nodal shape weights as a prescribed particle at that point. Every nonzero
+charge must map within its PEC face, edge or corner stratum, or within the
+bulk. A change that would redistribute free charge between these strata
+rejects before publication. Both charge totals remain exact.
+
+Whitney edge and Raviart–Thomas face integration transfer E and B.
+The candidate verifies the curl, magnetic divergence and periodic seam flux
+of the exact transfer. A gradient with zero PEC wall potential corrects
+bulk Gauss against total free charge using the new permittivity-weighted
+Hodge. The correction preserves curl. The model then rounds both fields
+once and reports the new represented Gauss discrepancy.
+
+`adaptive_maxwell_diagnostics(model)` reports `regrid_count`, cumulative
+`mesh_work`, and `last_regrid`, including exact field energies before transfer,
+after transfer, after Gauss correction and after publication. The clock and
+last physical current, roundoff and Joule work retain their step phase.
+Subsequent source impulses use the new topology and its transferred
+prescribed charge.
+
+Schema 4 wraps the latest physical checkpoint and the canonical mesh changes
+since that step. Saving immediately after one or several regrids preserves
+the earlier topology for exact replay of the Ohmic step and its grouped work.
+Restore checks the original material regions against its destination model
+and replays the recorded mesh changes before publication. A successful
+physical step releases that replay chain and retains the cumulative mesh
+work and latest regrid report.
+
+Automatic refinement for this source path, per-leaf timesteps and coupling
+these material coefficients to adaptive EMPIC remain open. Independent
+interface, damping, mesh continuation and resource qualification also remain
+open.
 
 ## Deposit prescribed particle paths
 

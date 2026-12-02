@@ -11,6 +11,11 @@ const _AMS_SUBCYCLE_CHECKPOINT_POLICY = :equal_global_chained_current_intervals_
 const _AMS_OHMIC_CHECKPOINT_FIELDS =
     (_AMS_CHECKPOINT_FIELDS..., :material_policy, :material, :last_subcycle)
 const _AMS_OHMIC_POLICY = :ohmic_leaf_hodge_midpoint_v1
+const _AMS_REGRID_CHECKPOINT_FIELDS = (
+    :integrator, :schema_version, :regrid_policy, :physical, :meshes,
+    :regrid_count, :mesh_work, :last_regrid,
+)
+const _AMS_REGRID_POLICY = :material_preserving_whitney_rt0_v1
 
 function _ams_validate_subcycle_checkpoint(field, saved, report)
     e, b = _amv_fields(field, saved.electric, saved.magnetic)
@@ -20,7 +25,7 @@ function _ams_validate_subcycle_checkpoint(field, saved, report)
     return nothing
 end
 
-function _ams_checkpoint_snapshot(model)
+function _ams_fixed_checkpoint_snapshot(model)
     _ams_storage(model)
     _ams_work(model._field.step, model.last_current_work)
     _ams_material_phase(model)
@@ -108,16 +113,39 @@ function _ams_validate_material_checkpoint(saved, model::AdaptiveMaxwellSourced{
     return nothing
 end
 
+function _ams_checkpoint_snapshot(model)
+    history = model._regrid
+    history === nothing && return _ams_fixed_checkpoint_snapshot(model)
+    _ams_storage(model)
+    field = model._field
+    _amv_phase(field, field.time, field.step, field.last_dt, field.last_roundoff_work)
+    _ams_work(field.step, model.last_current_work)
+    _ams_material_phase(model)
+    _ams_charge(field.topology, model._charge)
+    _ams_validate_regrid_endpoint(model, _ams_stored_modified_energy(field))
+    physical = history.physical === nothing ? _ams_fixed_checkpoint_snapshot(model) : history.physical
+    return deepcopy((
+        integrator = :adaptive_maxwell_sourced,
+        schema_version = 4,
+        regrid_policy = _AMS_REGRID_POLICY,
+        physical = physical,
+        meshes = history.meshes,
+        regrid_count = history.count,
+        mesh_work = history.work,
+        last_regrid = history.last,
+    ))
+end
+
 function _checkpoint_state(model::AdaptiveMaxwellSourced)
-    _amv_acquire(model._field)
+    _ams_acquire(model)
     try
         return _ams_checkpoint_snapshot(model)
     finally
-        _amv_release(model._field)
+        _amv_release(model)
     end
 end
 
-function _validate_checkpoint_state(saved, model::AdaptiveMaxwellSourced; allow_subcycles = true)
+function _ams_validate_fixed_checkpoint(saved, model::AdaptiveMaxwellSourced; allow_subcycles = true)
     _validate_checkpoint_container(saved, (:schema_version,))
     material = model._material !== nothing
     grouped = !material && allow_subcycles && saved.schema_version === 2
@@ -148,9 +176,99 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellSourced; allow_
     return nothing
 end
 
+function _ams_regrid_checkpoint_mesh(field, saved, ::Type{T}) where {T}
+    _validate_checkpoint_container(saved, (:T, :nbase, :lengths, :periodic_axes, :addresses))
+    topology = field.topology
+    saved.T === T && isequal(saved.nbase, topology.nbase) &&
+        isequal(saved.lengths, topology.L) && saved.periodic_axes === topology.periodic_axes &&
+        saved.addresses isa Vector{Tuple{Int,NTuple{3,Int}}} &&
+        all(a -> a[1] >= 0 && all(>(0), a[2]), saved.addresses) ||
+        throw(ArgumentError("adaptive Maxwell regrid checkpoint domain or leaf addresses differ"))
+    return _ams_topology_mesh((
+        nbase = saved.nbase, L = saved.lengths, periodic_axes = saved.periodic_axes,
+        addresses = saved.addresses,
+    ))
+end
+
+function _ams_prepare_regrid_checkpoint(saved, model::AdaptiveMaxwellSourced{T}) where {T}
+    _validate_checkpoint_container(saved, _AMS_REGRID_CHECKPOINT_FIELDS)
+    keys(saved) == _AMS_REGRID_CHECKPOINT_FIELDS &&
+        saved.integrator === :adaptive_maxwell_sourced && saved.schema_version === 4 &&
+        saved.regrid_policy === _AMS_REGRID_POLICY &&
+        saved.regrid_count isa Int && saved.regrid_count > 0 &&
+        saved.mesh_work isa _CompositeQ && isfinite(saved.mesh_work) &&
+        saved.last_regrid isa _AdaptiveMaxwellRegridReport{T} && saved.meshes isa Vector{Tuple} &&
+        length(saved.meshes) <= saved.regrid_count ||
+        throw(ArgumentError("adaptive Maxwell regrid checkpoint policy or work differs"))
+
+    physical = saved.physical
+    _validate_checkpoint_container(physical, (:schema_version, :field))
+    physical.schema_version in (1, 2, 3) ||
+        throw(ArgumentError("adaptive Maxwell regrid requires a fixed physical checkpoint"))
+    field = model._field
+    mesh = _ams_regrid_checkpoint_mesh(field, physical.field, T)
+    current_mesh = _ams_topology_mesh(field.topology)
+    next = _ams_regrid_model(model, current_mesh, mesh, AdaptiveYeeTopology(mesh))
+    _ams_validate_fixed_checkpoint(physical, next)
+    _ams_publish_checkpoint!(next, physical)
+
+    for refinements in saved.meshes
+        destination = CartesianAMRHierarchy(
+            mesh.nbase, mesh.L, refinements; periodic = mesh.periodic_axes,
+        )
+        destination.refinements == refinements &&
+            destination.addresses != next._field.topology.addresses ||
+            throw(ArgumentError("adaptive Maxwell regrid replay requires a canonical changed mesh"))
+        _ams_regrid_locked!(next, destination)
+    end
+
+    report, replay = saved.last_regrid, next._regrid
+    if replay === nothing
+        report.after_refinements == mesh.refinements ||
+            throw(ArgumentError("adaptive Maxwell regrid report differs from the current mesh"))
+        previous = CartesianAMRHierarchy(
+            mesh.nbase, mesh.L, report.before_refinements; periodic = mesh.periodic_axes,
+        )
+        previous.refinements == report.before_refinements ||
+            throw(ArgumentError("adaptive Maxwell regrid report has a noncanonical prior mesh"))
+        next._regrid = _AdaptiveMaxwellRegridHistory(
+            saved.regrid_count, deepcopy(saved.mesh_work), deepcopy(report),
+            nothing, Tuple[], zero(_CompositeQ),
+        )
+    else
+        matches = all(fieldnames(typeof(report))) do name
+            isequal(getfield(report, name), getfield(replay.last, name))
+        end
+        matches ||
+            throw(ArgumentError("adaptive Maxwell last regrid does not match exact transfer replay"))
+        next._regrid = _AdaptiveMaxwellRegridHistory(
+            saved.regrid_count, deepcopy(saved.mesh_work), replay.last, replay.physical,
+            replay.meshes, replay.physical_energy,
+        )
+    end
+    _ams_validate_regrid_endpoint(next, _ams_stored_modified_energy(next._field))
+    return next
+end
+
+function _validate_checkpoint_state(saved, model::AdaptiveMaxwellSourced; allow_subcycles = true)
+    _validate_checkpoint_container(saved, (:schema_version,))
+    if saved.schema_version === 4
+        allow_subcycles ||
+            throw(ArgumentError("embedded adaptive Maxwell checkpoints cannot contain standalone regrids"))
+        _ams_prepare_regrid_checkpoint(saved, model)
+        return nothing
+    end
+    return _ams_validate_fixed_checkpoint(saved, model; allow_subcycles)
+end
+
 function _ams_restore_locked!(model, saved)
     _ams_storage(model)
-    _validate_checkpoint_state(saved, model)
+    _validate_checkpoint_container(saved, (:schema_version,))
+    if saved.schema_version === 4
+        next = _ams_prepare_regrid_checkpoint(saved, model)
+        return _ams_adopt!(model, next)
+    end
+    _ams_validate_fixed_checkpoint(saved, model)
     return _ams_publish_checkpoint!(model, saved)
 end
 
@@ -166,35 +284,40 @@ function _ams_publish_checkpoint!(model, saved)
     _ams_publish_charge!(model, charge, work, report)
     retained === nothing ||
         _ams_publish_material!(material, retained.charge, retained.last_step, retained.subcycle_work)
+    model._regrid = nothing
     return model
 end
 
 function _restore_checkpoint_state!(model::AdaptiveMaxwellSourced, saved)
-    _amv_acquire(model._field)
+    _ams_acquire(model)
     try
         return _ams_restore_locked!(model, saved)
     finally
-        _amv_release(model._field)
+        _amv_release(model)
     end
 end
 
 """Atomically save synchronized sourced fields, nodal charge and current work."""
 function save_checkpoint(path::AbstractString, model::AdaptiveMaxwellSourced)
-    _amv_acquire(model._field)
+    _ams_acquire(model)
     try
         return _save_checkpoint(path, model, _ams_checkpoint_snapshot(model))
     finally
-        _amv_release(model._field)
+        _amv_release(model)
     end
 end
 
-"""Restore a sourced adaptive Maxwell checkpoint with matching topology and speed."""
+"""
+Restore sourced Maxwell fields. Fixed-topology records require a matching
+topology. Regridded records require matching domain, speed and physical
+material regions and rebuild the saved topology.
+"""
 function load_checkpoint!(model::AdaptiveMaxwellSourced, path::AbstractString)
-    _amv_acquire(model._field)
+    _ams_acquire(model)
     try
         return _ams_restore_locked!(model, deserialize(path))
     finally
-        _amv_release(model._field)
+        _amv_release(model)
     end
 end
 
@@ -205,7 +328,7 @@ function archive_run(
     normalization::AbstractString = "epsilon0=1",
     kwargs...,
 )
-    _amv_acquire(model._field)
+    _ams_acquire(model)
     try
         return _archive_run(
             path,
@@ -216,15 +339,15 @@ function archive_run(
             kwargs...,
         )
     finally
-        _amv_release(model._field)
+        _amv_release(model)
     end
 end
 
 function load_archive!(model::AdaptiveMaxwellSourced, path::AbstractString)
-    _amv_acquire(model._field)
+    _ams_acquire(model)
     try
         return _ams_restore_locked!(model, load_run(path).state)
     finally
-        _amv_release(model._field)
+        _amv_release(model)
     end
 end
