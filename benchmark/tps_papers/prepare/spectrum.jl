@@ -8,21 +8,21 @@ function fresh_spectrum(root, case, out)
     grid = (2:136) ./ 400
     path = joinpath(out, "poles.csv")
     inputs = Dict{String,String}()
+    runs = Dict{String,String}()
     maxerr = 0.0
     open(path, "w") do io
         println(io, "branch,beam,K,phase_real,phase_imag,omega_real,growth,dielectric_residual")
         for mode in ("history", "reset")
             dir = joinpath(case, mode)
-            meta = TOML.parsefile(joinpath(dir, "run.toml"))
-            done = TOML.parsefile(joinpath(dir, "complete.toml"))
+            meta, done = bound_stage(dir; mode)
+            runs[mode] = done["run_sha256"]
             _, d = driver(root, string(meta["physical"]["fall"]))
             d["physical"] == meta["physical"] || error("physical metadata mismatch")
             phys = d["physical"]
             f = histname(phys["cutoff"] + phys["fall"])
             file = joinpath(dir, "histograms", f)
-            inputs[mode] = filehash(file)
-            inputs[mode] == done["histogram_sha256"][f] || error("changed observation")
-            h = TOML.parsefile(file)
+            inputs[mode] = done["histogram_sha256"][f]
+            h = checked_toml(file, inputs[mode])
             h["schema"] == "tps_prepare_observer_v1" || error("not a fresh observation")
             model = make_response(h, phys)
             fine = make_response(h, phys; fine = true)
@@ -62,6 +62,7 @@ function fresh_spectrum(root, case, out)
             "rows" => 4length(grid),
             "poles_sha256" => filehash(path),
             "input_histograms" => inputs,
+            "input_runs" => runs,
             "max_refined_phase_difference" => maxerr,
             "julia" => string(VERSION),
             "source_sha256" => filehash(@__FILE__),
