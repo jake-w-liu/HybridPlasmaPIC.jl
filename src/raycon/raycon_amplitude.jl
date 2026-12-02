@@ -271,7 +271,8 @@ function integrate_ray_amplitude(
     all(isfinite, y0) && all(isfinite, W0) || throw(ArgumentError("initial state must be finite"))
     σ0 = Float64(sigma0)
     σe = Float64(sigma_end)
-    σe > σ0 || throw(ArgumentError("sigma_end must exceed sigma0"))
+    isfinite(σ0) && isfinite(σe) && σe > σ0 ||
+        throw(ArgumentError("sigma_end must exceed sigma0 with both finite in Float64"))
     (isfinite(rtol) && rtol > 0 && isfinite(atol) && atol > 0) ||
         throw(ArgumentError("rtol and atol must be positive"))
     (isfinite(wmax_x) && wmax_x > 0 && isfinite(wmax_k) && wmax_k > 0) ||
@@ -288,16 +289,18 @@ function integrate_ray_amplitude(
     u[7] = W0[2, 2]
     u[8] = Float64(lnE20)
     u[9] = Float64(phase0)
+    _finite_amplitude_state(u) ||
+        throw(ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude"))
     inkspace = false
     nmaslov = 0
 
     σ = σ0
     sigmas = [σ]
-    ys = reshape(copy(u[1:4]), 4, 1)
-    Ws = reshape(copy(u[5:7]), 3, 1)
+    ys = u[1:4]
+    Ws = u[5:7]
     lnE2s = [u[8]]
     phases = [u[9]]
-    deps = reshape(copy(u[10:end]), ns, 1)
+    deps = u[10:end]
     inks = [inkspace]
     status = :max_steps
     hmin = 16 * eps(max(abs(σ0), abs(σe)))
@@ -307,9 +310,11 @@ function integrate_ray_amplitude(
         k1 = _amp_rhs(prob, u, inkspace, damping)
     catch e
         e isa DomainError &&
-            return AmplitudeTrace(sigmas, ys, Ws, lnE2s, phases, deps, inks, 0, :left_domain)
+            return _amplitude_trace(sigmas, ys, Ws, lnE2s, phases, deps, inks, ns, 0, :left_domain)
         rethrow()
     end
+    all(isfinite, k1) ||
+        return _amplitude_trace(sigmas, ys, Ws, lnE2s, phases, deps, inks, ns, 0, :nonfinite_rhs)
 
     ks = Vector{Vector{Float64}}(undef, 7)
     for _ = 1:max_steps
@@ -344,6 +349,10 @@ function integrate_ray_amplitude(
         end
         sc = atol .+ rtol .* max.(abs.(u), abs.(unew))
         err = sqrt(sum((errv ./ sc) .^ 2) / nu)
+        if !isfinite(err) || !_finite_amplitude_state(unew) || !all(isfinite, ks[7])
+            h /= 5
+            continue
+        end
         if err > 1.0
             h *= max(0.2, 0.9 * err^(-0.2))
             continue
@@ -371,19 +380,34 @@ function integrate_ray_amplitude(
             end
             nmaslov += 1
             k1 = _amp_rhs(prob, u, inkspace, damping)  # FSAL invalid after transform
+            if !_finite_amplitude_state(u) || !all(isfinite, k1)
+                status = :nonfinite_rhs
+                break
+            end
         end
 
         push!(sigmas, σ)
-        ys = hcat(ys, u[1:4])
-        Ws = hcat(Ws, u[5:7])
+        append!(ys, view(u, 1:4))
+        append!(Ws, view(u, 5:7))
         push!(lnE2s, u[8])
         push!(phases, u[9])
-        deps = hcat(deps, u[10:end])
+        append!(deps, view(u, 10:length(u)))
         push!(inks, inkspace)
         if σ >= σe
             status = :end_of_span
             break
         end
     end
-    return AmplitudeTrace(sigmas, ys, Ws, lnE2s, phases, deps, inks, nmaslov, status)
+    return _amplitude_trace(sigmas, ys, Ws, lnE2s, phases, deps, inks, ns, nmaslov, status)
+end
+
+# A conversion branch with zero wave amplitude has logarithm -Inf. All
+# physical coordinates, focusing, phases, deposited amounts and rates are finite.
+_finite_amplitude_state(u) =
+    all(i -> isfinite(u[i]) || (i == 8 && u[i] == -Inf), eachindex(u))
+
+function _amplitude_trace(sigma, y, W, lnE2, phase, dep, inkspace, ns, nmaslov, status)
+    n = length(sigma)
+    return AmplitudeTrace(sigma, reshape(y, 4, n), reshape(W, 3, n), lnE2, phase,
+                          reshape(dep, ns, n), inkspace, nmaslov, status)
 end

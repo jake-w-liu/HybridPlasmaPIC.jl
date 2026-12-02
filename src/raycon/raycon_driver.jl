@@ -62,10 +62,10 @@ function trace_rays(
     phase0::Real = 0.0,
     damping::Bool = true,
 )
-    (isfinite(sigma_span) && sigma_span > 0) || throw(ArgumentError("sigma_span must be positive"))
+    span = Float64(sigma_span)
+    isfinite(span) && span > 0 || throw(ArgumentError("sigma_span must be positive and finite in Float64"))
     max_conversions >= 0 || throw(ArgumentError("max_conversions must be ≥ 0"))
     y0 = launch_ray(prob; s, theta, kr, kz, m)
-    span = Float64(sigma_span)
 
     queue = [(parent = 0, y = y0, sigma0 = 0.0)]
     rays = @NamedTuple{parent::Int, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}[]
@@ -114,6 +114,12 @@ function trace_rays(
             # resume from the stop point with a fresh monitor history
             # (upstream propagate restart)
             σ >= span && break
+        end
+        if isempty(segs_sigma)
+            # A transmitted ray born exactly at the final parameter still has
+            # its launch sample and zero path length.
+            push!(segs_sigma, σ)
+            segs_y = reshape(copy(y), 4, 1)
         end
         push!(rays, (; parent = item.parent, sigma = segs_sigma, y = segs_y, status))
     end
@@ -194,6 +200,7 @@ function _amplitude_pass(
         segs = AmplitudeTrace[]
         σa = σ0
         ya = r.y[:, 1]
+        status = r.status
         ok = true
         for (j, ev) in events
             tr = integrate_ray_amplitude(
@@ -210,6 +217,7 @@ function _amplitude_pass(
             )
             push!(segs, tr)
             if tr.status !== :end_of_span
+                status = tr.status
                 ok = false
                 break
             end
@@ -218,7 +226,11 @@ function _amplitude_pass(
                 # conversion bookkeeping lives in x-space: transform back
                 # (upstream 'convert_list' does the same temporary k→x switch)
                 _, mok = _maslov!(uend, true)
-                mok || (ok = false; break)
+                if !mok
+                    status = :caustic_failure
+                    ok = false
+                    break
+                end
             end
             Wcur = [uend[5] uend[6]; uend[6] uend[7]]
             lncur = uend[8]
@@ -250,33 +262,45 @@ function _amplitude_pass(
                 atol,
             )
             push!(segs, tr)
+            tr.status === :end_of_span || (status = tr.status)
         end
-        # concatenate segments
-        sigma = reduce(vcat, [s.sigma for s in segs])
-        y = reduce(hcat, [s.y for s in segs])
-        W = reduce(hcat, [s.W for s in segs])
-        lnE2 = reduce(vcat, [s.lnE2 for s in segs])
-        phase = reduce(vcat, [s.phase for s in segs])
-        # deposition ledgers accumulate across segments (each segment starts
-        # at zero; offset by the running total at its start)
-        dep = similar(segs[1].dep, length(prob.amass), 0)
-        run = zeros(length(prob.amass))
-        for s in segs
-            dep = hcat(dep, s.dep .+ run)
-            run = dep[:, end]
+        if isempty(segs)
+            # A stopped ray can have only its initial sample. Report the
+            # actual stop status and an empty deposition interval.
+            push!(segs, AmplitudeTrace(
+                [σ0], reshape(copy(ya), 4, 1),
+                reshape([Wcur[1, 1], Wcur[1, 2], Wcur[2, 2]], 3, 1),
+                [lncur], [phcur], zeros(ns, 1), Bool[false], 0, status,
+            ))
         end
-        inkspace = reduce(vcat, [s.inkspace for s in segs])
-        out[i] = (;
-            sigma,
-            y,
-            W,
-            lnE2,
-            phase,
-            dep,
-            inkspace,
-            nmaslov = sum(s.nmaslov for s in segs),
-            status = segs[end].status,
-        )
+        out[i] = _join_amplitude_segments(segs, ns, status)
     end
     return out
+end
+
+# Each segment restarts its local deposition origin. Keep duplicate conversion
+# samples with the same cumulative deposit and the outgoing branch's geometry.
+function _join_amplitude_segments(segs, ns, status)
+    count = sum(s -> length(s.sigma), segs)
+    sigma, lnE2, phase = ntuple(_ -> Vector{Float64}(undef, count), 3)
+    y, W, dep = map(rows -> Matrix{Float64}(undef, rows, count), (4, 3, ns))
+    inkspace = Vector{Bool}(undef, count)
+    run = zeros(ns)
+    start = 1
+    nmaslov = 0
+    for s in segs
+        n = length(s.sigma)
+        cols = start:(start+n-1)
+        sigma[cols] = s.sigma
+        y[:, cols] = s.y
+        W[:, cols] = s.W
+        lnE2[cols] = s.lnE2
+        phase[cols] = s.phase
+        inkspace[cols] = s.inkspace
+        @views dep[:, cols] .= s.dep .+ run
+        copyto!(run, view(dep, :, last(cols)))
+        start += n
+        nmaslov += s.nmaslov
+    end
+    return (; sigma, y, W, lnE2, phase, dep, inkspace, nmaslov, status)
 end

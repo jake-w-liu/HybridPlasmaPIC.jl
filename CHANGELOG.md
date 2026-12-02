@@ -560,6 +560,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Fixed
 
+- Raycon preserves stop reasons and the initial sample of zero-length amplitude
+  branches. The ray integrators reject nonfinite trials before recording them.
+
 - Boris native certification normalizes original quotient equality before its
   FMA residual test, preserving inexact ratios whose residual would underflow.
   The DD tier retains the original native range and arithmetic-mode requirements,

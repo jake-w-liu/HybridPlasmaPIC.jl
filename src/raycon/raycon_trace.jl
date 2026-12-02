@@ -26,7 +26,7 @@ const _DP_E = (71 / 57600, 0.0, -71 / 16695, 71 / 1920, -17253 / 339200, 22 / 52
 One integrated ray segment: ray parameter values `sigma`, states `y` (4×N:
 r, z, kr, kz), the recorded monitors, the stop `status`
 (`:end_of_span`, `:conversion_event`, `:left_domain`, `:step_underflow`,
-`:max_steps`), and — when a conversion event fired — the detection state with
+`:max_steps`, `:nonfinite_rhs`), and — when a conversion event fired — the detection state with
 the divided-difference velocity and acceleration needed by
 [`analyze_conversion`](@ref).
 """
@@ -39,14 +39,13 @@ struct RayconTrace
     zddot::Vector{Float64}
 end
 
-function _event_derivatives(sigmas::Vector{Float64}, ys::Matrix{Float64}, idx::Integer)
+function _event_derivatives(sigmas::Vector{Float64}, ys::Vector{Float64}, idx::Integer)
     idx >= 3 || throw(ArgumentError("event derivatives require at least two previous states"))
     t0 = sigmas[idx]
     tm1 = sigmas[idx-1]
     tm2 = sigmas[idx-2]
-    zv0 = ys[:, idx]
-    zm1 = ys[:, idx-1]
-    zm2 = ys[:, idx-2]
+    state(i) = view(ys, (4i-3):4i)
+    zv0, zm1, zm2 = state(idx), state(idx - 1), state(idx - 2)
     dm2 = (tm2 - tm1) * (tm2 - t0)
     dm1 = (tm1 - tm2) * (tm1 - t0)
     d0d = (t0 - tm2) * (t0 - tm1)
@@ -82,16 +81,18 @@ function integrate_ray(
     all(isfinite, y0) || throw(ArgumentError("state must be finite"))
     σ0 = Float64(sigma0)
     σe = Float64(sigma_end)
-    σe > σ0 || throw(ArgumentError("sigma_end must exceed sigma0"))
+    isfinite(σ0) && isfinite(σe) && σe > σ0 ||
+        throw(ArgumentError("sigma_end must exceed sigma0 with both finite in Float64"))
     (isfinite(rtol) && rtol > 0 && isfinite(atol) && atol > 0) ||
         throw(ArgumentError("rtol and atol must be positive"))
     h = Float64(initial_step)
     (isfinite(h) && h > 0) || throw(ArgumentError("initial_step must be positive"))
 
     y = Float64.(collect(y0))
+    all(isfinite, y) || throw(ArgumentError("represented initial ray state must be finite"))
     σ = σ0
     sigmas = [σ]
-    ys = reshape(copy(y), 4, 1)
+    ys = copy(y)
     mons = Float64[]
     status = :end_of_span
     zdot = Float64[]
@@ -103,10 +104,13 @@ function integrate_ray(
         k1 = f(y)
         push!(mons, conversion_monitors(prob, y).mon2)
     catch e
-        e isa DomainError && return RayconTrace(sigmas, ys, mons, :left_domain, zdot, zddot)
+        e isa DomainError &&
+            return RayconTrace(sigmas, reshape(ys, 4, 1), mons, :left_domain, zdot, zddot)
         rethrow()
     end
 
+    all(isfinite, k1) ||
+        return RayconTrace(sigmas, reshape(ys, 4, 1), mons, :nonfinite_rhs, zdot, zddot)
     nacc = 1
     ks = Vector{Vector{Float64}}(undef, 7)
     # step-underflow scale follows the σ-SPAN (a span of 1e-8 uses steps far
@@ -147,6 +151,10 @@ function integrate_ray(
         end
         sc = atol .+ rtol .* max.(abs.(y), abs.(ynew))
         err = sqrt(sum((errv ./ sc) .^ 2) / 4)
+        if !isfinite(err) || !all(isfinite, ynew) || !all(isfinite, ks[7])
+            h /= 5
+            continue
+        end
         if err > 1.0
             h *= max(0.2, 0.9 * err^(-0.2))
             continue
@@ -158,7 +166,7 @@ function integrate_ray(
         h *= min(5.0, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
         nacc += 1
         push!(sigmas, σ)
-        ys = hcat(ys, y)
+        append!(ys, y)
         try
             push!(mons, conversion_monitors(prob, y).mon2)
         catch e
@@ -179,7 +187,7 @@ function integrate_ray(
                 zdot, zddot = _event_derivatives(sigmas, ys, event_idx)
                 resize!(sigmas, event_idx)
                 resize!(mons, event_idx)
-                ys = ys[:, 1:event_idx]
+                resize!(ys, Base.checked_mul(4, event_idx))
                 status = :conversion_event
                 break
             end
@@ -189,5 +197,5 @@ function integrate_ray(
             break
         end
     end
-    return RayconTrace(sigmas, ys, mons, status, zdot, zddot)
+    return RayconTrace(sigmas, reshape(ys, 4, length(sigmas)), mons, status, zdot, zddot)
 end
