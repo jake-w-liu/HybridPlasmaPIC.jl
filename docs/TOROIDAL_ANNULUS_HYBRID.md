@@ -7,8 +7,9 @@ Every classical RK4 stage deposits all populations and recalculates their common
 fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
-The implemented geometry has a hollow inner boundary and stationary electrical
-contacts. Solid-axis topology, material ion-wall events, closed thermal
+The implemented geometry has a hollow inner boundary, stationary electrical
+contacts and a Cartesian line-contact query. Solid-axis topology, coupled
+material ion-wall evolution, closed thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
 formatting, runtime, numerical, boundary-stability, convergence and resource
@@ -355,10 +356,37 @@ stiffness; it is not a full coupled stability bound or an RK4 positivity proof.
 The contacts may exchange electrical and thermal energy with the domain; they
 are not an isolated adiabatic material wall. Every actual logical radial
 particle stage must lie in `[0,ell]`. A stage outside rejects the whole step.
-Folded CIC is a shape rule, not specular reflection, a curved-wall event solver
-or a guarantee that no crossing occurred between evaluated stages. No ion
-injection, removal or reflection is provided. The deposited normal-current trace
-is observed separately from any future physical particle-wall event count.
+Folded CIC supplies the boundary shape weights. The coupled RK4 update still
+admits only its evaluated stages and supplies no ion reflection, removal or
+injection. The deposited normal-current trace is a field observation.
+
+### Cartesian outward-contact queries
+
+`toroidal_annulus_contact(mesh, X, v, h)` finds the first outward crossing on
+the straight flight `X+t*v` for `0 ≤ t ≤ h`. Supply three Cartesian components
+for `X` and `v`. The stored initial point must lie in the exact closed annulus.
+The inputs are converted to mesh precision, then used as exact represented
+numbers. A flight starting on a wall and immediately leaving the annulus
+reports contact at zero. A flight reaching a wall at `h` reports that event
+if continuing the line would leave the annulus. A touch that stays admitted
+is skipped. A zero-duration query validates the starting point.
+
+For each wall radius `r_w` and `D = Xx(t)^2 + Xy(t)^2`, the polynomial is
+`P(t) = (D + (Xz(t)/κ)^2 + R₀^2 - r_w^2)^2 - 4*R₀^2*D`. The expression
+before squaring is positive because `R₀ > r_w`. Thus the exact polynomial
+sign agrees with the sign of the physical radial-level residual. Outside
+corresponds to negative sign at the inner wall and positive sign at the
+outer wall. Rational Sturm counts isolate roots, and one-sided signs select
+outward crossings, including those that a flight's endpoints alone miss.
+The earliest wall is ordered before either contact time is rounded.
+
+The result is `nothing` for a flight with no outward crossing. Otherwise,
+`wall` is `:inner` or `:outer`, `face` is `1` or `2` respectively, and
+`outward_sign` gives the corresponding polynomial sign. `exact_time`
+contains two rational isolating bounds. If the exact root is identified
+directly they coincide. `time` encloses the root at mesh precision, with
+adjacent values when the root lies between representable times. The query
+does not update particle phase, fields, work ledgers or restart state.
 
 ## Work observations, rollback and complete restart
 
@@ -450,12 +478,16 @@ frozen revision, in both admitted precisions:
   response, plus decay of the electrical contact reaction in its smooth
   conductor limit. An unexplained growing boundary mode or nonconvergent
   reaction fails boundary acceptance even when the ledger closes.
+- Cartesian contact query against analytic radial intersections, a transverse
+  tangent to the inner wall and a vertical elongated flight with an irrational
+  root. Include initial and terminal contacts, near-grazing and closely spaced
+  roots, both-wall flight order, and extreme finite represented scales.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
 
 Full CAP006A still requires a solid-axis owner with regularity/parity and
-axis-crossing particles; actual curved-wall events and closed field/thermal-wall
+axis-crossing particles; coupled curved-wall events and closed field/thermal-wall
 physics, boundary-qualified finite-temperature equilibria and independent imported references, general
 nonorthogonal maps/topologies; and distributed ownership and device operators.
 An annular cutout is not axis support and does not close those requirements.
@@ -463,6 +495,7 @@ An annular cutout is not axis support and does not close those requirements.
 Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annulus_mesh.jl),
 [cold and rotating loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
 [coupling owner](../src/coupling/toroidal_annulus_hybrid_coupling.jl),
+[Cartesian contact query](../src/models/toroidal_annulus_contacts.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and

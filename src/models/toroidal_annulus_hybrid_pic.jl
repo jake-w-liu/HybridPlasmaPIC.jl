@@ -1,3 +1,5 @@
+include("toroidal_annulus_contacts.jl")
+
 struct _TAHStage{T}
     species::Vector{_ElectrostaticHostParticle{3,T}}
     beta::NTuple{3,Array{T,3}}
