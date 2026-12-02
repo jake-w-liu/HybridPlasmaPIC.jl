@@ -107,11 +107,16 @@ function _tah_pressure_source(st, pressure, I; flux = st.work.U[1][I])
 end
 
 function _tah_volume_flux(mesh::ToroidalAnnulusGrid{T}, I, electron) where {T}
-    basis, (metric, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+    h, J = _tah_metric(mesh, I)
+    dual = _tah_reciprocal(mesh, _tah_basis(mesh, I), h)
+    return _tah_volume_flux(T, dual, J, electron)
+end
+
+function _tah_volume_flux(::Type{T}, dual, J, electron) where {T}
     return ntuple(
         c -> _tah_round(
             T,
-            J * _tah_dot(basis[c], electron) / metric[c],
+            J * _tah_dot(dual[c], electron),
             "annular electron volume flux";
             preserve_nonzero = true,
         ),
@@ -126,7 +131,7 @@ function _tah_contact_observation(st, f)
         ntuple(_ -> [zero(_CompositeQ), zero(_CompositeQ)], 5)
     for (face, side) in enumerate((1, mesh.n[1])), index in CartesianIndices(Base.tail(mesh.n))
         I = CartesianIndex((side, Tuple(index)...))
-        basis, (metric, _) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        area = _tah_area_vector(mesh, I)
         volume = _tah_volume(mesh, I)
         E, Ji, j, ue = _tah_row(f.E, I), _tah_row(f.Ji, I), _tah_row(f.J, I), _tah_row(f.ue, I)
         flux = _tah_volume_flux(mesh, I, ue)
@@ -136,9 +141,8 @@ function _tah_contact_observation(st, f)
         electric[face] +=
             volume * _tah_dot(ntuple(c -> Ji[c] - j[c], 3), ntuple(c -> E[c] - Q(f.Eohm[c][I]), 3))
         normal = face == 1 ? -1 : 1
-        area = metric[2] * metric[3] * Q(mesh.dx[2]) * Q(mesh.dx[3])
-        poynting[face] += normal * area * _tah_dot(_tah_cross(E, _tah_row(f.B, I)), basis[1])
-        enthalpy[face] += normal * area * gamma * Q(f.pe[I]) * _tah_dot(ue, basis[1]) / (gamma - 1)
+        poynting[face] += normal * _tah_dot(_tah_cross(E, _tah_row(f.B, I)), area)
+        enthalpy[face] += normal * gamma * Q(f.pe[I]) * _tah_dot(ue, area) / (gamma - 1)
     end
     return (
         nu = Tuple(nu),
@@ -156,12 +160,13 @@ function _tah_contact_fields(st, f)
         _particle_stored_zero(f.Ecov[2][I]) && _particle_stored_zero(f.Ecov[3][I]) || throw(
             ArgumentError("annular contact tangential electric covectors must be stored zero"),
         )
-        basis, (metric, _) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        h, _ = _tah_metric(mesh, I)
+        primal = _tah_primal(mesh, _tah_basis(mesh, I), h)
         actual = _tah_row(f.E, I)
         for c = 1:3
             intended = Q(f.Ecov[c][I])
-            observed = metric[c] * _tah_dot(basis[c], actual)
-            scale = sum(abs(metric[c] * basis[c][d] * actual[d]) for d = 1:3) + abs(intended)
+            observed = _tah_dot(primal[c], actual)
+            scale = sum(abs(primal[c][d] * actual[d]) for d = 1:3) + abs(intended)
             abs(observed - intended) <= Q(st.refresh_rtol) * scale || throw(
                 ArgumentError(
                     "annular controlled electric reconstruction failed its relative gate",
@@ -244,37 +249,30 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     _tah_moments!(st, stage.species)
     copyto!(f.pe, stage.pe)
     for I in CartesianIndices(f.n)
-        basis, (metric, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
-        physical = ntuple(c -> metric[c] * Q(stage.beta[c][I]) / J, 3)
+        h, J = _tah_metric(mesh, I)
+        primal = _tah_primal(mesh, _tah_basis(mesh, I), h)
+        contravariant = map(x -> x / J, _tah_row(stage.beta, I))
+        physical = _tah_transform(primal, contravariant)
+        covariant = _tah_metric_apply(mesh, I, h, contravariant)
         for c = 1:3
-            f.B[c][I] = _tah_round(
-                T,
-                sum(basis[d][c] * physical[d] for d = 1:3),
-                "annular physical magnetic field",
-            )
-            w.Bcov[c][I] =
-                _tah_round(T, metric[c]^2 * Q(stage.beta[c][I]) / J, "annular magnetic covector")
+            f.B[c][I] = _tah_round(T, physical[c], "annular physical magnetic field")
+            w.Bcov[c][I] = _tah_round(T, covariant[c], "annular magnetic covector")
         end
     end
     mixed_curl!(w.curlB, w.Bcov, mesh.op)
     mixed_gradient!(w.gradient, stage.pe, mesh.op)
     for I in CartesianIndices(f.n)
-        basis, (metric, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        basis, (h, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        primal, dual = _tah_primal(mesh, basis, h), _tah_reciprocal(mesh, basis, h)
         for c = 1:3
             # sigma=-1: actual current flux is minus the logical curl.
             w.alpha[c][I] = -w.curlB[c][I]
         end
+        current = _tah_transform(primal, map(x -> x / J, _tah_row(w.alpha, I)))
+        gradp = _tah_transform(dual, _tah_row(w.gradient, I))
         for c = 1:3
-            f.J[c][I] = _tah_round(
-                T,
-                sum(basis[d][c] * metric[d] * Q(w.alpha[d][I]) / J for d = 1:3),
-                "annular physical current",
-            )
-            f.gradp[c][I] = _tah_round(
-                T,
-                sum(basis[d][c] * Q(w.gradient[d][I]) / metric[d] for d = 1:3),
-                "annular physical pressure gradient",
-            )
+            f.J[c][I] = _tah_round(T, current[c], "annular physical current")
+            f.gradp[c][I] = _tah_round(T, gradp[c], "annular physical pressure gradient")
         end
     end
     risk =
@@ -285,14 +283,24 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     all(a -> all(isfinite, a), f.ue) ||
         throw(ArgumentError("annular electron velocity is not finite"))
     for I in CartesianIndices(f.n)
-        basis, (metric, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        basis, (h, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        primal, dual = _tah_primal(mesh, basis, h), _tah_reciprocal(mesh, basis, h)
         electric, electron = _tah_row(f.Eohm, I), _tah_row(f.ue, I)
-        flux = _tah_volume_flux(mesh, I, electron)
+        flux = _tah_volume_flux(T, dual, J, electron)
         face = I[1] == 1 || I[1] == mesh.n[1]
         for c = 1:3
-            covariant = metric[c] * _tah_dot(basis[c], electric)
-            f.Ecov[c][I] =
-                face && c != 1 ? zero(T) : _tah_round(T, covariant, "annular electric covector")
+            if face && c != 1
+                f.Ecov[c][I] = zero(T)
+            else
+                # For a shaped contact the reciprocal radial direction is
+                # normal to the wall. Preserve the actual normal E component.
+                covariant = if face && !isone(mesh.elongation)
+                    _tah_dot(dual[1], electric) / _tah_dot(dual[1], dual[1])
+                else
+                    _tah_dot(primal[c], electric)
+                end
+                f.Ecov[c][I] = _tah_round(T, covariant, "annular electric covector")
+            end
             w.U[c][I] = flux[c]
         end
         for c = 1:3
@@ -300,7 +308,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
                 face ?
                 _tah_round(
                     T,
-                    basis[1][c] * Q(f.Ecov[1][I]) / metric[1],
+                    dual[1][c] * Q(f.Ecov[1][I]),
                     "annular controlled physical electric field",
                 ) : f.Eohm[c][I]
         end
@@ -351,17 +359,16 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     end
     grid = current = magnetic = pressure = A = zero(_CompositeQ)
     for I in CartesianIndices(f.n)
-        basis, (metric, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
-        volume = _tah_volume(mesh, I)
+        h, J = _tah_metric(mesh, I)
+        volume = _tah_volume(mesh, I, J)
         E, Ji, j, ue = _tah_row(f.E, I), _tah_row(f.Ji, I), _tah_row(f.J, I), _tah_row(f.ue, I)
         grid += volume * _tah_dot(Ji, E)
         current += volume * _tah_dot(j, E)
         A += volume * _tah_dot(ue, _tah_row(f.gradp, I))
         pressure += volume * Q(rate.pe[I]) / (gamma - 1)
         logical_volume = volume / J
-        magnetic +=
-            logical_volume *
-            sum(metric[c]^2 * Q(stage.beta[c][I]) * Q(rate.beta[c][I]) / J for c = 1:3)
+        covariant = _tah_metric_apply(mesh, I, h, _tah_row(stage.beta, I))
+        magnetic += logical_volume * _tah_dot(covariant, _tah_row(rate.beta, I)) / J
     end
     contact = _tah_contact_observation(st, f)
     Tuple(nu) == contact.nu && Tuple(thermal) == contact.thermal_controller || throw(

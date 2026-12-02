@@ -194,7 +194,7 @@ function load_toroidal_annulus_rotating!(
         R = Q(geo.R)
         density = _tah_rotating_density(T, reference, R0, R, density_scale)
         weight_unit = Q(density) * volume / 216
-        drift = map(x -> x * drift_scale * R, geo.basis[3])
+        drift = map(x -> x * drift_scale * R, geo.toroidal)
         speeds = ntuple(3) do c
             v = ntuple(k -> _tah_round(T, drift[c] + (k - 2) * thermal_exact,
                                        "annular rotation velocity"), 3)
@@ -313,7 +313,8 @@ function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
     psi, toroidal = similar(mesh.R, _CompositeQ), similar(mesh.R, _CompositeQ)
     for J in CartesianIndices(psi)
         i, j = Tuple(J)
-        z = _tah_round(T, Q(mesh.r[i]) * Q(mesh.su[j]), "annular equilibrium node Z")
+        sine = Q(_tah_poloidal(mesh, j)[1])
+        z = _tah_round(T, Q(mesh.elongation) * Q(mesh.r[i]) * sine, "annular equilibrium node Z")
         a, x = _tah_equilibrium_bracket(R, Q(mesh.R[J]), "R")
         b, y = _tah_equilibrium_bracket(Z, Q(z), "Z")
         lower = (1 - x) * table[a, b] + x * table[a+1, b]

@@ -2,11 +2,12 @@ function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) w
     Q = _exact_rational
     # Classify against the original radii without a rounded hypot at a contact.
     radial = R - Q(mesh.R0)
-    radius_squared = radial^2 + Z^2
+    vertical = Z / Q(mesh.elongation)
+    radius_squared = radial^2 + vertical^2
     Q(mesh.r_inner)^2 <= radius_squared <= Q(mesh.r_outer)^2 || return false
     r = _sqrt_from_exact(T, radius_squared)
     xi = Q(r) - Q(mesh.r_inner)
-    angle = atan(_from_exact(T, Z), _from_exact(T, radial)) / mesh.tau
+    angle = atan(_from_exact(T, vertical), _from_exact(T, radial)) / mesh.tau
     turn = _periodic_coordinate(angle, zero(T), one(T), one(T))
     stencil = (
         _stencil1d(CIC(), xi / Q(mesh.dx[1])),

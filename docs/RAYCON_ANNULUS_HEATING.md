@@ -42,8 +42,9 @@ scale, given by that power divided by the selected channel's total recorded
 absorption. An increment is evaluated at the poloidal midpoint of its
 recorded trajectory segment. A midpoint inside the annulus deposits through
 radial and poloidal CIC weights with exact represented partition of unity.
-The source assigns equal power to each toroidal sector and divides by the
-actual mapped SBP volume. Midpoints outside the admitted radial interval
+For vertical elongation `kappa`, the meridian uses `Z/kappa` when determining
+the logical radius and angle. The source assigns equal power to each toroidal
+sector and divides by the actual shaped SBP volume. Midpoints outside the admitted radial interval
 contribute to `outside_power`. The source preserves
 
 ```text
@@ -70,11 +71,12 @@ original annular report keeps its full stage-energy balance, including the
 source in its raw stage defect. `budget.cumulative_stage_defect` subtracts
 the RF work from that raw history.
 
-Raw checkpoints and checksummed archives use schema 2 with the complete
-fixed power profile and cumulative exposure when RF is active. Restore
-requires the matching mesh, fixed profile and physical model and checks
-the completed endpoint and exposure before publication. The unforced
-annular model retains schema 1. Rejected steps do not record source work.
+Raw checkpoints and checksummed archives store the complete fixed power
+profile and cumulative exposure. Circular meshes use schema 2 with RF
+heating and schema 1 without it. Elongated meshes use schemas 4 and 3,
+respectively. Restore requires the matching mesh, fixed profile and model
+and checks the completed endpoint and exposure before publication. Only
+accepted steps add source work.
 
 Exact-revision runtime, spatial deposition refinement, absorption
 calibration, equilibrium response, restart continuation and resource

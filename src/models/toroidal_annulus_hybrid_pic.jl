@@ -200,6 +200,17 @@ function _tah_configuration(st)
         div_atol = st.div_atol,
         refresh_rtol = st.refresh_rtol,
     )
+    if !isone(m.elongation)
+        config = merge(
+            config,
+            (
+                geometry = :elliptical_annulus_normalized_turns_sigma_minus_one,
+                metric = :reciprocal_elongation_full_gram_v1,
+                boundary = :normal_e_projection_incoming_pressure_sat_v1,
+                elongation = m.elongation,
+            ),
+        )
+    end
     heat = st.rf_heating
     return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
 end
@@ -432,6 +443,7 @@ function ToroidalAnnulusHybridPIC(
         R0 = mesh.R0,
         r_inner = mesh.r_inner,
         r_outer = mesh.r_outer,
+        elongation = mesh.elongation,
         T = T,
     )
     beta = map(copy, initial_beta)
@@ -525,17 +537,18 @@ function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T) where {T}
         velocity = ntuple(c -> p.v[c][marker], 3)
         acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
         geo = _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3))
+        exact_velocity = map(Q, velocity)
         for c = 1:3
             output.x[c][marker] = _tah_round(
                 T,
-                _tah_dot(geo.basis[c], map(Q, velocity)) / geo.h[c],
+                _tah_dot(geo.dual[c], exact_velocity),
                 "annular logical position rate";
                 preserve_nonzero = true,
             )
             output.v[c][marker] = acceleration[c]
         end
-        kinetic += Q(p.m) * Q(p.weight[marker]) * _tah_dot(map(Q, velocity), map(Q, acceleration))
-        particle += Q(p.q) * Q(p.weight[marker]) * _tah_dot(map(Q, velocity), map(Q, E))
+        kinetic += Q(p.m) * Q(p.weight[marker]) * _tah_dot(exact_velocity, map(Q, acceleration))
+        particle += Q(p.q) * Q(p.weight[marker]) * _tah_dot(exact_velocity, map(Q, E))
     end
     return _tah_stage_report(T, h, data, kinetic, particle)
 end
@@ -584,9 +597,11 @@ function _tah_reservoirs(st, species, beta, pe)
     magnetic = thermal = zero(_CompositeQ)
     gamma = Q(st.closure.γ)
     for I in CartesianIndices(pe)
-        metric, J = _tah_metric(st.mesh, I)
-        volume = _tah_volume(st.mesh, I)
-        magnetic += volume * sum(metric[c]^2 * Q(beta[c][I])^2 / J^2 for c = 1:3) / 2
+        h, J = _tah_metric(st.mesh, I)
+        volume = _tah_volume(st.mesh, I, J)
+        flux = _tah_row(beta, I)
+        covariant = _tah_metric_apply(st.mesh, I, h, flux)
+        magnetic += volume * _tah_dot(flux, covariant) / (2 * J^2)
         thermal += volume * Q(pe[I]) / (gamma - 1)
     end
     return (_kinetic_energy_rational(species), magnetic, thermal)

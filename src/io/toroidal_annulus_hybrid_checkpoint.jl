@@ -22,6 +22,8 @@ const _TAH_CHECKPOINT_KEYS = (
 const _TAH_RF_CHECKPOINT_KEYS = (_TAH_CHECKPOINT_KEYS..., :rf_elapsed)
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
+_tah_checkpoint_schema(st) = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
+
 function _tah_checkpoint_keys(saved, expected)
     saved isa NamedTuple && keys(saved) == expected ||
         throw(ArgumentError("annular checkpoint keys/schema do not match"))
@@ -106,7 +108,7 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     rf = st.rf_heating !== nothing
     _tah_checkpoint_keys(saved, rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS)
     saved.integrator === :toroidal_annulus_hybrid &&
-        saved.schema === (rf ? 2 : 1) &&
+        saved.schema === _tah_checkpoint_schema(st) &&
         saved.phase === :synchronous_integer &&
         saved.initialized === true ||
         throw(ArgumentError("unsupported annular checkpoint family/schema/phase"))
@@ -210,7 +212,7 @@ function _tah_checkpoint_state_locked(st::ToroidalAnnulusHybridPIC, species)
     rf = st.rf_heating !== nothing
     state = (
         integrator = :toroidal_annulus_hybrid,
-        schema = rf ? 2 : 1,
+        schema = _tah_checkpoint_schema(st),
         configuration = st._configuration,
         phase = :synchronous_integer,
         initialized = st.initialized,

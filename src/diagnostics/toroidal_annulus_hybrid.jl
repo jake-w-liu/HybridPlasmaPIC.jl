@@ -29,8 +29,7 @@ function toroidal_annulus_diagnostics(
         axial_momentum = zero(_CompositeQ)
         for p in species, marker in eachindex(p.weight)
             point = _tah_point_geometry(mesh, ntuple(c -> p.x[c][marker], 3))
-            su, cu, sv, cv = map(Q, point.trig)
-            position = _toroidal_cartesian_point(Q(mesh.R0), Q(point.r), su, cu, sv, cv)
+            position = _tah_cartesian_point(mesh, point)
             axial_momentum +=
                 Q(p.m) *
                 Q(p.weight[marker]) *
@@ -57,13 +56,11 @@ function toroidal_annulus_diagnostics(
             ntuple(_ -> [zero(_CompositeQ), zero(_CompositeQ)], 3)
         for (face, side) in enumerate((1, mesh.n[1])), index in CartesianIndices(Base.tail(mesh.n))
             I = CartesianIndex((side, Tuple(index)...))
-            metric, _ = _tah_metric(mesh, I)
             normal = face == 1 ? -1 : 1
-            area = metric[2] * metric[3] * Q(mesh.dx[2]) * Q(mesh.dx[3])
-            radial = _tah_basis(mesh, I)[1]
-            ion_trace[face] += normal * area * _tah_dot(_tah_row(f.Ji, I), radial)
-            current_trace[face] += normal * area * _tah_dot(_tah_row(f.J, I), radial)
-            electron_trace[face] += normal * area * Q(f.n[I]) * _tah_dot(_tah_row(f.ue, I), radial)
+            area = _tah_area_vector(mesh, I)
+            ion_trace[face] += normal * _tah_dot(_tah_row(f.Ji, I), area)
+            current_trace[face] += normal * _tah_dot(_tah_row(f.J, I), area)
+            electron_trace[face] += normal * Q(f.n[I]) * _tah_dot(_tah_row(f.ue, I), area)
         end
         fields = NamedTuple{keys(f)}(map(values(f)) do value
             value isa Tuple ? map(copy, value) : copy(value)
@@ -80,7 +77,11 @@ function toroidal_annulus_diagnostics(
             R = copy(mesh.R),
             volume = volumes,
         )
-        nominal = Q(mesh.tau)^2 * Q(mesh.R0) * (Q(mesh.r_outer)^2 - Q(mesh.r_inner)^2) / 2
+        if !isone(mesh.elongation)
+            geometry = merge(geometry, (; elongation = mesh.elongation))
+        end
+        nominal = Q(mesh.elongation) * Q(mesh.tau)^2 * Q(mesh.R0) *
+                  (Q(mesh.r_outer)^2 - Q(mesh.r_inner)^2) / 2
         energy = sum(reservoirs)
         result = (
             time = st.time,

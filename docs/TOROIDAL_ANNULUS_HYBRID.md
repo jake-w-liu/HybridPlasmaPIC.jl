@@ -1,14 +1,16 @@
 # Coupled toroidal annulus hybrid
 
-`ToroidalAnnulusHybridPIC` is a bounded circular-annulus family with full-f
-kinetic ions, primary magnetic flux and evolving scalar electron pressure.
+`ToroidalAnnulusHybridPIC` evolves full-f kinetic ions, primary magnetic flux
+and scalar electron pressure on a bounded circular or vertically elongated
+toroidal annulus.
 Every classical RK4 stage deposits all populations and recalculates their common
 fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
-This family excludes the coordinate axis. It does not complete CAP006A's
-solid-axis topology, material ion-wall events, closed thermal wall, toroidal
-boundary-qualified equilibria, imported mesh geometry, general maps or distributed/device backends. Compiler,
+The implemented geometry has a hollow inner boundary and stationary electrical
+contacts. Solid-axis topology, material ion-wall events, closed thermal
+walls, boundary-qualified equilibria, general shaped or imported
+geometries, and distributed/device execution remain open. Compiler,
 formatting, runtime, numerical, boundary-stability, convergence and resource
 acceptance are **unverified** until the frozen implementation passes its
 independent remote gates. Source implementation and exact work accounting alone
@@ -70,17 +72,25 @@ closure, boundary data or tolerances requires a matching new model.
 
 ## Coordinates, metric and cold loading
 
-The physical map, with `r=r_inner+xi`, is
+The physical map uses `r = r_inner + xi` and vertical elongation
+`kappa = mesh.elongation`. Unit elongation gives the circular annulus.
 
 ```text
 theta = 2*pi*u; phi = 2*pi*v
 x = ((R0+r*cos(theta))*cos(phi),
-     (R0+r*cos(theta))*sin(phi), r*sin(theta))
+     (R0+r*cos(theta))*sin(phi), kappa*r*sin(theta))
 ```
 
-The geometry requires `0 < r_inner < r_outer < R0`, positive distinct represented
-radial nodes and finite admitted transforms. `to_cartesian(mesh, logical_tuple)`
-and `to_logical(mesh, Cartesian_tuple)` use this annular coordinate contract.
+The geometry requires `0 < r_inner < r_outer < R0`, positive distinct
+represented radial nodes, finite admitted transforms, and `kappa > 0`.
+A shaped mesh also requires distinct representable vertical radii
+`kappa*r`. The hollow inner boundary excludes the poloidal coordinate
+singularity, and the bound on `r_outer` keeps cylindrical radius positive.
+`to_cartesian(mesh, logical_tuple)` and `to_logical(mesh, Cartesian_tuple)`
+use this annular coordinate contract. On a shaped mesh the inverse classifies
+the stored Cartesian point against both radii before rounding. The returned
+radius uses the original nested-root comparisons with the mesh precision's
+round-to-nearest rule.
 There is no exact floating-point map/inverse identity or tolerance that moves an
 out-of-domain particle into the radial interval.
 
@@ -88,27 +98,60 @@ The canonical `MixedShockOperators` owns SBP-(2,1) radial nodes and derivatives,
 with periodic transverse derivatives and logical lengths `(ell,1,1)`, where
 `ell=r_outer-r_inner`. Bounded-turn trigonometry and the represented angular
 factor `tau=T(2*pi)` define the actual metric. With
-`R=R0+r*cos(theta)`, its scale factors are `h=(1,tau*r,tau*R)`,
-positive volume Jacobian `J=prod(h)` and diagonal metric `Gii=hi^2`.
-Products and divisions retain the actual represented factors through exact
-rational completion before final materialization.
+`R=R0+r*cos(theta)`, the circular map uses
+`h=(1,tau*r,tau*R)`, `J=prod(h)` and `Gii=hi^2`.
+Products and divisions retain the represented factors through exact rational
+completion before final materialization.
 
 For coordinate order `(r,theta,phi)`, the basis is left-handed, so the curl
 orientation is `sigma=-1`. Positive physical volume is separate from this
-orientation. Primary `beta^i=J*B^i`; its covariant magnetic component is
-`B_i=Gii*beta^i/J`. Logical vector components must not be interpreted as
-Cartesian components. The public B/current/electric/velocity fields are
-Cartesian. `simulation.fields.Eohm` retains the raw Ohm result;
+orientation. The primary magnetic field is `beta^i=J*B^i`.
+Its covector is `B_cov=G*beta/J`, with the full metric on shaped meshes.
+The public B/current/electric/velocity fields are Cartesian. `simulation.fields.Eohm` retains the raw Ohm result;
 `simulation.fields.E` is the controlled Cartesian field called Eused below, and
 `simulation.fields.Ecov` is its separately retained covector called eused below.
 Faraday consumes that covector.
 
 Nodal logical quadrature is `Hradial[i]*du*dv`; physical volume is that measure
-times the same actual J. Radial face area is `h2*h3*du*dv`. Metric primary
-magnetic energy and rounded Cartesian snapshot energy can differ; the
-difference is observed rather than assumed to cancel. Collocated flux arrays
+times the same actual J. On either geometry the positive-radial area vector
+per logical face quadrature point is `J*grad(xi)*du*dv`. The inner outward
+normal reverses that sign. Diagnostics observe the difference between
+metric primary magnetic energy and rounded Cartesian snapshot energy. Collocated flux arrays
 have no independent staggered face degrees of freedom or asserted exact local
 finite-volume Gauss law.
+
+### Vertically elongated cross section
+
+Set `elongation=1.6` on `ToroidalAnnulusGrid` to stretch Z while leaving
+the horizontal radii fixed. The nonunit branch forms exact rational unit
+directions from each represented sine/cosine pair before using it in the map
+and metric. Write `a_i` for the Cartesian coordinate tangents and `a^i`
+for their reciprocal frame, and use `s=sin(theta)`, `c=cos(theta)` and
+`h_u=tau*r`. The represented metric and Jacobian satisfy
+
+```text
+G_rr = c² + kappa²*s²
+G_ru = h_u*(kappa²-1)*s*c
+G_uu = h_u²*(s² + kappa²*c²)
+G_vv = (tau*R)²
+J    = kappa*tau²*r*R
+```
+
+The toroidal direction is orthogonal to both poloidal directions.
+The solver uses the complete Gram matrix for magnetic covectors and energy,
+the reciprocal frame for pressure gradients and logical ion drift, and
+`J*a^i·u_e` for electron volume flux. Curl and divergence still act on
+the logical covectors and primary fluxes. The metric and both frames use
+the same represented major radius. Cartesian Lorentz acceleration and
+particle work use physical velocities and fields. The radial contact
+projects the Ohm field onto the physical normal and uses the same oriented
+area vector to measure outward current, Poynting and enthalpy work.
+
+Cold and rotating loads use the shaped volume. The equilibrium importer
+samples the physical `Z=kappa*r*sin(theta)`; the poloidal flux still comes
+from the discrete curl of `A_v`. The shaped inverse evaluates admissibility
+using the original Cartesian sample in the elliptical meridian. Rounded
+Cartesian surface coordinates can fall outside the exact admitted interval.
 
 For `particles_per_cell=M`, the cold loader requires
 `(Nr-1)*Nu*Nv*prod(M)` existing particles. It uses adjacent actual logical node
@@ -341,6 +384,9 @@ reservoirs, frozen normal-beta data, every ordered particle leaf and provenance,
 primary beta/pe, complete derived fields including Eohm/E/Ecov, synchronous
 clock, endpoint receipt, complete last four-stage report and cumulative work.
 RF heating adds its fixed source profile and completed exposure in schema 2.
+Elongated geometry uses schema 3, or schema 4 with RF heating. Its fixed
+configuration includes the elongation and full-metric contact policy.
+Unit elongation preserves the original circular checkpoint identities.
 Private FFT plans and warm scratch are rebuilt, not serialized.
 
 Restore checks original incoming aliases before detachment, exact fixed

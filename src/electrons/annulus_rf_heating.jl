@@ -7,10 +7,13 @@ struct _AnnulusRFHeat{T}
     annulus_power::_CompositeQ
 end
 
-_tah_rf_geometry(mesh) = (
-    n = mesh.n, R0 = mesh.R0, r_inner = mesh.r_inner, r_outer = mesh.r_outer,
-    tau = mesh.tau, dx = mesh.dx,
-)
+function _tah_rf_geometry(mesh)
+    geometry = (
+        n = mesh.n, R0 = mesh.R0, r_inner = mesh.r_inner, r_outer = mesh.r_outer,
+        tau = mesh.tau, dx = mesh.dx,
+    )
+    return isone(mesh.elongation) ? geometry : merge(geometry, (; elongation = mesh.elongation))
+end
 
 function _tah_rf_config(heat)
     return (
