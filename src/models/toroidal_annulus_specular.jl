@@ -107,26 +107,7 @@ function _tah_specular_round(::Type{T}, root, numerator, denominator) where {T}
     return result
 end
 
-"""
-    toroidal_annulus_specular_contact(mesh, point, velocity, duration)
-
-Find the first outward Cartesian contact and reflect off the stationary wall's
-physical normal. Return `nothing` if there is no outward contact. Otherwise
-return the contact, nearest stored outgoing velocity, exact represented
-specific impulses and kinetic rounding, and the remaining flight interval.
-An outward grazing event or an outgoing velocity that fails strict inward
-orientation is rejected. The remaining flight is left to the caller.
-"""
-function toroidal_annulus_specular_contact(
-    mesh::ToroidalAnnulusGrid{T},
-    point::NTuple{3,Real},
-    velocity::NTuple{3,Real},
-    duration::Real,
-) where {T}
-    p, v, h = _tah_cartesian_flight(mesh, point, velocity, duration)
-    result = _tah_annular_contact(mesh, p, v, h)
-    result === nothing && return nothing
-    contact, polynomial = result
+function _tah_specular_at_contact(mesh::ToroidalAnnulusGrid{T}, p, v, h, contact, polynomial) where {T}
     root = _TAHSpecularRoot(polynomial, contact.outward_sign, contact.exact_time)
     radius = contact.face == 1 ? mesh.r_inner : mesh.r_outer
     normal = _tah_specular_normal(mesh, p, v, radius)
@@ -151,7 +132,7 @@ function toroidal_annulus_specular_contact(
     impulse = map(-, stored, v)
     rounding = (sum(abs2, stored) - sum(abs2, v)) / 2
     lo, hi = contact.exact_time
-    return (;
+    receipt = (;
         contact,
         outgoing_velocity = outgoing,
         remaining_time = (h - hi, h - lo),
@@ -160,4 +141,30 @@ function toroidal_annulus_specular_contact(
         specific_wall_heat = zero(_CompositeQ),
         specific_velocity_rounding_work = rounding,
     )
+    return receipt, root
 end
+
+"""
+    toroidal_annulus_specular_contact(mesh, point, velocity, duration)
+
+Find the first outward Cartesian contact and reflect off the stationary wall's
+physical normal. Return `nothing` if there is no outward contact. Otherwise
+return the contact, nearest stored outgoing velocity, exact represented
+specific impulses and kinetic rounding, and the remaining flight interval.
+An outward grazing event or an outgoing velocity that fails strict inward
+orientation is rejected. The remaining flight is left to the caller.
+"""
+function toroidal_annulus_specular_contact(
+    mesh::ToroidalAnnulusGrid{T},
+    point::NTuple{3,Real},
+    velocity::NTuple{3,Real},
+    duration::Real,
+) where {T}
+    p, v, h = _tah_cartesian_flight(mesh, point, velocity, duration)
+    result = _tah_annular_contact(mesh, p, v, h)
+    result === nothing && return nothing
+    receipt, _ = _tah_specular_at_contact(mesh, p, v, h, result...)
+    return receipt
+end
+
+include("toroidal_annulus_specular_drift.jl")

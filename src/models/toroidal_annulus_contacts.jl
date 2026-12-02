@@ -198,15 +198,21 @@ function _tah_annular_contact(mesh::ToroidalAnnulusGrid{T}, point, velocity, dur
     return receipt, poly
 end
 
-function _tah_cartesian_flight(mesh::ToroidalAnnulusGrid{T}, point, velocity, duration) where {T}
+function _tah_cartesian_flight(mesh::ToroidalAnnulusGrid{T}, point, velocity, duration; exact_point = false) where {T}
     _tah_geometry(mesh)
-    p = map(x -> _require_finite_real("annular flight position", x, T), point)
+    Q = _exact_rational
+    p = map(point) do x
+        if exact_point && x isa _CompositeQ
+            isfinite(x) || throw(ArgumentError("annular flight position must be finite"))
+            return x
+        end
+        Q(_require_finite_real("annular flight position", x, T))
+    end
     v = map(x -> _require_finite_real("annular flight velocity", x, T), velocity)
     h = _require_finite_real("annular flight duration", duration, T)
     duration >= 0 && (iszero(duration) || !iszero(h)) ||
         throw(ArgumentError("annular flight duration must be nonnegative and survive conversion"))
-    Q = _exact_rational
-    return map(Q, p), map(Q, v), Q(h)
+    return p, map(Q, v), Q(h)
 end
 
 """

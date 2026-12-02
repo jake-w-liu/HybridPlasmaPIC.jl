@@ -8,7 +8,7 @@ fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
 The implemented geometry has a hollow inner boundary, stationary electrical
-contacts and a Cartesian line-contact query. Solid-axis topology, coupled
+contacts and an independent Cartesian specular drift. Solid-axis topology, coupled
 material ion-wall evolution, closed thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
@@ -411,9 +411,61 @@ The result includes opposite ion and wall impulses per unit mass, zero
 wall heat, and the signed represented kinetic change per unit mass under
 `specific_velocity_rounding_work`. `remaining_time` contains the exact
 rational lower and upper bounds after the event. A nonzero remainder
-still needs propagation from the contact state. This query returns one
-reflected velocity and leaves positions, subsequent contacts, coupled
-fields and checkpoint state to a future material time integrator.
+can be propagated by the complete independent drift below. The
+single-contact result leaves positions and coupled fields unchanged.
+
+### Complete stationary-specular Cartesian drift
+
+`HybridPlasmaPIC.toroidal_annulus_specular_drift(mesh, X, v, h)` consumes
+the entire duration, with reflection and residual flight after each
+outward contact. The returned `position` is a Cartesian tuple of exact
+rationals for the represented drift. Passing it into the next call keeps
+that exact position. Other input position components and the velocity
+and duration use mesh precision. An optional `max_wall_contacts` bounds
+the accepted event count over the call. An exhausted budget or adverse
+grazing event rejects the operation without a partial result.
+
+When the root is isolated at a single rational time, the new segment
+starts from the exact line contact. Otherwise the straight leg stops at
+the admitted lower time bound. Two dyadic stereographic parameters give
+exactly unit rational poloidal and toroidal directions, which define an
+anchor exactly on the struck wall at its actual radius and elongation.
+The anchor is admitted after the incident velocity is strictly outward
+and the reflected stored velocity strictly inward at that point. Both
+velocities must also have those signs at the algebraic contact itself.
+
+The local contact certificate bounds the signed difference between the
+anchor and the algebraic line contact in each Cartesian coordinate.
+Each component is at most `2^-precision(T)` times its axis scale,
+`R0+r_outer` in the horizontal directions and `κ*r_outer` vertically.
+For each event `time` is the represented elapsed time and
+`exact_contact_time` brackets the first crossing on that event's
+incoming line. `anchor_displacement` records the exact change from
+that segment's represented endpoint to the wall anchor. The result
+retains this displacement summed over all events. The position change
+equals the sum of the constant-velocity segments and these explicit
+wall-anchor corrections. The per-event enclosure applies to the
+incoming segment from its represented start. A global trajectory-error
+bound across repeated contacts requires separate analysis.
+
+The particle and wall impulses are opposite and based on the stored
+pre-contact and post-contact velocities. `specific_velocity_rounding_work`
+is the signed kinetic rounding per unit mass summed over the events.
+It equals the specific kinetic change between the initial and final
+velocities, because straight flight keeps the velocity fixed. The
+stationary specular wall has zero material heat. The drift reports the
+path and receipts independently of the field and checkpoint state.
+
+An opt-in coupled map can compose a fixed-position ion/field source half,
+one full material drift, and another fixed-position source half. The
+current `_tah_rhs!` deposits all logical marker positions and evaluates
+the ion and field rates together, while `_tah_affine!` applies all of
+those rates in the same smooth RK4 update. The coupled map needs a
+synchronized Cartesian-to-logical phase representation, a charge
+deposition policy for the recorded anchor correction, and a combined
+work report and checkpoint phase for both source halves and the wall
+events. The current `_tah_step_report` represents one four-stage work
+quadrature. [Coupled model source](../src/models/toroidal_annulus_hybrid_pic.jl)
 
 ## Work observations, rollback and complete restart
 
@@ -513,6 +565,11 @@ frozen revision, in both admitted precisions:
   walls and both elongation paths, including irrational contact times, exact
   ties in stored velocity, grazing rejection, speed, signed impulses, and
   rounding work.
+- Cartesian drift against exact repeated radial bounces, and independent
+  circular and elongated off-axis trajectories. Verify anchor equations,
+  the displacement enclosure, positive residual progress, represented
+  impulse and kinetic closure, and exact-position continuation. Include
+  zero duration, endpoint contacts and contact-budget rejection.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
@@ -528,6 +585,7 @@ Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annul
 [coupling owner](../src/coupling/toroidal_annulus_hybrid_coupling.jl),
 [Cartesian contact query](../src/models/toroidal_annulus_contacts.jl),
 [single-contact specular reflection](../src/models/toroidal_annulus_specular.jl),
+[complete specular drift](../src/models/toroidal_annulus_specular_drift.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and
