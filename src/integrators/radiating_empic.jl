@@ -40,14 +40,16 @@ end
 
 Compose the reduced frozen-rate radiation drag with a relativistic periodic
 spectral EMPIC collection. Supply one nonnegative coefficient `K` per species.
-One fixed positive timestep uses the gathered old-position fields for the
-Lorentz kick and then the radiation drag. The outgoing cooled half-time velocity
-drives the drift, current, and field update. The drag covers half an interval
-at startup and a full interval on each established step. `radiation_ledger`
+One fixed positive macro timestep may contain multiple field intervals and
+dividing species kicks. Each due Lorentz kick uses the gathered fields
+before applying radiation drag. The cooled half-time velocity then drives
+the drift, current, and field update. The first drag covers half the first
+species interval. Later kicks use the elapsed interval between carried
+velocity samples. `radiation_ledger`
 returns the removed particle kinetic energy and signed momentum.
 
-The first scope uses all-mobile unscheduled CPU Float32/64 populations,
-standard particle vectors, one fast interval, zero background charge and
+The model uses all-mobile CPU Float32/64 populations, standard particle
+vectors, synchronous or dividing kicks, zero background charge and
 `neutrality=:require`. The particle/field/source values publish together. The
 ledger is a mechanical drag sink. See `docs/RADIATING_EMPIC.md` for the model,
 coefficient and accounting conventions.
@@ -61,6 +63,8 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
     const shape::SH
     const charge_rtol::T
     const dt::T
+    const fast_dt::T
+    const n_sub::Int
     const coefficients::K
     const busy::Threads.Atomic{Bool}
     initialized::Bool
@@ -75,8 +79,8 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
         ),
     )
     work = _empic_collection(inner)
-    inner.relativistic && inner.n_sub == 1 && work.schedule === nothing && all(work.mobile) ||
-        throw(ArgumentError("radiating EMPIC requires unscheduled all-mobile relativistic n_sub=1"))
+    inner.relativistic && work.schedule isa Union{Nothing,_EMPICSpeciesSchedule} && all(work.mobile) ||
+        throw(ArgumentError("radiating EMPIC requires all-mobile relativistic synchronous or dividing schedules"))
     _particle_stored_zero(inner.n0) && work.neutrality === :require ||
         throw(ArgumentError("radiating EMPIC requires zero background and neutrality=:require"))
     inner.shape isa Union{NGP,CIC,TSC} ||
@@ -111,6 +115,8 @@ function RadiatingEMPICStepper(
     inner.step[] == 0 ||
         throw(ArgumentError("construct radiating EMPIC before advancing its inner state"))
     h = _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", dt, T))
+    fast = _require_resolved_dt("radiating EMPIC dt/n_sub", h / inner.n_sub)
+    fast > zero(T) || throw(ArgumentError("radiating EMPIC dt/n_sub must be positive"))
     length(radiation_coefficients) == length(species) ||
         throw(DimensionMismatch("radiating EMPIC needs one coefficient per population"))
     K = Tuple(
@@ -127,6 +133,8 @@ function RadiatingEMPICStepper(
         inner.shape,
         work.charge_rtol,
         h,
+        fast,
+        inner.n_sub,
         K,
         Threads.Atomic{Bool}(false),
         false,
@@ -159,6 +167,7 @@ function _validate_radiating_empic_storage(st, work)
         grid.ik...,
         grid.kvec...,
         work.mobile.chunks,
+        _empic_collection_schedule_arrays(work.schedule)...,
     )
     for (i, a) in enumerate(candidate)
         for j = 1:(i-1)
@@ -186,6 +195,7 @@ function _validate_radiating_empic_binding(
     inner = st.inner
     inner.g === st.grid || throw(ArgumentError("radiating EMPIC grid is fixed"))
     work = _radiating_empic_model(inner)
+    inner.n_sub == st.n_sub || throw(ArgumentError("radiating EMPIC field substep count is fixed"))
     isequal((inner.c, inner.shape, work.charge_rtol), (st.c, st.shape, st.charge_rtol)) ||
         throw(ArgumentError("radiating EMPIC field configuration is fixed"))
     _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", st.dt, T))
@@ -217,11 +227,12 @@ function _validate_radiating_empic_boundary(st)
     work = _empic_collection(inner)
     st.initialized && work.initialized[] ||
         throw(ArgumentError("initialize radiating EMPIC before use"))
+    inner.n_sub == st.n_sub || throw(ArgumentError("radiating EMPIC field substep count is fixed"))
     _empic_collection_bound(work, st.species)
     _empic_collection_validate_phase(inner)
     isequal(st.source_clock, (inner.time[], inner.step[])) ||
         throw(ArgumentError("radiating EMPIC source and field clocks differ"))
-    st.source_clock[2] == 0 || isequal((inner.last_dt[], inner.last_sub_dt[]), (st.dt, st.dt)) ||
+    st.source_clock[2] == 0 || isequal((inner.last_dt[], inner.last_sub_dt[]), (st.dt, st.fast_dt)) ||
         throw(ArgumentError("radiating EMPIC requires its fixed timestep history"))
     return _validate_empic_radiation_ledger(
         st.ledger,
@@ -245,6 +256,21 @@ function init!(st::RadiatingEMPICStepper{D,T}, species::AbstractVector) where {D
         st.source_clock = (zero(T), 0)
         st.ledger = ledger
         st.initialized = true
+        return st
+    finally
+        st.busy[] = false
+    end
+end
+
+"""Replace future dividing species strides at a completed radiation boundary."""
+function set_empic_schedule!(st::RadiatingEMPICStepper; species_stride = nothing)
+    _acquire_radiating_empic!(st)
+    try
+        _validate_radiating_empic_binding(st, st.species)
+        st.initialized && _validate_radiating_empic_boundary(st)
+        _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule ||
+            throw(ArgumentError("radiating EMPIC stride changes require its dividing policy"))
+        set_empic_schedule!(st.inner; n_sub = st.n_sub, species_stride)
         return st
     finally
         st.busy[] = false
@@ -307,30 +333,23 @@ function _empic_radiate_gathered!(stage::EMPIC{D,T}, ps, h, K) where {D,T}
 end
 
 function _radiating_empic_candidate!(st, work, charges, h, time, count)
-    _empic_collection_prepare!(st.inner, st.species)
-    stage = work.stage
-    initial = stage.step[] == 0
-    initial && _empic_collection_prime!(stage, work, h)
-    # Priming backs up the Lorentz force only. The initial particle data are
-    # physical at t=0, so no drag is applied to a fictitious earlier half step.
-    source_dt = initial ? h / 2 : h
-    target = _empic_collection_charge_target(st.inner, work, charges)
-    parts = _empic_collection_begin_interval!(stage, work, target, h)
-    transfer = _empty_empic_radiation_transfer()
-    for (i, ps) in enumerate(work.staged)
-        _empic_collection_gather!(stage, ps)
-        _empic_collection_push_gathered!(stage, ps, h)
+    initial = st.inner.step[] == 0
+    transfer = Ref(_empty_empic_radiation_transfer())
+    function post_kick(stage, ps, i, interval, index)
         K = st.coefficients[i]
         if !iszero(K)
+            # The initial Lorentz prime backs up the momentum only. Radiation
+            # starts at the input physical time, halfway through that kick.
+            source_dt = initial && index == 1 ? interval / 2 : interval
             receipt = _empic_radiate_gathered!(stage, ps, source_dt, K)
-            transfer = _add_empic_radiation(transfer, receipt)
+            transfer[] = _add_empic_radiation(transfer[], receipt)
         end
-        _empic_collection_drift!(stage, work, i, h)
+        return nothing
     end
-    _empic_collection_finish_interval!(stage, work, parts, h, h, target)
-    stage.time[], stage.step[] = time, count
-    stage.last_dt[], stage.last_sub_dt[] = h, h
-    return transfer
+    _empic_collection_advance_candidate!(
+        st.inner, st.species, work, charges, h, st.fast_dt, time, count; post_kick,
+    )
+    return transfer[]
 end
 
 function step!(
@@ -352,12 +371,19 @@ function step!(
             throw(ArgumentError("nonzero radiating EMPIC dt must survive precision conversion"))
         iszero(h) && return st
         isequal(h, st.dt) || throw(ArgumentError("radiating EMPIC requires its fixed timestep"))
-        time, count = _validated_step_clock(inner.time[], inner.step[], h)
-        time > inner.time[] || throw(ArgumentError("radiating EMPIC clock must advance"))
+        count = Base.checked_add(inner.step[], 1)
+        Base.checked_mul(count, st.n_sub)
+        time = inner.time[]
+        for _ in 1:st.n_sub
+            advanced = time + st.fast_dt
+            isfinite(advanced) && advanced > time ||
+                throw(ArgumentError("radiating EMPIC clock must advance at each field interval"))
+            time = advanced
+        end
         work = _empic_collection(inner)
         transfer = if all(iszero, st.coefficients)
             _empic_collection_advance_candidate!(
-                inner, st.species, work, charges, h, h, time, count,
+                inner, st.species, work, charges, h, st.fast_dt, time, count,
             )
             _empty_empic_radiation_transfer()
         else

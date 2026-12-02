@@ -4,8 +4,10 @@
 relativistic spectral EMPIC particle and field update. It supports periodic
 1D3V, 2D3V and 3D3V CPU Float32 or Float64, nearest rounding, gradual
 underflow and NGP, CIC or TSC. It uses an unscheduled generic `EMPIC`
-collection with all populations mobile, one fast interval, zero background
-charge, `neutrality=:require` and ordinary particle vectors. The wrapper owns
+collection with all populations mobile, zero background charge,
+`neutrality=:require` and ordinary particle vectors. The fixed macro timestep
+can use several field intervals and optionally dividing species strides.
+The wrapper owns
 the inner state and particles exclusively while advancing them.
 
 ```julia
@@ -35,11 +37,20 @@ invariant and apply the drag over `h = dt`. This is a Lorentz-then-drag split
 with a frozen rate. No higher-order source accuracy is claimed.
 
 The first field step backs up the Lorentz velocity and magnetic field before
-the kick. Since the supplied physical particle state starts at time zero,
-the first outgoing particle sample accounts radiation over `h/2`. Established
-outgoing velocity samples are a full interval apart. The source clock records
-completed field boundaries `tⁿ`. After the first step the mechanical ledger
-accounts for drag through the carried velocity time `tⁿ - h/2`.
+the kick. In the synchronous policy the first drag covers half a field
+interval, and later kicks cover the full interval. For a dividing species,
+let `Hnew` be its new kick interval and `Hold` its previous interval.
+The first drag covers `Hnew/2`. After startup a due kick bridges the two
+represented velocity centres and applies the drag over
+`Hold/2 + Hnew/2`. A species drifts on every field interval using its
+carried velocity, and receives no additional drag between its kicks.
+The exact per-kick losses combine into the latest macro receipt.
+
+Use `set_empic_schedule!(state; species_stride)` to replace future
+dividing strides. The field substep count and last accepted species
+intervals stay fixed at that boundary. The source clock records completed
+macro boundaries, and the nested EMPIC diagnostics give each species'
+carried velocity offset.
 
 The cooled velocity drives the actual wrapped displacement during the
 interval, the recorded midpoint current and endpoint charge. The canonical
@@ -82,9 +93,12 @@ passed. A rejected source or field operation preserves the prior public
 state and ledger. Reuse restarts from the public boundary. The source uses
 no random draws or callbacks.
 
-`save_checkpoint` and `archive_run` write a distinct `:radiating_empic`
-schema 1 payload with the canonical relativistic collection checkpoint,
-fixed source coefficients and interval, completed source clock and ledger.
+`save_checkpoint` and `archive_run` store the canonical relativistic
+collection checkpoint, fixed source coefficients and interval, completed
+source clock and ledger. The unscheduled one-interval policy retains schema 1.
+Subcycled or dividing policies use schema 2, which checks the fixed macro
+and fast durations, the original nested schedule and the count of actual
+field intervals represented by the saved clock.
 Restore requires the same configuration and ordered population counts and
 q/m. The field clock must match the fixed sequence of represented timesteps.
 Restore preserves the saved staggered fields and current along with the ledger and prepares future candidates from that state. The serialized ledger
@@ -93,4 +107,6 @@ the saved endpoint alone. Pass `rng_seed` to the archive API for provenance.
 
 The implementation has been source-reviewed. Numerical and restart behavior
 still require independent acceptance, including zero-source equivalence,
-field-coupled cooling and current, rollback, and interval refinement.
+field-coupled cooling and current, changes in dividing strides, rollback,
+and interval refinement. Persistent schedules and the full-time
+Euler–Heun controller require a separately derived radiation phase.

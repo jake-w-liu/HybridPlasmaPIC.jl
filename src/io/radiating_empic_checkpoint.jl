@@ -9,13 +9,19 @@ const _RADIATING_EMPIC_CHECKPOINT_FIELDS = (
     :ledger,
 )
 
+_radiating_empic_schema(st) =
+    st.n_sub == 1 && _empic_collection(st.inner).schedule === nothing ? 1 : 2
+_radiating_empic_source_policy(version) =
+    version == 1 ? :post_lorentz_pre_drift : :post_due_lorentz_pre_drift
+
 function _checkpoint_state(st::RadiatingEMPICStepper, species::AbstractVector)
     _validate_radiating_empic_binding(st, species)
     _validate_radiating_empic_boundary(st)
+    version = _radiating_empic_schema(st)
     return (
         integrator = :radiating_empic,
-        schema_version = 1,
-        source_policy = :post_lorentz_pre_drift,
+        schema_version = version,
+        source_policy = _radiating_empic_source_policy(version),
         inner = _checkpoint_state(st.inner, st.species),
         dt = st.dt,
         coefficients = st.coefficients,
@@ -26,9 +32,10 @@ end
 
 function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,T}
     _validate_checkpoint_container(s, _RADIATING_EMPIC_CHECKPOINT_FIELDS)
+    version = _radiating_empic_schema(st)
     keys(s) == _RADIATING_EMPIC_CHECKPOINT_FIELDS &&
-        s.integrator === :radiating_empic && s.schema_version === 1 &&
-        s.source_policy === :post_lorentz_pre_drift ||
+        s.integrator === :radiating_empic && s.schema_version === version &&
+        s.source_policy === _radiating_empic_source_policy(version) ||
         throw(ArgumentError("unsupported radiating EMPIC checkpoint schema or source phase"))
     isequal(s.dt, st.dt) && s.dt isa T &&
         typeof(s.coefficients) === typeof(st.coefficients) &&
@@ -36,17 +43,19 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         throw(ArgumentError("radiating EMPIC source configuration differs"))
     _validate_checkpoint_state(s.inner, st.inner)
     inner = s.inner
-    inner.integrator === :empic_collection && inner.schema_version === 1 &&
-        inner.relativistic === true && inner.n_sub === 1 && inner.initialized === true &&
+    inner.integrator === :empic_collection &&
+        inner.schema_version === _empic_collection_checkpoint_schema(st.inner) &&
+        inner.relativistic === true && inner.n_sub === st.n_sub && inner.initialized === true &&
         isequal(inner.c, st.c) && isequal(inner.shape, st.shape) &&
         inner.neutrality === :require && all(inner.mobile) ||
         throw(ArgumentError("radiating EMPIC checkpoint requires its fixed relativistic model"))
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))
-    inner.step == 0 || isequal((inner.last_dt, inner.last_sub_dt), (st.dt, st.dt)) ||
+    inner.step == 0 || isequal((inner.last_dt, inner.last_sub_dt), (st.dt, st.fast_dt)) ||
         throw(ArgumentError("radiating EMPIC checkpoint requires its fixed timestep history"))
-    isequal(inner.time, _fixed_step_replayed_time(st.dt, inner.step)) ||
-        throw(ArgumentError("radiating EMPIC checkpoint time differs from the fixed step count"))
+    intervals = Base.checked_mul(inner.step, st.n_sub)
+    isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) ||
+        throw(ArgumentError("radiating EMPIC checkpoint time differs from the fixed field interval count"))
     length(inner.species) == length(st.identities) ||
         throw(DimensionMismatch("radiating EMPIC checkpoint population count differs"))
     for (p, binding) in zip(inner.species, st.identities)

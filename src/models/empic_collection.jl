@@ -678,7 +678,7 @@ function _empic_collection_substep!(
     dt::T,
     previous::T,
     target,
-    index,
+    index; post_kick = nothing,
 ) where {D,T}
     parts = _empic_collection_begin_interval!(stage, work, target, previous)
     for (i, ps) in enumerate(work.staged)
@@ -687,6 +687,7 @@ function _empic_collection_substep!(
             _empic_collection_gather!(stage, ps)
             interval = _empic_collection_kick_interval(work.schedule, i, previous, dt)
             _empic_collection_push_gathered!(stage, ps, interval)
+            post_kick === nothing || post_kick(stage, ps, i, interval, index)
             _empic_collection_record_kick!(work.schedule, i)
         end
         _empic_collection_drift!(stage, work, i, dt)
@@ -786,14 +787,16 @@ function _empic_collection_advance_candidate!(
     dtT,
     sub_dt,
     next_time,
-    next_step,
+    next_step; post_kick = nothing,
 )
     _empic_collection_prepare_intervals!(work.schedule, work.mobile, es, dtT, sub_dt)
     _empic_collection_prepare!(es, species)
-    return _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, next_time, next_step)
+    return _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, next_time, next_step; post_kick)
 end
 
-function _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, next_time, next_step)
+function _empic_collection_evolve_candidate!(
+    es, work, charges, dtT, sub_dt, next_time, next_step; post_kick = nothing,
+)
     stage = work.stage
     stage.step[] == 0 && _empic_collection_prime!(stage, work, sub_dt)
     previous = stage.step[] == 0 ? sub_dt : stage.last_sub_dt[]
@@ -801,7 +804,11 @@ function _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, nex
     # conserved total rather than re-summing all particles at both endpoints.
     target = _empic_collection_charge_target(es, work, charges)
     for index = 1:es.n_sub
-        _empic_collection_substep!(stage, work, sub_dt, previous, target, index)
+        if post_kick === nothing
+            _empic_collection_substep!(stage, work, sub_dt, previous, target, index)
+        else
+            _empic_collection_substep!(stage, work, sub_dt, previous, target, index; post_kick)
+        end
         previous = sub_dt
     end
     stage.time[], stage.step[] = next_time, next_step
