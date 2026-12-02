@@ -11,6 +11,7 @@
 # the whole process; a per-case peak campaign needs fresh subprocesses and is
 # still open in the P02/M013 resource gate.
 
+module CollisionResourceObservation
 using HybridPlasmaPIC, Printf, Random
 
 function fixture(::Type{T}, N) where {T}
@@ -46,65 +47,82 @@ function measure(label, T, N, scratch, default)
     )
 end
 
-println("HybridPlasmaPIC collision complete-call campaign (CPU, minimum of repeated runs)")
-println("="^96)
-for T in (Float32, Float64), N in (101, 1001, 10001)
-    ps = fixture(T, N)
-    work = ntuple(_ -> similar(ps.v[1]), 3)
-    index_work = zeros(Int, N)
+function compare_homogeneous(::Type{T}, N) where {T}
+    initial = fixture(T, N)
+    work = ntuple(_ -> similar(initial.v[1]), 3)
+    index = zeros(Int, N)
     selection = falses(N)
 
-    collide_coulomb!(ps, T(0.8), T(0.05); rng = Xoshiro(11))
-    rng_c, rng_cd = Xoshiro(12), Xoshiro(12)
-    measure(
-        "Coulomb",
-        T,
-        N,
-        () -> collide_coulomb!(
-            ps,
-            T(0.8),
-            T(0.05);
-            rng = rng_c,
-            work = work,
-            index_work = index_work,
-        ),
-        () -> collide_coulomb!(ps, T(0.8), T(0.05); rng = rng_cd),
+    coulomb(ps, rng; kwargs...) = collide_coulomb!(ps, T(0.8), T(0.05); rng, kwargs...)
+    bgk(ps, rng; kwargs...) = collide_bgk!(ps, T(0.5), T(0.1); rng, kwargs...)
+    mcc(ps, rng; kwargs...) =
+        collide_neutral_mcc!(ps, T(0.01); nσ = T(1), T_n = T(0.2), m_n = one(T), rng, kwargs...)
+    for (label, collide!, scratch) in (
+        ("Coulomb", coulomb, (; work, index_work = index)),
+        ("BGK", bgk, (; work, selection_work = selection)),
+        ("MCC", mcc, (; work)),
     )
+        reused, fresh = deepcopy(initial), deepcopy(initial)
+        same_rng, fresh_rng = Xoshiro(12), Xoshiro(12)
+        measure(
+            label,
+            T,
+            N,
+            () -> collide!(reused, same_rng; scratch...),
+            () -> collide!(fresh, fresh_rng),
+        )
+        @assert isequal(reused.v, fresh.v)
+        @assert rand(same_rng, UInt64) == rand(fresh_rng, UInt64)
+    end
+    return nothing
+end
 
-    collide_bgk!(ps, T(0.5), T(0.1); rng = Xoshiro(11), work = work, selection_work = selection)
-    rng_b, rng_bd = Xoshiro(12), Xoshiro(12)
-    measure(
-        "BGK",
-        T,
-        N,
-        () ->
-            collide_bgk!(ps, T(0.5), T(0.1); rng = rng_b, work = work, selection_work = selection),
-        () -> collide_bgk!(ps, T(0.5), T(0.1); rng = rng_bd),
-    )
+function local_population(::Type{T}, cells, markers, charge, mass) where {T}
+    count = length(cells) * markers
+    ps = ParticleSet{3,T}(count; q = T(charge), m = T(mass))
+    rng = Xoshiro(7)
+    for (cell, I) in enumerate(cells), slot = 1:markers
+        index = (cell - 1) * markers + slot
+        # All coordinates are within the selected cell, away from the seam.
+        fraction = T(1 / 4) + T(slot) / T(2 * (markers + 1))
+        for d = 1:3
+            ps.x[d][index] = T(I[d] - 1) + fraction
+            ps.v[d][index] = T(randn(rng))
+        end
+        ps.weight[index] = isodd(slot) ? one(T) : T(1 / 8)
+    end
+    return ps
+end
 
-    collide_neutral_mcc!(
-        ps,
-        T(0.01);
-        nσ = T(1),
-        T_n = T(0.2),
-        m_n = T(1),
-        rng = Xoshiro(11),
-        work = work,
-    )
-    rng_m, rng_md = Xoshiro(12), Xoshiro(12)
+function compare_local(::Type{T}, clustered) where {T}
+    n = (16, 16, 16)
+    g = FourierGrid(n, T.(n))
+    populated = clustered ? filter(I -> I[1] <= 2, CartesianIndices(n)) : CartesianIndices(n)
+    a, b = clustered ? (97, 31) : (13, 5)
+    initial = [local_population(T, populated, a, 1, 1), local_population(T, populated, b, 2, 4)]
+    reused, fresh = deepcopy(initial), deepcopy(initial)
+    work = CoulombCollisionWorkspace(reused, g)
+    same_rng, fresh_rng = Xoshiro(12), Xoshiro(12)
+    opts = (; coulomb_log = T(3), epsilon0 = one(T), weight_to_number = one(T))
     measure(
-        "MCC",
+        clustered ? "local-clustered" : "local-balanced",
         T,
-        N,
-        () -> collide_neutral_mcc!(
-            ps,
-            T(0.01);
-            nσ = T(1),
-            T_n = T(0.2),
-            m_n = T(1),
-            rng = rng_m,
-            work = work,
-        ),
-        () -> collide_neutral_mcc!(ps, T(0.01); nσ = T(1), T_n = T(0.2), m_n = T(1), rng = rng_md),
+        length(populated) * (a + b),
+        () -> collide_coulomb!(reused, g, T(1 / 1024); opts..., rng = same_rng, workspace = work),
+        () -> collide_coulomb!(fresh, g, T(1 / 1024); opts..., rng = fresh_rng),
     )
+    @assert all(isequal(reused[i].v, fresh[i].v) for i in eachindex(reused))
+    @assert rand(same_rng, UInt64) == rand(fresh_rng, UInt64)
+    return nothing
+end
+
+println("HybridPlasmaPIC complete collision call (warmed minimum of five, allocation traffic)")
+println((julia = VERSION, arch = Sys.ARCH, cpu = Sys.CPU_NAME, threads = Threads.nthreads()))
+println("="^96)
+for T in (Float32, Float64), N in (101, 1001, 10001)
+    compare_homogeneous(T, N)
+end
+for T in (Float32, Float64), clustered in (false, true)
+    compare_local(T, clustered)
+end
 end
