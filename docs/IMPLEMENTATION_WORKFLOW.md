@@ -30,6 +30,6 @@ Push every coherent reviewed change to a validation branch. Promote that exact r
 
 ## Completion
 
-The handoff plan covers 44 executable work packages and every one of the 79 original milestones. The 23 legacy-checked / 56-open count is 29.1% of an unweighted checklist; it does not measure full simulator completeness. All eleven capability areas retain work.
+The handoff plan covers 44 executable work packages and all 79 original milestones. The current milestone rows have 23 legacy checks, one complete milestone, and 55 open. Checked or complete rows account for 30.4% of the unweighted checklist. All eleven capability areas retain work. [Milestone tracker](OPENCODE_ACCEPTANCE_TRACKER.md).
 
 Execute independent ready packages and their dependency joins. Full closure requires the complete model/support matrix, all applicable G1–G10 evidence, final whole-code audit and measured optimization, current docs, minimum/latest Julia compatibility, accepted main publication and its green CI.

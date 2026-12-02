@@ -100,8 +100,8 @@ focused suites are registered in `test/runtests.jl` and
 
 ## Explicit non-claims
 
-- No row above is `complete`; the 23 legacy checked milestones remain the only
-  historically checked rows in the 79-row tracker.
+- The family rows above retain open acceptance gates. The milestone crosswalk
+  records 23 legacy checks and M007 complete. [Milestone tracker](OPENCODE_ACCEPTANCE_TRACKER.md).
 - Host-only CUDA extension load, `COMM_SELF`, a one-rank run, a serial replay or
   a CPU conversion does not satisfy any hardware row.
 - The broad Cartesian product is not promised. A combination is required only

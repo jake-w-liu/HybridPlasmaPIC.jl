@@ -383,7 +383,9 @@ end
                         current = merge(saved_step.current, (last_step_report = shifted,)),
                     ),
                 )
-                @test_throws ArgumentError H._restore_checkpoint_state!(st, species, corrupt)
+                @test_throws ArgumentError("adaptive composite last step interval is invalid") (
+                    H._restore_checkpoint_state!(st, species, corrupt)
+                )
                 @test isequal(_ace_test_snapshot(st, species), stepped)
             end
             mktempdir() do dir

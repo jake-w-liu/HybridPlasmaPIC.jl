@@ -3,7 +3,7 @@
 Prepared 2026-11-09. OpenCode execution started 2026-11-09 on the isolated
 handoff checkout.
 
-This is the complete crosswalk of the existing **79 milestones: 23 legacy checked, 56 open**. It preserves historical statuses; it is not a percentage of simulator correctness or complete physics. All 11 CAP areas retain work. The immutable source is commit `5aa628513fb854c96b2b387780edef1ea1faa66b`.
+The 79 milestone rows record **23 legacy checks, 1 complete milestone (M007), and 55 open**. Checked or complete rows account for **30.4%** of the unweighted checklist. All 11 capability areas retain work. The original handoff snapshot is commit `5aa628513fb854c96b2b387780edef1ea1faa66b`.
 
 Live operator state is in [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md);
 P00/P01 evidence is in [OPENCODE_EXECUTION_LOG.md](OPENCODE_EXECUTION_LOG.md);
@@ -11,7 +11,7 @@ the required combination index is in
 [OPENCODE_SUPPORT_MATRIX.md](OPENCODE_SUPPORT_MATRIX.md). No row below changes
 status without exact-source executable/science/resource evidence.
 
-Follow [the implementation plan](OPENCODE_IMPLEMENTATION_HANDOFF.md). Package source/CI/science/resource status is separate in [WORK_PACKAGES.json](../handoff/2026-11-09/WORK_PACKAGES.json); all 44 packages still require operator completion. Update the original roadmap and this crosswalk together, preserving IDs and evidence. A source file or unrelated green run never closes a row.
+Follow [the implementation plan](OPENCODE_IMPLEMENTATION_HANDOFF.md). The package status table tracks source, CI, scientific and resource acceptance for the 44 work packages. Update the original roadmap and this crosswalk together, preserving IDs and evidence. [Live package status](OPENCODE_PACKAGE_STATUS.md) · [Original work package snapshot](../handoff/2026-11-09/WORK_PACKAGES.json).
 
 For each row retain parent/candidate/accepted SHA, declared domain, independent oracle and wrong-method controls, raw numerical/refinement/failure/restart/compiler/CI artifacts, actual hardware and fixed resource results. Use `open`, `in progress`, `source reviewed`, `runtime accepted`, `science accepted`, `resource accepted`, `complete`; missing required evidence remains open. N/A requires a physical/model justification and cannot excuse a missing promised implementation.
 
