@@ -59,29 +59,23 @@ end
 
 function _ams_material(field::AdaptiveMaxwellVacuum{T}, conductivity) where {T}
     conductivity === nothing && return nothing
-    leaves = length(field.topology.addresses)
-    values = if conductivity isa Union{Integer,Rational,Float32,Float64}
-        isfinite(conductivity) || throw(ArgumentError("adaptive Maxwell conductivity must be finite"))
-        fill(_exact_rational(conductivity), leaves)
-    elseif conductivity isa AbstractVector
-        collect(_ayt_values(conductivity, leaves))
-    else
-        throw(ArgumentError("adaptive Maxwell conductivity requires a scalar or one value per leaf"))
-    end
+    values = _amv_leaf_values(conductivity, length(field.topology.addresses), "conductivity")
     all(>=(zero(_CompositeQ)), values) ||
         throw(ArgumentError("adaptive Maxwell conductivity must be nonnegative"))
     all(iszero, values) && return nothing
     charge = fill(zero(_CompositeQ), length(field.topology.vertices))
-    return _AdaptiveOhmicMaterial{T}(deepcopy(values), charge, nothing, nothing)
+    return _AdaptiveOhmicMaterial{T}(values, charge, nothing, nothing)
 end
 
 """
-    AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1, conductivity=nothing)
+    AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1, conductivity=nothing,
+                          permittivity=nothing, permeability=nothing)
 
 Fixed-topology 3D adaptive Maxwell evolution with prescribed, charge-conserving
-current impulses. Optional nonnegative conductivity is uniform or one scalar
-per leaf in topology address order. The model owns its prescribed and material
-nodal charges and synchronized field state.
+current impulses. Nonnegative conductivity and positive relative permittivity
+and permeability accept scalars or vectors in canonical leaf order. Electric
+Gauss uses free nodal charge from the prescribed and Ohmic currents, with
+polarization included in the displacement Hodge.
 Use `init!` and `step_maxwell!` to replace and advance the physical state.
 """
 mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
@@ -92,9 +86,13 @@ mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
     _last_subcycle::Union{Nothing,_AdaptiveMaxwellSubcycleReport{T}}
 
     function AdaptiveMaxwellSourced(
-        topology::AdaptiveYeeTopology{T}; c = 1, conductivity = nothing,
+        topology::AdaptiveYeeTopology{T};
+        c = 1,
+        conductivity = nothing,
+        permittivity = nothing,
+        permeability = nothing,
     ) where {T}
-        field = AdaptiveMaxwellVacuum(topology; c)
+        field = AdaptiveMaxwellVacuum(topology; c, permittivity, permeability)
         return new{T}(
             field,
             fill(zero(_CompositeQ), length(topology.vertices)),

@@ -1,9 +1,11 @@
 # Adaptive Yee vacuum Maxwell
 
 `AdaptiveMaxwellVacuum` evolves a source-free, synchronized 3D electromagnetic
-field on a fixed [adaptive Yee topology](ADAPTIVE_YEE_TOPOLOGY.md). It uses
-normalized permittivity 1 and permeability `1/c²`. Electric values are
-positive-axis edge integrals. Magnetic values are positive-axis face fluxes.
+field on a fixed [adaptive Yee topology](ADAPTIVE_YEE_TOPOLOGY.md).
+Its reference permittivity is 1 and its reference permeability is `1/c²`.
+The constructor also accepts linear, piecewise-constant materials.
+Electric values are positive-axis edge integrals. Magnetic values are
+positive-axis face fluxes.
 The topology may wrap any axis. Other axes have homogeneous perfectly
 conducting walls with zero tangential E and zero normal B. The solver owns
 a detached topology and treats its derived geometry as read-only.
@@ -54,14 +56,44 @@ charge. Diagnostics also report magnetic fluxes through periodic cuts and
 the electric dual pairing with each constant closed direction admitted by
 the boundary mask.
 
+## Permittivity and permeability
+
+Set `permittivity` and `permeability` to dimensionless relative coefficients.
+Each accepts a strictly positive, finite scalar or a vector ordered by
+`topology.addresses`. Use integers, rationals, Float32 or Float64 for the
+coefficients. The model copies the profiles. Omitted coefficients
+and all-unit profiles use the reference medium.
+
+```julia
+epsilon = [level == 0 ? 1 : 3 for (level, _) in topology.addresses]
+dielectric = AdaptiveMaxwellVacuum(topology; permittivity=epsilon, permeability=2)
+```
+
+For leaf `ℓ`, the electric form weights its geometric block by `εᵣ,ℓ`.
+The magnetic form weights its block by `1/μᵣ,ℓ`, with the reference factor
+`c²` in the magnetic dual and energy. These are fixed, isotropic,
+nondispersive coefficients. The incidence maps, free-edge solve and PEC
+masks have the same geometry as the unit medium. Bulk electric Gauss uses
+the free charge pairing of the displacement `M_E E`. Polarization is already
+included in this displacement. A constant E can have displacement
+divergence at a jump in permittivity. A constant B can have magnetic dual
+curl at a jump in permeability. Construction checks the underlying
+geometric identities with geometric forms. Diagnostics use the configured
+forms and return detached `constitutive.permittivity` and
+`constitutive.permeability` when either coefficient is active. Within that
+record, `nothing` means the unit profile for that coefficient.
+[Constitutive Hodge formulation, equations 4–10](https://arxiv.org/pdf/1409.0854#page=3)
+
 ## Time step and restart
 
 One step applies a magnetic half-kick, an electric drift, and a magnetic
 half-kick. Positive steps retain the first represented duration. They must
 be strictly below the downward-rounded `maxwell_cfl(model)`. The bound
-uses the absolute curl row sum of the diagonal reference forms, a positive
-comparison bound for each Hodge, and the requirement `h ω < 2`. It is a
-conservative constant-step stability bound.
+uses the absolute curl row sum of the weighted diagonal forms, a positive
+comparison bound for each Hodge, and the requirement `h ω < 2`. The positive
+leaf coefficients multiply both each local Hodge and its diagonal comparison,
+so the bounds apply to heterogeneous media. For uniform relative coefficients
+the squared-frequency bound scales as `1/(εᵣ μᵣ)` from the reference medium.
 
 The staged update preserves the exact modified energy
 `(Eᵀ M_E E + c² Bᵀ M_B B)/2 - h² c² (C E)ᵀ M_B (C E)/8`.
@@ -72,19 +104,23 @@ from the represented fields, so rounding defects remain visible. A failed
 step leaves fields and clock unchanged.
 
 `save_checkpoint` and `archive_run` store detached fields, the fixed-step
-clock and last roundoff work. Restore requires matching canonical leaf
-addresses, lengths, periodic mask, speed and precision. The destination
-builds its Hodge from topology. Checkpoint admission also replays the
-represented fixed-step clock. Supported storage is CPU Float32 or Float64
-with nearest rounding and gradual underflow. Field vectors retain their
+clock and last roundoff work. Restore requires matching canonical leaf addresses,
+lengths, periodic mask, speed, precision and constitutive profiles. The unit
+medium uses the original schema 1. Active constitutive profiles use schema 2
+and match exact leaf values before publication. The destination builds its
+Hodge from topology and its configured profiles. Checkpoint admission also
+replays the represented fixed-step clock. Supported storage is CPU Float32
+or Float64 with nearest rounding and gradual underflow. Field vectors retain their
 identity across successful steps and restarts. Use `init!` to replace
 fields and reset the phase.
 
-This exact-arithmetic implementation is a vacuum reference for fixed
-adaptive topology. Scientific convergence, interface transmission accuracy,
-and measured whole-step cost remain pending. Charged current coupling,
-dynamic remeshing, subcycling, materials, and distributed/device execution
-remain open.
+Runtime qualification should compare a uniform medium with its scaled
+discrete dispersion, then refine a material interface against the
+normal-incidence reflection and transmission coefficients. Check Gauss and
+energy through that interface, reject mismatched restart profiles even when
+their product agrees, and measure whole-step cost at matched accuracy.
+Dynamic remeshing of these profiles, dispersive constitutive laws and
+distributed/device execution remain open.
 
 [Charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) uses the
 same field map with integrated prescribed current and a nodal charge state.

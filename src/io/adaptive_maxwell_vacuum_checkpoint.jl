@@ -17,16 +17,19 @@ const _AMV_CHECKPOINT_FIELDS = (
     :magnetic,
 )
 const _AMV_CHECKPOINT_POLICY = :constant_consistent_yee_hodge_exact_kdk_v1
+const _AMV_CONSTITUTIVE_FIELDS = (_AMV_CHECKPOINT_FIELDS..., :constitutive)
+const _AMV_CONSTITUTIVE_POLICY = :weighted_yee_hodge_exact_kdk_v1
 
 function _amv_checkpoint_snapshot(model::AdaptiveMaxwellVacuum{T}) where {T}
     _amv_storage(model)
     topology = model.topology
     _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
     _amv_fields(model, model.electric, model.magnetic)
-    return (
+    constitutive = _amv_constitutive(model)
+    state = (
         integrator = :adaptive_maxwell_vacuum,
-        schema_version = 1,
-        policy = _AMV_CHECKPOINT_POLICY,
+        schema_version = constitutive === nothing ? 1 : 2,
+        policy = constitutive === nothing ? _AMV_CHECKPOINT_POLICY : _AMV_CONSTITUTIVE_POLICY,
         phase = :synchronized,
         T = T,
         nbase = topology.nbase,
@@ -41,6 +44,8 @@ function _amv_checkpoint_snapshot(model::AdaptiveMaxwellVacuum{T}) where {T}
         electric = copy(model.electric),
         magnetic = copy(model.magnetic),
     )
+    constitutive === nothing && return state
+    return merge(state, (constitutive = deepcopy(constitutive),))
 end
 
 function _checkpoint_state(model::AdaptiveMaxwellVacuum)
@@ -54,15 +59,23 @@ end
 
 function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) where {T}
     _amv_mode(T)
-    _validate_checkpoint_container(saved, _AMV_CHECKPOINT_FIELDS)
-    keys(saved) == _AMV_CHECKPOINT_FIELDS ||
-        throw(ArgumentError("adaptive vacuum checkpoint keys differ"))
+    constitutive = _amv_constitutive(model)
+    required = constitutive === nothing ? _AMV_CHECKPOINT_FIELDS : _AMV_CONSTITUTIVE_FIELDS
+    policy = constitutive === nothing ? _AMV_CHECKPOINT_POLICY : _AMV_CONSTITUTIVE_POLICY
+    _validate_checkpoint_container(saved, required)
+    keys(saved) == required ||
+        throw(ArgumentError("adaptive Maxwell checkpoint keys differ"))
     saved.integrator === :adaptive_maxwell_vacuum &&
-        saved.schema_version === 1 &&
-        saved.policy === _AMV_CHECKPOINT_POLICY &&
+        saved.schema_version === (constitutive === nothing ? 1 : 2) &&
+        saved.policy === policy &&
         saved.phase === :synchronized &&
         saved.T === T ||
-        throw(ArgumentError("adaptive vacuum checkpoint policy, phase or precision differs"))
+        throw(ArgumentError("adaptive Maxwell checkpoint policy, phase or precision differs"))
+    if constitutive !== nothing
+        typeof(saved.constitutive) === typeof(constitutive) &&
+            isequal(saved.constitutive, constitutive) ||
+            throw(ArgumentError("adaptive Maxwell checkpoint leaf constitutive coefficients differ"))
+    end
     topology = model.topology
     for (name, expected) in (
         (:nbase, topology.nbase),
@@ -120,7 +133,7 @@ function save_checkpoint(path::AbstractString, model::AdaptiveMaxwellVacuum)
     end
 end
 
-"""Restore an adaptive vacuum checkpoint into a model with matching topology and speed."""
+"""Restore adaptive Maxwell fields with matching topology, speed and leaf coefficients."""
 function load_checkpoint!(model::AdaptiveMaxwellVacuum, path::AbstractString)
     _amv_acquire(model)
     try

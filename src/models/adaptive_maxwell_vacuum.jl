@@ -1,7 +1,7 @@
 function _amv_frequency_bound(topology, hodge, speed_squared)
-    # The local Hodge controls half its diagonal reference norm by the
-    # triangle inequality for the constant and residual parts. The magnetic
-    # upper comparison and the reference curl row sums then bound omega^2.
+    # Positive leaf scales multiply both a Hodge block and its reference
+    # diagonal, preserving their comparison bounds. Use the weighted
+    # diagonals in the absolute curl row-sum bound for omega^2.
     rows = fill(zero(_CompositeQ), length(topology.edges))
     for (f, face) in enumerate(topology.faces)
         active = count(pair -> hodge.free_edges[pair.first], face.edges)
@@ -10,19 +10,43 @@ function _amv_frequency_bound(topology, hodge, speed_squared)
             rows[e] += active * hodge.magnetic.diagonal[f]
         end
     end
-    inverse_electric_bound = all(block -> block.lumped, hodge.electric.blocks) ? 1 : 2
+    inverse_electric_bound = hodge.electric.lumped ? 1 : 2
     row_sum = maximum(i -> rows[i] / hodge.electric.diagonal[i], eachindex(rows))
     return speed_squared * inverse_electric_bound * _ayh_upper_bound(hodge.magnetic) * row_sum
 end
 
+function _amv_leaf_values(profile, count, quantity)
+    values = if profile isa AbstractVector
+        collect(_ayt_values(profile, count))
+    else
+        profile isa Union{Integer,Rational,Float32,Float64} && isfinite(profile) ||
+            throw(
+                ArgumentError("adaptive Maxwell $(quantity) requires a finite scalar or one value per leaf"),
+            )
+        fill(_exact_rational(profile), count)
+    end
+    return deepcopy(values)
+end
+
+function _amv_relative_profile(topology, profile, quantity)
+    profile === nothing && return nothing
+    values = _amv_leaf_values(profile, length(topology.addresses), quantity)
+    all(>(zero(_CompositeQ)), values) ||
+        throw(ArgumentError("adaptive Maxwell $(quantity) must be strictly positive"))
+    return all(isone, values) ? nothing : values
+end
+
 """
-    AdaptiveMaxwellVacuum(topology::AdaptiveYeeTopology; c=1)
+    AdaptiveMaxwellVacuum(topology::AdaptiveYeeTopology; c=1,
+                         permittivity=nothing, permeability=nothing)
 
 Source-free 3D Maxwell evolution of synchronized electric edge integrals and
 magnetic face fluxes on fixed adaptive topology. Periodic seams and homogeneous
-PEC walls use the topology's existing incidence. The model owns a detached
-topology; its derived geometry is read-only. Use `init!` to replace fields and
-`step_maxwell!` to advance at one fixed positive timestep.
+PEC walls use the topology's existing incidence. Optional relative permittivity
+and relative permeability are positive scalars or vectors in canonical leaf
+address order. Each defaults to one. The model owns a detached topology and
+coefficients. Treat the topology as read-only. Use `init!` to replace fields
+and `step_maxwell!` to advance at one fixed positive timestep.
 """
 mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
     const topology::AdaptiveYeeTopology{T}
@@ -38,11 +62,18 @@ mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
     last_dt::T
     last_roundoff_work::_CompositeQ
 
-    function AdaptiveMaxwellVacuum(topology::AdaptiveYeeTopology{T}; c = 1) where {T}
+    function AdaptiveMaxwellVacuum(
+        topology::AdaptiveYeeTopology{T};
+        c = 1,
+        permittivity = nothing,
+        permeability = nothing,
+    ) where {T}
         _amv_mode(T)
         speed = _require_finite_positive_real("c", c, T)
+        epsilon = _amv_relative_profile(topology, permittivity, "permittivity")
+        mu = _amv_relative_profile(topology, permeability, "permeability")
         owned = deepcopy(topology)
-        hodge = _amv_hodge(owned)
+        hodge = _amv_hodge(owned, epsilon, mu === nothing ? nothing : map(inv, mu))
         speed_squared = _exact_rational(speed)^2
         frequency_bound = _amv_frequency_bound(owned, hodge, speed_squared)
         cfl = iszero(frequency_bound) ? T(Inf) :
@@ -66,7 +97,15 @@ mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
     end
 end
 
-"""Strict conservative constant-step limit for the represented adaptive vacuum scheme."""
+function _amv_constitutive(model)
+    epsilon = model._hodge.electric.scales
+    inverse_mu = model._hodge.magnetic.scales
+    epsilon === nothing && inverse_mu === nothing && return nothing
+    mu = inverse_mu === nothing ? nothing : map(inv, inverse_mu)
+    return (permittivity = epsilon, permeability = mu)
+end
+
+"""Strict conservative constant-step limit for the configured adaptive Maxwell medium."""
 maxwell_cfl(model::AdaptiveMaxwellVacuum) = model._cfl
 
 function _amv_acquire(model)
@@ -145,9 +184,9 @@ function init!(
     end
 end
 
-function _amv_adjoint_curl_load(model, b)
+function _amv_adjoint_curl_load(model, b, scales = model._hodge.magnetic.scales)
     hodge = model._hodge
-    magnetic_dual = _ayh_apply(hodge.magnetic, b)
+    magnetic_dual = _ayh_apply(hodge.magnetic, b, scales)
     result = fill(zero(_CompositeQ), length(hodge.free_edges))
     for (f, face) in enumerate(model.topology.faces)
         for (e, sign) in face.edges
@@ -243,7 +282,12 @@ function _amv_electric_stage(model, e, half, h, impulse, conductivity)
     end
     # Solve for the electric midpoint so the same constitutive current
     # closes Ampère, nodal continuity and the discrete work equation.
-    combined = map(sigma -> 1 + (h / 2) * sigma, conductivity)
+    half_duration = h / 2
+    combined = if electric.scales === nothing
+        map(sigma -> 1 + half_duration * sigma, conductivity)
+    else
+        map((epsilon, sigma) -> epsilon + half_duration * sigma, electric.scales, conductivity)
+    end
     midpoint_rhs = map((u, f) -> u + f / 2, _ayh_apply(electric, e), load)
     midpoint = _ayh_inverse(electric, free, midpoint_rhs, combined)
     next = 2 * midpoint - e
@@ -352,6 +396,8 @@ end
 _amv_electric_charge(model, displacement) = _amv_nodal_divergence(model.topology, displacement)
 
 function _amv_check_constant_fields(model)
+    # Check the geometric metric. A heterogeneous constitutive law can
+    # produce interface charge or nonzero H curl even for constant E or B.
     hodge = model._hodge
     periodic = model.topology.periodic_axes
     for d = 1:3
@@ -360,7 +406,7 @@ function _amv_check_constant_fields(model)
                 axis == d ? measure : zero(_CompositeQ) for
                 (axis, measure) in zip(hodge.electric.directions, hodge.electric.measures)
             ]
-            q = _amv_electric_charge(model, _ayh_apply(hodge.electric, e))
+            q = _amv_electric_charge(model, _ayh_apply(hodge.electric, e, nothing))
             all(iszero, adaptive_yee_curl(model.topology, e)) &&
                 all(i -> !hodge.free_vertices[i] || iszero(q[i]), eachindex(q)) ||
                 throw(ArgumentError("adaptive vacuum constant E violates curl or Gauss consistency"))
@@ -371,7 +417,7 @@ function _amv_check_constant_fields(model)
                 (axis, area) in zip(hodge.magnetic.directions, hodge.magnetic.measures)
             ]
             all(iszero, adaptive_yee_divergence(model.topology, b)) &&
-                all(iszero, _amv_adjoint_curl_load(model, b)) ||
+                all(iszero, _amv_adjoint_curl_load(model, b, nothing)) ||
                 throw(ArgumentError("adaptive vacuum constant B violates Gauss or curl consistency"))
         end
     end
@@ -425,7 +471,7 @@ function _amv_diagnostics_locked(model)
     bulk = findall(model._hodge.free_vertices)
     walls = findall(!, model._hodge.free_vertices)
     electric_periods, magnetic_periods = _amv_periods(model, displacement, b)
-    return (
+    diagnostic = (
         time = model.time,
         step = model.step,
         last_dt = model.last_dt,
@@ -441,4 +487,7 @@ function _amv_diagnostics_locked(model)
         electric_closed_pairings = electric_periods,
         magnetic_seam_fluxes = magnetic_periods,
     )
+    constitutive = _amv_constitutive(model)
+    constitutive === nothing && return diagnostic
+    return merge(diagnostic, (constitutive = deepcopy(constitutive),))
 end

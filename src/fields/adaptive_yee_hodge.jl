@@ -13,6 +13,8 @@ struct _AdaptiveYeeFormHodge
     directions::Vector{Int}
     measures::Vector{_CompositeQ}
     diagonal::Vector{_CompositeQ}
+    scales::Union{Nothing,Vector{_CompositeQ}}
+    lumped::Bool
 end
 
 struct _AdaptiveYeeHodge
@@ -138,14 +140,15 @@ function _ayh_reference_diagonal(blocks, count, scales = nothing)
     return diagonal
 end
 
-function _ayh_form(blocks, directions, measures)
-    diagonal = _ayh_reference_diagonal(blocks, length(directions))
+function _ayh_form(blocks, directions, measures, scales)
+    diagonal = _ayh_reference_diagonal(blocks, length(directions), scales)
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("adaptive vacuum Hodge has an entity without positive support"))
-    return _AdaptiveYeeFormHodge(blocks, directions, measures, diagonal)
+    lumped = all(block -> block.lumped, blocks)
+    return _AdaptiveYeeFormHodge(blocks, directions, measures, diagonal, scales, lumped)
 end
 
-function _amv_hodge(topology)
+function _amv_hodge(topology, permittivity, inverse_permeability)
     edge_directions = [edge.axis for edge in topology.edges]
     face_directions = [face.axis for face in topology.faces]
     edge_lengths = [edge.upper[edge.axis] - edge.lower[edge.axis] for edge in topology.edges]
@@ -232,15 +235,18 @@ function _amv_hodge(topology)
         )
     end
     return _AdaptiveYeeHodge(
-        _ayh_form(edge_blocks, edge_directions, edge_lengths),
-        _ayh_form(face_blocks, face_directions, face_areas),
+        _ayh_form(edge_blocks, edge_directions, edge_lengths, permittivity),
+        _ayh_form(face_blocks, face_directions, face_areas, inverse_permeability),
         free_edges,
         free_faces,
         free_vertices,
     )
 end
 
-function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = nothing)
+function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
+    if hodge.lumped && scales === hodge.scales
+        return [hodge.diagonal[i] * input[i] for i in eachindex(hodge.diagonal)]
+    end
     output = fill(zero(_CompositeQ), length(hodge.diagonal))
     average = fill(zero(_CompositeQ), 3)
     correction = similar(average)
@@ -290,10 +296,10 @@ end
 
 _ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
-function _ayh_inverse(hodge, free, rhs, scales = nothing)
-    diagonal = scales === nothing ? hodge.diagonal :
+function _ayh_inverse(hodge, free, rhs, scales = hodge.scales)
+    diagonal = scales === hodge.scales ? hodge.diagonal :
                _ayh_reference_diagonal(hodge.blocks, length(hodge.diagonal), scales)
-    if all(block -> block.lumped, hodge.blocks)
+    if hodge.lumped
         return [free[i] ? rhs[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
     end
     return _ayh_positive_solve(input -> _ayh_apply(hodge, input, scales), diagonal, free, rhs)

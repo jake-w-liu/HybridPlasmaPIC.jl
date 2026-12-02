@@ -2,8 +2,11 @@
 
 `AdaptiveMaxwellSourced` evolves the same fixed 3D adaptive Yee topology and
 positive field Hodge as [adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md).
-The model owns the synchronized electric edge integrals, magnetic face fluxes,
-and extensive nodal charge. Source data are current impulses integrated over
+The model owns the synchronized electric edge integrals, magnetic face
+fluxes and extensive free nodal charge. It accepts the same leaf
+[permittivity and permeability profiles](ADAPTIVE_MAXWELL_VACUUM.md#permittivity-and-permeability).
+Polarization enters the displacement Hodge and the prescribed and Ohmic
+currents carry the free charge. Source data are current impulses integrated over
 one field step. Supply `AdaptiveYeeCurrent(topology, q_before, q_after, impulse)`
 to `step_maxwell!(model, h, current)`. The model checks the supplied starting
 charge and the exact identity `q_after - q_before = Gᵀ impulse` on every node.
@@ -25,16 +28,18 @@ field work use the free electric edge block.
 
 The electric drift subtracts the edge impulse from the dual Ampère load.
 Before rounding, the step checks that bulk electric Gauss changes by exactly
-the charge change and that the field's modified energy changes by
-`-(E_before + E_after)ᵀ impulse / 2`. Diagnostics report signed work into the
+the charge change. The prescribed current contributes
+`-(E_before + E_after)ᵀ impulse / 2` to the field's modified-energy change. Diagnostics report signed work into the
 prescribed current, publication roundoff work, represented fields and the
-bulk Gauss discrepancy. Fixed-step stability uses the vacuum bound for the
-homogeneous evolution.
+bulk Gauss discrepancy. Fixed-step stability uses the weighted,
+source-free Maxwell bound for the configured medium.
 
 The sourced checkpoint and archive kind stores the complete synchronized
-field record, nodal charge, and last current work. Load requires the original
-topology, speed and precision and validates the fixed clock before publication.
-The caller supplies subsequent source impulses.
+field record, nodal charge, and last current work. Load requires matching
+topology, speed, precision and constitutive profiles and validates the
+fixed clock before publication. The field record uses schema 2 for
+active permittivity or permeability. The caller supplies subsequent source
+impulses.
 
 ## Ohmic material regions
 
@@ -42,24 +47,27 @@ Pass `conductivity` to `AdaptiveMaxwellSourced` as a finite nonnegative
 scalar or as a vector in the topology's canonical `addresses` order. A
 scalar applies to every leaf. A vector can model a layer or an interior
 region by assigning nonzero conductivity to the relevant leaves. The model
-owns a detached profile. An all-zero profile selects the original sourced
-model and checkpoint schemas.
+owns a detached profile. An all-zero conductivity leaves the usual
+single-step and grouped source record policies in effect.
 
-Each leaf contributes its electric Hodge block `Hₑ,ℓ` to the conductivity
-form `Hσ = Σℓ σℓ Hₑ,ℓ`. Both magnetic half-kicks still use the original curl.
+Each leaf contributes its geometric electric Hodge block `Hₑ,ℓ` to the
+conductivity form `Hσ = Σℓ σℓ Hₑ,ℓ`. Conductivity is in the reference units
+of the current law `J = σ E`. It scales the geometric form independently
+of the relative permittivity. Both magnetic half-kicks use the original
+curl.
 The electric step solves the free edge rows of
 
 ```text
-Hₑ (e_after - e_before) = h*c²*Cᵀ*H_b*b_half - I_prescribed - I_ohmic
-I_ohmic                 = h*Hσ*(e_before + e_after)/2
+M_E (e_after - e_before) = h*c²*Cᵀ*M_B*b_half - I_prescribed - I_ohmic
+I_ohmic                  = h*Hσ*(e_before + e_after)/2
 ```
 
 The solve is exact on the represented inputs before the final field rounding.
 It checks the original Ampère rows and the modified-energy balance. The
 material dissipates the nonnegative work
-`I_ohmicᵀ*(e_before + e_after)/2`. The vacuum Maxwell CFL still applies.
-For a constant periodic field and uniform conductivity, the electric
-amplification factor before rounding is `(1-h*σ/2)/(1+h*σ/2)`.
+`I_ohmicᵀ*(e_before + e_after)/2`. The weighted Maxwell CFL applies.
+For a constant periodic field and uniform coefficients, the electric
+amplification factor before rounding is `(εᵣ-h*σ/2)/(εᵣ+h*σ/2)`.
 
 The Ohmic impulse carries material charge through the same nodal incidence
 as a prescribed current. Its all-node charge change is exactly
@@ -72,10 +80,11 @@ Bulk Gauss uses the total. `last_current_work` includes both currents.
 Grouped intervals apply the constitutive update in each interval and expose
 `subcycle_joule_work` for the group.
 
-Raw and archive checkpoints use schema 3 when material is active. Restore
-requires the same topology and leaf profile. The latest preceding fields,
-Ohmic charge and prescribed impulse replay the exact material step and
-validate its ending fields, charge and work. A grouped record also retains
+Raw and archive sourced checkpoints use schema 3 when conductivity is
+active. Restore requires matching topology, conductivity and constitutive
+profiles. The latest preceding fields, Ohmic charge and prescribed impulse
+replay the exact material step and validate its ending fields, charge and
+work. A grouped record also retains
 each interval's Joule work. This fixed-topology material branch has no
 manual or automatic regrid entry point. The charged adaptive EMPIC model
 uses its existing unweighted field path. Carrying material across a
