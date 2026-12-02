@@ -1,0 +1,208 @@
+"""Orchestration tests, not substitutes for a lane's numerical comparisons."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import reproduce
+import studies
+
+
+def cli(*args):
+    env = {**os.environ, **studies.THREADS, 'PYTHONDONTWRITEBYTECODE': '1'}
+    return subprocess.run([sys.executable, '-B', str(studies.HERE/'reproduce.py'), *map(str, args)],
+                          capture_output=True, text=True, env=env)
+
+
+class Plans(unittest.TestCase):
+    def test_default_dispatch(self):
+        for args, refine in [([], False), (['--refine'], True)]:
+            with self.subTest(args=args), patch.object(reproduce, 'run') as old, patch.object(studies, 'run_studies') as ext:
+                reproduce.main(['archive', 'out', '--julia', 'my-julia', *args])
+                old.assert_called_once_with(Path('archive'), Path('out'), 'my-julia', refine)
+                ext.assert_not_called()
+
+    def test_every_selection_finishes_generation_before_scoring(self):
+        papers = Path('/papers')
+        for selected in [[s] for s in studies.STUDIES] + [list(studies.STUDIES)]:
+            with self.subTest(selected=selected):
+                _, jobs = studies.plan(selected, papers)
+                self.assertEqual(len({j.name for j in jobs}), len(jobs))
+                phases = [j.phase for j in jobs]
+                self.assertIn('generate', phases)
+                self.assertEqual(set(phases[phases.index('score'):]), {'score'})
+                for j in jobs:
+                    if j.phase == 'generate':
+                        self.assertFalse(any(str(papers) in str(arg) for arg in j.args), j)
+
+    def test_native_modes_and_conditional_are_different_experiments(self):
+        def jobs(*sel):
+            return studies.plan(sel, Path('/papers'))[1]
+        native = jobs('p2-modes')
+        cells = {j.args[-3:] for j in native if j.script == 'p2modes/native.jl'}
+        self.assertEqual(cells, {(g, p, k) for g in ['coarse', 'fine'] for p in [-1, 1] for k in ['em', 'es']})
+        self.assertFalse(any('conditional' in str(j.script) for j in native))
+        conditional = jobs('p2-conditional')
+        self.assertEqual([j.args[-3:] for j in conditional if j.script == 'p2modes/native.jl'],
+                         [('coarse', -1, 'em'), ('coarse', 1, 'em')])
+        self.assertTrue(all(j.phase == 'score' for j in conditional if 'conditional' in str(j.script)))
+        self.assertEqual(len([j for j in jobs('p2-conditional', 'p2-modes') if j.script == 'p2modes/native.jl']), 8)
+        for name, kind in [('p2-corner', 'corner'), ('p2-census', 'full')]:
+            j, = [j for j in jobs(name) if j.script == 'p2modes/census.jl']
+            self.assertEqual(j.args[-1], kind)
+            self.assertNotIn('conditional', str(j.args))
+
+    def test_prepared_field_inputs_hide_pole_and_archive_comparisons(self):
+        papers, prepared = Path('/papers'), Path('/trusted')
+        _, jobs = studies.plan(['p3-field'], papers, prepared)
+        files = {dst.relative_to('primary/field') for j in jobs for _, dst in j.copies}
+        want = {Path('driver.json')} | {Path(f'seed{s}/{m}/{k}') for s in (744, 746) for m in ['history', 'reset']
+                                        for k in ['run.toml', 'complete.toml', 'histograms/tau_0160.150000.toml']}
+        self.assertEqual(files, want)
+        gens = [j for j in jobs if j.phase == 'generate']
+        self.assertEqual([j.args[-2:] for j in gens], [('0.1', '4'), ('0.05', '4'), ('0.1', '8')])
+        self.assertTrue(all(j.args[:2] == ('--prepared', Path('primary/field')) for j in gens))
+        self.assertEqual(jobs[-1].args[:3], (Path('primary/field'), prepared, papers/studies.ARCHIVES[2]/'kinetic_transition/compact_inputs'))
+        _, alongside = studies.plan(['p3-field', 'p3-controls', 'p3-prepare'], papers)
+        self.assertEqual(sum(j.script == 'prepare/generate.jl' for j in alongside), 2)
+        for selected in [['p3-forecast'], ['p3-field', 'p3-prepare']]:
+            with self.assertRaisesRegex(ValueError, '--prepared-root'):
+                studies.plan(selected, papers, prepared)
+
+    def test_costly_controls_are_explicit(self):
+        def with_script(sel, script):
+            return [j for j in studies.plan([sel], Path('/papers'))[1] if j.script == script]
+        self.assertEqual(len(with_script('p3-nonlinear', 'nonlinear/generate.jl')), 3)
+        self.assertEqual(len(with_script('p3-nonlinear-matrix', 'nonlinear/generate.jl')), 8)
+        self.assertFalse(with_script('p3-nonlinear', 'nonlinear/work_table.jl'))
+        self.assertFalse(with_script('p3-prepare', 'prepare/controls.jl'))
+        sweeps = with_script('p3-controls', 'prepare/bootstrap.jl')
+        self.assertEqual({j.args[-2:] for j in sweeps}, {(200, s+d) for s in (744000, 746000) for d in (150, 250)})
+
+
+class CommandLine(unittest.TestCase):
+    def test_parser_errors(self):
+        for args, why in [(['--study', 'unknown'], 'invalid choice'),
+                          (['--study', 'layer', '--refine'], 'not allowed'),
+                          (['--study', 'layer', '--study', 'layer'], 'only once')]:
+            r = cli('/missing', '/absent', *args)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn(why, r.stderr)
+
+    def test_preflight_and_unsafe_destinations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp).resolve()
+            papers = t/'papers'
+            archive = t/'relocated-surface'
+            papers.mkdir(); archive.mkdir()
+            (papers/studies.ARCHIVES[0]).symlink_to(archive, target_is_directory=True)
+            taken = t/'taken'
+            taken.mkdir(); inode = taken.stat().st_ino
+            link = t/'link'
+            link.symlink_to(t/'absent')
+            for out, why in [(taken, 'new directory'), (link, 'new directory'),
+                             (t/'missing/new', 'missing'), (archive/'new', 'outside'),
+                             (papers/'new', 'outside'), (studies.HERE/'new', 'outside'),
+                             (t/'free', 'Julia executable not found')]:
+                r = cli(papers, out, '--study', 'layer', '--julia', t/'no-julia')
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(why, r.stderr)
+                self.assertNotIn('Traceback', r.stderr)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(inode, taken.stat().st_ino)
+            self.assertFalse(list(t.glob('.*.partial-*')))
+            self.assertFalse((archive/'new').exists())
+            self.assertFalse((studies.HERE/'new').exists())
+
+    def test_only_t0_reaches_forecast_and_scorer_failure_never_publishes(self):
+        # Probe the actual process boundary. Never fake a successful scientific check:
+        # this scorer deliberately rejects a held-out file after predictions are written.
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp).resolve()
+            papers = t/'papers'
+            compact = papers/studies.ARCHIVES[2]/'kinetic_transition/compact_inputs'
+            (compact/'onset').mkdir(parents=True)
+            initial = {'driver.json', *(f'onset/s{s}_tau_0160.11250.npz' for s in (744, 746, 747))}
+            for n in initial:
+                (compact/n).write_text(n)
+            future = 'onset/s744_tau_0160.12500.npz'
+            (compact/future).write_text('held-out')
+            exe = t/'probe'
+            exe.write_text(f'''#!{sys.executable}
+import json, os, pathlib, sys
+P = pathlib.Path
+if sys.argv[1:] == ['--version']:
+    print('stage argument probe'); sys.exit()
+entry, inp, out = sys.argv[-3:]
+if P(entry).name == 'generate.jl':
+    p = P(inp)
+    files = sorted(str(f.relative_to(p)) for f in p.rglob('*') if f.is_file())
+    P(out).mkdir(); (P(out)/'seen.json').write_text(json.dumps([files, os.environ['OPENBLAS_NUM_THREADS']]))
+    print('generator finished'); sys.exit()
+assert P(entry).name == 'observed.jl' and (P(inp)/{future!r}).read_text() == 'held-out'
+print('scoring rejected the held-out file', file=sys.stderr); sys.exit(23)
+''')
+            exe.chmod(0o700)
+            out = t/'result'
+            r = cli(papers, out, '--study', 'p3-forecast', '--julia', exe)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn('later-observations exited 23', r.stderr)
+            self.assertFalse(out.exists())
+            work, = list(t.glob('.result.partial-*'))
+            self.assertFalse((work/'receipt.json').exists())
+            self.assertEqual(json.loads((work/'forecast/seen.json').read_text()), [sorted(initial), '1'])
+            receipts = {p.stem: json.loads(p.read_text()) for p in (work/'receipts').glob('*.json')}
+            self.assertEqual(set(receipts), {'forecast-initial', 'forecast', 'later-observations'})
+            self.assertEqual({f['file'] for f in receipts['forecast-initial']['files']},
+                             {'primary/forecast/' + n for n in initial})
+            self.assertEqual(receipts['forecast']['status'], 'passed')
+            self.assertEqual(receipts['later-observations']['exit_code'], 23)
+            self.assertNotEqual(receipts['later-observations']['status'], 'passed')
+            self.assertIn('rejected', (work/receipts['later-observations']['stderr']).read_text())
+            # Missing one initial state must fail before starting a child or reserving an output.
+            (compact/'onset/s747_tau_0160.11250.npz').unlink()
+            r = cli(papers, t/'missing-input', '--study', 'p3-forecast', '--julia', exe)
+            self.assertIn('requires the primary input', r.stderr)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse(list(t.glob('.missing-input.partial-*')))
+
+    def test_partial_census_cannot_pass_as_a_full_count(self):
+        _, jobs = studies.plan(['p2-census'], Path('/papers'))
+        sweep, = [j for j in jobs if j.script == 'p2modes/census.jl']
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            t = Path(tmp); marker = t/sweep.completion
+            (t/'logs').mkdir(); (t/'receipts').mkdir(); marker.parent.mkdir()
+            (marker.parent/'node_1.toml').write_text('lambda = [0.024, 0.8]')
+            for content, failure in [(None, FileNotFoundError), ('complete = false', ValueError)]:
+                if content:
+                    marker.write_text(content)
+                # Child returns zero but supplies only a partial or negative completion.
+                with self.assertRaises(failure):
+                    studies.execute(sweep, t, ['/usr/bin/true'], {})
+                self.assertEqual(json.loads((t/'receipts/p2-census.json').read_text())['status'], 'incomplete')
+                for p in (t/'logs').iterdir():
+                    p.unlink()
+
+    def test_no_replace_on_late_collision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            work, out = t/'work', t/'out'
+            work.mkdir(); out.mkdir(); inode = out.stat().st_ino
+            with self.assertRaises(FileExistsError):
+                studies.publish(work, out, {'stages_passed': ['one']})
+            self.assertEqual(inode, out.stat().st_ino)
+            self.assertFalse((work/'receipt.json').exists())
+            self.assertEqual(list(out.iterdir()), [])
+            out.rmdir(); studies.publish(work, out, {'stages_passed': ['one']})
+            self.assertEqual(json.loads((out/'receipt.json').read_text()), {'stages_passed': ['one']})
+            self.assertFalse(work.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -794,7 +794,7 @@ describes the actual comparison in each case:
 julia --project=validation validation/run_validation.jl --quick   # or --all
 ```
 
-The [three research-paper benchmarks](benchmark/tps_papers/README.md) generate specular surface-wave poles, a stationary trapped-electron equilibrium, and frozen ion-acoustic poles and field histories. They run separately from the default suite and compare generated data against supplied research archives.
+The [three TPS paper benchmarks](benchmark/tps_papers/README.md) compare generated data with supplied research archives. The default command generates specular poles, a trapped-electron equilibrium, and frozen ion-acoustic poles and field histories. Use `reproduce.py --help` in `benchmark/tps_papers/` to select extended surface, open-mode or onset studies; the run receipt covers only the selected calculations and checks.
 
 The optional [NHDS dispersion](validation/27_nhds_dispersion_comparison/README.md)
 and [Hybrid-VPIC shock](validation/28_hybridvpic_perp_shock/README.md) cases build
