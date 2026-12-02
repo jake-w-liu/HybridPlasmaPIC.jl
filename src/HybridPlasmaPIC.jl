@@ -381,7 +381,8 @@ export MixedShockOperators,
 export PeriodicShearGrid, ShearedPeriodicHybridPIC, ShearedHybridFieldReport
 export ToroidalAnnulusGrid, ToroidalAnnulusHybridPIC
 export ToroidalAnnulusStageReport, ToroidalAnnulusStepReport
-export load_toroidal_annulus_cold!, toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics
+export load_toroidal_annulus_cold!, load_toroidal_annulus_rotating!
+export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics
 export to_logical, load_sheared_uniform!, sheared_hybrid_diagnostics
 export ToroidalGrid,
     gridsize,

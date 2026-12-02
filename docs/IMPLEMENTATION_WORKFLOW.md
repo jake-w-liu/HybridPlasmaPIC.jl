@@ -8,10 +8,10 @@ The [OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) owns P00–P43, dependen
 
 The December audit starts from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d88`. The same commit passed [all 29 validation jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951). Keep the November handoff and its hashes as the historical record. Read the current tree and raw CI before accepting any implementation or measurement from either operator.
 
-Current implementation lanes cover mixed-axis adaptive electrostatic PIC,
-variable-step stochastic sources, repeated longitudinal wall events,
-time-dependent antenna forcing, radiation drag, charged transverse damping and
-compatible adaptive Yee operators. The audit tracker records each integrated
+The December source work covers mixed-axis adaptive electrostatics, coupled
+adaptive electromagnetic PIC, periodic and open electron transport, broader
+gyrokinetic fields, stochastic sources, wall paths, radiation and antenna
+forcing, and mapped toroidal loading. The audit tracker records each integrated
 change and its evidence. [Current audit](DEEP_DEBUG_TRACKER.md#current-progress).
 
 ## File ownership and parallel work

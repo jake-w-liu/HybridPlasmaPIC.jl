@@ -8,7 +8,7 @@ contacts with prescribed incoming electron-pressure reservoirs.
 
 This family excludes the coordinate axis. It does not complete CAP006A's
 solid-axis topology, material ion-wall events, closed thermal wall, toroidal
-equilibria/imports, general maps or distributed/device backends. Compiler,
+boundary-qualified equilibria, imported geometry, general maps or distributed/device backends. Compiler,
 formatting, runtime, numerical, boundary-stability, convergence and resource
 acceptance are **unverified** until the frozen implementation passes its
 independent remote gates. Source implementation and exact work accounting alone
@@ -59,7 +59,7 @@ receipts without entering the four-stage work quadrature. Positive macro
 durations may vary. Zero duration validates the phase and is a no-op; negative,
 nonfinite, disappearing nonzero or clock-nonadvancing durations reject.
 
-Call the cold loader before binding a simulation. Ordered species owners,
+Call either particle loader before binding a simulation. Ordered species owners,
 component identities, counts, positive q/m and nonnegative physical number
 weights are fixed after binding. Empty individual populations and zero-weight
 tracers are allowed, but the complete collection must deposit positive actual
@@ -128,6 +128,55 @@ nodal factors as `beta3=J*strength/(h3*R)`. The phi-independent analytic profile
 provides a baseline seed; its actual differentiated current, force and discrete
 equilibrium residual must be measured. Cold stationary ions and constant
 pressure do not constitute a solved toroidal equilibrium.
+
+### Finite-temperature rotating load
+
+`load_toroidal_annulus_rotating!` prepares one classical ion population and
+returns an independent electron-pressure array for `pe0`. The physical ion
+number density at the mesh's major reference radius `R0` is `number_density`.
+The sample weights include the annular Jacobian. Each of the quiet spatial
+subcell points carries 27 velocity markers. Per Cartesian component the
+standard-normal quadrature uses weights `(1,4,1)/6` and thermal velocities
+`(-1,0,1)*sqrt(3*Ti/m)` around the local Cartesian drift. Before storage this
+product quadrature integrates each component's Gaussian moments through
+degree five. Resolving velocity tails or evolving the seed to establish
+kinetic equilibrium needs a separate higher-resolution study.
+
+For the analytic vacuum field `B=strength*e_phi/R`, choose ion drift
+`u=Omega*R*e_phi` and constant ion and electron temperatures `Ti` and `Te`.
+In the interior `J=0`, `u × B=0` and quasineutrality gives electron number
+density `q*n_i` in the model's units. Take
+
+```text
+n_i(R) = n_ref * exp(m*Omega^2*(R^2 - R0^2)/(2*(Ti + q*Te)))
+pe(R)  = q*Te*n_i(R)
+E(R)   = -Te*grad(log(n_i))
+```
+
+Then `(Ti + q*Te)*grad(log(n_i)) = m*Omega^2*R*e_R`. This is the kinetic
+interior Maxwellian for rigid rotation: in the static axisymmetric potential
+`phi=Te*log(n_i)` the distribution is proportional to
+`exp(-(H - Omega*P_phi)/Ti)`. The purely toroidal magnetic field admits a
+gauge with `A_phi=0`, so `P_phi=m*R*v_phi`. The stored fields use the
+same represented `R` as the particle and node geometry.
+
+```julia
+ions = ParticleSet{3,T}(27*N; q=1, m=1)
+pe0 = load_toroidal_annulus_rotating!(ions, mesh;
+    number_density=1, ion_temperature=0.02, electron_temperature=0.01,
+    angular_velocity=0.02, particles_per_cell=M)
+simulation = ToroidalAnnulusHybridPIC(mesh, [ions]; beta0, pe0)
+```
+
+The example uses the mesh, `T`, `N`, `M` and `beta0` defined above.
+With `Omega=0` the analytic reference has constant density and zero bulk
+flow. At nonzero rotation the analytic electric field can have a poloidal
+tangential trace at a radial wall. The current equipotential contacts replace
+that trace. Actual CIC moments, force, boundary response and convergence are
+measured by subsequent validation. The warm distribution also exercises the
+existing particle contact policy. The loader preserves all IDs and tags and
+publishes no changes if the pressure, coordinates, weights or distinct
+thermal velocities exceed the represented domain.
 
 ## Coupling, pressure and radial contacts
 
@@ -277,12 +326,12 @@ frozen revision, in both admitted precisions:
 
 Full CAP006A still requires a solid-axis owner with regularity/parity and
 axis-crossing particles; actual curved-wall events and closed field/thermal-wall
-physics; finite-temperature/flow equilibria and imported references; general
+physics, boundary-qualified finite-temperature equilibria and imported references, general
 nonorthogonal maps/topologies; and distributed ownership and device operators.
 An annular cutout is not axis support and does not close those requirements.
 
 Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annulus_mesh.jl),
-[cold load and seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
+[cold and rotating loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
 [coupling owner](../src/coupling/toroidal_annulus_hybrid_coupling.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),

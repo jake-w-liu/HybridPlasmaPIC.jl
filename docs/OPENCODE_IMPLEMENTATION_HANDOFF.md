@@ -357,7 +357,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** Solid axis/material/equilibria/import/general maps and backends remain. **Operator status:** open; owner not assigned.
+**Current state:** The annulus has [finite-temperature and rotating loading](TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load). Boundary-qualified equilibrium, solid axis, material walls, imports, general maps and backends remain open.
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 
@@ -578,7 +578,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P35](#p35), [P36](#p36), [P17](#p17).
 
-**Current state:** Existing post-field stochastic split is first order. **Operator status:** open; owner not assigned.
+**Current state:** The post-field split remains available. [Serial collisional ES](COLLISIONAL_ELECTROSTATIC.md) also offers synchronous variable-interval Coulomb–Verlet–Coulomb stepping and restart. Weak order and broader composition remain open.
 
 **Read/change canonical owners:** `src/integrators/collisional_hybrid.jl`, `src/integrators/extrapolated_leapfrog.jl`, `src/io/collisional_checkpoint.jl`.
 

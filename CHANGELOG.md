@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- The toroidal annulus has a deterministic finite-temperature rigid-rotation
+  load and its matching analytic electron-pressure seed.
+  [Rotating load](docs/TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load).
 - `OpenHallHybrid` supports evolving scalar electron pressure with upwind
   electron-inlet enthalpy, exact thermal accounting and schema-2 restart.
   [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md).
