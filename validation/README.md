@@ -124,5 +124,8 @@ in separately installed tools:
 
 These proposed adapters do not constitute executed cross-code validation.
 Case 27 compares eigenvalues; case 34 separately measures production solver
-histories. Full-profile and matched cost/accuracy comparisons remain open in
-the [completeness plan](../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
+histories. The [matched cost and accuracy scorer](ERROR_MATCHED_CAMPAIGN.md)
+binds a frozen reference and comparable configurations, scores raw trial
+observations and reports cost alongside missing and failed runs. Measured
+comparisons remain open in the
+[completeness plan](../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
