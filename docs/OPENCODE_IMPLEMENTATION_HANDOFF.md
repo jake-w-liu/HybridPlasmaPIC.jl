@@ -487,7 +487,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P29](#p29).
 
-**Current state:** Nine-file controller patch frozen and applicable; NOT adopted. **Operator status:** open; owner not assigned.
+**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. NGP jumps, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/io/empic_collection_checkpoint.jl`.
 

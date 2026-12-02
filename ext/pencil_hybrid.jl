@@ -420,7 +420,7 @@ function _pencil_hybrid_moments!(
 end
 
 function _pencil_hybrid_ohm_prep!(
-    model::DistributedHybrid{T}, context; midpoint = false,
+    model::DistributedHybrid{T}, context; pressure_gradient = true,
 ) where {T}
     f = model._candidate
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "electron pressure") do
@@ -432,7 +432,7 @@ function _pencil_hybrid_ohm_prep!(
             _pencil_hybrid_pressure_state(model._pressure, f.pe)
         end
     end
-    gradient_needed = !midpoint || model._pressure === nothing
+    gradient_needed = pressure_gradient || model._pressure === nothing
     gradient_needed && SpectralOperators.gradient!(f.gradp, f.pe, model.g)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -592,7 +592,9 @@ function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, cont
         ]
     end
     _pencil_hybrid_moments!(model, predicted, context)
-    _pencil_hybrid_ohm_prep!(model, context)
+    # Stored pressure did not change between the endpoint field and its predictor.
+    # Isothermal pressure still depends on the freshly deposited density.
+    _pencil_hybrid_ohm_prep!(model, context; pressure_gradient = false)
     return _pencil_hybrid_ohm!(model, f.B, context)
 end
 
@@ -739,7 +741,7 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
         end
     end
     _pencil_hybrid_moments!(model, staged, context; midpoints = model._midpoints)
-    _pencil_hybrid_ohm_prep!(model, context; midpoint = true)
+    _pencil_hybrid_ohm_prep!(model, context; pressure_gradient = false)
     pressure_work = _pencil_pressure_local_work(model._pressure)
     for _ = 1:subcycles
         rate_work = _pencil_hybrid_rk4!(model, h / subcycles, context)
