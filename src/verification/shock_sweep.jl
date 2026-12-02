@@ -185,7 +185,7 @@ end
 
 """
     run_perp_shock_rh(; MA, β=1.0, N=512, Lx=200, γe=5/3, η=0.02, nppc=160,
-                        nsteps=1500, seed=1, t_avg_start=8.0)
+                        nsteps=1500, seed=1, t_avg_start=8.0, observe=nothing)
         -> (; compression, compression_std, reflected_flux, reflected_flux_std,
               overshoot, overshoot_std, X_rh, M_real, nsamples)
 
@@ -200,6 +200,9 @@ to compare against sustained published perpendicular shocks.
 
 `MA` is the shock-frame Alfvén Mach number; `β = β_e = β_i` sets the upstream
 temperatures (`Te = β/2`, `vthi = √(β/2)`).
+An optional `observe(step, time, shock, particles)` callback sees the
+completed step. The callback may read the live state and should copy anything
+it retains across steps. The default makes no observations.
 """
 function run_perp_shock_rh(;
     MA::Real,
@@ -212,6 +215,7 @@ function run_perp_shock_rh(;
     nsteps::Integer = 1500,
     seed::Integer = 1,
     t_avg_start::Real = 8.0,
+    observe = nothing,
 )
     N >= 8 || throw(ArgumentError("N must be ≥ 8"))
     nppc >= 1 || throw(ArgumentError("nppc must be positive"))
@@ -272,6 +276,7 @@ function run_perp_shock_rh(;
     alpha = T[]
     for st = 1:nsteps
         step_shock!(sh, ps, dt; NB = 2, injector = injector)
+        isnothing(observe) || observe(st, st * dt, sh, ps)
         if st * dt >= T(t_avg_start) && st % 20 == 0
             xf, _ = shock_front(sh.Bz, sh.x)
             isfinite(xf) || continue

@@ -435,7 +435,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-007 · **Acceptance dependencies:** [P25](#p25), [P32](#p32).
 
-**Current state:** Existing B/scalar summaries do not cover all full profiles. **Operator status:** open; owner not assigned.
+**Current state:** Case 28 source records normalized field and ion-moment histories from both codes, compares the front-aligned full profiles and writes time statistics. Its pinned build, physical-equivalence campaign and independent published time series still need acceptance. [Case 28](../validation/28_hybridvpic_perp_shock/README.md)
 
 **Read/change canonical owners:** `validation/28_hybridvpic_perp_shock/run.jl`, `validation/21_published_preisser2020_summary/run.jl`.
 

@@ -103,7 +103,14 @@ function _verify_attempt(root, identity; git = "git")
     haskey(files, output) ||
         throw(ReferenceFailure("Output is absent from the artifact manifest in $root"))
     files[output]["bytes"] > 0 || throw(ReferenceFailure("Empty reference output in $root"))
-    return (output = _inside(root, output), provenance = joinpath(root, "provenance.toml"))
+    companions = get(identity["source"], "companion_outputs", String[])
+    for companion in companions
+        haskey(files, companion) && files[companion]["bytes"] > 0 ||
+            throw(ReferenceFailure("Missing or empty reference companion: $companion in $root"))
+    end
+    result = (output = _inside(root, output), provenance = joinpath(root, "provenance.toml"))
+    return isempty(companions) ? result :
+           merge(result, (companions = map(path -> _inside(root, path), companions),))
 end
 
 function _tool(name; version = true)

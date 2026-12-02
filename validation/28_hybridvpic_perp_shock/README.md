@@ -1,11 +1,18 @@
 # Case 28 — Perpendicular-shock comparison with Hybrid-VPIC
 
-This case runs the committed [`shock_perp.cxx`](shock_perp.cxx) deck with external
-Hybrid-VPIC, extracts scalar shock metrics from its magnetic-field profile, and
-compares them with `run_perp_shock_rh` at the inferred shock-frame Mach number.
-The local run uses an RH-initialized shock. This comparison covers compression
-and overshoot; a shock-aligned profile comparison and broader model validation
-remain in [CAP-007](../../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#cap-007--independent-validation-and-comparative-evidence).
+The committed [Hybrid-VPIC deck](shock_perp.cxx) produces a final magnetic
+profile and a time series of the transverse-plane means of magnetic field,
+electron pressure, ion number density, ion momentum and ion momentum flux.
+The runner compares both scalar shock metrics and full perpendicular-shock
+profiles against the local [RH-initialized shock](../../src/verification/shock_sweep.jl).
+
+The two setups share perpendicular upstream geometry and normalized ion and
+electron beta of one. Hybrid-VPIC drives the shock from a wall in a box with
+one resolved transverse direction. The local run is one-dimensional and
+starts with the downstream state already loaded. Grid, timestep, particle
+count, smoothing, and resistivity differ. The outputs document discrepancies
+in this regime. A matched-configuration refinement study remains a separate
+acceptance gate. [Completeness plan](../../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#cap-007--independent-validation-and-comparative-evidence)
 
 ## Acceptance and artifacts
 
@@ -18,10 +25,28 @@ remain in [CAP-007](../../docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#cap-00
 - Relative compression difference no greater than 15%.
 - Inferred external shock-frame Mach number within 5% of 6.
 
-These are acceptance limits, not measurements from a fresh run. Passing these
-scalar checks alone does not validate the complete plasma model or explain a
-difference between the simulations. The runner writes metric and external-profile
-CSV files; the plot displays the external profile.
+The scalar limits above already existed. The updated deck and profile analysis
+await an end-to-end build and run on the pinned revision.
+
+[Profile analysis](profiles.jl) uses samples at each integer gyrotime from 12
+through 20. It finds the rightmost interior magnetic half-height crossing in
+each snapshot, subtracts the resulting front position, and fits a constant
+frame speed separately for each code. The analysis interpolates raw moments on
+the shared window from −12 to +12 ion inertial lengths in steps of 0.5 and
+subtracts the bulk contribution to obtain the six components of the central
+ion pressure tensor. Longitudinal velocity is reported relative to the fitted
+front speed. Ion velocities in both diagnostic paths receive a half-step
+centering correction. Hybrid-VPIC supplies its own transverse averages and its
+stored electron pressure. The local perpendicular field evolves only its
+longitudinal-grid profile of Bz and has zero Bx and By by construction.
+[Hybrid-VPIC ion moments](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/species_advance/standard/hyb_hydro_p.c) · [Hybrid-VPIC electron pressure](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/field_advance/standard/hyb_epress.cc)
+
+In addition to the original metrics and final external magnetic profile, the
+runner writes raw local snapshots, aligned snapshots from both solvers, the
+front history and fit residual, and per-position mean, temporal sample
+deviation and paired root-mean-square difference. Temporal sample deviation
+describes variation over the window. Sampling uncertainty, alignment
+sensitivity, independent published time series, and convergence remain open.
 
 ## Running
 
@@ -43,7 +68,7 @@ The [source lock](../reference_sources.toml) pins the full Hybrid-VPIC revision
 and the checksum of its README, which contains the BSD-3-Clause license.
 Each attempt retains the source checkout, deck and `injection.cxx`, actual build
 commands/log, compiled program, raw outputs and a TOML checksum manifest. The
-runner verifies the manifest before reading the profile and copies it into the
+runner verifies the manifest and requires both raw outputs before copying it into the
 artifact directory as `28_hybridvpic_perp_shock_provenance.toml`.
 
 New attempts live under `reference_cache/`; the older `vpic_build/` directory is
@@ -54,9 +79,9 @@ also accepts an explicit cache-directory argument. A writer lock prevents
 concurrent publication; inspect a stale lock before removal. Failed attempts
 never replace the last successful receipt.
 
-Missing tools and failed build commands produce a failed availability metric
-with the original diagnostic. Too few profile points fail their existing metric;
-malformed numeric input can raise a parsing error. These failures are not skips.
+Missing tools, failed builds, and missing raw outputs produce a failed
+availability metric with the original diagnostic. The scalar point-count gate
+and the history reader also surface short or malformed profiles.
 The case remains `default=false`, outside the default physics suite. Offline
 provenance mutation/failure tests run in the package test suite.
 

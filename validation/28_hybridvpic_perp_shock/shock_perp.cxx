@@ -584,6 +584,49 @@ sim_log( "Loading fields" );
 
 begin_diagnostics {
 
+  // Sample the normalized, cell-centered fields and ion moments every 1/Ω_ci.
+  // Average raw moments across the periodic plane before forming central moments.
+  if (step() % 200 == 0) {
+    species_t *sp = find_species_name("ion", species_list);
+    if (!sp || nproc() != 1) ERROR(("Shock profile requires one rank and the ion species."));
+    clear_hydro_array(hydro_array);
+    hyb_accumulate_hydro_p(hydro_array, sp, interpolator_array);
+    hyb_synchronize_hydro_array(hydro_array);
+
+    FileIO profile;
+    if (profile.open("shock_profiles.txt", step() == 0 ? io_write : io_append) != ok)
+      ERROR(("Cannot open shock_profiles.txt."));
+    const double inverse_plane = 1.0 / (grid->ny * grid->nz);
+    for (int i = 1; i <= grid->nx; ++i) {
+      double sum[14] = {};
+      for (int j = 1; j <= grid->ny; ++j) {
+        for (int k = 1; k <= grid->nz; ++k) {
+          const field_t &f = field(i, j, k);
+          const hydro_t &h = hydro_array->h[voxel(i, j, k)];
+          sum[0] += h.rho;
+          sum[1] += f.cbx;
+          sum[2] += f.cby;
+          sum[3] += f.cbz;
+          sum[4] += h.px;
+          sum[5] += h.py;
+          sum[6] += h.pz;
+          sum[7] += h.txx;
+          sum[8] += h.tyy;
+          sum[9] += h.tzz;
+          sum[10] += h.txy;
+          sum[11] += h.tyz;
+          sum[12] += h.tzx;
+          sum[13] += f.pexx;
+        }
+      }
+      const double x = grid->x0 + (i - 0.5) * grid->dx;
+      profile.print("%ld %.17g %.17g", (long)step(), time(), x);
+      for (int v = 0; v < 14; ++v) profile.print(" %.17g", sum[v] * inverse_plane);
+      profile.print("\n");
+    }
+    if (profile.close() != 0) ERROR(("Cannot close shock_profiles.txt."));
+  }
+
   // --- code-to-code comparison: dump the Bz(x) profile at the final step ---
   // (1D perpendicular shock, 1 rank; Bz/n frozen-in => compression and overshoot
   //  both follow from Bz(x). x is in cells; multiply by hx for d_i.)

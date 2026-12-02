@@ -4,9 +4,9 @@
 #
 # Hybrid-VPIC (LANL, github.com/lanl/vpic-kokkos@hybridVPIC) is a different, independent
 # kinetic-ion/fluid-electron hybrid PIC code. build_vpic.sh runs it for a PERPENDICULAR
-# shock matched to ours (θ=90°, β=1, Te=Ti, drift Mach 4 → shock-frame M_A≈6) and dumps
-# Bz(x). Since Bz/n is frozen-in, the Bz profile gives compression (Bz₂/Bz₁) and overshoot
-# (Bz_max/Bz₂); the shock-front speed gives the shock-frame M_A.
+# shock in a comparable regime (θ=90°, β=1, Te=Ti, wall-frame drift Mach 4).
+# The final Bz(x) retains the original scalar checks. Time-resolved ion moments
+# and fields support a separate shock-aligned comparison with explicit model differences.
 #
 # This is the nonlinear analog of case 27 (NHDS dispersion): a live external plasma code,
 # run from source, cross-checking our shock. VPIC source/binary/output are GITIGNORED.
@@ -20,6 +20,7 @@ using HybridPlasmaPIC, Printf
 if !isdefined(@__MODULE__, :ReferenceProvenance)
     include(joinpath(@__DIR__, "..", "reference_provenance.jl"))
 end
+include(joinpath(@__DIR__, "profiles.jl"))
 
 # compression, overshoot, shock-frame M_A from a wall-frame Bz(x) profile (cells, hx=1 d_i;
 # wall/downstream at low x, upstream at high x; taui = run time in Ω_ci⁻¹; Vd = drift Mach).
@@ -90,8 +91,17 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
         )
     end
 
+    external_history = _read_vpic_shock_history(only(reference.companions))
     v = _vpic_shock_metrics(x, bz; taui = 30.0, Vd = 4.0)
-    # ours at the matched shock-frame M_A
+    local_history = _ShockProfileSnapshot[]
+    observe = function (step, t, shock, particles)
+        # The RH driver uses Δt=0.02/Ω_ci. Sample once per gyrotime unit.
+        if step % 50 == 0 && first(_SHOCK_PROFILE_TIMES) <= t <= last(_SHOCK_PROFILE_TIMES)
+            push!(local_history, _local_shock_profile(t, shock, particles, 0.01))
+        end
+        return nothing
+    end
+    # Retain the original inferred shock-frame M_A for the local RH setup.
     o = run_perp_shock_rh(;
         MA = v.MA,
         β = 1.0,
@@ -101,7 +111,9 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
         Lx = 200.0,
         t_avg_start = 8.0,
         seed = 1,
+        observe,
     )
+    _write_shock_profile_comparison(artifact_dir, id, local_history, external_history)
     Xrh = rankine_hugoniot(MHDState(1.0, v.MA, 0.0, 1.0, 0.0, 1.0), 5 / 3).X
 
     over_band = max(0.0, 1.1 - v.overshoot, v.overshoot - 1.5)            # VPIC overshoot in Leroy's band
@@ -153,7 +165,7 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
         reference = ref,
         rows = rows,
         artifact = artifact,
-        notes = "Hybrid-VPIC provides an independent nonlinear perpendicular-shock profile. The validation checks VPIC's shock regime, kinetic compression bound, and ours-vs-VPIC compression/overshoot agreement.",
+        notes = "The scalar gates cover shock regime, kinetic compression and overshoot. The aligned profiles and time statistics are descriptive, with convergence and physical equivalence pending.",
     )
 end
 

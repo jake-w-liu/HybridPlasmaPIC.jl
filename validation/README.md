@@ -67,7 +67,7 @@ so outputs correspond to the current case selection.
 | `25_leroy1982_perp_shock` | sustained two-state perpendicular shock | published overshoot, compression and reflected-fraction comparisons; pointwise limitations in case README | all |
 | `26_hellinger2002_resolution` | perpendicular-shock resolution sweep | published maximum-gradient resolution trends | all |
 | `27_nhds_dispersion_comparison` | independent Hall-MHD eigenvalue oracle | pinned NHDS kinetic dispersion; does not evolve the production solver | all |
-| `28_hybridvpic_perp_shock` | production hybrid shock | pinned Hybrid-VPIC scalar shock comparisons | all |
+| `28_hybridvpic_perp_shock` | production hybrid shock | pinned Hybrid-VPIC scalar checks and time-resolved shock-aligned profiles | all |
 | `29_firehose_instability` | anisotropic hybrid ions | unstable/stable threshold and mode-amplification controls | all |
 | `30_ion_cyclotron_instability` | anisotropic hybrid ions | ion-cyclotron threshold and amplification controls | all |
 | `31_weibel_instability` | counterstreaming electromagnetic PIC | field-energy growth versus a nonstreaming control | all |
