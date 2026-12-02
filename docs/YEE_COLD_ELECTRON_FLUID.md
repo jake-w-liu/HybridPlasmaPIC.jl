@@ -199,6 +199,31 @@ transport preserves the periodic sum of the raw trace. The diagnostic
 for the two half-kicks, both for the latest step and cumulatively. Those
 changes are included in the existing kick-storage ledger.
 
+### Pressure isotropization
+
+Set `electron_isotropization_rate=ν` with `ten_moment=true` to include
+the constant local source `∂ₜΠ = ν (tr(Π) I/3 − Π)`. The default rate
+is zero. The rate is in inverse simulation time units. This closure
+changes the shape of the electron pressure tensor while preserving
+its trace, density and bulk momentum.
+[Johnson and Rossmanith, ten-moment closure](https://arxiv.org/abs/1010.0746)
+
+For a half-kick of duration `τ`, the source retains a fraction
+`r = 1/(1 + x + x²/2)` of the deviator, with `x = ν τ`. This rational
+approximation to `exp(-x)` agrees with it through the quadratic term,
+remains positive for finite nonnegative `x`, and tends to zero as
+`x` grows. The isotropic mean and the magnetic rotation commute, so
+the map stores `r R Π Rᵀ + (1-r) tr(Π) I/3` with one rounding per
+component. This convex combination preserves positive definiteness and
+does not decrease the determinant before rounding. The usual
+represented positive-definiteness checks still apply. Bulk Lorentz
+work and ion motion retain their existing updates.
+
+With a positive rate, `tensor_source_storage` reports the represented
+trace-energy changes for the combined magnetic and relaxation
+half-kicks. Their sum enters the kick-storage ledger once. With zero
+rate the diagnostic uses `tensor_rotation_storage`.
+
 ## Electron heat conduction
 
 Set `electron_conductivity=κ` with finite `κ>0` and an adiabatic index to
@@ -357,9 +382,12 @@ pressure-law schema.
 The ten-moment policy uses schema 6, with separate fixed- and mobile-ion
 tags. Restore checks six stored pressure vectors, positive definiteness,
 the exact energy and charge history, the acoustic limit and the rotation
-receipt format. The raw moments and stage tensors are rebuilt for the next
+receipt format. With a positive isotropization rate, schema 7 also binds
+the represented rate and source policy and carries the combined
+pressure-source receipt. The raw moments and stage tensors are rebuilt for the next
 step. Runtime qualification remains open for anisotropic wave speeds,
-magnetic rotation, transported off-diagonal pressure, the energy ledger,
+magnetic rotation, transported off-diagonal pressure, isotropization
+and the energy ledger,
 rollback, restart and complete-call cost.
 
 Qualification remains open on supported Julia runtimes. It includes independent

@@ -1,29 +1,30 @@
 const _YEE_PRESSURE_COMPONENTS = ((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3))
-const _YeeTensorRotationReceipt = NamedTuple{
+const _YeeTensorSourceReceipt = NamedTuple{
     (:last, :cumulative),NTuple{2,NTuple{2,_YeeColdElectronQ}},
 }
 
 struct _YeeElectronTensor{T}
+    isotropization_rate::T
     pressure::NTuple{6,Vector{T}}
     half::NTuple{6,Vector{T}}
     advected::NTuple{6,Vector{T}}
     candidate::NTuple{6,Vector{T}}
     raw::NTuple{6,Vector{_YeeColdElectronQ}}
     flux::NTuple{6,Vector{_YeeColdElectronQ}}
-    rotations::Base.RefValue{_YeeTensorRotationReceipt}
+    source_storage::Base.RefValue{_YeeTensorSourceReceipt}
 end
 
-function _yee_ten_moment_zero_rotations()
+function _yee_ten_moment_zero_source()
     z = zero(_YeeColdElectronQ)
     return (last = (z, z), cumulative = (z, z))
 end
 
-function _yee_ten_moment_workspace(::Type{T}, n) where {T}
+function _yee_ten_moment_workspace(n, rate::T) where {T}
     pressure() = ntuple(_ -> zeros(T, n), Val(6))
     exact() = ntuple(_ -> Vector{_YeeColdElectronQ}(undef, n), Val(6))
     return _YeeElectronTensor(
-        pressure(), pressure(), pressure(), pressure(), exact(), exact(),
-        Ref(_yee_ten_moment_zero_rotations()),
+        rate, pressure(), pressure(), pressure(), pressure(), exact(), exact(),
+        Ref(_yee_ten_moment_zero_source()),
     )
 end
 
@@ -96,18 +97,15 @@ function _yee_tensor_store!(dest, i, exact, message, ::Type{T}) where {T}
     return _yee_tensor_trace(represented) / 2
 end
 
-function _yee_ten_moment_rotate_row!(dest, source, i, B, ratio, duration, ::Type{T}) where {T}
-    xx, yy, zz, xy, xz, yz = map(component -> component[i], source)
-    isotropic = xx == yy == zz && iszero(xy) && iszero(xz) && iszero(yz)
-    if isotropic || all(iszero, B)
-        for c in eachindex(dest)
-            dest[c][i] = source[c][i]
-        end
-        return (_exact_rational(xx) + _exact_rational(yy) + _exact_rational(zz)) / 2
-    end
-    P = map(_exact_rational, (xx, yy, zz, xy, xz, yz))
+function _yee_ten_moment_deviator_retention(w::_YeeElectronTensor, duration)
+    _particle_stored_zero(w.isotropization_rate) && return one(_YeeColdElectronQ)
+    x = _exact_rational(w.isotropization_rate) * duration
+    # Positive second-order rational approximation to exp(-x).
+    return inv(1 + x * (1 + x / 2))
+end
+
+function _yee_ten_moment_rotate(P, B, scale)
     # The same right-cross-product Cayley map as the shared Boris kick.
-    scale = ratio * duration / 2
     t = map(b -> scale * b, B)
     tx, ty, tz = t
     t2 = sum(abs2, t)
@@ -126,13 +124,39 @@ function _yee_ten_moment_rotate_row!(dest, source, i, B, ratio, duration, ::Type
             sum(k -> R[row][k] * pressure_rows[k][col], 1:3)
         end
     end
-    rotated = map(_YEE_PRESSURE_COMPONENTS) do indices
+    return map(_YEE_PRESSURE_COMPONENTS) do indices
         row, col = indices
         sum(k -> rotated_left[row][k] * R[col][k], 1:3)
     end
-    _yee_tensor_trace(rotated) == _yee_tensor_trace(P) ||
-        error("exact Boris pressure rotation did not preserve its trace")
-    return _yee_tensor_store!(dest, i, rotated, "Boris-rotated pressure", T)
+end
+
+function _yee_ten_moment_source_row!(dest, source, i, B, scale, retention, ::Type{T}) where {T}
+    xx, yy, zz, xy, xz, yz = map(component -> component[i], source)
+    isotropic = xx == yy == zz && iszero(xy) && iszero(xz) && iszero(yz)
+    no_rotation = all(iszero, B)
+    if isotropic || (no_rotation && isone(retention))
+        for c in eachindex(dest)
+            dest[c][i] = source[c][i]
+        end
+        return (_exact_rational(xx) + _exact_rational(yy) + _exact_rational(zz)) / 2
+    end
+    P = map(_exact_rational, (xx, yy, zz, xy, xz, yz))
+    trace = _yee_tensor_trace(P)
+    rotated = no_rotation ? P : _yee_ten_moment_rotate(P, B, scale)
+    updated = if isone(retention)
+        rotated
+    else
+        # Isotropy commutes with the magnetic rotation. Keep both terms exact
+        # until the shared storage step.
+        isotropic_increment = (1 - retention) * trace / 3
+        ntuple(Val(6)) do c
+            weighted = retention * rotated[c]
+            c <= 3 ? weighted + isotropic_increment : weighted
+        end
+    end
+    _yee_tensor_trace(updated) == trace ||
+        error("exact ten-moment pressure source did not preserve its trace")
+    return _yee_tensor_store!(dest, i, updated, "ten-moment pressure after the source update", T)
 end
 
 function _yee_ten_moment_flux_row(s, w, density, i, mass)

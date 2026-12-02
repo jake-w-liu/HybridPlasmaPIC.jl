@@ -21,8 +21,14 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         (config = merge(config, (pressure_coefficient = model.pressure_coefficient,)))
     _adiabatic_electrons(model) &&
         (config = merge(config, (adiabatic_index = model.adiabatic_index,)))
-    model._tensor === nothing ||
-        (config = merge(config, (tensor_closure = :zero_heat_flux,)))
+    tensor = model._tensor
+    if tensor !== nothing
+        config = merge(config, (tensor_closure = :zero_heat_flux,))
+        _particle_stored_zero(tensor.isotropization_rate) || (config = merge(config, (
+            electron_isotropization_rate = tensor.isotropization_rate,
+            tensor_source_policy = :cayley_positive_rational_isotropization,
+        )))
+    end
     heat = model._conduction
     heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
     ions = model._ions
@@ -30,8 +36,16 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
     return merge(config, (ion_cloud_width = ions.shape.half_width, species = ions.binding))
 end
 
+_yee_tensor_checkpoint_receipt(tensor) = _particle_stored_zero(tensor.isotropization_rate) ?
+    :tensor_rotation_storage : :tensor_source_storage
+
 function _electron_fluid_checkpoint_policy(model)
-    if model._tensor !== nothing
+    tensor = model._tensor
+    if tensor !== nothing
+        if !_particle_stored_zero(tensor.isotropization_rate)
+            return model._ions === nothing ? (7, :periodic_relaxing_ten_moment_yee_v7) :
+                   (7, :periodic_cloud_relaxing_ten_moment_ions_v7)
+        end
         return model._ions === nothing ? (6, :periodic_ten_moment_yee_v6) :
                (6, :periodic_cloud_ten_moment_ions_v6)
     end
@@ -73,10 +87,9 @@ function _cold_checkpoint_locked(model::YeeColdElectronFluid)
     _adiabatic_electrons(model) && (data = merge(data, (internal_energy = model.internal_energy,)))
     tensor = model._tensor
     if tensor !== nothing
-        data = merge(data, (
-            pressure_tensor = tensor.pressure,
-            tensor_rotation_storage = tensor.rotations[],
-        ))
+        key = _yee_tensor_checkpoint_receipt(tensor)
+        receipt = NamedTuple{(key,)}((tensor.source_storage[],))
+        data = merge(data, (pressure_tensor = tensor.pressure,), receipt)
     end
     heat = model._conduction
     if heat !== nothing
@@ -210,7 +223,8 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     expected = model._ions === nothing ? _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS : _YEE_FLUID_ION_CHECKPOINT_FIELDS
     _adiabatic_electrons(model) && (expected = (expected..., :internal_energy))
     tensor = model._tensor
-    tensor === nothing || (expected = (expected..., :pressure_tensor, :tensor_rotation_storage))
+    tensor === nothing ||
+        (expected = (expected..., :pressure_tensor, _yee_tensor_checkpoint_receipt(tensor)))
     work = model._conduction
     work === nothing || (expected = (expected..., :conduction))
     _validate_checkpoint_container(saved, expected)
@@ -252,15 +266,15 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
         pressure isa NTuple{6,Vector{T}} ||
             throw(ArgumentError("ten-moment checkpoint needs six ordinary pressure vectors"))
         arrays = (arrays..., pressure...)
-        rotations = saved.tensor_rotation_storage
-        rotations isa _YeeTensorRotationReceipt && all(values -> all(isfinite, values), rotations) ||
-            throw(ArgumentError("ten-moment checkpoint rotation storage must use finite exact receipts"))
+        receipt = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor))
+        receipt isa _YeeTensorSourceReceipt && all(values -> all(isfinite, values), receipt) ||
+            throw(ArgumentError("ten-moment checkpoint source storage must use finite exact receipts"))
         if iszero(saved.step)
-            all(values -> all(iszero, values), rotations) ||
-                throw(ArgumentError("ten-moment checkpoint initial rotation storage must be zero"))
+            all(values -> all(iszero, values), receipt) ||
+                throw(ArgumentError("ten-moment checkpoint initial source storage must be zero"))
         elseif saved.step == 1
-            rotations.last == rotations.cumulative ||
-                throw(ArgumentError("ten-moment checkpoint first rotation must equal cumulative storage"))
+            receipt.last == receipt.cumulative ||
+                throw(ArgumentError("ten-moment checkpoint first source receipt must equal cumulative storage"))
         end
         pressure
     elseif _adiabatic_electrons(model)
@@ -333,7 +347,7 @@ function _restore_checkpoint_state!(model::YeeColdElectronFluid, state)
         tensor = model._tensor
         if tensor !== nothing
             foreach(copyto!, tensor.pressure, saved.pressure_tensor)
-            tensor.rotations[] = saved.tensor_rotation_storage
+            tensor.source_storage[] = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor))
         end
         for c = 1:3
             copyto!(model.momentum[c], saved.momentum[c])
@@ -369,7 +383,8 @@ Schema 4 keeps adiabatic internal energy and, when configured, mobile ions.
 Schema 5 adds active electron conductivity and its exact storage and face-update
 history.
 Schema 6 stores the six ten-moment pressure components and the rotation storage
-receipt.
+receipt. Schema 7 also binds the active isotropization policy and rate and stores
+the combined pressure-source receipt.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)
