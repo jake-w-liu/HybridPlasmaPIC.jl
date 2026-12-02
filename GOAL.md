@@ -122,8 +122,9 @@ presence, a focused test or a green primitive does not close a package.
   log `audit-evidence/2026-12-02/yee-g9-baseline-1883ba6.log`. A paired
   baseline run at `8644e7f` exposed a Float64 nonzero-B EM regression
   (3.91 MB -> 5.10 MB); branch `goal/p04-fieldsq-zero-20261202` (`1c832d7`)
-  skips exact zeros in the fast path and restores 1.33 MB, below baseline.
-  Exact-head run `46890651871` is queued. Branch
+  skips exact zeros in the fast path and restores 1.33 MB, below baseline;
+  paired 10k-step peak deltas are 0.623/0.917/1.050 GB versus the baseline
+  0.797/1.081/1.443 GB. Exact-head run `46890651871` is queued. Branch
   `goal/p19-sat-20261202` (`7a3d153`) added the exact normal-trace freeze gate
   (4 checks); run `46787815801` passed 29/29 and `main` is `7a3d153`. Branch
   `goal/p04-peak-20261202` (`f3fba9a`) adds the fresh-process Yee peak-memory

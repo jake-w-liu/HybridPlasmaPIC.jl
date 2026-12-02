@@ -608,6 +608,14 @@ Run `46787815801` at `7a3d153` passed **29/29**; `main` advanced
 (4 checks).
 
 ### Paired G9 baseline exposes and fixes a Float64 fast-path regression (2026-12-02)
+The same `benchmark/yee_peak_memory.jl` was copied into the baseline
+`8644e7f` worktree and run on both revisions. Ten-thousand-step peak deltas at
+baseline: longitudinal 0.797 GB, EM zero 1.081 GB, EM nonzero 1.443 GB. After
+the zero-skip fix (`1c832d7`): 0.623/0.917/1.050 GB (-22%/-15%/-27%), all below
+baseline. Before the fix the same harness showed EM nonzero 2.74 GB, so the
+zero-span accumulation also dominated the high-water peak for that profile.
+
+
 
 The same `benchmark/yee_coupled_steps.jl` was run at baseline `8644e7f` and
 current `fb29aef` (logs
