@@ -16,29 +16,32 @@ struct _AdaptiveQ1Electrode
 end
 struct _AdaptiveQ1Data{M}
     mesh::M
-    elements::Vector{Matrix{_CompositeQ}}
+    stencils::Vector{Matrix{_CompositeQ}}
+    stencil_index::Vector{Int}
     diagonal::Vector{_CompositeQ}
     scale::_CompositeQ
     electrode::Union{Nothing,_AdaptiveQ1Electrode}
 
     function _AdaptiveQ1Data{M}(
         mesh::M,
-        elements::Vector{Matrix{_CompositeQ}},
+        stencils::Vector{Matrix{_CompositeQ}},
+        stencil_index::Vector{Int},
         diagonal::Vector{_CompositeQ},
         scale::_CompositeQ,
         electrode::Union{Nothing,_AdaptiveQ1Electrode},
     ) where {M}
-        return new{M}(mesh, elements, diagonal, scale, electrode)
+        return new{M}(mesh, stencils, stencil_index, diagonal, scale, electrode)
     end
 end
 function _AdaptiveQ1Data(
     mesh::M,
-    elements::Vector{Matrix{_CompositeQ}},
+    stencils::Vector{Matrix{_CompositeQ}},
+    stencil_index::Vector{Int},
     diagonal::Vector{_CompositeQ},
     scale::_CompositeQ,
     electrode::Union{Nothing,_AdaptiveQ1Electrode},
 ) where {M}
-    return _AdaptiveQ1Data{M}(mesh, elements, diagonal, scale, electrode)
+    return _AdaptiveQ1Data{M}(mesh, stencils, stencil_index, diagonal, scale, electrode)
 end
 _acq_max(a) = maximum(abs, a; init = zero(_CompositeQ))
 function _acq_element(lower::NTuple{D}, upper) where {D}
@@ -61,36 +64,38 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
 end
 function _acq_data(mesh, gradient, corners = nothing)
     # Translating a dyadic cell leaves its exact Q1 stiffness unchanged.
-    # Keep independent matrix containers while assembling one stencil per level.
-    stencils = Dict{Int,Matrix{_CompositeQ}}()
-    elements = Vector{Matrix{_CompositeQ}}(undef, length(mesh.addresses))
+    by_level = Dict{Int,Int}()
+    stencils = Matrix{_CompositeQ}[]
+    stencil_index = Vector{Int}(undef, length(mesh.addresses))
     for (k, (level, _)) in enumerate(mesh.addresses)
-        stencil = get!(stencils, level) do
-            _acq_element(mesh.lower[k], mesh.upper[k])
+        stencil_index[k] = get!(by_level, level) do
+            push!(stencils, _acq_element(mesh.lower[k], mesh.upper[k]))
+            length(stencils)
         end
-        elements[k] = copy(stencil)
     end
     diagonal = fill(zero(_CompositeQ), length(mesh.free))
-    for k in eachindex(elements),
-        (a, raw_a) in enumerate(mesh.corners[k]),
-        (b, raw_b) in enumerate(mesh.corners[k])
-
-        coefficient = elements[k][a, b]
-        for (master_a, pa) in mesh.rows[raw_a], (master_b, pb) in mesh.rows[raw_b]
-            master_a == master_b || continue
-            f = mesh.free_index[master_a]
-            iszero(f) || (diagonal[f] += pa * coefficient * pb)
+    for k in eachindex(stencil_index)
+        stencil = stencils[stencil_index[k]]
+        vertices = mesh.corners[k]
+        for (a, raw_a) in enumerate(vertices), (b, raw_b) in enumerate(vertices)
+            coefficient = stencil[a, b]
+            for (master_a, pa) in mesh.rows[raw_a], (master_b, pb) in mesh.rows[raw_b]
+                master_a == master_b || continue
+                f = mesh.free_index[master_a]
+                iszero(f) || (diagonal[f] += pa * coefficient * pb)
+            end
         end
     end
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("composite free Q1 diagonal is not positive"))
-    electrode = _acq_electrode(mesh, elements, gradient, corners)
-    return _AdaptiveQ1Data(mesh, elements, diagonal, maximum(diagonal), electrode)
+    electrode = _acq_electrode(mesh, stencils, stencil_index, gradient, corners)
+    return _AdaptiveQ1Data(mesh, stencils, stencil_index, diagonal, maximum(diagonal), electrode)
 end
 function _acq_validate(data, mesh, gradient, corners = nothing)
     data.mesh === mesh || throw(ArgumentError("composite Q1 operator mesh binding changed"))
     expected = _acq_data(mesh, gradient, corners)
-    isequal(data.elements, expected.elements) &&
+    isequal(data.stencils, expected.stencils) &&
+        isequal(data.stencil_index, expected.stencil_index) &&
         isequal(data.diagonal, expected.diagonal) &&
         data.scale == expected.scale &&
         _acq_same_electrode(data.electrode, expected.electrode) ||
@@ -119,31 +124,36 @@ function _acq_raw_potential(data::_AdaptiveQ1Data, phi)
     data.electrode === nothing || map!(+, raw, raw, data.electrode.raw)
     return raw
 end
-function _acq_apply(mesh, elements, u)
+function _acq_apply(mesh, stencils, stencil_index, u)
     length(u) == length(mesh.masters) ||
         throw(DimensionMismatch("composite master operand length differs"))
     raw = _acq_expand(mesh, u)
     out = fill(zero(_CompositeQ), length(mesh.masters))
-    for k in eachindex(elements), (a, v) in enumerate(mesh.corners[k])
-        value = sum(
-            b -> elements[k][a, b] * raw[mesh.corners[k][b]],
-            eachindex(mesh.corners[k]);
-            init = zero(_CompositeQ),
-        )
-        for (master, coefficient) in mesh.rows[v]
-            out[master] += coefficient * value
+    for k in eachindex(stencil_index)
+        stencil = stencils[stencil_index[k]]
+        vertices = mesh.corners[k]
+        for (a, v) in enumerate(vertices)
+            value = sum(
+                b -> stencil[a, b] * raw[vertices[b]],
+                eachindex(vertices);
+                init = zero(_CompositeQ),
+            )
+            for (master, coefficient) in mesh.rows[v]
+                out[master] += coefficient * value
+            end
         end
     end
     return out
 end
-_acq_apply(data::_AdaptiveQ1Data, u) = _acq_apply(data.mesh, data.elements, u)
+_acq_apply(data::_AdaptiveQ1Data, u) =
+    _acq_apply(data.mesh, data.stencils, data.stencil_index, u)
 
-function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, gradient, ::Nothing) where {D}
+function _acq_electrode(mesh::CartesianAMRHierarchy{D}, stencils, stencil_index, gradient, ::Nothing) where {D}
     all(iszero, gradient) && return nothing
     slope = map(_exact_rational, gradient)
     voltage(point) = sum(d -> slope[d] * point[d], 1:D)
     energy = prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2
-    return _acq_electrode_lift(mesh, elements, voltage, energy)
+    return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
 end
 
 @inline _acq_corner_voltage(value::Tuple{_CompositeQ}, ::Tuple{}) = only(value)
@@ -157,7 +167,7 @@ end
     return _acq_corner_voltage(value, Base.tail(x))
 end
 
-function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, _, corners::Tuple) where {D}
+function _acq_electrode(mesh::CartesianAMRHierarchy{D}, stencils, stencil_index, _, corners::Tuple) where {D}
     lengths = map(_exact_rational, mesh.L)
     values = map(_exact_rational, corners)
     voltage(point) = _acq_corner_voltage(values, map(/, point, lengths))
@@ -166,15 +176,15 @@ function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, _, corners::Tu
     box = _acq_element(ntuple(_ -> zero(_CompositeQ), D), lengths)
     energy =
         sum(values[a] * box[a, b] * values[b] for a in eachindex(values), b in eachindex(values)) / 2
-    return _acq_electrode_lift(mesh, elements, voltage, energy)
+    return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
 end
 
-function _acq_electrode_lift(mesh, elements, voltage, energy)
+function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
     raw = map(voltage, mesh.vertices)
     master = raw[mesh.masters]
     _acq_expand(mesh, master) == raw ||
         throw(ArgumentError("electrode voltage violates a composite constraint"))
-    reaction = _acq_apply(mesh, elements, master)
+    reaction = _acq_apply(mesh, stencils, stencil_index, master)
     all(i -> iszero(reaction[i]), mesh.free) ||
         throw(ArgumentError("electrode voltage is not discrete harmonic"))
     sum(i -> master[i] * reaction[i], eachindex(master)) / 2 == energy >= 0 ||

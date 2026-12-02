@@ -352,8 +352,8 @@ function _ace_physical_arrays(state; geometry = true)
     return arrays
 end
 function _ace_operator_arrays!(arrays, operator)
-    push!(arrays, operator.elements, operator.diagonal)
-    append!(arrays, operator.elements)
+    push!(arrays, operator.stencils, operator.stencil_index, operator.diagonal)
+    append!(arrays, operator.stencils)
     electrode = operator.electrode
     electrode === nothing || push!(arrays, electrode.master, electrode.raw, electrode.reaction)
     return arrays
