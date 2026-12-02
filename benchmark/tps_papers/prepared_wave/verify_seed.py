@@ -39,6 +39,10 @@ def array(path, raw, key):
     return x
 
 
+def encode(c):
+    return [[float(y.real), float(y.imag)] for y in c]
+
+
 def beam_source(root, d, n=160):
     for name, h in SOURCES.items():
         checked(root / "exploration_next" / name, h)
@@ -221,9 +225,6 @@ def verify_seed(root, bound, pair, pair_sha, history_sha, reset_sha):
         bound = [float(np.min(f - 2 * np.abs(gg).sum(1))) for f in (f0, f1)]
         require(min(bound) >= 0, "negative seed at some phase")
 
-        def encode(c):
-            return [[float(y.real), float(y.imag)] for y in c]
-
         report[s] = dict(
             actual_modal_number=encode(dn),
             actual_modal_lab_flux=encode(dp),
@@ -238,6 +239,13 @@ def verify_seed(root, bound, pair, pair_sha, history_sha, reset_sha):
     return dict(
         pair_sha256=pair_sha,
         measured_ambient=report,
+        weighted_beam_charge=encode(rb),
+        weighted_beam_lab_charge_current=encode(jb),
+        total_modal_charge=encode(rho),
+        total_modal_lab_charge_current=encode(J),
+        code_positive_field=encode(E),
+        initial_counts=[[h[s]["count"] for s in ("e", "i")] for h in obs],
+        bound_seed_histogram_sha256=[row["histogram_sha256"] for row in lineages],
         beam_seed_max_abs_error=gerr,
         Ie_Faddeeva=float(Ie),
         gauss_error=gauss,
