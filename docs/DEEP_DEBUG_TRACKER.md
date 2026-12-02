@@ -1,6 +1,6 @@
 # Plasma simulation audit and implementation tracker
 
-Updated: 2026-11-09 (Asia/Taipei). The full goal remains **incomplete; Codex stops at the requested OpenCode handoff**.
+Updated 2026-12-02 (Asia/Taipei). The full simulator goal is active and incomplete.
 
 The goal covers correctness, measured optimization and the complete CAP-001–011
 implementation backlog. Source implementation, executable acceptance, physical
@@ -32,7 +32,38 @@ Each model guide owns its equations, centering and method-specific limits.
 
 ## Current progress
 
-**Handoff/stop snapshot (2026-11-09):** follow the [detailed OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) and [complete acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md). All workers have finished and frozen their work; OpenCode has not started. Code baseline is `5aa6285`, CGL integrated but unexecuted. The nine-path controller is frozen and unadopted; flux conduction is an unapproved proposal. **VERIFIED current loader blocker:** `src/models/empic_collection.jl:1430/1854`, confirmed by [job 129005385324](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42570140304/job/129005385324) and the [MPI artifact](../handoff/2026-11-09/ci/MPI_FAILURE_ARTIFACT.json). New 91/99-report JET failures still need complete disposition. Main has not received this unaccepted stack. The plan and [priority register](../handoff/2026-11-09/ISSUE_REGISTER.json) supersede assignments and current-tense work descriptions in the dated development history below; those records retain their exact historical scope.
+### Fresh audit resumed on 2026-12-02
+
+The starting revision is `f3fba9aecbeaae0009dd878feb4ff75157829d88` on `main`.
+Its exact commit passed 29/29 jobs in [validation run 46798933951](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951), including Julia 1.13.4, the [current stable Julia release](https://julialang.org/downloads/). The separate [main run 46808289621](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46808289621) was canceled. A new isolated worktree tracks `codex/resume-deep-debug-20261202`. OpenCode's later evidence and pending items are preserved on its [execution branch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/dd735e4/GOAL.md) and checked against source and run results before acceptance.
+
+The [79-milestone crosswalk](OPENCODE_ACCEPTANCE_TRACKER.md), [44 work packages](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages), and [support matrix](OPENCODE_SUPPORT_MATRIX.md) define the remaining scope. The original snapshot has 23 legacy checks and 56 open rows. New source and partial acceptance stay in the tables below until the full row is verified.
+
+| Surface | Fresh audit entry points and obligations | Coverage at this snapshot |
+| --- | --- | --- |
+| CAP-001 / CAP-010 collisions and sources | Local pair ownership, arbitrary weights, reaction growth, RNG and source composition and restore. Measure full init/call/diagnostic/restore cost on serial and production backends. | Source map identified. Recheck OpenCode's collision baselines and the shared restore path. Growth and device composition remain open. |
+| CAP-002 bounded and open EM | Exact cloud charge/current/gather and source work. Compare actual wall events, absorbers and field/particle evolutions with independent oracles. | Traced the closed and periodic users of the path primitive. Yee resource fixes under remote verification. General material events and coupled open boundaries remain open. |
+| CAP-003 / CAP-004 MPI and devices | Actual pencil distributions, owned/ghost/transport/restart, CUDA/Metal residency, range and real hardware resources. | Baseline workflow provides 2/4/8-rank and CUDA host checks. Fresh source coverage and actual device/multi-node acceptance remain open. |
+| CAP-005 implicit solvers | True residuals, midpoint amplification, budgets, rejection/retry, schema and full-call resource targets. | Reviewed one independent spatial Hall-wave amplification case. Nonlinear timestep advice, further coupled regimes and resource acceptance remain open. |
+| CAP-006 geometry, gyrokinetics and AMR | Annulus and map metrics, weighted adjoints, equilibrium/phase control, FLR and composite regridding. | OpenCode evidence is retained. Fresh whole-family correctness/resource review and missing axis, kinetic EM and AMR production compositions remain open. |
+| CAP-007 scientific validation | Independent wave and nonlinear profile datasets, refinement, uncertainty and accuracy-matched comparisons. | Cases and external-data prerequisites mapped by P25–P28. Fresh scientific execution and resources remain open. |
+| CAP-008 species and time control | Legacy versus scheduled/full-time phase, continuity, actual branch forces and controller/restore state. | Traced shared and legacy collection field inventory mismatch. Controller portability, error effectivity, NGP, resource and composition gates remain open. |
+| CAP-009 full-Hall open shocks | Mixed projection, divergence/current and work, SAT/reservoir/birth, reflectivity and timestep ranges. | Reviewing the reported D3 projection inconsistency from source and an independent witness. OpenCode's mechanism explanation needs fresh evidence. |
+| CAP-011 electron physics | Heat flux, full momentum drag, inertia, pressure tensor work, stability and checkpoint policy. | Flux-limited implementation tracks the scoped [design decision](FLUX_LIMITED_ELECTRON_CONDUCTION_DECISION.md). Verified numerical, resource and broader-domain evidence is pending. |
+| P42–P43 integration and release | Full applicable independent audit pass, measured tradeoffs, all required hardware, Julia compatibility, publication and docs. | Initial audit pass underway. Complete coverage and release acceptance remain open. |
+
+| Finding or implementation | Evidence | Fresh state |
+| --- | --- | --- |
+| Yee peak-memory units | `benchmark/yee_peak_memory.jl` applied a Linux factor of 1,024 to `Sys.maxrss()`. Julia documents bytes on [1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/sysinfo.jl#L371-L379) and [1.13.4](https://github.com/JuliaLang/julia/blob/v1.13.4/base/sysinfo.jl#L407-L415). | Corrected in `d4939e1`. Linux readings from the old implementation were overstated by that factor. Peak differences from separate processes remain observational. |
+| Exact Yee path cost | `src/coupling/shapes.jl` previously evaluated three clipped fourth powers even off the support. On the right tail their exact combination simplifies to `t²/2 + a²/12`. `src/coupling/yee_transverse.jl` computed the path even when both transverse source factors were exactly zero. | Consolidated the exact primitive and skip the zero terms in `d4939e1`. Compare warmed allocation traffic for the same EM profiles on both Julia versions, with preserved independent path/current, seam and rollback controls. Timings and peak evidence are separate observations. |
+| Implicit Hall wave | The reduced shock CN controls do not exercise an independently assembled nonuniform coupled ion/field mode. `test/test_implicit_hybrid.jl` now compares the published samples to the exact two-component midpoint amplification on a closed helical subspace. | Added in `f3f7d6e`. The two polarizations and two step sizes in Float32/64 await remote runtime acceptance. |
+| Checkpoint fields by name | `src/io/checkpoint.jl` accepts named fields in any order but dispatches restore by identical key sequence. Legacy collection and Yee raw restores can update particles before reaching that method. Other callers can reject admitted field orders while staging. | Confirmed source trace. Canonical repair in review, with independent round-trip and rejection checks due remotely. |
+
+The [candidate full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46813416312), [Yee essentials and resource run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46813446393), and [Yee resource baseline](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46813273232) were submitted for the starting slices. This audit runs Julia, its formatter and resource measurements on GitHub.
+
+### November handoff history
+
+**Historical handoff snapshot (2026-11-09):** follow the [detailed OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) and [complete acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md). All workers have finished and frozen their work; OpenCode has not started. Code baseline is `5aa6285`, CGL integrated but unexecuted. The nine-path controller is frozen and unadopted; flux conduction is an unapproved proposal. **VERIFIED current loader blocker:** `src/models/empic_collection.jl:1430/1854`, confirmed by [job 129005385324](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42570140304/job/129005385324) and the [MPI artifact](../handoff/2026-11-09/ci/MPI_FAILURE_ARTIFACT.json). New 91/99-report JET failures still need complete disposition. Main has not received this unaccepted stack. The plan and [priority register](../handoff/2026-11-09/ISSUE_REGISTER.json) supersede assignments and current-tense work descriptions in the dated development history below; those records retain their exact historical scope.
 
 **OpenCode execution entry (2026-11-09):** the packet verified PASS and the
 seven primary hashes still match. P01 repaired both parser ternaries and the new

@@ -1,6 +1,6 @@
 # Plasma simulator completeness and implementation plan
 
-**OpenCode handoff (2026-11-09):** use the [44-package implementation/acceptance plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) and [complete 79-milestone crosswalk](OPENCODE_ACCEPTANCE_TRACKER.md). Codex stops; all workers are finished. No new acceptance checkbox is raised. Current source has a verified loader blocker and pending CI/science/resources. Historical source assessments below retain their pinned scope.
+The [current audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records the December resumption after OpenCode. The [44-package plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) and [79-milestone crosswalk](OPENCODE_ACCEPTANCE_TRACKER.md) define the full scope. The initial findings below retain their dated source references.
 
 Initial source assessment: **2026-10-23**, revision
 `bf2a8bc615f514f8d2868934849bf44814140bbb`. This document plans work; it does not

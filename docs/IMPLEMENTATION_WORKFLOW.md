@@ -1,18 +1,14 @@
 # Parallel implementation workflow
 
-Updated 2026-11-09. **Codex stops at the user's requested OpenCode handoff. All workers have finished.** The full simulator goal remains incomplete; OpenCode has not started. No exclusive writer assignment carries over implicitly.
+Updated 2026-12-02. Codex resumed after OpenCode contributed fixes, implementation and acceptance evidence. See the [current audit and implementation status](DEEP_DEBUG_TRACKER.md#current-progress). The full simulator goal remains incomplete.
 
 The [OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) owns P00–P43, dependency ordering, parallel lanes and G1–G10 acceptance. The [79-row tracker](OPENCODE_ACCEPTANCE_TRACKER.md) maps every original requirement; the [original completeness plan](PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md) retains milestone history. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) retains checked revisions and historical failures. The [packet index](../handoff/2026-11-09/README.md) identifies all frozen work and hashes.
 
-## Starting revision and blockers
+## Starting revision
 
-Source baseline is `5aa628513fb854c96b2b387780edef1ea1faa66b` on `implement/cgl-integration-20261109`; the final handoff adds docs and evidence only. Accepted-main snapshot is `9b4d363806722319c2241e4af04ed1ed1da00119`, whose [26-job run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753) is green. The unaccepted source stack has not been promoted to main.
+The December audit starts from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d88`. The same commit passed [all 29 validation jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951). Keep the November handoff and its hashes as the historical record. Read the current tree and raw CI before accepting any implementation or measurement from either operator.
 
-P00 verifies frozen artifacts, primary dirty-work hashes and the compiler ledger in an isolated checkout. P01 repairs the verified parser failures in `src/models/empic_collection.jl:1430/1854` first, then classifies all complete added JET trees and fixes actual format/focused/MPI failures. The [priority register](../handoff/2026-11-09/ISSUE_REGISTER.json) names the checked evidence. No actual billing exception is established.
-
-CGL source and its 238-line essential are integrated, with new execution/science/resource acceptance pending. The complete nine-path controller is frozen but unadopted and retains the parser defect; P30 must reconcile P01 and review the entire final patch. The flux-limited transport design is frozen and unapproved; P40 must settle the physical/domain decisions before source edits.
-
-SpectralOperators 0.1.9 registration/tag/release are complete. HPIC requires that version; compatibility with actual minimum/latest Julia remains part of current/final qualification.
+Independent lanes now cover checkpoint and EMPIC phase, Yee accuracy and cost, implicit amplification and mixed Hall projection, and flux-limited electron conduction. The audit tracker records the scope and evidence. Acceptance of the wider solver, backend, scientific and resource requirements continues through P00–P43.
 
 ## File ownership and parallel work
 
@@ -28,12 +24,12 @@ No local Julia/parser/compiler/formatter/test/numerical-proxy/profiler/MPI/devic
 
 Keep all numerical assertions, compiler caps/filters, the 34-entry compiler ledger and fixed resource limits unchanged. Download and inspect raw failures; do not suppress a gate or classify actual code failures as billing. Actual hardware is required for backend claims.
 
-Use the existing remote `Implementation essentials` workflow for focused suites. `suite=format-candidate` prepares an exact formatter artifact after the loader fix; review/apply its hunks only after the affected writer has handed off. Preparation success does not accept input formatting or physics. Re-run real full-CI formatting and complete exact-head checks afterward.
+Use the existing remote `Implementation essentials` workflow for focused suites. `suite=format-candidate` prepares an exact formatter artifact for changed Julia files; review/apply its hunks only after the affected writer has handed off. Preparation success does not accept input formatting or physics. Re-run real full-CI formatting and complete exact-head checks afterward.
 
 Push every coherent reviewed change to a validation branch. Promote that exact revision to main after all required CI passes; re-check any merge/rebase result whose source differs. Record immutable SHA, actual runtime/dependencies, raw logs and separate scientific/resource acceptance. Read back main and its CI after publication. Billing exceptions require direct evidence and never establish unexecuted science/hardware acceptance.
 
-## Stop boundary and completion
+## Completion
 
 The handoff plan covers 44 executable work packages and every one of the 79 original milestones. The 23 legacy-checked / 56-open count is 29.1% of an unweighted checklist; it does not measure full simulator completeness. All eleven capability areas retain work.
 
-OpenCode resumes with P00/P01, then executes independent ready packages and dependency joins. Full closure requires the complete model/support matrix, all applicable G1–G10 evidence, final whole-code audit and measured optimization, current docs, minimum/latest Julia compatibility, accepted main publication and its green CI. Codex performs no further implementation after this handoff.
+Execute independent ready packages and their dependency joins. Full closure requires the complete model/support matrix, all applicable G1–G10 evidence, final whole-code audit and measured optimization, current docs, minimum/latest Julia compatibility, accepted main publication and its green CI.

@@ -1,6 +1,6 @@
 # HybridPlasmaPIC.jl
 
-**Implementation handoff (2026-11-09):** [OpenCode plan and acceptance criteria](docs/OPENCODE_IMPLEMENTATION_HANDOFF.md) · [complete progress tracker](docs/OPENCODE_ACCEPTANCE_TRACKER.md). Codex has stopped; full simulator implementation and current candidate acceptance remain incomplete.
+**Simulator development:** Follow the [audit and progress tracker](docs/DEEP_DEBUG_TRACKER.md#current-progress) and the [complete acceptance plan](docs/OPENCODE_IMPLEMENTATION_HANDOFF.md).
 
 A research-grade **hybrid particle-in-cell (PIC) plasma solver** in Julia:
 kinetic ions (Boris-pushed macroparticles), massless fluid electrons

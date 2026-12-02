@@ -1,6 +1,6 @@
 # OpenCode package status
 
-Updated 2026-11-09. This is the live operator status for the 44 work packages.
+This table records operator evidence for the 44 work packages. The [December audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records the latest verification and supersedes historical status descriptions.
 It does not rewrite the frozen `handoff/2026-11-09/WORK_PACKAGES.json`; that
 packet remains the historical handoff. `open` still means at least one
 applicable G1–G10 gate is missing.
@@ -10,7 +10,7 @@ Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 
 | Package | Status | Current evidence / next gate |
 |---|---|---|
-| P00 Freeze and reconcile | complete | 40/40 frozen packet artifacts hash-match; primary head `563888f` and all 7 protected files hash-match; baseline `5aa6285` is an ancestor of the isolated checkout and its `src/ext/test/Project.toml/.github/workflows` tree hash `39b83f…` matches `CODE_TREE_BASELINE.txt`; support matrix F01–F34 plus cross-cutting variants is present. Host: Apple M5, macOS 26.5.1, Julia 1.12.7/1.13.1 local; exact-head CI uses 1.12.7/1.13.3. OpenCode is the named integration owner and sole active writer; lane boundaries are in `PLAN.md`. |
+| P00 Freeze and reconcile | complete | 40/40 frozen packet artifacts hash-match; primary head `563888f` and all 7 protected files hash-match; baseline `5aa6285` is an ancestor of the isolated checkout and its `src/ext/test/Project.toml/.github/workflows` tree hash `39b83f…` matches `CODE_TREE_BASELINE.txt`; support matrix F01–F34 plus cross-cutting variants is present. Host: Apple M5, macOS 26.5.1, Julia 1.12.7/1.13.1 local; exact-head CI uses 1.12.7/1.13.3. OpenCode was the integration owner during this step. Current owners and scope are in the audit tracker. |
 | P01 Close CI/compiler regressions | complete | Exact-head [run 42818184257](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42818184257) at `3d35fa3` passes **29/29 jobs**: all 11 groups on Julia 1.12.7 and 1.13.3, formatting, 2-/4-/8-rank MPI and both CUDA host loads. Group 11 records **86** (1.12.7) / **77** (1.13.3) whole-package JET reports with package-located **0** against the unchanged cap 86; the `main` baseline was re-measured at 86/79 ([run 42765960739](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42765960739)). Full groups include Aqua and the concrete JET calls. Later commits are documentation only; the source tree matches `3d35fa3`. |
 | P02 Serial collision resources | science accepted | `test_collisions.jl` passes on Julia 1.13.1/SpectralOperators 0.1.9, covering BGK/Coulomb/MCC/ionization conservation, unequal weights, odd-N, extreme scales, determinism, transactional failure and alias checks; `test_collisional_physics.jl` passes 896+60 invariants. The registered suites are in the green 29/29 exact-head run 42832925198. M013 complete-call timing/allocation/peak-memory and extreme-occupancy production targets remain open. |
 | P03 Rank/device collisions | open | Depends P02/P08/P13; no real-rank/device acceptance. |
