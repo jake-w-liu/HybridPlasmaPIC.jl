@@ -206,6 +206,7 @@ function _archive_run(
         MaxwellVacuum,
         YeeConductiveLayer,
         YeePML,
+        AntennaHybridStepper,
         CollisionalHybridStepper,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,

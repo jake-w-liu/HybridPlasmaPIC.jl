@@ -1410,6 +1410,7 @@ function _save_checkpoint(
         MaxwellVacuum,
         YeeConductiveLayer,
         YeePML,
+        AntennaHybridStepper,
         CollisionalHybridStepper,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,

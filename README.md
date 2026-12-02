@@ -206,6 +206,9 @@ unverified. See
 Evolving pressure must remain finite and nonnegative at every RK4 stage;
 rejected steps restore public state without clipping pressure. See the
 [initialization, timestep, restart, and energy guide](docs/EVOLVING_ELECTRONS.md).
+`AntennaHybridStepper` drives the periodic ideal evolving-pressure solver with
+an owned spatial electric profile. It records the signed magnetic work and
+the opposite change in the external reservoir. [Source phase and restart](docs/ANTENNA_HYBRID.md).
 The standalone `advance_electron_pressure!` remains a forward-Euler building
 block; it does not provide the coupled stepper's validation or rollback.
 

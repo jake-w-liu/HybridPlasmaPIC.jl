@@ -117,6 +117,7 @@ include("electrons/flux_limited_conduction.jl")
 include("integrators/abstract_integrator.jl")
 include("integrators/gmres_storage.jl")
 include("integrators/extrapolated_leapfrog.jl")
+include("integrators/antenna_hybrid.jl")
 include("electrons/thermal_exchange.jl")
 include("integrators/collisional_hybrid.jl")
 include("integrators/camcl.jl")
@@ -202,6 +203,7 @@ include("parallel/mpi.jl")
 # --- IO ---
 include("io/publication.jl")
 include("io/checkpoint.jl")
+include("io/antenna_hybrid_checkpoint.jl")
 include("io/static_composite_electrostatic_checkpoint.jl")
 include("io/dynamic_composite_electrostatic_checkpoint.jl")
 include("io/adaptive_composite_electrostatic_checkpoint.jl")
@@ -304,6 +306,8 @@ export ElectronClosure,
     advance_electron_pressure!,
     electron_velocity!
 export HybridStepper,
+    AntennaHybridStepper,
+    antenna_work,
     ImplicitHybridStepper,
     ImplicitHybridSolveReport,
     ImplicitHybridConvergenceError,

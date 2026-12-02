@@ -30,6 +30,7 @@ struct AntennaHybridStepper{D,T,S<:HybridStepper{D,T}}
     _scratch::NTuple{3,Array{T,D}}
     _active::Bool
     _work::Base.RefValue{Union{Nothing,_AntennaHybridWork}}
+    _source_clock::Base.RefValue{Tuple{T,Int,T}}
     _pending::Base.RefValue{_AntennaHybridWork}
     _busy::Threads.Atomic{Bool}
 end
@@ -57,6 +58,7 @@ function AntennaHybridStepper(
         map(similar, profile),
         any(a -> any(!iszero, a), profile),
         Ref{Union{Nothing,_AntennaHybridWork}}(nothing),
+        Ref((zero(T), 0, zero(T))),
         Ref(_empty_antenna_work()),
         Threads.Atomic{Bool}(false),
     )
@@ -68,21 +70,35 @@ function _acquire_antenna_hybrid!(st::AntennaHybridStepper)
     return nothing
 end
 
+_antenna_hybrid_clock(inner) = (inner.time[], inner.step[], inner.last_dt[])
+
+function _antenna_hybrid_work(st::AntennaHybridStepper)
+    work = st._work[]
+    work === nothing && throw(ArgumentError("initialize the antenna hybrid state first"))
+    isequal(st._source_clock[], _antenna_hybrid_clock(st.inner)) ||
+        throw(ArgumentError("antenna source clock differs from its hybrid phase"))
+    return work
+end
+
 function _antenna_hybrid_storage(st::AntennaHybridStepper, particles)
     fields = _hybrid_field_state(st.inner.fields)
     arrays = Tuple(a for v in values(fields) for a in (v isa Tuple ? v : (v,)))
+    g = st.inner.g
+    fft = (g.cbuf, g.tbuf, g.abuf, g.sbuf, g.midx..., g.kfull..., g.ik..., g.kvec...)
     private = (st._profile..., st._scratch...)
-    for (i, a) in enumerate(arrays)
-        for b in (arrays[1:(i-1)]..., private...)
-            _particle_arrays_mightalias(a, b) &&
-                throw(ArgumentError("antenna hybrid field and source storage must be independent"))
-        end
+    for (i, a) in enumerate(arrays), j = 1:(i-1)
+        _particle_arrays_mightalias(a, arrays[j]) &&
+            throw(ArgumentError("antenna hybrid field storage must be independent"))
+    end
+    for a in arrays, b in (private..., fft...)
+        _particle_arrays_mightalias(a, b) &&
+            throw(ArgumentError("antenna hybrid fields must not alias source or Fourier storage"))
     end
     for ps in _pressure_populations(particles)
         _require_particle_ordinary_stores(ps, "antenna hybrid")
-        for a in (arrays..., private...)
+        for a in (arrays..., private..., fft...)
             _mightalias_particle_storage(a, ps) &&
-                throw(ArgumentError("antenna hybrid fields and source must not alias particles"))
+                throw(ArgumentError("antenna hybrid particles must not alias fields or workspaces"))
         end
     end
     return nothing
@@ -95,6 +111,7 @@ function init!(st::AntennaHybridStepper{D,T}, particles::_HybridPopulations{D,T}
         work = _empty_antenna_work()
         init!(st.inner, particles)
         st._work[] = work
+        st._source_clock[] = _antenna_hybrid_clock(st.inner)
         return st
     finally
         st._busy[] = false
@@ -131,11 +148,12 @@ function step!(
     iszero(h) && return st
     _acquire_antenna_hybrid!(st)
     try
-        st._work[] === nothing && throw(ArgumentError("initialize antenna hybrid before stepping"))
+        _antenna_hybrid_work(st)
         _antenna_hybrid_storage(st, particles)
         source = st._active ? st : nothing
         _step_hybrid!(st.inner, particles, h, NB, source)
         st._active && (st._work[] = st._pending[])
+        st._source_clock[] = _antenna_hybrid_clock(st.inner)
         return st
     finally
         st._busy[] = false
@@ -153,14 +171,14 @@ Positive work adds magnetic energy and debits the external reservoir.
 function antenna_work(st::AntennaHybridStepper)
     _acquire_antenna_hybrid!(st)
     try
-        work = st._work[]
-        work === nothing && throw(ArgumentError("initialize antenna hybrid before observing work"))
+        work = _antenna_hybrid_work(st)
+        time, step, _ = st._source_clock[]
         return (
             last = work.energy_after - work.energy_before,
             total = deepcopy(work.total),
             reservoir_change = -work.total,
-            time = st.inner.time[],
-            steps = st.inner.step[],
+            time = time,
+            steps = step,
         )
     finally
         st._busy[] = false

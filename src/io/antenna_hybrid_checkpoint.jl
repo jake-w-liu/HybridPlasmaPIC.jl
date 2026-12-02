@@ -1,12 +1,20 @@
-const _ANTENNA_HYBRID_CHECKPOINT_KEYS =
-    (:integrator, :schema_version, :source_policy, :inner, :fields, :floor_count, :profile, :work)
+const _ANTENNA_HYBRID_CHECKPOINT_KEYS = (
+    :integrator,
+    :schema_version,
+    :source_policy,
+    :inner,
+    :fields,
+    :floor_count,
+    :profile,
+    :source_clock,
+    :work,
+)
 
 function _checkpoint_state(
     st::AntennaHybridStepper{D,T},
     particles::_HybridPopulations{D,T},
 ) where {D,T}
-    work = st._work[]
-    work === nothing && throw(ArgumentError("antenna hybrid checkpoint requires initialization"))
+    work = _antenna_hybrid_work(st)
     _antenna_hybrid_storage(st, particles)
     return (
         integrator = :antenna_hybrid,
@@ -16,6 +24,7 @@ function _checkpoint_state(
         fields = _hybrid_field_state(st.inner.fields),
         floor_count = st.inner.fields.floor_count[],
         profile = st._profile,
+        source_clock = st._source_clock[],
         work = work,
     )
 end
@@ -30,6 +39,9 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
     s.profile isa NTuple{3,Array{T,D}} && isequal(s.profile, st._profile) ||
         throw(ArgumentError("antenna checkpoint profile must match the destination"))
     _validate_checkpoint_state(s.inner, st.inner)
+    s.source_clock isa Tuple{T,Int,T} &&
+        isequal(s.source_clock, (s.inner.time, s.inner.step, s.inner.last_dt)) ||
+        throw(ArgumentError("antenna checkpoint source clock differs from its hybrid phase"))
     fields = _hybrid_field_state(st.inner.fields)
     _validate_checkpoint_fields(s.fields, fields)
     keys(s.fields) == keys(fields) ||
@@ -78,6 +90,7 @@ function _restore_checkpoint_state!(
     _restore_checkpoint_fields!(_hybrid_field_state(st.inner.fields), saved.fields)
     st.inner.fields.floor_count[] = saved.floor_count
     st._work[] = saved.work
+    st._source_clock[] = saved.source_clock
     return st
 end
 

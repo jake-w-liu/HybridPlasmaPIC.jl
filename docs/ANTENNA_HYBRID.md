@@ -27,8 +27,9 @@ antenna drive. Each positive outer step uses its one represented duration `h`.
 A zero duration leaves fields, ion phase and ledgers as they were. A nonzero
 duration that vanishes in grid precision is rejected. The profile and grid
 configuration stay fixed for the life of the state. Use the inner fields to
-seed the initial state, then advance through the outer integrator. Calling the
-inner integrator directly bypasses the antenna policy and invalidates its phase.
+seed the initial state, then advance through the outer integrator. The outer
+integrator checks its source clock against the completed hybrid phase. If an
+inner step breaks this match, reinitialize or restore the outer state.
 
 ## Source order and work
 
@@ -76,7 +77,7 @@ and maintains a zero work ledger.
 `save_checkpoint(path, st, ions)` and `archive_run(path, st, ions; rng_seed=...)`
 store schema 1 with the `:antenna_hybrid` and `:post_field_magnetic_work` tags.
 The payload contains the canonical hybrid phase, complete exposed fields and
-floor history, the fixed profile and the exact completed source receipt. Restore
+floor history, the fixed profile, source clock and exact completed source receipt. Restore
 into another `AntennaHybridStepper` with the same grid and represented profile
 using `load_checkpoint!` or `load_archive!`. Ion input can be a single population
 or an ordered collection. Ordinary vector storage can change size. No forcing,

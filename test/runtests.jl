@@ -96,6 +96,7 @@ const HPIC_TEST_GROUPS = [
         "test_inertia.jl",
         "test_inertia_energy_range.jl",
         "test_forcing.jl",
+        "test_antenna_hybrid.jl",
         "test_hall_mhd.jl",
         "test_dispersion.jl",
     ],

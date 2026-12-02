@@ -82,6 +82,9 @@ end
         H._checkpoint_state(reference, particles),
     )
     @test iszero(antenna_work(disabled).total)
+    step!(disabled.inner, ions, h)
+    @test_throws ArgumentError step!(disabled, ions, h)
+    @test_throws ArgumentError antenna_work(disabled)
 
     source, source_ions, _ = fixture(Float64, 1 / 8)
     populations = [source_ions]
