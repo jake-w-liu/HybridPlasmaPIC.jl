@@ -9,10 +9,11 @@ follow the same collective order and exclude concurrent grid/model/directory use
 The caller owns the communicator, FFT plan and filesystem lifetime. Serialization
 inputs must be trusted; this format is not an untrusted-data decoder.
 
-`pencil_hybrid_manifest.ser` is a distinct checksummed schema1 manifest with
-`:distributed_isothermal_hybrid` model identity and explicit integrator, moment,
-represented derivative, source-risk, layout and field-phase policies. It cannot
-silently load an electrostatic, electromagnetic or serial hybrid checkpoint.
+`pencil_hybrid_manifest.ser` is a checksummed manifest with explicit model,
+integrator, moment, represented derivative, source-risk, layout and field-phase
+policies. Isothermal CIC uses schema 1 with `:distributed_isothermal_hybrid`
+model identity. The loader rejects electrostatic, electromagnetic and serial
+hybrid checkpoints.
 Physics and configuration retain their exact stored scalar types/values, including
 isothermal Te, original and converted nfloor, original η/ηH/de2, q/m,
 global n/L/dx, rank count and logical ownership ranges. Evolving pressure
@@ -29,13 +30,19 @@ for `TransportElectrons` or a conducting closure with positive η. It records
 the grid-precision resistivity, the split force policy, and the work ledger's
 Joule heating, magnetic Joule work and induction defect.
 
-Schema 5 adds the [prescribed magnetic antenna](DISTRIBUTED_HYBRID_ANTENNA.md)
+CIC schema 5 adds the [prescribed magnetic antenna](DISTRIBUTED_HYBRID_ANTENNA.md)
 to any of those base closures. It records the global mode and envelope, the
 source interval and exact work, and three owned curl components in each rank
 file. The same intersection reader transfers the stored curl on a changed
 layout. The restored magnetic endpoint energy must match the source history
-after an advanced step. The literal schemas 1–4 still serve unconfigured
-models.
+after an advanced step. CIC uses schemas 1–4 without an antenna.
+
+Schema 6 binds `TSC()`, the canonical periodic tensor stencil and its routed
+moment policy. It retains the base closure schema, thermal or Joule history
+when present, any antenna source configuration and its cached curl. Both restore
+modes require the configured destination shape to match the saved shape.
+Particle ownership and rank-shard indexing still follow the wrapped lower-cell
+node.
 
 Each rank stores the eighteen common physical scalar arrays:
 
@@ -44,9 +51,9 @@ Each rank stores the eighteen common physical scalar arrays:
 - ion velocity ui, current J and pressure gradient gradp, three components each;
 - electron pressure pe.
 
-Schema 4 also stores the three carried `E_force` components used by the ion
-mover. The saved full `E` follows the canonical scalar `E_force+ηJ`
-completion on each row. Save and restore verify those stored values and
+The split-force closure policy also stores the three carried `E_force`
+components used by the ion mover. The saved full `E` follows the canonical
+scalar `E_force+ηJ` completion on each row. Save and restore verify those stored values and
 retain both fields. Every rank's signed Joule and thermal receipts agree with
 the manifest and pass the exact work and pressure-energy checks.
 
@@ -72,7 +79,8 @@ leaves determine local counts when restoring; a species can become empty locally
 and counts can differ from destination counts. The nonempty ordered species-slot
 list and exact cached q/m still match the destination.
 
-Restore requires matching precision and immutable physics and grid configuration.
+Restore requires matching precision, shape, immutable physics and grid
+configuration.
 The default also requires matching rank count, owned logical ranges, parent
 dimensions and pencil permutation. Destination
 physical values, particle q/m, clock/phase, local counts and count-cache entries may
@@ -82,7 +90,8 @@ admission is not called to validate incoming replacements.
 
 Before publication every rank checks manifest/rank checksums, strict keys and
 types, fixed policies, full incoming phase, independent finite field
-storage, density bounds, complete positive-ion particles and actual CIC ownership.
+storage, density bounds, complete positive-ion particles and actual lower-cell
+ownership.
 The checksummed file decodes into private rank data. Incoming fields cannot alias
 particles, other fields, or destination physical/private/metadata/particle/FFT
 storage. All alias checks precede the complete same-type particle replacement
@@ -114,8 +123,8 @@ physical map, original-product Faraday admission boundary and excluded physics.
 
 ## Restore with a different physical pencil layout
 
-Create a destination hybrid model with the saved closure and FFT plans on its own
-communicator. All destination ranks call
+Create the destination FFT plans on the new communicator. Construct the
+destination hybrid with the saved closure and shape. All destination ranks call
 `load_mpi_checkpoint!(model, directory; repartition=true)`. The destination
 can start with empty slots for the same ordered species. Grid, precision,
 physics and stored species factors must match. The rank count, ownership and
@@ -126,8 +135,8 @@ The old rank ranges in the verified manifest must form an exact Cartesian
 cover. Each destination reads the old rank files intersecting its new box,
 checks each raw payload against its original rank and typed phase, and copies
 its owned field intersections using the saved memory permutation. It
-keeps complete original particle records on their unique destination CIC anchor
-owners. Source-rank and within-source order are retained within each local
+keeps complete original particle records on their unique destination lower-cell
+anchor owners. Source-rank and within-source order are retained within each local
 species. Global multiplicity is preserved, and existing IDs are not renumbered.
 
 The reassembled fields and particle ownership pass the canonical finite,
@@ -158,4 +167,6 @@ The conducting controls must also exercise policy and conductivity mismatches,
 thermal receipt rejection, and continuation just below the actual subcycle bound.
 Schema 4 also needs actual-rank controls for resistivity and force-policy
 mismatches, invalid carried force or Joule receipts, and matching and
-repartitioned transport continuation.
+repartitioned transport continuation. TSC still requires actual-rank science
+and restart qualification, including remote stencil taps, tiny periodic axes,
+cross-shape rejection, and the active antenna and Ohmic combinations.

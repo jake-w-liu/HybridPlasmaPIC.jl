@@ -1,9 +1,10 @@
 # Rank-owned kinetic ions and electron closure on physical Fourier pencils.
-struct DistributedHybrid{T,G,R,P,M,F,W,A}
+struct DistributedHybrid{T,G,R,P,M,F,W,A,S<:_PencilPICShape}
     g::G
     physics::M
     nfloor::T
     η::T
+    shape::S
     fields::F
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
@@ -240,6 +241,7 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
         de2 = model.physics.de2,
         species_scalars = Tuple(model._species_scalars),
         owned_ranges = Tuple(model._layout.by_rank),
+        _pencil_shape_configuration(model.shape)...,
     )
     result = force ? merge(config, (
         grid_resistivity = model.η,
@@ -316,11 +318,13 @@ function _pencil_hybrid_agreement(
 end
 
 """
-    distributed_hybrid(grid, species, physics::HybridModel; antenna=nothing)
+    distributed_hybrid(grid, species, physics::HybridModel; shape=CIC(), antenna=nothing)
 
-Collectively allocate periodic 3D CPU Float32/64 positive-ion CIC hybrid fields
-on actual physical pencils. Electron temperature or adiabatic index has grid
-precision. Transport and conducting closures support constant Ohmic
+Collectively allocate periodic 3D CPU Float32/64 positive-ion hybrid fields on
+physical pencils. Use the same `CIC()` (default) or `TSC()` shape on every rank.
+The shape governs every particle gather and moment deposit. Ownership remains
+the wrapped lower-cell anchor for either shape. Electron temperature and
+adiabatic index use grid precision. Transport and conducting closures support constant Ohmic
 resistivity with grid-precision completion and a separately carried ideal
 ion force. The model requires ηH/de2 equal to zero.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
@@ -340,6 +344,7 @@ function HybridPlasmaPIC.distributed_hybrid(
     g::DistributedFourierGrid{T},
     species,
     physics;
+    shape = HybridPlasmaPIC.CIC(),
     antenna = nothing,
 ) where {T}
     context = "Distributed hybrid construction"
@@ -348,6 +353,7 @@ function HybridPlasmaPIC.distributed_hybrid(
     end
     parameters = _agree_configuration(g.fft.comm, context) do
         _pencil_hybrid_mode(T)
+        _pencil_require_particle_shape(shape, true)
         coefficients = _pencil_hybrid_physics(physics, T)
         species isa Vector{<:HybridPlasmaPIC.ParticleSet{3,T}} && !isempty(species) || throw(
             ArgumentError("species must be a nonempty ordinary Vector of matching 3D ParticleSets"),
@@ -366,6 +372,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             Tuple((ps.q, ps.m) for ps in species),
             Tuple(layout.by_rank),
             _pencil_antenna_input(antenna, g),
+            shape,
         )
     end
     model = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
@@ -391,6 +398,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             physics,
             coefficients.nfloor,
             coefficients.η,
+            last(parameters),
             fields(),
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
@@ -460,17 +468,11 @@ function _pencil_hybrid_moments!(
     midpoints = nothing,
 ) where {T}
     f = model._candidate
-    _pencil_deposit_cic!(f.n, species, model.g, model._layout, zero(T), 0, context; midpoints)
-    for c = 1:3
-        _pencil_deposit_cic!(
-            f.ui[c],
-            species,
-            model.g,
-            model._layout,
-            zero(T),
-            c,
-            context;
+    for (i, out) in enumerate((f.n, f.ui...))
+        _pencil_deposit_moments!(
+            out, species, model.g, model._layout, zero(T), i - 1, context;
             midpoints,
+            shape = model.shape,
         )
     end
     return HybridPlasmaPIC._mpi_collective_stage(
@@ -642,8 +644,9 @@ end
 
 function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, context) where {T}
     f = model._candidate
-    electric = _pencil_gather(_pencil_hybrid_force(f), species, model.g, model._layout, context)
-    magnetic = _pencil_gather(f.B, species, model.g, model._layout, context)
+    electric, magnetic = _pencil_gather_fields(
+        (_pencil_hybrid_force(f), f.B), species, model.g, model._layout, context, model.shape, Val(false),
+    )
     predicted = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -804,8 +807,10 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
         return model
     end
     staged = _pencil_hybrid_stages!(model, species, context)
-    electric = _pencil_gather(_pencil_hybrid_force(model._candidate), staged, model.g, model._layout, context)
-    magnetic = _pencil_gather(model._candidate.B, staged, model.g, model._layout, context)
+    f = model._candidate
+    electric, magnetic = _pencil_gather_fields(
+        (_pencil_hybrid_force(f), f.B), staged, model.g, model._layout, context, model.shape, Val(false),
+    )
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,

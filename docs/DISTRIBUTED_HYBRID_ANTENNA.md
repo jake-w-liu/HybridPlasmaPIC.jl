@@ -2,7 +2,8 @@
 
 The actual-pencil hybrid solver accepts an optional prescribed antenna through
 `distributed_hybrid(grid, species, physics; antenna)`. Supply the same source
-on each rank. For example, with a Float64 grid and at least three x nodes:
+and the same particle shape on each rank. For example, with a Float64 grid and
+at least three x nodes:
 
 ```julia
 antenna = (
@@ -51,8 +52,8 @@ clock, and source work unchanged.
 ## Restart
 
 The [actual-pencil checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md) uses schema 5
-for a model with an antenna. The manifest records the base closure, source
-configuration, phase, and exact work. Matching-layout restart copies the
+for CIC with an antenna and schema 6 for TSC. The manifest records the base
+closure, source configuration, phase, and exact work. Matching-layout restart copies the
 owned stored curl and all carried state. With `repartition=true`, the
 existing intersection reader also transfers the saved curl onto the new
 physical pencils. The archive carries three local curl fields per rank. The

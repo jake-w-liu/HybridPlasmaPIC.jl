@@ -520,5 +520,3 @@ function _pencil_deposit_moments!(
         nothing
     end
 end
-
-_pencil_deposit_cic!(args...; midpoints = nothing) = _pencil_deposit_moments!(args...; midpoints)

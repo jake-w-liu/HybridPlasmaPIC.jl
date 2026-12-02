@@ -29,7 +29,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
         faraday_policy = :differentiated_ohm_source_risk_rejected_v1,
         layout_policy = :matching_physical_pencil_cic_anchor_v1,
         field_phase = :integer_b_x_predictor_moments_carried_e_half_v_v1,
-        shape = :cic,
+        shape = _pencil_shape_tag(model.shape),
         mobility = :all_mobile,
         relativistic = false,
     )
@@ -41,6 +41,13 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
             base_schema = schema,
             base_integrator_policy = policy,
             antenna_profile_policy = :represented_mode_cached_native_curl_v1,
+        ))
+    end
+    if model.shape isa HybridPlasmaPIC.TSC
+        identity = merge(identity, (
+            schema = 6,
+            moment_policy = :exact_original_charge_weighted_tsc_route_round_once_v1,
+            base_schema = schema,
         ))
     end
     return merge(
@@ -220,9 +227,10 @@ adds the conductivity, conduction policy and complete thermal ledger in
 schema 3. Schema 4 also retains the separate carried force and Joule ledger.
 Schema 5 adds the configured antenna mode, its actual rounded source curl and
 the exact external-work phase while retaining the selected base closure.
-Matching cached
-physics/qm, layout, counts and finite density>=nfloor are required. Predictor ui/E
-and stored half-time velocities persist verbatim; no field reconstruction occurs.
+Schema 6 records TSC deposition and interpolation along with the selected
+closure and any antenna. CIC uses schemas 1–5.
+Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
+Predictor ui/E and stored half-time velocities persist verbatim.
 
 Each rank file closes before a checksummed manifest atomically publishes its unique
 generation. Earlier failures preserve the previous manifest; superseded cleanup
@@ -581,8 +589,9 @@ end
 """
     load_mpi_checkpoint!(model::DistributedHybrid, dir; repartition=false) -> model
 
-Restore exact typed cached physics/qm and complete carried fields, particles and
-phase. The default requires matching rank count and layout. Old destination field/qm/count/cache/clock/phase values may
+Restore exact typed cached physics/qm, the configured shape and complete
+carried fields, particles and phase. The default requires matching rank count
+and layout. Old destination field/qm/count/cache/clock/phase values may
 be stale; ordinary representation and immutable configuration remain required.
 Deserialize into private rank data, check all aliases, and prepare replacement
 leaves/count rows on every rank before any public store. No reconstruction, deposition,

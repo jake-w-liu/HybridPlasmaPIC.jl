@@ -1,6 +1,6 @@
 # Rank-owned kinetic-ion hybrid
 
-`distributed_hybrid(g,species,physics)` source-implements periodic 3D CPU
+`distributed_hybrid(g, species, physics; shape=CIC())` source-implements periodic 3D CPU
 Float32/64 kinetic ions with isothermal, evolving adiabatic, conducting, or
 Ohmic transport scalar electron pressure on actual PencilFFTs physical pencils. It shares the
 canonical ion prime/Boris/joint midpoint drift,
@@ -33,9 +33,11 @@ through conversion. The original ion q/m factors feed the canonical mover.
 Every rank supplies the same nonempty ordered Vector of species slots and q/m,
 including locally empty populations. Leaves are independent ordinary Vectors:
 positive finite q/m, finite x/v and nonnegative finite weights. All populations
-are mobile, nonrelativistic and CIC. At every moment stage, represented deposited
-n must be at least nfloor. Insufficient coverage rejects; no density clipping or
-hidden background is used. There is no |v|<c gate in this nonrelativistic model.
+are mobile and nonrelativistic. The same `shape` must be supplied on every rank.
+The default `CIC()` uses the linear tensor stencil. `TSC()` uses the quadratic
+tensor stencil for the ion force and magnetic gathers and for all charge-weighted
+moment deposits. At every moment stage, represented deposited `n` below
+`nfloor` rejects the step.
 
 `model.fields` exposes B/E/n/ui/pe/J/gradp/ninv, eighteen owned real pencil arrays.
 `TransportElectrons` and conducting models with positive `η` retain three
@@ -49,11 +51,13 @@ or undoes a previous velocity half-phase. Initial B should be solenoidal; no
 implicit projection or filter is applied, and diagnostics report represented
 magnetic divergence.
 
-Particle ownership is the actual physical-pencil owner of the wrapped CIC base
-node. The existing partition lookup, eight-term stencil, routed exact moments,
-gather replies and arbitrary-distance migration are reused. Repeated stencil
-nodes on tiny axes retain all contributions. Local counts can change through
-migration. Owner objects remain stable; component leaves may be replaced, so
+Particle ownership follows the physical-pencil owner of the wrapped lower-cell
+node for either shape. The stencil visits eight terms for CIC or twenty-seven
+for TSC. Repeated periodic nodes on tiny axes retain all their weighted terms.
+Electric and magnetic gathers share the request for remote nodes. Exact moments
+route to their node owners, independently of which pencil owns the particle.
+Local counts can change through migration. Owner objects remain stable.
+Component leaves may be replaced, so
 references to old leaves do not track migration. IDs/tags persist without ID
 renumbering or a uniqueness certificate.
 
@@ -170,8 +174,9 @@ volume. The accepted work receipt compares `-integral(p*div(u_e))` with the
 quadrature of the represented pressure rates and the actual stored energy
 change. These comparisons distinguish spatial and RK defects. Four exact
 scalar contributions cross ranks per macro step. The pressure and
-derivative arrays remain on their physical pencils. Raw and changed-layout
-restore preserve the completed pressure and receipts in schema 2.
+derivative arrays remain on their physical pencils. Matching and changed-layout
+restore preserve the completed pressure and receipts in CIC schema 2 or TSC
+schema 6.
 
 ## Constant isotropic conduction
 
@@ -215,8 +220,9 @@ with the quadrature of the materialized rates.
 
 `κ=0` uses the existing adiabatic pressure stage arithmetic and needs no
 conduction pencil, transforms or added collectives. The extra ledger terms
-are zero in that case. With `η=0`, both conductivity choices use schema 3. Matching and
-changed-layout restore retain the physical pressure and full thermal history.
+are zero in that case. With `η=0`, both conductivity choices use CIC schema 3
+or TSC schema 6. Matching and changed-layout restore retain the physical
+pressure and full thermal history.
 
 ## Constant Ohmic transport
 
@@ -259,11 +265,11 @@ Joule heating. Complete rate rounding and the RK energy defect remain
 separate. A closed discrete total energy law still requires verification.
 
 `TransportElectrons` with zero resistivity carries identical `E_force` and `E`
-and zero Joule and resistive induction receipts. Schema 4 stores the separate
-force and exact transport ledger. Conducting models with `η=0` continue to
-use schema 3. Actual-rank acceptance remains open for a force-free helical
-mode, DC and fully unresolved Nyquist modes, coupled conduction, collective
-rollback and matching/repartitioned restart.
+and zero Joule and resistive induction receipts. CIC schema 4 and TSC schema 6
+store the separate force and exact transport ledger. Conducting models with
+`η=0` use CIC schema 3 or TSC schema 6. Actual-rank acceptance remains open for
+a force-free helical mode, DC and fully unresolved Nyquist modes, coupled
+conduction, collective rollback and matching/repartitioned restart.
 
 ## Prescribed magnetic antenna
 
@@ -302,8 +308,9 @@ may change, public state does not.
 A separate checkpoint retains all public fields,
 complete ordered particles and initialized/primed/time/step/last_dt verbatim.
 Carried E and predictor ui cannot be rebuilt by depositing half-time velocities.
-Counts are derived on restore; no RNG, RK stage, midpoint, gather, plan,
-communicator or layout lookup is serialized. Stale destination physical/qm/count/
+Restore requires the saved shape, including on a changed layout. Counts are
+derived on restore. RNG, RK stage, midpoint, gather, plan, communicator and
+layout lookup are omitted. Stale destination physical/qm/count/
 clock values are replaceable after representation/configuration checks. Restore
 performs no moment/Ohm/FFT reconstruction. See the
 [checkpoint guide](DISTRIBUTED_HYBRID_CHECKPOINT.md);
@@ -311,5 +318,5 @@ numerical/compiler/rollback/resource acceptance remains deferred.
 
 The current scope excludes CAMCL, field-aligned or flux-limited heat transport,
 CGL, hyperresistivity, electron inertia, collisions, stochastic sources,
-relativistic ions, shape or species schedules, boundaries and accelerators.
+relativistic ions, NGP, shape and species schedules, boundaries and accelerators.
 Those and the remaining distributed original-source range work keep CAP-003 open.
