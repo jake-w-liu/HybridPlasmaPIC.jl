@@ -87,7 +87,10 @@ function count_contour(observe, output; maxlevel = 4)
             row = observe(z)
             cache[z] = row
             # Preserve every raw point, including on a failed convergence gate.
-            bytes = sprint(io -> TOML.print(io, Dict("lambda" => [real(z), imag(z)], "determinants" => row)))
+            bytes = sprint(
+                io ->
+                    TOML.print(io, Dict("lambda" => [real(z), imag(z)], "determinants" => row)),
+            )
             digest = bytes2hex(sha256(bytes)) # bind original producer bytes, not a post-hoc rehash
             write(joinpath(output, "node_$(length(cache)).toml"), bytes)
             open(io -> println(io, length(cache), '\t', digest), witness, "a")

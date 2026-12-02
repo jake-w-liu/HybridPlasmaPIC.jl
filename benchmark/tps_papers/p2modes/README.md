@@ -204,6 +204,9 @@ Then it compares all shared physical logdet samples, independently unwinds the
 pinned accepted reference contours, and counts 13 distinct identified interior
 modal checkpoints across the four terminations (7 open, 6 returned). Archived
 poles are a post-solve cross-check, never the supplier of the native count.
+`--native-modes "$OUT/native"` also compares the eight freshly solved coarse
+principal modes (residuals and same-gauge field/current/traces) to that
+interior set; the tracked subset alone cannot establish completeness.
 
 Success is exit **0** and `complete: true`. Refusal is **1**, with no new output.
 An explicit `--audit-prefix` prints `complete: false` and returns **3** even for
@@ -212,7 +215,41 @@ completed count. `--output` atomically creates a **new** external JSON; it never
 overwrites an older receipt. For a generator already running before hash
 receipts were implemented, an independent concurrent observer can supply
 `FULL_DIR.node-sha256.tsv` beside the directory (or use `--witness FILE`).
-Each line is contiguous decimal file ID, TAB, lowercase SHA-256 of original
-bytes. Do not manufacture a witness from untrusted final files. This checks
+For that legacy run, the initial prefix was witnessed after its generation;
+subsequent nodes were witnessed as they appeared. Each line is contiguous
+decimal file ID, TAB, lowercase SHA-256 of the observed bytes. Do not manufacture a witness from untrusted final files. This checks
 integrity relative to the witness, not provenance against a coordinated
 rewrite of the producer, all samples and the witness.
+
+**If the uniform calculation actually exhausts its budget:** leave that
+inventory, including missing `complete.toml` or an adverse ratio gate,
+unchanged. `extend_census.jl` is a separate bounded continuation. It only
+accepts a *finished* uniform source: all 960 witnessed nodes and the final
+failed level, or a genuine uniform endpoint that passes absolute but not
+ratio resolution/stability. The output must be a new sibling directory.
+
+```sh
+julia --startup-file=no --compiled-modules=existing --project=. "$P/extend_census.jl" \
+    "$OUT/frozen-input.bin" "$OUT/fresh-contour" "$OUT/refined-contour"
+"$PYTHON" -B "$P/verify_full_census.py" "$P2_ARCHIVE" "$OUT/refined-contour" \
+    --output "$OUT/verified-native-refined-census.json"
+```
+
+The extension freezes a byte-checked copy of its measured uniform source.
+It evaluates two **new native physical** determinants per selected arc at
+its thirds, including the neighbours of any poorly resolved arc. These
+abscissae never coincide with any node on the original dyadic grid. A
+second resolved mesh must agree after refining the strongest remaining arcs
+in *each* column and their neighbours. Both absolute and ratio arcs must
+be below π/3, with zero boundary winding. A hard limit of 384 new points and
+seven refinement rounds refuses an unresolved result. The checker separately
+replays the exact triadic inventory and selection, including the final marker;
+a successful extension identifies itself as `native_uniform_plus_triadic_neighbours`,
+not as a successful original uniform run. No archived values enter its solver.
+
+Cross-language regression (synthetic, not a physical census):
+
+```sh
+julia --startup-file=no --compiled-modules=existing --project=. "$P/tps_census_extension_test.jl" "$OUT/new-analytic-fixture"
+"$PYTHON" -B "$P/tps_census_extension_reader.py" "$OUT/new-analytic-fixture"
+```

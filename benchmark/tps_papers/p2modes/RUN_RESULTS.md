@@ -50,3 +50,25 @@ Commands and input restrictions are in [README.md](README.md). The production fl
 Generated data are not in Git. Per cell: `native/{grid}_{parity}_{kind}/{open,mirror,delayed}/` (ES: `open/`); additional positive control: `native/fine_positive_control/positive/`. Raw pole comparisons: `checked-native-all.json`; profile refinements: `checked-native-refinement.json`; independent packed-orbit certificate: `native-final-dense.toml`; direct budgets: `native-{coarse,fine}-budget.toml`, `verified-native-{coarse,fine}-pair-budget.json`, `verified-positive-control.json`; real sample comparisons: `checked-partial-census.json`; archived conditional inputs/outputs: `conditional-inputs/input_sha256.json`, `conditional-native.toml`.
 
 Checks: 94 mode assertions and 260 existing TPS assertions; 7 additional census assertions including rejection of nonzero eliminated-boundary winding; five intentional corruptions of real mode data (missing, oversized or nonfinite field, outgoing trace sign in the wrong common gauge, and correlated particle ledger corruption). A complete package test suite was not part of this scoped run.
+
+### Independent census-checker follow-up (not a physical endpoint)
+
+At the 80-node handoff snapshot, all 80 native node files matched a separately
+observed SHA-256 inventory. At 39 shared physical coordinates, the maximum
+phase/log-magnitude deviations from the pinned controls were 1.43e−11 and
+6.61e−12. The first 60-node mesh returned **three** plus-sector turns in both
+EM and ES: not the resolved reference counts of one and two. Its maximum
+absolute phase increment was 3.013 rad (gate π/3). No native `complete.toml`
+existed. The default physical checker **refused**, did not publish output, and
+the explicit diagnostic returned `complete:false`, exit 3. The raw receipts
+are `census-independent-handoff-prefix.json`, `census-independent-handoff-gate.err`
+and `census-cross-poles.json` in the evidence directory.
+
+An analytic Julia/Python cross-language test exposed a second distinct reason
+to refuse a raw completion flag: all absolute windings resolved on a 240-node
+mesh while the controlled/open ratio did not. The bounded continuation needed
+30 new disjoint physical-coordinate evaluations of the **analytic test function**;
+the independently reconstructed ratio windings included both −1 and +1. That
+synthetic endpoint also failed an attempted physical-archive certification, as
+required. Only a **new**, successful `verify_full_census.py` output from the
+real native calculations can supersede the physical prefix status above.
