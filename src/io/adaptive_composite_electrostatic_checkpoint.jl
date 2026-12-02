@@ -190,7 +190,6 @@ function _ace_validate_history(
     return nothing
 end
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
-    _ace_storage(st, st._owners; counts = false)
     _ace_keys(saved, _ACE_CHECKPOINT_FIELDS)
     saved.integrator === _ace_checkpoint_kind(st) &&
         saved.schema_version === 1 &&
@@ -217,9 +216,10 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     phase =
         NamedTuple{_ACE_PHASE_FIELDS}(Tuple(getproperty(saved, name) for name in _ACE_PHASE_FIELDS))
     _ace_phase_check(st, current, saved.history, phase)
-    return current
+    return current, phase
 end
 function _validate_checkpoint_state(saved, st::AdaptiveCompositeElectrostaticPIC)
+    _ace_storage(st, st._owners; counts = false)
     _ace_checkpoint_data(saved, st)
     return nothing
 end
@@ -256,14 +256,9 @@ function _ace_restore_locked!(
     saved,
 ) where {D,T}
     _ace_storage(st, species; counts = false)
-    # The original graph is inspected before deepcopy can conceal shared roles.
-    _ace_checkpoint_data(saved, st)
-    detached = deepcopy(saved)
-    current = _ace_checkpoint_data(detached, st)
-    history = detached.history
-    phase = NamedTuple{_ACE_PHASE_FIELDS}(
-        Tuple(getproperty(detached, name) for name in _ACE_PHASE_FIELDS),
-    )
+    # Inspect incoming aliases before constructing the detached current state.
+    current, phase = _ace_checkpoint_data(saved, st)
+    history, phase = deepcopy(saved.history), deepcopy(phase)
     prepared = _ace_copy(current.species, Val(D), T)
     public_phi = copy(current.phi)
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]

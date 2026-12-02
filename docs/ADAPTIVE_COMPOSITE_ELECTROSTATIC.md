@@ -189,9 +189,10 @@ solve/step receipts, global/epoch phase, cumulative ledgers, last regrid and the
 complete old-mesh payload when required. Derived geometry/constraints/operator,
 charge/means/bins rebuild from saved primary state. No solver workspace or
 invented half-step state is serialized. Restore checks original input aliases
-before copying, admits changed topology/counts under matching fixed policies,
-and ignores stale destination numerical values. Saved primary fields/history/
-phase restore verbatim, without solving/reinitializing. Invalid keys/schema,
+before reconstructing one detached candidate, admits changed topology/counts
+under matching fixed policies, and ignores stale destination numerical values.
+Saved primary fields, history and phase restore verbatim without solving or
+reinitializing. Invalid keys/schema,
 config, source/residual, history or accounting reject atomically. Raw uses the
 shared atomic serializer; archive uses the shared checksum container. Same-
 runtime continuation requires remote acceptance; cross-Julia serialization

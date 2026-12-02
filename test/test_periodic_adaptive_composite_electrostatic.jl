@@ -393,6 +393,12 @@ end
                 load_archive!(destination, other, archivepath)
                 @test isequal(_periodic_amr_snapshot(destination, other), saved)
                 if D == 2 && T === Float64
+                    H._restore_checkpoint_state!(destination, other, original)
+                    original.current.phi[1] = T(NaN)
+                    original.current.species[1].x[1][1] = T(NaN)
+                    original.history.state.phi[1] = T(NaN)
+                    original.history.state.transport.defect[1][1][1] += 1
+                    @test isequal(_periodic_amr_snapshot(destination, other), saved)
                     adapt!(
                         destination,
                         other;
