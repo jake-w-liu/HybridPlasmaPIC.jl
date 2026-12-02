@@ -2,8 +2,9 @@
 
 `YeeElectromagneticPIC` can absorb transverse waves in a graded layer while
 advancing the actual charged particles and their three deposited currents.
-The model retains a closed 1D PEC grid and its strict interior particle
-admission. The layer dissipates field energy inside that grid.
+The model retains a closed 1D PEC grid. Particles start inside the domain.
+The layer also composes with the optional passive terminal capture policy.
+[Terminal capture](YEE_TERMINAL_CAPTURE.md).
 
 ```julia
 grid = YeeGrid((64,), (1.0,))
@@ -46,14 +47,15 @@ damping half-step. The two damping half-steps leave charge and positions
 unchanged. The continuous damping law removes physical field power
 `dx * (sum(rate_E*(Ey^2+Ez^2)) + c^2*sum(rate_B*(By^2+Bz^2)))`,
 using the corresponding sampled rate in each sum. The damped semidiscrete
-system retains the base full-speed exit bound from its initial energy.
+system retains the base full-speed exit bound for surviving particles.
 
 Only the longitudinal current enters the 1D continuity law and the Ex update.
 The damping map adds no term to this law, to the discrete magnetic divergence,
 or to the free-plate charge. The base map's field and current rounding still
 applies. The transverse conductivity and magnetic attenuation are artificial
-sinks for this 1D wave layer. Particle exit and injection, CPML, multidimensional
-interfaces and physical surface evolution are outside this model.
+sinks for this 1D wave layer. The terminal policy accounts for one stationary
+cloud-to-plate transfer after the complete live step. Earlier contacts, open
+particle exits or injection, CPML and multidimensional interfaces remain open.
 
 ## Exact field ledger
 
@@ -63,7 +65,8 @@ in its represented field energy. Use the Yee metric `dx/2` for E and
 receipts. Source work uses the actual integrated particle current and the
 electric fields immediately before and after the central sourced map. A
 positive value transfers energy out of the field. The final damping operation
-is outside that work interval.
+is outside that work interval. Terminal capture adds a separate longitudinal
+death-work bracket to this same field ledger.
 
 The exact signed field defect is the physical field-energy change plus both
 faces' damping loss and source work. Over an accepted run,
@@ -88,8 +91,9 @@ existing Yee field candidate and one private pre-damped field buffer. The
 rate factors are shared by both half-steps and reused for the same timestep.
 
 The model's checkpoint tag stays `:yee_electromagnetic_pic`. Active layers
-require schema 3, which records the profile, destination precision rates and
-exact ledgers. Plain and both-disabled states retain schema 2. Restore
+in the event-free model require schema 3, which records the profile, destination
+precision rates and exact ledgers. Event-free states with both faces disabled
+use schema 2. Terminal capture uses schema 4 with or without the layer. Restore
 requires the same layer configuration, validates the cumulative field
 balance, and detaches incoming values before publication. Both
 `load_checkpoint!(state, particles, path)` and

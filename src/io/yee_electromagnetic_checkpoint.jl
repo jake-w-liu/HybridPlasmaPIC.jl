@@ -60,15 +60,27 @@ const _YE_CHECKPOINT_FIELDS = (
     :last_physical_energy_change,
 )
 
+function _ye_checkpoint_boundary_policies(st)
+    if st._capture === nothing
+        return (
+            :isolated_left_derived_right, :original_source_path_exact_rounded, :strict_event_free,
+        )
+    end
+    return (
+        :isolated_dynamic_free_plates, :live_path_then_stationary_death, :terminal_passive_capture,
+    )
+end
+
 function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     _yee_closed_validate_checkpoint_configuration(s, st)
     _yl_validate_checkpoint_ieee(:c, s.c, s.c_type, s.c_bits, st.c)
+    plate, current, event = _ye_checkpoint_boundary_policies(st)
     s.gauss_policy === :original_source_exact_rounded &&
-        s.plate_policy === :isolated_left_derived_right &&
+        s.plate_policy === plate &&
         s.gather_policy === :matched_cloud_edge_nodal &&
-        s.current_policy === :original_source_path_exact_rounded &&
+        s.current_policy === current &&
         s.pec_policy === :stored_zero_tangent_E_Bx &&
-        s.event_policy === :strict_event_free &&
+        s.event_policy === event &&
         s.integrator_policy === :synchronized_boris_kdk_yee &&
         s.velocity_phase === :synchronized &&
         s.field_phase === :synchronized &&
@@ -83,7 +95,7 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     return nothing
 end
 
-_ye_checkpoint_schema(st) = st._layer === nothing ? 2 : 3
+_ye_checkpoint_schema(st) = st._capture === nothing ? (st._layer === nothing ? 2 : 3) : 4
 
 function _ye_layer_checkpoint_config(layer)
     return (
@@ -128,17 +140,36 @@ function _ye_validate_layer_checkpoint(s, st, fields)
     _ye_validate_layer_ledger(
         st, ledger, _yee_layer_energy(fields, st), s.time, s.step, s.last_dt, s.last_work,
     )
+    return ledger
+end
+
+function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
+    if st._capture === nothing
+        !haskey(s, :capture_history) ||
+            throw(ArgumentError("event-free Yee checkpoints cannot contain capture state"))
+        right = _yee_closed_right_plate(
+            st.left_plate_charge, st.background_charge, st.g.L[1], populations,
+        )
+        s.right_plate_charge isa _YeeLayerQ && s.right_plate_charge == right ||
+            throw(ArgumentError("checkpoint right plate charge is inconsistent with sources"))
+        return nothing
+    end
+    _validate_checkpoint_container(s, (:capture_history,))
+    history = s.capture_history
+    loss = layer === nothing ? zero(_YeeLayerQ) : sum(layer.last_face_loss)
+    _ye_validate_capture_ledger(
+        st, history, populations, s.right_plate_charge, s.time, s.step, s.last_dt, s.last_work,
+        s.last_physical_energy_change, loss, _yee_layer_energy(fields, st),
+    )
+    layer === nothing || layer.last_defect == history.last_field_defect ||
+        throw(ArgumentError("checkpoint layer and capture field budgets differ"))
     return nothing
 end
 
 function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
-    if st._layer === nothing
-        _yee_closed_validate_checkpoint_envelope(s, :yee_electromagnetic_pic)
-    else
-        _validate_checkpoint_container(s, (:integrator, :schema_version))
-        s.integrator === :yee_electromagnetic_pic && s.schema_version === 3 ||
-            throw(ArgumentError("unsupported Yee electromagnetic checkpoint integrator or schema"))
-    end
+    _validate_checkpoint_container(s, (:integrator, :schema_version))
+    s.integrator === :yee_electromagnetic_pic && s.schema_version === _ye_checkpoint_schema(st) ||
+        throw(ArgumentError("unsupported Yee electromagnetic checkpoint integrator or schema"))
     _validate_checkpoint_container(s, _YE_CHECKPOINT_FIELDS)
     _ye_validate_checkpoint_configuration(s, st)
     s.initialized === true && s.phase === :ready || throw(
@@ -168,10 +199,8 @@ function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _yl_validate_populations(st, populations)
     fields = _yee_closed_checkpoint_arrays(s, st, populations)
     _ye_validate_fields(st, fields)
-    _ye_validate_layer_checkpoint(s, st, fields)
-    s.right_plate_charge isa Rational{BigInt} &&
-        s.right_plate_charge == _yl_right_plate(st, populations) ||
-        throw(ArgumentError("checkpoint derived right plate charge is inconsistent with sources"))
+    layer = _ye_validate_layer_checkpoint(s, st, fields)
+    _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     return nothing
 end
 
@@ -183,6 +212,7 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         throw(ArgumentError("Yee electromagnetic checkpoints require initialized state"))
     _yl_validate_bound(st, populations)
     _ye_validate_fields(st, st.fields)
+    plate, current, event = _ye_checkpoint_boundary_policies(st)
     config = (
         integrator = :yee_electromagnetic_pic,
         schema_version = _ye_checkpoint_schema(st),
@@ -205,11 +235,11 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         c_type = typeof(st.c),
         c_bits = _yl_checkpoint_bits(st.c),
         gauss_policy = :original_source_exact_rounded,
-        plate_policy = :isolated_left_derived_right,
+        plate_policy = plate,
         gather_policy = :matched_cloud_edge_nodal,
-        current_policy = :original_source_path_exact_rounded,
+        current_policy = current,
         pec_policy = :stored_zero_tangent_E_Bx,
-        event_policy = :strict_event_free,
+        event_policy = event,
         integrator_policy = :synchronized_boris_kdk_yee,
         velocity_phase = :synchronized,
         field_phase = :synchronized,
@@ -238,16 +268,26 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         last_physical_energy_change = st.last_physical_energy_change[],
     )
     layer = st._layer
-    layer === nothing && return config
-    ledger = layer.ledger[]
-    _ye_validate_layer_ledger(
-        st, ledger, _yee_layer_energy(st.fields, st), st.time[], st.step[],
-        st.last_dt[], st.last_work[],
-    )
-    return merge(
-        config,
-        (layer = _ye_layer_checkpoint_config(layer), layer_history = _ye_layer_checkpoint_history(ledger)),
-    )
+    ledger = nothing
+    if layer !== nothing
+        ledger = layer.ledger[]
+        _ye_validate_layer_ledger(
+            st, ledger, _yee_layer_energy(st.fields, st), st.time[], st.step[],
+            st.last_dt[], st.last_work[],
+        )
+        config = merge(
+            config,
+            (
+                layer = _ye_layer_checkpoint_config(layer),
+                layer_history = _ye_layer_checkpoint_history(ledger),
+            ),
+        )
+    end
+    if st._capture !== nothing
+        config = merge(config, (; capture_history = deepcopy(st._capture[])))
+        _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
+    end
+    return config
 end
 
 _checkpoint_state(st::YeeElectromagneticPIC, ps::ParticleSet) =
@@ -256,6 +296,7 @@ _checkpoint_state(st::YeeElectromagneticPIC, species::AbstractVector) =
     _ye_checkpoint_state(st, species, :collection)
 
 function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
+    _ye_capture_vectors(st, _yl_species(species))
     populations, saved, stage = _yee_closed_checkpoint_restore_data(st, species, s, layout)
     layer = st._layer
     ledger = layer === nothing ? nothing : _ye_read_layer_ledger(saved.layer_history)
@@ -263,6 +304,7 @@ function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
     st.last_modified_energy_defect[] = saved.last_modified_energy_defect
     st.last_physical_energy_change[] = saved.last_physical_energy_change
     layer === nothing || (layer.ledger[] = ledger)
+    st._capture === nothing || (st._capture[] = saved.capture_history)
     return st
 end
 

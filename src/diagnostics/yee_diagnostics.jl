@@ -657,8 +657,10 @@ Neither quantity is forced to zero. Independent field/current rounding prevents
 bitwise Gauss or modified-energy conservation claims.
 
 With a transverse conductive layer, `conductive_layer` also reports exact
-face loss, central-map source work and the signed physical field-balance
-defect for the last step and cumulatively.
+face loss, source work and the signed physical field-balance defect for
+the last step and cumulatively. The terminal capture tier also reports
+dynamic free plates, the terminal particle record, vector wall impulse,
+separate transport and death work, and the signed combined energy defect.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -668,34 +670,74 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     _yl_validate_bound(st, species)
     _ye_validate_fields(st, st.fields)
     layer = st._layer
-    field = layer === nothing ? nothing : _yee_layer_energy(st.fields, st)
+    field = layer === nothing && st._capture === nothing ?
+            nothing : _yee_layer_energy(st.fields, st)
     result = (
         kinetic_energy = _kinetic_energy_checked(species, T, Val(false)),
-        field_energy = layer === nothing ? em_field_energy(st) : _from_exact(T, field),
+        field_energy = field === nothing ? em_field_energy(st) : _from_exact(T, field),
         modified_field_energy = st.step[] == 0 ? nothing : yee_modified_energy(st, st.last_dt[]),
-        left_plate_charge = _exact_rational(st.left_plate_charge),
+        left_plate_charge = first(_yee_closed_plate_values(st)),
         right_plate_charge = st.right_plate_charge[],
         gauss_residual = _yee_closed_gauss_residual(st, species),
         last_work = st.last_work[],
         last_modified_energy_defect = st.last_modified_energy_defect[],
         last_physical_energy_change = st.last_physical_energy_change[],
     )
-    layer === nothing && return result
-    ledger = layer.ledger[]
-    _ye_validate_layer_ledger(
-        st, ledger, field, st.time[], st.step[], st.last_dt[], st.last_work[],
+    loss = zero(_YeeLayerQ)
+    if layer !== nothing
+        ledger = layer.ledger[]
+        _ye_validate_layer_ledger(
+            st, ledger, field, st.time[], st.step[], st.last_dt[], st.last_work[],
+        )
+        layer_status = (
+            cells = layer.cells,
+            peak_rate = layer.peak_rate,
+            profile = layer.profile,
+            initial_field_energy = ledger.initial_energy,
+            last_face_loss = ledger.last_face_loss,
+            cumulative_face_loss = ledger.total_face_loss,
+            last_source_work = ledger.last_work,
+            cumulative_source_work = ledger.total_work,
+            last_field_defect = ledger.last_defect,
+            cumulative_field_defect = ledger.total_defect,
+        )
+        loss = sum(ledger.last_face_loss)
+        result = merge(result, (conductive_layer = layer_status,))
+    end
+    st._capture === nothing && return result
+    capture = st._capture[]
+    _ye_validate_capture_ledger(
+        st, capture, species, st.right_plate_charge[], st.time[], st.step[], st.last_dt[],
+        st.last_work[], st.last_physical_energy_change[], loss, field,
     )
-    layer_status = (
-        cells = layer.cells,
-        peak_rate = layer.peak_rate,
-        profile = layer.profile,
-        initial_field_energy = ledger.initial_energy,
-        last_face_loss = ledger.last_face_loss,
-        cumulative_face_loss = ledger.total_face_loss,
-        last_source_work = ledger.last_work,
-        cumulative_source_work = ledger.total_work,
-        last_field_defect = ledger.last_defect,
-        cumulative_field_defect = ledger.total_defect,
+    event = capture.last_event
+    last = if event === nothing
+        nothing
+    else
+        physics = _ye_capture_physics(event)
+        (
+            event = event,
+            charge = physics.charge,
+            impulse = physics.impulse,
+            kinetic_energy = physics.kinetic,
+            death_work = event.death_work,
+            wall_energy = physics.kinetic + event.death_work,
+            death_field_defect = event.death_field_defect,
+            death_row_residual = event.death_row_residual,
+        )
+    end
+    status = (
+        last = last,
+        cumulative_wall_count = capture.total_count,
+        cumulative_wall_charge = capture.total_charge,
+        cumulative_wall_impulse = capture.total_impulse,
+        cumulative_wall_kinetic = capture.total_kinetic,
+        cumulative_death_work = capture.total_death_work,
+        cumulative_wall_energy = map(+, capture.total_kinetic, capture.total_death_work),
+        last_transport_work = capture.last_transport_work,
+        last_field_defect = capture.last_field_defect,
+        last_particle_transport_defect = capture.last_total_defect - capture.last_field_defect,
+        last_total_defect = capture.last_total_defect,
     )
-    return merge(result, (conductive_layer = layer_status,))
+    return merge(result, (terminal_capture = deepcopy(status),))
 end

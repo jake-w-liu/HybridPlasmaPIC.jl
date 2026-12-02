@@ -43,13 +43,41 @@ function _ye_make_layer(g::YeeGrid{1,T}, options) where {T}
     )
 end
 
+struct _YeeEMCaptureEvent{T}
+    population::Int
+    id::UInt64
+    tag::UInt32
+    q::T
+    m::T
+    weight::T
+    velocity::NTuple{3,T}
+    side::Int
+    death_work::_YeeLayerQ
+    death_field_defect::_YeeLayerQ
+    death_row_residual::_YeeLayerQ
+end
+
+struct _YeeEMCaptureLedger{T}
+    initial_counts::Tuple{Vararg{Int}}
+    initial_charges::Tuple{Vararg{_YeeLayerQ}}
+    total_count::NTuple{2,Int}
+    total_charge::NTuple{2,_YeeLayerQ}
+    total_impulse::NTuple{2,NTuple{3,_YeeLayerQ}}
+    total_kinetic::NTuple{2,_YeeLayerQ}
+    total_death_work::NTuple{2,_YeeLayerQ}
+    last_event::Union{Nothing,_YeeEMCaptureEvent{T}}
+    last_transport_work::_YeeLayerQ
+    last_field_before::_YeeLayerQ
+    last_field_defect::_YeeLayerQ
+    last_total_defect::_YeeLayerQ
+end
+
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
-                         conductive_layer=nothing)
+                         conductive_layer=nothing, particle_boundary=:reject)
 
-Synchronized fixed-step, event-free nonrelativistic CPU Float32/64 1D3V
-electromagnetic cloud
+Synchronized fixed-step nonrelativistic CPU Float32/64 1D3V electromagnetic cloud
 PIC on a closed PEC grid. All x/v/E/B are at integer time. Set admissible
 transverse E/B before `init!`; Ex is initialized from the existing cloud Gauss
 and isolated-plate convention. Bx must be stored zero; tangential E endpoints
@@ -69,6 +97,13 @@ endpoints must also be strictly interior. No reflection, clipping or wrapping
 is supplied. Every required candidate/diagnostic is completed before public
 publication; private scratch can change on rejection.
 
+With `particle_boundary=:terminal_capture`, one live particle may reach a
+PEC plate exactly at the end of the represented drift. All three live currents
+and the final Boris kick complete before the whole cloud transfers to the
+plate. The exact represented kinetic energy plus signed death-current work
+must be nonnegative. Earlier or tied contacts reject. Ordinary Vector leaves
+are required and retain identity during stable survivor compaction.
+
 `last_modified_energy_defect` is rounded-diagnostic DeltaK minus field source
 work. `last_physical_energy_change` is the complete original-input change of
 physical K+U at the two stored states. Stepping requires finite old/new rounded
@@ -82,7 +117,8 @@ The two damping half-steps surround the complete charged Yee map. Longitudinal
 E, magnetic divergence, charge and free plates keep their existing update.
 Use `:quadratic` or `:cubic` and require `dt*maximum(peak_rate[1])/4 < 1`.
 The layer records actual energy removed per face, exact source work from the
-charged map and the field-balance defect. Particles remain strictly interior.
+charged map and the field-balance defect. The terminal capture tier also
+includes the isolated longitudinal death work in its field budget.
 
 This model has a distinct checkpoint schema and one clock; all arrays retain identity.
 Supplied particle storage must support ordinary Julia writes and alias detection.
@@ -90,7 +126,7 @@ Read-only `Base.Experimental.Const` and atomic-only storage, including standard
 wrappers, reject during preflight. The rejection guarantee excludes OS protection
 changes, custom setter failures and concurrent mutation or stepping.
 """
-struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L}
+struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C}
     g::YeeGrid{1,T}
     shape::S
     background_charge::B
@@ -112,6 +148,7 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L}
     _stage::Base.RefValue{_YeeLongitudinalStage{T}}
     _cfl::T
     _layer::L
+    _capture::C
 end
 function YeeElectromagneticPIC(
     g::YeeGrid{1,T};
@@ -120,8 +157,11 @@ function YeeElectromagneticPIC(
     background_charge = zero(T),
     left_plate_charge = zero(T),
     conductive_layer = nothing,
+    particle_boundary::Symbol = :reject,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
+    particle_boundary in (:reject, :terminal_capture) ||
+        throw(ArgumentError("particle_boundary must be :reject or :terminal_capture"))
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
@@ -129,7 +169,10 @@ function YeeElectromagneticPIC(
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])
     layer = _ye_make_layer(g, conductive_layer)
-    return YeeElectromagneticPIC{T,typeof(shape),typeof(b),typeof(sigma),typeof(layer)}(
+    capture = particle_boundary === :terminal_capture ?
+        Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing) : nothing
+    State = YeeElectromagneticPIC{T,typeof(shape),typeof(b),typeof(sigma),typeof(layer),typeof(capture)}
+    return State(
         g,
         shape,
         b,
@@ -151,6 +194,7 @@ function YeeElectromagneticPIC(
         Ref(stage),
         _yee_cfl(g, speed),
         layer,
+        capture,
     )
 end
 YeeElectromagneticPIC(g::YeeGrid; kwargs...) =
@@ -163,8 +207,32 @@ _yee_closed_references(st::YeeElectromagneticPIC) = (
     st.last_modified_energy_defect,
     st.last_physical_energy_change,
 )
-_yl_validate_populations(st::YeeElectromagneticPIC, species) =
-    _yee_closed_validate_populations(st, species)
+function _ye_capture_vectors(st::YeeElectromagneticPIC{T}, species) where {T}
+    st._capture === nothing && return nothing
+    all(ps -> ps isa _ElectrostaticHostParticle{1,T}, species) ||
+        throw(ArgumentError("electromagnetic capture requires ordinary Vector particle leaves"))
+    return nothing
+end
+
+function _yl_validate_populations(st::YeeElectromagneticPIC, species)
+    _ye_capture_vectors(st, species)
+    return _yee_closed_validate_populations(st, species)
+end
+
+function _ye_free_left(st, history)
+    initial = _exact_rational(st.left_plate_charge)
+    return history === nothing ? initial : initial + history.total_charge[1]
+end
+
+_ye_capture_history(st) = st._capture === nothing ? nothing : st._capture[]
+
+_yee_closed_plate_values(st::YeeElectromagneticPIC) =
+    (_ye_free_left(st, _ye_capture_history(st)), st.right_plate_charge[])
+
+function _yl_right_plate(st::YeeElectromagneticPIC, species)
+    left = _ye_free_left(st, _ye_capture_history(st))
+    return _yee_closed_right_plate(left, st.background_charge, st.g.L[1], species)
+end
 
 function _yl_storage_arrays(
     st::YeeElectromagneticPIC{T,S,B,P,_YeeEMLayer{T}},
@@ -234,13 +302,15 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     _yl_validate_populations(st, species)
     _ye_validate_fields(st, st.fields)
     stage = _yl_make_stage(species, species, T)
-    right = _yl_right_plate(st, species)
+    right = _yee_closed_right_plate(st.left_plate_charge, st.background_charge, st.g.L[1], species)
     _yl_initialize_fields!(st, species)
     layer = st._layer
-    if layer !== nothing
+    capture = nothing
+    if layer !== nothing || st._capture !== nothing
         electric = (st._candidate.E[1], st.fields.E[2], st.fields.E[3])
         energy = _field_energy_rational(electric, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
-        ledger = _ye_empty_layer_ledger(energy)
+        layer === nothing || (ledger = _ye_empty_layer_ledger(energy))
+        st._capture === nothing || (capture = _ye_initial_capture_ledger(T, species, energy))
     end
     copyto!(st.fields.E[1], st._candidate.E[1])
     for a in st.last_impulse
@@ -252,6 +322,7 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
         zero(T), zero(T), zero(T)
     layer === nothing || (layer.ledger[] = ledger)
+    st._capture === nothing || (st._capture[] = capture)
     st.initialized[] = true
     return st
 end
@@ -269,7 +340,7 @@ function _ye_sqrt_upper(s::Rational{BigInt})
     power = cld(k + 1, 2)
     return power >= 0 ? (BigInt(1) << power) // BigInt(1) : BigInt(1) // (BigInt(1) << -power)
 end
-function _ye_admit_step(st::YeeElectromagneticPIC, species, dt, energy)
+function _ye_admit_rest(st::YeeElectromagneticPIC, species, dt)
     Q = _exact_rational
     tau, delta, L = Q(dt), Q(st.g.dx[1]), Q(st.g.L[1])
     h, a = L / st.g.n[1], Q(st.shape.half_width)
@@ -279,10 +350,18 @@ function _ye_admit_step(st::YeeElectromagneticPIC, species, dt, energy)
         throw(ArgumentError("dt violates longitudinal rest-mode bound"))
     tau^2 * (4 * Q(st.c)^2 / delta^2 + stiffness / delta) < 4 ||
         throw(ArgumentError("dt violates combined transverse Maxwell/plasma rest-mode bound"))
+    return nothing
+end
+
+function _ye_exclude_exit(st, species, dt, energy, captured = nothing)
+    Q = _exact_rational
+    tau, delta, L = Q(dt), Q(st.g.dx[1]), Q(st.g.L[1])
+    h = L / st.g.n[1]
     fieldbound = max(one(h), delta / h) * _ye_sqrt_upper(2 * energy / delta)
-    for ps in species
+    for (s, ps) in enumerate(species)
         acceleration = abs(Q(ps.q) / Q(ps.m)) * fieldbound
         for p in eachindex(ps.weight)
+            captured !== nothing && (s, p) == captured && continue
             x = Q(ps.x[1][p])
             speed = sum(abs(Q(ps.v[c][p])) for c = 1:3)
             tau * speed + tau^2 * acceleration / 2 < min(x, L - x) || throw(
@@ -292,6 +371,11 @@ function _ye_admit_step(st::YeeElectromagneticPIC, species, dt, energy)
     end
     return nothing
 end
+function _ye_admit_step(st::YeeElectromagneticPIC, species, dt, energy)
+    _ye_admit_rest(st, species, dt)
+    return _ye_exclude_exit(st, species, dt, energy)
+end
+
 function _ye_gather(fields, x, g, shape)
     h = _exact_rational(g.L[1]) / g.n[1]
     a = _exact_rational(shape.half_width)
@@ -416,6 +500,205 @@ function _ye_next_layer_ledger(previous, loss, work, oldfield, newfield)
     )
 end
 
+function _ye_initial_capture_ledger(::Type{T}, species, field) where {T}
+    z = zero(_YeeLayerQ)
+    counts = Tuple(length(ps.weight) for ps in species)
+    charges = Tuple(_ye_population_charge(ps) for ps in species)
+    return _YeeEMCaptureLedger{T}(
+        counts, charges, (0, 0), (z, z), ((z, z, z), (z, z, z)),
+        (z, z), (z, z), nothing, z, field, z, z,
+    )
+end
+
+function _ye_population_charge(ps)
+    Q = _exact_rational
+    return Q(ps.q) * sum(Q, ps.weight; init = zero(_YeeLayerQ))
+end
+
+function _ye_capture_physics(event)
+    Q = _exact_rational
+    mass = Q(event.m) * Q(event.weight)
+    v = map(Q, event.velocity)
+    return (
+        charge = Q(event.q) * Q(event.weight),
+        impulse = map(component -> mass * component, v),
+        kinetic = mass * sum(abs2, v) / 2,
+    )
+end
+
+function _ye_capture_right(st, history)
+    Q = _exact_rational
+    initial_right = -Q(st.left_plate_charge) - Q(st.background_charge) * Q(st.g.L[1]) -
+        sum(history.initial_charges; init = zero(_YeeLayerQ))
+    return initial_right + history.total_charge[2]
+end
+
+function _ye_validate_capture_ledger(
+    st::YeeElectromagneticPIC{T}, ledger, species, right, time, step, dt, work, physical,
+    layer_loss, field,
+) where {T}
+    ledger isa _YeeEMCaptureLedger{T} ||
+        throw(ArgumentError("electromagnetic capture ledger has the wrong precision or phase"))
+    isequal(time, _fixed_step_replayed_time(dt, step)) ||
+        throw(ArgumentError("electromagnetic capture clock differs from its fixed phase"))
+    length(ledger.initial_counts) == length(ledger.initial_charges) == length(species) ||
+        throw(ArgumentError("electromagnetic capture population inventory differs"))
+    lost_count, lost_charge = BigInt(0), zero(_YeeLayerQ)
+    for (count, charge, ps) in zip(ledger.initial_counts, ledger.initial_charges, species)
+        count >= length(ps.weight) && isfinite(charge) ||
+            throw(ArgumentError("electromagnetic capture initial population is invalid"))
+        difference = charge - _ye_population_charge(ps)
+        if count == length(ps.weight) || iszero(ps.q)
+            iszero(difference) ||
+                throw(ArgumentError("capture changes charge without losing a charged particle"))
+        else
+            iszero(difference) || sign(difference) == sign(ps.q) ||
+                throw(ArgumentError("electromagnetic capture loss has the wrong charge sign"))
+        end
+        lost_count += count - length(ps.weight)
+        lost_charge += difference
+    end
+    all(>=(0), ledger.total_count) && sum(BigInt, ledger.total_count) == lost_count <= step &&
+        all(isfinite, ledger.total_charge) && sum(ledger.total_charge) == lost_charge ||
+        throw(ArgumentError("electromagnetic capture wall and particle inventories differ"))
+    left = _ye_free_left(st, ledger)
+    right isa _YeeLayerQ && right == _ye_capture_right(st, ledger) &&
+        right == _yee_closed_right_plate(left, st.background_charge, st.g.L[1], species) ||
+        throw(ArgumentError("electromagnetic capture free plate charges differ"))
+
+    event = ledger.last_event
+    if event !== nothing
+        1 <= event.population <= length(species) && event.side in (1, 2) ||
+            throw(ArgumentError("electromagnetic terminal event population or plate is invalid"))
+        ps = species[event.population]
+        ledger.initial_counts[event.population] > length(ps.weight) &&
+            isequal(event.m, ps.m) && isequal(event.q, ps.q) &&
+            isfinite(event.weight) && event.weight >= 0 && all(isfinite, event.velocity) &&
+            (event.side == 1 ? event.velocity[1] < 0 : event.velocity[1] > 0) &&
+            all(isfinite, (event.death_work, event.death_field_defect, event.death_row_residual)) &&
+            event.death_row_residual >= 0 ||
+            throw(ArgumentError("electromagnetic terminal event source or work is invalid"))
+        receipt = _ye_capture_physics(event)
+        kinetic = receipt.kinetic
+        received = kinetic + event.death_work
+        received >= 0 && ledger.total_count[event.side] > 0 ||
+            throw(ArgumentError("electromagnetic terminal event is not passive"))
+    else
+        kinetic = received = zero(_YeeLayerQ)
+    end
+    for side in 1:2
+        impulse, total_kinetic, death_work =
+            ledger.total_impulse[side], ledger.total_kinetic[side], ledger.total_death_work[side]
+        total_received = total_kinetic + death_work
+        all(isfinite, impulse) && isfinite(total_kinetic) && isfinite(death_work) &&
+            total_kinetic >= 0 && total_received >= 0 &&
+            (side == 1 ? impulse[1] <= 0 : impulse[1] >= 0) ||
+            throw(ArgumentError("electromagnetic cumulative wall work or impulse is invalid"))
+        if event !== nothing && event.side == side
+            kinetic <= total_kinetic && received <= total_received ||
+                throw(ArgumentError("terminal event exceeds its cumulative wall receipts"))
+            if ledger.total_count[side] == 1
+                receipt.charge == ledger.total_charge[side] && receipt.impulse == impulse &&
+                    kinetic == total_kinetic && event.death_work == death_work ||
+                    throw(ArgumentError("first terminal capture differs from its wall receipts"))
+            end
+        elseif iszero(ledger.total_count[side])
+            all(iszero, impulse) &&
+                all(iszero, (ledger.total_charge[side], total_kinetic, death_work)) ||
+                throw(ArgumentError("electromagnetic wall has receipts without a capture"))
+        end
+    end
+    death_work = event === nothing ? zero(_YeeLayerQ) : event.death_work
+    exact_work = ledger.last_transport_work + death_work
+    isfinite(ledger.last_field_before) && ledger.last_field_before >= 0 &&
+        ledger.last_field_defect == field - ledger.last_field_before + exact_work + layer_loss ||
+        throw(ArgumentError("electromagnetic capture field work differs from stored fields"))
+    energy = (ledger.last_transport_work, ledger.last_field_defect, ledger.last_total_defect)
+    all(isfinite, energy) && isequal(_from_exact(T, exact_work), work) &&
+        isequal(_from_exact(T, ledger.last_total_defect - received - layer_loss), physical) ||
+        throw(ArgumentError("electromagnetic capture work differs from completed energy histories"))
+    if iszero(step)
+        event === nothing && all(iszero, energy) ||
+            throw(ArgumentError("electromagnetic initial phase has terminal capture receipts"))
+    elseif step == 1
+        lost_count == (event === nothing ? 0 : 1) ||
+            throw(ArgumentError("first step has inconsistent terminal capture count"))
+    end
+    return nothing
+end
+
+function _ye_death_row!(st::YeeElectromagneticPIC{T}, charge, side) where {T}
+    Q = _exact_rational
+    g, workspace = st.g, st._charge_workspace
+    exact = _yee_cloud_death_sums(charge, side, g, st.shape)
+    _yee_charge_store_exact_candidate!(workspace, exact, g.n[1])
+    electric, total = st._candidate.E[1], st._impulse[1]
+    work = field_change = residual = zero(_YeeLayerQ)
+    for i in eachindex(electric)
+        represented = workspace.candidate[i]
+        raw = exact[i]
+        if iszero(represented)
+            residual = max(residual, abs(raw))
+            continue
+        end
+        before = Q(electric[i])
+        after_t = _yee_source_row_exact(before, workspace.candidate, i, T)
+        after = Q(after_t)
+        combined = _from_exact(T, Q(total[i]) + Q(represented))
+        isfinite(combined) ||
+            throw(ArgumentError("electromagnetic motion plus death impulse must round finite"))
+        electric[i], total[i] = after_t, combined
+        work += Q(represented) * (before + after)
+        field_change += (after - before) * (after + before)
+        residual = max(residual, abs(after - before + raw))
+    end
+    metric = Q(g.dx[1]) / 2
+    return (; work = metric * work, defect = metric * (field_change + work), residual)
+end
+
+function _ye_stage_capture!(st::YeeElectromagneticPIC{T}, species, stage, capture) where {T}
+    population, slot, side = capture
+    live = stage.candidates[population]
+    velocity = ntuple(d -> live.v[d][slot], 3)
+    (side == 1 ? velocity[1] < 0 : velocity[1] > 0) ||
+        throw(ArgumentError("terminal Boris kick must end with an incoming normal velocity"))
+    charge = _exact_rational(live.q) * _exact_rational(live.weight[slot])
+    death = _ye_death_row!(st, charge, side)
+    event = _YeeEMCaptureEvent(
+        population, live.id[slot], live.tag[slot], live.q, live.m, live.weight[slot],
+        velocity, side, death.work, death.defect, death.residual,
+    )
+    physics = _ye_capture_physics(event)
+    physics.kinetic + death.work >= 0 ||
+        throw(ArgumentError("terminal capture would deliver negative represented wall energy"))
+    # A separate candidate keeps the existing source binding intact on rejection.
+    next = _yl_make_stage(species, stage.candidates, T)
+    for a in _yl_particle_arrays(next.candidates[population])
+        deleteat!(a, slot)
+    end
+    return next, event, physics
+end
+
+function _ye_next_capture_ledger(
+    previous::_YeeEMCaptureLedger{T}, event, physics, transport, field_before, field_defect,
+    total_defect,
+) where {T}
+    count, charge, impulse, kinetic, work = previous.total_count, previous.total_charge,
+        previous.total_impulse, previous.total_kinetic, previous.total_death_work
+    if event !== nothing
+        side = event.side
+        count = Base.setindex(count, Base.checked_add(count[side], 1), side)
+        charge = Base.setindex(charge, charge[side] + physics.charge, side)
+        impulse = Base.setindex(impulse, map(+, impulse[side], physics.impulse), side)
+        kinetic = Base.setindex(kinetic, kinetic[side] + physics.kinetic, side)
+        work = Base.setindex(work, work[side] + event.death_work, side)
+    end
+    return _YeeEMCaptureLedger{T}(
+        previous.initial_counts, previous.initial_charges, count, charge, impulse, kinetic, work,
+        event, transport, field_before, field_defect, total_defect,
+    )
+end
+
 function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     _yl_require_mode()
     species = _yl_species(particles)
@@ -431,42 +714,75 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     _yl_validate_populations(st, species)
     _yl_validate_bound(st, species)
     _ye_validate_fields(st, st.fields)
-    layer = st._layer
-    if layer === nothing
+    layer, capture_enabled = st._layer, st._capture !== nothing
+    z = zero(_YeeLayerQ)
+    if layer === nothing && !capture_enabled
         oldenergy = _ye_physical_energy(st, species, st.fields)
-        before = st.fields
     else
         oldfield = _yee_layer_energy(st.fields, st)
         oldenergy = _kinetic_energy_rational(species) + oldfield
+    end
+    if layer === nothing
+        before, previous_loss = st.fields, z
+    else
         previous = layer.ledger[]
         _ye_validate_layer_ledger(
             st, previous, oldfield, st.time[], st.step[], st.last_dt[], st.last_work[],
         )
-        before = layer.before
+        before, previous_loss = layer.before, sum(previous.last_face_loss)
     end
-    _ye_admit_step(st, species, tau, oldenergy)
+    if capture_enabled
+        capture_history = st._capture[]
+        _ye_validate_capture_ledger(
+            st, capture_history, species, st.right_plate_charge[], st.time[], st.step[],
+            st.last_dt[], st.last_work[], st.last_physical_energy_change[], previous_loss, oldfield,
+        )
+    end
+    if capture_enabled
+        _ye_admit_rest(st, species, tau)
+    else
+        _ye_admit_step(st, species, tau, oldenergy)
+    end
     if layer !== nothing
         damping = _ye_layer_damping(st, tau)
         first_loss = _ye_layer_damp!(before, st.fields, st, damping)
     end
     oldkinetic = _kinetic_energy_checked(species, T, Val(false))
     stage, g = st._stage[], st.g
-    half = _exact_rational(tau) / 2
+    Q = _exact_rational
+    duration, length_exact = Q(tau), Q(g.L[1])
+    half = duration / 2
+    capture = nothing
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
-    for (ps, candidate, factor) in zip(species, stage.candidates, factors),
+    for (s, (ps, candidate, factor)) in enumerate(zip(species, stage.candidates, factors)),
         p in eachindex(ps.weight)
 
         x = ps.x[1][p]
         E, B = _ye_gather(before, x, g, st.shape)
         u = _yee_particle_half_kick(ntuple(c -> ps.v[c][p], 3), E, B, factor, half)
         all(isfinite, u) || throw(ArgumentError("electromagnetic first kick does not round finite"))
-        y = _particle_coordinate(x, u[1], tau)
-        isfinite(y) && 0 < _exact_rational(y) < _exact_rational(g.L[1]) ||
-            throw(ArgumentError("electromagnetic drift leaves strict interior"))
+        ideal = capture_enabled ? Q(x) + duration * Q(u[1]) : nothing
+        if capture_enabled && (ideal <= 0 || ideal >= length_exact)
+            iszero(ideal) || ideal == length_exact ||
+                throw(ArgumentError("electromagnetic capture requires exact terminal contact"))
+            capture === nothing ||
+                throw(ArgumentError("electromagnetic terminal contact must be unique"))
+            side = iszero(ideal) ? 1 : 2
+            capture = (s, p, side)
+            y = side == 1 ? zero(T) : g.L[1]
+        else
+            y = _particle_coordinate(x, u[1], tau)
+            isfinite(y) && 0 < Q(y) < length_exact ||
+                throw(ArgumentError("electromagnetic drift leaves strict interior"))
+        end
         candidate.x[1][p] = y
         for c = 1:3
             candidate.v[c][p] = u[c]
         end
+    end
+    if capture_enabled
+        captured = capture === nothing ? nothing : (capture[1], capture[2])
+        _ye_exclude_exit(st, species, tau, oldenergy, captured)
     end
     old, new = [ps.x[1] for ps in species], [ps.x[1] for ps in stage.candidates]
     yee_longitudinal_impulse!(
@@ -489,23 +805,49 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
             candidate.v[c][p] = v[c]
         end
     end
-    newkinetic = kinetic_energy(stage.candidates)
-    if layer === nothing
+    next_stage = stage
+    if layer === nothing && !capture_enabled
         work = yee_source_work(before.E, st._candidate.E, st._impulse, g)
         change = _ye_physical_energy(st, stage.candidates, st._candidate) - oldenergy
     else
-        # The exact source-work bracket ends at the central map, before the
-        # second damping operation changes its electric endpoint.
-        exact_work = _yee_source_work_rational(before.E, st._candidate.E, st._impulse, g.dx[1])
-        work = _from_exact(T, exact_work)
-        last_loss = _ye_layer_damp!(st._candidate, st._candidate, st, damping)
+        # Bracket the live source before the final transverse damping and the
+        # separate, stationary death row change either electric endpoint.
+        transport = _yee_source_work_rational(before.E, st._candidate.E, st._impulse, g.dx[1])
+        losses = if layer === nothing
+            (z, z)
+        else
+            final_loss = _ye_layer_damp!(st._candidate, st._candidate, st, damping)
+            map(+, first_loss, final_loss)
+        end
+        if capture === nothing
+            event, outgoing, exact_work = nothing, nothing, transport
+            wall_energy = z
+        else
+            next_stage, event, outgoing = _ye_stage_capture!(st, species, stage, capture)
+            exact_work = transport + event.death_work
+            wall_energy = outgoing.kinetic + event.death_work
+        end
         newfield = _yee_layer_energy(st._candidate, st)
-        next_ledger = _ye_next_layer_ledger(
-            previous, map(+, first_loss, last_loss), exact_work, oldfield, newfield,
-        )
-        _ye_validate_layer_ledger(st, next_ledger, newfield, next_time, next_step, tau, work)
-        change = _kinetic_energy_rational(stage.candidates) + newfield - oldenergy
+        work = _from_exact(T, exact_work)
+        change = _kinetic_energy_rational(next_stage.candidates) + newfield - oldenergy
+        if capture_enabled
+            loss = sum(losses)
+            next_capture_history = _ye_next_capture_ledger(
+                capture_history, event, outgoing, transport, oldfield,
+                newfield - oldfield + exact_work + loss, change + wall_energy + loss,
+            )
+            right = _ye_capture_right(st, next_capture_history)
+            _ye_validate_capture_ledger(
+                st, next_capture_history, next_stage.candidates, right, next_time, next_step, tau,
+                work, _from_exact(T, change), loss, newfield,
+            )
+        end
+        if layer !== nothing
+            next_ledger = _ye_next_layer_ledger(previous, losses, exact_work, oldfield, newfield)
+            _ye_validate_layer_ledger(st, next_ledger, newfield, next_time, next_step, tau, work)
+        end
     end
+    newkinetic = kinetic_energy(next_stage.candidates)
     all(isfinite, (oldkinetic, newkinetic, work)) ||
         throw(ArgumentError("electromagnetic work/kinetic diagnostics must round finite"))
     defect = _from_exact(
@@ -516,9 +858,19 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     all(isfinite, (defect, physical)) ||
         throw(ArgumentError("electromagnetic energy histories must round finite"))
     # Every required candidate, diagnostic and clock is complete before publication.
-    for (ps, candidate) in zip(species, stage.candidates)
-        copyto!(ps.x[1], candidate.x[1])
-        foreach(copyto!, ps.v, candidate.v)
+    if capture === nothing
+        for (ps, candidate) in zip(species, stage.candidates)
+            copyto!(ps.x[1], candidate.x[1])
+            foreach(copyto!, ps.v, candidate.v)
+        end
+    else
+        for (ps, candidate) in zip(species, next_stage.candidates)
+            for (out, input) in zip(_yl_particle_arrays(ps), _yl_particle_arrays(candidate))
+                resize!(out, length(input))
+                copyto!(out, input)
+            end
+        end
+        st._stage[] = next_stage
     end
     foreach(copyto!, st.fields.E, st._candidate.E)
     foreach(copyto!, st.fields.B, st._candidate.B)
@@ -527,5 +879,9 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real) where {T}
     st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
         work, defect, physical
     layer === nothing || (layer.ledger[] = next_ledger)
+    if capture_enabled
+        st._capture[] = next_capture_history
+        st.right_plate_charge[] = right
+    end
     return st
 end
