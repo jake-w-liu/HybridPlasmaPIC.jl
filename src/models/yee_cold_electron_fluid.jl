@@ -63,6 +63,23 @@ end
 const _YeeWarmElectronHistory = Union{_YeeBarotropicElectronHistory,_YeeAdiabaticElectronHistory}
 const _YeeElectronHistory = Union{Nothing,_YeeColdElectronHistory,_YeeWarmElectronHistory}
 
+const _YeeElectronHeatHistory = @NamedTuple{
+    last_storage_energy::_YeeColdElectronQ,
+    cumulative_storage_energy::_YeeColdElectronQ,
+}
+
+struct _YeeElectronConduction{T}
+    coefficient::T
+    before::Vector{T}
+    candidate_before::Vector{T}
+    history::Base.RefValue{_YeeElectronHeatHistory}
+end
+
+function _yee_electron_initial_heat_history()
+    z = zero(_YeeColdElectronQ)
+    return (last_storage_energy = z, cumulative_storage_energy = z)
+end
+
 struct _YeeColdElectronStage{T,A,G}
     density::Vector{T}
     internal_energy::A
@@ -83,7 +100,7 @@ end
 """
     YeeColdElectronFluid(g::YeeGrid{1}; ion_charge, electron_mass, electron_charge=-1,
                          c=1, mean_electric_x=0, pressure_coefficient=0,
-                         adiabatic_index=nothing,
+                         adiabatic_index=nothing, electron_conductivity=0,
                          mobile_ions=nothing, ion_shape=nothing)
 
 Finite-mass, nonrelativistic electrons and a stationary ion background coupled to
@@ -98,6 +115,8 @@ Rusanov flux and a separate internal-energy account.
 Alternatively set `adiabatic_index > 1` for ideal-gas Euler transport with
 independent pressure `pe=(adiabatic_index-1)*internal_energy`. Seed strictly
 positive `model.internal_energy` at every node before `init!`.
+A positive `electron_conductivity` adds periodic Fourier heat exchange to the
+adiabatic model, using the temperature after the conservative Euler transport.
 Pass `mobile_ions` and a periodic-compatible `YeeTriangularCloud` as
 `ion_shape` to evolve kinetic positive ions with the electron fluid. The fixed
 `ion_charge` then represents an additional stationary charge density.
@@ -106,7 +125,7 @@ CPU Float32/Float64 only. The model rejects overlapping operations. Published
 arrays may be seeded or edited before a new initialization. See
 `docs/YEE_COLD_ELECTRON_FLUID.md` for the split, admission and restart contracts.
 """
-struct YeeColdElectronFluid{T,I,A,G}
+struct YeeColdElectronFluid{T,I,A,G,H<:Union{Nothing,_YeeElectronConduction{T}}}
     g::YeeGrid{1,T}
     ion_charge::Tuple{Vararg{T}}
     electron_mass::T
@@ -125,6 +144,7 @@ struct YeeColdElectronFluid{T,I,A,G}
     last_impulse::NTuple{3,Vector{T}}
     _history::Base.RefValue{_YeeElectronHistory}
     _ions::I
+    _conduction::H
     _stage::_YeeColdElectronStage{T,A,G}
     _cfl::T
     _busy::Threads.Atomic{Bool}
@@ -139,6 +159,7 @@ function YeeColdElectronFluid(
     mean_electric_x::Real = 0,
     pressure_coefficient::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
+    electron_conductivity::Real = 0,
     mobile_ions = nothing,
     ion_shape = nothing,
 ) where {T}
@@ -173,6 +194,19 @@ function YeeColdElectronFluid(
             throw(ArgumentError("electron adiabatic index must be representably greater than one"))
         value
     end
+    isfinite(electron_conductivity) && _stored_nonnegative(electron_conductivity) ||
+        throw(ArgumentError("electron conductivity must be finite and nonnegative"))
+    conductivity = _require_finite_nonnegative_real("electron_conductivity", electron_conductivity, T)
+    conduction = if _particle_stored_zero(electron_conductivity)
+        nothing
+    else
+        !_particle_stored_zero(conductivity) ||
+            throw(ArgumentError("nonzero electron conductivity must be representable"))
+        !iszero(γ) || throw(ArgumentError("electron conductivity requires adiabatic pressure"))
+        _YeeElectronConduction(
+            conductivity, zeros(T, n), zeros(T, n), Ref(_yee_electron_initial_heat_history()),
+        )
+    end
     floats() = ntuple(_ -> zeros(T, n), 3)
     exact() = Vector{_YeeColdElectronQ}(undef, n)
     thermal() = iszero(γ) ? nothing : zeros(T, n)
@@ -183,12 +217,12 @@ function YeeColdElectronFluid(
         ntuple(_ -> exact(), 3), exact(), exact(), ntuple(_ -> exact(), 3), exact(), energy_stage,
     )
     kinetic_ions = _yee_fluid_ions(g, mobile_ions, ion_shape)
-    return YeeColdElectronFluid{T,typeof(kinetic_ions),typeof(thermal_state),typeof(energy_stage)}(
+    return YeeColdElectronFluid(
         g, Tuple(ions), mass, charge, speed, mean_ex, pressure, γ, zeros(T, n), thermal_state,
         floats(), YeeFields(g),
         Ref(zero(T)), Ref(0), Ref(zero(T)), floats(),
         Ref{_YeeElectronHistory}(nothing),
-        kinetic_ions, stage, _yee_cfl(g, speed),
+        kinetic_ions, conduction, stage, _yee_cfl(g, speed),
         Threads.Atomic{Bool}(false),
     )
 end
@@ -229,6 +263,8 @@ function _cold_storage(model)
     )
     nodes = _adiabatic_electrons(model) ?
             (fluid_nodes..., model.internal_energy, s.internal_energy, s.total_energy) : fluid_nodes
+    conduction = model._conduction
+    conduction === nothing || (nodes = (nodes..., conduction.before, conduction.candidate_before))
     for a in nodes
         length(a) == only(model.g.n) || throw(DimensionMismatch("cold-electron node storage"))
     end
@@ -270,9 +306,14 @@ function _cold_fluid_data(density, momentum, n)
     return nothing
 end
 
-function _adiabatic_internal_total(g, internal)
+function _validate_adiabatic_internal(g, internal)
     length(internal) == only(g.n) && all(x -> isfinite(x) && x > zero(x), internal) ||
         throw(ArgumentError("adiabatic electron internal-energy density must be positive and finite at every node"))
+    return nothing
+end
+
+function _adiabatic_internal_total(g, internal)
+    _validate_adiabatic_internal(g, internal)
     return _exact_rational(only(g.dx)) * _exact_float_sum(internal)
 end
 
@@ -452,6 +493,8 @@ function init!(model::YeeColdElectronFluid{T}) where {T}
 
         history = _electron_fluid_initial_history(model, candidate, ion_charge)
         ion_history = _yee_fluid_initial_ion_history(ions)
+        conduction = model._conduction
+        heat_history = conduction === nothing ? nothing : _yee_electron_initial_heat_history()
         copyto!(model.fields.E[1], candidate.E[1])
         for a in model.last_impulse
             fill!(a, zero(T))
@@ -461,6 +504,8 @@ function init!(model::YeeColdElectronFluid{T}) where {T}
         model.last_dt[] = zero(T)
         model._history[] = history
         _yee_fluid_publish_ions!(ions, ion_history, nothing)
+        conduction === nothing ||
+            _yee_fluid_publish_heat!(conduction, model.internal_energy, heat_history)
         return model
     finally
         _cold_release(model)
@@ -681,6 +726,95 @@ function _adiabatic_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q, s
     return (kinetic = dx * kinetic, internal = dx * _exact_float_sum(s.internal_energy))
 end
 
+# A signed face transfer is positive from node i to i+1. The left face of
+# node 1 is the last face on the ring, also for the two-node Yee mesh.
+function _yee_electron_heat_map(visit, before, density, γ, conductivity, h, dx, ::Type{T}) where {T}
+    Q = _exact_rational
+    count = length(before)
+    # Temperature is (γ-1)*e/n. Factor γ-1 out of the two face temperatures
+    # before their difference. The bound leaves a positive center weight in
+    # every exact temperature row with the post-advection density held fixed.
+    transfer_coefficient = h * Q(conductivity) * (Q(γ) - 1) / dx
+    2 * transfer_coefficient < dx * Q(minimum(density)) || throw(ArgumentError(
+        "electron conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density)",
+    ))
+    function thermal_row(i)
+        energy = Q(before[i])
+        return energy, energy / Q(density[i])
+    end
+    first_row, last_row = thermal_row(1), thermal_row(count)
+    closing_face = transfer_coefficient * (last_row[2] - first_row[2])
+    incoming = closing_face
+    current = first_row
+    stored_change = zero(_YeeColdElectronQ)
+    for i in eachindex(before)
+        right = i == count ? first_row : i == count - 1 ? last_row : thermal_row(i + 1)
+        old, specific_internal = current
+        outgoing = i == count ? closing_face : transfer_coefficient * (specific_internal - right[2])
+        ideal = old + (incoming - outgoing) / dx
+        stored = ideal == old ? before[i] : _cold_represent(T, ideal, "conductive internal energy")
+        stored > zero(T) || throw(ArgumentError(
+            "electron conductive internal energy must remain positive in storage",
+        ))
+        visit(i, stored, outgoing)
+        stored != before[i] && (stored_change += Q(stored) - old)
+        incoming, current = outgoing, right
+    end
+    # The exact divergence telescopes. Only the final storage can change
+    # the global energy in this source step.
+    return dx * stored_change
+end
+
+function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx) where {T}
+    stage = model._stage
+    before = work.candidate_before
+    copyto!(before, stage.internal_energy)
+    storage = _yee_electron_heat_map(
+        before, stage.density, model.adiabatic_index, work.coefficient, h, dx, T,
+    ) do i, stored, _
+        stage.internal_energy[i] = stored
+    end
+    return (
+        last_storage_energy = storage,
+        cumulative_storage_energy = work.history[].cumulative_storage_energy + storage,
+    )
+end
+
+function _yee_fluid_publish_heat!(
+    work::_YeeElectronConduction, before, history::_YeeElectronHeatHistory,
+)
+    copyto!(work.before, before)
+    work.history[] = history
+    return nothing
+end
+
+function _yee_fluid_validate_heat(
+    visit, model::YeeColdElectronFluid{T}, work, before, history, density, internal, dt, step,
+) where {T}
+    _validate_adiabatic_internal(model.g, before)
+    all(isfinite, history) ||
+        throw(ArgumentError("electron conductive storage receipts must be finite"))
+    if iszero(step)
+        isequal(dt, zero(T)) && all(iszero, history) && isequal(before, internal) ||
+            throw(ArgumentError("unstepped electron conductive history must match its initial state"))
+        return nothing
+    end
+    isfinite(dt) && dt > zero(T) ||
+        throw(ArgumentError("electron conductive history requires a finite positive timestep"))
+    h, dx = _exact_rational(dt), _exact_rational(only(model.g.dx))
+    storage = _yee_electron_heat_map(
+        before, density, model.adiabatic_index, work.coefficient, h, dx, T,
+    ) do i, stored, face_energy
+        isequal(stored, internal[i]) ||
+            throw(ArgumentError("electron conductive internal energy differs from its face update"))
+        visit(i, face_energy)
+    end
+    storage == history.last_storage_energy &&
+        (step != 1 || storage == history.cumulative_storage_energy) ||
+        throw(ArgumentError("electron conductive storage receipts differ from their heat update"))
+    return nothing
+end
+
 function _cold_charge_stage(model, dx, q, ions)
     s = model._stage
     old_x, new_x = model.fields.E[1], s.fields.E[1]
@@ -819,6 +953,18 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
             _cold_transport!(model, h, dx, mass, q)
         end
         outgoing_sound = _electron_fluid_sound_squared(model, s.density, s.internal_energy, mass)
+        conduction = model._conduction
+        heat_history = if conduction === nothing
+            nothing
+        else
+            thermal_work = _yee_fluid_stage_heat!(model, conduction, h, dx)
+            transport = merge(
+                transport, (internal = transport.internal + thermal_work.last_storage_energy,),
+            )
+            conducted_sound = _electron_fluid_sound_squared(model, s.density, s.internal_energy, mass)
+            outgoing_sound = max(outgoing_sound, conducted_sound)
+            thermal_work
+        end
         _electron_fluid_rest_limit(s.density, h, dx, c, q, mass, ion_frequency, outgoing_sound)
         first_ion_work = if ions === nothing
             nothing
@@ -869,6 +1015,8 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         model.last_dt[] = dtT
         model._history[] = history
         _yee_fluid_publish_ions!(ions, ion_history, ions === nothing ? nothing : ions.candidate)
+        conduction === nothing ||
+            _yee_fluid_publish_heat!(conduction, conduction.candidate_before, heat_history)
         return model
     finally
         _cold_release(model)
@@ -891,6 +1039,19 @@ function _cold_work_diagnostics(work::_YeeBarotropicElectronWork)
     ))
 end
 
+function _yee_fluid_heat_diagnostics(model, work)
+    history = work.history[]
+    face_energy = zeros(_YeeColdElectronQ, only(model.g.n))
+    dt = model.last_dt[]
+    _yee_fluid_validate_heat(
+        model, work, work.before, history, model.density, model.internal_energy,
+        dt, model.step[],
+    ) do i, energy
+        face_energy[i] = energy
+    end
+    return merge(history, (last_face_energy = face_energy, last_duration = _exact_rational(dt)))
+end
+
 """
     yee_cold_electron_diagnostics(model)
 
@@ -900,6 +1061,8 @@ Gauss and longitudinal Ampère residuals. Work is per unit transverse area and
 positive field source work leaves the field. Values are rational to retain
 range and cancellation in the diagnostic totals. The local non-dyadic fluid
 energy/work samples are rounded before accumulation.
+With electron conduction, `conduction.last_face_energy[i]` is the signed
+last transfer from node `i` to the next periodic node, before nodal rounding.
 """
 function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
     _cold_acquire(model)
@@ -926,6 +1089,11 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
             longitudinal_ampere_error = history.longitudinal_ampere_error,
         )
         internal === nothing || (result = merge(result, (internal_energy = internal,)))
+        conduction = model._conduction
+        if conduction !== nothing
+            heat = _yee_fluid_heat_diagnostics(model, conduction)
+            result = merge(result, (conduction = heat,))
+        end
         ions === nothing && return result
         return _yee_fluid_ion_diagnostics(result, ions)
     finally

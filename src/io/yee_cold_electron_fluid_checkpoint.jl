@@ -21,12 +21,18 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         (config = merge(config, (pressure_coefficient = model.pressure_coefficient,)))
     _adiabatic_electrons(model) &&
         (config = merge(config, (adiabatic_index = model.adiabatic_index,)))
+    heat = model._conduction
+    heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
     ions = model._ions
     ions === nothing && return config
     return merge(config, (ion_cloud_width = ions.shape.half_width, species = ions.binding))
 end
 
 function _electron_fluid_checkpoint_policy(model)
+    if model._conduction !== nothing
+        return model._ions === nothing ? (5, :periodic_conducting_euler_v5) :
+               (5, :periodic_cloud_conducting_euler_ions_v5)
+    end
     if _adiabatic_electrons(model)
         return model._ions === nothing ? (4, :periodic_adiabatic_euler_v4) :
                (4, :periodic_cloud_adiabatic_euler_ions_v4)
@@ -59,6 +65,10 @@ function _cold_checkpoint_locked(model::YeeColdElectronFluid)
         history = _cold_history(model),
     )
     _adiabatic_electrons(model) && (data = merge(data, (internal_energy = model.internal_energy,)))
+    heat = model._conduction
+    if heat !== nothing
+        data = merge(data, (conduction = (before = heat.before, history = heat.history[]),))
+    end
     ions = model._ions
     ions === nothing && return data
     return merge(
@@ -186,6 +196,8 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _cold_arithmetic(T)
     expected = model._ions === nothing ? _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS : _YEE_FLUID_ION_CHECKPOINT_FIELDS
     _adiabatic_electrons(model) && (expected = (expected..., :internal_energy))
+    work = model._conduction
+    work === nothing || (expected = (expected..., :conduction))
     _validate_checkpoint_container(saved, expected)
     schema, policy = _electron_fluid_checkpoint_policy(model)
     length(keys(saved)) == length(expected) &&
@@ -228,6 +240,17 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     else
         nothing
     end
+    heat = if work === nothing
+        nothing
+    else
+        record = saved.conduction
+        _validate_checkpoint_container(record, (:before, :history))
+        length(keys(record)) == 2 && record.before isa Vector{T} &&
+            record.history isa _YeeElectronHeatHistory ||
+            throw(ArgumentError("electron conductive checkpoint receipt policy differs"))
+        arrays = (arrays..., record.before)
+        record
+    end
     saved.history isa _electron_fluid_history_type(model) ||
         throw(ArgumentError("electron-fluid checkpoint history policy differs"))
     ions = _yee_fluid_check_saved_ions(saved, model)
@@ -236,14 +259,26 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _yee_check_independent_arrays((arrays..., leaves...))
     ion_charge = ions === nothing ? nothing : ions.charge
     _cold_validate_history(saved, model, fields, ion_charge, internal)
+    if heat !== nothing
+        _yee_fluid_validate_heat(
+            model, work, heat.before, heat.history, saved.density, internal, saved.last_dt, saved.step,
+        ) do _, _energy
+            nothing
+        end
+    end
     if saved.step > 0
         dx = _exact_rational(only(model.g.dx))
         ion_frequency = _yee_fluid_ion_frequency(ions === nothing ? nothing : ions.populations, dx)
         mass = _exact_rational(model.electron_mass)
+        sound = _electron_fluid_sound_squared(model, saved.density, internal, mass)
+        if heat !== nothing
+            preheat_sound = _electron_fluid_sound_squared(model, saved.density, heat.before, mass)
+            sound = max(sound, preheat_sound)
+        end
         _electron_fluid_rest_limit(
             saved.density, _exact_rational(saved.last_dt), dx,
             _exact_rational(model.c), _exact_rational(model.electron_charge), mass, ion_frequency,
-            _electron_fluid_sound_squared(model, saved.density, internal, mass),
+            sound,
         )
     end
     return ions
@@ -274,6 +309,11 @@ function _restore_checkpoint_state!(model::YeeColdElectronFluid, state)
         model.last_dt[] = saved.last_dt
         model._history[] = saved.history
         ions === nothing || _yee_fluid_publish_ions!(model._ions, ions.history, ions.populations)
+        work = model._conduction
+        if work !== nothing
+            heat = saved.conduction
+            _yee_fluid_publish_heat!(work, heat.before, heat.history)
+        end
         return model
     finally
         _cold_release(model)
@@ -290,6 +330,8 @@ The configured fixed ion profile and geometry must match the destination.
 Schema 2 additionally retains the fixed barotropic pressure law and work history.
 Schema 3 keeps the synchronized mobile ion populations and coupled work.
 Schema 4 keeps adiabatic internal energy and, when configured, mobile ions.
+Schema 5 adds active electron conductivity and its exact storage and face-update
+history.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

@@ -21,8 +21,8 @@ J = (q/m) P + Jᵢ,    ρ = ρfixed + ρᵢ + q n,    q < 0
 The constructor takes an immutable copy of the nonnegative fixed
 `ion_charge` density. With no mobile ions, `Jᵢ` and `ρᵢ` vanish.
 This is a standalone CPU Float32/Float64 fluid-Maxwell model.
-Finite-mass quasineutral Hall coupling, conductive and collisional thermal
-sources, relativistic inertia and higher-dimensional transport remain open.
+Finite-mass quasineutral Hall coupling, collisional thermal sources,
+relativistic inertia and higher-dimensional transport remain open.
 The pressureless single-fluid state describes single-valued velocity and uses
 donor mixing where different velocities enter the same node. It cannot resolve
 kinetic multistreaming. The nonrelativistic equations apply at fluid speeds
@@ -156,6 +156,40 @@ candidate density or internal energy rejects the step. The combined
 plasma/acoustic guard uses the incoming and transported maxima. The shared
 number flux still supplies longitudinal Ampère, including with mobile ions.
 
+## Electron heat conduction
+
+Set `electron_conductivity=κ` with finite `κ>0` and an adiabatic index to
+add periodic Fourier heat conduction. The default conductivity is zero.
+After Euler transport, let `e*` and `n*` be the represented internal
+energy and number densities and let `θ[i]=(γ-1)*e*[i]/n*[i]`. The signed
+heat transferred across a face in one step is
+
+```text
+H[i] = dt*κ*(θ[i]-θ[i+1])/dx
+e_new[i] = e*[i] + (H[i-1]-H[i])/dx
+```
+
+The last face transfers heat between the last node and node 1. Each face
+appears with opposite signs in its two adjacent nodes. All face transfers
+and the resulting divergence use exact fractions of the stored inputs,
+with one rounding for each final nodal energy. Require
+`2*dt*κ*(γ-1) < dx^2*minimum(n*)`. This makes the exact temperature update
+a convex combination with a positive center weight and keeps positive
+internal energy at the frozen density. The represented energy must also
+remain finite and positive. Density and bulk momentum carry through this
+source step. The solver checks the acoustic limit both before and after the
+heat step. Conduction and the coupled Yee/ion update publish together after
+all admission checks. The explicit split supplies no higher-order accuracy
+or nonlinear stability guarantee.
+
+For an active conductor, `diagnostics.conduction.last_face_energy` reports
+`H[i]` exactly at every face, positive toward the next periodic node.
+After the first step, divide by `last_duration` for exact mean face power. The signed
+`last_storage_energy` and `cumulative_storage_energy` measure the net
+rounding changes from conduction. Ideal conduction has zero net work. Its
+represented energy change is included in the existing `transport_storage`
+term, so the total fluid work ledger accounts for it once.
+
 ## Mobile kinetic ions
 
 Pass a nonempty vector of ordinary grid-precision `ParticleSet{1}`
@@ -270,7 +304,16 @@ checks the represented internal energy, zero net ideal transport work,
 the acoustic limit, and the usual coupled field and charge receipts before
 copying into the destination.
 
+Active conduction uses schema 5. The configuration binds the conductivity,
+and the payload retains the last preconduction energy at each node and
+its last and cumulative storage work. Restore checks the preconduction
+acoustic limit and replays the last heat map against the stored nodal
+energy and exact storage receipt. Conductivity zero uses the original
+pressure-law schema.
+
 Qualification remains open on supported Julia runtimes. It includes independent
 two-fluid plasma and acoustic dispersion, advected internal energy and the Euler
 material-energy flux, signed ion windings and combined continuity, positivity
-at admission, work, late rollback, exact restart and complete-call cost.
+at admission, work, late rollback, exact restart and complete-call cost. The
+conductive path also needs an independent periodic decay case and qualification
+of variable-density heat flux, the diffusion bound and active restart.
