@@ -18,7 +18,12 @@ isothermal Te, original and converted nfloor, original absent η/ηH/de2, q/m,
 global n/L/dx, rank count and logical ownership ranges. Evolving pressure
 uses schema 2 with `:distributed_evolving_pressure_hybrid`, the fixed
 adiabatic index and exact completed thermal history. Every rank's history
-must match the manifest. The original isothermal schema 1 is preserved.
+must match the manifest. Conducting pressure uses schema 3 with
+`:distributed_conducting_pressure_hybrid`, its fixed conductivity (including
+zero), the exact-quotient/full-Nyquist/global-mean policy, and the complete
+thermal history. Its extra history terms cover projected conduction work,
+the signed removed mean contribution and pressure-rate rounding. Schemas 1
+and 2 retain their existing fields and policy tags.
 
 Each rank stores all eighteen public physical scalar arrays:
 
@@ -41,8 +46,9 @@ condition, Poisson solve, field projection or exact-divB condition is introduced
 The physical hybrid charge/volume/divB diagnostics remain separate from checkpoint
 integrity; the manifest does not imply exact Gauss, continuity or energy conservation.
 
-The format omits derived count caches, floor-count scratch, RK stages, candidate
-fields, particle/midpoint/predictor/gather buffers, layout lookup, FFT plans and
+The format omits derived count caches, floor-count scratch, RK stages,
+conduction scratch, candidate fields, particle/midpoint/predictor/gather
+buffers, layout lookup, FFT plans and
 communicator. It owns no RNG or stochastic continuation state. The saved particle
 leaves determine local counts when restoring; a species can become empty locally
 and counts can differ from destination counts. The nonempty ordered species-slot
@@ -119,8 +125,8 @@ layout and are compared numerically.
 Each destination processes one old rank payload at a time alongside its own
 prepared fields and particles. A saved file of size `B` read by `m` destinations
 costs about `2mB` filesystem bytes for checksum and decoding. Metadata and
-validation status cross MPI. Evolving pressure also sums one exact internal-energy
-partial per rank to check the carried thermal ledger. The restore avoids
+validation status cross MPI. Evolving and conducting pressure also sum one exact
+internal-energy partial per rank to check the carried thermal ledger. The restore avoids
 assembling a global field or particle collection. Full restore time, peak memory and multi-node filesystem
 behavior remain unmeasured. This path is for deterministic hybrid.
 Stochastic rank-stream repartition and backend conversion are separate work.
@@ -128,5 +134,7 @@ Stochastic rank-stream repartition and backend conversion are separate work.
 The actual-rank test saves on half of the destination ranks, changes one file's
 parent memory order, verifies strict density rejection with rollback, then
 checks bitwise restored fields and particles plus variable-duration continuation.
-The existing control covers isothermal hybrid. Evolving pressure still
-requires actual-rank stage, restart, repartition and resource qualification.
+The existing control covers isothermal hybrid. Evolving and conducting pressure
+still require actual-rank stage, restart, repartition and resource qualification.
+The conducting controls must also exercise policy and conductivity mismatches,
+thermal receipt rejection, and continuation just below the actual subcycle bound.

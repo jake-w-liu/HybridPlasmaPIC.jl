@@ -8,13 +8,18 @@ _pencil_hybrid_checkpoint_phase(model) = model._pressure === nothing ?
     _PENCIL_HYBRID_CHECKPOINT_PHASE : (_PENCIL_HYBRID_CHECKPOINT_PHASE..., :electron_thermal)
 
 function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
-    evolving = model._pressure !== nothing
+    schema, family, policy = if model.physics.closure isa HybridPlasmaPIC.ConductingElectrons
+        (3, :distributed_conducting_pressure_hybrid, :canonical_boris_coupled_hall_conducting_pressure_rk4_v1)
+    elseif model._pressure !== nothing
+        (2, :distributed_evolving_pressure_hybrid, :canonical_boris_coupled_hall_pressure_rk4_v1)
+    else
+        (1, :distributed_isothermal_hybrid, :canonical_boris_frozen_midpoint_rk4_endpoint_predictor_v1)
+    end
     return merge(
         (
-            schema = evolving ? 2 : 1,
-            model = evolving ? :distributed_evolving_pressure_hybrid : :distributed_isothermal_hybrid,
-            integrator_policy = evolving ? :canonical_boris_coupled_hall_pressure_rk4_v1 :
-                :canonical_boris_frozen_midpoint_rk4_endpoint_predictor_v1,
+            schema = schema,
+            model = family,
+            integrator_policy = policy,
             moment_policy = :exact_original_charge_weighted_cic_route_round_once_v1,
             derivative_policy = :represented_odd_nyquist_zero_v1,
             faraday_policy = :differentiated_ohm_source_risk_rejected_v1,
@@ -67,7 +72,15 @@ function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTupl
         record.time,
         record.step,
     )
-    expected.schema == 2 && _pencil_check_pressure_history(record.electron_thermal, record.step)
+    if expected.schema >= 2
+        conducting = expected.schema == 3
+        history_type = conducting ? _PencilConductingHistory : _PencilPressureHistory
+        _pencil_check_pressure_history(
+            record.electron_thermal, record.step;
+            history_type,
+            active = conducting && !iszero(expected.κ),
+        )
+    end
     return nothing
 end
 
@@ -170,7 +183,9 @@ _pencil_hybrid_checkpoint_fields(fields) =
 
 Collectively save the eighteen carried hybrid fields, complete ordered
 local particles and actual initialized/primed/last_dt/time/step. Evolving
-pressure adds an exact thermal history in schema 2. Matching cached
+pressure adds an exact thermal history in schema 2. Conducting pressure
+adds the conductivity, conduction policy and complete thermal ledger in
+schema 3. Matching cached
 physics/qm, layout, counts and finite density>=nfloor are required. Predictor ui/E
 and stored half-time velocities persist verbatim; no field reconstruction occurs.
 

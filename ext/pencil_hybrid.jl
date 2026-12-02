@@ -63,11 +63,15 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
     if closure isa HybridPlasmaPIC.IsothermalElectrons{T}
         isfinite(closure.Te) && HybridPlasmaPIC._stored_nonnegative(closure.Te) ||
             throw(ArgumentError("distributed hybrid Te must be finite and nonnegative"))
-    elseif closure isa HybridPlasmaPIC.EvolvingElectrons{T}
+    elseif closure isa Union{HybridPlasmaPIC.EvolvingElectrons{T},HybridPlasmaPIC.ConductingElectrons{T}}
         isfinite(closure.γ) && closure.γ > one(T) ||
             throw(ArgumentError("distributed hybrid evolving pressure requires finite gamma > 1"))
+        if closure isa HybridPlasmaPIC.ConductingElectrons
+            isfinite(closure.κ) && HybridPlasmaPIC._stored_nonnegative(closure.κ) ||
+                throw(ArgumentError("distributed hybrid conductivity must be finite and nonnegative"))
+        end
     else
-        throw(ArgumentError("distributed hybrid requires grid-precision isothermal or evolving electrons"))
+        throw(ArgumentError("distributed hybrid requires grid-precision isothermal, evolving or conducting electrons"))
     end
     all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
         throw(ArgumentError("distributed hybrid requires original η = ηH = de2 = 0"))
@@ -268,7 +272,8 @@ end
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion CIC hybrid fields
 on actual physical pencils. Electron temperature or adiabatic index has grid
-precision. The ideal model requires η/ηH/de2 equal to zero.
+precision. Stored pressure admits constant isotropic conductivity in the grid
+precision. The model requires η/ηH/de2 equal to zero.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 evolving electrons, `model.fields.pe`. Call `init!` with full-time velocities.
 Density must remain at least nfloor;
@@ -677,7 +682,9 @@ end
     step!(model::DistributedHybrid, species, dt; NB=1)
 
 Collectively advance original-factor ions and NB frozen-midpoint RK4 field
-subcycles. The evolving closure advances pressure in the same subcycles. Carried E is recentered with the canonical forward half-kick predictor.
+subcycles. Evolving and conducting pressure use the same RK stages. Active
+conduction requires the strict pure-diffusion subcycle bound. Carried E is
+recentered with the canonical forward half-kick predictor.
 The timestep history preserves the variable-duration half-phase. Nonzero steps
 require finite resolved stages; differentiated original-product Ohm range events
 are explicitly unsupported. No nonlinear stability certificate is implied.
@@ -742,9 +749,11 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
     end
     _pencil_hybrid_moments!(model, staged, context; midpoints = model._midpoints)
     _pencil_hybrid_ohm_prep!(model, context; pressure_gradient = false)
+    substep = h / subcycles
+    _pencil_conduction_limit!(model, substep, context)
     pressure_work = _pencil_pressure_local_work(model._pressure)
     for _ = 1:subcycles
-        rate_work = _pencil_hybrid_rk4!(model, h / subcycles, context)
+        rate_work = _pencil_hybrid_rk4!(model, substep, context)
         pressure_work = _pencil_pressure_add_work(pressure_work, rate_work)
     end
     _pencil_hybrid_moments!(model, staged, context)
@@ -987,8 +996,9 @@ end
 """
     recommended_dt(model::DistributedHybrid; NB=1, safety=0.8, d_i=1, Ω_ci=1)
 
-Collective existing RK4 magnetic advisory on actual grid spacings. This is not a
-nonlinear hybrid/particle/ion-acoustic stability certificate or automatic limiter.
+Collective RK4 magnetic advisory on actual grid spacings. Active conduction
+also caps the recommendation using nfloor and the strict pure-diffusion
+subcycle bound. Combined nonlinear hybrid stability requires separate evidence.
 """
 function HybridPlasmaPIC.recommended_dt(
     model::DistributedHybrid{T};
@@ -1014,7 +1024,7 @@ function HybridPlasmaPIC.recommended_dt(
                 η = 0.0,
                 ηH = 0.0,
             )
-            (value,)
+            (_pencil_conduction_advisory(model, value, nB, safety),)
         end,
     )
 end

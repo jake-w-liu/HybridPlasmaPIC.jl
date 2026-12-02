@@ -1,8 +1,9 @@
 # Rank-owned kinetic-ion hybrid
 
 `distributed_hybrid(g,species,physics)` source-implements periodic 3D CPU
-Float32/64 kinetic ions with isothermal or evolving scalar electron pressure on actual PencilFFTs
-physical pencils. It shares the canonical ion prime/Boris/joint midpoint drift,
+Float32/64 kinetic ions with isothermal, evolving adiabatic, or conducting
+scalar electron pressure on actual PencilFFTs physical pencils. It shares the
+canonical ion prime/Boris/joint midpoint drift,
 Ohm scalar rows, Faraday sign and RK4 affine owners. It does not wrap a serial
 `HybridStepper`, construct a substitute `FourierGrid`, or replicate global fields
 or populations. This bounded model is one CAP-003 family, not CAP-003 completion.
@@ -17,9 +18,11 @@ actual-rank verification and the remaining science and resource gates.
 Load PencilArrays/PencilFFTs and HybridPlasmaPIC, construct a
 `distributed_fourier_grid`, then collectively call
 `distributed_hybrid(g,species,HybridModel(IsothermalElectrons(Te);nfloor))`.
-Use `EvolvingElectrons{T}(gamma)` for stored adiabatic pressure. The temperature
-or adiabatic index has grid precision. Temperature must be finite and
-nonnegative, and gamma must be finite and greater than one. The original model
+Use `EvolvingElectrons{T}(gamma)` for stored adiabatic pressure, or
+`ConductingElectrons{T}(gamma; κ)` for constant isotropic heat transport.
+Temperature, adiabatic index and conductivity use grid precision. Temperature
+and conductivity must be finite and nonnegative, and gamma must be finite and
+greater than one. The original model
 η, ηH and de2 must be stored zero. Original nfloor and its converted grid value
 must be finite and positive. Nonzero coefficients are not allowed to disappear
 through conversion. The original ion q/m factors feed the canonical mover.
@@ -100,7 +103,8 @@ B has no Maxwell half-phase or retained CAMCL pair.
    midpoint and endpoint positions, then wraps both periodically.
 3. Route midpoint q-weighted n/Ji, normalize, and prepare ninv once.
    Ion moments stay frozen through every RK stage and subcycle.
-   Isothermal pe/gradp also stay frozen. Evolving pe/gradp follow the stage.
+   Isothermal pe/gradp also stay frozen. Evolving and conducting pe/gradp
+   follow the RK stage.
 4. Perform the same four-stage RK4 map for represented `hb=h/NB`, using existing
    original-h affine completion owners. Each local affine stage is validated
    collectively before the following RHS communication.
@@ -130,9 +134,11 @@ counts and clocks. Private work may change. Communicator/transport failures,
 fatal-resource failures and concurrent mutation are outside that transaction.
 
 `recommended_dt(model;NB,safety,d_i,Ω_ci)` shares the existing magnetic RK4
-advisory and exact/bounded fallback on the actual spacings. It does not establish
-nonlinear hybrid, particle or ion-acoustic stability, and is not an automatic
-step limiter. NB may change: RK stages have no retained subcycle phase.
+advisory and exact/bounded fallback on the actual spacings. Active conduction
+also caps this recommendation using the configured density floor. The advice
+covers those operators individually. The nonlinear hybrid, particle,
+ion-acoustic and pressure-positivity limits depend on the coupled problem.
+NB may change because RK stages have no retained subcycle phase.
 
 ## Evolving adiabatic pressure
 
@@ -161,6 +167,51 @@ change. These comparisons distinguish spatial and RK defects. Four exact
 scalar contributions cross ranks per macro step. The pressure and
 derivative arrays remain on their physical pencils. Raw and changed-layout
 restore preserve the completed pressure and receipts in schema 2.
+
+## Constant isotropic conduction
+
+With `ConductingElectrons{T}(gamma; κ)`, every pressure RK stage adds
+`(gamma-1)*κ*Laplacian(pe/n)` to the full adiabatic pressure rate. `n` is the
+actual deposited midpoint density frozen across those subcycles. Each pencil
+forms the quotient from the exact represented pressure and density. Exact
+global extrema determine a common center and binary scale. Each centered
+quotient is then rounded once to a normalized pencil in grid precision.
+The stage rejects a nonzero centered entry that would disappear on conversion.
+A globally constant quotient has zero conductive rate.
+
+The existing distributed Fourier Laplacian uses full wavenumbers including
+Nyquist. An exact scalar reduction of the represented normalized Laplacian
+determines its global mean. Each local pressure row subtracts that mean,
+undoes the scale and combines the full signed thermal and adiabatic rates
+before one final materialization. One native pencil holds the normalized
+input and then its Laplacian output. Only small exact scalar contributions
+cross ranks outside the pencil transforms. Quotient range reduction uses one
+materialized term per node. Remaining quotient dispersion, FFT roundoff and
+partition-dependent rounding require numerical qualification. The normalized
+Laplacian and complete pressure rate must fit grid precision.
+
+The conduction stability gate uses the actual global minimum midpoint `n`.
+In the pure frozen-density equation `Laplacian*diag(1/n)` is similar to a
+symmetric nonpositive operator. Its spectral radius is bounded by
+`max(sum(k_full^2))/min(n)`. The code requires the actual subcycle length
+times this bound and `(gamma-1)*κ` to be strictly below the RK4 real-axis
+limit used by the package. The advisory substitutes `nfloor` for `min(n)`
+and preserves the strict cap after represented division by `NB`. The full
+step still checks every stage and endpoint pressure for nonnegativity.
+
+The thermal ledger records integrated `conduction_work` from the projected
+rows, whose global sum is exactly zero before final pressure-rate rounding.
+`conduction_projection_removed` records the signed mean contribution removed
+from the represented FFT result. `pressure_rate_rounding` records the signed
+change from rounding the complete rate. The existing `spatial_defect`
+compares the stored rate work with compression work and still includes all
+such differences. The RK defect compares the final stored pressure change
+with the quadrature of the materialized rates.
+
+`κ=0` uses the existing adiabatic pressure stage arithmetic and needs no
+conduction pencil, transforms or added collectives. The extra ledger terms
+are zero in that case. Both conductivity choices use schema 3. Matching and
+changed-layout restore retain the physical pressure and full thermal history.
 
 ## Diagnostics and persistence
 
@@ -198,7 +249,7 @@ performs no moment/Ohm/FFT reconstruction. See the
 [checkpoint guide](DISTRIBUTED_HYBRID_CHECKPOINT.md);
 numerical/compiler/rollback/resource acceptance remains deferred.
 
-The current scope excludes CAMCL, electron heat transport and CGL, resistivity,
-conduction, electron inertia, collisions/sources/RNG, relativistic ions, shape or
+The current scope excludes CAMCL, field-aligned or flux-limited heat transport,
+CGL, resistivity, electron inertia, collisions/sources/RNG, relativistic ions, shape or
 species schedules, boundaries and accelerators. Those and
 the remaining distributed original-source range work keep CAP-003 open.

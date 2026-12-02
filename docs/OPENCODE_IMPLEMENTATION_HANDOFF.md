@@ -227,7 +227,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P09](#p09), [P35](#p35).
 
-**Current state:** [Actual-pencil evolving scalar pressure](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-adiabatic-pressure) participates in the Hall stages and matching/repartitioned checkpoint. Runtime, broader closures, shapes, relativity, open models and sources remain open.
+**Current state:** Actual-pencil hybrid evolves scalar pressure and constant isotropic conduction through the coupled Hall stages with matching/repartitioned checkpoint. MPI runtime, resistive transport, tensor closures, shapes, relativity, open models and sources remain open. [Pencil conduction](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-isotropic-conduction).
 
 **Read/change canonical owners:** `ext/pencil_hybrid.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`.
 

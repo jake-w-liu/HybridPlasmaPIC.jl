@@ -136,8 +136,9 @@ performs no quotient preparation, transform or projection. Checkpoints retain
 pressure, carried ion force, κ and required conduction policy 2, also for κ=0;
 policy-1 payloads are rejected. The fixed-step
 [`CollisionalHybridStepper`](@ref) composes it with ion-ion scattering, which
-leaves pressure fixed. No extra reservoir, wall flux, electron-ion exchange,
-MPI/device, CAM-CL or Hall-MHD support is implied.
+leaves pressure fixed. The separate actual-pencil distributed hybrid supports
+constant isotropic conduction with zero original resistivity and inertia.
+Other backends, wall flux and electron-ion exchange remain outside these paths.
 """
 struct ConductingElectrons{T<:AbstractFloat} <: ElectronClosure
     γ::T
