@@ -118,6 +118,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   that preserve material regions and PEC charge strata. Schema 4 replays
   pending transfers and retains mesh work separately from physical work.
   [Sourced regridding](docs/ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state).
+- Adaptive composite electrostatics uses dielectric-weighted Q1 assembly
+  for fixed material regions. Diagnostics report displacement flux and
+  biased electrode reaction work. Schema 5 binds the regions across restart.
+  [Composite dielectrics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity).
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart.

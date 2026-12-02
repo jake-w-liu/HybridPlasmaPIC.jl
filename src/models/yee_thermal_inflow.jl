@@ -96,7 +96,7 @@ function _ye_thermal_velocity(::Type{T}, seed, source, channel, draw, mass) wher
         unit = Random.randn(rng, Float64)
         magnitude = _sqrt_from_exact(T, Q(unit)^2 * temperature[d + 1] / mass)
         isfinite(magnitude) || throw(ArgumentError("thermal inflow tangential sample is unrepresentable"))
-        centered = copysign(magnitude, unit)
+        centered = signbit(unit) ? -magnitude : magnitude
         iszero(source.drift[d]) && return centered
         velocity = _from_exact(T, Q(centered) + Q(source.drift[d]))
         isfinite(velocity) || throw(ArgumentError("thermal inflow drifted sample is unrepresentable"))

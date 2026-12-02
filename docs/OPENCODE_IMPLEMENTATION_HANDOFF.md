@@ -396,7 +396,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Static/dynamic 1D and D2/3 composite electrostatic PIC have source implementations. D2/3 admits periodic, conducting or homogeneous Neumann field axes, with charge-conserving folded clouds at Neumann faces and fixed affine or compatible multi-affine electrode voltages on conductors. Numerical qualification, general electrode profiles and material cases remain open. [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Static/dynamic 1D and D2/3 composite electrostatic PIC have source implementations. D2/3 admits periodic, conducting or homogeneous Neumann field axes, with charge-conserving folded clouds at Neumann faces and fixed affine or compatible multi-affine electrode voltages on conductors. D2/3 dielectric-weighted Q1 also supports fixed positive scalar permittivity regions, displacement diagnostics and reaction work for fixed electrodes. Schema 5 retains material regions after compatible regrids. Numerical qualification, broader electrode profiles and material laws remain open. [Fixed dielectric regions](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity). [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`.
 
