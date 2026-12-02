@@ -409,7 +409,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** Adaptive Yee groups genuine global substeps for prescribed currents or coupled particle/field evolution. The coupled path recomputes every current, retains inner wall and work history, and supports synchronized manual and field-driven regrids. Runtime, per-leaf time synchronization, adaptive hybrid and backend composition remain open. [Sourced Maxwell](ADAPTIVE_MAXWELL_SOURCED.md#global-source-substeps) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps).
+**Current state:** Adaptive Yee groups genuine global substeps for prescribed currents or coupled particle/field evolution. The coupled path recomputes every current, retains inner wall and work history, and supports synchronized manual and field-driven regrids. The fixed-topology sourced path supports per-leaf Ohmic conductivity with one midpoint impulse for Ampère, nodal continuity and Joule work. Schema 3 replays the last material step. Runtime, material regridding and particle coupling, per-leaf time synchronization, adaptive hybrid and backend composition remain open. [Sourced Maxwell](ADAPTIVE_MAXWELL_SOURCED.md#global-source-substeps) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps).
 
 **Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 
