@@ -50,39 +50,41 @@ struct _RadiationNative{W<:AbstractFloat}
     usable::Bool   # loop-invariant range conditions of the error analysis hold
 end
 
-function _radiation_native(::Type{W}, ::Type{T}, E, B, K, dt, c) where {W,T}
-    Ew = map(W, E)
-    Bw = map(W, B)
+function _radiation_native_constants(::Type{W}, ::Type{T}, K, dt, c) where {W,T}
     cw = W(c)
-    u = eps(W) / 2
     Kdt = W(K) * W(dt)
     c2 = cw * cw
     c2lo = fma(cw, cw, -c2)
+    budget = W(_RADIATION_BUDGET_EPS) * W(eps(T)) / W(1.09)
+    # Kdt normal keeps its relative rounding u. c² ≥ 4·floatmin/eps keeps c2lo exact and the
+    # squares' underflow (absolute u·floatmin each) below u²·c² in r.
+    usable = floatmin(W) <= Kdt <= floatmax(W) &&
+             4 * floatmin(W) / eps(W) <= c2 <= floatmax(W) / 4
+    return (; Kdt, c2, c2lo, half_c2 = c2 / 2, invc2 = inv(c2), invc = inv(cw), budget, usable)
+end
+
+function _radiation_native(::Type{W}, E, B, constants) where {W}
+    Ew = map(W, E)
+    Bw = map(W, B)
+    u = eps(W) / 2
     E2 = Ew[1] * Ew[1] + Ew[2] * Ew[2] + Ew[3] * Ew[3]
     B2 = Bw[1] * Bw[1] + Bw[2] * Bw[2] + Bw[3] * Bw[3]
     bound0 = u * (W(12.1) * E2 + 8 * floatmin(W))
     bound1 = u * (W(18.2) * B2)
-    budget = W(_RADIATION_BUDGET_EPS) * W(eps(T)) / W(1.09)
-    # Kdt normal keeps its relative rounding u. c² ≥ 4·floatmin/eps keeps c2lo exact and the
-    # squares' underflow (absolute u·floatmin each) below u²·c² in r. Finite bound terms
-    # exclude |E|² or |B|² overflow; per-particle overflow is caught by the guard itself.
-    usable =
-        floatmin(W) <= Kdt <= floatmax(W) &&
-        4 * floatmin(W) / eps(W) <= c2 <= floatmax(W) / 4 &&
-        isfinite(bound0) &&
-        isfinite(bound1)
+    # Finite bounds exclude field-square overflow. The row guard checks later products.
+    usable = constants.usable && isfinite(bound0) && isfinite(bound1)
     return _RadiationNative{W}(
         Ew,
         Bw,
-        Kdt,
-        c2,
-        c2lo,
-        c2 / 2,
-        inv(c2),
-        inv(cw),
+        constants.Kdt,
+        constants.c2,
+        constants.c2lo,
+        constants.half_c2,
+        constants.invc2,
+        constants.invc,
         bound0,
         bound1,
-        budget,
+        constants.budget,
         usable,
     )
 end
@@ -209,17 +211,21 @@ struct _RadiationScaled
     end
 end
 
-function _radiation_scaled(E, B, K, dt, c)
-    Ef = map(Float64, E)
-    Bf = map(Float64, B)
-    Emax = max(abs(Ef[1]), abs(Ef[2]), abs(Ef[3]))
-    Bmax = max(abs(Bf[1]), abs(Bf[2]), abs(Bf[3]))
+function _radiation_scaled_constants(K, dt, c)
     cf = Float64(c)
     kc = exponent(cf)
     ĉ = ldexp(cf, -kc)
     c2 = _eft_two_product(ĉ, ĉ)
     mK, eK = frexp(Float64(K))
     md, ed = frexp(Float64(dt))
+    return (; kc, c2, invc2 = _dd_div((1.0, 0.0), c2), Kdt = _eft_two_product(mK, md), eKdt = eK + ed)
+end
+
+function _radiation_scaled(E, B, constants)
+    Ef = map(Float64, E)
+    Bf = map(Float64, B)
+    Emax = max(abs(Ef[1]), abs(Ef[2]), abs(Ef[3]))
+    Bmax = max(abs(Bf[1]), abs(Bf[2]), abs(Bf[3]))
     return _RadiationScaled(
         Ef,
         Bf,
@@ -227,11 +233,11 @@ function _radiation_scaled(E, B, K, dt, c)
         !iszero(Bmax),
         iszero(Emax) ? 0 : exponent(Emax),
         iszero(Bmax) ? 0 : exponent(Bmax),
-        kc,
-        c2,
-        _dd_div((1.0, 0.0), c2),
-        _eft_two_product(mK, md),
-        eK + ed,
+        constants.kc,
+        constants.c2,
+        constants.invc2,
+        constants.Kdt,
+        constants.eKdt,
     )
 end
 
@@ -396,13 +402,26 @@ struct _RadiationPlan{T,N,M}
     scaled::_RadiationScaled
 end
 
-function _radiation_plan(::Type{T}, E, B, K, dt, c) where {T<:Union{Float16,Float32,Float64}}
-    native = _radiation_native(_radiation_native_format(T), T, E, B, K, dt, c)
-    wide = T === Float64 ? nothing : _radiation_native(Float64, T, E, B, K, dt, c)
+struct _RadiationConstants{T,N,M,S}
+    native::N
+    wide::M
+    scaled::S
+end
+
+function _radiation_constants(::Type{T}, K, dt, c) where {T<:Union{Float16,Float32,Float64}}
+    native = _radiation_native_constants(_radiation_native_format(T), T, K, dt, c)
+    wide = T === Float64 ? nothing : _radiation_native_constants(Float64, T, K, dt, c)
+    scaled = _radiation_scaled_constants(K, dt, c)
+    return _RadiationConstants{T,typeof(native),typeof(wide),typeof(scaled)}(native, wide, scaled)
+end
+
+function _radiation_plan(constants::_RadiationConstants{T}, E, B) where {T}
+    native = _radiation_native(_radiation_native_format(T), E, B, constants.native)
+    wide = T === Float64 ? nothing : _radiation_native(Float64, E, B, constants.wide)
     return _RadiationPlan{T,typeof(native),typeof(wide)}(
         native,
         wide,
-        _radiation_scaled(E, B, K, dt, c),
+        _radiation_scaled(E, B, constants.scaled),
     )
 end
 
@@ -480,7 +499,7 @@ function _radiation_reaction_generic!(
 end
 
 function _radiation_reaction_ieee!(ps::ParticleSet{D,T}, E, B, dtT, KT, cT) where {D,T}
-    plan = _radiation_plan(T, E, B, KT, dtT, cT)
+    plan = _radiation_plan(_radiation_constants(T, KT, dtT, cT), E, B)
     vx, vy, vz = ps.v
     @inbounds for p in eachindex(vx)
         vx[p], vy[p], vz[p] = _radiation_velocity((vx[p], vy[p], vz[p]), plan)

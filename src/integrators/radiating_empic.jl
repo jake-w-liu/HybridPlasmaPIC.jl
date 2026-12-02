@@ -384,6 +384,8 @@ function _empic_radiation_transfer(v0, v1, c2, mass)
 end
 
 function _empic_radiate_gathered!(stage::EMPIC{D,T}, ps, h, K) where {D,T}
+    isempty(ps.weight) && return _empty_empic_radiation_transfer()
+    constants = _radiation_constants(T, K, h, stage.c)
     return _kinematics_bigfloat() do
         c2 = _exact_rational(stage.c)^2
         mass = _exact_rational(ps.m)
@@ -394,7 +396,7 @@ function _empic_radiate_gathered!(stage::EMPIC{D,T}, ps, h, K) where {D,T}
             all(isfinite, (E..., B...)) ||
                 throw(ArgumentError("radiating EMPIC gathered fields must be finite"))
             before = ntuple(c -> ps.v[c][p], 3)
-            after = _radiation_velocity(before, _radiation_plan(T, E, B, K, h, stage.c))
+            after = _radiation_velocity(before, _radiation_plan(constants, E, B))
             all(c -> abs(after[c]) <= abs(before[c]) &&
                      (iszero(after[c]) || signbit(after[c]) == signbit(before[c])), 1:3) ||
                 throw(ArgumentError("radiating EMPIC drag must reduce each velocity magnitude"))
