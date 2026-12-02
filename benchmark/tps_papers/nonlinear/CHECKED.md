@@ -16,6 +16,8 @@ One branch per row; each is a fresh evolution through **both** density half step
 | Run checked to τ=160.155 | Steps | Measured ΔW₀ | Final field energy | Maximum energy defect |
 |---|---:|---:|---:|---:|
 | reference | 3274 | 2.945321341507274e-7 | 3.829472666551007e-12 | 7.886e-13 |
+| time | 6547 | 2.945341005042257e-07 | 3.829468756028309e-12 | 1.409e-12 |
+| diffusion2 | 3766 | 6.314663517164491e-07 | 1.161835226918656e-11 | 1.127e-12 |
 | grid | 4343 | 2.9416919417044773e-7 | 3.824487348030755e-12 | 3.244e-12 |
 | half_amplitude | 3149 | 2.4956283934842996e-7 | 4.557678302282528e-12 | 8.061e-13 |
 | positive_history | 3274 | 2.945150260744078e-7 | 3.829585533574601e-12 | 7.877e-13 |
@@ -28,3 +30,5 @@ Conditional comparison only: the reference duration `0.733310408 ms`, work `4.87
 **Adverse reset measurement:** the native and archived signed work traces do **not** agree to the separate strict pointwise bound `1.031e-14` (observed maximum difference `1.747e-14`, 86% of the archive peak). Neither trace reaches its own energy-resolution scale: peak `3.782e-14` vs `1.734e-12` native, `2.035e-14` vs `1e-12` archived. `verify.py` retains both the failed signed comparison and this below-floor control; an injected interior `8e-12` spike is rejected, even with the endpoint left unchanged. No reset work sign or relative amplification is resolved. The three newly solved finite-work branches and paired phase-space panels were checked; largest displayed reset `|δf|/Fref` is `1.92e-12`.
 
 The 32,769-node velocity/advection refinement changed the direct work by `−0.1232259%`, and halving all electric and particle seed modes gave `0.84731956` times the nominal work. The two complete traces and full-resolution endpoint slices were independently checked. The fine grid has a larger (`3.244e-12`) energy defect than the nominal grid: energy closure alone is not the convergence test.
+
+Halving the maximum plasma step and advection limit changed the fixed-window work by `+0.00066762%`. Doubling both projected diffusivities multiplied it by `2.14396420`; the accumulated right-endpoint wave-energy exposure increased by a factor `2.21702558`. The post-corner fraction of the **work increase** is `0.99843263`. At the common endpoint the two native slope contributions are `−6.24856757e-6` (wave) and `+6.23391252e-6` (diffusion), not two new independent sources of work.
