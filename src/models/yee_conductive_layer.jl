@@ -4,7 +4,7 @@ const _YEE_LAYER_LEDGER_FIELDS =
 
 """
     YeeConductiveLayer(vacuum::MaxwellVacuum; dt, cells, peak_rate,
-                       profile=:quadratic)
+                       profile=:quadratic, face_accounting=false)
 
 Fixed-step CPU Float32/64 scalar electric/magnetic conductivity absorber in
 D=1:3. `cells` and `peak_rate` are tuples of (lower,upper) pairs, one per axis.
@@ -22,7 +22,9 @@ the vacuum CFL is also required. Neither condition is a global stability or
 finite-grid reflection theorem. Nearest rounding and gradual underflow are required.
 
 Actual removed field energy and prescribed-source work are retained separately
-from the signed physical Yee balance defect. All fields, clock and exact budget
+from the signed physical Yee balance defect. `face_accounting=true` also records
+exact lower/upper losses per axis. Overlap losses are divided in proportion to
+the active local damping rates. All fields, clock and exact budget
 ledgers stage before publication. An expected input/arithmetic error changes only
 private scratch. All-zero profiles retain the canonical vacuum field map.
 Prescribed currents retain D1-only support; no particle/source-charge model is
@@ -39,6 +41,7 @@ mutable struct YeeConductiveLayer{D,T}
     const cells::NTuple{D,Tuple{Int,Int}}
     const peak_rate::NTuple{D,Tuple{T,T}}
     const profile::Symbol
+    const face_accounting::Bool
     const _predamped::YeeFields{D,T}
     _axis_r::NTuple{D,Tuple{Vector{_YeeLayerQ},Vector{_YeeLayerQ}}}
     const busy::Threads.Atomic{Bool}
@@ -52,6 +55,8 @@ mutable struct YeeConductiveLayer{D,T}
     total_work::_YeeLayerQ
     last_defect::_YeeLayerQ
     total_defect::_YeeLayerQ
+    last_face_loss::NTuple{D,NTuple{2,_YeeLayerQ}}
+    total_face_loss::NTuple{D,NTuple{2,_YeeLayerQ}}
 end
 
 function _yee_layer_mode()
@@ -146,12 +151,18 @@ function _yee_profile_axis_cache(g::YeeGrid{D}, cells, peaks, profile, hquarter)
     end
 end
 
+_yee_layer_zero_faces(::Val{D}) where {D} = ntuple(D) do _
+    z = zero(_YeeLayerQ)
+    (z, z)
+end
+
 function YeeConductiveLayer(
     vacuum::MaxwellVacuum{D,T};
     dt,
     cells,
     peak_rate,
     profile::Symbol = :quadratic,
+    face_accounting::Bool = false,
 ) where {D,T}
     _yee_layer_mode()
     h, widths, peaks = _yee_layer_config(vacuum.g, dt, cells, peak_rate, profile)
@@ -164,12 +175,14 @@ function YeeConductiveLayer(
     _particle_stored_zero(vacuum.time[]) && vacuum.step[] == 0 ||
         throw(ArgumentError("construct a conductive layer from an unadvanced vacuum"))
     z = zero(_YeeLayerQ)
+    faces = _yee_layer_zero_faces(Val(D))
     model = YeeConductiveLayer(
         vacuum,
         h,
         widths,
         peaks,
         profile,
+        face_accounting,
         YeeFields(vacuum.g),
         _yee_layer_axis_cache(vacuum.g, h, widths, peaks, profile),
         Threads.Atomic{Bool}(false),
@@ -183,6 +196,8 @@ function YeeConductiveLayer(
         z,
         z,
         z,
+        faces,
+        faces,
     )
     _yee_layer_validate_storage(model)
     return model
@@ -280,10 +295,41 @@ function _yee_layer_validate_budget(s, energy, time, step, dt::T, ::Type{T}) whe
     return nothing
 end
 
+function _yee_layer_validate_face_loss(
+    model::YeeConductiveLayer{D},
+    step,
+    last_loss,
+    total_loss,
+    last,
+    total,
+) where {D}
+    last isa NTuple{D,NTuple{2,_YeeLayerQ}} &&
+        total isa NTuple{D,NTuple{2,_YeeLayerQ}} ||
+        throw(ArgumentError("conductive layer face ledgers require two exact losses per axis"))
+    for d = 1:D, side = 1:2
+        a, b = last[d][side], total[d][side]
+        denominator(a) > 0 && denominator(b) > 0 && 0 <= a <= b ||
+            throw(ArgumentError("conductive layer face losses must be finite and nonnegative"))
+        (model.cells[d][side] > 0 || iszero(b)) ||
+            throw(ArgumentError("disabled conductive layer face cannot receive loss"))
+        (step != 1 || a == b) ||
+            throw(ArgumentError("first-step conductive layer face losses must match their totals"))
+    end
+    sum(sum, last) == last_loss && sum(sum, total) == total_loss ||
+        throw(ArgumentError("conductive layer face losses do not sum to the field damping loss"))
+    return nothing
+end
+
 function _yee_layer_boundary(model::YeeConductiveLayer{D,T}) where {D,T}
     _yee_validate_fields(model.inner.fields, model.inner.g)
     energy = _yee_layer_energy(model.inner.fields, model.inner)
-    _yee_layer_validate_budget(model, energy, model.inner.time[], model.inner.step[], model.dt, T)
+    step = model.inner.step[]
+    _yee_layer_validate_budget(model, energy, model.inner.time[], step, model.dt, T)
+    if model.face_accounting
+        _yee_layer_validate_face_loss(
+            model, step, model.last_loss, model.total_loss, model.last_face_loss, model.total_face_loss,
+        )
+    end
     return energy
 end
 
@@ -318,6 +364,8 @@ function init!(model::YeeConductiveLayer{D,T}) where {D,T}
         model.total_work = z
         model.last_defect = z
         model.total_defect = z
+        model.last_face_loss = _yee_layer_zero_faces(Val(D))
+        model.total_face_loss = model.last_face_loss
         model.ledger_step = 0
         model.initialized = true
         model.phase = :ready
@@ -327,7 +375,15 @@ function init!(model::YeeConductiveLayer{D,T}) where {D,T}
     end
 end
 
-function _yee_layer_damp!(destination, original, model::YeeConductiveLayer{D,T}) where {D,T}
+function _yee_layer_damp!(
+    destination, original, model::YeeConductiveLayer{D,T}, face_loss = nothing,
+) where {D,T}
+    metric = if face_loss === nothing
+        nothing
+    else
+        half_volume = prod(_exact_rational, model.inner.g.dx) / 2
+        (half_volume, _exact_rational(model.inner.c)^2 * half_volume)
+    end
     for (electric, output, input) in
         ((true, destination.E, original.E), (false, destination.B, original.B))
         for c = 1:3, I in CartesianIndices(input[c])
@@ -342,6 +398,21 @@ function _yee_layer_damp!(destination, original, model::YeeConductiveLayer{D,T})
                 iszero(r) || _particle_stored_zero(old) ? old :
                 _from_exact(T, (1 - r) * _exact_rational(old) / (1 + r))
             isfinite(value) || throw(ArgumentError("conductive layer produces a nonfinite field"))
+            if metric !== nothing && old != value
+                a, b = _exact_rational(old), _exact_rational(value)
+                # This is the measured decrease, not the ideal unrounded midpoint
+                # power. Use the ideal rate fractions to split that measured loss.
+                scale = (electric ? metric[1] : metric[2]) * (a - b) * (a + b) / r
+                for d = 1:D
+                    slot = _yee_node(electric, c, d) ? 1 : 2
+                    contribution = model._axis_r[d][slot][I[d]]
+                    iszero(contribution) && continue
+                    # Both node x=(i-1) and centre x=(i-1/2) lie within the
+                    # strict lower layer exactly when i <= its integer width.
+                    side = I[d] <= model.cells[d][1] ? 1 : 2
+                    face_loss[side, d] += scale * contribution
+                end
+            end
             output[c][I] = value
         end
     end
@@ -387,9 +458,10 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
         completed = false
         try
             active = any(pair -> any(rate -> !_particle_stored_zero(rate), pair), model.peak_rate)
+            face_loss = model.face_accounting ? fill(zero(_YeeLayerQ), 2, D) : nothing
             before = active ? model._predamped : inner.fields
             if active
-                _yee_layer_damp!(before, inner.fields, model)
+                _yee_layer_damp!(before, inner.fields, model, face_loss)
             end
             before_energy = active ? _yee_layer_energy(before, inner) : original_energy
             candidate = inner._candidate
@@ -399,7 +471,7 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
                 impulse === nothing ? zero(_YeeLayerQ) :
                 _yee_source_work_rational(before.E, candidate.E, impulse, inner.g.dx[1])
             if active
-                _yee_layer_damp!(candidate, candidate, model)
+                _yee_layer_damp!(candidate, candidate, model, face_loss)
             end
             final_energy = active ? _yee_layer_energy(candidate, inner) : middle_energy
             loss = (original_energy - before_energy) + (middle_energy - final_energy)
@@ -421,6 +493,14 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
                 total_defect = total_defect,
             )
             _yee_layer_validate_budget(budget, final_energy, next_time, next_step, model.dt, T)
+            faces = if face_loss === nothing
+                nothing
+            else
+                last_faces = ntuple(d -> (face_loss[1, d], face_loss[2, d]), D)
+                total_faces = map((a, b) -> map(+, a, b), model.total_face_loss, last_faces)
+                _yee_layer_validate_face_loss(model, next_step, loss, total_loss, last_faces, total_faces)
+                (last_faces, total_faces)
+            end
             # All field arithmetic, exact budgets and clock calculations passed.
             # Shared fixed-size copies and typed assignments only follow.
             _yee_publish_candidate!(inner, candidate, inner.fields, next_time, next_step)
@@ -430,6 +510,9 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
             model.total_work = total_work
             model.last_defect = defect
             model.total_defect = total_defect
+            if faces !== nothing
+                model.last_face_loss, model.total_face_loss = faces
+            end
             model.ledger_step = next_step
             completed = true
             return model
@@ -463,7 +546,8 @@ yee_poynting_flux(model::YeeConductiveLayer) = _yee_layer_diagnostic(yee_poyntin
 Return canonical rounded physical field energy, exact field energy and actual
 last/cumulative damping loss, external-source work (positive out), and signed
 physical Yee-map balance defect. Exact bookkeeping residual is distinct from
-that generally nonzero defect. No boundary radiation or PML result is inferred.
+that generally nonzero defect. With face accounting, `last_face_loss` and
+`total_face_loss` give tuples of (lower, upper) losses in axis order.
 """
 function absorber_diagnostics(model::YeeConductiveLayer)
     _yee_layer_acquire!(model)
@@ -471,7 +555,7 @@ function absorber_diagnostics(model::YeeConductiveLayer)
         _yee_layer_validate_config(model)
         _yee_layer_validate_storage(model)
         energy = _yee_layer_boundary(model)
-        return (
+        diagnostics = (
             time = model.inner.time[],
             step = model.inner.step[],
             field_energy = em_field_energy(model.inner),
@@ -486,6 +570,11 @@ function absorber_diagnostics(model::YeeConductiveLayer)
             bookkeeping_residual = energy + model.total_loss + model.total_work -
                                    model.initial_energy - model.total_defect,
         )
+        model.face_accounting || return diagnostics
+        return merge(diagnostics, (
+            last_face_loss = model.last_face_loss,
+            total_face_loss = model.total_face_loss,
+        ))
     finally
         model.busy[] = false
     end

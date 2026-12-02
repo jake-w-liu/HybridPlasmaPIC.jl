@@ -1,9 +1,10 @@
 # Graded scalar-conductivity Yee absorber
 
-Status: source candidate; no tests were added or run. Reflection, numerical and
-long-time behavior, actual rollback/restart, compiler/format and complete-step
-resource acceptance remain unverified. This is a field-only part of CAP-002C,
-with no claim that bounded PIC or radiating-boundary work is complete.
+The scalar layer supports exact per-face loss accounting. The focused controls
+cover a two-face overlap, failure and retry, raw/archive restart, and a
+normal-incidence returning pulse against a PEC reference. Remote execution and
+broader angle, frequency, resolution, long-time and resource acceptance are
+pending.
 
 `YeeConductiveLayer` surrounds the existing synchronized `MaxwellVacuum` KDK map
 with matched scalar electric/magnetic conductivity evolution. It supports serial
@@ -19,7 +20,7 @@ vacuum = MaxwellVacuum(g; c)
 # Seed vacuum.fields at synchronized time; explicitly impose valid PEC data.
 layer = YeeConductiveLayer(vacuum;
     dt=h, cells=((nlow, nhigh),),
-    peak_rate=((rate_low, rate_high),), profile=:quadratic)
+    peak_rate=((rate_low, rate_high),), profile=:quadratic, face_accounting=true)
 init!(layer)
 step_maxwell!(layer, h)
 d = absorber_diagnostics(layer)
@@ -115,12 +116,31 @@ and bookkeeping residual. Rational ledgers preserve complete signed differences
 even when rounded physical energy is Inf. Existing `em_field_energy`,
 `yee_poynting` and `yee_poynting_flux` delegate their actual vacuum meanings.
 
+With `face_accounting=true`, `last_face_loss` and `total_face_loss` give
+(lower, upper) loss pairs in axis order. For each sample affected in either
+half-step the code first computes its actual energy decrease from its two
+stored values. For a sample with local rates λ_f and total λ, assign fraction
+λ_f/λ of that measured decrease to face f. The rate fractions follow the
+joint midpoint dissipation powers, which share the same squared midpoint
+field and field metric. The measured decrease retains final field rounding.
+A zero-rate face receives nothing. At overlaps, the fractions sum to one, so
+the step counts the corner loss once. The exact sum of the face ledgers must
+agree with the independent global difference of canonical field energies.
+
+These face receipts describe artificial damping, including at corners. They
+are distinct from radiation through the outer PEC surface and from the signed
+directional memory exchange reported by `YeePML`. The normal-incidence control
+evolves a compact right-going packet in both the layer and bare vacuum and
+samples the returning `(E_y-cB_z)/2` characteristic on an interior monitor.
+It covers one pulse, polarization and grid. A wider reflection campaign still
+needs incident frequency, angle, polarization, layer and grid variations.
+
 Diagonal conductivity changes electric and magnetic divergence in the layer;
 compatible curls alone still annihilate divergence. These artificial sink effects
 are not projected away. This layer cannot be attached to coupled PIC unchanged:
 particle/surface charge, magnetic-divergence and injection laws need a separate
-derivation. Finite-grid reflection across frequency/angle/resolution and layer
-thickness remains unmeasured, including face/edge/corner configurations.
+derivation. Oblique spectral reflection, including waves incident on
+edge/corner configurations, remains open.
 
 ## Transactions and restart
 
@@ -135,13 +155,15 @@ Expected-error publication assumes ordinary storage and exclusive access;
 resource exhaustion, protected memory, custom setters and concurrent mutation
 are outside that guarantee. No allocation or speed result has been measured.
 
-Distinct `:yee_conductive_absorber` schema1 retains the exact scalar-midpoint/
-staggered-profile policies, fixed configuration, nested synchronized vacuum
-schema1 state, ready/count metadata and all exposed exact budget ledgers. Incoming
-types, fields, configuration and ledger identity validate/detach before nested
-restore. All derived caches prepare before publication; old destination field,
-clock and ledger values may be stale. Fields restore verbatim with no projection.
-Only initialized ready states save. PML, particle and old vacuum-only payloads
-cannot substitute. The checksummed archive container remains version4, and no
-forcing waveform or RNG is invented. No tests were added or run; runtime/restart
-and broader CAP-002C/D acceptance remain open.
+The `:yee_conductive_absorber` checkpoint retains its scalar-midpoint and
+staggered-profile policies, configuration, nested synchronized vacuum state,
+phase and exact budget ledgers. Default layers retain the original schema 1.
+Face accounting requires schema 2, which includes its policy and both face
+ledgers. A destination must select the saved accounting mode. The original
+schema contains no data from which to reconstruct a face history.
+
+Raw and checksummed archive restore validate and detach incoming values, build
+derived caches and check budget identities before publishing. Use
+`load_checkpoint!(layer, path)` or `load_archive!(layer, path)`. Fields restore
+verbatim. Only initialized completed states save. Current runtime/restart and
+broader CAP-002C/D acceptance remain pending.
