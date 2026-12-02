@@ -57,7 +57,11 @@ nodal background can be supplied at both endpoints.
 `adaptive_yee_gather_electric` evaluates the same interpolating edge field.
 Pairing its path integral with the particle macrocharge gives the per-path
 current paired with those electric cochains. This is compatible with the
-field step's midpoint-cochain work measurement. Grounded particle coordinates
+field step's midpoint-cochain work measurement.
+`adaptive_yee_gather_magnetic` uses a Raviart–Thomas reconstruction on the
+same fan. It shares normal flux across face tiles, commutes with the lifted
+electric curl, and distributes each leaf's divergence by tetrahedron volume.
+Grounded particle coordinates
 must remain strictly inside the box. The periodic start is canonical, and
 each periodic endpoint is specified in the lifted real coordinate. This mode
 advances the field from prescribed paths. A self-consistent particle mover,

@@ -26,10 +26,12 @@ struct AdaptiveYeeTrajectory
 end
 
 struct _AycTetrahedron
-    origin::_AdaptiveYeePoint
+    points::NTuple{4,_AdaptiveYeePoint}
+    volume::_CompositeQ
     gradients::NTuple{3,_AdaptiveYeePoint}
     nodal::NTuple{4,_AycRow}
     edges::NTuple{6,_AycRow}
+    magnetic::NTuple{4,_AycRow}
 end
 
 """
@@ -86,7 +88,7 @@ function _ayc_check_lift(topology, chain, tail_shape, head_shape)
     return nothing
 end
 
-function _ayc_face_fan(topology, face)
+function _ayc_face_fan(topology, face, lengths)
     corners = _ayh_face_corners(topology, face)
     anchor, _ = _ayc_edge_vertices(topology, first(face.edges)...)
     center = map((l, u) -> (l + u) / 2, face.lower, face.upper)
@@ -99,15 +101,16 @@ function _ayc_face_fan(topology, face)
         start in corners && _ayc_add!(root, prefix, inv(_CompositeQ(4)))
         push!(prefix, id => _CompositeQ(sign))
     end
+    point(id) =
+        _ayc_chart(topology.vertices[id], face.lower, face.upper, lengths, topology.periodic_axes)
+    _ayc_match_rotation!(root, topology, point, point(anchor), center, (face,))
 
     radials = Dict{Int,_AycRow}()
     current = copy(root)
     for (id, sign) in face.edges
         start, _ = _ayc_edge_vertices(topology, id, sign)
         radials[start] = _ayc_row(current)
-        edge = topology.edges[id]
-        d = edge.axis
-        fraction = (edge.upper[d] - edge.lower[d]) / (4 * (face.upper[d] - face.lower[d]))
+        fraction = _ayc_triangle_fraction(face, topology.edges[id])
         # Stokes on this fan triangle assigns its fraction of the tile area.
         _ayc_add!(current, _ayc_identity(id, -sign), one(_CompositeQ))
         _ayc_add!(current, circle, fraction)
@@ -117,7 +120,7 @@ function _ayc_face_fan(topology, face)
     return (; anchor, center, center_weights, radials)
 end
 
-function _ayc_cell_radials(topology, faces, corner_ids)
+function _ayc_cell_radials(topology, faces, corner_ids, point, center, reference_faces)
     entities = sort!(unique!([e for (f, _) in faces for (e, _) in topology.faces[f].edges]))
     vertices = sort!(unique!([v for e in entities for v in topology.edges[e].vertices]))
     indices = Dict(v => i for (i, v) in enumerate(vertices))
@@ -137,6 +140,7 @@ function _ayc_cell_radials(topology, faces, corner_ids)
     for (j, v) in enumerate(vertices)
         weights = copy(root)
         _ayc_add!(weights, paths[j], -one(_CompositeQ))
+        _ayc_match_rotation!(weights, topology, point, point(v), center, reference_faces)
         radials[v] = _ayc_row(weights)
     end
     return radials
@@ -146,42 +150,62 @@ _ayc_dot(a, b) = a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
 _ayc_cross(a, b) =
     (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
-function _ayc_local_point(mesh, cell, point, lengths)
-    wrapped = _ayt_vertex(point, lengths, mesh.periodic_axes)
+function _ayc_chart(point, lower, upper, lengths, periodic)
+    wrapped = _ayt_vertex(point, lengths, periodic)
     local_point = ntuple(3) do d
         x = wrapped[d]
-        return mesh.periodic_axes[d] && x < mesh.lower[cell][d] ? x + lengths[d] : x
+        return periodic[d] && x < lower[d] ? x + lengths[d] : x
     end
-    all(d -> mesh.lower[cell][d] <= local_point[d] <= mesh.upper[cell][d], 1:3) ||
-        throw(ArgumentError("adaptive Yee fan vertex is outside its owning leaf"))
+    all(d -> lower[d] <= local_point[d] <= upper[d], 1:3) ||
+        throw(ArgumentError("adaptive Yee fan vertex is outside its owning chart"))
     return local_point
 end
 
 function _ayc_tetrahedra(mesh, topology)
     lengths = map(_exact_rational, mesh.L)
     vertex_index = Dict(x => i for (i, x) in enumerate(topology.vertices))
-    fans = [_ayc_face_fan(topology, face) for face in topology.faces]
+    fans = [_ayc_face_fan(topology, face, lengths) for face in topology.faces]
     tetrahedra = [Vector{_AycTetrahedron}() for _ in topology.addresses]
     for (cell, faces) in enumerate(topology.cell_faces)
-        center = map((l, u) -> (l + u) / 2, mesh.lower[cell], mesh.upper[cell])
+        lower, upper = mesh.lower[cell], mesh.upper[cell]
+        center = map((l, u) -> (l + u) / 2, lower, upper)
+        chart(x) = _ayc_chart(x, lower, upper, lengths, mesh.periodic_axes)
+        point_cache = Dict{Int,_AdaptiveYeePoint}()
+        point(id) = get!(() -> chart(topology.vertices[id]), point_cache, id)
         raw_corners = mesh.corners[cell]
         corners = [
             vertex_index[_ayt_vertex(mesh.vertices[v], lengths, mesh.periodic_axes)]
             for v in raw_corners
         ]
         center_weights = _ayc_average(corners)
-        radials = _ayc_cell_radials(topology, faces, corners)
+        face_cycles = _ayc_leaf_faces(topology, faces)
+        radials = _ayc_cell_radials(
+            topology,
+            faces,
+            corners,
+            point,
+            center,
+            face_cycles.reference_faces,
+        )
+        triangle_keys = NTuple{3,NTuple{3,Int}}[]
         volume = zero(_CompositeQ)
-        for (id, _) in faces
+        for (id, face_sign) in faces
             fan, face = fans[id], topology.faces[id]
-            face_center = _ayc_local_point(mesh, cell, fan.center, lengths)
+            face_center = chart(fan.center)
             center_chains = Dict{Int,_CompositeQ}(radials[fan.anchor])
             _ayc_add!(center_chains, fan.radials[fan.anchor], -one(_CompositeQ))
+            _ayc_match_rotation!(
+                center_chains,
+                topology,
+                point,
+                face_center,
+                center,
+                face_cycles.reference_faces,
+            )
             center_edge = _ayc_row(center_chains)
             for (edge, sign) in face.edges
                 a, b = _ayc_edge_vertices(topology, edge, sign)
-                x = _ayc_local_point(mesh, cell, topology.vertices[a], lengths)
-                y = _ayc_local_point(mesh, cell, topology.vertices[b], lengths)
+                x, y = point(a), point(b)
                 u, v, w = map(-, y, x), map(-, face_center, x), map(-, center, x)
                 determinant = _ayc_dot(u, _ayc_cross(v, w))
                 iszero(determinant) &&
@@ -202,18 +226,34 @@ function _ayc_tetrahedra(mesh, topology)
                 for ((i, j), lift) in zip(_AYC_TETRA_EDGES, lifts)
                     _ayc_check_lift(topology, lift, nodal[i], nodal[j])
                 end
-                push!(tetrahedra[cell], _AycTetrahedron(x, gradients, nodal, lifts))
-                volume += abs(determinant) / 6
+                tet_volume = abs(determinant) / 6
+                points = (x, y, face_center, center)
+                magnetic = _ayc_magnetic_rows(
+                    topology,
+                    face_cycles,
+                    lifts,
+                    determinant,
+                    id,
+                    edge,
+                    face_sign,
+                )
+                push!(
+                    tetrahedra[cell],
+                    _AycTetrahedron(points, tet_volume, gradients, nodal, lifts, magnetic),
+                )
+                push!(triangle_keys, ((1, id, b), (1, id, a), (2, edge, 0)))
+                volume += tet_volume
             end
         end
         volume == mesh.volumes[cell] ||
             throw(ArgumentError("adaptive Yee fan does not cover its leaf volume"))
+        _ayc_finish_magnetic!(topology, face_cycles, tetrahedra[cell], triangle_keys, volume)
     end
     return tetrahedra
 end
 
 function _ayc_barycentric(tet, point)
-    offset = map(-, point, tet.origin)
+    offset = map(-, point, tet.points[1])
     b, c, d = map(gradient -> _ayc_dot(gradient, offset), tet.gradients)
     return (1 - b - c - d, b, c, d)
 end
@@ -250,8 +290,16 @@ function adaptive_yee_gather_electric(
         throw(ArgumentError("adaptive Yee gather coordinates must be finite"))
     values = _ayt_values(edge_integrals, length(coupling.topology.edges))
     tet, weights = _ayc_point_tetrahedron(coupling, map(_exact_rational, point))
-    first_gradient = ntuple(d -> -sum(row -> row[d], tet.gradients), 3)
-    gradients = (first_gradient, tet.gradients...)
+    return _ayc_electric(tet, weights, values)
+end
+
+function _ayc_gradients(tet)
+    first = ntuple(d -> -sum(row -> row[d], tet.gradients), 3)
+    return (first, tet.gradients...)
+end
+
+function _ayc_electric(tet, weights, values)
+    gradients = _ayc_gradients(tet)
     field = [zero(_CompositeQ) for _ = 1:3]
     for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
         value = _ayt_incidence_sum(row, values)
