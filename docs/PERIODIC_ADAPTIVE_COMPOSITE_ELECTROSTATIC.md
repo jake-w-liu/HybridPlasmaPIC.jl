@@ -150,8 +150,10 @@ verbatim without solving or reinitializing. The shared atomic raw serializer
 and checksummed archive container remain the publication owners. Cross-boundary
 migration and cross-Julia bitwise serialization portability are not promised.
 
-Mixed periodic/physical axes, neutral-Neumann/material/electrode boundaries,
-hybrid/EM compatible currents and flux/divergence synchronization, subcycling,
+For a mixed periodic/grounded mask, see the
+[adaptive Cartesian guide](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#mixed-periodic-and-grounded-axes).
+Neutral-Neumann/material/electrode boundaries, hybrid/EM compatible currents
+and flux/divergence synchronization, subcycling,
 MPI/device hierarchy, scientific convergence/self-force/long-run comparisons
 and measured resource acceptance remain later work. All runtime/formatter checks
 for this stage run on GitHub minimum/latest Julia. No local numerical workload

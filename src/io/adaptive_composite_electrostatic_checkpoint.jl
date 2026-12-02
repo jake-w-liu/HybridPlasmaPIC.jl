@@ -25,8 +25,12 @@ const _ACE_CHECKPOINT_FIELDS = (
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 const _ACE_PERIODIC_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :background_density, :transport)
-_ace_checkpoint_kind(st) =
-    st.mesh.periodic ? :periodic_adaptive_composite_es : :adaptive_composite_es
+const _ACE_MIXED_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :transport)
+function _ace_checkpoint_kind(st)
+    st.mesh.periodic && return :periodic_adaptive_composite_es
+    any(st.mesh.periodic_axes) && return :mixed_adaptive_composite_es
+    return :adaptive_composite_es
+end
 const _ACE_HISTORY_FIELDS =
     (:epoch_start_time, :epoch_start_step, :global_time, :global_step, :last_dt, :state)
 function _ace_keys(record, names)
@@ -54,19 +58,30 @@ function _ace_physical_payload(state)
         last_solve_report = deepcopy(state.solve_report),
         last_step_report = deepcopy(state.step_report),
     )
-    return state.mesh.periodic ?
-           merge(
-        core,
-        (
-            background_density = deepcopy(state.background_density),
-            transport = deepcopy(state.transport),
-        ),
-    ) : core
+    if state.mesh.periodic
+        return merge(
+            core,
+            (
+                background_density = deepcopy(state.background_density),
+                transport = deepcopy(state.transport),
+            ),
+        )
+    elseif any(state.mesh.periodic_axes)
+        return merge(core, (transport = deepcopy(state.transport),))
+    end
+    return core
 end
 # Structural role inventory deliberately ignores numerical values: old destination
 # particles/fields/phase may be stale when a valid incoming record replaces them.
 function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T}) where {D,T}
-    _ace_keys(record, st.mesh.periodic ? _ACE_PERIODIC_PHYSICAL_FIELDS : _ACE_PHYSICAL_FIELDS)
+    fields = if st.mesh.periodic
+        _ACE_PERIODIC_PHYSICAL_FIELDS
+    elseif any(st.mesh.periodic_axes)
+        _ACE_MIXED_PHYSICAL_FIELDS
+    else
+        _ACE_PHYSICAL_FIELDS
+    end
+    _ace_keys(record, fields)
     record.refinements isa Tuple &&
         record.species isa Vector &&
         length(record.species) == length(st._factors) &&
@@ -103,11 +118,11 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
     if st.mesh.periodic
         record.background_density isa _CompositeQ ||
             throw(ArgumentError("periodic physical background density requires original Q"))
-        if record.transport !== nothing
-            record.transport isa _PeriodicCompositeTransport{D,T} ||
-                throw(ArgumentError("periodic saved transport type differs"))
-            append!(arrays, _pacc_transport_arrays(record.transport))
-        end
+    end
+    if any(st.mesh.periodic_axes) && record.transport !== nothing
+        record.transport isa _PeriodicCompositeTransport{D,T} ||
+            throw(ArgumentError("adaptive composite saved transport type differs"))
+        append!(arrays, _pacc_transport_arrays(record.transport))
     end
     return arrays
 end
@@ -123,7 +138,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         st.mesh.nbase,
         st.mesh.L,
         record.refinements;
-        periodic = st.mesh.periodic,
+        periodic = st.mesh.periodic_axes,
     )
     isequal(record.refinements, mesh.refinements) ||
         throw(ArgumentError("adaptive composite saved refinement order is not canonical"))
@@ -141,7 +156,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         _acc_bins(private, mesh),
         deepcopy(record.last_solve_report),
         deepcopy(record.last_step_report),
-        st.mesh.periodic ? deepcopy(record.transport) : nothing,
+        any(st.mesh.periodic_axes) ? deepcopy(record.transport) : nothing,
         st.mesh.periodic ? deepcopy(record.background_density) : nothing,
     )
     _ace_physical_check(st, state)
@@ -312,12 +327,17 @@ function load_checkpoint!(
         _ace_release(st)
     end
 end
+function _ace_boundary_description(mesh)
+    mesh.periodic && return "periodic Cartesian composite torus"
+    any(mesh.periodic_axes) &&
+        return "mixed Cartesian composite box with periodic axes $(mesh.periodic_axes)"
+    return "grounded Cartesian composite box; particle-bound cloud tails"
+end
 function archive_run(
     path::AbstractString,
     st::AdaptiveCompositeElectrostaticPIC,
     species::AbstractVector;
-    boundary_desc::AbstractString = st.mesh.periodic ? "periodic Cartesian composite torus" :
-                                    "grounded Cartesian composite box; particle-bound cloud tails",
+    boundary_desc::AbstractString = _ace_boundary_description(st.mesh),
     normalization::AbstractString = "epsilon0=1",
     kwargs...,
 )

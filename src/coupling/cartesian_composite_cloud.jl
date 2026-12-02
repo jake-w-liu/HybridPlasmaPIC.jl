@@ -32,7 +32,7 @@ function _acc_span(
     x::NTuple{D,_CompositeQ},
     widths::NTuple{D,_CompositeQ},
 ) where {D}
-    mesh.periodic && return _pacc_span(mesh, x, widths)
+    any(mesh.periodic_axes) && return _pacc_span(mesh, x, widths)
     lo = ntuple(d -> max(zero(_CompositeQ), x[d] - widths[d]), D)
     hi = ntuple(d -> min(_exact_rational(mesh.L[d]), x[d] + widths[d]), D)
     return _camr_query(mesh, lo, hi)
@@ -57,8 +57,8 @@ function _acc_particle_vectors(
         end
         x = ntuple(d -> _exact_rational(ps.x[d][p]), D)
         factors = ntuple(D) do d
-            if mesh.periodic
-                return (zero(_CompositeQ), zero(_CompositeQ), zero(_CompositeQ))
+            if mesh.periodic_axes[d]
+                return (zero(_CompositeQ), one(_CompositeQ), zero(_CompositeQ))
             end
             a, L = widths[d], _exact_rational(mesh.L[d])
             left, right =
@@ -76,7 +76,7 @@ function _acc_particle_vectors(
         for k in _acc_span(mesh, x, widths)
             moments = ntuple(
                 d -> _acc_axis_moments(
-                    mesh,
+                    mesh.periodic_axes[d],
                     x[d],
                     mesh.lower[k][d],
                     mesh.upper[k][d],
@@ -118,13 +118,13 @@ function _acc_particle_vectors(
     return (particle = particle, inside = inside, strata = strata)
 end
 _acc_axis_moments(
-    mesh::CartesianAMRHierarchy,
+    periodic::Bool,
     x::_CompositeQ,
     lo::_CompositeQ,
     hi::_CompositeQ,
     a::_CompositeQ,
     L::_CompositeQ,
-) = mesh.periodic ? _pacc_axis_moments(x, lo, hi, a, L) : _acc_moments(x, lo, hi, a, L)
+) = periodic ? _pacc_axis_moments(x, lo, hi, a, L) : _acc_moments(x, lo, hi, a, L)
 function _acc_background(mesh, background)
     bkg = fill(zero(_CompositeQ), length(mesh.masters))
     rho = _exact_rational(background)
@@ -163,7 +163,7 @@ function _acc_gather(mesh::CartesianAMRHierarchy{D}, raw, x, clouds) where {D}
     for k in _acc_span(mesh, x, widths)
         moments = ntuple(
             d -> _acc_axis_moments(
-                mesh,
+                mesh.periodic_axes[d],
                 x[d],
                 mesh.lower[k][d],
                 mesh.upper[k][d],

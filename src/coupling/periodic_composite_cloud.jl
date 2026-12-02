@@ -79,7 +79,9 @@ function _pacc_span(
 ) where {D}
     intervals = ntuple(D) do d
         L, a = _exact_rational(mesh.L[d]), widths[d]
-        if 2a >= L
+        if !mesh.periodic_axes[d]
+            [(max(zero(_CompositeQ), x[d] - a), min(L, x[d] + a))]
+        elseif 2a >= L
             [(zero(_CompositeQ), L)]
         elseif x[d] - a < 0
             [(zero(_CompositeQ), x[d] + a), (x[d] - a + L, L)]
@@ -111,6 +113,17 @@ function _pacc_source(mesh, species, particle, background, neutrality)
     iszero(sum(total; init = zero(_CompositeQ))) ||
         throw(ArgumentError("periodic composite source has a nonzero original null mode"))
     return _PeriodicCompositeSource(total, particle, bkg, density, charges.background, neutralizing)
+end
+function _pacc_transport_axis(old, half, dt, L, periodic)
+    ideal = _particle_coordinate(_exact_rational(old), _exact_rational(half), _exact_rational(dt))
+    periodic && return _periodic_represented_lift(ideal, L)
+    0 < ideal < _exact_rational(L) ||
+        throw(ArgumentError("adaptive composite ideal drift touches or crosses a grounded face"))
+    position = _particle_coordinate(old, half, dt)
+    0 < position < L ||
+        throw(ArgumentError("adaptive composite stored drift touches or crosses a grounded face"))
+    lifted = _exact_rational(position)
+    return (wrapped = position, lifted = lifted, winding = zero(BigInt), defect = lifted - ideal)
 end
 function _pacc_transport(species, ::Val{D}, ::Type{T}) where {D,T}
     old = NTuple{D,Vector{T}}[map(copy, ps.x) for ps in species]
@@ -157,6 +170,8 @@ function _pacc_crossings(mesh::CartesianAMRHierarchy{D}, old_positions, new, win
     events = _AdaptiveCompositeCrossing{D}[]
     before_tiles, after_tiles = NTuple{D,BigInt}[], NTuple{D,BigInt}[]
     periods = map(_exact_rational, mesh.L)
+    periodic_axes = mesh.periodic_axes
+    tile_at(d, x) = periodic_axes[d] ? floor(BigInt, x / periods[d]) : zero(BigInt)
     for (s, ps) in enumerate(new), p in eachindex(ps.weight)
         x = ntuple(d -> _exact_rational(old_positions[s][d][p]), D)
         y = ntuple(d -> _exact_rational(ps.x[d][p]) + winding[s][d][p] * periods[d], D)
@@ -164,7 +179,7 @@ function _pacc_crossings(mesh::CartesianAMRHierarchy{D}, old_positions, new, win
         hits = Dict{_CompositeQ,NTuple{D,Bool}}()
         seams = _CompositeQ[0, 1]
         ranges = ntuple(D) do d
-            if iszero(y[d] - x[d])
+            if !periodic_axes[d] || y[d] == x[d]
                 (one(BigInt), zero(BigInt))
             else
                 (
@@ -178,7 +193,7 @@ function _pacc_crossings(mesh::CartesianAMRHierarchy{D}, old_positions, new, win
             throw(ArgumentError("periodic transport seam count does not fit Int"))
         for d = 1:D
             delta = y[d] - x[d]
-            iszero(delta) && continue
+            (!periodic_axes[d] || iszero(delta)) && continue
             for plane = ranges[d][1]:ranges[d][2]
                 parameter = (plane * periods[d] - x[d]) / delta
                 push!(seams, parameter)
@@ -189,7 +204,7 @@ function _pacc_crossings(mesh::CartesianAMRHierarchy{D}, old_positions, new, win
         for i = 1:length(seams)-1
             a, b = seams[i], seams[i+1]
             middle = (a + b) / 2
-            tile = ntuple(d -> floor(BigInt, (x[d] + middle * (y[d] - x[d])) / periods[d]), D)
+            tile = ntuple(d -> tile_at(d, x[d] + middle * (y[d] - x[d])), D)
             left = ntuple(d -> x[d] + a * (y[d] - x[d]) - tile[d] * periods[d], D)
             right = ntuple(d -> x[d] + b * (y[d] - x[d]) - tile[d] * periods[d], D)
             for (local_parameter, axes) in _acc_segment_hits(mesh, left, right, by_leaf)
@@ -207,7 +222,7 @@ function _pacc_crossings(mesh::CartesianAMRHierarchy{D}, old_positions, new, win
             else
                 middle = (parameter + parameters[i+1]) / 2
                 lifted = ntuple(d -> x[d] + middle * (y[d] - x[d]), D)
-                tile = ntuple(d -> floor(BigInt, lifted[d] / periods[d]), D)
+                tile = ntuple(d -> tile_at(d, lifted[d]), D)
                 point = ntuple(d -> lifted[d] - tile[d] * periods[d], D)
             end
             destination = _camr_locate(mesh, point)
@@ -252,15 +267,16 @@ function _pacc_transport_check(
             old, half = transport.old_positions[s][d][p], transport.half_velocity[s][d][p]
             isfinite(old) &&
                 isfinite(half) &&
-                0 <= _exact_rational(old) < _exact_rational(mesh.L[d]) &&
+                (mesh.periodic_axes[d] ? 0 <= old < mesh.L[d] : 0 < old < mesh.L[d]) &&
                 _sce_q_finite(transport.defect[s][d][p]) ||
                 throw(ArgumentError("periodic transport operands/defect are invalid"))
-            ideal = _particle_coordinate(
-                _exact_rational(old),
-                _exact_rational(half),
-                _exact_rational(report.dt),
+            represented = _pacc_transport_axis(
+                old,
+                half,
+                report.dt,
+                mesh.L[d],
+                mesh.periodic_axes[d],
             )
-            represented = _periodic_represented_lift(ideal, mesh.L[d])
             isequal(represented.wrapped, ps.x[d][p]) &&
                 represented.winding == transport.winding[s][d][p] &&
                 represented.defect == transport.defect[s][d][p] || throw(

@@ -29,6 +29,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
     L::NTuple{D,T}
     refinements::R
     periodic::Bool
+    periodic_axes::NTuple{D,Bool}
     patches::Vector{_CartesianAMRPatch{D}}
     addresses::Vector{Tuple{Int,NTuple{D,Int}}}
     lower::Vector{NTuple{D,_CompositeQ}}
@@ -51,7 +52,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
         nbase::NTuple{D,Int},
         L::NTuple{D,T},
         refinements::R,
-        periodic::Bool,
+        periodic_axes::NTuple{D,Bool},
         patches::Vector{_CartesianAMRPatch{D}},
         addresses::Vector{Tuple{Int,NTuple{D,Int}}},
         lower::Vector{NTuple{D,_CompositeQ}},
@@ -74,7 +75,8 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
             nbase,
             L,
             refinements,
-            periodic,
+            all(periodic_axes),
+            periodic_axes,
             patches,
             addresses,
             lower,
@@ -112,7 +114,7 @@ function _camr_hierarchy(
     n::NTuple{D,Int},
     L::NTuple{D,T},
     specs::R,
-    periodic::Bool,
+    periodic_axes::NTuple{D,Bool},
     patches::Vector{_CartesianAMRPatch{D}},
     addresses::Vector{Tuple{Int,NTuple{D,Int}}},
     lower::Vector{NTuple{D,_CompositeQ}},
@@ -135,7 +137,7 @@ function _camr_hierarchy(
         n,
         L,
         specs,
-        periodic,
+        periodic_axes,
         patches,
         addresses,
         lower,
@@ -283,7 +285,7 @@ function _camr_locate(mesh::CartesianAMRHierarchy{D}, x; trace = false) where {D
         d ->
             trace ? 0 <= x[d] <= _exact_rational(mesh.L[d]) :
             (
-                mesh.periodic ? 0 <= x[d] < _exact_rational(mesh.L[d]) :
+                mesh.periodic_axes[d] ? 0 <= x[d] < _exact_rational(mesh.L[d]) :
                 0 < x[d] < _exact_rational(mesh.L[d])
             ),
         1:D,
@@ -331,8 +333,8 @@ function _camr_layout(
     n::NTuple{D,Int},
     L::NTuple{D,T},
     specs::R,
-    denominators::Vector{NTuple{D,Int}};
-    periodic::Bool = false,
+    denominators::Vector{NTuple{D,Int}},
+    periodic_axes::NTuple{D,Bool},
 ) where {D,T,R<:Tuple}
     refined = Dict{Tuple{Int,NTuple{D,Int}},Int}(a => k + 1 for (k, a) in enumerate(specs))
     patchcells = Vector{Vector{Tuple{Int,NTuple{D,Int}}}}()
@@ -408,9 +410,9 @@ function _camr_layout(
         end
     end
     seams = _CartesianAMRSeam{D}[]
-    if periodic
+    if any(periodic_axes)
         for k in eachindex(addresses)
-            for (lo, hi) in _camr_contact_images(L, lower[k], upper[k])
+            for (lo, hi) in _camr_contact_images(L, periodic_axes, lower[k], upper[k])
                 for j in query(lo, hi)
                     abs(addresses[k][1] - addresses[j][1]) <= 1 || throw(
                         ArgumentError(
@@ -420,6 +422,7 @@ function _camr_layout(
                 end
             end
             for d = 1:D
+                periodic_axes[d] || continue
                 upper[k][d] == _exact_rational(L[d]) || continue
                 lo = ntuple(j -> j == d ? zero(_CompositeQ) : lower[k][j], D)
                 hi = ntuple(j -> j == d ? zero(_CompositeQ) : upper[k][j], D)
@@ -456,12 +459,12 @@ function _camr_layout(
             bit in _camr_bits(Val(D))
         ] for k in eachindex(addresses)
     ]
-    if periodic
+    if any(periodic_axes)
         vertices_p = vertices::Vector{NTuple{D,_CompositeQ}}
         corners_p = corners::Vector{Vector{Int}}
         rows, masters, gauge = _camr_periodic_constraints(
-            n,
             L,
+            periodic_axes,
             denominators,
             vertices_p,
             corners_p,
@@ -545,12 +548,10 @@ function _camr_layout(
         isequal(left, right) ||
             throw(ArgumentError("Cartesian translated periodic face trace mismatch"))
     end
-    boundary =
-        periodic ? Int[] :
-        [
-            i for (i, raw) in enumerate(masters) if
-            any(d -> iszero(vertices[raw][d]) || vertices[raw][d] == _exact_rational(L[d]), 1:D)
-        ]
+    lengths = map(_exact_rational, L)
+    on_grounded_face(x) =
+        any(d -> !periodic_axes[d] && (iszero(x[d]) || x[d] == lengths[d]), 1:D)
+    boundary = [i for (i, raw) in enumerate(masters) if on_grounded_face(vertices[raw])]
     boundaryset = Set(boundary)
     free = [i for i in eachindex(masters) if !(i in boundaryset) && i != gauge]
     isempty(free) && throw(ArgumentError("Cartesian grounded hierarchy has no free potential"))
@@ -559,12 +560,12 @@ function _camr_layout(
         free_index[master] = i
     end
     for (v, x) in enumerate(vertices)
-        if !periodic && any(d -> iszero(x[d]) || x[d] == _exact_rational(L[d]), 1:D)
+        if on_grounded_face(x)
             all(pair -> pair.first in boundaryset, rows[v]) ||
                 throw(ArgumentError("Cartesian boundary constraint uses an interior master"))
         end
     end
-    # The periodic and nonperiodic branches meet here. Explicit assertions keep
+    # The wrapped and grounded-only branches meet here. Explicit assertions keep
     # the generated constructor's concrete field types visible to inference;
     # closures in the grounded branch otherwise box `rows` and `gauge`.
     patches_t = patches::Vector{_CartesianAMRPatch{D}}
@@ -588,7 +589,7 @@ function _camr_layout(
         n,
         L,
         specs,
-        periodic,
+        periodic_axes,
         patches_t,
         addresses_t,
         lower_t,
@@ -608,12 +609,12 @@ function _camr_layout(
         leaf_index_t,
     )
 end
-"Owned balanced 2D/3D dyadic hierarchy; each refinement is (level, logical-cell tuple)."
+"Balanced 2D/3D dyadic hierarchy. A Boolean or per-axis Boolean tuple selects periodic axes."
 function CartesianAMRHierarchy(
     nbase::NTuple{D,Integer},
     L::NTuple{D,T},
     refinements = ();
-    periodic::Bool = false,
+    periodic::Union{Bool,NTuple{D,Bool}} = false,
 ) where {D,T<:Union{Float32,Float64}}
     D in (2, 3) || throw(ArgumentError("Cartesian AMR requires D=2 or D=3"))
     all(i -> 2 <= i < typemax(Int), nbase) ||
@@ -622,7 +623,8 @@ function CartesianAMRHierarchy(
         throw(ArgumentError("Cartesian lengths must be finite positive original IEEE values"))
     n = map(Int, nbase)
     specs, denominators = _camr_specs(n, refinements)
-    return _camr_layout(n, L, specs, denominators; periodic)
+    periodic_axes = periodic isa Bool ? ntuple(_ -> periodic::Bool, D) : periodic
+    return _camr_layout(n, L, specs, denominators, periodic_axes)
 end
 function _camr_record(mesh)
     patch(p) = (p.parent, p.level, p.cells, p.valid, p.covered, p.leaves)
@@ -633,6 +635,7 @@ function _camr_record(mesh)
         mesh.L,
         mesh.refinements,
         mesh.periodic,
+        mesh.periodic_axes,
         map(patch, mesh.patches),
         mesh.addresses,
         mesh.lower,
@@ -653,7 +656,8 @@ function _camr_record(mesh)
     )
 end
 function _camr_validate(mesh::CartesianAMRHierarchy)
-    expected = CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic)
+    expected =
+        CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
     isequal(_camr_record(mesh), _camr_record(expected)) ||
         throw(ArgumentError("Cartesian AMR derived geometry/constraint cache changed"))
     return nothing
@@ -731,18 +735,19 @@ end
 # canonical tree query only visits physical overlaps of these translated boxes.
 function _camr_contact_images(
     L::NTuple{D},
+    periodic_axes::NTuple{D,Bool},
     lo::NTuple{D,_CompositeQ},
     hi::NTuple{D,_CompositeQ},
 ) where {D}
     result = Tuple{NTuple{D,_CompositeQ},NTuple{D,_CompositeQ}}[]
     for bit in _camr_bits(Val(D))
-        shift = ntuple(
-            d ->
-                iszero(lo[d]) ? (iszero(bit[d]) ? 0 : 1) :
-                (hi[d] == _exact_rational(L[d]) ? (iszero(bit[d]) ? 0 : -1) : 0),
-            D,
-        )
+        shift = ntuple(D) do d
+            (!periodic_axes[d] || iszero(bit[d])) && return 0
+            iszero(lo[d]) && return 1
+            return hi[d] == _exact_rational(L[d]) ? -1 : 0
+        end
         all(iszero, shift) && continue
+        any(d -> !iszero(bit[d]) && iszero(shift[d]), 1:D) && continue
         push!(
             result,
             (
@@ -755,16 +760,16 @@ function _camr_contact_images(
 end
 function _camr_neighbors(mesh, lo, hi)
     result = _camr_query(mesh, lo, hi; closed = true)
-    if mesh.periodic
-        for (l, u) in _camr_contact_images(mesh.L, lo, hi)
+    if any(mesh.periodic_axes)
+        for (l, u) in _camr_contact_images(mesh.L, mesh.periodic_axes, lo, hi)
             append!(result, _camr_query(mesh, l, u; closed = true))
         end
     end
     return sort!(unique!(result))
 end
 function _camr_periodic_constraints(
-    n::NTuple{D,Int},
     L::NTuple{D,T},
+    periodic_axes::NTuple{D,Bool},
     denominators::Vector{NTuple{D,Int}},
     vertices::Vector{NTuple{D,_CompositeQ}},
     corners::Vector{Vector{Int}},
@@ -773,7 +778,8 @@ function _camr_periodic_constraints(
     addresses::Vector{Tuple{Int,NTuple{D,Int}}},
     query,
 ) where {D,T<:Union{Float32,Float64}}
-    canonical = [ntuple(d -> mod(x[d], _exact_rational(L[d])), D) for x in vertices]
+    lengths = map(_exact_rational, L)
+    canonical = [ntuple(d -> periodic_axes[d] ? mod(x[d], lengths[d]) : x[d], D) for x in vertices]
     points = sort!(unique(canonical))
     indices = Dict(x => i for (i, x) in enumerate(points))
     classes = [indices[x] for x in canonical]
@@ -784,17 +790,14 @@ function _camr_periodic_constraints(
     owners = zeros(Int, length(points))
     locations = copy(points)
     incident = [Tuple{Int,NTuple{D,_CompositeQ}}[] for _ in points]
+    bits = _camr_bits(Val(D))
     for (c, x) in enumerate(points)
         # Enumerate the at most 2^D boundary images explicitly. A tuple of
         # heterogeneous per-axis choices sent through Iterators.product boxes
         # the image tuple and dominates JET's inference tree for this builder.
-        for bit in _camr_bits(Val(D))
-            position = ntuple(
-                d ->
-                    iszero(x[d]) ?
-                    (iszero(bit[d]) ? zero(_CompositeQ) : _exact_rational(L[d])) : x[d],
-                D,
-            )
+        for bit in bits
+            any(d -> !iszero(bit[d]) && !(periodic_axes[d] && iszero(x[d])), 1:D) && continue
+            position = ntuple(d -> iszero(bit[d]) ? x[d] : lengths[d], D)
             for k in query(position, position)
                 push!(incident[c], (k, position))
             end
@@ -855,8 +858,11 @@ function _camr_periodic_constraints(
         isequal(rows[c], _camr_row(corners[k], rawrows, lower[k], upper[k], position)) ||
             throw(ArgumentError("periodic incident edge/corner trace mismatch"))
     end
-    gaugeclass = indices[ntuple(_ -> zero(_CompositeQ), D)]
-    gauge = masterindex[gaugeclass]
-    gauge > 0 || throw(ArgumentError("periodic origin gauge is not an independent master"))
+    gauge = 0
+    if all(periodic_axes)
+        gaugeclass = indices[ntuple(_ -> zero(_CompositeQ), D)]
+        gauge = masterindex[gaugeclass]
+        gauge > 0 || throw(ArgumentError("periodic origin gauge is not an independent master"))
+    end
     return rawrows, masters, gauge
 end

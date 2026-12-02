@@ -1,13 +1,13 @@
-# Adaptive Cartesian composite electrostatic PIC: grounded default
+# Adaptive Cartesian composite electrostatic PIC
 
 This guide describes the grounded default of the coupled CPU2D3V/3D3V
-Cartesian Q1 family. `CartesianAMRHierarchy(...;periodic=true)` selects the
+Cartesian Q1 family and its mixed periodic/grounded boundary mode.
+`CartesianAMRHierarchy(...; periodic=true)` selects the
 separate [periodic torus contract](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md),
 using the same canonical numerical/lifecycle owners and a distinct checkpoint
-kind. Grounded defaults and its existing checkpoint keys/reports are preserved. Source review, remote essential runtime checks,
-scientific convergence/self-force evidence and measured cost are separate
-acceptance stages. No runtime result is asserted by this new guide. CAP006C
-still requires neutral-Neumann/material and mixed-axis boundary stages, hybrid/EM
+kind. Source review, runtime checks, scientific convergence/self-force evidence
+and measured cost are separate acceptance stages. CAP006C still requires
+neutral-Neumann and material boundary stages, hybrid/EM
 synchronization, subcycling and distributed/device evolution.
 
 ## Construct and evolve
@@ -129,6 +129,43 @@ are reported separately. No strong finite-volume Gauss, absent interface
 self-force or EM-compatible conservative current is claimed. Field energy is
 `phi' A phi/2`, the actual gradient integral, not energy of leaf mean E.
 
+## Mixed periodic and grounded axes
+
+Pass `periodic=(true, false)` for a 2D box that wraps x and grounds both
+y faces. A 3D mask has three Boolean entries. `mesh.periodic_axes` gives the
+canonical mask and `mesh.periodic` is true for a fully periodic box. An all-false
+or all-true mask selects its corresponding homogeneous mode.
+
+Periodic axes share translated Q1 masters across the cut. The hierarchy checks
+2:1 balance across wrapped faces, edges and corners, and adapts with wrapped
+neighbors and buffers on those axes. On grounded faces, every raw boundary
+vertex uses grounded masters, including intersections with a periodic cut.
+The grounded faces remove the constant null mode. The solve admits nonzero
+net source charge, has no origin gauge, and checks the original free-row
+residual. `background_charge` remains the declared uniform source. The
+fully periodic neutralizing policy is unavailable for a mixed mask.
+
+Each tensor cloud is periodized in its wrapped coordinates and projects outside
+tails onto the nearest grounded face or edge in the other coordinates. There
+is no tail in strata with a nonzero sign on a periodic axis. The grounded
+nodal reaction and bound tails close the same exact charge ledger as the
+all-grounded box. Diagnostics report the physical grounded outward flux and
+the periodic `seam_normal_flux_jumps` separately.
+
+KDK wraps particle centers on periodic axes. Both the exact and represented
+endpoint must stay strictly interior on every grounded axis, or the step
+rejects before publication. The transport record carries zero winding on
+grounded axes and the actual represented drift defect on every axis. Only
+periodic coordinates contribute seam planes to path splitting. Interior
+cell crossings may still involve any axis. Point-field queries wrap periodic
+coordinates and use one-sided traces on the grounded faces.
+
+Regrids preserve the mask. The raw and archive checkpoint kind
+`:mixed_adaptive_composite_es` stores the mask in its matched configuration
+and retains transport in both current and prior physical payloads. The
+homogeneous checkpoint kinds retain their previous keys and configuration
+identities.
+
 ## Steps, adaptation and actual work
 
 A physical step performs source-compatible half-kick, full D-coordinate drift,
@@ -198,7 +235,7 @@ shared atomic serializer; archive uses the shared checksum container. Same-
 runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
-The periodic source stage has its own linked guide and remote/scientific gates.
+The fully periodic stage has its own linked guide and runtime and scientific gates.
 Neutral-Neumann face charges/gauge/full-row residual, material/electrode
 events/work, hybrid/EM compatible
 current/flux/divergence synchronization, local subcycling, partition/rebalance

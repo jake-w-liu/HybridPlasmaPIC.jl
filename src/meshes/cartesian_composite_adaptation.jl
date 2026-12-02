@@ -76,7 +76,7 @@ function _aca_geometry(mesh, refined, denominators)
     return (
         nbase = mesh.nbase,
         L = mesh.L,
-        periodic = mesh.periodic,
+        periodic_axes = mesh.periodic_axes,
         refined = Dict(a => i for (i, a) in enumerate(sort!(collect(refined)))),
         leaf_index = Dict(a => i for (i, a) in enumerate(addresses)),
         addresses = addresses,
@@ -123,6 +123,7 @@ function _aca_proposal(
         throw(ArgumentError("adaptive composite max_level is below the existing deepest leaf"))
     denominators = _aca_denominators(st.mesh.nbase, maximum_level)
     oldmesh = st.mesh
+    periodic_axes = oldmesh.periodic_axes
     raw = _acq_raw_potential(oldmesh, st._state.phi)
     means = Dict{Tuple{Int,NTuple{D,Int}},NTuple{3,T}}()
     function mean(a)
@@ -138,24 +139,16 @@ function _aca_proposal(
         centre = mean(a)
         sizes = denominators[a[1]+1]
         for d = 1:D
-            oldmesh.periodic || 1 < a[2][d] < sizes[d] || continue
+            periodic_axes[d] || 1 < a[2][d] < sizes[d] || continue
+            left_index = periodic_axes[d] && a[2][d] == 1 ? sizes[d] : a[2][d] - 1
+            right_index = periodic_axes[d] && a[2][d] == sizes[d] ? 1 : a[2][d] + 1
             left = (
                 a[1],
-                ntuple(
-                    j ->
-                        j == d ? (oldmesh.periodic && a[2][j] == 1 ? sizes[j] : a[2][j] - 1) :
-                        a[2][j],
-                    D,
-                ),
+                ntuple(j -> j == d ? left_index : a[2][j], D),
             )
             right = (
                 a[1],
-                ntuple(
-                    j ->
-                        j == d ? (oldmesh.periodic && a[2][j] == sizes[j] ? 1 : a[2][j] + 1) :
-                        a[2][j],
-                    D,
-                ),
+                ntuple(j -> j == d ? right_index : a[2][j], D),
             )
             lm, rm = mean(left), mean(right)
             for c = 1:D
@@ -187,7 +180,7 @@ function _aca_proposal(
         sizes = denominators[a[1]+1]
         ranges = ntuple(
             d ->
-                oldmesh.periodic ? _aca_periodic_buffer(a[2][d], sizes[d], margin) :
+                periodic_axes[d] ? _aca_periodic_buffer(a[2][d], sizes[d], margin) :
                 ((a[2][d]-min(margin, a[2][d] - 1)):(a[2][d]+min(margin, sizes[d] - a[2][d]))),
             D,
         )
@@ -223,7 +216,7 @@ function _aca_proposal(
         oldmesh.nbase,
         oldmesh.L,
         Tuple(sort!(collect(refined)));
-        periodic = oldmesh.periodic,
+        periodic = periodic_axes,
     )
     selection = merge(
         selection,

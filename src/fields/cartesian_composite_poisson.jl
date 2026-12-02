@@ -65,7 +65,7 @@ function _acq_data(mesh)
         end
     end
     all(>(zero(_CompositeQ)), diagonal) ||
-        throw(ArgumentError("composite grounded Q1 diagonal is not positive"))
+        throw(ArgumentError("composite free Q1 diagonal is not positive"))
     return _AdaptiveQ1Data(mesh, elements, diagonal, maximum(diagonal))
 end
 function _acq_validate(data, mesh)
@@ -152,14 +152,17 @@ function _acq_solve(
     atol::T,
     maxiter::Int,
 ) where {T,M}
-    data.mesh.periodic &&
+    # Partial wrapping preserves the grounded, coercive free system. The
+    # origin gauge is present only when all axes are periodic.
+    has_gauge = !iszero(data.mesh.gauge)
+    has_gauge &&
         !iszero(sum(source; init = zero(_CompositeQ))) &&
         throw(ArgumentError("periodic Q1 solve requires exact original neutrality"))
     n = length(data.diagonal)
     iterations = iszero(maxiter) ? Base.checked_mul(2, n) : maxiter
-    observed = data.mesh.periodic ? source : source[data.mesh.free]
+    observed = has_gauge ? source : source[data.mesh.free]
     target = _exact_rational(atol) + _exact_rational(rtol) * _acq_max(observed)
-    divisor = data.scale * (data.mesh.periodic ? n : 1)
+    divisor = data.scale * (has_gauge ? n : 1)
     scaled = _from_exact(T, target / divisor)
     isfinite(scaled) ||
         throw(ArgumentError("composite Q1 scaled tolerance exceeds represented range"))
@@ -186,7 +189,7 @@ function _acq_solve(
     phi = copy(Krylov.solution(solver))
     all(isfinite, phi) || throw(ArgumentError("composite Q1 potential is nonfinite"))
     residual, free = _acq_residual(data, phi, source)
-    admitted = data.mesh.periodic ? residual : free
+    admitted = has_gauge ? residual : free
     valid =
         solver.stats.solved &&
         !solver.stats.inconsistent &&
@@ -209,14 +212,15 @@ function _acq_solve(
     return phi, report
 end
 function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where {T}
-    data.mesh.periodic &&
+    has_gauge = !iszero(data.mesh.gauge)
+    has_gauge &&
         !iszero(sum(source; init = zero(_CompositeQ))) &&
         throw(ArgumentError("periodic Q1 receipt requires exact original neutrality"))
     report isa AdaptiveCompositeESSolveReport{T} ||
         throw(ArgumentError("composite solve receipt type differs"))
     all_residual, free_residual = _acq_residual(data, phi, source)
-    residual = data.mesh.periodic ? all_residual : free_residual
-    norm = _acq_max(data.mesh.periodic ? source : source[data.mesh.free])
+    residual = has_gauge ? all_residual : free_residual
+    norm = _acq_max(has_gauge ? source : source[data.mesh.free])
     target = _exact_rational(atol) + _exact_rational(rtol) * norm
     limit = iszero(maxiter) ? Base.checked_mul(2, length(phi)) : maxiter
     report.solved &&

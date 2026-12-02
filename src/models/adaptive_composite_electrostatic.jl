@@ -179,19 +179,31 @@ function _ace_configuration(st)
         arithmetic = :nearest_gradual,
         events = :strict_straight_path_interior_v1,
     )
-    return st.mesh.periodic ?
-           merge(
-        base,
-        (
-            boundary = :periodic_torus_v1,
-            field = :periodic_constrained_q1_original_gradient_v1,
-            events = :represented_lifted_multitile_v1,
-            periodic_neutrality = st.periodic_neutrality,
-            gauge = :origin_master_zero_v1,
-            harmonic_field = :zero_periodic_gradient_v1,
-            periodization = :exact_integer_cubic_bands_v1,
-        ),
-    ) : base
+    if st.mesh.periodic
+        return merge(
+            base,
+            (
+                boundary = :periodic_torus_v1,
+                field = :periodic_constrained_q1_original_gradient_v1,
+                events = :represented_lifted_multitile_v1,
+                periodic_neutrality = st.periodic_neutrality,
+                gauge = :origin_master_zero_v1,
+                harmonic_field = :zero_periodic_gradient_v1,
+                periodization = :exact_integer_cubic_bands_v1,
+            ),
+        )
+    elseif any(st.mesh.periodic_axes)
+        return merge(
+            base,
+            (
+                boundary = :mixed_periodic_grounded_bound_tails_v1,
+                events = :represented_axis_lifts_grounded_interior_v1,
+                periodic_axes = st.mesh.periodic_axes,
+                periodization = :exact_integer_cubic_bands_v1,
+            ),
+        )
+    end
+    return base
 end
 function _ace_populations(species, ::Val{D}, ::Type{T}) where {D,T}
     species isa AbstractVector ||
@@ -506,7 +518,7 @@ function _ace_step_report(
             any(event.axes) ||
             throw(ArgumentError("adaptive composite crossing receipt is invalid"))
     end
-    if state.mesh.periodic
+    if any(state.mesh.periodic_axes)
         _pacc_transport_check(state.mesh, state.species, state.transport, report)
     else
         state.transport === nothing ||
@@ -647,7 +659,7 @@ function _ace_publish!(
     st.initialized = true
     return st
 end
-"Coupled 2D3V/3D3V PIC with fixed physical tensor clouds and grounded or periodic adaptive Q1 fields."
+"Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded or periodic adaptive Q1 fields."
 function AdaptiveCompositeElectrostaticPIC(
     mesh::CartesianAMRHierarchy{D,T},
     species::AbstractVector;
@@ -683,7 +695,8 @@ function AdaptiveCompositeElectrostaticPIC(
     factors = Tuple(_validated_charge_mass(ps) for ps in species)
     _ace_values(mesh, species, factors)
     _ace_independent(_ace_particle_arrays(species))
-    owned = CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic)
+    owned =
+        CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
     b = _yl_source_scalar("background_charge", background_charge, T)
     mesh.periodic &&
         periodic_neutrality === :require &&
@@ -785,7 +798,7 @@ function step!(
         raw = _acq_raw_potential(old.mesh, old.phi)
         half, work = _exact_rational(tau) / 2, zero(_CompositeQ)
         factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in old.species]
-        transport = old.mesh.periodic ? _pacc_transport(old.species, Val(D), T) : nothing
+        transport = any(old.mesh.periodic_axes) ? _pacc_transport(old.species, Val(D), T) : nothing
         for (s, (before, after, factor)) in enumerate(zip(old.species, private, factors)),
             p in eachindex(before.weight)
 
@@ -796,11 +809,15 @@ function step!(
                 _yee_particle_half_kick(v0, field, ntuple(_ -> zero(_CompositeQ), 3), factor, half)
             all(isfinite, vhalf) ||
                 throw(ArgumentError("adaptive composite first kick is nonfinite"))
-            if old.mesh.periodic
+            if transport !== nothing
                 for d = 1:D
-                    ideal =
-                        _particle_coordinate(x[d], _exact_rational(vhalf[d]), _exact_rational(tau))
-                    represented = _periodic_represented_lift(ideal, old.mesh.L[d])
+                    represented = _pacc_transport_axis(
+                        before.x[d][p],
+                        vhalf[d],
+                        tau,
+                        old.mesh.L[d],
+                        old.mesh.periodic_axes[d],
+                    )
                     after.x[d][p] = represented.wrapped
                     transport.half_velocity[s][d][p] = vhalf[d]
                     transport.winding[s][d][p] = represented.winding
@@ -874,7 +891,7 @@ function step!(
             eachindex(r0);
             init = zero(_CompositeQ),
         ) || throw(ArgumentError("adaptive composite original-operator field work identity failed"))
-        if old.mesh.periodic
+        if transport !== nothing
             crossings, before_tiles, after_tiles =
                 _pacc_crossings(old.mesh, transport.old_positions, private, transport.winding)
             append!(transport.tiles_before, before_tiles)
@@ -956,7 +973,7 @@ function _ace_regrid_report_check(
         st.mesh.nbase,
         st.mesh.L,
         r.before_refinements;
-        periodic = st.mesh.periodic,
+        periodic = st.mesh.periodic_axes,
     )
     r.before_leaves == length(before.addresses) &&
         r.after_leaves == length(state.mesh.addresses) &&
@@ -991,8 +1008,8 @@ function _ace_regrid_report_check(
             throw(ArgumentError("adaptive composite selection/topology bounds differ"))
         _aca_denominators(state.mesh.nbase, r.selection.max_level)
     end
-    _ace_inventory_check(r.before_inventory, D; periodic = st.mesh.periodic)
-    _ace_inventory_check(r.after_inventory, D; periodic = st.mesh.periodic)
+    _ace_inventory_check(r.before_inventory, st.mesh)
+    _ace_inventory_check(r.after_inventory, st.mesh)
     preserved =
         st.mesh.periodic ?
         (:particle, :declared_background, :neutralizing_charge, :background, :source_total) :
@@ -1024,13 +1041,14 @@ function _ace_regrid!(
     mesh isa CartesianAMRHierarchy{D,T} ||
         throw(ArgumentError("adaptive composite regrid dimension/precision differs"))
     _camr_validate(mesh)
-    mesh.periodic == st.mesh.periodic &&
+    mesh.periodic_axes == st.mesh.periodic_axes &&
         mesh.nbase == st.mesh.nbase &&
         isequal(mesh.L, st.mesh.L) ||
-        throw(ArgumentError("adaptive composite regrid must preserve original base/domain"))
+        throw(ArgumentError("adaptive composite regrid must preserve base/domain and boundaries"))
     isequal(mesh.refinements, st.mesh.refinements) && return st
     count = Base.checked_add(st.regrid_count, 1)
-    owned = CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic)
+    owned =
+        CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
     old = st._state
     old === nothing && throw(ArgumentError("call init! before adaptive composite regrid"))
     private = _ace_copy(old.species, Val(D), T)
@@ -1097,8 +1115,8 @@ function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector,
         _ace_release(st)
     end
 end
-function _ace_inventory_check(inventory, D; periodic = false)
-    if periodic
+function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {D}
+    if mesh.periodic
         names = (
             :particle,
             :declared_background,
@@ -1155,5 +1173,13 @@ function _ace_inventory_check(inventory, D; periodic = false)
         inventory.free_conductor +
         inventory.free_residual_sum == 0 ||
         throw(ArgumentError("adaptive composite inventory identities differ"))
+    if any(mesh.periodic_axes)
+        for (sigma, charge) in zip(_acc_strata(Val(D)), inventory.strata)
+            if any(d -> mesh.periodic_axes[d] && !iszero(sigma[d]), 1:D)
+                iszero(charge) ||
+                    throw(ArgumentError("adaptive composite wrapped axis has wall-tail charge"))
+            end
+        end
+    end
     return nothing
 end

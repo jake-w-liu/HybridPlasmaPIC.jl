@@ -5,7 +5,7 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}) where {D}
     jumps = _CompositeQ[]
     boundary_faces, interior_faces = Int[], Int[]
     for (index, face) in enumerate(mesh.faces)
-        mesh.periodic && (iszero(face.left) || iszero(face.right)) && continue
+        mesh.periodic_axes[face.axis] && (iszero(face.left) || iszero(face.right)) && continue
         x = ntuple(d -> (face.lower[d] + face.upper[d]) / 2, D)
         if iszero(face.left)
             E = _acq_field(mesh, raw, face.right, x)
@@ -29,7 +29,17 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}) where {D}
         total_outward = sum(exterior; init = zero(_CompositeQ)),
     )
 end
-"Actual Q1 gradient: grounded closed-box queries use one-sided traces; periodic queries wrap to the torus."
+function _ace_seam_jumps(mesh::CartesianAMRHierarchy{D}, raw) where {D}
+    jumps = _CompositeQ[]
+    for seam in mesh.seams
+        x = ntuple(d -> (seam.lower[d] + seam.upper[d]) / 2, D)
+        y = ntuple(d -> x[d] - seam.shift[d] * _exact_rational(mesh.L[d]), D)
+        left, right = _acq_field(mesh, raw, seam.left, x), _acq_field(mesh, raw, seam.right, y)
+        push!(jumps, seam.area * (left[seam.axis] - right[seam.axis]))
+    end
+    return jumps
+end
+"Actual Q1 gradient, wrapping periodic coordinates and taking one-sided grounded traces."
 function composite_electric_field(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     x::NTuple{D,T},
@@ -39,17 +49,11 @@ function composite_electric_field(
         _ace_ready(st, st._owners)
         all(isfinite, x) ||
             throw(ArgumentError("composite field query requires finite coordinates"))
-        exact = map(_exact_rational, x)
-        if st.mesh.periodic
-            exact = ntuple(
-                d -> _periodic_coordinate(
-                    exact[d],
-                    zero(_CompositeQ),
-                    _exact_rational(st.mesh.L[d]),
-                    _exact_rational(st.mesh.L[d]),
-                ),
-                D,
-            )
+        exact = ntuple(D) do d
+            coordinate = _exact_rational(x[d])
+            st.mesh.periodic_axes[d] || return coordinate
+            period = _exact_rational(st.mesh.L[d])
+            return _periodic_coordinate(coordinate, zero(_CompositeQ), period, period)
         end
         k = _camr_locate(st.mesh, exact; trace = true)
         return _acq_field(st.mesh, _acq_raw_potential(st.mesh, st._state.phi), k, exact)
@@ -127,35 +131,47 @@ function _ace_diagnostics_ready(
             state = _ace_physical_payload(state),
         )
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
+    diagnostics = merge(
+        _ace_phase(st),
+        (
+            mesh = st.mesh,
+            phi = st.phi,
+            E_mean = _acq_means(st.mesh, state.phi),
+            nodal_source = source.total,
+            inside_nodal_charge = source.inside,
+            tail_nodal_charge = source.tail,
+            background_nodal_charge = source.background,
+            inventory = inventory,
+            stratum_axes = Tuple(_acc_strata(Val(length(st.mesh.L)))),
+            weak_gauss_residual = residual,
+            free_conductor_charge = reaction[st.mesh.boundary],
+            net_wall_charge = reaction[st.mesh.boundary] + source.tail[st.mesh.boundary],
+            boundary_faces = flux.boundary_faces,
+            interior_faces = flux.interior_faces,
+            outward_boundary_flux = flux.outward,
+            interior_normal_flux_jumps = flux.normal_jumps,
+            physical_flux_reaction_defect = flux.total_outward + inventory.net_wall,
+            kinetic_energy = K,
+            field_energy = U,
+            total_energy = K + U,
+            accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+            solve_report = state.solve_report,
+            last_step_report = state.step_report,
+            last_physical_step = history,
+            epoch_steps = st.step - st.epoch_start_step,
+        ),
+    )
+    any(st.mesh.periodic_axes) || return deepcopy(diagnostics)
+    raw = _acq_raw_potential(state.mesh, state.phi)
     return deepcopy(
         merge(
-            _ace_phase(st),
+            diagnostics,
             (
-                mesh = st.mesh,
-                phi = st.phi,
-                E_mean = _acq_means(st.mesh, state.phi),
-                nodal_source = source.total,
-                inside_nodal_charge = source.inside,
-                tail_nodal_charge = source.tail,
-                background_nodal_charge = source.background,
-                inventory = inventory,
-                stratum_axes = Tuple(_acc_strata(Val(length(st.mesh.L)))),
-                weak_gauss_residual = residual,
-                free_conductor_charge = reaction[st.mesh.boundary],
-                net_wall_charge = reaction[st.mesh.boundary] + source.tail[st.mesh.boundary],
-                boundary_faces = flux.boundary_faces,
-                interior_faces = flux.interior_faces,
-                outward_boundary_flux = flux.outward,
-                interior_normal_flux_jumps = flux.normal_jumps,
-                physical_flux_reaction_defect = flux.total_outward + inventory.net_wall,
-                kinetic_energy = K,
-                field_energy = U,
-                total_energy = K + U,
-                accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
-                solve_report = state.solve_report,
-                last_step_report = state.step_report,
-                last_physical_step = history,
-                epoch_steps = st.step - st.epoch_start_step,
+                boundary = :mixed,
+                periodic_axes = state.mesh.periodic_axes,
+                seam_faces = collect(eachindex(state.mesh.seams)),
+                seam_normal_flux_jumps = _ace_seam_jumps(state.mesh, raw),
+                transport = state.transport,
             ),
         ),
     )
@@ -166,13 +182,6 @@ function _pacc_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, sour
     residual, _ = _acq_residual(state.operator, state.phi, source.total)
     raw = _acq_raw_potential(mesh, state.phi)
     interior = _ace_flux(state)
-    seam_jumps = _CompositeQ[]
-    for seam in mesh.seams
-        x = ntuple(d -> (seam.lower[d] + seam.upper[d]) / 2, D)
-        y = ntuple(d -> x[d] - seam.shift[d] * _exact_rational(mesh.L[d]), D)
-        left, right = _acq_field(mesh, raw, seam.left, x), _acq_field(mesh, raw, seam.right, y)
-        push!(seam_jumps, seam.area * (left[seam.axis] - right[seam.axis]))
-    end
     history =
         state.step_report === nothing ? st._history :
         (
@@ -208,7 +217,7 @@ function _pacc_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, sour
                 interior_faces = interior.interior_faces,
                 interior_normal_flux_jumps = interior.normal_jumps,
                 seam_faces = collect(eachindex(mesh.seams)),
-                seam_normal_flux_jumps = seam_jumps,
+                seam_normal_flux_jumps = _ace_seam_jumps(mesh, raw),
                 kinetic_energy = K,
                 field_energy = U,
                 total_energy = K + U,
