@@ -1959,23 +1959,33 @@ function _field_square_sum_exact(
     # Finite binary64 values have 53 significand bits, so each square is below
     # 2^106 and UInt128 bins can hold at most 2^22 terms before overflowing.
     # Use only the represented exponent span instead of a fixed 2046-bin array.
+    # Exact zeros contribute nothing; skipping them keeps a mixed zero/normal
+    # array from spanning the full exponent range (and from an O(span^2) BigInt
+    # accumulation).
     minexp, maxexp, count = 2047, 0, UInt128(0)
     for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
         exponent = Int(bits >> 52)
         exponent == 2047 && return invoke(_field_square_sum_exact, Tuple{Any}, fields)
+        iszero(bits) && continue
         exponent == 0 && (exponent = 1)
         minexp = min(minexp, exponent)
         maxexp = max(maxexp, exponent)
         count += 1
     end
     count == 0 && return zero(Rational{BigInt})
+    span = maxexp - minexp + 1
+    # Sparse wide-span inputs make the base-4 bin accumulation more expensive
+    # than the per-value exact sum; fall back when there are fewer than one
+    # value per eight bins on average.
+    count < UInt128(cld(span, 8)) && return invoke(_field_square_sum_exact, Tuple{Any}, fields)
     maximum_square = ((UInt128(1) << 53) - 1)^2
     count <= typemax(UInt128) ÷ maximum_square ||
         return invoke(_field_square_sum_exact, Tuple{Any}, fields)
     bins = zeros(UInt128, maxexp - minexp + 1)
     @inbounds for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
+        iszero(bits) && continue
         exponent = Int(bits >> 52)
         significand = UInt128(bits & 0x000fffffffffffff)
         if exponent == 0
