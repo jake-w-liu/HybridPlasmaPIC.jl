@@ -163,7 +163,7 @@ function _ace_diagnostics_ready(
             global_time = st.time,
             global_step = st.step,
             last_dt = st.last_dt,
-            state = _ace_physical_payload(state),
+            state = _ace_physical_payload(state, st),
         )
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     phase = _ace_phase(st)
@@ -268,11 +268,16 @@ function _ace_neumann_traces(st, flux)
     )
     profile = st.neumann_flux
     profile === nothing && return traces
+    lengths = map(_exact_rational, mesh.L)
     prescribed = map(traces.neumann_boundary_faces) do index
         face = mesh.faces[index]
         side = iszero(face.left) ? 1 : 2
-        return profile[face.axis][side] * face.area
+        values = _acq_neumann_face_values(profile[face.axis][side], face, lengths)
+        return face.area * _acq_neumann_mean(values)
     end
+    total = sum(prescribed)
+    total == _acq_neumann_total(st._state.operator) ||
+        throw(ArgumentError("adaptive composite Neumann face integrals differ from the master load"))
     displacement = flux.displacement_outward === nothing ? flux.outward : flux.displacement_outward
     return merge(
         traces,
@@ -282,7 +287,7 @@ function _ace_neumann_traces(st, flux)
                 prescribed_face_flux = prescribed,
                 represented_face_flux = displacement[indices],
                 master_load = st._state.operator.neumann_load,
-                total_prescribed_flux = sum(prescribed),
+                total_prescribed_flux = total,
             ),
         ),
     )
@@ -303,7 +308,7 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
             global_time = st.time,
             global_step = st.step,
             last_dt = st.last_dt,
-            state = _ace_physical_payload(state),
+            state = _ace_physical_payload(state, st),
         )
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     mean_field =

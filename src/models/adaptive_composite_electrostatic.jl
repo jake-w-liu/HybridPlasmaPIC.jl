@@ -54,7 +54,7 @@ struct _AdaptiveCompositePhysical{D,T<:Union{Float32,Float64}}
     background_density::Union{Nothing,_CompositeQ}
     electrode_voltage_energy::_CompositeQ
     last_electrode_work::_CompositeQ
-    prior_electrode_phi::Union{Nothing,Vector{T}}
+    prior_work_phi::Union{Nothing,Vector{T}}
 end
 mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B,F}
     mesh::CartesianAMRHierarchy{D,T}
@@ -81,7 +81,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     periodic_neutrality::Symbol
     const electrode_gradient::NTuple{D,T}
     const electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
-    const neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_CompositeQ}}}
+    const neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}}
     const _material::Union{Nothing,Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}}
     _initial_electrode_voltage_energy::_CompositeQ
     _electrode_regrid_offset::_CompositeQ
@@ -121,7 +121,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         periodic_neutrality::Symbol,
         electrode_gradient::NTuple{D,T},
         electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
-        neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_CompositeQ}}},
+        neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
         _material::Union{Nothing,Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}},
         _initial_electrode_voltage_energy::_CompositeQ,
         _electrode_regrid_offset::_CompositeQ,
@@ -176,7 +176,11 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
 end
 _ace_electrode_active(st) = st.electrode_corners !== nothing || any(!iszero, st.electrode_gradient)
 _ace_dielectric_electrode(st) = st._material !== nothing && _ace_electrode_active(st)
-_ace_carries_transport(st) = any(st.mesh.periodic_axes) || _ace_electrode_active(st)
+_ace_profiled_neumann(st) =
+    st.neumann_flux !== nothing && any(pair -> any(face -> face isa Tuple, pair), st.neumann_flux)
+_ace_retains_work_field(st) = _ace_dielectric_electrode(st) || _ace_profiled_neumann(st)
+_ace_carries_transport(st) =
+    any(st.mesh.periodic_axes) || _ace_electrode_active(st) || _ace_profiled_neumann(st)
 
 function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) where {D,T}
     values === nothing && return nothing
@@ -205,22 +209,45 @@ function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) whe
     return corners
 end
 
+function _ace_neumann_density(value)
+    value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) ||
+        throw(ArgumentError("adaptive composite Neumann flux must be finite"))
+    return deepcopy(_exact_rational(value))
+end
+function _ace_neumann_face_profile(mesh, axes, face)
+    face isa Real && return _ace_neumann_density(face)
+    count = 1 << length(axes)
+    face isa NTuple{count,Real} || throw(
+        ArgumentError("adaptive composite Neumann face needs one density per physical face corner"),
+    )
+    corners = map(_ace_neumann_density, face)
+    all(==(first(corners)), corners) && return first(corners)
+    for (j, d) in enumerate(axes)
+        mesh.periodic_axes[d] || continue
+        mask = 1 << (j - 1)
+        for i = 0:(count-1)
+            iszero(i & mask) || continue
+            corners[i+1] == corners[(i | mask)+1] || throw(
+                ArgumentError("adaptive composite Neumann profile must match across periodic seams"),
+            )
+        end
+    end
+    return corners
+end
 function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where {D}
     input === nothing && return nothing
-    input isa NTuple{D,Tuple{Real,Real}} || throw(
+    input isa NTuple{D,Tuple{Any,Any}} || throw(
         ArgumentError("adaptive composite Neumann flux requires one (lower, upper) pair per axis"),
     )
+    zero_face(face) = face isa _CompositeQ && iszero(face)
     result = ntuple(D) do d
-        pair = map(input[d]) do value
-            value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) ||
-                throw(ArgumentError("adaptive composite Neumann flux must be finite"))
-            deepcopy(_exact_rational(value))
-        end
-        mesh.neumann_axes[d] || all(iszero, pair) ||
+        axes = _acq_tangential_axes(Val(D), d)
+        pair = map(face -> _ace_neumann_face_profile(mesh, axes, face), input[d])
+        mesh.neumann_axes[d] || all(zero_face, pair) ||
             throw(ArgumentError("nonzero outward displacement flux requires a Neumann axis"))
-        pair
+        return pair
     end
-    return all(pair -> all(iszero, pair), result) ? nothing : result
+    return all(pair -> all(zero_face, pair), result) ? nothing : result
 end
 
 function _ace_configuration(st)
@@ -289,13 +316,10 @@ function _ace_configuration(st)
         )
     end
     if st.neumann_flux !== nothing
-        base = merge(
-            base,
-            (
-                boundary = :fixed_displacement_neumann_folded_cloud_v1,
-                neumann_flux = deepcopy(st.neumann_flux),
-            ),
-        )
+        boundary = _ace_profiled_neumann(st) ?
+            :fixed_multiaffine_neumann_folded_cloud_v1 :
+            :fixed_displacement_neumann_folded_cloud_v1
+        base = merge(base, (; boundary, neumann_flux = deepcopy(st.neumann_flux)))
     end
     if st._material !== nothing
         regions = if haskey(st._configuration, :dielectric_regions)
@@ -407,7 +431,7 @@ function _ace_physical_arrays(state; geometry = true)
     append!(arrays, (state.bins.offsets, state.bins.species, state.bins.particle))
     state.step_report === nothing || push!(arrays, state.step_report.crossings)
     state.transport === nothing || append!(arrays, _pacc_transport_arrays(state.transport))
-    state.prior_electrode_phi === nothing || push!(arrays, state.prior_electrode_phi)
+    state.prior_work_phi === nothing || push!(arrays, state.prior_work_phi)
     if geometry
         append!(arrays, _camr_arrays(state.mesh))
         _ace_operator_arrays!(arrays, state.operator)
@@ -555,13 +579,13 @@ function _ace_physical_values(
         state.background_density === nothing ||
             throw(ArgumentError("grounded composite has gauged background state"))
     end
-    prior = state.prior_electrode_phi
-    if _ace_dielectric_electrode(st) && state.step_report !== nothing
+    prior = state.prior_work_phi
+    if _ace_retains_work_field(st) && state.step_report !== nothing
         prior isa Vector{T} && length(prior) == length(state.phi) && all(isfinite, prior) ||
-            throw(ArgumentError("adaptive composite dielectric prior electrode field is invalid"))
+            throw(ArgumentError("adaptive composite prior work field is invalid"))
     else
         prior === nothing ||
-            throw(ArgumentError("adaptive composite contains an unexpected prior electrode field"))
+            throw(ArgumentError("adaptive composite contains an unexpected prior work field"))
     end
     _sce_q_finite(state.last_electrode_work) &&
         (state.step_report !== nothing || iszero(state.last_electrode_work)) &&
@@ -674,7 +698,7 @@ function _ace_electrode_path_work(
             x = _exact_rational(positions[d][p])
             return _ace_clamped_first_moment(x, widths[d], denominators[d], lengths[d]) / lengths[d]
         end
-        return _acq_corner_voltage(values, means)
+        return _acq_corner_value(values, means)
     end
     work = zero(_CompositeQ)
     for (s, ps) in enumerate(state.species), p in eachindex(ps.weight)
@@ -704,7 +728,7 @@ function _ace_source_work(data, u0, u1, b0, b1)
     return work
 end
 
-function _ace_verify_dielectric_electrode_step(st, state, source, prior_source)
+function _ace_verify_step_work(st, state, source, prior_source)
     mesh, data = state.mesh, state.operator
     b1 = source === nothing ? _ace_source(st, mesh, state.species).total : source.total
     if prior_source === nothing
@@ -714,18 +738,19 @@ function _ace_verify_dielectric_electrode_step(st, state, source, prior_source)
         end
         prior_source = _ace_source(st, mesh, prior)
     end
-    b0, phi0, phi1 = prior_source.total, state.prior_electrode_phi, state.phi
-    _, residual = _acq_residual(data, phi0, b0)
+    b0, phi0, phi1 = prior_source.total, state.prior_work_phi, state.phi
+    all_residual, free_residual = _acq_residual(data, phi0, b0)
+    residual = _camr_has_gauge(mesh) ? all_residual : free_residual
     target = _acq_charge_target(_acq_charge_norm(data, _acq_charge_rhs(data, b0)), st.rtol, st.atol)
     _acq_max(residual) <= target ||
-        throw(ArgumentError("adaptive composite dielectric prior field fails weighted Gauss"))
+        throw(ArgumentError("adaptive composite prior work field fails original Gauss"))
     u0, u1 = _acq_master_potential(mesh, phi0), _acq_master_potential(mesh, phi1)
     report = state.step_report
     report.field_before == _acq_energy(data, phi0) &&
         report.source_work == _ace_source_work(data, u0, u1, b0, b1) &&
         state.last_electrode_work ==
         _acq_electrode_energy(data, phi0, b0) - state.electrode_voltage_energy ||
-        throw(ArgumentError("adaptive composite dielectric electrode step work differs from its original rows"))
+        throw(ArgumentError("adaptive composite step work differs from its original rows"))
     return nothing
 end
 
@@ -804,9 +829,9 @@ function _ace_step_report(
     end
     if _ace_carries_transport(st)
         _pacc_transport_check(state.mesh, state.species, state.transport, report)
-        if _ace_dielectric_electrode(st)
-            _ace_verify_dielectric_electrode_step(st, state, source, prior_source)
-        elseif _ace_electrode_active(st)
+        _ace_retains_work_field(st) &&
+            _ace_verify_step_work(st, state, source, prior_source)
+        if !_ace_dielectric_electrode(st) && _ace_electrode_active(st)
             electrode_work == _ace_electrode_path_work(st, state) ||
                 throw(ArgumentError("adaptive composite electrode work differs from the stored path"))
         end
@@ -990,7 +1015,8 @@ end
 
 Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded, periodic
 or Neumann adaptive Q1 fields. Pass `neumann_flux` as one (lower, upper) pair
-per axis to prescribe constant outward displacement on each Neumann face.
+per axis. Each Neumann face accepts a constant outward displacement density
+or a tuple of its corner densities in tangential-axis order, first axis fastest.
 A positive relative `permittivity` scalar or vector in leaf address order
 sets the dielectric in the weighted Poisson operator. Regrids preserve the original physical material regions.
 The optional `electrode_gradient` sets the
@@ -1297,7 +1323,7 @@ function step!(
             endpoint.background_density,
             endpoint.electrode_voltage_energy,
             electrode_work,
-            _ace_dielectric_electrode(st) ? copy(old.phi) : nothing,
+            _ace_retains_work_field(st) ? copy(old.phi) : nothing,
         )
         phase = merge(
             _ace_phase(st),
@@ -1454,7 +1480,7 @@ function _ace_regrid!(
             global_time = st.time,
             global_step = st.step,
             last_dt = st.last_dt,
-            state = _ace_physical_payload(old),
+            state = _ace_physical_payload(old, st),
         )
     history = history === nothing ? nothing : deepcopy(history)
     phase = merge(

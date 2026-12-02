@@ -23,6 +23,7 @@ const _ACE_CHECKPOINT_HEADER_FIELDS = (
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_kind(st)
+    _ace_profiled_neumann(st) && return :profiled_flux_neumann_adaptive_composite_es
     st.neumann_flux === nothing || return :flux_neumann_adaptive_composite_es
     st._material === nothing || return :dielectric_adaptive_composite_es
     st.electrode_corners === nothing || return :corner_biased_adaptive_composite_es
@@ -33,6 +34,7 @@ function _ace_checkpoint_kind(st)
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st)
+    _ace_profiled_neumann(st) && return 7
     st.neumann_flux === nothing || return 6
     st._material === nothing || return 5
     st.electrode_corners === nothing || return 4
@@ -63,7 +65,8 @@ function _ace_particle_record(ps)
         m = ps.m,
     )
 end
-function _ace_physical_payload(state)
+_ace_work_field_key(st) = _ace_profiled_neumann(st) ? :prior_work_phi : :prior_electrode_phi
+function _ace_physical_payload(state, st)
     core = (
         refinements = state.mesh.refinements,
         species = [_ace_particle_record(ps) for ps in state.species],
@@ -74,14 +77,16 @@ function _ace_physical_payload(state)
     if _camr_has_gauge(state.mesh)
         core = merge(core, (background_density = deepcopy(state.background_density),))
     end
-    if any(state.mesh.periodic_axes) || state.operator.electrode !== nothing
+    if _ace_carries_transport(st)
         core = merge(core, (transport = deepcopy(state.transport),))
     end
-    state.operator.electrode === nothing && return core
-    core = merge(core, (last_electrode_work = deepcopy(state.last_electrode_work),))
-    if state.operator.permittivity !== nothing
-        previous = state.prior_electrode_phi
-        core = merge(core, (prior_electrode_phi = previous === nothing ? nothing : copy(previous),))
+    if _ace_electrode_active(st)
+        core = merge(core, (last_electrode_work = deepcopy(state.last_electrode_work),))
+    end
+    if _ace_retains_work_field(st)
+        key, previous = _ace_work_field_key(st), state.prior_work_phi
+        entry = NamedTuple{(key,)}((previous === nothing ? nothing : copy(previous),))
+        core = merge(core, entry)
     end
     return core
 end
@@ -91,25 +96,24 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
     fields = _ACE_PHYSICAL_FIELDS
     _camr_has_gauge(st.mesh) && (fields = (fields..., :background_density))
     _ace_carries_transport(st) && (fields = (fields..., :transport))
-    if _ace_electrode_active(st)
-        fields = (fields..., :last_electrode_work)
-        _ace_dielectric_electrode(st) && (fields = (fields..., :prior_electrode_phi))
-        _ace_keys(record, fields)
-        _sce_q_finite(record.last_electrode_work) ||
-            throw(ArgumentError("adaptive composite saved electrode work must be finite"))
-    else
-        _ace_keys(record, fields)
-    end
+    electrode = _ace_electrode_active(st)
+    electrode && (fields = (fields..., :last_electrode_work))
+    work_field = _ace_retains_work_field(st) ? _ace_work_field_key(st) : nothing
+    work_field === nothing || (fields = (fields..., work_field))
+    _ace_keys(record, fields)
+    electrode && !_sce_q_finite(record.last_electrode_work) &&
+        throw(ArgumentError("adaptive composite saved electrode work must be finite"))
     record.refinements isa Tuple &&
         record.species isa Vector &&
         length(record.species) == length(st._factors) &&
         record.phi isa Vector{T} ||
         throw(ArgumentError("adaptive composite physical payload layout differs"))
     arrays = Any[record.phi]
-    if _ace_dielectric_electrode(st) && record.prior_electrode_phi !== nothing
-        record.prior_electrode_phi isa Vector{T} ||
-            throw(ArgumentError("adaptive composite saved prior electrode field type differs"))
-        push!(arrays, record.prior_electrode_phi)
+    previous = work_field === nothing ? nothing : getproperty(record, work_field)
+    if previous !== nothing
+        previous isa Vector{T} ||
+            throw(ArgumentError("adaptive composite saved prior work field type differs"))
+        push!(arrays, previous)
     end
     for ps in record.species
         _ace_keys(ps, _CHECKPOINT_PARTICLE_FIELDS)
@@ -171,6 +175,8 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         throw(ArgumentError("adaptive composite saved potential is invalid"))
     operator = _ace_operator(st, mesh)
     source = _ace_source(st, mesh, private)
+    previous =
+        _ace_retains_work_field(st) ? deepcopy(getproperty(record, _ace_work_field_key(st))) : nothing
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
@@ -183,7 +189,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         _camr_has_gauge(st.mesh) ? deepcopy(record.background_density) : nothing,
         _acq_electrode_energy(operator, phi, source.total),
         _ace_electrode_active(st) ? deepcopy(record.last_electrode_work) : zero(_CompositeQ),
-        _ace_dielectric_electrode(st) ? deepcopy(record.prior_electrode_phi) : nothing,
+        previous,
     )
     _ace_independent(_ace_physical_arrays(state))
     _ace_physical_values(st, state, source)
@@ -297,7 +303,7 @@ function _ace_snapshot_locked(st, species)
                 configuration = st._configuration,
                 phase = :synchronous_integer,
                 initialized = true,
-                current = _ace_physical_payload(st._state),
+                current = _ace_physical_payload(st._state, st),
             ),
             _ace_phase(st),
             (history = st._history,),

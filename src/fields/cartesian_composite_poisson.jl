@@ -8,6 +8,8 @@ struct AdaptiveCompositeESSolveReport{T<:Union{Float32,Float64}}
     tolerance::_CompositeQ
     scale::_CompositeQ
 end
+const _AcqNeumannFaceFlux = Union{_CompositeQ,NTuple{2,_CompositeQ},NTuple{4,_CompositeQ}}
+
 struct _AdaptiveQ1Electrode
     master::Vector{_CompositeQ}
     raw::Vector{_CompositeQ}
@@ -130,20 +132,62 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     end
     return K
 end
+_acq_tangential_axes(::Val{D}, normal) where {D} =
+    ntuple(k -> k < normal ? k : k + 1, Val(D - 1))
+
+_acq_neumann_mean(value::_CompositeQ) = value
+_acq_neumann_mean(values::NTuple{N,_CompositeQ}) where {N} = sum(values) / N
+
 _acq_neumann_total(mesh::CartesianAMRHierarchy, ::Nothing) = zero(_CompositeQ)
 function _acq_neumann_total(mesh::CartesianAMRHierarchy{D}, flux) where {D}
     lengths = map(_exact_rational, mesh.L)
     volume = prod(lengths)
-    return sum(d -> (flux[d][1] + flux[d][2]) * volume / lengths[d], 1:D)
+    return sum(1:D) do d
+        lower, upper = map(_acq_neumann_mean, flux[d])
+        return (lower + upper) * volume / lengths[d]
+    end
 end
 _acq_neumann_total(data::_AdaptiveQ1Data) =
     data.neumann_load === nothing ? zero(_CompositeQ) : sum(data.neumann_load)
+
+_acq_neumann_face_values(value::_CompositeQ, face, lengths) = value
+function _acq_neumann_face_values(
+    corners::NTuple{N,_CompositeQ}, face::_CartesianAMRFace{D}, lengths,
+) where {N,D}
+    axes = _acq_tangential_axes(Val(D), face.axis)
+    lower = map(d -> face.lower[d] / lengths[d], axes)
+    upper = map(d -> face.upper[d] / lengths[d], axes)
+    return ntuple(Val(N)) do vertex
+        point = ntuple(Val(D - 1)) do k
+            return iszero((vertex - 1) & (1 << (k - 1))) ? lower[k] : upper[k]
+        end
+        return _acq_corner_value(corners, point)
+    end
+end
+
+function _acq_neumann_weights(value::_CompositeQ, area, ::Val{F}) where {F}
+    count = 1 << F
+    nodal = value * area / count
+    return ntuple(_ -> nodal, Val(count))
+end
+function _acq_neumann_weights(values::NTuple{N,_CompositeQ}, area, ::Val{F}) where {N,F}
+    # The tensor product of the normalized linear mass entries is 1/6^F
+    # times a factor of two per matching tangential endpoint.
+    scale = area / 6^F
+    return ntuple(Val(N)) do vertex
+        weighted = sum(1:N) do corner
+            matches = F - count_ones((vertex - 1) ⊻ (corner - 1))
+            return values[corner] * (1 << matches)
+        end
+        return scale * weighted
+    end
+end
 
 _acq_neumann_load(mesh::CartesianAMRHierarchy, ::Nothing) = nothing
 function _acq_neumann_load(mesh::CartesianAMRHierarchy{D}, flux) where {D}
     load = fill(zero(_CompositeQ), length(mesh.masters))
     bits = _camr_bits(Val(D))
-    vertices_per_face = 1 << (D - 1)
+    lengths = map(_exact_rational, mesh.L)
     for face in mesh.faces
         d = face.axis
         mesh.neumann_axes[d] || continue
@@ -151,15 +195,18 @@ function _acq_neumann_load(mesh::CartesianAMRHierarchy{D}, flux) where {D}
         lower || iszero(face.right) || continue
         side, leaf = lower ? (1, face.right) : (2, face.left)
         density = flux[d][side]
-        iszero(density) && continue
-        # Constant D⋅n times a tensor Q1 trace integrates to area/2^(D-1)
-        # at each incident vertex. Apply the same raw-to-master transpose
-        # used by the volume source, including intersections with conductors.
-        nodal = density * face.area / vertices_per_face
+        density isa _CompositeQ && iszero(density) && continue
+        values = _acq_neumann_face_values(density, face, lengths)
+        nodal = _acq_neumann_weights(values, face.area, Val(D - 1))
+        # The restricted cell-corner order is the tangential tensor order.
+        # Scatter through the same transpose as the volume source, including
+        # Neumann and conducting face intersections.
+        face_vertex = 0
         for (a, vertex) in enumerate(mesh.corners[leaf])
             bits[a][d] == side - 1 || continue
+            face_vertex += 1
             for (master, weight) in mesh.rows[vertex]
-                load[master] += weight * nodal
+                load[master] += weight * nodal[face_vertex]
             end
         end
     end
@@ -282,15 +329,15 @@ function _acq_electrode(
     return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
 end
 
-@inline _acq_corner_voltage(value::Tuple{_CompositeQ}, ::Tuple{}) = only(value)
-@inline function _acq_corner_voltage(corners::NTuple{N,_CompositeQ}, x::Tuple) where {N}
+@inline _acq_corner_value(value::Tuple{_CompositeQ}, ::Tuple{}) = only(value)
+@inline function _acq_corner_value(corners::NTuple{N,_CompositeQ}, x::Tuple) where {N}
     # Collapse consecutive pairs along the next axis. Each Q1 blend uses
     # one exact multiplication, including when it evaluates a cloud mean.
     value = ntuple(Val(N ÷ 2)) do i
         low, high = corners[2i-1], corners[2i]
         low + first(x) * (high - low)
     end
-    return _acq_corner_voltage(value, Base.tail(x))
+    return _acq_corner_value(value, Base.tail(x))
 end
 
 function _acq_electrode(
@@ -303,7 +350,7 @@ function _acq_electrode(
 ) where {D}
     lengths = map(_exact_rational, mesh.L)
     values = map(_exact_rational, corners)
-    voltage(point) = _acq_corner_voltage(values, map(/, point, lengths))
+    voltage(point) = _acq_corner_value(values, map(/, point, lengths))
     # The profile is an exact Q1 polynomial on the complete box. Its
     # vacuum energy can therefore also be integrated on one box element.
     energy = if dielectric

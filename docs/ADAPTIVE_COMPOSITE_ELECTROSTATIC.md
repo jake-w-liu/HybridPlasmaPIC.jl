@@ -231,13 +231,23 @@ periodic or PEC field faces.
 
 ## Prescribed outward displacement
 
-Pass `neumann_flux=((lower_x, upper_x), (lower_y, upper_y), ...)` to set a
-constant outward normal displacement density on each Neumann face. Both
-entries use the local outward normal. A positive number points out of the
-domain, including on a lower face. The input may contain finite integers,
-rationals, and Float32 or Float64 values. The model retains their exact
-values. Periodic and grounded axes require zero entries. Omission or an
-all-zero profile selects the homogeneous policy and its checkpoint format.
+Pass `neumann_flux=((lower_x, upper_x), (lower_y, upper_y), ...)` to
+prescribe outward normal displacement on each Neumann face. Each face
+takes a constant density or its physical box-face corner densities.
+Both entries use the local outward normal. A positive value points out
+of the domain, including on a lower face. The model retains exact
+finite integer, rational, Float32 and Float64 inputs. Periodic and
+grounded axes require zero entries. Omission or an all-zero profile
+selects the homogeneous policy and its checkpoint format.
+
+A face takes two corner values in 2D or four in 3D. The tangential
+Cartesian axes appear in ascending order, and the first varies fastest.
+For a 3D face normal to y, the order is `(x0z0, x1z0, x0z1, x1z1)`.
+The face interpolates these values linearly in 2D and bilinearly in 3D.
+Matching corners on opposite sides of a wrapped tangential axis must
+agree exactly. Separate Neumann faces may prescribe independent normal
+components where they meet. Equal corner values canonicalize to the
+equivalent scalar density.
 
 For example, a particle-free box with periodic x, Neumann y, and no volume
 charge admits a constant positive y displacement of magnitude `g`.
@@ -253,20 +263,27 @@ st = AdaptiveCompositeElectrostaticPIC(mesh, species;
 init!(st, species)
 ```
 
+On an all-Neumann square with both side lengths equal to 4 and no volume
+charge, `neumann_flux=(((0,-1),(0,1)),((0,-1),(0,1)))` prescribes the
+outward displacement of the harmonic potential `phi=-x*y/4` for unit
+permittivity and an origin gauge.
+
 With `D = -epsilon * grad(phi)` and `div(D) = rho`, the weak equation
 uses `K*phi = b - N` for tests vanishing on conducting faces. Here `b`
-contains volume and particle sources and `N` is the outward displacement
-paired with each test trace. Each physical leaf face contributes its flux
-density times area divided by the number of Q1 trace vertices to those
-vertices. The transpose of the hanging and periodic constraint rows maps
-these contributions to all masters. Including the conductor entries in
-`N` preserves the corresponding weak reaction and charge inventory.
-Dielectric weights enter `K`. The prescribed datum already has displacement
-units and carries no extra permittivity factor.
+contains volume and particle sources and `N` pairs the prescribed displacement
+with each Q1 test trace. Each physical leaf face restricts the box-face
+profile to its own exact corners. The tensor linear mass matrix then
+integrates the product analytically using the one-axis weights `h/3`
+and `h/6`. A constant density gives area divided by the number of trace
+vertices at each vertex. The transpose of the hanging and periodic
+constraint rows maps these contributions to all masters, including the
+conductor entries used by the weak reaction. Dielectric weights enter
+`K`. The prescribed density uses displacement units.
 
 Without a conductor, the origin gauge and all-master residual checks remain
 in force. The exact compatibility is total particle plus background charge
-equal to the total prescribed outward flux. `:require` checks that equality.
+equal to the total prescribed outward flux. Each box-face integral is its
+area times the mean of its supplied corner values. `:require` checks that equality.
 `:neutralize` adjusts the uniform background to match the flux. A grounded
 axis gives a coercive free block and the conductor reaction closes the balance.
 Fixed electrode voltages on grounded faces can coexist with the flux.
@@ -282,13 +299,19 @@ When a nonzero profile is configured, the `neumann` diagnostic reports
 the densities, prescribed and represented integrated displacement on each
 physical Neumann leaf face, and the exact master load. The inventory adds
 `prescribed_neumann_flux` as the total. The represented traces remain
-finite-resolution observations of the weak solution. Schema 6 of
-`:flux_neumann_adaptive_composite_es` binds the exact profile for raw and
-archive restart. Restore rebuilds the load on the saved mesh before
-checking its original residual, voltage work, and regrid history.
-Numerical qualification is pending for signed uniform displacement, gauged
-charge compatibility, dielectric interfaces, mixed electrode work, regrid
-rollback, and split raw and archive continuation.
+finite-resolution observations of the weak solution. Constant densities use
+schema 6 of `:flux_neumann_adaptive_composite_es`. Nonconstant profiles use
+schema 7 of `:profiled_flux_neumann_adaptive_composite_es` and retain the
+previous potential and the completed particle-path record. Raw and archive
+restore bind the exact profile, rebuild the load on the saved mesh, and
+check the original residual and regrid history. For schema 7, restore
+also redeposits the previous source from the stored positions and checks
+the previous Gauss residual, field energy, and source and electrode work.
+
+Numerical qualification is pending for uniform, linear and bilinear
+displacement, periodic seam rejection, gauged charge compatibility,
+dielectric interfaces, mixed electrode work, regrid rollback, and raw
+and archive continuation.
 
 ## Fixed electrode voltages
 
@@ -491,7 +514,7 @@ runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
 The fully periodic stage has its own linked guide and runtime and scientific gates.
-Time-dependent or spatially varying per-face flux, electrode profiles beyond
+Time-dependent or more general face-flux profiles, electrode profiles beyond
 multi-affine traces, material events, hybrid/EM-compatible
 current, flux and divergence synchronization, local subcycling, partition/rebalance
 and device storage remain concrete later implementation stages. Scientific
