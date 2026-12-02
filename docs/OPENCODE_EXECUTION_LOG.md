@@ -505,23 +505,21 @@ face-work ledger for consistent `J=curl(B)` and `rate=-curl(E)`. The relative
 identity residual closes to stored-field roundoff (Float64 ~1e-17, Float32
 ~1e-7), and the operator suite is now 22/22. Exact-head run `46569194078`
 passed 28/29; the only failure was the formatter on two line-wrap hunks, fixed
-with the exact generated artifact (`7e26725`). `main` now contains both P32
-operator/faced-work slices.
+with the exact generated artifact (`7e26725`). The December 1 main tree
+contained both P32 operator and face-work slices.
 
 The follow-up `c1a700c` adds the uniform upstream Hall equilibrium control:
 uniform density, `B_z` and `u_x` give `J=0`, zero induction rate, finite uniform
 `E_y` and an exactly zero magnetic/Poynting ledger residual. It passes 16/16
-across D2/3 and Float32/64; exact-head run `46583509742` passed 29/29 and
-`main` is at `c1a700c`.
+across D2/3 and Float32/64. Exact-head run `46583509742` passed 29/29 at
+`c1a700c`, the December 1 main revision.
 
 ### P32 nonzero-SAT perturbation rejected (2026-12-01)
 
 A damped `B_z` boundary pulse with `sat_speeds=0.5` (and a `max_levels=4`
 retry) was rejected by the current model:
 `open Hall complete moments require finite materialized density/momentum and
-strict n>=nfloor`. This is a real open-gate failure, not a numerical tolerance
-issue; the physical SAT/reflection regime is not accepted. The rejected test is
-retained at
-`audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch` and is not
-committed as a red test. The accepted operator/face-work/upstream slices remain
-on `main`.
+strict n>=nfloor`. This run leaves physical SAT and reflection acceptance
+open. The archived [December 1 record](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/af6cc3d103ad25416a9036054beb8190a3ad076f)
+mentions a private patch, which is absent from the tracked tree. The diagnostics
+in the report do not identify which moment or node triggered admission.

@@ -58,7 +58,6 @@ presence, a focused test or a green primitive does not close a package.
 | Main baseline | `8644e7f`; 29/29 CI jobs green |
 | Milestones | 23 checked / 56 open / 79 |
 | Packages | P00/P01 complete; P02/P04/P29 science accepted; P08/P12/P16/P17/P19/P21/P23/P25/P27/P30/P32/P35 in progress; 27 open |
-| Current work | Main `c1a700c` green; Yee 61%, P16 13.5%, P32 operator/face-work/upstream accepted; P04 G9 0.76 MB/step |
 | Hardware | CI covers 2/4/8-rank MPI and CUDA host loads; real devices and multi-node remain separate gates |
 
 ## Execution log
@@ -70,7 +69,7 @@ presence, a focused test or a green primitive does not close a package.
 
 ## In-flight state (2026-12-01)
 
-- `main` is `c1a700c`; the merged P16+Yee tree passed exact-head run
+- The December 1 main revision was `c1a700c`. The merged P16+Yee tree passed exact-head run
   `46517282521` **29/29** at `82a2fa1`. The P16 residual-hoist run
   `46537275588` passed 28/29 with only the formatter failing; the exact
   generated patch was applied and `main` fast-forwarded. It includes the Yee
@@ -86,10 +85,10 @@ presence, a focused test or a green primitive does not close a package.
   the face-work run `46569194078` passed 28/29 with only the formatter failing,
   fixed with the exact artifact. The uniform upstream equilibrium control
   (J=0, rate=0, zero ledger residual) passes 16/16; exact-head run
-  `46583509742` passed 29/29 and is on `main` at `c1a700c`. Existing open-Hall
-  essentials pass 34/34. A nonzero-SAT perturbation control was rejected at
-  the strict density/moment floor; the failed test is retained at
-  `audit-evidence/2026-12-01/p32-sat-perturbation-rejected.patch`. The physical
+  `46583509742` passed 29/29 at `c1a700c`. Existing open-Hall
+  essentials passed 34/34. A nonzero-SAT perturbation run returned the
+  strict density/moment admission error. The original run is documented in
+  the [execution log](docs/OPENCODE_EXECUTION_LOG.md#p32-nonzero-sat-perturbation-rejected-2026-12-01). The physical
   SAT/reflection regime, pressure/free-energy ledgers, reservoir/birth phase,
   bounded time control and full RNG/controller restart remain open.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
