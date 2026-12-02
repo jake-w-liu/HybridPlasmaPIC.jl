@@ -37,6 +37,12 @@ Each model guide owns its equations, centering and method-specific limits.
 The starting revision is `f3fba9aecbeaae0009dd878feb4ff75157829d88` on `main`.
 Its exact commit passed 29/29 jobs in [validation run 46798933951](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951), including Julia 1.12.7 and 1.13.4, the [current stable Julia release](https://julialang.org/downloads/). Group 11 reported 86/77 whole-package JET reports and zero package-located reports. The separate [main run 46808289621](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46808289621) was canceled. A new isolated worktree tracks `codex/resume-deep-debug-20261202`. OpenCode's later evidence and pending items are preserved on its [execution branch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/dd735e4/GOAL.md) and checked against source and run results before acceptance.
 
+GitHub `main` subsequently advanced to `fb29aef`, which adds a fresh-process
+checkpoint continuation check for the coupled EMPIC controller. The local
+integration branch merges that exact commit and retains its test registration.
+The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46871174440)
+was canceled. Exact-revision CI for the combined candidate remains open.
+
 The current milestone rows contain 23 legacy checks, one complete milestone and 55 open. Checked or complete rows account for 30.4% of the 79-row checklist. The 44 work packages contain two complete, three science accepted, 35 in progress and four open. New implementations and partial checks stay in the evidence tables until their corresponding gates are met. [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md) · [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md).
 
 The current pass prioritizes implementation and source review. New test design
@@ -50,9 +56,9 @@ The integration branch includes the published TPS paper source at `45db66e`.
 The four upstream test files retain their CI group-2 registrations. The
 generators implement the scoped surface, stationary equilibrium and frozen
 kinetic response calculations using the documented inputs. The separate
-unpublished `research/tps-studies-integration` at `fc55d9e` adds seven
-study integrations. A Git merge preflight found no conflicts with the
-simulator candidate. The study code, scoped checks and archive reproduction
+unpublished `research/tps-studies-integration` at `47d5d14` contains seven
+study integrations and follow-up changes from the independent paper workflow.
+A Git merge preflight found no conflicts with the simulator candidate. The study code, scoped checks and archive reproduction
 still require review and acceptance. The working paper directory remains
 available to its independent workflow. The published paper branch's CI
 was queued when checked on December 2.
@@ -60,10 +66,10 @@ was queued when checked on December 2.
 
 The initial workspace cleanup removed 102 clean idle auxiliary checkouts
 already reachable from the main baseline and pruned 19 missing directories.
-The subsequent pass removed four more idle checkouts reachable from main
-and one whose source changes were integrated on the simulator branch.
-Archive refs preserve the exact removed revisions. At this checkpoint Git
-reports 356 worktree registrations and zero prunable. The scan found 211
+The subsequent passes removed four more idle checkouts reachable from main
+and five whose source changes were integrated on the simulator branch.
+Archive refs preserve the exact removed revisions. The most recent count
+was 361 worktree registrations and zero prunable. The scan found 211
 auxiliary checkouts with local files or edits even though their commits
 were already in main. Those files, active checkouts, unmerged commits and
 reflog-only content remain available for reconciliation. The canonical

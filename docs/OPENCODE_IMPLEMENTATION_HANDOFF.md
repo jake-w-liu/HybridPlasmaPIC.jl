@@ -636,7 +636,36 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Deliver:** Separate derived contracts for momentum drag/recoil/Joule/thermal sharing, full electron momentum/bulk energy, and spatial evolving gyrotropic/tensor pressure with selected heat/isotropization terms.
 
-**Close only when:** Independent drifting multi-ion equilibration and full momentum/energy/entropy rates, dynamic tensor compression/isotropic/CGL limits, electron-scale dispersion/Ohm/work/solver residuals, zero-mass/source limits and full persistent state; avoid double-counted heating and guard-only admission.
+**Quasineutral inertia contract.** Start with periodic positive-ion hybrid
+PIC and `qₑ=-1`, `μ₀=1`. With ion charge current `Iᵢ`, magnetic current
+`J=curl(B)` and ion charge density `n`, electron momentum density is
+`mₑ n uₑ = mₑ (Iᵢ-J)`. Combining its conservative momentum equation with
+Faraday and the differentiated ion current gives the continuum electric row
+
+```text
+[(n + mₑ β) Id + mₑ curl curl] E
+    = -n uₑ × B - div(Πₑ) + mₑ div(Sᵢ - n uₑ ⊗ uₑ) - mₑ Hᵢ × B
+β  = Σₛ (qₛ²/mₛ) nₛ
+Sᵢ = Σₛ qₛ ∫ v ⊗ v fₛ dv
+Hᵢ = Σₛ (qₛ²/mₛ) ∫ v fₛ dv
+```
+
+In PIC, form the electric response with the actual gather and adjoint
+scatter at the same particle and stage positions. The positive response
+is a weighted sum of outer products of stencil rows. Use gathered
+magnetic fields for the ion magnetic source with the same scatter.
+Differentiate the represented shape current consistently with the chosen
+particle path, including knot crossings, and retain a strict physical
+density bound. Choose the discrete pressure-energy pairing before
+coupling the mover. Qualify the solve against the original operator,
+including its longitudinal and mean rows. Separate the existing
+transverse Fourier filter from the new inertia policy in restart and
+diagnostics. The first qualification should compare one uniform oblique
+wave, one nonuniform multispecies force row and the massless limit,
+then exercise failed solve, rollback and fresh-process continuation.
+[Quasineutral electron momentum equations](https://arxiv.org/abs/1612.03818)
+
+**Close only when:** Independent drifting multi-ion equilibration and full momentum/energy/entropy rates, dynamic tensor compression/isotropic/CGL limits, electron-scale dispersion/Ohm/work/solver residuals, zero-mass/source limits and full persistent state. Each physical source needs its own work receipt.
 
 <a id="p42"></a>
 ### P42 — Finish whole-code audit and measured optimization
