@@ -46,3 +46,11 @@ commit, every required job and retained test log before accepting a revision.
 The source contracts remain in the [ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md),
 [EM](DISTRIBUTED_EMPIC_IMPLEMENTATION.md), [hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 and [Maxwell](DISTRIBUTED_MAXWELL_IMPLEMENTATION.md) guides.
+
+The thin-pencil electrostatic case builds `n = (4, p_y + 1, p_z + 1)` from
+the process grid. Each split physical axis has one- and two-cell owners. A
+single independently neutralized marker loads from rank zero near the upper
+periodic corner. The case checks exact initial CIC density, an independent
+Poisson Fourier sample at the origin, and inventory and ballistic migration
+through all three seams under the discrete zero self-force identity. The
+initial and final anchors lie on opposite owners along every split axis.

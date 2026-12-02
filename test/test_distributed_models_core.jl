@@ -385,3 +385,93 @@ end
     @test diagnostics.max_divE <= tolerance && diagnostics.max_divB <= tolerance
     _pencil_checkpoint_continuation(advance, model, fields, (), phase, (), comm)
 end
+
+# Independent inverse-DFT sample at the origin. The density puts 7/8 on the
+# origin plane and 1/8 on its previous or next neighbor along each axis. Its
+# box-volume particle weight cancels the inverse transform normalization.
+function _pencil_corner_poisson(n, neighbor)
+    field = zeros(3)
+    for I in CartesianIndices(n)
+        m = ntuple(d -> I[d] - 1, 3)
+        theta = ntuple(d -> 2π * (m[d] <= n[d] ÷ 2 ? m[d] : m[d] - n[d]) / n[d], 3)
+        k = ntuple(d -> 2m[d] == n[d] ? 0.0 : theta[d], 3)
+        k2 = sum(abs2, k)
+        iszero(k2) && continue
+        source = prod(angle -> 7 / 8 + cis(-neighbor * angle) / 8, theta)
+        for d = 1:3
+            field[d] += real(-im * k[d] * source / k2)
+        end
+    end
+    return field
+end
+
+@testset "Actual-pencil thin unequal partitions and periodic corner migration" begin
+    comm = MPI.COMM_WORLD
+    rank = MPI.Comm_rank(comm)
+    py, pz = Int.(MPI.Dims_create(MPI.Comm_size(comm), (Cint(0), Cint(0))))
+    n = (4, py + 1, pz + 1)
+    g = distributed_fourier_grid(n, Float64.(n); comm)
+    species = [ParticleSet{3,Float64}(rank == 0 ? 1 : 0; q = 1, m = 1)]
+    ps = only(species)
+    if rank == 0
+        for d = 1:3
+            ps.x[d][1] = n[d] - 1 / 8
+            ps.v[d][1] = 2
+        end
+        ps.weight[1] = prod(n)
+        ps.id[1], ps.tag[1] = UInt64(19), UInt32(7)
+    end
+    model = distributed_electrostatic_pic(g, species; grid_dc = :project, background_charge = -1.0)
+    @test init_espic!(model, species) === model
+    owned = PencilArrays.range_local(model.rho, PencilArrays.LogicalOrder())
+    @test owned[1] == 1:n[1]
+    for (d, split) in ((2, py), (3, pz))
+        width = length(owned[d])
+        if split > 1
+            @test MPI.Allreduce(width, min, comm) == 1
+            @test MPI.Allreduce(width, max, comm) == 2
+        else
+            @test width == n[d]
+        end
+    end
+
+    rho = PencilArrays.global_view(model.rho)
+    E = map(PencilArrays.global_view, model.E)
+    volume = prod(n)
+    tolerance = 256eps(Float64) * volume
+    for neighbor in (-1, 1)
+        if neighbor == 1
+            # Periodic Poisson with adjoint CIC exerts zero self-force in exact
+            # arithmetic: the real-space odd field kernel cancels pairwise over
+            # the common scatter/gather weights. The drift is +1/4 in every axis.
+            @test step_espic!(model, species, 1 / 8) === model
+        end
+        tail = neighbor == -1 ? n : (2, 2, 2)
+        for I in CartesianIndices(rho)
+            expected = volume * prod(d -> I[d] == 1 ? 7 / 8 : I[d] == tail[d] ? 1 / 8 : 0, 1:3) - 1
+            @test abs(rho[I] - expected) <= (neighbor == -1 ? 0 : tolerance)
+        end
+        if all(r -> 1 in r, owned)
+            expected = _pencil_corner_poisson(n, neighbor)
+            @test all(d -> abs(E[d][1, 1, 1] - expected[d]) <= tolerance, 1:3)
+            @test any(d -> abs(expected[d]) > tolerance, 1:3)
+        end
+        anchor = neighbor == -1 ? n : (1, 1, 1)
+        owner = all(d -> anchor[d] in owned[d], 1:3)
+        @test length(ps.weight) == Int(owner)
+        if owner
+            for d = 1:3
+                # Initially exact dyadic coordinates; after the crossed seam,
+                # allow only roundoff in the vanishing discrete self-force.
+                position = neighbor == -1 ? n[d] - 1 / 8 : 1 / 8
+                @test abs(ps.x[d][1] - position) <= tolerance
+                @test abs(ps.v[d][1] - 2) <= tolerance
+            end
+            @test only(ps.id) == 19 && only(ps.tag) == 7 && only(ps.weight) == volume
+        end
+        report = electrostatic_diagnostics(model, species)
+        @test report.particle_count == 1
+        @test report.particle_charge == volume && report.background_charge == -volume
+        @test iszero(report.physical_neutrality_residual)
+    end
+end
