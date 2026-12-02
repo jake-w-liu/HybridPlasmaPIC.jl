@@ -20,11 +20,35 @@ function spline_slopes(f, h)
     return [d .- (2 .* M[1:end-1] .+ M[2:end]) .* (h / 6); d[end] + h * M[end-1] / 6]
 end
 
+# Electron zero-mode contributions to the *instantaneous* laboratory-velocity
+# slope rate. D1 is the centered first difference and D2 the three-point
+# second difference of the actual evolution. D1² is not the D2 stencil.
+# Sampling at a prescribed phase speed belongs only in the independent check.
+function endpoint_rates(f, ref, g, E, D, h, keep)
+    n = length(f)
+    size(g) == (n, length(E)) &&
+        length(ref) == n &&
+        isfinite(D) &&
+        D >= 0 &&
+        isfinite(h) &&
+        h > 0 &&
+        !isempty(keep) &&
+        all(i -> 3 <= i <= n - 2, keep) ||
+        throw(ArgumentError("invalid electron slope-rate stencil"))
+    corr = 2real.(g * conj.(E))
+    delta = f .- ref
+    lap(i) = (delta[i+1] - 2delta[i] + delta[i-1]) / h^2
+    wave = [(corr[i+2] - 2corr[i] + corr[i-2]) / (4h^2) for i in keep]
+    diffusion = [D * (lap(i + 1) - lap(i - 1)) / (2h) for i in keep]
+    return wave, diffusion
+end
+
 function make_panels(input, run, out)
     ispath(out) && error("panels require a new destination")
     c = TOML.parsefile(joinpath(run, "run.toml"))
     status = TOML.parsefile(joinpath(run, "status.toml"))
     status["status"] == "completed" &&
+        status["code_sha256"] == c["code_sha256"] &&
         status["tau"] == c["stop"] == 160.155 &&
         status["input_sha256"] ==
         c["input_sha256"] ==
@@ -79,6 +103,14 @@ function make_panels(input, run, out)
     last_tau == c["stop"] || error("missing endpoint")
     keep = findall(x -> -0.015 <= x <= 0.10, v)
     show = findall(x -> 0 <= x <= 0.085, v)
+    E = panel_array(joinpath(run, "field.bin"), ComplexF64, (H,))
+    wave, diffusion = endpoint_rates(f, ref, g, E, c["D"][1], dv, keep)
+    open(joinpath(out, "slope_rates.tsv"), "w") do io
+        println(io, "w\twave_correlation\tdiffusion")
+        for (j, i) in enumerate(keep)
+            println(io, join((v[i], wave[j], diffusion[j]), '\t'))
+        end
+    end
     open(joinpath(out, "slopes.tsv"), "w") do io
         println(io, "w\tf_mean\tf_ref\tslope_mean\tslope_ref")
         for i in keep
