@@ -14,7 +14,9 @@ export FallDriver,
     forecast_state,
     core_minimum,
     forecast_crossing,
-    forecast_moments
+    forecast_moments,
+    electron_slope,
+    snapshot_core
 
 """Energy and pitch quadrature of the populated mirror during and after the imposed fall."""
 struct FallDriver
@@ -343,29 +345,77 @@ function dominant_minimum(derivative, terms; points, lo, hi)
     return best
 end
 
+function weighted_electron(p, rk, rg, f, u)
+    s = p.model.initial
+    v = iszero(rk) ? 0.0 : rk * f(s.electron, u + p.impulse)
+    iszero(rg) || (v += rg * f(p.model.gaussian, u + p.impulse))
+    isnothing(p.source) || (v += p.added * f(p.source, u))
+    return v
+end
+
+"""Slope of the normalized forecast electron distribution at laboratory velocity `w`."""
+function electron_slope(p, w; shape = 1.0)
+    rk, rg = fractions(p, shape)
+    return weighted_electron(p, rk, rg, slope, w) / p.ne
+end
+
+function find_core(ed, ei, s, di, driver, t; points, lo, hi)
+    0 < lo < hi < TPSOnset.speed_ratio(driver.beam.emin, driver.beam.beta0) ||
+        throw(DomainError((lo, hi), "phase range must lie inside positive core"))
+    wi = s.ni / s.mass_ratio
+    bg = driver.core_slope * incident(driver.beam.fall, age(driver, t))
+    grad(u) = ed(u) + wi * slope(s.ion, u - di) + u * bg
+    terms(u) = (
+        electron = ei(u),
+        ion = wi * susceptibility(s.ion, u - di),
+        beam = real(core_beam_response(driver, t, complex(u, UPPER_SHIFT))),
+    )
+    return dominant_minimum(grad, terms; points, lo, hi)
+end
+
 """Largest Penrose margin among positive ion-acoustic minima, or `nothing` if absent."""
 function core_minimum(p; shape = 1.0, points = 301, lo = 0.005, hi = 0.12)
     m = p.model
     s = m.initial
     rk, rg = fractions(p, shape)
-    wi = s.ni / s.mass_ratio
-    0 < lo < hi < TPSOnset.speed_ratio(m.driver.beam.emin, m.driver.beam.beta0) ||
-        throw(DomainError((lo, hi), "phase range must lie inside positive core"))
-    beam_gradient = m.driver.core_slope * incident(m.driver.beam.fall, age(m.driver, p.t))
-    di = p.impulse / s.mass_ratio
-    function electron(f, u)
-        v = iszero(rk) ? 0.0 : rk * f(s.electron, u + p.impulse)
-        iszero(rg) || (v += rg * f(m.gaussian, u + p.impulse))
-        isnothing(p.source) || (v += p.added * f(p.source, u))
-        return v
+    ed(u) = weighted_electron(p, rk, rg, slope, u)
+    ei(u) = weighted_electron(p, rk, rg, susceptibility, u)
+    return find_core(ed, ei, s, p.impulse / s.mass_ratio, m.driver, p.t; points, lo, hi)
+end
+
+"""Contemporaneous positive-phase diagnostic. `skew=nothing` uses the observed KDE;
+`skew=0` uses the moment-matched Gaussian. Nonzero `skew` uses an unclipped, signed
+third-order Gram–Charlier marginal. Neither closure forecasts the later distribution."""
+function snapshot_core(
+    s::FrozenState,
+    driver::FallDriver;
+    skew = nothing,
+    points = 301,
+    lo = 0.005,
+    hi = 0.12,
+)
+    if isnothing(skew)
+        return find_core(
+            u -> s.ne * slope(s.electron, u),
+            u -> s.ne * susceptibility(s.electron, u),
+            s,
+            0.0,
+            driver,
+            s.t;
+            points,
+            lo,
+            hi,
+        )
     end
-    grad(u) = electron(slope, u) + wi * slope(s.ion, u - di) + u * beam_gradient
-    terms(u) = (
-        electron = electron(susceptibility, u),
-        ion = wi * susceptibility(s.ion, u - di),
-        beam = real(core_beam_response(m.driver, p.t, complex(u, UPPER_SHIFT))),
-    )
-    return dominant_minimum(grad, terms; points, lo, hi)
+    isfinite(skew) || throw(ArgumentError("parallel skewness must be finite"))
+    m = TPSOnset.moments(s.electron)
+    sig = sqrt(m.variance)
+    function ed(u)
+        x = (u - m.mean) / sig
+        return -s.ne * exp(-x^2 / 2) * (x + skew * (x^4 - 6x^2 + 3) / 6) / (sqrt(2pi) * m.variance)
+    end
+    ei(u) = s.ne * real_gaussian_term((u - m.mean) / (sqrt(2) * sig), sig; skew)
+    return find_core(ed, ei, s, 0.0, driver, s.t; points, lo, hi)
 end
 
 """First bracketed stable-to-unstable margin crossing. A missing minimum breaks a bracket."""

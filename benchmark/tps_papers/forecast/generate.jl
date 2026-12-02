@@ -31,6 +31,30 @@ function generate(inputs, out)
                 end
             end
         end
+        open(joinpath(tmp, "predicted_states.csv"), "w") do io
+            println(io, "seed,h,ion,time,P,phase,slope,current,density,impulse,increment_residual")
+            for seed in PRIMARY_SEEDS, h in E_WIDTHS, a in I_WIDTHS
+                m = make_forecast(primary, seed, t0, h, a)
+                for t in OBS_TIMES
+                    p = TPSForecast.forecast_state(m, t)
+                    c = TPSForecast.core_minimum(p)
+                    csvrow(
+                        io,
+                        seed,
+                        h,
+                        ionlabel(a),
+                        t,
+                        val(c, :P),
+                        val(c, :phase),
+                        TPSForecast.electron_slope(p, 0.04),
+                        p.current,
+                        p.ne,
+                        p.impulse,
+                        TPSForecast.forecast_moments(p).increment_error,
+                    )
+                end
+            end
+        end
         open(joinpath(tmp, "refinement.csv"), "w") do io
             println(io, "seed,time,phase,current,increment_residual")
             for seed in PRIMARY_SEEDS

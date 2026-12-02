@@ -71,6 +71,24 @@ using Test
     r = F.forecast_state(m, s.t)
     p = F.forecast_state(m, b.t)
     @test r.added == 0 && r.impulse == 0 && isnothing(r.source)
+    @test F.core_minimum(r) == F.snapshot_core(s, d)
+    @test F.electron_slope(r, 0.04) ≈ F.slope(s.electron, 0.04) atol = 3e-15
+    @test_throws ArgumentError F.snapshot_core(s, d; skew = NaN)
+    # The contemporaneous signed GC3 susceptibility has an independent causal-time
+    # oracle: the Gaussian transform acquires 1 + skew*(-im*σ*τ)^3/6, not a drift.
+    sig = 0.13
+    u0 = 0.012
+    skew = -0.24
+    base = T.gaussian_transform(T.GaussianMixture([u0], [1.0], sig), T.LegendreRule(32))
+    for u in (-0.08, 0.01, 0.041, 0.12)
+        z = complex(u, F.UPPER_SHIFT)
+        oracle = sum(
+            base.coefficient[j] * exp(im * z * τ) * (1 + skew * (-im * sig * τ)^3 / 6) for
+            (j, τ) in pairs(base.s)
+        )
+        @test F.real_gaussian_term((u - u0) / (sqrt(2) * sig), sig; skew) ≈ real(oracle) atol =
+            8e-12
+    end
     @test p.added > 0 && p.impulse < 0 && F.beam_moments(d, b.t).current == p.current
     @test r.ne + p.added ≈ p.ne atol = 8eps()
     @test p.current != r.current
