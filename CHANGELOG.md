@@ -11,6 +11,8 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- [Research-paper data generators](benchmark/tps_papers/README.md) for specular surface response, a trapped-electron equilibrium and the frozen ion-acoustic dispersion and initial-value problem, with separate archived-data checks. These are linear-response and equilibrium calculations, not end-to-end PIC preparations.
+
 - Opt-in persistent `EMPIC`/`EMPIC1D` species schedules retain exact nondividing
   kick deadlines across macro steps, independently of actual field segments.
   Canonical particle/current/continuity/Maxwell owners still advance every mobile
