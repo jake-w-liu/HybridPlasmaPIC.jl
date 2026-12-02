@@ -39,6 +39,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   with charge-compatible cloud creation, grouped capture, signed reservoir
   receipts and schema 7.
   [Prescribed inflow](docs/YEE_TERMINAL_CAPTURE.md#prescribed-opening-inflow-on-the-pec-faces).
+- The bounded Yee solver also generates thermal inflow at either PEC face
+  from an exact fixed-rate marker schedule. Schema 8 retains the source
+  configuration and replays the latest keyed thermal samples.
+  [Kinetic thermal inflow](docs/YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow).
 - Serial open Hall evolves capped field-aligned heat from the actual stage
   magnetic field and pressure. Interior heat and independent face heat
   retain their stage receipts in schema 7.
@@ -116,6 +120,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Adaptive Yee EMPIC supports diffuse thermal PEC contacts with signed wall
   heat and reaction impulse, exact trajectory current, and schema-6 restart.
   [Thermal walls](docs/ADAPTIVE_YEE_EMPIC.md#diffuse-thermal-pec-particle-contacts).
+- Thermal PEC faces accept tangential wall velocities. The outgoing
+  distribution follows the wall flow, and schema 8 preserves the separate
+  heat and mechanical energy receipts.
+  [Tangential thermal walls](docs/ADAPTIVE_YEE_EMPIC.md#tangential-motion-of-thermal-material).
 - Adaptive Yee EMPIC collects particles at their first exact PEC arrival.
   Whitney current terminates at a persistent surface charge. Schema 7
   retains signed charge, momentum and energy through grouped steps and
