@@ -41,8 +41,8 @@ The default fixed field is `(0,0,B0)`, with B0 positive. The electrostatic model
 uses uniform equilibrium densities. By default, it leaves magnetic moments
 fixed. The optional pitch diffusion source evolves them as described below.
 Counts, charges, masses and full-f number weights stay fixed. An optional
-static planar field adds mirror and curvature forces. The kinetic electron
-policy is described below. Toroidal geometry, nonlinear polarization,
+static planar or full-vector field adds mirror and curvature forces. The
+kinetic electron policy is described below. Toroidal geometry, nonlinear polarization,
 magnetic perturbations and adaptive, MPI or device execution remain open.
 
 Equations use coherent SI form. Supply Te in energy units for the modified
@@ -191,6 +191,57 @@ radii. The reported `k_perp*rho` coverage uses the full-k corner envelope
 relative to the local frame. Parallel momentum remains a diagnostic since
 the static mirror breaks parallel translation symmetry.
 
+### Full-vector periodic guide field
+
+Use `mirror_y_amplitude` together with `mirror_amplitude` to prescribe
+both transverse components:
+
+```julia
+simulation = SlabGyrokineticPIC(g, species; B0=1, Te=1,
+    mirror_amplitude=0.4, mirror_y_amplitude=0.25,
+    polarization=:local_perpendicular)
+```
+
+With `u=aₓ sin(kz)`, `v=aᵧ cos(kz)` and `k=2π/Lz`, the field is
+`B=B0*(u,v,1)`. It is divergence free because its variation is along z
+and its z component is constant. The represented sine/cosine pair lies on
+the exact rational unit circle. Equal amplitudes give a constant magnetic
+magnitude with a rotating direction. Zero y amplitude retains the existing
+planar policy. Either source amplitude may be zero, and active amplitudes
+must survive conversion to grid precision.
+
+Let `W²=1+u²+v²`, `b=(u,v,1)/W`, and let primes denote z derivatives.
+The vector geometry includes `curl(b)=(-b_y',b_x',0)` and the torsion
+`b·curl(b)=(v*u'-u*v')/W²`. With the original signed particle charge, use
+
+```text
+B* = B + (m*vpar/q)*curl(b)
+B*par = |B| + (m*vpar/q)*b·curl(b)
+A = mu*grad(|B|) + q*grad(gyroaverage(phi))
+
+Xdot = (vpar*B* + cross(b,A)/q)/B*par
+vpardot = -dot(B*,A)/(m*B*par)
+```
+
+The same force and denominator in both rows give
+`A·Xdot + m*vpar*vpardot = 0` in the original-factor stage algebra.
+The solver admits strictly positive `B*par` at its evaluated stages and
+synchronized endpoints. When the torsion contribution opposes `|B|`,
+the admission also compares its exact square with the original `|B|²`
+before square-root approximation. A pitch event checks the factor before
+and after scattering even if the represented ring radius stays equal.
+The diagnostic reports `minimum_parallel_Bstar` over the stored markers.
+These checks cover the evaluated phases, while a continuous path between
+stages needs its own guiding-centre domain qualification.
+
+The ring uses `e₁=(1,0,-u)/sqrt(1+u²)` and `e₂=cross(b,e₁)`, a smooth
+frame over the full admitted periodic field. Deposit and gather evaluate
+the same periodic TSC ring. The parallel electric force differentiates
+the ring pullback in z, including the analytic derivatives of both
+directions and `rho'=-rho*|B|'/2|B|`. The local radius and pitch energy
+use the actual local magnitude. The `k_perp*rho` diagnostic uses the
+full-k rectangular corner envelope of `|k×b|`.
+
 ### Local perpendicular polarization
 
 Set `polarization=:local_perpendicular` on the same constructor to make the
@@ -215,6 +266,13 @@ This construction is symmetric and positive semidefinite for the original
 represented factors. With zero mirror amplitude, the local perpendicular x-y
 symbol uses `4 sin²(k_d dx_d/2)/dx_d²` from the paired differences. The default
 `polarization=:reference` retains the full-k Fourier operator.
+
+For the full-vector field the local tensor is `chi/W²*(I-b*bᵀ)`. Its
+quadratic is the positive sum
+`chi/W⁴*((Dx-u*Dz)²+(Dy-v*Dz)²+(u*Dy-v*Dx)²)`. All cross terms are
+included in the original paired differences and their transpose. The
+x-only coercivity bound uses the local `A_xx=chi*(1+v²)/W⁴`. The reference
+policy continues to use the reference z-directed Fourier polarization.
 
 The only null mode of `L` is constant. Zero electron-response energy
 requires an x-only potential, and the x difference has a strictly positive
@@ -293,7 +351,7 @@ positive vacuum term supplies a lower bound
 `16*permittivity*min_d((1/(n[d]*dx[d]))^2)` on the zero-mean operator.
 The solver uses this bound for the gauge scale and checks a fresh residual
 from the original paired tensor and vacuum rows. Both modes support the
-planar mirror and the fixed-position pitch source.
+planar and full-vector mirrors and the fixed-position pitch source.
 
 The vacuum quadratic is reported as `energy.vacuum_electric`. The total
 also includes both species' parallel and magnetic-moment energies and the
@@ -446,6 +504,13 @@ vacuum permittivity and the selected vacuum operator. Fields, signed marker
 phase and any active pitch RNG and work persist under the same physical
 validation. The original adiabatic policies retain schemas 1–5.
 
+Full-vector geometry uses schema 7 for either electron policy. It binds
+both mirror amplitudes, the full-vector characteristic and ring policies,
+and the active field or pitch configuration. Restore validates the
+synchronized particles, positive parallel factor, and recomputed source
+before publication. With pitch active it also restores the existing RNG
+and collision receipt.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
 preserves the active stream. `load_archive!(simulation, species, "run.bin")`
@@ -455,6 +520,11 @@ physical restore as `load_checkpoint!`. Omitting species selects the bound owner
 container or rejected destination leaves the public physical phase unchanged.
 
 ## Acceptance status
+
+Full-vector geometry still needs independent constant-magnitude helix and
+unequal-amplitude bounce references, finite-radius frame derivative checks,
+full local tensor and work controls, torsion-domain rejection with pitch
+RNG rollback, and schema-7 restart and whole-step cost measurements.
 
 Source review of the kinetic policy covered the pure parallel symbol, local
 vacuum quadratic, signed characteristics, field and charge receipts,

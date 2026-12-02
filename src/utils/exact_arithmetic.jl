@@ -3,6 +3,16 @@
 
 _exact_rational(value) = Rational{BigInt}(value)
 
+# Map a represented sine/cosine pair to the exact unit circle by using
+# the half-angle chart whose denominator is at least one.
+function _exact_unit_circle(sine, cosine)
+    s, c = _exact_rational(sine), _exact_rational(cosine)
+    t = s / (1 + abs(c))
+    t2 = t^2
+    cosine_unit = (1 - t2) / (1 + t2)
+    return (2t / (1 + t2), c < 0 ? -cosine_unit : cosine_unit)
+end
+
 # Bind each bit word to its concrete IEEE format even when a caller's type
 # parameter is abstract during package-wide inference.
 @inline _ieee_from_bits(bits::UInt16) = reinterpret(Float16, bits)

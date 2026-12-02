@@ -383,7 +383,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P21](#p21), [P20](#p20), [P35](#p35).
 
-**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity in the actual stage solves. Both reference and local perpendicular polarization support the planar mirror and pitch diffusion. Schema 6 stores the kinetic field policy and marker phase. General inhomogeneous response, toroidal geometry, delta-f, finite-Larmor collisions, kinetic EM and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity in the actual stage solves. Both reference and local perpendicular polarization support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and positive parallel symplectic factor. Schema 6 retains the prior kinetic field policy and marker phase. General inhomogeneous response, toroidal geometry, delta-f, finite-Larmor collisions, kinetic EM and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/particles/collisions.jl`.
 

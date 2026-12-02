@@ -17,6 +17,7 @@ const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitc
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.mirror isa _SlabGyroVectorMirror && return 7
     _sg_kinetic_electrons(st) && return 6
     st.pitch !== nothing && (st.mirror !== nothing || st.polarization !== nothing) && return 5
     st.polarization !== nothing && return 4
@@ -53,7 +54,19 @@ function _sg_configuration(st)
         field_norm = :normalized_modal_component_max,
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
-    if st.mirror !== nothing
+    if st.mirror isa _SlabGyroVectorMirror
+        baseline = merge(
+            baseline,
+            (
+                magnetic_geometry = :periodic_full_vector_quadrature_tilt,
+                mirror_amplitude = st.mirror.amplitude,
+                mirror_y_amplitude = st.mirror.y_amplitude,
+                characteristic_policy = :full_vector_guiding_center_positive_parallel_Bstar_v1,
+                ring_policy = :local_B_two_axis_perpendicular_frame_center_derivative,
+                polarization_policy = :homogeneous_reference_full_k_perpendicular,
+            ),
+        )
+    elseif st.mirror !== nothing
         baseline = merge(
             baseline,
             (

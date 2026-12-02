@@ -40,16 +40,6 @@ function _tah_basis(su, cu, sv, cv)
     s, c, v, w = Q(su), Q(cu), Q(sv), Q(cv)
     return ((c * w, c * v, s), (-s * w, -s * v, c), (-v, w, zero(_CompositeQ)))
 end
-# The better-conditioned half-angle chart gives represented directions on
-# the exact unit circle. Use it only for the shaped map's reciprocal frame.
-function _tah_unit_direction(sine, cosine)
-    s, c = _exact_rational(sine), _exact_rational(cosine)
-    t = s / (1 + abs(c))
-    t2 = t^2
-    cosine_unit = (1 - t2) / (1 + t2)
-    return (2t / (1 + t2), c < 0 ? -cosine_unit : cosine_unit)
-end
-
 function _tah_poloidal(mesh, j)
     directions = mesh._directions
     return directions === nothing ? (mesh.su[j], mesh.cu[j]) : directions[1][j]
@@ -159,8 +149,8 @@ function ToroidalAnnulusGrid(
     directions = if isone(shape)
         nothing
     else
-        poloidal = _TahDirection[_tah_unit_direction(su[j], cu[j]) for j in eachindex(su)]
-        toroidal = _TahDirection[_tah_unit_direction(sv[k], cv[k]) for k in eachindex(sv)]
+        poloidal = _TahDirection[_exact_unit_circle(su[j], cu[j]) for j in eachindex(su)]
+        toroidal = _TahDirection[_exact_unit_circle(sv[k], cv[k]) for k in eachindex(sv)]
         (poloidal, toroidal)
     end
     R = Matrix{T}(undef, op.n[1], op.n[2])
@@ -234,7 +224,7 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
         isequal((mesh.su[j], mesh.cu[j]), _tah_trig(mesh.op.coordinates[2][j])) ||
             throw(ArgumentError("annular poloidal cache changed"))
         if directions !== nothing
-            isequal(directions[1][j], _tah_unit_direction(mesh.su[j], mesh.cu[j])) ||
+            isequal(directions[1][j], _exact_unit_circle(mesh.su[j], mesh.cu[j])) ||
                 throw(ArgumentError("annular shaped poloidal cache changed"))
         end
         cosine = _exact_rational(_tah_poloidal(mesh, j)[2])
@@ -252,7 +242,7 @@ function _tah_geometry(mesh::ToroidalAnnulusGrid{T}) where {T}
         isequal((mesh.sv[k], mesh.cv[k]), _tah_trig(mesh.op.coordinates[3][k])) ||
             throw(ArgumentError("annular toroidal cache changed"))
         if directions !== nothing
-            isequal(directions[2][k], _tah_unit_direction(mesh.sv[k], mesh.cv[k])) ||
+            isequal(directions[2][k], _exact_unit_circle(mesh.sv[k], mesh.cv[k])) ||
                 throw(ArgumentError("annular shaped toroidal cache changed"))
         end
     end
@@ -279,8 +269,8 @@ function _tah_point_geometry(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     su, cu = _tah_trig(u)
     sv, cv = _tah_trig(v)
     if mesh._directions !== nothing
-        su, cu = _tah_unit_direction(su, cu)
-        sv, cv = _tah_unit_direction(sv, cv)
+        su, cu = _exact_unit_circle(su, cu)
+        sv, cv = _exact_unit_circle(sv, cv)
     end
     r = _tah_round(
         T,
