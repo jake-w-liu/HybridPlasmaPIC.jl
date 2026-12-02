@@ -72,7 +72,7 @@ on December 2.
 The initial workspace cleanup removed 102 clean idle auxiliary checkouts
 already reachable from the main baseline and pruned 19 missing directories.
 The subsequent passes removed four more idle checkouts reachable from main
-and fourteen whose source changes were integrated on the simulator branch.
+and seventeen whose source changes were integrated on the simulator branch.
 Another pass removed 16 integrated, idle checkouts whose only
 local file was an ignored Julia manifest. The exact manifests are in
 `HybridPlasmaPIC.jl/.git/hpic-worktree-local-files/`, indexed by checkout
@@ -80,9 +80,9 @@ name and revision. Archive refs preserve the removed revisions. One
 December 2 scan counted 348 registrations and zero prunable, with 199
 integrated checkouts that still had local files or edits, 131 whose tips
 were outside the candidate's history, and 18 protected checkouts. The latest
-count after integrating the pencil heat, recombination and dielectric
-handoffs was 349 registrations and zero prunable. The released simulator
-and accepted paper source will share the canonical
+count after archiving the aligned tensor heat, persistent collision and Metal
+hybrid handoffs was 350 registrations and zero prunable. The released
+simulator and accepted paper source will share the canonical
 `main`. Retire auxiliary branches after their accepted contents reach
 `main` and its CI passes.
 

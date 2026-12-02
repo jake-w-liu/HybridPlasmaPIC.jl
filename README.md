@@ -830,8 +830,9 @@ provides particle gather, deposit and push kernels and a resident Float32
 electrostatic solver that couples them to a device-native periodic Gauss scan.
 The resident Yee solvers advance both transverse polarizations in vacuum or
 with signed nonrelativistic particles. The charged solver also evolves the full
-longitudinal electric field through the deposited trajectory current. Apple GPU
-qualification remains open. [Metal electrostatics](docs/METAL_ELECTROSTATIC.md) · [Metal Yee EM](docs/METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](docs/METAL_MAXWELL_VACUUM.md).
+longitudinal electric field through the deposited trajectory current. The
+resident isothermal hybrid uses a private Metal FFT for periodic Hall fields.
+Apple GPU qualification remains open. [Metal electrostatics](docs/METAL_ELECTROSTATIC.md) · [Metal Yee EM](docs/METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](docs/METAL_MAXWELL_VACUUM.md) · [Metal hybrid](docs/METAL_HYBRID.md).
 CUDA has a single-device
 D1/3V Float64 CIC isothermal hybrid lifecycle with resident fields and particles.
 The CUDA electrostatic lifecycle advances signed CIC populations with resident
