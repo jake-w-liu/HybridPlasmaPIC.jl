@@ -48,10 +48,10 @@ distribute the leaf divergence by volume. The construction also reproduces
 constant magnetic fields. Particle tangential electric work pairs with
 the same lifted current that enters Ampère's law.
 
-Periodic axes permit winding. On each PEC axis both the ideal and
-represented particle endpoints must remain strictly interior. A wall
-encounter rejects the entire step. This model uses the constant-step
-Maxwell field bound, and positive steps retain the first represented
+Periodic axes permit winding. The default `particle_boundary=:reject`
+requires strictly interior ideal and represented particle endpoints on
+PEC axes. A wall encounter rejects the entire step. This model uses the
+constant-step Maxwell field bound, and positive steps retain the first represented
 duration. Choose the duration for the actual coupled motion and resolve
 the particle and field scales separately.
 
@@ -63,6 +63,31 @@ correction. The staged current satisfies exact all-node continuity and the
 original bulk Gauss-change and field-work identities. Endpoint rounding
 remains visible in the represented diagnoses.
 
+## Specular PEC particle contacts
+
+Pass `particle_boundary=:specular` to reflect particles on the conducting
+faces. This mode admits repeated contacts during one drift. It unfolds each
+PEC axis independently, groups equal contact fractions, and reverses all
+incident normal components together. At an exact endpoint contact the
+reflection precedes the final Boris half-kick. At a starting wall an outward
+drift reflects immediately after the first half-kick. A stationary normal
+component carries no contact event. Periodic coordinates remain canonical
+at synchronized endpoints and retain their winding inside the path.
+
+The model deposits every reflected leg through the shared Whitney current.
+The whole path contributes its initial and final nodal charge once each.
+Internal contact charges cancel, and the path carries no charge through
+the conductor. The closed PEC endpoint gather uses a deterministic interior
+tetrahedron trace. A strictly interior ideal endpoint that rounds onto a wall rejects.
+
+`max_wall_contacts=4096` bounds the total incident PEC faces per step,
+including contacts of zero-weight particles. A simultaneous corner event
+counts each incident face toward the budget. Budget exhaustion rejects
+the whole step. The diagnostics report the grouped `wall_events`, the
+total face count, and `wall_impulse` as signed normal reaction components
+in lower/upper order for each axis. The kinetic work of the stationary
+specular wall is exactly zero.
+
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
@@ -73,6 +98,11 @@ publication. The matching topology reconstructs the metric, interpolation
 and scratch data. Same-version restart execution, scientific convergence,
 and measured resource performance remain pending.
 
+The strict-wall mode retains schema 1. Specular mode uses schema 2 and also
+stores the contact budget and completed-step event groups. Restore checks
+the ordered faces, repeated-flight intervals, and ending position implied
+by those records. Each schema restores into its matching particle policy.
+
 The model uses classical particle kinematics. It admits mobile species and
-zero-weight tracers. Wall particle events, dynamic remeshing, subcycling,
+zero-weight tracers. Other particle wall laws, dynamic remeshing, subcycling,
 relativistic pushing, and accelerator and distributed backends remain open.

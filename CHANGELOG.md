@@ -51,6 +51,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart.
   [Adaptive Yee EMPIC](docs/ADAPTIVE_YEE_EMPIC.md).
+- Adaptive Yee EMPIC supports repeated and simultaneous specular PEC contacts.
+  The reflected paths supply current, and schema 2 retains the wall history.
+  [Specular contacts](docs/ADAPTIVE_YEE_EMPIC.md#specular-pec-particle-contacts).
 - Adaptive composite electrostatic PIC supports fixed affine electrode voltages,
   exact signed electrode work, and restart with the original slopes and history.
   [Electrode model](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#fixed-electrode-voltages).

@@ -258,8 +258,17 @@ function _ayc_barycentric(tet, point)
     return (1 - b - c - d, b, c, d)
 end
 
-function _ayc_point_tetrahedron(coupling, point)
-    leaf = _camr_locate(coupling.mesh, point)
+function _ayc_locate(coupling, point, wall_trace)
+    mesh = coupling.mesh
+    if wall_trace
+        all(d -> !mesh.periodic_axes[d] || 0 <= point[d] < _exact_rational(mesh.L[d]), 1:3) ||
+            throw(ArgumentError("adaptive Yee wall trace requires canonical periodic coordinates"))
+    end
+    return _camr_locate(mesh, point; trace = wall_trace)
+end
+
+function _ayc_point_tetrahedron(coupling, point; wall_trace = false)
+    leaf = _ayc_locate(coupling, point, wall_trace)
     for tet in coupling.tetrahedra[leaf]
         barycentric = _ayc_barycentric(tet, point)
         all(>=(zero(_CompositeQ)), barycentric) && return tet, barycentric
@@ -267,8 +276,8 @@ function _ayc_point_tetrahedron(coupling, point)
     throw(ArgumentError("adaptive Yee endpoint has no containing fan tetrahedron"))
 end
 
-function _ayc_nodal_charge!(out, coupling, point, charge)
-    tet, barycentric = _ayc_point_tetrahedron(coupling, point)
+function _ayc_nodal_charge!(out, coupling, point, charge; wall_trace = false)
+    tet, barycentric = _ayc_point_tetrahedron(coupling, point; wall_trace)
     for (row, coefficient) in zip(tet.nodal, barycentric), (id, weight) in row
         out[id] += charge * coefficient * weight
     end
@@ -378,6 +387,23 @@ function _ayc_seam_breaks(a, b, lengths, periodic)
     return sort!(unique!(cuts))
 end
 
+function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
+    a == b && return nothing
+    cuts = _ayc_seam_breaks(a, b, lengths, periodic)
+    for i in 1:length(cuts)-1
+        lo, hi = cuts[i], cuts[i+1]
+        center = _ayc_lerp(a, b, (lo + hi) / 2)
+        shift = ntuple(3) do d
+            return periodic[d] ? floor(BigInt, center[d] / lengths[d]) * lengths[d] :
+                   zero(_CompositeQ)
+        end
+        x = map(-, _ayc_lerp(a, b, lo), shift)
+        y = map(-, _ayc_lerp(a, b, hi), shift)
+        _ayc_segment_current!(impulse, coupling, x, y, q)
+    end
+    return nothing
+end
+
 """
     adaptive_yee_deposit_current(coupling, paths; stationary_charge=nothing)
 
@@ -407,18 +433,7 @@ function adaptive_yee_deposit_current(
         end
         _ayc_nodal_charge!(before, coupling, a, q)
         _ayc_nodal_charge!(after, coupling, endpoint, q)
-        cuts = _ayc_seam_breaks(a, b, lengths, periodic)
-        for i = 1:length(cuts)-1
-            lo, hi = cuts[i], cuts[i+1]
-            center = _ayc_lerp(a, b, (lo + hi) / 2)
-            shift = ntuple(3) do d
-                return periodic[d] ? floor(BigInt, center[d] / lengths[d]) * lengths[d] :
-                       zero(_CompositeQ)
-            end
-            x = map(-, _ayc_lerp(a, b, lo), shift)
-            y = map(-, _ayc_lerp(a, b, hi), shift)
-            _ayc_segment_current!(impulse, coupling, x, y, q)
-        end
+        _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
     end
     return AdaptiveYeeCurrent(topology, before, after, impulse)
 end

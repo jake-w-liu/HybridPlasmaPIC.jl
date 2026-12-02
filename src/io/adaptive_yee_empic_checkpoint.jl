@@ -8,20 +8,30 @@ const _AEP_CHECKPOINT_FIELDS = (
     :last_kinetic_change,
 )
 const _AEP_MOVER_POLICY = :synchronized_boris_whitney_rt0_v1
+const _AEP_SPECULAR_CHECKPOINT_FIELDS = (_AEP_CHECKPOINT_FIELDS..., :max_wall_contacts, :wall_events)
+const _AEP_SPECULAR_MOVER_POLICY = :synchronized_boris_whitney_rt0_specular_v2
 
 function _aep_checkpoint_snapshot(model)
     _aep_clock(model)
-    _aep_validate_particles(model.coupling, model._particles)
+    specular = _aep_specular(model)
+    _aep_validate_particles(model.coupling, model._particles; wall_trace = specular)
     isequal(_aep_charge(model, model._particles), model._sourced._charge) ||
         throw(ArgumentError("adaptive EMPIC particle and field charge differ"))
-    return (
+    field = model._sourced._field
+    _aep_validate_wall_events(model, model._wall_events, model._particles, field.step, field.last_dt)
+    state = (
         integrator = :adaptive_yee_empic,
-        schema_version = 1,
-        mover = _AEP_MOVER_POLICY,
+        schema_version = specular ? 2 : 1,
+        mover = specular ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY,
         sourced = _ams_checkpoint_snapshot(model._sourced),
         background_density = deepcopy(model.background_density),
         particles = [deepcopy(_checkpoint_particle_state(ps)) for ps in model._particles],
         last_kinetic_change = deepcopy(model.last_kinetic_change),
+    )
+    specular || return state
+    return merge(
+        state,
+        (max_wall_contacts = model.max_wall_contacts, wall_events = deepcopy(model._wall_events)),
     )
 end
 
@@ -36,12 +46,18 @@ function _checkpoint_state(model::AdaptiveYeeEMPIC)
 end
 
 function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
-    _validate_checkpoint_container(saved, _AEP_CHECKPOINT_FIELDS)
-    keys(saved) == _AEP_CHECKPOINT_FIELDS &&
+    specular = _aep_specular(model)
+    required = specular ? _AEP_SPECULAR_CHECKPOINT_FIELDS : _AEP_CHECKPOINT_FIELDS
+    _validate_checkpoint_container(saved, required)
+    keys(saved) == required &&
         saved.integrator === :adaptive_yee_empic &&
-        saved.schema_version === 1 &&
-        saved.mover === _AEP_MOVER_POLICY ||
+        saved.schema_version === (specular ? 2 : 1) &&
+        saved.mover === (specular ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY) ||
         throw(ArgumentError("adaptive EMPIC checkpoint kind, schema or mover differs"))
+    if specular
+        saved.max_wall_contacts === model.max_wall_contacts ||
+            throw(ArgumentError("adaptive EMPIC checkpoint wall contact budget differs"))
+    end
     saved.background_density isa _CompositeQ &&
         isequal(saved.background_density, model.background_density) ||
         throw(ArgumentError("adaptive EMPIC checkpoint background density differs"))
@@ -52,6 +68,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     particles = _ElectrostaticHostParticle{3,T}[]
     field = saved.sourced.field
     arrays = Any[field.electric, field.magnetic, saved.sourced.charge]
+    events = specular ? saved.wall_events : _AdaptiveYeeWallEvent{T}[]
     for record in saved.particles
         _validate_checkpoint_container(record, _CHECKPOINT_PARTICLE_FIELDS)
         keys(record) == _CHECKPOINT_PARTICLE_FIELDS ||
@@ -62,11 +79,13 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         push!(particles, ps)
         append!(arrays, _aep_arrays(ps))
     end
+    _aep_validate_particles(model.coupling, particles; wall_trace = specular)
+    _aep_validate_wall_events(model, events, particles, field.step, field.last_dt)
+    push!(arrays, events)
     _yee_check_independent_arrays(arrays)
-    _aep_validate_particles(model.coupling, particles)
     isequal(_aep_charge(model, particles), saved.sourced.charge) ||
         throw(ArgumentError("adaptive EMPIC checkpoint particle and field charge differ"))
-    return particles
+    return particles, events
 end
 
 function _validate_checkpoint_state(saved, model::AdaptiveYeeEMPIC)
@@ -76,12 +95,15 @@ end
 
 function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     _ams_storage(model._sourced)
-    record_particles = _aep_checkpoint_particles(saved, model)
+    record_particles, record_events = _aep_checkpoint_particles(saved, model)
     particles = _aep_copy(record_particles, T)
     candidate = _aep_copy(particles, T)
     work = deepcopy(saved.last_kinetic_change)
+    events = deepcopy(record_events)
     _ams_publish_checkpoint!(model._sourced, saved.sourced)
     model._particles, model._candidate = particles, candidate
+    model._wall_events = events
+    empty!(model._candidate_wall_events)
     model.last_kinetic_change = work
     return model
 end
