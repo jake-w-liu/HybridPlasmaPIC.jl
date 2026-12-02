@@ -1,5 +1,5 @@
 # Rank-owned kinetic ions and electron closure on physical Fourier pencils.
-struct DistributedHybrid{T,G,R,P,M,F,W}
+struct DistributedHybrid{T,G,R,P,M,F,W,A}
     g::G
     physics::M
     nfloor::T
@@ -26,6 +26,7 @@ struct DistributedHybrid{T,G,R,P,M,F,W}
     _vpred::Vector{NTuple{3,Vector{T}}}
     _layout::_PencilParticleLayout
     _pressure::W
+    _antenna::A
 end
 
 _pencil_hybrid_has_force(f) = hasproperty(f, :E_force)
@@ -44,6 +45,7 @@ _pencil_hybrid_arrays(model) = (
     model._Btmp...,
     model._lapJ...,
     _pencil_pressure_arrays(model._pressure)...,
+    _pencil_antenna_arrays(model._antenna)...,
 )
 _pencil_hybrid_metadata(model) = (
     model._species_scalars,
@@ -52,6 +54,7 @@ _pencil_hybrid_metadata(model) = (
     model._layout.lookup,
     model._layout.partitions...,
     model._layout.starts...,
+    _pencil_antenna_metadata(model._antenna)...,
 )
 _pencil_hybrid_particle_work(model) =
     Tuple(a for rows in (model._midpoints, model._vpred) for row in rows for a in row)
@@ -238,10 +241,12 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
         species_scalars = Tuple(model._species_scalars),
         owned_ranges = Tuple(model._layout.by_rank),
     )
-    return force ? merge(config, (
+    result = force ? merge(config, (
         grid_resistivity = model.η,
         resistive_policy = :separate_ion_force_stage_current_joule_v1,
     )) : config
+    source = model._antenna
+    return source === nothing ? result : merge(result, (antenna = _pencil_antenna_configuration(source),))
 end
 
 function _pencil_hybrid_density(n, nfloor)
@@ -296,19 +301,22 @@ function _pencil_hybrid_agreement(
             _pencil_hybrid_phase(model)
             _pencil_hybrid_finite_fields(model.fields, model)
             _pencil_hybrid_validate_thermal(model._pressure, model.step[])
+            _pencil_hybrid_validate_antenna(model)
         end
-        (
+        config = (
             _pencil_hybrid_bound_config(model),
             Tuple((ps.q, ps.m) for ps in species),
             ready ?
             (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
             ready ? _pencil_hybrid_thermal(model._pressure) : nothing,
         )
+        model._antenna === nothing ? config :
+            (config..., ready ? _pencil_antenna_history(model._antenna) : nothing)
     end
 end
 
 """
-    distributed_hybrid(grid, species, physics::HybridModel)
+    distributed_hybrid(grid, species, physics::HybridModel; antenna=nothing)
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion CIC hybrid fields
 on actual physical pencils. Electron temperature or adiabatic index has grid
@@ -319,6 +327,8 @@ All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 evolving electrons, `model.fields.pe`. Call `init!` with full-time velocities.
 Density must remain at least nfloor;
 no floor, Poisson neutralizer or replicated field/population is introduced.
+An optional globally specified antenna adds accounted magnetic work after the
+field subcycles. Its electric profile is a represented periodic mode.
 
 Calls require nearest rounding, gradual underflow, faithful Base alias reporting
 and exclusive workspace use. The communicator/plan remains caller-owned. Ready
@@ -329,7 +339,8 @@ range, transaction, diagnostics and explicitly deferred execution acceptance.
 function HybridPlasmaPIC.distributed_hybrid(
     g::DistributedFourierGrid{T},
     species,
-    physics,
+    physics;
+    antenna = nothing,
 ) where {T}
     context = "Distributed hybrid construction"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -354,9 +365,10 @@ function HybridPlasmaPIC.distributed_hybrid(
             coefficients,
             Tuple((ps.q, ps.m) for ps in species),
             Tuple(layout.by_rank),
+            _pencil_antenna_input(antenna, g),
         )
     end
-    return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
+    model = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
         coefficients = parameters[6]
         force = _pencil_hybrid_separates_force(physics.closure, coefficients.η)
@@ -374,7 +386,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             return force ? merge(base, (E_force = vector(),)) : base
         end
         P = _PencilParticle{T}
-        model = DistributedHybrid(
+        prepared = DistributedHybrid(
             g,
             physics,
             coefficients.nfloor,
@@ -401,11 +413,14 @@ function HybridPlasmaPIC.distributed_hybrid(
             NTuple{3,Vector{T}}[],
             layout,
             _pencil_hybrid_pressure_workspace(g, physics.closure, coefficients.η),
+            _pencil_hybrid_antenna(parameters[9], g),
         )
-        _pencil_hybrid_storage(model)
-        _pencil_hybrid_species(model, species)
-        model
+        _pencil_hybrid_storage(prepared)
+        _pencil_hybrid_species(prepared, species)
+        prepared
     end
+    _pencil_prepare_antenna!(model, context)
+    return model
 end
 
 function _pencil_hybrid_stages!(model::DistributedHybrid{T}, species, context) where {T}
@@ -688,7 +703,7 @@ function _pencil_hybrid_final(
 end
 
 # Complete ordinary stores only, after the final all-rank preparation barrier.
-function _pencil_hybrid_commit!(model, species, prepared, binding, dt, clock, thermal; reset = false)
+function _pencil_hybrid_commit!(model, species, prepared, binding, dt, clock, thermal, antenna; reset = false)
     for (ps, replacement) in zip(species, prepared)
         HybridPlasmaPIC._publish_particle_replacement!(ps, replacement)
     end
@@ -706,6 +721,7 @@ function _pencil_hybrid_commit!(model, species, prepared, binding, dt, clock, th
     model.last_dt[] = reset ? zero(dt) : dt
     model.time[], model.step[] = clock
     _pencil_publish_pressure!(model._pressure, thermal)
+    _pencil_publish_antenna!(model._antenna, antenna)
     return model
 end
 
@@ -723,6 +739,9 @@ function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field admission") do
         _finite_vector_magnitude(model.fields.B)
         _pencil_hybrid_pressure_state(model._pressure, model.fields.pe)
+        if model._antenna !== nothing
+            _pencil_antenna_check_curl(model._antenna, map(parent, model._antenna.curl))
+        end
     end
     staged = _pencil_hybrid_stages!(model, species, context)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
@@ -732,7 +751,8 @@ function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
     clock = (zero(T), 0)
     binding = _pencil_hybrid_final(model, species, prepared, context, zero(T), clock; reset = true)
     thermal = _pencil_initial_pressure_history(model, context)
-    return _pencil_hybrid_commit!(model, species, prepared, binding, zero(T), clock, thermal; reset = true)
+    antenna = _pencil_initial_antenna_history(model._antenna)
+    return _pencil_hybrid_commit!(model, species, prepared, binding, zero(T), clock, thermal, antenna; reset = true)
 end
 
 """
@@ -756,6 +776,12 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
             throw(ArgumentError("distributed hybrid requires real dt and integer NB"))
         nB = HybridPlasmaPIC._require_positive_intlike("NB", NB)
         h = HybridPlasmaPIC._validated_step_dt(T, dt, nB; min_NB = 1, name = context)
+        if model._antenna !== nothing
+            isfinite(dt) && dt >= zero(dt) ||
+                throw(ArgumentError("distributed antenna duration must be originally finite and nonnegative"))
+            !HybridPlasmaPIC._particle_stored_zero(dt) && HybridPlasmaPIC._particle_stored_zero(h) &&
+                throw(ArgumentError("nonzero distributed antenna duration must survive grid conversion"))
+        end
         if HybridPlasmaPIC._particle_stored_zero(h)
             h, nB, (model.time[], model.step[])
         else
@@ -814,6 +840,7 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
         rate_work = _pencil_hybrid_rk4!(model, substep, context)
         pressure_work = _pencil_pressure_add_work(pressure_work, rate_work)
     end
+    antenna = _pencil_step_antenna!(model, h, clock, context)
     _pencil_hybrid_moments!(model, staged, context)
     _pencil_hybrid_ohm_prep!(model, context)
     _pencil_hybrid_ohm!(model, model._candidate.B, context)
@@ -821,7 +848,7 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     binding = _pencil_hybrid_final(model, species, prepared, context, h, clock)
     thermal = _pencil_step_pressure_history(model, pressure_work, clock[2], context)
-    return _pencil_hybrid_commit!(model, species, prepared, binding, h, clock, thermal)
+    return _pencil_hybrid_commit!(model, species, prepared, binding, h, clock, thermal, antenna)
 end
 
 # Local log maps stay local. Only exact rational enclosure endpoints cross ranks.

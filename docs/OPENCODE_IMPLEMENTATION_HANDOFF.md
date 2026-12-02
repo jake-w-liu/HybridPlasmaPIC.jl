@@ -591,7 +591,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** The periodic hybrid antenna supports evolving and transporting scalar electrons with complete force and work restart. Reduced radiation drag uses the actual EMPIC drift, and calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, feedback and broader radiation remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
+**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag uses the actual EMPIC drift, and calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, feedback and broader radiation remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
 
 **Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 

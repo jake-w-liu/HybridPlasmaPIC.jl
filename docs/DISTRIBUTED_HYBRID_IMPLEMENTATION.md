@@ -265,6 +265,14 @@ use schema 3. Actual-rank acceptance remains open for a force-free helical
 mode, DC and fully unresolved Nyquist modes, coupled conduction, collective
 rollback and matching/repartitioned restart.
 
+## Prescribed magnetic antenna
+
+An optional [periodic antenna](DISTRIBUTED_HYBRID_ANTENNA.md) uses a single
+globally specified electric mode and an optional signed time envelope. The
+native source applies after the magnetic and pressure subcycles and before
+the driven endpoint Ohm and velocity-predictor refresh. Its exact signed
+magnetic work and cached native curl persist in the antenna checkpoint.
+
 ## Diagnostics and persistence
 
 `hybrid_diagnostics(model,species)` reports original-factor count, charge,
@@ -302,6 +310,6 @@ performs no moment/Ohm/FFT reconstruction. See the
 numerical/compiler/rollback/resource acceptance remains deferred.
 
 The current scope excludes CAMCL, field-aligned or flux-limited heat transport,
-CGL, hyperresistivity, electron inertia, collisions/sources/RNG, relativistic ions, shape or
-species schedules, boundaries and accelerators. Those and
-the remaining distributed original-source range work keep CAP-003 open.
+CGL, hyperresistivity, electron inertia, collisions, stochastic sources,
+relativistic ions, shape or species schedules, boundaries and accelerators.
+Those and the remaining distributed original-source range work keep CAP-003 open.

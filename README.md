@@ -226,7 +226,10 @@ rejected steps restore public state without clipping pressure. See the
 transport solver with an owned spatial electric profile and an optional
 signed time envelope. It applies magnetic work before refreshing the carried
 electric field and ion force.
-[Source phase and restart](docs/ANTENNA_HYBRID.md).
+[Source phase and restart](docs/ANTENNA_HYBRID.md). On native MPI pencils,
+`distributed_hybrid(...; antenna=...)` accepts a fixed or timed Fourier
+mode and preserves the represented source curl across repartitioned restart.
+[Distributed antenna](docs/DISTRIBUTED_HYBRID_ANTENNA.md).
 The standalone `advance_electron_pressure!` remains a forward-Euler building
 block; it does not provide the coupled stepper's validation or rollback.
 

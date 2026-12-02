@@ -29,6 +29,14 @@ for `TransportElectrons` or a conducting closure with positive η. It records
 the grid-precision resistivity, the split force policy, and the work ledger's
 Joule heating, magnetic Joule work and induction defect.
 
+Schema 5 adds the [prescribed magnetic antenna](DISTRIBUTED_HYBRID_ANTENNA.md)
+to any of those base closures. It records the global mode and envelope, the
+source interval and exact work, and three owned curl components in each rank
+file. The same intersection reader transfers the stored curl on a changed
+layout. The restored magnetic endpoint energy must match the source history
+after an advanced step. The literal schemas 1–4 still serve unconfigured
+models.
+
 Each rank stores the eighteen common physical scalar arrays:
 
 - B and E, three components each;

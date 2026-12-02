@@ -174,6 +174,7 @@ include("pencil_collisional_electrostatic_checkpoint.jl")
 include("pencil_collisional_empic.jl")
 include("pencil_collisional_empic_checkpoint.jl")
 include("pencil_hybrid.jl")
+include("pencil_hybrid_antenna.jl")
 include("pencil_hybrid_pressure.jl")
 include("pencil_hybrid_checkpoint.jl")
 

@@ -4,8 +4,11 @@ const _PENCIL_HYBRID_GENERATION = "_pencil_hybrid_"
 const _PENCIL_HYBRID_CHECKPOINT_PHASE = (:initialized, :primed, :last_dt, :time, :step)
 const _PENCIL_HYBRID_FIELD_NAMES = (:B, :E, :n, :ui, :pe, :J, :gradp, :ninv)
 
-_pencil_hybrid_checkpoint_phase(model) = model._pressure === nothing ?
-    _PENCIL_HYBRID_CHECKPOINT_PHASE : (_PENCIL_HYBRID_CHECKPOINT_PHASE..., :electron_thermal)
+function _pencil_hybrid_checkpoint_phase(model)
+    phase = model._pressure === nothing ?
+        _PENCIL_HYBRID_CHECKPOINT_PHASE : (_PENCIL_HYBRID_CHECKPOINT_PHASE..., :electron_thermal)
+    return model._antenna === nothing ? phase : (phase..., :antenna_source)
+end
 
 function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
     schema, family, policy = if _pencil_hybrid_has_force(model.fields)
@@ -17,20 +20,31 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
     else
         (1, :distributed_isothermal_hybrid, :canonical_boris_frozen_midpoint_rk4_endpoint_predictor_v1)
     end
+    identity = (
+        schema = schema,
+        model = family,
+        integrator_policy = policy,
+        moment_policy = :exact_original_charge_weighted_cic_route_round_once_v1,
+        derivative_policy = :represented_odd_nyquist_zero_v1,
+        faraday_policy = :differentiated_ohm_source_risk_rejected_v1,
+        layout_policy = :matching_physical_pencil_cic_anchor_v1,
+        field_phase = :integer_b_x_predictor_moments_carried_e_half_v_v1,
+        shape = :cic,
+        mobility = :all_mobile,
+        relativistic = false,
+    )
+    if model._antenna !== nothing
+        identity = merge(identity, (
+            schema = 5,
+            model = :distributed_antenna_hybrid,
+            integrator_policy = :after_subcycles_antenna_before_carried_ohm_v1,
+            base_schema = schema,
+            base_integrator_policy = policy,
+            antenna_profile_policy = :represented_mode_cached_native_curl_v1,
+        ))
+    end
     return merge(
-        (
-            schema = schema,
-            model = family,
-            integrator_policy = policy,
-            moment_policy = :exact_original_charge_weighted_cic_route_round_once_v1,
-            derivative_policy = :represented_odd_nyquist_zero_v1,
-            faraday_policy = :differentiated_ohm_source_risk_rejected_v1,
-            layout_policy = :matching_physical_pencil_cic_anchor_v1,
-            field_phase = :integer_b_x_predictor_moments_carried_e_half_v_v1,
-            shape = :cic,
-            mobility = :all_mobile,
-            relativistic = false,
-        ),
+        identity,
         _pencil_hybrid_bound_config(model),
         (nranks = nranks,),
     )
@@ -55,7 +69,7 @@ function _pencil_hybrid_checkpoint_keys(record, required)
     return nothing
 end
 
-function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTuple) where {T}
+function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTuple, antenna) where {T}
     for name in keys(expected)
         value, reference = getproperty(record, name), getproperty(expected, name)
         typeof(value) === typeof(reference) && isequal(value, reference) ||
@@ -74,16 +88,20 @@ function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTupl
         record.time,
         record.step,
     )
-    if expected.schema >= 2
-        transport = expected.schema == 4
+    base_schema = get(expected, :base_schema, expected.schema)
+    if base_schema >= 2
+        transport = base_schema == 4
         history_type = transport ? _PencilTransportHistory :
-                       (expected.schema == 3 ? _PencilConductingHistory : _PencilPressureHistory)
+                       (base_schema == 3 ? _PencilConductingHistory : _PencilPressureHistory)
         _pencil_check_pressure_history(
             record.electron_thermal, record.step;
             history_type,
             active = hasproperty(expected, :κ) && !iszero(expected.κ),
             resistive = transport && !iszero(expected.grid_resistivity),
         )
+    end
+    if antenna !== nothing
+        _pencil_check_antenna_history(antenna, record.antenna_source, record.time, record.step, record.last_dt)
     end
     return nothing
 end
@@ -153,7 +171,7 @@ function _pencil_hybrid_manifest(path, model::DistributedHybrid{T}, nranks; repa
         )
         configuration = merge(configuration, (owned_ranges = owned, nranks = source_ranks))
     end
-    _pencil_hybrid_checkpoint_common(record, T, configuration)
+    _pencil_hybrid_checkpoint_common(record, T, configuration, model._antenna)
     record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
     _pencil_hybrid_generation_name(record.generation)
     files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), source_ranks)
@@ -182,6 +200,16 @@ _pencil_hybrid_checkpoint_fields(fields) =
         value isa Tuple ? map(a -> copy(parent(a)), value) : copy(parent(value))
     end
 
+function _pencil_hybrid_checkpoint_live_fields(model)
+    curl = _pencil_antenna_arrays(model._antenna)
+    return isempty(curl) ? model.fields : merge(model.fields, (antenna_curl = curl,))
+end
+
+function _pencil_hybrid_checkpoint_arrays(fields)
+    base = _pencil_hybrid_field_arrays(fields)
+    return hasproperty(fields, :antenna_curl) ? (base..., fields.antenna_curl...) : base
+end
+
 """
     save_mpi_checkpoint(dir, model::DistributedHybrid) -> manifest_path
 
@@ -190,6 +218,8 @@ local particles and actual initialized/primed/last_dt/time/step. Evolving
 pressure adds an exact thermal history in schema 2. Conducting pressure
 adds the conductivity, conduction policy and complete thermal ledger in
 schema 3. Schema 4 also retains the separate carried force and Joule ledger.
+Schema 5 adds the configured antenna mode, its actual rounded source curl and
+the exact external-work phase while retaining the selected base closure.
 Matching cached
 physics/qm, layout, counts and finite density>=nfloor are required. Predictor ui/E
 and stored half-time velocities persist verbatim; no field reconstruction occurs.
@@ -208,6 +238,10 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedHybrid)
     _pencil_validate_saved_pressure(
         model, parent(model.fields.pe), _pencil_hybrid_thermal(model._pressure), model.step[], context,
     )
+    _pencil_validate_saved_antenna(
+        model, map(parent, model.fields.B), _pencil_antenna_history(model._antenna),
+        model.time[], model.step[], model.last_dt[], context,
+    )
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
     end
@@ -222,13 +256,16 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedHybrid)
         if model._pressure !== nothing
             phase = merge(phase, (electron_thermal = deepcopy(_pencil_hybrid_thermal(model._pressure)),))
         end
+        if model._antenna !== nothing
+            phase = merge(phase, (antenna_source = deepcopy(_pencil_antenna_history(model._antenna)),))
+        end
         state = merge(
             common,
             phase,
             (rank = rank,),
             _pencil_hybrid_checkpoint_layout(model),
             (
-                fields = _pencil_hybrid_checkpoint_fields(model.fields),
+                fields = _pencil_hybrid_checkpoint_fields(_pencil_hybrid_checkpoint_live_fields(model)),
                 species = deepcopy([
                     HybridPlasmaPIC._checkpoint_particle_state(ps) for ps in model.owners
                 ]),
@@ -358,7 +395,7 @@ function _pencil_hybrid_validate_rank_state(
             :species,
         ),
     )
-    _pencil_hybrid_checkpoint_common(state, T, configuration)
+    _pencil_hybrid_checkpoint_common(state, T, configuration, model._antenna)
     state.rank isa Int && state.rank == rank ||
         throw(ArgumentError("Pencil hybrid checkpoint rank mismatch"))
     for name in _pencil_hybrid_checkpoint_phase(model)
@@ -372,9 +409,15 @@ function _pencil_hybrid_validate_rank_state(
     end
     transport = _pencil_hybrid_has_force(model.fields)
     field_names = transport ? (_PENCIL_HYBRID_FIELD_NAMES..., :E_force) : _PENCIL_HYBRID_FIELD_NAMES
+    if model._antenna !== nothing
+        field_names = (field_names..., :antenna_curl)
+    end
     _pencil_hybrid_checkpoint_keys(state.fields, field_names)
     vectors = (:B, :E, :ui, :J, :gradp)
     vector_names = transport ? (vectors..., :E_force) : vectors
+    if model._antenna !== nothing
+        vector_names = (vector_names..., :antenna_curl)
+    end
     for name in vector_names
         getproperty(state.fields, name) isa NTuple{3,Array{T,3}} || throw(
             ArgumentError(
@@ -386,7 +429,7 @@ function _pencil_hybrid_validate_rank_state(
         getproperty(state.fields, name) isa Array{T,3} ||
             throw(ArgumentError("Pencil hybrid checkpoint requires ordinary scalar Array fields"))
     end
-    fields = _pencil_hybrid_field_arrays(state.fields)
+    fields = _pencil_hybrid_checkpoint_arrays(state.fields)
     destination = (
         _pencil_hybrid_arrays(model)...,
         _pencil_hybrid_metadata(model)...,
@@ -409,6 +452,9 @@ function _pencil_hybrid_validate_rank_state(
         )
     end
     _pencil_hybrid_finite_fields(state.fields, model)
+    if model._antenna !== nothing
+        _pencil_antenna_check_curl(model._antenna, state.fields.antenna_curl)
+    end
     state.species isa Vector && length(state.species) == length(model.owners) || throw(
         ArgumentError("Pencil hybrid checkpoint requires matching ordered population records"),
     )
@@ -447,7 +493,7 @@ end
 function _pencil_hybrid_prepared_restore(model::DistributedHybrid{T}, state, particles, fields, pressure) where {T}
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in particles]
     counts = Int[length(ps.weight) for ps in particles]
-    targets = map(parent, _pencil_hybrid_field_arrays(model.fields))
+    targets = map(parent, _pencil_hybrid_checkpoint_arrays(_pencil_hybrid_checkpoint_live_fields(model)))
     return (
         state = state,
         particles = particles,
@@ -476,7 +522,7 @@ function _pencil_hybrid_prepare_rank_state(
         ps in populations
     ]
     return _pencil_hybrid_prepared_restore(
-        model, state, prepared, _pencil_hybrid_field_arrays(state.fields), state.fields.pe,
+        model, state, prepared, _pencil_hybrid_checkpoint_arrays(state.fields), state.fields.pe,
     )
 end
 
@@ -485,6 +531,11 @@ function _pencil_hybrid_repartition_rank(
 ) where {T,G,R,P}
     owned = model._layout.by_rank[model._layout.rank]
     fields = _pencil_hybrid_field_arrays(model._candidate)
+    if model._antenna !== nothing
+        # The inactive hyperresistive work pencils can stage the incoming
+        # source curl. Normal stepping clears them before any Ohm evaluation.
+        fields = (fields..., model._lapJ...)
+    end
     targets = map(PencilArrays.global_view, fields)
     populations = P[
         HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars
@@ -507,7 +558,7 @@ function _pencil_hybrid_repartition_rank(
             state, manifest, model, s - 1, configuration, layout, source,
         )
         _pencil_checkpoint_copy_intersection!(
-            targets, _pencil_hybrid_field_arrays(state.fields), overlap, source, layout.permutation,
+            targets, _pencil_hybrid_checkpoint_arrays(state.fields), overlap, source, layout.permutation,
         )
         copied += length(CartesianIndices(overlap))
         for (destination, ps) in zip(populations, incoming)
@@ -517,6 +568,9 @@ function _pencil_hybrid_repartition_rank(
     copied == length(parent(model.fields.n)) ||
         throw(ArgumentError("Pencil hybrid saved fields do not cover this destination pencil"))
     _pencil_hybrid_finite_fields(model._candidate, model)
+    if model._antenna !== nothing
+        _pencil_antenna_check_curl(model._antenna, map(parent, model._lapJ))
+    end
     _pencil_hybrid_species(model, populations; bound = false, values = true, counts = false)
     _pencil_owned_particles(populations, model.g, owned)
     return _pencil_hybrid_prepared_restore(
@@ -581,6 +635,11 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir; rep
     end
     thermal = get(saved.state, :electron_thermal, nothing)
     _pencil_validate_saved_pressure(model, saved.pressure, thermal, saved.state.step, context)
+    antenna = get(saved.state, :antenna_source, nothing)
+    _pencil_validate_saved_antenna(
+        model, (saved.fields[1], saved.fields[2], saved.fields[3]), antenna,
+        saved.state.time, saved.state.step, saved.state.last_dt, context,
+    )
     # This final all-rank gate has no field reconstruction or neutrality policy.
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete publication preflight") do
         _pencil_hybrid_storage(model)
@@ -609,5 +668,6 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir; rep
     model.step[] = saved.state.step
     model._floor_count[] = 0
     _pencil_publish_pressure!(model._pressure, thermal)
+    _pencil_publish_antenna!(model._antenna, antenna)
     return model
 end
