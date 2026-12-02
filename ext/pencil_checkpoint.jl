@@ -121,3 +121,19 @@ function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned, 
     end
     return nothing
 end
+
+function _pencil_checkpoint_append_owned!(destination, ps::HybridPlasmaPIC.ParticleSet{3,T}, g, owned) where {T}
+    indices = findall(
+        p -> _pencil_contains(owned, _pencil_particle_anchor(ps, g, p)), eachindex(ps.weight),
+    )
+    isempty(indices) && return nothing
+    # The decoded rank owns these vectors until this append has finished.
+    # Borrow selected rows while append_particles! copies them to private storage.
+    selected(a) = view(a, indices)
+    particles = HybridPlasmaPIC.ParticleSet{3,T}(
+        map(selected, ps.x), map(selected, ps.v), selected(ps.weight), selected(ps.id),
+        selected(ps.tag), ps.q, ps.m,
+    )
+    HybridPlasmaPIC.append_particles!(destination, particles)
+    return nothing
+end

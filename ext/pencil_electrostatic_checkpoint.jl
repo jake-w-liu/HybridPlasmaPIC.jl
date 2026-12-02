@@ -542,11 +542,7 @@ function _pencil_es_repartition_rank(
         )
         copied += length(CartesianIndices(overlap))
         for (destination, ps) in zip(populations, incoming)
-            indices = findall(p -> _pencil_contains(owned, _pencil_particle_anchor(ps, model.g, p)), eachindex(ps.weight))
-            isempty(indices) || HybridPlasmaPIC.append_particles!(
-                destination,
-                HybridPlasmaPIC._prepare_particle_replacement(ps, indices),
-            )
+            _pencil_checkpoint_append_owned!(destination, ps, model.g, owned)
         end
     end
     copied == length(parent(model.rho)) ||

@@ -625,3 +625,4 @@ end
 
 include("test_distributed_maxwell_repartition.jl")
 include("test_distributed_empic_repartition.jl")
+include("test_distributed_hybrid_repartition.jl")
