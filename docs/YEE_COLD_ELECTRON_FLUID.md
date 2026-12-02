@@ -23,8 +23,10 @@ J = (q/m) P + Jᵢ,    ρ = ρfixed + ρᵢ + q n,    q < 0
 The constructor takes an immutable copy of the nonnegative fixed
 `ion_charge` density. With no mobile ions, `Jᵢ` and `ρᵢ` vanish.
 This is a standalone CPU Float32/Float64 fluid-Maxwell model.
-Finite-mass quasineutral Hall coupling, collisional thermal sources,
-relativistic inertia and higher-dimensional transport remain open.
+For a finite-mass quasineutral model with kinetic ions, see
+[quasineutral inertial hybrid PIC](QUASINEUTRAL_INERTIAL_HYBRID.md).
+Collisional thermal sources, relativistic inertia and higher-dimensional
+transport remain open in the Maxwell model.
 The pressureless single-fluid state describes single-valued velocity and uses
 donor mixing where different velocities enter the same node. It cannot resolve
 kinetic multistreaming. The nonrelativistic equations apply at fluid speeds

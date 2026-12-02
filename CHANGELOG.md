@@ -11,6 +11,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `QuasineutralInertialHybrid` couples periodic CIC ions to full electron
+  inertia with a reciprocal nodal electric solve, signed energy rates,
+  optional adiabatic pressure and synchronized restart.
+  [Inertial hybrid](docs/QUASINEUTRAL_INERTIAL_HYBRID.md).
 - `YeeColdElectronFluid` couples periodic 1D3V finite-mass cold electrons
   to Maxwell with an immobile ion profile, charge/work ledgers and restart.
   [Cold electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md).

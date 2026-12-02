@@ -160,6 +160,8 @@ include("models/maxwell_vacuum.jl")
 include("models/yee_cold_electron_fluid.jl")
 include("electrons/yee_ten_moment.jl")
 include("models/yee_fluid_ions.jl")
+include("electrons/quasineutral_inertia.jl")
+include("models/quasineutral_inertial_hybrid.jl")
 include("models/adaptive_maxwell_vacuum.jl")
 include("models/adaptive_maxwell_sourced.jl")
 include("coupling/adaptive_yee_current.jl")
@@ -241,6 +243,7 @@ include("io/implicit_em_checkpoint.jl")
 include("io/implicit_yee_em_checkpoint.jl")
 include("io/maxwell_vacuum_checkpoint.jl")
 include("io/yee_cold_electron_fluid_checkpoint.jl")
+include("io/quasineutral_inertial_hybrid_checkpoint.jl")
 include("io/adaptive_maxwell_vacuum_checkpoint.jl")
 include("io/adaptive_maxwell_sourced_checkpoint.jl")
 include("io/adaptive_yee_empic_checkpoint.jl")
@@ -604,6 +607,7 @@ export adaptive_yee_gather_magnetic
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor
+export QuasineutralInertialHybrid, quasineutral_inertial_state, quasineutral_inertial_diagnostics
 export YeeElectromagneticPIC, yee_electromagnetic_diagnostics
 export YeeImpactLongitudinalPIC, yee_impact_longitudinal_diagnostics
 export YeeAbsorbingLongitudinalPIC, yee_absorbing_longitudinal_diagnostics
