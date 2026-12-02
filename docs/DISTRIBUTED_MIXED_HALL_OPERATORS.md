@@ -169,6 +169,15 @@ uses the local stage pressure. The two outward enthalpy contributions use
 `γ * pe_upwind * normal ⋅ ue / (γ - 1)` and the represented transverse
 cell area on each face.
 
+Set `electron_outward_heat_flux = (low, high)` on the workspace to add a
+constant heat flux per unit area at each x face. Positive values remove
+electron energy, negative values supply it, and zero leaves that face
+insulated from this source. All ranks must agree on the finite coefficients
+at grid precision. A nonzero input that rounds to zero is rejected. The
+source acts only on locally owned face nodes and adds `-(γ - 1) * q_out / H`
+to the pressure rate at each RK stage, with `H` the face's SBP norm weight.
+[Serial face convention](OPEN_HALL_THERMAL_BATH.md).
+
 The coupled step uses the same four-stage RK update for the magnetic field
 and pressure. Pressure-range and positivity failures reject both outputs.
 Each output may independently reuse its own input storage, and the two
@@ -176,9 +185,14 @@ fields publish together after the magnetic and thermal ledgers complete.
 In `report.thermal`, the two endpoint energies use SBP quadrature of
 `pe / (γ - 1)`. The ledger gives RK-integrated pressure work and separate
 signed low/high enthalpy, plus spatial and time-integration defects. The
-defects close the exact represented energy identity. This step advances
-adiabatic pressure with face enthalpy. Interior conduction and exterior
-thermal baths remain outside its scope.
+optional `report.thermal.boundary_heat` receipt holds low/high pairs for
+`ideal_outward` energy (flux times represented face area and step duration),
+`represented_inward` energy (RK-weighted change of the stored pressure rates
+due to the source), and `storage_defect` (their signed sum). The exact
+represented energy identity subtracts the outward enthalpy and ideal
+outward heat. Its spatial defect includes the heat storage defect. This
+source uses a supplied flux. Interior conduction and temperature-driven
+exterior heat exchange remain open.
 
 ## Integration and validation scope
 

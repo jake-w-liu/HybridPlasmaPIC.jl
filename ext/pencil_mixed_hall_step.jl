@@ -10,29 +10,39 @@ struct DistributedMixedHallStepWorkspace{S,P,R,H}
 end
 
 """
-    distributed_mixed_hall_step_workspace(op; targets, sat_speeds, electron_inflow_pressure=nothing)
+    distributed_mixed_hall_step_workspace(op; targets, sat_speeds,
+                                          electron_inflow_pressure=nothing,
+                                          electron_outward_heat_flux=nothing)
 
 Collectively allocate private scratch for a projected RK4 magnetic advance with
 fixed tangential SAT controls. The default speeds and targets are zero. Each
 rank retains only its owned fields and multiplier rows. The workspace and its
 operator belong to one caller at a time. Supply a positive pressure pair
 (low x, high x) to allocate coupled evolving electron pressure scratch.
+An optional signed heat flux pair uses the same face order. Positive flux
+removes electron energy and negative flux supplies it.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     op::DistributedMixedShockOperators{D,T};
     targets = ((zero(T), zero(T)), (zero(T), zero(T))),
     sat_speeds = (zero(T), zero(T)),
     electron_inflow_pressure = nothing,
+    electron_outward_heat_flux = nothing,
 ) where {D,T}
-    (inflow,) = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
-        (_mixed_pencil_inflow_pressure(electron_inflow_pressure, T),)
+    inflow, outward_heat_flux = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
+        faces = _mixed_pencil_inflow_pressure(electron_inflow_pressure, T)
+        heat = _mixed_pencil_outward_heat_flux(electron_outward_heat_flux, T)
+        faces !== nothing || heat === nothing ||
+            throw(ArgumentError("mixed Hall outward heat flux requires electron inflow pressures"))
+        faces, heat
     end
     sat = HybridPlasmaPIC.distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
     projection = HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(op)
     return HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_ADVANCE, "workspace allocation") do
         V() = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
         DistributedMixedHallStepWorkspace(
-            sat, projection, V(), V(), ntuple(_ -> V(), 4), _mixed_pencil_thermal_workspace(op, inflow),
+            sat, projection, V(), V(), ntuple(_ -> V(), 4),
+            _mixed_pencil_thermal_workspace(op, inflow, outward_heat_flux),
         )
     end
 end
@@ -56,10 +66,16 @@ function _mixed_pencil_advance_preflight(
             closure isa HybridPlasmaPIC.EvolvingElectrons{T} && thermal isa _MixedPencilThermalWork{D,T} ||
                 throw(ArgumentError("distributed mixed Hall pressure advance requires grid-precision EvolvingElectrons and inflow pressures"))
             _mixed_pencil_inflow_pressure(thermal.faces, T)
+            heat = _mixed_pencil_outward_heat_flux(thermal.outward_heat_flux, T)
+            isequal(heat, thermal.outward_heat_flux) ||
+                throw(ArgumentError("distributed mixed Hall workspace contains noncanonical outward heat flux"))
             pressure_inplace = pressure.out === pressure.input
             pressure_inputs = (pressure.input,)
             pressure_outputs = pressure_inplace ? () : (pressure.out,)
-            electron = (gamma = closure.γ, inflow = thermal.faces, inplace = pressure_inplace)
+            electron = (
+                gamma = closure.γ, inflow = thermal.faces, outward_heat_flux = heat,
+                inplace = pressure_inplace,
+            )
         end
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
             throw(ArgumentError("distributed mixed Hall advance requires original η=ηH=de2=0"))
@@ -210,8 +226,9 @@ end
 Advance both the magnetic field and strictly positive scalar electron pressure
 with the same RK4 stages and prescribed density and ion velocity. Use
 grid-precision `EvolvingElectrons` and provide the two fixed inflow electron
-pressures at workspace construction. The receipt adds exact thermal work and
-signed face enthalpy. Both outputs publish together on success.
+pressures at workspace construction. The receipt adds exact thermal work,
+signed face enthalpy, and boundary heat if configured. Both outputs publish
+together on success.
 """
 function HybridPlasmaPIC.advance_mixed_hall_field!(
     out_B, out_pe, B, pe, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work, dt;
