@@ -339,6 +339,12 @@ function init!(st::CollisionalEMPICStepper, species::AbstractVector)
     end
 end
 
+"""
+    set_empic_schedule!(state::CollisionalEMPICStepper; species_stride=nothing)
+
+Change future dividing strides for an integer-endpoint collision owner.
+The field substep count and the completed velocity intervals stay fixed.
+"""
 function set_empic_schedule!(st::CollisionalEMPICStepper; species_stride = nothing)
     _acquire_collisional_empic!(st)
     try
@@ -417,17 +423,13 @@ function _collisional_empic_endpoint!(
         iszero(counts[i]) && continue
         lag = _collisional_empic_lag(work.schedule, i, fast)
         _collisional_empic_gather_endpoint!(stage, ps, centered)
-        factor = _validated_boris_factor(ps)
         for p in eachindex(ps.weight)
-            old = _collisional_empic_velocity(ps, p)
-            E = ntuple(d -> stage.Ep[d][p], Val(3))
-            B = ntuple(d -> stage.Bp[d][p], Val(3))
-            next = _collisional_empic_phase_kick(old, E, B, factor, lag)
-            carried[i][p] = old
-            before[i][p] = next
-            for d in 1:3
-                ps.v[d][p] = next[d]
-            end
+            carried[i][p] = _collisional_empic_velocity(ps, p)
+        end
+        _empic_collection_push_gathered!(stage, ps, lag)
+        _require_finite_particle_velocities(ps, "collisional EMPIC synchronized velocities")
+        for p in eachindex(ps.weight)
+            before[i][p] = _collisional_empic_velocity(ps, p)
         end
     end
     _collisional_empic_scatter!(st, work.staged, h)
@@ -436,6 +438,7 @@ function _collisional_empic_endpoint!(
         iszero(counts[i]) && continue
         lag = _collisional_empic_lag(work.schedule, i, fast)
         factor = _validated_boris_factor(ps)
+        half_mass = _exact_rational(ps.m) / 2
         use_fields = false
         for p in eachindex(ps.weight)
             old = carried[i][p]
@@ -453,7 +456,7 @@ function _collisional_empic_endpoint!(
                 B = ntuple(d -> stage.Bp[d][p], Val(3))
                 next = _collisional_empic_phase_kick(b, E, B, factor, -lag)
                 if !_particle_stored_zero(ps.weight[p])
-                    coefficient = _exact_rational(ps.m) * _exact_rational(ps.weight[p]) / 2
+                    coefficient = half_mass * _exact_rational(ps.weight[p])
                     synchronous += coefficient * _collisional_empic_speed2_change(a, b)
                     stored += coefficient * _collisional_empic_speed2_change(old, next)
                 end
