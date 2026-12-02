@@ -1956,10 +1956,11 @@ end
 function _field_square_sum_exact(
     fields::Tuple{AbstractArray{Float64},Vararg{AbstractArray{Float64}}},
 )
-    # Finite binary64 values have 53 significand bits, so each square is below
-    # 2^106 and UInt128 bins can hold at most 2^22 terms before overflowing.
-    # Use only the represented exponent span instead of a fixed 2046-bin array.
-    minexp, maxexp, count = 2047, 0, UInt128(0)
+    # A finite binary64 significand square fits in 106 bits. The number of
+    # terms is at most typemax(Int)^2 (length of the tuple times the maximum
+    # length of an array), so a second UInt128 limb suffices for each bin.
+    # Allocate it only when a bin first overflows.
+    minexp, maxexp = 2047, 0
     for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
         exponent = Int(bits >> 52)
@@ -1967,13 +1968,10 @@ function _field_square_sum_exact(
         exponent == 0 && (exponent = 1)
         minexp = min(minexp, exponent)
         maxexp = max(maxexp, exponent)
-        count += 1
     end
-    count == 0 && return zero(Rational{BigInt})
-    maximum_square = ((UInt128(1) << 53) - 1)^2
-    count <= typemax(UInt128) ÷ maximum_square ||
-        return invoke(_field_square_sum_exact, Tuple{Any}, fields)
+    minexp > maxexp && return zero(Rational{BigInt})
     bins = zeros(UInt128, maxexp - minexp + 1)
+    carries = nothing
     @inbounds for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
         exponent = Int(bits >> 52)
@@ -1983,11 +1981,21 @@ function _field_square_sum_exact(
         else
             significand |= UInt128(1) << 52
         end
-        bins[exponent-minexp+1] += significand^2
+        index = exponent - minexp + 1
+        previous = bins[index]
+        updated = previous + significand^2
+        if updated < previous
+            carries === nothing && (carries = zeros(UInt128, length(bins)))
+            carries[index] += one(UInt128)
+        end
+        bins[index] = updated
     end
     total = BigInt(0)
     for index = length(bins):-1:1
         total = (total << 2) + bins[index]
+        if carries !== nothing && !iszero(carries[index])
+            total += BigInt(carries[index]) << 128
+        end
     end
     shift = 2150 - 2minexp
     return shift >= 0 ? total // (BigInt(1) << shift) : total * (BigInt(1) << -shift)

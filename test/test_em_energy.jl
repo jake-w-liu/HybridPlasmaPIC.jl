@@ -200,3 +200,15 @@ end
         @test isequal(H._field_square_sum_exact(fields), generic(fields))
     end
 end
+
+@testset "Float64 field square sum carries across significand bins" begin
+    # The first 2^22 squares fit within UInt128. One more at the same
+    # exponent requires a carry, and its bin remains weighted by its exponent.
+    value = prevfloat(2.0)
+    n = 1 << 22
+    large = fill(value, n)
+    small = [value, -0.25]
+    exact = Rational{BigInt}
+    expected = (n + 1) * exact(value)^2 + exact(small[2])^2
+    @test HybridPlasmaPIC._field_square_sum_exact((large, small)) == expected
+end
