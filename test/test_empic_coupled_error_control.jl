@@ -646,6 +646,9 @@ end
         @test all(iszero, saved.fields.rho_n) && all(iszero, saved.fields.rho_np1)
         bad = merge(saved, (fields = merge(saved.fields, (rho_np1 = saved.fields.rho_n,)),))
         @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, bad)
+        order = reverse(keys(saved.fields))
+        reordered = merge(saved, (fields = NamedTuple{order}(saved.fields),))
+        @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, reordered)
         livefields =
             es isa EMPIC ?
             merge(saved.fields, (E = (saved.fields.E[1], es.E[2], saved.fields.E[3]),)) :

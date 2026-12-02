@@ -300,11 +300,11 @@ function _ec_new_stage(
     return _new_empic1d_state(es.g, 0, es.n0, c, shape, relativistic, false, one(T), n_sub, nothing)
 end
 function _ec_restore_fields!(stage::EMPIC, fields::NamedTuple)
-    _restore_checkpoint_fields!(_empic_event_fields(stage), fields)
+    _copy_checkpoint_fields!(_empic_event_fields(stage), fields)
     return stage
 end
 function _ec_restore_fields!(stage::EMPIC1D, fields::NamedTuple)
-    _restore_checkpoint_fields!(_empic_event_fields(stage), fields)
+    _copy_checkpoint_fields!(_empic_event_fields(stage), fields)
     return stage
 end
 function _ec_snapshot(stage, species)

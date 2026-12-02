@@ -391,7 +391,11 @@ end
             )
             dest = scalar ? targetps : [targetps]
             ids = targetps.x[1], targetps.v[1], target.fields.E[1]
-            @test load_checkpoint!(target, dest, path) === target
+            original = deserialize(path)
+            reordered = (B = original.fields.B, E = original.fields.E)
+            edited_path = joinpath(dir, "reordered.bin")
+            open(io -> serialize(io, merge(original, (fields = reordered,))), edited_path, "w")
+            @test load_checkpoint!(target, dest, edited_path) === target
             @test isequal(snapshot(target, [targetps]), snapshot(st, [ps]))
             @test targetps.x[1] === ids[1] &&
                   targetps.v[1] === ids[2] &&
@@ -411,7 +415,6 @@ end
             archive_run(archive, st, particles; rng_seed = 7, boundary_desc = "closed event-free")
             loaded = load_archive(archive)
             @test loaded.state.integrator === :yee_longitudinal_pic
-            original = deserialize(path)
             @test original.schema_version === 2
             @test original.force_policy === :original_geometry_boris_nearest_even
             @test original.force_policy_version === 1

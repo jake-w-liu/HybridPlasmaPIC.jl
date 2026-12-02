@@ -253,10 +253,8 @@ function _validate_checkpoint_fields(saved, fields::NamedTuple)
     return nothing
 end
 
-function _restore_checkpoint_fields!(
-    fields::NamedTuple{names},
-    saved::NamedTuple{names},
-) where {names}
+# Strict stage and closed-schema copies already have the exact field inventory.
+function _copy_checkpoint_fields!(fields::NamedTuple{names}, saved::NamedTuple{names}) where {names}
     for (destination, source) in zip(values(fields), values(saved))
         if destination isa Tuple
             map(copyto!, destination, source)
@@ -265,6 +263,16 @@ function _restore_checkpoint_fields!(
         end
     end
     return nothing
+end
+
+_restore_checkpoint_fields!(fields::NamedTuple{names}, saved::NamedTuple{names}) where {names} =
+    _copy_checkpoint_fields!(fields, saved)
+
+function _restore_checkpoint_fields!(fields::NamedTuple{names}, saved::NamedTuple) where {names}
+    # IO validators admit fields by name. Select the destination inventory
+    # before copying, leaving the model-specific admission rules in place.
+    _validate_checkpoint_container(saved, names)
+    return _copy_checkpoint_fields!(fields, NamedTuple{names}(saved))
 end
 
 function _validate_checkpoint_field_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
@@ -1033,9 +1041,7 @@ end
 function _restore_checkpoint_state!(st::HallMHDState, s)
     _validate_checkpoint_state(s, st)
     st.model = s.model
-    hall_fields = _hall_checkpoint_fields(st)
-    # Saved payloads may carry extra externally edited keys; project first.
-    _restore_checkpoint_fields!(hall_fields, NamedTuple{keys(hall_fields)}(s.fields))
+    _restore_checkpoint_fields!(_hall_checkpoint_fields(st), s.fields)
     foreach(copyto!, st.stage.lapJ, s.stage_lapJ)
     st.fields.floor_count[] = s.floor_count
     st.time[] = s.time
@@ -1219,9 +1225,7 @@ function _restore_checkpoint_state!(
     end
     _restore_checkpoint_particles!(electrons, s.electrons)
     ions === nothing || _restore_checkpoint_particles!(ions, s.ions)
-    empic_fields = _empic_checkpoint_fields(st)
-    # Saved payloads may carry extra externally edited keys; project first.
-    _restore_checkpoint_fields!(empic_fields, NamedTuple{keys(empic_fields)}(s.fields))
+    _restore_checkpoint_fields!(_empic_checkpoint_fields(st), s.fields)
     st.time[] = s.time
     st.step[] = s.step
     st.last_dt[] = s.last_dt
