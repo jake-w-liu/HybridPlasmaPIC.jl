@@ -1,4 +1,4 @@
-# Event-local longitudinal reflection source candidate
+# Event-local longitudinal reflection
 
 `YeeImpactLongitudinalPIC` is a distinct nonrelativistic CPU Float32/64 model.
 The source implements zero contacts or one certified common contact cluster per
@@ -6,12 +6,13 @@ external step, using at most two synchronized local kick-drift-kick chunks.
 Existing event, rollback/restart and concrete compiler controls pass in group 11
 of the exact-main [CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753)
 on Julia 1.12.7/1.13.3. Broader convergence and complete-step resource acceptance
-remain open. This is an additional
-bounded capability, not completion of all bounded PIC or a material sheath model.
+remain open. The model has one longitudinal contact cluster and no sheath or charge transfer law.
 
 ```julia
 state = YeeImpactLongitudinalPIC(grid;
-    shape = YeeTriangularCloud(0.125), max_root_refinements = 128)
+    shape = YeeTriangularCloud(0.125),
+    max_root_refinements = 128,
+    normal_restitution = (0.5, 1.0))
 init!(state, particles)
 step!(state, particles, dt)
 diagnostics = yee_impact_longitudinal_diagnostics(state, particles)
@@ -32,11 +33,17 @@ isolated free plates, resets histories and binds ordered particles, source value
 counts, provenance and component identities. Public completed centers must be
 strict interior. Reinitialize explicitly after source/configuration changes.
 Reflection acts on the cloud center while retaining particle-bound endpoint
-tails; no charge is absorbed or mirrored.
+tails. The wall receipts record momentum and dissipated kinetic energy.
+The left and right coefficients in `normal_restitution` are fixed. The
+constructor checks that both original coefficients are finite and in (0, 1],
+then stores them in grid precision. A converted zero or loss of a requested
+nonelastic coefficient to one rejects. The default pair (1, 1) is elastic.
 
 Both walls and all quadratic branches are checked, including interior extrema.
-The method completes the event-duration final electric half-kick before reversing
-its incoming velocity, then advances the exact rational remainder. Internal
+The method completes the event-duration final electric half-kick, applies the
+per-wall law `vplus = RN_T(-e*Q(vminus))` and advances the exact rational
+remainder. A speed that rounds to zero cannot leave the wall and rejects.
+The elastic coefficient retains the original native sign flip. Internal
 durations/halves, gathers and q/m retain their original rational values through
 canonical Boris. Actual constrained endpoints deposit the canonical current.
 For `x_free=x+s*u`, the signed snap is `r_snap=wall-x_free`; the predictor residual
@@ -55,21 +62,22 @@ terminal/public contact, unresolved ordering, a second cluster or exhausted
 refinement reject the whole external candidate. These conservative gates do not
 establish a general stability or entire-run initial-trajectory accuracy theorem.
 
-`last_work` is once-rounded complete signed work from the actual accepted local
-fields/currents. `last_impulse` is a once-rounded net diagnostic of the stored
-local currents, not either actual stage current. `last_energy_defect` rounds
-complete rational DeltaK minus exact local work sum; it differs from the old
-event-free longitudinal rounded-kinetic diagnostic. `last_physical_energy_change`
-rounds complete physical Delta(K+U). Neither is forced to zero. Read-only energy/
-Gauss can overflow; stored energy/work histories must be finite before publish.
+`last_work` rounds the total signed source work from the actual local fields and
+currents. `last_impulse` rounds the net of the two stored currents.
+`last_energy_defect` rounds particle energy change plus received wall heat
+minus the exact local work sum. `last_physical_energy_change` rounds the change
+in live particle and field energy. `last_total_energy_defect` also includes
+the wall heat in the complete energy change. Read-only energy and Gauss
+diagnostics can overflow. Required step histories must fit before publication.
 
-Per-wall last/cumulative counts include zero-weight tracers. Exact signed wall
-impulse `2*m*w*v_incoming` is delivered to each wall; represented electric-kick
-impulse is separate. Fixed elastic wall charge and work are zero by law, without
-an artificial heat reservoir. This ledger does not include conductor/background
-stress or claim conserved plasma+wall momentum. Exact scalar histories report
-snap, predictor/physical time bounds, source-invariant and terminal state bounds,
-and a snap-energy sensitivity bound; they are not conservation corrections.
+Per-wall counts include zero-weight tracers. A contact transfers signed momentum
+`m*w*(Q(vminus)-Q(vplus))` and heat `m*w*(Q(vminus)^2-Q(vplus)^2)/2` to its wall.
+The represented speed cannot grow under the rounded contraction, so the heat
+is nonnegative. `wall_work_transfer` reports the last step and
+`cumulative_wall_heat` sums accepted step transfers. The velocity-only wall event
+leaves charge, cloud shape and fields unchanged. The momentum ledger covers
+particle contact and excludes conductor and background stress. Snap, timing,
+source-invariant and terminal state bounds describe the certificate.
 
 All physical/clock/history work stages before publication. Ordinary writable
 CPU strided storage and public identities are preserved; scratch can change on
@@ -77,19 +85,23 @@ error. Special-store ancestry and forbidden aliases reject. OS protection
 changes, arbitrary custom setter failure and concurrent mutation/stepping remain
 outside that ordinary-write guarantee.
 
-Distinct checkpoint tag `:yee_impact_longitudinal_pic`, schema1, saves completed
-phase, original configuration bits, verbatim fields, ordered particles and every
-exposed ledger/history. Required versioned policies identify the numerical map,
-endpoint/coverage/cluster scope and zero wall charge/work law; max-root budget
-must match. Scalar/collection layouts and other model schemas cannot mix.
-Restore detaches all incoming values, rebuilds both private stages and reserves
-Vector capacity before publication; matched strided destinations retain their
-shape. No field projection or reconstruction occurs. Archives use the existing
-schema4 metadata/checksum container and atomic publication owners.
+Checkpoint tag `:yee_impact_longitudinal_pic` preserves the completed phase,
+original configuration bits, verbatim fields, ordered particles and histories.
+Elastic runs retain schema 1 and its original payload. When either wall is
+nonelastic, schema 2 requires matching stored coefficients and policy tags and
+includes the wall heat histories and total energy change. The root budget and
+particle layout must also match. Restore detaches input, rebuilds the private
+stages and reserves Vector capacity before publication. Matched strided
+destinations retain their shape. Use `load_checkpoint!` for raw snapshots and
+`load_archive!` for the existing checksummed run container.
 
 The existing longitudinal manual suite includes compact independent physical-
 volume/current/work, bounded travel-time refinement, mixed selected/nonselected
 particles, carried remainder clearance, common-time rejection, branch,
 late-failure/retry, view/empty/restart and concrete compiler controls. These now
-pass in the exact-main run linked above. Absorption/emission, circuits, multiple clusters, transverse walls,
-relativity, GPU/MPI and broader physical/cost acceptance remain separate work.
+pass in the earlier main run linked above. Restitution adds independent
+two-wall ballistic and charged two-interval current/work controls, a late
+unresolved departure with retry, and raw/archive continuation. Remote
+acceptance for schema 2 and broader physical and resource qualification are
+pending. Emission, circuits, multiple clusters, transverse walls, relativity and
+GPU/MPI remain separate work.

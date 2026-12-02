@@ -585,11 +585,13 @@ error bounds. Bounds refer to that step's original stored input under its
 conditional semidiscrete coverage contract, not the entire run's initial flow.
 
 `last_work` is the once-rounded signed sum of actual local source work;
-`last_energy_defect` is once-rounded complete rational DeltaK minus that sum.
-`last_physical_energy_change` is the complete rational Delta(K+U), rounded once.
-Neither is forced to zero. Fixed elastic wall charge/work are exact zero by
-law; wall impulse is signed global-x momentum delivered to each wall. This
-does not include conductor/background stress or imply total momentum conservation.
+`last_energy_defect` is the once-rounded particle energy change plus the wall
+heat minus that sum. `last_physical_energy_change` is the once-rounded live
+particle and field energy change. `last_total_energy_defect` includes the wall
+heat in the same complete change. `wall_work_transfer` is the exact per-wall
+received energy, and `cumulative_wall_heat` is its running total. Wall charge
+transfer is zero. Wall impulse is signed global-x momentum delivered through
+particle contact, excluding conductor and background stress.
 Read-only energy/Gauss may overflow; stored step histories remain finite.
 """
 function yee_impact_longitudinal_diagnostics(st::YeeImpactLongitudinalPIC{T}, particles) where {T}
@@ -601,6 +603,7 @@ function yee_impact_longitudinal_diagnostics(st::YeeImpactLongitudinalPIC{T}, pa
     _yl_validate_longitudinal_fields(st, st.fields)
     return merge(
         _yi_history_values(st),
+        _yi_wall_history(st),
         (
             last_impulse = map(copy, st.last_impulse),
             kinetic_energy = _kinetic_energy_checked(species, T, Val(false)),
@@ -609,7 +612,6 @@ function yee_impact_longitudinal_diagnostics(st::YeeImpactLongitudinalPIC{T}, pa
             right_plate_charge = st.right_plate_charge[],
             gauss_residual = _yee_closed_gauss_residual(st, species),
             wall_charge_transfer = ntuple(_ -> zero(_YeeImpactQ), 2),
-            wall_work_transfer = ntuple(_ -> zero(_YeeImpactQ), 2),
         ),
     )
 end

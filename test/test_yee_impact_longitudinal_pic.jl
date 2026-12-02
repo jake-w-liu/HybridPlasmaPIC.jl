@@ -12,12 +12,19 @@ function population(::Type{T}, x, v; q = zero(T), m = one(T), w = one(T)) where 
     ps.weight .= w
     return ps
 end
-function state(::Type{T}, particles; sigma = zero(T), width = T(0.125)) where {T}
+function state(
+    ::Type{T},
+    particles;
+    sigma = zero(T),
+    width = T(0.125),
+    normal_restitution = (one(T), one(T)),
+) where {T}
     st = YeeImpactLongitudinalPIC(
         YeeGrid((4,), (one(T),));
         shape = YeeTriangularCloud(width),
         left_plate_charge = sigma,
         max_root_refinements = 128,
+        normal_restitution,
     )
     init!(st, particles)
     return st
@@ -39,6 +46,7 @@ function snapshot(st, particles)
         map(copy, st.fields.E),
         map(copy, st.fields.B),
         H._yi_history_values(st),
+        H._yi_wall_history(st),
         st.right_plate_charge[],
     ))
 end
@@ -351,4 +359,126 @@ end
         end
     end
 end
+@testset "Per-wall passive restitution, phase and restart" begin
+    for T in (Float32, Float64)
+        e = (T(1 / 2), T(3 / 4))
+        ps = population(T, T[1/4, 3/4, 1/2], T[-1, 1, 0])
+        st = state(T, ps; normal_restitution = e)
+        step!(st, ps, T(1 / 2))
+        @test ps.x[1] == T[1/8, 13/16, 1/2] && ps.v[1] == T[1/2, -3/4, 0]
+        d = yee_impact_longitudinal_diagnostics(st, ps)
+        @test d.last_wall_count == (1, 1)
+        @test d.last_wall_impulse == (O.rat(-3 // 2), O.rat(7 // 4))
+        @test d.wall_work_transfer == d.cumulative_wall_heat == (O.rat(3 // 8), O.rat(7 // 32))
+        @test all(iszero, d.wall_charge_transfer) && all(iszero, d.gauss_residual)
+        @test d.last_physical_energy_change == T(-19 / 32)
+        @test iszero(d.last_energy_defect) && iszero(d.last_total_energy_defect)
+
+        saved = H._checkpoint_state(st, ps)
+        @test saved.schema_version === 2 && saved.normal_restitution === e
+        @test saved.reflection_policy === :passive_normal_restitution
+        rps = population(T, T[1/4, 3/4, 1/2], T[-1, 1, 0])
+        rs = state(T, rps; normal_restitution = e)
+        elastic = state(T, rps)
+        legacy = H._checkpoint_state(elastic, rps)
+        @test legacy.schema_version === 1 && !haskey(legacy, :normal_restitution)
+        @test legacy.reflection_policy === :elastic_center_wall
+        @test_throws ArgumentError H._restore_checkpoint_state!(elastic, rps, saved)
+        @test_throws ArgumentError H._restore_checkpoint_state!(rs, rps, legacy)
+        before = snapshot(rs, rps)
+        for corrupt in (
+            merge(saved, (normal_restitution = reverse(e),)),
+            merge(saved, (cumulative_wall_heat = (zero(O.Q), zero(O.Q)),)),
+            merge(saved, (wall_work_transfer = (-one(O.Q), one(O.Q)),)),
+            merge(saved, (coverage_policy_version = 1,)),
+        )
+            @test_throws ArgumentError H._restore_checkpoint_state!(rs, rps, corrupt)
+            @test isequal(snapshot(rs, rps), before)
+        end
+        mktempdir() do directory
+            file = joinpath(directory, "impact.bin")
+            archive = joinpath(directory, "impact.archive")
+            save_checkpoint(file, st, ps)
+            load_checkpoint!(rs, rps, file)
+            @test isequal(snapshot(rs, rps), snapshot(st, ps))
+            archive_run(archive, st, ps; rng_seed = 17)
+            load_archive!(rs, rps, archive)
+            step!(st, ps, T(1 / 2))
+            step!(rs, rps, T(1 / 2))
+            @test isequal(snapshot(rs, rps), snapshot(st, ps))
+            @test all(iszero, map(r -> r[], rs.last_wall_heat))
+            @test map(r -> r[], rs.cumulative_wall_heat) == d.cumulative_wall_heat
+        end
+
+        # The event and first field update are prepared normally. Inward
+        # speed underflows only when the accepted incoming velocity is restituted.
+        small = nextfloat(zero(T))
+        tracer = population(T, T[1/8], T[-1/4])
+        reject = state(T, tracer; normal_restitution = (small, one(T)))
+        before = snapshot(reject, tracer)
+        @test_throws ArgumentError("restituted impact velocity cannot depart the wall") (
+            step!(reject, tracer, one(T))
+        )
+        @test reject._stage[].event_candidates[1].x[1][1] == zero(T)
+        @test isequal(snapshot(reject, tracer), before)
+        tracer.v[1][1] = T(1 / 4)
+        step!(reject, tracer, one(T))
+        @test reject.step[] == 1 && tracer.x[1][1] == T(3 / 8)
+    end
+    g = YeeGrid((4,), (1.0f0,))
+    for e in ((0, 1), (Inf, 1), (1, NaN), (1.01, 1), (prevfloat(1.0), 1))
+        @test_throws ArgumentError YeeImpactLongitudinalPIC(
+            g; shape = YeeTriangularCloud(0.125f0), normal_restitution = e,
+        )
+    end
+end
+
+@testset "Charged restitution accounts for both actual current intervals" begin
+    T = Float64
+    q = O.rat
+    ps = population(T, T[1/128, 1/2], T[-1, 0]; q = one(T), w = T[1, 1/128])
+    st = state(T, ps; sigma = T(-2), normal_restitution = (T(1 / 2), one(T)))
+    x0, v0, E0 = copy(ps.x[1]), copy(ps.v[1]), copy(st.fields.E[1])
+    kinetic(v) = q(ps.m) * sum(p -> q(ps.weight[p]) * q(v[p])^2, eachindex(v)) / 2
+    step!(st, ps, T(1 / 64))
+    stage = st._stage[]
+    event = only(stage.event_candidates)
+    event_time = stage.roots[only(stage.contacts).bracket].hi
+    @test 0 < event_time < 1 // 64 && event.x[1][1] == 0
+    I1 = T.(O.cloud_impulse([ps], [x0], [event.x[1]], 4, 1, 1 / 8))
+    I2 = T.(O.cloud_impulse([ps], [event.x[1]], [ps.x[1]], 4, 1, 1 / 8))
+    @test any(!iszero, I1) && any(!iszero, I2)
+    E1, E2 = st._event_fields.E[1], st.fields.E[1]
+    @test all(O.rounded(e, q(a) - q(i)) for (e, a, i) in zip(E1, E0, I1))
+    @test all(O.rounded(e, q(a) - q(i)) for (e, a, i) in zip(E2, E1, I2))
+
+    # Independently recover the two first-chunk force kicks and compare the
+    # represented incoming speed implied by the measured wall momentum.
+    force(field, x) = q(st.g.dx[1]) *
+        sum(q(field[i]) * O.cloud_edge(x, i - 1, 4, 1, 1 / 8) for i = 1:4)
+    expected_half = q(v0[1]) + event_time * force(E0, x0[1]) / 2
+    half = T(expected_half)
+    @test O.rounded(half, expected_half)
+    mass = q(ps.m) * q(ps.weight[1])
+    d = yee_impact_longitudinal_diagnostics(st, ps)
+    vplus = q(event.v[1][1])
+    vminus = vplus + d.last_wall_impulse[1] / mass
+    @test vminus < 0 < vplus && q(T(vminus)) == vminus
+    @test O.rounded(T(vminus), q(half) + event_time * force(E1, event.x[1][1]) / 2)
+    @test O.rounded(event.v[1][1], -vminus / 2)
+    delivered = mass * (vminus^2 - vplus^2) / 2
+    @test d.wall_work_transfer == (delivered, zero(O.Q)) && delivered > 0
+
+    work = q(st.g.dx[1]) / 2 * sum(
+        q(i) * (q(a) + q(b)) for (I, Ea, Eb) in ((I1, E0, E1), (I2, E1, E2)) for
+        (i, a, b) in zip(I, Ea, Eb)
+    )
+    δK = kinetic(ps.v[1]) - kinetic(v0)
+    δU = q(st.g.dx[1]) * (sum(abs2, q.(E2)) - sum(abs2, q.(E0))) / 2
+    @test O.rounded(d.last_work, work)
+    @test O.rounded(d.last_energy_defect, δK + delivered - work)
+    @test O.rounded(d.last_physical_energy_change, δK + δU)
+    @test O.rounded(d.last_total_energy_defect, δK + δU + delivered)
+end
+
 end

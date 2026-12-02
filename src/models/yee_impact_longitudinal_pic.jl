@@ -80,10 +80,12 @@ end
 """
     YeeImpactLongitudinalPIC(g; shape::YeeTriangularCloud,
         background_charge=zero(T), left_plate_charge=zero(T),
-        max_root_refinements=precision(T))
+        max_root_refinements=precision(T), normal_restitution=(1,1))
 
-Nonrelativistic CPU Float32/64 longitudinal cloud PIC with elastic center-wall
-reflection. At most one certified contact cluster and two synchronized local
+Nonrelativistic CPU Float32/64 longitudinal cloud PIC with passive center-wall
+reflection. Set `normal_restitution=(left, right)` with each coefficient in
+`(0, 1]`. The represented outgoing velocity is the rounded product of minus
+the coefficient and the completed incoming velocity. The default is elastic. At most one certified contact cluster and two synchronized local
 KDK chunks are admitted per external step. All completed public centers are
 strict interior; initial wall contact, grazing, terminal contact, unresolved
 ordering, a second cluster or exhausted refinement reject atomically.
@@ -98,10 +100,11 @@ The root-refinement cap is a finite work budget, not a success tolerance.
 Call `init!`, then fixed-positive-dt `step!`. Original source configuration,
 counts/provenance and storage identities remain fixed until init/restore.
 Nearest rounding, gradual underflow and structurally zero transverse inputs
-are required. `last_energy_defect` is once-rounded complete rational DeltaK
-minus accepted local source work; it is generally nonzero and differs from
-`last_physical_energy_change`. Wall charge/work are zero by the fixed elastic
-law; exact represented wall momentum is delivered to each wall.
+are required. The wall receives the actual lost represented kinetic energy
+and signed normal momentum, with no charge transferred. `last_energy_defect`
+rounds the complete particle energy change plus wall heat minus source work.
+`last_physical_energy_change` covers the live particle and field energies.
+`last_total_energy_defect` also includes the received wall heat.
 
 Public array/Ref identities are retained. Private scratch may change on error.
 Storage must support ordinary Julia writes and alias detection; special-store
@@ -114,6 +117,7 @@ struct YeeImpactLongitudinalPIC{T,S<:YeeTriangularCloud,B,P}
     background_charge::B
     left_plate_charge::P
     max_root_refinements::Int
+    normal_restitution::NTuple{2,T}
     fields::YeeFields{1,T}
     time::Base.RefValue{T}
     step::Base.RefValue{Int}
@@ -128,6 +132,9 @@ struct YeeImpactLongitudinalPIC{T,S<:YeeTriangularCloud,B,P}
     cumulative_wall_count::NTuple{2,Base.RefValue{Int}}
     last_wall_impulse::NTuple{2,Base.RefValue{_YeeImpactQ}}
     cumulative_wall_impulse::NTuple{2,Base.RefValue{_YeeImpactQ}}
+    last_wall_heat::NTuple{2,Base.RefValue{_YeeImpactQ}}
+    cumulative_wall_heat::NTuple{2,Base.RefValue{_YeeImpactQ}}
+    last_total_energy_defect::Base.RefValue{T}
     last_electric_impulse::Base.RefValue{_YeeImpactQ}
     last_max_snap::Base.RefValue{_YeeImpactQ}
     last_snap_energy_bound::Base.RefValue{_YeeImpactQ}
@@ -178,15 +185,33 @@ function _yi_make_stage(populations, sources, ::Type{T}, n::Int) where {T}
     )
 end
 
+function _yi_restitution_values(values::Tuple{Real,Real}, ::Type{T}) where {T}
+    return map(values) do value
+        isfinite(value) && 0 < value <= 1 ||
+            throw(ArgumentError("normal restitution coefficients must be in (0, 1]"))
+        stored = _require_finite_positive_real("normal restitution", value, T)
+        (value == 1 || stored < one(T)) ||
+            throw(ArgumentError("nonelastic restitution must remain distinct from one at grid precision"))
+        return stored
+    end
+end
+
+_yi_restitution_values(values, ::Type) =
+    throw(ArgumentError("normal_restitution must be a pair of real coefficients (left, right)"))
+
+_yi_elastic(st::YeeImpactLongitudinalPIC) = all(isone, st.normal_restitution)
+
 function YeeImpactLongitudinalPIC(
     g::YeeGrid{1,T};
     shape::YeeTriangularCloud,
     background_charge = zero(T),
     left_plate_charge = zero(T),
     max_root_refinements = precision(T),
+    normal_restitution = (one(T), one(T)),
 ) where {T}
     g.periodic[1] && throw(ArgumentError("impact longitudinal PIC requires closed PEC"))
     cap = _require_positive_intlike("max_root_refinements", max_root_refinements)
+    restitution = _yi_restitution_values(normal_restitution, T)
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     fields, final, event = YeeFields(g), YeeFields(g), YeeFields(g)
@@ -199,6 +224,7 @@ function YeeImpactLongitudinalPIC(
         b,
         sigma,
         cap,
+        restitution,
         fields,
         Ref(zero(T)),
         Ref(0),
@@ -213,6 +239,9 @@ function YeeImpactLongitudinalPIC(
         ntuple(_ -> Ref(0), 2),
         ntuple(_ -> qref(), 2),
         ntuple(_ -> qref(), 2),
+        ntuple(_ -> qref(), 2),
+        ntuple(_ -> qref(), 2),
+        Ref(zero(T)),
         qref(),
         qref(),
         qref(),
@@ -232,8 +261,11 @@ YeeImpactLongitudinalPIC(g::YeeGrid; kwargs...) =
     throw(ArgumentError("impact longitudinal PIC requires one spatial dimension"))
 _yl_validate_longitudinal_fields(st::YeeImpactLongitudinalPIC, fields::YeeFields) =
     _yee_closed_validate_longitudinal_fields(st, fields)
-_yl_validate_populations(st::YeeImpactLongitudinalPIC, species) =
-    _yee_closed_validate_longitudinal_populations(st, species)
+function _yl_validate_populations(st::YeeImpactLongitudinalPIC, species)
+    all(e -> isfinite(e) && 0 < e <= 1, st.normal_restitution) ||
+        throw(ArgumentError("normal restitution coefficients must be in (0, 1]"))
+    return _yee_closed_validate_longitudinal_populations(st, species)
+end
 
 function _yee_impact_storage_arrays(st)
     _yee_check_shape(st._event_fields.E, st.g, true)
@@ -284,6 +316,9 @@ _yee_closed_references(st::YeeImpactLongitudinalPIC) = (
     st.cumulative_wall_count...,
     st.last_wall_impulse...,
     st.cumulative_wall_impulse...,
+    st.last_wall_heat...,
+    st.cumulative_wall_heat...,
+    st.last_total_energy_defect,
     st.last_electric_impulse,
     st.last_max_snap,
     st.last_snap_energy_bound,
@@ -451,12 +486,57 @@ function _yi_validate_history_values(s, g::YeeGrid{1,T}, count::Int) where {T}
     end
     return nothing
 end
+function _yi_wall_history(st::YeeImpactLongitudinalPIC)
+    return (
+        wall_work_transfer = map(r -> r[], st.last_wall_heat),
+        cumulative_wall_heat = map(r -> r[], st.cumulative_wall_heat),
+        last_total_energy_defect = st.last_total_energy_defect[],
+    )
+end
+
+function _yi_validate_wall_history(st::YeeImpactLongitudinalPIC{T}, history, wall) where {T}
+    heat, cumulative = wall.wall_work_transfer, wall.cumulative_wall_heat
+    heat isa NTuple{2,_YeeImpactQ} && cumulative isa NTuple{2,_YeeImpactQ} &&
+        all(_yi_finite_q, heat) && all(_yi_finite_q, cumulative) ||
+        throw(ArgumentError("invalid impact wall heat history"))
+    for side = 1:2
+        0 <= heat[side] <= cumulative[side] ||
+            throw(ArgumentError("invalid cumulative impact wall heat"))
+        if isone(st.normal_restitution[side]) || history.cumulative_wall_count[side] == 0
+            iszero(cumulative[side]) || throw(ArgumentError("wall with no dissipative contacts has heat"))
+        end
+        history.last_wall_count[side] == 0 && !iszero(heat[side]) &&
+            throw(ArgumentError("wall heat requires an impact in the last step"))
+        if history.last_wall_count[side] == history.cumulative_wall_count[side]
+            heat[side] == cumulative[side] ||
+                throw(ArgumentError("impact wall heat exceeds the recorded event history"))
+        end
+    end
+    total = wall.last_total_energy_defect
+    total isa T && isfinite(total) && total >= history.last_physical_energy_change ||
+        throw(ArgumentError("invalid impact total energy change"))
+    all(iszero, heat) && !isequal(total, history.last_physical_energy_change) &&
+        throw(ArgumentError("impact total energy change does not match zero wall heat"))
+    return nothing
+end
+
+function _yi_publish_wall_history!(st, wall)
+    for side = 1:2
+        st.last_wall_heat[side][] = wall.wall_work_transfer[side]
+        st.cumulative_wall_heat[side][] = wall.cumulative_wall_heat[side]
+    end
+    st.last_total_energy_defect[] = wall.last_total_energy_defect
+    return nothing
+end
+
 function _yi_validate_phase(st)
     count = 0
     for ps in st._stage[].candidates
         count = Base.checked_add(count, length(ps.weight))
     end
-    return _yi_validate_history_values(_yi_history_values(st), st.g, count)
+    history = _yi_history_values(st)
+    _yi_validate_history_values(history, st.g, count)
+    return _yi_validate_wall_history(st, history, _yi_wall_history(st))
 end
 
 function _yi_publish_extra_history_refs!(st, s)
@@ -509,6 +589,11 @@ function init!(st::YeeImpactLongitudinalPIC{T}, particles) where {T}
     st.right_plate_charge[] = right
     st.time[], st.step[], st.last_dt[], st.last_work[] = z, 0, z, z
     _yi_publish_extra_history_refs!(st, history)
+    _yi_publish_wall_history!(st, (
+        wall_work_transfer = (qz, qz),
+        cumulative_wall_heat = (qz, qz),
+        last_total_energy_defect = z,
+    ))
     st.initialized[] = true
     return st
 end
@@ -791,8 +876,11 @@ function _yi_carry!(st, species, cluster, geom)
     for i in eachindex(xerr)
         selected = stage.selected_side[i] != 0
         if selected
+            side = stage.selected_side[i]
             incoming = stage.terminal[2][i]
-            A[i] * cluster.width < incoming / 2 && V[i] * cluster.width < geom.L ||
+            departure = isone(st.normal_restitution[side]) ? incoming :
+                _exact_rational(st.normal_restitution[side]) * incoming
+            A[i] * cluster.width < departure / 2 && V[i] * cluster.width < geom.L ||
                 throw(ArgumentError("physical contact hull permits another wall event"))
         end
         xerr[i] =
@@ -809,7 +897,12 @@ function _yi_carry!(st, species, cluster, geom)
             cluster.delta * abs(stage.acceleration[1][i] + stage.acceleration[2][i]) / 2 +
             cluster.upper * aerr[i] / 2 +
             J[i] * cluster.upper^2 / 4
-        stage.selected_side[i] != 0 && (verr[i] += A[i] * cluster.width)
+        side = stage.selected_side[i]
+        if side != 0
+            e = st.normal_restitution[side]
+            isone(e) || (verr[i] *= _exact_rational(e))
+            verr[i] += A[i] * cluster.width
+        end
     end
     return nothing
 end
@@ -912,7 +1005,8 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     fill!(stage.selected_side, 0)
     _yi_first_brackets!(st, species, geom)
     cluster = nothing
-    counts, walls = (0, 0), (zero(_YeeImpactQ), zero(_YeeImpactQ))
+    qz = zero(_YeeImpactQ)
+    counts, walls, heat = (0, 0), (qz, qz), (qz, qz)
     if isempty(stage.roots)
         for i in eachindex(stage.selected_side), side = 1:2
             c = _yi_coefficients(st, species, i, side, stage.acceleration[1])
@@ -949,17 +1043,38 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
             i = stage.offsets[k] + p
             side = stage.selected_side[i]
             side == 0 && continue
-            incoming = side == 1 ? -_exact_rational(ps.v[1][p]) : _exact_rational(ps.v[1][p])
+            velocity = ps.v[1][p]
+            vminus = _exact_rational(velocity)
+            incoming = side == 1 ? -vminus : vminus
             incoming >= stage.terminal[2][i] / 2 ||
                 throw(ArgumentError("completed impact kick is not sufficiently incoming"))
             counts = Base.setindex(counts, Base.checked_add(counts[side], 1), side)
-            impulse =
-                2 *
-                _exact_rational(ps.m) *
-                _exact_rational(ps.weight[p]) *
-                _exact_rational(ps.v[1][p])
+            mass = _exact_rational(ps.m) * _exact_rational(ps.weight[p])
+            e = st.normal_restitution[side]
+            if isone(e)
+                # The elastic branch retains its native sign flip and exact impulse.
+                ps.v[1][p] = -velocity
+                impulse = 2 * mass * vminus
+            else
+                fraction = _exact_rational(e)
+                ideal = -fraction * vminus
+                outgoing = _from_exact(T, ideal)
+                isfinite(outgoing) && !_yl_stored_zero(outgoing) ||
+                    throw(ArgumentError("restituted impact velocity cannot depart the wall"))
+                vplus = _exact_rational(outgoing)
+                # Conversion of a contracted speed cannot amplify the original
+                # represented speed. Keep the actual heat, including rounding.
+                loss = mass * (vminus^2 - vplus^2) / 2
+                loss >= 0 || throw(ArgumentError("impact restitution transferred negative wall heat"))
+                heat = Base.setindex(heat, heat[side] + loss, side)
+                impulse = mass * (vminus - vplus)
+                stage.carried[2][i] += abs(vplus - ideal)
+                # The remainder's same-wall lower-speed proof starts with the
+                # restituted physical speed, not the incoming pre-wall bound.
+                stage.terminal[2][i] *= fraction
+                ps.v[1][p] = outgoing
+            end
             walls = Base.setindex(walls, walls[side] + impulse, side)
-            ps.v[1][p] = -ps.v[1][p]
         end
         remainder = _yi_clear_remainder!(st, cluster, geom)
         final_step = _yi_local_chunk!(
@@ -981,9 +1096,14 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     newK = _kinetic_energy_rational(stage.candidates)
     newU = _field_energy_rational(st._candidate.E, st._candidate.B, one(_YeeImpactQ), st.g.dx)
     lastwork = _from_exact(T, work)
-    defect = _from_exact(T, newK - oldK - work)
-    physical = _from_exact(T, (newK - oldK) + (newU - oldU))
-    all(isfinite, (newkinetic, lastwork, defect, physical)) ||
+    received = iszero(heat[1]) ? heat[2] : (iszero(heat[2]) ? heat[1] : sum(heat))
+    particle_change = newK - oldK
+    live_change = particle_change + (newU - oldU)
+    transfer = iszero(received) ? particle_change : particle_change + received
+    defect = _from_exact(T, transfer - work)
+    physical = _from_exact(T, live_change)
+    total = iszero(received) ? physical : _from_exact(T, live_change + received)
+    all(isfinite, (newkinetic, lastwork, defect, physical, total)) ||
         throw(ArgumentError("impact required energy/work diagnostics do not round finite"))
     for i in eachindex(stage.net_impulse)
         value = _from_exact(T, stage.net_impulse[i])
@@ -996,7 +1116,6 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     )
     cumulative_wall =
         (st.cumulative_wall_impulse[1][] + walls[1], st.cumulative_wall_impulse[2][] + walls[2])
-    qz = zero(_YeeImpactQ)
     snapenergy =
         cluster === nothing ? qz :
         geom.delta *
@@ -1023,7 +1142,16 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
         last_position_error_bound = maximum(stage.terminal[1]; init = qz),
         last_velocity_error_bound = maximum(stage.terminal[2]; init = qz),
     )
+    wall = (
+        wall_work_transfer = heat,
+        cumulative_wall_heat = ntuple(2) do side
+            previous = st.cumulative_wall_heat[side][]
+            iszero(heat[side]) ? previous : previous + heat[side]
+        end,
+        last_total_energy_defect = total,
+    )
     _yi_validate_history_values(history, st.g, last(stage.offsets))
+    _yi_validate_wall_history(st, history, wall)
     # All failing work precedes the first public store.
     for (ps, candidate) in zip(species, stage.candidates)
         copyto!(ps.x[1], candidate.x[1])
@@ -1033,6 +1161,7 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     foreach(copyto!, st.last_impulse, st._impulse)
     st.time[], st.step[], st.last_dt[], st.last_work[] = next_time, next_step, tau, lastwork
     _yi_publish_extra_history_refs!(st, history)
+    _yi_publish_wall_history!(st, wall)
     return st
 end
 

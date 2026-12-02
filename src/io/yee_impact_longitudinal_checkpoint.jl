@@ -28,6 +28,18 @@ const _YI_CHECKPOINT_POLICIES = (
     wall_transfer_policy = :fixed_elastic_zero_charge_work,
     wall_transfer_policy_version = 1,
 )
+const _YI_MATERIAL_CHECKPOINT_POLICIES = merge(
+    _YI_CHECKPOINT_POLICIES,
+    (
+        coverage_policy = :external_start_carried_contracted_wall_flow,
+        coverage_policy_version = 2,
+        reflection_policy = :passive_normal_restitution,
+        reflection_policy_version = 2,
+        wall_transfer_policy = :represented_momentum_and_kinetic_loss,
+        wall_transfer_policy_version = 2,
+    ),
+)
+
 const _YI_CHECKPOINT_FIELDS = (
     :integrator,
     :schema_version,
@@ -77,29 +89,66 @@ const _YI_CHECKPOINT_FIELDS = (
     :last_velocity_error_bound,
 )
 
-function _yi_validate_checkpoint_configuration(s, st::YeeImpactLongitudinalPIC)
+const _YI_MATERIAL_CHECKPOINT_EXTRA = (
+    :normal_restitution,
+    :cumulative_wall_heat,
+    :last_total_energy_defect,
+)
+
+function _yi_saved_wall_history(s)
+    if s.schema_version === 1
+        qz = zero(_YeeImpactQ)
+        return (
+            wall_work_transfer = (qz, qz),
+            cumulative_wall_heat = (qz, qz),
+            last_total_energy_defect = s.last_physical_energy_change,
+        )
+    end
+    return (
+        wall_work_transfer = s.wall_work_transfer,
+        cumulative_wall_heat = get(s, :cumulative_wall_heat, nothing),
+        last_total_energy_defect = get(s, :last_total_energy_defect, nothing),
+    )
+end
+
+function _yi_validate_checkpoint_configuration(s, st::YeeImpactLongitudinalPIC{T}) where {T}
     _yee_closed_validate_checkpoint_configuration(s, st)
+    elastic = s.schema_version === 1
+    policies = elastic ? _YI_CHECKPOINT_POLICIES : _YI_MATERIAL_CHECKPOINT_POLICIES
     all(
-        name -> getproperty(s, name) === getproperty(_YI_CHECKPOINT_POLICIES, name),
-        keys(_YI_CHECKPOINT_POLICIES),
+        name -> getproperty(s, name) === getproperty(policies, name),
+        keys(policies),
     ) || throw(ArgumentError("unsupported Yee impact checkpoint policy or version"))
     s.max_root_refinements isa Int &&
         s.max_root_refinements > 0 &&
         s.max_root_refinements === st.max_root_refinements ||
         throw(ArgumentError("checkpoint impact root budget does not match destination"))
-    for name in (:wall_charge_transfer, :wall_work_transfer)
-        values = getproperty(s, name)
-        values isa NTuple{2,Rational{BigInt}} &&
-            all(x -> denominator(x) > 0 && iszero(x), values) ||
-            throw(ArgumentError("checkpoint elastic wall charge/work transfers must be exact zero"))
+    charge = s.wall_charge_transfer
+    charge isa NTuple{2,_YeeImpactQ} &&
+        all(x -> denominator(x) > 0 && iszero(x), charge) ||
+        throw(ArgumentError("checkpoint reflecting wall charge transfers must be exact zero"))
+    if elastic
+        all(name -> !haskey(s, name), _YI_MATERIAL_CHECKPOINT_EXTRA) ||
+            throw(ArgumentError("elastic impact checkpoints cannot contain restitution history"))
+        work = s.wall_work_transfer
+        work isa NTuple{2,_YeeImpactQ} &&
+            all(x -> denominator(x) > 0 && iszero(x), work) ||
+            throw(ArgumentError("checkpoint elastic wall work transfers must be exact zero"))
+    else
+        _validate_checkpoint_container(s, _YI_MATERIAL_CHECKPOINT_EXTRA)
+        restitution = get(s, :normal_restitution, nothing)
+        restitution isa NTuple{2,T} &&
+            isequal(restitution, st.normal_restitution) ||
+            throw(ArgumentError("checkpoint normal restitution does not match destination"))
     end
     return nothing
 end
 
 function _validate_checkpoint_state(s, st::YeeImpactLongitudinalPIC{T}) where {T}
     _validate_checkpoint_container(s, (:integrator, :schema_version))
-    s.integrator === :yee_impact_longitudinal_pic && s.schema_version === 1 ||
-        throw(ArgumentError("unsupported Yee impact checkpoint integrator or schema"))
+    schema = _yi_elastic(st) ? 1 : 2
+    s.integrator === :yee_impact_longitudinal_pic && s.schema_version === schema ||
+        throw(ArgumentError("Yee impact checkpoint integrator or wall schema does not match destination"))
     _validate_checkpoint_container(s, _YI_CHECKPOINT_FIELDS)
     _yi_validate_checkpoint_configuration(s, st)
     s.initialized === true && s.phase === :ready ||
@@ -111,6 +160,7 @@ function _validate_checkpoint_state(s, st::YeeImpactLongitudinalPIC{T}) where {T
         count = Base.checked_add(count, length(ps.weight))
     end
     _yi_validate_history_values(s, st.g, count)
+    _yi_validate_wall_history(st, s, _yi_saved_wall_history(s))
     fields = _yee_closed_checkpoint_arrays(s, st, populations)
     _yl_validate_longitudinal_fields(st, fields)
     s.right_plate_charge isa Rational{BigInt} &&
@@ -127,9 +177,10 @@ function _yi_checkpoint_state(st::YeeImpactLongitudinalPIC{T}, species, layout) 
     st.initialized[] || throw(ArgumentError("Yee impact checkpoints require initialized state"))
     _yi_validate_bound(st, populations)
     _yl_validate_longitudinal_fields(st, st.fields)
+    elastic = _yi_elastic(st)
     config = (
         integrator = :yee_impact_longitudinal_pic,
-        schema_version = 1,
+        schema_version = elastic ? 1 : 2,
         D = 1,
         T = T,
         ncell = st.g.n,
@@ -152,9 +203,17 @@ function _yi_checkpoint_state(st::YeeImpactLongitudinalPIC{T}, species, layout) 
         phase = :ready,
         right_plate_charge = st.right_plate_charge[],
         wall_charge_transfer = ntuple(_ -> zero(Rational{BigInt}), 2),
-        wall_work_transfer = ntuple(_ -> zero(Rational{BigInt}), 2),
+        wall_work_transfer = map(r -> r[], st.last_wall_heat),
     )
-    return merge(config, _YI_CHECKPOINT_POLICIES, _yi_history_values(st))
+    history = _yi_history_values(st)
+    elastic && return merge(config, _YI_CHECKPOINT_POLICIES, history)
+    return merge(
+        config,
+        _YI_MATERIAL_CHECKPOINT_POLICIES,
+        history,
+        (normal_restitution = st.normal_restitution,),
+        _yi_wall_history(st),
+    )
 end
 
 _checkpoint_state(st::YeeImpactLongitudinalPIC, ps::ParticleSet) =
@@ -167,8 +226,10 @@ _yee_closed_make_stage(st::YeeImpactLongitudinalPIC, populations, sources, T) =
 
 function _yi_restore_checkpoint!(st::YeeImpactLongitudinalPIC, species, s, layout)
     populations, saved, stage = _yee_closed_checkpoint_restore_data(st, species, s, layout)
+    wall = _yi_saved_wall_history(saved)
     _yee_closed_restore_checkpoint_values!(st, populations, saved, stage)
     _yi_publish_extra_history_refs!(st, saved)
+    _yi_publish_wall_history!(st, wall)
     return st
 end
 
@@ -183,6 +244,11 @@ end
 
 function load_checkpoint!(st::YeeImpactLongitudinalPIC, species, path::AbstractString)
     return _restore_checkpoint_state!(st, species, deserialize(path))
+end
+
+"Verify the archive checksum and restore completed impact state and wall history."
+function load_archive!(st::YeeImpactLongitudinalPIC, species, path::AbstractString)
+    return _restore_checkpoint_state!(st, species, load_run(path).state)
 end
 
 function archive_run(

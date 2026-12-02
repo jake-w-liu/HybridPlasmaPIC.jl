@@ -11,6 +11,38 @@ JET/compiler behavior or complete-step resource costs.
 
 **Disposition:** under the acceptance premises below, this carried-error algebra certifies physical no-hidden-contact coverage from the original external-step stored state through its approximate cluster and full remaining duration. It never restarts the physical proof with zero errors at the numerical event. Conservative or inconclusive checks reject. This is a conditional mathematical contract, not proof that an implementation enforces it, runtime acceptance, or a global entire-run initial-trajectory/convergence theorem.
 
+## Passive normal restitution
+
+The derivation below gives the elastic case. With a fixed per-wall coefficient
+`0 < e <= 1`, the physical reflected speed contracts by e at contact. The field
+invariant is unchanged at the velocity jump because the positions and charges
+are unchanged. In the global bounds, a hit cannot increase speed. The same A, V
+and J upper bounds therefore apply within each segment up to the next own hit.
+
+The initial first-hit bound is still `nu_hit` for the true incoming speed.
+Within the hull, require `A*W < e*nu_hit/2` and `V*W < L`. After contact the
+physical departure speed starts at `e*nu_hit` or more. Since total velocity
+change until the hull ends is at most A*W, this gate excludes a same-wall
+return throughout the hull. The opposite-wall distance gate is unchanged.
+
+Complete the first numerical chunk before applying the wall law. Let
+`vplus=RN_T(-e*Q(vminus))` and `r=abs(Q(vplus)+e*Q(vminus))`. The true
+incoming error B contracts to e*B in the physical wall map. Thus the numerical
+post-wall velocity error at the common hull-end time is bounded by
+`e*B+r+A*W`. Use `e*nu_hit-A*W` as the same-wall inward-speed lower bound
+in section 5. Retain the measured numerical rounding term r and all position,
+source, force and time errors. Reject a represented zero outgoing velocity
+before building the remainder. These changes reduce algebraically to the
+existing contract at e=1, where the represented sign flip is exact.
+
+The instantaneous wall exchanges no charge or field work. On the represented
+particle path it receives the actual lost kinetic energy and signed momentum.
+Nearest rounding of the contracted speed cannot exceed the original
+representable speed because the original speed is itself a grid point. This
+is a passive law on the admitted single cluster, with no temperature or surface
+evolution. See the [model guide](YEE_IMPACT_LONGITUDINAL.md) for the ledgers and
+checkpoint policy.
+
 ## 1. Reference and independent global bounds
 
 The reference is the autonomous fixed-source finite-width longitudinal semidiscretization initialized from exact rational interpretations of this external step's stored x0/v0/E0. Set `Qp=q_p*w_p`, `alpha_p=q_p/m_p`, `h=Q(L)/N`, `delta=Q(stored_dx)`, and `a_cloud` to the original positive physical half-width. Plates/background/sources/counts remain fixed; reflection changes only velocity sign at the center's wall. There is no absorption, collision, antenna or explicit time-dependent forcing. Tau below is the resolved stored external duration interpreted exactly, rather than a reconstructed difference of public floating clocks.
