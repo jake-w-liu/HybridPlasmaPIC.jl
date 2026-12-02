@@ -1,0 +1,101 @@
+# Transverse conductive layer for Yee electromagnetic PIC
+
+`YeeElectromagneticPIC` can absorb transverse waves in a graded layer while
+advancing the actual charged particles and their three deposited currents.
+The model retains a closed 1D PEC grid and its strict interior particle
+admission. The layer dissipates field energy inside that grid.
+
+```julia
+grid = YeeGrid((64,), (1.0,))
+state = YeeElectromagneticPIC(grid;
+    shape = YeeTriangularCloud(0.05),
+    c = 1.0,
+    conductive_layer = (
+        cells = ((8, 12),),
+        peak_rate = ((16.0, 24.0),),
+        profile = :cubic,
+    ),
+)
+# Set finite transverse fields, with zero tangential E endpoints and zero Bx.
+init!(state, particles)
+step!(state, particles, 0.002)
+layer = yee_electromagnetic_diagnostics(state, particles).conductive_layer
+```
+
+The pairs give the lower and upper thickness in cells and the peak attenuation
+rate in inverse time. Each active side requires a positive thickness and rate.
+The layers leave at least one interior cell. A disabled side uses zero cells
+and zero rate. The default profile is `:quadratic`. The step must satisfy
+`dt * max(peak_rate[1]...) / 4 < 1` and the model's existing clock, CFL,
+rest-mode and particle-exit guards. The first successful positive step fixes
+the timestep. Omitting the layer or disabling both faces selects the original
+electromagnetic step.
+
+## Charge and field coupling
+
+Each layer half-step applies the implicit midpoint contraction
+`(1-r)/(1+r)`, where `r = dt * rate(x) / 4`. It samples the same graded
+profile at the nodes for Ey and Ez and at cell centers for By and Bz. Ex and
+Bx keep their stored values in both half-steps.
+
+The complete Boris–Yee step runs between the two half-steps. The first
+particle kick gathers from the pre-damped field. The actual drift endpoints
+and midpoint velocities determine the compatible longitudinal and transverse
+currents. The final kick gathers from the sourced field before the second
+damping half-step. The two damping half-steps leave charge and positions
+unchanged. The continuous damping law removes physical field power
+`dx * (sum(rate_E*(Ey^2+Ez^2)) + c^2*sum(rate_B*(By^2+Bz^2)))`,
+using the corresponding sampled rate in each sum. The damped semidiscrete
+system retains the base full-speed exit bound from its initial energy.
+
+Only the longitudinal current enters the 1D continuity law and the Ex update.
+The damping map adds no term to this law, to the discrete magnetic divergence,
+or to the free-plate charge. The base map's field and current rounding still
+applies. The transverse conductivity and magnetic attenuation are artificial
+sinks for this 1D wave layer. Particle exit and injection, CPML, multidimensional
+interfaces and physical surface evolution are outside this model.
+
+## Exact field ledger
+
+For every affected stored sample, the receiving face gets the exact decrease
+in its represented field energy. Use the Yee metric `dx/2` for E and
+`c^2*dx/2` for B. Each half-step contributes to the same pair of face
+receipts. Source work uses the actual integrated particle current and the
+electric fields immediately before and after the central sourced map. A
+positive value transfers energy out of the field. The final damping operation
+is outside that work interval.
+
+The exact signed field defect is the physical field-energy change plus both
+faces' damping loss and source work. Over an accepted run,
+
+```text
+U_current + sum(cumulative_face_loss) + cumulative_source_work
+    - initial_field_energy = cumulative_field_defect
+```
+
+The diagnostic reports each ledger's last-step and cumulative values.
+Call `init!` after reseeding fields to reset the ledger to the new field energy.
+The signed defect includes the difference between physical and modified
+Yee field energies and represented stepping errors. The ordinary particle
+energy-defect and physical total-energy diagnostics retain their original
+meanings.
+
+## State and validation
+
+Fields, particles, time and ledger publish together after complete validation.
+A rejected step leaves the completed public state intact. Scratch uses the
+existing Yee field candidate and one private pre-damped field buffer. The
+rate factors are shared by both half-steps and reused for the same timestep.
+
+The model's checkpoint tag stays `:yee_electromagnetic_pic`. Active layers
+require schema 3, which records the profile, destination precision rates and
+exact ledgers. Plain and both-disabled states retain schema 2. Restore
+requires the same layer configuration, validates the cumulative field
+balance, and detaches incoming values before publication. Both
+`load_checkpoint!(state, particles, path)` and
+`load_archive!(state, particles, path)` resume the completed state.
+
+The implementation has source-level review. Charged propagation and use of
+the layer in both polarizations, continuity inside the damping region, energy
+and face budgets, late rollback, restart continuation, reflection and resource
+measurements still need runtime qualification.

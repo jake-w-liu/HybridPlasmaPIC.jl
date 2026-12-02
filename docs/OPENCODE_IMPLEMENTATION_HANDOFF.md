@@ -175,9 +175,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04), [P05](#p05).
 
-**Current state:** Vacuum conductivity/ADE PML source exists; coupled/open scope incomplete. **Operator status:** open; owner not assigned.
+**Current state:** Vacuum conductivity/ADE PML source and a [closed 1D3V charged transverse layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) exist. Coupled particle exits and injections remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
-**Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/io/yee_pml_checkpoint.jl`.
+**Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`.
 
 **Deliver:** Measure existing layers; derive charge-compatible PIC/source exits and injection; add general CPML parameters/conditions only with a concrete operator contract.
 

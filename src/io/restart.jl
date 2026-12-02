@@ -41,7 +41,8 @@ Supports [`HybridStepper`](@ref), [`CAMCLStepper`](@ref),
 [`YeeConductiveLayer`](@ref),
 [`YeePML`](@ref),
 [`YeeLongitudinalPIC`](@ref),
-[`YeeElectromagneticPIC`](@ref), [`YeeImpactLongitudinalPIC`](@ref),
+[`YeeElectromagneticPIC`](@ref) with or without a transverse conductive layer,
+[`YeeImpactLongitudinalPIC`](@ref),
 and [`YeeAbsorbingLongitudinalPIC`](@ref).
 
 The archive captures the deterministic simulation state (model and shape

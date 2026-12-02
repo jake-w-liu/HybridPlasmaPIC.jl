@@ -89,6 +89,8 @@ records evidence for the current revision.
 - [docs/YEE_CONDUCTIVE_LAYER.md](YEE_CONDUCTIVE_LAYER.md)
   — graded scalar E/B conductivity, exact loss/work/field-defect budgets, fixed
   staggering and full nested restart; runtime acceptance remains open.
+- [Charged transverse layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) covers 1D3V
+  particle/current/field coupling, per-face loss, and continuation.
 - [docs/YEE_PML.md](YEE_PML.md) — causal directional ADE memories, midpoint KDK,
   signed exchange/field-defect budgets and complete restart; reflection/stability
   and runtime acceptance remain open.

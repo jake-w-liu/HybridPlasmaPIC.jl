@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `YeeElectromagneticPIC` can advance charged particles and fields with graded
+  transverse field attenuation, exact per-face loss, and raw/archive restart.
+  [Charged conductive layer](docs/YEE_TRANSVERSE_CONDUCTIVE_PIC.md).
 - `AdaptiveYeeTopology` builds a compatible 3D coarse/fine Yee complex with
   exact incidence operators and conservative restriction from aligned
   periodic or conducting uniform Yee grids.

@@ -135,12 +135,13 @@ samples the returning `(E_y-cB_z)/2` characteristic on an interior monitor.
 It covers one pulse, polarization and grid. A wider reflection campaign still
 needs incident frequency, angle, polarization, layer and grid variations.
 
-Diagonal conductivity changes electric and magnetic divergence in the layer;
-compatible curls alone still annihilate divergence. These artificial sink effects
-are not projected away. This layer cannot be attached to coupled PIC unchanged:
-particle/surface charge, magnetic-divergence and injection laws need a separate
-derivation. Oblique spectral reflection, including waves incident on
-edge/corner configurations, remains open.
+The vacuum layer damps normal and tangential components and can change
+electric and magnetic divergence. The closed 1D charged PIC uses the
+same graded profile with damping restricted to transverse components.
+Particle exit, injection and multidimensional coupled divergence still need
+their own boundary laws. Oblique spectral reflection in vacuum, including
+waves incident on edge and corner configurations, remains open.
+[Transverse conductive layer for Yee electromagnetic PIC](YEE_TRANSVERSE_CONDUCTIVE_PIC.md)
 
 ## Transactions and restart
 

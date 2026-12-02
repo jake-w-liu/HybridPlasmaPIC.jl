@@ -83,8 +83,62 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     return nothing
 end
 
+_ye_checkpoint_schema(st) = st._layer === nothing ? 2 : 3
+
+function _ye_layer_checkpoint_config(layer)
+    return (
+        cells = layer.cells,
+        peak_rate = layer.peak_rate,
+        profile = layer.profile,
+        policy = :symmetric_graded_transverse_cayley,
+        policy_version = 1,
+    )
+end
+
+_ye_layer_checkpoint_history(ledger) = (
+    initial_energy = ledger.initial_energy,
+    last_face_loss = ledger.last_face_loss,
+    total_face_loss = ledger.total_face_loss,
+    last_work = ledger.last_work,
+    total_work = ledger.total_work,
+    last_defect = ledger.last_defect,
+    total_defect = ledger.total_defect,
+)
+
+function _ye_read_layer_ledger(history)
+    names = fieldnames(_YeeEMLayerLedger)
+    _validate_checkpoint_container(history, names)
+    all(name -> getproperty(history, name) isa fieldtype(_YeeEMLayerLedger, name), names) ||
+        throw(ArgumentError("checkpoint transverse layer ledger types are invalid"))
+    return _YeeEMLayerLedger(map(name -> getproperty(history, name), names)...)
+end
+
+function _ye_validate_layer_checkpoint(s, st, fields)
+    layer = st._layer
+    if layer === nothing
+        !haskey(s, :layer) && !haskey(s, :layer_history) ||
+            throw(ArgumentError("plain Yee electromagnetic checkpoints cannot contain layer state"))
+        return nothing
+    end
+    _validate_checkpoint_container(s, (:layer, :layer_history))
+    expected = _ye_layer_checkpoint_config(layer)
+    typeof(s.layer) === typeof(expected) && isequal(s.layer, expected) ||
+        throw(ArgumentError("checkpoint transverse layer profile or policy does not match destination"))
+    ledger = _ye_read_layer_ledger(s.layer_history)
+    _ye_validate_layer_ledger(
+        st, ledger, _yee_layer_energy(fields, st), s.time, s.step, s.last_dt, s.last_work,
+    )
+    return nothing
+end
+
 function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
-    _yee_closed_validate_checkpoint_envelope(s, :yee_electromagnetic_pic)
+    if st._layer === nothing
+        _yee_closed_validate_checkpoint_envelope(s, :yee_electromagnetic_pic)
+    else
+        _validate_checkpoint_container(s, (:integrator, :schema_version))
+        s.integrator === :yee_electromagnetic_pic && s.schema_version === 3 ||
+            throw(ArgumentError("unsupported Yee electromagnetic checkpoint integrator or schema"))
+    end
     _validate_checkpoint_container(s, _YE_CHECKPOINT_FIELDS)
     _ye_validate_checkpoint_configuration(s, st)
     s.initialized === true && s.phase === :ready || throw(
@@ -114,6 +168,7 @@ function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _yl_validate_populations(st, populations)
     fields = _yee_closed_checkpoint_arrays(s, st, populations)
     _ye_validate_fields(st, fields)
+    _ye_validate_layer_checkpoint(s, st, fields)
     s.right_plate_charge isa Rational{BigInt} &&
         s.right_plate_charge == _yl_right_plate(st, populations) ||
         throw(ArgumentError("checkpoint derived right plate charge is inconsistent with sources"))
@@ -128,9 +183,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         throw(ArgumentError("Yee electromagnetic checkpoints require initialized state"))
     _yl_validate_bound(st, populations)
     _ye_validate_fields(st, st.fields)
-    return (
+    config = (
         integrator = :yee_electromagnetic_pic,
-        schema_version = 2,
+        schema_version = _ye_checkpoint_schema(st),
         D = 1,
         T = T,
         ncell = st.g.n,
@@ -182,6 +237,17 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         last_modified_energy_defect = st.last_modified_energy_defect[],
         last_physical_energy_change = st.last_physical_energy_change[],
     )
+    layer = st._layer
+    layer === nothing && return config
+    ledger = layer.ledger[]
+    _ye_validate_layer_ledger(
+        st, ledger, _yee_layer_energy(st.fields, st), st.time[], st.step[],
+        st.last_dt[], st.last_work[],
+    )
+    return merge(
+        config,
+        (layer = _ye_layer_checkpoint_config(layer), layer_history = _ye_layer_checkpoint_history(ledger)),
+    )
 end
 
 _checkpoint_state(st::YeeElectromagneticPIC, ps::ParticleSet) =
@@ -191,9 +257,12 @@ _checkpoint_state(st::YeeElectromagneticPIC, species::AbstractVector) =
 
 function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
     populations, saved, stage = _yee_closed_checkpoint_restore_data(st, species, s, layout)
+    layer = st._layer
+    ledger = layer === nothing ? nothing : _ye_read_layer_ledger(saved.layer_history)
     _yee_closed_restore_checkpoint_values!(st, populations, saved, stage)
     st.last_modified_energy_defect[] = saved.last_modified_energy_defect
     st.last_physical_energy_change[] = saved.last_physical_energy_change
+    layer === nothing || (layer.ledger[] = ledger)
     return st
 end
 
@@ -208,6 +277,11 @@ end
 
 function load_checkpoint!(st::YeeElectromagneticPIC, species, path::AbstractString)
     return _restore_checkpoint_state!(st, species, deserialize(path))
+end
+
+"""Verify the archive checksum and restore completed electromagnetic PIC state."""
+function load_archive!(st::YeeElectromagneticPIC, species, path::AbstractString)
+    return _restore_checkpoint_state!(st, species, load_run(path).state)
 end
 
 function archive_run(
