@@ -113,12 +113,14 @@ jobs:
             "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
             2>&1 | tee distributed-fft-metadata.log
       - name: Run physical-pencil model lifecycles
-        if: ${{ !cancelled() && matrix.ranks == 2 && steps.distributed-fft-setup.outcome == 'success' }}
-        timeout-minutes: 30
+        if: ${{ !cancelled() && steps.distributed-fft-setup.outcome == 'success' }}
+        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 30 }}
+        env:
+          MPI_RANKS: ${{ matrix.ranks }}
         run: |
           set -euo pipefail
           julia --project=. tools/ci_distributed_fft.jl models \
-            "$RUNNER_TEMP/distributed-fft-env" 2 \
+            "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models.log
       - name: Upload mpi-smoke log
         if: always()
@@ -134,8 +136,14 @@ jobs:
           if-no-files-found: warn
 
   distributed-models-latest:
-    name: Physical-pencil models (latest Julia, 2-rank)
+    name: Physical-pencil models (latest Julia, ${{ matrix.ranks }}-rank)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    env:
+      MPI_RANKS: ${{ matrix.ranks }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -148,21 +156,21 @@ jobs:
         run: |
           set -euo pipefail
           julia --project=. tools/ci_distributed_fft.jl prepare \
-            "$RUNNER_TEMP/distributed-models-env" 2 \
+            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models-setup.log
       - name: Run physical-pencil model lifecycles
-        timeout-minutes: 30
+        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 30 }}
         shell: bash
         run: |
           set -euo pipefail
           julia --project=. tools/ci_distributed_fft.jl models \
-            "$RUNNER_TEMP/distributed-models-env" 2 \
+            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models.log
       - name: Retain physical-pencil output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: distributed-models-latest-${{ github.sha }}
+          name: distributed-models-latest-${{ matrix.ranks }}-ranks-${{ github.sha }}
           path: |
             distributed-models-setup.log
             distributed-models.log
