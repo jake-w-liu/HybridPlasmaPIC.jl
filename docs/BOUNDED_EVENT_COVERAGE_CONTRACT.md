@@ -1,13 +1,12 @@
-# Carried-error contract for one event cluster
+# Carried-error contract for longitudinal reflection
 
-Reviewed 2026-11-02. **Conditional contract; implemented source awaits
-exact-revision GitHub acceptance.**
-[`YeeImpactLongitudinalPIC`](YEE_IMPACT_LONGITUDINAL.md) implements these carried
-checks for zero contacts or one connected reflection cluster per external step
-on a closed longitudinal 1D grid with finite clouds and nonrelativistic CPU
-Float32/64 particles. The derivation and source share the canonical cloud/current, original-force, exact source-row and
-work owners. Source review does not establish runtime correctness, convergence,
-JET/compiler behavior or complete-step resource costs.
+`YeeImpactLongitudinalPIC` uses this conditional contract for certified
+reflection clusters on a closed longitudinal 1D grid with finite clouds and
+nonrelativistic CPU Float32/64 particles. Sections 1–7 describe the original
+one-cluster policy and establish the local ingredients for the sequence
+extension below. Both policies use the canonical cloud current, original
+force, exact-source row and work calculation. Runtime and complete-step
+cost verification for the sequence remain pending. [Model guide](YEE_IMPACT_LONGITUDINAL.md)
 
 **Disposition:** under the acceptance premises below, this carried-error algebra certifies physical no-hidden-contact coverage from the original external-step stored state through its approximate cluster and full remaining duration. It never restarts the physical proof with zero errors at the numerical event. Conservative or inconclusive checks reject. This is a conditional mathematical contract, not proof that an implementation enforces it, runtime acceptance, or a global entire-run initial-trajectory/convergence theorem.
 
@@ -252,9 +251,55 @@ private owners shared by the reflection source candidate. Its `_yi_carry!` and
 they do not restart the physical proof from a zero-error numerical contact state.
 Existing event-free methods retain their routing.
 
-This contract presumes exact original operands, fixed valid sources, genuine first-hit certificates, physical nongrazing/ordering and AW/VW gates, s-in-hull, actual completed residuals, numerical remainder checks and every carried physical clearance test. No clipped interval, heuristic tie, exhausted refinement, unsupported second cluster or zero-error reset is success. It covers one external step from its stored original state, not a global entire-run initial-trajectory theorem or a point/sheath/contact/absorption model. Wall ledgers, transactions, restart, clocks and implementation resource limits
-are described in the [model guide](YEE_IMPACT_LONGITUDINAL.md). Source enforcement
-is implemented; exact-revision GitHub numerical, convergence, rollback/restart,
-JET/compiler, formatting/CI and complete-step cost acceptance remain pending.
-Absorption, multiple clusters per external step, transverse walls and backend
-integration remain outside this candidate; CAP-002B remains open.
+The one-cluster policy presumes exact original operands, fixed valid sources,
+genuine first-hit certificates, physical nongrazing and ordering, the AW/VW
+gates, a numerical duration inside the hull, actual completed residuals and
+full carried physical clearance. Its bounds cover one external step from its
+stored state. Wall ledgers, transactions, restart and clocks are described
+in the model guide.
+
+## 8. Sequences of contact clusters
+
+With a larger event budget, the first cluster uses the same certificate.
+After that cluster let (S) be the represented elapsed time and let
+([L,H]) enclose the common true postcluster time from the original step.
+The next numerical horizon is `tau-S`. Any physical terminal duration lies
+in `[tau-H, tau-L]`. For a candidate cluster with relative physical hull
+`[a,b]`, require `0<a<=b<tau-H` and choose a numerical event duration
+`s in [a,b]`. After resolving it the elapsed time is `S+s` and the new
+absolute hull is `[L+a,H+b]`. This carries event-time uncertainty even if the
+true ordering inside each cluster differs from the numerical simultaneous
+wall update.
+
+For each particle, use Section 5’s position tube `H_p(t)` to certify the next
+first physical hit. The interval proof must have positive clearance on the
+other wall and through the prefix of the selected wall. For a particle
+departing its previous wall, the zero numerical root is excluded and true
+starting distance is nonnegative. Its lower speed is the greater of the
+inward-speed bound from the previous physical contact and the stored inward
+speed minus its carried error. Acceleration bounded by `A_p` gives strictly
+positive physical distance for `0<t<=vL_p/A_p` (all positive t when
+`A_p=0`). After that prefix, the minimum of the distance polynomial must
+exceed the carried tube on the checked interval. With a zero tube, the first
+exact nongrazing return may attain equality at its certified endpoint.
+Numerical roots and the physical incoming slope must meet the same
+nongrazing and common-time requirements as the first cluster.
+
+Let `(xi_x,xi_v,xi_a)` be the carried errors at the start of an interval.
+Sections 3–4 continue to apply with two additions. For a nonselected
+particle, add `xi_x+s*xi_v+s^2*xi_a/2` to the common hull position bound.
+For all particles, add `xi_v+b*xi_a/2` to the incoming velocity bound, from
+the unknown starting velocity and the trapezoid’s initial acceleration.
+The exact signed field-invariant defect continues accumulating across all
+intervals. A selected particle’s new wall fixes its hull position relative to
+the numerical wall as in Section 3, and its velocity bound undergoes the
+same restitution contraction and represented rounding correction as before.
+
+Each interval deposits the canonical current between its actual finite-cloud
+endpoints and computes its own field work. The velocity jump has zero
+duration and deposits no current. The last interval needs strict numerical
+and physical clearance on the full possible remaining duration. Its bound
+uses the absolute clock enclosure in Section 6. A later rejection leaves all
+completed public arrays, clock and receipts at the original boundary.
+This covers the fixed-source 1D reflection law. Capture, absorption,
+transverse walls and backend integration remain separate work.

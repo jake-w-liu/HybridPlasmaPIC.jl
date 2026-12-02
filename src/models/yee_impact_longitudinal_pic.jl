@@ -80,15 +80,18 @@ end
 """
     YeeImpactLongitudinalPIC(g; shape::YeeTriangularCloud,
         background_charge=zero(T), left_plate_charge=zero(T),
-        max_root_refinements=precision(T), normal_restitution=(1,1))
+        max_root_refinements=precision(T), max_contact_clusters=1,
+        normal_restitution=(1,1))
 
 Nonrelativistic CPU Float32/64 longitudinal cloud PIC with passive center-wall
 reflection. Set `normal_restitution=(left, right)` with each coefficient in
 `(0, 1]`. The represented outgoing velocity is the rounded product of minus
-the coefficient and the completed incoming velocity. The default is elastic. At most one certified contact cluster and two synchronized local
-KDK chunks are admitted per external step. All completed public centers are
-strict interior; initial wall contact, grazing, terminal contact, unresolved
-ordering, a second cluster or exhausted refinement reject atomically.
+the coefficient and the completed incoming velocity. The default is elastic.
+The default one-cluster policy advances at most two local KDK chunks. Set
+`max_contact_clusters > 1` to admit a bounded sequence of certified clusters
+with carried physical error intervals. Completed public centers are strict
+interior. Initial wall contact, unresolved or grazing contacts, terminal
+contacts and exhausted event/refinement budgets reject the complete step.
 
 Internal durations, gathers and factors remain rational through the canonical
 Boris map. Only final half-kick velocities, coordinates, current and fields
@@ -117,6 +120,7 @@ struct YeeImpactLongitudinalPIC{T,S<:YeeTriangularCloud,B,P}
     background_charge::B
     left_plate_charge::P
     max_root_refinements::Int
+    max_contact_clusters::Int
     normal_restitution::NTuple{2,T}
     fields::YeeFields{1,T}
     time::Base.RefValue{T}
@@ -207,10 +211,12 @@ function YeeImpactLongitudinalPIC(
     background_charge = zero(T),
     left_plate_charge = zero(T),
     max_root_refinements = precision(T),
+    max_contact_clusters = 1,
     normal_restitution = (one(T), one(T)),
 ) where {T}
     g.periodic[1] && throw(ArgumentError("impact longitudinal PIC requires closed PEC"))
-    cap = _require_positive_intlike("max_root_refinements", max_root_refinements)
+    root_cap = _require_positive_intlike("max_root_refinements", max_root_refinements)
+    cluster_cap = _require_positive_intlike("max_contact_clusters", max_contact_clusters)
     restitution = _yi_restitution_values(normal_restitution, T)
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
@@ -223,7 +229,8 @@ function YeeImpactLongitudinalPIC(
         shape,
         b,
         sigma,
-        cap,
+        root_cap,
+        cluster_cap,
         restitution,
         fields,
         Ref(zero(T)),
@@ -407,7 +414,7 @@ _yi_q_history_values(s) = (
     s.last_velocity_error_bound,
 )
 _yi_finite_q(x) = x isa _YeeImpactQ && denominator(x) > 0
-function _yi_validate_history_values(s, g::YeeGrid{1,T}, count::Int) where {T}
+function _yi_validate_history_values(s, g::YeeGrid{1,T}, count::Int, clusters::Int = 1) where {T}
     _yl_validate_phase_values(
         s.initialized,
         s.time,
@@ -447,8 +454,9 @@ function _yi_validate_history_values(s, g::YeeGrid{1,T}, count::Int) where {T}
             (s.cumulative_wall_count[side] != 0 || iszero(s.cumulative_wall_impulse[side])) ||
             throw(ArgumentError("zero impact count has nonzero momentum"))
     end
-    sum(BigInt, s.last_wall_count) <= count &&
-        sum(BigInt, s.cumulative_wall_count) <= BigInt(s.step) * count ||
+    contact_cap = BigInt(clusters) * count
+    sum(BigInt, s.last_wall_count) <= contact_cap &&
+        sum(BigInt, s.cumulative_wall_count) <= BigInt(s.step) * contact_cap ||
         throw(ArgumentError("impact counts exceed completed step scope"))
     if sum(BigInt, s.last_wall_count) == 0
         all(
@@ -535,7 +543,7 @@ function _yi_validate_phase(st)
         count = Base.checked_add(count, length(ps.weight))
     end
     history = _yi_history_values(st)
-    _yi_validate_history_values(history, st.g, count)
+    _yi_validate_history_values(history, st.g, count, st.max_contact_clusters)
     return _yi_validate_wall_history(st, history, _yi_wall_history(st))
 end
 
@@ -648,9 +656,14 @@ function _yi_minimum(c, lo, hi)
     return value
 end
 
-function _yi_first_root(c, horizon, i, side)
+function _yi_first_root(c, horizon, i, side, departing::Bool = false)
     z = zero(horizon)
-    c[1] > 0 || throw(ArgumentError("impact initial center is not strict interior"))
+    if departing
+        iszero(c[1]) && c[2] > 0 ||
+            throw(ArgumentError("impact private departure must start inward from the selected wall"))
+    else
+        c[1] > 0 || throw(ArgumentError("impact initial center is not strict interior"))
+    end
     stationary = iszero(c[3]) ? z : -c[2] / c[3]
     points = 0 < stationary < horizon ? (z, stationary, horizon) : (z, horizon)
     for j = 1:length(points)-1
@@ -669,23 +682,26 @@ function _yi_first_root(c, horizon, i, side)
     end
     return nothing
 end
-function _yi_first_brackets!(st, species, geom)
+function _yi_first_brackets!(st, species, geom, path = nothing)
     stage = st._stage[]
     empty!(stage.roots)
+    first = path === nothing ? 1 : path.first
+    horizon = path === nothing ? geom.tau : path.duration
     for i in eachindex(stage.selected_side), side = 1:2
-        c = _yi_coefficients(st, species, i, side, stage.acceleration[1])
-        root = _yi_first_root(c, geom.tau, i, side)
+        c = _yi_coefficients(st, species, i, side, stage.acceleration[first])
+        departing = path !== nothing && path.departed[i] == side
+        root = _yi_first_root(c, horizon, i, side, departing)
         root === nothing || push!(stage.roots, root)
     end
     return nothing
 end
-function _yi_refine!(st, species)
+function _yi_refine!(st, species, first = 1)
     stage = st._stage[]
     for k in eachindex(stage.roots)
         r = stage.roots[k]
         r.exact && continue
         r.refinements < st.max_root_refinements || continue
-        c = _yi_coefficients(st, species, r.particle, r.side, stage.acceleration[1])
+        c = _yi_coefficients(st, species, r.particle, r.side, stage.acceleration[first])
         middle = (r.lo + r.hi) / 2
         value = _yi_polynomial(c, middle)
         lo, hi = value > 0 ? (middle, r.hi) : value < 0 ? (r.lo, middle) : (middle, middle)
@@ -722,7 +738,66 @@ function _yi_physical_contact(st, species, rootindex, geom)
     incoming > 0 || return nothing
     return _YeeImpactContact(rootindex, lo, hi, incoming)
 end
-function _yi_contacts!(st, species, geom)
+function _yi_position_tube(stage, i, t)
+    xerr, verr, aerr = stage.carried
+    return xerr[i] + t * verr[i] + t^2 * aerr[i] / 2 + stage.bounds[3][i] * t^3 / 6
+end
+
+function _yi_continued_clear(stage, path, i, side, c, horizon, H; endpoint_root = false)
+    start = zero(horizon)
+    if path.departed[i] == side
+        # The physical center starts at nonnegative distance with a certified
+        # inward speed. Establish a positive prefix before testing a same-wall return.
+        A, _, J = stage.bounds
+        inward = max(path.inward[i], c[2] - stage.carried[2][i])
+        inward > 0 || return false
+        acceleration = c[3] - stage.carried[3][i]
+        inward + acceleration * horizon / 2 - J[i] * horizon^2 / 6 > 0 &&
+            return !endpoint_root
+        if iszero(A[i])
+            return !endpoint_root
+        end
+        start = min(horizon, inward / A[i])
+        start == horizon && return !endpoint_root
+    end
+    minimum = _yi_minimum(c, start, horizon)
+    return endpoint_root ? minimum >= 0 : minimum > H
+end
+
+function _yi_continued_contact(st, species, rootindex, path)
+    stage = st._stage[]
+    r = stage.roots[rootindex]
+    c = _yi_coefficients(st, species, r.particle, r.side, stage.acceleration[path.first])
+    nu = -max(_yi_slope(c, r.lo), _yi_slope(c, r.hi))
+    nu > 0 || return nothing
+    # The tube is bounded over a local trial horizon and is used only if
+    # the enlarged physical interval fits strictly before any terminal time.
+    horizon = min(path.terminal_lo, 2 * r.hi)
+    H = _yi_position_tube(stage, r.particle, horizon)
+    width = 2H / nu
+    lo, hi = r.lo - width, r.hi + width
+    0 < lo <= hi <= horizon && hi < path.terminal_lo || return nothing
+    maximum_slope = max(_yi_slope(c, lo), _yi_slope(c, hi))
+    maximum_slope <= -nu / 2 || return nothing
+    exact = r.exact && iszero(H)
+    if exact
+        _yi_polynomial(c, lo) == 0 || return nothing
+    else
+        _yi_polynomial(c, lo) > H && _yi_polynomial(c, hi) < -H || return nothing
+    end
+    _yi_continued_clear(stage, path, r.particle, r.side, c, lo, H; endpoint_root = exact) ||
+        return nothing
+    other = 3 - r.side
+    opposite = _yi_coefficients(st, species, r.particle, other, stage.acceleration[path.first])
+    _yi_continued_clear(stage, path, r.particle, other, opposite, hi, H) || return nothing
+    _, verr, aerr = stage.carried
+    incoming = -maximum_slope - verr[r.particle] - hi * aerr[r.particle] -
+               stage.bounds[3][r.particle] * hi^2 / 2
+    incoming > 0 || return nothing
+    return _YeeImpactContact(rootindex, lo, hi, incoming)
+end
+
+function _yi_contacts!(st, species, geom, path = nothing)
     stage = st._stage[]
     empty!(stage.contacts)
     # Only a particle's first predictor branch may claim its first physical hit.
@@ -746,7 +821,8 @@ function _yi_contacts!(st, species, geom)
             k == chosen && continue
             r.hi < stage.roots[k].lo || return false
         end
-        contact = _yi_physical_contact(st, species, chosen, geom)
+        contact = path === nothing ? _yi_physical_contact(st, species, chosen, geom) :
+            _yi_continued_contact(st, species, chosen, path)
         contact === nothing && return false
         push!(stage.contacts, contact)
     end
@@ -868,7 +944,7 @@ function _yi_force_error(stage, i, k, weighted, errors, rho, geom)
                2 * geom.field / (geom.a * geom.h) * errors[i]
            )
 end
-function _yi_carry!(st, species, cluster, geom)
+function _yi_carry!(st, species, cluster, geom, first = 1, next = 2, continued = false)
     stage = st._stage[]
     A, V, J = stage.bounds
     xerr, verr, aerr = stage.carried
@@ -883,18 +959,24 @@ function _yi_carry!(st, species, cluster, geom)
             A[i] * cluster.width < departure / 2 && V[i] * cluster.width < geom.L ||
                 throw(ArgumentError("physical contact hull permits another wall event"))
         end
-        xerr[i] =
-            selected ? V[i] * cluster.width :
-            abs(dx[i]) + J[i] * cluster.duration^3 / 6 + V[i] * cluster.delta
+        if selected
+            xerr[i] = V[i] * cluster.width
+        else
+            s = cluster.duration
+            tube = continued ? _yi_position_tube(stage, i, s) : J[i] * s^3 / 6
+            xerr[i] = abs(dx[i]) + tube + V[i] * cluster.delta
+        end
     end
     weighted = _yi_weighted_error(stage, species, xerr)
     rho = maximum(abs, stage.rho)
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
+        initial = continued ? verr[i] + cluster.upper * aerr[i] / 2 : zero(rho)
         aerr[i] = _yi_force_error(stage, i, k, weighted, xerr, rho, geom)
         verr[i] =
+            initial +
             abs(kappa[i]) +
-            cluster.delta * abs(stage.acceleration[1][i] + stage.acceleration[2][i]) / 2 +
+            cluster.delta * abs(stage.acceleration[first][i] + stage.acceleration[next][i]) / 2 +
             cluster.upper * aerr[i] / 2 +
             J[i] * cluster.upper^2 / 4
         side = stage.selected_side[i]
@@ -937,28 +1019,34 @@ function _yi_clear_remainder!(st, cluster, geom)
 end
 
 function _yi_terminal!(st, species, cluster, geom)
+    if cluster === nothing
+        return _yi_terminal_bounds!(st, species, geom, nothing, geom.tau, geom.tau, zero(geom.tau), 1, 2)
+    end
+    return _yi_terminal_bounds!(
+        st, species, geom, st._stage[].event_candidates,
+        geom.tau - cluster.upper, geom.tau - cluster.lower, cluster.delta, 2, 3,
+    )
+end
+
+function _yi_terminal_bounds!(st, species, geom, source, lower, horizon, delta, first, next)
     stage = st._stage[]
     X, V = stage.terminal
     J = stage.bounds[3]
     dx, kappa = stage.residual
-    event = cluster !== nothing
-    horizon = event ? geom.tau - cluster.lower : geom.tau
-    lower = event ? geom.tau - cluster.upper : geom.tau
-    first = event ? 2 : 1
-    next = event ? 3 : 2
+    event = source !== nothing
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
         if event
             xerr, verr, aerr = stage.carried
-            v = _exact_rational(stage.event_candidates[k].v[1][p])
-            acceleration = stage.acceleration[2][i]
+            v = _exact_rational(source[k].v[1][p])
+            acceleration = stage.acceleration[first][i]
             Z = max(abs(v + acceleration * lower), abs(v + acceleration * horizon))
             X[i] =
                 xerr[i] +
                 horizon * verr[i] +
                 horizon^2 * aerr[i] / 2 +
                 J[i] * horizon^3 / 6 +
-                cluster.delta * Z +
+                delta * Z +
                 abs(dx[i])
         else
             X[i] = abs(dx[i]) + J[i] * horizon^3 / 6
@@ -974,10 +1062,135 @@ function _yi_terminal!(st, species, cluster, geom)
             V[i] +=
                 stage.carried[2][i] +
                 horizon * stage.carried[3][i] / 2 +
-                cluster.delta * abs(stage.acceleration[first][i] + stage.acceleration[next][i]) / 2
+                delta * abs(stage.acceleration[first][i] + stage.acceleration[next][i]) / 2
         end
     end
     return nothing
+end
+
+function _yi_reflect!(st::YeeImpactLongitudinalPIC{T}, particles, receipt) where {T}
+    stage = st._stage[]
+    counts, walls, heat = receipt.counts, receipt.walls, receipt.heat
+    for (k, ps) in enumerate(particles), p in eachindex(ps.weight)
+        i = stage.offsets[k] + p
+        side = stage.selected_side[i]
+        side == 0 && continue
+        velocity = ps.v[1][p]
+        vminus = _exact_rational(velocity)
+        incoming = side == 1 ? -vminus : vminus
+        incoming >= stage.terminal[2][i] / 2 ||
+            throw(ArgumentError("completed impact kick is not sufficiently incoming"))
+        counts = Base.setindex(counts, Base.checked_add(counts[side], 1), side)
+        mass = _exact_rational(ps.m) * _exact_rational(ps.weight[p])
+        e = st.normal_restitution[side]
+        if isone(e)
+            # The elastic branch retains its native sign flip and exact impulse.
+            ps.v[1][p] = -velocity
+            impulse = 2 * mass * vminus
+        else
+            fraction = _exact_rational(e)
+            ideal = -fraction * vminus
+            outgoing = _from_exact(T, ideal)
+            isfinite(outgoing) && !_yl_stored_zero(outgoing) ||
+                throw(ArgumentError("restituted impact velocity cannot depart the wall"))
+            vplus = _exact_rational(outgoing)
+            # Conversion of a contracted speed cannot amplify the original
+            # represented speed. Keep the actual heat, including rounding.
+            loss = mass * (vminus^2 - vplus^2) / 2
+            loss >= 0 || throw(ArgumentError("impact restitution transferred negative wall heat"))
+            heat = Base.setindex(heat, heat[side] + loss, side)
+            impulse = mass * (vminus - vplus)
+            stage.carried[2][i] += abs(vplus - ideal)
+            # The remainder's same-wall lower-speed proof starts with the
+            # restituted physical speed, not the incoming pre-wall bound.
+            stage.terminal[2][i] *= fraction
+            ps.v[1][p] = outgoing
+        end
+        walls = Base.setindex(walls, walls[side] + impulse, side)
+    end
+    return (counts = counts, walls = walls, heat = heat)
+end
+
+function _yi_contact_summary(summary, cluster, geom, physical_time_error)
+    snap = cluster.charge_snap
+    energy = geom.delta * (geom.field * snap / geom.h + geom.M * snap^2 / (2 * geom.h))
+    return (
+        max_snap = max(summary.max_snap, cluster.max_snap),
+        energy = summary.energy + energy,
+        predictor_time = max(summary.predictor_time, cluster.predictor_error),
+        physical_time = max(summary.physical_time, physical_time_error),
+    )
+end
+
+function _yi_repeated_chunks!(st, geom, cluster, work, electric, receipt, summary)
+    stage = st._stage[]
+    source, oldfields = stage.event_candidates, st._event_fields
+    destination, newfields = stage.candidates, st._candidate
+    first, next = 2, 3
+    departed = similar(stage.selected_side)
+    inward = similar(stage.terminal[2])
+    elapsed, lower, upper = cluster.duration, cluster.lower, cluster.upper
+    completed = 1
+    while true
+        # Relative duration of the numerical remainder and its physical interval.
+        # Previous cluster windows were expressed relative to the true prior state.
+        duration = geom.tau - elapsed
+        path = (
+            first = first,
+            duration = duration,
+            terminal_lo = geom.tau - upper,
+            terminal_hi = geom.tau - lower,
+            departed = departed,
+            inward = inward,
+        )
+        copyto!(departed, stage.selected_side)
+        for i in eachindex(inward)
+            inward[i] = iszero(departed[i]) ? zero(duration) :
+                stage.terminal[2][i] - stage.bounds[1][i] * cluster.width
+        end
+        _yi_first_brackets!(st, source, geom, path)
+        if isempty(stage.roots)
+            for i in eachindex(departed), side = 1:2
+                c = _yi_coefficients(st, source, i, side, stage.acceleration[first])
+                H = _yi_position_tube(stage, i, path.terminal_hi)
+                _yi_continued_clear(stage, path, i, side, c, path.terminal_hi, H) ||
+                    throw(ArgumentError("carried physical remainder clearance is inconclusive"))
+            end
+            local_step = _yi_local_chunk!(
+                st, source, oldfields, destination, newfields, duration, first, next, false,
+            )
+            delta = max(duration - path.terminal_lo, path.terminal_hi - duration)
+            _yi_terminal_bounds!(
+                st, source, geom, source, path.terminal_lo, path.terminal_hi, delta, first, next,
+            )
+            return (
+                candidates = destination,
+                fields = newfields,
+                work = work + local_step.work,
+                electric = electric + local_step.electric,
+                receipt = receipt,
+                summary = summary,
+            )
+        end
+        completed < st.max_contact_clusters ||
+            throw(ArgumentError("impact contact-cluster budget is exhausted"))
+        cluster = _yi_certify_cluster!(st, source, geom, path)
+        local_step = _yi_local_chunk!(
+            st, source, oldfields, destination, newfields, cluster.duration, first, next, true,
+        )
+        _yi_carry!(st, source, cluster, geom, first, next, true)
+        receipt = _yi_reflect!(st, destination, receipt)
+        work += local_step.work
+        electric += local_step.electric
+        elapsed += cluster.duration
+        lower += cluster.lower
+        upper += cluster.upper
+        summary = _yi_contact_summary(summary, cluster, geom, max(elapsed - lower, upper - elapsed))
+        completed += 1
+        source, destination = destination, source
+        oldfields, newfields = newfields, oldfields
+        first, next = next, first
+    end
 end
 
 function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
@@ -1004,9 +1217,10 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     fill!(stage.net_impulse, zero(_YeeImpactQ))
     fill!(stage.selected_side, 0)
     _yi_first_brackets!(st, species, geom)
-    cluster = nothing
     qz = zero(_YeeImpactQ)
-    counts, walls, heat = (0, 0), (qz, qz), (qz, qz)
+    receipt = (counts = (0, 0), walls = (qz, qz), heat = (qz, qz))
+    summary = (max_snap = qz, energy = qz, predictor_time = qz, physical_time = qz)
+    candidates, fields = stage.candidates, st._candidate
     if isempty(stage.roots)
         for i in eachindex(stage.selected_side), side = 1:2
             c = _yi_coefficients(st, species, i, side, stage.acceleration[1])
@@ -1014,87 +1228,39 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
                 throw(ArgumentError("physical no-contact certificate is inconclusive"))
         end
         local_step = _yi_local_chunk!(
-            st,
-            species,
-            st.fields,
-            stage.candidates,
-            st._candidate,
-            geom.tau,
-            1,
-            2,
-            false,
+            st, species, st.fields, candidates, fields, geom.tau, 1, 2, false,
         )
         work, electric = local_step.work, local_step.electric
+        _yi_terminal!(st, species, nothing, geom)
     else
         cluster = _yi_certify_cluster!(st, species, geom)
         local_step = _yi_local_chunk!(
-            st,
-            species,
-            st.fields,
-            stage.event_candidates,
-            st._event_fields,
-            cluster.duration,
-            1,
-            2,
-            true,
+            st, species, st.fields, stage.event_candidates, st._event_fields, cluster.duration, 1, 2, true,
         )
         _yi_carry!(st, species, cluster, geom)
-        for (k, ps) in enumerate(stage.event_candidates), p in eachindex(ps.weight)
-            i = stage.offsets[k] + p
-            side = stage.selected_side[i]
-            side == 0 && continue
-            velocity = ps.v[1][p]
-            vminus = _exact_rational(velocity)
-            incoming = side == 1 ? -vminus : vminus
-            incoming >= stage.terminal[2][i] / 2 ||
-                throw(ArgumentError("completed impact kick is not sufficiently incoming"))
-            counts = Base.setindex(counts, Base.checked_add(counts[side], 1), side)
-            mass = _exact_rational(ps.m) * _exact_rational(ps.weight[p])
-            e = st.normal_restitution[side]
-            if isone(e)
-                # The elastic branch retains its native sign flip and exact impulse.
-                ps.v[1][p] = -velocity
-                impulse = 2 * mass * vminus
-            else
-                fraction = _exact_rational(e)
-                ideal = -fraction * vminus
-                outgoing = _from_exact(T, ideal)
-                isfinite(outgoing) && !_yl_stored_zero(outgoing) ||
-                    throw(ArgumentError("restituted impact velocity cannot depart the wall"))
-                vplus = _exact_rational(outgoing)
-                # Conversion of a contracted speed cannot amplify the original
-                # represented speed. Keep the actual heat, including rounding.
-                loss = mass * (vminus^2 - vplus^2) / 2
-                loss >= 0 || throw(ArgumentError("impact restitution transferred negative wall heat"))
-                heat = Base.setindex(heat, heat[side] + loss, side)
-                impulse = mass * (vminus - vplus)
-                stage.carried[2][i] += abs(vplus - ideal)
-                # The remainder's same-wall lower-speed proof starts with the
-                # restituted physical speed, not the incoming pre-wall bound.
-                stage.terminal[2][i] *= fraction
-                ps.v[1][p] = outgoing
-            end
-            walls = Base.setindex(walls, walls[side] + impulse, side)
+        receipt = _yi_reflect!(st, stage.event_candidates, receipt)
+        summary = _yi_contact_summary(summary, cluster, geom, cluster.delta)
+        if st.max_contact_clusters == 1
+            remainder = _yi_clear_remainder!(st, cluster, geom)
+            final_step = _yi_local_chunk!(
+                st, stage.event_candidates, st._event_fields, candidates, fields, remainder, 2, 3, false,
+            )
+            work = local_step.work + final_step.work
+            electric = local_step.electric + final_step.electric
+            _yi_terminal!(st, species, cluster, geom)
+        else
+            sequence = _yi_repeated_chunks!(
+                st, geom, cluster, local_step.work, local_step.electric, receipt, summary,
+            )
+            candidates, fields = sequence.candidates, sequence.fields
+            work, electric = sequence.work, sequence.electric
+            receipt, summary = sequence.receipt, sequence.summary
         end
-        remainder = _yi_clear_remainder!(st, cluster, geom)
-        final_step = _yi_local_chunk!(
-            st,
-            stage.event_candidates,
-            st._event_fields,
-            stage.candidates,
-            st._candidate,
-            remainder,
-            2,
-            3,
-            false,
-        )
-        work = local_step.work + final_step.work
-        electric = local_step.electric + final_step.electric
     end
-    _yi_terminal!(st, species, cluster, geom)
-    newkinetic = kinetic_energy(stage.candidates)
-    newK = _kinetic_energy_rational(stage.candidates)
-    newU = _field_energy_rational(st._candidate.E, st._candidate.B, one(_YeeImpactQ), st.g.dx)
+    counts, walls, heat = receipt.counts, receipt.walls, receipt.heat
+    newkinetic = kinetic_energy(candidates)
+    newK = _kinetic_energy_rational(candidates)
+    newU = _field_energy_rational(fields.E, fields.B, one(_YeeImpactQ), st.g.dx)
     lastwork = _from_exact(T, work)
     received = iszero(heat[1]) ? heat[2] : (iszero(heat[2]) ? heat[1] : sum(heat))
     particle_change = newK - oldK
@@ -1116,10 +1282,6 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     )
     cumulative_wall =
         (st.cumulative_wall_impulse[1][] + walls[1], st.cumulative_wall_impulse[2][] + walls[2])
-    snapenergy =
-        cluster === nothing ? qz :
-        geom.delta *
-        (geom.field * cluster.charge_snap / geom.h + geom.M * cluster.charge_snap^2 / (2 * geom.h))
     history = (
         initialized = true,
         time = next_time,
@@ -1134,10 +1296,10 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
         last_wall_impulse = walls,
         cumulative_wall_impulse = cumulative_wall,
         last_electric_impulse = electric,
-        last_max_snap = cluster === nothing ? qz : cluster.max_snap,
-        last_snap_energy_bound = snapenergy,
-        last_predictor_time_error = cluster === nothing ? qz : cluster.predictor_error,
-        last_physical_time_error = cluster === nothing ? qz : cluster.delta,
+        last_max_snap = summary.max_snap,
+        last_snap_energy_bound = summary.energy,
+        last_predictor_time_error = summary.predictor_time,
+        last_physical_time_error = summary.physical_time,
         last_source_invariant_error = maximum(abs, stage.rho),
         last_position_error_bound = maximum(stage.terminal[1]; init = qz),
         last_velocity_error_bound = maximum(stage.terminal[2]; init = qz),
@@ -1150,14 +1312,14 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
         end,
         last_total_energy_defect = total,
     )
-    _yi_validate_history_values(history, st.g, last(stage.offsets))
+    _yi_validate_history_values(history, st.g, last(stage.offsets), st.max_contact_clusters)
     _yi_validate_wall_history(st, history, wall)
     # All failing work precedes the first public store.
-    for (ps, candidate) in zip(species, stage.candidates)
+    for (ps, candidate) in zip(species, candidates)
         copyto!(ps.x[1], candidate.x[1])
         copyto!(ps.v[1], candidate.v[1])
     end
-    copyto!(st.fields.E[1], st._candidate.E[1])
+    copyto!(st.fields.E[1], fields.E[1])
     foreach(copyto!, st.last_impulse, st._impulse)
     st.time[], st.step[], st.last_dt[], st.last_work[] = next_time, next_step, tau, lastwork
     _yi_publish_extra_history_refs!(st, history)
@@ -1178,8 +1340,10 @@ function _yi_ulp(::Type{T}, scale::_YeeImpactQ) where {T}
     end
     return quantum >= 0 ? (BigInt(1) << quantum) // BigInt(1) : BigInt(1) // (BigInt(1) << -quantum)
 end
-function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom) where {T}
+function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path = nothing) where {T}
     stage = st._stage[]
+    first = path === nothing ? 1 : path.first
+    horizon = path === nothing ? geom.tau : path.terminal_hi
     isempty(stage.contacts) && return nothing
     last = 1
     upper = stage.contacts[1].hi
@@ -1202,10 +1366,15 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom) where
     # Every omitted particle has physical first-hit clearance through the hull.
     for i in eachindex(stage.selected_side)
         stage.selected_side[i] != 0 && continue
-        H = stage.bounds[3][i] * geom.tau^3 / 6
         for side = 1:2
-            c = _yi_coefficients(st, species, i, side, stage.acceleration[1])
-            _yi_minimum(c, zero(s), upper) > H || return nothing
+            c = _yi_coefficients(st, species, i, side, stage.acceleration[first])
+            if path === nothing
+                _yi_minimum(c, zero(s), upper) > stage.bounds[3][i] * geom.tau^3 / 6 ||
+                    return nothing
+            else
+                H = _yi_position_tube(stage, i, upper)
+                _yi_continued_clear(stage, path, i, side, c, upper, H) || return nothing
+            end
         end
     end
     eta, maxsnap, Rcharge = zero(s), zero(s), zero(s)
@@ -1213,7 +1382,7 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom) where
         r = stage.roots[contact.bracket]
         ps, p, k = _yi_particle(stage, species, r.particle)
         x, v = _exact_rational(ps.x[1][p]), _exact_rational(ps.v[1][p])
-        field = stage.gather[1][r.particle]
+        field = stage.gather[first][r.particle]
         qz = zero(field)
         out = _yee_particle_half_kick(
             (ps.v[1][p], zero(T), zero(T)),
@@ -1228,10 +1397,10 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom) where
         wall = r.side == 1 ? zero(s) : geom.L
         snap = wall - free
         abs(snap) <= 4 * _yi_ulp(T, abs(x) + abs(s * u)) || return nothing
-        c = _yi_coefficients(st, species, r.particle, r.side, stage.acceleration[1])
+        c = _yi_coefficients(st, species, r.particle, r.side, stage.acceleration[first])
         nu = -max(_yi_slope(c, min(s, r.lo)), _yi_slope(c, max(s, r.hi)))
         nu > 0 || return nothing
-        predictor = wall - (x + s * v + stage.acceleration[1][r.particle] * s^2 / 2)
+        predictor = wall - (x + s * v + stage.acceleration[first][r.particle] * s^2 / 2)
         eta = max(eta, abs(predictor) / nu)
         maxsnap = max(maxsnap, abs(snap))
         stage.residual[1][r.particle] = snap
@@ -1241,14 +1410,14 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom) where
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
         x, v = _exact_rational(ps.x[1][p]), _exact_rational(ps.v[1][p])
-        V[i] * eta + A[i] * eta^2 / 2 <= 4 * _yi_ulp(T, abs(x) + geom.tau * V[i]) &&
-            2A[i] * eta <= 4 * _yi_ulp(T, abs(v) + geom.tau * A[i]) || return nothing
+        V[i] * eta + A[i] * eta^2 / 2 <= 4 * _yi_ulp(T, abs(x) + horizon * V[i]) &&
+            2A[i] * eta <= 4 * _yi_ulp(T, abs(v) + horizon * A[i]) || return nothing
         snap = abs(stage.residual[1][i])
         force =
             abs(stage.factors[k]) *
             geom.delta *
             (geom.M / geom.h * Rcharge + 2 * geom.field / (geom.a * geom.h) * snap)
-        s / 2 * force <= 4 * _yi_ulp(T, abs(v) + geom.tau * A[i]) || return nothing
+        s / 2 * force <= 4 * _yi_ulp(T, abs(v) + horizon * A[i]) || return nothing
     end
     return (
         duration = s,
@@ -1262,17 +1431,19 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom) where
         charge_snap = Rcharge,
     )
 end
-_yi_cluster(st::YeeImpactLongitudinalPIC{T}, species, geom) where {T} =
-    _yee_longitudinal_cluster_candidate(st, T, species, geom)
+_yi_cluster(st::YeeImpactLongitudinalPIC{T}, species, geom, path = nothing) where {T} =
+    _yee_longitudinal_cluster_candidate(st, T, species, geom, path)
 
-function _yi_certify_cluster!(st, species, geom)
+function _yi_certify_cluster!(st, species, geom, path = nothing)
+    first = path === nothing ? 1 : path.first
     for iteration = 0:st.max_root_refinements
-        if _yi_contacts!(st, species, geom)
-            cluster = _yi_cluster(st, species, geom)
+        if _yi_contacts!(st, species, geom, path)
+            cluster = path === nothing ? _yi_cluster(st, species, geom) :
+                _yi_cluster(st, species, geom, path)
             cluster === nothing || return cluster
         end
         iteration == st.max_root_refinements && break
-        _yi_refine!(st, species)
+        _yi_refine!(st, species, first)
     end
     throw(ArgumentError("impact root/cluster certificate is unresolved within its finite budget"))
 end

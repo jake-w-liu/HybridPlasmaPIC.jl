@@ -40,6 +40,23 @@ const _YI_MATERIAL_CHECKPOINT_POLICIES = merge(
     ),
 )
 
+const _YI_REPEATED_CHECKPOINT_POLICIES = merge(
+    _YI_MATERIAL_CHECKPOINT_POLICIES,
+    (
+        event_policy = :bounded_certified_cluster_sequence,
+        event_policy_version = 2,
+        coverage_policy = :external_start_carried_cluster_sequence,
+        coverage_policy_version = 3,
+    ),
+)
+
+_yi_checkpoint_schema(st) = st.max_contact_clusters > 1 ? 3 : (_yi_elastic(st) ? 1 : 2)
+function _yi_checkpoint_policies(schema)
+    schema === 1 && return _YI_CHECKPOINT_POLICIES
+    schema === 2 && return _YI_MATERIAL_CHECKPOINT_POLICIES
+    return _YI_REPEATED_CHECKPOINT_POLICIES
+end
+
 const _YI_CHECKPOINT_FIELDS = (
     :integrator,
     :schema_version,
@@ -114,7 +131,7 @@ end
 function _yi_validate_checkpoint_configuration(s, st::YeeImpactLongitudinalPIC{T}) where {T}
     _yee_closed_validate_checkpoint_configuration(s, st)
     elastic = s.schema_version === 1
-    policies = elastic ? _YI_CHECKPOINT_POLICIES : _YI_MATERIAL_CHECKPOINT_POLICIES
+    policies = _yi_checkpoint_policies(s.schema_version)
     all(
         name -> getproperty(s, name) === getproperty(policies, name),
         keys(policies),
@@ -123,6 +140,13 @@ function _yi_validate_checkpoint_configuration(s, st::YeeImpactLongitudinalPIC{T
         s.max_root_refinements > 0 &&
         s.max_root_refinements === st.max_root_refinements ||
         throw(ArgumentError("checkpoint impact root budget does not match destination"))
+    if s.schema_version === 3
+        get(s, :max_contact_clusters, nothing) === st.max_contact_clusters ||
+            throw(ArgumentError("checkpoint impact cluster budget does not match destination"))
+    else
+        !haskey(s, :max_contact_clusters) ||
+            throw(ArgumentError("single-cluster impact checkpoints cannot contain a cluster budget"))
+    end
     charge = s.wall_charge_transfer
     charge isa NTuple{2,_YeeImpactQ} &&
         all(x -> denominator(x) > 0 && iszero(x), charge) ||
@@ -146,7 +170,7 @@ end
 
 function _validate_checkpoint_state(s, st::YeeImpactLongitudinalPIC{T}) where {T}
     _validate_checkpoint_container(s, (:integrator, :schema_version))
-    schema = _yi_elastic(st) ? 1 : 2
+    schema = _yi_checkpoint_schema(st)
     s.integrator === :yee_impact_longitudinal_pic && s.schema_version === schema ||
         throw(ArgumentError("Yee impact checkpoint integrator or wall schema does not match destination"))
     _validate_checkpoint_container(s, _YI_CHECKPOINT_FIELDS)
@@ -159,7 +183,7 @@ function _validate_checkpoint_state(s, st::YeeImpactLongitudinalPIC{T}) where {T
     for ps in populations
         count = Base.checked_add(count, length(ps.weight))
     end
-    _yi_validate_history_values(s, st.g, count)
+    _yi_validate_history_values(s, st.g, count, st.max_contact_clusters)
     _yi_validate_wall_history(st, s, _yi_saved_wall_history(s))
     fields = _yee_closed_checkpoint_arrays(s, st, populations)
     _yl_validate_longitudinal_fields(st, fields)
@@ -177,10 +201,10 @@ function _yi_checkpoint_state(st::YeeImpactLongitudinalPIC{T}, species, layout) 
     st.initialized[] || throw(ArgumentError("Yee impact checkpoints require initialized state"))
     _yi_validate_bound(st, populations)
     _yl_validate_longitudinal_fields(st, st.fields)
-    elastic = _yi_elastic(st)
+    schema = _yi_checkpoint_schema(st)
     config = (
         integrator = :yee_impact_longitudinal_pic,
-        schema_version = elastic ? 1 : 2,
+        schema_version = schema,
         D = 1,
         T = T,
         ncell = st.g.n,
@@ -206,10 +230,13 @@ function _yi_checkpoint_state(st::YeeImpactLongitudinalPIC{T}, species, layout) 
         wall_work_transfer = map(r -> r[], st.last_wall_heat),
     )
     history = _yi_history_values(st)
-    elastic && return merge(config, _YI_CHECKPOINT_POLICIES, history)
+    schema === 1 && return merge(config, _YI_CHECKPOINT_POLICIES, history)
+    if schema === 3
+        config = merge(config, (max_contact_clusters = st.max_contact_clusters,))
+    end
     return merge(
         config,
-        _YI_MATERIAL_CHECKPOINT_POLICIES,
+        _yi_checkpoint_policies(schema),
         history,
         (normal_restitution = st.normal_restitution,),
         _yi_wall_history(st),
