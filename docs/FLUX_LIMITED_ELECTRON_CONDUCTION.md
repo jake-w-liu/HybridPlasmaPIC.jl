@@ -211,6 +211,7 @@ Julia CI and full-step resource validation are pending for the field-aligned
 extension. Its controls compare against independent dense-tensor Fourier rows,
 test the omitted physical component's effect, and exercise the lifecycle and
 restart. The state-dependent tensor still needs independent varying-temperature
-flux, cap, timestep, rollback and restart acceptance. Mixed cold fronts,
-arbitrary coefficient fields, physical boundaries, implicit, device and MPI
-execution remain outside this implementation.
+flux, cap, timestep, rollback and restart acceptance. Mixed cold fronts in
+periodic 1D use the [separate face flux-limited closure](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+Arbitrary coefficient fields, physical boundaries, implicit, device and MPI
+execution remain outside the spectral implementation.

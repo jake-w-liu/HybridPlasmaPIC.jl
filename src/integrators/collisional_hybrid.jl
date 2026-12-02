@@ -91,6 +91,8 @@ function _validate_collisional_model(inner::HybridStepper{D,T}) where {D,T}
     T <: Union{Float32,Float64} ||
         throw(ArgumentError("CollisionalHybridStepper requires Float32 or Float64"))
     model = inner.model
+    model.closure isa FaceFluxLimitedConductingElectrons &&
+        throw(ArgumentError("face flux-limited conduction requires a standalone HybridStepper"))
     model.closure isa
     Union{IsothermalElectrons,EvolvingElectrons,_ScalarTransportClosure,CGLElectrons} || throw(
         ArgumentError(

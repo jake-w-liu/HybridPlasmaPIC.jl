@@ -92,14 +92,16 @@ length, resized as needed. Pass one proton `ParticleSet` or a vector of positive
 ion populations to [`init!`](@ref) and [`step!`](@ref), after setting the initial
 field in `stepper.fields.B`. With [`EvolvingElectrons`](@ref),
 [`TransportElectrons`](@ref), [`ConductingElectrons`](@ref),
-[`FieldAlignedConductingElectrons`](@ref) or [`FluxLimitedConductingElectrons`](@ref), also set finite nonnegative pressure
+[`FieldAlignedConductingElectrons`](@ref), [`FluxLimitedConductingElectrons`](@ref)
+or [`FaceFluxLimitedConductingElectrons`](@ref), also set finite nonnegative pressure
 in `stepper.fields.pe`; initialization preserves it. Algebraic closures compute
 pressure from their constitutive law. Scalar transport closures additionally
 allocate the carried ion force and its rollback copy (six grid arrays).
 Conducting closures also own a derived exact pressure/density quotient grid.
 Field-aligned conduction adds a norm grid and D gradient grids. Flux limiting
 uses 2D channel grids, a transformed row, a heat-source grid and a cap grid.
-All are derived scratch, including when conductivities start at zero.
+Face flux limiting reuses exact nodal and face work arrays and retains the
+work and entropy history of accepted steps. The arrays are derived scratch.
 """
 mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:HybridModel,W}
     g::FourierGrid{D,T}
@@ -175,6 +177,14 @@ end
 
 function _validate_conduction_substep(st::HybridStepper{D,T}, h::T) where {D,T}
     closure = st.model.closure
+    if closure isa FaceFluxLimitedConductingElectrons
+        _face_conduction_active(closure) || return nothing
+        isfinite(h) && h > zero(T) ||
+            throw(ArgumentError("face conduction requires a positive resolved subcycle"))
+        _exact_rational(h) * _face_conduction_decay(closure, minimum(st.fn), st.g) < 1 ||
+            throw(ArgumentError("face conduction subcycle violates the strict positive transport bound"))
+        return nothing
+    end
     # The flux-limited conductivity bound uses each actual pressure stage.
     closure isa _FluxLimitedTransportClosure && return nothing
     κ = _electron_conductivity(closure, T)
@@ -203,6 +213,10 @@ function _validate_frozen_conduction_substep(h::T, γ::T, κ, nmin, g) where {T}
 end
 
 _validate_conduction_stage(st, h, quotient, ::ElectronClosure) = nothing
+_rk_conductivity(closure::ElectronClosure, ::Type{T}) where {T} =
+    _electron_conductivity(closure, T)
+_rk_conductivity(::FaceFluxLimitedConductingElectrons, ::Type{T}) where {T} = zero(T)
+
 function _validate_conduction_stage(
     st::HybridStepper{D,T},
     h,
@@ -244,11 +258,14 @@ end
 
 Return a grid-precision downward-rounded recommendation using this RK4
 stepper's magnetic transport coefficients. Active conducting closures also cap the
-timestep by the frozen pure-conduction RK4 bound and use `nfloor` as the density
-lower bound. Flux-limited Spitzer conductivity uses the current maximum pressure
+timestep using `nfloor` as a density lower bound. The spectral closures use
+the frozen pure-conduction RK4 bound, and face flux limiting uses its
+strict positive forward-Euler bound on each split conduction map.
+Flux-limited Spitzer conductivity uses the current maximum pressure
 and that density lower bound to estimate the maximum conductivity. Each actual
-pressure stage is checked independently. The cap uses full Nyquist modes and counts magnetic/pressure
-subcycles. It does not bound pressure advection/compression, guarantee combined
+spectral flux-limited pressure stage is checked independently. The spectral cap
+uses full Nyquist modes, and the recommendation counts magnetic/pressure
+subcycles for all conduction closures. It does not bound pressure advection/compression, guarantee combined
 nonlinear stability or preserve positivity. A bound below the public
 `2*floatmin(T)` full-step resolution or an unresolved zero substep returns zero.
 The recommendation respects the strict bound after grid-precision substep division, including at
@@ -276,14 +293,20 @@ function recommended_dt(
     (result >= 2 * floatmin(T) && !iszero(result / NB)) || return zero(T)
     κ = _electron_conductivity(st.model.closure, T)
     iszero(κ) && return result
-    gain = _conduction_laplacian_gain(st.g)
-    iszero(gain) && return result
-    γ = T(st.model.closure.γ)
     floor = _require_finite_positive_real("nfloor", st.model.nfloor, T)
-    κ_bound = _conduction_recommended_κ(st, κ, floor, st.model.closure)
-    iszero(κ_bound) && return result
-    limit = _exact_rational(_integrator_real_axis_limit(:rk4))
-    decay = _exact_rational(_pressure_heat_gamma(γ)) * κ_bound * gain / _exact_rational(floor)
+    closure = st.model.closure
+    if closure isa FaceFluxLimitedConductingElectrons
+        decay = _face_conduction_decay(closure, floor, st.g)
+        limit = one(decay)
+    else
+        gain = _conduction_laplacian_gain(st.g)
+        iszero(gain) && return result
+        γ = T(closure.γ)
+        κ_bound = _conduction_recommended_κ(st, κ, floor, closure)
+        iszero(κ_bound) && return result
+        limit = _exact_rational(_integrator_real_axis_limit(:rk4))
+        decay = _exact_rational(_pressure_heat_gamma(γ)) * κ_bound * gain / _exact_rational(floor)
+    end
     safety_exact = safety isa AbstractFloat ? _exact_rational(safety) : Rational{BigInt}(safety)
     bound = Rational{BigInt}(NB) * safety_exact * limit / decay
     # The largest represented admissible h avoids a potentially long search
@@ -361,7 +384,8 @@ function _validate_conduction_storage(st, ps, work)
     for (i, a) in enumerate(arrays)
         # The same exact-grid role has the complete field/particle/FFT scan.
         _validate_conduction_quotient_storage(st, ps, a)
-        _particle_arrays_mightalias(a, st.pressure_work.quotient) &&
+        st.pressure_work.quotient !== nothing &&
+            _particle_arrays_mightalias(a, st.pressure_work.quotient) &&
             throw(ArgumentError("conduction scratch must not alias electron quotient"))
         for j = 1:(i-1)
             _particle_arrays_mightalias(a, arrays[j]) &&
@@ -590,6 +614,7 @@ function _save_pressure_transaction!(st::HybridStepper{D,T}, ps) where {D,T}
     end
     _copy_hybrid_fields!(w.saved, st.fields)
     _copy_transport_force!(w.saved_Eforce, w.Eforce)
+    _save_face_conduction_history!(w.conduction)
     offset = 0
     for population in _pressure_populations(ps)
         population_count = nparticles(population)
@@ -610,6 +635,7 @@ function _restore_pressure_transaction!(st::HybridStepper{D,T}, ps) where {D,T}
     w === nothing && return nothing
     _copy_hybrid_fields!(st.fields, w.saved)
     _copy_transport_force!(w.Eforce, w.saved_Eforce)
+    _restore_face_conduction_history!(w.conduction)
     offset = 0
     for population in _pressure_populations(ps)
         count = nparticles(population)
@@ -758,7 +784,8 @@ velocity time level. Empty populations contribute zero moments.
 [`FieldAlignedConductingElectrons`](@ref) and [`FluxLimitedConductingElectrons`](@ref) also compute the carried ion force and require
 the initial density to be finite and at least `nfloor` in every cell.
 Unequal field-aligned conductivities require a nonzero seeded B direction.
-Active flux-limited conduction requires positive pressure or a wholly cold state.
+Active spectral flux limiting requires positive pressure or a wholly cold state.
+[`FaceFluxLimitedConductingElectrons`](@ref) admits mixed cold and positive pressure.
 """
 function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
     count = ps isa ParticleSet ? nparticles(ps) : _validate_hybrid_species(ps)
@@ -770,8 +797,8 @@ function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
         _hybrid_integer_moments!(st, ps)
         _carried_ohms_law!(st)
         _validate_pressure_electric!(st)
-        history = _prepare_gyrotropic_initial_history(st)
-        _publish_gyrotropic_history!(st, history)
+        history = _prepare_hybrid_initial_history(st, st.model.closure)
+        _publish_hybrid_thermal_history!(st, history)
         st.time[] = zero(T)                 # (re)start at t=0; step==0 triggers leapfrog priming
         st.step[] = 0
         st.last_dt[] = zero(T)
@@ -1020,7 +1047,7 @@ function _bpressure_rhs!(
         source = _ohm_original_source(st.fui, Btrial, f.J, f.gradp, f.ninv, T(st.model.η), g)
     end
     electron_velocity!(w.ue, st.fui, f.J, st.fn; nfloor = T(st.model.nfloor))
-    κ = _electron_conductivity(st.model.closure, T)
+    κ = _rk_conductivity(st.model.closure, T)
     if !iszero(κ)
         _conduction_quotient!(w.quotient, ptrial, st.fn, g)
         _validate_conduction_stage(st, h, w.quotient, st.model.closure)
@@ -1295,6 +1322,17 @@ function _advance_hybrid_fields!(st::HybridStepper{D,T}, dtT::T, NB::Integer) wh
             report = _add_gyrotropic_ledgers(report, _rk4_gyrotropic!(st, hb))
         end
         return report
+    end
+    closure = st.model.closure
+    if closure isa FaceFluxLimitedConductingElectrons && _face_conduction_active(closure)
+        receipt = _FaceConductionReceipt()
+        for cycle = 1:NB
+            pre = _face_conduction_half!(st, hb, closure, g)
+            _rk4_Bp!(st, hb, cycle)
+            post = _face_conduction_half!(st, hb, closure, g)
+            receipt = _add_face_conduction(receipt, _add_face_conduction(pre, post))
+        end
+        return receipt
     end
     for cycle = 1:NB
         if _evolves_pressure(st.model.closure)
@@ -1713,6 +1751,58 @@ end
 # Split sources act after the field advance and before the carried electric build.
 @inline _apply_hybrid_source!(::Nothing, ps, dtT) = nothing
 
+_validate_hybrid_thermal_boundary(st, ::ElectronClosure) = _validate_gyrotropic_boundary(st)
+function _validate_hybrid_thermal_boundary(st, c::FaceFluxLimitedConductingElectrons)
+    _validate_face_history(_face_conduction_history(st), st.step[], c)
+    return nothing
+end
+
+_prepare_hybrid_initial_history(st, ::ElectronClosure) = _prepare_gyrotropic_initial_history(st)
+function _prepare_hybrid_initial_history(st, ::FaceFluxLimitedConductingElectrons)
+    empty = _FaceConductionReceipt()
+    return _FaceConductionHistory(0, empty, empty)
+end
+
+_prepare_hybrid_field_history(st, receipt, step, ::ElectronClosure) =
+    _prepare_gyrotropic_step_history(st, receipt, step)
+function _prepare_hybrid_field_history(st, receipt, step, closure::FaceFluxLimitedConductingElectrons)
+    old = _face_conduction_history(st)
+    last = receipt === nothing ? _FaceConductionReceipt() : receipt
+    history = _FaceConductionHistory(step, last, _add_face_conduction(old.cumulative, last))
+    _validate_face_history(history, step, closure)
+    return history
+end
+
+_publish_hybrid_thermal_history!(st, history) = _publish_gyrotropic_history!(st, history)
+function _publish_hybrid_thermal_history!(st, history::_FaceConductionHistory)
+    st.pressure_work.conduction.history[] = history
+    return nothing
+end
+
+"""
+    face_flux_conduction_diagnostics(st::HybridStepper)
+
+Return detached last-step and cumulative receipts for the conduction half maps
+that were actually applied. The energy term is the signed storage defect of
+the conservative subflows. Entropy bounds accumulate only maps whose stored
+pressure is positive at both endpoints. Cold-front warming, transitions to
+finite entropy, and proven negative finite entropy changes have separate counts.
+"""
+function face_flux_conduction_diagnostics(st::HybridStepper)
+    c = st.model.closure
+    c isa FaceFluxLimitedConductingElectrons ||
+        throw(ArgumentError("face conduction diagnostics require FaceFluxLimitedConductingElectrons"))
+    history = _face_conduction_history(st)
+    _validate_face_history(history, st.step[], c)
+    return (
+        scope = :accepted_conduction_half_maps,
+        time = st.time[],
+        step = st.step[],
+        last = deepcopy(_face_conduction_diagnostics(history.last)),
+        cumulative = deepcopy(_face_conduction_diagnostics(history.cumulative)),
+    )
+end
+
 # Body of `step!` for a validated nonzero `dtT`. A source sees positions and B at
 # n+1 and velocities at n+1/2; the carried E^{n+1} is then formed from its result.
 function _step_hybrid!(
@@ -1726,7 +1816,7 @@ function _step_hybrid!(
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
     count = _validate_hybrid_species(ps)
     _validate_pressure_step_state(st, ps)
-    _validate_gyrotropic_boundary(st)
+    _validate_hybrid_thermal_boundary(st, st.model.closure)
     _save_pressure_transaction!(st, ps)
     completed = false
     try
@@ -1736,7 +1826,7 @@ function _step_hybrid!(
         kick_dt = st.step[] == 0 ? dtT : st.last_dt[] / 2 + h
         # 1–2. Push populations and combine all frozen n+1/2 charge moments.
         _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
-        gyro = _advance_hybrid_fields!(st, dtT, NB)
+        thermal = _advance_hybrid_fields!(st, dtT, NB)
         _apply_hybrid_source!(source, ps, dtT)
         _validate_flux_pressure(st.fields.pe, st.model.closure)
 
@@ -1746,8 +1836,8 @@ function _step_hybrid!(
         _carried_ohms_law!(st)
         _recenter_carried_E!(st, ps, dtT)
         _validate_pressure_electric!(st)
-        history = _prepare_gyrotropic_step_history(st, gyro, next_step)
-        _publish_gyrotropic_history!(st, history)
+        history = _prepare_hybrid_field_history(st, thermal, next_step, st.model.closure)
+        _publish_hybrid_thermal_history!(st, history)
 
         st.time[] = next_time
         st.step[] = next_step

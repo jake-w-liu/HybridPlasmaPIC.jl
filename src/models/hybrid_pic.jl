@@ -24,6 +24,8 @@ B/pressure RK4 with half-time ions, the latter a synchronous joint implicit solv
 nonzero coefficients must stay finite and nonzero at grid precision.
 Field-aligned scalar heat transport uses the actual stage B and requires a
 nonzero direction when the two reference conductivities differ.
+[`FaceFluxLimitedConductingElectrons`](@ref) uses the same resistive transport
+and a separate conduction split restricted to a periodic 1D grid.
 """
 struct HybridModel{C<:ElectronClosure}
     closure::C

@@ -617,7 +617,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P01](#p01), [P35](#p35).
 
-**Current state:** The [limited scalar and field-aligned sources](FLUX_LIMITED_ELECTRON_CONDUCTION.md) cover constant and Spitzer conductivities. Tensor qualification, mixed-zero fronts and broader domains remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The limited scalar and field-aligned sources cover constant and Spitzer conductivities. The standalone periodic 1D hybrid source advances mixed cold and warm cells with a conservative hot-donor cap and policy-7 restart. Tensor and cold-front runtime qualification, multidimensional fronts, boundaries and backends remain open. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 
 **Read/change canonical owners:** `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/flux_limited_conduction.jl`, `src/electrons/field_aligned_conduction.jl`.
 

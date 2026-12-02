@@ -488,11 +488,70 @@ end
 const _FluxLimitedTransportClosure =
     Union{FluxLimitedConductingElectrons,_FieldAlignedFluxLimitedClosure}
 
+"""
+    FaceFluxLimitedConductingElectrons(γ=5/3; kappa, electron_mass, alpha=0.4*sqrt(2/pi))
+
+Constant isotropic conductivity with a hot-donor saturation cap on each face
+of a periodic 1D CPU `HybridStepper`. The face-conservative conduction split
+admits mixed cold and positive pressure. See
+`docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md` for its step and restart contract.
+"""
+struct FaceFluxLimitedConductingElectrons{T<:Union{Float32,Float64}} <: ElectronClosure
+    γ::T
+    κ::T
+    electron_mass::T
+    α::T
+
+    function FaceFluxLimitedConductingElectrons{T}(
+        γ::Real = 5 / 3;
+        kappa::Real,
+        electron_mass::Real,
+        alpha::Real = 0.4 * sqrt(2 / pi),
+    ) where {T<:Union{Float32,Float64}}
+        gamma = _require_finite_real("gamma", γ, T)
+        isfinite(γ) && γ > 1 && gamma > one(T) ||
+            throw(ArgumentError("face conduction gamma must be greater than one"))
+        κ = _field_aligned_coefficient("kappa", kappa, T)
+        mass = _flux_limited_positive("electron_mass", electron_mass, T)
+        α = _flux_limited_positive("alpha", alpha, T)
+        return new{T}(gamma, κ, mass, α)
+    end
+end
+
+function FaceFluxLimitedConductingElectrons(
+    γ::Real = 5 / 3;
+    kappa::Real,
+    electron_mass::Real,
+    alpha::Real = 0.4 * sqrt(2 / pi),
+)
+    T = float(promote_type(typeof(γ), typeof(kappa), typeof(electron_mass), typeof(alpha)))
+    T <: Union{Float32,Float64} ||
+        throw(ArgumentError("face conduction coefficients require Float32 or Float64"))
+    return FaceFluxLimitedConductingElectrons{T}(γ; kappa, electron_mass, alpha)
+end
+
+closure_gamma(c::FaceFluxLimitedConductingElectrons) = c.γ
+_evolves_pressure(::FaceFluxLimitedConductingElectrons) = true
+_transports_electrons(::FaceFluxLimitedConductingElectrons) = true
+electron_pressure!(::Any, ::Any, ::FaceFluxLimitedConductingElectrons) =
+    throw(ArgumentError("FaceFluxLimitedConductingElectrons requires stored pressure; use ohms_law!"))
+
+function _electron_conductivity(c::FaceFluxLimitedConductingElectrons, ::Type{T}) where {T}
+    T <: Union{Float32,Float64} ||
+        throw(ArgumentError("face conduction requires a Float32 or Float64 grid"))
+    _boris_accuracy_mode() ||
+        throw(ArgumentError("face conduction requires nearest rounding and gradual underflow"))
+    _flux_limited_positive("electron_mass", c.electron_mass, T)
+    _flux_limited_positive("alpha", c.α, T)
+    return _field_aligned_coefficient("kappa", c.κ, T)
+end
+
 const _ScalarTransportClosure = Union{
     TransportElectrons,
     ConductingElectrons,
     FieldAlignedConductingElectrons,
     _FluxLimitedTransportClosure,
+    FaceFluxLimitedConductingElectrons,
 }
 closure_gamma(c::FieldAlignedConductingElectrons) = c.γ
 _evolves_pressure(::FieldAlignedConductingElectrons) = true

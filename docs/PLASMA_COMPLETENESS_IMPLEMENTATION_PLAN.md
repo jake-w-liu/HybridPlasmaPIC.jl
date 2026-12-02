@@ -1136,9 +1136,13 @@ fixed-step ion-ion composition. Source review, frozen adoption, module/IO
 integration and compact independent operator/lifecycle/IO registrations are
 complete. All new remote numerical,
 compiler/format, scientific and cost acceptance remains open; no milestone box
-changes. See the [full contract](FIELD_ALIGNED_CONDUCTION.md). State-dependent
-coefficients, flux limiting, exchange, evolving pressure tensors, full inertia,
-boundaries, implicit transport and MPI/device stages remain required.
+changes. The separate limited tensor closures cover constant and Spitzer
+coefficients. Periodic 1D face limiting now supplies mixed cold-front
+transport and policy-7 accepted receipts. Multidimensional cold fronts,
+boundary and backend composition, implicit transport and complete
+electron-physics acceptance remain open. [Field-aligned contract](FIELD_ALIGNED_CONDUCTION.md) ·
+[Limited tensors](FLUX_LIMITED_ELECTRON_CONDUCTION.md) ·
+[Cold fronts](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 
 ## Additional risks requiring tests, not assertions
 

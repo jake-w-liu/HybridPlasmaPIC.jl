@@ -326,8 +326,10 @@ function _validate_checkpoint_gyrotropic_state(
     return nothing
 end
 
-_gyrotropic_checkpoint_copy(s, ::ElectronClosure) = s
-_gyrotropic_checkpoint_copy(s, ::EvolvingCGLElectrons) = deepcopy(s)
+_evolving_pressure_checkpoint_copy(s, ::ElectronClosure) = s
+_evolving_pressure_checkpoint_copy(
+    s, ::Union{EvolvingCGLElectrons,FaceFluxLimitedConductingElectrons},
+) = deepcopy(s)
 
 _restore_checkpoint_gyrotropic!(st, s, ::ElectronClosure) = nothing
 function _restore_checkpoint_gyrotropic!(st::HybridStepper, s, ::EvolvingCGLElectrons)
@@ -345,6 +347,7 @@ const _FIELD_ALIGNED_CONDUCTION_POLICY_VERSION = 3
 const _FLUX_LIMITED_CONDUCTION_POLICY_VERSION = 4
 const _FIELD_ALIGNED_FLUX_LIMITED_POLICY_VERSION = 5
 const _FIELD_ALIGNED_SPITZER_POLICY_VERSION = 6
+const _FACE_FLUX_LIMITED_POLICY_VERSION = 7
 
 _validate_checkpoint_conduction_state(s, ::ElectronClosure) = nothing
 function _validate_checkpoint_conduction_state(s, ::ConductingElectrons)
@@ -393,10 +396,27 @@ function _validate_checkpoint_conduction_state(s, closure::_FluxLimitedTransport
     return nothing
 end
 
+function _validate_checkpoint_conduction_state(s, closure::FaceFluxLimitedConductingElectrons)
+    expected = _conduction_checkpoint_state(closure)
+    _validate_checkpoint_container(s, (keys(expected)..., :conduction_history))
+    all(key -> getproperty(s, key) === getproperty(expected, key), keys(expected)) ||
+        throw(ArgumentError("unsupported face flux-limited conduction checkpoint policy"))
+    _validate_face_history(s.conduction_history, s.step, closure)
+    for array in (s.B..., s.E...)
+        _validate_pressure_finite(array, "face flux-limited checkpoint field")
+    end
+    physical = (s.pe, s.B..., s.E...)
+    for i in eachindex(physical), j = 1:i-1
+        _particle_arrays_mightalias(physical[i], physical[j]) &&
+            throw(ArgumentError("face flux-limited checkpoint fields must be independent"))
+    end
+    return nothing
+end
+
 function _validate_checkpoint_transport_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
     _validate_checkpoint_container(s, (:transport_policy_version, :Eforce))
     _validate_checkpoint_conduction_state(s, s.model.closure)
-    if !(s.model.closure isa _FluxLimitedTransportClosure) &&
+    if !(s.model.closure isa Union{_FluxLimitedTransportClosure,FaceFluxLimitedConductingElectrons}) &&
        (haskey(s, :conduction_saturation) || haskey(s, :conduction_admission))
         throw(ArgumentError("flux-limited conduction tags require a flux-limited closure"))
     end
@@ -801,6 +821,9 @@ function _validate_checkpoint_state(s, st::_HybridCheckpointStepper{D,T}) where 
        !(s.model.closure isa FieldAlignedSpitzerConductingElectrons)
         throw(ArgumentError("checkpoint tensor temperature law requires field-aligned Spitzer conduction"))
     end
+    if haskey(s, :conduction_history) && !(s.model.closure isa FaceFluxLimitedConductingElectrons)
+        throw(ArgumentError("checkpoint face-conduction history requires the face flux-limited closure"))
+    end
     if collection
         s.particle_layout === :collection ||
             throw(ArgumentError("unsupported checkpoint particle layout $(s.particle_layout)"))
@@ -936,6 +959,12 @@ _conduction_checkpoint_state(::FieldAlignedSpitzerConductingElectrons) = merge(
     _FIELD_ALIGNED_FLUX_TAGS,
     (conduction_temperature_law = :original_quotient_spitzer_common_tensor,),
 )
+_conduction_checkpoint_state(::FaceFluxLimitedConductingElectrons) = (
+    conduction_policy_version = _FACE_FLUX_LIMITED_POLICY_VERSION,
+    conduction_operator = :periodic_1d_conservative_face_divergence,
+    conduction_saturation = :harmonic_hot_donor_cap,
+    conduction_admission = :positive_ssprk2_symmetric_split,
+)
 _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) = merge(
     (
         pe = st.fields.pe,
@@ -945,9 +974,27 @@ _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) 
     _conduction_checkpoint_state(closure),
 )
 
+function _pressure_checkpoint_state(st::HybridStepper, c::FaceFluxLimitedConductingElectrons)
+    return merge(
+        (
+            pe = st.fields.pe,
+            transport_policy_version = _TRANSPORT_POLICY_VERSION,
+            Eforce = st.pressure_work.Eforce,
+            conduction_history = deepcopy(_face_conduction_history(st)),
+        ),
+        _conduction_checkpoint_state(c),
+    )
+end
+
 _restore_transport_checkpoint_force!(st, s, ::ElectronClosure) = nothing
 function _restore_transport_checkpoint_force!(st::HybridStepper, s, ::_ScalarTransportClosure)
     foreach(copyto!, st.pressure_work.Eforce, s.Eforce)
+    return nothing
+end
+
+function _restore_face_checkpoint_history!(st, s)
+    st.model.closure isa FaceFluxLimitedConductingElectrons || return nothing
+    _publish_hybrid_thermal_history!(st, s.conduction_history)
     return nothing
 end
 
@@ -1193,8 +1240,7 @@ function _validate_hybrid_checkpoint_restore(
     N = length(s.weight)
     _validate_checkpoint_destination(ps, N)
     _evolves_pressure(st.model.closure) && _validate_pressure_storage(st, ps)
-    st.model.closure isa EvolvingCGLElectrons &&
-        _require_particle_ordinary_stores(ps, "gyrotropic checkpoint restore")
+    _require_thermal_checkpoint_particle_stores(ps, st.model.closure)
     return N
 end
 
@@ -1215,8 +1261,7 @@ function _validate_hybrid_checkpoint_restore(
     for (ps, record) in zip(species, s.species)
         count = length(record.weight)
         _validate_checkpoint_destination(ps, count)
-        st.model.closure isa EvolvingCGLElectrons &&
-            _require_particle_ordinary_stores(ps, "gyrotropic checkpoint restore")
+        _require_thermal_checkpoint_particle_stores(ps, st.model.closure)
         for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
             _check_particle_vector_axes(:checkpoint_destination, a, length(a))
         end
@@ -1227,14 +1272,20 @@ function _validate_hybrid_checkpoint_restore(
 end
 
 function _restore_validated_hybrid_checkpoint!(st, ps::ParticleSet, s, count::Int)
-    s = _gyrotropic_checkpoint_copy(s, st.model.closure)
+    s = _evolving_pressure_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     _restore_checkpoint_particles!(ps, s)
     return _restore_hybrid_checkpoint_fields!(st, s)
 end
 
+_require_thermal_checkpoint_particle_stores(ps, ::ElectronClosure) = nothing
+_require_thermal_checkpoint_particle_stores(ps, ::EvolvingCGLElectrons) =
+    _require_particle_ordinary_stores(ps, "gyrotropic checkpoint restore")
+_require_thermal_checkpoint_particle_stores(ps, ::FaceFluxLimitedConductingElectrons) =
+    _require_particle_ordinary_stores(ps, "face conduction checkpoint restore")
+
 function _restore_validated_hybrid_checkpoint!(st, species::AbstractVector, s, count::Int)
-    s = _gyrotropic_checkpoint_copy(s, st.model.closure)
+    s = _evolving_pressure_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     for (ps, record) in zip(species, s.species)
         _restore_checkpoint_particles!(ps, record)
@@ -1270,6 +1321,7 @@ function _restore_hybrid_checkpoint_fields!(st::_HybridCheckpointStepper, s)
     _evolves_pressure(st.model.closure) && copyto!(st.fields.pe, s.pe)
     _restore_transport_checkpoint_force!(st, s, st.model.closure)
     _restore_checkpoint_gyrotropic!(st, s, st.model.closure)
+    _restore_face_checkpoint_history!(st, s)
     st.time[] = s.time
     st.step[] = s.step
     st.last_dt[] = s.last_dt
@@ -1566,6 +1618,8 @@ uses policy 5 with its full-tensor cap and direction tags. Admission includes
 the incoming three-component B. Derived flux and source arrays are recomputed.
 `FieldAlignedSpitzerConductingElectrons` uses policy 6, which also stores the
 temperature-law tag and reference-temperature parameter.
+`FaceFluxLimitedConductingElectrons` uses policy 7 and restores its accepted
+half-map energy, entropy and cold-front history.
 Collection destinations require the same number of ordered populations and
 matching dimension/precision. Each population keeps its existing storage while
 saved charge, mass, provenance and phase space replace its values. Every
