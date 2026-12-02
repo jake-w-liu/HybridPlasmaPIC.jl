@@ -143,3 +143,27 @@ end
     @test_throws ArgumentError M.green_maps(-1, n, deg, L)
     @test_throws DimensionMismatch M.electromagnetic_budget(λ, [1], ([1], [2]), n, deg, L)
 end
+
+module TPSContourSourceTest
+using Test
+const DRIVER = joinpath(@__DIR__, "..", "benchmark", "tps_papers", "p2modes")
+include(joinpath(DRIVER, "adaptive_lane.jl"))
+
+@testset "physical contour refuses unbound code before execution" begin
+    mktempdir() do root
+        @test_throws "physical model inventory" load_contour_model(root)
+        src = mkdir(joinpath(root, "model-source"))
+        @test_throws "physical model inventory" load_contour_model(root)
+        sentinel = joinpath(root, "must-not-run")
+        pins = TOML.parsefile(joinpath(DRIVER, "adaptive-source.toml"))["source_sha256"]
+        for file in keys(pins)
+            write(joinpath(src, file), "touch($(repr(sentinel)))\n")
+        end
+        @test_throws "different physical implementation" load_contour_model(root)
+        @test !ispath(sentinel)
+        write(joinpath(src, "unlisted.jl"), "")
+        @test_throws "physical model inventory" load_contour_model(root)
+        @test !ispath(joinpath(root, "lane_1"))
+    end
+end
+end
