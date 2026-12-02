@@ -225,8 +225,9 @@ rejected steps restore public state without clipping pressure. See the
 [initialization, timestep, restart, and energy guide](docs/EVOLVING_ELECTRONS.md).
 `AntennaHybridStepper` drives the periodic evolving-pressure or scalar
 transport solver with an owned spatial electric profile and an optional
-signed time envelope. It applies magnetic work before refreshing the carried
-electric field and ion force.
+signed time envelope. A finite reciprocal reservoir can supply magnetic
+work or absorb it before the step refreshes the carried electric field and
+ion force.
 [Source phase and restart](docs/ANTENNA_HYBRID.md). On native MPI pencils,
 `distributed_hybrid(...; antenna=...)` accepts a fixed or timed Fourier
 mode and preserves the represented source curl across repartitioned restart.
@@ -330,7 +331,7 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 
 | model | what it is | entry points |
 |---|---|---|
-| **Open Hall hybrid** | CPU D2/3 positive-ion numerical reservoirs, SBP-volume CIC and projected full-Hall RK4. Evolving pressure supports scalar or fixed-axis diagonal conductivity and Robin or prescribed heat at either face. Physical, source and RNG histories restart together. [Model](docs/OPEN_HALL_HYBRID.md) · [Thermal boundaries](docs/OPEN_HALL_THERMAL_BATH.md) | `OpenHallHybrid`, `OpenHallReservoir`, `init!`, `step!`, `open_hall_diagnostics` |
+| **Open Hall hybrid** | CPU D2/3 positive-ion numerical reservoirs, SBP-volume CIC and projected full-Hall RK4. Evolving pressure supports scalar, fixed-axis or capped field-aligned conductivity and Robin or prescribed heat at either face. Physical, source and RNG histories restart together. [Model](docs/OPEN_HALL_HYBRID.md) · [Thermal boundaries](docs/OPEN_HALL_THERMAL_BATH.md) | `OpenHallHybrid`, `OpenHallReservoir`, `init!`, `step!`, `open_hall_diagnostics` |
 | **Distributed mixed Hall operators** | native D2/3 CPU pencils, local SBP x, transverse Fourier, Hall induction, tangential SAT, perpendicular projection, and projected RK4 with fixed ion moments, isothermal or evolving scalar electron pressure, and exact work reductions. [Operator scope](docs/DISTRIBUTED_MIXED_HALL_OPERATORS.md) | `distributed_mixed_shock_operators`, `distributed_mixed_hall_workspace`, `distributed_mixed_hall_sat_workspace`, `distributed_mixed_hall_projection_workspace`, `distributed_mixed_hall_step_workspace`, `advance_mixed_hall_field!` |
 | **Distributed mixed Hall PIC** | native D2/3 CPU pencils with live ions, absorbing and injecting x faces, transverse migration, evolving or isothermal pressure, exact work and same- or changed-layout restart. MPI runtime qualification remains open. [Model and limits](docs/DISTRIBUTED_MIXED_HALL_PIC.md) | `distributed_mixed_hall_pic`, `step!`, `mixed_hall_pic_state`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
 | **Mixed Hall operators** | D2/3 CPU SBP-x/periodic-transverse raw isothermal full-Hall RHS, transpose, exact face-work ledger and constrained perpendicular field/rate projection; [source contract](docs/MIXED_HALL_OPERATORS.md). Runtime acceptance remains open; the separate coupled numerical-reservoir source is described above | `MixedShockOperators`, `MixedHallWorkspace`, `mixed_hall_rhs!`, `MixedHallProjectionWorkspace`, `project_mixed_field!`, `project_mixed_rate!` |

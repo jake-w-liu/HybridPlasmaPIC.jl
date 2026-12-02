@@ -120,3 +120,7 @@ function archive_run(
 )
     return _archive_run(path, model, _checkpoint_state(model); boundary_desc, normalization, kwargs...)
 end
+
+function load_archive!(model::QuasineutralInertialHybrid, path::AbstractString)
+    return _restore_checkpoint_state!(model, load_run(path).state)
+end

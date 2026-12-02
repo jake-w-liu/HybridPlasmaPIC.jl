@@ -87,7 +87,7 @@ mutable struct _AntennaReservoir{D,T}
 end
 
 function _antenna_reservoir_check_arithmetic(::Type{T}) where {T}
-    rounding(T) === RoundNearest && !get_zero_subnormals() ||
+    Base.rounding(T) === RoundNearest && !Base.get_zero_subnormals() ||
         throw(ArgumentError("antenna reservoir requires nearest rounding and gradual underflow"))
     return nothing
 end

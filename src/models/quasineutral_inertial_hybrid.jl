@@ -171,7 +171,11 @@ end
 
 function _qni_advance(model::QuasineutralInertialHybrid{T}, old, h, stages, coefficients) where {T}
     Q = _exact_rational
-    species = _yee_fluid_ion_copy(old.particles, T)
+    # The stage only writes phase-space leaves. The owned fixed weights and
+    # provenance can be read by every stage without copying them.
+    species = map(old.particles) do ps
+        ParticleSet{1,T}(map(copy, ps.x), map(copy, ps.v), ps.weight, ps.id, ps.tag, ps.q, ps.m)
+    end
     for (s, ps) in enumerate(species)
         for p in eachindex(ps.weight)
             drift = sum(k -> coefficients[k] * stages[k].ion[s].position[p], eachindex(stages))

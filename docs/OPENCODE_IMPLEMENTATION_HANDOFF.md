@@ -526,7 +526,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P32](#p32), [P40](#p40), [P41](#p41).
 
-**Current state:** Open Hall evolves scalar pressure with stage enthalpy and optional scalar or fixed-axis diagonal conduction. Faces can use independent Robin or imposed signed heat in the actual SBP pressure stage. Schema 6 binds directional coefficients. Prescribed heat checks its elapsed time and Robin faces retain their own entropy ledger. Runtime, broader conduction, inertia and material laws remain open. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) · [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
+**Current state:** Open Hall evolves scalar pressure with stage enthalpy and optional scalar or fixed-axis diagonal conduction. Faces can use independent Robin or imposed signed heat in the actual SBP pressure stage. Schema 6 binds directional coefficients. Serial schema 7 adds capped Spitzer field-aligned heat with a null-field isotropic limit and a paired entropy gradient and adjoint. Prescribed heat checks its elapsed time and Robin faces retain their own entropy ledger. Runtime, cold-front and MPI aligned conduction, inertia and material laws remain open. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) · [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `src/io/open_hall_checkpoint.jl`.
 
@@ -591,7 +591,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag uses the actual EMPIC drift, and calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, feedback and broader radiation remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
+**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag uses the actual EMPIC drift, and calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, broader feedback and radiation remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
 
 **Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 
