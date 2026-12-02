@@ -1,8 +1,8 @@
 # Rank-owned kinetic-ion hybrid
 
 `distributed_hybrid(g,species,physics)` source-implements periodic 3D CPU
-Float32/64 kinetic ions with isothermal, evolving adiabatic, or conducting
-scalar electron pressure on actual PencilFFTs physical pencils. It shares the
+Float32/64 kinetic ions with isothermal, evolving adiabatic, conducting, or
+Ohmic transport scalar electron pressure on actual PencilFFTs physical pencils. It shares the
 canonical ion prime/Boris/joint midpoint drift,
 Ohm scalar rows, Faraday sign and RK4 affine owners. It does not wrap a serial
 `HybridStepper`, construct a substitute `FourierGrid`, or replicate global fields
@@ -18,12 +18,15 @@ actual-rank verification and the remaining science and resource gates.
 Load PencilArrays/PencilFFTs and HybridPlasmaPIC, construct a
 `distributed_fourier_grid`, then collectively call
 `distributed_hybrid(g,species,HybridModel(IsothermalElectrons(Te);nfloor))`.
-Use `EvolvingElectrons{T}(gamma)` for stored adiabatic pressure, or
+Use `EvolvingElectrons{T}(gamma)` for stored adiabatic pressure,
+`TransportElectrons{T}(gamma)` for stored pressure with Ohmic transport, or
 `ConductingElectrons{T}(gamma; κ)` for constant isotropic heat transport.
 Temperature, adiabatic index and conductivity use grid precision. Temperature
 and conductivity must be finite and nonnegative, and gamma must be finite and
-greater than one. The original model
-η, ηH and de2 must be stored zero. Original nfloor and its converted grid value
+greater than one. Transport and conducting closures admit finite nonnegative
+`η` that remains represented at grid precision. Isothermal and adiabatic
+models require `η=0`. All variants require `ηH=de2=0`.
+Original nfloor and its converted grid value
 must be finite and positive. Nonzero coefficients are not allowed to disappear
 through conversion. The original ion q/m factors feed the canonical mover.
 
@@ -35,6 +38,8 @@ n must be at least nfloor. Insufficient coverage rejects; no density clipping or
 hidden background is used. There is no |v|<c gate in this nonrelativistic model.
 
 `model.fields` exposes B/E/n/ui/pe/J/gradp/ninv, eighteen owned real pencil arrays.
+`TransportElectrons` and conducting models with positive `η` retain three
+additional components in `model.fields.E_force`.
 Seed finite B and, for evolving electrons, nonnegative finite `model.fields.pe`
 with their `PencilArrays.global_view`, then call
 `init!(model,species)` with physical full-time velocities. Init privately wraps,
@@ -113,7 +118,7 @@ B has no Maxwell half-phase or retained CAMCL pair.
    time into private buffers, redeposit predicted moments and recompute carried
    E. Actual stored v remains at its half-time level.
 6. Migrate endpoints and prepare all replacements/count bindings/final fields
-   before one final all-rank barrier. Then publish all eighteen fields, complete
+   before one final all-rank barrier. Then publish the complete fields,
    particle leaves, bindings and phase with ordinary stores only.
 
 Finite raw moments, normalized velocity, pressure, reciprocal, gradient, J/E,
@@ -134,9 +139,9 @@ counts and clocks. Private work may change. Communicator/transport failures,
 fatal-resource failures and concurrent mutation are outside that transaction.
 
 `recommended_dt(model;NB,safety,d_i,Ω_ci)` shares the existing magnetic RK4
-advisory and exact/bounded fallback on the actual spacings. Active conduction
-also caps this recommendation using the configured density floor. The advice
-covers those operators individually. The nonlinear hybrid, particle,
+advisory on the actual spacings and includes active resistivity. The two
+diffusion channels also cap this recommendation individually. The conduction
+advisory uses the configured density floor. The nonlinear hybrid, particle,
 ion-acoustic and pressure-positivity limits depend on the coupled problem.
 NB may change because RK stages have no retained subcycle phase.
 
@@ -210,8 +215,55 @@ with the quadrature of the materialized rates.
 
 `κ=0` uses the existing adiabatic pressure stage arithmetic and needs no
 conduction pencil, transforms or added collectives. The extra ledger terms
-are zero in that case. Both conductivity choices use schema 3. Matching and
+are zero in that case. With `η=0`, both conductivity choices use schema 3. Matching and
 changed-layout restore retain the physical pressure and full thermal history.
+
+## Constant Ohmic transport
+
+For `HybridModel(TransportElectrons{T}(gamma); η, nfloor)` or
+`HybridModel(ConductingElectrons{T}(gamma; κ); η, nfloor)`, the physical
+equations are
+
+```text
+J       = curl(B)
+E_force = -ui×B + (J×B)/n - grad(pe)/n
+E       = E_force + ηJ
+dB/dt   = -curl(E)
+dpe/dt  = -ue·grad(pe) - gamma*pe*div(ue) + (gamma-1)*η*|J|²
+```
+
+The conducting closure also adds its thermal diffusion term to this pressure
+rate. First priming, Boris kicks, and the endpoint predictor use the ideal
+`E_force`. The prepared endpoint retains both fields and the represented
+current. Stage Faraday uses the materialized full field, and each pressure
+row forms Joule heat from the original factors of that same stored `J`.
+It combines the exact Joule, adiabatic and optional conductive terms before
+rounding the complete pressure rate. The field and source-risk checks reject
+unresolved differentiated products collectively, before publication.
+
+The two curls use the same odd derivative symbols. In that operator algebra,
+constant `η` damps each resolved transverse mode at `η*sum(k_resolved²)`.
+DC and fully derivative-null Nyquist combinations have zero resistive rate.
+The actual RK4 substep must satisfy
+`(dt/NB)*η*max(sum(k_resolved²)) < C_RK4`, where `C_RK4` is the package's
+strict real-axis bound. Conduction uses full Nyquist independently. These
+bounds cover the separate diffusion operators.
+
+For active `η`, `electron_thermal` reports the four-stage quadrature of
+`joule_heating = integral(η*|J|²)` and its paired `magnetic_joule_work` with
+opposite sign. It also reports the signed `induction_defect` from each actual
+stored magnetic rate, `integral(B·dB/dt + J·E_force + η*|J|²)`. That defect
+captures field materialization and derivative effects on the pairing. The
+pressure `spatial_defect` compares stored rate work with compression plus
+Joule heating. Complete rate rounding and the RK energy defect remain
+separate. A closed discrete total energy law still requires verification.
+
+`TransportElectrons` with zero resistivity carries identical `E_force` and `E`
+and zero Joule and resistive induction receipts. Schema 4 stores the separate
+force and exact transport ledger. Conducting models with `η=0` continue to
+use schema 3. Actual-rank acceptance remains open for a force-free helical
+mode, DC and fully unresolved Nyquist modes, coupled conduction, collective
+rollback and matching/repartitioned restart.
 
 ## Diagnostics and persistence
 
@@ -239,7 +291,7 @@ The diagnostic retains nominal particle `-last_dt/2` and integer-time field/mome
 offsets; it does not time-center ion kinetic energy. Private diagnostic scratch
 may change, public state does not.
 
-A separate checkpoint retains all eighteen public fields,
+A separate checkpoint retains all public fields,
 complete ordered particles and initialized/primed/time/step/last_dt verbatim.
 Carried E and predictor ui cannot be rebuilt by depositing half-time velocities.
 Counts are derived on restore; no RNG, RK stage, midpoint, gather, plan,
@@ -250,6 +302,6 @@ performs no moment/Ohm/FFT reconstruction. See the
 numerical/compiler/rollback/resource acceptance remains deferred.
 
 The current scope excludes CAMCL, field-aligned or flux-limited heat transport,
-CGL, resistivity, electron inertia, collisions/sources/RNG, relativistic ions, shape or
+CGL, hyperresistivity, electron inertia, collisions/sources/RNG, relativistic ions, shape or
 species schedules, boundaries and accelerators. Those and
 the remaining distributed original-source range work keep CAP-003 open.

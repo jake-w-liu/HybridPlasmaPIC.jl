@@ -8,7 +8,9 @@ _pencil_hybrid_checkpoint_phase(model) = model._pressure === nothing ?
     _PENCIL_HYBRID_CHECKPOINT_PHASE : (_PENCIL_HYBRID_CHECKPOINT_PHASE..., :electron_thermal)
 
 function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
-    schema, family, policy = if model.physics.closure isa HybridPlasmaPIC.ConductingElectrons
+    schema, family, policy = if _pencil_hybrid_has_force(model.fields)
+        (4, :distributed_transport_pressure_hybrid, :canonical_boris_split_force_hall_transport_rk4_v1)
+    elseif model.physics.closure isa HybridPlasmaPIC.ConductingElectrons
         (3, :distributed_conducting_pressure_hybrid, :canonical_boris_coupled_hall_conducting_pressure_rk4_v1)
     elseif model._pressure !== nothing
         (2, :distributed_evolving_pressure_hybrid, :canonical_boris_coupled_hall_pressure_rk4_v1)
@@ -73,12 +75,14 @@ function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTupl
         record.step,
     )
     if expected.schema >= 2
-        conducting = expected.schema == 3
-        history_type = conducting ? _PencilConductingHistory : _PencilPressureHistory
+        transport = expected.schema == 4
+        history_type = transport ? _PencilTransportHistory :
+                       (expected.schema == 3 ? _PencilConductingHistory : _PencilPressureHistory)
         _pencil_check_pressure_history(
             record.electron_thermal, record.step;
             history_type,
-            active = conducting && !iszero(expected.κ),
+            active = hasproperty(expected, :κ) && !iszero(expected.κ),
+            resistive = transport && !iszero(expected.grid_resistivity),
         )
     end
     return nothing
@@ -181,11 +185,12 @@ _pencil_hybrid_checkpoint_fields(fields) =
 """
     save_mpi_checkpoint(dir, model::DistributedHybrid) -> manifest_path
 
-Collectively save the eighteen carried hybrid fields, complete ordered
+Collectively save the carried hybrid fields, complete ordered
 local particles and actual initialized/primed/last_dt/time/step. Evolving
 pressure adds an exact thermal history in schema 2. Conducting pressure
 adds the conductivity, conduction policy and complete thermal ledger in
-schema 3. Matching cached
+schema 3. Schema 4 also retains the separate carried force and Joule ledger.
+Matching cached
 physics/qm, layout, counts and finite density>=nfloor are required. Predictor ui/E
 and stored half-time velocities persist verbatim; no field reconstruction occurs.
 
@@ -365,8 +370,12 @@ function _pencil_hybrid_validate_rank_state(
         typeof(value) === typeof(expected) && isequal(value, expected) ||
             throw(ArgumentError("Pencil hybrid checkpoint $name differs from current layout"))
     end
-    _pencil_hybrid_checkpoint_keys(state.fields, _PENCIL_HYBRID_FIELD_NAMES)
-    for name in (:B, :E, :ui, :J, :gradp)
+    transport = _pencil_hybrid_has_force(model.fields)
+    field_names = transport ? (_PENCIL_HYBRID_FIELD_NAMES..., :E_force) : _PENCIL_HYBRID_FIELD_NAMES
+    _pencil_hybrid_checkpoint_keys(state.fields, field_names)
+    vectors = (:B, :E, :ui, :J, :gradp)
+    vector_names = transport ? (vectors..., :E_force) : vectors
+    for name in vector_names
         getproperty(state.fields, name) isa NTuple{3,Array{T,3}} || throw(
             ArgumentError(
                 "Pencil hybrid checkpoint requires ordinary three-component Array fields",

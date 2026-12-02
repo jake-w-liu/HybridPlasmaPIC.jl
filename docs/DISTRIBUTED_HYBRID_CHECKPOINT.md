@@ -14,7 +14,7 @@ inputs must be trusted; this format is not an untrusted-data decoder.
 represented derivative, source-risk, layout and field-phase policies. It cannot
 silently load an electrostatic, electromagnetic or serial hybrid checkpoint.
 Physics and configuration retain their exact stored scalar types/values, including
-isothermal Te, original and converted nfloor, original absent η/ηH/de2, q/m,
+isothermal Te, original and converted nfloor, original η/ηH/de2, q/m,
 global n/L/dx, rank count and logical ownership ranges. Evolving pressure
 uses schema 2 with `:distributed_evolving_pressure_hybrid`, the fixed
 adiabatic index and exact completed thermal history. Every rank's history
@@ -23,14 +23,24 @@ must match the manifest. Conducting pressure uses schema 3 with
 zero), the exact-quotient/full-Nyquist/global-mean policy, and the complete
 thermal history. Its extra history terms cover projected conduction work,
 the signed removed mean contribution and pressure-rate rounding. Schemas 1
-and 2 retain their existing fields and policy tags.
+and 2 retain their existing fields and policy tags. Schema 3 describes
+conduction with `η=0`. Schema 4 uses `:distributed_transport_pressure_hybrid`
+for `TransportElectrons` or a conducting closure with positive η. It records
+the grid-precision resistivity, the split force policy, and the work ledger's
+Joule heating, magnetic Joule work and induction defect.
 
-Each rank stores all eighteen public physical scalar arrays:
+Each rank stores the eighteen common physical scalar arrays:
 
 - B and E, three components each;
 - density n and reciprocal density ninv;
 - ion velocity ui, current J and pressure gradient gradp, three components each;
 - electron pressure pe.
+
+Schema 4 also stores the three carried `E_force` components used by the ion
+mover. The saved full `E` follows the canonical scalar `E_force+ηJ`
+completion on each row. Save and restore verify those stored values and
+retain both fields. Every rank's signed Joule and thermal receipts agree with
+the manifest and pass the exact work and pressure-energy checks.
 
 Complete ordered local particle x/v/weight/id/tag/q/m leaves and
 `initialized`, `primed`, `last_dt`, `time`, `step` accompany those fields. Positions
@@ -63,14 +73,14 @@ independence and cached configuration remain required. Current ready-state/count
 admission is not called to validate incoming replacements.
 
 Before publication every rank checks manifest/rank checksums, strict keys and
-types, fixed policies, full incoming phase, independent finite eighteen-field
+types, fixed policies, full incoming phase, independent finite field
 storage, density bounds, complete positive-ion particles and actual CIC ownership.
 The checksummed file decodes into private rank data. Incoming fields cannot alias
 particles, other fields, or destination physical/private/metadata/particle/FFT
 storage. All alias checks precede the complete same-type particle replacement
 copies. The source field arrays are used directly during the final copy into
 existing public storage. Same-type replacement leaves, q/m/count rows and all
-eighteen source/destination references prepare before the final all-rank gate.
+source/destination references prepare before the final all-rank gate.
 Ordinary leaf/scalar/field/cache/Ref stores then publish the boundary. Model
 owners, public field arrays, cache Vectors and clock/phase Ref identities persist;
 particle component arrays can rebind as in normal migration.
@@ -107,7 +117,7 @@ directory on the new layout.
 The old rank ranges in the verified manifest must form an exact Cartesian
 cover. Each destination reads the old rank files intersecting its new box,
 checks each raw payload against its original rank and typed phase, and copies
-its eighteen owned field intersections using the saved memory permutation. It
+its owned field intersections using the saved memory permutation. It
 keeps complete original particle records on their unique destination CIC anchor
 owners. Source-rank and within-source order are retained within each local
 species. Global multiplicity is preserved, and existing IDs are not renumbered.
@@ -138,3 +148,6 @@ The existing control covers isothermal hybrid. Evolving and conducting pressure
 still require actual-rank stage, restart, repartition and resource qualification.
 The conducting controls must also exercise policy and conductivity mismatches,
 thermal receipt rejection, and continuation just below the actual subcycle bound.
+Schema 4 also needs actual-rank controls for resistivity and force-policy
+mismatches, invalid carried force or Joule receipts, and matching and
+repartitioned transport continuation.

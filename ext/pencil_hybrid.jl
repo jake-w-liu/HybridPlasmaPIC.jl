@@ -3,6 +3,7 @@ struct DistributedHybrid{T,G,R,P,M,F,W}
     g::G
     physics::M
     nfloor::T
+    η::T
     fields::F
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
@@ -27,7 +28,12 @@ struct DistributedHybrid{T,G,R,P,M,F,W}
     _pressure::W
 end
 
-_pencil_hybrid_field_arrays(f) = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
+_pencil_hybrid_has_force(f) = hasproperty(f, :E_force)
+_pencil_hybrid_force(f) = _pencil_hybrid_has_force(f) ? f.E_force : f.E
+function _pencil_hybrid_field_arrays(f)
+    arrays = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
+    return _pencil_hybrid_has_force(f) ? (arrays..., f.E_force...) : arrays
+end
 _pencil_hybrid_arrays(model) = (
     _pencil_hybrid_field_arrays(model.fields)...,
     _pencil_hybrid_field_arrays(model._candidate)...,
@@ -56,6 +62,9 @@ function _pencil_hybrid_mode(::Type{T}) where {T}
     return nothing
 end
 
+_pencil_hybrid_separates_force(closure, η) =
+    closure isa HybridPlasmaPIC.TransportElectrons || !HybridPlasmaPIC._particle_stored_zero(η)
+
 function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
     physics isa HybridPlasmaPIC.HybridModel ||
         throw(ArgumentError("distributed hybrid requires HybridModel"))
@@ -63,7 +72,11 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
     if closure isa HybridPlasmaPIC.IsothermalElectrons{T}
         isfinite(closure.Te) && HybridPlasmaPIC._stored_nonnegative(closure.Te) ||
             throw(ArgumentError("distributed hybrid Te must be finite and nonnegative"))
-    elseif closure isa Union{HybridPlasmaPIC.EvolvingElectrons{T},HybridPlasmaPIC.ConductingElectrons{T}}
+    elseif closure isa Union{
+        HybridPlasmaPIC.EvolvingElectrons{T},
+        HybridPlasmaPIC.TransportElectrons{T},
+        HybridPlasmaPIC.ConductingElectrons{T},
+    }
         isfinite(closure.γ) && closure.γ > one(T) ||
             throw(ArgumentError("distributed hybrid evolving pressure requires finite gamma > 1"))
         if closure isa HybridPlasmaPIC.ConductingElectrons
@@ -71,15 +84,23 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
                 throw(ArgumentError("distributed hybrid conductivity must be finite and nonnegative"))
         end
     else
-        throw(ArgumentError("distributed hybrid requires grid-precision isothermal, evolving or conducting electrons"))
+        throw(ArgumentError("distributed hybrid requires a supported grid-precision scalar electron closure"))
     end
-    all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
-        throw(ArgumentError("distributed hybrid requires original η = ηH = de2 = 0"))
-    return HybridPlasmaPIC._require_finite_positive_real(
+    all(HybridPlasmaPIC._particle_stored_zero, (physics.ηH, physics.de2)) ||
+        throw(ArgumentError("distributed hybrid requires original ηH = de2 = 0"))
+    η = if closure isa Union{HybridPlasmaPIC.TransportElectrons,HybridPlasmaPIC.ConductingElectrons}
+        HybridPlasmaPIC._validate_transport_resistivity(physics, T)
+    else
+        HybridPlasmaPIC._particle_stored_zero(physics.η) ||
+            throw(ArgumentError("distributed Ohmic heating requires TransportElectrons or ConductingElectrons"))
+        T(physics.η)
+    end
+    nfloor = HybridPlasmaPIC._require_finite_positive_real(
         "distributed hybrid nfloor",
         physics.nfloor,
         T,
     )
+    return (; nfloor, η)
 end
 
 function _pencil_hybrid_population(ps)
@@ -190,8 +211,12 @@ function _pencil_hybrid_species(
 end
 
 function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
-    isequal(model.nfloor, _pencil_hybrid_physics(model.physics, T)) ||
-        throw(ArgumentError("distributed hybrid converted density floor changed"))
+    coefficients = _pencil_hybrid_physics(model.physics, T)
+    isequal((model.nfloor, model.η), (coefficients.nfloor, coefficients.η)) ||
+        throw(ArgumentError("distributed hybrid converted density floor or resistivity changed"))
+    force = _pencil_hybrid_separates_force(model.physics.closure, model.η)
+    _pencil_hybrid_has_force(model.fields) == _pencil_hybrid_has_force(model._candidate) == force ||
+        throw(ArgumentError("distributed hybrid force storage differs from its model"))
     length(model._species_scalars) == length(model.owners) ||
         throw(ArgumentError("distributed hybrid cached species count is invalid"))
     for (q, m) in model._species_scalars
@@ -199,7 +224,7 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
         HybridPlasmaPIC._stored_positive(q) ||
             throw(ArgumentError("distributed hybrid cached ion charge must be positive"))
     end
-    return (;
+    config = (;
         T = T,
         n = model.g.n,
         L = model.g.L,
@@ -213,6 +238,10 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
         species_scalars = Tuple(model._species_scalars),
         owned_ranges = Tuple(model._layout.by_rank),
     )
+    return force ? merge(config, (
+        grid_resistivity = model.η,
+        resistive_policy = :separate_ion_force_stage_current_joule_v1,
+    )) : config
 end
 
 function _pencil_hybrid_density(n, nfloor)
@@ -228,6 +257,17 @@ function _pencil_hybrid_finite_fields(fields, model)
     foreach(_finite_magnitude, _pencil_hybrid_field_arrays(fields))
     _pencil_hybrid_density(parent(fields.n), model.nfloor)
     _pencil_hybrid_pressure_state(model._pressure, fields.pe)
+    if _pencil_hybrid_has_force(fields)
+        for c in 1:3
+            full, force, current = map(parent, (fields.E[c], fields.E_force[c], fields.J[c]))
+            for I in eachindex(full, force, current)
+                expected = iszero(model.η) ? force[I] :
+                           HybridPlasmaPIC._ohmic_field_value(force[I], model.η, current[I])
+                isequal(full[I], expected) ||
+                    throw(ArgumentError("distributed hybrid carried electric and ion force fields disagree"))
+            end
+        end
+    end
     return nothing
 end
 
@@ -272,8 +312,9 @@ end
 
 Collectively allocate periodic 3D CPU Float32/64 positive-ion CIC hybrid fields
 on actual physical pencils. Electron temperature or adiabatic index has grid
-precision. Stored pressure admits constant isotropic conductivity in the grid
-precision. The model requires η/ηH/de2 equal to zero.
+precision. Transport and conducting closures support constant Ohmic
+resistivity with grid-precision completion and a separately carried ideal
+ion force. The model requires ηH/de2 equal to zero.
 All populations are mobile and use original q/m. Seed `model.fields.B` and, for
 evolving electrons, `model.fields.pe`. Call `init!` with full-time velocities.
 Density must remain at least nfloor;
@@ -296,7 +337,7 @@ function HybridPlasmaPIC.distributed_hybrid(
     end
     parameters = _agree_configuration(g.fft.comm, context) do
         _pencil_hybrid_mode(T)
-        nf = _pencil_hybrid_physics(physics, T)
+        coefficients = _pencil_hybrid_physics(physics, T)
         species isa Vector{<:HybridPlasmaPIC.ParticleSet{3,T}} && !isempty(species) || throw(
             ArgumentError("species must be a nonempty ordinary Vector of matching 3D ParticleSets"),
         )
@@ -310,28 +351,34 @@ function HybridPlasmaPIC.distributed_hybrid(
             g.L,
             g.dx,
             physics,
-            nf,
+            coefficients,
             Tuple((ps.q, ps.m) for ps in species),
             Tuple(layout.by_rank),
         )
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
-        fields() = (
-            B = vector(),
-            E = vector(),
-            n = HybridPlasmaPIC.distributed_field(g),
-            ui = vector(),
-            pe = HybridPlasmaPIC.distributed_field(g),
-            J = vector(),
-            gradp = vector(),
-            ninv = HybridPlasmaPIC.distributed_field(g),
-        )
+        coefficients = parameters[6]
+        force = _pencil_hybrid_separates_force(physics.closure, coefficients.η)
+        function fields()
+            base = (
+                B = vector(),
+                E = vector(),
+                n = HybridPlasmaPIC.distributed_field(g),
+                ui = vector(),
+                pe = HybridPlasmaPIC.distributed_field(g),
+                J = vector(),
+                gradp = vector(),
+                ninv = HybridPlasmaPIC.distributed_field(g),
+            )
+            return force ? merge(base, (E_force = vector(),)) : base
+        end
         P = _PencilParticle{T}
         model = DistributedHybrid(
             g,
             physics,
-            parameters[6],
+            coefficients.nfloor,
+            coefficients.η,
             fields(),
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
@@ -353,7 +400,7 @@ function HybridPlasmaPIC.distributed_hybrid(
             NTuple{3,Vector{T}}[],
             NTuple{3,Vector{T}}[],
             layout,
-            _pencil_hybrid_pressure_workspace(g, physics.closure),
+            _pencil_hybrid_pressure_workspace(g, physics.closure, coefficients.η),
         )
         _pencil_hybrid_storage(model)
         _pencil_hybrid_species(model, species)
@@ -467,17 +514,27 @@ function _pencil_hybrid_ohm!(
         "Ohm field admission",
     ) do
         _finite_vector_magnitude(f.J)
+        force = _pencil_hybrid_force(f)
+        separate = _pencil_hybrid_has_force(f)
+        current = map(parent, f.J)
         risk = HybridPlasmaPIC._ohm_field_rows!(
-            map(parent, f.E),
+            map(parent, force),
             map(parent, f.ui),
             map(parent, B),
-            map(parent, f.J),
+            current,
             map(parent, model._lapJ),
             map(parent, f.gradp),
             parent(f.ninv),
-            T(model.physics.η),
-            T(model.physics.ηH),
+            separate ? zero(T) : model.η,
+            separate ? zero(T) : T(model.physics.ηH),
         )
+        if separate
+            _finite_vector_magnitude(force)
+            HybridPlasmaPIC._add_ohmic_field!(map(parent, f.E), map(parent, force), current, model.η)
+            if differentiated
+                risk |= HybridPlasmaPIC._ohm_ohmic_source_risk(current, model.η)
+            end
+        end
         _finite_vector_magnitude(f.E)
         differentiated &&
             risk &&
@@ -570,7 +627,7 @@ end
 
 function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, context) where {T}
     f = model._candidate
-    electric = _pencil_gather(f.E, species, model.g, model._layout, context)
+    electric = _pencil_gather(_pencil_hybrid_force(f), species, model.g, model._layout, context)
     magnetic = _pencil_gather(f.B, species, model.g, model._layout, context)
     predicted = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -657,7 +714,7 @@ end
 
 Collectively initialize from finite seeded B and physical full-time velocities.
 Private periodic migration, q-weighted moments and canonical Ohm fields complete
-before the eighteen physical fields, particles and reset phase publish.
+before the physical fields, particles and reset phase publish.
 Old E/derived field values may be stale. No velocity unpriming is inferred.
 """
 function HybridPlasmaPIC.init!(model::DistributedHybrid{T}, species) where {T}
@@ -682,9 +739,9 @@ end
     step!(model::DistributedHybrid, species, dt; NB=1)
 
 Collectively advance original-factor ions and NB frozen-midpoint RK4 field
-subcycles. Evolving and conducting pressure use the same RK stages. Active
-conduction requires the strict pure-diffusion subcycle bound. Carried E is
-recentered with the canonical forward half-kick predictor.
+subcycles. Stored pressure follows the RK stages. Active resistivity and
+conduction require their strict diffusion subcycle bounds. The canonical
+forward half-kick predictor uses the carried ideal ion force.
 The timestep history preserves the variable-duration half-phase. Nonzero steps
 require finite resolved stages; differentiated original-product Ohm range events
 are explicitly unsupported. No nonlinear stability certificate is implied.
@@ -721,7 +778,7 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
         return model
     end
     staged = _pencil_hybrid_stages!(model, species, context)
-    electric = _pencil_gather(model._candidate.E, staged, model.g, model._layout, context)
+    electric = _pencil_gather(_pencil_hybrid_force(model._candidate), staged, model.g, model._layout, context)
     magnetic = _pencil_gather(model._candidate.B, staged, model.g, model._layout, context)
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -750,6 +807,7 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid{T}, species, dt; NB = 1)
     _pencil_hybrid_moments!(model, staged, context; midpoints = model._midpoints)
     _pencil_hybrid_ohm_prep!(model, context; pressure_gradient = false)
     substep = h / subcycles
+    _pencil_resistive_limit!(model, substep, context)
     _pencil_conduction_limit!(model, substep, context)
     pressure_work = _pencil_pressure_local_work(model._pressure)
     for _ = 1:subcycles
@@ -996,9 +1054,9 @@ end
 """
     recommended_dt(model::DistributedHybrid; NB=1, safety=0.8, d_i=1, Ω_ci=1)
 
-Collective RK4 magnetic advisory on actual grid spacings. Active conduction
-also caps the recommendation using nfloor and the strict pure-diffusion
-subcycle bound. Combined nonlinear hybrid stability requires separate evidence.
+Collective RK4 magnetic advisory on actual grid spacings. Active resistivity
+and conduction also cap the recommendation by their individual diffusion
+bounds. The conduction advisory uses nfloor.
 """
 function HybridPlasmaPIC.recommended_dt(
     model::DistributedHybrid{T};
@@ -1021,10 +1079,10 @@ function HybridPlasmaPIC.recommended_dt(
                 safety,
                 d_i,
                 Ω_ci,
-                η = 0.0,
+                η = iszero(model.η) ? 0.0 : model.η,
                 ηH = 0.0,
             )
-            (_pencil_conduction_advisory(model, value, nB, safety),)
+            (_pencil_diffusion_advisory(model, value, nB, safety),)
         end,
     )
 end
