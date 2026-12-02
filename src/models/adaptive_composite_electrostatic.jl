@@ -342,35 +342,35 @@ function _ace_physical(
     mesh,
     species;
     operator = _acq_data(mesh),
-    step_report = nothing,
-    transport = nothing,
 ) where {D,T}
     _ace_values(mesh, species, st._factors)
     source = _ace_source(st, mesh, species)
     phi, report = _acq_solve(operator, source.total, st.rtol, st.atol, st.maxiter)
     _acq_means(mesh, phi)
-    return _AdaptiveCompositePhysical{D,T}(
+    state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
         species,
         phi,
         _acc_bins(species, mesh),
         report,
-        step_report,
-        transport,
+        nothing,
+        nothing,
         source isa _PeriodicCompositeSource ? source.background_density : nothing,
     )
+    return state, source
 end
 function _ace_physical_check(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     state::_AdaptiveCompositePhysical{D,T},
+    source = nothing,
 ) where {D,T}
     _camr_validate(state.mesh)
     _acq_validate(state.operator, state.mesh)
     _ace_values(state.mesh, state.species, st._factors)
     length(state.phi) == length(state.mesh.free) && all(isfinite, state.phi) ||
         throw(ArgumentError("adaptive composite physical potential is invalid"))
-    source = _ace_source(st, state.mesh, state.species)
+    source === nothing && (source = _ace_source(st, state.mesh, state.species))
     _acq_report(
         state.operator,
         state.phi,
@@ -732,7 +732,7 @@ function init!(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::AbstractVect
         _ace_storage(st, species; binding = false, counts = false)
         _ace_values(st.mesh, species, st._factors)
         private = _ace_copy(species, Val(D), T)
-        state = _ace_physical(st, st.mesh, private)
+        state, _ = _ace_physical(st, st.mesh, private)
         z = zero(_CompositeQ)
         phase = (
             time = zero(T),
@@ -823,8 +823,9 @@ function step!(
                     (_exact_rational(v0[c]) + _exact_rational(vhalf[c])) / 2
             end
         end
-        _ace_values(old.mesh, private, st._factors)
-        endpoint = _ace_physical(st, old.mesh, private; operator = old.operator)
+        # The final kick changes only velocity, so the exact endpoint source
+        # remains valid for work and the fresh original-operator receipt check.
+        endpoint, newsource = _ace_physical(st, old.mesh, private; operator = old.operator)
         rawnew = _acq_raw_potential(old.mesh, endpoint.phi)
         for (after, factor) in zip(private, factors), p in eachindex(after.weight)
             field = _acc_gather(
@@ -853,7 +854,6 @@ function step!(
             end
         end
         _ace_values(old.mesh, private, st._factors)
-        newsource = _ace_source(st, old.mesh, private)
         u0, u1 =
             _acq_master_potential(old.mesh, old.phi), _acq_master_potential(old.mesh, endpoint.phi)
         sourcework =
@@ -928,7 +928,7 @@ function step!(
             ),
         )
         phi = copy(state.phi)
-        _ace_physical_check(st, state)
+        _ace_physical_check(st, state, newsource)
         _ace_phase_check(st, state, nothing, phase)
         _ace_prepared(st, state, species, phi, nothing)
         for (public, prepared) in zip(species, private)
@@ -1034,9 +1034,9 @@ function _ace_regrid!(
     old = st._state
     old === nothing && throw(ArgumentError("call init! before adaptive composite regrid"))
     private = _ace_copy(old.species, Val(D), T)
-    state = _ace_physical(st, owned, private)
+    state, newsource = _ace_physical(st, owned, private)
     before, after = _ace_inventory(old, _ace_source(st, old.mesh, old.species)),
-    _ace_inventory(state, _ace_source(st, owned, private))
+    _ace_inventory(state, newsource)
     U0, U1, K0, K1 = _acq_energy(old.operator, old.phi),
     _acq_energy(state.operator, state.phi),
     _kinetic_energy_rational(old.species),
@@ -1083,7 +1083,7 @@ function _ace_regrid!(
         ),
     )
     phi = copy(state.phi)
-    _ace_physical_check(st, state)
+    _ace_physical_check(st, state, newsource)
     _ace_phase_check(st, state, history, phase)
     _ace_prepared(st, state, species, phi, history)
     return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)

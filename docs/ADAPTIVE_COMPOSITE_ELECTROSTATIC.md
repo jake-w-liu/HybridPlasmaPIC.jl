@@ -132,8 +132,10 @@ self-force or EM-compatible conservative current is claimed. Field energy is
 ## Steps, adaptation and actual work
 
 A physical step performs source-compatible half-kick, full D-coordinate drift,
-one composite endpoint solve and final half-kick. The original q/m and exact
-full-duration half use the canonical3V Boris owner with B=0. CSR ownership and
+one composite endpoint solve and final half-kick. The exact endpoint deposition
+also supplies the work ledger and fresh original-operator residual check. The
+final kick changes velocity alone. The original q/m and exact full-duration
+half use the canonical3V Boris owner with B=0. CSR ownership and
 grouped straight-segment face/edge/corner crossings update without particle
 splitting or sorting. Endpoint ties match bins; tangencies do not invent events.
 
