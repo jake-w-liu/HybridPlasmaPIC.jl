@@ -120,8 +120,12 @@ projection, B recentering, priming, migration or Maxwell solve occurs on load.
 Use shared filesystem, trusted Serialization and exclusive directory access.
 Closed rank files precede atomic checksummed manifest publication. Earlier failures
 preserve the prior manifest; superseded-cleanup failure can accompany a usable new
-checkpoint. No crash durability, changed-layout RNG repartition, serial-layout bit
-identity or cross-runtime stream continuation is promised. Shared collision/RNG/
+checkpoint. Stock RNG checkpoints require the saved layout. The global-cell
+policy supports an explicit changed-layout restore. Crash durability,
+serial-layout bit identity and cross-runtime continuation remain outside this
+scope. [Global-cell restore](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#restore-onto-a-different-pencil-layout)
+
+Shared collision/RNG/
 generation owners also serve the [collisional ES family](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md);
 see the [EM model](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) and
 [EM checkpoint](DISTRIBUTED_EMPIC_CHECKPOINT.md) for its underlying map and limits.

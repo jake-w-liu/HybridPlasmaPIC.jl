@@ -93,17 +93,44 @@ advances the epoch and starts the source count again at zero. It therefore
 supplies a fresh stream at the new step one.
 
 Use `save_mpi_checkpoint(dir, state)` and `load_mpi_checkpoint!(state, dir)`
-for the existing checksummed manifest and rank-file generation. The global
-policy uses payload schema 2 with the policy, seed and initialization epoch
-alongside completed physical and source clocks. Restart checks that the saved
-clock equals the fixed sequence of rounded steps from zero. The destination selects the
-same seed, configuration and MPI layout. No stored rank RNG is needed for
-the counter policy. Loading deliberately resumes the saved epoch and source
-clock. The stock policies keep schema 1 and their full rank RNG states.
-The checksummed generation remains the distributed archive interface.
+for the checksummed manifest and rank-file generation. The global policy uses
+payload schema 2 with the policy, seed and initialization epoch alongside the
+completed field and source clocks. Restart checks that the saved time matches
+the fixed sequence of rounded steps from zero. The stock policies keep schema
+1 and their full rank RNG states. All restores require the same physical and
+collision configuration, runtime and seed or stock algorithm.
 
-Source review covers the local collision stream, same-layout restart
-contract, and ES/EM transaction integration. Actual MPI execution, switched
-layout experiments, performance and statistical validation remain pending.
-Changed-layout checkpoint restore, particle growth and device streams remain
+### Restore onto a different pencil layout
+
+Construct the destination on the same global grid and choose the saved
+`collision_seed`. Call this collectively on the destination communicator.
+
+```julia
+load_mpi_checkpoint!(state, dir; repartition = true)
+```
+
+The destination may use a different supported rank count, logical pencil
+ownership or local memory permutation. All ranks must agree on this option.
+The loader verifies the saved rank ownership cover and rank checksums. It
+copies field samples by logical grid index, including the EM current and both
+density endpoints. It transfers complete particle records through the
+canonical CIC ownership rule and checks that positive-weight particles retain
+their global collision-cell ownership. It verifies that exact global particle
+counts, charge, momentum and kinetic energy agree with the saved records.
+The collision step checks IDs when it orders the active cells for draws.
+Source epoch, half-step phase and clock come from the same
+checksummed generation as the fields and particles.
+
+The completed state publishes after all validation and neutral-charge checks
+succeed. Each changed-layout rank reads the old files that intersect its
+destination pencil. The loader uses no field solve, current redeposition,
+random draw or rank RNG assignment. Use the default matching-layout path
+for a stock RNG checkpoint. Save to a new directory after a changed-layout
+restore to retain the original generation.
+
+The field samples and particle records are remapped directly. Later FFT
+evolution may differ across layouts even when collision inputs that agree
+receive identical draws. The new restore path has source-level review.
+Actual mixed-layout MPI execution, failure recovery, statistical qualification
+and resource costs remain pending. Particle growth and device streams remain
 separate work.

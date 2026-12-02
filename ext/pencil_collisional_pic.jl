@@ -8,21 +8,22 @@ function _pencil_collision_cells(inner)
 end
 
 # Only this geometry seam differs from serial collisions. No global bins exist.
-function _pencil_collision_cell(inner, ps, p)
-    g, layout = inner.g, inner._layout
+_pencil_collision_owned(inner) = inner._layout.by_rank[inner._layout.rank]
+
+function _pencil_collision_cell(inner, ps, p, owned = _pencil_collision_owned(inner))
+    g = inner.g
     index =
         HybridPlasmaPIC._particle_linear_cell(ps, g, p, HybridPlasmaPIC._particle_cell_strides(g.n))
     cell = CartesianIndices(g.n)[index]
-    owned = layout.by_rank[layout.rank]
     _pencil_contains(owned, Tuple(cell)) ||
         throw(ArgumentError("canonical collision cell is not owned by the migrated PIC rank"))
     local_cell = ntuple(d -> cell[d] - first(owned[d]) + 1, 3)
     return LinearIndices(map(length, owned))[local_cell...]
 end
 
-function _pencil_collision_cell_admission(inner, species)
+function _pencil_collision_cell_admission(inner, species, owned = _pencil_collision_owned(inner))
     for ps in species, p in eachindex(ps.weight)
-        iszero(ps.weight[p]) || _pencil_collision_cell(inner, ps, p)
+        iszero(ps.weight[p]) || _pencil_collision_cell(inner, ps, p, owned)
     end
     return nothing
 end
@@ -435,6 +436,98 @@ function _pencil_collision_restore_rng!(st, rng)
     st.rng === nothing && return nothing
     copy!(st.rng, rng)
     copy!(st.candidate_rng, rng)
+    return nothing
+end
+
+function _pencil_collision_repartition_config(st, config, manifest, label)
+    source = manifest.inner_config
+    HybridPlasmaPIC._validate_checkpoint_container(source, (:nranks, :owned_ranges))
+    source.nranks isa Int && source.nranks > 0 ||
+        throw(ArgumentError("$label saved rank count must be a positive Int"))
+    ranges = _pencil_checkpoint_source_ranges(source.owned_ranges, st.g.n, source.nranks, label)
+    inner = merge(config.inner_config, (nranks = source.nranks, owned_ranges = ranges))
+    return merge(config, (inner_config = inner,))
+end
+
+function _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
+    fields = (keys(config)..., phases..., :rank, :inner, _pencil_collision_rank_rng_fields(st)...)
+    HybridPlasmaPIC._validate_checkpoint_container(state, fields)
+    length(keys(state)) == length(fields) ||
+        throw(ArgumentError("Pencil collisional PIC rank checkpoint contains unsupported fields"))
+    _pencil_collision_checkpoint_common(state, st, config, eltype(st.g.L))
+    state.rank isa Int && state.rank == rank ||
+        throw(ArgumentError("Pencil collisional PIC checkpoint rank mismatch"))
+    for name in phases
+        isequal(getproperty(state, name), getproperty(manifest, name)) ||
+            throw(ArgumentError("Pencil collisional PIC rank phase differs from manifest"))
+    end
+    return nothing
+end
+
+function _pencil_collision_repartition_moments(inner, species)
+    charges = HybridPlasmaPIC._pic_collection_charges(inner.g, zero(inner.background_charge), species)
+    count = sum(ps -> BigInt(length(ps.weight)), species; init = BigInt(0))
+    return (
+        count // BigInt(1),
+        charges.particle,
+        charges.scale,
+        HybridPlasmaPIC._momentum_rational(species)...,
+        HybridPlasmaPIC._kinetic_energy_rational(species),
+    )
+end
+
+function _pencil_collision_repartition(
+    st, manifest, location, config, phases, inner_phases, policy, remap, validate_roles,
+)
+    inner_manifest = merge(
+        manifest.inner_config,
+        NamedTuple{inner_phases}(map(name -> getproperty(manifest, name), inner_phases)),
+        (rank_files = manifest.rank_files, rank_sha256 = manifest.rank_sha256),
+    )
+    owned = _pencil_collision_owned(st.inner)
+    source_moments = Ref(_pencil_collision_repartition_moments(st.inner, ()))
+
+    function read_rank(path, digest, rank)
+        state = _pencil_checkpoint_rank_state(path, digest, policy.label)
+        _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
+        _pencil_collision_incoming_configuration(st, state.inner, state.coulomb_log, nothing)
+        return state.inner
+    end
+    function admit_particles(populations, source)
+        _pencil_collision_cell_admission(st.inner, populations, source)
+        # The unique destination owning the first saved cell counts this entire
+        # source file once, even if several destination pencils read its data.
+        if _pencil_contains(owned, map(first, source))
+            moments = _pencil_collision_repartition_moments(st.inner, populations)
+            source_moments[] = map(+, source_moments[], moments)
+        end
+        return nothing
+    end
+
+    inner = remap(st.inner, inner_manifest, location; read_rank, admit_particles)
+    _pencil_collision_cell_admission(st.inner, inner.particles, owned)
+    validate_roles(st, inner.particles)
+    delta = map(-, _pencil_collision_repartition_moments(st.inner, inner.particles), source_moments[])
+    return (
+        inner = inner,
+        rng = nothing,
+        collision_epoch = manifest.collision_epoch,
+        source_time = manifest.source_time,
+        source_count = manifest.source_count,
+        moment_delta = delta,
+    )
+end
+
+function _pencil_collision_check_repartition_moments(comm, delta, context)
+    for local_difference in delta
+        difference = _pencil_exact_scalar_sum(
+            comm, context, "repartition moment encoding", "repartition moment accumulation",
+        ) do
+            local_difference
+        end
+        iszero(difference) ||
+            throw(ArgumentError("repartition changed saved particle count, charge, momentum or kinetic energy"))
+    end
     return nothing
 end
 

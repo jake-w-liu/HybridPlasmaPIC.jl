@@ -469,7 +469,9 @@ function _pencil_empic_prepare_rank_state(
 end
 
 function _pencil_empic_repartition_rank(
-    model::DistributedEMPIC{T,G,R,P}, manifest, location,
+    model::DistributedEMPIC{T,G,R,P}, manifest, location;
+    read_rank = nothing,
+    admit_particles = nothing,
 ) where {T,G,R,P}
     owned = model._layout.by_rank[model._layout.rank]
     fields = model._candidate
@@ -489,11 +491,14 @@ function _pencil_empic_repartition_rank(
         )
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[s])
-        state = _pencil_empic_rank_state(path, manifest.rank_sha256[s])
+        digest = manifest.rank_sha256[s]
+        state = read_rank === nothing ? _pencil_empic_rank_state(path, digest) :
+            read_rank(path, digest, s - 1)
         layout = _pencil_checkpoint_saved_layout(state, source, "Pencil electromagnetic")
         incoming = _pencil_empic_validate_rank_state(
             state, manifest, model, s - 1, configuration, layout, source,
         )
+        admit_particles === nothing || admit_particles(incoming, source)
         _pencil_checkpoint_copy_intersection!(
             targets, _pencil_empic_field_arrays(state.fields), overlap, source, layout.permutation,
         )

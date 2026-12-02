@@ -890,7 +890,8 @@ EM and comparative campaigns remain in the
   is deferred. Separate actual-pencil [collisional ES](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
   and [collisional EM sources](docs/DISTRIBUTED_COLLISIONAL_EMPIC.md) now add
   admitted owned cells, staged stock RNGs or [global-cell streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md),
-  and full same-layout restart. Actual-rank, statistical and continuation
+  and full restart. Seeded checkpoints can restore onto a different pencil
+  layout. Actual-rank, statistical and continuation
   acceptance is open. Serial electrostatic PIC also has an opt-in variable-step
   Coulomb–Verlet split. Broader source orders, Coulomb-consistent electron-ion
   drag and finite electron inertia,

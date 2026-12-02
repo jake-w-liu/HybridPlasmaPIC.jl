@@ -103,9 +103,11 @@ and reusable candidate stream receive the saved complete stream after the gate.
 Use a shared filesystem and trusted Serialization data with exclusive directory
 access. Earlier generation/write failures preserve the prior manifest; a reported
 superseded-cleanup failure can accompany a usable newly published checkpoint.
-There is no crash-durability, changed-layout/rank stream repartition or cross-runtime
-stream-continuation promise. See [the physical ES implementation](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md)
-and [its checkpoint contract](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md).
+Stock RNG checkpoints require the saved layout. Global-cell streams support an
+explicit changed-layout restore. Crash durability and cross-runtime stream
+continuation remain outside the format. [Global-cell restore](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#restore-onto-a-different-pencil-layout),
+[physical ES implementation](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) and
+[base checkpoint contract](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md).
 
 The separate [actual-pencil collisional EM family](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 shares the local-cell, configuration graph, RNG, busy, storage-role and prepared

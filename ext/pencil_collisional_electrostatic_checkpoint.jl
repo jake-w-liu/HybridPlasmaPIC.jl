@@ -14,29 +14,19 @@ _pencil_ces_checkpoint_config(st, nranks) = _pencil_collision_checkpoint_config(
     :distributed_collisional_espic,
 )
 
-function _pencil_ces_checkpoint_agreement(st, dir, nranks, context)
+function _pencil_ces_checkpoint_agreement(st, dir, nranks, context; repartition = false)
     return _agree_configuration(st.g.fft.comm, context) do
         _pencil_es_mode(eltype(st.g.L))
         dir isa AbstractString && !isempty(dir) ||
             throw(ArgumentError("checkpoint directory must be a nonempty string"))
-        (String(dir), _pencil_ces_checkpoint_config(st, nranks))
+        repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
+        (!repartition || st.collision_seed !== nothing) ||
+            throw(ArgumentError("collisional repartition requires the global collision_seed policy"))
+        (String(dir), _pencil_ces_checkpoint_config(st, nranks), repartition)
     end
 end
 
-function _pencil_ces_checkpoint_common(
-    record,
-    st::DistributedCollisionalElectrostaticPIC{T},
-    nranks,
-) where {T}
-    return _pencil_collision_checkpoint_common(
-        record,
-        st,
-        _pencil_ces_checkpoint_config(st, nranks),
-        T,
-    )
-end
-
-function _pencil_ces_manifest(path, st, nranks)
+function _pencil_ces_manifest(path, st, nranks; repartition = false)
     envelope = HybridPlasmaPIC.Serialization.deserialize(path)
     _pencil_es_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
     envelope.schema === 1 && envelope.model === _PENCIL_CES_POLICY.tag ||
@@ -47,27 +37,34 @@ function _pencil_ces_manifest(path, st, nranks)
     bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == digest ||
         throw(ArgumentError("Pencil collisional ES manifest checksum mismatch"))
     record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
+    configuration = _pencil_ces_checkpoint_config(st, nranks)
     _pencil_es_checkpoint_keys(
         record,
         (
-            keys(_pencil_ces_checkpoint_config(st, nranks))...,
+            keys(configuration)...,
             _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)...,
             :generation,
             :rank_files,
             :rank_sha256,
         ),
     )
-    _pencil_ces_checkpoint_common(record, st, nranks)
+    if repartition
+        configuration = _pencil_collision_repartition_config(
+            st, configuration, record, _PENCIL_CES_POLICY.label,
+        )
+    end
+    _pencil_collision_checkpoint_common(record, st, configuration, eltype(st.g.L))
+    source_ranks = configuration.inner_config.nranks
     record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
     _pencil_checkpoint_generation_name(
         record.generation,
         _PENCIL_CES_GENERATION,
         _PENCIL_CES_POLICY.label,
     )
-    files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), nranks)
+    files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), source_ranks)
     record.rank_files isa Tuple && isequal(record.rank_files, files) ||
         throw(ArgumentError("Pencil collisional ES requires canonical ordered rank filenames"))
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == nranks ||
+    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
         throw(ArgumentError("Pencil collisional ES requires one rank checksum per rank"))
     for digest in record.rank_sha256
         _pencil_checkpoint_digest(digest, _PENCIL_CES_POLICY.label)
@@ -84,14 +81,15 @@ generation also records the stock rank RNG or the global collision seed and
 epoch. Use an initialized boundary and matching fixed configuration.
 Shared filesystem/exclusive access and trusted Serialization are required. Earlier
 failures preserve the prior manifest; superseded cleanup can report a usable new
-checkpoint. No crash durability, changed-layout or cross-runtime stream migration.
+checkpoint. Use a new directory when publishing after a changed-layout restore.
+Cross-runtime stream migration and crash durability remain outside this format.
 """
 function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElectrostaticPIC)
     context = "Pencil collisional electrostatic checkpoint"
     return _pencil_collision_operation(st, context) do
         comm = st.g.fft.comm
         rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
-        raw_dir, common = _pencil_ces_checkpoint_agreement(st, dir, nranks, context)
+        raw_dir, common, _ = _pencil_ces_checkpoint_agreement(st, dir, nranks, context)
         _pencil_ces_agreement(st, st.species, context)
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "save ownership") do
             _pencil_owned_particles(st.species, st.g, st.inner._layout)
@@ -169,23 +167,9 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElec
 end
 
 function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
-    _pencil_es_checkpoint_keys(
-        state,
-        (
-            keys(_pencil_ces_checkpoint_config(st, nranks))...,
-            _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)...,
-            :rank,
-            :inner,
-            _pencil_collision_rank_rng_fields(st)...,
-        ),
-    )
-    _pencil_ces_checkpoint_common(state, st, nranks)
-    state.rank isa Int && state.rank == rank ||
-        throw(ArgumentError("Pencil collisional ES checkpoint rank mismatch"))
-    for name in _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
-        isequal(getproperty(state, name), getproperty(manifest, name)) ||
-            throw(ArgumentError("Pencil collisional ES rank phase differs from manifest"))
-    end
+    config = _pencil_ces_checkpoint_config(st, nranks)
+    phases = _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
+    _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
     _pencil_es_checkpoint_keys(
         state.inner,
         (
@@ -216,7 +200,7 @@ function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
 end
 
 """
-    load_mpi_checkpoint!(st::DistributedCollisionalElectrostaticPIC, dir)
+    load_mpi_checkpoint!(st::DistributedCollisionalElectrostaticPIC, dir; repartition=false)
 
 Collectively restore one complete matching-layout physical and collision generation.
 Destination physical, clock, phase and old RNG values may be stale; valid fixed
@@ -224,21 +208,30 @@ configuration and stock writable storage are required. Incoming physical fields
 restore verbatim without migration/Poisson; counts may change via prepared leaves.
 All validation/detachment and collective gates precede stock copies and ordinary
 physical publication. No independent inner restore or RNG sidecar is published.
+
+Set `repartition=true` with the matching global `collision_seed` to resume
+on a different supported rank count or pencil layout. Fields and particles
+are remapped directly and the saved source clock and epoch are retained.
 """
-function HybridPlasmaPIC.load_mpi_checkpoint!(st::DistributedCollisionalElectrostaticPIC, dir)
+function HybridPlasmaPIC.load_mpi_checkpoint!(
+    st::DistributedCollisionalElectrostaticPIC, dir; repartition = false,
+)
     context = "Pencil collisional electrostatic checkpoint"
     return _pencil_collision_operation(st, context) do
         comm = st.g.fft.comm
         rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
-        raw_dir, _ = _pencil_ces_checkpoint_agreement(st, dir, nranks, context)
+        raw_dir, config, repartition = _pencil_ces_checkpoint_agreement(
+            st, dir, nranks, context; repartition,
+        )
         _pencil_ces_agreement(st, st.species, context; ready = false, values = false)
         directory = first(_agree_configuration(comm, context) do
             (realpath(raw_dir),)
         end)
         manifest = first(
             _agree_configuration(comm, context) do
-                record =
-                    _pencil_ces_manifest(joinpath(directory, _PENCIL_CES_MANIFEST), st, nranks)
+                record = _pencil_ces_manifest(
+                    joinpath(directory, _PENCIL_CES_MANIFEST), st, nranks; repartition,
+                )
                 _pencil_checkpoint_generation_path(
                     directory,
                     record.generation,
@@ -259,6 +252,21 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(st::DistributedCollisionalElectros
                 _PENCIL_CES_GENERATION,
                 _PENCIL_CES_POLICY.label,
             )
+            if repartition
+                source = merge(config, (inner_config = manifest.inner_config,))
+                phases = _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
+                return _pencil_collision_repartition(
+                    st,
+                    manifest,
+                    location,
+                    source,
+                    phases,
+                    _PENCIL_ES_CHECKPOINT_PHASE,
+                    _PENCIL_CES_POLICY,
+                    _pencil_es_repartition_rank,
+                    _pencil_ces_roles,
+                )
+            end
             path = joinpath(location, manifest.rank_files[rank+1])
             state = _pencil_checkpoint_rank_state(
                 path,
@@ -270,6 +278,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(st::DistributedCollisionalElectros
             _pencil_ces_prepare_rank(detached, manifest, st, rank, nranks)
         end
         _pencil_pic_charges(st.inner, saved.inner.particles, context)
+        repartition && _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
         # Every fixed stock buffer size and ordinary replacement is prepared;
         # no validation, allocation, resize, normalization or arithmetic follows.
         _pencil_collision_restore_rng!(st, saved.rng)

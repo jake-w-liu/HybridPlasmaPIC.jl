@@ -515,7 +515,9 @@ end
 function _pencil_es_repartition_rank(
     model::DistributedElectrostaticPIC{T,G,R,P},
     manifest,
-    location,
+    location;
+    read_rank = nothing,
+    admit_particles = nothing,
 ) where {T,G,R,P}
     owned = model._layout.by_rank[model._layout.rank]
     candidates = (model._candidate_E..., model._candidate_rho)
@@ -532,11 +534,14 @@ function _pencil_es_repartition_rank(
         overlap = ntuple(d -> max(first(owned[d]), first(source[d])):min(last(owned[d]), last(source[d])), 3)
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[s])
-        state = _pencil_es_rank_state(path, manifest.rank_sha256[s])
+        digest = manifest.rank_sha256[s]
+        state = read_rank === nothing ? _pencil_es_rank_state(path, digest) :
+            read_rank(path, digest, s - 1)
         layout = _pencil_checkpoint_saved_layout(state, source, "Pencil electrostatic")
         incoming = _pencil_es_validate_rank_state(
             state, manifest, model, s - 1, configuration, layout, source,
         )
+        admit_particles === nothing || admit_particles(incoming, source)
         _pencil_checkpoint_copy_intersection!(
             targets, (state.fields.E..., state.fields.rho), overlap, source, layout.permutation,
         )

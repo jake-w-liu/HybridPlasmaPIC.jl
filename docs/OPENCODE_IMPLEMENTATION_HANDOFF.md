@@ -136,7 +136,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-001 · **Acceptance dependencies:** [P02](#p02), [P08](#p08), [P13](#p13).
 
-**Current state:** Actual-pencil ES/EM support [global-cell collision draw keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) and same-layout replay. Broader and device compositions remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Actual-pencil ES/EM support [global-cell collision draw keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) and seeded replay on matching or changed pencil layouts. Runtime, broader solvers and device compositions remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `ext/pencil_collisional_pic.jl`, `ext/pencil_collisional_empic.jl`, `ext/HybridPlasmaPICCUDAExt.jl`.
 

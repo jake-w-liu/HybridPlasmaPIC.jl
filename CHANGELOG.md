@@ -24,7 +24,7 @@ records scoped verification and remaining exact-revision acceptance gates.
   the shared heat-flux cap and policy-6 checkpoint and archive continuation.
   [Conductivity law](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md#field-aligned-spitzer-conductivity).
 - Actual-pencil collisional ES and EM PIC accept `collision_seed` for a
-  reproducible global-cell draw stream with same-layout restart.
+  reproducible global-cell draw stream with matching or changed-layout restart.
   [Collision streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 - `RadiatingEMPICStepper` couples reduced drag to the relativistic periodic
   EMPIC motion and current, with a mechanical loss ledger and full restart.
