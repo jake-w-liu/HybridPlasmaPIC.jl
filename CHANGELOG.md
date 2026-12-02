@@ -14,7 +14,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 - The [TPS paper runner](benchmark/tps_papers/README.md) accepts named extended
   studies. It separates primary inputs from held-out scoring, records stage
   commands and logs, and publishes a new result only after all selected checks
-  pass. The default four-generator run and its refinement option are unchanged.
+  pass. The supplied-state work table requires its own eight arms and does not
+  substitute trajectories from newly sampled particles. The default four-generator
+  run and its refinement option are unchanged.
 
 - Opt-in persistent `EMPIC`/`EMPIC1D` species schedules retain exact nondividing
   kick deadlines across macro steps, independently of actual field segments.
