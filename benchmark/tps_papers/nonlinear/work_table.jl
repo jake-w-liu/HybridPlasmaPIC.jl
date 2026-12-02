@@ -11,7 +11,8 @@ function work_table(runs, out)
         haskey(data, case) && error("duplicate case $case")
         plan = getproperty(CASES, case)
         st["status"] == "completed" &&
-            st["tau"] == 160.155 &&
+            cfg["stop"] == st["endpoint"] == st["tau"] == 160.155 &&
+            cfg["corner"] == 160.15 &&
             cfg["code_sha256"] == st["code_sha256"] &&
             cfg["input_sha256"] == st["input_sha256"] &&
             cfg["start"] == 160.1125 &&
@@ -29,7 +30,10 @@ function work_table(runs, out)
             all(isfinite, endrow) || error("inconsistent endpoint: $case")
         # Keep the manuscript's conservative energy-balance scale, even where a
         # particular implementation has a smaller cancellation/ledger error.
-        floor = max(1e-12, st["max_energy_error"], abs(st["work_difference"]))
+        peak, difference = st["max_energy_error"], st["work_difference"]
+        isfinite(peak) && peak >= 0 && isfinite(difference) ||
+            error("invalid work-resolution diagnostics: $case")
+        floor = max(1e-12, peak, abs(difference))
         time_col = only(findall(==("tau"), cols))
         work_col = only(findall(==("extra"), cols))
         corner = only(
@@ -38,8 +42,10 @@ function work_table(runs, out)
                 split.(hist[2:end], '\t'),
             ),
         )
+        corner_work = parse(Float64, corner[work_col])
+        isfinite(corner_work) || error("nonfinite work at source corner: $case")
         data[case] = (;
-            corner_work = parse(Float64, corner[work_col]),
+            corner_work,
             D = cfg["D"],
             input_sha = cfg["input_sha256"],
             seed_energy = cfg["initial_wave_energy"],
