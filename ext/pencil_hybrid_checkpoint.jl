@@ -24,12 +24,15 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
     )
 end
 
-function _pencil_hybrid_checkpoint_agreement(model::DistributedHybrid{T}, dir, nranks) where {T}
+function _pencil_hybrid_checkpoint_agreement(
+    model::DistributedHybrid{T}, dir, nranks; repartition = false,
+) where {T}
     return _agree_configuration(model.g.fft.comm, "Pencil hybrid checkpoint") do
         _pencil_hybrid_mode(T)
         dir isa AbstractString && !isempty(dir) ||
             throw(ArgumentError("checkpoint directory must be a nonempty string"))
-        String(dir), _pencil_hybrid_checkpoint_config(model, nranks)
+        repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
+        String(dir), _pencil_hybrid_checkpoint_config(model, nranks), repartition
     end
 end
 
@@ -40,8 +43,7 @@ function _pencil_hybrid_checkpoint_keys(record, required)
     return nothing
 end
 
-function _pencil_hybrid_checkpoint_common(record, model::DistributedHybrid{T}, nranks) where {T}
-    expected = _pencil_hybrid_checkpoint_config(model, nranks)
+function _pencil_hybrid_checkpoint_common(record, ::Type{T}, expected::NamedTuple) where {T}
     for name in keys(expected)
         value, reference = getproperty(record, name), getproperty(expected, name)
         typeof(value) === typeof(reference) && isequal(value, reference) ||
@@ -96,7 +98,7 @@ _pencil_hybrid_remove_generation(dir, generation, nranks) = _pencil_checkpoint_r
 _pencil_hybrid_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil hybrid")
 
-function _pencil_hybrid_manifest(path, model, nranks)
+function _pencil_hybrid_manifest(path, model::DistributedHybrid{T}, nranks; repartition = false) where {T}
     envelope = HybridPlasmaPIC.Serialization.deserialize(path)
     _pencil_hybrid_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
     envelope.schema === 1 && envelope.model === :pencil_hybrid_manifest ||
@@ -107,24 +109,35 @@ function _pencil_hybrid_manifest(path, model, nranks)
     bytes2hex(HybridPlasmaPIC.SHA.sha256(envelope.payload)) == digest ||
         throw(ArgumentError("Pencil hybrid manifest checksum mismatch"))
     record = HybridPlasmaPIC._deserialize_mpi_payload(NamedTuple, envelope.payload)
+    configuration = _pencil_hybrid_checkpoint_config(model, nranks)
     _pencil_hybrid_checkpoint_keys(
         record,
         (
-            keys(_pencil_hybrid_checkpoint_config(model, nranks))...,
+            keys(configuration)...,
             _PENCIL_HYBRID_CHECKPOINT_PHASE...,
             :generation,
             :rank_files,
             :rank_sha256,
         ),
     )
-    _pencil_hybrid_checkpoint_common(record, model, nranks)
+    source_ranks = nranks
+    if repartition
+        source_ranks = record.nranks
+        source_ranks isa Int && source_ranks > 0 ||
+            throw(ArgumentError("Pencil hybrid saved rank count must be a positive Int"))
+        owned = _pencil_checkpoint_source_ranges(
+            record.owned_ranges, model.g.n, source_ranks, "Pencil hybrid",
+        )
+        configuration = merge(configuration, (owned_ranges = owned, nranks = source_ranks))
+    end
+    _pencil_hybrid_checkpoint_common(record, T, configuration)
     record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
     _pencil_hybrid_generation_name(record.generation)
-    files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), nranks)
+    files = ntuple(r -> HybridPlasmaPIC._mpi_checkpoint_rank_filename(r), source_ranks)
     record.rank_files isa Tuple && isequal(record.rank_files, files) ||
         throw(ArgumentError("Pencil hybrid manifest requires canonical ordered rank filenames"))
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == nranks ||
-        throw(ArgumentError("Pencil hybrid manifest requires one digest per rank"))
+    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
+        throw(ArgumentError("Pencil hybrid manifest requires one digest per saved rank"))
     foreach(_pencil_hybrid_digest, record.rank_sha256)
     return record
 end
@@ -163,7 +176,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedHybrid)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil hybrid checkpoint"
-    raw_dir, common = _pencil_hybrid_checkpoint_agreement(model, dir, nranks)
+    raw_dir, common, _ = _pencil_hybrid_checkpoint_agreement(model, dir, nranks)
     _pencil_hybrid_agreement(model, model.owners, context)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
@@ -292,18 +305,19 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedHybrid)
     return manifest_path
 end
 
-function _pencil_hybrid_prepare_rank_state(
+function _pencil_hybrid_validate_rank_state(
     state,
     manifest,
     model::DistributedHybrid{T,G,R,P},
     rank,
-    nranks,
+    configuration,
+    layout,
+    owned,
 ) where {T,G,R,P}
-    layout = _pencil_hybrid_checkpoint_layout(model)
     _pencil_hybrid_checkpoint_keys(
         state,
         (
-            keys(_pencil_hybrid_checkpoint_config(model, nranks))...,
+            keys(configuration)...,
             _PENCIL_HYBRID_CHECKPOINT_PHASE...,
             :rank,
             keys(layout)...,
@@ -311,7 +325,7 @@ function _pencil_hybrid_prepare_rank_state(
             :species,
         ),
     )
-    _pencil_hybrid_checkpoint_common(state, model, nranks)
+    _pencil_hybrid_checkpoint_common(state, T, configuration)
     state.rank isa Int && state.rank == rank ||
         throw(ArgumentError("Pencil hybrid checkpoint rank mismatch"))
     for name in _PENCIL_HYBRID_CHECKPOINT_PHASE
@@ -380,7 +394,7 @@ function _pencil_hybrid_prepare_rank_state(
         factors = true,
         counts = false,
     )
-    _pencil_owned_particles(populations, model.g, model._layout)
+    _pencil_owned_particles(populations, model.g, owned)
     for ps in populations, live in model.owners
         HybridPlasmaPIC._particle_sets_mightalias(ps, live) && throw(
             ArgumentError("Pencil hybrid incoming particles must be detached from destination"),
@@ -390,16 +404,16 @@ function _pencil_hybrid_prepare_rank_state(
         HybridPlasmaPIC._mightalias_particle_storage(array, ps) &&
             throw(ArgumentError("Pencil hybrid incoming fields must not alias particle storage"))
     end
-    prepared = P[
-        HybridPlasmaPIC._prepare_particle_replacement(ps, eachindex(ps.weight)) for
-        ps in populations
-    ]
-    scalars = Tuple{T,T}[(ps.q, ps.m) for ps in prepared]
-    counts = Int[length(ps.weight) for ps in prepared]
+    return populations
+end
+
+function _pencil_hybrid_prepared_restore(model::DistributedHybrid{T}, state, particles, fields) where {T}
+    scalars = Tuple{T,T}[(ps.q, ps.m) for ps in particles]
+    counts = Int[length(ps.weight) for ps in particles]
     targets = map(parent, _pencil_hybrid_field_arrays(model.fields))
     return (
         state = state,
-        particles = prepared,
+        particles = particles,
         scalars = scalars,
         counts = counts,
         fields = fields,
@@ -407,21 +421,93 @@ function _pencil_hybrid_prepare_rank_state(
     )
 end
 
-"""
-    load_mpi_checkpoint!(model::DistributedHybrid, dir) -> model
+function _pencil_hybrid_prepare_rank_state(
+    state, manifest, model::DistributedHybrid{T,G,R,P}, rank, nranks,
+) where {T,G,R,P}
+    populations = _pencil_hybrid_validate_rank_state(
+        state,
+        manifest,
+        model,
+        rank,
+        _pencil_hybrid_checkpoint_config(model, nranks),
+        _pencil_hybrid_checkpoint_layout(model),
+        model._layout.by_rank[rank+1],
+    )
+    prepared = P[
+        HybridPlasmaPIC._prepare_particle_replacement(ps, eachindex(ps.weight)) for
+        ps in populations
+    ]
+    return _pencil_hybrid_prepared_restore(model, state, prepared, _pencil_hybrid_field_arrays(state.fields))
+end
 
-Restore matching rank/layout, exact typed cached physics/qm and complete carried
-fields/particles/phase. Old destination field/qm/count/cache/clock/phase values may
+function _pencil_hybrid_repartition_rank(
+    model::DistributedHybrid{T,G,R,P}, manifest, location,
+) where {T,G,R,P}
+    owned = model._layout.by_rank[model._layout.rank]
+    fields = _pencil_hybrid_field_arrays(model._candidate)
+    targets = map(PencilArrays.global_view, fields)
+    populations = P[
+        HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars
+    ]
+    configuration = merge(
+        _pencil_hybrid_checkpoint_config(model, manifest.nranks),
+        (owned_ranges = manifest.owned_ranges,),
+    )
+    copied = 0
+    for (s, source) in enumerate(manifest.owned_ranges)
+        overlap = ntuple(
+            d -> max(first(owned[d]), first(source[d])):min(last(owned[d]), last(source[d])),
+            3,
+        )
+        any(isempty, overlap) && continue
+        path = joinpath(location, manifest.rank_files[s])
+        state = _pencil_hybrid_rank_state(path, manifest.rank_sha256[s])
+        layout = _pencil_checkpoint_saved_layout(state, source, "Pencil hybrid")
+        incoming = _pencil_hybrid_validate_rank_state(
+            state, manifest, model, s - 1, configuration, layout, source,
+        )
+        _pencil_checkpoint_copy_intersection!(
+            targets, _pencil_hybrid_field_arrays(state.fields), overlap, source, layout.permutation,
+        )
+        copied += length(CartesianIndices(overlap))
+        for (destination, ps) in zip(populations, incoming)
+            indices = findall(
+                p -> _pencil_contains(owned, _pencil_particle_anchor(ps, model.g, p)),
+                eachindex(ps.weight),
+            )
+            isempty(indices) || HybridPlasmaPIC.append_particles!(
+                destination, HybridPlasmaPIC._prepare_particle_replacement(ps, indices),
+            )
+        end
+    end
+    copied == length(parent(model.fields.n)) ||
+        throw(ArgumentError("Pencil hybrid saved fields do not cover this destination pencil"))
+    _pencil_hybrid_finite_fields(model._candidate, model.nfloor)
+    _pencil_hybrid_species(model, populations; bound = false, values = true, counts = false)
+    _pencil_owned_particles(populations, model.g, owned)
+    return _pencil_hybrid_prepared_restore(model, manifest, populations, map(parent, fields))
+end
+
+"""
+    load_mpi_checkpoint!(model::DistributedHybrid, dir; repartition=false) -> model
+
+Restore exact typed cached physics/qm and complete carried fields, particles and
+phase. The default requires matching rank count and layout. Old destination field/qm/count/cache/clock/phase values may
 be stale; ordinary representation and immutable configuration remain required.
 Deserialize into private rank data, check all aliases, and prepare replacement
 leaves/count rows on every rank before any public store. No reconstruction, deposition,
 Poisson, curl, Ohm, predictor, recentering, priming or field projection occurs.
+
+With `repartition=true`, allow a different rank count or physical pencil layout
+on the same global grid. Each destination reads the old rank files intersecting
+its box and restores their fields and marker records before publication. All
+ranks must agree on the restore mode.
 """
-function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir)
+function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir; repartition = false)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil hybrid checkpoint"
-    raw_dir, _ = _pencil_hybrid_checkpoint_agreement(model, dir, nranks)
+    raw_dir, _, repartition = _pencil_hybrid_checkpoint_agreement(model, dir, nranks; repartition)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "restore destination storage") do
         _pencil_hybrid_storage(model)
         _pencil_hybrid_species(
@@ -441,7 +527,8 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir)
             record = _pencil_hybrid_manifest(
                 joinpath(directory, _PENCIL_HYBRID_MANIFEST),
                 model,
-                nranks,
+                nranks;
+                repartition,
             )
             _pencil_hybrid_generation_path(directory, record.generation)
             (record,)
@@ -449,6 +536,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir)
     )
     saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preparation") do
         location = _pencil_hybrid_generation_path(directory, manifest.generation)
+        repartition && return _pencil_hybrid_repartition_rank(model, manifest, location)
         path = joinpath(location, manifest.rank_files[rank+1])
         incoming = _pencil_hybrid_rank_state(path, manifest.rank_sha256[rank+1])
         # File decoding owns these arrays. Preparation checks the incoming

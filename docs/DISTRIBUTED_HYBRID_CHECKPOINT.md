@@ -1,9 +1,8 @@
 # Complete actual-pencil isothermal hybrid checkpoint
 
-This is the complete matching-layout persistence source candidate for
-`DistributedHybrid`, paired with the actual-pencil isothermal hybrid implementation.
-No tests were added or run. Runtime, numerical continuation, multi-rank rollback,
-compiler, format, liveness and resource acceptance remain unverified.
+Matching-layout persistence is the default for the actual-pencil isothermal
+`DistributedHybrid`. The opt-in changed-layout path below restores the same
+carried boundary on another process grid.
 
 Every rank calls `save_mpi_checkpoint(dir, model)` on the same shared directory,
 or `load_mpi_checkpoint!(model, dir)` into a matching configured model. Calls must
@@ -47,8 +46,9 @@ leaves determine local counts when restoring; a species can become empty locally
 and counts can differ from destination counts. The nonempty ordered species-slot
 list and exact cached q/m still match the destination.
 
-Restore requires matching precision, immutable physics/configuration, actual rank
-count, owned logical ranges, parent dimensions and pencil permutation. Destination
+Restore requires matching precision and immutable physics and grid configuration.
+The default also requires matching rank count, owned logical ranges, parent
+dimensions and pencil permutation. Destination
 physical values, particle q/m, clock/phase, local counts and count-cache entries may
 be stale. Valid ordinary storage, cache lengths, field/particle/metadata/FFT
 independence and cached configuration remain required. Current ready-state/count
@@ -81,7 +81,48 @@ superseded-cleanup failure reports that the new checkpoint is already usable.
 Symlink/path rules and error composition reuse the seven shared pencil checkpoint
 mechanics. MPI loss, fatal resource exhaustion, protected memory, concurrent
 mutation/use and crash durability are outside this ordinary-store contract.
-Changed decomposition/rank count or backend conversion is not supplied.
 
 See the [model implementation guide](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) for the
 physical map, original-product Faraday admission boundary and excluded physics.
+
+
+## Restore with a different physical pencil layout
+
+Create a destination isothermal hybrid model and FFT plans on its own
+communicator. All destination ranks call
+`load_mpi_checkpoint!(model, directory; repartition=true)`. The destination
+can start with empty slots for the same ordered species. Grid, precision,
+physics and stored species factors must match. The rank count, ownership and
+parent order may differ. The schema-1 writer is unchanged. Save to a new
+directory on the new layout.
+
+The old rank ranges in the verified manifest must form an exact Cartesian
+cover. Each destination reads the old rank files intersecting its new box,
+checks each raw payload against its original rank and typed phase, and copies
+its eighteen owned field intersections using the saved memory permutation. It
+keeps complete original particle records on their unique destination CIC anchor
+owners. Source-rank and within-source order are retained within each local
+species. Global multiplicity is preserved, and existing IDs are not renumbered.
+
+The reassembled fields and particle ownership pass the canonical finite,
+positive-ion and strict `n >= nfloor` rules. The carried endpoint predictor
+moments, pressure, current, reciprocal density and electric field restore along
+with B, including their exact stored bits, without rebuilding them from the
+particles. Positive-ion quasineutral hybrid uses its existing density and
+configuration gates. The changed layout adds no Poisson neutrality policy.
+Local counts and q/m update before the same trusted boundary resumes with the
+saved half-time velocities, `last_dt` and clock. Later steps use the new FFT
+layout and are compared numerically.
+
+Each destination processes one old rank payload at a time alongside its own
+prepared fields and particles. A saved file of size `B` read by `m` destinations
+costs about `2mB` filesystem bytes for checksum and decoding. Only metadata and
+validation status cross MPI. The restore avoids assembling a global field or
+particle collection. Full restore time, peak memory and multi-node filesystem
+behavior remain unmeasured. This path is for deterministic isothermal hybrid.
+Stochastic rank-stream repartition and backend conversion are separate work.
+
+The actual-rank test saves on half of the destination ranks, changes one file's
+parent memory order, verifies strict density rejection with rollback, then
+checks bitwise restored fields and particles plus variable-duration continuation.
+GitHub MPI execution is required to accept the new path.
