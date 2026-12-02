@@ -13,18 +13,17 @@ const _ACE_PHASE_FIELDS = (
     :mesh_work,
     :last_regrid_report,
 )
-const _ACE_CHECKPOINT_FIELDS = (
+const _ACE_CHECKPOINT_HEADER_FIELDS = (
     :integrator,
     :schema_version,
     :configuration,
     :phase,
     :initialized,
     :current,
-    _ACE_PHASE_FIELDS...,
-    :history,
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_kind(st)
+    st._material === nothing || return :dielectric_adaptive_composite_es
     st.electrode_corners === nothing || return :corner_biased_adaptive_composite_es
     any(st.mesh.neumann_axes) && return :neumann_adaptive_composite_es
     _ace_electrode_active(st) && return :biased_adaptive_composite_es
@@ -33,13 +32,16 @@ function _ace_checkpoint_kind(st)
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st)
+    st._material === nothing || return 5
     st.electrode_corners === nothing || return 4
     any(st.mesh.neumann_axes) && return 3
     return _ace_electrode_active(st) ? 2 : 1
 end
-_ace_checkpoint_phase_fields(st) =
-    _ace_electrode_active(st) ? (_ACE_PHASE_FIELDS..., :initial_electrode_voltage_energy) :
-    _ACE_PHASE_FIELDS
+function _ace_checkpoint_phase_fields(st)
+    _ace_electrode_active(st) || return _ACE_PHASE_FIELDS
+    fields = (_ACE_PHASE_FIELDS..., :initial_electrode_voltage_energy)
+    return _ace_dielectric_electrode(st) ? (fields..., :electrode_regrid_offset) : fields
+end
 const _ACE_HISTORY_FIELDS =
     (:epoch_start_time, :epoch_start_step, :global_time, :global_step, :last_dt, :state)
 function _ace_keys(record, names)
@@ -73,8 +75,12 @@ function _ace_physical_payload(state)
     if any(state.mesh.periodic_axes) || state.operator.electrode !== nothing
         core = merge(core, (transport = deepcopy(state.transport),))
     end
-    state.operator.electrode === nothing ||
-        return merge(core, (last_electrode_work = deepcopy(state.last_electrode_work),))
+    state.operator.electrode === nothing && return core
+    core = merge(core, (last_electrode_work = deepcopy(state.last_electrode_work),))
+    if state.operator.permittivity !== nothing
+        previous = state.prior_electrode_phi
+        core = merge(core, (prior_electrode_phi = previous === nothing ? nothing : copy(previous),))
+    end
     return core
 end
 # Structural role inventory deliberately ignores numerical values: old destination
@@ -84,7 +90,9 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
     _camr_has_gauge(st.mesh) && (fields = (fields..., :background_density))
     _ace_carries_transport(st) && (fields = (fields..., :transport))
     if _ace_electrode_active(st)
-        _ace_keys(record, (fields..., :last_electrode_work))
+        fields = (fields..., :last_electrode_work)
+        _ace_dielectric_electrode(st) && (fields = (fields..., :prior_electrode_phi))
+        _ace_keys(record, fields)
         _sce_q_finite(record.last_electrode_work) ||
             throw(ArgumentError("adaptive composite saved electrode work must be finite"))
     else
@@ -96,6 +104,11 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
         record.phi isa Vector{T} ||
         throw(ArgumentError("adaptive composite physical payload layout differs"))
     arrays = Any[record.phi]
+    if _ace_dielectric_electrode(st) && record.prior_electrode_phi !== nothing
+        record.prior_electrode_phi isa Vector{T} ||
+            throw(ArgumentError("adaptive composite saved prior electrode field type differs"))
+        push!(arrays, record.prior_electrode_phi)
+    end
     for ps in record.species
         _ace_keys(ps, _CHECKPOINT_PARTICLE_FIELDS)
         ps.x isa NTuple{D,Vector{T}} &&
@@ -151,20 +164,24 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     end
     _ace_values(mesh, populations, st._factors)
     private = _ace_copy(populations, Val(D), T)
-    operator = _acq_data(mesh, st.electrode_gradient, st.electrode_corners)
+    phi = copy(record.phi)
+    length(phi) == length(mesh.free) && all(isfinite, phi) ||
+        throw(ArgumentError("adaptive composite saved potential is invalid"))
+    operator = _acq_data(mesh, st.electrode_gradient, st.electrode_corners, st._material)
     source = _ace_source(st, mesh, private)
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
         private,
-        copy(record.phi),
+        phi,
         _acc_bins(private, mesh),
         deepcopy(record.last_solve_report),
         deepcopy(record.last_step_report),
         _ace_carries_transport(st) ? deepcopy(record.transport) : nothing,
         _camr_has_gauge(st.mesh) ? deepcopy(record.background_density) : nothing,
-        _acq_electrode_energy(operator.electrode, source.total),
+        _acq_electrode_energy(operator, phi, source.total),
         _ace_electrode_active(st) ? deepcopy(record.last_electrode_work) : zero(_CompositeQ),
+        _ace_dielectric_electrode(st) ? deepcopy(record.prior_electrode_phi) : nothing,
     )
     _ace_independent(_ace_physical_arrays(state))
     _ace_physical_values(st, state, source)
@@ -233,11 +250,7 @@ end
 
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     phase_fields = _ace_checkpoint_phase_fields(st)
-    fields = if _ace_electrode_active(st)
-        (_ACE_CHECKPOINT_FIELDS[1:end-1]..., :initial_electrode_voltage_energy, :history)
-    else
-        _ACE_CHECKPOINT_FIELDS
-    end
+    fields = (_ACE_CHECKPOINT_HEADER_FIELDS..., phase_fields..., :history)
     _ace_keys(saved, fields)
     saved.integrator === _ace_checkpoint_kind(st) &&
         saved.schema_version === _ace_checkpoint_version(st) &&
@@ -251,6 +264,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     )
     incoming = _ace_payload_arrays(saved.current, st)
     saved.history === nothing || append!(incoming, _ace_history_arrays(saved.history, st))
+    st._material === nothing || push!(incoming, saved.configuration.dielectric_regions)
     _ace_independent(incoming)
     live_arrays = _ace_live_arrays(st, st._owners)
     for array in incoming, live in live_arrays
@@ -380,7 +394,8 @@ function archive_run(
     st::AdaptiveCompositeElectrostaticPIC,
     species::AbstractVector;
     boundary_desc::AbstractString = _ace_boundary_description(st),
-    normalization::AbstractString = "epsilon0=1",
+    normalization::AbstractString = st._material === nothing ? "epsilon0=1" :
+        "epsilon0=1, fixed leaf relative permittivity",
     kwargs...,
 )
     _ace_acquire(st)

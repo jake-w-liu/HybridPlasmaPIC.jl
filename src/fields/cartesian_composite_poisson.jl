@@ -21,6 +21,7 @@ struct _AdaptiveQ1Data{M}
     diagonal::Vector{_CompositeQ}
     scale::_CompositeQ
     electrode::Union{Nothing,_AdaptiveQ1Electrode}
+    permittivity::Union{Nothing,Vector{_CompositeQ}}
 
     function _AdaptiveQ1Data{M}(
         mesh::M,
@@ -29,8 +30,9 @@ struct _AdaptiveQ1Data{M}
         diagonal::Vector{_CompositeQ},
         scale::_CompositeQ,
         electrode::Union{Nothing,_AdaptiveQ1Electrode},
+        permittivity::Union{Nothing,Vector{_CompositeQ}},
     ) where {M}
-        return new{M}(mesh, stencils, stencil_index, diagonal, scale, electrode)
+        return new{M}(mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity)
     end
 end
 function _AdaptiveQ1Data(
@@ -40,10 +42,69 @@ function _AdaptiveQ1Data(
     diagonal::Vector{_CompositeQ},
     scale::_CompositeQ,
     electrode::Union{Nothing,_AdaptiveQ1Electrode},
+    permittivity::Union{Nothing,Vector{_CompositeQ}},
 ) where {M}
-    return _AdaptiveQ1Data{M}(mesh, stencils, stencil_index, diagonal, scale, electrode)
+    return _AdaptiveQ1Data{M}(mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity)
 end
 _acq_max(a) = maximum(abs, a; init = zero(_CompositeQ))
+
+function _acq_relative_permittivity(value)
+    value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) && value > 0 ||
+        throw(ArgumentError("composite relative permittivity must be finite and positive"))
+    return deepcopy(_exact_rational(value))
+end
+
+function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D}
+    profile === nothing && return nothing
+    regions = Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}()
+    if !(profile isa AbstractVector)
+        value = _acq_relative_permittivity(profile)
+        isone(value) && return nothing
+        for base in CartesianIndices(mesh.nbase)
+            regions[(0, Tuple(base))] = value
+        end
+        return regions
+    end
+    Base.require_one_based_indexing(profile)
+    length(profile) == length(mesh.addresses) ||
+        throw(DimensionMismatch("composite permittivity requires one value per leaf"))
+    for (k, address) in enumerate(mesh.addresses)
+        regions[address] = _acq_relative_permittivity(profile[k])
+    end
+    all(isone, values(regions)) && return nothing
+    # Discard refinement used solely for field resolution and balance.
+    # The remaining addresses describe the same material on any legal mesh.
+    for i in reverse(eachindex(mesh.refinements))
+        parent = mesh.refinements[i]
+        children = _camr_children(parent)
+        value = get(regions, first(children), nothing)
+        value === nothing && continue
+        all(child -> get(regions, child, nothing) == value, children) || continue
+        foreach(child -> delete!(regions, child), children)
+        regions[parent] = value
+    end
+    return regions
+end
+
+function _acq_material_value(regions, address)
+    while true
+        value = get(regions, address, nothing)
+        value === nothing || return value
+        iszero(first(address)) && return nothing
+        address = _camr_parent(address)
+    end
+end
+
+_acq_material_coefficients(mesh, ::Nothing) = nothing
+function _acq_material_coefficients(mesh, regions)
+    return map(mesh.addresses) do address
+        value = _acq_material_value(regions, address)
+        value === nothing &&
+            throw(ArgumentError("composite leaf would merge distinct dielectric regions"))
+        value
+    end
+end
+
 function _acq_element(lower::NTuple{D}, upper) where {D}
     bits = _camr_bits(Val(D))
     h = ntuple(d -> upper[d] - lower[d], D)
@@ -62,14 +123,23 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     end
     return K
 end
-function _acq_data(mesh, gradient, corners = nothing)
-    # Translating a dyadic cell leaves its exact Q1 stiffness unchanged.
-    by_level = Dict{Int,Int}()
+function _acq_data(mesh, gradient, corners = nothing, material = nothing)
+    coefficients = _acq_material_coefficients(mesh, material)
+    # Cells at one level share a geometric stencil. Scaled stencils are
+    # shared by all leaves having the same level and material.
+    by_level = Dict{Int,Matrix{_CompositeQ}}()
+    by_material = coefficients === nothing ? Dict{Int,Int}() : Dict{Tuple{Int,_CompositeQ},Int}()
     stencils = Matrix{_CompositeQ}[]
     stencil_index = Vector{Int}(undef, length(mesh.addresses))
+    unit = one(_CompositeQ)
     for (k, (level, _)) in enumerate(mesh.addresses)
-        stencil_index[k] = get!(by_level, level) do
-            push!(stencils, _acq_element(mesh.lower[k], mesh.upper[k]))
+        coefficient = coefficients === nothing ? unit : coefficients[k]
+        key = coefficients === nothing ? level : (level, coefficient)
+        stencil_index[k] = get!(by_material, key) do
+            element = get!(by_level, level) do
+                _acq_element(mesh.lower[k], mesh.upper[k])
+            end
+            push!(stencils, isone(coefficient) ? element : coefficient * element)
             length(stencils)
         end
     end
@@ -88,15 +158,18 @@ function _acq_data(mesh, gradient, corners = nothing)
     end
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("composite free Q1 diagonal is not positive"))
-    electrode = _acq_electrode(mesh, stencils, stencil_index, gradient, corners)
-    return _AdaptiveQ1Data(mesh, stencils, stencil_index, diagonal, maximum(diagonal), electrode)
+    electrode = _acq_electrode(mesh, stencils, stencil_index, gradient, corners, material !== nothing)
+    return _AdaptiveQ1Data(
+        mesh, stencils, stencil_index, diagonal, maximum(diagonal), electrode, coefficients,
+    )
 end
-function _acq_validate(data, mesh, gradient, corners = nothing)
+function _acq_validate(data, mesh, gradient, corners = nothing, material = nothing)
     data.mesh === mesh || throw(ArgumentError("composite Q1 operator mesh binding changed"))
-    expected = _acq_data(mesh, gradient, corners)
+    expected = _acq_data(mesh, gradient, corners, material)
     isequal(data.stencils, expected.stencils) &&
         isequal(data.stencil_index, expected.stencil_index) &&
         isequal(data.diagonal, expected.diagonal) &&
+        isequal(data.permittivity, expected.permittivity) &&
         data.scale == expected.scale &&
         _acq_same_electrode(data.electrode, expected.electrode) ||
         throw(ArgumentError("composite original Q1 operator cache changed"))
@@ -148,11 +221,18 @@ end
 _acq_apply(data::_AdaptiveQ1Data, u) =
     _acq_apply(data.mesh, data.stencils, data.stencil_index, u)
 
-function _acq_electrode(mesh::CartesianAMRHierarchy{D}, stencils, stencil_index, gradient, ::Nothing) where {D}
+function _acq_electrode(
+    mesh::CartesianAMRHierarchy{D},
+    stencils,
+    stencil_index,
+    gradient,
+    ::Nothing,
+    dielectric,
+) where {D}
     all(iszero, gradient) && return nothing
     slope = map(_exact_rational, gradient)
     voltage(point) = sum(d -> slope[d] * point[d], 1:D)
-    energy = prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2
+    energy = dielectric ? nothing : prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2
     return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
 end
 
@@ -167,28 +247,59 @@ end
     return _acq_corner_voltage(value, Base.tail(x))
 end
 
-function _acq_electrode(mesh::CartesianAMRHierarchy{D}, stencils, stencil_index, _, corners::Tuple) where {D}
+function _acq_electrode(
+    mesh::CartesianAMRHierarchy{D},
+    stencils,
+    stencil_index,
+    _,
+    corners::Tuple,
+    dielectric,
+) where {D}
     lengths = map(_exact_rational, mesh.L)
     values = map(_exact_rational, corners)
     voltage(point) = _acq_corner_voltage(values, map(/, point, lengths))
     # The profile is an exact Q1 polynomial on the complete box. Its
     # vacuum energy can therefore also be integrated on one box element.
-    box = _acq_element(ntuple(_ -> zero(_CompositeQ), D), lengths)
-    energy =
+    energy = if dielectric
+        nothing
+    else
+        box = _acq_element(ntuple(_ -> zero(_CompositeQ), D), lengths)
         sum(values[a] * box[a, b] * values[b] for a in eachindex(values), b in eachindex(values)) / 2
+    end
     return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
 end
 
-function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
-    raw = map(voltage, mesh.vertices)
-    master = raw[mesh.masters]
-    _acq_expand(mesh, master) == raw ||
+function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, vacuum_energy)
+    dielectric = vacuum_energy === nothing
+    trace = map(voltage, mesh.vertices)
+    master = trace[mesh.masters]
+    if dielectric
+        # The voltage fixes only conductor masters. The same weighted solve
+        # determines all remaining values, including the response to the drive.
+        master[mesh.free] .= zero(_CompositeQ)
+    end
+    raw = _acq_expand(mesh, master)
+    valid_trace = if dielectric
+        lengths = map(_exact_rational, mesh.L)
+        all(eachindex(mesh.vertices)) do i
+            point = mesh.vertices[i]
+            grounded = any(
+                d -> _camr_grounded_axis(mesh, d) && (iszero(point[d]) || point[d] == lengths[d]),
+                eachindex(lengths),
+            )
+            !grounded || raw[i] == trace[i]
+        end
+    else
+        raw == trace
+    end
+    valid_trace ||
         throw(ArgumentError("electrode voltage violates a composite constraint"))
     reaction = _acq_apply(mesh, stencils, stencil_index, master)
-    all(i -> iszero(reaction[i]), mesh.free) ||
+    dielectric || all(i -> iszero(reaction[i]), mesh.free) ||
         throw(ArgumentError("electrode voltage is not discrete harmonic"))
-    sum(i -> master[i] * reaction[i], eachindex(master)) / 2 == energy >= 0 ||
-        throw(ArgumentError("electrode voltage lost its exact vacuum field energy"))
+    energy = sum(i -> master[i] * reaction[i], eachindex(master)) / 2
+    energy >= 0 && (dielectric || energy == vacuum_energy) ||
+        throw(ArgumentError("electrode voltage lost its exact lift energy"))
     return _AdaptiveQ1Electrode(master, raw, reaction, energy)
 end
 
@@ -197,9 +308,15 @@ _acq_same_electrode(a::_AdaptiveQ1Electrode, b::_AdaptiveQ1Electrode) =
     a.master == b.master && a.raw == b.raw && a.reaction == b.reaction &&
     a.field_energy == b.field_energy
 
-_acq_electrode_energy(::Nothing, source) = zero(_CompositeQ)
-_acq_electrode_energy(e::_AdaptiveQ1Electrode, source) =
+_acq_electrode_pairing(e::_AdaptiveQ1Electrode, source) =
     sum(i -> e.master[i] * source[i], eachindex(source); init = zero(_CompositeQ))
+function _acq_electrode_energy(data, phi, source)
+    data.electrode === nothing && return zero(_CompositeQ)
+    data.permittivity === nothing && return _acq_electrode_pairing(data.electrode, source)
+    reaction, _ = _acq_residual(data, phi, source)
+    # Only conductor entries of the dielectric lift are nonzero.
+    return -_acq_electrode_pairing(data.electrode, reaction)
+end
 _acq_free_apply(data, phi) = _acq_apply(data, _acq_master_potential(data.mesh, phi))[data.mesh.free]
 struct _AdaptiveQ1Operator{T,O}
     data::O
@@ -231,8 +348,17 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_AdaptiveQ1Jacobi{T}, input::Vect
 end
 function _acq_residual(data, phi, source)
     all = _acq_apply(data, _acq_master_potential(data.mesh, phi)) - source
+    data.electrode === nothing || map!(+, all, all, data.electrode.reaction)
     return all, all[data.mesh.free]
 end
+function _acq_charge_rhs(data, source)
+    electrode = data.electrode
+    return electrode === nothing || data.permittivity === nothing ? source :
+        source - electrode.reaction
+end
+_acq_charge_norm(data, rhs) =
+    _acq_max(_camr_has_gauge(data.mesh) ? rhs : view(rhs, data.mesh.free))
+_acq_charge_target(norm, rtol, atol) = _exact_rational(atol) + _exact_rational(rtol) * norm
 function _acq_solve(
     data::_AdaptiveQ1Data{M},
     source::Vector{_CompositeQ},
@@ -248,14 +374,15 @@ function _acq_solve(
         throw(ArgumentError("ungrounded Q1 solve requires exact original neutrality"))
     n = length(data.diagonal)
     iterations = iszero(maxiter) ? Base.checked_mul(2, n) : maxiter
-    observed = has_gauge ? source : source[data.mesh.free]
-    target = _exact_rational(atol) + _exact_rational(rtol) * _acq_max(observed)
+    charge_rhs = _acq_charge_rhs(data, source)
+    norm = _acq_charge_norm(data, charge_rhs)
+    target = _acq_charge_target(norm, rtol, atol)
     divisor = data.scale * (has_gauge ? n : 1)
     scaled = _from_exact(T, target / divisor)
     isfinite(scaled) ||
         throw(ArgumentError("composite Q1 scaled tolerance exceeds represented range"))
     _exact_rational(scaled) > target / divisor && (scaled = prevfloat(scaled))
-    rhs = [_from_exact(T, source[master] / data.scale) for master in data.mesh.free]
+    rhs = [_from_exact(T, charge_rhs[master] / data.scale) for master in data.mesh.free]
     all(isfinite, rhs) ||
         throw(ArgumentError("composite Q1 scaled source exceeds represented range"))
     solver = Krylov.CgWorkspace(n, n, Vector{T})
@@ -293,7 +420,7 @@ function _acq_solve(
         solver.stats.status,
         true,
         _acq_max(admitted),
-        _acq_max(observed),
+        norm,
         target,
         data.scale,
     )
@@ -308,8 +435,9 @@ function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where
         throw(ArgumentError("composite solve receipt type differs"))
     all_residual, free_residual = _acq_residual(data, phi, source)
     residual = has_gauge ? all_residual : free_residual
-    norm = _acq_max(has_gauge ? source : source[data.mesh.free])
-    target = _exact_rational(atol) + _exact_rational(rtol) * norm
+    charge_rhs = _acq_charge_rhs(data, source)
+    norm = _acq_charge_norm(data, charge_rhs)
+    target = _acq_charge_target(norm, rtol, atol)
     limit = iszero(maxiter) ? Base.checked_mul(2, length(phi)) : maxiter
     report.solved &&
         0 <= report.iterations <= limit &&
@@ -330,9 +458,13 @@ function _acq_energy(data, phi)
     u = _acq_master_potential(data.mesh, phi)
     image = _acq_apply(data, u)
     self = sum(i -> u[i] * image[i], eachindex(u); init = zero(_CompositeQ)) / 2
-    # The lift is discrete harmonic on every free row, so its cross term
-    # with the homogeneous correction vanishes exactly.
-    return data.electrode === nothing ? self : self + data.electrode.field_energy
+    electrode = data.electrode
+    electrode === nothing && return self
+    # For the original harmonic lift the cross term vanishes. The
+    # dielectric lift requires its actual off-diagonal work.
+    cross = data.permittivity === nothing ? zero(_CompositeQ) :
+        sum(i -> u[i] * electrode.reaction[i], data.mesh.free; init = zero(_CompositeQ))
+    return self + cross + electrode.field_energy
 end
 function _acq_field(mesh::CartesianAMRHierarchy{D}, raw, k::Int, x) where {D}
     bits = _camr_bits(Val(D))

@@ -2,7 +2,7 @@
 
 This guide describes the grounded default of the coupled CPU2D3V/3D3V
 Cartesian Q1 family, its mixed periodic and homogeneous Neumann boundary
-modes, and fixed electrode voltages.
+modes, fixed electrode voltages, and piecewise-constant dielectrics.
 `CartesianAMRHierarchy(...; periodic=true)` selects the
 separate [periodic torus contract](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md),
 using the same canonical numerical/lifecycle owners and a distinct checkpoint
@@ -22,7 +22,8 @@ one level. Original finite positive Float32/64 lengths define exact rational
 geometry. All counts/indices must fit Int. No finest-grid array is allocated.
 
 `AdaptiveCompositeElectrostaticPIC(mesh,species;clouds,background_charge=0,
-rtol=sqrt(eps(T)),atol=0,maxiter=0,electrode_gradient=(0,...),electrode_corners=nothing)`
+rtol=sqrt(eps(T)),atol=0,maxiter=0,electrode_gradient=(0,...),electrode_corners=nothing,
+permittivity=nothing)`
 binds an ordered collection of ordinary
 Vector-backed `ParticleSet{D,T}`. Each axis has an existing
 `YeeTriangularCloud(a)`; original width type/bits are retained independently,
@@ -128,8 +129,9 @@ are diagnostic/tagging views and are not the particle force.
 The residual is weak Galerkin Gauss. Q1 normal E can jump across interfaces;
 physical face-flux integrals, normal jumps and boundary flux/reaction discrepancy
 are reported separately. No strong finite-volume Gauss, absent interface
-self-force or EM-compatible conservative current is claimed. Field energy is
-`phi' A phi/2`, the actual gradient integral, not energy of leaf mean E.
+self-force or EM-compatible conservative current is claimed. Field energy
+integrates the actual piecewise gradient squared with the configured material
+weight. Leaf mean E serves diagnostics and tagging.
 
 ## Mixed periodic and grounded axes
 
@@ -248,7 +250,8 @@ For example, `(0, 0, 0, 1)` in a conducting 2D box prescribes
 must have equal voltages. Nonzero inputs must survive conversion to grid
 precision. The all-zero tuple selects the unbiased model.
 
-Both voltage lifts are represented exactly on the constrained Q1 mesh.
+With unit permittivity, both voltage lifts are represented exactly on the
+constrained Q1 mesh.
 Each multi-affine profile is harmonic because its second derivative along
 each coordinate vanishes. The
 operator checks that its free-row stiffness image vanishes. The public `phi`
@@ -279,6 +282,80 @@ Restore requires the same voltages or slopes and boundary masks. Both policies
 retain the exact work reference and last completed trajectory, including across
 regrids.
 Independent runtime, range, scientific and resource qualification are open.
+
+## Piecewise-constant relative permittivity
+
+Set `permittivity` to a positive finite scalar or a vector with one entry
+per initial leaf in `mesh.addresses` order. The solver retains each
+represented coefficient exactly. Omission or an all-unit profile selects
+the original operator, fields, work ledger and checkpoint formats. The
+normalization is ε₀ = 1, so each leaf has `D = epsilon * E`. In a 2D
+box periodic in x with four base cells across y, a profile such as
+
+```julia
+mesh = CartesianAMRHierarchy((3, 4), (3.0, 4.0); periodic=(true, false))
+epsilon = [index[2] <= 2 ? 1 : 4 for (_, index) in mesh.addresses]
+```
+
+places the material interface at the midpoint in y. Pass `epsilon` to
+the particle model as its `permittivity`. An affine electrode gradient
+of `(0.0, 0.25)` gives a unit voltage difference across the two plates.
+With zero free charge, the exact layered solution has a constant
+one-sided electric field in each slab, equal normal displacement
+on both sides and continuous potential.
+
+Exact Q1 constraints still share a single scalar potential trace across
+all interfaces and periodic cuts. Each leaf stiffness contributes
+`epsilon[k] * K_leaf`. Cells at a common level and coefficient share
+one stiffness stencil. The original Galerkin Gauss residual uses this
+weighted stiffness and the unchanged physical free-charge deposition.
+Particle kicks use the reciprocal cloud average of `E = −∇φ`. The
+same weighted field supplies the electric energy
+`Σ_leaf ∫ epsilon * |E|² / 2`.
+
+With voltage bias, the configured affine or multi-affine profile sets
+conductor voltages. The free unknowns in `phi` are the total physical
+free-master potentials, including the dielectric response to the applied
+voltage. The solve checks the original free rows of `K * (u + v) - b`,
+where `v` contains the conductor voltages and is zero on all free rows.
+The relative tolerance uses the free-row norm of `b - K*v`, including
+dielectric boundary forcing on charge-free runs. The original homogeneous
+Neumann and exact neutrality and gauge rules apply wherever selected.
+
+For a fixed mesh, let `c = (K*v)' * (u1-u0)`. The field ledger uses
+`source_work = -((u0+u1)/2)' * (b1-b0) - c`. The electrode supplies
+`c - v' * (b1-b0)`, exactly the voltage dotted with the change in
+conductor reaction. Their sum is the full-cloud work from both endpoint
+potentials. Regridding can change the numerical reaction of the
+boundary-value solve at unchanged particles. Mesh accounting records the
+field-energy change and excludes the jump in reaction from cumulative
+physical electrode work.
+
+Refinement inherits a containing material value. A coarsening can
+merge leaves with identical coefficients. Explicit regrids that would
+span unlike media reject before publication, and automatic marking
+skips those coarsenings. The material partition is canonical across
+compatible field-only refinements and coarsenings. The model holds its
+own copy of the coefficients.
+
+Diagnostics retain the unweighted electric field traces and add a
+`dielectric` record containing current leaf coefficients and exact
+integrated displacement traces at physical boundaries, periodic seams
+and interior fragments. The weak charge residual and the diagnostic
+strong normal displacement jumps remain distinct. In this mode
+`physical_flux_reaction_defect` uses the integrated displacement and
+the reported wall charge. Schema 5
+`:dielectric_adaptive_composite_es` binds the canonical material
+regions in raw files and archives. A biased record also keeps the
+preceding potential on its original mesh, so restore can re-deposit the
+prior source and recheck the represented weighted Gauss rows and
+electrode work before publication. Restoration requires the destination
+to describe the same physical materials even when its topology differs.
+
+The open qualification gates include Float32 and Float64 layered
+capacitors, manufactured jumps across refined 2D and 3D interfaces,
+gauged periodic and Neumann runs, crossing-coarsen rollback, repeated
+compatible regrids, raw and archive continuation, and whole-step cost.
 
 ## Steps, adaptation and actual work
 

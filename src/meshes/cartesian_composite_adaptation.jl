@@ -241,6 +241,7 @@ function _aca_proposal(
         for a in sort!(collect(refined); rev = true)
             children = _camr_children(a)
             any(child -> child in refined, children) && continue
+            st._material !== nothing && _acq_material_value(st._material, a) === nothing && continue
             high(a, coarsen_threshold) && continue
             any(child -> high(child, coarsen_threshold), children) && continue
             delete!(refined, a)
