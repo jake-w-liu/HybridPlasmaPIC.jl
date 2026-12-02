@@ -178,6 +178,34 @@ source acts only on locally owned face nodes and adds `-(γ - 1) * q_out / H`
 to the pressure rate at each RK stage, with `H` the face's SBP norm weight.
 [Serial face convention](OPEN_HALL_THERMAL_BATH.md).
 
+Set `electron_conductivity = κ` for constant isotropic conduction, or supply
+`(κx, κy)` in 2D or `(κx, κy, κz)` in 3D for fixed-axis conduction.
+All coefficients must be finite and nonnegative at grid precision. An input
+strictly above zero that rounds to zero is rejected. Zero coefficients and
+singleton periodic axes have no conductive edges.
+
+Conduction uses the same temperature and edge weights as the serial open Hall
+model. For each pair of neighboring nodes it moves power toward the colder
+node, using `Te = pe/n` from the stored pressure and density at that RK stage.
+Normal edges stay on the owning rank and end at the physical x faces. Transverse
+edges wrap periodically. For a decomposed axis, ranks exchange only the stored
+pressure and density on the two neighboring planes. Each owner evaluates its
+signed power at a shared edge, and only the owner on the positive-edge origin
+adds its ideal entropy. The exact sum of all conductive powers must be zero.
+Prescribed x-face heat can be active at the same time.
+
+The explicit step requires `dt * (γ - 1) * C / n ≤ 1` at each node.
+Here `C = m_x κx / (dx H) + 2∑(κd / dx_d²)` over nonsingleton transverse axes,
+and `m_x` is one at an x face and two in the interior. This bound controls the
+conduction operator. The common RK stage guards still require finite, strictly
+positive stored pressure with advection, compression, and applied heat.
+The optional `report.thermal.conduction` gives the RK-integrated
+`energy_defect`, `ideal_entropy`, and `represented_entropy`. Its represented
+channels compare the rounded pressure rate with conduction to the rounded
+advective rate at the same stage. The boundary heat receipt then compares
+against the already conducting rate. The thermal ledger's spatial defect
+includes the represented conductive energy defect.
+
 The coupled step uses the same four-stage RK update for the magnetic field
 and pressure. Pressure-range and positivity failures reject both outputs.
 Each output may independently reuse its own input storage, and the two
@@ -190,9 +218,8 @@ optional `report.thermal.boundary_heat` receipt holds low/high pairs for
 `represented_inward` energy (RK-weighted change of the stored pressure rates
 due to the source), and `storage_defect` (their signed sum). The exact
 represented energy identity subtracts the outward enthalpy and ideal
-outward heat. Its spatial defect includes the heat storage defect. This
-source uses a supplied flux. Interior conduction and temperature-driven
-exterior heat exchange remain open.
+outward heat. Its spatial defect includes the heat storage defect.
+Temperature-driven exterior heat exchange remains open.
 
 ## Integration and validation scope
 
@@ -223,5 +250,9 @@ including driven SAT, exact work closure, in-place publication, and a failed
 late projection with unchanged output. Coupled pressure acceptance should
 also check upwind selection under flow reversal, nonuniform current and
 density, both signed enthalpy channels, exact thermal ledger closure, and a
-late pressure rejection leaving both caller fields unchanged. This
-implementation has received source review only.
+late pressure rejection leaving both caller fields unchanged. Conductive
+acceptance should also compare serial edge rates and entropy across uneven
+partitions, width-one owners, and size-two and singleton periodic axes. It
+should cover a pure x flux, simultaneous prescribed heat, and rollback when
+one rank exceeds the diffusion bound. This implementation has received source
+review only.

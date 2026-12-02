@@ -12,7 +12,8 @@ end
 """
     distributed_mixed_hall_step_workspace(op; targets, sat_speeds,
                                           electron_inflow_pressure=nothing,
-                                          electron_outward_heat_flux=nothing)
+                                          electron_outward_heat_flux=nothing,
+                                          electron_conductivity=nothing)
 
 Collectively allocate private scratch for a projected RK4 magnetic advance with
 fixed tangential SAT controls. The default speeds and targets are zero. Each
@@ -20,7 +21,9 @@ rank retains only its owned fields and multiplier rows. The workspace and its
 operator belong to one caller at a time. Supply a positive pressure pair
 (low x, high x) to allocate coupled evolving electron pressure scratch.
 An optional signed heat flux pair uses the same face order. Positive flux
-removes electron energy and negative flux supplies it.
+removes electron energy and negative flux supplies it. Supply a nonnegative
+conductivity scalar or one coefficient per spatial axis to diffuse electron
+temperature on the owned edge graph with insulating x boundaries.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     op::DistributedMixedShockOperators{D,T};
@@ -28,13 +31,17 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     sat_speeds = (zero(T), zero(T)),
     electron_inflow_pressure = nothing,
     electron_outward_heat_flux = nothing,
+    electron_conductivity = nothing,
 ) where {D,T}
-    inflow, outward_heat_flux = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
+    inflow, outward_heat_flux, conductivity = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
         faces = _mixed_pencil_inflow_pressure(electron_inflow_pressure, T)
         heat = _mixed_pencil_outward_heat_flux(electron_outward_heat_flux, T)
         faces !== nothing || heat === nothing ||
             throw(ArgumentError("mixed Hall outward heat flux requires electron inflow pressures"))
-        faces, heat
+        conductivity = _mixed_pencil_conductivity(op, electron_conductivity)
+        faces !== nothing || conductivity === nothing ||
+            throw(ArgumentError("mixed Hall electron conduction requires electron inflow pressures"))
+        faces, heat, conductivity
     end
     sat = HybridPlasmaPIC.distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
     projection = HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(op)
@@ -42,7 +49,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
         V() = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
         DistributedMixedHallStepWorkspace(
             sat, projection, V(), V(), ntuple(_ -> V(), 4),
-            _mixed_pencil_thermal_workspace(op, inflow, outward_heat_flux),
+            _mixed_pencil_thermal_workspace(op, inflow, outward_heat_flux, conductivity),
         )
     end
 end
@@ -62,6 +69,7 @@ function _mixed_pencil_advance_preflight(
                 throw(ArgumentError("distributed mixed Hall magnetic advance requires grid-precision isothermal electrons and isothermal scratch"))
             electron = (temperature = HybridPlasmaPIC._require_finite_nonnegative_real("Te", closure.Te, T),)
             pressure_inputs = pressure_outputs = ()
+            conduction = nothing
         else
             closure isa HybridPlasmaPIC.EvolvingElectrons{T} && thermal isa _MixedPencilThermalWork{D,T} ||
                 throw(ArgumentError("distributed mixed Hall pressure advance requires grid-precision EvolvingElectrons and inflow pressures"))
@@ -69,12 +77,16 @@ function _mixed_pencil_advance_preflight(
             heat = _mixed_pencil_outward_heat_flux(thermal.outward_heat_flux, T)
             isequal(heat, thermal.outward_heat_flux) ||
                 throw(ArgumentError("distributed mixed Hall workspace contains noncanonical outward heat flux"))
+            conduction = thermal.conduction
+            conductivity = conduction === nothing ? nothing : conduction.conductivity
+            isequal(conductivity, _mixed_pencil_conductivity(op, conductivity)) ||
+                throw(ArgumentError("distributed mixed Hall workspace contains noncanonical conductivity"))
             pressure_inplace = pressure.out === pressure.input
             pressure_inputs = (pressure.input,)
             pressure_outputs = pressure_inplace ? () : (pressure.out,)
-            electron = (
+            electron = (;
                 gamma = closure.γ, inflow = thermal.faces, outward_heat_flux = heat,
-                inplace = pressure_inplace,
+                conductivity, inplace = pressure_inplace,
             )
         end
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
@@ -93,7 +105,10 @@ function _mixed_pencil_advance_preflight(
             _mixed_pencil_projection_fields(work.projection)...,
             _mixed_pencil_thermal_arrays(thermal)...,
         )
-        storage = _mixed_pencil_projection_storage(op, work.projection)
+        storage = (
+            _mixed_pencil_projection_storage(op, work.projection)...,
+            _mixed_pencil_conduction_storage(conduction, op)...,
+        )
         _mixed_pencil_preflight(
             op, ((inplace ? () : out)..., pressure_outputs...), (B..., n, ui..., pressure_inputs...);
             extra = fields, private_storage = storage,
@@ -102,6 +117,7 @@ function _mixed_pencil_advance_preflight(
             throw(ArgumentError("distributed mixed Hall advance density must be at least nfloor"))
         pressure === nothing || all(>(zero(T)), parent(pressure.input)) ||
             throw(ArgumentError("distributed mixed Hall initial electron pressure must be strictly positive"))
+        conduction === nothing || _mixed_pencil_conduction_gate(conduction, parent(n), closure.γ, h, op)
         (h, control, floor, electron, inplace, work.sat.targets, work.sat.speeds)
     end
     h, control = configuration[1], configuration[2]
@@ -138,7 +154,7 @@ end
 
 function _mixed_pencil_advance_rate!(out, pressure_rate, B, pressure, n, ui, physics, op, work, volume, options)
     result = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work.sat; pressure)
-    thermal = _mixed_pencil_thermal_rate!(work.thermal, pressure_rate, ui, result.hall, physics, op)
+    thermal = _mixed_pencil_thermal_rate!(work.thermal, pressure_rate, n, ui, result.hall, physics, op)
     project = HybridPlasmaPIC.project_mixed_rate!(
         out, result.rate, B, op, work.projection; options...,
     )
@@ -227,8 +243,9 @@ Advance both the magnetic field and strictly positive scalar electron pressure
 with the same RK4 stages and prescribed density and ion velocity. Use
 grid-precision `EvolvingElectrons` and provide the two fixed inflow electron
 pressures at workspace construction. The receipt adds exact thermal work,
-signed face enthalpy, and boundary heat if configured. Both outputs publish
-together on success.
+signed face enthalpy, and configured conductive or boundary heat receipts.
+The explicit conduction interval must satisfy its local diffusion bound on
+all ranks. Both outputs publish together on success.
 """
 function HybridPlasmaPIC.advance_mixed_hall_field!(
     out_B, out_pe, B, pe, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work, dt;
