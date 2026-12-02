@@ -21,18 +21,24 @@ const _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS = (
     :source_count,
 )
 const _COLLISIONAL_EMPIC_ENDPOINT_FIELDS = (:last_work, :cumulative_work)
+_collisional_empic_split_version(st) = st.split === :coulomb_field_coulomb ? 2 : 1
 
-function _validate_collisional_empic_work(st, last_work, cumulative_work, count)
-    for work in (last_work, cumulative_work)
+function _validate_collisional_empic_work(st, last_work, cumulative_work, initial_work, count)
+    receipts = initial_work === nothing ?
+               (last_work, cumulative_work) : (last_work, cumulative_work, initial_work)
+    for work in receipts
         work isa _CollisionalEMPICWork && all(v -> denominator(v) > 0, work) ||
             throw(ArgumentError("collisional EMPIC work must contain two finite exact values"))
     end
-    if count == 0 || !_coulomb_active(st.species, st.coulomb_log, typeof(st.dt))
-        all(iszero, last_work) && all(iszero, cumulative_work) ||
+    if count == 0 || !_collisional_active(st.coulomb_log)
+        all(iszero, last_work) && all(iszero, cumulative_work) &&
+            (initial_work === nothing || all(iszero, initial_work)) ||
             throw(ArgumentError("collisional EMPIC checkpoint cannot have work before a source step"))
     elseif count == 1
         isequal(last_work, cumulative_work) ||
             throw(ArgumentError("collisional EMPIC first-step work must match its cumulative work"))
+        initial_work === nothing || isequal(initial_work...) ||
+            throw(ArgumentError("collisional EMPIC first collision must use the physical time level"))
     end
     return nothing
 end
@@ -42,10 +48,11 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
     _validate_collisional_empic_boundary(st)
     _validate_collisional_empic_rngs(st)
     endpoint = st.collision_velocity_policy === :integer_endpoint
+    split_version = _collisional_empic_split_version(st)
     state = (
         integrator = :collisional_empic,
         schema = endpoint ? 2 : 1,
-        split_policy = 1,
+        split_policy = split_version,
         collision_position_policy = :new_integer,
         collision_velocity_policy = st.collision_velocity_policy,
         inner = _checkpoint_state(st.inner, st.species),
@@ -63,18 +70,24 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
         source_count = st.source_count,
     )
     endpoint || return state
-    _validate_collisional_empic_work(st, st.last_work, st.cumulative_work, st.source_count)
-    return merge(
+    initial_work = split_version == 2 ? st.last_initial_work : nothing
+    _validate_collisional_empic_work(
+        st, st.last_work, st.cumulative_work, initial_work, st.source_count,
+    )
+    work_state = merge(
         state,
         (last_work = deepcopy(st.last_work), cumulative_work = deepcopy(st.cumulative_work)),
     )
+    split_version == 1 && return work_state
+    return merge(work_state, (last_initial_work = deepcopy(initial_work),))
 end
 
 function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {D,T}
     _validate_checkpoint_container(s, _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS)
     endpoint = st.collision_velocity_policy === :integer_endpoint
+    split_version = _collisional_empic_split_version(st)
     s.integrator === :collisional_empic &&
-        s.schema === (endpoint ? 2 : 1) && s.split_policy === 1 ||
+        s.schema === (endpoint ? 2 : 1) && s.split_policy === split_version ||
         throw(ArgumentError("unsupported collisional EMPIC checkpoint schema or split policy"))
     s.collision_position_policy === :new_integer &&
         s.collision_velocity_policy === st.collision_velocity_policy ||
@@ -83,6 +96,13 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
         _validate_checkpoint_container(s, _COLLISIONAL_EMPIC_ENDPOINT_FIELDS)
     elseif any(k -> haskey(s, k), _COLLISIONAL_EMPIC_ENDPOINT_FIELDS)
         throw(ArgumentError("carried-half checkpoints cannot contain endpoint work"))
+    end
+    if split_version == 2
+        _validate_checkpoint_container(s, (:last_initial_work,))
+        s.last_initial_work isa _CollisionalEMPICWork ||
+            throw(ArgumentError("two-sided collisional EMPIC checkpoints require initial work"))
+    elseif haskey(s, :last_initial_work)
+        throw(ArgumentError("one-sided collisional EMPIC checkpoints cannot contain initial work"))
     end
     isequal(s.runtime, _collisional_runtime()) || throw(
         ArgumentError("collisional EMPIC checkpoint requires the same Julia runtime and platform"),
@@ -139,8 +159,10 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
     _validate_collisional_empic_history(
         st, s.source_time, s.source_count, s.inner.last_dt, s.inner.last_sub_dt,
     )
-    endpoint &&
-        _validate_collisional_empic_work(st, s.last_work, s.cumulative_work, s.source_count)
+    initial_work = split_version == 2 ? s.last_initial_work : nothing
+    endpoint && _validate_collisional_empic_work(
+        st, s.last_work, s.cumulative_work, initial_work, s.source_count,
+    )
     length(s.inner.species) == length(st.identities) || throw(
         ArgumentError("collisional EMPIC checkpoint species count must match the destination"),
     )
@@ -168,7 +190,7 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
         (
             inner = s.inner,
             logs = s.coulomb_log,
-            work = endpoint ? (s.last_work, s.cumulative_work) : nothing,
+            work = endpoint ? (s.last_work, s.cumulative_work, initial_work) : nothing,
             live_species = st.species,
             identities = st.identities,
             workspace = st.workspace,
@@ -193,6 +215,8 @@ function _restore_checkpoint_state!(st::CollisionalEMPICStepper, species::Abstra
     endpoint = st.collision_velocity_policy === :integer_endpoint
     last_work = endpoint ? saved.last_work : _zero_collisional_empic_work()
     cumulative_work = endpoint ? saved.cumulative_work : _zero_collisional_empic_work()
+    last_initial_work = _collisional_empic_split_version(st) == 2 ?
+                        saved.last_initial_work : _zero_collisional_empic_work()
     # The canonical nested restore completes its own validation, detachment and
     # capacity reservation before its first public store. Counts cannot change.
     # Stock RNG copy! then only copies the already validated fixed-size state and
@@ -202,6 +226,7 @@ function _restore_checkpoint_state!(st::CollisionalEMPICStepper, species::Abstra
     st.source_time = saved.source_time
     st.source_count = saved.source_count
     st.last_work = last_work
+    st.last_initial_work = last_initial_work
     st.cumulative_work = cumulative_work
     st.phase = :ready
     return st

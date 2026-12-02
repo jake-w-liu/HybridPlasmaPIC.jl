@@ -790,6 +790,10 @@ function _empic_collection_advance_candidate!(
 )
     _empic_collection_prepare_intervals!(work.schedule, work.mobile, es, dtT, sub_dt)
     _empic_collection_prepare!(es, species)
+    return _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, next_time, next_step)
+end
+
+function _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, next_time, next_step)
     stage = work.stage
     stage.step[] == 0 && _empic_collection_prime!(stage, work, sub_dt)
     previous = stage.step[] == 0 ? sub_dt : stage.last_sub_dt[]

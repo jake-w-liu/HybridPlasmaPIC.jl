@@ -495,7 +495,8 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   weight_to_number)` — generic EMPIC with field-first local Coulomb collisions
   and full RNG restart. The default uses fixed `dt` and `n_sub=1`.
   `collision_velocity_policy=:integer_endpoint` supports variable macro
-  intervals and dividing species strides at a shared collision time. Both use
+  intervals and dividing strides at a shared collision time, with optional
+  `split=:coulomb_field_coulomb`. Both velocity policies use
   all-mobile nonrelativistic CPU populations and consistent field/collision
   units. [Scope and runtime acceptance](docs/COLLISIONAL_EMPIC.md).
 - `distributed_collisional_empic(inner, species; dt, rng, coulomb_log, epsilon0,

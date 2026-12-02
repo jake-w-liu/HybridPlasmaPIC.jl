@@ -6,7 +6,7 @@ _zero_collisional_empic_work() = (big(0) // big(1), big(0) // big(1))
 """
     CollisionalEMPICStepper(inner::EMPIC, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        collision_velocity_policy=:carried_fast_half)
+        collision_velocity_policy=:carried_fast_half, split=:field_then_coulomb)
 
 Field-first CPU composition of electromagnetic PIC and
 cell-local nonrelativistic [`collide_coulomb!`](@ref). Supports Float32/64 in
@@ -22,16 +22,19 @@ weights, the Maxwell charge/current coefficient is `weight_to_number/epsilon0`.
 Nearest rounding and gradual
 underflow are required; the operation never changes the caller's arithmetic mode.
 
-Call `init!` with physical full-time velocities before stepping. Each nonzero
-`step!(state, species, dt)` first forms the canonical EMPIC candidate, then
-scatters at the new integer-time positions. The endpoint policy applies
+Call `init!` with physical full-time velocities before stepping. The default
+split forms the canonical EMPIC candidate, then scatters at the new
+integer-time positions. The endpoint policy applies
 opposite Boris maps around the source to translate each row between its own
 carried velocity phase and the common collision time.
-Positions and charge snapshots do not change during scattering. The current
-remains the actual preceding drift source; neither Maxwell nor current is
-recomputed after scattering. This is a field-then-collision Lie split, not a
-symmetric split or an exact discrete energy law. Unequal macro-weights inherit
-the collision owner's momentum/energy conservation in expectation.
+Use `split=:coulomb_field_coulomb` with the integer-endpoint policy for half
+collisions on both sides of the full field map. The first half acts on physical
+velocities before initial priming, or in the previous integer frame on later
+steps. A half collision leaves positions and charge unchanged. The canonical
+drift uses any preceding collision impulse and supplies the actual source
+current. The split implies no discrete energy conservation or weak-order
+claim. Unequal macro-weights inherit the collision owner's momentum/energy
+conservation in expectation.
 
 Particle objects/order/counts, q/m, grid, field and collision configuration are
 fixed, except future strides on a dividing schedule. Weights and provenance are
@@ -62,6 +65,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     const dt::T
     const n_sub::Int
     const collision_velocity_policy::Symbol
+    const split::Symbol
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -75,6 +79,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     source_time::T
     source_count::Int
     last_work::_CollisionalEMPICWork
+    last_initial_work::_CollisionalEMPICWork
     cumulative_work::_CollisionalEMPICWork
 end
 
@@ -135,9 +140,14 @@ function CollisionalEMPICStepper(
     weight_to_number::Real,
     u_floor::Real = 1e-3,
     collision_velocity_policy::Symbol = :carried_fast_half,
+    split::Symbol = :field_then_coulomb,
 ) where {D,T}
     _validate_collisional_empic_mode()
     work = _validate_collisional_empic_model(inner, collision_velocity_policy)
+    (
+        split === :field_then_coulomb ||
+        (split === :coulomb_field_coulomb && collision_velocity_policy === :integer_endpoint)
+    ) || throw(ArgumentError("two-sided Coulomb splitting requires integer-endpoint collisions"))
     _validate_collisional_empic_population_storage(species, inner.g)
     _empic_collection_validate_species(inner, species)
     _empic_collection_validate_phase(inner)
@@ -173,6 +183,7 @@ function CollisionalEMPICStepper(
         h::T,
         inner.n_sub,
         collision_velocity_policy,
+        split,
         logs,
         copy(logs)::typeof(logs),
         epsilon::T,
@@ -324,13 +335,16 @@ function init!(st::CollisionalEMPICStepper, species::AbstractVector)
     _acquire_collisional_empic!(st)
     try
         _validate_collisional_empic_binding(st, species)
-        last_work, cumulative_work = _zero_collisional_empic_work(), _zero_collisional_empic_work()
+        last_work = _zero_collisional_empic_work()
+        last_initial_work = _zero_collisional_empic_work()
+        cumulative_work = _zero_collisional_empic_work()
         # The inner initializer is already a complete staged publication. Only
         # typed assignments follow its first public store; RNG is untouched.
         init_empic!(st.inner, st.species)
         st.source_time = st.inner.time[]
         st.source_count = st.inner.step[]
         st.last_work = last_work
+        st.last_initial_work = last_initial_work
         st.cumulative_work = cumulative_work
         st.phase = :ready
         return st
@@ -405,29 +419,41 @@ _collisional_empic_lag(::Nothing, i, fast) = fast / 2
 _collisional_empic_lag(schedule::_EMPICSpeciesSchedule, i, fast) =
     schedule.previous_species_dt[i] / 2
 
-function _collisional_empic_endpoint!(
-    st::CollisionalEMPICStepper{D,T}, work, h, fast,
-) where {D,T}
-    stage = work.stage
+function _collisional_empic_endpoint_B(stage, fast)
     # Use private endpoint buffers. Bc and curlE in the field candidate still
     # describe the preceding field interval and publish unchanged.
     centered = map(similar, stage.B)
     curlE = map(similar, stage.curlE)
-    _empic_center_magnetic!(centered, curlE, stage.B, stage.E, st.grid, fast)
+    _empic_center_magnetic!(centered, curlE, stage.B, stage.E, stage.g, fast)
     all(a -> all(isfinite, a), centered) ||
         throw(ArgumentError("collisional EMPIC endpoint magnetic field exceeds numeric range"))
+    return centered
+end
+
+function _collisional_empic_at_integer!(
+    st::CollisionalEMPICStepper{D,T},
+    work,
+    h,
+    fast,
+) where {D,T}
+    stage = work.stage
+    # The physical state at step zero is already synchronous. The first
+    # collision in a two-sided split acts before the canonical priming kick.
+    centered = iszero(fast) ? nothing : _collisional_empic_endpoint_B(stage, fast)
     counts = [iszero(ps.q) ? 0 : nparticles(ps) for ps in work.staged]
-    carried = [Vector{NTuple{3,T}}(undef, count) for count in counts]
-    before = map(similar, carried)
+    before = [Vector{NTuple{3,T}}(undef, count) for count in counts]
+    carried = centered === nothing ? before : map(similar, before)
     for (i, ps) in enumerate(work.staged)
         iszero(counts[i]) && continue
-        lag = _collisional_empic_lag(work.schedule, i, fast)
-        _collisional_empic_gather_endpoint!(stage, ps, centered)
-        for p in eachindex(ps.weight)
-            carried[i][p] = _collisional_empic_velocity(ps, p)
+        if centered !== nothing
+            lag = _collisional_empic_lag(work.schedule, i, fast)
+            _collisional_empic_gather_endpoint!(stage, ps, centered)
+            for p in eachindex(ps.weight)
+                carried[i][p] = _collisional_empic_velocity(ps, p)
+            end
+            _empic_collection_push_gathered!(stage, ps, lag)
+            _require_finite_particle_velocities(ps, "collisional EMPIC synchronized velocities")
         end
-        _empic_collection_push_gathered!(stage, ps, lag)
-        _require_finite_particle_velocities(ps, "collisional EMPIC synchronized velocities")
         for p in eachindex(ps.weight)
             before[i][p] = _collisional_empic_velocity(ps, p)
         end
@@ -436,7 +462,7 @@ function _collisional_empic_endpoint!(
     synchronous, stored = _zero_collisional_empic_work()
     for (i, ps) in enumerate(work.staged)
         iszero(counts[i]) && continue
-        lag = _collisional_empic_lag(work.schedule, i, fast)
+        lag = centered === nothing ? zero(T) : _collisional_empic_lag(work.schedule, i, fast)
         factor = _validated_boris_factor(ps)
         half_mass = _exact_rational(ps.m) / 2
         use_fields = false
@@ -448,17 +474,23 @@ function _collisional_empic_endpoint!(
             # Unchanged markers keep the exact carried bits. Gather endpoint
             # fields a second time only for populations with a changed marker.
             if !isequal(a, b)
-                if !use_fields
-                    _collisional_empic_gather_endpoint!(stage, ps, centered)
-                    use_fields = true
+                if centered === nothing
+                    next = b
+                else
+                    if !use_fields
+                        _collisional_empic_gather_endpoint!(stage, ps, centered)
+                        use_fields = true
+                    end
+                    E = ntuple(d -> stage.Ep[d][p], Val(3))
+                    B = ntuple(d -> stage.Bp[d][p], Val(3))
+                    next = _collisional_empic_phase_kick(b, E, B, factor, -lag)
                 end
-                E = ntuple(d -> stage.Ep[d][p], Val(3))
-                B = ntuple(d -> stage.Bp[d][p], Val(3))
-                next = _collisional_empic_phase_kick(b, E, B, factor, -lag)
                 if !_particle_stored_zero(ps.weight[p])
                     coefficient = half_mass * _exact_rational(ps.weight[p])
                     synchronous += coefficient * _collisional_empic_speed2_change(a, b)
-                    stored += coefficient * _collisional_empic_speed2_change(old, next)
+                    if centered !== nothing
+                        stored += coefficient * _collisional_empic_speed2_change(old, next)
+                    end
                 end
             end
             for d in 1:3
@@ -466,7 +498,14 @@ function _collisional_empic_endpoint!(
             end
         end
     end
-    return synchronous, stored
+    return (synchronous, centered === nothing ? synchronous : stored)
+end
+
+function _collisional_empic_two_sided_start!(st, work, h, fast)
+    inner = st.inner
+    _empic_collection_prepare_intervals!(work.schedule, work.mobile, inner, h, fast)
+    _empic_collection_prepare!(inner, st.species)
+    return _collisional_empic_at_integer!(st, work, h / 2, inner.last_sub_dt[])
 end
 
 function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Real) where {D,T}
@@ -489,6 +528,7 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
         fast > zero(T) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
         next_time, next_step = _validated_step_clock(st.inner.time[], st.inner.step[], fast, st.n_sub)
         endpoint = st.collision_velocity_policy === :integer_endpoint
+        two_sided = st.split === :coulomb_field_coulomb
         endpoint && next_time <= st.inner.time[] &&
             throw(ArgumentError("collisional EMPIC endpoint clock must advance"))
         active = endpoint ? _coulomb_active(st.species, st.coulomb_log, T) :
@@ -499,21 +539,23 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
         completed = false
         try
             work = _empic_collection(st.inner)
-            _empic_collection_advance_candidate!(
-                st.inner,
-                st.species,
-                work,
-                charges,
-                h,
-                fast,
-                next_time,
-                next_step,
-            )
             last_work = endpoint ? _zero_collisional_empic_work() : st.last_work
+            initial_work = last_work
+            if active && two_sided
+                initial_work = _collisional_empic_two_sided_start!(st, work, h, fast)
+                _empic_collection_evolve_candidate!(
+                    st.inner, work, charges, h, fast, next_time, next_step,
+                )
+            else
+                _empic_collection_advance_candidate!(
+                    st.inner, st.species, work, charges, h, fast, next_time, next_step,
+                )
+            end
             cumulative_work = st.cumulative_work
             if active
                 if endpoint
-                    last_work = _collisional_empic_endpoint!(st, work, h, fast)
+                    last_work = _collisional_empic_at_integer!(st, work, two_sided ? h / 2 : h, fast)
+                    two_sided && (last_work = map(+, initial_work, last_work))
                     cumulative_work = map(+, cumulative_work, last_work)
                 else
                     _collisional_empic_scatter!(st, work.staged, h)
@@ -532,6 +574,7 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
             st.source_time = next_time
             st.source_count = next_step
             st.last_work = last_work
+            st.last_initial_work = initial_work
             st.cumulative_work = cumulative_work
             completed = true
             return st
@@ -551,13 +594,13 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
         result = merge(
             electromagnetic_diagnostics(st.inner, st.species),
             (
-                split_policy = :field_then_coulomb,
+                split_policy = st.split,
                 source_time = st.source_time,
                 source_count = st.source_count,
             ),
         )
         st.collision_velocity_policy === :carried_fast_half && return result
-        return merge(
+        result = merge(
             result,
             (
                 collision_velocity_policy = st.collision_velocity_policy,
@@ -565,6 +608,14 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
                 last_carried_collision_work = deepcopy(st.last_work[2]),
                 cumulative_synchronous_collision_work = deepcopy(st.cumulative_work[1]),
                 cumulative_carried_collision_work = deepcopy(st.cumulative_work[2]),
+            ),
+        )
+        st.split === :field_then_coulomb && return result
+        return merge(
+            result,
+            (
+                last_initial_synchronous_collision_work = deepcopy(st.last_initial_work[1]),
+                last_initial_carried_collision_work = deepcopy(st.last_initial_work[2]),
             ),
         )
     finally
@@ -586,6 +637,7 @@ end
     h,
     n_sub,
     collision_velocity_policy,
+    split,
     logs,
     logs_copy,
     epsilon,
@@ -609,6 +661,7 @@ end
         h,
         n_sub,
         collision_velocity_policy,
+        split,
         logs,
         logs_copy,
         epsilon,
@@ -621,6 +674,7 @@ end
         label,
         zero_dt,
         step_count,
+        _zero_collisional_empic_work(),
         _zero_collisional_empic_work(),
         _zero_collisional_empic_work(),
     )

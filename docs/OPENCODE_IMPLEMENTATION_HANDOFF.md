@@ -578,9 +578,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P35](#p35), [P36](#p36), [P17](#p17).
 
-**Current state:** The post-field split remains available. [Serial collisional ES](COLLISIONAL_ELECTROSTATIC.md) also offers synchronous variable-interval Coulomb–Verlet–Coulomb stepping and restart. Weak order and broader composition remain open.
+**Current state:** Serial collisional ES offers synchronous variable-interval Coulomb–Verlet–Coulomb stepping. Integer-endpoint EMPIC also accepts half collisions around its field map, with a distinct split policy and an initial-half work receipt. Weak order, runtime qualification and broader composition remain open. [ES phase](COLLISIONAL_ELECTROSTATIC.md) · [EM phase](COLLISIONAL_EMPIC.md).
 
-**Read/change canonical owners:** `src/integrators/collisional_hybrid.jl`, `src/integrators/extrapolated_leapfrog.jl`, `src/io/collisional_checkpoint.jl`.
+**Read/change canonical owners:** `src/integrators/collisional_empic.jl`, `src/integrators/collisional_hybrid.jl`, `src/integrators/extrapolated_leapfrog.jl`, `src/io/collisional_empic_checkpoint.jl`, `src/io/collisional_checkpoint.jl`.
 
 **Deliver:** Define stronger split/variable-step phases, accepted/rejected draws and all field/current/pressure refresh; reuse canonical source and field owners.
 

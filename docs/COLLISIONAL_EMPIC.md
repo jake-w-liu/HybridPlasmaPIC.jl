@@ -80,13 +80,21 @@ and new positions.
 For `:integer_endpoint`, the candidate centers B at the new integer time with
 the canonical half Faraday update from the endpoint E. It gathers both fields
 at the new positions. Each mobile row takes a Boris kick of half its just
-completed kick interval, then all rows scatter over the macro interval at the
-shared nominal time. The opposite kick with the same gathered fields returns
+completed kick interval. For the default split all rows then scatter over the
+macro interval at the shared nominal time. The opposite kick with the same gathered fields returns
 each changed velocity to its carried phase. Markers with unchanged
 scattering output retain their original carried bits. The next field step
 uses the scattered velocities and the original field and species phase
-history. These are field-then-collision Lie maps. Endpoint centering supplies a
-common collision phase, with temporal order to be measured.
+history.
+
+With `split=:coulomb_field_coulomb`, scattering takes place in two half
+intervals around the full electromagnetic map. The first uses the old
+positions and the preceding species and magnetic intervals. At step zero it
+uses the supplied physical velocities before canonical leapfrog priming. The
+actual drift starts with the first collision's output. The second uses the
+new positions and completed intervals. Both calls use the same staged RNG.
+Weak stochastic order and convergence under changes in macro intervals or
+strides remain to be measured.
 
 Collisions leave positions, charges, masses, weights and provenance unchanged.
 The stored current remains the actual preceding drift source, and charge
@@ -99,7 +107,10 @@ cumulative signed kinetic-energy changes in the common collision phase and
 in the carried phase. Each receipt reduces the actual stored before/after
 velocities exactly using the represented macro weights and masses. Their
 difference includes the influence of translating the collision impulse
-through the force map, including rounding. The nonrelativistic momentum
+through the force map, including rounding. For the two-sided split the receipts
+sum both collisions. Diagnostics also report the initial half alone as
+`last_initial_synchronous_collision_work` and `last_initial_carried_collision_work`.
+The nonrelativistic momentum
 reduction retains its range limits. Diagnostics report stored states without
 projecting energy.
 
@@ -123,10 +134,12 @@ sources and declared velocity phases; the wrapper adds no injection-current mode
 
 ## Restart and remaining work
 
-Both `:collisional_empic` schemas use `split_policy=1` and
+Both `:collisional_empic` schemas tag the endpoint as
 `collision_position_policy=:new_integer`. Schema 1 uses
-`collision_velocity_policy=:carried_fast_half` with its original payload.
+`collision_velocity_policy=:carried_fast_half` and `split_policy=1`.
 Schema 2 uses `:integer_endpoint` with last and cumulative work in both phases.
+`split_policy=1` stores the field-then-collision composition. `split_policy=2`
+stores the two-sided composition and its separate initial-half work.
 Each embeds the canonical generic EMPIC collection payload, the complete
 advanced RNG/algorithm/runtime, collision settings and completed source ledger.
 The endpoint payload also carries the nested dividing schedule and history
@@ -145,7 +158,8 @@ schema; the shared checksum/archive container remains version 4.
 Source/caller/inverse review is separate from runtime acceptance. Existing tests,
 compiler assertions and tolerances remain unchanged. The runtime acceptance gate covers a noncommuting two-stride field/collision
 reference with variable intervals, no-change and rejected-step controls,
-collision rates and relaxation, temporal refinement, exact work, raw/archive
+collision rates and relaxation, weak-order refinement of the two-sided split,
+exact work, raw/archive
 advanced-RNG continuation and complete-call cost. Broader CAP-010 physics and backends remain open.
 
 The separate [actual-pencil collisional EM source](DISTRIBUTED_COLLISIONAL_EMPIC.md)
