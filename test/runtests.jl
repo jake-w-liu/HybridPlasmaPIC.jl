@@ -120,6 +120,7 @@ const HPIC_TEST_GROUPS = [
         "test_electron_ion_thermal_exchange.jl",
         "test_electron_ion_overlap.jl",
         "test_collisional_physics.jl",
+        "test_ionizing_electrostatic.jl",
         "test_collisional_wrappers.jl",
         "test_multispecies_diagnostics.jl",
     ],

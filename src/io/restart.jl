@@ -210,6 +210,7 @@ function _archive_run(
         CollisionalHybridStepper,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,
+        IonizingElectrostaticPIC,
         ImplicitHybridStepper,
         ImplicitEMPICStepper,
         ImplicitYeeEMPICStepper,

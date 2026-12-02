@@ -143,6 +143,7 @@ include("models/empic_collection.jl")
 include("models/empic_coupled_error_control.jl")
 include("integrators/collisional_empic.jl")
 include("integrators/collisional_electrostatic.jl")
+include("integrators/ionizing_electrostatic.jl")
 include("integrators/implicit_hybrid.jl")
 include("integrators/implicit_em.jl")
 include("integrators/implicit_yee_em.jl")
@@ -225,6 +226,7 @@ include("io/yee_absorbing_longitudinal_checkpoint.jl")
 include("io/collisional_checkpoint.jl")
 include("io/collisional_empic_checkpoint.jl")
 include("io/collisional_electrostatic_checkpoint.jl")
+include("io/ionizing_electrostatic_checkpoint.jl")
 include("io/open_hall_checkpoint.jl")
 include("io/metadata.jl")
 include("io/hdf5_output.jl")
@@ -327,6 +329,7 @@ export HybridStepper,
     ElectronIonThermalExchange,
     CollisionalEMPICStepper,
     CollisionalElectrostaticPIC,
+    IonizingElectrostaticPIC,
     init!,
     step!,
     kinetic_energy,

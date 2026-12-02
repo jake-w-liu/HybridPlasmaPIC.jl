@@ -1414,6 +1414,7 @@ function _save_checkpoint(
         CollisionalHybridStepper,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,
+        IonizingElectrostaticPIC,
         ImplicitHybridStepper,
         ImplicitEMPICStepper,
         ImplicitYeeEMPICStepper,

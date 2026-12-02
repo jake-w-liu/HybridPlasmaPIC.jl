@@ -14,6 +14,7 @@ on:
           - coupled-empic
           - collisional-transport
           - collision-resources
+          - ionizing-electrostatic
           - collisional-cgl
           - electron-ion-thermal
           - particle-accuracy
@@ -121,6 +122,7 @@ jobs:
               "electromagnetic-species" => ("test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl", "test_relativistic_energy_range.jl", "test_empic.jl", "test_empic1d.jl", "test_electrostatic_species_diversity.jl", "test_electrostatic_species.jl"),
               "persistent-species" => ("test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl"),
               "coupled-empic" => ("test_empic_coupled_error_control.jl", "test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl"),
+              "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl"),
               "collision-resources" => ("test_collisions.jl", "test_collisional_physics.jl"),
               "collisional-transport" => ("test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_collisional_physics.jl"),
               "collisional-cgl" => ("test_collisional_cgl.jl", "test_cgl.jl", "test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_electron_ion_thermal_exchange.jl", "test_electron_ion_overlap.jl", "test_collisional_physics.jl"),
