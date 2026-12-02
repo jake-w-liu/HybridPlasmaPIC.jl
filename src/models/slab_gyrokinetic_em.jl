@@ -122,13 +122,15 @@ function _sg_em_axis(x, L, dx, n)
     return (nodes = ntuple(i -> _wrapped_cell(start + i - 1, n), 3), values, derivative)
 end
 
-function _sg_em_ring_row!(row, accumulation, st, ring)
+function _sg_em_ring_row!(row, accumulation, st, ring, radius)
     g, em = st.g, st.electromagnetic
     empty!(accumulation)
     empty!(row.nodes)
     linear = LinearIndices(g.n)
     zero_terms = ntuple(_ -> zero(_SlabEMQ), 4)
-    for phase in st._phases
+    # Every phase contributes the same point and derivatives for zero radius.
+    phases = iszero(radius) ? (first(st._phases),) : st._phases
+    for phase in phases
         point = _sg_ring_point(ring, phase)
         x, y, z = map(_sg_em_axis, point, g.L, em.dx, g.n)
         for k in 1:3, j in 1:3, i in 1:3
@@ -147,10 +149,11 @@ function _sg_em_ring_row!(row, accumulation, st, ring)
     end
     resize!(row.weights, length(row.nodes))
     resize!(row.gradients, length(row.nodes))
+    count = length(phases)
     for (i, node) in enumerate(row.nodes)
         weight, gx, gy, gz = accumulation[node]
-        row.weights[i] = weight / st.nring
-        row.gradients[i] = (gx / st.nring, gy / st.nring, gz / st.nring)
+        row.weights[i] = weight / count
+        row.gradients[i] = (gx / count, gy / count, gz / count)
     end
     return row
 end
@@ -160,12 +163,15 @@ function _sg_em_deposit_charge!(st, stage, radii)
     exact, rho = st.work.rho_exact, st.work.rho
     Q = _exact_rational
     fill!(exact, zero(_SlabEMQ))
-    for (k, population) in enumerate(st.owners), p in eachindex(population.weight)
-        ring = _sg_ring(st, stage, k, p, radii)
-        row = _sg_em_ring_row!(em.rows[k][p], em.accumulator, st, ring)
-        charge = Q(population.q) * Q(population.weight[p]) / em.cell_volume
-        for (i, node) in enumerate(row.nodes)
-            exact[node] += charge * row.weights[i]
+    for (k, population) in enumerate(st.owners)
+        charge_density = Q(population.q) / em.cell_volume
+        for p in eachindex(population.weight)
+            ring = _sg_ring(st, stage, k, p, radii)
+            row = _sg_em_ring_row!(em.rows[k][p], em.accumulator, st, ring, radii[k][p])
+            charge = charge_density * Q(population.weight[p])
+            for (i, node) in enumerate(row.nodes)
+                exact[node] += charge * row.weights[i]
+            end
         end
     end
     T = eltype(rho)
@@ -210,11 +216,14 @@ end
 function _sg_em_current!(em, st, velocity)
     Q = _exact_rational
     fill!(em.current, zero(_SlabEMQ))
-    for (k, population) in enumerate(st.owners), p in eachindex(population.weight)
-        row = em.rows[k][p]
-        current = Q(population.q) * Q(population.weight[p]) * Q(velocity[k][p]) / em.cell_volume
-        for (i, node) in enumerate(row.nodes)
-            em.current[node] += row.weights[i] * current
+    for (k, population) in enumerate(st.owners)
+        charge_density = Q(population.q) / em.cell_volume
+        for p in eachindex(population.weight)
+            row = em.rows[k][p]
+            current = charge_density * Q(population.weight[p]) * Q(velocity[k][p])
+            for (i, node) in enumerate(row.nodes)
+                em.current[node] += row.weights[i] * current
+            end
         end
     end
     return _sg_em_project!(em.current, em.current)
@@ -231,12 +240,14 @@ function _sg_em_ampere!(em, st, skin)
     end
     if skin
         Q = _exact_rational
-        for (k, population) in enumerate(st.owners), p in eachindex(population.weight)
-            row = em.rows[k][p]
-            factor = Q(population.q)^2 * Q(population.weight[p]) / (Q(population.m) * em.cell_volume)
-            response = factor * _sg_em_ring_value(row, a)
-            for (i, node) in enumerate(row.nodes)
-                out[node] += response * row.weights[i]
+        for (k, population) in enumerate(st.owners)
+            skin_density = Q(population.q)^2 / (Q(population.m) * em.cell_volume)
+            for p in eachindex(population.weight)
+                row = em.rows[k][p]
+                response = skin_density * Q(population.weight[p]) * _sg_em_ring_value(row, a)
+                for (i, node) in enumerate(row.nodes)
+                    out[node] += response * row.weights[i]
+                end
             end
         end
         _sg_em_project!(out, out)
