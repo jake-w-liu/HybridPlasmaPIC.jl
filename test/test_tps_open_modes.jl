@@ -47,7 +47,7 @@ end
     @test p * p' + q * q' ≈ I
     @test M.current_projection(3, 2, 0) == I
     current = reshape(p * collect(1:18), 3, 4, 3)
-    for c in 1:3, k in 1:2, ell in 0:2
+    for c = 1:3, k = 1:2, ell = 0:2
         @test current[ell+1, 5-k, c] == (c == 1 ? 1 : -1) * (-1)^ell * current[ell+1, k, c]
     end
     @test_throws ArgumentError M.current_projection(3, 2, -1)
@@ -59,79 +59,87 @@ end
         nk, ng, nj = 6, 10, 6
         nf, half = nh ÷ 2, nk ÷ 2
         G, H = randn(rng, ComplexF64, ng, nj), randn(rng, ComplexF64, ng, nh)
-        T, D = randn(rng, ComplexF64, nk, nk)/8, randn(rng, ComplexF64, nk, ng)/4
+        T, D = randn(rng, ComplexF64, nk, nk) / 8, randn(rng, ComplexF64, nk, ng) / 4
         p = M.current_projection(2, 0, -1)
         z = 0.03 + 0.91im
         faces = ntuple(2) do i
             ident = Matrix{ComplexF64}(I, nh, nh)
             sel = ((i-1)*nf+1):(i*nf)
-            (; g = randn(rng, ComplexF64, nh, nj), h = ident, ci = ident[sel, :],
-              co = ident[nh.+1 .-sel, :], medium = randn(rng, ComplexF64, nf+half, nf+half)/10)
+            (;
+                g = randn(rng, ComplexF64, nh, nj),
+                h = ident,
+                ci = ident[sel, :],
+                co = ident[[nh + 1 - k for k in sel], :],
+                medium = randn(rng, ComplexF64, nf + half, nf + half) / 10,
+            )
         end
-        nets = nh == 2 ? (nothing, nothing) : ntuple(_ -> M.XReturn(Matrix(qr(randn(rng, ComplexF64, 2, 2)).Q), -0.9, 1.78), 2)
+        nets =
+            nh == 2 ? (nothing, nothing) :
+            ntuple(_ -> M.XReturn(Matrix(qr(randn(rng, ComplexF64, 2, 2)).Q), -0.9, 1.78), 2)
         b = M.eliminate(z, G, H, T, D, faces, p, nets)
         @test b.field ≈ G * p + H * b.homogeneous
         @test b.outgoing ≈ T * b.incoming + D * b.field
         @test b.relative < 1e-13
-        for side in 1:2
+        for side = 1:2
             f = faces[side]
             @test b.faces[side] ≈ f.g * p + f.h * b.homogeneous
             k = ((side-1)*half+1):side*half
             r = isnothing(nets[side]) ? f.medium : M.reflection(nets[side], f.medium, z)
             # The returning distribution must be the *joint* scattering result.
-            @test [f.ci * b.faces[side]; b.incoming[k,:]] ≈ r * [f.co * b.faces[side]; b.outgoing[k,:]]
+            @test [f.ci * b.faces[side]; b.incoming[k, :]] ≈
+                  r * [f.co * b.faces[side]; b.outgoing[k, :]]
         end
-        @test_throws DimensionMismatch M.eliminate(z, G, H, T[:,1:5], D, faces, p, nets)
+        @test_throws DimensionMismatch M.eliminate(z, G, H, T[:, 1:5], D, faces, p, nets)
         @test_throws ArgumentError M.eliminate(0.1im, G, H, T, D, faces, p, nets)
     end
     # Contact current is algebraic. It cancels, not a second kinetic population.
-    @test M.closure([2.0], [3.], [5.], [2.], fill(5., 1, 1), fill(3., 1, 1)) == [0.]
-    @test_throws ErrorException M.closure([NaN], [1.], [1.], [1.], ones(1,1), ones(1,1))
+    @test M.closure([2.0], [3.0], [5.0], [2.0], fill(5.0, 1, 1), fill(3.0, 1, 1)) == [0.0]
+    @test_throws ErrorException M.closure([NaN], [1.0], [1.0], [1.0], ones(1, 1), ones(1, 1))
 end
 
 @testset "tps_live_complex_pole" begin
     root = 0.03 + 0.87im
     # Nonconstant null direction and complex nonlinear eigenvalue.
-    op(z) = [cos(z) -sin(z); sin(z) cos(z)] * Diagonal([exp(z-root)-1, 1+z]) * [1 z; 0 1]
+    op(z) = [cos(z) -sin(z); sin(z) cos(z)] * Diagonal([exp(z - root) - 1, 1 + z]) * [1 z; 0 1]
     start = 0.025 + 0.85im
     visits = ComplexF64[]
     probe(z, v) = (push!(visits, z); op(z) * v)
     s = M.solve_pole(probe, start, op(start); tolerance = 1e-12)
-    @test abs(s.lambda-root) < 1e-12
+    @test abs(s.lambda - root) < 1e-12
     @test norm(op(s.lambda) * s.current) < 1e-12
     @test norm(s.current) ≈ 1
     @test first(visits) == start && any(==(s.lambda), visits)
     @test length(unique(visits)) > 3
-    @test_throws ArgumentError M.solve_pole(probe, start, op(start); current = [0,0])
+    @test_throws ArgumentError M.solve_pole(probe, start, op(start); current = [0, 0])
     @test_throws ErrorException M.solve_pole(probe, start, op(start); maxiter = 0)
-    @test_throws ErrorException M.solve_pole((z,v) -> [NaN,NaN], start, op(start))
+    @test_throws ErrorException M.solve_pole((z, v) -> [NaN, NaN], start, op(start))
 end
 
 @testset "tps_causal_green_and_energy" begin
     rng = MersenneTwister(6117)
-    n, deg, L, λ = 4, 3, 9., 0.038 + 0.817im
-    m = n*(deg+1)
+    n, deg, L, λ = 4, 3, 9.0, 0.038 + 0.817im
+    m = n * (deg + 1)
     current = randn(rng, ComplexF64, 3m)
     for es in (false, true)
-        g = M.green_maps(λ, n, deg, L; es, order=18)
-        refined = M.green_maps(λ, n, deg, L; es, order=26)
-        @test norm(g.G - refined.G)/norm(g.G) < 2e-12
+        g = M.green_maps(λ, n, deg, L; es, order = 18)
+        refined = M.green_maps(λ, n, deg, L; es, order = 26)
+        @test norm(g.G - refined.G) / norm(g.G) < 2e-12
         @test g.H ≈ refined.H
         @test g.faces[1].g ≈ refined.faces[1].g
         @test g.faces[2].h * g.faces[1].h ≈ I
-        @test norm(g.contact[:,3m+1:5m]) == 0
+        @test norm(g.contact[:, 3m+1:5m]) == 0
         if es
-            @test iszero(g.G[2m+1:end,:])
+            @test iszero(g.G[2m+1:end, :])
         else
             h = randn(rng, ComplexF64, 4)
             traces = map(b -> b.g * current + b.h * h, g.faces)
             b = M.electromagnetic_budget(λ, current, traces, n, deg, L)
             @test b.energy > 0
-            @test b.coefficients ≈ g.G*current + g.H*h
+            @test b.coefficients ≈ g.G * current + g.H * h
             @test b.mismatch < 3e-12 * norm(current)
             @test abs(b.balance) < 2e-12 * b.energy
         end
     end
     @test_throws ArgumentError M.green_maps(-1, n, deg, L)
-    @test_throws DimensionMismatch M.electromagnetic_budget(λ, [1], ([1],[2]), n, deg, L)
+    @test_throws DimensionMismatch M.electromagnetic_budget(λ, [1], ([1], [2]), n, deg, L)
 end

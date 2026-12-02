@@ -68,7 +68,7 @@ function current_projection(n::Integer, degree::Integer, parity::Integer)
     iszero(parity) && return Matrix{Float64}(I, 3m, 3m)
     iseven(n) || throw(ArgumentError("reduced grid requires even n"))
     p = zeros(3m, 3m ÷ 2)
-    for (c, s) in enumerate((-1, 1, 1)), k in 0:(n÷2-1), l in 0:degree
+    for (c, s) in enumerate((-1, 1, 1)), k = 0:(n÷2-1), l = 0:degree
         j = (c - 1) * (m ÷ 2) + k * d + l + 1
         p[(c-1)*m+k*d+l+1, j] = 1 / sqrt(2)
         p[(c-1)*m+(n-1-k)*d+l+1, j] = parity * s * (-1)^l / sqrt(2)
@@ -98,8 +98,10 @@ function eliminate(λ, G, H, T, drive, faces, P, networks = (nothing, nothing))
     all(a -> all(isfinite, a), (G, H, P, T, drive)) || throw(ArgumentError("nonfinite volume map"))
     source = G * P
     pf = map(faces) do face
-        size(face.g) == (nh, nj) && size(face.h) == (nh, nh) &&
-            size(face.ci) == size(face.co) == (nf, nh) && size(face.medium) == (nf+half, nf+half) ||
+        size(face.g) == (nh, nj) &&
+            size(face.h) == (nh, nh) &&
+            size(face.ci) == size(face.co) == (nf, nh) &&
+            size(face.medium) == (nf + half, nf + half) ||
             throw(DimensionMismatch("inconsistent face maps"))
         all(a -> all(isfinite, a), (face.g, face.h, face.ci, face.co, face.medium)) ||
             throw(ArgumentError("nonfinite face map"))
@@ -107,7 +109,7 @@ function eliminate(λ, G, H, T, drive, faces, P, networks = (nothing, nothing))
     end
     rhs = zeros(ComplexF64, nk + nh, size(P, 2))
     lhs = zeros(ComplexF64, nk + nh, nk + nh)
-    for side in 1:2
+    for side = 1:2
         f = faces[side]
         net = networks[side]
         nf == 2 || isnothing(net) || throw(ArgumentError("photon mirror on Poisson port"))
@@ -119,10 +121,10 @@ function eliminate(λ, G, H, T, drive, faces, P, networks = (nothing, nothing))
         a = vcat(f.ci * pf[side], zeros(half, size(P, 2)))
         a -= r * vcat(f.co * pf[side], view(drive, k, :) * source)
         rhs[rows, :] = -a
-        lhs[rows, 1:nh] = vcat(f.ci * f.h, zeros(half, nh)) -
-                           r * vcat(f.co * f.h, view(drive, k, :) * H)
+        lhs[rows, 1:nh] =
+            vcat(f.ci * f.h, zeros(half, nh)) - r * vcat(f.co * f.h, view(drive, k, :) * H)
         lhs[rows, nh+1:end] = -view(r, :, nf+1:nf+half) * view(T, k, :)
-        for i in 1:half
+        for i = 1:half
             lhs[first(rows)+nf+i-1, nh+k[i]] += 1
         end
     end
@@ -135,7 +137,15 @@ function eliminate(λ, G, H, T, drive, faces, P, networks = (nothing, nothing))
     field = source + H * homogeneous
     outgoing = T * incoming + drive * field
     fields = map((g, f) -> g + f.h * homogeneous, pf, faces)
-    return (; field, incoming, outgoing, homogeneous, faces = fields, relative, logdet = logabsdet(factors))
+    return (;
+        field,
+        incoming,
+        outgoing,
+        homogeneous,
+        faces = fields,
+        relative,
+        logdet = logabsdet(factors),
+    )
 end
 
 """Projected current equation, with the auxiliary conductivity subtracted only once.
@@ -156,15 +166,29 @@ gauge. It is never used to declare convergence. Every nonlinear trial,
 including the displaced derivative probe, calls `action`. A fixed complex
 gauge eliminates phase/scale. Failure to decrease or converge is an error.
 """
-function solve_pole(action, λ0, start_matrix; current = nothing, tolerance = 2e-10,
-                    derivative_step = 2e-6, maxiter = 28, visit = _ -> nothing)
+function solve_pole(
+    action,
+    λ0,
+    start_matrix;
+    current = nothing,
+    tolerance = 2e-10,
+    derivative_step = 2e-6,
+    maxiter = 28,
+    visit = _ -> nothing,
+)
     n, m = size(start_matrix)
-    n == m && n > 0 && all(isfinite, start_matrix) || throw(ArgumentError("invalid starting matrix"))
-    isfinite(λ0) && real(λ0) > 0 && isfinite(tolerance) && tolerance > 0 &&
-        isfinite(derivative_step) && derivative_step > 0 && maxiter >= 0 ||
-        throw(ArgumentError("invalid causal solver parameters"))
+    n == m && n > 0 && all(isfinite, start_matrix) ||
+        throw(ArgumentError("invalid starting matrix"))
+    isfinite(λ0) &&
+        real(λ0) > 0 &&
+        isfinite(tolerance) &&
+        tolerance > 0 &&
+        isfinite(derivative_step) &&
+        derivative_step > 0 &&
+        maxiter >= 0 || throw(ArgumentError("invalid causal solver parameters"))
     x = isnothing(current) ? svd(start_matrix).V[:, end] : copy(current)
-    x isa AbstractVector && length(x) == n && 0 < norm(x) < Inf || throw(ArgumentError("invalid gauge"))
+    x isa AbstractVector && length(x) == n && 0 < norm(x) < Inf ||
+        throw(ArgumentError("invalid gauge"))
     g = normalize(ComplexF64.(x))
     state = [g; complex(λ0)]
     function residual(v)
@@ -176,9 +200,12 @@ function solve_pole(action, λ0, start_matrix; current = nothing, tolerance = 2e
     tangent = zeros(ComplexF64, n + 1, n + 1)
     tangent[1:n, 1:n] = start_matrix
     tangent[end, 1:n] = conj.(g)
-    history = NamedTuple{(:iteration,:lambda,:relative,:damping),Tuple{Int,ComplexF64,Float64,Float64}}[]
+    history = NamedTuple{
+        (:iteration, :lambda, :relative, :damping),
+        Tuple{Int,ComplexF64,Float64,Float64},
+    }[]
     damping = 1.0
-    for it in 0:maxiter
+    for it = 0:maxiter
         ρ = norm(y) / norm(view(state, 1:n))
         push!(history, (; iteration = it, lambda = state[end], relative = ρ, damping))
         visit(last(history))
@@ -189,11 +216,11 @@ function solve_pole(action, λ0, start_matrix; current = nothing, tolerance = 2e
         if it == 0
             shifted = copy(state)
             shifted[end] += derivative_step
-            tangent[1:n, end] = ((residual(shifted) - y) / derivative_step)[1:n]
+            tangent[1:n, end] = ((residual(shifted)-y)/derivative_step)[1:n]
         end
         step = tangent \ -y
         accepted = false
-        for k in 0:8
+        for k = 0:8
             damping = 2.0^-k
             Δ = damping * step
             trial = state + Δ
@@ -205,7 +232,8 @@ function solve_pole(action, λ0, start_matrix; current = nothing, tolerance = 2e
             state, y, accepted = trial, trial_y, true
             break
         end
-        accepted || error("no decreasing causal pole step at iteration $it (λ=$(state[end]), residual=$ρ)")
+        accepted ||
+            error("no decreasing causal pole step at iteration $it (λ=$(state[end]), residual=$ρ)")
     end
     error("no certified pole after $maxiter iterations; residual=$(last(history).relative)")
 end
