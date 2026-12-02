@@ -5,13 +5,15 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
     temperature = _exact_rational(st.model.closure.Te)
     iszero(temperature) && return terms
     counts = Dict{Tuple{T,Bool},Int}()
+    nx = st.op.n[1]
     for I in CartesianIndices(f.n)
-        key = (f.n[I], I[1] == 1 || I[1] == st.op.n[1])
+        key = (f.n[I], _open_hall_end_node(I[1], nx))
         counts[key] = Base.checked_add(get(counts, key, 0), 1)
     end
+    face, interior = _open_hall_cell_volumes(st.op)
     for ((value, endpoint), count) in counts
         density = _exact_rational(value)
-        volume = _open_hall_volume(st.op, endpoint ? 1 : 2)
+        volume = endpoint ? face : interior
         _isothermal_add_density_terms!(terms, density, temperature * density * volume * count)
     end
     return terms

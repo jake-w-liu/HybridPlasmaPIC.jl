@@ -402,24 +402,56 @@ function _foreach_exact_moment_contribution(visit, ps, factors, g, shape)
     end
 end
 
-function _foreach_exact_particle_contribution(visit, ps, factors, g, shape, boundary)
+function _foreach_exact_particle_contribution(
+    visit,
+    ps,
+    factors,
+    g,
+    shape,
+    boundary,
+    marker_data = identity,
+)
     Q = Rational{BigInt}
     D = length(g.n)
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     for p = 1:nparticles(ps)
         st = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, g, d, p)), D)
+        weights = map(axis -> map(_exact_rational, axis[2]), st)
         value = one(Q)
         for values in factors
             value *= _exact_rational(values[firstindex(values)+p-1])
         end
+        data = marker_data(p)
         for c in stamp
             o = Tuple(c)
             weight = value
             for d = 1:D
-                weight *= _exact_rational(st[d][2][o[d]])
+                weight *= weights[d][o[d]]
             end
             idx = _stencil_node_index(st, g.n, o, boundary)
-            visit(idx, weight, p)
+            visit(idx, weight, data)
+        end
+    end
+    return nothing
+end
+
+# The mixed, sheared and annular models all deposit signed charge and three
+# Cartesian momentum components with the same represented shape weights.
+function _deposit_exact_charged_moments!(sums, ps, g, shape, boundary)
+    charge = _exact_rational(ps.q)
+    for_marker(p) = ntuple(c -> _exact_rational(ps.v[c][p]), Val(3))
+    _foreach_exact_particle_contribution(
+        ps,
+        (ps.weight,),
+        g,
+        shape,
+        boundary,
+        for_marker,
+    ) do index, weight, velocity
+        contribution = charge * weight
+        sums[1][index...] += contribution
+        for c = 1:3
+            sums[c+1][index...] += contribution * velocity[c]
         end
     end
     return nothing

@@ -5,20 +5,7 @@ function _sheared_moments!(st, species)
     sums, f = st.work.moments, st.work.fields
     foreach(a -> fill!(a, zero(Rational{BigInt})), sums)
     for p in species
-        charge = Q(p.q)
-        _foreach_exact_particle_contribution(
-            p,
-            (p.weight,),
-            st.g,
-            TSC(),
-            Val(:periodic),
-        ) do index, value, marker
-            contribution = charge * value
-            sums[1][index...] += contribution
-            for c = 1:3
-                sums[c+1][index...] += contribution * Q(p.v[c][marker])
-            end
-        end
+        _deposit_exact_charged_moments!(sums, p, st.g, TSC(), Val(:periodic))
     end
     T = eltype(f.n)
     volume = prod(Q, st.g.dx)

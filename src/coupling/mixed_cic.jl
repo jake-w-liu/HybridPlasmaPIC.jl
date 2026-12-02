@@ -16,7 +16,12 @@ function _particle_cell_position(
     return s
 end
 
-_open_hall_volume(op, ix) = _exact_rational(op.sbp.H[ix]) * prod(_exact_rational, Base.tail(op.dx))
+function _open_hall_cell_volumes(op)
+    area = prod(_exact_rational, Base.tail(op.dx))
+    return area * _exact_rational(op.sbp.H[1]), area * _exact_rational(op.sbp.H[2])
+end
+
+@inline _open_hall_end_node(ix, nx) = ix == 1 || ix == nx
 
 function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, species) where {D,T}
     sums = st.work.moment
@@ -24,23 +29,12 @@ function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, spec
         fill!(a, zero(_OpenHallQ))
     end
     for ps in species
-        q = _exact_rational(ps.q)
-        _foreach_exact_particle_contribution(
-            ps,
-            (ps.weight,),
-            st.op,
-            CIC(),
-            Val(:fold_x),
-        ) do idx, value, p
-            charge = q * value
-            sums[1][idx...] += charge
-            for c = 1:3
-                sums[c+1][idx...] += charge * _exact_rational(ps.v[c][p])
-            end
-        end
+        _deposit_exact_charged_moments!(sums, ps, st.op, CIC(), Val(:fold_x))
     end
+    nx = st.op.n[1]
+    face, interior = _open_hall_cell_volumes(st.op)
     for I in CartesianIndices(f.n)
-        volume = _open_hall_volume(st.op, I[1])
+        volume = _open_hall_end_node(I[1], nx) ? face : interior
         f.n[I] = _from_exact(T, sums[1][I] / volume)
         for c = 1:3
             f.ui[c][I] = _from_exact(T, sums[c+1][I] / volume)
@@ -99,9 +93,16 @@ function _open_hall_gather!(st::OpenHallHybrid{D,T}, ps, fields) where {D,T}
 end
 
 function _open_hall_grid_charge(st, f)
-    result = zero(_OpenHallQ)
+    face_sum = interior_sum = zero(_OpenHallQ)
+    nx = st.op.n[1]
     for I in CartesianIndices(f.n)
-        result += _exact_rational(f.n[I]) * _open_hall_volume(st.op, I[1])
+        density = _exact_rational(f.n[I])
+        if _open_hall_end_node(I[1], nx)
+            face_sum += density
+        else
+            interior_sum += density
+        end
     end
-    return result
+    face, interior = _open_hall_cell_volumes(st.op)
+    return face * face_sum + interior * interior_sum
 end

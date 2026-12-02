@@ -61,19 +61,7 @@ function _tah_moments!(st, species)
     foreach(a -> fill!(a, zero(_CompositeQ)), sums)
     Q = _exact_rational
     for p in species
-        _foreach_exact_particle_contribution(
-            p,
-            (p.weight,),
-            mesh,
-            CIC(),
-            Val(:fold_x),
-        ) do index, value, marker
-            charge = Q(p.q) * value
-            sums[1][index...] += charge
-            for c = 1:3
-                sums[c+1][index...] += charge * Q(p.v[c][marker])
-            end
-        end
+        _deposit_exact_charged_moments!(sums, p, mesh, CIC(), Val(:fold_x))
     end
     T = eltype(f.n)
     for I in CartesianIndices(f.n)
