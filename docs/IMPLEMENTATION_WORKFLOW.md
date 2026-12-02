@@ -41,6 +41,14 @@ exact-revision CI before promotion to main. Record the checked SHA, runtime,
 dependencies and applicable acceptance evidence. Read back main and its CI
 after publication. Billing exceptions require direct evidence.
 
+The release target is one canonical GitHub `main` branch containing the
+accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
+is integrated locally from the published TPS commit. Adopt subsequent paper
+changes from an identified committed revision and qualify the combined tree.
+Consolidate auxiliary worktrees after recording the status of their changes.
+Clean idle checkouts with recoverable history can be removed, while dirty,
+unique and concurrently used worktrees need separate reconciliation.
+
 ## Completion
 
 The handoff plan covers 44 executable work packages and all 79 original milestones. The current milestone rows have 23 legacy checks, one complete milestone, and 55 open. Checked or complete rows account for 30.4% of the unweighted checklist. All eleven capability areas retain work. [Milestone tracker](OPENCODE_ACCEPTANCE_TRACKER.md).

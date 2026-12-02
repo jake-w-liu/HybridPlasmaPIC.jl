@@ -630,7 +630,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P35](#p35), [P40](#p40), [P17](#p17).
 
-**Current state:** Cell-local ion drag evolves recoil and heat. Periodic gyrotropic pressure evolves both pressures with Hall stages. The periodic finite-mass Yee fluid couples pressureless, barotropic or adiabatic electrons and optional kinetic ions through one Maxwell update. The adiabatic policy evolves nodal internal energy through the conservative Euler flux and persists it in schema 4. Quasineutral inertia, coupled heat sources, full nongyrotropic tensors and runtime qualification remain open. [Spatial drag](ELECTRON_ION_CELL_DRAG.md) · [Gyrotropic pressure](EVOLVING_GYROTROPIC_ELECTRONS.md) · [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
+**Current state:** Cell-local ion drag evolves recoil and heat. Periodic gyrotropic pressure evolves both pressures with Hall stages. The periodic finite-mass Yee fluid couples pressureless, barotropic or adiabatic electrons and optional kinetic ions through one Maxwell update. The adiabatic policy evolves nodal internal energy through the conservative Euler flux and can add periodic Fourier face heat. Schema 5 replays the latest heating stage. Quasineutral inertia, broader heat laws, full nongyrotropic tensors and runtime qualification remain open. [Spatial drag](ELECTRON_ION_CELL_DRAG.md) · [Gyrotropic pressure](EVOLVING_GYROTROPIC_ELECTRONS.md) · [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
 
 **Read/change canonical owners:** `src/electrons/thermal_exchange.jl`, `src/electrons/ohms_law.jl`, `src/fields/field_state.jl`, `src/models/hybrid_pic.jl`, `src/models/yee_cold_electron_fluid.jl`.
 
