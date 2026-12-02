@@ -6,8 +6,9 @@ scientific convergence, independent-code and resource acceptance. Those gates
 remain open; the broader CAP-006 fusion/gyrokinetic/AMR goal is incomplete.
 
 `GyrocentreSet{T}` stores three `X` vectors, `vpar`, physical `mu`, number
-`weight`, `id`, `tag`, and fixed positive species `q,m`. It is a real full-f
-population, with no artificial perpendicular velocity components. `T` is Float32
+`weight`, `id`, `tag`, fixed signed nonzero charge `q` and positive mass
+`m`. It is a full-f population with one parallel velocity and physical
+magnetic moment. `T` is Float32
 or Float64; `FourierGrid{3,T}` needs at least three nodes per axis. Both odd and
 even grids are admitted. Each population may be empty or have zero-weight
 tracers; the whole collection must carry positive full-f number.
@@ -40,12 +41,12 @@ The default fixed field is `(0,0,B0)`, with B0 positive. The electrostatic model
 uses uniform equilibrium densities. By default, it leaves magnetic moments
 fixed. The optional pitch diffusion source evolves them as described below.
 Counts, charges, masses and full-f number weights stay fixed. An optional
-static planar field adds mirror and curvature forces. Toroidal geometry,
-nonlinear polarization, kinetic electrons, magnetic perturbations, and
-adaptive, MPI or device execution remain outside this family.
+static planar field adds mirror and curvature forces. The kinetic electron
+policy is described below. Toroidal geometry, nonlinear polarization,
+magnetic perturbations and adaptive, MPI or device execution remain open.
 
-Equations use coherent SI form. Te is an **energy**, not an electron-volt count
-or temperature in kelvin. The default e=1 is appropriate only when the selected
+Equations use coherent SI form. Supply Te in energy units for the modified
+adiabatic policy. The default e=1 is appropriate only when the selected
 charge unit gives that value; supply a consistent elementary-charge magnitude
 for SI data. There is no implicit Gaussian c, vacuum permittivity or hybrid
 mu0 normalization. For normalized inputs the reference scales must satisfy
@@ -60,7 +61,8 @@ factors through the shared exact square-root owner. Positive mu must yield a
 finite nonzero radius. Zero mu has exactly zero radius, with the same ring count.
 
 Physical number weights already include their initial phase-space quadrature
-and Jacobian. Let `W_s=sum(weight_s)`, `V=prod(L)`, `n0_s=W_s/V`. The exact
+and Jacobian. Let `W_s=sum(weight_s)`, `V=prod(L)`, `n0_s=W_s/V`. For
+modified adiabatic electrons, the exact
 background is `rho0_Q=sum(q_s*W_s)/V`, `ne0_Q=rho0_Q/e`. It neutralizes the exact
 inventory. Rounded ne0_display is metadata, never the owner of that identity.
 The field uses independently rounded susceptibilities
@@ -88,7 +90,8 @@ the same potential. Force differentiates that interpolated basis, using centered
 potential differences that annihilate a constant represented potential. It is
 not a TSC gather of a separately differentiated spectral electric field.
 
-The field equation is `chi*(-Delta_perp)phi+alpha*P(phi)=Pi0(rho_gc)`, with zero
+With modified adiabatic electrons the field equation is
+`chi*(-Delta_perp)phi+alpha*P(phi)=Pi0(rho_gc)`, with zero
 potential DC. Its symbol uses full perpendicular Fourier k, including even-grid
 Nyquist. Only DC is null; using the centered first-derivative k squared would
 create an incorrect unscreened zonal checkerboard nullspace. The non-DC symbols
@@ -244,11 +247,67 @@ The four RK4 stages and final refresh still use the actual local-ring
 deposition and its matching gather. The bounded CG solve and tensor field
 actions operate on private scratch and can reject a step before publication.
 
+## Kinetic electrons with finite vacuum permittivity
+
+Supply a positive `permittivity` and omit `Te` to evolve a signed full-f
+collection with kinetic electrons. Put the electron mass and negative charge
+on the electron markers. Each marker retains a nonnegative number weight. The
+complete represented charge inventory `sum_s(q_s sum_p(w_s,p))` must be exactly
+zero and have positive total marker mass. The adiabatic policy still requires
+positive-ion markers and a positive `Te`.
+
+```julia
+ions = GyrocentreSet{Float64}(1; q=1.0, m=1.0)
+electrons = GyrocentreSet{Float64}(1; q=-1.0, m=0.01)
+ions.X[3][1] = 2.0
+electrons.X[3][1] = 2.1
+species = [ions, electrons]
+kinetic = SlabGyrokineticPIC(g, species; B0=1.0, permittivity=0.05)
+init!(kinetic)
+step!(kinetic, species, 0.001)
+```
+
+Both signs deposit their gyroaveraged charge and move through the same
+stage potential using their own signed `q/m`, local magnetic moment and
+Larmor radius. The deposition combines signed contributions from the original
+represented marker and TSC factors before rounding each node once. With
+reference polarization the field equation is
+
+```text
+(chi*(-Delta_perp) + permittivity*(-Delta)) phi = Pi0(rho_gc)
+chi = sum_s(m_s * n0_s) / B0^2
+```
+
+The conventional and polarization Laplacians also appear in the long-wavelength
+gyrokinetic Poisson equation. [Jenkins and Lee, section II.A](https://bp-pub.pppl.gov/pub_report/2006/PPPL-4185.pdf#page=7).
+Here the reference symbol `chi*(kx^2+ky^2)+permittivity*(kx^2+ky^2+kz^2)`
+uses full wavenumbers, retaining purely parallel and even-grid Nyquist modes.
+Only DC is projected. The removed numerical mean and original signed inventory
+defect remain visible through the legacy `ion_dc_*` fields of the receipt.
+The Boltzmann response is inactive, so its amplitude is zero.
+
+For local perpendicular polarization the dielectric tensor uses the same
+paired rows as in the adiabatic model. Its additional vacuum term uses
+ordinary periodic forward/backward differences in all three axes. The
+positive vacuum term supplies a lower bound
+`16*permittivity*min_d((1/(n[d]*dx[d]))^2)` on the zero-mean operator.
+The solver uses this bound for the gauge scale and checks a fresh residual
+from the original paired tensor and vacuum rows. Both modes support the
+planar mirror and the fixed-position pitch source.
+
+The vacuum quadratic is reported as `energy.vacuum_electric`. The total
+also includes both species' parallel and magnetic-moment energies and the
+polarization quadratic. Finite vacuum permittivity is part of the model.
+Small values can make purely parallel modes stiff for explicit RK4. The
+kinetic electron ordering, timestep and spatial/velocity resolution require
+problem-specific validation. Electromagnetic perturbations, a constrained
+quasineutral kinetic limit and interspecies collisions remain open.
+
 ## Optional local Lorentz pitch diffusion
 
 Supply a positive `pitch_collision_rate` and an explicit `collision_rng` to
-activate a constant-rate test-particle source for either magnetic geometry
-and either polarization policy.
+activate a constant-rate test-particle source for either magnetic geometry,
+polarization or electron policy.
 
 ```julia
 using Random
@@ -334,8 +393,9 @@ Diagnostics report exact number/charge inventories, parallel momentum,
 parallel kinetic energy, mu*B energy, equilibrium polarization energy,
 quadratic electron-response free energy and their complete total. The field
 terms use the full-k spectral quadratic with its FFT normalization or the
-exact represented local tensor quadratic. A signed source-pairing defect
-exposes numerical disagreement.
+exact represented local tensor quadratic. Kinetic electrons include the
+vacuum electric term and both species' kinetic contributions. A signed
+source-pairing defect exposes numerical disagreement.
 Saturated scalar outputs carry range flags. No empirical marker-log-weight
 entropy estimator or exact finite-step energy/momentum theorem is claimed.
 
@@ -379,8 +439,12 @@ Pitch diffusion with a planar mirror or local perpendicular polarization
 uses schema 5. It records the matching geometry and field policy, uses the
 local-B collision tag for the mirror, and saves the advanced Xoshiro stream
 and source receipt. Restore reconstructs physical rings from incoming X and
-mu before checking density and the saved potential. Schemas 1–4 retain their
-existing physical and stochastic contracts.
+mu before checking density and the saved potential.
+
+The kinetic electron policy uses schema 6 with the signed charge inventory,
+vacuum permittivity and the selected vacuum operator. Fields, signed marker
+phase and any active pitch RNG and work persist under the same physical
+validation. The original adiabatic policies retain schemas 1–5.
 
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
@@ -391,6 +455,13 @@ physical restore as `load_checkpoint!`. Omitting species selects the bound owner
 container or rejected destination leaves the public physical phase unchanged.
 
 ## Acceptance status
+
+Source review of the kinetic policy covered the pure parallel symbol, local
+vacuum quadratic, signed characteristics, field and charge receipts,
+atomic operation admission and schema 6. Runtime checks need analytic
+parallel/oblique kinetic dispersion, both polarizations and precisions,
+signed cancellation, mirror and pitch continuation, rejection and complete
+call resource measurements on supported Julia runtimes.
 
 `test_slab_gyrokinetic.jl` covers boundary wrapping, the zonal full-k
 polarization solve against an analytic amplitude, gather consistency, the

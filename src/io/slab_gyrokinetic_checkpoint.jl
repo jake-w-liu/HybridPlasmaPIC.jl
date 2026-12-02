@@ -17,6 +17,7 @@ const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitc
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    _sg_kinetic_electrons(st) && return 6
     st.pitch !== nothing && (st.mirror !== nothing || st.polarization !== nothing) && return 5
     st.polarization !== nothing && return 4
     st.mirror !== nothing && return 3
@@ -74,6 +75,18 @@ function _sg_configuration(st)
                 field_norm = :exact_original_mean_absolute_bound_of_normalized_modes,
             ),
         )
+    end
+    if _sg_kinetic_electrons(st)
+        vacuum_operator = st.polarization === nothing ? :full_k_vacuum_laplacian :
+                          :paired_periodic_vacuum_differences
+        baseline = merge(baseline, (
+            background_policy = :exact_neutral_signed_inventory,
+            coefficient_policy = :reference_mass_polarization_and_vacuum_permittivity,
+            electron_policy = :kinetic_full_f_ring_tsc,
+            normalization = :coherent_si_form_permittivity,
+            permittivity = st.permittivity,
+            vacuum_operator = vacuum_operator,
+        ))
     end
     st.pitch === nothing && return baseline
     pitch_policy = st.mirror === nothing ? :fixed_X_lorentz_test_particle_two_moments :
@@ -209,6 +222,8 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
         throw(ArgumentError("gyrokinetic checkpoint clock/receipt types differ"))
     _sg_phase(true, s.time, s.step, s.last_dt, s.last_report)
     _sg_checkpoint_report(s.last_report)
+    _sg_kinetic_electrons(st) && !iszero(s.last_report.electron_response_amplitude) &&
+        throw(ArgumentError("kinetic gyrokinetic checkpoint cannot contain an adiabatic response"))
     s.populations isa Vector && length(s.populations) == length(st.owners) ||
         throw(ArgumentError("gyrokinetic checkpoint ordered population count differs"))
     populations = [_sg_checkpoint_population(p, st, k) for (k, p) in enumerate(s.populations)]
@@ -344,7 +359,7 @@ function save_checkpoint(
     try
         return _save_checkpoint(path, st, _checkpoint_state(st, populations))
     finally
-        st.busy = false
+        _sg_release(st)
     end
 end
 """Validate/detach the complete incoming phase, then restore stored physical fields verbatim."""
@@ -353,7 +368,7 @@ function load_checkpoint!(st::SlabGyrokineticPIC, populations::AbstractVector, p
     try
         return _restore_checkpoint_state!(st, populations, deserialize(path))
     finally
-        st.busy = false
+        _sg_release(st)
     end
 end
 function load_checkpoint!(st::SlabGyrokineticPIC, path::AbstractString)
@@ -363,14 +378,16 @@ function archive_run(
     path::AbstractString,
     st::SlabGyrokineticPIC,
     populations::AbstractVector = st.owners;
-    normalization::AbstractString = "coherent SI-form slab gyrokinetic (Te energy)",
+    normalization::AbstractString = _sg_kinetic_electrons(st) ?
+        "coherent SI-form slab gyrokinetic (vacuum permittivity)" :
+        "coherent SI-form slab gyrokinetic (Te energy)",
     kwargs...,
 )
     _sg_acquire(st)
     try
         return _archive_run(path, st, _checkpoint_state(st, populations); normalization, kwargs...)
     finally
-        st.busy = false
+        _sg_release(st)
     end
 end
 
@@ -381,7 +398,7 @@ function load_archive!(st::SlabGyrokineticPIC, populations::AbstractVector, path
         loaded = load_run(path)
         return _restore_checkpoint_state!(st, populations, loaded.state)
     finally
-        st.busy = false
+        _sg_release(st)
     end
 end
 function load_archive!(st::SlabGyrokineticPIC, path::AbstractString)

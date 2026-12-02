@@ -383,7 +383,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P21](#p21), [P20](#p20), [P35](#p35).
 
-**Current state:** [Static planar mirror geometry](SLAB_GYROKINETIC.md#static-planar-mirror-geometry) composes with local pitch diffusion in the actual stage moments and rings. [Local perpendicular polarization](SLAB_GYROKINETIC.md#local-perpendicular-polarization) has its own solve, residual, energy and restart path. General inhomogeneous response, toroidal geometry, delta-f, finite-Larmor collisions, kinetic EM and backends remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity in the actual stage solves. Both reference and local perpendicular polarization support the planar mirror and pitch diffusion. Schema 6 stores the kinetic field policy and marker phase. General inhomogeneous response, toroidal geometry, delta-f, finite-Larmor collisions, kinetic EM and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/particles/collisions.jl`.
 
