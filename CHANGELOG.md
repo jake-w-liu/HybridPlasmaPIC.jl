@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `RadiatingEMPICStepper` couples reduced drag to the relativistic periodic
+  EMPIC motion and current, with a mechanical loss ledger and full restart.
+  [Radiating EMPIC](docs/RADIATING_EMPIC.md).
 - `YeeElectromagneticPIC` can advance charged particles and fields with graded
   transverse field attenuation, exact per-face loss, and raw/archive restart.
   [Charged conductive layer](docs/YEE_TRANSVERSE_CONDUCTIVE_PIC.md).

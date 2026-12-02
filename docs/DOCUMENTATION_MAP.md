@@ -77,6 +77,8 @@ records evidence for the current revision.
   recoil, electron heating and the represented momentum and energy receipts.
 - [Accounted antenna](ANTENNA_HYBRID.md) covers the signed time envelope,
   magnetic work and source restart.
+- [Radiating EMPIC](RADIATING_EMPIC.md) covers reduced drag coupled to the
+  particle current, mechanical loss and restart phase.
 - [Cold-neutral ionization](IONIZING_ELECTROSTATIC.md) covers finite inventory,
   charged newborn phase and RNG restart.
 - [docs/LOCAL_COULOMB.md](LOCAL_COULOMB.md)

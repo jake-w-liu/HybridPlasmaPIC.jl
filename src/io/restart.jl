@@ -36,7 +36,8 @@
 Write a provenance-stamped, checksum-verified archive of the run state at `path`.
 Supports [`HybridStepper`](@ref), [`CAMCLStepper`](@ref),
 [`Electrostatic1D`](@ref), [`ElectrostaticPIC`](@ref), [`EMPIC1D`](@ref), [`EMPIC`](@ref),
-[`HallMHDState`](@ref), [`MaxwellVacuum`](@ref), [`CollisionalHybridStepper`](@ref), [`CollisionalEMPICStepper`](@ref),
+[`HallMHDState`](@ref), [`MaxwellVacuum`](@ref), [`RadiatingEMPICStepper`](@ref),
+[`CollisionalHybridStepper`](@ref), [`CollisionalEMPICStepper`](@ref),
 [`CollisionalElectrostaticPIC`](@ref),
 [`YeeConductiveLayer`](@ref),
 [`YeePML`](@ref),
@@ -210,6 +211,7 @@ function _archive_run(
         YeeConductiveLayer,
         YeePML,
         AntennaHybridStepper,
+        RadiatingEMPICStepper,
         CollisionalHybridStepper,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,

@@ -591,9 +591,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** Standalone antenna/ray/reduced-radiation components exist. **Operator status:** open; owner not assigned.
+**Current state:** The [accounted hybrid antenna](ANTENNA_HYBRID.md) and [reduced radiation–EMPIC coupling](RADIATING_EMPIC.md) have source implementations with restart. RF/ray transfer and broader radiation remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
-**Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`.
+**Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 
 **Deliver:** Reconcile preserved radiation edits, derive receiving reservoir/coupling time/current/force and external work, and own callback/resource commit behavior.
 

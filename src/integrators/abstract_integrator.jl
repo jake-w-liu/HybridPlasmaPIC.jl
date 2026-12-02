@@ -19,6 +19,42 @@ function _validated_step_clock(time::T, step::Int, dt::T, substeps::Int = 1) whe
     return next_time, step + 1
 end
 
+# Reproduce a forward-progress clock started at +0 under nearest rounding
+# and gradual underflow. Callers validate the hardware mode and saved phase.
+function _fixed_step_replayed_time(dt::T, steps::Int) where {T<:Union{Float32,Float64}}
+    UIntT = T === Float32 ? UInt32 : UInt64
+    fraction_bits = precision(T) - 1
+    time = zero(T)
+    while steps > 0
+        previous = reinterpret(UIntT, time)
+        next = time + dt
+        isfinite(next) && next > time ||
+            throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
+        time = next
+        steps -= 1
+        steps == 0 && break
+        bits = reinterpret(UIntT, time)
+        band = bits >> fraction_bits
+        (previous >> fraction_bits) == band || continue
+
+        # Within one exponent band the represented clock is a uniform
+        # lattice. After one same-band addition, a half-ulp tie leaves an
+        # even significand, so the following increment stays constant
+        # until the next band. Probe it with the canonical rounded addition.
+        probe = time + dt
+        isfinite(probe) && probe > time ||
+            throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
+        probe_bits = reinterpret(UIntT, probe)
+        (probe_bits >> fraction_bits) == band || continue
+        increment = probe_bits - bits
+        last_in_band = ((band + one(UIntT)) << fraction_bits) - one(UIntT)
+        jump = min(UInt64(steps), UInt64((last_in_band - bits) ÷ increment))
+        time = reinterpret(T, bits + UIntT(jump) * increment)
+        steps -= Int(jump)
+    end
+    return time
+end
+
 # These phase checks validate stored history, not an exact cumulative-time sum.
 # A single positive addition to a nonnegative clock cannot finish below that
 # same represented duration. Explicit EM instead adds its fast interval.

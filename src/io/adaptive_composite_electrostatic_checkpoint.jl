@@ -205,53 +205,19 @@ function _ace_validate_history(
     return nothing
 end
 
-function _ace_replayed_time(dt::T, steps::Int) where {T<:Union{Float32,Float64}}
-    UIntT = T === Float32 ? UInt32 : UInt64
-    fraction_bits = precision(T) - 1
-    time = zero(T)
-    while steps > 0
-        previous = reinterpret(UIntT, time)
-        next = time + dt
-        isfinite(next) && next > time ||
-            throw(ArgumentError("adaptive composite fixed clock cannot reach the saved step"))
-        time = next
-        steps -= 1
-        steps == 0 && break
-        bits = reinterpret(UIntT, time)
-        band = bits >> fraction_bits
-        (previous >> fraction_bits) == band || continue
-
-        # Within one exponent band the represented clock is a uniform
-        # lattice. After one same-band addition, a half-ulp tie leaves an
-        # even significand, so the following increment stays constant
-        # until the next band. Probe it with the canonical rounded addition.
-        probe = time + dt
-        isfinite(probe) && probe > time ||
-            throw(ArgumentError("adaptive composite fixed clock cannot reach the saved step"))
-        probe_bits = reinterpret(UIntT, probe)
-        (probe_bits >> fraction_bits) == band || continue
-        increment = probe_bits - bits
-        last_in_band = ((band + one(UIntT)) << fraction_bits) - one(UIntT)
-        jump = min(UInt64(steps), UInt64((last_in_band - bits) ÷ increment))
-        time = reinterpret(T, bits + UIntT(jump) * increment)
-        steps -= Int(jump)
-    end
-    return time
-end
-
 function _ace_checkpoint_chronology(phase, current, history)
     iszero(phase.step) && return nothing
     dt = phase.last_dt
-    previous = _ace_replayed_time(dt, phase.step - 1)
+    previous = _fixed_step_replayed_time(dt, phase.step - 1)
     next = previous + dt
     isfinite(next) && next > previous && isequal(next, phase.time) &&
-        isequal(_ace_replayed_time(dt, phase.epoch_start_step), phase.epoch_start_time) ||
+        isequal(_fixed_step_replayed_time(dt, phase.epoch_start_step), phase.epoch_start_time) ||
         throw(ArgumentError("adaptive composite checkpoint times differ from the fixed step count"))
     receipt = history === nothing ? current.step_report : history.state.last_step_report
     isequal(receipt.time_before, previous) ||
         throw(ArgumentError("adaptive composite checkpoint step start differs from the fixed clock"))
     if history !== nothing
-        isequal(_ace_replayed_time(dt, history.epoch_start_step), history.epoch_start_time) ||
+        isequal(_fixed_step_replayed_time(dt, history.epoch_start_step), history.epoch_start_time) ||
             throw(ArgumentError("adaptive composite retained epoch start differs from the fixed clock"))
     end
     return nothing

@@ -143,6 +143,7 @@ include("models/electrostatic.jl")
 include("models/empic_transaction.jl")
 include("models/full_pic.jl")
 include("models/empic_collection.jl")
+include("integrators/radiating_empic.jl")
 include("models/empic_coupled_error_control.jl")
 include("integrators/collisional_empic.jl")
 include("integrators/collisional_electrostatic.jl")
@@ -221,6 +222,7 @@ include("io/maxwell_vacuum_checkpoint.jl")
 include("io/yee_conductive_layer_checkpoint.jl")
 include("io/yee_pml_checkpoint.jl")
 include("io/empic_collection_checkpoint.jl")
+include("io/radiating_empic_checkpoint.jl")
 include("io/empic_coupled_error_control_checkpoint.jl")
 include("io/yee_longitudinal_checkpoint.jl")
 include("io/yee_electromagnetic_checkpoint.jl")
@@ -509,6 +511,7 @@ export CAMCLStepper, init_camcl!, step_camcl!
 export EMPIC, EMPIC1D, init_empic!, step_empic!, em_field_energy, charge_conservation_residual
 export set_empic1d_schedule!, set_empic_schedule!
 export electromagnetic_diagnostics
+export RadiatingEMPICStepper, radiation_ledger
 export YeeLongitudinalPIC, yee_longitudinal_diagnostics
 export StaticAMRHierarchy1D, StaticCompositeElectrostaticPIC, StaticCompositeESReport
 export DynamicCompositeElectrostaticPIC, DynamicCompositeESRegridReport, regrid!, adapt!

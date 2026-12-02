@@ -1421,6 +1421,7 @@ function _save_checkpoint(
         YeeConductiveLayer,
         YeePML,
         AntennaHybridStepper,
+        RadiatingEMPICStepper,
         CollisionalHybridStepper,
         CollisionalEMPICStepper,
         CollisionalElectrostaticPIC,

@@ -495,6 +495,10 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   and heating in a finite `ElectronDriftReservoir`. It reports exact
   stored momentum and energy defects for the supplied relaxation rates.
   [Equation and scope](docs/ELECTRON_ION_DRIFT_EXCHANGE.md).
+- `RadiatingEMPICStepper` applies reduced radiation drag before drift and current
+  deposition in a fixed-step relativistic periodic EMPIC collection. It keeps
+  a mechanical energy and momentum ledger through restart.
+  [Coupling, phase, and scope](docs/RADIATING_EMPIC.md).
 - `apply_radiation_reaction!(ps, E, B, dt; K, c)` — the dominant `γ²` term of
   the reduced Landau–Lifshitz drag, using an exponential substep with the initial
   drag rate held fixed. Float16/32/64 particles are scaled by a factor in [0, 1],
