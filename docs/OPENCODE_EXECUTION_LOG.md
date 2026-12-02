@@ -569,6 +569,13 @@ branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
 ### P30 fresh-process controller replay (2026-12-02, local)
+The replay test also passes under local Julia 1.12 (2/2, 85 s). A local
+`HPIC_TEST_GROUP=8` run reports 159,716 passes plus one error from the missing
+`JET` test dependency in `test/shock_energy_flux/contracts.jl`; the CI test
+environment installs JET, and the error is not from the replay test. The
+controller and replay tests pass together in one process.
+
+
 
 `test/test_empic_controller_replay.jl` builds a weighted EMPIC D1 fixture,
 saves a controller checkpoint after one step, takes one more parent step, then
