@@ -132,7 +132,7 @@ def figures(t):
 
     g = p('fig5a_growth'); peak = t.load('peak/local_peak', 1); time = w('stability/timescales', 401)
     require(set(g['angle']) == {60, 75, 90}, 'incomplete set of growing branches')
-    f, ax = new_panels(2, ['Detected bulk branches', 'Decay and growth on the same clock'],
+    f, ax = new_panels(2, ['Detected bulk branches', 'Surface decay and bulk growth'],
                        ['$Kv_0/\\omega_p$', '$t\\omega_p$'], ['$10^4\\gamma/\\omega_p$', 'Amplitude / initial'])
     for angle in (60, 75, 90):
         z = series(g, None, angle=angle)
@@ -149,7 +149,7 @@ def figures(t):
     require(ref['ell'][0] == 0 and ref['source'][0] == 'specular_integral' and
             (ref['source'][1:] == 'layer').all() and (coarse['source'] == 'layer').all() and
             np.array_equal(ref['ell'][1:], coarse['ell']), 'wrong integral or mesh-refinement series')
-    f, ax = new_panels(3, ['Equilibrium layer', 'Signed surface damping', 'Mesh refinement'],
+    f, ax = new_panels(3, ['Equilibrium layer', 'Damping by direction', 'Mesh refinement'],
                        ['$x/\\ell$', '$\\ell\\omega_p/v_0$', '$\\ell\\omega_p/v_0$'],
                        ['Normalized density or particle flux', '$\\Gamma/\\omega_p$', '$\\Gamma_+/\\Gamma_-$'])
     sample = prof[slice(200, 2201, 4)]
