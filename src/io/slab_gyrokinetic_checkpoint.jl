@@ -17,6 +17,7 @@ const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitc
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    st.pitch !== nothing && (st.mirror !== nothing || st.polarization !== nothing) && return 5
     st.polarization !== nothing && return 4
     st.mirror !== nothing && return 3
     return st.pitch === nothing ? 1 : 2
@@ -64,7 +65,7 @@ function _sg_configuration(st)
         )
     end
     if st.polarization !== nothing
-        return merge(
+        baseline = merge(
             baseline,
             (
                 polarization_policy = :local_perpendicular_paired_periodic_differences,
@@ -75,12 +76,14 @@ function _sg_configuration(st)
         )
     end
     st.pitch === nothing && return baseline
+    pitch_policy = st.mirror === nothing ? :fixed_X_lorentz_test_particle_two_moments :
+                   :fixed_X_local_B_lorentz_test_particle_two_moments
     return merge(
         baseline,
         (
             fixed_invariants = :particle_counts_charge_mass_fullf_weight,
             integrator_policy = :pitch_half_full_collective_rk4_pitch_half_endpoint_refresh,
-            pitch_policy = :fixed_X_lorentz_test_particle_two_moments,
+            pitch_policy = pitch_policy,
             pitch_collision_rate = st.pitch.rate,
             pitch_rng_type = Random.Xoshiro,
         ),
@@ -158,9 +161,9 @@ function _sg_checkpoint_configuration(s, st)
         (populations = s.populations, rho_gc = s.rho_gc, phi = s.phi, last_report = s.last_report)
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
-function _sg_checkpoint_radii(st::SlabGyrokineticPIC{T}, s, populations) where {T}
+function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) where {T}
     pitch = st.pitch
-    pitch === nothing && return st._radius
+    pitch === nothing && return (st._radius, st._mu)
     isequal(get(s, :pitch_runtime, nothing), _collisional_runtime()) ||
         throw(ArgumentError("gyrokinetic pitch checkpoint requires its original Julia runtime and platform"))
     rng = get(s, :pitch_rng, nothing)
@@ -183,7 +186,7 @@ function _sg_checkpoint_radii(st::SlabGyrokineticPIC{T}, s, populations) where {
             pitch.radius[k][i] = _sg_radius(T, pop.q, pop.m, st.B0, pop.mu[i])
         end
     end
-    return pitch.radius
+    return pitch.radius, pitch.mu
 end
 
 function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
@@ -245,9 +248,9 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_checkpoint_configuration(s, st)
     # Original incoming roles are checked before any detach or scratch mutation.
     # These are validation calculations; the stored fields are not replaced by a solve.
-    radii = _sg_checkpoint_radii(st, s, populations)
+    radii, moments = _sg_checkpoint_ring_inputs!(st, s, populations)
     _sg_copy!(st.work.endpoint, populations)
-    _sg_deposit!(st, st.work.endpoint, radii)
+    _sg_deposit!(st, st.work.endpoint, radii, moments)
     isequal(st.work.rho, s.rho_gc) || throw(
         ArgumentError("gyrokinetic saved density differs from its full-f populations/quadrature"),
     )

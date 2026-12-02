@@ -38,6 +38,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 - The slab gyrokinetic model also supports local perpendicular polarization
   with a self-adjoint tensor, an original-row residual and schema-4 restart.
   [Local polarization](docs/SLAB_GYROKINETIC.md#local-perpendicular-polarization).
+- The slab gyrokinetic pitch source supports the planar mirror and local
+  perpendicular polarization. Staged magnetic moments drive both rings and
+  mirror forces, with local kinetic and field work in schema-5 restart.
+  [Pitch scattering](docs/SLAB_GYROKINETIC.md#optional-local-lorentz-pitch-diffusion).
 - `AdaptiveMaxwellSourced` advances prescribed edge-current impulses with
   exact nodal continuity, signed field work and matching-topology restart.
   The path coupler deposits periodic and coarse/fine trajectories, shares

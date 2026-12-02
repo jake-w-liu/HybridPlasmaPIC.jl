@@ -54,10 +54,10 @@ mu0 normalization. For normalized inputs the reference scales must satisfy
 to this coherent SI-form convention; conversion through PlasmaUnits is not
 performed.
 
-Stored mu means `m*vperp²/(2B0)`. Thus
-`rho²=2*m*mu/(q²*B0)`. Radius construction retains the complete source factors
-through the shared exact square-root owner. Positive mu must yield a finite
-nonzero radius. Zero mu has exactly zero radius, with the same ring count.
+Stored mu means `m*vperp²/(2B(X))`, where `B(X)=B0` in the uniform slab.
+Thus `rho²=2*m*mu/(q²*B(X))`. Radius construction retains the complete source
+factors through the shared exact square-root owner. Positive mu must yield a
+finite nonzero radius. Zero mu has exactly zero radius, with the same ring count.
 
 Physical number weights already include their initial phase-space quadrature
 and Jacobian. Let `W_s=sum(weight_s)`, `V=prod(L)`, `n0_s=W_s/V`. The exact
@@ -129,8 +129,9 @@ editing positions/parallel velocities or fields.
 
 Use `SlabGyrokineticPIC(g, species; B0, Te, mirror_amplitude=0.5)` to enable a
 periodic magnetic mirror. The dimensionless amplitude `a` is finite and
-nonnegative. Zero selects the original slab. This geometry holds physical
-magnetic moments fixed and requires the pitch source to be inactive.
+nonnegative. Zero selects the original slab. The collisionless mirror mover
+holds physical magnetic moments fixed. The optional pitch source evolves them
+in separate fixed-position substeps.
 
 With `u(z)=a*sin(2π*z/Lz)` and `W=sqrt(1+u²)`, the imposed field is
 `B_vec = B0*(u,0,1)`, its magnitude is `B=B0*W`, and its direction is
@@ -208,9 +209,8 @@ its exact transpose. At a node the tensor quadratic is
 `chi*((Dx-u*Dz)^2/(1+u^2)^2 + Dy^2/(1+u^2))`. The tilt is sampled at the
 periodic Fourier grid nodes from the same analytic profile used by the ions.
 This construction is symmetric and positive semidefinite for the original
-represented factors. The fixed magnetic-moment model also admits zero
-mirror amplitude. Its local perpendicular x-y symbol then uses the usual
-`4 sin²(k_d dx_d/2)/dx_d²` of the paired differences. The default
+represented factors. With zero mirror amplitude, the local perpendicular x-y
+symbol uses `4 sin²(k_d dx_d/2)/dx_d²` from the paired differences. The default
 `polarization=:reference` retains the full-k Fourier operator.
 
 The only null mode of `L` is constant. Zero electron-response energy
@@ -247,7 +247,8 @@ actions operate on private scratch and can reject a step before publication.
 ## Optional local Lorentz pitch diffusion
 
 Supply a positive `pitch_collision_rate` and an explicit `collision_rng` to
-activate a homogeneous test-particle source.
+activate a constant-rate test-particle source for either magnetic geometry
+and either polarization policy.
 
 ```julia
 using Random
@@ -258,10 +259,11 @@ simulation = SlabGyrokineticPIC(
 ```
 
 The collision subflow holds each gyrocentre position X fixed and scatters
-its direction at fixed speed. At constant B, velocity-space measure is
-`2π*B0/m * dvpar*dmu` after integrating gyrophase, with a constant Jacobian
-for each species. The
-source samples directions on their velocity sphere with fixed particle
+its direction at fixed speed. It preserves the local particle kinetic sphere
+`m*vpar²/2+mu*B(X)` up to represented rounding. After integrating gyrophase,
+the velocity-space measure is `2π*B(X)/m * dvpar*dmu`. Its Jacobian is constant
+in the velocity coordinates at each frozen X, including in the mirror.
+The source samples directions on their velocity sphere with fixed particle
 number weights. This is a long-wavelength local approximation to the
 gyrophase-averaged Lorentz test-particle operator. It omits gyrodiffusion
 of the gyrocentre, interspecies recoil, speed diffusion, field-particle
@@ -297,25 +299,30 @@ Zero-weight tracers follow the same rule. The active family owns a copy
 of the caller's Xoshiro stream.
 
 With the nonzero deflection, the new parallel target is
-`C*vpar + cos(azimuth)*sqrt((1-C²)*2*mu*B0/m)`. The complete signed
+`C*vpar + cos(azimuth)*sqrt((1-C²)*2*mu*B(X)/m)`. The complete signed
 target uses original factors and a downward-rounded scaled root.
 If rounding places the result outside the original sphere, the adjacent
 inward representable value is used. New mu uses the remaining speed
 squared and must materialize finite, retaining a nonzero remainder.
-Its rebuilt radius must pass the same admission as initial radii.
+The rebuilt reference radius and the physical ring radius at X must be
+finite, and positive for positive mu.
 
 Two collision half-steps enclose the full four-stage kinetic RK4 map.
-Every RK stage uses the radii after the first half. The last half updates
-mu, vpar and radii before the completed position/radius state is deposited
-and its field refreshed. A lost range, invalid candidate or failed field
-solve leaves physical arrays, phase, report and live RNG unchanged. The
+Every RK stage uses the moments after the first half. Mirror rings use
+the local field at the stage position and the mirror force uses those same
+staged moments. The last half acts at the wrapped endpoint and updates mu
+and vpar. If a represented radius changes there, the solver redeposits and
+refreshes the field for the new rings. When the position and all represented
+radii remain fixed, the pre-collision field already represents the endpoint.
+A lost range, invalid candidate or failed field solve leaves physical arrays,
+phase, report and live RNG unchanged. The
 next attempt starts from the live stream. `init!` resets phase and the
 last collision receipt while preserving the live pitch RNG.
 
 The diagnostic's `last_pitch_collision` contains counts for both halves,
-exact represented kinetic rounding and signed ion parallel momentum
-change. The latter represents exchange with the prescribed scattering
-bath. A separate signed `field_energy_change` sums the changes in the
+exact represented kinetic rounding at each half's local B and signed ion
+parallel momentum change. The latter represents exchange with the prescribed
+scattering bath. A separate signed `field_energy_change` sums the changes in the
 stored field quadratic across both fixed-X source halves when a radius
 changes. Changing a finite-radius ring can change charge deposition and
 field energy even with speed conserved. This receipt does not replace the
@@ -326,8 +333,9 @@ usual field pairing diagnostic or establish a total-energy theorem.
 Diagnostics report exact number/charge inventories, parallel momentum,
 parallel kinetic energy, mu*B energy, equilibrium polarization energy,
 quadratic electron-response free energy and their complete total. The field
-terms are computed from the full-k spectral quadratic form with the correct
-FFT normalization. A signed source-pairing defect exposes numerical disagreement.
+terms use the full-k spectral quadratic with its FFT normalization or the
+exact represented local tensor quadratic. A signed source-pairing defect
+exposes numerical disagreement.
 Saturated scalar outputs carry range flags. No empirical marker-log-weight
 entropy estimator or exact finite-step energy/momentum theorem is claimed.
 
@@ -343,35 +351,42 @@ a replacement solve or recentering. Stale destination positions/velocities,
 fields and clock can be replaced. Full fixed-length physical publication occurs
 only after all validation and preparation.
 
-An active pitch source uses schema 2 with the same completed marker and field
-phase. It adds fixed pitch law and rate tags, advanced Xoshiro state and the
-last collision receipt. Active restore requires the same Julia version, word
-size, architecture and kernel as the saved RNG stream. Incoming mu can differ
-from the destination's initial
-mu. Restore privately rebuilds radii from the saved moments before validating
-the saved density and field. A checkpoint must match the requested source
-family and configuration. The deterministic schema 1 layout is unchanged.
+An active pitch source in the uniform slab with reference polarization uses
+schema 2 with the same completed marker and field phase. It adds fixed pitch law
+and rate tags, advanced Xoshiro state and the last collision receipt. Active
+restore requires the same Julia version, word size, architecture and kernel as
+the saved RNG stream. Incoming mu can differ from the destination's initial mu.
+Restore privately rebuilds radii from the saved moments before validating the
+saved density and field. A checkpoint must match the requested source family
+and configuration.
 
-The planar mirror uses schema 3 with the same synchronous physical leaves.
+The collisionless planar mirror with reference polarization uses schema 3
+with the same synchronous physical leaves.
 The configuration retains the magnetic amplitude and geometry, Hamiltonian
 characteristic, ring derivative, and reference polarization policies. Incoming
 coordinates and moments reconstruct the local rings during density and field
 validation. Restore requires the matching mirror configuration and moment
 inventory and retains the saved fields verbatim. The ring cache is derived
-scratch. The model is deterministic.
+scratch.
 
-Local perpendicular polarization uses schema 4, with matching geometry,
-discrete tensor and solver policies. Coefficient and CG scratch are rebuilt
-from the configuration and grid. Incoming density is redeposited and the
-saved potential is checked against the same original tensor residual, gauge,
-and electron response before restore. Schemas 1–3 retain their existing
-physical and stochastic contracts.
+Collisionless local perpendicular polarization uses schema 4, with matching
+geometry, discrete tensor and solver policies. Coefficient and CG scratch are
+rebuilt from the configuration and grid. Incoming density is redeposited and
+the saved potential is checked against the same original tensor residual,
+gauge, and electron response before restore.
+
+Pitch diffusion with a planar mirror or local perpendicular polarization
+uses schema 5. It records the matching geometry and field policy, uses the
+local-B collision tag for the mirror, and saves the advanced Xoshiro stream
+and source receipt. Restore reconstructs physical rings from incoming X and
+mu before checking density and the saved potential. Schemas 1–4 retain their
+existing physical and stochastic contracts.
 
 `archive_run` uses the same physical payload and shared checksum container.
-Its required rng_seed argument is provenance metadata. The active stream
-is preserved in the schema 2 payload. `load_archive!(simulation, species, "run.bin")` first
-verifies the shared run-container schema/checksum, then uses the same complete
-physical restore as `load_checkpoint!`; omitting species selects the bound owners.
+Its required rng_seed argument is provenance metadata. The stochastic payload
+preserves the active stream. `load_archive!(simulation, species, "run.bin")`
+verifies the shared run-container schema and checksum before applying the same
+physical restore as `load_checkpoint!`. Omitting species selects the bound owners.
 `load_archive(path)` remains a read-only data/provenance reader. A malformed
 container or rejected destination leaves the public physical phase unchanged.
 
@@ -416,4 +431,6 @@ rounding and a charged run with a changed ring, an injected field failure
 after trial draws, a valid retry and raw/archive continuation into a
 different initial mu and RNG. Remote execution, coupled weak-order
 refinement, full physical collision models and measured resources remain
-open.
+open. The combined source needs independent fixed-position kinetic rounding
+and field-work controls at distinct mirror strengths, stage-moment and failure
+rollback controls, and schema-5 raw/archive continuation for both field policies.

@@ -99,6 +99,7 @@ end
 struct _SlabGyroMirrorRing{T}
     center::NTuple{3,T}
     radius::T
+    mu::T
     B::Rational{BigInt}
     derivative_B::Rational{BigInt}
     bx::Rational{BigInt}
@@ -160,13 +161,14 @@ end
 Collective 3D periodic CPU full-f positive-ion gyrokinetics with equilibrium
 long-wavelength polarization, modified adiabatic electrons and fixed number
 weights. A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
-enable local test-particle pitch diffusion at fixed gyrocentre position.
+enable local test-particle pitch diffusion at fixed gyrocentre position and
+local magnetic magnitude, for either geometry and field response.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
 local Larmor rings and mirror/curvature characteristics. The default field
 response uses homogeneous reference polarization. `polarization=:local_perpendicular`
-uses a conservative local perpendicular tensor and supports fixed magnetic moments.
+uses a conservative local perpendicular tensor.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
 mutable struct SlabGyrokineticPIC{T,G,C}
@@ -312,7 +314,7 @@ function _sg_geometry(st)
     N = length(st.owners)
     if st.mirror !== nothing
         amplitude = st.mirror.amplitude
-        st.pitch === nothing && isfinite(amplitude) && _stored_positive(amplitude) &&
+        isfinite(amplitude) && _stored_positive(amplitude) &&
             st.mirror.wavenumber == _exact_rational(2π) / _exact_rational(st.g.L[3]) ||
             throw(ArgumentError("gyrokinetic mirror configuration changed"))
         length(st.mirror.rings) == length(st._counts) &&
@@ -460,8 +462,6 @@ function SlabGyrokineticPIC(
     amplitude = _require_finite_nonnegative_real("mirror_amplitude", mirror_amplitude, T)
     iszero(amplitude) && !iszero(mirror_amplitude) &&
         throw(ArgumentError("positive mirror amplitude must survive grid conversion"))
-    !iszero(amplitude) && (!iszero(pitch_collision_rate) || collision_rng !== nothing) &&
-        throw(ArgumentError("slab mirror geometry requires fixed magnetic moments"))
     mirror = if iszero(amplitude)
         nothing
     else
@@ -472,7 +472,6 @@ function SlabGyrokineticPIC(
     tensor = if polarization === :reference
         nothing
     elseif polarization === :local_perpendicular
-        pitch === nothing || throw(ArgumentError("local polarization requires fixed magnetic moments"))
         _sg_polarization_storage(g, mirror, chi, alpha)
     else
         throw(ArgumentError("gyrokinetic polarization must be :reference or :local_perpendicular"))
@@ -644,7 +643,6 @@ end
 
 function _validate_sg_polarization(st)
     w, g = st.polarization, st.g
-    st.pitch === nothing || throw(ArgumentError("local polarization requires fixed magnetic moments"))
     expected = _sg_polarization_coefficients(g, st.mirror, st.chi, st.alpha)
     isequal((w.rows, w.x_gradient, w.scale, w.minimum_eigenvalue), expected) ||
         throw(ArgumentError("gyrokinetic local polarization coefficients changed"))
@@ -740,15 +738,16 @@ function _sg_local_residual!(st)
     return sum(i -> abs(data.action[i] - (_exact_rational(w.rho[i]) - mean)), eachindex(w.rho)) / n
 end
 
-function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii) where {T}
+function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii, moments = st._mu) where {T}
     X = ntuple(d -> stage[k].X[d][p], 3)
     mirror = st.mirror
     if mirror !== nothing
         field = _sg_mirror_field(mirror, X[3], st.g.L[3], st.B0)
         q, m = st._qm[k]
-        radius = _sg_radius(T, q, m, field.B, st._mu[k][p])
+        mu = moments[k][p]
+        radius = _sg_radius(T, q, m, field.B, mu)
         return _SlabGyroMirrorRing(
-            X, radius, field.B, field.derivative_B, field.bx, field.bz, field.frame_turn,
+            X, radius, mu, field.B, field.derivative_B, field.bx, field.bz, field.frame_turn,
         )
     end
     radius = radii[k][p]
@@ -779,12 +778,17 @@ _sg_stencil(point, g) =
 _sg_deposited_ring(st, stage, k, p, radii) =
     st.mirror === nothing ? _sg_ring(st, stage, k, p, radii) : st.mirror.rings[k][p]
 
-function _sg_deposit!(st::SlabGyrokineticPIC{T}, stage, radii = st._radius) where {T}
+function _sg_deposit!(
+    st::SlabGyrokineticPIC{T},
+    stage,
+    radii = st._radius,
+    moments = st._mu,
+) where {T}
     out, g = st.work.rho, st.g
     fill!(out, zero(T))
     lost = false
     for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
-        ring = _sg_ring(st, stage, k, p, radii)
+        ring = _sg_ring(st, stage, k, p, radii, moments)
         st.mirror === nothing || (st.mirror.rings[k][p] = ring)
         charge = pset.q * pset.weight[p]
         lost |= _deposition_product_lost(pset.q, pset.weight[p], charge)
@@ -1172,7 +1176,7 @@ function _sg_field_and_scale!(st::SlabGyrokineticPIC{T}) where {T}
 end
 _sg_field!(st) = first(_sg_field_and_scale!(st))
 
-function _sg_characteristic(st, ring, k, p, v, gx, gy, gz)
+function _sg_characteristic(st, ring, k, v, gx, gy, gz)
     q, m = st._qm[k]
     return (
         _gyro_scaled_ratio((-gy,), (st.B0,)),
@@ -1186,7 +1190,6 @@ function _sg_characteristic(
     st::SlabGyrokineticPIC{T},
     ring::_SlabGyroMirrorRing,
     k,
-    p,
     v,
     gx,
     gy,
@@ -1195,7 +1198,7 @@ function _sg_characteristic(
     Q = _exact_rational
     q, m = map(Q, st._qm[k])
     velocity = Q(v)
-    ax, ay, az = q * Q(gx), q * Q(gy), q * Q(gz) + Q(st._mu[k][p]) * ring.derivative_B
+    ax, ay, az = q * Q(gx), q * Q(gy), q * Q(gz) + Q(ring.mu) * ring.derivative_B
     bstar_y = m * velocity * ring.frame_turn * ring.bz / (q * ring.B)
     # B*/|B|=(bx,bstar_y,bz) and B_parallel*=|B| since b·curl(b)=0.
     # A=mu*grad(|B|)+q*grad(gyroaverage(phi)); use its same components in
@@ -1209,13 +1212,13 @@ function _sg_characteristic(
     return map(x -> _from_exact(T, x), (dX..., dv))
 end
 
-function _sg_rhs!(out, st::SlabGyrokineticPIC{T}, stage, radii) where {T}
-    _sg_deposit!(st, stage, radii)
+function _sg_rhs!(out, st::SlabGyrokineticPIC{T}, stage, radii, moments) where {T}
+    _sg_deposit!(st, stage, radii, moments)
     _, scale = _sg_field_and_scale!(st)
     for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
         ring = _sg_deposited_ring(st, stage, k, p, radii)
         _, gx, gy, gz = _sg_gather(st, ring)
-        rate = _sg_characteristic(st, ring, k, p, stage[k].vpar[p], gx, gy, gz)
+        rate = _sg_characteristic(st, ring, k, stage[k].vpar[p], gx, gy, gz)
         all(isfinite, rate) ||
             throw(ArgumentError("gyrocentre characteristic rate is not representable"))
         for d = 1:3
@@ -1318,21 +1321,33 @@ function _sg_stage_pitch!(st::SlabGyrokineticPIC{T}, stage, work, law) where {T}
     count = 0
     radius_changed = false
     energy = impulse = zero(_SlabPitchQ)
-    B = Q(st.B0)
+    reference_B = Q(st.B0)
+    mirror = st.mirror
     for (k, ps) in enumerate(st.owners), p in eachindex(ps.weight)
         v, mu = stage[k].vpar[p], work.mu[k][p]
         iszero(v) && iszero(mu) && continue
         Q(rand(work.trial_rng, T)) < law.probability || continue
         cosine = cospi(T(2) * rand(work.trial_rng, T))
         abs(cosine) <= 1 || throw(ArgumentError("pitch diffusion azimuth is not valid"))
-        next_v, next_mu = _sg_pitch_row(T, v, mu, ps.m, st.B0, law.loss, cosine)
+        B = mirror === nothing ? reference_B :
+            _sg_mirror_field(mirror, stage[k].X[3][p], st.g.L[3], st.B0).B
+        next_v, next_mu = _sg_pitch_row(T, v, mu, ps.m, B, law.loss, cosine)
         radius = _sg_radius(T, ps.q, ps.m, st.B0, next_mu)
-        mass = Q(ps.m) * Q(ps.weight[p])
-        energy += mass * (Q(next_v)^2 - Q(v)^2) / 2 + Q(ps.weight[p]) * B * (Q(next_mu) - Q(mu))
+        # The stored reference radius can round the same way for two moments
+        # even when the actual fixed-position mirror rings differ.
+        if B == reference_B
+            radius_changed |= !isequal(radius, work.radius[k][p])
+        elseif !radius_changed
+            old_local = _sg_radius(T, ps.q, ps.m, B, mu)
+            new_local = _sg_radius(T, ps.q, ps.m, B, next_mu)
+            radius_changed = !isequal(old_local, new_local)
+        end
+        weight = Q(ps.weight[p])
+        mass = Q(ps.m) * weight
+        energy += mass * (Q(next_v)^2 - Q(v)^2) / 2 + weight * B * (Q(next_mu) - Q(mu))
         impulse += mass * (Q(next_v) - Q(v))
         stage[k].vpar[p] = next_v
         work.mu[k][p] = next_mu
-        radius_changed |= !isequal(radius, work.radius[k][p])
         work.radius[k][p] = radius
         count = Base.checked_add(count, 1)
     end
@@ -1427,44 +1442,48 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         w, pitch = st.work, st.pitch
         _sg_copy!(w.old, populations)
         if pitch === nothing
-            radii = st._radius
+            radii, moments = st._radius, st._mu
         else
             law = _sg_pitch_law(T, pitch.rate, h)
             _sg_activate_pitch!(st, pitch)
             first = _sg_stage_pitch!(st, w.old, pitch, law)
             before_first = if first.radius_changed
-                initial_scale = _sg_fft!(w.phihat, st.phi, st.g, one(T))
+                initial_scale = one(T)
+                if st.polarization === nothing
+                    initial_scale = _sg_fft!(w.phihat, st.phi, st.g, one(T))
+                end
                 sum(_sg_field_energy(st, initial_scale, st.phi))
             else
                 zero(_SlabPitchQ)
             end
-            radii = pitch.radius
+            radii, moments = pitch.radius, pitch.mu
         end
-        first_scale = _sg_rhs!(w.rates[1], st, w.old, radii)
+        first_scale = _sg_rhs!(w.rates[1], st, w.old, radii, moments)
         if pitch !== nothing
             first_field_change = first.radius_changed ?
                 sum(_sg_field_energy(st, first_scale)) - before_first : zero(_SlabPitchQ)
         end
         _sg_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2))
-        _sg_rhs!(w.rates[2], st, w.trial, radii)
+        _sg_rhs!(w.rates[2], st, w.trial, radii, moments)
         _sg_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2))
-        _sg_rhs!(w.rates[3], st, w.trial, radii)
+        _sg_rhs!(w.rates[3], st, w.trial, radii, moments)
         _sg_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1))
-        _sg_rhs!(w.rates[4], st, w.trial, radii)
+        _sg_rhs!(w.rates[4], st, w.trial, radii, moments)
         _sg_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6))
         _sg_wrap!(w.endpoint, st.g)
-        if pitch !== nothing
-            _sg_deposit!(st, w.endpoint, radii)
-            _, before_scale = _sg_field_and_scale!(st)
-            second = _sg_stage_pitch!(st, w.endpoint, pitch, law)
-            before_last = second.radius_changed ?
-                sum(_sg_field_energy(st, before_scale)) : zero(_SlabPitchQ)
-        end
-        _sg_deposit!(st, w.endpoint, radii)
+        _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
         if pitch !== nothing
-            last_field_change = second.radius_changed ?
-                sum(_sg_field_energy(st, endpoint_scale)) - before_last : zero(_SlabPitchQ)
+            second = _sg_stage_pitch!(st, w.endpoint, pitch, law)
+            last_field_change = zero(_SlabPitchQ)
+            # At fixed X the represented radius determines the deposit.
+            # Reuse the admitted field whenever every ring remains unchanged.
+            if second.radius_changed
+                before_last = sum(_sg_field_energy(st, endpoint_scale))
+                _sg_deposit!(st, w.endpoint, radii, moments)
+                report, endpoint_scale = _sg_field_and_scale!(st)
+                last_field_change = sum(_sg_field_energy(st, endpoint_scale)) - before_last
+            end
             receipt = _SlabPitchReport(
                 (first.count, second.count),
                 first.energy + second.energy,
@@ -1567,7 +1586,7 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             diagnostics = merge(diagnostics, (polarization_policy = :local_perpendicular,))
         end
         if mirror !== nothing
-            return merge(diagnostics, (
+            diagnostics = merge(diagnostics, (
                 magnetic_geometry = :planar_periodic_mirror,
                 mirror_amplitude = mirror.amplitude,
             ))
