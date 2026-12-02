@@ -43,7 +43,8 @@ inventory debit is the exact sum of those birth weights. If the sampled batch
 cannot fit, it rejects without consuming neutral inventory or RNG state.
 Shorten the interval or use a resolved macroparticle representation. The
 stepper does not split macro weights or silently reduce the requested batch.
-Zero stock or zero cross section skips the sampler and its draws.
+Zero stock, zero cross section or an empty electron population skips rate
+conversion, the sampler and its draws.
 
 Each step first privately advances the existing electrostatic particle and field
 candidate. Positions and charge are at its new integer endpoint. The reaction

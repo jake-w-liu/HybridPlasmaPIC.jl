@@ -149,8 +149,8 @@ function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks
     record.rank_files isa Tuple && isequal(record.rank_files, expected_files) || throw(
         ArgumentError("Pencil electrostatic manifest requires canonical ordered rank filenames"),
     )
-    record.rank_sha256 isa Tuple && length(record.rank_sha256) == nranks ||
-        throw(ArgumentError("Pencil electrostatic manifest requires one digest per rank"))
+    record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
+        throw(ArgumentError("Pencil electrostatic manifest requires one digest per saved rank"))
     foreach(_pencil_es_digest, record.rank_sha256)
     return record
 end

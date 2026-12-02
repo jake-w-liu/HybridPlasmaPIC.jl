@@ -347,12 +347,15 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         time, step = _validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("ionizing ES clock cannot advance"))
         es = st.inner
-        rate_exact = _exact_rational(st.cross_section) * (st.initial_neutral - st.total.neutral) /
-                     prod(_exact_rational, es.g.L)
-        rate = _from_exact(T, rate_exact)
-        isfinite(rate) && (iszero(rate_exact) || rate > 0) ||
-            throw(ArgumentError("ionizing ES collision rate must remain finite and represented"))
-        active = rate > 0 && nparticles(st.species[1]) > 0
+        remaining = st.initial_neutral - st.total.neutral
+        active = !iszero(remaining) && !iszero(st.cross_section) && nparticles(st.species[1]) > 0
+        rate = zero(T)
+        if active
+            rate_exact = _exact_rational(st.cross_section) * remaining / prod(_exact_rational, es.g.L)
+            rate = _from_exact(T, rate_exact)
+            isfinite(rate) && rate > 0 ||
+                throw(ArgumentError("ionizing ES collision rate must remain finite and represented"))
+        end
         work = _espic_collection(es)
         _espic_collection_advance_candidate!(es, st.species, work, h)
         last, next = if active

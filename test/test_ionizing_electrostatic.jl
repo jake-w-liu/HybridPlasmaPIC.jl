@@ -76,6 +76,25 @@ end
     @test isequal(state(st, species), original)
 end
 
+@testset "No rate conversion for empty populations" begin
+    g = FourierGrid((8,), (1.0,))
+    species = [ParticleSet{1,Float64}(0; q = q) for q in (-1, 1)]
+    st = IonizingElectrostaticPIC(
+        g,
+        species;
+        neutral_inventory = 2.0,
+        cross_section = floatmax(Float64),
+        E_iz = 0.0,
+        rng = Xoshiro(702),
+    )
+    init!(st, species)
+    stream = rand(copy(st.rng), UInt64, 8)
+    step!(st, species, 1 / 64)
+    d = electrostatic_diagnostics(st, species)
+    @test d.step == 1 && d.neutral_remaining == 2 && iszero(d.total_ionization.events)
+    @test rand(copy(st.rng), UInt64, 8) == stream
+end
+
 @testset "Ionization raw and archive growth continuation" begin
     source, incoming = fixture(Float64)
     init!(source, incoming)
