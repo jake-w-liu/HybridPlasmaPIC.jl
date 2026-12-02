@@ -493,7 +493,7 @@ const _FluxLimitedTransportClosure =
     FaceFluxLimitedConductingElectrons(γ=5/3; kappa, electron_mass, alpha=0.4*sqrt(2/pi))
 
 Constant isotropic conductivity with a hot-donor saturation cap on each face
-of a periodic 1D CPU `HybridStepper`. The face-conservative conduction split
+of a periodic 1D, 2D or 3D CPU `HybridStepper`. The face-conservative split
 admits mixed cold and positive pressure. See
 `docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md` for its step and restart contract.
 """

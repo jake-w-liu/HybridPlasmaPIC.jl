@@ -25,7 +25,7 @@ nonzero coefficients must stay finite and nonzero at grid precision.
 Field-aligned scalar heat transport uses the actual stage B and requires a
 nonzero direction when the two reference conductivities differ.
 [`FaceFluxLimitedConductingElectrons`](@ref) uses the same resistive transport
-and a separate conduction split restricted to a periodic 1D grid.
+and a separate Cartesian face conduction split on periodic 1D–3D grids.
 """
 struct HybridModel{C<:ElectronClosure}
     closure::C

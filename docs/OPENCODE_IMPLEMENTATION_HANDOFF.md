@@ -617,9 +617,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P01](#p01), [P35](#p35).
 
-**Current state:** The limited scalar and field-aligned sources cover constant and Spitzer conductivities. The standalone periodic 1D hybrid source advances mixed cold and warm cells with a conservative hot-donor cap and policy-7 restart. Tensor and cold-front runtime qualification, multidimensional fronts, boundaries and backends remain open. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+**Current state:** The limited scalar and field-aligned sources cover constant and Spitzer conductivities. The standalone periodic 1D–3D hybrid source advances mixed cold and warm cells with conservative hot-donor caps on Cartesian faces. Restart uses policy 7 in 1D and policy 8 in 2D/3D. Tensor and cold-front runtime qualification, joint multidimensional cold-front caps, boundaries and backends remain open. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 
-**Read/change canonical owners:** `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/flux_limited_conduction.jl`, `src/electrons/field_aligned_conduction.jl`.
+**Read/change canonical owners:** `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/flux_limited_conduction.jl`, `src/electrons/field_aligned_conduction.jl`, `src/electrons/face_flux_limited_conduction.jl`.
 
 **Deliver:** Qualify original-factor saturation, joint Nyquist/classical channels, variable divergence-form mobility, the prepared-flux cap and entropy. Extend conservative transport to active cold-front, boundary and backend domains.
 

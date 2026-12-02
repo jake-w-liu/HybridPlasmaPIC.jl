@@ -73,7 +73,8 @@ closure parameters and pressure are saved with the carried force and phase.
 direction and tensor-cap tags. It restores the original conductivities and B.
 `FieldAlignedSpitzerConductingElectrons` uses policy 6 and also stores its
 reference temperature and temperature-law tag.
-`FaceFluxLimitedConductingElectrons` uses policy 7 with the accepted last
+`FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or 8 on 2D/3D
+Cartesian grids with the accepted last
 and cumulative half-map work and entropy history.
 Plain and collisional `load_archive!` verify the checksum and
 delegate to their canonical checkpoint restore. All are covered by the unchanged

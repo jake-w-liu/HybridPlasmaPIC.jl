@@ -37,27 +37,27 @@ struct _FaceConductionHistory
     cumulative::_FaceConductionReceipt
 end
 
-struct _FaceConductionWorkspace
-    temperature::Vector{_HeatFluxQ}
-    flux::Vector{_HeatFluxQ}
-    first::Vector{_HeatFluxQ}
-    candidate::Vector{_HeatFluxQ}
+struct _FaceConductionWorkspace{D}
+    temperature::Array{_HeatFluxQ,D}
+    first::Array{_HeatFluxQ,D}
+    candidate::Array{_HeatFluxQ,D}
     history::Base.RefValue{Union{Nothing,_FaceConductionHistory}}
     saved_history::Base.RefValue{Union{Nothing,_FaceConductionHistory}}
 end
 
 function _conduction_storage(g::FourierGrid{D}, ::FaceFluxLimitedConductingElectrons) where {D}
-    D == 1 || throw(ArgumentError("face flux-limited conduction requires a periodic 1D grid"))
+    D in (1, 2, 3) ||
+        throw(ArgumentError("face flux-limited conduction requires a periodic 1D, 2D or 3D grid"))
     return _FaceConductionWorkspace(
         zeros(_HeatFluxQ, g.n), zeros(_HeatFluxQ, g.n),
-        zeros(_HeatFluxQ, g.n), zeros(_HeatFluxQ, g.n),
+        zeros(_HeatFluxQ, g.n),
         Ref{Union{Nothing,_FaceConductionHistory}}(nothing),
         Ref{Union{Nothing,_FaceConductionHistory}}(nothing),
     )
 end
 
 _conduction_arrays(w::_FaceConductionWorkspace) =
-    (w.temperature, w.flux, w.first, w.candidate)
+    (w.temperature, w.first, w.candidate)
 
 _save_face_conduction_history!(work) = nothing
 function _save_face_conduction_history!(w::_FaceConductionWorkspace)
@@ -76,55 +76,58 @@ _face_conduction_active(c::FaceFluxLimitedConductingElectrons) = !iszero(c.κ)
 
 _face_conduction_gamma_minus_one(c, ::Type{T}) where {T} = _exact_rational(T(c.γ)) - 1
 
-function _face_conduction_decay(c, nmin, g::FourierGrid{1,T}) where {T}
+function _face_conduction_decay(c, nmin, g::FourierGrid{D,T}) where {D,T}
     # A full B/p subcycle contains two conductive maps of width h/2.
-    # Each forward Euler row has at most two unsaturated face weights.
-    return _face_conduction_gamma_minus_one(c, T) * _exact_rational(c.κ) /
-           (_exact_rational(nmin) * _exact_rational(only(g.dx))^2)
+    # In each direction there are at most two unsaturated face weights.
+    metric = sum(dx -> inv(_exact_rational(dx)^2), g.dx)
+    return _face_conduction_gamma_minus_one(c, T) * _exact_rational(c.κ) * metric /
+           _exact_rational(nmin)
 end
 
 _face_exact(x::_HeatFluxQ) = x
 _face_exact(x) = _exact_rational(x)
 
-function _prepare_face_flux!(
-    work::_FaceConductionWorkspace, pressure, density, dx, κ, cap_coefficient, ::Type{T},
-) where {T}
-    temperature, flux = work.temperature, work.flux
-    for i in eachindex(pressure, density)
-        temperature[i] = _face_exact(pressure[i]) / _exact_rational(density[i])
-    end
-    peak = zero(_HeatFluxQ)
-    for i in eachindex(flux)
-        right = i == length(flux) ? 1 : i + 1
-        delta = temperature[i] - temperature[right]
-        if iszero(delta)
-            flux[i] = zero(_HeatFluxQ)
-            continue
-        end
-        hot = delta > 0 ? i : right
-        ph = _face_exact(pressure[hot])
-        cap_squared = cap_coefficient * ph^2 * temperature[hot]
-        cap = _scaled_positive_rational_root(T, cap_squared, RoundDown)
-        classical = κ * delta / dx
-        face = classical * cap / (cap + abs(classical))
-        flux[i] = face
-        fraction = face^2 / cap_squared
-        fraction < 1 || error("face-conduction flux exceeded its hot-donor cap")
-        peak = max(peak, fraction)
-    end
-    return peak
-end
-
 function _face_euler!(
-    out, input, density, work, dx, κ, cap_coefficient, scale, ::Type{T},
-) where {T}
-    peak = _prepare_face_flux!(work, input, density, dx, κ, cap_coefficient, T)
-    flux = work.flux
-    left_flux = last(flux)
-    for i in eachindex(out, input)
-        q = flux[i]
-        out[i] = _face_exact(input[i]) + scale * (left_flux - q)
-        left_flux = q
+    out, input, density, work::_FaceConductionWorkspace{D}, spacing, κ, cap_coefficient, scale,
+    ::Type{T},
+) where {D,T}
+    temperature = work.temperature
+    for i in eachindex(out, input, density)
+        pressure = _face_exact(input[i])
+        temperature[i] = pressure / _exact_rational(density[i])
+        out[i] = pressure
+    end
+
+    # Each positively oriented face appears once. On a two-cell axis the
+    # interior and periodic faces have the same endpoints but are distinct.
+    peak = zero(_HeatFluxQ)
+    cells = CartesianIndices(out)
+    for axis in 1:D
+        count = size(out, axis)
+        count == 1 && continue
+        dx = spacing[axis]
+        mobility = κ / dx
+        row_scale = scale / dx
+        neighbor = CartesianIndex(ntuple(d -> Int(d == axis), Val(D)))
+        seam = CartesianIndex(ntuple(d -> d == axis ? count - 1 : 0, Val(D)))
+        for i in cells
+            j = i[axis] == count ? i - seam : i + neighbor
+            delta = temperature[i] - temperature[j]
+            iszero(delta) && continue
+            hot = delta > 0 ? i : j
+            ph = _face_exact(input[hot])
+            cap_squared = cap_coefficient * ph^2 * temperature[hot]
+            cap = _scaled_positive_rational_root(T, cap_squared, RoundDown)
+            classical = mobility * delta
+            flux = classical * cap / (cap + abs(classical))
+            fraction = flux^2 / cap_squared
+            fraction < 1 || error("face-conduction flux exceeded its hot-donor cap")
+            peak = max(peak, fraction)
+            # Both cells use the same exact transfer before final pressure storage.
+            transfer = row_scale * flux
+            out[i] -= transfer
+            out[j] += transfer
+        end
     end
     return peak
 end
@@ -149,15 +152,15 @@ end
 
 # Advance one actual half map with frozen midpoint density. Both SSPRK2 Euler
 # rows operate on exact local fractions; only the final pressure is stored.
-function _face_conduction_half!(st, h, c::FaceFluxLimitedConductingElectrons, g::FourierGrid{1,T}) where {T}
+function _face_conduction_half!(st, h, c::FaceFluxLimitedConductingElectrons, g::FourierGrid{D,T}) where {D,T}
     pe, n, work = st.fields.pe, st.fn, st.pressure_work.conduction
-    dx = _exact_rational(only(g.dx))
+    spacing = map(_exact_rational, g.dx)
     gamma_minus_one = _face_conduction_gamma_minus_one(c, T)
     κ = _exact_rational(c.κ)
     cap_coefficient = _exact_rational(c.α)^2 / _exact_rational(c.electron_mass)
-    scale = _exact_rational(h) * gamma_minus_one / (2dx)
-    peak_first = _face_euler!(work.first, pe, n, work, dx, κ, cap_coefficient, scale, T)
-    peak_second = _face_euler!(work.candidate, work.first, n, work, dx, κ, cap_coefficient, scale, T)
+    scale = _exact_rational(h) * gamma_minus_one / 2
+    peak_first = _face_euler!(work.first, pe, n, work, spacing, κ, cap_coefficient, scale, T)
+    peak_second = _face_euler!(work.candidate, work.first, n, work, spacing, κ, cap_coefficient, scale, T)
 
     candidate = st.pressure_work.ptmp
     energy = zero(_HeatFluxQ)
@@ -178,7 +181,7 @@ function _face_conduction_half!(st, h, c::FaceFluxLimitedConductingElectrons, g:
         candidate[i] = value
         energy += _exact_rational(value) - old
     end
-    thermal_weight = dx / gamma_minus_one
+    thermal_weight = prod(spacing) / gamma_minus_one
     finite_entropy = !had_cold && !has_cold
     lo, hi = finite_entropy ? _represented_face_entropy(pe, candidate, n) :
              (zero(_HeatFluxQ), zero(_HeatFluxQ))

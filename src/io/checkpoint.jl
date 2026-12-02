@@ -348,6 +348,7 @@ const _FLUX_LIMITED_CONDUCTION_POLICY_VERSION = 4
 const _FIELD_ALIGNED_FLUX_LIMITED_POLICY_VERSION = 5
 const _FIELD_ALIGNED_SPITZER_POLICY_VERSION = 6
 const _FACE_FLUX_LIMITED_POLICY_VERSION = 7
+const _CARTESIAN_FACE_FLUX_LIMITED_POLICY_VERSION = 8
 
 _validate_checkpoint_conduction_state(s, ::ElectronClosure) = nothing
 function _validate_checkpoint_conduction_state(s, ::ConductingElectrons)
@@ -397,7 +398,7 @@ function _validate_checkpoint_conduction_state(s, closure::_FluxLimitedTransport
 end
 
 function _validate_checkpoint_conduction_state(s, closure::FaceFluxLimitedConductingElectrons)
-    expected = _conduction_checkpoint_state(closure)
+    expected = _conduction_checkpoint_state(closure, ndims(s.pe))
     _validate_checkpoint_container(s, (keys(expected)..., :conduction_history))
     all(key -> getproperty(s, key) === getproperty(expected, key), keys(expected)) ||
         throw(ArgumentError("unsupported face flux-limited conduction checkpoint policy"))
@@ -959,12 +960,16 @@ _conduction_checkpoint_state(::FieldAlignedSpitzerConductingElectrons) = merge(
     _FIELD_ALIGNED_FLUX_TAGS,
     (conduction_temperature_law = :original_quotient_spitzer_common_tensor,),
 )
-_conduction_checkpoint_state(::FaceFluxLimitedConductingElectrons) = (
-    conduction_policy_version = _FACE_FLUX_LIMITED_POLICY_VERSION,
-    conduction_operator = :periodic_1d_conservative_face_divergence,
-    conduction_saturation = :harmonic_hot_donor_cap,
-    conduction_admission = :positive_ssprk2_symmetric_split,
-)
+function _conduction_checkpoint_state(::FaceFluxLimitedConductingElectrons, dimensions)
+    return (
+        conduction_policy_version = dimensions == 1 ? _FACE_FLUX_LIMITED_POLICY_VERSION :
+                                    _CARTESIAN_FACE_FLUX_LIMITED_POLICY_VERSION,
+        conduction_operator = dimensions == 1 ? :periodic_1d_conservative_face_divergence :
+                              :periodic_cartesian_conservative_face_divergence,
+        conduction_saturation = :harmonic_hot_donor_cap,
+        conduction_admission = :positive_ssprk2_symmetric_split,
+    )
+end
 _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) = merge(
     (
         pe = st.fields.pe,
@@ -974,7 +979,7 @@ _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) 
     _conduction_checkpoint_state(closure),
 )
 
-function _pressure_checkpoint_state(st::HybridStepper, c::FaceFluxLimitedConductingElectrons)
+function _pressure_checkpoint_state(st::HybridStepper{D}, c::FaceFluxLimitedConductingElectrons) where {D}
     return merge(
         (
             pe = st.fields.pe,
@@ -982,7 +987,7 @@ function _pressure_checkpoint_state(st::HybridStepper, c::FaceFluxLimitedConduct
             Eforce = st.pressure_work.Eforce,
             conduction_history = deepcopy(_face_conduction_history(st)),
         ),
-        _conduction_checkpoint_state(c),
+        _conduction_checkpoint_state(c, D),
     )
 end
 
@@ -1623,7 +1628,8 @@ uses policy 5 with its full-tensor cap and direction tags. Admission includes
 the incoming three-component B. Derived flux and source arrays are recomputed.
 `FieldAlignedSpitzerConductingElectrons` uses policy 6, which also stores the
 temperature-law tag and reference-temperature parameter.
-`FaceFluxLimitedConductingElectrons` uses policy 7 and restores its accepted
+`FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or 8 on 2D/3D
+Cartesian grids and restores its accepted
 half-map energy, entropy and cold-front history.
 Collection destinations require the same number of ordered populations and
 matching dimension/precision. Each population keeps its existing storage while

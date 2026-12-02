@@ -208,8 +208,9 @@ unverified. See
   [Field-aligned Spitzer model](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md#field-aligned-spitzer-conductivity).
 - `FaceFluxLimitedConductingElectrons(; kappa, electron_mass)` uses a
   hot-donor cap and conservative face heat flux through mixed cold and warm
-  cells in the standalone periodic 1D CPU hybrid stepper. Policy 7 retains
-  accepted conduction work and entropy receipts. [Scope and acceptance](docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+  cells in the standalone periodic 1D–3D CPU hybrid stepper. Policies 7
+  (1D) and 8 (2D/3D) retain accepted work and entropy receipts.
+  [Scope and acceptance](docs/FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 - `EvolvingCGLElectrons(minimum_B)` evolves separate perpendicular and
   parallel pressures with the periodic Hall stages and accounts for tensor
   work. [Evolving gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md).

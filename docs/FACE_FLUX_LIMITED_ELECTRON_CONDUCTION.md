@@ -1,12 +1,12 @@
 # Face flux-limited conduction across cold fronts
 
 `FaceFluxLimitedConductingElectrons` adds constant isotropic conductivity to
-the explicit 1D periodic CPU `HybridStepper`. The scalar pressure state can
+the explicit periodic CPU `HybridStepper` on Cartesian 1D, 2D and 3D grids. The scalar pressure state can
 contain cold cells next to positive cells. The model uses the actual
 deposited ion charge density at the frozen midpoint, which must be finite
 and at least `nfloor`. Zero electron pressure stays part of the physical state.
 
-Use this closure with a periodic `FourierGrid{1}` and the normal stored-pressure
+Use this closure with a periodic `FourierGrid` and the normal stored-pressure
 initialization.
 
 ```julia
@@ -24,25 +24,25 @@ domains and timestep rules.
 
 ## Face law
 
-Let `Θ = pₑ/n`. Cell `i` has a right face shared with its periodic neighbor
-`i+1`. At an unequal-temperature face, the hotter side, indexed by `H`,
-supplies the saturation cap. Positive flux points from cell `i` to cell
-`i+1`.
+Let `Θ = pₑ/n`. Along each axis `d`, cell `i` shares a face with its forward
+periodic neighbor `i+e_d`. At an unequal-temperature face, the hotter side,
+indexed by `H`, supplies the saturation cap. Positive flux points in the
+forward direction.
 
 ```text
-q_class = κ (Θ[i] - Θ[i+1]) / dx
+q_class = κ (Θ[i] - Θ[i+e_d]) / dx[d]
 q_sat   = α pₑ[H] sqrt(Θ[H] / mₑ)
-q[i]    = q_class q_sat / (q_sat + abs(q_class))
-dpₑ[i]/dt = (γ-1) (q[i-1] - q[i]) / dx
+q_d[i]  = q_class q_sat / (q_sat + abs(q_class))
+dpₑ[i]/dt = (γ-1) sum_d (q_d[i-e_d] - q_d[i]) / dx[d]
 ```
 
 Temperature equality, including an entirely cold face, sets flux to zero.
 A hot donor next to a cold receiver has a positive cap and can conduct into
 the receiver. The cap root is evaluated with downward rounding and a
 rational scale. The harmonic flux therefore stays strictly below the
-original hot-side cap at each active face. This is a one-dimensional
-interface law. It gives no multidimensional vector-cap or field-aligned
-transport result.
+original hot-side cap at each active face. The cap applies to each oriented
+face independently. Field-aligned transport and a joint vector cap across
+the different face directions remain separate capabilities.
 
 ## Coupled step
 
@@ -59,11 +59,13 @@ to the grid precision.
 The admissible subcycle satisfies
 
 ```text
-h (γ-1) κ / (dx² min(n)) < 1 .
+h (γ-1) κ sum_d (1 / dx[d]²) / min(n) < 1 .
 ```
 
-At each Euler row the stored face flux takes the form
-`a[i]*(Θ[i]-Θ[i+1])/dx`, with `0 ≤ a[i] ≤ κ`. The timestep bound makes
+At each Euler row the exact face flux takes the form
+`a_d[i]*(Θ[i]-Θ[i+e_d])/dx[d]`, with `0 ≤ a_d[i] ≤ κ`. A singleton axis
+adds no transfer and is still included in the conservative timestep bound.
+The bound makes
 the temperature update a convex combination of neighbors and a strictly
 positive weight of its own temperature. The shared faces make this
 combination conservative under the density weights. The resulting
@@ -85,7 +87,7 @@ particle–field algorithm.
 ## Entropy, diagnostics and restart
 
 For positive pressure, the conductive entropy at fixed density is
-`dx*sum(n log(Θ))/(γ-1)`. Each exact Euler row increases it by concavity
+`prod(dx)*sum(n log(Θ))/(γ-1)`. Each exact Euler row increases it by concavity
 of the logarithm and conservation of the density-weighted temperature
 combination; the RK2 convex combination has the same inequality.
 The reported finite-entropy interval encloses the change between the
@@ -109,6 +111,13 @@ actual conductive half maps for every subcycle and excludes pressure changes
 from the interior Hall/transport stages.
 
 The normal hybrid raw checkpoint and checksummed archive carry the closure
-coefficients, policy 7, full step phase, and detached thermal receipts.
+coefficients, full step phase and detached thermal receipts. The 1D path
+retains policy 7. Policy 8 binds 2D/3D Cartesian face conduction to the
+recorded grid dimensions and spacings.
 Restoring rebuilds local face scratch. This closure supports standalone
 serial `HybridStepper`, including its collection interface.
+
+Runtime checks remain open for mixed cold fronts on anisotropic grids, axis
+permutation, single- and two-cell periodic axes, late rejection and policy-8
+continuation. Scientific refinement and complete-call allocation, memory
+and elapsed-time measurements remain open.
