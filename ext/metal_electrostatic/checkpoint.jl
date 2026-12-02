@@ -18,11 +18,11 @@ function _mes_host_vector(a, ::Type{T}, n) where {T}
     return nothing
 end
 
-function _mes_host_physical(arrays, n)
+function _mes_host_physical(arrays, n; owner = "Metal electrostatic checkpoint")
     for a in arrays
         _mes_host_vector(a, Float32, n)
         all(_mes_supported, a) ||
-            throw(ArgumentError("Metal electrostatic checkpoint physical data exceed native range"))
+            throw(ArgumentError("$owner physical data exceed native range"))
     end
     return nothing
 end

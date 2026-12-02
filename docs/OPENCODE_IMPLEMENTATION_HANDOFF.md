@@ -279,7 +279,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P13](#p13), [P35](#p35).
 
-**Current state:** CUDA periodic D1/3V Float64 Yee EM stages nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the actual source. NVIDIA qualification, Metal hybrid and EM lifecycles, broader closures, sources and geometry/device combinations remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
+**Current state:** CUDA periodic D1/3V Float64 Yee EM stages nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the actual source. Metal 1D Float32 vacuum Maxwell advances both transverse polarizations and supports raw/archive restart. Actual NVIDIA and Apple GPU qualification, charged Metal EM and hybrid, and broader closures and geometries remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md).
 
 **Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/HybridPlasmaPICMetalExt.jl`.
 

@@ -49,9 +49,9 @@ _mes_arrays(f::_MetalESFields) = (f.rho, f.Ex)
 _mes_arrays(w::_MetalESMotion) = (w.x, w.vx)
 _mes_binding(ps::_MESParticle) = (only(ps.x), ps.v..., ps.weight, ps.id, ps.tag)
 
-function _mes_acquire(st)
+function _mes_acquire(st; owner = "Metal electrostatic")
     Threads.atomic_cas!(st.busy, false, true) == false ||
-        throw(ArgumentError("Metal electrostatic state already has an active operation"))
+        throw(ArgumentError("$owner state already has an active operation"))
     return nothing
 end
 
@@ -84,21 +84,21 @@ function _mes_half_kick(q, m, h)
     return kick
 end
 
-function _mes_storage_leaf(a, n, dev)
+function _mes_storage_leaf(a, n, dev; owner = "Metal electrostatic")
     a isa Union{_MESF,_MESI,_MEST,_MESFlag} && a.offset == 0 ||
-        throw(ArgumentError("Metal electrostatic requires ordinary offset-zero Metal vectors"))
+        throw(ArgumentError("$owner requires ordinary offset-zero Metal vectors"))
     axes(a, 1) == Base.OneTo(n) ||
-        throw(DimensionMismatch("Metal electrostatic device leaf has incorrect shape"))
+        throw(DimensionMismatch("$owner device leaf has incorrect shape"))
     Metal.device(a) == dev ||
-        throw(ArgumentError("Metal electrostatic arrays must reside on the bound device"))
+        throw(ArgumentError("$owner arrays must reside on the bound device"))
     return nothing
 end
 
-function _mes_independent(arrays)
+function _mes_independent(arrays; owner = "Metal electrostatic")
     for i in eachindex(arrays), j = 1:(i-1)
         a, b = arrays[i], arrays[j]
         (a === b || a.data[] === b.data[] || Base.mightalias(a, b)) &&
-            throw(ArgumentError("Metal electrostatic device storage roles overlap"))
+            throw(ArgumentError("$owner device storage roles overlap"))
     end
     return nothing
 end
@@ -175,10 +175,10 @@ function _mes_launch!(st, kernel, count, args...)
     return nothing
 end
 
-function _mes_ready!(st, label)
+function _mes_ready!(st, label; owner = "Metal electrostatic")
     Metal.synchronize()
     iszero(only(Array(st.flag))) ||
-        throw(ArgumentError("Metal electrostatic $label exceeds the native particle or field domain"))
+        throw(ArgumentError("$owner $label exceeds the native particle or field domain"))
     return nothing
 end
 

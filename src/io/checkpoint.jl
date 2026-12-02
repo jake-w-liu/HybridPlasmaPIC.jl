@@ -1569,6 +1569,7 @@ function _save_checkpoint(
         CUDAElectrostaticStepper,
         CUDAYeeEMStepper,
         MetalElectrostaticStepper,
+        MetalMaxwellVacuum,
         SlabGyrokineticPIC,
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,
