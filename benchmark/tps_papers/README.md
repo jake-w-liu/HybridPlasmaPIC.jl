@@ -31,10 +31,21 @@ python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_FORECAST" --study p3-f
 | [`p3-prepare`](prepare/README.md), `p3-controls` | Two new 200k-marker preparations (744, 746), each with retained and reset branches. `p3-controls` additionally runs both full K spectra, 200 fixed-time conditional resamples per branch, and the seed-744 half-step and two duration controls. These are independent stochastic realizations, not bitwise replays. |
 | `p3-forces` | Compute conditional collision, residence and bath fields from four full 3V snapshots per prepared branch. Integrate the mechanical work with the prescribed preparation current; this is not extra wave work. Requires the v2 force CLIs. |
 | [`p3-field`](onset_iv/README.md) | Use the nominal prepared branches for all four linear field histories. Copy only the physical driver, branch run/completion records and end-of-fall histograms into the field input. The fresh dielectric poles and compact archive fits are **checks**, never field inputs. Always runs base, half-dt and half-dv. Requires the v2 preparation and prepared-field CLIs. |
-| [`p3-forecast`](forecast/README.md) | Start from three **observed** initial states and the driver. Score 36 prospective crossings against later observed states. Does not regenerate the initial preparations. |
+| [`p3-forecast`](forecast/README.md) | Start from three **archived** initial observations and the driver. Score 36 prospective crossings against later observations. Does not regenerate the initial preparations. |
+| `p3-prepared-forecast` | Generate the nominal retained histories for seeds 744, 746 and 747 (costly). Project the seed-time observation for each prediction. Only after all predictions finish, project the six same-run observation times per seed and score the 36 models. No archived histograms, margin signs or crossing fits enter a prediction. |
 | [`p3-nonlinear`](nonlinear/README.md), `p3-nonlinear-matrix` | Start from **observed** seed-time marginals and prescribed Fourier seeds. Evolve and check reference, positive-history and positive-reset endpoints and panels. The matrix explicitly requests all eight full endpoints, including refinements and the work table. No prefix or sub-resolution reset signal counts as resolved signed work. |
 
 The prepared-field and force studies normally generate their own preparations. To reuse **trusted, completed v2 runs** without claiming to have regenerated them, pass `--prepared-root DIR` where `DIR/seed744/{history,reset}` and `DIR/seed746/{history,reset}` contain the producer's bound outputs. The checker rejects unbound v1 runs. The output must also be outside `DIR`. Do not combine reuse with a request to generate preparations. There is no automatic cache or resume.
+
+For `p3-prepared-forecast` with `--prepared-root`, each `DIR/seed{744,746,747}/` must contain both `preparation/` and its matching `history/`. Supply **independently trusted** history completion hashes, not hashes calculated from the directories you are about to check:
+
+```sh
+python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_FORECAST" \
+  --study p3-prepared-forecast --prepared-root "$DIR" \
+  --history-pin 744 "$H744" --history-pin 746 "$H746" --history-pin 747 "$H747"
+```
+
+Use the digests of `history/complete.toml` from checked producer receipts. If the runner generates those histories itself, it seals them when the producing stages exit and passes those same pins to prediction, measurement and scoring. Combining with `p3-prepare` or `p3-controls` shares the 744/746 branches and adds only the missing 747 preparation.
 
 ### Cost, results and failure
 

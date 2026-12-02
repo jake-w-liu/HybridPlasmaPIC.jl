@@ -127,18 +127,20 @@ def main(argv=None):
                       help='run a named extended study instead of the default generators; repeat to combine studies')
     p.add_argument('--prepared-root', type=Path, metavar='DIR',
                    help='use trusted completed preparation runs for a prepared-state consumer instead of generating them')
+    p.add_argument('--history-pin', nargs=2, action='append', default=[], metavar=('SEED', 'SHA256'),
+                   help='trusted history completion digest for p3-prepared-forecast with --prepared-root; repeat per seed')
     p.add_argument('--julia', default='julia', help='Julia executable (default: julia on PATH)')
     a = p.parse_args(argv)
     if not a.study:
-        if a.prepared_root is not None:
-            p.error('--prepared-root requires a prepared-state --study')
+        if a.prepared_root is not None or a.history_pin:
+            p.error('--prepared-root and --history-pin require a prepared-state --study')
         return run(a.papers, a.output, a.julia, a.refine)
     if len(a.study) != len(set(a.study)):
         p.error('specify each --study only once')
     # Set before a primary decoder imports NumPy, not just in the Julia child.
     os.environ.update(THREADS)
     try:
-        run_studies(a.papers, a.output, a.julia, a.study, a.prepared_root)
+        run_studies(a.papers, a.output, a.julia, a.study, a.prepared_root, a.history_pin)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         p.exit(1, f'{p.prog}: {exc}\n')
 

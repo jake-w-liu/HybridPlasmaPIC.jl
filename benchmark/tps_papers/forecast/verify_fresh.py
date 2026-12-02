@@ -172,6 +172,16 @@ def near(actual, expected, tol, label):
     return err
 
 
+def verify_margin(actual, oracle):
+    err = near(actual, oracle, 3e-8, "held-out P")
+    if actual is not None:
+        require(
+            (actual > 0) == (oracle > 0),
+            "held-out P: numerical agreement does not resolve the bracket sign",
+        )
+    return err
+
+
 def first_bracket(times, margins):
     """Adjacent reconstructed point estimates only; a missing minimum breaks adjacency."""
     for a, b, lo, hi in zip(times, times[1:], margins, margins[1:]):
@@ -331,7 +341,7 @@ def verify_case(root, seed, pin, prep, history):
             actual, forward = measured[(width, ion, t)], profiles[(width, ion, t)]
             p, phase, slope = measure(data[t], width, ion, beam)
             obs_p, obs_phase = maybe(actual["P"]), maybe(actual["phase"])
-            max_p = max(max_p, near(obs_p, p, 3e-8, "held-out P"))
+            max_p = max(max_p, verify_margin(obs_p, p))
             max_phase = max(max_phase, near(obs_phase, phase, 1e-10, "held-out phase"))
             max_slope = max(max_slope, near(actual["slope"], slope, 2e-12, "held-out slope"))
             predicted_p, predicted_phase = maybe(forward["P"]), maybe(forward["phase"])
