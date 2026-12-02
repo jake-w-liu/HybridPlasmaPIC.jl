@@ -90,6 +90,7 @@ end
 Detached exact particle/source/work scalars and energy intervals. The isothermal
 electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
 the accepted stage quadrature by face and exact represented internal energy.
+An active electron bath reports Robin heat and a separate joint entropy bracket.
 The total residual includes coupling, spatial, time and reservoir contributions.
 Stored-norm and declared geometry are separate.
 Private transforms may change while direct B constraints are checked.
@@ -137,6 +138,22 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             inflow_pressure = st.thermal.faces,
             history = deepcopy(st.thermal.history[]),
         )
+        bath = _open_hall_electron_bath(st)
+        bath_history = deepcopy(_open_hall_bath_history(bath))
+        last_bath = _open_hall_bath_last(bath_history)
+        cumulative_bath = _open_hall_bath_cumulative(bath_history)
+        last_bath_defect = _open_hall_bath_storage_defect(last_bath)
+        cumulative_bath_defect = _open_hall_bath_storage_defect(cumulative_bath)
+        if bath !== nothing
+            pressure = merge(pressure, (bath = (
+                faces = bath.faces,
+                history = bath_history,
+                last_net_outward = _open_hall_bath_outward(last_bath),
+                cumulative_net_outward = _open_hall_bath_outward(cumulative_bath),
+                last_storage_defect = last_bath_defect,
+                cumulative_storage_defect = cumulative_bath_defect,
+            ),))
+        end
         work = _open_hall_conduction(st)
         work === nothing && return merge(result, (electron_pressure = pressure,))
         receipt = deepcopy(work.history[])
@@ -148,9 +165,10 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             cumulative_entropy_roundoff =
                 receipt.cumulative.represented_entropy - receipt.cumulative.ideal_entropy,
             last_advective_spatial_defect =
-                pressure.history.last.spatial_defect - receipt.last.energy_defect,
+                pressure.history.last.spatial_defect - receipt.last.energy_defect - last_bath_defect,
             cumulative_advective_spatial_defect =
-                pressure.history.cumulative.spatial_defect - receipt.cumulative.energy_defect,
+                pressure.history.cumulative.spatial_defect - receipt.cumulative.energy_defect -
+                cumulative_bath_defect,
         )
         return merge(result, (electron_pressure = merge(pressure, (conduction = conduction,)),))
     finally

@@ -2,11 +2,13 @@
 
 The CPU D2/3 `OpenHallHybrid` numerical reservoir uses schema 1 for isothermal
 states, schema 2 for nonconducting evolving pressure and schema 3 for
-conducting pressure. Both pressure schemas store the electron inlet policy,
+conducting pressure with insulated x faces. These pressure schemas store the electron inlet policy,
 pressure controller and exact thermal histories. Schema 3 also binds the
 constant conductivity and insulated conductive boundary policy and saves the
-exact conductive receipt. Restore checks positive loaded pressure, represented
-thermal balance and the stored conductive history before publication. Runtime,
+exact conductive receipt. Schema 4 is for an active
+[Robin electron bath](OPEN_HALL_THERMAL_BATH.md) and stores its fixed face
+configuration and accepted heat history. Restore checks positive loaded pressure,
+the represented thermal balance and the active heat histories before publication. Runtime,
 stochastic continuation, compiler and resource acceptance remain open.
 [Evolving pressure and conduction](OPEN_HALL_EVOLVING_PRESSURE.md).
 Exact integrated remote CI must close for every push; no local Julia or device

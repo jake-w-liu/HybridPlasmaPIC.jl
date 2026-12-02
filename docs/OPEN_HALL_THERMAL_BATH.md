@@ -1,0 +1,85 @@
+# Robin electron heat exchange at open Hall boundaries
+
+An evolving-pressure `OpenHallHybrid` can exchange heat with a fixed-temperature
+electron bath on either normal x face. The model evaluates heat exchange from
+the actual pressure at every coupled Hall/pressure stage. The bath shares the
+existing mixed SBP/Fourier geometry and the normal electron inflow pressure
+keeps its separate role in upwind enthalpy.
+
+Pass a left/right pair through `electron_thermal_bath`. Each side is either
+`nothing` for a thermally insulated face or a named tuple with positive heat
+transfer coefficient and positive bath temperature. The values are uniform
+over each face and constant in time. A zero coefficient disables that side.
+Both sides disabled retain the insulated checkpoint policy.
+
+```julia
+electron_thermal_bath = (
+    (coefficient = 0.04, temperature = 1.25),
+    nothing,
+)
+```
+
+Provide the usual positive seed `pe` and pair of positive
+`electron_inflow_pressure` values. Interior isotropic `electron_conductivity`
+may be supplied independently. The bath represents an external thermostat
+whose temperature remains fixed while the ledger accounts for its heat
+exchange. It evolves neither a finite reservoir heat capacity nor the ion
+reservoir's particle distribution.
+
+## Stage source and pressure admission
+
+At a face node, `Θ = pe/n` uses the represented stage pressure and the actual
+frozen density. Each transverse node owns an area
+`A = prod(dx[2:end])`. Its SBP control volume is `V = A H[x]`, with the stored
+endpoint weight `H[x]`. For bath temperature `Θb` and heat transfer coefficient
+`g`, the inward heat power at that node is
+
+```text
+W = A g (Θb − Θ)
+dp/dt from bath = (γ−1) W / V .
+```
+
+Positive `W` warms the pressure stage and negative `W` cools it. The pressure
+rate is added to the exact local advective and interior conductive rates before
+rounding to grid precision. Summing its ideal energy rate with the same SBP
+volumes recovers the physical face integral `sum(W)`. A zero temperature jump
+leaves the represented rate unchanged.
+
+The controller bounds the pure thermal row sum using the existing interior
+diffusion contribution and a face term `(γ−1)g/(H[x] n)`. With an active
+bath, the coarse trial width times the maximum combined rate must be strictly
+less than one. This retains a positive diagonal weight for a pure thermal
+Euler row. The actual coupled RK4 pressure stages and endpoint must each
+remain finite and strictly positive. The field/pressure error and projection
+checks can also reject a trial. Only the accepted fine RK4 stages contribute
+to the bath ledger and a failed step publishes no new source history.
+
+## Heat, entropy and restart
+
+`open_hall_diagnostics(model).electron_pressure.bath` gives last-step and
+cumulative receipts. `inward` and `outward` record separate positive
+quadratures by face, preserving simultaneous heating and cooling on the same
+face at different transverse nodes. `represented_inward` records the signed
+change between rounded pressure rates with and without the bath at the same
+actual stage, converted using `V/(γ−1)`. The signed storage defect is this
+represented inward heat minus the ideal inward net heat.
+
+The ideal instantaneous gas-plus-bath entropy rate for a face patch is
+`W (1/Θ − 1/Θb) ≥ 0`. The represented bracket uses the isolated rounded heat
+rate in the same expression. These stage quadratures describe local exchange
+with the fixed bath. They do not certify an entropy inequality for the full
+Hall, particle, and advection step or for the represented endpoint entropy.
+
+The electron thermal ledger counts ideal outward bath heat separately from
+upwind enthalpy and pressure work. Its spatial defect absorbs the separately
+reported bath and interior conductive storage effects. The ordinary total
+`energy_residual` adds ideal net outward bath heat along with outward Poynting
+work and electron enthalpy. Ion birth and exit energy remains part of the
+existing particle receipt.
+
+Schema 4 stores the fixed face parameters, boundary policy, and accepted
+boundary heat history in raw checkpoints and checksummed archives. It also
+stores the interior conductive receipt when that model is active. Restore
+requires the same fixed geometry, bath and interior diffusion configuration,
+and validates the signed and cumulative energy balances before publication.
+Insulated schemas 1–3 keep their existing payloads.

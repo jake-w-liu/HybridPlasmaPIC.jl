@@ -21,6 +21,7 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
 
 function _open_hall_checkpoint_schema(st)
     st.thermal === nothing && return 1
+    _open_hall_electron_bath(st) === nothing || return 4
     return _open_hall_conduction(st) === nothing ? 2 : 3
 end
 
@@ -28,7 +29,8 @@ function _open_hall_checkpoint_fields(st)
     schema = _open_hall_checkpoint_schema(st)
     schema == 1 && return _OPEN_HALL_CHECKPOINT_FIELDS
     schema == 2 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
-    return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
+    schema == 3 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
+    return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history, :bath_history)
 end
 
 function _open_hall_checkpoint_keys(s, required)
@@ -62,8 +64,9 @@ function _open_hall_checkpoint_rng_metadata(st, s)
         _open_hall_register_owned!(remember, backing, owned, st)
         thermal = get(s, :thermal_history, nothing)
         conduction = get(s, :conduction_history, nothing)
+        bath = get(s, :bath_history, nothing)
         for value in (
-            s.species, s.fields, s.source, s.last_report, thermal, conduction,
+            s.species, s.fields, s.source, s.last_report, thermal, conduction, bath,
             _collisional_rng_buffers(s.rng),
         )
             _visit_checkpoint_objects(remember, value; backing)
@@ -91,7 +94,10 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     s.rng_algorithm === typeof(st.rng) && typeof(s.rng) === typeof(st.rng) ||
         throw(ArgumentError("open Hall checkpoint stock RNG algorithm must match the destination"))
     _validate_collisional_rng(s.rng)
-    _open_hall_phase_values(st, s.initialized, s.time, s.step, s.last_dt, s.last_report)
+    bath_history = get(s, :bath_history, nothing)
+    _open_hall_validate_bath_history(_open_hall_electron_bath(st), bath_history, s.step)
+    outward_heat = _open_hall_bath_outward(_open_hall_bath_last(bath_history))
+    _open_hall_phase_values(st, s.initialized, s.time, s.step, s.last_dt, s.last_report, outward_heat)
     s.floor_count isa Int && s.floor_count == 0 ||
         throw(ArgumentError("open Hall checkpoint requires an inactive density floor"))
 
@@ -154,6 +160,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     if st.thermal !== nothing
         _open_hall_validate_thermal_history(
             st, s.thermal_history, fields.pe, s.step, s.last_report, s.source.cumulative,
+            bath_history,
         )
         _open_hall_complete_fields!(st, fields)
         for name in (:E, :J, :gradp, :ninv)
@@ -161,8 +168,11 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
                 throw(ArgumentError("open Hall checkpoint $name differs from completed pressure and fields"))
         end
     end
+    conduction_history = get(s, :conduction_history, nothing)
     if _open_hall_conduction(st) !== nothing
-        _open_hall_validate_conduction_history(s.conduction_history, s.step)
+        _open_hall_validate_conduction_history(conduction_history, s.step)
+    elseif conduction_history !== nothing
+        throw(ArgumentError("open Hall checkpoint without interior conduction carries diffusion history"))
     end
     _open_hall_direct_state(st, fields.B)
     return populations, fields
@@ -197,8 +207,13 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
         state = merge(state, (thermal_history = st.thermal.history[],))
     end
     conduction = _open_hall_conduction(st)
-    if conduction !== nothing
-        state = merge(state, (conduction_history = conduction.history[],))
+    bath = _open_hall_electron_bath(st)
+    if conduction !== nothing || bath !== nothing
+        history = conduction === nothing ? nothing : conduction.history[]
+        state = merge(state, (conduction_history = history,))
+    end
+    if bath !== nothing
+        state = merge(state, (bath_history = bath.history[],))
     end
     # Live metadata links were checked by the boundary owner before detachment.
     # One whole-graph copy preserves actual physical/source/stream values.
@@ -231,6 +246,7 @@ function _restore_checkpoint_state!(st::OpenHallHybrid, species::AbstractVector,
         saved.last_report,
         st.thermal === nothing ? nothing : saved.thermal_history,
         _open_hall_conduction(st) === nothing ? nothing : saved.conduction_history,
+        get(saved, :bath_history, nothing),
     )
 end
 
@@ -241,7 +257,8 @@ Atomically save `:open_hall_hybrid` fields, ordered particles, synchronous phase
 source/ID/energy histories, fixed policy, detached last report and full stock
 RNG. Isothermal states use schema 1 and nonconducting evolving pressure uses
 schema 2. Conducting pressure uses schema 3 with its fixed conductivity,
-insulated conductive boundary policy and exact history. Initialized completed
+insulated conductive boundary policy and exact history. Schema 4 adds the fixed
+Robin heat configuration and its separate accepted face history. Initialized completed
 boundaries only. The raw checkpoint has no separate checksum; `archive_run`
 uses the existing checksummed run container.
 """

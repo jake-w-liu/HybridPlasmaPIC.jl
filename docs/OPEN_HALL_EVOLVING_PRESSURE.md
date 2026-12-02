@@ -89,6 +89,10 @@ states retain schema 1.
 
 ## Insulated conductive heat flux
 
+The internal edge model below also composes with the optional
+[Robin electron bath](OPEN_HALL_THERMAL_BATH.md). That separate policy supplies
+the physical exterior face heat while retaining this interior diffusion.
+
 Set `electron_conductivity` to a positive constant to add isotropic diffusion
 in the same actual pressure stages. Omit it or use zero to retain the
 nonconducting pressure map. The temperature is `Θ = p/n` using positive
@@ -144,5 +148,5 @@ insulated boundary policy and completed conduction ledger, alongside the
 existing pressure and physical/RNG phase. Schemas 1 and 2 retain their
 original payloads. Runtime, mixed-resolution diffusion, reflection,
 continuation and resource qualification remain pending. Cold states,
-field-aligned or flux-limited open conduction, imposed wall heat flux,
-dissipative heating, inertia and material/sheath physics remain open.
+field-aligned or flux-limited open conduction, arbitrary prescribed wall heat
+flux, dissipative heating, inertia and material/sheath physics remain open.
