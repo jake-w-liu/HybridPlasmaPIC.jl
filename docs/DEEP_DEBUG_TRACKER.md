@@ -43,7 +43,7 @@ integration branch merges that exact commit and retains its test registration.
 The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46871174440)
 was canceled. Exact-revision CI for the combined candidate remains open.
 
-The current milestone rows contain 23 legacy checks, one complete milestone and 55 open. Checked or complete rows account for 30.4% of the 79-row checklist. The 44 work packages contain two complete, three science accepted, 35 in progress and four open. New implementations and partial checks stay in the evidence tables until their corresponding gates are met. [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md) · [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md).
+The current milestone rows contain 23 legacy checks, one complete milestone and 55 open. Checked or complete rows account for 30.4% of the 79-row checklist. The 44 work packages contain two complete, three science accepted, 36 in progress and three open. New implementations and partial checks stay in the evidence tables until their corresponding gates are met. [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md) · [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md).
 
 The current pass prioritizes implementation and source review. New test design
 and execution follow the implementation sweep. The published validation branch
@@ -54,12 +54,13 @@ recorded in the shared workspace. The published candidate `48af2c9` had all
 
 The local simulator integration includes the initial TPS source at `45db66e`
 and the later studies and follow-ups from `research/tps-studies-integration`
-through `c558202`. Merge `c043872`
+through `b49c696`. Merge `c043872`
 preserves both changelog additions and the paper verifier's checked-byte
 reads and independent fitting checks. Follow-up merge `3c98f65` adds the
 native magnetic pulse, endpoint rates, prepared forecast and force CLI.
-Merge `7c1f2b3` adds the follow-up forecast CLI and scoring changes. The
-four initial and ten extended test files are registered in CI group 2. All
+Merge `7c1f2b3` adds the forecast CLI and scoring follow-up. Merge `ecf10ab`
+adds the prepared-wave seed and the independent census replay. CI group 2
+registers four initial and eleven extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
 the merged simulator tree, full study review and independent archive
@@ -80,11 +81,18 @@ name and revision. Archive refs preserve the removed revisions. One
 December 2 scan counted 348 registrations and zero prunable, with 199
 integrated checkouts that still had local files or edits, 131 whose tips
 were outside the candidate's history, and 18 protected checkouts. The latest
-count after archiving the aligned tensor heat, persistent collision and Metal
-hybrid handoffs was 350 registrations and zero prunable. The released
-simulator and accepted paper source will share the canonical
-`main`. Retire auxiliary branches after their accepted contents reach
-`main` and its CI passes.
+count before the consolidation was 354 registrations. The consolidation
+removed 25 sibling checkouts with byte-identical committed changes in the
+integration history. The original tips are under `refs/archive/hpic-integrated/`.
+The one ignored manifest was moved to `hpic-worktree-local-files/` under the
+shared Git directory. The Git metadata receipt
+`hpic-worktree-cleanup/receipt-95756f00a1f4.jsonl` records each original path,
+revision and matching integration commit. The post-removal inventory found
+329 registrations and zero prunable. At that snapshot, 216 retained local
+content, 89 clean or manifest-only tips lacked an exact accounting in the
+candidate, and 24 were protected, including the main and paper checkouts.
+The released simulator and accepted paper source will share `main`. Retire
+auxiliary branches after their accepted contents reach `main` and its CI passes.
 
 | Surface | Fresh audit entry points and obligations | Coverage at this snapshot |
 | --- | --- | --- |
@@ -158,7 +166,10 @@ simulator and accepted paper source will share the canonical
 | Insulated open Hall conduction | Each edge moves equal and opposite internal energy through the actual SBP volumes. A directional conductivity tuple scales each axis consistently with the controller’s row bound and schema 6. Exact edge entropy and the rounded rate increment stay separate. | The coupled RK4 and controller retain positivity, a diffusion step bound and separate enthalpy. Schema 3 checks the conductive configuration and history. Mixed-grid refinement and exact-head runtime remain open. [Open conduction](OPEN_HALL_EVOLVING_PRESSURE.md#insulated-conductive-heat-flux). |
 | Open Hall Robin electron heat | Each actual stage exchanges signed heat at its SBP face with a fixed-temperature bath. Inward and outward work, joint entropy and represented rate defect use the same local stage pressure and density. | The accepted fine-stage receipt enters total energy balance separately from enthalpy. Schema 4 validates the policy and restores both face histories. Physical relaxation, rejection, restart and runtime remain open. [Robin heat](OPEN_HALL_THERMAL_BATH.md). |
 | Global-cell Coulomb stream | A stock rank RNG follows whichever rank owns a cell and the order in which it visits records. The opt-in mode orders by stable particle ID and keys draws to the physical cell and source phase. | Actual-pencil ES/EM restore reuses the bare field remappers, retains the source epoch and checks global charge and particle moments before publication. MPI runtime, statistics and device sources remain open. [Global stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). |
-| Reduced drag coupled to relativistic EMPIC | Apply the reduced drag after the staggered Lorentz kick and before the current-generating drift. The first receipt covers the physical half interval after initialization. | The coupled source, mechanical energy/momentum sink and raw/archive path are source reviewed. Full radiation physics, independent validation and resource gates remain open. [Radiating EMPIC](RADIATING_EMPIC.md). |
+| Reduced drag coupled to relativistic EMPIC | Apply reduced drag after each actual Lorentz kick, before current-generating drift. The first receipt covers the physical half interval after initialization. | Local commits `7e19a73` and `3d4ac5f` couple fixed dividing and persistent staggered schedules through the canonical kick loops and use restart schemas 2 and 3. Independent cadence, current, order and resource qualification remain open. [Radiation and current](RADIATING_EMPIC.md#time-levels-and-current). |
+| Native pencil gyrotropic electron pressure | Both pressures evolve with Hall RK4 using native derivatives of the represented tensor and stage electron strain. | Local commit `7856e03` retains both pressure arrays, tensor force, thermal history and matching or changed-layout restart. New actual-rank manufactured evolution, rollback, restart and cost remain open. [Native pencil CGL](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-gyrotropic-electrons). |
+| Conservative gyrocentre pairs | Same-population equal-weight pairs conserve their parallel momentum and total kinetic energy before rounding. The new magnetic moments refresh finite-radius field coupling. | Local commit `054b799` records exact represented rounding, field work and RNG state in schema 9. Independent distribution and invariant checks, restart and cost remain open. [Pair relaxation](SLAB_GYROKINETIC.md#optional-conservative-gyrocentre-pair-relaxation). |
+| Planar compatible implicit Yee | Exact tensor-orbit current and paired gathers enter the shared Newton solve. Periodic incidence conditions the endpoint and the original represented Maxwell and Gauss rows gate publication. | Local commit `95756f0` admits both kinematics in periodic 2D3V and adds schema-4 restart. Independent oblique reference cases, multiple wraps, work, restart and resource qualification remain open. [Planar model](IMPLICIT_YEE_EM.md#planar-periodic-geometry). |
 | Charged transverse conductivity | Damping only transverse E/B leaves the closed 1D continuity and plate equations unchanged. Work is evaluated across the actual charged map before the final damping half. | Graded attenuation, exact per-face loss and matching active restart are source reviewed. Reflection, runtime and open particle coupling remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md). |
 | Full winding in compatible implicit Yee | A full period has nodal basis integral `dx` and edge integral 1. Both are exact on the admitted tiling and apply to each signed full winding before the original short remainder. | The original continuity, work and residual gates still cover the expanded path. Schema 2 restores valid schema 1 and uses the expanded rule on later steps. Runtime and broader geometry remain open. [Implicit Yee](IMPLICIT_YEE_EM.md). |
 | Compatible adaptive Yee fields | The 3D hierarchy supplies oriented leaf faces, split coarse/fine edge lines and periodic seam pairs. Leaf Hodge weights and shared face traces give reciprocal curl operators and exact admissible constant-field checks. | Topology, conservative restriction, vacuum evolution, both Gauss diagnostics and fixed-topology restart are source reviewed. Convergence, remeshing and local time remain open. [Adaptive vacuum](ADAPTIVE_MAXWELL_VACUUM.md). |

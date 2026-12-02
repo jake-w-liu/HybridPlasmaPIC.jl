@@ -68,6 +68,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 - `EvolvingCGLElectrons` advances both gyrotropic pressures with the Hall
   stages, with tensor Ohm force, pressure-work diagnostics and restart.
   [Evolving gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md).
+  Native periodic MPI pencils also advance both pressures and retain the
+  tensor force in matching and repartitioned schema-7 base checkpoints.
+  [Native pencil gyrotropic electrons](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-gyrotropic-electrons).
 - The toroidal annulus can evolve pressure with a calibrated Raycon electron
   absorption profile, including applied and outside power and restart.
   [Raycon heating](docs/RAYCON_ANNULUS_HEATING.md).
@@ -79,7 +82,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   stocks and schema-3 birth provenance. [Neutral streams](docs/IONIZING_ELECTROSTATIC.md#finite-neutral-velocity-distribution).
 - Compatible implicit Yee EMPIC integrates full signed periodic windings in
   the same charge-conserving current and gathers. Schema 2 records the expanded
-  path rule and accepts valid schema-1 state. [Implicit Yee](docs/IMPLICIT_YEE_EM.md).
+  path rule and accepts valid schema-1 state. The planar 2D3V model uses
+  paired tensor-orbit gathers and currents, checks both Gauss constraints, and
+  retains its state in schema 4. [Implicit Yee](docs/IMPLICIT_YEE_EM.md).
 - The toroidal annulus has a deterministic finite-temperature rigid-rotation
   load and its matching analytic electron-pressure seed.
   [Rotating load](docs/TOROIDAL_ANNULUS_HYBRID.md#finite-temperature-rotating-load).
@@ -102,6 +107,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   perpendicular polarization. Staged magnetic moments drive both rings and
   mirror forces, with local kinetic and field work in schema-5 restart.
   [Pitch scattering](docs/SLAB_GYROKINETIC.md#optional-local-lorentz-pitch-diffusion).
+- Constant-guide electrostatic slabs can relax equal-weight gyrocentre pairs
+  in one physical cell. The source tracks represented momentum and kinetic
+  rounding, finite-radius field work, and RNG state in schema 9.
+  [Conservative pairs](docs/SLAB_GYROKINETIC.md#optional-conservative-gyrocentre-pair-relaxation).
 - The reduced electromagnetic slab advances signed kinetic gyrocentres and the
   parallel vector potential using one gyroaveraged current and force coupling.
   Schema 8 retains the canonical phase, magnetic energy and current diagnostics.
@@ -172,8 +181,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Actual-pencil collisional ES and EM PIC accept `collision_seed` for a
   reproducible global-cell draw stream with matching or changed-layout restart.
   [Collision streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
-- `RadiatingEMPICStepper` couples reduced drag to the relativistic periodic
-  EMPIC motion and current, with a mechanical loss ledger and full restart.
+- `RadiatingEMPICStepper` couples reduced drag to the due relativistic
+  periodic EMPIC kicks that drive the current. Schemas 2 and 3 retain dividing
+  and persistent staggered schedules and their mechanical loss ledger.
   [Radiating EMPIC](docs/RADIATING_EMPIC.md).
 - `YeeElectromagneticPIC` can advance charged particles and fields with graded
   transverse field attenuation, exact per-face loss, and raw/archive restart.

@@ -52,7 +52,7 @@ Acceptance dependencies below govern when a package can close, rather than forci
 | Physical validation | P25–P28 alongside all lanes | Independent references/data may proceed without production edits; coordinate shared examples and case labels |
 | Final audit/release | P42–P43 after dependency joins | No concurrent source changes during final acceptance snapshot |
 
-An agent receives a sizeable independent slice, exact allowed paths and a handoff boundary. Never assign two writers to the same actual path across worktrees. Integration lead owns imports/exports/registrations/docs and merges; agents propose hunks for shared paths. Stop or finish overlapping writers before applying formatting or patches. A frozen handoff includes complete files/patch, base/head/hash, all callers, formulas, schema, source review and pending gates. All Codex workers are now finished; no ownership is implicitly active.
+An agent receives a sizeable independent slice, exact allowed paths and a handoff boundary. Never assign two writers to the same actual path across worktrees. Integration lead owns imports/exports/registrations/docs and merges; agents propose hunks for shared paths. Confirm a handoff before applying potentially overlapping formatting or patches. A frozen handoff includes complete files or a patch, base and head commits, all callers, formulas, schema, source review and pending gates. See the [current implementation workflow](IMPLEMENTATION_WORKFLOW.md) for ownership.
 
 ## Acceptance contract for every package
 
@@ -214,7 +214,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P08](#p08).
 
-**Current state:** Charged ES/EM/hybrid/Maxwell and restart source exists. **Operator status:** open; owner not assigned.
+**Current state:** In progress. Actual 2/4/8-rank controls and earlier two-rank physical controls ran on the baseline. Production vacuum and charged families carry matching and changed-layout restart. Exact-candidate lifecycle, asymmetric rejection and resource qualification remain open. [Audit evidence](DEEP_DEBUG_TRACKER.md#current-progress).
 
 **Read/change canonical owners:** `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_hybrid.jl`, `tools/ci_distributed_fft.jl`.
 
@@ -227,7 +227,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P09](#p09), [P35](#p35).
 
-**Current state:** Actual-pencil hybrid evolves scalar pressure, constant conduction and Ohmic induction with paired Joule heating. Schema 4 retains the full electric field and ideal particle force. Bare ES and EMPIC route CIC or TSC forces and moments. EMPIC supports relativistic motion with the same shape in the physical midpoint current. Periodic hybrid also routes CIC or TSC through its carried-force gather and batched exact charge and momentum exchange. Matching and repartitioned codecs bind the active policies, with schema 6 for TSC hybrid. MPI runtime, collisional shapes, tensor closures, schedules and broader source intersections remain open. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
+**Current state:** Actual-pencil hybrid evolves scalar pressure, constant conduction and Ohmic induction with paired Joule heating. Schema 4 retains the full electric field and ideal particle force. Bare ES and EMPIC route CIC or TSC forces and moments. EMPIC supports relativistic motion with the same shape in the physical midpoint current. Periodic hybrid also routes CIC or TSC through its carried-force gather and batched exact charge and momentum exchange. Matching and repartitioned codecs bind the active policies, with schema 6 for TSC hybrid. Ideal CGL now advances both gyrotropic pressures, uses the native divergence of the represented pressure tensor, and retains both pressures and that force in base schema 7. New MPI execution, wider tensor closures, collisional shapes, schedules and broader source intersections remain open. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
 
 **Read/change canonical owners:** `ext/pencil_hybrid.jl`, `ext/pencil_particles.jl`, `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`.
 
@@ -331,7 +331,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P16](#p16), [P04](#p04).
 
-**Current state:** Spectral and compatible periodic Yee maps exist. The 1D3V periodic Yee map supports signed winding integrals and a relativistic proper-momentum solve with a discrete-gradient orbit, bounded physical energy change and schema-3 restart. Independent relativistic and classical coupled solves, wider compatible forms and material boundaries remain open. [Implicit Yee](IMPLICIT_YEE_EM.md).
+**Current state:** Spectral and compatible periodic Yee maps exist. The 1D3V periodic Yee map supports signed winding integrals and a relativistic proper-momentum solve with a discrete-gradient orbit, bounded physical energy change and schema-3 restart. The planar 2D3V map pairs exact tensor orbit gathers and currents, verifies both Gauss constraints and publishes raw and archive schema 4 for either kinematics. Independent coupled solves, compatible D3, materials and backend qualification remain open. [Implicit Yee](IMPLICIT_YEE_EM.md).
 
 **Read/change canonical owners:** `src/integrators/implicit_em.jl`, `src/integrators/implicit_yee_em.jl`, `src/io/implicit_em_checkpoint.jl`.
 
@@ -383,7 +383,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P21](#p21), [P20](#p20), [P35](#p35).
 
-**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity at every stage. Both polarization policies support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and symplectic factor. The constant-guide reduced electromagnetic slab uses paired polarization and couples canonical parallel momentum to the projected ring-adjoint Ampère row. Schema 8 rechecks that row and binds the canonical phase and field energy. Runtime, Alfvén and FLR validation, general geometry, delta-f, finite-Larmor collisions and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
+**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity at every stage. Both polarization policies support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and symplectic factor. The constant-guide reduced electromagnetic slab uses paired polarization and couples canonical parallel momentum to the projected ring-adjoint Ampère row. Schema 8 rechecks that row and binds the canonical phase and field energy. Equal-weight pairs from the same population can now relax in one physical cell of the constant-guide electrostatic slab. Finite-radius field refresh, represented kinetic and momentum rounding, and RNG restart use schema 9. Runtime, Alfvén and FLR validation, general geometry, delta-f, wider collision laws and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
 
 **Read/change canonical owners:** `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/models/slab_gyrokinetic_em.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`, `src/particles/collisions.jl`.
 
@@ -591,7 +591,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag uses the actual EMPIC drift, and calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, broader feedback and radiation remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
+**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag acts at each due Lorentz kick before current-generating drift. Raw and archive schemas 2 and 3 retain fixed dividing substeps and persistent staggered deadlines. Calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, full-time radiation coupling and broader feedback remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
 
 **Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 

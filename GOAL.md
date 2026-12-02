@@ -51,6 +51,13 @@ presence, a focused test or a green primitive does not close a package.
   fast-forward `main` → record evidence. A post-merge source change needs a new
   exact-head run.
 
+## Current progress
+
+The [audit and implementation tracker](docs/DEEP_DEBUG_TRACKER.md) records the
+current integration, workspace cleanup, and CI evidence. See the
+[implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md) for the current
+source-first and publication sequence.
+
 ## Progress snapshot at goal start
 
 | Item | State |
