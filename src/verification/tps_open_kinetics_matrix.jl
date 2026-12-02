@@ -52,7 +52,8 @@ function _sandwich!(D, o, z, blocks, localcols, phase, damping = nothing)
 end
 
 function _accumulate_matrix!(out, g, o, s, f, df; cell_damping = nothing)
-    damping = isnothing(cell_damping) ? nothing : [iszero(c) ? 0.0 : cell_damping[c] for c in o.cell]
+    damping =
+        isnothing(cell_damping) ? nothing : [iszero(c) ? 0.0 : cell_damping[c] for c in o.cell]
     iszero(f) && iszero(df) && return
     cells = sort!(unique(filter(!iszero, o.cell)))
     isempty(cells) && return
