@@ -217,17 +217,22 @@ end
 )
 @inline _pencil_cic_node(st, offset, n) =
     ntuple(d -> HybridPlasmaPIC._wrapped_cell(st[d][1] + offset[d] - 1, n[d]), 3)
+@inline _pencil_particle_anchor(ps, g, p) =
+    _pencil_cic_node(_pencil_cic_stencil(ps, g, p), (1, 1, 1), g.n)
 @inline _pencil_particle_owner(ps, g, layout, p) =
-    _pencil_node_owner(layout, _pencil_cic_node(_pencil_cic_stencil(ps, g, p), (1, 1, 1), g.n))
+    _pencil_node_owner(layout, _pencil_particle_anchor(ps, g, p))
 
-function _pencil_owned_particles(species, g, layout)
+_pencil_owned_particles(species, g, layout::_PencilParticleLayout) =
+    _pencil_owned_particles(species, g, layout.by_rank[layout.rank])
+
+function _pencil_owned_particles(species, g, owned::NTuple{3,UnitRange{Int}})
     for ps in species, p in eachindex(ps.weight)
         all(d -> zero(eltype(ps)) <= ps.x[d][p] < g.L[d], 1:3) || throw(
             ArgumentError(
                 "particle positions must be in the canonical periodic interval; refresh the distributed field",
             ),
         )
-        _pencil_particle_owner(ps, g, layout, p) == layout.rank || throw(
+        _pencil_contains(owned, _pencil_particle_anchor(ps, g, p)) || throw(
             ArgumentError("particle is not on its CIC anchor owner; refresh the distributed field"),
         )
     end

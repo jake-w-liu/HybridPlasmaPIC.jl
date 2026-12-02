@@ -475,3 +475,150 @@ end
         @test iszero(report.physical_neutrality_residual)
     end
 end
+
+# Test-only global bitwise oracle on the 4^3 fixture. Each source rank contributes
+# just its disjoint field cells and marker-ID columns, so unsigned sum retains
+# the raw bits (including signed zero) of every represented value.
+Base.@nospecializeinfer function _pencil_global_es_snapshot(
+    @nospecialize(model),
+    @nospecialize(species),
+    comm,
+)
+    fields = zeros(UInt64, 4, 4, 4, 4)
+    particles = zeros(UInt64, 9, 64)
+    if model !== nothing
+        for (c, field) in enumerate((model.E..., model.rho))
+            view = PencilArrays.global_view(field)
+            for I in CartesianIndices(view)
+                fields[Tuple(I)..., c] = reinterpret(UInt64, view[I])
+            end
+        end
+        ps = only(species)
+        for (p, id) in enumerate(ps.id)
+            for d = 1:3
+                particles[d, id] = reinterpret(UInt64, ps.x[d][p])
+                particles[d+3, id] = reinterpret(UInt64, ps.v[d][p])
+            end
+            particles[7, id] = reinterpret(UInt64, ps.weight[p])
+            particles[8, id] = UInt64(ps.tag[p])
+            particles[9, id] += 1
+        end
+    end
+    return MPI.Allreduce(fields, +, comm), MPI.Allreduce(particles, +, comm)
+end
+
+@testset "Actual-pencil electrostatic restart on more ranks" begin
+    comm = MPI.COMM_WORLD
+    rank = MPI.Comm_rank(comm)
+    half = MPI.Comm_size(comm) ÷ 2
+    source_comm = MPI.Comm_split(comm, rank < half ? 0 : nothing, rank)
+    directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
+    source, source_species = nothing, nothing
+    try
+        if rank < half
+            g = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm = source_comm)
+            source_species = _pencil_charged_species(source_comm)
+            source = distributed_electrostatic_pic(
+                g, source_species; grid_dc = :project, background_charge = -1.0,
+            )
+            init_espic!(source, source_species)
+            step_espic!(source, source_species, 1 / 32)
+            save_mpi_checkpoint(directory, source)
+        end
+        MPI.Barrier(comm)
+        expected = _pencil_global_es_snapshot(source, source_species, comm)
+        g = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)
+        species = [ParticleSet{3,Float64}(0; q = 1, m = 1)]
+        model = distributed_electrostatic_pic(
+            g, species; grid_dc = :project, background_charge = -1.0,
+        )
+        fields = (model.E..., model.rho)
+        phase = (model.initialized, model.primed, model.last_dt, model.time, model.step)
+        caches = (model._species_scalars,)
+        before = _pencil_boundary(fields, species, phase, caches)
+        @test_throws ArgumentError load_mpi_checkpoint!(model, directory)
+        inconsistent = try
+            load_mpi_checkpoint!(model, directory; repartition = rank != 0)
+            nothing
+        catch err
+            err isa Union{ArgumentError,ErrorException} || rethrow()
+            err
+        end
+        @test inconsistent isa (rank == 0 ? ErrorException : ArgumentError)
+        @test isequal(_pencil_boundary(fields, species, phase, caches), before)
+
+        # Permute the actual parent arrays of the first saved source file. The
+        # cyclic permutation differs from its inverse, and all rewritten bytes
+        # receive their real digests. The physical checkpoint stays identical.
+        legacy_box = if rank == 0
+            ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+            manifest_path = joinpath(directory, ext._PENCIL_ES_MANIFEST)
+            manifest = ext._pencil_es_manifest(manifest_path, source, half)
+            path = joinpath(directory, manifest.generation, manifest.rank_files[1])
+            state = ext._pencil_es_rank_state(path, manifest.rank_sha256[1])
+            inverse_order = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
+            order = (2, 3, 1)
+            reorder(array) = permutedims(permutedims(array, inverse_order), order)
+            data = (E = map(reorder, state.fields.E), rho = reorder(state.fields.rho))
+            permuted = merge(state, (permutation = order, parent_size = size(data.rho), fields = data))
+            HybridPlasmaPIC._atomic_serialize(path, permuted)
+            digests = Base.setindex(manifest.rank_sha256, ext._pencil_es_file_digest(path), 1)
+            HybridPlasmaPIC._atomic_serialize(
+                manifest_path, ext._pencil_es_envelope(merge(manifest, (rank_sha256 = digests,))),
+            )
+            saved_length = filesize(path)
+            open(path, "a") do file
+                write(file, UInt8(0))
+            end
+            (manifest.owned_ranges[1], path, saved_length)
+        else
+            nothing
+        end
+        box, path, saved_length = MPI.bcast(legacy_box, 0, comm)
+        own = PencilArrays.range_local(model.rho, PencilArrays.LogicalOrder())
+        overlaps = all(d -> !isdisjoint(own[d], box[d]), 1:3)
+        corrupt = try
+            load_mpi_checkpoint!(model, directory; repartition = true)
+            nothing
+        catch err
+            err isa Union{ArgumentError,ErrorException} || rethrow()
+            err
+        end
+        @test corrupt isa (overlaps ? ArgumentError : ErrorException)
+        @test isequal(_pencil_boundary(fields, species, phase, caches), before)
+        MPI.Barrier(comm)
+        if rank == 0
+            open(path, "r+") do file
+                truncate(file, saved_length)
+            end
+        end
+        MPI.Barrier(comm)
+        @test load_mpi_checkpoint!(model, directory; repartition = true) === model
+        @test model.initialized[] && model.primed[]
+        @test model.step[] == 1 && model.time[] == model.last_dt[] == 1 / 32
+        @test _pencil_global_es_snapshot(model, species, comm) == expected
+        _pencil_inventory(species, model.rho, comm)
+
+        # Follow both trajectories from the saved boundary at another duration.
+        # FFT and native gather rounding can differ across physical pencils.
+        if source !== nothing
+            step_espic!(source, source_species, 3 / 128)
+        end
+        next_source = _pencil_global_es_snapshot(source, source_species, comm)
+        step_espic!(model, species, 3 / 128)
+        next_dest = _pencil_global_es_snapshot(model, species, comm)
+        @test model.step[] == 2 && model.time[] == 7 / 128 && model.last_dt[] == 3 / 128
+        @test next_dest[2][7:9, :] == next_source[2][7:9, :]
+        for (dest, reference) in (
+            (next_dest[1], next_source[1]), (next_dest[2][1:6, :], next_source[2][1:6, :]),
+        )
+            values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
+            @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
+        end
+        _pencil_inventory(species, model.rho, comm)
+    finally
+        MPI.Barrier(comm)
+        rank == 0 && rm(directory; recursive = true)
+        rank < half && MPI.free(source_comm)
+    end
+end
