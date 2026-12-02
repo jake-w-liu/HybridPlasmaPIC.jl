@@ -2,6 +2,7 @@ const _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS = (
     :integrator, :schema_version, :integrator_policy, :field_phase, :config,
     :time, :step, :last_dt, :density, :momentum, :fields, :last_impulse, :history,
 )
+const _YEE_FLUID_ION_CHECKPOINT_FIELDS = (_YEE_COLD_ELECTRON_CHECKPOINT_FIELDS..., :ions)
 
 function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
     config = (
@@ -16,18 +17,27 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         electron_charge = model.electron_charge,
         mean_electric_x = model.mean_electric_x,
     )
-    _barotropic_electrons(model) || return config
-    return merge(config, (pressure_coefficient = model.pressure_coefficient,))
+    _barotropic_electrons(model) &&
+        (config = merge(config, (pressure_coefficient = model.pressure_coefficient,)))
+    ions = model._ions
+    ions === nothing && return config
+    return merge(config, (ion_cloud_width = ions.shape.half_width, species = ions.binding))
 end
 
-_electron_fluid_checkpoint_policy(model) = _barotropic_electrons(model) ?
-    (2, :barotropic_rusanov_boris_sourced_yee_v2) :
-    (1, :conservative_donor_boris_sourced_yee_v1)
+function _electron_fluid_checkpoint_policy(model)
+    if model._ions !== nothing
+        tag = _barotropic_electrons(model) ? :periodic_cloud_barotropic_ions_v3 :
+              :periodic_cloud_cold_ions_v3
+        return 3, tag
+    end
+    return _barotropic_electrons(model) ? (2, :barotropic_rusanov_boris_sourced_yee_v2) :
+           (1, :conservative_donor_boris_sourced_yee_v1)
+end
 
 function _cold_checkpoint_locked(model::YeeColdElectronFluid)
     _cold_storage(model)
     schema, policy = _electron_fluid_checkpoint_policy(model)
-    return (
+    data = (
         integrator = :yee_cold_electron_fluid,
         schema_version = schema,
         integrator_policy = policy,
@@ -41,6 +51,13 @@ function _cold_checkpoint_locked(model::YeeColdElectronFluid)
         fields = (E = model.fields.E, B = model.fields.B),
         last_impulse = model.last_impulse,
         history = _cold_history(model),
+    )
+    ions = model._ions
+    ions === nothing && return data
+    return merge(
+        data,
+        (ions = (species = [_checkpoint_particle_state(ps) for ps in ions.species],
+                 history = ions.history[]),),
     )
 end
 
@@ -81,7 +98,7 @@ _electron_fluid_check_transport_loss(history::_YeeColdElectronHistory) =
     history.last.transport_loss <= history.cumulative.transport_loss
 _electron_fluid_check_transport_loss(::_YeeBarotropicElectronHistory) = true
 
-function _cold_validate_history(saved, model, fields)
+function _cold_validate_history(saved, model, fields, ion_charge)
     history = saved.history
     expected = _barotropic_electrons(model) ? _YeeBarotropicElectronHistory : _YeeColdElectronHistory
     history isa expected || throw(ArgumentError("electron-fluid checkpoint history policy differs"))
@@ -97,8 +114,8 @@ function _cold_validate_history(saved, model, fields)
 
     kinetic = _cold_total_kinetic(model, saved.density, saved.momentum)
     field = _cold_total_field(model, fields)
-    charge = _cold_total_charge(model, saved.density)
-    gauss = _cold_gauss_error(model, saved.density, fields.E[1])
+    charge = _cold_total_charge(model, saved.density, ion_charge)
+    gauss = _cold_gauss_error(model, saved.density, fields.E[1], ion_charge)
     volume = only(model.g.n) * _exact_rational(only(model.g.dx))
     kinetic == history.initial_kinetic + history.cumulative.kinetic_change &&
         field == history.initial_field + history.cumulative.field_change &&
@@ -115,7 +132,7 @@ function _cold_validate_history(saved, model, fields)
             throw(ArgumentError("unstepped cold-electron checkpoint must have zero source history"))
         ex = similar(fields.E[1])
         primitive = Vector{_YeeColdElectronQ}(undef, length(ex))
-        _cold_initial_electric!(ex, model, saved.density, primitive)
+        _cold_initial_electric!(ex, model, saved.density, primitive, ion_charge)
         isequal(ex, fields.E[1]) ||
             throw(ArgumentError("unstepped cold-electron checkpoint must match the periodic Gauss bootstrap"))
     elseif saved.step == 1
@@ -125,11 +142,43 @@ function _cold_validate_history(saved, model, fields)
     return nothing
 end
 
-function _validate_checkpoint_state(saved, model::YeeColdElectronFluid{T}) where {T}
+function _yee_fluid_check_saved_ions(saved, model::YeeColdElectronFluid{T}) where {T}
+    ions = model._ions
+    ions === nothing && return nothing
+    record = saved.ions
+    _validate_checkpoint_container(record, (:species, :history))
+    keys(record) == (:species, :history) && record.species isa Vector &&
+        length(record.species) == length(ions.binding) ||
+        throw(ArgumentError("checkpoint mobile ion inventory differs"))
+    populations = [_checkpoint_species(ps, Val(1), T) for ps in record.species]
+    _validate_yee_fluid_ions(populations, model.g)
+    isequal(_yee_fluid_ion_binding(populations), ions.binding) ||
+        throw(ArgumentError("checkpoint mobile ion counts, charges and masses must match"))
+    history = record.history
+    history isa _YeeFluidIonHistory && isfinite(history.initial_kinetic) &&
+        history.initial_kinetic >= 0 ||
+        throw(ArgumentError("invalid checkpoint mobile ion history"))
+    _kinetic_energy_rational(populations) == history.initial_kinetic + history.cumulative.kinetic_change ||
+        throw(ArgumentError("checkpoint mobile ion energy differs from the saved history"))
+    for (work, fluid) in zip((history.last, history.cumulative), (saved.history.last, saved.history.cumulative))
+        all(isfinite, work) && work.kinetic_change == work.lorentz_work + work.kick_storage &&
+            fluid.field_source == work.ion_current_work + work.electron_current_work + work.source_roundoff_work ||
+            throw(ArgumentError("checkpoint mobile ion work identity differs"))
+        saved.step == 0 && !all(iszero, work) &&
+            throw(ArgumentError("unstepped checkpoint mobile ion work must be zero"))
+    end
+    saved.step == 1 && history.last != history.cumulative &&
+        throw(ArgumentError("first mobile ion receipt must equal cumulative work"))
+    charge = _pyee_charge!(zeros(_YeeColdElectronQ, only(model.g.n)), populations, model.g, ions.shape)
+    return (; populations, history, charge)
+end
+
+function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where {T}
     _cold_arithmetic(T)
-    _validate_checkpoint_container(saved, _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS)
+    expected = model._ions === nothing ? _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS : _YEE_FLUID_ION_CHECKPOINT_FIELDS
+    _validate_checkpoint_container(saved, expected)
     schema, policy = _electron_fluid_checkpoint_policy(model)
-    length(keys(saved)) == length(_YEE_COLD_ELECTRON_CHECKPOINT_FIELDS) &&
+    length(keys(saved)) == length(expected) &&
         saved.integrator === :yee_cold_electron_fluid && saved.schema_version === schema &&
         saved.integrator_policy === policy &&
         saved.field_phase === :synchronized ||
@@ -158,17 +207,31 @@ function _validate_checkpoint_state(saved, model::YeeColdElectronFluid{T}) where
     _cold_fluid_data(saved.density, saved.momentum, only(model.g.n))
     _cold_fields(fields, model.g)
     _yee_validate_impulse(saved.last_impulse, model.g)
-    _yee_check_independent_arrays((
+    arrays = (
         saved.density, saved.momentum..., fields.E..., fields.B..., saved.last_impulse...,
-    ))
+    )
+    expected_history = _barotropic_electrons(model) ? _YeeBarotropicElectronHistory : _YeeColdElectronHistory
+    saved.history isa expected_history || throw(ArgumentError("electron-fluid checkpoint history policy differs"))
+    ions = _yee_fluid_check_saved_ions(saved, model)
+    leaves = ions === nothing ? () :
+             Tuple(a for ps in ions.populations for a in _yee_fluid_ion_arrays(ps))
+    _yee_check_independent_arrays((arrays..., leaves...))
+    ion_charge = ions === nothing ? nothing : ions.charge
     if saved.step > 0
+        dx = _exact_rational(only(model.g.dx))
+        ion_frequency = _yee_fluid_ion_frequency(ions === nothing ? nothing : ions.populations, dx)
         _electron_fluid_rest_limit(
-            model, saved.density, _exact_rational(saved.last_dt), _exact_rational(only(model.g.dx)),
+            model, saved.density, _exact_rational(saved.last_dt), dx,
             _exact_rational(model.c), _exact_rational(model.electron_charge),
-            _exact_rational(model.electron_mass),
+            _exact_rational(model.electron_mass), ion_frequency,
         )
     end
-    _cold_validate_history(saved, model, fields)
+    _cold_validate_history(saved, model, fields, ion_charge)
+    return ions
+end
+
+function _validate_checkpoint_state(saved, model::YeeColdElectronFluid)
+    _cold_validate_checkpoint(saved, model)
     return nothing
 end
 
@@ -179,7 +242,7 @@ function _restore_checkpoint_state!(model::YeeColdElectronFluid, state)
         # Validate the detached payload before writing any destination storage.
         # This also supports an in-memory state that references destination arrays.
         saved = deepcopy(state)
-        _validate_checkpoint_state(saved, model)
+        ions = _cold_validate_checkpoint(saved, model)
         copyto!(model.density, saved.density)
         for c = 1:3
             copyto!(model.momentum[c], saved.momentum[c])
@@ -190,6 +253,7 @@ function _restore_checkpoint_state!(model::YeeColdElectronFluid, state)
         model.step[] = saved.step
         model.last_dt[] = saved.last_dt
         model._history[] = saved.history
+        ions === nothing || _yee_fluid_publish_ions!(model._ions, ions.history, ions.populations)
         return model
     finally
         _cold_release(model)
@@ -204,6 +268,7 @@ Save or restore an initialized synchronized electron-fluid state, including the
 fixed timestep phase, physical fields and conservative source history.
 The configured fixed ion profile and geometry must match the destination.
 Schema 2 additionally retains the fixed barotropic pressure law and work history.
+Schema 3 keeps the synchronized mobile ion populations and coupled work.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

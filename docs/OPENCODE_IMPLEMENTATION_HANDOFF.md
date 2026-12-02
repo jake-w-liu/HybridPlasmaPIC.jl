@@ -630,7 +630,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P35](#p35), [P40](#p40), [P17](#p17).
 
-**Current state:** Cell-local ion drag evolves electron recoil and heat. Periodic gyrotropic pressure evolves both pressures with the Hall stages and tensor work. A periodic finite-mass electron fluid advances with Maxwell and immobile ions, including optional barotropic pressure. Mobile-ion quasineutral inertia, independent temperature evolution and full nongyrotropic tensors remain open. [Spatial drag](ELECTRON_ION_CELL_DRAG.md) · [Gyrotropic pressure](EVOLVING_GYROTROPIC_ELECTRONS.md) · [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
+**Current state:** Cell-local ion drag evolves recoil and heat. Periodic gyrotropic pressure evolves both pressures with Hall stages. The periodic finite-mass Yee fluid couples cold or barotropic electrons and optional kinetic ions through the same Maxwell update, with combined charge and separate work. Quasineutral inertia, independent temperature evolution and full nongyrotropic tensors remain open. [Spatial drag](ELECTRON_ION_CELL_DRAG.md) · [Gyrotropic pressure](EVOLVING_GYROTROPIC_ELECTRONS.md) · [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
 
 **Read/change canonical owners:** `src/electrons/thermal_exchange.jl`, `src/electrons/ohms_law.jl`, `src/fields/field_state.jl`, `src/models/hybrid_pic.jl`.
 

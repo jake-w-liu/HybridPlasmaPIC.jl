@@ -1,7 +1,7 @@
 # Finite-mass electrons on a periodic Yee grid
 
-`YeeColdElectronFluid` evolves nonrelativistic electrons with a
-fixed ion charge profile and self-consistent Maxwell fields. In normalized
+`YeeColdElectronFluid` evolves nonrelativistic electrons and self-consistent
+Maxwell fields with a fixed charge profile and optional kinetic ions. In normalized
 units with `ε₀ = 1` and `μ₀ = 1/c²`, its variables are electron number density
 `n`, momentum density `P = m n u`, and staggered fields `E` and `B`. The
 stored density and momentum have one degree of freedom at each periodic Yee
@@ -14,13 +14,13 @@ pressure; the optional barotropic law is described below.
 ∂ₜ P + ∂ₓ(uₓ P + pₑ eₓ) = q n E + (q/m) P × B
 ∂ₜ E = c² curl B − J
 ∂ₜ B = −curl E
-J = (q/m) P,    ρ = ρᵢ + q n,    q < 0
+J = (q/m) P + Jᵢ,    ρ = ρfixed + ρᵢ + q n,    q < 0
 ```
 
-The constructor takes an immutable copy of the nonnegative `ion_charge` profile.
-The ions contribute charge to Gauss's law and have zero current. This is a
-standalone CPU Float32/Float64 fluid-Maxwell model. Finite-mass quasineutral Hall
-coupling, mobile ions, independent temperature evolution, relativistic
+The constructor takes an immutable copy of the nonnegative fixed
+`ion_charge` density. With no mobile ions, `Jᵢ` and `ρᵢ` vanish.
+This is a standalone CPU Float32/Float64 fluid-Maxwell model.
+Finite-mass quasineutral Hall coupling, independent temperature evolution, relativistic
 inertia and higher-dimensional transport remain open. The pressureless
 single-fluid state describes single-valued velocity and uses donor mixing where
 different velocities enter the same node. It cannot resolve kinetic
@@ -112,6 +112,37 @@ envelope `2 max(sound_speed)/dx` at the incoming and transported densities.
 This guard complements the transverse Yee/plasma envelope and the Rusanov
 transport bound. Coupled wave stability and dispersion remain to be measured.
 
+## Mobile kinetic ions
+
+Pass a nonempty vector of ordinary grid-precision `ParticleSet{1}`
+populations as `mobile_ions` and specify `ion_shape=YeeTriangularCloud(width)`.
+Each population has positive charge and mass; markers have nonnegative
+weights and initial centers in `[0,L)`. The periodic Yee grid must tile the
+stored length exactly and the cloud half-width must be at most `L/2`.
+The solver copies the populations, fixes their ordered counts and charges/masses,
+and returns detached current snapshots through `yee_fluid_ions(model)`.
+Set `ion_charge=zeros(T,n)` when all positive charge comes from mobile ions.
+The stored fluid density and combined fixed and mobile ion charge must be
+exactly neutral at initialization.
+
+The first ion Boris half-kick uses the old fields, gathering from the
+same periodic cloud basis that deposits charge and current. The drift
+includes signed complete windings; its longitudinal impulse integrals use
+the actual represented lifted endpoint. The transverse impulses integrate the
+two midpoint velocity components along that same path. For each node,
+the exact change in the ion nodal charge equals the negative backward
+edge-impulse difference. The solver checks this identity before rounding.
+It then adds the original ion and fluid impulses before the single Yee
+source materialization. One Maxwell step supplies the endpoint fields for
+the final ion and electron half-kicks. The bootstrap, charge diagnostics,
+and Gauss residual include both populations and the fixed background.
+
+The rest-mode guards include the conservative ion contribution
+`sum(qᵢ²*w/(mᵢ*dx))`. The bound uses the partition of unity of the
+periodized cloud and allows all markers to concentrate in one degree of
+freedom. Fluid transport still checks its own moving-state CFL.
+These source bounds leave nonlinear stability and accuracy to qualification.
+
 ## Charge and work diagnostics
 
 Before the final density and source rounding,
@@ -158,6 +189,13 @@ policy the fluid work closes as
 The sign of the complete numerical transport change is reported as measured
 by these terms. Physical total change includes the internal reservoir.
 
+With mobile ions, `ion_kinetic_energy` reports their owned particle energy.
+`ion_last` and `ion_cumulative` separate ion Lorentz work and kick storage
+from the two exact pre-materialization current-work terms and their
+combined source rounding. The main `field_source` uses the represented
+combined current. `physical_total_change` and `force_source_residual`
+include both ion and electron kinetic contributions.
+
 ## Persistence
 
 `save_checkpoint` and `load_checkpoint!` store and restore the synchronized
@@ -170,7 +208,12 @@ work history. Destination arrays retain their identities. Scratch data are
 rebuilt from the restored synchronized state on the next step.
 The original cold policy uses schema 1. The barotropic policy uses schema 2
 with the pressure coefficient and kinetic/internal transport receipts.
+With mobile ions, schema 3 persists the cloud, ordered phase-space arrays,
+combined field impulse and the separate current-work ledger. Restore checks
+the complete nodal Gauss and energy receipts against the reconstructed ion
+charge and checks the timestep against the saved ion inventory. Match the
+grid, cloud, population order, counts, charges, masses and pressure policy.
 
-Independent plasma and acoustic waves, transport and positivity at the
-admission boundary, charge/work, rollback, restart and performance
-qualification remain open on the supported Julia runtimes.
+Independent two-fluid plasma and acoustic waves, signed winding and coupled
+continuity, positivity at admission, work, late rollback, restart and
+complete-call performance qualification remain open on supported Julia runtimes.
