@@ -44,13 +44,15 @@ after publication. Billing exceptions require direct evidence.
 The release target is one canonical GitHub `main` branch containing the
 accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
 includes the initial published TPS commit and the extended studies through
-`b49c696` in local merge `ecf10ab`. Adopt subsequent paper changes from an
+`1674835` in local merge `9197764`. Adopt subsequent paper changes from an
 identified committed revision and qualify the combined tree.
 Consolidate auxiliary worktrees after recording the status of their changes.
 For integrated idle checkouts, compare changes against the candidate and pin
 original tips before removing the directories. Verify and archive any retained
-manifest separately. Preserve dirty, unique and concurrently used checkouts
-until their changes can be reconciled. Retire remote branch refs after their
+manifest separately. Preserve dirty and active checkouts in place. An idle,
+clean historical checkout with unreconciled commits can be moved into the
+local worktree archive with a recovery record for its branch, commit and paths.
+Retire remote branch refs after their
 accepted source and required CI are on the canonical branch.
 
 ## Completion

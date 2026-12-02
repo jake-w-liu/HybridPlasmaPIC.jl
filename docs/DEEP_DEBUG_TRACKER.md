@@ -54,13 +54,17 @@ recorded in the shared workspace. The published candidate `48af2c9` had all
 
 The local simulator integration includes the initial TPS source at `45db66e`
 and the later studies and follow-ups from `research/tps-studies-integration`
-through `b49c696`. Merge `c043872`
+through `1674835`. Merge `c043872`
 preserves both changelog additions and the paper verifier's checked-byte
 reads and independent fitting checks. Follow-up merge `3c98f65` adds the
 native magnetic pulse, endpoint rates, prepared forecast and force CLI.
 Merge `7c1f2b3` adds the forecast CLI and scoring follow-up. Merge `ecf10ab`
-adds the prepared-wave seed and the independent census replay. CI group 2
-registers four initial and eleven extended TPS source tests. All
+adds the prepared-wave seed and the independent census replay. Merge
+`c04db3a` adds the census continuation, fresh prepared-wave endpoints and
+force workflow, and independent checks for the eight-case nonlinear matrix.
+Merge `602f3ba` adds the independent supplied-work table control and merge
+`9197764` adds the fresh endpoint and conditional work verifier. CI group 2
+registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
 the merged simulator tree, full study review and independent archive
@@ -88,9 +92,15 @@ The one ignored manifest was moved to `hpic-worktree-local-files/` under the
 shared Git directory. The Git metadata receipt
 `hpic-worktree-cleanup/receipt-95756f00a1f4.jsonl` records each original path,
 revision and matching integration commit. The post-removal inventory found
-329 registrations and zero prunable. At that snapshot, 216 retained local
-content, 89 clean or manifest-only tips lacked an exact accounting in the
-candidate, and 24 were protected, including the main and paper checkouts.
+329 registrations and zero prunable. Of the remaining worktrees, 216 retained
+local content, 89 clean or manifest-only tips lacked exact integration evidence,
+and 24 were protected, including the main and paper checkouts. The 31 clean
+checkouts whose tips and checkout metadata predate November 15 were moved
+into the workspace’s `.hpic-worktree-archive/` with their exact branches and
+indexes. Their original paths, tips and Git archive refs are in
+`hpic-worktree-cleanup/relocated-c04db3ac0bfc.jsonl`, with 297 project-prefixed
+checkouts still directly beside the main checkout. Use `git worktree move`
+with the archived and original paths from the receipt to restore a checkout.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
