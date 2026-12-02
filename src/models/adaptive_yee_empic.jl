@@ -211,15 +211,28 @@ function _aep_begin_particles!(model, e, b, tau, h, factors)
 end
 
 function _aep_finish_particles!(model, e, b, half, factors)
-    for (ps, factor) in zip(model._candidate, factors), p in eachindex(ps.weight)
-        point = ntuple(d -> _exact_rational(ps.x[d][p]), 3)
-        velocity = ntuple(d -> ps.v[d][p], 3)
-        kicked = _aep_kick(model.coupling, e, b, point, velocity, factor, half)
-        for d = 1:3
-            ps.v[d][p] = kicked[d]
+    Q = _exact_rational
+    change = zero(_CompositeQ)
+    for (old, next, factor) in zip(model._particles, model._candidate, factors)
+        half_mass = Q(old.m) / 2
+        for p in eachindex(old.weight)
+            point = ntuple(d -> Q(next.x[d][p]), 3)
+            velocity = ntuple(d -> next.v[d][p], 3)
+            kicked = _aep_kick(model.coupling, e, b, point, velocity, factor, half)
+            delta_speed_squared = zero(_CompositeQ)
+            for d = 1:3
+                before, after = old.v[d][p], kicked[d]
+                next.v[d][p] = after
+                if !iszero(old.weight[p]) && before != after
+                    u, v = Q(before), Q(after)
+                    delta_speed_squared += (v - u) * (v + u)
+                end
+            end
+            iszero(delta_speed_squared) ||
+                (change += half_mass * Q(old.weight[p]) * delta_speed_squared)
         end
     end
-    return nothing
+    return change
 end
 
 """
@@ -251,9 +264,9 @@ function step!(model::AdaptiveYeeEMPIC, dt::Real)
         after, impulse = _ams_transition(sourced, charge, current)
         candidate = _amv_step_candidate(field, tau, e, b, impulse; clock)
         _ams_verify_gauss(field, e, candidate.electric_exact, charge, after)
-        _aep_finish_particles!(model, candidate.electric_stored, candidate.magnetic_stored, h / 2, factors)
-        delta =
-            _kinetic_energy_rational(model._candidate) - _kinetic_energy_rational(model._particles)
+        delta = _aep_finish_particles!(
+            model, candidate.electric_stored, candidate.magnetic_stored, h / 2, factors,
+        )
 
         _amv_publish!(
             field,
