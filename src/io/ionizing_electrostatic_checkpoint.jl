@@ -30,6 +30,9 @@ const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
     :last_elastic,
     :total_elastic,
 )
+const _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS = (
+    :integrator, :schema_version, :source_policy, :source, :configuration, :rng, :events, :last, :total,
+)
 
 function _ionizing_es_checkpoint_policy(st)
     tabulated = st.cross_section isa _IonizingESTabulatedSection
@@ -86,18 +89,35 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
     end
     elastic = st.elastic
-    elastic === nothing && return state
-    elastic_version, elastic_policy = _ionizing_es_elastic_checkpoint_policy(elastic)
-    return (
+    ionization = state
+    if elastic !== nothing
+        elastic_version, elastic_policy = _ionizing_es_elastic_checkpoint_policy(elastic)
+        state = (
+            integrator = :ionizing_espic,
+            schema_version = elastic_version,
+            source_policy = elastic_policy,
+            ionization = state,
+            elastic_configuration = _ionizing_es_elastic_configuration(elastic),
+            elastic_rng = deepcopy(elastic.rng),
+            last_elastic = deepcopy(elastic.last),
+            total_elastic = deepcopy(elastic.total),
+        )
+    end
+    rec = st.recombination
+    rec === nothing && return state
+    record = (
         integrator = :ionizing_espic,
-        schema_version = elastic_version,
-        source_policy = elastic_policy,
-        ionization = state,
-        elastic_configuration = _ionizing_es_elastic_configuration(elastic),
-        elastic_rng = deepcopy(elastic.rng),
-        last_elastic = deepcopy(elastic.last),
-        total_elastic = deepcopy(elastic.total),
+        schema_version = 9,
+        source_policy = :cell_recombination_before_ionization_post_drift,
+        source = state,
+        configuration = _ionizing_es_recombination_config(rec),
+        rng = deepcopy(rec.rng),
+        events = copy(rec.events),
+        last = deepcopy(rec.last),
+        total = deepcopy(rec.total),
     )
+    _validate_ionizing_es_removed_checkpoint(st, ionization, st.species[1], st.species[2], record)
+    return record
 end
 
 function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
@@ -127,24 +147,28 @@ function _ionizing_es_checkpoint_stream_history(s, st, e)
         (!iszero(s.total.events) || iszero(s.bath_work)) &&
         (s.last.events != s.total.events || s.last_bath_work == s.bath_work) ||
         throw(ArgumentError("invalid ionizing ES target-frame work receipt"))
-    start = s.initial_counts[1]
     old_events = s.total.events - s.last.events
     old_targets = view(s.birth_targets, 1:old_events)
     last_targets = view(s.birth_targets, old_events+1:s.total.events)
+    old_weights, last_weights = if st.recombination === nothing
+        start = s.initial_counts[1]
+        (view(e.weight, start+1:start+old_events), view(e.weight, start+old_events+1:length(e.weight)))
+    else
+        weight = st.recombination.weight
+        (Iterators.repeated(weight, old_events), Iterators.repeated(weight, s.last.events))
+    end
     zeros_used = fill(zero(_IonizingESQ), length(st.neutral_streams))
-    old_used = _ionizing_es_stream_debits(
-        st, old_targets, view(e.weight, start+1:start+old_events), zeros_used,
-    )
-    last_used = _ionizing_es_stream_debits(
-        st, last_targets, view(e.weight, start+old_events+1:length(e.weight)), old_used,
-    )
+    old_used = _ionizing_es_stream_debits(st, old_targets, old_weights, zeros_used)
+    last_used = _ionizing_es_stream_debits(st, last_targets, last_weights, old_used)
     return _IonizingESStreamHistory(
         copy(s.birth_targets), map(+, old_used, last_used), last_used,
         deepcopy(s.last_bath_work), deepcopy(s.bath_work),
     )
 end
 
-function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, elastic_rng) where {D,T}
+function _validate_ionizing_es_checkpoint(
+    s, st::IonizingElectrostaticPIC{D,T}, elastic_rng, recombination = nothing,
+) where {D,T}
     version, policy, expected = _ionizing_es_checkpoint_policy(st)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
@@ -169,6 +193,9 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
         elastic_rng !== s.rng || throw(ArgumentError("saved source RNGs must be independent"))
         owned = merge(owned, (elastic = st.elastic,))
         streams = (s.rng, elastic_rng)
+    end
+    if recombination !== nothing
+        owned = merge(owned, (recombination = st.recombination,))
     end
     if streamed
         _validate_checkpoint_configuration(
@@ -208,9 +235,13 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
     end
     iszero(_espic_charges(st.inner, s.inner.species).net) ||
         throw(ArgumentError("saved ionizing ES charge must be exactly neutral"))
-    _ionizing_es_history(
-        e, i, s.initial_counts, s.initial_nextid, s.nextid, s.total.events, s.total.neutral,
-    )
+    if recombination === nothing
+        _ionizing_es_history(
+            e, i, s.initial_counts, s.initial_nextid, s.nextid, s.total.events, s.total.neutral,
+        )
+    else
+        _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
+    end
     history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e) : nothing
     last_stock, total_stock = if history === nothing
         (_ionizing_es_bulk(st, s.last.neutral), _ionizing_es_bulk(st, s.total.neutral))
@@ -228,9 +259,13 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
     end
     last_e = length(e.weight)-s.last.events+1:length(e.weight)
     last_i = length(i.weight)-s.last.events+1:length(i.weight)
-    for (p, q) in zip(last_e, last_i), d = 1:D
-        isequal(e.x[d][p], i.x[d][q]) ||
-            throw(ArgumentError("ionizing ES last birth pairs must retain their co-location"))
+    first_birth = s.total.events - s.last.events
+    first_id = _ionizing_es_pairs_after(s.initial_nextid, first_birth)
+    for (k, (p, q)) in enumerate(zip(last_e, last_i))
+        id = first_id + 2UInt64(k - 1)
+        e.id[p] == id && i.id[q] == id + one(UInt64) &&
+            all(d -> isequal(e.x[d][p], i.x[d][q]), 1:D) ||
+            throw(ArgumentError("ionizing ES last birth pairs must retain their IDs and co-location"))
     end
     _exact_float_sum(view(e.weight, last_e)) == s.last.neutral ||
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
@@ -239,7 +274,6 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
         )
-        first_birth = s.total.events - s.last.events
         velocity = if history === nothing
             k -> st.neutral_velocity
         else
@@ -253,9 +287,9 @@ function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, 
     return history
 end
 
-function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
+function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     elastic = st.elastic
-    elastic === nothing && return _validate_ionizing_es_checkpoint(s, st, nothing)
+    elastic === nothing && return _validate_ionizing_es_checkpoint(s, st, nothing, recombination)
     expected = _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
     version, policy = _ionizing_es_elastic_checkpoint_policy(elastic)
@@ -274,15 +308,68 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
             throw(ArgumentError("invalid ionizing ES elastic exchange receipt"))
     end
     phase = s.ionization
-    history = _validate_ionizing_es_checkpoint(phase, st, s.elastic_rng)
+    history = _validate_ionizing_es_checkpoint(phase, st, s.elastic_rng, recombination)
     z = _zero_ionizing_es_elastic_exchange()
-    previous_count = length(phase.inner.species[1].weight) - phase.last.events
+    removed_last = recombination === nothing ? 0 : recombination.last.events
+    previous_count = Base.checked_add(length(phase.inner.species[1].weight) - phase.last.events, removed_last)
     (phase.step != 0 && previous_count > 0 || s.last_elastic == z) &&
         (phase.step != 0 && phase.initial_counts[1] > 0 || s.total_elastic == z) &&
         (phase.step != 1 || s.last_elastic == s.total_elastic) ||
         throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
     _ionizing_es_elastic_state_valid(elastic, s.last_elastic, s.total_elastic)
     return history
+end
+
+function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
+    rec = st.recombination
+    rec === nothing && return _validate_ionizing_es_source_checkpoint(s, st, nothing)
+    expected = _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS
+    _validate_checkpoint_container(s, expected)
+    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === 9 &&
+        s.source_policy === :cell_recombination_before_ionization_post_drift ||
+        throw(ArgumentError("unsupported ionizing ES recombination checkpoint schema or source order"))
+    config = _ionizing_es_recombination_config(rec)
+    typeof(s.configuration) === typeof(config) && isequal(s.configuration, config) &&
+        s.rng isa Random.Xoshiro ||
+        throw(ArgumentError("ionizing ES recombination settings or RNG differ"))
+    _validate_collisional_rng(s.rng)
+    _validate_checkpoint_configuration(
+        (source = s.source, recombination = rec, species = st.species), st.inner, (s.rng, s.events),
+    )
+    return _validate_ionizing_es_source_checkpoint(s.source, st, s)
+end
+
+function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
+    events, last, total = saved.events, saved.last, saved.total
+    T = typeof(st.recombination.weight)
+    events isa Vector{_IonizingESRecombinationEvent{T}} &&
+        last isa _IonizingESRecombinationExchange && total isa _IonizingESRecombinationExchange &&
+        0 <= last.events <= total.events == length(events) &&
+        (phase.step != 0 || iszero(total.events)) &&
+        (phase.step != 1 || last == total) ||
+        throw(ArgumentError("recombination checkpoint phase does not match its history"))
+    phase.last.events <= min(length(e.id), length(i.id)) ||
+        throw(ArgumentError("recombination checkpoint cannot remove the same step's births"))
+    _ionizing_es_removed_history(
+        st, e, i, phase.initial_counts, phase.initial_nextid, phase.nextid,
+        phase.total.events, phase.total.neutral, events; full = true,
+    )
+    first_last_id = _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
+    all(event -> all(<(first_last_id), event.ids), events) ||
+        throw(ArgumentError("recombination event removed an ID allocated in the final birth batch"))
+    recent = view(events, length(events)-last.events+1:length(events))
+    for (receipt, records) in ((last, recent), (total, events))
+        denominator(receipt.field_work) > 0 &&
+            (!isempty(records) || iszero(receipt.field_work)) &&
+            isequal(receipt, _ionizing_es_removal_exchange(st, records, receipt.field_work)) ||
+            throw(ArgumentError("recombination work or particle moments disagree with the removed rows"))
+    end
+    if !isempty(recent)
+        energy_after = _ionizing_es_field_energy(phase.inner.E, st.inner.g) - phase.last.field_rounding
+        energy_after >= 0 && energy_after - last.field_work >= 0 ||
+            throw(ArgumentError("recombination field work is inconsistent with the final field energy"))
+    end
+    return nothing
 end
 
 function _validate_ionizing_es_birth_phase(
@@ -314,8 +401,10 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     _ionizing_es_validate_binding(st, species; values = false)
     history = _validate_checkpoint_state(s, st)
     snapshot = deepcopy(s)
+    rec = st.recombination
+    source = rec === nothing ? snapshot : snapshot.source
     elastic = st.elastic
-    saved = elastic === nothing ? snapshot : snapshot.ionization
+    saved = elastic === nothing ? source : source.ionization
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -326,8 +415,12 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     st.last, st.total = saved.last, saved.total
     st.stream_history = history
     if elastic !== nothing
-        copy!(elastic.rng, snapshot.elastic_rng)
-        elastic.last, elastic.total = snapshot.last_elastic, snapshot.total_elastic
+        copy!(elastic.rng, source.elastic_rng)
+        elastic.last, elastic.total = source.last_elastic, source.total_elastic
+    end
+    if rec !== nothing
+        copy!(rec.rng, snapshot.rng)
+        rec.events, rec.last, rec.total = snapshot.events, snapshot.last, snapshot.total
     end
     st.initialized = true
     return st

@@ -1,4 +1,4 @@
-# Neutral ionization in periodic electrostatic PIC
+# Neutral reactions in periodic electrostatic PIC
 
 `IonizingElectrostaticPIC` composes the existing electron-impact MCC reaction
 with the real serial CIC Poisson and particle advance. The two ordered
@@ -8,8 +8,8 @@ total. Masses and charges remain fixed. Particle weights are positive and count
 particles in the same normalized units as the neutral inventory. Assign
 positive, globally distinct initial ids across both populations before
 construction. Every ionized pair gets two consecutive ids from one monotone
-namespace, with the electron first. There is no external particle deletion,
-weight change, injection, or reinitialization after a phase is established.
+namespace, with the electron first. Keep the bound populations and their
+arrays under the solver's ownership throughout the run.
 
 ```julia
 using HybridPlasmaPIC, Random
@@ -199,6 +199,51 @@ This is a homogeneous moment closure with frozen parameters during each
 batch. Detailed balance and strong statistical accuracy with large marker
 weights require separate validation.
 
+### Cell-local electron–ion recombination
+
+Set `recombination` to enable a radiative neutral-production channel. The
+following example uses an independent Xoshiro and common particle weight.
+
+```julia
+st = IonizingElectrostaticPIC(g, species;
+    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42),
+    recombination = (rate = 0.3, weight = 1.0, rng = Xoshiro(27)))
+```
+
+`rate` is a positive rate coefficient in volume per physical particle per
+time. Assign the same positive `weight` to every charged marker. Newborns
+inherit that weight. After the normal drift and optional elastic scattering,
+the channel bins the ions by their periodic CIC cells and visits the electrons
+in their stored order. With `N_i` unpaired ions in the electron's cell, its
+represented probability is `-expm1(-dt * rate * weight * N_i / cell_volume)`.
+An accepted draw selects one of those ions uniformly. The two markers leave
+the charged populations together before ionization visits the survivors.
+This cell-local first-order reaction treats each entire marker as one packet
+of charge. Each ion participates at most once per step. Empty cells consume no
+draws. IDs stay reserved after removal.
+
+Using the incoming carried velocities, a pair with common weight `W` puts
+`W*(m_e*v_e + m_i*v_i)` into the neutral product stock. Its kinetic energy is
+the matching center-of-mass kinetic energy for mass `W*(m_e+m_i)`. The
+relative kinetic energy and `W*E_iz` go to radiation. This nonrelativistic
+moment closure assigns zero net radiative momentum and omits directional
+photon recoil. Diagnostics retain the decrease in charged kinetic energy,
+neutral momentum and energy, atomic binding release and emitted radiation.
+The exact product-stock mass, bulk momentum and kinetic energy give a
+nonnegative thermal energy when combining products with different motions.
+The produced neutrals accumulate in a separate product stock. The prescribed
+ionization targets and the optional elastic bath retain their own populations
+and parameters.
+
+The removing pair has exactly zero net charge. Its two positions can differ
+within the same cell, so the stored charge and electric field are redeposited
+and solved after deletion. `recombination.last.field_work` measures the signed
+represented electric-energy change from that refresh, separately from emitted
+radiation, binding energy, elastic work and the later birth-phase work.
+`recombination.total` accumulates the removal receipts and
+`recombination.products` reports the neutral stock. An invalid later birth
+batch rolls back the complete charged step, removals and all source streams.
+
 ## Work, momentum and transaction
 
 `last_ionization` and `total_ionization` preserve the event count and exact
@@ -301,6 +346,16 @@ and energy. The decoder also validates the preceding bath reconstructed
 from the last receipt. Its next Maxwellian uses the same represented state
 and the restored Xoshiro stream.
 
+Recombination uses schema 9,
+`:cell_recombination_before_ionization_post_drift`. It wraps the applicable
+ionization and elastic records and stores the rate, common weight, independent
+Xoshiro, removed global ID pairs and their incoming carried velocities, and
+last and cumulative receipts. Restore checks that the live and removed IDs
+together account for the entire birth namespace, replays the neutral and
+radiative receipts, and checks the final field-work phase. The most recent
+births remain in the canonical phase and are back-primed for validation in
+the same manner as in schemas 1–8.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -310,9 +365,12 @@ schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
 Continuous Maxwellian ionization targets, a recoiling ionization bath,
-differential secondary spectra, recombination, particle removal,
-electromagnetic current, multirate integration, accelerators and MPI remain
+differential secondary spectra, unequal-weight recombination, neutral-product
+transport and reuse, electromagnetic current, multirate integration,
+accelerators and MPI remain
 open. Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and
 warm elastic work, inventory exhaustion rollback, repeat continuation and
-raw/archive restart.
+raw/archive restart. Recombination still needs independent cell-rate and
+depletion statistics, charged-pair and neutral momentum/energy controls,
+late birth failure and raw/archive continuation on the supported runtimes.
