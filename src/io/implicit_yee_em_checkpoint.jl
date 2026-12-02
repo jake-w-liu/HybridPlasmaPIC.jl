@@ -24,8 +24,10 @@ end
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
     _pyee_checkpoint_keys(s, _COMPATIBLE_YEE_CHECKPOINT_FIELDS)
+    relativistic = _pyee_is_relativistic(st)
+    schema_matches = relativistic ? s.schema === 3 : (s.schema === 1 || s.schema === 2)
     s.integrator === :implicit_periodic_yee_cloud_midpoint &&
-        (s.schema === 1 || s.schema === 2) &&
+        schema_matches &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported compatible Yee family/schema/phase"))
@@ -36,6 +38,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
         st._species_scalars,
         st.controls,
         st.constraint_tolerances,
+        st._kinematics,
     )
     if s.schema === 1
         configuration = merge(configuration, (path = :straight_less_than_one_period_v1,))
@@ -124,6 +127,12 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
         scale = scale,
     )
     if s.step > 0
+        report = _pyee_common_report(s.last_report)
+        if relativistic
+            kinetic = _pyee_relativistic_kinetic_bounds(st, populations)
+            kinetic == s.last_report.kinetic_after ||
+                throw(ArgumentError("saved proper momenta differ from the compatible Yee kinetic report"))
+        end
         actual = _pyee_constraints(
             st,
             fields,
@@ -131,9 +140,9 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
             s.charge_n,
             s.charge_np1,
             s.last_dt;
-            scale = s.last_report.charge_scale,
+            scale = report.charge_scale,
         )
-        actual == (s.last_report.continuity, s.last_report.gauss) || throw(
+        actual == (report.continuity, report.gauss) || throw(
             ArgumentError(
                 "compatible Yee report differs from saved current/source/field constraints",
             ),
@@ -152,7 +161,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
     _pyee_ready!(st)
     state = (
         integrator = :implicit_periodic_yee_cloud_midpoint,
-        schema = 2,
+        schema = _pyee_is_relativistic(st) ? 3 : 2,
         configuration = _pyee_configuration(
             st.g,
             st.shape,
@@ -160,6 +169,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
             st._species_scalars,
             st.controls,
             st.constraint_tolerances,
+            st._kinematics,
         ),
         phase = :synchronous_integer,
         initialized = true,
@@ -214,7 +224,7 @@ function save_checkpoint(path::AbstractString, st::ImplicitYeeEMPICStepper, spec
     try
         return _save_checkpoint(path, st, _checkpoint_state(st, species))
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end
 "Validate original links, detach/revalidate and prepare complete physical/source/phase replacement before publication."
@@ -227,7 +237,7 @@ function load_checkpoint!(
     try
         return _restore_checkpoint_state!(st, species, deserialize(path))
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end
 function archive_run(
@@ -240,7 +250,7 @@ function archive_run(
     try
         return _archive_run(path, st, _checkpoint_state(st, species); kwargs...)
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end
 "Verify run-container checksum and perform the same prepared restore without projection, priming or solve."
@@ -250,6 +260,6 @@ function load_archive!(st::ImplicitYeeEMPICStepper, species::AbstractVector, pat
         loaded = load_run(path)
         return _restore_checkpoint_state!(st, species, loaded.state)
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end

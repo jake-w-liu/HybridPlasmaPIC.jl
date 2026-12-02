@@ -1,8 +1,9 @@
 # Compatible periodic Yee implicit electromagnetic PIC
 
-`ImplicitYeeEMPICStepper` is a distinct source implementation of synchronous
-nonrelativistic CPU1D3V midpoint PIC. Its orbit-averaged current and electric
-gather consume the same original rational cloud coefficients. Numerical,
+`ImplicitYeeEMPICStepper` implements synchronous CPU 1D3V midpoint PIC.
+Its orbit-averaged current and electric gather consume the same original
+rational cloud coefficients. The default uses nonrelativistic kinematics.
+An optional relativistic mode stores synchronized proper velocity. Numerical,
 compiler and restart regressions registered at main `9b4d363` passed the
 [26-job CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753).
 The independent transverse references subsequently passed on minimum/latest
@@ -146,6 +147,55 @@ the detached last report. Complete signed energies use original stored operands;
 true displayed overflow is Inf. There is no exact momentum theorem, universal
 large-step stability, time-accuracy or measured efficiency claim.
 
+## Relativistic discrete-gradient motion
+
+Select `kinematics=:relativistic` when creating the model:
+
+```julia
+state = ImplicitYeeEMPICStepper(g, species;
+    shape = YeeTriangularCloud(physical_half_width),
+    c = light_speed, kinematics = :relativistic)
+```
+
+In this mode each `ParticleSet.v` slot holds the corresponding component of
+proper velocity `u = p/m` at the same stored time as position and the fields.
+For a particle with coordinate velocity `v`, initialize
+`u = v/sqrt(1 - dot(v,v)/c^2)`. Recover coordinate velocity as
+`u/sqrt(1 + dot(u,u)/c^2)`. Momentum diagnostics use the original mass,
+weight and stored `u`.
+
+Let `γᵢ = sqrt(1 + |uᵢ|²/c²)` at the two endpoints. The physical
+discrete work gradient is `V = (u₀+u₁)/(γ₀+γ₁)`. It satisfies
+`m V·(u₁-u₀) = m c²(γ₁-γ₀)`. The coupled equation advances proper
+velocity with `q(Ē + V×B̄)/m`. Each nonlinear trial recomputes the
+represented straight path, current and both gathers with the same `V`
+and then rebuilds the full particle and field residuals.
+
+For the executed map the solver encloses each square root with exact rational
+dyadic bounds via integer square root. The local lattice uses twice the
+floating significand width and has no dependence on an ambient BigFloat
+precision. Let `Rlo` be the downward dyadic bound on the reciprocal of
+the sum of the upper gamma bounds. The executed velocity is
+`Rlo*(u₀+u₁)`. Its speed remains strictly below `c`, since each physical
+`γᵢ` exceeds `|uᵢ|/c`. The same multiplier gives the complete signed
+kinetic-change estimate and preserves the particle residual-work identity.
+Using a dyadic reciprocal avoids introducing unrelated gamma denominators
+across the marker sums.
+
+The relativistic report wraps the common solve in `last_report.solve`.
+Let `Rhi` be the corresponding upward dyadic reciprocal bound from the sum
+of the lower gamma bounds. For `D=m*w*(|u₁|²-|u₀|²)`, the per-particle
+kinetic-change error is bounded by `abs(D)*(Rhi-Rlo)`.
+`kinetic_change_error_bound` sums these terms. It also bounds the error
+from the root enclosure in the signed total energy change, because field
+energy is evaluated exactly on the stored cochains. The separately
+computed `kinetic_before` and `kinetic_after` intervals use the stable
+endpoint energy `m*w*|u|²/(1+γ)` with both reciprocals rounded outward
+on dyadic lattices. Diagnostics expose exact
+`kinetic_bounds` and `total_bounds`; the displayed values round the
+midpoints of their enclosures. Nonlinear, charge, path, and stored-current
+work defects remain visible in the common solve report.
+
 ## Publication and persistence
 
 Every operation validates storage/source/boundary, resets private scratch,
@@ -173,8 +223,15 @@ Subsequent steps use the expanded path rule, and subsequent saves write
 schema 2. Existing sub-period trajectories use the original path integral.
 Past report checks do not replay particle trajectories.
 
+Relativistic checkpoints use schema 3. Their fixed policy binds the proper
+velocity coordinate and its work gradient. Restore checks the final kinetic
+interval against the saved proper momenta, the scoped report identities, and
+the existing charge and field boundary. The destination must use the matching
+kinematic policy. Schemas 1 and 2 retain their nonrelativistic phase.
+
 D2/3 compatible paths/forms, broader spacing and width, bounded walls,
-collisions, relativity, schedules and distributed/device paths remain open.
+collisions, schedules and distributed/device paths remain open. Relativistic
+numerical, restart, compiler and complete-step resource acceptance is pending.
 
 ## Acceptance scope
 

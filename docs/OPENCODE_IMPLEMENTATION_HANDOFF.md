@@ -227,7 +227,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P09](#p09), [P35](#p35).
 
-**Current state:** Actual-pencil hybrid evolves scalar pressure and constant isotropic conduction. Bare ES and EMPIC route CIC or TSC forces and moments through the physical pencils. EMPIC supports relativistic motion and uses the same shape in the physical midpoint current. Matching and repartitioned codecs bind the shape policy. MPI runtime, hybrid and collisional shape extensions, resistive and tensor closures, schedules and source intersections remain open. [Pencil conduction](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-isotropic-conduction) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
+**Current state:** Actual-pencil hybrid evolves scalar pressure, constant conduction and Ohmic induction with paired Joule heating. Schema 4 retains the full electric field and ideal particle force. Bare ES and EMPIC route CIC or TSC forces and moments. EMPIC supports relativistic motion with the same shape in the physical midpoint current. Matching and repartitioned codecs bind the active policies. MPI runtime, hybrid and collisional shapes, tensor closures, schedules and broader source intersections remain open. [Pencil hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) · [Pencil ES](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) · [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
 
 **Read/change canonical owners:** `ext/pencil_hybrid.jl`, `ext/pencil_particles.jl`, `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_collisional_pic.jl`.
 
@@ -331,7 +331,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P16](#p16), [P04](#p04).
 
-**Current state:** Spectral and compatible periodic Yee maps exist. The [1D3V periodic Yee map](IMPLICIT_YEE_EM.md) includes exact signed winding integrals and legacy restart. Independent coupled solves, wider cloud/spacing, broader compatible forms and boundaries remain open.
+**Current state:** Spectral and compatible periodic Yee maps exist. The 1D3V periodic Yee map supports signed winding integrals and a relativistic proper-momentum solve with a discrete-gradient orbit, bounded physical energy change and schema-3 restart. Independent relativistic and classical coupled solves, wider compatible forms and material boundaries remain open. [Implicit Yee](IMPLICIT_YEE_EM.md).
 
 **Read/change canonical owners:** `src/integrators/implicit_em.jl`, `src/integrators/implicit_yee_em.jl`, `src/io/implicit_em_checkpoint.jl`.
 

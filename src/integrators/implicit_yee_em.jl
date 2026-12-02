@@ -36,6 +36,25 @@ struct CompatibleYeeSolveReport{T}
     energy_change::Rational{BigInt}
     momentum_change::NTuple{3,Rational{BigInt}}
 end
+"""Coupled relativistic midpoint solve and exact bounds on its kinetic-energy changes."""
+struct RelativisticYeeSolveReport{T}
+    solve::CompatibleYeeSolveReport{T}
+    kinetic_before::NTuple{2,Rational{BigInt}}
+    kinetic_after::NTuple{2,Rational{BigInt}}
+    kinetic_change_error_bound::Rational{BigInt}
+end
+
+_pyee_common_report(report::CompatibleYeeSolveReport) = report
+_pyee_common_report(report::RelativisticYeeSolveReport) = report.solve
+
+struct _CompatibleYeeRelativisticWork
+    before::Vector{NTuple{2,Rational{BigInt}}}
+    after::Vector{NTuple{2,Rational{BigInt}}}
+end
+
+_pyee_gamma_arrays(::Nothing) = ()
+_pyee_gamma_arrays(work::_CompatibleYeeRelativisticWork) = (work.before, work.after)
+
 mutable struct _CompatibleYeeWork{T}
     old_fields::YeeFields{1,T}
     endpoint::YeeFields{1,T}
@@ -83,8 +102,9 @@ mutable struct _CompatibleYeeWork{T}
     linear_iterations::Int
     residual_evaluations::Int
     backtracks::Int
+    const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
 end
-mutable struct ImplicitYeeEMPICStepper{T,S,K}
+mutable struct ImplicitYeeEMPICStepper{T,S,K,M}
     const g::YeeGrid{1,T}
     const shape::S
     const c::T
@@ -99,15 +119,18 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K}
     const controls::_ImplicitHybridControls{T}
     const constraint_tolerances::Tuple{T,T}
     const _configuration::K
+    const _kinematics::M
     const work::_CompatibleYeeWork{T}
     const initialized::Base.RefValue{Bool}
     const time::Base.RefValue{T}
     const step::Base.RefValue{Int}
     const last_dt::Base.RefValue{T}
-    last_report::Union{Nothing,CompatibleYeeSolveReport{T}}
-    busy::Bool
+    last_report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}}
+    const busy::Threads.Atomic{Bool}
 end
 _pyee_fields(f::YeeFields) = (f.E..., f.B...)
+_pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(model._kinematics)
+_pyee_is_relativistic(mode::Val) = mode isa Val{:relativistic}
 function _pyee_geometry(g::YeeGrid{1,T}, shape::YeeTriangularCloud) where {T}
     _implicit_em_mode(T)
     g.periodic[1] || throw(ArgumentError("compatible implicit Yee requires a periodic grid"))
@@ -117,8 +140,8 @@ function _pyee_geometry(g::YeeGrid{1,T}, shape::YeeTriangularCloud) where {T}
     )
     return nothing
 end
-function _pyee_configuration(g, shape, c, scalars, controls, constraints)
-    return (
+function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode)
+    configuration = (
         T = typeof(c),
         ncell = g.n,
         L = g.L,
@@ -146,10 +169,19 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints)
         max_jv_shrink = controls.max_jv_shrink,
         constraint_tolerances = constraints,
     )
+    _pyee_is_relativistic(mode) || return configuration
+    return merge(
+        configuration,
+        (
+            kinematics = :synchronous_proper_velocity,
+            velocity_gradient = :endpoint_gamma_sum_directed_reciprocal_v1,
+            force = :original_Q_relativistic_discrete_gradient_v1,
+        ),
+    )
 end
 _pyee_dimension(n, particles) =
     Base.checked_add(Base.checked_mul(3, particles), Base.checked_mul(5, n))
-function _pyee_work(g::YeeGrid{1,T}, species, controls) where {T}
+function _pyee_work(g::YeeGrid{1,T}, species, controls, mode) where {T}
     n = g.n[1]
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     dimension = _pyee_dimension(n, total)
@@ -157,6 +189,10 @@ function _pyee_work(g::YeeGrid{1,T}, species, controls) where {T}
     qfield() = ntuple(_ -> qvec(n), 3)
     qparticle() = ntuple(_ -> qvec(total), 3)
     vector() = zeros(T, dimension)
+    relativity = _pyee_is_relativistic(mode) ? _CompatibleYeeRelativisticWork(
+        Vector{NTuple{2,Rational{BigInt}}}(undef, total),
+        Vector{NTuple{2,Rational{BigInt}}}(undef, total),
+    ) : nothing
     return _CompatibleYeeWork(
         YeeFields(g),
         YeeFields(g),
@@ -204,6 +240,7 @@ function _pyee_work(g::YeeGrid{1,T}, species, controls) where {T}
         0,
         0,
         0,
+        relativity,
     )
 end
 function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
@@ -211,7 +248,10 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     _pic_prepare_species_stages!(w.old_species, species)
     _pic_prepare_species_stages!(w.endpoint_species, species)
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
-    for a in (w.average_velocity..., w.Ep..., w.Bp..., w.force_residual..., w.lift, w.path_error)
+    for a in (
+        w.average_velocity..., w.Ep..., w.Bp..., w.force_residual..., w.lift, w.path_error,
+        _pyee_gamma_arrays(w.relativity)...,
+    )
         resize!(a, total)
     end
     dimension = _pyee_dimension(st.g.n[1], total)
@@ -267,6 +307,7 @@ function _pyee_owned_arrays(st)
         w.path_error,
         w.kinematic_bound,
         w.factors,
+        _pyee_gamma_arrays(w.relativity)...,
         w.z,
         w.residual,
         w.probe,
@@ -317,9 +358,14 @@ function _pyee_storage(st)
     end
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), w.old_species; init = 0)
     dimension = _pyee_dimension(n, total)
+    _pyee_is_relativistic(st) == (w.relativity !== nothing) ||
+        throw(ArgumentError("compatible Yee kinematic workspace differs from its policy"))
     all(
         a -> length(a) == total,
-        (w.average_velocity..., w.Ep..., w.Bp..., w.force_residual..., w.lift, w.path_error),
+        (
+            w.average_velocity..., w.Ep..., w.Bp..., w.force_residual..., w.lift, w.path_error,
+            _pyee_gamma_arrays(w.relativity)...,
+        ),
     ) && all(
         a -> length(a) == dimension,
         (
@@ -386,6 +432,7 @@ function _pyee_binding(
             st._species_scalars,
             st.controls,
             st.constraint_tolerances,
+            st._kinematics,
         ),
     ) || throw(ArgumentError("compatible Yee fixed configuration changed"))
     species isa AbstractVector && length(species) == length(st.owners) ||
@@ -453,6 +500,7 @@ function _pyee_boundary(st)
         all(a -> all(_particle_stored_zero, a), st.J) && isequal(st.charge_n, st.charge_np1) ||
             throw(ArgumentError("unstepped compatible Yee requires zero current/equal charges"))
     else
+        report = _pyee_common_report(st.last_report)
         actual = _pyee_constraints(
             st,
             st.fields,
@@ -460,18 +508,20 @@ function _pyee_boundary(st)
             st.charge_n,
             st.charge_np1,
             st.last_dt[];
-            scale = st.last_report.charge_scale,
+            scale = report.charge_scale,
         )
-        actual == (st.last_report.continuity, st.last_report.gauss) ||
+        actual == (report.continuity, report.gauss) ||
             throw(ArgumentError("compatible Yee interval history differs from its report"))
     end
     return nothing
 end
 function _acquire_pyee!(st)
-    st.busy && throw(ArgumentError("compatible Yee instance is already in use"))
-    st.busy = true
+    Threads.atomic_cas!(st.busy, false, true) == false ||
+        throw(ArgumentError("compatible Yee instance is already in use"))
     return nothing
 end
+_release_pyee!(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
+
 function _pyee_failure(st, reason, cause = nothing)
     w = st.work
     return ImplicitEMConvergenceError(
@@ -498,21 +548,86 @@ function _implicit_pic_set_metrics!(st::ImplicitYeeEMPICStepper, metrics)
     return max(metrics...)
 end
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitYeeEMPICStepper{T}}) where {T} = T
+# Enclose sqrt(1 + |u|²/c²) on a local dyadic lattice. Integer square
+# root decides both sides directly, independent of global MPFR precision.
+function _pyee_gamma_bounds(u2, light2, ::Type{T}) where {T}
+    iszero(u2) && return (one(u2), one(u2))
+    square = 1 + u2 / light2
+    n, d = numerator(square), denominator(square)
+    exponent = fld(ndigits(n; base = 2) - ndigits(d; base = 2), 2)
+    # Twice the floating significand separates this enclosure from the
+    # represented endpoint and current rounding scales.
+    shift = 2 * precision(T) - exponent
+    if shift >= 0
+        numerator_scaled, denominator_scaled = n << (2 * shift), d
+    else
+        numerator_scaled, denominator_scaled = n, d << (-2 * shift)
+    end
+    lower = isqrt(div(numerator_scaled, denominator_scaled))
+    upper = lower^2 * denominator_scaled == numerator_scaled ? lower : lower + 1
+    if shift >= 0
+        divisor = BigInt(1) << shift
+        return lower // divisor, upper // divisor
+    end
+    return (lower << -shift) // BigInt(1), (upper << -shift) // BigInt(1)
+end
+
+# Scale the dyadic quantum with the gamma exponent. The resulting midpoint
+# velocity introduces no unrelated denominator into the sums over markers.
+function _pyee_reciprocal_gamma(gamma, ::Type{T}, direction) where {T}
+    n, d = numerator(gamma), denominator(gamma)
+    shift = 2 * precision(T) + ndigits(n; base = 2) - ndigits(d; base = 2)
+    scaled = d << shift
+    coefficient = direction === RoundDown ? fld(scaled, n) : cld(scaled, n)
+    return coefficient // (BigInt(1) << shift)
+end
+
+_pyee_proper_velocity(ps, p) = ntuple(c -> _exact_rational(ps.v[c][p]), 3)
+
+function _pyee_stage_gammas!(w, light2, ::Type{T}) where {T}
+    relativity = w.relativity
+    index = 0
+    for ps in w.old_species, p in eachindex(ps.weight)
+        index += 1
+        u = _pyee_proper_velocity(ps, p)
+        relativity.before[index] = _pyee_gamma_bounds(sum(abs2, u), light2, T)
+    end
+    return nothing
+end
+
+function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type{T}) where {T}
+    u0, u1 = _pyee_proper_velocity(old, p), _pyee_proper_velocity(endpoint, p)
+    relativity = w.relativity
+    gamma1 = _pyee_gamma_bounds(sum(abs2, u1), light2, T)
+    relativity.after[index] = gamma1
+    reciprocal = _pyee_reciprocal_gamma(relativity.before[index][2] + gamma1[2], T, RoundDown)
+    for c in 1:3
+        w.average_velocity[c][index] = reciprocal * (u0[c] + u1[c])
+    end
+    return nothing
+end
+
 function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vector{T}) where {T}
     w, Q, g = st.work, _exact_rational, st.g
     w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_CompatibleYeeTrialError(:iterate_range))
-    tau = w.tau
+    tau, light2 = w.tau, Q(st.c)^2
+    relativistic = _pyee_is_relativistic(st)
     i, offset = 0, 0
     for (old, endpoint) in zip(w.old_species, w.endpoint_species)
         for c = 1:3, p in eachindex(old.weight)
             i += 1
             endpoint.v[c][p] = z[i]
-            w.average_velocity[c][offset+p] = (Q(old.v[c][p]) + Q(z[i])) / 2
+            if !relativistic
+                w.average_velocity[c][offset+p] = (Q(old.v[c][p]) + Q(z[i])) / 2
+            end
         end
         for p in eachindex(old.weight)
             index = offset + p
+            if relativistic
+                _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, T)
+            end
             x = Q(old.x[1][p])
             ideal = _coordinate_eval(Val(true), x, w.average_velocity[1][index], tau)
             represented = _periodic_represented_lift(ideal, g.L[1])
@@ -586,10 +701,10 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         curl = _yee_curl_exact(w.mean_B, CartesianIndex(index), c, g, false)
         exact =
             Q(z[i]) - Q(w.old_fields.E[c][index]) -
-            tau * (Q(st.c)^2 * curl - Q(w.current[c][index]))
+            tau * (light2 * curl - Q(w.current[c][index]))
         w.exact_electric_residual[c][index] =
             Q(w.endpoint.E[c][index]) - Q(w.old_fields.E[c][index]) -
-            tau * (Q(st.c)^2 * curl - Q(w.current[c][index]))
+            tau * (light2 * curl - Q(w.current[c][index]))
         normalized = exact / Q(w.electric_scale)
         value = _from_exact(T, normalized)
         isfinite(value) || throw(_CompatibleYeeTrialError(:residual_range))
@@ -628,6 +743,9 @@ function _pyee_stage!(st::ImplicitYeeEMPICStepper{T}, species, h::T) where {T}
     foreach(copyto!, _pyee_fields(w.old_fields), _pyee_fields(st.fields))
     foreach(copyto!, _pyee_fields(w.endpoint), _pyee_fields(st.fields))
     w.h, w.tau = h, Q(h)
+    if _pyee_is_relativistic(st)
+        _pyee_stage_gammas!(w, Q(st.c)^2, T)
+    end
     for s in eachindex(species)
         w.factors[s] = _boris_exact_factor(_validated_boris_factor(species[s]))
     end
@@ -686,7 +804,7 @@ function _pyee_commit!(
     time::T,
     count::Int,
     h::T,
-    report::Union{Nothing,CompatibleYeeSolveReport{T}},
+    report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}},
 ) where {T}
     for s in eachindex(st.owners)
         _publish_particle_replacement!(st.owners[s], prepared[s])
@@ -707,12 +825,16 @@ function _pyee_commit!(
 end
 
 """
-    ImplicitYeeEMPICStepper(g::YeeGrid{1}, species; shape::YeeTriangularCloud, c=1, kwargs...)
+    ImplicitYeeEMPICStepper(g::YeeGrid{1}, species; shape::YeeTriangularCloud, c=1,
+                            kinematics=:nonrelativistic, kwargs...)
 
-Nonrelativistic synchronous periodic CPU1D3V cloud midpoint PIC, with directly
+Synchronous periodic CPU1D3V cloud midpoint PIC, with directly
 paired orbit current/electric gather and complete source/work residuals. Requires
 exact stored tiling, width<=L/2 and exact neutrality. The orbit integrals
 retain signed full-period windings. Constant Bx may be nonzero.
+With `kinematics=:relativistic`, particle velocity slots store synchronized
+proper velocity `u=p/m`. The path, full Lorentz force and current share the
+relativistic discrete work gradient.
 See docs/IMPLICIT_YEE_EM.md for the represented equations and acceptance scope.
 """
 function ImplicitYeeEMPICStepper(
@@ -720,6 +842,7 @@ function ImplicitYeeEMPICStepper(
     species;
     shape::YeeTriangularCloud,
     c = 1,
+    kinematics::Symbol = :nonrelativistic,
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
     max_newton = 20,
@@ -731,6 +854,9 @@ function ImplicitYeeEMPICStepper(
     constraint_atol = zero(T),
 ) where {T}
     _pyee_geometry(g, shape)
+    kinematics in (:nonrelativistic, :relativistic) ||
+        throw(ArgumentError("compatible Yee kinematics must be :nonrelativistic or :relativistic"))
+    mode = Val(kinematics)
     species isa Vector{<:ParticleSet{1,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{1,T}, species) || throw(
         ArgumentError(
@@ -754,7 +880,7 @@ function ImplicitYeeEMPICStepper(
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
     n = g.n[1]
-    config = _pyee_configuration(g, shape, speed, scalars, controls, constraints)
+    config = _pyee_configuration(g, shape, speed, scalars, controls, constraints, mode)
     st = ImplicitYeeEMPICStepper(
         g,
         shape,
@@ -770,13 +896,14 @@ function ImplicitYeeEMPICStepper(
         controls,
         constraints,
         config,
-        _pyee_work(g, owners, controls),
+        mode,
+        _pyee_work(g, owners, controls, mode),
         Ref(false),
         Ref(zero(T)),
         Ref(0),
         Ref(zero(T)),
         nothing,
-        false,
+        Threads.Atomic{Bool}(false),
     )
     _pyee_reserve!(st, owners)
     _pyee_binding(st, species)
@@ -823,7 +950,7 @@ function init!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector) where {T
             nothing,
         )
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end
 function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real) where {T}
@@ -863,6 +990,6 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
             report,
         )
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end

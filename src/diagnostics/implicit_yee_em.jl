@@ -15,7 +15,25 @@ function _pyee_finite(report::CompatibleYeeSolveReport)
     end
     return nothing
 end
+function _pyee_validate_relativistic_report(report)
+    before, after = report.kinetic_before, report.kinetic_after
+    bound = report.kinetic_change_error_bound
+    _pyee_finite((before, after, bound))
+    0 <= before[1] <= before[2] && 0 <= after[1] <= after[2] && bound >= 0 ||
+        throw(ArgumentError("compatible Yee relativistic kinetic enclosure is invalid"))
+    delta = report.solve.delta_kinetic
+    after[1] - before[2] <= delta + bound && delta - bound <= after[2] - before[1] ||
+        throw(ArgumentError("compatible Yee relativistic kinetic enclosures disagree"))
+    return nothing
+end
+
 function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h) where {T}
+    if _pyee_is_relativistic(st)
+        r isa RelativisticYeeSolveReport{T} ||
+            throw(ArgumentError("compatible Yee requires its relativistic kinetic report"))
+        _pyee_validate_relativistic_report(r)
+        r = r.solve
+    end
     r isa CompatibleYeeSolveReport{T} &&
         r.step == step &&
         isequal(r.time, time) &&
@@ -102,12 +120,67 @@ function _pyee_ready!(st)
         continuity = false,
     )
 end
+function _pyee_accumulate_kinetic(bounds, gamma, scaled_u2, ::Type{T}) where {T}
+    lo = _pyee_reciprocal_gamma(1 + gamma[2], T, RoundDown)
+    hi = _pyee_reciprocal_gamma(1 + gamma[1], T, RoundUp)
+    return (bounds[1] + scaled_u2 * lo, bounds[2] + scaled_u2 * hi)
+end
+
+function _pyee_relativistic_kinetic_bounds(
+    st::ImplicitYeeEMPICStepper{T}, species, cached = nothing,
+) where {T}
+    Q = _exact_rational
+    light2 = Q(st.c)^2
+    z = zero(Rational{BigInt})
+    bounds = (z, z)
+    index = 0
+    for ps in species, p in eachindex(ps.weight)
+        index += 1
+        mass = Q(ps.m) * Q(ps.weight[p])
+        iszero(mass) && continue
+        u2 = sum(abs2, _pyee_proper_velocity(ps, p))
+        gamma = cached === nothing ? _pyee_gamma_bounds(u2, light2, T) : cached[index]
+        bounds = _pyee_accumulate_kinetic(bounds, gamma, mass * u2, T)
+    end
+    return bounds
+end
+
+function _pyee_relativistic_kinetic_change(w, ::Type{T}) where {T}
+    Q = _exact_rational
+    z = zero(Rational{BigInt})
+    delta = error_bound = z
+    before = after = (z, z)
+    gamma0, gamma1 = w.relativity.before, w.relativity.after
+    index = 0
+    for (old, endpoint) in zip(w.old_species, w.endpoint_species), p in eachindex(old.weight)
+        index += 1
+        mass = Q(old.m) * Q(old.weight[p])
+        iszero(mass) && continue
+        kinetic_input0 = mass * sum(abs2, _pyee_proper_velocity(old, p))
+        kinetic_input1 = mass * sum(abs2, _pyee_proper_velocity(endpoint, p))
+        g0, g1 = gamma0[index], gamma1[index]
+        before = _pyee_accumulate_kinetic(before, g0, kinetic_input0, T)
+        after = _pyee_accumulate_kinetic(after, g1, kinetic_input1, T)
+        lo = _pyee_reciprocal_gamma(g0[2] + g1[2], T, RoundDown)
+        hi = _pyee_reciprocal_gamma(g0[1] + g1[1], T, RoundUp)
+        difference = kinetic_input1 - kinetic_input0
+        delta += difference * lo
+        error_bound += abs(difference) * (hi - lo)
+    end
+    return (; delta, before, after, error_bound)
+end
+
 function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
     w, Q = st.work, _exact_rational
     all(x -> x <= Q(w.tolerance), w.exact_residuals) ||
         throw(_CompatibleYeeTrialError(:exact_final_residual))
     continuity, gauss = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h)
-    DK = _kinetic_energy_rational(w.endpoint_species) - _kinetic_energy_rational(w.old_species)
+    relativity = _pyee_is_relativistic(st) ? _pyee_relativistic_kinetic_change(w, T) : nothing
+    DK = if relativity === nothing
+        _kinetic_energy_rational(w.endpoint_species) - _kinetic_energy_rational(w.old_species)
+    else
+        relativity.delta
+    end
     DU =
         _field_energy_rational(w.endpoint.E, w.endpoint.B, Q(st.c)^2, st.g.dx) -
         _field_energy_rational(w.old_fields.E, w.old_fields.B, Q(st.c)^2, st.g.dx)
@@ -188,6 +261,11 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         DK + DU,
         ntuple(c -> p1[c] - p0[c], 3),
     )
+    if relativity !== nothing
+        report = RelativisticYeeSolveReport(
+            report, relativity.before, relativity.after, relativity.error_bound,
+        )
+    end
     _pyee_validate_report(st, report, time, step, w.h)
     return report
 end
@@ -197,7 +275,8 @@ end
 
 Synchronous physical K/U/H, particle momentum, exact extensive source/Gauss
 metrics and detached last solve/work report. True displayed overflow is Inf;
-complete signed work uses original-Q endpoints, not Inf-minus-Inf.
+complete signed work uses original-Q endpoints. Relativistic diagnostics also
+return exact bounds enclosing the physical endpoint kinetic and total energy.
 """
 function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = st.owners) where {T}
     _acquire_pyee!(st)
@@ -206,9 +285,14 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
         _pyee_boundary(st)
         _pyee_stage!(st, species, zero(T))
         _, gauss = _pyee_ready!(st)
-        K = _kinetic_energy_rational(species)
+        bounds = if _pyee_is_relativistic(st)
+            _pyee_relativistic_kinetic_bounds(st, species, st.work.relativity.before)
+        else
+            nothing
+        end
+        K = bounds === nothing ? _kinetic_energy_rational(species) : (bounds[1] + bounds[2]) / 2
         U = _field_energy_rational(st.fields.E, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
-        return (
+        result = (
             kinetic = _from_exact(T, K),
             field = _from_exact(T, U),
             total = _from_exact(T, K + U),
@@ -220,7 +304,16 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
             current_time_offset = st.step[] == 0 ? zero(T) : -st.last_dt[] / 2,
             last_report = deepcopy(st.last_report),
         )
+        bounds === nothing && return result
+        return merge(
+            result,
+            (
+                kinematics = :relativistic_proper_velocity,
+                kinetic_bounds = bounds,
+                total_bounds = map(k -> k + U, bounds),
+            ),
+        )
     finally
-        st.busy = false
+        _release_pyee!(st)
     end
 end
