@@ -248,6 +248,7 @@ include("verification/tps_prepare.jl")
 include("verification/tps_nonlinear.jl")
 include("verification/tps_open_kinetics.jl")
 include("verification/tps_open_modes.jl")
+include("verification/tps_open_pulse.jl")
 
 export FourierGrid, deriv!, deriv, gradient!, divergence!, curl!, project_divfree!, laplacian!
 export ParticleSet,
@@ -587,6 +588,7 @@ export TPSPrepare
 export TPSNonlinear
 export TPSOpenKinetics
 export TPSOpenModes
+export TPSOpenPulse
 export compare_to_reference,
     reproduce_established_shock,
     published_hybrid_reference_ids,
