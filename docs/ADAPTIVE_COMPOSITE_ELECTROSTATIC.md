@@ -1,14 +1,15 @@
 # Adaptive Cartesian composite electrostatic PIC
 
 This guide describes the grounded default of the coupled CPU2D3V/3D3V
-Cartesian Q1 family, its mixed boundary mode, and fixed electrode voltages.
+Cartesian Q1 family, its mixed periodic and homogeneous Neumann boundary
+modes, and fixed electrode voltages.
 `CartesianAMRHierarchy(...; periodic=true)` selects the
 separate [periodic torus contract](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md),
 using the same canonical numerical/lifecycle owners and a distinct checkpoint
 kind. Source review, runtime checks, scientific convergence/self-force evidence
-and measured cost are separate acceptance stages. CAP006C still requires
-neutral-Neumann and material boundary stages, hybrid/EM
-synchronization, subcycling and distributed/device evolution.
+and measured cost are separate acceptance stages. CAP006C still tracks
+material boundaries, hybrid and electromagnetic synchronization, subcycling,
+and distributed and device evolution.
 
 ## Construct and evolve
 
@@ -166,11 +167,69 @@ and retains transport in both current and prior physical payloads. The
 homogeneous checkpoint kinds retain their previous keys and configuration
 identities.
 
+## Homogeneous Neumann faces
+
+Set `neumann=true` for paired zero-flux field faces on all axes or
+supply a per-axis mask. For example, the following 3D box wraps x,
+leaves y as homogeneous Neumann, and grounds both z faces.
+
+```julia
+mesh = CartesianAMRHierarchy((3, 3, 3), (6.0, 6.0, 6.0);
+    periodic = (true, false, false), neumann = (false, true, false))
+```
+
+The masks are disjoint. Axes selected by neither are grounded.
+Neumann faces retain their Q1 masters and contribute zero prescribed
+boundary load to the weak Poisson equation. A face intersection is
+grounded if it belongs to a grounded face. If at least one axis is
+grounded, the existing coercive free solve accepts net source charge,
+and conductor reaction and bound cloud tails belong to its grounded
+faces. A nonzero affine electrode slope is permitted only along a
+grounded axis.
+
+If all axes are periodic or Neumann, the constant potential is a
+null mode. The solver sets the physical origin master to zero and
+checks the represented residual on every master, including the
+gauge row. The existing `periodic_neutrality=:require` option requires
+exact neutrality of particles plus declared background. The explicit
+`:neutralize` option deposits the compensating uniform background
+through leaf volumes. Neither choice alters particle weights.
+
+A Neumann-axis cloud folds into the physical interval by even reflection
+at both endpoints. For a leaf interval, deposition adds the exact
+triangular image moments with centers `x` and `-x` and period `2L`.
+This returns all its mass to the volume, including wide clouds whose
+support spans both faces. The energy-conjugate force uses the difference
+of those image masses in the differentiated axis and their summed
+shape moments in the other axes. Grounded coordinates retain their
+clamped tails. Periodic coordinates retain their ordinary periodic
+images. Tensor products and the original hanging rows combine the
+three laws before the solve.
+
+The field condition is weak. `neumann_outward_flux` reports the actual
+one-sided discrete gradient integrated over the corresponding
+`neumann_boundary_faces`; these values need not vanish pointwise at
+finite resolution. For a gauged solve, `full_gauss_residual` and
+`gauge_residual` report the original weak equation, while
+`volume_mean_electric_field` includes the physical nonperiodic
+components. Only wrapped axes require their mean gradient to vanish.
+
+Only periodic axes wrap particle centers. Any exact or represented
+drift that reaches a nonperiodic face rejects the candidate. The
+distribution fold changes the shape coupling, while particle material
+events are a separate boundary model. Regrid preserves both masks and
+uses the same source/force law. Raw checkpoints and archives use
+`:neumann_adaptive_composite_es` schema 3, bind both masks and source
+policies, and restore through the same guarded lifecycle. Existing
+grounded, mixed periodic/grounded and torus schemas retain their
+configuration and payloads. Adaptive Yee electrodynamics requires its
+periodic or PEC field faces.
+
 ## Fixed electrode voltages
 
 Set `electrode_gradient` to a finite slope per axis to prescribe
-`Φ(x) = electrode_gradient ⋅ x` on the conducting faces. Slopes on wrapped
-axes must be zero. For parallel plates normal to the second axis, wrap the
+`Φ(x) = electrode_gradient ⋅ x` on the conducting faces. Slopes on periodic
+and Neumann axes must be zero. For parallel plates normal to the second axis, wrap the
 first axis and choose `(0, ΔV/L₂)` to apply the signed voltage difference `ΔV`.
 When several axes are conducting, their values must all come from the same
 affine voltage, including at edges and corners. Each nonzero slope must
@@ -197,7 +256,8 @@ regrid leaves the affine cloud potential energy unchanged and records only
 the usual mesh work.
 
 Active bias uses `:biased_adaptive_composite_es` schema 2 in raw and archive
-state. It requires the same slopes and boundary mask and retains the exact
+state when all faces are grounded or periodic. A model with Neumann faces
+uses its schema 3. Both require the same slopes and boundary masks and retain the exact
 work reference and last completed trajectory, including across regrids.
 Independent runtime, range, scientific and resource qualification are open.
 
@@ -273,8 +333,8 @@ runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
 The fully periodic stage has its own linked guide and runtime and scientific gates.
-Neutral-Neumann face charges, gauges and full-row residuals, general electrode
-profiles and material events, hybrid/EM compatible
+Inhomogeneous Neumann loads, general electrode profiles and material events,
+hybrid/EM compatible
 current/flux/divergence synchronization, local subcycling, partition/rebalance
 and device storage remain concrete later implementation stages. Scientific
 fixed-width convergence, h convergence, wall-image/interface self-force,

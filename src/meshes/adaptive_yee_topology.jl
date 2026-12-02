@@ -39,6 +39,8 @@ struct AdaptiveYeeTopology{T<:Union{Float32,Float64}}
 
     function AdaptiveYeeTopology(mesh::CartesianAMRHierarchy{D,T}) where {D,T}
         D == 3 || throw(ArgumentError("adaptive Yee topology requires a 3D hierarchy"))
+        any(mesh.neumann_axes) &&
+            throw(ArgumentError("adaptive Yee topology requires periodic or PEC field faces"))
         _camr_validate(mesh)
         vertices, edges, faces, cell_faces = _ayt_layout(mesh)
         return new{T}(

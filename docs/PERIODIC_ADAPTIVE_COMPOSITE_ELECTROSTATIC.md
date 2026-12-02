@@ -47,7 +47,9 @@ through the same actual leaf volumes. `inventory.declared_background`,
 `inventory.neutralizing_charge`, `inventory.background` and `background_density`
 separate the declared, added and actual combined source. Weights are unchanged.
 Successful `init!` starts a new run; sources remain fixed between initializations.
-A nondefault periodic-neutrality policy rejects on a grounded mesh.
+The same policy applies to a [Neumann or mixed periodic/Neumann box without
+grounded faces](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#homogeneous-neumann-faces).
+A nondefault neutralizing policy rejects when the mesh has a grounded face.
 
 The field is `E=-grad(phi)` for a periodic potential. Its harmonic circulation
 and original-Q volume mean are zero. There is no prescribed DC electric field,

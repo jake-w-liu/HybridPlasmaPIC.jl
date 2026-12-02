@@ -203,12 +203,12 @@ function _acq_solve(
     atol::T,
     maxiter::Int,
 ) where {T,M}
-    # Partial wrapping preserves the grounded, coercive free system. The
-    # origin gauge is present only when all axes are periodic.
-    has_gauge = !iszero(data.mesh.gauge)
+    # A grounded face makes its free block coercive. Without one, fix the
+    # origin but still admit the original residual on all masters.
+    has_gauge = _camr_has_gauge(data.mesh)
     has_gauge &&
         !iszero(sum(source; init = zero(_CompositeQ))) &&
-        throw(ArgumentError("periodic Q1 solve requires exact original neutrality"))
+        throw(ArgumentError("ungrounded Q1 solve requires exact original neutrality"))
     n = length(data.diagonal)
     iterations = iszero(maxiter) ? Base.checked_mul(2, n) : maxiter
     observed = has_gauge ? source : source[data.mesh.free]
@@ -263,10 +263,10 @@ function _acq_solve(
     return phi, report
 end
 function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where {T}
-    has_gauge = !iszero(data.mesh.gauge)
+    has_gauge = _camr_has_gauge(data.mesh)
     has_gauge &&
         !iszero(sum(source; init = zero(_CompositeQ))) &&
-        throw(ArgumentError("periodic Q1 receipt requires exact original neutrality"))
+        throw(ArgumentError("ungrounded Q1 receipt requires exact original neutrality"))
     report isa AdaptiveCompositeESSolveReport{T} ||
         throw(ArgumentError("composite solve receipt type differs"))
     all_residual, free_residual = _acq_residual(data, phi, source)

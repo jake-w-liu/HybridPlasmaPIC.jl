@@ -33,6 +33,8 @@ function _acc_span(
     widths::NTuple{D,_CompositeQ},
 ) where {D}
     any(mesh.periodic_axes) && return _pacc_span(mesh, x, widths)
+    # Folding a centered support cannot extend past its clipped interval
+    # while the width is less than L. A wider support already spans the axis.
     lo = ntuple(d -> max(zero(_CompositeQ), x[d] - widths[d]), D)
     hi = ntuple(d -> min(_exact_rational(mesh.L[d]), x[d] + widths[d]), D)
     return _camr_query(mesh, lo, hi)
@@ -44,8 +46,9 @@ function _acc_particle_vectors(
 ) where {D}
     count = length(mesh.masters)
     particle = fill(zero(_CompositeQ), count)
-    # Always materialize the interior role so no conditional Nothing union reaches
-    # the master accumulation; periodic callers return before it is consumed.
+    # The inside role excludes grounded tails. Reflected weight is inside
+    # after folding. Fully natural or periodic solves consume the full vector.
+    grounded = !_camr_has_gauge(mesh)
     inside = fill(zero(_CompositeQ), count)
     strata = fill(zero(_CompositeQ), 3^D)
     bits, strata_axes = _camr_bits(Val(D)), _acc_strata(Val(D))
@@ -57,7 +60,7 @@ function _acc_particle_vectors(
         end
         x = ntuple(d -> _exact_rational(ps.x[d][p]), D)
         factors = ntuple(D) do d
-            if mesh.periodic_axes[d]
+            if !_camr_grounded_axis(mesh, d)
                 return (zero(_CompositeQ), one(_CompositeQ), zero(_CompositeQ))
             end
             a, L = widths[d], _exact_rational(mesh.L[d])
@@ -65,10 +68,10 @@ function _acc_particle_vectors(
                 _yee_cloud_primitives(x[d], a)[2], _yee_cloud_primitives(x[d] - L, a)[2]
             (1 - left, left - right, right)
         end
-        (mesh.periodic || all(f -> all(>=(zero(_CompositeQ)), f) && sum(f) == 1, factors)) ||
+        (!grounded || all(f -> all(>=(zero(_CompositeQ)), f) && sum(f) == 1, factors)) ||
             throw(ArgumentError("composite cloud axis strata lost unit mass"))
         full_mass, inside_mass = zero(_CompositeQ), zero(_CompositeQ)
-        if !mesh.periodic
+        if grounded
             for (i, sigma) in enumerate(strata_axes)
                 strata[i] += charge * prod(d -> factors[d][sigma[d]+2], 1:D)
             end
@@ -77,6 +80,7 @@ function _acc_particle_vectors(
             moments = ntuple(
                 d -> _acc_axis_moments(
                     mesh.periodic_axes[d],
+                    mesh.neumann_axes[d],
                     x[d],
                     mesh.lower[k][d],
                     mesh.upper[k][d],
@@ -88,7 +92,7 @@ function _acc_particle_vectors(
             for (a, raw) in enumerate(mesh.corners[k])
                 unit_full = prod(d -> moments[d].full[bits[a][d]+1], 1:D)
                 unit_inside =
-                    mesh.periodic ? zero(_CompositeQ) :
+                    !grounded ? zero(_CompositeQ) :
                     prod(d -> moments[d].interior[bits[a][d]+1], 1:D)
                 full_mass += unit_full
                 inside_mass += unit_inside
@@ -99,7 +103,7 @@ function _acc_particle_vectors(
                 end
             end
         end
-        full_mass == 1 && (mesh.periodic || inside_mass == prod(d -> factors[d][2], 1:D)) ||
+        full_mass == 1 && (!grounded || inside_mass == prod(d -> factors[d][2], 1:D)) ||
             throw(ArgumentError("composite individual cloud lost physical mass"))
     end
     total_charge = sum(
@@ -108,7 +112,7 @@ function _acc_particle_vectors(
     )
     sum(particle; init = zero(_CompositeQ)) == total_charge ||
         throw(ArgumentError("composite physical cloud lost total charge"))
-    if !mesh.periodic
+    if grounded
         sum(strata; init = zero(_CompositeQ)) == total_charge ||
             throw(ArgumentError("composite physical strata lost total charge"))
         mid = findfirst(sigma -> all(iszero, sigma), strata_axes)
@@ -117,14 +121,23 @@ function _acc_particle_vectors(
     end
     return (particle = particle, inside = inside, strata = strata)
 end
-_acc_axis_moments(
+function _acc_axis_moments(
     periodic::Bool,
+    neumann::Bool,
     x::_CompositeQ,
     lo::_CompositeQ,
     hi::_CompositeQ,
     a::_CompositeQ,
     L::_CompositeQ,
-) = periodic ? _pacc_axis_moments(x, lo, hi, a, L) : _acc_moments(x, lo, hi, a, L)
+)
+    periodic && return _pacc_axis_moments(x, lo, hi, a, L)
+    (!neumann || (0 <= x - a && x + a <= L)) && return _acc_moments(x, lo, hi, a, L)
+    direct = _pacc_axis_moments(x, lo, hi, a, 2L)
+    mirror = _pacc_axis_moments(-x, lo, hi, a, 2L)
+    folded = map(+, direct.full, mirror.full)
+    # The mirrored branch reverses dx in the source derivative.
+    return (interior = folded, full = folded, mass = direct.mass - mirror.mass)
+end
 function _acc_background(mesh, background)
     bkg = fill(zero(_CompositeQ), length(mesh.masters))
     rho = _exact_rational(background)
@@ -147,8 +160,8 @@ function _acc_source(
     periodic_neutrality::Symbol = :require,
 ) where {D}
     charge = _acc_particle_vectors(mesh, species, clouds)
-    mesh.periodic &&
-        return _pacc_source(mesh, species, charge.particle, background, periodic_neutrality)
+    _camr_has_gauge(mesh) &&
+        return _acc_gauged_source(mesh, species, charge.particle, background, periodic_neutrality)
     bkg = _acc_background(mesh, background)
     tail = charge.particle - charge.inside
     all(i -> iszero(tail[i]), mesh.free) ||
@@ -164,6 +177,7 @@ function _acc_gather(mesh::CartesianAMRHierarchy{D}, raw, x, clouds) where {D}
         moments = ntuple(
             d -> _acc_axis_moments(
                 mesh.periodic_axes[d],
+                mesh.neumann_axes[d],
                 x[d],
                 mesh.lower[k][d],
                 mesh.upper[k][d],

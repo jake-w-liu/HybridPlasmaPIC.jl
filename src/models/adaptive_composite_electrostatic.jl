@@ -166,7 +166,7 @@ _ace_carries_transport(st) = any(st.mesh.periodic_axes) || _ace_electrode_active
 
 function _ace_configuration(st)
     st.periodic_neutrality in (:require, :neutralize) &&
-        (st.mesh.periodic || st.periodic_neutrality === :require) ||
+        (_camr_has_gauge(st.mesh) || st.periodic_neutrality === :require) ||
         throw(ArgumentError("adaptive composite neutrality policy does not match its boundary"))
     base = (
         D = length(st.mesh.nbase),
@@ -190,7 +190,22 @@ function _ace_configuration(st)
         arithmetic = :nearest_gradual,
         events = :strict_straight_path_interior_v1,
     )
-    if st.mesh.periodic
+    if any(st.mesh.neumann_axes)
+        base = merge(
+            base,
+            (
+                boundary = :homogeneous_neumann_folded_cloud_v1,
+                field = :constrained_q1_natural_faces_original_gradient_v1,
+                events = any(st.mesh.periodic_axes) ?
+                    :represented_axis_lifts_strict_nonperiodic_v1 : base.events,
+                periodic_axes = st.mesh.periodic_axes,
+                neumann_axes = st.mesh.neumann_axes,
+                periodic_neutrality = st.periodic_neutrality,
+                gauge = _camr_has_gauge(st.mesh) ? :origin_master_zero_v1 : :none,
+                periodization = :exact_integer_cubic_bands_v1,
+            ),
+        )
+    elseif st.mesh.periodic
         return merge(
             base,
             (
@@ -367,11 +382,10 @@ _ace_source(st, mesh, species) = _acc_source(
     st.background_charge;
     periodic_neutrality = st.periodic_neutrality,
 )
-# The bound background is a periodic-source quantity. Dispatch keeps the shared
-# source union from reading a field that only one inventory owns.
-_ace_bound_background(source::_PeriodicCompositeSource) = source.background_density
+# The bound background belongs to the source admissible in the constant null mode.
+_ace_bound_background(source::_GaugedCompositeSource) = source.background_density
 _ace_bound_background(::_AdaptiveCompositeSource) =
-    throw(ArgumentError("grounded composite source has no periodic bound background"))
+    throw(ArgumentError("grounded composite source has no gauged background density"))
 function _ace_physical(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     mesh,
@@ -391,7 +405,7 @@ function _ace_physical(
         report,
         nothing,
         nothing,
-        source isa _PeriodicCompositeSource ? source.background_density : nothing,
+        source isa _GaugedCompositeSource ? source.background_density : nothing,
         _acq_electrode_energy(operator.electrode, source.total),
         zero(_CompositeQ),
     )
@@ -418,13 +432,13 @@ function _ace_physical_values(
         st.atol,
         st.maxiter,
     )
-    if state.mesh.periodic
+    if _camr_has_gauge(state.mesh)
         _sce_q_finite(state.background_density) &&
             state.background_density == _ace_bound_background(source) ||
-            throw(ArgumentError("periodic composite bound background density differs"))
+            throw(ArgumentError("gauged composite bound background density differs"))
     else
         state.background_density === nothing ||
-            throw(ArgumentError("grounded composite has periodic background state"))
+            throw(ArgumentError("grounded composite has gauged background state"))
     end
     _sce_q_finite(state.last_electrode_work) &&
         (state.step_report !== nothing || iszero(state.last_electrode_work)) &&
@@ -464,7 +478,7 @@ function _ace_inventory(state, source::_AdaptiveCompositeSource)
         free_residual_sum = residual,
     )
 end
-function _ace_inventory(state, source::_PeriodicCompositeSource)
+function _ace_inventory(state, source::_GaugedCompositeSource)
     residual, _ = _acq_residual(state.operator, state.phi, source.total)
     particle = sum(source.particle; init = zero(_CompositeQ))
     background = sum(source.background; init = zero(_CompositeQ))
@@ -473,7 +487,7 @@ function _ace_inventory(state, source::_PeriodicCompositeSource)
     particle + background == total == 0 &&
         background == source.declared_background + source.neutralizing_charge &&
         iszero(residual_sum) ||
-        throw(ArgumentError("periodic composite physical charge/null-mode closure failed"))
+        throw(ArgumentError("gauged composite physical charge/null-mode closure failed"))
     return (
         particle = particle,
         declared_background = source.declared_background,
@@ -587,7 +601,7 @@ function _ace_step_report(
         end
     else
         state.transport === nothing ||
-            throw(ArgumentError("grounded composite state has periodic transport"))
+            throw(ArgumentError("composite state without transport has a stored path receipt"))
     end
     return nothing
 end
@@ -747,11 +761,12 @@ end
 """
     AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, electrode_gradient, ...)
 
-Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded or
-periodic adaptive Q1 fields. The optional `electrode_gradient` sets the
+Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded, periodic
+or homogeneous Neumann adaptive Q1 fields. The optional `electrode_gradient` sets the
 constant gradient of an affine Dirichlet voltage on the conducting faces.
-Wrapped directions require zero slope. The zero gradient retains the
-grounded/periodic model and its checkpoint format.
+Periodic and Neumann directions require zero electrode slope. With no
+grounded faces, `periodic_neutrality` selects exact physical neutrality or
+an explicit compensating uniform background.
 """
 function AdaptiveCompositeElectrostaticPIC(
     mesh::CartesianAMRHierarchy{D,T},
@@ -783,14 +798,14 @@ function AdaptiveCompositeElectrostaticPIC(
     0 <= maxiter <= typemax(Int) ||
         throw(ArgumentError("adaptive composite iteration limit must be a nonnegative Int"))
     periodic_neutrality in (:require, :neutralize) &&
-        (mesh.periodic || periodic_neutrality === :require) ||
+        (_camr_has_gauge(mesh) || periodic_neutrality === :require) ||
         throw(ArgumentError("adaptive composite neutrality policy does not match its boundary"))
     electrode_gradient isa NTuple{D,Real} ||
         throw(ArgumentError("adaptive composite requires one finite electrode slope per axis"))
     gradient = ntuple(D) do d
         slope = electrode_gradient[d]
-        mesh.periodic_axes[d] && !_particle_stored_zero(slope) &&
-            throw(ArgumentError("adaptive composite electrode slope must vanish on periodic axes"))
+        !_camr_grounded_axis(mesh, d) && !_particle_stored_zero(slope) &&
+            throw(ArgumentError("adaptive composite electrode slope must vanish on periodic and Neumann axes"))
         value = _require_finite_real("adaptive composite electrode slope", slope, T)
         iszero(value) && !_particle_stored_zero(slope) &&
             throw(ArgumentError("a nonzero adaptive composite electrode slope must survive conversion"))
@@ -800,13 +815,12 @@ function AdaptiveCompositeElectrostaticPIC(
     factors = Tuple(_validated_charge_mass(ps) for ps in species)
     _ace_values(mesh, species, factors)
     _ace_independent(_ace_particle_arrays(species))
-    owned =
-        CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
+    owned = _camr_rebuild(mesh)
     b = _yl_source_scalar("background_charge", background_charge, T)
-    mesh.periodic &&
+    _camr_has_gauge(mesh) &&
         periodic_neutrality === :require &&
         !iszero(_pic_collection_charges(owned, b, species).net) &&
-        throw(ArgumentError("periodic composite Poisson requires exact physical neutrality"))
+        throw(ArgumentError("ungrounded composite Poisson requires exact physical neutrality"))
     z = zero(_CompositeQ)
     st = AdaptiveCompositeElectrostaticPIC{D,T,typeof(clouds),typeof(b),typeof(factors)}(
         owned,
@@ -1080,12 +1094,7 @@ function _ace_regrid_report_check(
         isequal(r.time, phase.epoch_start_time) &&
         isequal(r.after_refinements, state.mesh.refinements) ||
         throw(ArgumentError("adaptive composite regrid receipt chronology differs"))
-    before = CartesianAMRHierarchy(
-        st.mesh.nbase,
-        st.mesh.L,
-        r.before_refinements;
-        periodic = st.mesh.periodic_axes,
-    )
+    before = _camr_rebuild(st.mesh, r.before_refinements)
     r.before_leaves == length(before.addresses) &&
         r.after_leaves == length(state.mesh.addresses) &&
         r.before_dofs == length(before.free) &&
@@ -1122,7 +1131,7 @@ function _ace_regrid_report_check(
     _ace_inventory_check(r.before_inventory, st.mesh)
     _ace_inventory_check(r.after_inventory, st.mesh)
     preserved =
-        st.mesh.periodic ?
+        _camr_has_gauge(st.mesh) ?
         (:particle, :declared_background, :neutralizing_charge, :background, :source_total) :
         (:particle, :inside, :tail, :strata, :background)
     all(
@@ -1153,13 +1162,13 @@ function _ace_regrid!(
         throw(ArgumentError("adaptive composite regrid dimension/precision differs"))
     _camr_validate(mesh)
     mesh.periodic_axes == st.mesh.periodic_axes &&
+        mesh.neumann_axes == st.mesh.neumann_axes &&
         mesh.nbase == st.mesh.nbase &&
         isequal(mesh.L, st.mesh.L) ||
         throw(ArgumentError("adaptive composite regrid must preserve base/domain and boundaries"))
     isequal(mesh.refinements, st.mesh.refinements) && return st
     count = Base.checked_add(st.regrid_count, 1)
-    owned =
-        CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
+    owned = _camr_rebuild(mesh)
     old = st._state
     old === nothing && throw(ArgumentError("call init! before adaptive composite regrid"))
     private = _ace_copy(old.species, Val(D), T)
@@ -1229,7 +1238,7 @@ function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector,
     end
 end
 function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {D}
-    if mesh.periodic
+    if _camr_has_gauge(mesh)
         names = (
             :particle,
             :declared_background,
@@ -1245,7 +1254,7 @@ function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {
             inventory.background == inventory.declared_background + inventory.neutralizing_charge &&
             inventory.particle + inventory.background == inventory.source_total == 0 &&
             iszero(inventory.full_residual_sum) ||
-            throw(ArgumentError("periodic composite inventory schema/closure differs"))
+            throw(ArgumentError("gauged composite inventory schema/closure differs"))
         return nothing
     end
     names = (
@@ -1286,11 +1295,11 @@ function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {
         inventory.free_conductor +
         inventory.free_residual_sum == 0 ||
         throw(ArgumentError("adaptive composite inventory identities differ"))
-    if any(mesh.periodic_axes)
+    if any(mesh.periodic_axes) || any(mesh.neumann_axes)
         for (sigma, charge) in zip(_acc_strata(Val(D)), inventory.strata)
-            if any(d -> mesh.periodic_axes[d] && !iszero(sigma[d]), 1:D)
+            if any(d -> !_camr_grounded_axis(mesh, d) && !iszero(sigma[d]), 1:D)
                 iszero(charge) ||
-                    throw(ArgumentError("adaptive composite wrapped axis has wall-tail charge"))
+                    throw(ArgumentError("adaptive composite non-grounded axis has wall-tail charge"))
             end
         end
     end

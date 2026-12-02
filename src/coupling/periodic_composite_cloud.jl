@@ -1,6 +1,6 @@
 # Periodic Q1 moments integrate the same original free-space cloud. Image bands
 # are exact integer polynomials; no count-proportional image loop or fit exists.
-struct _PeriodicCompositeSource
+struct _GaugedCompositeSource
     total::Vector{_CompositeQ}
     particle::Vector{_CompositeQ}
     background::Vector{_CompositeQ}
@@ -80,6 +80,7 @@ function _pacc_span(
     intervals = ntuple(D) do d
         L, a = _exact_rational(mesh.L[d]), widths[d]
         if !mesh.periodic_axes[d]
+            # Grounded clamping and Neumann folding both stay in this support.
             [(max(zero(_CompositeQ), x[d] - a), min(L, x[d] + a))]
         elseif 2a >= L
             [(zero(_CompositeQ), L)]
@@ -99,29 +100,29 @@ function _pacc_span(
     end
     return sort!(unique!(leaves))
 end
-function _pacc_source(mesh, species, particle, background, neutrality)
+function _acc_gauged_source(mesh, species, particle, background, neutrality)
     neutrality in (:require, :neutralize) ||
-        throw(ArgumentError("periodic neutrality must be :require or :neutralize"))
+        throw(ArgumentError("composite neutrality must be :require or :neutralize"))
     charges = _pic_collection_charges(mesh, background, species)
     neutrality === :require &&
         !iszero(charges.net) &&
-        throw(ArgumentError("periodic composite Poisson requires exact physical neutrality"))
+        throw(ArgumentError("ungrounded composite Poisson requires exact physical neutrality"))
     neutralizing = neutrality === :neutralize ? -charges.net : zero(_CompositeQ)
     density = _exact_rational(background) + neutralizing / prod(_exact_rational, mesh.L)
     bkg = _acc_background(mesh, density)
     total = particle + bkg
     iszero(sum(total; init = zero(_CompositeQ))) ||
-        throw(ArgumentError("periodic composite source has a nonzero original null mode"))
-    return _PeriodicCompositeSource(total, particle, bkg, density, charges.background, neutralizing)
+        throw(ArgumentError("ungrounded composite source has a nonzero original null mode"))
+    return _GaugedCompositeSource(total, particle, bkg, density, charges.background, neutralizing)
 end
 function _pacc_transport_axis(old, half, dt, L, periodic)
     ideal = _particle_coordinate(_exact_rational(old), _exact_rational(half), _exact_rational(dt))
     periodic && return _periodic_represented_lift(ideal, L)
     0 < ideal < _exact_rational(L) ||
-        throw(ArgumentError("adaptive composite ideal drift touches or crosses a grounded face"))
+        throw(ArgumentError("adaptive composite ideal drift touches or crosses a nonperiodic face"))
     position = _particle_coordinate(old, half, dt)
     0 < position < L ||
-        throw(ArgumentError("adaptive composite stored drift touches or crosses a grounded face"))
+        throw(ArgumentError("adaptive composite stored drift touches or crosses a nonperiodic face"))
     lifted = _exact_rational(position)
     return (wrapped = position, lifted = lifted, winding = zero(BigInt), defect = lifted - ideal)
 end

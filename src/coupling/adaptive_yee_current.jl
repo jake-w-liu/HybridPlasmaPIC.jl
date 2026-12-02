@@ -48,7 +48,7 @@ struct AdaptiveYeeCoupling{T<:Union{Float32,Float64},R<:Tuple}
 
     function AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3,T,R}) where {T,R}
         _camr_validate(mesh)
-        owned = CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
+        owned = _camr_rebuild(mesh)
         topology = AdaptiveYeeTopology(owned)
         return new{T,R}(owned, topology, _ayc_tetrahedra(owned, topology))
     end

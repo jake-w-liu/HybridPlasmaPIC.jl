@@ -30,6 +30,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
     refinements::R
     periodic::Bool
     periodic_axes::NTuple{D,Bool}
+    neumann_axes::NTuple{D,Bool}
     patches::Vector{_CartesianAMRPatch{D}}
     addresses::Vector{Tuple{Int,NTuple{D,Int}}}
     lower::Vector{NTuple{D,_CompositeQ}}
@@ -53,6 +54,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
         L::NTuple{D,T},
         refinements::R,
         periodic_axes::NTuple{D,Bool},
+        neumann_axes::NTuple{D,Bool},
         patches::Vector{_CartesianAMRPatch{D}},
         addresses::Vector{Tuple{Int,NTuple{D,Int}}},
         lower::Vector{NTuple{D,_CompositeQ}},
@@ -77,6 +79,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
             refinements,
             all(periodic_axes),
             periodic_axes,
+            neumann_axes,
             patches,
             addresses,
             lower,
@@ -115,6 +118,7 @@ function _camr_hierarchy(
     L::NTuple{D,T},
     specs::R,
     periodic_axes::NTuple{D,Bool},
+    neumann_axes::NTuple{D,Bool},
     patches::Vector{_CartesianAMRPatch{D}},
     addresses::Vector{Tuple{Int,NTuple{D,Int}}},
     lower::Vector{NTuple{D,_CompositeQ}},
@@ -138,6 +142,7 @@ function _camr_hierarchy(
         L,
         specs,
         periodic_axes,
+        neumann_axes,
         patches,
         addresses,
         lower,
@@ -335,6 +340,7 @@ function _camr_layout(
     specs::R,
     denominators::Vector{NTuple{D,Int}},
     periodic_axes::NTuple{D,Bool},
+    neumann_axes::NTuple{D,Bool},
 ) where {D,T,R<:Tuple}
     refined = Dict{Tuple{Int,NTuple{D,Int}},Int}(a => k + 1 for (k, a) in enumerate(specs))
     patchcells = Vector{Vector{Tuple{Int,NTuple{D,Int}}}}()
@@ -462,7 +468,7 @@ function _camr_layout(
     if any(periodic_axes)
         vertices_p = vertices::Vector{NTuple{D,_CompositeQ}}
         corners_p = corners::Vector{Vector{Int}}
-        rows, masters, gauge = _camr_periodic_constraints(
+        rows, masters = _camr_periodic_constraints(
             L,
             periodic_axes,
             denominators,
@@ -526,7 +532,6 @@ function _camr_layout(
             isequal(rows[v], _camr_row(corners[k], rows, lower[k], upper[k], x)) ||
                 throw(ArgumentError("Cartesian edge/corner constraint trace mismatch"))
         end
-        gauge = 0
     end
     for face in faces
         if face.left > 0 && face.right > 0
@@ -549,12 +554,22 @@ function _camr_layout(
             throw(ArgumentError("Cartesian translated periodic face trace mismatch"))
     end
     lengths = map(_exact_rational, L)
+    grounded_axes = map((p, n) -> !(p || n), periodic_axes, neumann_axes)
     on_grounded_face(x) =
-        any(d -> !periodic_axes[d] && (iszero(x[d]) || x[d] == lengths[d]), 1:D)
+        any(d -> grounded_axes[d] && (iszero(x[d]) || x[d] == lengths[d]), 1:D)
     boundary = [i for (i, raw) in enumerate(masters) if on_grounded_face(vertices[raw])]
     boundaryset = Set(boundary)
+    gauge = if any(grounded_axes)
+        0
+    else
+        origin = rawindex[ntuple(_ -> zero(_CompositeQ), D)]
+        row = rows[origin]
+        length(row) == 1 && isone(only(row).second) ||
+            throw(ArgumentError("Cartesian origin gauge is not an independent master"))
+        only(row).first
+    end
     free = [i for i in eachindex(masters) if !(i in boundaryset) && i != gauge]
-    isempty(free) && throw(ArgumentError("Cartesian grounded hierarchy has no free potential"))
+    isempty(free) && throw(ArgumentError("Cartesian hierarchy has no free potential"))
     free_index = zeros(Int, length(masters))
     for (i, master) in enumerate(free)
         free_index[master] = i
@@ -565,9 +580,9 @@ function _camr_layout(
                 throw(ArgumentError("Cartesian boundary constraint uses an interior master"))
         end
     end
-    # The wrapped and grounded-only branches meet here. Explicit assertions keep
+    # The wrapped and unwrapped branches meet here. Explicit assertions keep
     # the generated constructor's concrete field types visible to inference;
-    # closures in the grounded branch otherwise box `rows` and `gauge`.
+    # closures in the unwrapped branch otherwise box `rows` and `masters`.
     patches_t = patches::Vector{_CartesianAMRPatch{D}}
     addresses_t = addresses::Vector{Tuple{Int,NTuple{D,Int}}}
     lower_t = lower::Vector{NTuple{D,_CompositeQ}}
@@ -590,6 +605,7 @@ function _camr_layout(
         L,
         specs,
         periodic_axes,
+        neumann_axes,
         patches_t,
         addresses_t,
         lower_t,
@@ -609,12 +625,19 @@ function _camr_layout(
         leaf_index_t,
     )
 end
-"Balanced 2D/3D dyadic hierarchy. A Boolean or per-axis Boolean tuple selects periodic axes."
+"""
+    CartesianAMRHierarchy(nbase, L, refinements=(); periodic=false, neumann=false)
+
+Balanced 2D/3D dyadic hierarchy. Boolean or per-axis Boolean masks select periodic
+axes and pairs of homogeneous Neumann field faces. The masks must be disjoint.
+The remaining axes use grounded faces in the composite electrostatic model.
+"""
 function CartesianAMRHierarchy(
     nbase::NTuple{D,Integer},
     L::NTuple{D,T},
     refinements = ();
     periodic::Union{Bool,NTuple{D,Bool}} = false,
+    neumann::Union{Bool,NTuple{D,Bool}} = false,
 ) where {D,T<:Union{Float32,Float64}}
     D in (2, 3) || throw(ArgumentError("Cartesian AMR requires D=2 or D=3"))
     all(i -> 2 <= i < typemax(Int), nbase) ||
@@ -624,8 +647,16 @@ function CartesianAMRHierarchy(
     n = map(Int, nbase)
     specs, denominators = _camr_specs(n, refinements)
     periodic_axes = periodic isa Bool ? ntuple(_ -> periodic::Bool, D) : periodic
-    return _camr_layout(n, L, specs, denominators, periodic_axes)
+    neumann_axes = neumann isa Bool ? ntuple(_ -> neumann::Bool, D) : neumann
+    any(map(&, periodic_axes, neumann_axes)) &&
+        throw(ArgumentError("Cartesian periodic and Neumann axes must be disjoint"))
+    return _camr_layout(n, L, specs, denominators, periodic_axes, neumann_axes)
 end
+_camr_has_gauge(mesh) = !iszero(mesh.gauge)
+_camr_grounded_axis(mesh, d) = !(mesh.periodic_axes[d] || mesh.neumann_axes[d])
+_camr_rebuild(mesh, refinements = mesh.refinements) = CartesianAMRHierarchy(
+    mesh.nbase, mesh.L, refinements; periodic = mesh.periodic_axes, neumann = mesh.neumann_axes,
+)
 function _camr_record(mesh)
     patch(p) = (p.parent, p.level, p.cells, p.valid, p.covered, p.leaves)
     face(f) = (f.axis, f.left, f.right, f.lower, f.upper, f.area)
@@ -636,6 +667,7 @@ function _camr_record(mesh)
         mesh.refinements,
         mesh.periodic,
         mesh.periodic_axes,
+        mesh.neumann_axes,
         map(patch, mesh.patches),
         mesh.addresses,
         mesh.lower,
@@ -656,8 +688,7 @@ function _camr_record(mesh)
     )
 end
 function _camr_validate(mesh::CartesianAMRHierarchy)
-    expected =
-        CartesianAMRHierarchy(mesh.nbase, mesh.L, mesh.refinements; periodic = mesh.periodic_axes)
+    expected = _camr_rebuild(mesh)
     isequal(_camr_record(mesh), _camr_record(expected)) ||
         throw(ArgumentError("Cartesian AMR derived geometry/constraint cache changed"))
     return nothing
@@ -858,11 +889,5 @@ function _camr_periodic_constraints(
         isequal(rows[c], _camr_row(corners[k], rawrows, lower[k], upper[k], position)) ||
             throw(ArgumentError("periodic incident edge/corner trace mismatch"))
     end
-    gauge = 0
-    if all(periodic_axes)
-        gaugeclass = indices[ntuple(_ -> zero(_CompositeQ), D)]
-        gauge = masterindex[gaugeclass]
-        gauge > 0 || throw(ArgumentError("periodic origin gauge is not an independent master"))
-    end
-    return rawrows, masters, gauge
+    return rawrows, masters
 end

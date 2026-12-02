@@ -1022,7 +1022,7 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     field = old_sourced._field
     old_e, old_b = fields
     mesh.nbase == old_mesh.nbase && isequal(mesh.L, old_mesh.L) &&
-        mesh.periodic_axes == old_mesh.periodic_axes ||
+        mesh.periodic_axes == old_mesh.periodic_axes && mesh.neumann_axes == old_mesh.neumann_axes ||
         throw(ArgumentError("adaptive EMPIC regrid must preserve base/domain and boundaries"))
     if isequal(mesh.refinements, old_mesh.refinements)
         _camr_validate(mesh)

@@ -39,7 +39,7 @@ function _ace_seam_jumps(mesh::CartesianAMRHierarchy{D}, raw) where {D}
     end
     return jumps
 end
-"Actual Q1 gradient, wrapping periodic coordinates and taking one-sided grounded traces."
+"Actual Q1 gradient, wrapping periodic coordinates and taking one-sided nonperiodic traces."
 function composite_electric_field(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     x::NTuple{D,T},
@@ -107,9 +107,9 @@ end
 # boundary model actually defines.
 function _ace_diagnostics_ready(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
-    source::_PeriodicCompositeSource,
+    source::_GaugedCompositeSource,
 ) where {D,T}
-    return _pacc_diagnostics_locked(st, source)
+    return _ace_gauged_diagnostics_locked(st, source)
 end
 function _ace_diagnostics_ready(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
@@ -178,10 +178,9 @@ function _ace_diagnostics_ready(
             ),),
         )
     end
-    any(st.mesh.periodic_axes) || return deepcopy(diagnostics)
-    raw = _acq_raw_potential(state.operator, state.phi)
-    return deepcopy(
-        merge(
+    if any(st.mesh.periodic_axes)
+        raw = _acq_raw_potential(state.operator, state.phi)
+        diagnostics = merge(
             diagnostics,
             (
                 boundary = :mixed,
@@ -190,11 +189,26 @@ function _ace_diagnostics_ready(
                 seam_normal_flux_jumps = _ace_seam_jumps(state.mesh, raw),
                 transport = state.transport,
             ),
-        ),
+        )
+    end
+    if any(st.mesh.neumann_axes)
+        diagnostics = merge(diagnostics, _ace_neumann_traces(st.mesh, flux))
+    end
+    return deepcopy(diagnostics)
+end
+
+function _ace_neumann_traces(mesh, flux)
+    indices = findall(i -> mesh.neumann_axes[mesh.faces[i].axis], flux.boundary_faces)
+    return (
+        boundary = _camr_has_gauge(mesh) && !any(mesh.periodic_axes) ? :neumann : :mixed,
+        periodic_axes = mesh.periodic_axes,
+        neumann_axes = mesh.neumann_axes,
+        neumann_boundary_faces = flux.boundary_faces[indices],
+        neumann_outward_flux = flux.outward[indices],
     )
 end
 
-function _pacc_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, source) where {D}
+function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, source) where {D}
     state, mesh = st._state, st.mesh
     residual, _ = _acq_residual(state.operator, state.phi, source.total)
     raw = _acq_raw_potential(state.operator, state.phi)
@@ -210,41 +224,45 @@ function _pacc_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, sour
             state = _ace_physical_payload(state),
         )
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
-    harmonic =
+    mean_field =
         _acq_box_field(mesh, raw, ntuple(_ -> zero(_CompositeQ), D), map(_exact_rational, mesh.L))
-    all(iszero, harmonic) ||
-        throw(ArgumentError("periodic gradient has a nonzero original harmonic mean"))
-    return deepcopy(
-        merge(
-            _ace_phase(st),
-            (
-                boundary = :periodic,
-                mesh = mesh,
-                phi = st.phi,
-                E_mean = _acq_means(state.operator, mesh, state.phi),
-                nodal_source = source.total,
-                particle_nodal_charge = source.particle,
-                background_nodal_charge = source.background,
-                background_density = state.background_density,
-                inventory = _ace_inventory(state, source),
-                full_gauss_residual = residual,
-                gauge_master = mesh.gauge,
-                gauge_residual = residual[mesh.gauge],
-                harmonic_mean_field = harmonic,
-                interior_faces = interior.interior_faces,
-                interior_normal_flux_jumps = interior.normal_jumps,
-                seam_faces = collect(eachindex(mesh.seams)),
-                seam_normal_flux_jumps = _ace_seam_jumps(mesh, raw),
-                kinetic_energy = K,
-                field_energy = U,
-                total_energy = K + U,
-                accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
-                solve_report = state.solve_report,
-                last_step_report = state.step_report,
-                transport = state.transport,
-                last_physical_step = history,
-                epoch_steps = st.step - st.epoch_start_step,
-            ),
+    all(d -> !mesh.periodic_axes[d] || iszero(mean_field[d]), 1:D) ||
+        throw(ArgumentError("periodic gradient has a nonzero original mean on a wrapped axis"))
+    mean_receipt = mesh.periodic ? (harmonic_mean_field = mean_field,) :
+                   (volume_mean_electric_field = mean_field,)
+    diagnostics = merge(
+        _ace_phase(st),
+        (;
+            boundary = :periodic,
+            mesh = mesh,
+            phi = st.phi,
+            E_mean = _acq_means(state.operator, mesh, state.phi),
+            nodal_source = source.total,
+            particle_nodal_charge = source.particle,
+            background_nodal_charge = source.background,
+            background_density = state.background_density,
+            inventory = _ace_inventory(state, source),
+            full_gauss_residual = residual,
+            gauge_master = mesh.gauge,
+            gauge_residual = residual[mesh.gauge],
+            mean_receipt...,
+            interior_faces = interior.interior_faces,
+            interior_normal_flux_jumps = interior.normal_jumps,
+            seam_faces = collect(eachindex(mesh.seams)),
+            seam_normal_flux_jumps = _ace_seam_jumps(mesh, raw),
+            kinetic_energy = K,
+            field_energy = U,
+            total_energy = K + U,
+            accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+            solve_report = state.solve_report,
+            last_step_report = state.step_report,
+            transport = state.transport,
+            last_physical_step = history,
+            epoch_steps = st.step - st.epoch_start_step,
         ),
     )
+    if any(mesh.neumann_axes)
+        diagnostics = merge(diagnostics, _ace_neumann_traces(mesh, interior))
+    end
+    return deepcopy(diagnostics)
 end

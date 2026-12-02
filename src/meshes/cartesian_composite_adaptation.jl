@@ -254,12 +254,7 @@ function _aca_proposal(
     ]
     _aca_buffer_tags!(refined, oldmesh, tags, denominators, margin)
     balanced = _aca_balance!(refined, oldmesh, denominators, maximum_level)
-    mesh = CartesianAMRHierarchy(
-        oldmesh.nbase,
-        oldmesh.L,
-        Tuple(sort!(collect(refined)));
-        periodic = periodic_axes,
-    )
+    mesh = _camr_rebuild(oldmesh, Tuple(sort!(collect(refined))))
     selection = merge(
         selection,
         (

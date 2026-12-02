@@ -24,15 +24,17 @@ const _ACE_CHECKPOINT_FIELDS = (
     :history,
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
-const _ACE_PERIODIC_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :background_density, :transport)
-const _ACE_TRANSPORT_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :transport)
 function _ace_checkpoint_kind(st)
+    any(st.mesh.neumann_axes) && return :neumann_adaptive_composite_es
     _ace_electrode_active(st) && return :biased_adaptive_composite_es
     st.mesh.periodic && return :periodic_adaptive_composite_es
     any(st.mesh.periodic_axes) && return :mixed_adaptive_composite_es
     return :adaptive_composite_es
 end
-_ace_checkpoint_version(st) = _ace_electrode_active(st) ? 2 : 1
+function _ace_checkpoint_version(st)
+    any(st.mesh.neumann_axes) && return 3
+    return _ace_electrode_active(st) ? 2 : 1
+end
 _ace_checkpoint_phase_fields(st) =
     _ace_electrode_active(st) ? (_ACE_PHASE_FIELDS..., :initial_electrode_voltage_energy) :
     _ACE_PHASE_FIELDS
@@ -63,15 +65,10 @@ function _ace_physical_payload(state)
         last_solve_report = deepcopy(state.solve_report),
         last_step_report = deepcopy(state.step_report),
     )
-    if state.mesh.periodic
-        return merge(
-            core,
-            (
-                background_density = deepcopy(state.background_density),
-                transport = deepcopy(state.transport),
-            ),
-        )
-    elseif any(state.mesh.periodic_axes) || state.operator.electrode !== nothing
+    if _camr_has_gauge(state.mesh)
+        core = merge(core, (background_density = deepcopy(state.background_density),))
+    end
+    if any(state.mesh.periodic_axes) || state.operator.electrode !== nothing
         core = merge(core, (transport = deepcopy(state.transport),))
     end
     state.operator.electrode === nothing ||
@@ -81,13 +78,9 @@ end
 # Structural role inventory deliberately ignores numerical values: old destination
 # particles/fields/phase may be stale when a valid incoming record replaces them.
 function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T}) where {D,T}
-    fields = if st.mesh.periodic
-        _ACE_PERIODIC_PHYSICAL_FIELDS
-    elseif _ace_carries_transport(st)
-        _ACE_TRANSPORT_PHYSICAL_FIELDS
-    else
-        _ACE_PHYSICAL_FIELDS
-    end
+    fields = _ACE_PHYSICAL_FIELDS
+    _camr_has_gauge(st.mesh) && (fields = (fields..., :background_density))
+    _ace_carries_transport(st) && (fields = (fields..., :transport))
     if _ace_electrode_active(st)
         _ace_keys(record, (fields..., :last_electrode_work))
         _sce_q_finite(record.last_electrode_work) ||
@@ -128,9 +121,9 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
             throw(ArgumentError("adaptive composite saved step receipt type differs"))
         push!(arrays, record.last_step_report.crossings)
     end
-    if st.mesh.periodic
+    if _camr_has_gauge(st.mesh)
         record.background_density isa _CompositeQ ||
-            throw(ArgumentError("periodic physical background density requires original Q"))
+            throw(ArgumentError("gauged physical background density requires original Q"))
     end
     if _ace_carries_transport(st) && record.transport !== nothing
         record.transport isa _PeriodicCompositeTransport{D,T} ||
@@ -147,12 +140,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     _ace_independent(_ace_payload_arrays(record, st))
     all(a -> a isa Tuple{Int,NTuple{D,Int}}, record.refinements) ||
         throw(ArgumentError("adaptive composite saved cell addresses require canonical Int tuples"))
-    mesh = CartesianAMRHierarchy(
-        st.mesh.nbase,
-        st.mesh.L,
-        record.refinements;
-        periodic = st.mesh.periodic_axes,
-    )
+    mesh = _camr_rebuild(st.mesh, record.refinements)
     isequal(record.refinements, mesh.refinements) ||
         throw(ArgumentError("adaptive composite saved refinement order is not canonical"))
     populations = _ElectrostaticHostParticle{D,T}[]
@@ -172,7 +160,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         deepcopy(record.last_solve_report),
         deepcopy(record.last_step_report),
         _ace_carries_transport(st) ? deepcopy(record.transport) : nothing,
-        st.mesh.periodic ? deepcopy(record.background_density) : nothing,
+        _camr_has_gauge(st.mesh) ? deepcopy(record.background_density) : nothing,
         _acq_electrode_energy(operator.electrode, source.total),
         _ace_electrode_active(st) ? deepcopy(record.last_electrode_work) : zero(_CompositeQ),
     )
@@ -372,6 +360,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if any(mesh.neumann_axes)
+        return "Cartesian composite box with Neumann axes $(mesh.neumann_axes) and periodic axes $(mesh.periodic_axes)"
+    end
     _ace_electrode_active(st) &&
         return "affine Cartesian electrode voltage; periodic axes $(mesh.periodic_axes)"
     mesh.periodic && return "periodic Cartesian composite torus"
