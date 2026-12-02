@@ -83,6 +83,34 @@ class Plans(unittest.TestCase):
             self.assertIn('p2-pulse-pilot', studies.available_studies())
             self.assertNotIn('p2-pulse', studies.available_studies())
 
+    def test_forecast_cohort_separates_projections_and_pins(self):
+        study, papers, bound = 'p3-prepared-forecast', Path('/papers'), Path('/trusted')
+        pins = [(str(s), str(i)*64) for i, s in enumerate((744, 746, 747), 1)]
+        for bad in ([], pins[:2], pins + pins[:1], pins[:2] + [('747', 'BAD')]):
+            with self.assertRaisesRegex(ValueError, '--history-pin'):
+                studies.plan([study], papers, bound, bad)
+        _, external = studies.plan([study], papers, bound, pins)
+        self.assertFalse(any(j.script == 'prepare/generate.jl' for j in external))
+        self.assertEqual([j.args[:3] for j in external if j.phase == 'primary'],
+                         [('initial', int(s), digest) for s, digest in pins])
+        self.assertEqual([j.args[:3] for j in external if j.script == 'forecast/project_fresh.jl' and j.phase == 'score'],
+                         [('observed', int(s), digest) for s, digest in pins])
+        gen = [j for j in external if j.phase == 'generate']
+        self.assertEqual(len(gen), 3)
+        for j in gen:
+            self.assertEqual(j.args[0], '--fresh'); self.assertEqual(j.args[2].name, 'initial')
+            self.assertNotIn(str(bound), str(j.args))
+        self.assertEqual(external[-1].script, 'forecast/verify_fresh.py')
+        self.assertEqual(external[-1].args.count('--case'), 3)
+        _, own = studies.plan([study], papers)
+        self.assertEqual([j.args[0] for j in own if j.script == 'prepare/generate.jl'], ['prepare', 'branch'] * 3)
+        _, combined = studies.plan([study, 'p3-field'], papers)
+        self.assertEqual([j.args[0] for j in combined if j.script == 'prepare/generate.jl'], ['all', 'all', 'prepare', 'branch'])
+        for jobs in (own, combined):
+            sealed = {j.seal for j in jobs if j.seal}
+            self.assertEqual(sealed, {Path(f'prepared/seed{s}/history/complete.toml') for s, _ in pins})
+            self.assertTrue(all(j.args[2].path in sealed for j in jobs if j.script == 'forecast/project_fresh.jl'))
+
     def test_forces_use_the_right_prepared_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -226,10 +254,26 @@ print('scoring rejected the held-out file', file=sys.stderr); sys.exit(23)
                     marker.write_text(content)
                 # Child returns zero but supplies only a partial or negative completion.
                 with self.assertRaises(failure):
-                    studies.execute(sweep, t, ['/usr/bin/true'], {})
+                    studies.execute(sweep, t, ['/usr/bin/true'], {}, {})
                 self.assertEqual(json.loads((t/'receipts/p2-census.json').read_text())['status'], 'incomplete')
                 for p in (t/'logs').iterdir():
                     p.unlink()
+
+    def test_receipt_pin_is_taken_at_production_not_reread_from_changed_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            t = Path(tmp); (t/'logs').mkdir(); (t/'receipts').mkdir(); pins = {}
+            program = t/'write.py'; marker = Path('complete.toml')
+            program.write_text("from pathlib import Path\nPath('complete.toml').write_text('original')\n")
+            producer = studies.Stage('produce', 'generate', str(program), seal=marker)
+            studies.execute(producer, t, [], {}, pins)
+            bound = json.loads((t/'receipts/produce.json').read_text())['bound_sha256'][str(marker)]
+            self.assertEqual(bound, studies.sha(t/marker))
+            (t/marker).write_text('changed')
+            program.write_text('import sys\nprint(sys.argv[1])\n')
+            project = studies.Stage('project', 'primary', str(program), (studies.ProducerPin(marker),))
+            studies.execute(project, t, [], {}, pins)
+            self.assertEqual((t/'logs/project.out').read_text().strip(), bound)
+            self.assertNotEqual(bound, studies.sha(t/marker))
 
     def test_no_replace_on_late_collision(self):
         with tempfile.TemporaryDirectory() as tmp:
