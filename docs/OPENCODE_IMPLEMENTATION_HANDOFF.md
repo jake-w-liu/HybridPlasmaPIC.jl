@@ -292,7 +292,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P11](#p11), [P14](#p14).
 
-**Current state:** The MPI/CUDA D1/3V electrostatic path advances owned fields and particles on one device per rank. It uses a resident Gauss scan, scalar MPI boundary/prefix messages and checked host staging for actual neighbor migrants. A checksummed same-layout checkpoint preserves the phase. Arbitrary transfers, repartition, additional models, actual devices and scaling remain open. [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md).
+**Current state:** The MPI/CUDA D1/3V electrostatic path advances owned fields and particles on one device per rank. It uses a resident Gauss scan, scalar MPI boundary/prefix messages and checked host staging for actual migrants. The optional direct rank route handles bounded multiwrap drift, including overflow of the standalone displacement. A checksummed same-layout checkpoint preserves the phase and winding receipt. Repartition, additional models, actual devices and scaling remain open. [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md).
 
 **Read/change canonical owners:** `src/parallel/pencil_decomposition.jl`, `ext/HybridPlasmaPICPencilFFTSExt.jl`, `ext/cuda_mpi_electrostatic/`, `ext/HybridPlasmaPICCUDAExt.jl`.
 

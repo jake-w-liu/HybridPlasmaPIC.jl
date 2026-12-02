@@ -9,18 +9,24 @@ const _DCP_STATE_KEYS = (
 
 _dcp_phase(st) = (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
+_dcp_schema(st) = _dcp_is_arbitrary(st.configuration) ? 2 : 1
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
+    if _dcp_is_arbitrary(st.configuration)
+        _dcp_agree(st.comm, "snapshot global winding receipt", st.winding)
+    end
     return _dcp_gpu(st, "owned snapshot") do
         _dcp_ready(st)
-        (
-            integrator = :cuda_mpi_slab_es_d1, schema = 1, configuration = st.configuration,
+        state = (
+            integrator = :cuda_mpi_slab_es_d1, schema = _dcp_schema(st),
+            configuration = st.configuration,
             rank = st.rank, owned = _dcp_owned(st), phase = _dcp_phase(st),
             fields = (rho = Array(st.fields.rho), Ex = Array(st.fields.Ex)),
             species = [_ch_host_particle(ps) for ps in st.species],
             transfer = st.transfer, device_uuid = st.device_uuid,
         )
+        return _dcp_is_arbitrary(st.configuration) ? merge(state, (winding = st.winding,)) : state
     end
 end
 
@@ -57,7 +63,7 @@ end
 
 function _dcp_manifest(m, st)
     _ch_keys(m, (:integrator, :schema, :configuration, :phase, :generation, :sha256))
-    m.integrator === :cuda_mpi_slab_es_manifest && m.schema === 1 &&
+    m.integrator === :cuda_mpi_slab_es_manifest && m.schema === _dcp_schema(st) &&
         typeof(m.configuration) === typeof(st.configuration) &&
         isequal(m.configuration, st.configuration) ||
         throw(ArgumentError("MPI/CUDA slab requires its exact saved layout and configuration"))
@@ -71,8 +77,9 @@ function _dcp_manifest(m, st)
 end
 
 function _dcp_shard(s, st, phase)
-    _ch_keys(s, _DCP_STATE_KEYS)
-    s.integrator === :cuda_mpi_slab_es_d1 && s.schema === 1 &&
+    arbitrary = _dcp_is_arbitrary(st.configuration)
+    _ch_keys(s, arbitrary ? (_DCP_STATE_KEYS..., :winding) : _DCP_STATE_KEYS)
+    s.integrator === :cuda_mpi_slab_es_d1 && s.schema === _dcp_schema(st) &&
         typeof(s.configuration) === typeof(st.configuration) &&
         isequal(s.configuration, st.configuration) &&
         isequal(s.rank, st.rank) && isequal(s.owned, _dcp_owned(st)) &&
@@ -81,6 +88,11 @@ function _dcp_shard(s, st, phase)
     s.transfer isa NTuple{2,Int} && all(>=(0), s.transfer) &&
         (!iszero(phase.step) || s.transfer == (0, 0)) ||
         throw(ArgumentError("invalid MPI/CUDA slab migration receipt"))
+    if arbitrary
+        s.winding isa NTuple{2,Float64} && all(_ch_supported, s.winding) &&
+            (!iszero(phase.step) || all(iszero, s.winding)) ||
+            throw(ArgumentError("invalid MPI/CUDA slab winding receipt"))
+    end
     s.device_uuid isa String && !isempty(s.device_uuid) ||
         throw(ArgumentError("invalid MPI/CUDA slab device provenance"))
     _ch_keys(s.fields, (:rho, :Ex))
@@ -154,7 +166,7 @@ function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
         _dcp_stage(st, "checkpoint manifest publication") do
             if st.rank == 0
                 manifest = (
-                    integrator = :cuda_mpi_slab_es_manifest, schema = 1,
+                    integrator = :cuda_mpi_slab_es_manifest, schema = _dcp_schema(st),
                     configuration = st.configuration, phase = state.phase,
                     generation = generation, sha256 = checksums,
                 )
@@ -174,7 +186,8 @@ function _dcp_restore!(st, state, phase)
         _dcp_validate_particles(st, particles)
         _ch_launch!(st, "restored slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(fields))
         binding = [_ch_binding(ps) for ps in particles]
-        motion = [_dcp_motion(length(ps.weight)) for ps in particles]
+        arbitrary = _dcp_is_arbitrary(st.configuration)
+        motion = [_dcp_motion(length(ps.weight), arbitrary) for ps in particles]
         recycled = _CHParticle[
             _CH.ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
             for ps in st.species
@@ -184,7 +197,7 @@ function _dcp_restore!(st, state, phase)
     fields, particles, binding, motion, recycled = prepared
     return _dcp_commit!(
         st, particles, fields, binding, recycled, motion,
-        phase.time, phase.step, phase.last_dt, state.transfer,
+        phase.time, phase.step, phase.last_dt, state.transfer, get(state, :winding, nothing),
     )
 end
 
@@ -215,6 +228,9 @@ function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir)
             end
             _dcp_shard(saved, st, manifest.phase)
             saved
+        end
+        if _dcp_is_arbitrary(st.configuration)
+            _dcp_agree(st.comm, "restored global winding receipt", state.winding)
         end
         _dcp_restore!(st, state, manifest.phase)
     end
@@ -263,7 +279,7 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
             _dcp_native(_CH._from_exact(Float64, result), "diagnostic Gauss residual")
         end
         gauss = _DCPMPI.Allreduce(local_gauss, max, st.comm)
-        return (
+        result = (
             rank = st.rank, owned = _dcp_owned(st), time = st.time, step = st.step,
             global_counts = total_counts, projected_mean_charge = values[1],
             electric_mean = values[2], kinetic_energy = values[3], electric_energy = values[4],
@@ -272,5 +288,9 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
             last_local_particle_payload_bytes =
                 (_DCP_WORDS * 8 * BigInt(st.transfer[1]), _DCP_WORDS * 8 * BigInt(st.transfer[2])),
         )
+        _dcp_is_arbitrary(st.configuration) || return result
+        return merge(result, (
+            last_winding_charge = s.winding[1], last_mean_current_impulse = s.winding[2],
+        ))
     end
 end

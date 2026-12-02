@@ -10,11 +10,17 @@ struct _DCPSlab
     right::Int
 end
 
+struct _DCPArbitraryMotion
+    destination::_DCPMask
+    winding::NTuple{2,_CHF}
+end
+
 struct _DCPMotion
     x::_CHF
     vx::_CHF
     masks::NTuple{3,_DCPMask}
     scan::NTuple{3,_DCPMask}
+    arbitrary::Union{Nothing,_DCPArbitraryMotion}
 end
 
 mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
@@ -41,6 +47,7 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     step::Int
     last_dt::Float64
     transfer::NTuple{2,Int}
+    winding::Union{Nothing,NTuple{2,Float64}}
     closed::Bool
     const busy::Threads.Atomic{Bool}
 end
@@ -116,12 +123,19 @@ function _dcp_devices(comm, rank)
     end
 end
 
-function _dcp_motion(n)
+_dcp_is_arbitrary(config) = config.transport === :cuda_stayers_packed_host_rank_routed_migrants
+_dcp_empty_winding(config) = _dcp_is_arbitrary(config) ? (0.0, 0.0) : nothing
+
+function _dcp_motion(n, arbitrary)
     masks() = ntuple(_ -> _DCPMask(undef, n), 3)
-    return _DCPMotion(_ch_float(n), _ch_float(n), masks(), masks())
+    routing = arbitrary ?
+        _DCPArbitraryMotion(_DCPMask(undef, n), ntuple(_ -> _ch_float(n), 2)) : nothing
+    return _DCPMotion(_ch_float(n), _ch_float(n), masks(), masks(), routing)
 end
 
-_dcp_arrays(w::_DCPMotion) = (w.x, w.vx, w.masks..., w.scan...)
+_dcp_arbitrary_arrays(::Nothing) = ()
+_dcp_arbitrary_arrays(w::_DCPArbitraryMotion) = (w.destination, w.winding...)
+_dcp_arrays(w::_DCPMotion) = (w.x, w.vx, w.masks..., w.scan..., _dcp_arbitrary_arrays(w.arbitrary)...)
 
 function _dcp_particles(n, q, m)
     return _CH.ParticleSet{1,Float64}(
@@ -130,12 +144,14 @@ function _dcp_particles(n, q, m)
     )
 end
 
-function _dcp_seed_config(n, L, species, dt, background, ranks)
+function _dcp_seed_config(n, L, species, dt, background, ranks, migration)
     Sys.WORD_SIZE == 64 || throw(ArgumentError("MPI/CUDA slab requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("MPI/CUDA slab needs one integer grid count and Float64 length"))
     2 <= ranks <= n[1] <= _CH_INDEX_LIMIT ||
         throw(ArgumentError("MPI/CUDA slab requires at least two ranks and one or more nodes per rank"))
+    (migration === :neighbor || migration === :arbitrary) ||
+        throw(ArgumentError("MPI/CUDA slab migration must be :neighbor or :arbitrary"))
     grid = _CH.YeeGrid((Int(only(n)),), L; boundaries = (:periodic,))
     dx = only(grid.dx)
     _ch_positive("MPI/CUDA slab half-cell width", dx / 2)
@@ -161,7 +177,7 @@ function _dcp_seed_config(n, L, species, dt, background, ranks)
         push!(kicks, _ces_kick_factor(ps.q, ps.m, h))
     end
     _CH._require_independent_hybrid_species(species)
-    return (
+    config = (
         n = grid.n, L = grid.L, dx = grid.dx, dt = h, background_charge = fixed,
         ranks = ranks, species = Tuple(scalars), half_kick = Tuple(kicks),
         topology = :rank_ordered_periodic_node_edge_slab,
@@ -169,27 +185,35 @@ function _dcp_seed_config(n, L, species, dt, background, ranks)
         poisson = :exclusive_rank_prefix_closed_zero_mean,
         transport = :cuda_stayers_packed_host_neighbor_migrants,
     )
+    migration === :neighbor && return config
+    return merge(config, (
+        transport = :cuda_stayers_packed_host_rank_routed_migrants,
+        winding_policy = :exact_dyadic_residue_represented_trajectory_mean,
+        winding_limit = _DCP_WIND_LIMIT,
+    ))
 end
 
 """
     cuda_mpi_electrostatic_stepper(n, L, species; dt, comm=MPI.COMM_WORLD,
-                                  background_charge=0)
+                                  background_charge=0, migration=:neighbor)
 
 Collectively construct a rank-owned periodic D1/3V Float64 electrostatic
 solver. Give one already-owned ordinary host seed collection per rank.
 Each participating rank selects a unique physical CUDA device on its node.
+`migration=:arbitrary` enables bounded periodic winding and direct rank routing.
 See `docs/CUDA_MPI_ELECTROSTATIC.md`.
 """
 function _CH.cuda_mpi_electrostatic_stepper(
     n::Tuple, L::Tuple, species::AbstractVector;
     dt::Real, comm::_DCPMPI.Comm = _DCPMPI.COMM_WORLD, background_charge::Real = 0,
+    migration = :neighbor,
 )
     _CH.ensure_mpi_initialized!()
     private_comm = _DCPMPI.Comm_dup(comm)
     try
         rank, size = Int(_DCPMPI.Comm_rank(private_comm)), Int(_DCPMPI.Comm_size(private_comm))
         cfg = _dcp_stage(private_comm, "initial configuration") do
-            _dcp_seed_config(n, L, species, dt, background_charge, size)
+            _dcp_seed_config(n, L, species, dt, background_charge, size, migration)
         end
         _dcp_agree(private_comm, "configuration", cfg)
         dev, uuid = _dcp_devices(private_comm, rank)
@@ -207,7 +231,7 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         (x = ps.x, v = ps.v, weight = ps.weight, id = ps.id, tag = ps.tag,
                          q = ps.q, m = ps.m) for ps in species
                     ])
-                    motion = [_dcp_motion(length(ps.weight)) for ps in owners]
+                    motion = [_dcp_motion(length(ps.weight), _dcp_is_arbitrary(cfg)) for ps in owners]
                     recycled = [_dcp_particles(length(ps.weight), ps.q, ps.m) for ps in owners]
                     fields = _ces_fields(count)
                     foreach(a -> fill!(a, 0.0), _ces_arrays(fields))
@@ -216,7 +240,8 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         owners, [_ch_binding(ps) for ps in owners], fields, _ces_fields(count),
                         motion, recycled, _ch_float(count + 1), _ch_float(count),
                         CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
-                        false, 0.0, 0, 0.0, (0, 0), false, Threads.Atomic{Bool}(false),
+                        false, 0.0, 0, 0.0, (0, 0), _dcp_empty_winding(cfg),
+                        false, Threads.Atomic{Bool}(false),
                     )
                     _dcp_storage(st)
                     _dcp_validate_particles(st, owners)
@@ -260,6 +285,8 @@ function _dcp_storage(st)
         np = length(ps.weight)
         0 <= np <= _DCP_LIMIT || throw(ArgumentError("MPI/CUDA slab particle count exceeds capacity"))
         foreach(a -> _dcp_leaf(a, np, st), leaves)
+        (_dcp_is_arbitrary(st.configuration) == (st.motion[i].arbitrary !== nothing)) ||
+            throw(ArgumentError("MPI/CUDA slab migration workspace policy differs"))
         foreach(a -> _dcp_leaf(a, np, st), _dcp_arrays(st.motion[i]))
         old = st.recycled[i]
         foreach(a -> _dcp_leaf(a, length(old.weight), st), _ch_particle_leaves(old))
@@ -435,6 +462,12 @@ function _dcp_arrivals(st, packed)
     end
 end
 
+_dcp_arrival_batches(incoming::NamedTuple) = (incoming.left, incoming.right)
+_dcp_arrival_batches(incoming::Vector{UInt64}) = (incoming,)
+function _dcp_sent_count(p)
+    return haskey(p, :sent) ? p.sent : (length(p.left) + length(p.right)) ÷ _DCP_WORDS
+end
+
 function _dcp_settle!(st, packed, received)
     return _dcp_gpu(st, "resident stayer compaction and arrival upload") do
         candidates = _CHParticle[]
@@ -443,8 +476,9 @@ function _dcp_settle!(st, packed, received)
         sent, received_count = 0, 0
         for (s, ps) in enumerate(st.species)
             p, incoming, w = packed[s], received[s], st.motion[s]
-            left, right = length(incoming.left) ÷ _DCP_WORDS, length(incoming.right) ÷ _DCP_WORDS
-            total = p.kept + left + right
+            batches = _dcp_arrival_batches(incoming)
+            arrivals = sum(length, batches) ÷ _DCP_WORDS
+            total = p.kept + arrivals
             total <= _DCP_LIMIT ||
                 throw(ArgumentError("MPI/CUDA slab arrival would exceed local particle capacity"))
             original = length(ps.weight)
@@ -457,24 +491,23 @@ function _dcp_settle!(st, packed, received)
                     w.masks, w.scan, w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag,
                 )
             end
-            if left > 0
-                _ch_launch!(
-                    st, "slab left arrivals", _dcp_unpack!, left, leaves,
-                    _ch_device_vector(incoming.left), p.kept,
-                )
-            end
-            if right > 0
-                _ch_launch!(
-                    st, "slab right arrivals", _dcp_unpack!, right, leaves,
-                    _ch_device_vector(incoming.right), p.kept + left,
-                )
+            start = p.kept
+            for batch in batches
+                count = length(batch) ÷ _DCP_WORDS
+                if count > 0
+                    _ch_launch!(
+                        st, "slab arrivals", _dcp_unpack!, count, leaves,
+                        _ch_device_vector(batch), start,
+                    )
+                    start += count
+                end
             end
             push!(candidates, dest)
-            push!(workspace, total == original ? w : _dcp_motion(total))
-            departures = length(p.left) ÷ _DCP_WORDS + length(p.right) ÷ _DCP_WORDS
+            push!(workspace, total == original ? w : _dcp_motion(total, _dcp_is_arbitrary(st.configuration)))
+            departures = _dcp_sent_count(p)
             sent = Base.checked_add(sent, departures)
-            received_count = Base.checked_add(received_count, left + right)
-            balance[s] = departures - left - right
+            received_count = Base.checked_add(received_count, arrivals)
+            balance[s] = departures - arrivals
         end
         _dcp_validate_particles(st, candidates)
         (particles = candidates, workspace = workspace, transfer = (sent, received_count),
@@ -482,7 +515,9 @@ function _dcp_settle!(st, packed, received)
     end
 end
 
-function _dcp_commit!(st, part, fields, binding, recycled, motion, time, step, last_dt, transfer)
+function _dcp_commit!(
+    st, part, fields, binding, recycled, motion, time, step, last_dt, transfer, winding,
+)
     # No MPI/device calls, conversions or allocations follow this first store.
     for s in eachindex(st.species)
         old, new = st.species[s], part[s]
@@ -492,6 +527,7 @@ function _dcp_commit!(st, part, fields, binding, recycled, motion, time, step, l
     st.binding, st.recycled, st.motion = binding, recycled, motion
     st.time, st.step, st.last_dt = time, step, last_dt
     st.transfer = transfer
+    st.winding = winding
     st.initialized = true
     return st
 end
@@ -507,6 +543,7 @@ function _CH.init!(st::_ResidentCUDAMPIES)
         st.fields, st.candidate = st.candidate, st.fields
         st.time, st.step, st.last_dt = 0.0, 0, 0.0
         st.transfer = (0, 0)
+        st.winding = _dcp_empty_winding(st.configuration)
         st.initialized = true
         st
     end
@@ -529,12 +566,14 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
             time, step
         end
-        packed = _dcp_prepare_migration!(st, h)
-        received = _dcp_arrivals(st, packed)
+        arbitrary = _dcp_is_arbitrary(st.configuration)
+        packed = arbitrary ? _dcp_prepare_general!(st, h) : _dcp_prepare_migration!(st, h)
+        received = arbitrary ? _dcp_route_general(st, packed) : _dcp_arrivals(st, packed)
         settled = _dcp_settle!(st, packed, received)
         transfer_balance = _DCPMPI.Allreduce(settled.balance, +, st.comm)
         all(iszero, transfer_balance) ||
             throw(ArgumentError("MPI/CUDA slab global migration inventory is inconsistent"))
+        winding = arbitrary ? _dcp_winding_report(st, packed) : nothing
         _dcp_solve!(st, st.candidate, settled.particles)
         binding, recycled = _dcp_gpu(st, "final kicks and publication preparation") do
             cfg, slab = st.configuration, st.slab
@@ -559,7 +598,7 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
         end
         _dcp_commit!(
             st, settled.particles, st.candidate, binding, recycled, settled.workspace,
-            time, step, h, settled.transfer,
+            time, step, h, settled.transfer, winding,
         )
     end
 end
@@ -574,3 +613,5 @@ function Base.close(st::_ResidentCUDAMPIES)
         nothing
     end
 end
+
+include("arbitrary.jl")

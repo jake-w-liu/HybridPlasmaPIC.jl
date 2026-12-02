@@ -8,10 +8,10 @@ a matched piecewise-constant face gather, and synchronized velocity Verlet.
 A uniform fixed background charge is optional. The normalized
 permittivity is one.
 
-Supply the same `(N,), (L,)`, constant timestep, background and ordered
-species charge/mass pairs on all ranks. Each rank supplies only its own
-initial ordinary host populations. Every population may be empty on any
-rank. Rank `r` is zero-based and owns cells
+Supply the same `(N,), (L,)`, constant timestep, background, migration
+policy and ordered species charge/mass pairs on all ranks. Each rank
+supplies its own initial ordinary host populations. Every population may
+be empty on any rank. Rank `r` is zero-based and owns cells
 `floor(r*N/P)+1 : floor((r+1)*N/P)`, where `P` is the communicator size.
 The corresponding positions use `[0,L)`, with ownership defined by the
 same represented CIC logical cell used during evolution.
@@ -70,24 +70,24 @@ No global host or FFT solve is involved.
 ## Motion, ownership and publication
 
 The first half kick uses the field at the old represented particle
-cell. Particles drift and wrap with that velocity. A step requires
-strictly less than half a cell of represented displacement and at most
-one checked logical cell crossing. A departing particle can enter the
-immediate left or right neighboring slab. The new owner participates
-in the actual charge deposit and supplies the new field for the
+cell. Particles drift and wrap with that velocity. The new owner
+participates in the charge deposit and supplies the new field for the
 second kick. Both transverse velocities retain their values.
 
 CUDA mask scans compact stayers in original order. Only the actual
 departures are packed on the GPU. Each packed particle has seven
 64-bit words carrying x, all three velocities, weight, ID and tag.
-The rank exchanges these records through ordinary checked host MPI
-buffers and uploads arrivals to candidate device storage. Species
-charge/mass are bound to the agreed ordered population index. At the
-destination, the order is local stayers, records arriving from the
-left, then records arriving from the right. The receipt reports
-these actual particle payload counts separately from scalar control
-and halo messages. The step copies no complete particle or field
-arrays to the host.
+The rank exchanges these records through checked host MPI buffers and
+uploads arrivals to candidate device storage. Species charge/mass are
+bound to the agreed ordered population index. The receipt reports the
+seven-word MPI particle payload separately from control and halo messages.
+The step copies no complete particle or field arrays to the host.
+
+`migration=:neighbor` is the default. It requires strictly less than
+half a cell of represented displacement and at most one checked logical
+cell crossing. Particles can enter the immediate left or right slab. At
+the destination, local stayers precede arrivals from the left and then
+arrivals from the right.
 
 Fixed step size, native normal-or-zero Float64, shape/ownership,
 resident numeric range, packet lengths and species counts are checked.
@@ -98,6 +98,40 @@ on all ranks. Communication, fatal resource or driver failures and
 interrupts are outside this recovery contract. Displacement limits
 alone provide no plasma stability guarantee. Refetch the local
 `st.fields` and particle leaves after mutation.
+
+## Direct rank routing and periodic winding
+
+Set `migration=:arbitrary` on all ranks to permit a drift across any
+slab and repeated traversals of the periodic domain. The device divides
+the product of the normal Float64 timestep and absolute half-kicked
+velocity by the periodic length using their original binary significands
+and exponents. A two-word integer product recovers the quotient and
+rounds the normal remainder once. The raw floating-point displacement
+can exceed the Float64 range. A nonzero subnormal remainder rejects the
+candidate. The absolute complete-domain quotient must be below `2^52`,
+and the final signed winding after endpoint wrapping may have magnitude
+up to `2^52`. Endpoints that round to the seam are represented at zero
+with the corresponding winding correction. This arithmetic range is
+separate from the physical timestep needed to resolve the motion.
+
+Each GPU classifies the destination using the inverse of the slab bounds
+and compacts stayers. Only migrants enter the host routing buffer, with
+an eighth temporary word carrying the destination. A checked typed MPI
+exchange forwards the seven physical words directly to that owner. Each
+rank checks arrival capacity and validates the recorded position against
+its own slab before charge deposition. Arrivals follow local stayers in
+source-rank order and retain their order within each source. The Gauss
+solve still exchanges only its usual scalar halos and reductions.
+
+Diagnostics add `last_winding_charge` and `last_mean_current_impulse`.
+For a particle of represented charge `q*w`, signed winding `m` and
+represented CIC coordinates `s0` and `s1` in cell units, their contributions
+are `q*w*m` and `q*w*(m + (s1-s0)/N)`. The second expression is the spatial
+mean of longitudinal, trajectory-integrated face current. CUDA sums each
+local population's contributions and the ranks combine the scalar
+reductions before publishing the step. Both values are zero after `init!`.
+These diagnostics record path information beyond the endpoint charge;
+the electrostatic field uses the owned periodic Gauss solve.
 
 ## Diagnostics and restart
 
@@ -112,15 +146,16 @@ because atomic scatter and reduction trees round in execution order.
 fresh generation on a shared filesystem. The rank-zero manifest
 publishes only after all shards close. Prior generations are retained
 for existing readers. `load_mpi_checkpoint!(st, dir)` requires the same
-rank order, grid, slab layout, fixed timestep and species parameters.
+rank order, grid, slab layout, fixed timestep, migration policy and
+species parameters. The neighbor policy uses schema 1. The arbitrary
+policy uses schema 2 and preserves the two global winding diagnostics.
 Each rank verifies its shard and prepares changed-count replacements.
 Restoring preserves its actual synchronized fields and particles
 without evolving or reconstructing them. Use exclusive coordination
 for checkpoint writers and trusted Julia serialization input.
 
-The implementation needs actual multiple NVIDIA devices and qualified
-MPI, cross-rank transport, restart, late-rejection, and matched-error
-resource measurements. Arbitrary-distance migration, dynamic load
-balancing, changed-layout restart, GPU-aware direct transport,
-higher-dimensional domains and electromagnetic dynamics remain
-separate capabilities.
+Qualification requires actual multiple NVIDIA devices and MPI to
+measure cross-rank transport, restart, late rejection and resources at
+matched error. Dynamic load balancing, changed-layout restart, GPU-aware
+direct transport, higher-dimensional domains and electromagnetic
+dynamics remain separate capabilities.
