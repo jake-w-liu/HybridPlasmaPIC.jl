@@ -1,5 +1,7 @@
 # P2: independent initial-value test of the open modes (Fig. 4)
 
+Measured outcomes, including the failed pilot and one-parameter refinements, are in [MEASUREMENTS.md](MEASUREMENTS.md).
+
 This is a *time-domain* test. `TPSOpenPulse.pulse_model()` and `step!` construct and evolve the state without reading any files, eigenvalue, eigenfunction, impulse response, saved operator, Python geometry, or reference trajectory. The only Laplace shift in a step is the positive real `s = 2/dt`. The frequency-domain open roots and five-field vectors are read by **`compare.jl` only**, after the independent amplitude-ranked DMD candidates have been written. The comparison uses freshly generated `p2modes/native/coarse_{-1,1}_em/open/` results, not archived paper modes.
 
 ## Physical and numerical experiment
