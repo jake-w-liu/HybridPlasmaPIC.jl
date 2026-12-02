@@ -80,7 +80,7 @@ function conditional_interval(root, branchdir, out, reps, seed)
         end
     end
     summary = Dict(
-        "schema" => "tps_prepare_conditional_v1",
+        "schema" => "tps_prepare_conditional_v2",
         "t" => t,
         "seed" => seed,
         "preparation_seed" => s.seed,

@@ -231,6 +231,45 @@ end
         @test !isfile(joinpath(r, "complete.toml"))
     end
 end
+@testset "tps_prepare cutoff trust is explicit across schema versions" begin
+    mktempdir() do stage
+        state = mkpath(joinpath(stage, "states", "tau_0160.000000"))
+        data = Dict("seed" => 744, "nref" => 10, "t" => 160.0)
+        puttoml(joinpath(state, "checkpoint.toml"), data)
+        digest = filehash(joinpath(state, "checkpoint.toml"))
+        puttoml(
+            joinpath(stage, "run.toml"),
+            Dict(
+                "schema" => "tps_prepare_run_v1",
+                "mode" => "preparation",
+                "seed" => 744,
+                "nref" => 10,
+                "physical" => Dict("cutoff" => 160.0),
+            ),
+        )
+        puttoml(
+            joinpath(stage, "complete.toml"),
+            Dict("schema" => "tps_prepare_complete_v1", "end" => 160.0),
+        )
+        @test_throws "v2 run-bound" cutoff_provenance(state, nothing)
+        @test_throws "SHA-256 mismatch" cutoff_provenance(state, "not independently pinned")
+        @test cutoff_provenance(state, digest)["origin"] ==
+              "historical_v1_independently_pinned_checkpoint"
+        rm(joinpath(stage, "complete.toml"))
+        receipt =
+            Dict{String,Any}("end" => 160.0, "checkpoint_sha256" => Dict(basename(state) => digest))
+        publish_complete(stage, receipt, filehash(joinpath(stage, "run.toml")))
+        @test cutoff_provenance(state, nothing) ==
+              Dict("origin" => "bound_preparation_v2", "checkpoint_sha256" => digest)
+        @test_throws "only applies to v1" cutoff_provenance(state, digest)
+        open(
+            io -> println(io, "# benign decoded value, different bytes"),
+            joinpath(state, "checkpoint.toml"),
+            "a",
+        )
+        @test_throws "SHA-256 mismatch" cutoff_provenance(state, nothing)
+    end
+end
 end # module TPSPrepareCheckpointTest
 
 @testset "tps_prepare collision frequency with unequal species populations" begin
@@ -248,4 +287,70 @@ end # module TPSPrepareCheckpointTest
     @test sum(x -> 1.5 * x * x - 0.5, c) / ne ≈ exp(-3s) atol = 0.012
     @test maximum(abs, sum(e[1:2, :]; dims = 2)) / ne < 0.01
     @test count(iszero, view(i, 3, :)) == ni - ne
+end
+
+module TPSPrepareForceTest
+using Test
+include(joinpath(@__DIR__, "../benchmark/tps_papers/prepare/force_kernel.jl"))
+@testset "tps_prepare conditional 3V non-inertial force" begin
+    # Finite-mass streams with a transverse relative velocity: a 1V reduction
+    # has the same longitudinal current but a different collision rate.
+    e = repeat([1.5, 0.0, 1.0], 1, 12)
+    i = repeat([0.0, 0.0, -1.0], 1, 18)
+    m, nref, escape = 3.0, 20, 7.0
+    ne, ni = 12 / nref, 18 / nref
+    den = ne + ni / m
+    f = field_expectations(e, i, nref, m, escape, 0.7, -0.2, 24, 9941)
+    for (j, h) in enumerate(FORCE_H)
+        q = exp(-ni * h * (1 + 1 / m)^2 / (2.5^3))
+        due = (m / (1 + m)) * (q - 1) * 2
+        dui = -(ne / ni) * due / m
+        @test f["E_collision"][j] ≈ (ne * due - ni * dui) / (h * den) atol = 5e-13
+        @test f["E_escape"][j] ≈ ne * (exp(-h / (3escape)) - 1) / (h * den) atol = 5e-13
+        @test f["E_total"][j] ≈ f["E_collision"][j] + f["E_escape"][j] + (ne * 0.7 + ni * 0.2) / den
+    end
+    @test maximum(f["ion_pair_se"]) < 1e-14
+    # Nonuniform, unequal populations: exact double sum versus random ion
+    # quadrature. Reversing every velocity reverses the forces with fixed draws.
+    e = [0.0 0.4 0.8 1.0; 0.3 0.2 0.1 0.0; -0.5 0.2 0.7 1.0]
+    i = [-0.2 0.0 0.5 -0.5 0.5; 0.1 0.0 0.2 -0.5 0.2; 0.3 -0.2 0.4 -0.6 -0.2]
+    nref = 10
+    ne = 0.4
+    ni = 0.5
+    den = ne + ni / m
+    f = field_expectations(e, i, nref, m, 0, 0, 0, 8192, 3874)
+    g = field_expectations(-e, -i, nref, m, 0, 0, 0, 8192, 3874)
+    for (j, h) in enumerate(FORCE_H)
+        exact =
+            sum(
+                begin
+                    v = x - y
+                    r = sqrt(sum(abs2, v))
+                    v[3] * (exp(-ni * h * (1 + 1 / m)^2 / r^3) - 1)
+                end for x in eachcol(e), y in eachcol(i)
+            ) * ne / (20 * h * den)
+        @test abs(f["E_collision"][j] - exact) < 5 * f["ion_pair_se"][j]
+    end
+    @test f["E_total"] == -g["E_total"] && all(iszero, f["E_escape"])
+    @test all(iszero, field_expectations(ones(3, 4), ones(3, 5), 10, m, 0, 0, 0, 2, 1)["E_total"])
+    @test_throws ArgumentError field_expectations(e, i, 10, m, 0, 0, 0, 1, 3874)
+    rows = [
+        Dict(
+            "t" => t,
+            "E_collision" => fill(max(0, t - 0.4), 3),
+            "E_escape" => fill(0.1, 3),
+            "E_bath" => -0.3,
+            "E_total" => fill(max(0, t - 0.4) - 0.2, 3),
+        ) for t in (0.0, 0.4, 1.0)
+    ]
+    clock = [0.0, 0.3, 1.0]
+    b = abs.(clock .- 0.3)
+    work = conditional_work(rows, clock, b, (0.1, 0.8))
+    # On (0.4,0.8) the integrand is (t-.4)(t-.3); its primitive in q=t-.4 is q^3/3+.05*q^2.
+    expected = 0.4^3 / 3 + 0.05 * 0.4^2
+    @test work[2]["collision"] ≈ expected
+    @test work[2]["total"] ≈ expected - 0.2 * (0.2^2 + 0.5^2) / 2
+    @test work[2]["endpoint_field"] ≈ 0.2
+    @test_throws ArgumentError conditional_work(rows, clock, b, (0.1, 1.01))
+end
 end

@@ -58,7 +58,7 @@ function fresh_spectrum(root, case, out)
     puttoml(
         joinpath(out, "complete.toml"),
         Dict(
-            "schema" => "tps_prepare_spectrum_v1",
+            "schema" => "tps_prepare_spectrum_v2",
             "rows" => 4length(grid),
             "poles_sha256" => filehash(path),
             "input_histograms" => inputs,

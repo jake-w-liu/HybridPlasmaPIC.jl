@@ -62,3 +62,25 @@ The independent susceptibility check covered all **1,080** fresh full/no-beam ro
 - This run tests two independently prepared 200k seeds, the two physical duration sensitivities and one half-ramp-step pair. It does not claim production evidence for seeds 745/747, all 18 archived bootstrap recipes, or non-end-of-fall susceptibilities. The saved intervening raw arrays and histograms are available for downstream diagnostics. This is not wave evolution or a spatial transport calculation.
 - Julia RNG checkpoint continuations were verified on the named Julia version, not across versions or processor architectures. A repeated small history branch from the same cutoff reproduced the full step trace and signed response. Against **independent** stochastic runs, compare distributions and signs rather than bytes.
 - Negative tests rejected an absent end-of-fall observation, a raw marker velocity changed even with its file hash recomputed, and a small run presented as a nominal case. Missing-case data or absent roots are not replaced with zero. Package-wide cross-worker integration/CI is separate from these scoped checks.
+
+### Run-bound replay and fresh conditional force
+
+Exactly four production fast-fall branches (200k reference count, 744/746 × history/reset, 161 steps apiece through `160.4`) were replayed from the previously checked `160.0` cutoff. No preparation, small case or slow/original/half-step control was rerun or overwritten. The pinned cutoff manifest SHA-256 values (including raw-marker, RNG and ledger identity) are `1ff37314b4c5357773f9b64b50e94a4cc12e7ccd505e175a5c4e344c21769f0b` and `210cb99ae64d18389f388a08d04494c3a3bdeebae955171aa8f49a600e1e52aa`. At both seeds, independent verification rechecked the actual source cutoff bytes and all branches' physics. All 222 scientific files directly compared equal to the matching historical realization: 84 histogram files, 64 species-coordinate files, 32 checkpoint manifests, 32 RNG files, four traces, four responses and two reset records. Only `run.toml`/`complete.toml` are new provenance. This is same-stream replay, **not** an additional independent draw. Existing small and marginal disagreements remain unchanged.
+
+V2 stage completion pins (SHA-256 of `complete.toml`, not of `run.toml`):
+
+| seed | retained/history | reset |
+|---:|---|---|
+| 744 | `48d68aad1a557205d26334248c4263cd52bdd5f2119f355237abcfec76e5633d` | `ca346a1308b9520e52be233833609a63898c335c1337c338ce4dde5533db9192` |
+| 746 | `4924d6d01f3f489297efef66206f508dd8a5ed9b34cd7ff6fe3128b7f1fdff29` | `f1520a02b6dc72c19f8cdc1be2d5e4a7a7699202a658d9ad25e41ceb7057e8bd` |
+
+Fresh 3V conditional force, integrated over **all** of `[160.1125, 160.155]` using the preparation driver, `h=0.0025`:
+
+| seed / branch | signed non-inertial work | signed endpoint field | range of work across all three finite `h` |
+|---|---:|---:|---:|
+| 744 history | `+1.31572617e-4` | `−0.0305912090` | `[1.30937287e-4,1.32184085e-4]` |
+| 744 reset | `+6.67000370e-5` | `−0.0195443138` | `[6.67000370e-5,6.69048720e-5]` |
+| 746 history | `+1.23015151e-4` | `−0.0300305014` | `[1.22372263e-4,1.23700119e-4]` |
+| 746 reset | `+7.66313368e-5` | `−0.0187396695` | `[7.55137232e-5,7.76702619e-5]` |
+
+Sixteen raw states, 96 ion partner draws per electron per state; the Python oracle re-evaluated 316,260,096 sampled pairs with separate species increments. The largest absolute discrepancy in any tabulated field, uncertainty or integral was `5.90e-17`. Another 52,710,016 independent PCG64 pairs on the same empirical populations changed the collision means by at most `1.88` combined pairing standard errors. A verification-only comparison for 744 history with `fast744_fixed_endpoint_full8_radau_work_report.json` (`4b7b970c00b1651da9d1b0db03091754c51ad394c132c638cdb598a3b70f1983`) gives archived `+1.30619294e−4` and `−0.0301701406` for the corresponding work and field: fresh work `+0.730%`, endpoint field magnitude `+1.396%`. This compares independent particle realizations and slightly different current evaluation conventions, not identical paths. No archived force or wave work enters the fresh estimator; no full-trajectory uncertainty or fresh wave evolution is inferred from these numbers.
