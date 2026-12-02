@@ -65,7 +65,7 @@ function work_table(runs, out)
         error("all eight supplied-state fixed-endpoint runs are required")
     ref = data[:reference]
     ref.resolved || error("reference below work resolution")
-    for k in keys(CASES)
+    for k in order
         plan = getproperty(CASES, k)
         x = data[k]
         isapprox(x.seed_energy, plan[8]^2 * ref.seed_energy; rtol = 1e-13) ||
