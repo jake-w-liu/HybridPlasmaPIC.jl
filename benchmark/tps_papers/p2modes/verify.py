@@ -65,7 +65,13 @@ def check_mode(root, catalog, folder, grid, parity, kind, network):
                  trapped_energetic=3*m, passing=3*m, cold=3*m)
     arr = {name: vector(folder / (name + '.bin'), size) for name, size in sizes.items()}
     gate(abs(np.linalg.norm(arr['current'])-1), 2e-12, 'unit gauge')
-    gate(np.linalg.norm(arr['residual']), 2e-8, 'full residual array')
+    measured = gate(np.linalg.norm(arr['residual']), 2e-8, 'full residual array')
+    gate(abs(md['full_action_residual']-measured), 1e-13, 'reported residual vs array')
+    gate(md['parity_leakage'], 1e-9, 'parity leakage')
+    gate(md['elimination_residual'], 1e-9, 'boundary elimination')
+    label = 'dense' if 'dense_residual' in md else 'all_population'
+    gate(md[label+'_residual'], 2e-8, 'independent action')
+    gate(md[label+'_action_difference'], 2e-9, 'independent action difference')
     # Check actual component data, not simply the summary's certification flags.
     components = ['trapped_ambient', 'trapped_energetic', 'passing', 'cold']
     gate(np.linalg.norm(sum(arr[k] for k in components)-arr['physical_current']), 1e-12, 'population sum')
