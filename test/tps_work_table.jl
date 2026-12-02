@@ -60,10 +60,9 @@ include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/work_table.jl"))
         @test parse(Float64, lines[2][8]) == 0.875
         bad = joinpath(dir, "bad.tsv")
         @test_throws "duplicate case" work_table([runs[1:7]; runs[1]], bad)
-        @test_throws "all eight supplied-state" work_table(
-            [runs[1:7]; fixture(:prepared_history)],
-            bad,
-        )
+        fresh = fixture(:prepared_history)
+        @test_throws "all eight supplied-state" work_table([runs; fresh], bad)
+        @test_throws "all eight supplied-state" work_table([runs[1:7]; fresh], bad)
         @test !ispath(bad)
     end
 end
