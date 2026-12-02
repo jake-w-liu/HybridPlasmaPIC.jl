@@ -35,7 +35,11 @@ function terminate(z, maps, P, nets)
     return (; bm, Q = tr.Q, contact = lift.contact, faces)
 end
 
-function native_case(K, input, folder, grid, parity, es)
+function native_case(K, input, folder, grid, parity, es; open_predecessor = nothing)
+    positive = !isnothing(open_predecessor)
+    positive &&
+        (es || grid != "fine" || parity != -1) &&
+        error("the positive mirror control is fine EM minus")
     BLAS.set_num_threads(1)
     bases = network_input(input)
     n, deg, orbit_degree, energy, panel, nx =
@@ -95,7 +99,46 @@ function native_case(K, input, folder, grid, parity, es)
     # rounded band guess. Its role ends at linear updates, never residuals.
     anchor = 0.025 + im * (parity == -1 ? 0.895 : 0.87)
     open_ports = (nothing, nothing)
+    j = nothing
+    if positive
+        # This optional control is continuation from OUR fresh open solve, not a
+        # paper eigenvector, checkpoint or fitted initial condition. Independently
+        # reevaluate it before using it. Normal primary runs never read a mode.
+        md = TOML.parsefile(joinpath(open_predecessor, "mode.toml"))
+        (md["grid"], md["parity"], md["r_X"], md["tau_X"], md["electrostatic"]) ==
+        (grid, parity, 0.0, 0.0, false) || error("incorrect predecessor")
+        startswith(md["producer"], "Native Julia geometry,") ||
+            error("predecessor is not a native solve")
+        current_file = joinpath(open_predecessor, "current.bin")
+        jf = open(current_file) do io
+            a = vec(take_matrix(io, (size(P, 1), 1)))
+            eof(io) || error("trailing predecessor data")
+            a
+        end
+        j = P' * jf
+        norm(P * j - jf) < 1e-9 && abs(norm(j) - 1) < 1e-8 ||
+            error("wrong predecessor gauge/parity")
+        anchor = complex(md["lambda"]...)
+        open(
+            io -> TOML.print(
+                io,
+                Dict(
+                    "input_current_sha256" => bytes2hex(open(sha256, current_file)),
+                    "solver" => md["producer"],
+                    "lambda" => md["lambda"],
+                ),
+            ),
+            joinpath(folder, "continuation.toml"),
+            "w",
+        )
+    end
     base = build(anchor, open_ports)
+    if positive
+        old_residual = norm(act(anchor, j, base))
+        old_residual < 1e-8 || error("predecessor is not an open physical mode: $old_residual")
+        println("NATIVE measured predecessor open residual ", old_residual)
+        flush(stdout)
+    end
     # This independent packed orbit-moment contraction is faster than sweeping
     # every current column individually. Only the linear preconditioner uses it.
     susceptibility = K.orbit_matrix(g, anchor)
@@ -113,11 +156,12 @@ function native_case(K, input, folder, grid, parity, es)
     anchor_error < 1e-9 || error("dense and action anchor contractions disagree: $anchor_error")
     println("NATIVE independent dense anchor/action relative difference ", anchor_error)
     flush(stdout)
-    λ, j = anchor, nothing
-    for (label, r, τ) in (
+    λ = anchor
+    cases =
+        positive ? [("positive", 0.3, 0.0)] :
         es ? [("open", 0.0, 0.0)] :
         [("open", 0.0, 0.0), ("mirror", -0.9, 0.0), ("delayed", -0.9, 1.78)]
-    )
+    for (label, r, τ) in cases
         nets = label == "open" ? open_ports : map(u -> M.XReturn(u, r, τ), bases)
         # At a fixed anchor, changing only the photon boundary changes the
         # field map by at most the number of homogeneous columns. Factor this
@@ -195,13 +239,23 @@ function native_case(K, input, folder, grid, parity, es)
 end
 
 function native_main(K, args)
-    length(args) == 5 || error("usage: native.jl FROZEN_INPUT NEW_DIR coarse|fine -1|1 em|es")
-    input, folder, grid, parity, kind = args
+    length(args) in (5, 6) || error(
+        "usage: native.jl FROZEN_INPUT NEW_DIR coarse|fine -1|1 em|es [NATIVE_FINE_MINUS_OPEN_DIR_FOR_POSITIVE_MIRROR]",
+    )
+    input, folder, grid, parity, kind = args[1:5]
     grid in ("coarse", "fine") && kind in ("em", "es") && parity in ("-1", "1") ||
         error("invalid case")
     Base.ENDIAN_BOM == 0x04030201 || error("expected little-endian host")
     mkdir(folder)
-    native_case(K, input, folder, grid, parse(Int, parity), kind == "es")
+    native_case(
+        K,
+        input,
+        folder,
+        grid,
+        parse(Int, parity),
+        kind == "es";
+        open_predecessor = length(args) == 6 ? args[6] : nothing,
+    )
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
