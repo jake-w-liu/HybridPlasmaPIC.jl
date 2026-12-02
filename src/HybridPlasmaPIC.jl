@@ -272,6 +272,10 @@ include("verification/instability_sweep.jl")   # firehose_growth (Phase-1 kineti
 include("verification/oracles.jl")
 include("verification/metrics.jl")
 include("verification/dispersion.jl")
+include("verification/tps_surface.jl")
+include("verification/tps_onset.jl")
+include("verification/tps_linear_iv.jl")
+include("verification/tps_trapped.jl")
 
 export FourierGrid, deriv!, deriv, gradient!, divergence!, curl!, project_divfree!, laplacian!
 export ParticleSet,
@@ -660,6 +664,7 @@ export load_imbalance,
     balanced_tile_ranges,
     balanced_tile_loads,
     particle_load_balance
+export TPSSurface, TPSTrapped, TPSOnset, TPSLinearIV
 export compare_to_reference,
     reproduce_established_shock,
     published_hybrid_reference_ids,

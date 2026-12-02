@@ -421,6 +421,8 @@ records scoped verification and remaining exact-revision acceptance gates.
   conversion define this first scope. No tests were added or run; runtime and
   resource acceptance are deferred. See the [guide](docs/COLLISIONAL_EMPIC.md).
 
+- [Research-paper data generators](benchmark/tps_papers/README.md) compute specular surface poles, a trapped-electron equilibrium and the frozen ion-acoustic response, with separate archived-data checks. These are not end-to-end PIC preparations.
+
 - Physical-pencil vacuum Maxwell state gains `save_mpi_checkpoint` and
   `load_mpi_checkpoint!` overloads with a distinct matching-layout schema, streamed
   rank-file SHA-256 digests, a checksummed manifest, guarded generation publication
