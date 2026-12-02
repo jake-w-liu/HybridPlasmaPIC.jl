@@ -149,8 +149,12 @@ presence, a focused test or a green primitive does not close a package.
 - Validation: quick matrix 20/20 with test extras; cases 18–20, 24–26, 29–35
   pass locally. Case 26's stable-dt cold gradient is 7.939 vs Hellinger ≈13 and
   remains informational; only external cases 27/28 are unrun.
-- Next ready work: P16 exact-residual optimization or P32 coupled family; P04
-  G9 remains at ~0.76 MB/step; P08/P12/P17/P19/P21/P23/P25/P27/P30/P35 are
-  in progress.
+- Next ready work: P16 amplification/timestep advisory and residual-scaling
+  acceptance; P04 G9 paired acceptance targets/transport (the measured
+  baseline and peak observation exist); P19 pressure positivity/restart
+  breadth and admissible mapped uniform fields (the continuous uniform field
+  fails the discrete divergence gate); P02 production workload and per-case
+  peak-memory acceptance; P32 D3 physical regime (RHS null-space floor);
+  P08/P12/P17/P21/P23/P25/P27/P30/P35 remain in progress.
 
 Detailed queue and dependencies: [PLAN.md](PLAN.md).
