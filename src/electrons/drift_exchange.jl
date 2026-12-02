@@ -110,7 +110,28 @@ function _electron_drift_ion_velocity(ps::ParticleSet{D,T}, shift) where {D,T}
     end
 end
 
-function _electron_drift_budget(ion_kinetic, ion_momentum, electron_velocity, mass, thermal)
+function _electron_drift_ion_moments(ps)
+    z = zero(_ElectronDriftQ)
+    mass = kinetic = z
+    px = py = pz = z
+    species_mass = _exact_rational(ps.m)
+    for p in eachindex(ps.weight)
+        iszero(ps.weight[p]) && continue
+        marker_mass = species_mass * _exact_rational(ps.weight[p])
+        velocity = ntuple(c -> _exact_rational(ps.v[c][p]), 3)
+        mass += marker_mass
+        kinetic += marker_mass * sum(abs2, velocity) / 2
+        px += marker_mass * velocity[1]
+        py += marker_mass * velocity[2]
+        pz += marker_mass * velocity[3]
+    end
+    return (; mass, kinetic, momentum = (px, py, pz))
+end
+
+function _electron_drift_budget(ions, electron_velocity, mass, thermal)
+    z = zero(_ElectronDriftQ)
+    ion_kinetic = sum(m -> m.kinetic, ions; init = z)
+    ion_momentum = ntuple(c -> sum(m -> m.momentum[c], ions; init = z), 3)
     electron_momentum = map(v -> mass * v, electron_velocity)
     electron_bulk = mass * sum(abs2, electron_velocity) / 2
     return (
@@ -166,10 +187,9 @@ function electron_ion_drift_exchange!(
 
     Q = _exact_rational
     qzero = zero(_ElectronDriftQ)
-    ion_mass = map(ps -> Q(ps.m) * sum(Q, ps.weight; init = qzero), species)
-    ion_momentum = map(ps -> _momentum_rational((ps,)), species)
-    original_ion_mean = map(ion_momentum, ion_mass) do P, M
-        return iszero(M) ? P : map(p -> p / M, P)
+    ion_moments = map(_electron_drift_ion_moments, species)
+    original_ion_mean = map(ion_moments) do m
+        return iszero(m.mass) ? m.momentum : map(p -> p / m.mass, m.momentum)
     end
     ion_mean = copy(original_ion_mean)
     original_electron_velocity = map(Q, electrons.velocity)
@@ -178,7 +198,7 @@ function electron_ion_drift_exchange!(
     thermal = Q(electrons.thermal_energy)
     heating = fill(qzero, length(species))
     active = findall(eachindex(species)) do i
-        return !iszero(h) && !iszero(rates[i]) && !iszero(ion_mass[i])
+        return !iszero(h) && !iszero(rates[i]) && !iszero(ion_moments[i].mass)
     end
     duration = Q(h)
     transfers = [
@@ -207,17 +227,18 @@ function electron_ion_drift_exchange!(
         v = _electron_drift_ion_velocity(ps, map(-, target, old))
         return (m = ps.m, weight = ps.weight, v = v)
     end
+    final_ions = map(species, prepared, ion_moments) do ps, state, original
+        return ps.v === state.v ? original : _electron_drift_ion_moments(state)
+    end
 
     before = _electron_drift_budget(
-        _kinetic_energy_rational(species),
-        ntuple(c -> sum(P -> P[c], ion_momentum; init = qzero), 3),
+        ion_moments,
         original_electron_velocity,
         electron_mass,
         thermal,
     )
     after = _electron_drift_budget(
-        _kinetic_energy_rational(prepared),
-        _momentum_rational(prepared),
+        final_ions,
         map(Q, velocity),
         electron_mass,
         Q(energy),
