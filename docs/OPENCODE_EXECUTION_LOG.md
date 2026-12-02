@@ -574,6 +574,15 @@ Run `46787815801` at `7a3d153` passed **29/29**; `main` advanced
 `1883ba6 -> 7a3d153`. The tree adds the exact radial normal-flux freeze gate
 (4 checks).
 
+### Yee peak-memory harness green on main (2026-12-02)
+
+Run `46798933951` at `f3fba9a` completed **29/29 green**; `main` advanced
+`7a3d153 -> f3fba9a`. The accepted tree adds the fresh-process peak-memory
+observation for the three G9 profiles (10k-step deltas 0.53/1.09/2.74 GB,
+allocator high-water). The stock BigInt/Rational control means this is not a
+leak proof; peak memory is now measured but G9 remains open for paired
+acceptance targets and the rest of the campaign.
+
 ### Yee peak-memory observation and BigInt control (2026-12-02, local)
 
 `benchmark/yee_peak_memory.jl` runs each G9 profile in a fresh process with a
