@@ -107,6 +107,30 @@ and half of the next actual duration. There is no electromagnetic current
 snapshot in this solver, and this phase rule does not implement an EM charge
 continuity contract.
 
+### Elastic electron scattering
+
+Supply a separate cold elastic neutral channel through `elastic_neutral`.
+`nσ` is the positive prescribed neutral density times elastic cross section
+and `mass` is the positive finite target mass. `velocity` is the target drift.
+Use a Xoshiro with a different starting state from the ionization stream.
+
+```julia
+st = IonizingElectrostaticPIC(g, species;
+    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42),
+    elastic_neutral = (nσ = 0.5, mass = 4.0, velocity = (0.2, 0.0, 0.0),
+                       rng = Xoshiro(18)))
+```
+
+The canonical neutral MCC operator samples at rate `nσ*|v-U|` for the fixed
+target velocity `U` and scatters isotropically in the finite-mass center-of-mass
+frame. Each step runs elastic scattering on the post-drift carried electrons
+first. Ionization evaluates those scattered velocities and retains its own
+stock, draw sequence and birth phase. Elastic scattering changes velocity only,
+so the electrostatic charge source still comes from the post-drift positions.
+The ordered source split permits an elastic encounter and ionization in the
+same interval. Elastic scattering continues if the ionizing stock is exhausted.
+Both trial streams roll back if a later ionization batch or field refresh fails.
+
 ## Work, momentum and transaction
 
 `last_ionization` and `total_ionization` preserve the event count and exact
@@ -133,6 +157,15 @@ stock debits and bath work. The bath term sums `U_j⋅recoil_event` at the chose
 target velocity for each event. This keeps the transferred newborn kinetic
 energy and the lab-frame primary loss distinct even as selective depletion
 changes the velocity distribution.
+
+`neutral_elastic.last` and `neutral_elastic.total` report the signed kinetic
+energy and momentum received by the prescribed elastic bath from the electron
+velocities before and after the elastic substep. `drift_work` is
+`U⋅bath_momentum` and
+`bath_frame_energy` is `bath_energy - drift_work`. The bath exchange is
+accounted separately from binding, ionization recoil, newborn phase energy,
+field energy and the electrostatic advance. The reservoir's density, mass
+and velocity remain prescribed in the elastic channel.
 
 `birth_phase_energy` and `birth_phase_momentum` report the signed difference
 between the stored half-step newborns and their physical lab-frame birth state.
@@ -176,14 +209,23 @@ weights to rebuild each stream debit and verify its stock bounds. It replays
 the last birth batch from the selected velocities to validate the carried
 half-phase and phase receipt before publishing.
 
+The elastic composition uses schema 4,
+`:cold_elastic_then_ionization_post_drift`. It contains the applicable schema
+1, 2 or 3 ionization state, the fixed elastic reservoir configuration, its
+advanced Xoshiro stream and its signed last and cumulative exchange. Restore
+requires the same elastic policy and reservoir and validates both streams as
+independent storage. Use fresh destination seed values when desired. The
+advanced streams both come from the checkpoint.
+
 The stationary path keeps the original threshold and draw order. Eligible
 primaries consume their Bernoulli draws in population order, followed by the
 canonical newborn draws in accepted event order. Moving mode changes which
 primaries qualify through the relative threshold. Rejected candidate steps
 preserve the live stream in either mode.
 
-Continuous Maxwellian target sampling, dynamic bath recoil, differential
+Continuous Maxwellian target hazards, dynamic bath recoil, differential
 secondary spectra, recombination, particle removal, electromagnetic current,
 multirate integration, accelerators and MPI remain open. Independent runtime
 checks remain for relative thresholds, competing hazards, stream exhaustion,
-momentum, phase, transactional retry and raw/archive continuation.
+the cold elastic center-of-mass and work identities, phase, transactional
+retry and raw/archive continuation.

@@ -20,6 +20,16 @@ const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :n
 const _STREAM_IONIZING_ES_CHECKPOINT_KEYS = (
     _IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work,
 )
+const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
+    :integrator,
+    :schema_version,
+    :source_policy,
+    :ionization,
+    :elastic_configuration,
+    :elastic_rng,
+    :last_elastic,
+    :total_elastic,
+)
 
 function _ionizing_es_checkpoint_policy(st)
     st.neutral_streams !== nothing &&
@@ -53,14 +63,27 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     )
     if version == 3
         history = st.stream_history
-        return merge(state, (
+        state = merge(state, (
             neutral_streams = deepcopy(st.neutral_streams),
             birth_targets = copy(history.targets),
             last_bath_work = deepcopy(history.last_bath_work),
             bath_work = deepcopy(history.bath_work),
         ))
+    elseif version == 2
+        state = merge(state, (neutral_velocity = st.neutral_velocity,))
     end
-    return version == 2 ? merge(state, (neutral_velocity = st.neutral_velocity,)) : state
+    elastic = st.elastic
+    elastic === nothing && return state
+    return (
+        integrator = :ionizing_espic,
+        schema_version = 4,
+        source_policy = :cold_elastic_then_ionization_post_drift,
+        ionization = state,
+        elastic_configuration = _ionizing_es_elastic_configuration(elastic),
+        elastic_rng = deepcopy(elastic.rng),
+        last_elastic = deepcopy(elastic.last),
+        total_elastic = deepcopy(elastic.total),
+    )
 end
 
 function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
@@ -107,7 +130,7 @@ function _ionizing_es_checkpoint_stream_history(s, st, e)
     )
 end
 
-function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where {D,T}
+function _validate_ionizing_es_checkpoint(s, st::IonizingElectrostaticPIC{D,T}, elastic_rng) where {D,T}
     version, policy, expected = _ionizing_es_checkpoint_policy(st)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
@@ -126,12 +149,18 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where 
         throw(ArgumentError("ionizing ES checkpoint requires its Xoshiro runtime and platform"))
     _validate_collisional_rng(s.rng)
     owned = (inner = s.inner, species = st.species, rng = st.rng, candidate_rng = st.candidate_rng)
+    streams = (s.rng,)
+    if elastic_rng !== nothing
+        elastic_rng !== s.rng || throw(ArgumentError("saved source RNGs must be independent"))
+        owned = merge(owned, (elastic = st.elastic,))
+        streams = (s.rng, elastic_rng)
+    end
     if version == 3
         _validate_checkpoint_configuration(
-            merge(owned, (stream_history = st.stream_history,)), st.inner, (s.rng, s.birth_targets),
+            merge(owned, (stream_history = st.stream_history,)), st.inner, (streams..., s.birth_targets),
         )
     else
-        _validate_checkpoint_configuration(owned, st.inner, (s.rng,))
+        _validate_checkpoint_configuration(owned, st.inner, streams)
     end
     s.initial_neutral isa _IonizingESQ && s.cross_section isa T && s.E_iz isa T &&
         isequal((s.initial_neutral, s.cross_section, s.E_iz),
@@ -207,6 +236,36 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where 
     return history
 end
 
+function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
+    elastic = st.elastic
+    elastic === nothing && return _validate_ionizing_es_checkpoint(s, st, nothing)
+    expected = _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS
+    _validate_checkpoint_container(s, expected)
+    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === 4 &&
+        s.source_policy === :cold_elastic_then_ionization_post_drift ||
+        throw(ArgumentError("unsupported ionizing ES elastic checkpoint schema or source order"))
+    config = _ionizing_es_elastic_configuration(elastic)
+    typeof(s.elastic_configuration) === typeof(config) && isequal(s.elastic_configuration, config) ||
+        throw(ArgumentError("ionizing ES elastic reservoir configuration differs"))
+    s.elastic_rng isa Random.Xoshiro ||
+        throw(ArgumentError("ionizing ES elastic restart requires a saved Xoshiro stream"))
+    _validate_collisional_rng(s.elastic_rng)
+    for receipt in (s.last_elastic, s.total_elastic)
+        receipt isa _IonizingESElasticExchange &&
+            all(q -> denominator(q) > 0, (receipt.bath_energy, receipt.bath_momentum...)) ||
+            throw(ArgumentError("invalid ionizing ES elastic exchange receipt"))
+    end
+    phase = s.ionization
+    history = _validate_ionizing_es_checkpoint(phase, st, s.elastic_rng)
+    z = _zero_ionizing_es_elastic_exchange()
+    previous_count = length(phase.inner.species[1].weight) - phase.last.events
+    (phase.step != 0 && previous_count > 0 || s.last_elastic == z) &&
+        (phase.step != 0 && phase.initial_counts[1] > 0 || s.total_elastic == z) &&
+        (phase.step != 1 || s.last_elastic == s.total_elastic) ||
+        throw(ArgumentError("ionizing ES elastic exchange disagrees with its phase or inventory"))
+    return history
+end
+
 function _validate_ionizing_es_birth_phase(
     g::FourierGrid{D,T},
     E,
@@ -235,7 +294,9 @@ end
 function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::AbstractVector, s)
     _ionizing_es_validate_binding(st, species; values = false)
     history = _validate_checkpoint_state(s, st)
-    saved = deepcopy(s)
+    snapshot = deepcopy(s)
+    elastic = st.elastic
+    saved = elastic === nothing ? snapshot : snapshot.ionization
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -245,6 +306,10 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
     st.stream_history = history
+    if elastic !== nothing
+        copy!(elastic.rng, snapshot.elastic_rng)
+        elastic.last, elastic.total = snapshot.last_elastic, snapshot.total_elastic
+    end
     st.initialized = true
     return st
 end

@@ -565,9 +565,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P35](#p35), [P29](#p29).
 
-**Current state:** [Periodic electrostatic ionization](IONIZING_ELECTROSTATIC.md) couples a finite stationary or moving cold reservoir or independently depleted velocity streams, with actual pair growth, recoil and synchronized source/RNG restart. Continuous or dynamically recoiling reservoirs, broader reactions and electromagnetic current remain open.
+**Current state:** Periodic electrostatic ionization couples a finite cold stock or independently depleted velocity streams, with pair growth, recoil and synchronized restart. A prescribed cold elastic channel scatters primaries before ionization and saves its separate RNG and signed bath exchange. Runtime, continuous or dynamically recoiling reservoirs, broader reactions and electromagnetic current remain open. [Source and restart](IONIZING_ELECTROSTATIC.md).
 
-**Read/change canonical owners:** `src/particles/collisions.jl`, `src/integrators/collisional_hybrid.jl`, `src/io/checkpoint.jl`.
+**Read/change canonical owners:** `src/particles/collisions.jl`, `src/integrators/ionizing_electrostatic.jl`, `src/io/ionizing_electrostatic_checkpoint.jl`.
 
 **Deliver:** Compose ionization/neutral reservoirs, newborn phase/current, growth/storage and monotonic global/per-species IDs with full source clocks/counters/RNG.
 

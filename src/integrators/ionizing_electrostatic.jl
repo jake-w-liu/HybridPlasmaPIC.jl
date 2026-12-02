@@ -50,15 +50,60 @@ function _ionizing_es_stream_history(n)
     return _IonizingESStreamHistory(Int[], fill(z, n), fill(z, n), z, z)
 end
 
+const _IonizingESElasticExchange = @NamedTuple{
+    bath_energy::_IonizingESQ,
+    bath_momentum::NTuple{3,_IonizingESQ},
+}
+
+function _zero_ionizing_es_elastic_exchange()
+    z = zero(_IonizingESQ)
+    return (bath_energy = z, bath_momentum = (z, z, z))
+end
+
+mutable struct _IonizingESElasticNeutral{T}
+    const nσ::T
+    const mass::T
+    const velocity::NTuple{3,T}
+    const rng::Random.Xoshiro
+    const candidate_rng::Random.Xoshiro
+    last::_IonizingESElasticExchange
+    total::_IonizingESElasticExchange
+end
+
+function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng) where {T}
+    config === nothing && return nothing
+    config isa NamedTuple && length(config) == 4 &&
+        all(k -> hasproperty(config, k), (:nσ, :mass, :velocity, :rng)) &&
+        config.nσ isa Real && config.mass isa Real && config.rng isa Random.Xoshiro ||
+        throw(ArgumentError("elastic_neutral requires nσ, mass, velocity and a Xoshiro rng"))
+    nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
+    mass = _require_finite_positive_real("elastic neutral mass", config.mass, T)
+    velocity = _ionizing_es_neutral_velocity(T, config.velocity)
+    rng = config.rng
+    _validate_collisional_rng(rng)
+    live = ionization_rng
+    (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) ||
+        throw(ArgumentError("elastic and ionization channels require different Xoshiro starting states"))
+    empty = _zero_ionizing_es_elastic_exchange()
+    return _IonizingESElasticNeutral(nσ, mass, velocity, deepcopy(rng), deepcopy(rng), empty, empty)
+end
+
+_ionizing_es_elastic_configuration(elastic) =
+    (nσ = elastic.nσ, mass = elastic.mass, velocity = elastic.velocity)
+
 """
     IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
-                             neutral_velocity=(0,0,0), neutral_streams=nothing)
+                             neutral_velocity=(0,0,0), neutral_streams=nothing,
+                             elastic_neutral=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
 finite, spatially mixed neutral reservoir. Supply `neutral_streams` as a tuple
 of `(fraction=..., velocity=(...))` entries to resolve finite velocity dispersion
 with independently depleting streams. Fractions are normalized to the total
 inventory. Without streams, use the single cold bulk velocity.
+An optional `elastic_neutral=(nσ, mass, velocity, rng)` configuration applies
+cold elastic electron scattering against a separate prescribed reservoir before
+ionization. Supply a named tuple and an independent `Random.Xoshiro`.
 Weights count particles in the solver's normalized units. The two ordered `Vector`-backed
 populations have opposite charges and initially globally distinct positive ids.
 `cross_section` is a nonnegative constant in the corresponding length units,
@@ -73,7 +118,7 @@ Co-located opposite-charge newborns inherit the selected target velocity at birt
 After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
-mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R}
+mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R,E}
     const inner::S
     const species::Vector{_ElectrostaticHostParticle{D,T}}
     const factors::NTuple{2,Tuple{T,T}}
@@ -83,6 +128,7 @@ mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R}
     const neutral_velocity::NTuple{3,T}
     const neutral_streams::P
     stream_history::R
+    const elastic::E
     const rng::Random.Xoshiro
     const candidate_rng::Random.Xoshiro
     const busy::Threads.Atomic{Bool}
@@ -161,6 +207,7 @@ function IonizingElectrostaticPIC(
     rng::Random.Xoshiro,
     neutral_velocity::NTuple{3,<:Real} = ntuple(_ -> zero(T), 3),
     neutral_streams = nothing,
+    elastic_neutral = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -180,6 +227,7 @@ function IonizingElectrostaticPIC(
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     _validate_collisional_rng(rng)
+    elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng)
     counts = (nparticles(populations[1]), nparticles(populations[2]))
     firstid = _ionizing_es_first_id(populations[1].id, populations[2].id)
     empty_exchange = _zero_ionizing_es_exchange()
@@ -193,6 +241,7 @@ function IonizingElectrostaticPIC(
         drift,
         streams,
         history,
+        elastic,
         deepcopy(rng),
         deepcopy(rng),
         Threads.Atomic{Bool}(false),
@@ -229,6 +278,13 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
         throw(ArgumentError("ionizing ES growth requires independent population backing"))
     for ps in st.species, a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
         _require_collisional_espic_metadata_independent(a, es.g)
+    end
+    elastic = st.elastic
+    if elastic !== nothing
+        elastic.rng !== st.rng && elastic.rng !== st.candidate_rng &&
+            elastic.candidate_rng !== st.rng && elastic.candidate_rng !== st.candidate_rng ||
+            throw(ArgumentError("elastic and ionization RNG storage must be independent"))
+        _validate_collisional_rng_pair(elastic.rng, elastic.candidate_rng, "ionizing ES elastic source")
     end
     if values
         _ionizing_es_factors(species) == st.factors ||
@@ -513,6 +569,40 @@ function _ionizing_es_motion_exchange(st, exchange)
     )
 end
 
+function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T}, h) where {D,T}
+    copy!(elastic.candidate_rng, elastic.rng)
+    count = nparticles(electrons)
+    count == 0 && return _zero_ionizing_es_elastic_exchange()
+    energy = _kinetic_energy_rational((electrons,))
+    momentum = _momentum_rational((electrons,))
+    _resize_espic_particle_workspaces!(es, count)
+    # The electrostatic collection has completed its gather and drift. Its
+    # private marker vectors can now hold the elastic velocity candidate.
+    collide_neutral_mcc!(
+        electrons,
+        h;
+        nσ = elastic.nσ,
+        T_n = zero(T),
+        m_n = elastic.mass,
+        u_n = elastic.velocity,
+        rng = elastic.candidate_rng,
+        work = es.Ep,
+    )
+    return (
+        bath_energy = energy - _kinetic_energy_rational((electrons,)),
+        bath_momentum = map(-, momentum, _momentum_rational((electrons,))),
+    )
+end
+
+function _ionizing_es_elastic_diagnostics(elastic, exchange)
+    drift_work = sum(c -> _exact_rational(elastic.velocity[c]) * exchange.bath_momentum[c], 1:3)
+    return merge(exchange, (
+        electron_kinetic_change = -exchange.bath_energy,
+        drift_work = drift_work,
+        bath_frame_energy = exchange.bath_energy - drift_work,
+    ))
+end
+
 function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, batch) where {D,T}
     e, i = work.staged
     ne, ni = nparticles(e), nparticles(i)
@@ -621,6 +711,17 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         end
         work = _espic_collection(es)
         _espic_collection_advance_candidate!(es, st.species, work, h)
+        elastic = st.elastic
+        elastic_update = if elastic === nothing
+            nothing
+        else
+            recent = _ionizing_es_elastic_candidate!(elastic, es, work.staged[1], h)
+            cumulative = (
+                bath_energy = elastic.total.bath_energy + recent.bath_energy,
+                bath_momentum = map(+, elastic.total.bath_momentum, recent.bath_momentum),
+            )
+            (last = recent, total = cumulative)
+        end
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
             _ionizing_es_react!(st, work, h, rate, batch)
@@ -645,6 +746,10 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             _espic_collection_publish!(es, st.species, work, h)
         end
         active && copy!(st.rng, st.candidate_rng)
+        if elastic !== nothing && elastic_update !== nothing
+            copy!(elastic.rng, elastic.candidate_rng)
+            elastic.last, elastic.total = elastic_update.last, elastic_update.total
+        end
         if history !== nothing
             if stream_update === nothing
                 fill!(history.last_used, zero_stock)
@@ -679,6 +784,14 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 total_ionization = deepcopy(st.total),
             ),
         )
+        elastic = st.elastic
+        if elastic !== nothing
+            diagnostic = merge(diagnostic, (neutral_elastic = (
+                configuration = _ionizing_es_elastic_configuration(elastic),
+                last = deepcopy(_ionizing_es_elastic_diagnostics(elastic, elastic.last)),
+                total = deepcopy(_ionizing_es_elastic_diagnostics(elastic, elastic.total)),
+            ),))
+        end
         history = st.stream_history
         if history !== nothing
             remaining = ntuple(length(st.neutral_streams)) do j
