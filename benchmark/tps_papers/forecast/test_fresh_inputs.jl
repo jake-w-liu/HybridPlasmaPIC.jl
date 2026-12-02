@@ -12,10 +12,11 @@ end
 
 function test_inputs(prep, history, reset, other_history)
     seed = 744
+    pin(dir) = digest(read(joinpath(dir, "complete.toml")))
     @testset "Closed fresh seed input and v2 bindings" begin
         mktempdir() do tmp
             initial = joinpath(tmp, "initial")
-            project_fresh("initial", seed, prep, history, initial)
+            project_fresh("initial", seed, pin(history), prep, history, initial)
             ob = forecasts_input(initial, "initial"; fresh_seed = seed)
             t0 = first(OBS_TIMES)
             @test only(keys(ob.snapshots)) == (seed, t0)
@@ -29,6 +30,7 @@ function test_inputs(prep, history, reset, other_history)
             @test_throws "new output directory" project_fresh(
                 "initial",
                 seed,
+                pin(history),
                 prep,
                 history,
                 initial,
@@ -36,16 +38,47 @@ function test_inputs(prep, history, reset, other_history)
             @test_throws "outside the input" project_fresh(
                 "initial",
                 seed,
+                pin(history),
                 prep,
                 initial,
                 joinpath(initial, "nested-test-output"),
             )
             bad = joinpath(tmp, "bad")
-            @test_throws "retained history" project_fresh("initial", seed, prep, reset, bad)
+            @test_throws "trusted receipt" project_fresh(
+                "initial",
+                seed,
+                pin(reset),
+                prep,
+                history,
+                bad,
+            )
             @test !ispath(bad)
-            @test_throws "v2 branch completion" project_fresh("initial", seed, prep, prep, bad)
+            @test_throws "retained history" project_fresh(
+                "initial",
+                seed,
+                pin(reset),
+                prep,
+                reset,
+                bad,
+            )
             @test !ispath(bad)
-            @test_throws "retained history" project_fresh("initial", seed, prep, other_history, bad)
+            @test_throws "v2 branch completion" project_fresh(
+                "initial",
+                seed,
+                pin(prep),
+                prep,
+                prep,
+                bad,
+            )
+            @test !ispath(bad)
+            @test_throws "retained history" project_fresh(
+                "initial",
+                seed,
+                pin(other_history),
+                prep,
+                other_history,
+                bad,
+            )
             @test !ispath(bad)
             k = fresh_hist(t0)
             receipt(path) = joinpath(path, "complete.toml")

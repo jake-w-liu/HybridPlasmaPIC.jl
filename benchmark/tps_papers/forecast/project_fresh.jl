@@ -2,7 +2,7 @@
 # Create a closed input directory; no spectra, response, trace or marker arrays are copied.
 include("common.jl")
 
-function project_fresh(mode, seed, prep, history, out)
+function project_fresh(mode, seed, pin, prep, history, out)
     times = fresh_times(mode)
     new_output(history, out; other_inputs = (prep,)) do tmp
         mkdir(joinpath(tmp, "preparation"))
@@ -11,6 +11,8 @@ function project_fresh(mode, seed, prep, history, out)
             cp(joinpath(prep, f), joinpath(tmp, "preparation", f))
             cp(joinpath(history, f), joinpath(tmp, f))
         end
+        digest(read(joinpath(tmp, "complete.toml"))) == pin ||
+            error("branch completion SHA-256 differs from the trusted receipt for seed $seed")
         header = bound_history(tmp, seed)
         cutoff = joinpath(prep, "states", CUTOFF_KEY, "checkpoint.toml")
         digest(read(cutoff)) == header.run["prepared_from"]["checkpoint_sha256"] ||
@@ -23,7 +25,8 @@ function project_fresh(mode, seed, prep, history, out)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    length(ARGS) == 5 ||
-        error("usage: project_fresh.jl initial|observed SEED PREPARATION HISTORY NEW_INPUT_DIR")
-    project_fresh(ARGS[1], parse(Int, ARGS[2]), ARGS[3:5]...)
+    length(ARGS) == 6 || error(
+        "usage: project_fresh.jl initial|observed SEED TRUSTED_COMPLETION_SHA256 PREPARATION HISTORY NEW_INPUT_DIR",
+    )
+    project_fresh(ARGS[1], parse(Int, ARGS[2]), ARGS[3:end]...)
 end
