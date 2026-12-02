@@ -11,5 +11,7 @@ using ..TPSSurface: MatchedFamily
 include("tps_surface_waves/equilibrium.jl")
 include("tps_surface_waves/longitudinal.jl")
 include("tps_surface_waves/pulse.jl")
+include("tps_surface_waves/maxwell.jl")
+include("tps_surface_waves/stability.jl")
 
 end # module
