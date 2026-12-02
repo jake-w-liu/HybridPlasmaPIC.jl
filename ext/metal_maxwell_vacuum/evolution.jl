@@ -30,7 +30,7 @@ end
 
 function _mvm_magnetic!(flag, count, out, B, E, coefficient)
     i = _mes_index()
-    if i <= count
+    if i <= count && !_mes_failed(flag)
         successor = _mes_next(i, count)
         @inbounds begin
             by, yok = _mvm_field_update(B[1][i], E[2][successor], E[2][i], coefficient)
@@ -44,7 +44,7 @@ end
 
 function _mvm_electric!(flag, count, out, E, B, coefficient)
     i = _mes_index()
-    if i <= count
+    if i <= count && !_mes_failed(flag)
         predecessor = _mes_previous(i, count)
         @inbounds begin
             ey, yok = _mvm_field_update(E[1][i], B[2][i], B[2][predecessor], -coefficient)
@@ -81,19 +81,19 @@ function _mvm_configuration(g, dt, c)
     )
 end
 
-function _mvm_seed(seed, n, dev, label)
+function _mvm_seed(seed, n, dev, label; owner = _MVM_CONTEXT)
     if seed isa NTuple{2,Vector{Float32}}
-        _mes_host_physical(seed, n; owner = _MVM_CONTEXT)
+        _mes_host_physical(seed, n; owner)
         return map(_mes_upload, seed)
     end
     arrays = _mvm_pair(n)
     if seed === nothing
         foreach(array -> fill!(array, 0.0f0), arrays)
     elseif seed isa NTuple{2,_MESF}
-        foreach(array -> _mes_storage_leaf(array, n, dev; owner = _MVM_CONTEXT), seed)
+        foreach(array -> _mes_storage_leaf(array, n, dev; owner), seed)
         foreach(copyto!, arrays, seed)
     else
-        throw(ArgumentError("$_MVM_CONTEXT $label requires two ordinary CPU or private Metal Float32 vectors"))
+        throw(ArgumentError("$owner $label requires two ordinary CPU or private Metal Float32 vectors"))
     end
     return arrays
 end

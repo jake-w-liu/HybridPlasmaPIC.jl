@@ -907,5 +907,8 @@ include("metal_electrostatic/evolution.jl")
 include("metal_electrostatic/checkpoint.jl")
 include("metal_maxwell_vacuum/evolution.jl")
 include("metal_maxwell_vacuum/checkpoint.jl")
+include("metal_yee_em/kernels.jl")
+include("metal_yee_em/evolution.jl")
+include("metal_yee_em/checkpoint.jl")
 
 end # module

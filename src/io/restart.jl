@@ -235,6 +235,7 @@ function _archive_run(
         CUDAYeeEMStepper,
         MetalElectrostaticStepper,
         MetalMaxwellVacuum,
+        MetalYeeEMStepper,
         SlabGyrokineticPIC,
         OpenHallHybrid,
         ShearedPeriodicHybridPIC,

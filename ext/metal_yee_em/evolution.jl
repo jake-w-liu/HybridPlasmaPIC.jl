@@ -1,0 +1,304 @@
+const _MYE_CONTEXT = "Metal Yee electromagnetic PIC"
+const _MYEVector = NTuple{3,_MESF}
+
+struct _MetalYeeEMFields
+    E::_MYEVector
+    B::NTuple{2,_MESF}
+    rho::_MESF
+end
+
+struct _MetalYeeEMMotion
+    x::_MESF
+    v::_MYEVector
+end
+
+mutable struct _ResidentMetalYeeEM{C,D,P} <: _MES.MetalYeeEMStepper
+    const configuration::C
+    const device::D
+    const species::P
+    binding::Vector{_MESBinding}
+    fields::_MetalYeeEMFields
+    previous::_MetalYeeEMFields
+    candidate::_MetalYeeEMFields
+    motion::Vector{_MetalYeeEMMotion}
+    previous_velocity::Vector{_MYEVector}
+    last_impulse::_MYEVector
+    candidate_impulse::_MYEVector
+    const work::_MESF
+    const increment::_MESF
+    const controls::_MESF
+    const flag::_MESFlag
+    initialized::Bool
+    time::Float32
+    step::Int
+    const busy::Threads.Atomic{Bool}
+end
+
+_mye_vector(n) = ntuple(_ -> _mes_float(n), 3)
+_mye_fields(n) = _MetalYeeEMFields(_mye_vector(n), _mvm_pair(n), _mes_float(n))
+_mye_motion(n) = _MetalYeeEMMotion(_mes_float(n), _mye_vector(n))
+_mye_arrays(f::_MetalYeeEMFields) = (f.E..., f.B..., f.rho)
+
+function _mye_signed(value, name)
+    rounded = Float32(value)
+    isfinite(value) && _mes_supported(rounded) &&
+        (_MES._particle_stored_zero(value) || !_mes_zero(rounded)) ||
+        throw(ArgumentError("$_MYE_CONTEXT $name must be zero or normal Float32"))
+    return rounded
+end
+
+function _mye_boris_coefficient(q, m, dt)
+    _mes_supported(q) && _mes_supported(m) && m > 0.0f0 ||
+        throw(ArgumentError("$_MYE_CONTEXT requires normal positive masses and normal or zero charges"))
+    Q = _MES._exact_rational
+    a = _MES._from_exact(Float32, Q(q) * Q(dt) / (4 * Q(m)))
+    _mes_supported(a) && isfinite(2.0f0 * a) && (_mes_zero(q) || !_mes_zero(a)) ||
+        throw(ArgumentError("$_MYE_CONTEXT Boris coefficient exceeds the native range"))
+    return a
+end
+
+function _mye_storage(st)
+    Metal.device() == st.device ||
+        throw(ArgumentError("$_MYE_CONTEXT requires its bound Metal task device"))
+    _MES._boris_accuracy_mode() ||
+        throw(ArgumentError("$_MYE_CONTEXT requires nearest host rounding and gradual underflow"))
+    cfg, dev = st.configuration, st.device
+    n, species = only(cfg.n), st.species
+    length(st.binding) == length(st.motion) == length(st.previous_velocity) == length(species) ||
+        throw(ArgumentError("$_MYE_CONTEXT workspace layout differs from the ordered populations"))
+    grid_arrays = (
+        _mye_arrays(st.fields)..., _mye_arrays(st.previous)..., _mye_arrays(st.candidate)...,
+        st.last_impulse..., st.candidate_impulse..., st.increment,
+    )
+    leaf(a, k) = _mes_storage_leaf(a, k, dev; owner = _MYE_CONTEXT)
+    foreach(a -> leaf(a, n), grid_arrays)
+    leaf(st.work, cfg.scan_cells)
+    leaf(st.controls, 2)
+    leaf(st.flag, 1)
+    owned = Any[grid_arrays..., st.work, st.controls, st.flag]
+    for (i, ps) in enumerate(species)
+        leaves = _mes_binding(ps)
+        isequal((ps.q, ps.m), cfg.species[i]) &&
+            all(j -> leaves[j] === st.binding[i][j], eachindex(leaves)) ||
+            throw(ArgumentError("$_MYE_CONTEXT population storage or original factors differ"))
+        k = length(ps.weight)
+        0 <= k <= _MES_PARTICLE_LIMIT ||
+            throw(ArgumentError("$_MYE_CONTEXT particle count exceeds the Metal index range"))
+        w = st.motion[i]
+        particle_arrays = (leaves..., w.x, w.v..., st.previous_velocity[i]...)
+        foreach(a -> leaf(a, k), particle_arrays)
+        append!(owned, particle_arrays)
+    end
+    _mes_independent(owned; owner = _MYE_CONTEXT)
+    return nothing
+end
+
+function _mye_operation(f, st)
+    _mes_acquire(st; owner = _MYE_CONTEXT)
+    try
+        _mye_storage(st)
+        return f()
+    finally
+        _mes_release(st)
+    end
+end
+
+function _mye_validate_clock(st)
+    _mes_phase(
+        st.initialized, st.time, st.step,
+        iszero(st.step) ? 0.0f0 : st.configuration.dt, st.configuration.dt,
+    )
+    return nothing
+end
+
+"""
+    metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1,
+                         background_charge=0, mean_electric_x=0, Bx=0,
+                         E=nothing, B=nothing)
+
+Create an initialized, resident periodic Float32 electromagnetic PIC state.
+Supply ordered private Metal particle populations, optional transverse
+`(Ey, Ez)` and `(By, Bz)` seed pairs, and a constant longitudinal `Bx`.
+The initial longitudinal electric field is derived by the device Gauss
+solve. See `docs/METAL_YEE_ELECTROMAGNETIC.md`.
+"""
+function _MES.metal_yee_em_stepper(
+    g::_MES.YeeGrid{1,Float32}, species::AbstractVector;
+    dt::Real, c::Real = 1, background_charge::Real = 0, mean_electric_x::Real = 0,
+    Bx::Real = 0, E = nothing, B = nothing,
+)
+    base = _mvm_configuration(g, dt, c)
+    n, dx, h = only(base.n), only(base.dx), base.dt
+    _mvm_parameter("half-cell width", dx / 2.0f0)
+    !isempty(species) && axes(species, 1) == Base.OneTo(length(species)) &&
+        all(ps -> ps isa _MESParticle, species) ||
+        throw(ArgumentError("$_MYE_CONTEXT requires a nonempty ordered array of private Float32 Metal populations"))
+    _metal_functional() || throw(ArgumentError("$_MYE_CONTEXT requires a functional Metal device"))
+    dev = Metal.device()
+    owners = Tuple(species)
+    cfg = merge(base, (
+        stencil = :periodic_sourced_yee_kdk,
+        background_charge = _mye_signed(background_charge, "fixed charge"),
+        mean_electric_x = _mye_signed(mean_electric_x, "initial mean electric field"),
+        Bx = _mye_signed(Bx, "fixed axial magnetic field"),
+        scan_cells = nextpow(2, n),
+        species = Tuple((ps.q, ps.m) for ps in owners),
+        boris = Tuple(_mye_boris_coefficient(ps.q, ps.m, h) for ps in owners),
+        motion_policy = :synchronized_boris_half_drift_half,
+        coupling = :cic_transverse_and_compatible_longitudinal_segment_impulse,
+    ))
+    counts = Int[length(ps.weight) for ps in owners]
+    for (ps, k) in zip(owners, counts)
+        0 <= k <= _MES_PARTICLE_LIMIT ||
+            throw(ArgumentError("$_MYE_CONTEXT particle count exceeds the Metal index range"))
+        foreach(a -> _mes_storage_leaf(a, k, dev; owner = _MYE_CONTEXT), _mes_binding(ps))
+    end
+    return _mes_batch() do
+        Ey, Ez = _mvm_seed(E, n, dev, "E"; owner = _MYE_CONTEXT)
+        magnetic = _mvm_seed(B, n, dev, "B"; owner = _MYE_CONTEXT)
+        fields = _MetalYeeEMFields((_mes_float(n), Ey, Ez), magnetic, _mes_float(n))
+        st = _ResidentMetalYeeEM(
+            cfg, dev, owners, _MESBinding[_mes_binding(ps) for ps in owners],
+            fields, _mye_fields(n), _mye_fields(n), map(_mye_motion, counts),
+            map(_mye_vector, counts), _mye_vector(n), _mye_vector(n),
+            _mes_float(cfg.scan_cells), _mes_float(n), _mes_float(2), _MESFlag(UInt32[0]),
+            false, 0.0f0, 0, Threads.Atomic{Bool}(false),
+        )
+        return _MES.init!(st)
+    end
+end
+
+_MES.maxwell_cfl(st::_ResidentMetalYeeEM) = st.configuration.cfl
+
+function _mye_charge!(st, rho, positions)
+    cfg = st.configuration
+    n, dx = only(cfg.n), only(cfg.dx)
+    fill!(rho, cfg.background_charge)
+    for (ps, x) in zip(st.species, positions)
+        _mes_zero(ps.q) && continue
+        _mes_launch!(st, _mes_charge!, length(x), rho, x, ps.weight, ps.q, dx, n)
+    end
+    _mes_launch!(st, _mes_validate_fields!, n, (rho,))
+    return nothing
+end
+
+function _mye_validate_phase_particles!(st, particles)
+    _mes_validate_particles(st, particles)
+    cfg = st.configuration
+    for ps in particles
+        x = only(ps.x)
+        _mes_launch!(st, _mye_locations!, length(x), x, only(cfg.dx), only(cfg.n))
+    end
+    return nothing
+end
+
+function _mye_initial_Ex!(st, Ex, rho)
+    _mes_field_from_charge!(st, Ex, rho)
+    cfg = st.configuration
+    if !_mes_zero(cfg.mean_electric_x)
+        _mes_launch!(st, _mye_add_mean!, only(cfg.n), Ex, cfg.mean_electric_x)
+    end
+    return nothing
+end
+
+function _mye_kick!(st, out, v, x, fields, i)
+    cfg = st.configuration
+    _mes_launch!(
+        st, _mye_kick!, length(x), out, v, x, fields.E, fields.B,
+        cfg.Bx, cfg.boris[i], only(cfg.dx), only(cfg.n),
+    )
+    return nothing
+end
+
+function _mye_field_step!(st, trial, impulse)
+    cfg = st.configuration
+    n, old = only(cfg.n), st.fields
+    _mes_launch!(st, _mvm_magnetic!, n, trial.B, old.B, (old.E[2], old.E[3]), cfg.alpha)
+    _mes_launch!(st, _mye_electric!, n, trial.E, old.E, trial.B, impulse, cfg.beta)
+    _mes_launch!(st, _mvm_magnetic!, n, trial.B, trial.B, (trial.E[2], trial.E[3]), cfg.alpha)
+    return nothing
+end
+
+function _mye_publish!(st, prepared)
+    for (ps, leaves) in zip(st.species, prepared.binding)
+        ps.x = (leaves[1],)
+        ps.v = (leaves[2], leaves[3], leaves[4])
+        ps.weight, ps.id, ps.tag = leaves[5], leaves[6], leaves[7]
+    end
+    st.fields, st.previous, st.candidate = prepared.fields, prepared.previous, prepared.candidate
+    st.previous_velocity, st.motion, st.binding =
+        prepared.previous_velocity, prepared.motion, prepared.binding
+    st.last_impulse, st.candidate_impulse = prepared.impulse, st.last_impulse
+    st.time, st.step, st.initialized = prepared.time, prepared.step, true
+    return st
+end
+
+function _MES.init!(st::_ResidentMetalYeeEM)
+    return _mye_operation(st) do
+        prepared = _mes_batch() do
+            n, next = only(st.configuration.n), st.candidate
+            previous = st.initialized ? _mye_fields(n) : st.previous
+            previous_velocity = st.initialized ?
+                _MYEVector[_mye_vector(length(ps.weight)) for ps in st.species] : st.previous_velocity
+            fill!(st.flag, UInt32(0))
+            _mye_validate_phase_particles!(st, st.species)
+            foreach(copyto!, (next.E[2], next.E[3], next.B...), (st.fields.E[2], st.fields.E[3], st.fields.B...))
+            _mye_charge!(st, next.rho, (only(ps.x) for ps in st.species))
+            _mye_initial_Ex!(st, next.E[1], next.rho)
+            _mes_launch!(st, _mes_validate_fields!, n, _mye_arrays(next))
+            foreach(copyto!, _mye_arrays(previous), _mye_arrays(next))
+            for (prior, ps) in zip(previous_velocity, st.species)
+                foreach(copyto!, prior, ps.v)
+            end
+            impulse = st.candidate_impulse
+            foreach(a -> fill!(a, 0.0f0), impulse)
+            _mes_ready!(st, "initial synchronized phase"; owner = _MYE_CONTEXT)
+            (; fields = next, previous, candidate = st.fields, previous_velocity,
+               motion = st.motion, binding = st.binding, impulse, time = 0.0f0, step = 0)
+        end
+        return _mye_publish!(st, prepared)
+    end
+end
+
+function _MES.step!(st::_ResidentMetalYeeEM; dt::Real = st.configuration.dt)
+    return _mye_operation(st) do
+        cfg = st.configuration
+        h = _mvm_parameter("dt", dt)
+        isequal(h, cfg.dt) || throw(ArgumentError("$_MYE_CONTEXT requires its fixed timestep"))
+        _mye_validate_clock(st)
+        time, step = _MES._validated_step_clock(st.time, st.step, h)
+        time > st.time || throw(ArgumentError("$_MYE_CONTEXT time must advance"))
+        prepared = _mes_batch() do
+            n, L, dx = only(cfg.n), only(cfg.L), only(cfg.dx)
+            trial, impulse = st.candidate, st.candidate_impulse
+            fill!(st.flag, UInt32(0))
+            _mes_validate_particles(st, st.species)
+            _mes_launch!(st, _mes_validate_fields!, n, _mye_arrays(st.fields))
+            foreach(a -> fill!(a, 0.0f0), impulse)
+            for (i, ps) in enumerate(st.species)
+                w, x = st.motion[i], only(ps.x)
+                _mye_kick!(st, w.v, ps.v, x, st.fields, i)
+                _mes_launch!(
+                    st, _mye_drift!, length(x), w.x, impulse, x, w.v, ps.weight, ps.q, h, L, dx, n,
+                )
+            end
+            _mye_charge!(st, trial.rho, (w.x for w in st.motion))
+            _mye_field_step!(st, trial, impulse)
+            for (i, w) in enumerate(st.motion)
+                _mye_kick!(st, w.v, w.v, w.x, trial, i)
+            end
+            _mes_launch!(st, _mes_validate_fields!, n, (_mye_arrays(trial)..., impulse...))
+            binding = _MESBinding[
+                (w.x, w.v..., ps.weight, ps.id, ps.tag) for (ps, w) in zip(st.species, st.motion)
+            ]
+            previous_velocity = _MYEVector[ps.v for ps in st.species]
+            motion = _MetalYeeEMMotion[
+                _MetalYeeEMMotion(only(ps.x), v) for (ps, v) in zip(st.species, st.previous_velocity)
+            ]
+            _mes_ready!(st, "complete candidate"; owner = _MYE_CONTEXT)
+            (; fields = trial, previous = st.fields, candidate = st.previous,
+               previous_velocity, motion, binding, impulse, time, step)
+        end
+        return _mye_publish!(st, prepared)
+    end
+end

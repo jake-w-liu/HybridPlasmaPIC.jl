@@ -279,9 +279,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P13](#p13), [P35](#p35).
 
-**Current state:** CUDA periodic D1/3V Float64 Yee EM stages nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the actual source. Metal 1D Float32 vacuum Maxwell advances both transverse polarizations and supports raw/archive restart. Actual NVIDIA and Apple GPU qualification, charged Metal EM and hybrid, and broader closures and geometries remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md).
+**Current state:** CUDA Float64 and Metal Float32 periodic D1/3V Yee EM stage nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the stored source. Metal also has field-only vacuum Maxwell with raw/archive restart. NVIDIA and Apple GPU qualification, Metal hybrid, and broader closures and geometries remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md) · [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](METAL_MAXWELL_VACUUM.md).
 
-**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/HybridPlasmaPICMetalExt.jl`.
+**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/metal_yee_em/`, `ext/HybridPlasmaPICMetalExt.jl`.
 
 **Deliver:** Port each required accepted serial family and closure/source/phase to resident storage/operators, including ES/EM, transport/tensors, collisions, implicit/geometry/GK/AMR where valid.
 

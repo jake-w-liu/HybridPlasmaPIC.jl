@@ -2,9 +2,9 @@ const _MVM_CHECKPOINT_KEYS = (
     :integrator, :schema, :configuration, :phase, :time, :step, :fields, :runtime,
 )
 
-function _mvm_checkpoint_record(s, keys_expected)
+function _mvm_checkpoint_record(s, keys_expected; owner = _MVM_CONTEXT)
     s isa NamedTuple && keys(s) == keys_expected ||
-        throw(ArgumentError("$_MVM_CONTEXT checkpoint record inventory differs"))
+        throw(ArgumentError("$owner checkpoint record inventory differs"))
     return nothing
 end
 
@@ -77,16 +77,10 @@ function _MES.metal_maxwell_vacuum_host_diagnostics(st::_ResidentMetalVacuum)
     n, dx = only(cfg.n), Q(only(cfg.dx))
     electric_square = _MES._field_square_sum_exact(fields.E)
     magnetic_square = _MES._field_square_sum_exact(fields.B)
-    difference_square = zero(Rational{BigInt})
-    for a in fields.E, i in eachindex(a)
-        difference_square += (Q(a[_mes_next(i, n)]) - Q(a[i]))^2
-    end
     electric = dx * electric_square / 2
     magnetic = dx * Q(cfg.c)^2 * magnetic_square / 2
-    alpha, beta = Q(cfg.alpha), Q(cfg.beta)
-    effective_c2 = beta / (2 * alpha)
-    modified = dx * (electric_square + effective_c2 * magnetic_square -
-                     alpha * beta * difference_square / 2) / 2
+    effective_c2 = Q(cfg.beta) / (2 * Q(cfg.alpha))
+    modified = _mvm_modified_energy(electric_square, magnetic_square, fields.E, cfg)
     return (
         time = s.time, step = s.step, phase = s.phase,
         electric_energy = electric, magnetic_energy = magnetic,
@@ -95,6 +89,17 @@ function _MES.metal_maxwell_vacuum_host_diagnostics(st::_ResidentMetalVacuum)
         electric_mean = map(a -> _MES._exact_float_sum(a) / n, fields.E),
         magnetic_mean = map(a -> _MES._exact_float_sum(a) / n, fields.B),
     )
+end
+
+function _mvm_modified_energy(E2, B2, transverse, cfg)
+    Q = _MES._exact_rational
+    alpha, beta = Q(cfg.alpha), Q(cfg.beta)
+    n, dx = only(cfg.n), Q(only(cfg.dx))
+    difference_square = zero(Rational{BigInt})
+    for a in transverse, i in eachindex(a)
+        difference_square += (Q(a[_mes_next(i, n)]) - Q(a[i]))^2
+    end
+    return dx * (E2 + beta / (2 * alpha) * B2 - alpha * beta * difference_square / 2) / 2
 end
 
 function _mvm_restore_locked!(st, saved)
