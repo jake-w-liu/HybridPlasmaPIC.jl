@@ -188,6 +188,55 @@ function _amv_phase(model, time, step, dt, work)
     return nothing
 end
 
+function _amv_duration(model::AdaptiveMaxwellVacuum{T}, dt) where {T}
+    _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
+    tau = _validated_nonnegative_dt(T, dt; name = "adaptive Maxwell")
+    iszero(tau) && !iszero(dt) &&
+        throw(ArgumentError("nonzero adaptive Maxwell duration rounds to zero"))
+    return tau
+end
+
+function _amv_step_candidate(model::AdaptiveMaxwellVacuum{T}, tau, e, b, impulse = nothing) where {T}
+    iszero(model.step) || isequal(tau, model.last_dt) ||
+        throw(ArgumentError("adaptive Maxwell requires a fixed represented duration"))
+    tau < maxwell_cfl(model) ||
+        throw(ArgumentError("adaptive Maxwell duration exceeds the strict stability bound"))
+    time, step = _validated_step_clock(model.time, model.step, tau)
+    time > model.time || throw(ArgumentError("adaptive Maxwell clock must advance strictly"))
+
+    h = _exact_rational(tau)
+    curl0 = adaptive_yee_curl(model.topology, e)
+    half = b - (h / 2) * curl0
+    scale = h * model._speed_squared
+    if impulse === nothing
+        e_next = e + scale * _amv_adjoint_curl(model, half)
+        current_work = zero(_CompositeQ)
+    else
+        load = _amv_adjoint_curl_load(model, half)
+        free = model._hodge.free_edges
+        for i in eachindex(load)
+            free[i] && (load[i] = scale * load[i] - impulse[i])
+        end
+        e_next = e + _ayh_inverse(model._hodge.electric, free, load)
+        current_work = _ayh_dot(impulse, e + e_next) / 2
+    end
+    curl1 = adaptive_yee_curl(model.topology, e_next)
+    b_next = half - (h / 2) * curl1
+    _amv_pec(model._hodge, e_next, b_next)
+    before = _amv_energies(model, e, b, curl0, h).modified
+    exact_next = _amv_energies(model, e_next, b_next, curl1, h).modified
+    before - current_work == exact_next ||
+        throw(ArgumentError("adaptive Maxwell exact modified-energy work identity failed"))
+
+    electric = _amv_materialize(T, e_next)
+    magnetic = _amv_materialize(T, b_next)
+    stored_e, stored_b = _amv_fields(model, electric, magnetic)
+    stored_curl = adaptive_yee_curl(model.topology, stored_e)
+    stored_energy = _amv_energies(model, stored_e, stored_b, stored_curl, h).modified
+    roundoff_work = stored_energy - exact_next
+    return (; electric, magnetic, electric_exact = e_next, time, step, roundoff_work, current_work)
+end
+
 """
     step_maxwell!(model::AdaptiveMaxwellVacuum, dt)
 
@@ -200,37 +249,19 @@ function step_maxwell!(model::AdaptiveMaxwellVacuum{T}, dt::Real) where {T}
     _amv_acquire(model)
     try
         _amv_storage(model)
-        _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
-        tau = _validated_nonnegative_dt(T, dt; name = "adaptive Maxwell vacuum")
-        iszero(tau) && !iszero(dt) &&
-            throw(ArgumentError("nonzero adaptive vacuum duration rounds to zero"))
+        tau = _amv_duration(model, dt)
         e, b = _amv_fields(model, model.electric, model.magnetic)
         iszero(tau) && return model
-        iszero(model.step) || isequal(tau, model.last_dt) ||
-            throw(ArgumentError("adaptive vacuum requires a fixed represented duration"))
-        tau < maxwell_cfl(model) ||
-            throw(ArgumentError("adaptive vacuum duration exceeds the strict stability bound"))
-        time, step = _validated_step_clock(model.time, model.step, tau)
-        time > model.time || throw(ArgumentError("adaptive vacuum clock must advance strictly"))
-
-        h = _exact_rational(tau)
-        curl0 = adaptive_yee_curl(model.topology, e)
-        half = b - (h / 2) * curl0
-        e_next = e + (h * model._speed_squared) * _amv_adjoint_curl(model, half)
-        curl1 = adaptive_yee_curl(model.topology, e_next)
-        b_next = half - (h / 2) * curl1
-        _amv_pec(model._hodge, e_next, b_next)
-        before = _amv_energies(model, e, b, curl0, h).modified
-        exact_next = _amv_energies(model, e_next, b_next, curl1, h).modified
-        before == exact_next ||
-            throw(ArgumentError("adaptive vacuum exact modified-energy identity failed"))
-
-        electric = _amv_materialize(T, e_next)
-        magnetic = _amv_materialize(T, b_next)
-        stored_e, stored_b = _amv_fields(model, electric, magnetic)
-        stored_curl = adaptive_yee_curl(model.topology, stored_e)
-        stored_energy = _amv_energies(model, stored_e, stored_b, stored_curl, h).modified
-        return _amv_publish!(model, electric, magnetic, time, step, tau, stored_energy - exact_next)
+        candidate = _amv_step_candidate(model, tau, e, b)
+        return _amv_publish!(
+            model,
+            candidate.electric,
+            candidate.magnetic,
+            candidate.time,
+            candidate.step,
+            tau,
+            candidate.roundoff_work,
+        )
     finally
         _amv_release(model)
     end
@@ -238,9 +269,9 @@ end
 
 step!(model::AdaptiveMaxwellVacuum, dt::Real) = step_maxwell!(model, dt)
 
-function _amv_electric_charge(model, displacement)
-    charge = fill(zero(_CompositeQ), length(model.topology.vertices))
-    for (i, edge) in enumerate(model.topology.edges)
+function _amv_nodal_divergence(topology, displacement)
+    charge = fill(zero(_CompositeQ), length(topology.vertices))
+    for (i, edge) in enumerate(topology.edges)
         flux = displacement[i]
         tail, head = edge.vertices
         charge[tail] += flux
@@ -248,6 +279,8 @@ function _amv_electric_charge(model, displacement)
     end
     return charge
 end
+
+_amv_electric_charge(model, displacement) = _amv_nodal_divergence(model.topology, displacement)
 
 function _amv_check_constant_fields(model)
     hodge = model._hodge
@@ -302,33 +335,37 @@ end
 function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellVacuum)
     _amv_acquire(model)
     try
-        _amv_storage(model)
-        _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
-        e, b = _amv_fields(model, model.electric, model.magnetic)
-        curl = adaptive_yee_curl(model.topology, e)
-        energy = _amv_energies(model, e, b, curl, _exact_rational(model.last_dt))
-        displacement = _ayh_apply(model._hodge.electric, e)
-        charge = _amv_electric_charge(model, displacement)
-        bulk = findall(model._hodge.free_vertices)
-        walls = findall(!, model._hodge.free_vertices)
-        electric_periods, magnetic_periods = _amv_periods(model, displacement, b)
-        return (
-            time = model.time,
-            step = model.step,
-            last_dt = model.last_dt,
-            electric_energy = energy.electric,
-            magnetic_energy = energy.magnetic,
-            modified_energy = energy.modified,
-            last_roundoff_work = model.last_roundoff_work,
-            electric_nodes = bulk,
-            electric_gauss = charge[bulk],
-            wall_nodes = walls,
-            wall_charge = charge[walls],
-            magnetic_gauss = adaptive_yee_divergence(model.topology, b),
-            electric_closed_pairings = electric_periods,
-            magnetic_seam_fluxes = magnetic_periods,
-        )
+        return _amv_diagnostics_locked(model)
     finally
         _amv_release(model)
     end
+end
+
+function _amv_diagnostics_locked(model)
+    _amv_storage(model)
+    _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
+    e, b = _amv_fields(model, model.electric, model.magnetic)
+    curl = adaptive_yee_curl(model.topology, e)
+    energy = _amv_energies(model, e, b, curl, _exact_rational(model.last_dt))
+    displacement = _ayh_apply(model._hodge.electric, e)
+    charge = _amv_electric_charge(model, displacement)
+    bulk = findall(model._hodge.free_vertices)
+    walls = findall(!, model._hodge.free_vertices)
+    electric_periods, magnetic_periods = _amv_periods(model, displacement, b)
+    return (
+        time = model.time,
+        step = model.step,
+        last_dt = model.last_dt,
+        electric_energy = energy.electric,
+        magnetic_energy = energy.magnetic,
+        modified_energy = energy.modified,
+        last_roundoff_work = model.last_roundoff_work,
+        electric_nodes = bulk,
+        electric_gauss = charge[bulk],
+        wall_nodes = walls,
+        wall_charge = charge[walls],
+        magnetic_gauss = adaptive_yee_divergence(model.topology, b),
+        electric_closed_pairings = electric_periods,
+        magnetic_seam_fluxes = magnetic_periods,
+    )
 end

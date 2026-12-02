@@ -1,0 +1,216 @@
+function _ams_continuity(topology, charge_before, charge_after, impulse)
+    before = _ayt_values(charge_before, length(topology.vertices))
+    after = _ayt_values(charge_after, length(topology.vertices))
+    current = _ayt_values(impulse, length(topology.edges))
+    divergence = _amv_nodal_divergence(topology, current)
+    all(i -> after[i] + divergence[i] == before[i], eachindex(before)) ||
+        throw(ArgumentError("adaptive Yee current does not close exact nodal continuity"))
+    return before, after, current
+end
+
+"""
+    AdaptiveYeeCurrent(topology, charge_before, charge_after, impulse)
+
+Own endpoint extensive nodal charges and an integrated, oriented edge current.
+All rows must satisfy `charge_after - charge_before = G' * impulse` exactly.
+"""
+struct AdaptiveYeeCurrent{T<:Union{Float32,Float64}}
+    topology::AdaptiveYeeTopology{T}
+    charge_before::Vector{_CompositeQ}
+    charge_after::Vector{_CompositeQ}
+    impulse::Vector{_CompositeQ}
+
+    function AdaptiveYeeCurrent(
+        topology::AdaptiveYeeTopology{T},
+        charge_before::AbstractVector,
+        charge_after::AbstractVector,
+        impulse::AbstractVector,
+    ) where {T}
+        before, after, current = _ams_continuity(topology, charge_before, charge_after, impulse)
+        return new{T}(topology, collect(before), collect(after), collect(current))
+    end
+end
+
+"""
+    AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology; c=1)
+
+Fixed-topology 3D adaptive Maxwell evolution with prescribed, charge-conserving
+current impulses. The model owns its nodal charge and synchronized field state.
+Use `init!` and `step_maxwell!` to replace and advance the physical state.
+"""
+mutable struct AdaptiveMaxwellSourced{T<:Union{Float32,Float64}}
+    const _field::AdaptiveMaxwellVacuum{T}
+    const _charge::Vector{_CompositeQ}
+    last_current_work::_CompositeQ
+
+    function AdaptiveMaxwellSourced(topology::AdaptiveYeeTopology{T}; c = 1) where {T}
+        return new{T}(
+            AdaptiveMaxwellVacuum(topology; c),
+            fill(zero(_CompositeQ), length(topology.vertices)),
+            zero(_CompositeQ),
+        )
+    end
+end
+
+maxwell_cfl(model::AdaptiveMaxwellSourced) = maxwell_cfl(model._field)
+
+function _ams_charge(topology, charge)
+    q = _ayt_values(charge, length(topology.vertices))
+    all(topology.periodic_axes) && !iszero(sum(q; init = zero(_CompositeQ))) &&
+        throw(ArgumentError("fully periodic adaptive Maxwell requires exact total neutrality"))
+    return q
+end
+
+function _ams_work(step, work)
+    work isa _CompositeQ && isfinite(work) && (!iszero(step) || iszero(work)) ||
+        throw(ArgumentError("adaptive Maxwell sourced work is inconsistent with its phase"))
+    return nothing
+end
+
+function _ams_storage(model)
+    _amv_storage(model._field)
+    length(model._charge) == length(model._field.topology.vertices) ||
+        throw(DimensionMismatch("adaptive Maxwell nodal charge storage size differs"))
+    return nothing
+end
+
+function _ams_publish_charge!(model, charge, work)
+    copyto!(model._charge, charge)
+    model.last_current_work = work
+    return model
+end
+
+"""Replace sourced fields and nodal charge and reset the synchronized clock."""
+function init!(
+    model::AdaptiveMaxwellSourced{T},
+    electric::AbstractVector,
+    magnetic::AbstractVector,
+    charge::AbstractVector,
+) where {T}
+    field = model._field
+    _amv_acquire(field)
+    try
+        _ams_storage(model)
+        q = _ams_charge(field.topology, charge)
+        e, b = _amv_fields(field, electric, magnetic)
+        stored_e, stored_b = _amv_materialize(T, e), _amv_materialize(T, b)
+        z = zero(_CompositeQ)
+        _amv_publish!(field, stored_e, stored_b, zero(T), 0, zero(T), z)
+        return _ams_publish_charge!(model, q, z)
+    finally
+        _amv_release(field)
+    end
+end
+
+function _ams_same_topology(a, b)
+    a === b && return true
+    same_geometry = typeof(a) === typeof(b) && a.nbase == b.nbase && isequal(a.L, b.L) &&
+        a.periodic_axes == b.periodic_axes &&
+        isequal(a.addresses, b.addresses) && isequal(a.vertices, b.vertices) &&
+        length(a.edges) == length(b.edges)
+    same_geometry || return false
+    # A current is indexed by ordered, oriented edges. Matching leaf addresses
+    # alone cannot admit a payload whose edge slots or orientation differ.
+    return all(zip(a.edges, b.edges)) do pair
+        left, right = pair
+        left.axis == right.axis && left.vertices == right.vertices &&
+            isequal(left.lower, right.lower) && isequal(left.upper, right.upper)
+    end
+end
+
+function _ams_transition(model, charge, current::AdaptiveYeeCurrent)
+    topology = model._field.topology
+    _ams_same_topology(topology, current.topology) ||
+        throw(ArgumentError("adaptive Maxwell current belongs to a different topology"))
+    before, after, impulse = _ams_continuity(
+        topology,
+        current.charge_before,
+        current.charge_after,
+        current.impulse,
+    )
+    isequal(before, charge) ||
+        throw(ArgumentError("adaptive Maxwell current starts at a different nodal charge"))
+    return after, impulse
+end
+
+_ams_transition(model, charge, ::Nothing) = (charge, nothing)
+
+function _ams_verify_gauss(field, old_e, exact_e, old_q, new_q)
+    hodge = field._hodge
+    difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, exact_e - old_e))
+    all(
+        i -> !hodge.free_vertices[i] || difference[i] == new_q[i] - old_q[i],
+        eachindex(difference),
+    ) || throw(ArgumentError("adaptive Maxwell exact Ampère update violates sourced bulk Gauss"))
+    return nothing
+end
+
+"""
+    step_maxwell!(model::AdaptiveMaxwellSourced, dt[, current])
+
+Advance one synchronized step with an optional integrated `AdaptiveYeeCurrent`.
+A missing current leaves the prescribed nodal charge unchanged. For positive
+steps the duration is fixed and must be strictly below `maxwell_cfl(model)`.
+"""
+function step_maxwell!(
+    model::AdaptiveMaxwellSourced,
+    dt::Real,
+    current::Union{Nothing,AdaptiveYeeCurrent} = nothing,
+)
+    field = model._field
+    _amv_acquire(field)
+    try
+        _ams_storage(model)
+        tau = _amv_duration(field, dt)
+        _ams_work(field.step, model.last_current_work)
+        e, b = _amv_fields(field, field.electric, field.magnetic)
+        charge = _ams_charge(field.topology, model._charge)
+        after, impulse = _ams_transition(model, charge, current)
+        if iszero(tau)
+            (impulse === nothing || all(iszero, impulse)) ||
+                throw(ArgumentError("zero duration cannot apply a nonzero adaptive Maxwell impulse"))
+            return model
+        end
+        candidate = _amv_step_candidate(field, tau, e, b, impulse)
+        _ams_verify_gauss(field, e, candidate.electric_exact, charge, after)
+        _amv_publish!(
+            field,
+            candidate.electric,
+            candidate.magnetic,
+            candidate.time,
+            candidate.step,
+            tau,
+            candidate.roundoff_work,
+        )
+        return _ams_publish_charge!(model, after, candidate.current_work)
+    finally
+        _amv_release(field)
+    end
+end
+
+step!(model::AdaptiveMaxwellSourced, dt::Real, current::Union{Nothing,AdaptiveYeeCurrent} = nothing) =
+    step_maxwell!(model, dt, current)
+
+"""Show synchronized fields, prescribed charge, bulk Gauss defect and signed current work."""
+function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellSourced)
+    field = model._field
+    _amv_acquire(field)
+    try
+        _ams_storage(model)
+        _ams_work(field.step, model.last_current_work)
+        charge = _ams_charge(field.topology, model._charge)
+        diagnostic = _amv_diagnostics_locked(field)
+        return merge(
+            diagnostic,
+            (
+                electric = copy(field.electric),
+                magnetic = copy(field.magnetic),
+                charge = copy(charge),
+                electric_gauss_defect = diagnostic.electric_gauss - charge[diagnostic.electric_nodes],
+                last_current_work = model.last_current_work,
+            ),
+        )
+    finally
+        _amv_release(field)
+    end
+end

@@ -85,3 +85,6 @@ adaptive topology. Scientific convergence, interface transmission accuracy,
 and measured whole-step cost remain pending. Charged current coupling,
 dynamic remeshing, subcycling, materials, and distributed/device execution
 remain open.
+
+[Charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) uses the
+same field map with integrated prescribed current and a nodal charge state.

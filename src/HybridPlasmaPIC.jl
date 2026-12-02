@@ -155,6 +155,7 @@ include("integrators/implicit_yee_em.jl")
 include("integrators/implicit_pic_nonlinear.jl")
 include("models/maxwell_vacuum.jl")
 include("models/adaptive_maxwell_vacuum.jl")
+include("models/adaptive_maxwell_sourced.jl")
 include("models/yee_conductive_layer.jl")
 include("models/yee_pml.jl")
 include("models/yee_longitudinal_pic.jl")
@@ -222,6 +223,7 @@ include("io/implicit_em_checkpoint.jl")
 include("io/implicit_yee_em_checkpoint.jl")
 include("io/maxwell_vacuum_checkpoint.jl")
 include("io/adaptive_maxwell_vacuum_checkpoint.jl")
+include("io/adaptive_maxwell_sourced_checkpoint.jl")
 include("io/yee_conductive_layer_checkpoint.jl")
 include("io/yee_pml_checkpoint.jl")
 include("io/empic_collection_checkpoint.jl")
@@ -529,6 +531,7 @@ export composite_electrostatic_diagnostics, patch_electric_field
 export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export AdaptiveMaxwellVacuum, adaptive_maxwell_diagnostics
+export AdaptiveMaxwellSourced, AdaptiveYeeCurrent
 export YeeElectromagneticPIC, yee_electromagnetic_diagnostics
 export YeeImpactLongitudinalPIC, yee_impact_longitudinal_diagnostics
 export YeeAbsorbingLongitudinalPIC, yee_absorbing_longitudinal_diagnostics

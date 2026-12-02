@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `AdaptiveMaxwellSourced` advances prescribed edge-current impulses with
+  exact nodal continuity, signed field work and matching-topology restart.
+  [Sourced Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md).
 - Adaptive composite electrostatic PIC supports fixed affine electrode voltages,
   exact signed electrode work, and restart with the original slopes and history.
   [Electrode model](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#fixed-electrode-voltages).
