@@ -38,22 +38,23 @@ function _add_ionizing_es_exchange(a::_IonizingESExchange, b::_IonizingESExchang
 end
 
 """
-    IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng)
+    IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
+                             neutral_velocity=(0,0,0))
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
-finite, spatially mixed reservoir of cold stationary neutrals. Weights count
-particles in the solver's normalized units. The two ordered `Vector`-backed
+finite, spatially mixed reservoir of cold neutrals with prescribed bulk velocity.
+Weights count particles in the solver's normalized units. The two ordered `Vector`-backed
 populations have opposite charges and initially globally distinct positive ids.
 `cross_section` is a nonnegative constant in the corresponding length units,
 `E_iz` is the nonnegative binding energy per event, and `rng` is a detached
 `Random.Xoshiro`. Call `init!` with physical initial velocities.
 
 The field-first split samples from the electron's new-position carried-half
-velocity using the neutral density at the start of the reaction batch. Each
-accepted event consumes its actual macro weight. An overdraw rejects the whole
+velocity relative to the neutral drift using density at the start of the batch.
+Each accepted event consumes its actual macro weight. An overdraw rejects the whole
 step including its random draws, so the caller can try a shorter interval.
-Co-located opposite-charge newborns are physically cold at birth. After
-redeposition they are back-primed into the carried velocity phase from the
+Co-located opposite-charge newborns inherit the neutral bulk velocity at birth.
+After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
 mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T}}
@@ -63,6 +64,7 @@ mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T}}
     const initial_neutral::_IonizingESQ
     const cross_section::T
     const E_iz::T
+    const neutral_velocity::NTuple{3,T}
     const rng::Random.Xoshiro
     const candidate_rng::Random.Xoshiro
     const busy::Threads.Atomic{Bool}
@@ -111,6 +113,7 @@ function IonizingElectrostaticPIC(
     cross_section::Real,
     E_iz::Real,
     rng::Random.Xoshiro,
+    neutral_velocity::NTuple{3,<:Real} = ntuple(_ -> zero(T), 3),
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -124,6 +127,10 @@ function IonizingElectrostaticPIC(
         (iszero(cross_section) || !iszero(σ)) &&
         (iszero(E_iz) || !iszero(binding)) ||
         throw(ArgumentError("positive ionization inputs must survive conversion"))
+    drift = _validated_uniform_field("neutral_velocity", neutral_velocity, T)
+    all(c -> iszero(neutral_velocity[c]) || !iszero(drift[c]), 1:3) ||
+        throw(ArgumentError("nonzero neutral velocities must survive precision conversion"))
+    drift = map(v -> iszero(v) ? zero(T) : v, drift)
     _validate_collisional_rng(rng)
     counts = (nparticles(populations[1]), nparticles(populations[2]))
     firstid = _ionizing_es_first_id(populations[1].id, populations[2].id)
@@ -135,6 +142,7 @@ function IonizingElectrostaticPIC(
         _exact_rational(neutral),
         σ,
         binding,
+        drift,
         deepcopy(rng),
         deepcopy(rng),
         Threads.Atomic{Bool}(false),
@@ -151,6 +159,8 @@ function IonizingElectrostaticPIC(
     return st
 end
 
+_ionizing_es_moving(st::IonizingElectrostaticPIC) = any(!iszero, st.neutral_velocity)
+
 function _ionizing_es_acquire!(st::IonizingElectrostaticPIC)
     Threads.atomic_cas!(st.busy, false, true) &&
         throw(ArgumentError("ionizing ES already has an active operation"))
@@ -160,6 +170,7 @@ end
 function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; values = true)
     es = st.inner
     _validate_collisional_espic_mode()
+    all(isfinite, st.neutral_velocity) || throw(ArgumentError("neutral velocity must be finite"))
     _ionizing_es_population_types(species, es.g)
     all(a -> species[a] === st.species[a], 1:2) ||
         throw(ArgumentError("ionizing ES owns the original ordered populations"))
@@ -271,25 +282,137 @@ end
 _ionizing_es_field_energy(fields, g) =
     _field_square_sum_exact(fields) * prod(_exact_rational, g.dx) / 2
 
-mutable struct _IonizingESCooling
+mutable struct _IonizingESCooling{R}
     kinetic_loss::_IonizingESQ
     recoil::NTuple{3,_IonizingESQ}
+    const reference::R
 end
 
 function _record_ionization_cooling!(receipt::_IonizingESCooling, before, after, mass, weight)
     factor = _exact_rational(mass) * _exact_rational(weight)
     old, cooled = map(_exact_rational, before), map(_exact_rational, after)
     recoil = ntuple(d -> factor * (old[d] - cooled[d]), 3)
-    receipt.kinetic_loss += sum(d -> recoil[d] * (old[d] + cooled[d]), 1:3) / 2
+    reference = receipt.reference
+    if reference === nothing
+        receipt.kinetic_loss += sum(d -> recoil[d] * (old[d] + cooled[d]), 1:3) / 2
+    else
+        receipt.kinetic_loss += sum(
+            d -> recoil[d] * (old[d] + cooled[d] - 2 * reference[d]), 1:3,
+        ) / 2
+    end
     receipt.recoil = map(+, receipt.recoil, recoil)
     return nothing
+end
+
+function _ionization_candidate_probability(
+    frame::NTuple{3,_IonizingESQ},
+    velocity::NTuple{3,T},
+    me::T,
+    Eiz::T,
+    rate::T,
+    dt::T,
+) where {T}
+    Q = _exact_rational
+    relative_speed_squared = sum(abs2, map(-, map(Q, velocity), frame))
+    Q(me) * relative_speed_squared > 2 * Q(Eiz) || return nothing
+    depth_squared = (Q(rate) * Q(dt))^2 * relative_speed_squared
+    return -expm1(-_sqrt_from_exact(T, depth_squared))
+end
+
+# Compare offset + sign * sqrt(square) against x without rounding a root
+# before a cancellation. The squared comparisons are on the positive side
+# of the radical, so their direction is exact.
+function _ionizing_es_compare_shifted_root(offset, square, negative_root, x)
+    delta = x - offset
+    if negative_root
+        return delta >= 0 ? -1 : cmp(delta^2, square)
+    end
+    return delta <= 0 ? 1 : cmp(square, delta^2)
+end
+
+function _ionizing_es_round_shifted_root(::Type{T}, offset, square, negative_root) where {T}
+    Q = _exact_rational
+    sign = _ionizing_es_compare_shifted_root(offset, square, negative_root, zero(offset))
+    iszero(sign) && return zero(T)
+    negative = sign < 0
+    positive_offset = negative ? -offset : offset
+    reflected_root = xor(negative_root, negative)
+    compare(n, e) = _ionizing_es_compare_shifted_root(
+        positive_offset, square, reflected_root, _exact_binary_scale(Q(n), Int(e)),
+    )
+    minimum_exponent = exponent(nextfloat(zero(T)))
+    one_integer = BigInt(1)
+    if compare(one_integer, minimum_exponent) < 0
+        return _round_exact_comparison(T, Int128(minimum_exponent) - 1, compare, negative)
+    end
+    # The target is between two finite stored velocities. Search only the
+    # native exponent range, then use the shared midpoint/packing owner.
+    lo, hi = minimum_exponent, exponent(floatmax(T)) + 1
+    while hi - lo > 1
+        middle = (lo + hi) >> 1
+        if compare(one_integer, middle) < 0
+            hi = middle
+        else
+            lo = middle
+        end
+    end
+    return _round_exact_comparison(T, Int128(lo), compare, negative)
+end
+
+function _ionization_primary_after(
+    frame::NTuple{3,_IonizingESQ},
+    velocity::NTuple{3,T},
+    me::T,
+    Eiz::T,
+    ::T,
+) where {T}
+    iszero(Eiz) && return velocity
+    Q = _exact_rational
+    relative = map(-, map(Q, velocity), frame)
+    energy = Q(me) * sum(abs2, relative) / 2
+    remaining = (energy - Q(Eiz)) / energy
+    return ntuple(Val(3)) do c
+        delta = relative[c]
+        iszero(delta) && return velocity[c]
+        return _ionizing_es_round_shifted_root(T, frame[c], delta^2 * remaining, delta < 0)
+    end
+end
+
+function _ionizing_es_bulk(st, count)
+    Q = _exact_rational
+    mass = (Q(st.factors[1][2]) + Q(st.factors[2][2])) * count
+    velocity = map(Q, st.neutral_velocity)
+    return (
+        mass = mass,
+        energy = mass * sum(abs2, velocity) / 2,
+        momentum = map(v -> mass * v, velocity),
+    )
+end
+
+function _ionizing_es_birth_phase(st, newborns, consumed)
+    energy = _kinetic_energy_rational(newborns)
+    momentum = _momentum_rational(newborns)
+    _ionizing_es_moving(st) || return (; energy, momentum)
+    bulk = _ionizing_es_bulk(st, consumed)
+    return (energy = energy - bulk.energy, momentum = map(-, momentum, bulk.momentum))
+end
+
+function _ionizing_es_motion_exchange(st, exchange)
+    Q = _exact_rational
+    bath_work = sum(c -> Q(st.neutral_velocity[c]) * exchange.recoil[c], 1:3)
+    return (
+        neutral_bulk_debit = _ionizing_es_bulk(st, exchange.neutral),
+        bath_work = bath_work,
+        primary_lab_loss = exchange.kinetic_loss + bath_work,
+    )
 end
 
 function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) where {D,T}
     e, i = work.staged
     ne, ni = nparticles(e), nparticles(i)
     z = zero(_IonizingESQ)
-    cooling = _IonizingESCooling(z, (z, z, z))
+    frame = _ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing
+    cooling = _IonizingESCooling(z, (z, z, z), frame)
     # The primitive allocates ids per population. These temporary ranges remain
     # private and are replaced with adjacent globally unique pairs before commit.
     nb = _ionize_mcc_batch!(
@@ -301,10 +424,11 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) w
         st.E_iz,
         zero(T),
         one(T),
-        (zero(T), zero(T), zero(T)),
+        st.neutral_velocity,
         Ref(st.nextid),
         Ref(st.nextid),
         st.candidate_rng,
+        frame,
     )
     nb == 0 && return _zero_ionizing_es_exchange(), st.nextid
     newborn_e = _ionizing_es_birth_tail(e, ne)
@@ -317,8 +441,8 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) w
         id = st.nextid + 2UInt64(k - 1)
         newborn_e.id[k], newborn_i.id[k] = id, id + one(UInt64)
     end
-    # The cold, stationary births add no physical kinetic energy or momentum.
-    # The reaction ledger visits only changed primaries, before velocity priming.
+    # Cooling is measured before priming. The physical newborns carry exactly
+    # the removed neutral mass at its original velocity.
     es = st.inner
     old_field = _ionizing_es_field_energy(work.E, es.g)
     _espic_collection_fields!(es, work.staged)
@@ -328,15 +452,16 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) w
     for newborn in newborns
         _prime_ionizing_es_births!(es.Ep, work.E, es.g, newborn, h)
     end
+    phase = _ionizing_es_birth_phase(st, newborns, consumed)
     return (
         events = nb,
         neutral = consumed,
         binding = _exact_rational(st.E_iz) * consumed,
         kinetic_loss = cooling.kinetic_loss,
-        birth_phase_energy = _kinetic_energy_rational(newborns),
+        birth_phase_energy = phase.energy,
         field_rounding = field_rounding,
         recoil = cooling.recoil,
-        birth_phase_momentum = _momentum_rational(newborns),
+        birth_phase_momentum = phase.momentum,
     ), nextid
 end
 
@@ -407,7 +532,7 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
     try
         _ionizing_es_validate_binding(st, species)
         _ionizing_es_boundary(st)
-        return merge(
+        diagnostic = merge(
             electrostatic_diagnostics(st.inner, st.species),
             (
                 time = st.time,
@@ -418,6 +543,15 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 total_ionization = deepcopy(st.total),
             ),
         )
+        _ionizing_es_moving(st) || return diagnostic
+        remaining = _ionizing_es_bulk(st, diagnostic.neutral_remaining)
+        motion = (
+            velocity = st.neutral_velocity,
+            remaining = remaining,
+            last = _ionizing_es_motion_exchange(st, st.last),
+            total = _ionizing_es_motion_exchange(st, st.total),
+        )
+        return merge(diagnostic, (neutral_motion = motion,))
     finally
         st.busy[] = false
     end

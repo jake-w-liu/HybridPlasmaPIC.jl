@@ -995,6 +995,19 @@ function _ionization_overflow_probability(v::NTuple{3,T}, rate::T, dt::T) where 
     return -expm1(-_sqrt_from_exact(T, depth_squared))
 end
 
+@inline function _ionization_candidate_probability(::Nothing, velocity, me, Eiz, rate, dt)
+    lower, upper = _ionization_energy_bounds(velocity, me)
+    _ionization_eligible(velocity, me, Eiz, lower, upper) || return nothing
+    speed = hypot(velocity...)
+    return isfinite(speed) ? _collision_probability(rate, speed, dt) :
+           _ionization_overflow_probability(velocity, rate, dt)
+end
+
+@inline function _ionization_primary_after(::Nothing, velocity, me, Eiz, threshold)
+    lower, upper = _ionization_energy_bounds(velocity, me)
+    return _ionization_cooling(velocity, me, Eiz, lower, upper, hypot(velocity...), threshold)
+end
+
 function _reserve_ionization_ids(
     ids::AbstractVector{UInt64},
     nextid::Union{Nothing,Base.RefValue{UInt64}},
@@ -1082,6 +1095,7 @@ function _ionize_mcc_batch!(
     e_nextid,
     i_nextid,
     rng,
+    frame = nothing,
 ) where {D,T}
     nσT = _require_finite_nonnegative_real("nσ_iz", nσ_iz, T)
     dtT = _validated_nonnegative_dt(T, dt; name = "ionize_mcc!")
@@ -1111,17 +1125,13 @@ function _ionize_mcc_batch!(
     evx, evy, evz = electrons.v
     ex = electrons.x
     ew = electrons.weight
-    ionization_speed = sqrt(T(2)) * sqrt(Eiz) / sqrt(me)
+    ionization_speed = frame === nothing ? sqrt(T(2)) * sqrt(Eiz) / sqrt(me) : zero(T)
 
     born = Int[]                                   # incident electrons that ionized
     @inbounds for p = 1:Ne
         velocity = (evx[p], evy[p], evz[p])
-        lower, upper = _ionization_energy_bounds(velocity, me)
-        _ionization_eligible(velocity, me, Eiz, lower, upper) || continue
-        speed = hypot(velocity...)
-        Pcoll =
-            isfinite(speed) ? _collision_probability(nσT, speed, dtT) :
-            _ionization_overflow_probability(velocity, nσT, dtT)
+        Pcoll = _ionization_candidate_probability(frame, velocity, me, Eiz, nσT, dtT)
+        Pcoll === nothing && continue
         rand(rng, T) < Pcoll || continue
         push!(born, p)
     end
@@ -1193,16 +1203,7 @@ function _ionize_mcc_batch!(
     end
     @inbounds for p in born
         velocity = (evx[p], evy[p], evz[p])
-        lower, upper = _ionization_energy_bounds(velocity, me)
-        cooled = _ionization_cooling(
-            velocity,
-            me,
-            Eiz,
-            lower,
-            upper,
-            hypot(velocity...),
-            ionization_speed,
-        )
+        cooled = _ionization_primary_after(frame, velocity, me, Eiz, ionization_speed)
         _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p])
         evx[p], evy[p], evz[p] = cooled
     end

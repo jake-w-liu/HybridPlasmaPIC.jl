@@ -24,7 +24,8 @@ e.id .= UInt64[1, 2]
 i.id .= UInt64[3, 4]
 species = [e, i]
 st = IonizingElectrostaticPIC(g, species;
-    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42))
+    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42),
+    neutral_velocity = (0.2, 0.0, 0.0))
 init!(st, species)
 step!(st, species, 0.01)
 d = electrostatic_diagnostics(st, species)
@@ -35,11 +36,19 @@ d = electrostatic_diagnostics(st, species)
 Start each batch with homogeneous neutral density equal to the actual
 remaining neutral weight divided by the periodic box volume `prod(L)`. Multiply
 by the constant cross section to form the represented rate coefficient
-`nσ_iz`. Neither the target density nor its temperature is a kinetic particle
-population. Collisions use `1-exp(-nσ_iz*|v|*dt)` and the existing strict stored
-kinetic-energy threshold. The primitive cools the sampled primary electron and
-creates the co-located, equal-weight secondary electron and ion. The neutral
-inventory debit is the exact sum of those birth weights. If the sampled batch
+`nσ_iz`. A cold reservoir has a prescribed, finite three-component bulk
+velocity `U`, which defaults to zero. In the neutral frame put `w = v-U` and
+`K* = m_e*|w|²/2`. Ionization requires the strict threshold `K* > E_iz` and
+samples with probability `1-exp(-nσ_iz*|w|*dt)`. The massive-target
+approximation treats the lost relative energy as binding and leaves the
+primary's relative direction fixed. Its lab-frame candidate is
+`U + w*sqrt((K*-E_iz)/K*)`. Moving mode uses the original represented lab
+and neutral velocities through the threshold and optical-depth expressions
+and rounds the complete translated cooling once.
+
+The canonical MCC batch creates the co-located, equal-weight secondary
+electron and ion, both initially at `U`. The neutral inventory debit is the
+exact sum of those birth weights. If the sampled batch
 cannot fit, it rejects without consuming neutral inventory or RNG state.
 Shorten the interval or use a resolved macroparticle representation. The
 stepper does not split macro weights or silently reduce the requested batch.
@@ -56,7 +65,7 @@ The newborn pair changes the exact charge source by zero at its common
 position. The code nevertheless redeposits all actual new rows and solves
 Poisson again after a successful birth batch, so stored E and charge reflect
 represented deposition, including rounding. It then gathers that field on the
-newborns and back-primes their physically stationary birth velocities by
+newborns and back-primes their physical bulk birth velocity by
 `-dt*q*E/(2*m)` to join the existing carried half level. Their positions stay
 at the actual birth coordinates. The next normal kick uses that half interval
 and half of the next actual duration. There is no electromagnetic current
@@ -67,17 +76,23 @@ continuity contract.
 
 `last_ionization` and `total_ionization` preserve the event count and exact
 represented sums. `binding` is neutral debit times `E_iz`. `kinetic_loss`
-measures how much stored kinetic energy the primary electrons lose during the
-reaction, before newborn priming. Their difference measures represented
-cooling error. The cold neutrals are assumed to supply zero newborn kinetic
-energy and to exchange recoil with a stationary, unresolved bath. `recoil`
-reports the opposite of the represented primary momentum change without
-assigning a fictitious recoil kinetic energy to any neutral population. This
-approximation does not model a finite-mass neutral bulk velocity or preserve
-kinetic plus binding energy to exact continuous arithmetic.
+measures how much represented primary kinetic energy is lost in the neutral
+frame, before newborn priming. Its difference from `binding` is the
+represented cooling error. `recoil` is the momentum lost by the primaries
+and received by the bath that maintains the fixed neutral drift.
 
-`birth_phase_energy` and `birth_phase_momentum` report the numerical difference
-between physically stationary newborns and their stored half-step velocities.
+In moving mode `neutral_motion` reports the remaining neutral mass,
+lab-frame momentum and kinetic energy, and the corresponding last and
+cumulative debits. A neutral carries the summed product mass `m_e+m_i`, so
+the stock debit equals the physical newborn momentum and bulk kinetic
+energy at `U`. The signed `bath_work = U⋅recoil` is distinct from that debit.
+The represented primary lab-frame loss is `kinetic_loss + bath_work`, by the
+Galilean kinetic-energy identity. It can be negative in a moving bath.
+Tracking bath acceleration or finite-mass recoil heating requires a different
+reaction model.
+
+`birth_phase_energy` and `birth_phase_momentum` report the signed difference
+between the stored half-step newborns and their physical lab-frame birth state.
 `field_rounding` is the represented Poisson energy change from redepositing
 those neutral pairs. Physical cooling, phase offsets and field representation
 have distinct meanings. Ordinary electrostatic stepping retains its existing
@@ -95,7 +110,7 @@ to owned state are outside the API contract.
 ## Restart
 
 `save_checkpoint` and `archive_run` store the distinct `:ionizing_espic`
-schema 1, `:cold_post_drift_backprime` policy, canonical live electrostatic
+schema 1, `:cold_post_drift_backprime` policy for stationary neutrals, canonical live electrostatic
 phase, initial and consumed neutral inventory, birth pairs and both id counters,
 completed clock, last and cumulative exchanges, and complete same-runtime
 Xoshiro state. The archive uses the regular checksum container. Construct a
@@ -104,8 +119,20 @@ settings, then load with `load_checkpoint!` or `load_archive!`. Destination
 particle counts may differ. Restoration writes the carried fields and phase
 verbatim and resumes the saved stream. Before publication it verifies the
 last newborn velocities by replaying their cold half-step on private vectors
-with the saved electric field and interval.
+with the saved electric field and interval. Moving neutrals use schema 2,
+`:moving_cold_post_drift_backprime`, with the fixed drift in the payload.
+The saved last newborns are back-primed from that velocity and their signed
+phase receipts are checked against the same physical stock debit. Each
+checkpoint requires a matching source policy and configuration.
 
-This slice leaves moving and warm neutral reservoirs, differential secondary
-energy and recoil, recombination, particle removal, electromagnetic current,
-multirate integration, accelerators and MPI for later work.
+The stationary path keeps the original threshold and draw order. Eligible
+primaries consume their Bernoulli draws in population order, followed by the
+canonical newborn draws in accepted event order. Moving mode changes which
+primaries qualify through the relative threshold. Rejected candidate steps
+preserve the live stream in either mode.
+
+Warm neutral distributions, dynamic bath recoil, differential secondary
+spectra, recombination, particle removal, electromagnetic current, multirate
+integration, accelerators and MPI remain open. Relative-threshold, momentum,
+phase and advanced-stream continuation still need independent runtime checks
+for moving neutrals.

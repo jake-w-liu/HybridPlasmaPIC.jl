@@ -16,14 +16,16 @@ const _IONIZING_ES_CHECKPOINT_KEYS = (
     :last,
     :total,
 )
+const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_velocity)
 
 function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector)
     _ionizing_es_validate_binding(st, species)
     _ionizing_es_boundary(st)
-    return (
+    moving = _ionizing_es_moving(st)
+    state = (
         integrator = :ionizing_espic,
-        schema_version = 1,
-        source_policy = :cold_post_drift_backprime,
+        schema_version = moving ? 2 : 1,
+        source_policy = moving ? :moving_cold_post_drift_backprime : :cold_post_drift_backprime,
         inner = _checkpoint_state(st.inner, st.species),
         runtime = _collisional_runtime(),
         rng = deepcopy(st.rng),
@@ -38,16 +40,18 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         last = st.last,
         total = st.total,
     )
+    return moving ? merge(state, (neutral_velocity = st.neutral_velocity,)) : state
 end
 
-function _validate_ionizing_es_exchange(exchange, binding)
+function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
     exchange isa _IonizingESExchange || throw(ArgumentError("invalid ionization receipt types"))
     x = exchange
     all(q -> denominator(q) > 0, (
         x.neutral, x.binding, x.kinetic_loss, x.birth_phase_energy, x.field_rounding,
         x.recoil..., x.birth_phase_momentum...,
     )) && x.events >= 0 && x.neutral >= 0 && x.kinetic_loss >= 0 &&
-        x.birth_phase_energy >= 0 && x.binding == _exact_rational(binding) * x.neutral ||
+        x.birth_phase_energy >= -_ionizing_es_bulk(st, x.neutral).energy &&
+        x.binding == _exact_rational(st.E_iz) * x.neutral ||
         throw(ArgumentError("invalid represented ionization exchange"))
     if iszero(x.events)
         x == _zero_ionizing_es_exchange() ||
@@ -59,12 +63,18 @@ function _validate_ionizing_es_exchange(exchange, binding)
 end
 
 function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where {D,T}
-    _validate_checkpoint_container(s, _IONIZING_ES_CHECKPOINT_KEYS)
-    keys(s) == _IONIZING_ES_CHECKPOINT_KEYS &&
+    moving = _ionizing_es_moving(st)
+    expected = moving ? _MOVING_IONIZING_ES_CHECKPOINT_KEYS : _IONIZING_ES_CHECKPOINT_KEYS
+    _validate_checkpoint_container(s, expected)
+    keys(s) == expected &&
         s.integrator === :ionizing_espic &&
-        s.schema_version === 1 &&
-        s.source_policy === :cold_post_drift_backprime ||
+        s.schema_version === (moving ? 2 : 1) &&
+        s.source_policy === (moving ? :moving_cold_post_drift_backprime : :cold_post_drift_backprime) ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
+    if moving
+        s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
+            throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
+    end
     isequal(s.runtime, _collisional_runtime()) && s.rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES checkpoint requires its Xoshiro runtime and platform"))
     _validate_collisional_rng(s.rng)
@@ -81,12 +91,13 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where 
     s.time isa T && s.step isa Int && s.inner.initialized === true ||
         throw(ArgumentError("ionizing ES checkpoint must be an initialized completed boundary"))
     _validate_ionizing_es_clock(s.time, s.step, s.inner.primed, s.inner.last_dt)
-    _validate_ionizing_es_exchange(s.last, st.E_iz)
-    _validate_ionizing_es_exchange(s.total, st.E_iz)
+    _validate_ionizing_es_exchange(s.last, st)
+    _validate_ionizing_es_exchange(s.total, st)
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral <= st.initial_neutral &&
         s.last.kinetic_loss <= s.total.kinetic_loss &&
-        s.last.birth_phase_energy <= s.total.birth_phase_energy &&
+        s.total.birth_phase_energy - s.last.birth_phase_energy >=
+        -_ionizing_es_bulk(st, s.total.neutral - s.last.neutral).energy &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
     s.initial_counts isa NTuple{2,Int} &&
@@ -125,20 +136,28 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC{D,T}) where 
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
         )
-        _validate_ionizing_es_birth_phase(st.inner.g, s.inner.E, s.inner.last_dt, newborns)
-        _kinetic_energy_rational(newborns) == s.last.birth_phase_energy &&
-            _momentum_rational(newborns) == s.last.birth_phase_momentum ||
+        _validate_ionizing_es_birth_phase(
+            st.inner.g, s.inner.E, s.inner.last_dt, newborns, st.neutral_velocity,
+        )
+        phase = _ionizing_es_birth_phase(st, newborns, s.last.neutral)
+        phase.energy == s.last.birth_phase_energy && phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
     return nothing
 end
 
-function _validate_ionizing_es_birth_phase(g::FourierGrid{D,T}, E, dt, newborns) where {D,T}
+function _validate_ionizing_es_birth_phase(
+    g::FourierGrid{D,T},
+    E,
+    dt,
+    newborns,
+    drift = ntuple(_ -> zero(T), 3),
+) where {D,T}
     count = nparticles(first(newborns))
     sampled = ntuple(_ -> Vector{T}(undef, count), 3)
     velocity = ntuple(_ -> Vector{T}(undef, count), 3)
     for ps in newborns
-        foreach(a -> fill!(a, zero(T)), velocity)
+        foreach(fill!, velocity, drift)
         expected = ParticleSet{D,T}(ps.x, velocity, ps.weight, ps.id, ps.tag, ps.q, ps.m)
         _prime_ionizing_es_births!(sampled, E, g, expected, dt)
         isequal(expected.v, ps.v) ||
