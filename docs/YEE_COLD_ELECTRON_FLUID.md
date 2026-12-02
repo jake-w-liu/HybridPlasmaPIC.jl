@@ -257,6 +257,54 @@ transport ledger. Schema 8 retains the pressure before conduction and
 replays the last conduction stage and final half-kick from the saved
 density and magnetic field.
 
+### Field-aligned tensor heat
+
+With `ten_moment=true`, `electron_conductivity=(parallel=κ∥,
+perpendicular=κ⊥, magnetic_scale=B₀)` selects field-aligned tensor heat.
+Use finite coefficients with `0 ≤ κ⊥ ≤ κ∥` and a finite `B₀ > 0`.
+Set both conductivities to zero to disable the heat stage. A positive
+`reference_temperature` in the tuple optionally scales the conductivity
+by a capped temperature factor.
+
+Let `Θ[i] = Π[i]/n[i]` use the represented post-transport states. The
+magnetic projection reads the candidate Maxwell field at the end of the
+step. It uses the constant axial field and the two transverse Yee values
+at that face. The Maxwell candidate depends on the transport impulse and
+is available before conduction and the final pressure-source half-kick.
+At each face the model uses
+
+```text
+κxx = f(θ) (κ⊥ + (κ∥ − κ⊥) (Bx² + B₀²)/(Bx² + By² + Bz² + B₀²))
+θ = (tr(Θ[i]) + tr(Θ[i+1]))/6
+f(θ) = min(1, (θ/reference_temperature)^(5/2))
+```
+
+Without a reference temperature, `f = 1`. Below the reference the code
+evaluates the square-root factor with a downward rounding bound. The
+projection stays between the perpendicular and parallel coefficients
+before temperature scaling, reaches the parallel value for a purely
+axial or zero field, and approaches the perpendicular value for strong
+transverse fields. It acts on the spatial direction of the heat flux.
+The same face value multiplies the gradient of all six Cartesian
+temperature components.
+
+The face transfer and pressure update use the preceding tensor heat
+formulas with the local `κxx`. Let `a[i+1/2] = 2 h κxx/(3 dx)`. Each
+row requires `a[i−1/2] + a[i+1/2] < dx n[i]`, so the new temperature
+tensor is an exact convex combination of the three participating
+temperature tensors. Equal and opposite transfers cancel across every
+periodic face. Both exact and represented candidate pressure tensors
+must remain strictly positive definite. Any failure rejects the
+coupled step before publication.
+
+`conduction.last_face_pressure_transfer` reports the six integrated
+pressure transfers and `conduction.last_face_conductivity` reports the
+effective axial coefficients. These are reconstructed with the same
+face map as the half-trace energy flux and its rounding receipt.
+Schema 9 binds the conductivity tuple and replays the accepted heat
+stage and final half-kick with the saved magnetic field. Fixed and
+mobile ions use separate policy tags.
+
 ## Electron heat conduction
 
 Set `electron_conductivity=κ` with finite `κ>0` and an adiabatic index to
@@ -418,8 +466,11 @@ the exact energy and charge history, the acoustic limit and the rotation
 receipt format. With a positive isotropization rate, schema 7 also binds
 the represented rate and source policy and carries the combined
 pressure-source receipt. Schema 8 additionally binds tensor heat and
-its conductivity. The raw moments and stage tensors are rebuilt for the next
-step. Runtime qualification remains open for anisotropic wave speeds,
+its scalar conductivity. Field-aligned tensor heat uses schema 9 and
+also binds the parallel and perpendicular conductivities, magnetic
+regularization scale and optional reference temperature. The raw
+moments and stage tensors are rebuilt for the next step. Runtime
+qualification remains open for anisotropic wave speeds,
 magnetic rotation, transported off-diagonal pressure, isotropization, tensor
 heat, energy accounting, rollback, restart and complete-call cost.
 

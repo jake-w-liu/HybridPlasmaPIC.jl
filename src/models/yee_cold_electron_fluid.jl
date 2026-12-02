@@ -68,8 +68,8 @@ const _YeeElectronHeatHistory = @NamedTuple{
     cumulative_storage_energy::_YeeColdElectronQ,
 }
 
-struct _YeeElectronConduction{T,A}
-    coefficient::T
+struct _YeeElectronConduction{C,A}
+    coefficient::C
     before::A
     candidate_before::A
     history::Base.RefValue{_YeeElectronHeatHistory}
@@ -78,6 +78,15 @@ end
 function _yee_electron_initial_heat_history()
     z = zero(_YeeColdElectronQ)
     return (last_storage_energy = z, cumulative_storage_energy = z)
+end
+
+function _yee_electron_conductivity(value::Real, ::Type{T}) where {T}
+    isfinite(value) && _stored_nonnegative(value) ||
+        throw(ArgumentError("electron conductivity must be finite and nonnegative"))
+    coefficient = _require_finite_nonnegative_real("electron_conductivity", value, T)
+    _particle_stored_zero(value) || !_particle_stored_zero(coefficient) ||
+        throw(ArgumentError("nonzero electron conductivity must be representable"))
+    return coefficient
 end
 
 struct _YeeColdElectronStage{T,A,G}
@@ -120,7 +129,9 @@ A positive `electron_conductivity` adds periodic Fourier heat exchange to the
 adiabatic model, using the temperature after the conservative Euler transport.
 Use `ten_moment=true` independently of the scalar laws to evolve all six
 pressure components. Positive conductivity then diffuses the temperature tensor
-after conservative ten-moment transport. Seed them
+after conservative ten-moment transport. For field-aligned tensor heat, pass
+`electron_conductivity=(parallel=κ₁, perpendicular=κ₂, magnetic_scale=B₀)`
+with an optional positive `reference_temperature`. Seed the pressure components
 through `yee_electron_pressure_tensor(model)` before `init!`. An optional
 nonnegative `electron_isotropization_rate` relaxes that tensor toward isotropy
 without changing its exact trace.
@@ -132,7 +143,7 @@ CPU Float32/Float64 only. The model rejects overlapping operations. Published
 arrays may be seeded or edited before a new initialization. See
 `docs/YEE_COLD_ELECTRON_FLUID.md` for the split, admission and restart contracts.
 """
-struct YeeColdElectronFluid{T,I,A,G,H<:Union{Nothing,_YeeElectronConduction{T}},W}
+struct YeeColdElectronFluid{T,I,A,G,H<:Union{Nothing,_YeeElectronConduction},W}
     g::YeeGrid{1,T}
     ion_charge::Tuple{Vararg{T}}
     electron_mass::T
@@ -167,7 +178,7 @@ function YeeColdElectronFluid(
     mean_electric_x::Real = 0,
     pressure_coefficient::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
-    electron_conductivity::Real = 0,
+    electron_conductivity::Union{Real,NamedTuple} = 0,
     ten_moment::Bool = false,
     electron_isotropization_rate::Real = 0,
     mobile_ions = nothing,
@@ -204,9 +215,9 @@ function YeeColdElectronFluid(
             throw(ArgumentError("electron adiabatic index must be representably greater than one"))
         value
     end
-    isfinite(electron_conductivity) && _stored_nonnegative(electron_conductivity) ||
-        throw(ArgumentError("electron conductivity must be finite and nonnegative"))
-    conductivity = _require_finite_nonnegative_real("electron_conductivity", electron_conductivity, T)
+    electron_conductivity isa NamedTuple && !ten_moment &&
+        throw(ArgumentError("field-aligned electron conductivity requires ten_moment=true"))
+    conductivity = _yee_electron_conductivity(electron_conductivity, T)
     if ten_moment
         iszero(pressure) && iszero(γ) ||
             throw(ArgumentError("ten-moment electrons require their own tensor pressure law"))
@@ -222,11 +233,9 @@ function YeeColdElectronFluid(
             throw(ArgumentError("nonzero electron isotropization rate must be representable"))
         rate
     end
-    conduction = if _particle_stored_zero(electron_conductivity)
+    conduction = if _yee_conductivity_inactive(conductivity)
         nothing
     else
-        !_particle_stored_zero(conductivity) ||
-            throw(ArgumentError("nonzero electron conductivity must be representable"))
         (ten_moment || !iszero(γ)) ||
             throw(ArgumentError("electron conductivity requires adiabatic or ten-moment pressure"))
         heat_state() = ten_moment ? ntuple(_ -> zeros(T, n), Val(6)) : zeros(T, n)
@@ -812,7 +821,7 @@ function _yee_electron_heat_map(visit, before, density, γ, conductivity, h, dx,
     return dx * stored_change
 end
 
-function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx) where {T}
+function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx, _fields) where {T}
     stage = model._stage
     before = work.candidate_before
     copyto!(before, stage.internal_energy)
@@ -1019,19 +1028,6 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         else
             _cold_transport!(model, h, dx, mass, q)
         end
-        advected_pressure = tensor === nothing ? s.internal_energy : tensor.advected
-        outgoing_sound = _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
-        conduction = model._conduction
-        heat_history = nothing
-        if conduction !== nothing
-            heat_history, advected_pressure = _yee_fluid_stage_heat!(model, conduction, h, dx)
-            transport = merge(
-                transport, (internal = transport.internal + heat_history.last_storage_energy,),
-            )
-            conducted_sound = _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
-            outgoing_sound = max(outgoing_sound, conducted_sound)
-        end
-        _electron_fluid_rest_limit(s.density, h, dx, c, q, mass, ion_frequency, outgoing_sound)
         first_ion_work = if ions === nothing
             nothing
         else
@@ -1042,6 +1038,22 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         _yee_validate_impulse(s.impulse, model.g)
         _yee_candidate_step!(s.fields, model.fields, model.g, dtT, model.c, s.impulse)
         _cold_fields(s.fields, model.g)
+        # The Maxwell candidate depends on the transport impulses. Tensor heat
+        # uses its magnetic field before the final pressure-source half-kick.
+        advected_pressure = tensor === nothing ? s.internal_energy : tensor.advected
+        outgoing_sound = _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
+        conduction = model._conduction
+        heat_history = nothing
+        if conduction !== nothing
+            heat_history, advected_pressure =
+                _yee_fluid_stage_heat!(model, conduction, h, dx, s.fields)
+            transport = merge(
+                transport, (internal = transport.internal + heat_history.last_storage_energy,),
+            )
+            conducted_sound = _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
+            outgoing_sound = max(outgoing_sound, conducted_sound)
+        end
+        _electron_fluid_rest_limit(s.density, h, dx, c, q, mass, ion_frequency, outgoing_sound)
         second_pressure = tensor === nothing ? nothing : (tensor.candidate, advected_pressure, retention)
         final_kick = _cold_force!(
             s.momentum, s.advected, s.density, s.fields, mass, q, half_dt, dx, T;

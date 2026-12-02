@@ -23,7 +23,13 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         (config = merge(config, (adiabatic_index = model.adiabatic_index,)))
     tensor, heat = model._tensor, model._conduction
     if tensor !== nothing
-        closure = heat === nothing ? :zero_heat_flux : :periodic_temperature_tensor_gradient
+        closure = if heat === nothing
+            :zero_heat_flux
+        elseif _yee_tensor_aligned_heat(heat)
+            :periodic_field_aligned_temperature_tensor_gradient
+        else
+            :periodic_temperature_tensor_gradient
+        end
         config = merge(config, (tensor_closure = closure,))
         _particle_stored_zero(tensor.isotropization_rate) || (config = merge(config, (
             electron_isotropization_rate = tensor.isotropization_rate,
@@ -43,6 +49,10 @@ function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
         if model._conduction !== nothing
+            if _yee_tensor_aligned_heat(model._conduction)
+                return model._ions === nothing ? (9, :periodic_aligned_heat_ten_moment_yee_v9) :
+                       (9, :periodic_cloud_aligned_heat_ten_moment_ions_v9)
+            end
             return model._ions === nothing ? (8, :periodic_conducting_ten_moment_yee_v8) :
                    (8, :periodic_cloud_conducting_ten_moment_ions_v8)
         end
@@ -395,7 +405,9 @@ history.
 Schema 6 stores the six ten-moment pressure components and the rotation storage
 receipt. Schema 7 also binds the active isotropization policy and rate and stores
 the combined pressure-source receipt. Schema 8 adds periodic tensor heat and
-replays the last heat stage and final pressure-source half-kick.
+replays the last heat stage and final pressure-source half-kick. Schema 9
+binds the field-aligned conductivity policy and replays it with the saved
+Yee magnetic field.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)
