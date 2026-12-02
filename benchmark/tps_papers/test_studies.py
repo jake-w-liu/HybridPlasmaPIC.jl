@@ -59,15 +59,18 @@ class Plans(unittest.TestCase):
             self.assertNotIn('conditional', str(j.args))
 
     def test_integrated_oracles_run_only_after_their_generation(self):
-        verifiers = ('p2modes/verify_full_census.py', 'p2modes/verify_power.py', 'nonlinear/verify_rates.py')
+        verifiers = ('p2modes/verify_full_census.py', 'p2modes/verify_power.py',
+                     'nonlinear/verify_rates.py', 'nonlinear/verify_matrix.py')
         selected = ['p2-census', 'p2-corner', 'p2-modes', 'p3-nonlinear-matrix']
         with tempfile.TemporaryDirectory() as tmp, patch.object(studies, 'HERE', Path(tmp)):
-            self.assertFalse(any(j.script in verifiers for j in studies.plan(selected, Path('/papers'))[1]))
-            for script in verifiers:
-                f = Path(tmp)/script; f.parent.mkdir(parents=True, exist_ok=True); f.touch()
+            # Removing a scorer must not silently shorten a selected plan.
+            self.assertFalse({'p2-census', 'p2-modes', 'p3-nonlinear-matrix'} & studies.available_studies().keys())
             jobs = studies.plan(selected, Path('/papers'))[1]
             check = [[j for j in jobs if j.script == script] for script in verifiers]
-            self.assertEqual(list(map(len, check)), [1, 2, 8]); self.assertEqual(check[0][0].args[1], 'p2-census')
+            self.assertEqual(list(map(len, check)), [1, 2, 8, 1]); self.assertEqual(check[0][0].args[1], 'p2-census')
+            self.assertEqual(check[3][0].args, (Path('/papers/priority3_complete'), Path('nonlinear/work_table.tsv')))
+            self.assertLess(next(i for i, j in enumerate(jobs) if j.name == 'work-table'), jobs.index(check[3][0]))
+            self.assertFalse(any(j.script == verifiers[3] for j in studies.plan(['p3-nonlinear'], Path('/papers'))[1]))
             self.assertTrue(all(j.phase == 'score' for group in check for j in group))
             self.assertEqual({j.args[-1] for j in check[1]}, {Path('logs/budget-' + g + '.out') for g in ('coarse', 'fine')})
 

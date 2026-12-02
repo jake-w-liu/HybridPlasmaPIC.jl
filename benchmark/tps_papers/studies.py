@@ -40,6 +40,11 @@ STUDIES = {
 # Integrated adapter recipes are selectable only in a checkout containing their lane CLIs.
 PULSE = ('p2pulse/evolve.jl', 'p2pulse/extract.jl', 'p2pulse/check_band.py', 'p2pulse/check_dmd.py')
 ADAPTERS = {
+    'p2-census': ('p2modes/census.jl', 'p2modes/verify_full_census.py'),
+    'p2-modes': ('p2modes/native.jl', 'p2modes/verify_power.py'),
+    'p3-nonlinear': ('nonlinear/generate.jl', 'nonlinear/verify_rates.py'),
+    'p3-nonlinear-matrix': ('nonlinear/generate.jl', 'nonlinear/verify_rates.py',
+                            'nonlinear/work_table.jl', 'nonlinear/verify_matrix.py'),
     'p2-pulse-pilot': PULSE,
     'p2-pulse': (*PULSE, 'p2pulse/compare.jl', 'p2pulse/figure.py'),
     'p3-field': ('onset_iv/prepared_inputs.py', 'onset_iv/verify_prepared.py'),
@@ -159,9 +164,8 @@ def plan(selected, papers, prepared_root=None, history_pins=(), reset_pins=()):
                         command('native-' + cell, 'p2modes/native.jl', basis, native/cell, grid, parity, kind)
                 if modes:
                     score('budget-' + grid, 'p2modes/budgets.jl', native, grid)
-                    if (HERE/'p2modes/verify_power.py').is_file():
-                        score('budget-check-' + grid, 'p2modes/verify_power.py', p2, grid + '-pair',
-                              Path('logs')/('budget-' + grid + '.out'))
+                    score('budget-check-' + grid, 'p2modes/verify_power.py', p2, grid + '-pair',
+                          Path('logs')/('budget-' + grid + '.out'))
             if modes:
                 score('native-check', 'p2modes/verify.py', p2, native)
                 score('native-refinement', 'p2modes/verify_refinement.py', native)
@@ -183,7 +187,7 @@ def plan(selected, papers, prepared_root=None, history_pins=(), reset_pins=()):
                         completion=Path(study)/'complete.toml' if kind == 'full' else None)
                 score(study + '-samples', 'p2modes/verify_corner.py', p2, study,
                       *(['--partial'] if kind == 'full' else []))
-                if kind == 'full' and (HERE/'p2modes/verify_full_census.py').is_file():
+                if kind == 'full':
                     score('p2-census-certificate', 'p2modes/verify_full_census.py', p2, study,
                           '--output', 'p2-census-certificate.json')
 
@@ -320,8 +324,7 @@ def plan(selected, papers, prepared_root=None, history_pins=(), reset_pins=()):
             command('nonlinear-' + case, 'nonlinear/generate.jl', src, run, case)
             command('panels-' + case, 'nonlinear/panels.jl', src, run, panels)
             score('nonlinear-check-' + case, 'nonlinear/verify.py', p3, src, run, panels)
-            if (HERE/'nonlinear/verify_rates.py').is_file():
-                score('nonlinear-rates-' + case, 'nonlinear/verify_rates.py', p3, run, panels)
+            score('nonlinear-rates-' + case, 'nonlinear/verify_rates.py', p3, run, panels)
         base = sources['history', 'standard']
         command('nonlinear-source', 'nonlinear/source_probe.jl', base, outputs/'source.toml', 'reference')
         score('nonlinear-source-check', 'nonlinear/verify_source.py', p3, outputs/'source.toml')
@@ -329,6 +332,7 @@ def plan(selected, papers, prepared_root=None, history_pins=(), reset_pins=()):
               sources['reset', 'positive'])
         if matrix:
             command('work-table', 'nonlinear/work_table.jl', outputs/'work_table.tsv', *(outputs/c for c in cases))
+            score('work-table-check', 'nonlinear/verify_matrix.py', p3, outputs/'work_table.tsv')
 
     # Measure the conditional 3V force only after prospective wave evolution. It is never a solver input.
     for seed in force_seeds:
