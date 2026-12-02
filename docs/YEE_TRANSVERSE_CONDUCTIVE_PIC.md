@@ -3,8 +3,8 @@
 `YeeElectromagneticPIC` can absorb transverse waves in a graded layer while
 advancing the actual charged particles and their three deposited currents.
 The model retains a closed 1D PEC grid. Particles start inside the domain.
-The layer also composes with passive terminal capture and passive capture
-at the earliest drift contact. [Capture policies](YEE_TERMINAL_CAPTURE.md).
+The layer also composes with passive terminal capture and with single or
+grouped passive drift capture. [Capture policies](YEE_TERMINAL_CAPTURE.md).
 
 ```julia
 grid = YeeGrid((64,), (1.0,))
@@ -69,7 +69,9 @@ electric fields immediately before and after the central sourced map. A
 positive value transfers energy out of the field. The final damping operation
 is outside the live work interval. Both capture policies add a separate
 longitudinal death-work bracket. Drift capture uses the electric endpoints of
-each live segment for its own work bracket.
+each live segment for its own work bracket. Grouped captures use a single
+combined longitudinal transfer per tied time and work against its shared
+electric midpoint.
 
 The exact signed field defect is the physical field-energy change plus both
 faces' damping loss and source work. Over an accepted run,
@@ -90,14 +92,16 @@ meanings.
 
 Fields, particles, time and ledger publish together after complete validation.
 A rejected step leaves the completed public state intact. Scratch uses the
-existing Yee field candidate and one private pre-damped field buffer. The
-rate factors are shared by both half-steps and reused for the same timestep.
+existing Yee field candidate and one private pre-damped field buffer. Drift
+capture can use one alternate field buffer for successive live segments.
+The rate factors are shared by both half-steps and reused for the same timestep.
 
 The model's checkpoint tag stays `:yee_electromagnetic_pic`. Active layers
 in the event-free model require schema 3, which records the profile, destination
 precision rates and exact ledgers. Event-free states with both faces disabled
-use schema 2. Terminal capture uses schema 4 and drift capture uses schema 5,
-each with or without the layer. Restore
+use schema 2. Terminal capture uses schema 4, single drift capture uses
+schema 5, and grouped drift capture uses schema 6. Each can run with or
+without the layer. Restore
 requires the same layer configuration, validates the cumulative field
 balance, and detaches incoming values before publication. Both
 `load_checkpoint!(state, particles, path)` and

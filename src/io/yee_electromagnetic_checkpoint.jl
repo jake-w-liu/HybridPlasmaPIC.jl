@@ -73,6 +73,13 @@ function _ye_checkpoint_boundary_policies(st)
             :terminal_passive_capture,
         )
     end
+    if _ye_clustered_capture(st)
+        return (
+            :isolated_dynamic_free_plates,
+            :segmented_live_path_and_combined_stationary_death,
+            :grouped_drift_capture,
+        )
+    end
     return (
         :isolated_dynamic_free_plates,
         :segmented_live_path_and_stationary_death,
@@ -109,7 +116,8 @@ end
 
 function _ye_checkpoint_schema(st)
     st._capture === nothing && return st._layer === nothing ? 2 : 3
-    return st._drift_contact === nothing ? 4 : 5
+    st._drift_contact === nothing && return 4
+    return _ye_clustered_capture(st) ? 6 : 5
 end
 
 function _ye_layer_checkpoint_config(layer)
@@ -159,6 +167,15 @@ function _ye_validate_layer_checkpoint(s, st, fields)
 end
 
 function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
+    clustered = _ye_clustered_capture(st)
+    if clustered
+        _validate_checkpoint_container(s, (:max_drift_captures,))
+        s.max_drift_captures === st.max_drift_captures ||
+            throw(ArgumentError("checkpoint electromagnetic drift capture limit differs"))
+    else
+        !haskey(s, :max_drift_captures) ||
+            throw(ArgumentError("checkpoint drift capture limit requires the grouped capture policy"))
+    end
     if st._drift_contact === nothing
         !haskey(s, :drift_contact) ||
             throw(ArgumentError("checkpoint drift phase requires the drift capture policy"))
@@ -177,14 +194,16 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     end
     _validate_checkpoint_container(s, (:capture_history,))
     history = s.capture_history
+    grouped = clustered ?
+        _ye_cluster_capture_totals(st, populations, s.drift_contact, s.last_dt) : nothing
     loss = layer === nothing ? zero(_YeeLayerQ) : sum(layer.last_face_loss)
     _ye_validate_capture_ledger(
         st, history, populations, s.right_plate_charge, s.time, s.step, s.last_dt, s.last_work,
-        s.last_physical_energy_change, loss, _yee_layer_energy(fields, st),
+        s.last_physical_energy_change, loss, _yee_layer_energy(fields, st), grouped,
     )
     layer === nothing || layer.last_defect == history.last_field_defect ||
         throw(ArgumentError("checkpoint layer and capture field budgets differ"))
-    if st._drift_contact !== nothing
+    if st._drift_contact !== nothing && !clustered
         _ye_validate_drift_contact(st, s.drift_contact, history, s.last_dt)
     end
     return nothing
@@ -311,6 +330,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         config = merge(config, (; capture_history = deepcopy(st._capture[])))
         if st._drift_contact !== nothing
             config = merge(config, (; drift_contact = deepcopy(st._drift_contact[])))
+        end
+        if _ye_clustered_capture(st)
+            config = merge(config, (; max_drift_captures = st.max_drift_captures))
         end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end

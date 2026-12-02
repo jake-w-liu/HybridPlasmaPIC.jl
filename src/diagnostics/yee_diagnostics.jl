@@ -661,8 +661,10 @@ face loss, source work and the signed physical field-balance defect for
 the last step and cumulatively. The terminal capture tier also reports
 dynamic free plates, the terminal particle record, vector wall impulse,
 separate transport and death work, and the signed combined energy defect.
-The drift capture tier adds the exact elapsed event time and the two live
-segment work receipts.
+The single drift capture tier adds the exact elapsed event time and two
+live work brackets. The grouped tier records the ordered exact event times,
+incoming rows, group field transfer receipts and a live work bracket for
+every interval, including any final remainder.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -708,12 +710,23 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     end
     st._capture === nothing && return result
     capture = st._capture[]
+    flight = st._drift_contact === nothing ? nothing : st._drift_contact[]
+    grouped = _ye_cluster_capture_totals(st, species, flight, st.last_dt[])
     _ye_validate_capture_ledger(
         st, capture, species, st.right_plate_charge[], st.time[], st.step[], st.last_dt[],
-        st.last_work[], st.last_physical_energy_change[], loss, field,
+        st.last_work[], st.last_physical_energy_change[], loss, field, grouped,
     )
     event = capture.last_event
-    last = if event === nothing
+    last = if grouped !== nothing && flight !== nothing
+        (
+            wall_count = grouped.count,
+            charge = grouped.charge,
+            impulse = grouped.impulse,
+            kinetic_energy = grouped.kinetic,
+            death_work = grouped.work,
+            wall_energy = map(+, grouped.kinetic, grouped.work),
+        )
+    elseif event === nothing
         nothing
     else
         physics = _ye_capture_physics(event)
@@ -744,7 +757,6 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     if st._drift_contact === nothing
         return merge(result, (terminal_capture = deepcopy(status),))
     end
-    flight = st._drift_contact[]
-    _ye_validate_drift_contact(st, flight, capture, st.last_dt[])
+    grouped === nothing && _ye_validate_drift_contact(st, flight, capture, st.last_dt[])
     return merge(result, (drift_capture = deepcopy(merge(status, (; flight))),))
 end

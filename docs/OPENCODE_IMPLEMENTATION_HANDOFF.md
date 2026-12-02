@@ -162,7 +162,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04).
 
-**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular and passive per-face restitution on 3D faces, edges and corners. Runtime, moving and thermal walls, capture and emission, and broader composition remain open. [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
+**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular and passive per-face restitution on 3D faces, edges and corners. Runtime, moving and thermal walls, general material exits and emission remain open. [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`, `src/models/adaptive_yee_empic.jl`.
 
@@ -175,7 +175,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04), [P05](#p05).
 
-**Current state:** Vacuum conductivity and ADE PML exist. Closed 1D3V charged Yee composes a transverse layer with passive terminal capture or one passive earliest drift capture. Tied and repeated arrivals, open injections, reflection qualification and general plasma exits remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
+**Current state:** Vacuum conductivity and ADE PML exist. Closed 1D3V charged Yee composes a transverse layer with terminal capture or a drift policy for one or several exact arrival groups. Open injections, reflection qualification and general plasma exits remain open. [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
 
 **Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`.
 
@@ -188,7 +188,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P05](#p05), [P06](#p06), [P10](#p10), [P14](#p14), [P31](#p31).
 
-**Current state:** Bounded 1D3V Yee resolves one exact earliest drift capture with live three-component current in distinct field intervals, passive plate accounting and schema-5 restart. It composes with the transverse conductive layer. Tied/repeated capture, relativistic or scheduled species, general materials, backends and runtime qualification remain open. [Capture](YEE_TERMINAL_CAPTURE.md#earliest-capture-during-the-drift).
+**Current state:** Bounded 1D3V Yee resolves tied and successive captures with live three-component current in each field interval, passive plate accounting and schema-6 restart. It composes with the transverse conductive layer. Relativistic or scheduled species, general materials, backends and runtime qualification remain open. [Capture](YEE_TERMINAL_CAPTURE.md#earliest-capture-during-the-drift).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/full_pic.jl`, `ext/pencil_empic.jl`.
 

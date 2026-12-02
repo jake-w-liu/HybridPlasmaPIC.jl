@@ -89,7 +89,7 @@ configurations.
 ## Earliest capture during the drift
 
 Set `particle_boundary=:drift_capture` to allow one isolated arrival during
-the external drift:
+the external drift with the default contact limit.
 
 ```julia
 state = YeeElectromagneticPIC(grid;
@@ -133,8 +133,55 @@ Checkpoints and archives use schema 5 for this policy. In addition to the
 common capture ledger, it stores the incoming start, exact local elapsed
 time and both live work terms. Restore checks the represented drift reaches
 its plate at that time and that the live work terms sum to the macro receipt.
-The elapsed time is relative to the last step. This map resolves an event
-of its linear drift; continuous-force contact certification, multiple in-step
-captures, sheaths, re-emission, and moving or external-circuit walls remain
-open. Runtime numerical, restart, compiler and resource qualification
-remain pending for both capture policies.
+The elapsed time is relative to the last step.
+
+### Tied and successive arrivals
+
+Set an explicit per-step budget above one to admit tied and successive
+arrivals during the same linear drift.
+
+```julia
+state = YeeElectromagneticPIC(grid;
+    shape=YeeTriangularCloud(0.0625), particle_boundary=:drift_capture,
+    max_drift_captures=8)
+init!(state, particles)
+step!(state, particles, dt)
+capture = yee_electromagnetic_diagnostics(state, particles).drift_capture
+```
+
+The first Boris half-kick still determines the drift velocity of each
+particle. The solver orders all exact wall times in `(0,dt]` and groups
+equal times across both plates. Every positive interval deposits live
+longitudinal and transverse current using only particles present for that
+interval. A group's arriving clouds transfer to their plates together, and
+the survivors advance over the remaining time, even if only the field
+remains. There is one final Boris half-kick for survivors and one external
+clock advance. The last live segment uses each survivor's represented
+endpoint. The actual integrated current combines all represented live and
+death impulses and rounds the result once for storage.
+
+At a tied time, the simultaneous stationary cloud-to-plate rows are summed
+before rounding and applying the longitudinal source row. Each particle's
+signed death work is its exact charge times the unit-charge row work for its
+plate against the shared electric midpoint. The sum enters the field and
+wall budgets, with a separate group defect for the actual represented
+field-energy change plus that raw work. Each passive wall receipt must be
+nonnegative independently. The dying charge contributes no later live
+current. The conservative exit guard still applies to particles that
+survive the entire step. Any budget, field, transport or passivity failure
+rejects the entire external step.
+
+The `drift_capture.flight` diagnostic records each exact elapsed time,
+the ordered arrivals, the live work leading to that group, the face
+work coefficients, the group's field-energy change and defect, and its
+maximum longitudinal row residual. Restore checks the represented
+field-energy change plus signed charge work against the recorded defect. The final live work is stored separately. The
+`drift_capture.last` totals give last-step charge, impulse, kinetic energy
+and death work by plate. Schema 6 saves these ordered flight records and
+requires the same capture budget on restore. Schemas 4 and 5 retain the
+single-arrival payload and behavior.
+
+These policies resolve the represented linear drift. Continuous-force
+contact certification, sheaths, re-emission, moving or external-circuit
+walls remain open. Numerical, restart and resource qualification remains
+pending.
