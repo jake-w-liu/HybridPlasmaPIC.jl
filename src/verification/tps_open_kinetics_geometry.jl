@@ -1,3 +1,58 @@
+"""Poisson compatibility check for the symmetric open source on [-16,16].
+Refines all resolved ion-density minima on the Table I spatial-feature grid;
+this numerical gate does not assert a continuum positivity theorem.
+"""
+function audit_open_source(src = TPSTrapped.reference_source())
+    # 401 points resolve the narrowest profile scale (wc/8) by at least eight
+    # samples and the corrugation wavelength by at least sixteen samples.
+    grid = range(-16.0, 16.0; length = 401)
+    state = TPSTrapped.densities.(Ref(src), grid)
+    all(p -> isfinite(p.ion) && p.electron > 0 && p.phi >= 0, state) ||
+        throw(ArgumentError("invalid open-source density or passing potential"))
+    face = max(abs(first(state).phi), abs(last(state).phi))
+    face <= 1e-10 || throw(ArgumentError("matching faces are not in the uniform exterior"))
+    ni = getproperty.(state, :ion)
+    best, idx = findmin(ni)
+    xmin = grid[idx]
+    golden = (sqrt(5) - 1) / 2
+    for i = 2:length(ni)-1
+        ni[i] <= min(ni[i-1], ni[i+1]) || continue
+        a = grid[i-1]
+        b = grid[i+1]
+        c = b - golden * (b - a)
+        d = a + golden * (b - a)
+        f(x) = TPSTrapped.densities(src, x).ion
+        fc, fd = f(c), f(d)
+        for _ = 1:40
+            if fc < fd
+                b, d, fd = d, c, fc
+                c = b - golden * (b - a)
+                fc = f(c)
+            else
+                a, c, fc = c, d, fd
+                d = a + golden * (b - a)
+                fd = f(d)
+            end
+        end
+        candidate, x = fc < fd ? (fc, c) : (fd, d)
+        if candidate < best
+            best, xmin = candidate, x
+        end
+    end
+    tighter =
+        TPSTrapped.Source(src.corrugation, src.core_density, src.beam_amplitude, src.atol / 100)
+    refined = TPSTrapped.densities(tighter, xmin).ion
+    uncertainty = abs(best - refined)
+    refined > uncertainty ||
+        throw(ArgumentError("nonpositive or unresolved ion density $refined at x=$xmin"))
+    return (;
+        minimum_ion_density = refined,
+        position = xmin,
+        quadrature_change = uncertainty,
+        face_potential = face,
+    )
+end
+
 # Only the geometry needs more than Float64. Direct differences at h≈-Φ₀
 # can be < 10^-21. Carry h, turning points, and the sine-squared change of
 # coordinate in BigFloat, converting *after* evaluating the positive margin.
@@ -247,6 +302,7 @@ function orbit_model(;
         isfinite(energy_panel_width) &&
         energy_panel_width > 0 || throw(ArgumentError("invalid orbit discretization"))
     precision(BigFloat) >= 128 || throw(ArgumentError("BigFloat precision ≥128 bits required"))
+    audit_open_source(source)
     q = LegendreRule(geometry_order)
     iq = _antiderivative(q)
     edges, critical = _mesh(source, n, orbit_subcells)

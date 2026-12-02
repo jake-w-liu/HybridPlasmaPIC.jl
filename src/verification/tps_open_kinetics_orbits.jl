@@ -118,7 +118,9 @@ function _orbit_model(n, ds, dt, source, tr, pa, v, w, perp)
     all(isfinite, v) &&
         all(isfinite, w) &&
         all(>(0), w) &&
-        issorted(v) &&
+        all(>(0), diff(v)) &&
+        abs(dot(w, (v ./ TPSTrapped.VT) .^ 2) - 1) < 1e-11 &&
+        abs(dot(w, abs.(v)) / TPSTrapped.VT - sqrt(2 / π)) < 1e-11 &&
         abs(sum(w) - 1) < 1e-12 &&
         isapprox(v, -reverse(v); rtol = 1e-13) &&
         isapprox(w, reverse(w); rtol = 1e-13) || error("invalid half-range measure")
@@ -158,6 +160,7 @@ function read_orbit_geometry(dir)
         (n, ds, dt, nx, perp) in ((24, 6, 6, 24, 2), (32, 8, 8, 24, 2)) &&
             0 < nt <= filesize(path) ÷ 48 || error("wrong orbit geometry resolution")
         src = TPSTrapped.reference_source(; corrugation = amp)
+        audit_open_source(src)
         v = read!(io, zeros(nx))
         w = read!(io, zeros(nx))
         tr = OrbitLegs[]
@@ -190,7 +193,9 @@ function read_orbit_geometry(dir)
             if i <= nt
                 h < 0 && iseven(q) && width == reverse(width) || error("invalid closed real orbit")
             else
-                h > 0 && isapprox(h, 0.5 * (v[i-nt] / TPSTrapped.VT)^2; rtol = 4eps()) ||
+                weight == 1 &&
+                    h > 0 &&
+                    isapprox(h, 0.5 * (v[i-nt] / TPSTrapped.VT)^2; rtol = 4eps()) ||
                     error("wrong passing velocity/energy")
             end
             push!(i <= nt ? tr : pa, OrbitLegs(i <= nt, h, weight, width, cell, u0, ux))
@@ -213,6 +218,33 @@ function _trapped_coeff(src, h, pop)
     f = plateau + b * TPSTrapped._bump(h)
     dh = dplateau - 8b * z * max(0.0, 1 - z^2)^3 / TPSTrapped.DH
     return (f / vt, dh / vt^3)
+end
+
+function _each_orbit(action, g, pop)
+    pop in (:all, :trapped, :passing, :plateau, :beam) ||
+        throw(ArgumentError("unknown orbit population"))
+    if pop != :passing
+        for o in g.trapped
+            action(o, _trapped_coeff(g.src, o.h, pop)...)
+        end
+    end
+    if pop in (:all, :passing)
+        for (j, o) in enumerate(g.passing)
+            f = TPSTrapped.NINF * g.weights[j] * abs(g.velocities[j])
+            action(o, f, -f / TPSTrapped.VT^2)
+        end
+    end
+end
+
+function _force_vertices(v, f, df)
+    fT = f / TPSTrapped.VT^2
+    return (
+        -df * conj(v[1]),
+        fT * conj(v[2]),
+        fT * conj(v[3]),
+        (df + fT) * conj(v[3]),
+        -(df + fT) * conj(v[2]),
+    )
 end
 
 # Separate triangular sweep for zero-inflow forced response; the periodic
@@ -253,18 +285,13 @@ function _accumulate_orbit!(J, g, o, s, F, f, df)
     dt = g.phase.d
     nr = size(F, 2)
     ns = length(o.width)
-    fT = f / TPSTrapped.VT^2
     iszero(f) && iszero(df) && return
     # One scalar drive per gyro eigenchannel, not five separate orbit solves:
     # all electric/magnetic correlations are an outer product of current vertices.
     for (k, β) in enumerate(g.beta)
         v = view(g.vertices, :, k)
         iszero(v) && continue
-        a = -df * conj(v[1])
-        b = fT * conj(v[2])
-        c = fT * conj(v[3])
-        by = (df + fT) * conj(v[3])
-        bz = -(df + fT) * conj(v[2])
+        a, b, c, by, bz = _force_vertices(v, f, df)
         fx = a .* view(F, 1:m, :) .+ by .* view(F, 3m+1:4m, :) .+ bz .* view(F, 4m+1:5m, :)
         f0 = b .* view(F, m+1:2m, :) .+ c .* view(F, 2m+1:3m, :)
         drive = zeros(ComplexF64, dt, nr, ns)
@@ -297,22 +324,12 @@ passing particles having zero inflow. `:beam` and `:plateau` sum to `:trapped`;
 function orbit_action(g::OrbitModel, λ, field::AbstractVecOrMat; population = :all)
     s = _causal(λ)
     m = g.ds * g.n
-    population in (:all, :trapped, :passing, :plateau, :beam) ||
-        throw(ArgumentError("unknown orbit population"))
     size(field, 1) == 5m && size(field, 2) > 0 && all(isfinite, field) ||
         throw(ArgumentError("expected finite five-component DG field"))
     F = reshape(field, 5m, :)
     J = zeros(ComplexF64, 3m, size(F, 2))
-    if population != :passing
-        for o in g.trapped
-            _accumulate_orbit!(J, g, o, s, F, _trapped_coeff(g.src, o.h, population)...)
-        end
-    end
-    if population in (:all, :passing)
-        for (j, o) in enumerate(g.passing)
-            f = TPSTrapped.NINF * g.weights[j] * abs(g.velocities[j])
-            _accumulate_orbit!(J, g, o, s, F, f, -f / TPSTrapped.VT^2)
-        end
+    _each_orbit(g, population) do o, f, df
+        _accumulate_orbit!(J, g, o, s, F, f, df)
     end
     all(isfinite, J) || error("nonfinite orbit current")
     return field isa AbstractVector ? vec(J) : J
@@ -370,23 +387,12 @@ end
 The first orbit-time Legendre moment gives the full time integral of the basis.
 """
 function orbit_density(g; population = :all)
-    population in (:all, :trapped, :passing, :plateau, :beam) ||
-        throw(ArgumentError("unknown orbit population"))
     result = zeros(g.n * g.ds)
-    function add(o, amplitude)
+    _each_orbit(g, population) do o, f, df
+        amplitude = o.weight * f
         for (i, c) in enumerate(o.cell)
             c == 0 && continue
             view(result, (c-1)*g.ds+1:c*g.ds) .+= (amplitude * o.width[i]) .* view(o.u0, 1, :, i)
-        end
-    end
-    if population != :passing
-        for o in g.trapped
-            add(o, o.weight * first(_trapped_coeff(g.src, o.h, population)))
-        end
-    end
-    if population in (:all, :passing)
-        for (j, o) in enumerate(g.passing)
-            add(o, TPSTrapped.NINF * g.weights[j] * abs(g.velocities[j]))
         end
     end
     return result

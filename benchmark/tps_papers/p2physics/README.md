@@ -130,3 +130,44 @@ remain large local files; never add them or the archive to git.
 arch -x86_64 "$PYTHON_X86" -B benchmark/tps_papers/p2physics/prepare_orbits.py "$PAPER_ROOT/priority2_research" "$OUT/reference_geometry" --grid reference
 julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/p2physics/orbit_probes.jl "$OUT/reference_geometry" "$OUT/reference_orbits"
 ```
+
+## Dense solver interface and refinement controls
+
+`orbit_matrix(g,λ;population=:trapped)` / `:passing` build the actual `3S×5S`
+matrices for many-column outer solves. Time propagation between disjoint time
+segments factors into an observation vector times a forcing vector. Native dense
+assembly accumulates those outer products and the same-segment causal triangles
+only on spatial cells reached by that orbit. The periodic closure is another
+outer product. No Galerkin block is read from disk. Use `orbit_action` instead
+for prescribed vectors and for an independent matrix-free residual check. For
+complete interior current, add `cold_action(c,λ,F)` and the incoming-port
+contribution `Q*incoming` exactly once. Reference anchor fields, Green/contact
+terms, exterior elimination, pole continuation and feedback are **not** parts of
+this current API.
+
+```sh
+julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/p2physics/dense_probes.jl reference "$OUT/reference_dense"
+arch -x86_64 "$PYTHON_X86" -B benchmark/tps_papers/p2physics/verify_dense.py "$PAPER_ROOT/priority2_research" "$OUT/reference_dense" --grid reference
+julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/p2physics/convergence.jl "$OUT/controls"
+for grid in coarse reference; do
+    "$PYTHON" -B benchmark/tps_papers/p2physics/verify_density.py "$PAPER_ROOT/priority2_research" "$OUT/${grid}_native" --grid "$grid"
+done
+```
+
+The full-matrix check compares both population matrices, all 15 component blocks
+each. The convergence control prescribes the *same continuous fields* in both
+reflection sectors on both grids and compares currents on a common quadrature of
+96 cells. It reports projected electric work and the relative L² current changes
+for each population; these are not eigenfrequency errors. The `work` in the
+test budgets/controls is the unhalved DG pairing `Re(EᴴJ)`; divide by two for
+the paper’s phasor `W_a`. No Poynting balance of a self-consistent mode is
+claimed for arbitrary prescribed fields. The separate density
+check compares every DG coefficient to independent lab-velocity density integrals,
+with the passing continuum given by `n_inf erfcx(√Φ)`. It fails on missing or
+nonfinite arrays, a failed trapped term sum, or a continuum departure >1% (with
+continuum projection control <0.1%). Refinement is **not** assumed monotone.
+
+`audit_open_source(src)` checks matching-face potential, nonnegative passing
+potential, and Poisson-compatible ions, refining the resolved density minima.
+`orbit_model` and the geometry reader reject a nonphysical source before building
+its response. This numerical audit is not a positivity proof for arbitrary wells.

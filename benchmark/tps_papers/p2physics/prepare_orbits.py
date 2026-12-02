@@ -64,4 +64,4 @@ if __name__=='__main__':
     ap=argparse.ArgumentParser(description=__doc__); ap.add_argument('paper_root',type=Path)
     ap.add_argument('output',type=Path); ap.add_argument('--grid',choices=GRIDS,required=True)
     ap.add_argument('--amplitude',type=float,default=.1); a=ap.parse_args()
-    prepare(a.paper_root.resolve(),a.output.resolve(),a.grid,a.amplitude)
+    prepare(a.paper_root.resolve(),a.output.absolute(),a.grid,a.amplitude)
