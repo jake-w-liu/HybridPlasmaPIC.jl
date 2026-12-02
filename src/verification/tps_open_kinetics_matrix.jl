@@ -2,9 +2,9 @@
 # Compress the spatial support *before* sweeping a particle orbit. Off-diagonal
 # time-cell interactions are rank one in each causal leg, so there is no dense
 # (segments × time_degree)^2 time matrix or repeated single-column evaluation.
-function _sandwich!(D, o, z, blocks, localcols, phase)
+function _sandwich!(D, o, z, blocks, localcols, phase, damping = nothing)
     fill!(D, 0)
-    ee, lm, lp, dd = _phase(phase, z, o.width)
+    ee, lm, lp, dd = _phase(phase, z, o.width; damping)
     n = size(D, 1)
     b = zeros(ComplexF64, n)
     start = zero(b)
@@ -39,7 +39,7 @@ function _sandwich!(D, o, z, blocks, localcols, phase)
         decay *= e
     end
     if o.periodic
-        denom = -expm1(-z * sum(o.width))
+        denom = -expm1(-z * sum(o.width) - (isnothing(damping) ? 0.0 : dot(damping, o.width)))
         iszero(denom) && error("singular closed-orbit resolvent")
         for k in eachindex(b)
             bk = b[k] / denom
@@ -51,7 +51,8 @@ function _sandwich!(D, o, z, blocks, localcols, phase)
     return D
 end
 
-function _accumulate_matrix!(out, g, o, s, f, df)
+function _accumulate_matrix!(out, g, o, s, f, df; cell_damping = nothing)
+    damping = isnothing(cell_damping) ? nothing : [iszero(c) ? 0.0 : cell_damping[c] for c in o.cell]
     iszero(f) && iszero(df) && return
     cells = sort!(unique(filter(!iszero, o.cell)))
     isempty(cells) && return
@@ -67,7 +68,7 @@ function _accumulate_matrix!(out, g, o, s, f, df)
     for (k, β) in enumerate(g.beta)
         v = view(g.vertices, :, k)
         iszero(v) && continue
-        _sandwich!(D, o, s + im * β, blocks, localcols, g.phase)
+        _sandwich!(D, o, s + im * β, blocks, localcols, g.phase, damping)
         force = _force_vertices(v, f, df)
         for j = 1:5, i = 1:3
             value = o.weight * v[i] * force[j]

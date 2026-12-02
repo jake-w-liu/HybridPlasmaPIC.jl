@@ -116,20 +116,20 @@ end
 
 # Local spatial observation matrices for an oriented monotone leg; cell=0
 # retains the time-of-flight of excursions beyond a face, not their forcing.
-function _project_leg!(u0, ux, cell, j, width, a, b, x, dxdu, speed, n, q, iq)
+function _project_leg!(u0, ux, cell, j, width, a, b, x, dxdu, speed, n, q, iq, span = 32.0)
     t = dxdu ./ speed
     τ = dot(q.w, t)
     width[j] = τ
     isfinite(τ) && τ > 0 || error("invalid orbit transit time")
     mid = Float64((a + b) / 2)
-    -16 < mid < 16 || return
+    -span / 2 < mid < span / 2 || return
     ds = size(u0, 2)
     dt = size(u0, 1)
-    dx = 32 / n
-    c = floor(Int, (mid + 16) / dx) + 1
+    dx = span / n
+    c = floor(Int, (mid + span / 2) / dx) + 1
     1 <= c <= n || error("field cell not resolved")
     cell[j] = c
-    basis = _legendre((x .- (-16 + (c - 0.5) * dx)) .* (2 / dx), ds)
+    basis = _legendre((x .- (-span / 2 + (c - 0.5) * dx)) .* (2 / dx), ds)
     basis .*= transpose(sqrt.((2 .* (0:ds-1) .+ 1) ./ dx))
     P = _legendre((2 / τ) .* (iq * t) .- 1, dt)
     weighted = transpose(P) .* ((2 .* (0:dt-1) .+ 1) ./ τ)
@@ -248,7 +248,7 @@ function _trapped_mesh(src, n, ds, dt, edges, critical, order, panel, q, iq)
     return tr
 end
 
-function _passing_mesh(src, n, ds, dt, edges, nodes, q, iq)
+function _passing_mesh(src, n, ds, dt, edges, nodes, q, iq; span = 32.0)
     pa = OrbitLegs[]
     ns = length(edges) - 1
     signs = (-1.0) .^ (0:dt-1)
@@ -262,7 +262,7 @@ function _passing_mesh(src, n, ds, dt, edges, nodes, q, iq)
             dx = (b - a) / 2
             x = (a + b) / 2 .+ dx .* q.x
             speed = sqrt.(v^2 .+ (2TPSTrapped.VT^2) .* first.(TPSTrapped.potential.(Ref(src), x)))
-            _project_leg!(u0, ux, cell, j, width, a, b, x, dx, speed, n, q, iq)
+            _project_leg!(u0, ux, cell, j, width, a, b, x, dx, speed, n, q, iq, span)
         end
         if v < 0
             reverse!(width)
