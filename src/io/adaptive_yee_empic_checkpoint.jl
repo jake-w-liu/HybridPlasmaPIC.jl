@@ -278,7 +278,9 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
                 mesh.nbase, mesh.L, report.after_refinements; periodic = mesh.periodic_axes,
             )
             coupling = AdaptiveYeeCoupling(replacement)
-            sourced = AdaptiveMaxwellSourced(coupling.topology; c = sourced._field.c)
+            # Map the destination's configured physical regions to the saved
+            # mesh before the nested field checkpoint compares coefficients.
+            sourced = _ams_regrid_model(sourced, mesh, replacement, coupling.topology)
             background = _aep_background(coupling, model.background_density)
         end
     end

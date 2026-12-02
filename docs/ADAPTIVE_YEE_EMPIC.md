@@ -31,6 +31,38 @@ magnetic Gauss content. The optional uniform `background_density` integrates
 against the exact nodal shape and participates in charge balance without a
 current. Fully periodic topology requires exact total neutrality.
 
+## Fixed permittivity and permeability
+
+Pass `permittivity` and `permeability` to set positive, nondispersive
+relative coefficients on the Maxwell mesh. Each keyword accepts a scalar
+or a vector in canonical leaf order. The default is one, and the solver
+copies the profiles. On the mesh above, for example, this assigns two
+permeability regions separated at `x = 1/3` and a uniform permittivity.
+
+```julia
+mu_r = [lower[1] >= 1//3 ? 2 : 1 for lower in mesh.lower]
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+                         permittivity=3//2, permeability=mu_r)
+```
+
+The same free charge and live particle current drive the Maxwell update.
+Bulk electric Gauss uses the permittivity-weighted displacement Hodge.
+Ampère applies the reciprocal-permeability magnetic Hodge, while Faraday
+and the magnetic divergence still act on oriented B flux. The particle
+gather evaluates physical E and B from their cochains. It uses the same
+Lorentz force on either side of a material interface.
+
+The weighted Maxwell energy pairs the actual geometric current impulse
+with the midpoint electric cochain. Diagnostics expose the detached
+`constitutive` profiles when either coefficient differs from one.
+`electric_energy`, `magnetic_energy`, `modified_energy` and `mesh_work`
+use those coefficients. The reported total-energy defect includes the
+actual particle kinetic change and field publication roundoff. The configured
+coefficients determine `maxwell_cfl(model)`.
+The model treats these as fixed lossless regions. Conductivity, particle
+collisions with material regions, and material-interface transmission and
+self-force qualification remain open.
+
 ## Synchronized regridding
 
 `regrid!(model, mesh)` admits a canonical balanced 3D hierarchy with the
@@ -38,6 +70,9 @@ same base counts, domain, precision and boundary mask. Both refinement and
 coarsening can change the local leaf layout. The particle positions,
 velocities, identities and weights stay fixed. The new field owner redraws
 the uniform background and deposits the same particles on its new nodal basis.
+Refinement inherits both material coefficients. A coarsening leaf can cover
+several old leaves when their coefficients agree exactly. A proposal that
+would mix distinct material regions is rejected before publication.
 An equal hierarchy returns without reconstruction.
 
 The transfer integrates the old tangential Whitney electric field on the
@@ -46,8 +81,9 @@ face tiles. Exact tetrahedron intersections choose one old trace on
 coincident interfaces. The implementation checks the new curl against
 an independent transfer of the old curl on every face. It also checks
 periodic magnetic fluxes and the volume-remapped integral of magnetic
-divergence on each new leaf. An exact
-nodal-gradient correction matches new electric Gauss and preserves that curl.
+divergence on each new leaf. An exact nodal-gradient correction matches new
+bulk Gauss through the destination's weighted displacement Hodge and
+preserves that curl.
 The terminal field rounding remains observable in the represented diagnostics.
 
 The global clock, fixed duration, and previous physical-step work and wall
@@ -88,8 +124,8 @@ are nonnegative and separated, with both zero allowed.
 
 The resulting hierarchy uses the same transfer and mesh-energy ledger as
 `regrid!`. If the current fixed duration is at or above the proposed field bound,
-or completing the hierarchy would exceed either budget, the transaction
-rejects. An unchanged proposal leaves the regrid ledger untouched. After
+the proposed mesh would merge distinct material regions, or completing
+the hierarchy would exceed either budget, the transaction rejects. An unchanged proposal leaves the regrid ledger untouched. After
 an accepted change, `maxwell_cfl(model)` reports the new field bound. The
 caller chooses when to evaluate the indicator, so a restart needs only the
 saved physical state and hierarchy.
@@ -458,8 +494,10 @@ in the group.
 Raw checkpoints and checksummed archives store the synchronized fields,
 particles, clock, work receipts, and background density. Restore checks
 the original base, domain, boundary mask, speed, precision and background
-density. It recomputes nodal charge from the incoming particles before
-publication. The saved topology supplies the metric, interpolation and
+density. The nested Maxwell checkpoint binds both exact constitutive profiles
+in leaf order. For a saved regrid state, the destination's configured
+material regions map onto the saved mesh before coefficient comparison. Restore recomputes nodal charge from the incoming particles
+before publication. The saved topology supplies the metric, interpolation and
 scratch data. Same-version restart execution, scientific convergence,
 and measured resource performance remain pending.
 

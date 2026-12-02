@@ -136,13 +136,17 @@ end
 
 """
     AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
+                    permittivity=nothing, permeability=nothing,
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
                     max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)),
                     wall_temperature=nothing, wall_seed=nothing, wall_velocity=nothing,
                     thermal_inflow=nothing)
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
-adaptive Yee hierarchy. Periodic paths wind explicitly. The default requires strictly interior
+adaptive Yee hierarchy. Positive relative permittivity and permeability take
+a scalar or a vector in canonical leaf order. They weight the Maxwell Hodge
+forms, and particles gather the physical E and B cochains.
+Periodic paths wind explicitly. The default requires strictly interior
 PEC particle trajectories. The specular and restitution policies admit
 closed-wall endpoints. Restitution coefficients give the lower and upper
 face values for each axis. The thermal policy also admits wall endpoints
@@ -189,6 +193,8 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         species::AbstractVector;
         c = 1,
         background_density::_AycScalar = 0,
+        permittivity = nothing,
+        permeability = nothing,
         electric = nothing,
         magnetic = nothing,
         particle_boundary::Symbol = :reject,
@@ -227,7 +233,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         end
         model = new{T}(
             coupling,
-            AdaptiveMaxwellSourced(coupling.topology; c),
+            AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability),
             density,
             _aep_background(coupling, density),
             particle_boundary,
@@ -1834,7 +1840,9 @@ end
 Replace the hierarchy at a synchronized boundary, retaining particles,
 background density, global clock and previous physical-step receipts. Transfer
 oriented fields by geometric integration and correct bulk electric Gauss with
-an exact gradient. The stored positive step must fit the new field bound.
+an exact gradient through the new permittivity-weighted Hodge. New leaves
+must preserve both material profiles, and the stored positive step must fit
+the new field bound.
 """
 function regrid!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _aep_acquire(model)
@@ -1874,7 +1882,7 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     end
     count = Base.checked_add(model._regrid_count, 1)
     next = AdaptiveYeeCoupling(mesh)
-    next_sourced = AdaptiveMaxwellSourced(next.topology; c = field.c)
+    next_sourced = _ams_regrid_model(old_sourced, old_mesh, mesh, next.topology)
     next_field = next_sourced._field
     _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
     background = _aep_background(next, model.background_density)
