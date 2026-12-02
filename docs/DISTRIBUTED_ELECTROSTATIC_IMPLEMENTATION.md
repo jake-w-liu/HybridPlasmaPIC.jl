@@ -2,12 +2,11 @@
 
 The source implements a 3D CPU Float32/64 electrostatic collection on actual
 physical PencilFFTs pencils: owned density/E, rank-local particles, complete CIC
-stencils, direct migration and a common leapfrog phase. This is the first coupled
-CAP-003 slice. Runtime, numerical, compiler, format and resource acceptance remain
-deferred during the implementation-first pass; no tests or executions were added.
-[Matching-layout checkpoint](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md) now
-retains complete particles, density/E and variable-step phase in a distinct
-checksummed generation; runtime/restart acceptance is deferred.
+stencils, direct migration and a common leapfrog phase. The checksummed
+[checkpoint](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md) retains complete particles,
+density/E and variable-step phase. It defaults to matching layouts and supports
+opt-in repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress)
+records actual-rank verification and outstanding resource gates.
 
 Load PencilArrays/PencilFFTs with HybridPlasmaPIC, construct a
 `distributed_fourier_grid`, then call
@@ -108,12 +107,11 @@ is counted once. Unrepresentable final values return signed Inf. Momentum is at
 the stored common velocity half level, with the reported offset, and carries no
 exact discrete conservation guarantee. Three additional scalar reductions have
 unmeasured cost. No field or population is gathered.
-The source provides no changed-layout restart,
-collisions, subcycling, hybrid composition, GPU path or measured cluster scaling.
+Subcycling, GPU and measured cluster scaling remain open.
 A separate [distributed EM source](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) shares this
 transport with its canonical mover/current/field owners; its runtime acceptance
-and restart acceptance remain open. Its [complete matching-layout checkpoint
-source](DISTRIBUTED_EMPIC_CHECKPOINT.md) retains all EM current/endpoint/phase state.
+and restart acceptance remain open. Its [checkpoint guide](DISTRIBUTED_EMPIC_CHECKPOINT.md)
+documents the complete carried current, density endpoints and phase.
 
 A separate [distributed collisional ES source](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
 now composes this private candidate with canonical local Coulomb scheduling on

@@ -10,10 +10,9 @@ particle ownership, complete CIC transport and electrostatic evolution. The sepa
 corrected midpoint current and carried magnetic/velocity phase. Broader hybrid/EM
 families and runtime acceptance remain open.
 
-The current implementation-first pass adds no tests or runtime execution.
-Numerical/convergence, actual-rank failures/liveness, compiler/JET, formatting/CI
-and complete-step resource acceptance are deferred to a later validation pass
-on the exact integrated revision. Source review does not establish those results.
+The [checkpoint](DISTRIBUTED_MAXWELL_CHECKPOINT.md) supports matching-layout and
+opt-in changed-layout restore. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress)
+records actual-rank verification and outstanding resource acceptance.
 
 ## Fields and collective lifecycle
 

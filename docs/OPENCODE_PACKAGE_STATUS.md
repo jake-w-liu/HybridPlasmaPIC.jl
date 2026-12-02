@@ -50,8 +50,8 @@ Status values: `open`, `in progress`, `source reviewed`, `runtime accepted`,
 | P37 Variable/higher-order source | open | Post-field stochastic split remains first order; order/retry/restart pending. |
 | P38 Accounted RF/ray/radiation | in progress | A fixed-profile antenna now composes with the periodic ideal evolving-pressure solver and accounts for signed magnetic work, phase and restart. [Implementation domain](ANTENNA_HYBRID.md). Executable, scientific and resource acceptance and ray/radiation integration remain open. |
 | P39 Rank/device sources/RNG growth | open | Depends P03/P10/P14/P36–P38. |
-| P40 Limited/state-dependent/anisotropic conduction | in progress | Constant and Spitzer isotropic harmonic flux limiting is integrated on the December validation branch. It uses the current RK stage, joint cap, projected entropy and policy-4 persistence. Remote Julia and science/resource acceptance are pending. Anisotropic limiting, active mixed-zero fronts and nonperiodic/backend composition remain open. [Current contract](FLUX_LIMITED_ELECTRON_CONDUCTION.md). |
-| P41 Full drag/inertia/tensors | open | Reduced exchange/algebraic CGL/transverse filter are not these models. |
+| P40 Limited/state-dependent/anisotropic conduction | in progress | Constant and Spitzer isotropic harmonic flux limiting passed both focused Julia jobs. The constant field-aligned tensor candidate adds a full-vector cap and policy-5 phase. Active mixed-zero fronts, anisotropic Spitzer, boundary/backend composition and full science/resource gates remain open. [Current contract](FLUX_LIMITED_ELECTRON_CONDUCTION.md). |
+| P41 Full drag/inertia/tensors | in progress | Homogeneous multi-ion drift and finite electron recoil/heating are source-implemented with independent receipts and rollback controls. The exact-head focused job, spatial electron momentum and persistence, and evolving tensor physics remain open. [Current source](ELECTRON_ION_DRIFT_EXCHANGE.md). |
 | P42 Whole-code audit/optimization | open | Depends all packages. |
 | P43 Compatibility/docs/release | open | Depends P42. |
 

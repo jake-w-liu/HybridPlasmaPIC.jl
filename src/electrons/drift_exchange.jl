@@ -40,22 +40,46 @@ function _electron_drift_nonnegative(name, value::Real, ::Type{T}) where {T}
     return stored
 end
 
-function _electron_drift_transfer(depth::_ElectronDriftQ)
-    # exp(-4096) < 2^-5900. Complete relaxation bounds coefficient storage
-    # while putting the omitted tail below even the weighted IEEE endpoint
-    # scales (two powers of velocity, mass, weight and Int-sized count).
-    depth >= 4096 && return one(_ElectronDriftQ)
-    return _kinematics_bigfloat() do
-        x = _from_exact(BigFloat, depth)
-        small = depth <= 1
-        fraction = small ? -expm1(-x) : exp(-x)
-        0 < fraction < 1 ||
-            throw(ArgumentError("electron drift relaxation is outside the MPFR exponent range"))
-        exact = _exact_rational(fraction)
-        # Retain the small part at each end. Rounding 1-exp(-x) first can
-        # erase a finite surviving velocity when the bulk drifts cancel.
-        return small ? exact : 1 - exact
+const _ELECTRON_DRIFT_COEFFICIENT_BITS = 288
+
+function _electron_drift_small_transfer(depth::_ElectronDriftQ, unit::BigInt)
+    # (1-exp(-x))/x is the alternating x^j/(j+1)! series. For x <= 1
+    # each term shrinks by at least two. Integer flooring accumulates less
+    # than two units of error per term and the first omitted term is <2 units.
+    term = total = unit
+    n, d = numerator(depth), denominator(depth)
+    for j = 1:_ELECTRON_DRIFT_COEFFICIENT_BITS
+        term = div(term * n, d * (j + 1))
+        iszero(term) && break
+        total += isodd(j) ? -term : term
     end
+    return depth * (total // unit)
+end
+
+function _electron_drift_transfer(depth::_ElectronDriftQ)
+    # exp(-4096) < 2^-5900, below the weighted IEEE endpoint scales.
+    depth >= 4096 && return one(_ElectronDriftQ)
+    bits = _ELECTRON_DRIFT_COEFFICIENT_BITS
+    unit = BigInt(1) << bits
+    depth <= 1 && return _electron_drift_small_transfer(depth, unit)
+    # Retain the surviving fraction in stiff cases. Reduce to (1/2,1],
+    # then square with a relative dyadic scale at every level. There are
+    # at most twelve squarings, leaving over 250 relative accuracy bits.
+    squarings = 0
+    while depth > 1
+        depth /= 2
+        squarings += 1
+    end
+    remaining = 1 - _electron_drift_small_transfer(depth, unit)
+    mantissa = div(numerator(remaining) << bits, denominator(remaining))
+    exponent = bits
+    for _ = 1:squarings
+        square = mantissa^2
+        trim = max(0, ndigits(square; base = 2) - bits)
+        mantissa = square >> trim
+        exponent = 2 * exponent - trim
+    end
+    return 1 - mantissa // (BigInt(1) << exponent)
 end
 
 function _electron_drift_pair(ue, ui, me, mi, transfer)

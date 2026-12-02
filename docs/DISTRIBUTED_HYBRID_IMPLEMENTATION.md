@@ -7,11 +7,10 @@ Ohm scalar rows, Faraday sign and RK4 affine owners. It does not wrap a serial
 `HybridStepper`, construct a substitute `FourierGrid`, or replicate global fields
 or populations. This bounded model is one CAP-003 family, not CAP-003 completion.
 
-The current implementation-first pass adds and runs no tests. Package loading,
-numerical/convergence, actual-rank rollback/liveness, compiler/JET, formatting/CI,
-restart continuation and complete-operation memory/performance acceptance remain
-deferred. The [complete matching-layout checkpoint source](DISTRIBUTED_HYBRID_CHECKPOINT.md)
-is implemented; its runtime acceptance is also deferred.
+The [checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md) retains the complete carried
+hybrid state. Restore defaults to matching layouts and supports opt-in
+repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records
+actual-rank verification and the remaining science and resource gates.
 
 ## Construction and state
 
@@ -157,7 +156,7 @@ The diagnostic retains nominal particle `-last_dt/2` and integer-time field/mome
 offsets; it does not time-center ion kinetic energy. Private diagnostic scratch
 may change, public state does not.
 
-A separate matching-layout checkpoint retains all eighteen public fields,
+A separate checkpoint retains all eighteen public fields,
 complete ordered particles and initialized/primed/time/step/last_dt verbatim.
 Carried E and predictor ui cannot be rebuilt by depositing half-time velocities.
 Counts are derived on restore; no RNG, RK stage, midpoint, gather, plan,
@@ -169,5 +168,5 @@ numerical/compiler/rollback/resource acceptance remains deferred.
 
 The first slice excludes CAMCL, pressure evolution/transport/CGL, resistivity,
 conduction, electron inertia, collisions/sources/RNG, relativistic ions, shape or
-species schedules, boundaries, accelerators and rank-layout changes. Those and
+species schedules, boundaries and accelerators. Those and
 the remaining distributed original-source range work keep CAP-003 open.

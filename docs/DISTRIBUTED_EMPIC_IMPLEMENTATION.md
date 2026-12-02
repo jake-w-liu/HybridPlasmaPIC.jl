@@ -7,12 +7,10 @@ on actual-pencil ownership/transport and the canonical vector Boris, midpoint,
 current-projection and Maxwell expressions. It does not wrap a serial EMPIC or
 replicate global fields/populations.
 
-The implementation-first pass adds no tests or execution. Package load,
-numerical/convergence, actual-rank rollback/liveness, compiler/JET, formatting/CI
-and complete-operation memory/cost acceptance remain deferred. The complete
-[matching-layout checkpoint source](DISTRIBUTED_EMPIC_CHECKPOINT.md) now
-retains actual particles, eleven fields and phase. Its runtime acceptance and
-completion of CAP-003 remain open.
+The [checkpoint](DISTRIBUTED_EMPIC_CHECKPOINT.md) retains actual particles,
+eleven fields and phase. Matching-layout restore is the default, with opt-in
+repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records
+actual-rank checks and the remaining CAP-003 gates.
 
 ## Construction, ownership and phase
 
@@ -163,10 +161,10 @@ cluster scaling claim is made.
 
 The [complete checkpoint source](DISTRIBUTED_EMPIC_CHECKPOINT.md) preserves
 particles, E/B/J/rho_n/rho_np1 and phase/clocks verbatim through a distinct
-checksummed matching-layout schema. Count cache derives from admitted incoming
+checksummed schema with opt-in repartition. Count cache derives from admitted incoming
 leaves; stale destination values/counts can be replaced without reading them as
 phase evidence. Restore performs no field regeneration or migration. Its actual
 continuation/liveness/compiler/resource acceptance remains deferred.
 Relativity, fixed populations, other shapes, schedules/subcycling, collisions,
-changed-layout restart, nonperiodic fields/particles, GPU and broad distributed
+nonperiodic fields/particles, GPU and broad distributed
 hybrid/completeness remain separate work.

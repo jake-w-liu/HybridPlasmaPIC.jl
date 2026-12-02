@@ -35,15 +35,16 @@ The active populations run in the supplied order for half intervals, with a
 full interval for the last active population and the same half intervals in
 reverse order. With one active species this is one full pair solve. With several
 active species it is a symmetric split of the constant-rate homogeneous model.
-The exponential coefficient is evaluated at a private 256-bit precision.
-For small depth, `expm1` preserves the transferred part; for larger depth,
-`exp` preserves the remaining part. Exact depth at least 4096 represents
+The coefficient uses integer fixed-point arithmetic with a 288-bit working
+significand. At small depth, the alternating series retains the transferred
+fraction. At larger depths, relative-scale squaring retains the surviving
+fraction. Exact depth at least 4096 represents
 complete relaxation. The omitted relative tail is below `2^-5900`, beneath
 the endpoint scale even after weighting by admitted Float64 masses, velocities,
-weights and marker counts. An MPFR range that cannot resolve a coefficient
-below that cutoff raises `ArgumentError`. Targets and bulk work use exact
-rationals after coefficient evaluation. Public velocities and thermal energy
-round once at the end of the complete split.
+weights and marker counts. The arithmetic is independent of MPFR precision
+and exponent limits. Targets and bulk work use exact rationals after
+coefficient evaluation. Public velocities and thermal energy round once at the
+end of the complete split.
 
 The returned `before` and `after` budgets record ion kinetic and electron bulk
 and thermal energies, ion and electron momentum, and their totals as exact

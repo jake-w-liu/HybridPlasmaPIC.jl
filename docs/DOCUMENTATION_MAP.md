@@ -80,6 +80,12 @@ rerun by this documentation-only audit.
   PIC/local-Coulomb source composition, fixed normalization and full RNG restart.
 - [docs/EVOLVING_ELECTRONS.md](EVOLVING_ELECTRONS.md) — stored pressure, transport
   and the bounded original-quotient conduction source candidate (policy 2).
+- [Flux-limited electron conduction](FLUX_LIMITED_ELECTRON_CONDUCTION.md) covers
+  isotropic and field-aligned saturation and their checkpoint policies.
+- [Electron–ion drift exchange](ELECTRON_ION_DRIFT_EXCHANGE.md) covers homogeneous
+  recoil, electron heating and the represented momentum and energy receipts.
+- [Cold-neutral ionization](IONIZING_ELECTROSTATIC.md) covers finite inventory,
+  charged newborn phase and RNG restart.
 - [docs/LOCAL_COULOMB.md](LOCAL_COULOMB.md)
 - [docs/BOUNDED_PARTICLE_COUPLING_PLAN.md](BOUNDED_PARTICLE_COUPLING_PLAN.md) — static
   cloud primitives and the event-free longitudinal/1D3V electromagnetic source

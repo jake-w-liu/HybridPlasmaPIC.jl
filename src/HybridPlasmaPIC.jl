@@ -119,6 +119,7 @@ include("integrators/gmres_storage.jl")
 include("integrators/extrapolated_leapfrog.jl")
 include("integrators/antenna_hybrid.jl")
 include("electrons/thermal_exchange.jl")
+include("electrons/drift_exchange.jl")
 include("integrators/collisional_hybrid.jl")
 include("integrators/camcl.jl")
 include("integrators/field_subcycling.jl")
@@ -288,6 +289,7 @@ export ElectronClosure,
     ConductingElectrons,
     FieldAlignedConductingElectrons,
     FluxLimitedConductingElectrons,
+    FieldAlignedFluxLimitedConductingElectrons,
     IsothermalElectrons,
     PolytropicElectrons,
     CGLElectrons,
@@ -327,6 +329,8 @@ export HybridStepper,
     cuda_hybrid_host_diagnostics,
     CollisionalHybridStepper,
     ElectronIonThermalExchange,
+    ElectronDriftReservoir,
+    electron_ion_drift_exchange!,
     CollisionalEMPICStepper,
     CollisionalElectrostaticPIC,
     IonizingElectrostaticPIC,

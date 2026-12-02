@@ -197,6 +197,10 @@ unverified. See
   `conductivity=:spitzer`. The serial periodic CPU implementation checks the
   prepared flux and projected conductive entropy at each active stage and
   saves policy-4 state. [Model, admitted domain and validation status](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+- `FieldAlignedFluxLimitedConductingElectrons` uses constant parallel and
+  perpendicular conductivities with one cap for the full physical heat flux
+  and the diagonal Nyquist channels. Its tensor uses the current pressure-stage
+  magnetic field and restarts under policy 5. [Tensor cap and scope](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 - `CGLElectrons(p⊥0, p∥0, n0, B0)` — anisotropic double-adiabatic
   (Chew–Goldberger–Low): `p_⊥ ∝ n·B`, `p_∥ ∝ n³/B²`, entering Ohm's law
   through the full gyrotropic pressure-tensor force `−(∇·P_e)/n`. (Note the
@@ -299,8 +303,9 @@ counts or positive BigInt counts fitting Int reuse each mode's multiplier while
 preserving its ordered history. The [packet allocation plan](docs/WHISTLER_PACKET_ALLOCATION_PLAN.md)
 and [bounded-counter follow-up](docs/WHISTLER_BIGINT_COUNTER_PLAN.md) record the
 compatibility and measured allocation gates. The separate coupled
-[implicit hybrid source](docs/IMPLICIT_HYBRID.md) has its own residual, phase and
-work-defect contract. Its runtime acceptance and broader implicit models remain
+[implicit hybrid solver](docs/IMPLICIT_HYBRID.md) has its own residual, phase and
+work-defect contract. Its `recommended_dt` estimates particle and wave
+resolution from the stored state. Nonlinear and resource qualification remain
 in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 
 ## Beyond the hybrid model
@@ -313,15 +318,15 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 | **Electrostatic PIC** | arbitrary kinetic species on periodic CPU grids, explicit charge/background policy, shared spectral Poisson field and synchronized leapfrog in 1D/2D/3D; scalar electron compatibility | `ElectrostaticPIC` (or `Electrostatic1D`), `init_espic!`, `step_espic!` |
 | **Electromagnetic PIC** | periodic spectral current correction and Gauss initialization in D1–3; arbitrary-species CPU collections with dividing strides or persistent nondividing deadlines, optional sampled-state limits/relativity and mobile/fixed populations; [source contracts and pending acceptance](docs/EMPIC_SPECIES_IMPLEMENTATION.md) | `EMPIC`, `EMPIC1D`, `set_empic_schedule!`, `set_empic1d_schedule!`, `init_empic!`, `step_empic!`, `charge_conservation_residual`, `electromagnetic_diagnostics` |
 | **Bounded Maxwell vacuum** | staggered Yee fields in 1D–3D with periodic or homogeneous conducting axes, synchronized second-order stepping, CFL rejection, compatible divergence and energy/Poynting diagnostics; native stencils under the normwise accuracy contract; [field-only checkpoint/archive source](docs/MAXWELL_VACUUM_CHECKPOINT.md), with restart acceptance deferred; particle coupling and absorbing layers remain separate models/work | `YeeGrid`, `MaxwellVacuum`, `step_maxwell!`, `yee_divergence!`, `yee_poynting_flux` |
-| **Conductive Yee field layer** | graded scalar electric/magnetic conductivity in D1–3 CPU Float32/64, fixed-step midpoint damping around canonical Yee KDK, exact loss/work/defect ledgers and complete checkpoint/archive; [source contract](docs/YEE_CONDUCTIVE_LAYER.md); measured reflection/stability and coupled PIC integration remain open | `YeeConductiveLayer`, `init!`, `step_maxwell!`, `absorber_diagnostics` |
+| **Conductive Yee field layer** | graded scalar electric/magnetic conductivity in D1–3 CPU Float32/64, midpoint damping around canonical Yee KDK, exact loss/work/defect ledgers and optional per-face loss through restart; [source contract](docs/YEE_CONDUCTIVE_LAYER.md) | `YeeConductiveLayer`, `init!`, `step_maxwell!`, `absorber_diagnostics` |
 | **Directional Yee PML** | source-free D1–3 CPU Float32/64 causal directional ADE memories, fixed-step midpoint KDK, signed exchange/field-defect budgets and full checkpoint/archive; [source contract](docs/YEE_PML.md); reflection/stability, runtime acceptance, general CPML and coupled PIC remain open | `YeePML`, `init!`, `step_maxwell!`, `pml_diagnostics` |
-| **Distributed electrostatic PIC** | rank-owned periodic 3D CPU Float32/64 CIC collections, complete remote stencils, direct migration, shared leapfrog and exact charge/energy/momentum diagnostics; explicit `grid_dc=:project`; [source scope and deferred acceptance](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md); [matching-layout checkpoint source](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md), with restart acceptance deferred | `distributed_electrostatic_pic`, `init_espic!`, `step_espic!`, `poisson_E!`, `electrostatic_diagnostics` |
+| **Distributed electrostatic PIC** | rank-owned periodic 3D CPU Float32/64 CIC collections, complete remote stencils, direct migration, shared leapfrog and exact charge/energy/momentum diagnostics; explicit `grid_dc=:project`; [source scope and deferred acceptance](docs/DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md), with restart acceptance deferred | `distributed_electrostatic_pic`, `init_espic!`, `step_espic!`, `poisson_E!`, `electrostatic_diagnostics` |
 | **Distributed collisional ES PIC** | fixed-step 3D CPU ES/local-Coulomb source composition, owned-cell bins and complete per-rank RNG/physical checkpoint; zero background, required neutrality and equal positive permittivity/count conversion; [scope and deferred acceptance](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) | `distributed_collisional_electrostatic_pic`, `init!`, `step!`, `electrostatic_diagnostics`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
-| **Distributed electromagnetic PIC** | source implementation of rank-owned periodic 3D CPU Float32/64 all-mobile nonrelativistic CIC collections, canonical Boris/carried B phase, exact routed midpoint current, represented-mode continuity and staged publication; [scope and deferred acceptance](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md); [complete matching-layout checkpoint source](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md), with restart acceptance deferred | `distributed_empic`, `init_empic!`, `step_empic!`, `maxwell_cfl`, `electromagnetic_diagnostics` |
+| **Distributed electromagnetic PIC** | source implementation of rank-owned periodic 3D CPU Float32/64 all-mobile nonrelativistic CIC collections, canonical Boris/carried B phase, exact routed midpoint current, represented-mode continuity and staged publication; [scope and deferred acceptance](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md), with restart acceptance deferred | `distributed_empic`, `init_empic!`, `step_empic!`, `maxwell_cfl`, `electromagnetic_diagnostics` |
 | **Distributed collisional EM PIC** | fixed-step actual-pencil EM/local-Coulomb source composition with owned cells, preserved eleven-field/current history and complete per-rank RNG/physical restart; [scope and deferred acceptance](docs/DISTRIBUTED_COLLISIONAL_EMPIC.md) | `distributed_collisional_empic`, `init!`, `step!`, `electromagnetic_diagnostics`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
-| **Distributed isothermal hybrid** | actual-pencil 3D CPU Float32/64 positive-ion CIC collections, canonical prime/Boris/midpoint motion, frozen-moment RK4 magnetic subcycles, endpoint predictor, strict density and global scalar diagnostics; [source scope](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md); [complete matching-layout checkpoint source](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), with runtime acceptance deferred | `distributed_hybrid`, `init!`, `step!`, `hybrid_diagnostics`, `recommended_dt`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
+| **Distributed isothermal hybrid** | actual-pencil 3D CPU Float32/64 positive-ion CIC collections, canonical prime/Boris/midpoint motion, frozen-moment RK4 magnetic subcycles, endpoint predictor, strict density and global scalar diagnostics; [source scope](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), with runtime acceptance deferred | `distributed_hybrid`, `init!`, `step!`, `hybrid_diagnostics`, `recommended_dt`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
 | **Distributed periodic Poisson field** | static rank-owned 3D CPU Float32/64 field solve, canonical mode arithmetic, exact represented neutrality or explicit uniform compensator, staged fields and exact charge ledger; [source scope and deferred acceptance](docs/DISTRIBUTED_POISSON_FIELD.md); composes with the distributed ES model | `distributed_poisson_field!` |
-| **Distributed periodic Maxwell vacuum** | source implementation of rank-owned 3D CPU spectral KDK over physical PencilArrays, strict spectral CFL, staged fields and collective energy/divergence diagnostics; [scope and deferred acceptance](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md); [matching-layout checkpoint](docs/DISTRIBUTED_MAXWELL_CHECKPOINT.md) source is available, with restart acceptance deferred; separate coupled ES/EM source models are available | `distributed_maxwell_vacuum`, `step_maxwell!`, `maxwell_cfl`, `em_field_energy`, `distributed_maxwell_diagnostics` |
+| **Distributed periodic Maxwell vacuum** | source implementation of rank-owned 3D CPU spectral KDK over physical PencilArrays, strict spectral CFL, staged fields and collective energy/divergence diagnostics; [scope and deferred acceptance](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md); [checkpoint and repartition](docs/DISTRIBUTED_MAXWELL_CHECKPOINT.md) | `distributed_maxwell_vacuum`, `step_maxwell!`, `maxwell_cfl`, `em_field_energy`, `distributed_maxwell_diagnostics` |
 | **Prescribed-current Yee fields** | 1D current impulses on electric lattices, all-node charge including conducting surfaces, source work and fixed-step modified energy; [scope and example](docs/SOURCED_YEE_FIELDS.md) | `step_maxwell!(model, dt, impulse)`, `yee_electric_charge!`, `yee_source_work`, `yee_modified_energy` |
 | **Closed Yee static particle coupling** | CPU 1D point/CIC charge, longitudinal endpoint impulse and path voltage; optional finite physical-width triangular-cloud family with stationary work-adjoint field ([contract and pending CI](docs/BOUNDED_PARTICLE_COUPLING_PLAN.md)); point/CIC wall-contact models remain open; finite-cloud reflection and capture use separate coupled source candidates | `YeeChargeWorkspace`, `YeeTriangularCloud`, `yee_particle_charge!`, `yee_longitudinal_impulse!`, `yee_longitudinal_voltage`, `yee_longitudinal_field` |
 | **Static composite electrostatic PIC** | source-implemented CPU 1D nested 2:1 hierarchy, unique-leaf mixed Neumann field solve, fixed physical clouds, synchronous Verlet and real coarse/fine crossings, exact charge/work/rounding diagnostics and complete physical restart; [scope and pending acceptance](docs/STATIC_COMPOSITE_ELECTROSTATIC.md). The dynamic families below own regrids; interface self-force/convergence acceptance remains open | `StaticAMRHierarchy1D`, `StaticCompositeElectrostaticPIC`, `init!`, `step!`, `composite_electrostatic_diagnostics`, `patch_electric_field` |
@@ -485,6 +490,10 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
 - `collide_neutral_mcc!` / `ionize_mcc!` — Monte-Carlo elastic scattering off
   a neutral Maxwellian reservoir, and electron-impact ionization with exact
   energy-threshold bookkeeping and unique newborn particle ids.
+- `electron_ion_drift_exchange!` applies homogeneous ion drag with recoil
+  and heating in a finite `ElectronDriftReservoir`. It reports exact
+  stored momentum and energy defects for the supplied relaxation rates.
+  [Equation and scope](docs/ELECTRON_ION_DRIFT_EXCHANGE.md).
 - `apply_radiation_reaction!(ps, E, B, dt; K, c)` — the dominant `γ²` term of
   the reduced Landau–Lifshitz drag, using an exponential substep with the initial
   drag rate held fixed. Float16/32/64 particles are scaled by a factor in [0, 1],
@@ -623,17 +632,17 @@ and ordered collections in a shared directory. Recoverable save failures before
 publication preserve the previous checkpoint. Keep the same grid/layout and
 exclusive directory access during checkpoint I/O; schema 1 checkpoints remain
 readable. A cleanup error after publication leaves the new checkpoint usable.
-The actual-pencil
-[ES model](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md) and
-[vacuum Maxwell model](docs/DISTRIBUTED_MAXWELL_CHECKPOINT.md) have distinct
-matching-layout source schemas and checksummed generations; their runtime/restart
-acceptance is deferred.
+The deterministic actual-pencil solvers preserve their distinct checksummed
+checkpoint schemas. Their opt-in `repartition=true` readers copy carried state
+to a different physical pencil layout. Integrated rank acceptance is pending.
+[ES](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md), [EM](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md),
+[isothermal hybrid](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md), and
+[vacuum Maxwell](docs/DISTRIBUTED_MAXWELL_CHECKPOINT.md).
 
 **I/O.** The synchronous [implicit hybrid](docs/IMPLICIT_HYBRID.md#checkpoint-and-archive)
-has distinct schema-1 checkpoint/archive source support: full fields/particles,
-fixed configuration, integer-time clock/history and last report. Restore permits
-stale destination values and prepares replacements before publication; runtime
-continuation acceptance remains deferred.
+stores completed integer-time fields, particles, history and solver reports.
+Checkpoint and archive use schema 1 for isothermal mode and schema 2 for
+evolving pressure. Restore prepares replacements before publication.
 Field-only `MaxwellVacuum` has [checkpoint/archive source support](docs/MAXWELL_VACUUM_CHECKPOINT.md)
 with distinct synchronized field/clock state and deferred runtime acceptance.
 `save_checkpoint` / `load_checkpoint!` restart `HybridStepper`,
@@ -738,28 +747,28 @@ an explicit compensator policy. The [distributed electrostatic collection](docs/
 now composes it with actual-pencil particle ownership, complete remote CIC
 stencils, direct migration and the shared leapfrog mover. It requires explicit
 `grid_dc=:project` and reports physical and represented-grid charge ledgers
-separately. [Matching-layout ES checkpoint source](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md)
+separately. [ES checkpoint and repartition](docs/DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md)
 retains particles, fields and variable-step phase with detached all-rank restore;
 restart acceptance remains open. A separate [distributed EM core](docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md)
 now composes all-mobile nonrelativistic CIC/Boris motion, corrected midpoint
 current and carried magnetic/velocity phase with staged all-rank publication.
-[Complete matching-layout EM checkpoint source](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md)
+[EM checkpoint and repartition](docs/DISTRIBUTED_EMPIC_CHECKPOINT.md)
 retains particles, all eleven fields and phase verbatim; runtime/restart acceptance,
 broader EM models and scaling remain open. The [actual-pencil isothermal hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 now adds positive-ion collections, frozen-midpoint RK4 magnetic subcycles,
 canonical endpoint prediction and global energy/charge/momentum diagnostics.
 It requires strict density coverage and zero original resistivity/inertia;
 differentiated original-product Ohm range events reject explicitly. Its
-[complete matching-layout checkpoint source](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md)
+[checkpoint and repartition](docs/DISTRIBUTED_HYBRID_CHECKPOINT.md)
 retains all eighteen carried fields and actual particle/clock phase without
 rebuilding predictor moments or E. Broader hybrid closures,
 backends and runtime acceptance remain open; current remote checks are recorded
 in the [audit tracker](docs/DEEP_DEBUG_TRACKER.md#current-progress).
 
-GPU backend storage is exposed through `particle_storage_backend`. The Metal
-extension includes particle gather, deposit and push kernels; the CUDA extension
-currently supplies storage and telemetry. Hybrid and EM field storage remains
-CPU-based, so complete GPU-resident coupled stepping is still planned.
+GPU backend storage is exposed through `particle_storage_backend`. Metal
+provides particle gather, deposit and push kernels. CUDA also has a single-device
+D1/3V Float64 CIC isothermal hybrid lifecycle with resident fields and particles.
+The CUDA lifecycle requires real NVIDIA verification. [Current support](docs/CUDA_HYBRID.md).
 `backend_memory_status` returns independent telemetry counters as nonnegative
 integers fitting `Int`, or `nothing` when unavailable. Every `BackendMemoryStatus`
 constructor enforces that counter contract; [validation details](docs/BACKEND_MEMORY_CONSTRUCTOR_PLAN.md).
