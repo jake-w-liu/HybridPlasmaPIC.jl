@@ -1,7 +1,10 @@
 # OpenHallHybrid checkpoint and archive
 
-This is the distinct schema 1 persistence contract for the CPU D2/3
-`OpenHallHybrid` numerical reservoir family. Source implementation does not
+The CPU D2/3 `OpenHallHybrid` numerical reservoir uses schema 1 for isothermal
+states and schema 2 for evolving pressure. The latter stores the fixed electron
+inlet policy and pressure controller plus the exact initial, last and cumulative
+thermal histories. It checks positive loaded pressure and the represented
+thermal balance before publication. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) Source implementation does not
 establish runtime, stochastic continuation, compiler or resource acceptance.
 Exact integrated remote CI must close for every push; no local Julia or device
 workload was run for this candidate.

@@ -18,6 +18,11 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
 end
 
 function _open_hall_energy_interval(st, f, species)
+    if st.thermal !== nothing
+        energy = _kinetic_energy_rational(species) + _open_hall_magnetic(f.B, st.op) +
+                 _open_hall_electron_internal(st, f.pe)
+        return energy, energy
+    end
     terms = _open_hall_electron_terms(st, f)
     lower, upper = _isothermal_log_bounds(terms, st.controls.log_bits)
     offset = _kinetic_energy_rational(species) + _open_hall_magnetic(f.B, st.op)
@@ -82,10 +87,11 @@ end
 """
     open_hall_diagnostics(model, species=model.owners)
 
-Detached exact particle/source/work scalars and fixed-log-bit energy intervals.
-The electron boundary enthalpy is an endpoint trapezoid estimate; the total
-residual includes unresolved coupling/spatial/time/reservoir terms and is not
-an exact conservation claim. Stored-norm and declared geometry are separate.
+Detached exact particle/source/work scalars and energy intervals. The isothermal
+electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
+the accepted stage quadrature by face and exact represented internal energy.
+The total residual includes coupling, spatial, time and reservoir contributions.
+Stored-norm and declared geometry are separate.
 Private transforms may change while direct B constraints are checked.
 """
 function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
@@ -99,7 +105,7 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
         physical_face = prod(_exact_rational, Base.tail(st.op.L))
         quadrature_face = prod(BigInt(st.op.n[d]) * _exact_rational(st.op.dx[d]) for d = 2:D)
         norm_volume = sum(_exact_rational, st.op.sbp.H) * quadrature_face
-        return (
+        result = (
             time = st.time[],
             step = st.step[],
             phase = :synchronous_integer,
@@ -125,6 +131,13 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             log_bits = st.controls.log_bits,
             scope = :qualified_perpendicular_numerical_reservoir,
         )
+        st.thermal === nothing && return result
+        pressure = (
+            internal_energy = _open_hall_electron_internal(st, st.fields.pe),
+            inflow_pressure = st.thermal.faces,
+            history = deepcopy(st.thermal.history[]),
+        )
+        return merge(result, (electron_pressure = pressure,))
     finally
         st.busy = false
     end

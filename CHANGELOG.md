@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `OpenHallHybrid` supports evolving scalar electron pressure with upwind
+  electron-inlet enthalpy, exact thermal accounting and schema-2 restart.
+  [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md).
 - `ElectronIonCellDrag` evolves spatial electron recoil and heating from
   cell-local ion drift with exact source ledgers and restart.
   [Spatial source](docs/ELECTRON_ION_CELL_DRAG.md).

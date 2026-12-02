@@ -19,6 +19,10 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
     :last_report,
 )
 
+_open_hall_checkpoint_schema(st) = st.thermal === nothing ? 1 : 2
+_open_hall_checkpoint_fields(st) = st.thermal === nothing ? _OPEN_HALL_CHECKPOINT_FIELDS :
+    (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
+
 function _open_hall_checkpoint_keys(s, required)
     _validate_checkpoint_container(s, required)
     length(keys(s)) == length(required) ||
@@ -48,7 +52,10 @@ function _open_hall_checkpoint_rng_metadata(st, s)
         _collisional_rng_metadata(s.rng),
     ) do remember, backing, owned
         _open_hall_register_owned!(remember, backing, owned, st)
-        for value in (s.species, s.fields, s.source, s.last_report, _collisional_rng_buffers(s.rng))
+        thermal = get(s, :thermal_history, nothing)
+        for value in (
+            s.species, s.fields, s.source, s.last_report, thermal, _collisional_rng_buffers(s.rng),
+        )
             _visit_checkpoint_objects(remember, value; backing)
         end
     end
@@ -59,9 +66,9 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     # Existing values/phase/counts/RNG metadata are replaceable; fixed ordinary
     # storage, object identities, policy and stock copy destinations are not.
     _open_hall_binding(st, st.owners; values = false, counts = false)
-    _open_hall_checkpoint_keys(s, _OPEN_HALL_CHECKPOINT_FIELDS)
+    _open_hall_checkpoint_keys(s, _open_hall_checkpoint_fields(st))
     s.integrator === :open_hall_hybrid &&
-        s.schema === 1 &&
+        s.schema === _open_hall_checkpoint_schema(st) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported open Hall checkpoint family, schema or phase"))
@@ -134,6 +141,16 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     _restore_checkpoint_fields!(_hybrid_field_state(fields), s.fields)
     fields.floor_count[] = s.floor_count
     _open_hall_fields(st, fields)
+    if st.thermal !== nothing
+        _open_hall_validate_thermal_history(
+            st, s.thermal_history, fields.pe, s.step, s.last_report, s.source.cumulative,
+        )
+        _open_hall_complete_fields!(st, fields)
+        for name in (:E, :J, :gradp, :ninv)
+            isequal(getproperty(fields, name), getproperty(s.fields, name)) ||
+                throw(ArgumentError("open Hall checkpoint $name differs from completed pressure and fields"))
+        end
+    end
     _open_hall_direct_state(st, fields.B)
     return populations, fields
 end
@@ -147,7 +164,7 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
     _open_hall_boundary(st, species)
     state = (
         integrator = :open_hall_hybrid,
-        schema = 1,
+        schema = _open_hall_checkpoint_schema(st),
         configuration = _open_hall_bound_configuration(st),
         phase = :synchronous_integer,
         initialized = true,
@@ -163,6 +180,9 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
         runtime = _collisional_runtime(),
         last_report = st.last_report,
     )
+    if st.thermal !== nothing
+        state = merge(state, (thermal_history = st.thermal.history[],))
+    end
     # Live metadata links were checked by the boundary owner before detachment.
     # One whole-graph copy preserves actual physical/source/stream values.
     saved = deepcopy(state)
@@ -192,15 +212,17 @@ function _restore_checkpoint_state!(st::OpenHallHybrid, species::AbstractVector,
         saved.step,
         saved.last_dt,
         saved.last_report,
+        st.thermal === nothing ? nothing : saved.thermal_history,
     )
 end
 
 """
     save_checkpoint(path, st::OpenHallHybrid, species)
 
-Atomically save distinct schema1 `:open_hall_hybrid`: complete physical fields,
-ordered particles, synchronous phase, exact source/ID/energy histories, fixed
-policies, detached last report and full stock RNG. Initialized completed
+Atomically save `:open_hall_hybrid` fields, ordered particles, synchronous phase,
+source/ID/energy histories, fixed policy, detached last report and full stock
+RNG. Isothermal states use schema 1. Evolving pressure uses schema 2 with the
+inlet policy and exact thermal history. Initialized completed
 boundaries only. The raw checkpoint has no separate checksum; `archive_run`
 uses the existing checksummed run container.
 """

@@ -526,7 +526,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P32](#p32), [P40](#p40), [P41](#p41).
 
-**Current state:** Broader open closures/thermal/material reservoir problems missing. **Operator status:** open; owner not assigned.
+**Current state:** [Ideal scalar pressure with open electron enthalpy](OPEN_HALL_EVOLVING_PRESSURE.md) has a source implementation, work ledger and restart. Physical qualification, conduction, inertial and material laws remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `src/io/open_hall_checkpoint.jl`.
 

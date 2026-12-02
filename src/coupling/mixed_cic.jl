@@ -62,7 +62,8 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields)
     w = st.work.hall
     # Init/endpoint/force need the completed local field, not a differentiated
     # source certificate. The RHS separately retains its canonical risk reject.
-    _mixed_hall_electric!(f.B, f.n, f.ui, st.model, st.op, w)
+    pressure = st.thermal === nothing ? nothing : f.pe
+    _mixed_hall_electric!(f.B, f.n, f.ui, st.model, st.op, w; pressure)
     copyto!(f.pe, w.pe)
     copyto!(f.ninv, w.ninv)
     for (out, input) in ((f.E, w.E), (f.J, w.J), (f.gradp, w.gradp), (f.lapJ, w.lapJ))

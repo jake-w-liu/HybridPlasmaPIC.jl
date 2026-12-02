@@ -45,12 +45,13 @@ This is an algebraic identity, not a guarantee of native FFT/row symmetry.
 Intermediate Q-inverse and face-lift range is part of the admission boundary.
 
 `MixedHallWorkspace(op)` and
-`mixed_hall_rhs!(out, B, n, ui, physics, op, work)` supply raw isothermal
+`mixed_hall_rhs!(out, B, n, ui, physics, op, work)` supply raw Hall
 induction. The caller provides positive-ion collection-normalized n and ui.
-`physics` must be `HybridModel(IsothermalElectrons{T}(...))` with original
-η=ηH=de2=0. Require finite n≥nfloor without clipping. The method retains
-canonical Te*n → mixed gradient → represented reciprocal, J=curl B,
-completed canonical Ohm rows, and −curl E. A canonical original-product
+Use grid-precision `IsothermalElectrons` to materialize Te*n or supply
+`pressure` explicitly with `EvolvingElectrons`. Both require original
+η=ηH=de2=0 and finite n≥nfloor without clipping. The method retains the
+mixed pressure gradient, represented reciprocal, J=curl B, completed
+canonical Ohm rows, and −curl E. A canonical original-product
 source-risk event rejects: a finite completed local E does not establish a
 representable differentiated original source. No periodic spectral recovery,
 nonlinear pressure-chain rule or hidden projection is substituted.

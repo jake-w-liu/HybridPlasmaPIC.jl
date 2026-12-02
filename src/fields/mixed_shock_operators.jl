@@ -344,10 +344,16 @@ function _mixed_hall_electric!(
     op::MixedShockOperators{D,T},
     work::MixedHallWorkspace{D,T};
     out = (),
+    pressure = nothing,
 ) where {D,T}
-    physics.closure isa IsothermalElectrons{T} ||
-        throw(ArgumentError("mixed Hall requires isothermal electrons at grid precision"))
-    _require_finite_nonnegative_real("Te", physics.closure.Te, T)
+    if pressure === nothing
+        physics.closure isa IsothermalElectrons{T} ||
+            throw(ArgumentError("mixed Hall requires isothermal electrons or explicit evolving pressure"))
+        _require_finite_nonnegative_real("Te", physics.closure.Te, T)
+    else
+        physics.closure isa EvolvingElectrons{T} ||
+            throw(ArgumentError("mixed Hall stored pressure requires grid-precision EvolvingElectrons"))
+    end
     all(_particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
         throw(ArgumentError("mixed Hall requires original η=ηH=de2=0"))
     floor = _require_finite_positive_real("nfloor", physics.nfloor, T)
@@ -355,10 +361,17 @@ function _mixed_hall_electric!(
     for a in _mixed_hall_arrays(work)
         _mixed_array(a, op, "mixed Hall workspace")
     end
-    _mixed_preflight(op, out, (B..., n, ui...); extra = _mixed_hall_arrays(work))
+    inputs = pressure === nothing ? (B..., n, ui...) : (B..., n, ui..., pressure)
+    _mixed_preflight(op, out, inputs; extra = _mixed_hall_arrays(work))
     all(x -> x >= floor, n) ||
         throw(ArgumentError("mixed Hall density must be at least nfloor; clipping is unsupported"))
-    electron_pressure!(work.pe, n, physics.closure)
+    if pressure === nothing
+        electron_pressure!(work.pe, n, physics.closure)
+    else
+        all(>(zero(T)), pressure) ||
+            throw(ArgumentError("mixed Hall stored pressure must be strictly positive"))
+        copyto!(work.pe, pressure)
+    end
     _mixed_finite(work.pe, "mixed Hall pressure")
     for d = 1:D
         _mixed_derivative!(work.gradp[d], work.pe, op, d)
@@ -377,9 +390,11 @@ function _mixed_hall_electric!(
 end
 
 """
-    mixed_hall_rhs!(out, B, n, ui, physics, op, work)
+    mixed_hall_rhs!(out, B, n, ui, physics, op, work; pressure=nothing)
 
-Raw full Hall/isothermal induction, with strict density and η=ηH=de2=0. Reuses
+Raw full Hall induction, with strict density and η=ηH=de2=0. Explicit positive
+`pressure` supplies the stage value for `EvolvingElectrons`. The default
+materializes isothermal pressure. The method reuses
 canonical pressure, reciprocal, completed Ohm rows and Faraday sign. Original-
 product differentiated-source recovery is not supplied: source-risk events
 reject before publication. Return private borrowed E/J/pressure/reciprocal/rate
@@ -393,9 +408,10 @@ function mixed_hall_rhs!(
     ui::NTuple{3,Array{T,D}},
     physics::HybridModel,
     op::MixedShockOperators{D,T},
-    work::MixedHallWorkspace{D,T},
+    work::MixedHallWorkspace{D,T};
+    pressure = nothing,
 ) where {D,T}
-    risk = _mixed_hall_electric!(B, n, ui, physics, op, work; out)
+    risk = _mixed_hall_electric!(B, n, ui, physics, op, work; out, pressure)
     risk && throw(
         ArgumentError(
             "mixed Hall original-product Faraday range recovery is unsupported; a finite local Ohm field does not settle its differentiated source",

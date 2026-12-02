@@ -1,8 +1,9 @@
 # Synchronous open Hall hybrid
 
 `OpenHallHybrid` is a distinct CPU Float32/Float64 D2/3 numerical reservoir
-model: mobile positive ions, CIC, massless isothermal electrons, both x faces
-open, and periodic transverse axes. It uses the actual mixed SBP/Fourier
+model with mobile positive ions, CIC, massless electrons, open x faces and
+periodic transverse axes. The original isothermal closure and an opt-in
+evolving scalar pressure closure are available. [Evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md) It uses the actual mixed SBP/Fourier
 operators and the restrictive perpendicular space `Bx=Jx=0` at both faces.
 Bx is stored zero; differentiated Jx/divergence satisfy configured represented
 residual gates, not a claim of exact native operator identities.
@@ -59,7 +60,9 @@ constraint checks; it does not certify newly mutated fields.
 ## Completed external interval
 
 1. Hold old represented n/ui fixed and evolve B with the nonlinear mixed Hall
-   RHS, explicit tangential SAT and constrained projected RK4 controller.
+   RHS, explicit tangential SAT and constrained projected RK4 controller. The
+   evolving closure advances pressure in those same stages with an electron
+   enthalpy inlet and outflow.
 2. Complete E from the accepted B and those same frozen moments. Gather the
    complete original CIC coefficients at old positions and apply the existing
    original-q,m Boris velocity map for the whole converted duration.
@@ -120,8 +123,9 @@ before bounding the energy change, retaining exact cancellation of shared terms.
 Last and cumulative per-species/face birth/death mass, charge, momentum and
 kinetic exchanges check retained records; kick energy-minus-work defects are
 reported separately.
-The electron boundary enthalpy is an endpoint trapezoid estimate using the
-complete represented `ui_x-Jx*ninv` source. The whole-energy residual includes
+The isothermal electron boundary enthalpy is an endpoint trapezoid estimate
+using the complete represented `ui_x-Jx*ninv` source. The evolving closure
+uses its accepted stage enthalpy quadrature. The whole-energy residual includes
 unresolved electron-reservoir/coupling/spatial/time terms; it is not silently
 identified with zero or with numerical error alone. Stage projection changes are
 reported separately and are not added twice to endpoint magnetic exchanges.

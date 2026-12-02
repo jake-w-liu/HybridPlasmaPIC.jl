@@ -42,6 +42,8 @@ records evidence for the current revision.
 - [docs/OPEN_HALL_HYBRID.md](OPEN_HALL_HYBRID.md) — synchronous mixed-grid full-Hall
   numerical reservoirs, projected field controller, complete CIC/source/ID/RNG
   evolution and signed physical/work diagnostics; remote acceptance remains open.
+- [Open Hall evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) covers the
+  scalar closure, stage Ohm coupling, inlet enthalpy and thermal restart.
 - [docs/OPEN_HALL_HYBRID_CHECKPOINT.md](OPEN_HALL_HYBRID_CHECKPOINT.md) — full
   physical/source/RNG schema, detached prepared restore and checksummed archives.
 
