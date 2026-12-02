@@ -104,9 +104,11 @@ requires the same fixed geometry, bath and interior diffusion configuration,
 and validates the signed and cumulative energy balances before publication.
 Insulated schemas 1–3 keep their existing payloads.
 
-Any prescribed face selects schema 5. Restore requires the fixed fluxes
-and verifies signed last and cumulative ideal heat against the saved
-interval and exact cumulative source time. The full boundary and pressure
-energy receipts still close after adding ideal net outward heat. Runtime
-qualification includes independent insulated, mixed and prescribed modes,
-flux exhaustion and retry, schema-5 continuation and whole-step cost.
+A prescribed face selects schema 5 for scalar or disabled interior
+conduction. A fixed-axis conductivity tuple uses schema 6 with either
+boundary policy. Restore requires the fixed fluxes and verifies signed last
+and cumulative ideal heat against the saved interval and exact cumulative
+source time. The full boundary and pressure energy receipts still close
+after adding ideal net outward heat. Runtime qualification includes
+independent insulated, mixed and prescribed modes, flux exhaustion and
+retry, continuation and whole-step cost.

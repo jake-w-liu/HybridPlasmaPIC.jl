@@ -20,7 +20,9 @@ using HybridPlasmaPIC, Printf
 if !isdefined(@__MODULE__, :ReferenceProvenance)
     include(joinpath(@__DIR__, "..", "reference_provenance.jl"))
 end
-include(joinpath(@__DIR__, "profiles.jl"))
+if !isdefined(@__MODULE__, :_ShockProfileSnapshot)
+    include(joinpath(@__DIR__, "profiles.jl"))
+end
 
 # compression, overshoot, shock-frame M_A from a wall-frame Bz(x) profile (cells, hx=1 d_i;
 # wall/downstream at low x, upstream at high x; taui = run time in Ω_ci⁻¹; Vd = drift Mach).
