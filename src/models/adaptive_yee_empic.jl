@@ -24,10 +24,45 @@ struct _AdaptiveYeeThermalEvent{T<:Union{Float32,Float64}}
     outgoing::NTuple{3,T}
 end
 
+struct _AdaptiveYeeCaptureEvent{T<:Union{Float32,Float64}}
+    population::Int
+    particle::Int
+    parameter::_CompositeQ
+    sides::NTuple{3,Int8}
+    start::NTuple{3,T}
+    point::_AdaptiveYeePoint
+    incoming::NTuple{3,T}
+    id::UInt64
+    tag::UInt32
+    weight::T
+end
+
+struct _AdaptiveYeeCaptureAmounts
+    charge::_CompositeQ
+    momentum::_AdaptiveYeePoint
+    energy::_CompositeQ
+end
+
+function _aep_zero_capture_amounts()
+    z = zero(_CompositeQ)
+    return _AdaptiveYeeCaptureAmounts(z, (z, z, z), z)
+end
+
+struct _AdaptiveYeeCaptureState
+    sites::Dict{_AdaptiveYeePoint,_CompositeQ}
+    charge::Vector{_CompositeQ}
+    initial_counts::Vector{Int}
+    initial_charge::Vector{_CompositeQ}
+    counts::Vector{Int}
+    population_charge::Vector{_CompositeQ}
+    faces::Matrix{_AdaptiveYeeCaptureAmounts}
+end
+
 const _AdaptiveYeeWallEvents{T<:Union{Float32,Float64}} = Union{
     Vector{_AdaptiveYeeWallEvent{T}},
     Vector{_AdaptiveYeeRestitutionEvent},
     Vector{_AdaptiveYeeThermalEvent{T}},
+    Vector{_AdaptiveYeeCaptureEvent{T}},
 }
 const _AdaptiveYeeFaceTemperatures = NTuple{3,NTuple{2,_AdaptiveYeePoint}}
 
@@ -72,6 +107,8 @@ closed-wall endpoints. Restitution coefficients give the lower and upper
 face values for each axis. The thermal policy also admits wall endpoints
 and samples a flux-weighted outgoing distribution. Set three temperature
 components for each PEC face in lower/upper axis order and pass a wall seed.
+The capture policy stops drift at the first PEC contact, removes the particle,
+and retains its signed charge on the collector surface.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 """
@@ -89,6 +126,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     _candidate::Vector{_ElectrostaticHostParticle{3,T}}
     _wall_events::_AdaptiveYeeWallEvents{T}
     _candidate_wall_events::_AdaptiveYeeWallEvents{T}
+    _capture::Union{Nothing,_AdaptiveYeeCaptureState}
     last_kinetic_change::_CompositeQ
     _regrid_count::Int
     _mesh_work::_CompositeQ
@@ -112,9 +150,10 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     ) where {T,R}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
-        particle_boundary in (:reject, :specular, :restitution, :thermal) || throw(
-            ArgumentError("adaptive EMPIC particle boundary must be :reject, :specular, :restitution or :thermal"),
-        )
+        particle_boundary in (:reject, :specular, :restitution, :thermal, :capture) ||
+            throw(ArgumentError("unsupported adaptive EMPIC particle boundary"))
+        particle_boundary === :capture && all(coupling.topology.periodic_axes) &&
+            throw(ArgumentError("adaptive EMPIC capture requires a PEC face"))
         temperatures, seed = _aep_thermal_configuration(
             wall_temperature, wall_seed, particle_boundary, coupling.topology.periodic_axes,
         )
@@ -128,6 +167,8 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             _AdaptiveYeeThermalEvent{T}[]
         elseif particle_boundary === :restitution
             _AdaptiveYeeRestitutionEvent[]
+        elseif particle_boundary === :capture
+            _AdaptiveYeeCaptureEvent{T}[]
         else
             _AdaptiveYeeWallEvent{T}[]
         end
@@ -145,6 +186,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             _ElectrostaticHostParticle{3,T}[],
             events,
             similar(events),
+            nothing,
             zero(_CompositeQ),
             0,
             zero(_CompositeQ),
@@ -177,7 +219,9 @@ end
 _aep_specular(model) = model.particle_boundary === :specular
 _aep_restitution(model) = model.particle_boundary === :restitution
 _aep_thermal(model) = model.particle_boundary === :thermal
+_aep_capture(model) = model.particle_boundary === :capture
 _aep_wall_trace(model) = model.particle_boundary !== :reject
+_aep_resident_wall_trace(model) = _aep_wall_trace(model) && !_aep_capture(model)
 _aep_face_index(side) = side < 0 ? 1 : 2
 
 function _aep_wall_coefficients(coefficients, policy, periodic)
@@ -266,8 +310,8 @@ function _aep_validate_particles(
     return nothing
 end
 
-function _aep_charge(coupling, background, species, wall_trace)
-    charge = copy(background)
+function _aep_charge(coupling, background, species, wall_trace, capture = nothing)
+    charge = _aep_background_and_capture(background, capture)
     for ps in species, p in eachindex(ps.weight)
         q = _yee_macrocharge(ps, p, Val(true))
         iszero(q) && continue
@@ -277,8 +321,24 @@ function _aep_charge(coupling, background, species, wall_trace)
     return _ams_charge(coupling.topology, charge)
 end
 
-_aep_charge(model, species) =
-    _aep_charge(model.coupling, model._background, species, _aep_wall_trace(model))
+_aep_charge(model, species) = _aep_charge(
+    model.coupling, model._background, species, _aep_resident_wall_trace(model), model._capture,
+)
+
+_aep_background_and_capture(background, ::Nothing) = copy(background)
+_aep_background_and_capture(background, capture::_AdaptiveYeeCaptureState) = background + capture.charge
+
+_aep_population_charge(ps) =
+    _exact_rational(ps.q) * sum(_exact_rational, ps.weight; init = zero(_CompositeQ))
+
+function _aep_initial_capture(coupling, particles)
+    z = zero(_CompositeQ)
+    return _AdaptiveYeeCaptureState(
+        Dict{_AdaptiveYeePoint,_CompositeQ}(), fill(z, length(coupling.topology.vertices)),
+        Int[length(ps.weight) for ps in particles], _CompositeQ[_aep_population_charge(ps) for ps in particles],
+        zeros(Int, length(particles)), fill(z, length(particles)), fill(_aep_zero_capture_amounts(), 2, 3),
+    )
+end
 
 function _aep_initial_fields(field, charge, electric, magnetic)
     topology = field.topology
@@ -309,13 +369,17 @@ function init!(
         sourced = model._sourced
         field = sourced._field
         _ams_storage(sourced)
-        _aep_validate_particles(model.coupling, species; wall_trace = _aep_wall_trace(model))
+        _aep_validate_particles(model.coupling, species; wall_trace = _aep_resident_wall_trace(model))
         particles = _aep_copy(species, T)
         candidate = _aep_copy(particles, T)
-        charge = _aep_charge(model, particles)
+        capture = _aep_capture(model) ? _aep_initial_capture(model.coupling, particles) : nothing
+        charge = _aep_charge(
+            model.coupling, model._background, particles, _aep_resident_wall_trace(model), capture,
+        )
         e, b = _aep_initial_fields(field, charge, electric, magnetic)
         _ams_initialize!(sourced, e, b, charge)
         model._particles, model._candidate = particles, candidate
+        model._capture = capture
         empty!(model._wall_events)
         empty!(model._candidate_wall_events)
         model.last_kinetic_change = zero(_CompositeQ)
@@ -430,7 +494,13 @@ end
 function _aep_validate_wall_events(
     model::AdaptiveYeeEMPIC{T}, events, species, step, dt;
     verify_endpoint = (key, d, x) -> _aep_wall_endpoint_match(species[key[1]].x[d][key[2]], x),
+    later_captures = nothing,
 ) where {T}
+    if _aep_capture(model)
+        events isa Vector{_AdaptiveYeeCaptureEvent{T}} ||
+            throw(ArgumentError("adaptive EMPIC requires canonical capture wall records"))
+        return _aep_validate_capture_events(model, events, species, step, dt, later_captures)
+    end
     if _aep_thermal(model)
         events isa Vector{_AdaptiveYeeThermalEvent{T}} ||
             throw(ArgumentError("adaptive EMPIC requires canonical thermal wall records"))
@@ -592,6 +662,7 @@ function _aep_validate_thermal_events(
 end
 
 function _aep_wall_receipts(model)
+    _aep_capture(model) && return _aep_capture_receipts(model._wall_events, model._particles, model._capture)
     _aep_thermal(model) && return _aep_thermal_receipts(model._wall_events, model._particles)
     impulse = fill(zero(_CompositeQ), 2, 3)
     work = zero(_CompositeQ)
@@ -774,6 +845,246 @@ function _aep_touching_pec_faces(point, lengths, periodic)
     end
 end
 
+function _aep_canonical_wall_point(point, lengths, periodic)
+    return ntuple(d -> periodic[d] ? mod(point[d], lengths[d]) : point[d], 3)
+end
+
+function _aep_capture_amount(event, ps)
+    Q = _exact_rational
+    w = Q(event.weight)
+    v = map(Q, event.incoming)
+    mass = w * Q(ps.m)
+    return _AdaptiveYeeCaptureAmounts(w * Q(ps.q), map(u -> mass * u, v), mass * sum(abs2, v) / 2)
+end
+
+function _aep_add_capture_faces!(faces, sides, amount)
+    share = count(!iszero, sides)
+    for (d, side) in enumerate(sides)
+        iszero(side) && continue
+        f = _aep_face_index(side)
+        old = faces[f, d]
+        faces[f, d] = _AdaptiveYeeCaptureAmounts(
+            old.charge + amount.charge / share,
+            map((a, b) -> a + b / share, old.momentum, amount.momentum),
+            old.energy + amount.energy / share,
+        )
+    end
+    return nothing
+end
+
+function _aep_stage_capture(capture)
+    # Exact rows and initial inventory are read-only. Only the collections
+    # that receive new impacts must be detached for an attempted step.
+    return _AdaptiveYeeCaptureState(
+        copy(capture.sites), copy(capture.charge), capture.initial_counts, capture.initial_charge,
+        copy(capture.counts), copy(capture.population_charge), copy(capture.faces),
+    )
+end
+
+function _aep_record_capture!(capture, event, ps, coupling)
+    amount = _aep_capture_amount(event, ps)
+    s = event.population
+    capture.counts[s] = Base.checked_add(capture.counts[s], 1)
+    capture.population_charge[s] += amount.charge
+    _aep_add_capture_faces!(capture.faces, event.sides, amount)
+    iszero(amount.charge) && return nothing
+    point = event.point
+    charge = get(capture.sites, point, zero(_CompositeQ)) + amount.charge
+    if iszero(charge)
+        delete!(capture.sites, point)
+    else
+        capture.sites[point] = charge
+    end
+    _ayc_nodal_charge!(capture.charge, coupling, point, amount.charge; wall_trace = true)
+    return nothing
+end
+
+function _aep_capture_surface(coupling, field, sites)
+    z = zero(_CompositeQ)
+    charge = fill(z, length(coupling.topology.vertices))
+    lengths = map(_exact_rational, coupling.topology.L)
+    periodic = coupling.topology.periodic_axes
+    for (point, amount) in sites
+        all(isfinite, point) && isfinite(amount) && !iszero(amount) &&
+            point == _aep_canonical_wall_point(point, lengths, periodic) &&
+            any(!iszero, _aep_touching_pec_faces(point, lengths, periodic)) ||
+            throw(ArgumentError("adaptive EMPIC capture site is not a canonical PEC point"))
+        _ayc_nodal_charge!(charge, coupling, point, amount; wall_trace = true)
+    end
+    _aep_capture_support(field, charge)
+    sum(charge; init = z) == sum(values(sites); init = z) ||
+        throw(ArgumentError("adaptive EMPIC capture projection changed the deposited charge"))
+    return charge
+end
+
+function _aep_capture_support(field, charge)
+    free = field._hodge.free_vertices
+    all(i -> !free[i] || iszero(charge[i]), eachindex(free)) ||
+        throw(ArgumentError("adaptive EMPIC collector charge has bulk nodal support"))
+    return nothing
+end
+
+function _aep_validate_capture_state(model, capture, species, step; coupling = model.coupling, field = model._sourced._field)
+    if !_aep_capture(model)
+        capture === nothing || throw(ArgumentError("adaptive EMPIC boundary does not own a collector"))
+        return nothing
+    end
+    capture isa _AdaptiveYeeCaptureState ||
+        throw(ArgumentError("adaptive EMPIC capture ledger is missing"))
+    length(capture.initial_counts) == length(capture.initial_charge) ==
+        length(capture.counts) == length(capture.population_charge) == length(species) ||
+        throw(ArgumentError("adaptive EMPIC capture population dimensions differ"))
+    for (s, ps) in enumerate(species)
+        count = capture.counts[s]
+        lost = capture.population_charge[s]
+        count >= 0 && BigInt(count) + length(ps.weight) == capture.initial_counts[s] &&
+            isfinite(lost) && (iszero(lost) || (count > 0 && sign(lost) == sign(ps.q))) &&
+            capture.initial_charge[s] == _aep_population_charge(ps) + lost ||
+            throw(ArgumentError("adaptive EMPIC live and captured population inventories differ"))
+    end
+    total_count = sum(BigInt, capture.counts; init = BigInt(0))
+    total_count <= BigInt(step) * model.max_wall_contacts ||
+        throw(ArgumentError("adaptive EMPIC captured inventory exceeds its phase budget"))
+    size(capture.faces) == (2, 3) ||
+        throw(ArgumentError("adaptive EMPIC capture face ledger has the wrong shape"))
+    for d in 1:3, f in 1:2
+        a = capture.faces[f, d]
+        isfinite(a.charge) && all(isfinite, a.momentum) && isfinite(a.energy) && a.energy >= 0 &&
+            (f == 1 ? a.momentum[d] <= 0 : a.momentum[d] >= 0) ||
+            throw(ArgumentError("adaptive EMPIC capture face amounts are invalid"))
+        if iszero(total_count) || coupling.topology.periodic_axes[d]
+            iszero(a.charge) && all(iszero, a.momentum) && iszero(a.energy) ||
+                throw(ArgumentError("adaptive EMPIC capture has a receipt on an inactive face"))
+        end
+    end
+    (total_count > 0 || isempty(capture.sites)) ||
+        throw(ArgumentError("adaptive EMPIC has wall sites without captured particles"))
+    z = zero(_CompositeQ)
+    sum(a -> a.charge, capture.faces) == sum(capture.population_charge; init = z) ==
+        sum(values(capture.sites); init = z) ||
+        throw(ArgumentError("adaptive EMPIC capture surface, face and population charges differ"))
+    isequal(_aep_capture_surface(coupling, field, capture.sites), capture.charge) ||
+        throw(ArgumentError("adaptive EMPIC collector cochain differs from the exact surface sites"))
+    return nothing
+end
+
+function _aep_capture_step_amounts(events, particles)
+    faces = fill(_aep_zero_capture_amounts(), 2, 3)
+    count_by_population = zeros(Int, length(particles))
+    charge_by_population = zeros(_CompositeQ, length(particles))
+    contact_count = 0
+    for event in events
+        s = event.population
+        amount = _aep_capture_amount(event, particles[s])
+        contact_count = Base.checked_add(contact_count, count(!iszero, event.sides))
+        count_by_population[s] = Base.checked_add(count_by_population[s], 1)
+        charge_by_population[s] += amount.charge
+        _aep_add_capture_faces!(faces, event.sides, amount)
+    end
+    return (; faces, contact_count, count_by_population, charge_by_population)
+end
+
+_aep_report_events(::Nothing, events) = events
+_aep_report_events(report::_AdaptiveYeeSubcycleReport, events) =
+    Iterators.flatten(entry.wall_events for entry in report.inner)
+
+function _aep_validate_capture_history(capture, events, particles)
+    capture === nothing && return nothing
+    recent = _aep_capture_step_amounts(events, particles)
+    for (s, ps) in enumerate(particles)
+        older_count = capture.counts[s] - recent.count_by_population[s]
+        older_charge = capture.population_charge[s] - recent.charge_by_population[s]
+        older_count >= 0 && (iszero(older_charge) || (older_count > 0 && sign(older_charge) == sign(ps.q))) ||
+            throw(ArgumentError("adaptive EMPIC recent captures exceed the population history"))
+    end
+    for (latest, total) in zip(recent.faces, capture.faces)
+        latest.energy <= total.energy ||
+            throw(ArgumentError("adaptive EMPIC recent capture energy exceeds its collector history"))
+    end
+    if recent.count_by_population == capture.counts
+        for (latest, total) in zip(recent.faces, capture.faces)
+            latest.charge == total.charge && latest.momentum == total.momentum && latest.energy == total.energy ||
+                throw(ArgumentError("adaptive EMPIC collector receipts differ from complete captures"))
+        end
+        sites = Dict{_AdaptiveYeePoint,_CompositeQ}()
+        for event in events
+            charge = get(sites, event.point, zero(_CompositeQ)) +
+                _aep_capture_amount(event, particles[event.population]).charge
+            if iszero(charge)
+                delete!(sites, event.point)
+            else
+                sites[event.point] = charge
+            end
+        end
+        isequal(sites, capture.sites) ||
+            throw(ArgumentError("adaptive EMPIC collector sites differ from complete captures"))
+    end
+    return nothing
+end
+
+function _aep_capture_receipts(events, particles, capture)
+    amounts = _aep_capture_step_amounts(events, particles)
+    faces = amounts.faces
+    energy = sum(a -> a.energy, faces)
+    impulse = ntuple(d -> ntuple(f -> faces[f, d].momentum, 2), 3)
+    return (
+        wall_contact_count = amounts.contact_count,
+        wall_vector_impulse = impulse,
+        wall_impulse = ntuple(d -> ntuple(f -> impulse[d][f][d], 2), 3),
+        wall_energy = energy,
+        wall_work = -energy,
+        wall_velocity_roundoff_work = zero(_CompositeQ),
+        wall_events = deepcopy(events),
+        collected = (
+            count = length(events), cumulative_count = deepcopy(capture.counts),
+            cumulative_population_charge = deepcopy(capture.population_charge),
+            surface_charge = deepcopy(capture.charge), last_faces = deepcopy(faces),
+            cumulative_faces = deepcopy(capture.faces),
+        ),
+    )
+end
+
+function _aep_validate_capture_events(model, events, particles, step, dt, later)
+    isempty(events) && return nothing
+    step > 0 && dt > 0 || throw(ArgumentError("adaptive EMPIC capture history needs an accepted step"))
+    h = _exact_rational(dt)
+    topology = model.coupling.topology
+    lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
+    counts = zeros(Int, length(particles))
+    seen = Set{Tuple{Int,Int}}()
+    previous = (zero(_CompositeQ), 0, 0)
+    budget = model.max_wall_contacts
+    for event in events
+        s, p = event.population, event.particle
+        1 <= s <= length(particles) && p > 0 && !((s, p) in seen) ||
+            throw(ArgumentError("adaptive EMPIC capture source slot is invalid or repeated"))
+        key = (event.parameter, s, p)
+        isfinite(event.parameter) && 0 < event.parameter <= 1 && isless(previous, key) &&
+            all(isfinite, event.start) && all(isfinite, event.incoming) &&
+            isfinite(event.weight) && event.weight >= 0 ||
+            throw(ArgumentError("adaptive EMPIC capture event ordering or inputs are invalid"))
+        start, velocity = map(_exact_rational, event.start), map(_exact_rational, event.incoming)
+        all(d -> periodic[d] ? 0 <= start[d] < lengths[d] : 0 < start[d] < lengths[d], 1:3) ||
+            throw(ArgumentError("adaptive EMPIC capture start leaves the strict particle domain"))
+        interval, sides = _aep_next_contact(start, velocity, lengths, periodic, h)
+        point = _aep_canonical_wall_point(map((x, u) -> x + interval * u, start, velocity), lengths, periodic)
+        contacts = count(!iszero, sides)
+        0 < contacts <= budget && event.parameter == interval / h &&
+            event.sides == sides && event.point == point ||
+            throw(ArgumentError("adaptive EMPIC capture differs from the first exact PEC intersection"))
+        budget -= contacts
+        counts[s] += 1
+        push!(seen, (s, p))
+        previous = key
+    end
+    for (s, p) in seen
+        later_count = later === nothing ? 0 : later[s]
+        p <= Base.checked_add(length(particles[s].weight), Base.checked_add(counts[s], later_count)) ||
+            throw(ArgumentError("adaptive EMPIC capture source slot exceeds its starting population"))
+    end
+    return nothing
+end
+
 function _aep_thermal_velocity(
     model::AdaptiveYeeEMPIC{T}, ps, p, step, population, ordinal, sides,
 ) where {T}
@@ -906,7 +1217,9 @@ function _aep_drift!(output, p, before, velocity, tau, h, lengths, periodic)
     end
 end
 
-function _aep_begin_particles!(model, source, destination, events, e, b, tau, h, factors, step)
+function _aep_begin_particles!(
+    model, source, destination, events, e, b, tau, h, factors, step, capture,
+)
     coupling = model.coupling
     lengths, periodic = coupling.topology.L, coupling.topology.periodic_axes
     exact_lengths = map(_exact_rational, lengths)
@@ -914,8 +1227,14 @@ function _aep_begin_particles!(model, source, destination, events, e, b, tau, h,
     event_driven = _aep_restitution(model) || _aep_thermal(model)
     remaining = model.max_wall_contacts
     empty!(events)
-    before_charge = copy(model._background)
-    after_charge = copy(before_charge)
+    before_charge = _aep_background_and_capture(model._background, capture)
+    after_charge = copy(model._background)
+    removed = if capture === nothing
+        nothing
+    else
+        _pic_prepare_species_stages!(destination, source)
+        [Int[] for _ in source]
+    end
     impulse = fill(zero(_CompositeQ), length(coupling.topology.edges))
     half = h / 2
     for (s, (old, next, factor)) in enumerate(zip(source, destination, factors))
@@ -925,7 +1244,38 @@ function _aep_begin_particles!(model, source, destination, events, e, b, tau, h,
             velocity = ntuple(d -> old.v[d][p], 3)
             kicked = _aep_kick(coupling, e, b, point, velocity, factor, half, wall_trace)
             charge = _yee_macrocharge(old, p, Val(true))
-            if event_driven
+            if removed !== nothing
+                velocity_q = map(_exact_rational, kicked)
+                interval, sides = _aep_next_contact(point, velocity_q, exact_lengths, periodic, h)
+                finish = map((a, u) -> a + interval * u, point, velocity_q)
+                if any(!iszero, sides)
+                    contacts = count(!iszero, sides)
+                    interval > 0 && contacts <= remaining ||
+                        throw(ArgumentError("adaptive EMPIC capture exceeds its contact budget or starts on a wall"))
+                    remaining -= contacts
+                    site = _aep_canonical_wall_point(finish, exact_lengths, periodic)
+                    event = _AdaptiveYeeCaptureEvent(
+                        s, p, interval / h, sides, x, site, kicked, old.id[p], old.tag[p], old.weight[p],
+                    )
+                    capture === model._capture && (capture = _aep_stage_capture(capture))
+                    _aep_record_capture!(capture, event, old, coupling)
+                    push!(events, event)
+                    push!(removed[s], p)
+                    if !iszero(charge)
+                        _ayc_nodal_charge!(before_charge, coupling, point, charge)
+                        _ayc_lifted_segment_current!(
+                            impulse, coupling, point, finish, charge, exact_lengths, periodic,
+                        )
+                    end
+                    continue
+                end
+                finish = _aep_reflected_endpoint!(model, next, p, finish, exact_lengths, periodic)
+                if !iszero(charge)
+                    _ayc_lifted_segment_current!(
+                        impulse, coupling, point, finish, charge, exact_lengths, periodic,
+                    )
+                end
+            elseif event_driven
                 kicked, used = _aep_contact_drift!(
                     model, events, next, s, p, point, kicked, h, impulse, charge,
                     exact_lengths, periodic, remaining, step,
@@ -955,16 +1305,29 @@ function _aep_begin_particles!(model, source, destination, events, e, b, tau, h,
             end
         end
     end
-    return AdaptiveYeeCurrent(coupling.topology, before_charge, after_charge, impulse)
+    if capture !== nothing
+        _aep_capture_support(model._sourced._field, capture.charge)
+        after_charge += capture.charge
+        sort!(events; by = event -> (event.parameter, event.population, event.particle))
+    end
+    current = AdaptiveYeeCurrent(coupling.topology, before_charge, after_charge, impulse)
+    return current, capture, removed
 end
 
-function _aep_finish_particles!(model, source, destination, e, b, half, factors)
+function _aep_finish_particles!(model, source, destination, e, b, half, factors, removed)
     Q = _exact_rational
     change = zero(_CompositeQ)
     wall_trace = _aep_wall_trace(model)
-    for (old, next, factor) in zip(source, destination, factors)
+    for (s, (old, next, factor)) in enumerate(zip(source, destination, factors))
         half_mass = Q(old.m) / 2
+        absorbed = removed === nothing ? nothing : removed[s]
+        capture_index = 1
         for p in eachindex(old.weight)
+            if absorbed !== nothing && capture_index <= length(absorbed) && p == absorbed[capture_index]
+                change -= half_mass * Q(old.weight[p]) * sum(v -> abs2(Q(v[p])), old.v)
+                capture_index += 1
+                continue
+            end
             point = ntuple(d -> Q(next.x[d][p]), 3)
             velocity = ntuple(d -> next.v[d][p], 3)
             kicked = _aep_kick(model.coupling, e, b, point, velocity, factor, half, wall_trace)
@@ -980,21 +1343,28 @@ function _aep_finish_particles!(model, source, destination, e, b, half, factors)
             iszero(delta_speed_squared) ||
                 (change += half_mass * Q(old.weight[p]) * delta_speed_squared)
         end
+        if absorbed !== nothing && !isempty(absorbed)
+            for array in _aep_arrays(next)
+                deleteat!(array, absorbed)
+            end
+        end
     end
     return change
 end
 
 function _aep_substep!(
     model, source, destination, events, e, b, charge, dt, h, factors, clock,
-    ends = nothing,
+    ends = nothing, capture = model._capture,
 )
-    current = _aep_begin_particles!(model, source, destination, events, e, b, dt, h, factors, clock[2])
+    current, capture, removed = _aep_begin_particles!(
+        model, source, destination, events, e, b, dt, h, factors, clock[2], capture,
+    )
     sourced = model._sourced
     after, impulse = _ams_transition(sourced, charge, current)
     candidate = _ams_field_candidate(sourced._field, dt, e, b, charge, after, impulse, clock)
     delta = _aep_finish_particles!(
         model, source, destination, candidate.electric_stored, candidate.magnetic_stored, h / 2,
-        factors,
+        factors, removed,
     )
     if ends === nothing
         _aep_validate_wall_events(model, events, destination, candidate.step, dt)
@@ -1007,7 +1377,7 @@ function _aep_substep!(
         end
         _aep_validate_wall_events(model, events, destination, candidate.step, dt; verify_endpoint)
     end
-    return (; charge = after, field = candidate, kinetic_change = delta)
+    return (; charge = after, field = candidate, kinetic_change = delta, capture)
 end
 
 function _aep_publish_step!(model, particles, result, dt, report = nothing)
@@ -1018,6 +1388,7 @@ function _aep_publish_step!(model, particles, result, dt, report = nothing)
         dt, candidate.roundoff_work,
     )
     _ams_publish_charge!(sourced, result.charge, candidate.current_work)
+    model._capture = result.capture
     model._particles, model._candidate = particles, model._particles
     model._wall_events, model._candidate_wall_events =
         model._candidate_wall_events, model._wall_events
@@ -1053,7 +1424,7 @@ function _aep_subcycle_locked!(
         ends = T[]
         result = _aep_substep!(
             model, source, destination, events, candidate.electric_stored,
-            candidate.magnetic_stored, result.charge, dt, h, factors, clock, ends,
+            candidate.magnetic_stored, result.charge, dt, h, factors, clock, ends, result.capture,
         )
         inner[i] = _aep_inner_receipt(result, events, ends)
         source = destination
@@ -1136,7 +1507,11 @@ function _aep_same_wall_event(a::_AdaptiveYeeThermalEvent, b::_AdaptiveYeeTherma
            isequal(a.incoming, b.incoming) && isequal(a.outgoing, b.outgoing)
 end
 
-function _aep_validate_inner_wall(model, entry, particles, step, dt, latest)
+function _aep_same_wall_event(a::_AdaptiveYeeCaptureEvent, b::_AdaptiveYeeCaptureEvent)
+    return typeof(a) === typeof(b) && all(name -> isequal(getfield(a, name), getfield(b, name)), fieldnames(typeof(a)))
+end
+
+function _aep_validate_inner_wall(model, entry, particles, step, dt, latest, later_captures)
     positions = entry.wall_endpoints
     index = 0
     function verify_endpoint(key, d, expected)
@@ -1148,7 +1523,7 @@ function _aep_validate_inner_wall(model, entry, particles, step, dt, latest)
         return nothing
     end
     _aep_validate_wall_events(
-        model, entry.wall_events, particles, step, dt; verify_endpoint,
+        model, entry.wall_events, particles, step, dt; verify_endpoint, later_captures,
     )
     index == length(positions) ||
         throw(ArgumentError("adaptive EMPIC substep has extra wall endpoint history"))
@@ -1188,13 +1563,20 @@ function _aep_validate_subcycle(
         all(pair -> _aep_same_wall_event(pair...), zip(last.wall_events, events)) ||
         throw(ArgumentError("adaptive EMPIC final inner receipt differs from its published phase"))
 
-    for (i, entry) in enumerate(report.inner)
+    later_captures = _aep_capture(model) ? zeros(Int, length(particles)) : nothing
+    for i in reverse(eachindex(report.inner))
+        entry = report.inner[i]
         all(isfinite, (entry.current_work, entry.roundoff_work, entry.kinetic_change)) ||
             throw(ArgumentError("adaptive EMPIC inner work receipt must be finite"))
         _aep_validate_inner_wall(
             model, entry, particles, report.field.start_step + i, phase.last_dt,
-            i == report.field.substeps,
+            i == report.field.substeps, later_captures,
         )
+        if later_captures !== nothing
+            for event in entry.wall_events
+                later_captures[event.population] = Base.checked_add(later_captures[event.population], 1)
+            end
+        end
     end
     sum(entry -> entry.current_work, report.inner) == report.field.current_work &&
         sum(entry -> entry.roundoff_work, report.inner) == report.field.roundoff_work &&
@@ -1299,7 +1681,15 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     next_field = next_sourced._field
     _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
     background = _aep_background(next, model.background_density)
-    charge = _aep_charge(next, background, model._particles, _aep_wall_trace(model))
+    capture = model._capture
+    if capture !== nothing
+        surface = _aep_capture_surface(next, next_field, capture.sites)
+        capture = _AdaptiveYeeCaptureState(
+            capture.sites, surface, capture.initial_counts, capture.initial_charge,
+            capture.counts, capture.population_charge, capture.faces,
+        )
+    end
+    charge = _aep_charge(next, background, model._particles, _aep_resident_wall_trace(model), capture)
     sum(charge; init = zero(_CompositeQ)) == sum(old_sourced._charge; init = zero(_CompositeQ)) ||
         throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
 
@@ -1351,6 +1741,7 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     )
     _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
     model.coupling, model._sourced, model._background = next, next_sourced, background
+    model._capture = capture
     model._regrid_count, model._mesh_work, model._last_regrid = count, work, report
     return model
 end
@@ -1520,9 +1911,11 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
             ),
         )
         if _aep_wall_trace(model)
+            _aep_validate_capture_state(model, model._capture, model._particles, field.step)
+            _aep_validate_capture_history(model._capture, model._wall_events, model._particles)
             wall = _aep_wall_receipts(model)
             account = merge(account, wall)
-            if _aep_restitution(model) || _aep_thermal(model)
+            if _aep_restitution(model) || _aep_thermal(model) || _aep_capture(model)
                 account = merge(
                     account,
                     (; particle_work_defect_after_wall =
@@ -1538,11 +1931,20 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                 diagnostics.modified_energy, _aep_mesh_ledger(model); kinetic,
             )
             account = merge(account, (; last_subcycle = deepcopy(subcycle)))
+            events = _aep_report_events(subcycle, model._wall_events)
             if _aep_thermal(model)
-                events = Iterators.flatten(entry.wall_events for entry in subcycle.inner)
                 ledger = _aep_thermal_ledger(events, model._particles)
                 heat = sum(sum, ledger.wall_heat_by_face)
                 account = merge(account, (subcycle_thermal_wall = merge(ledger, (wall_heat = heat,)),))
+            elseif _aep_capture(model)
+                _aep_validate_capture_history(model._capture, events, model._particles)
+                amounts = _aep_capture_step_amounts(events, model._particles)
+                account = merge(account, (
+                    subcycle_capture = (
+                        count = amounts.count_by_population, charge = amounts.charge_by_population,
+                        faces = amounts.faces, wall_energy = sum(a -> a.energy, amounts.faces),
+                    ),
+                ))
             end
         end
         iszero(model._regrid_count) && return account

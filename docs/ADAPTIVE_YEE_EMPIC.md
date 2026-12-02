@@ -157,7 +157,8 @@ and automatic regrids keep the physical-step receipts and record subsequent
 mesh work separately. The stored `h` must still fit the new field bound.
 
 The additional receipts use checkpoint schema 5 until another successful
-ordinary step replaces them. Restore validates the inner clock and totals,
+ordinary step replaces them. Thermal and capture walls record the grouped
+history in their own schemas. Restore validates the inner clock and totals,
 rechecks saved contact geometry and the last interval's actual ending
 positions, and matches the final modified field energy after applying any
 subsequent mesh work. The standard single-step schemas remain available.
@@ -273,6 +274,48 @@ the kinetic change before comparing with the electric current work.
 For grouped stepping, `subcycle_thermal_wall` gives the contact count,
 vector impulse and heat per face summed across every inner interval.
 
+## Absorbing PEC particle contacts
+
+Set `particle_boundary=:capture` to collect particles at conducting walls.
+At least one axis must have PEC faces. Initial particles and all survivors
+remain strictly inside the conducting axes. Periodic coordinates use the
+usual half-open representation. After the first Boris half-kick, the
+straight drift ends at the first exact PEC intersection, including an
+arrival exactly at the end of an interval. A collected marker has no final
+half-kick. Simultaneous face, edge and corner contacts use exact time
+fractions and ordered population and source slots. Each incident face
+counts toward `max_wall_contacts`, while each collected marker is removed
+once.
+
+The live path deposits the same exact Whitney edge impulse used by the
+other particle policies. Its terminal nodal shape is retained as fixed
+collector charge. On a PEC boundary face the contributing barycentric rows
+contain only its fixed vertices. The endpoint shape therefore transfers
+directly from particle to collector with no extra edge current. The
+sourced charge comprises the background, surviving particle loads and
+collector loads. The current verifies exact continuity on every node
+before the original bulk Gauss-change and Maxwell work checks. The
+grounded tangential electric and normal magnetic constraints still apply,
+and the prescribed collected charge is reported separately from the
+field's boundary displacement charge.
+
+Each impact retains its exact location and time fraction, source slot,
+ID, tag, weight and incident velocity. The collector receives the signed
+macrocharge, represented incident momentum and incident kinetic energy.
+An impact at multiple faces divides these receipts equally among its
+touched faces. Diagnostics expose interval and cumulative collector
+amounts under `collected`. The signed `wall_work` is the negative of
+incident kinetic energy, and `particle_work_defect_after_wall` removes it
+from the comparison with electric current work. `subcycle_capture` reports
+those receipts across the last grouped step.
+
+Manual regrid and completed-boundary adaptation retain the canonical
+surface points and redeposit their net charges on the updated PEC
+vertices. No remap is applied to the particle inventory or historical
+wall amounts. Grouped stepping stages every inner field, survivor and
+surface update privately and publishes only the completed batch. A
+failure leaves the previous fields, particles, surface and clock intact.
+
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
@@ -312,8 +355,16 @@ heat and impulse before publication. Grouped reports also replay each
 inner wall record. The event stream uses the restored inner step, so
 there is no mutable random generator to advance during restore.
 
+Schema 7 stores the capture policy, exact collector surface sites and
+their nodal projection, signed population and face receipts, and latest
+contact records. It also stores the accepted inner histories when a
+step was grouped. Restore checks first-contact geometry and ordering,
+population inventory, surface projection on the saved mesh and exact
+total charge before publication.
+
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
-contact and work, grouped retry and checkpoint continuation remains open.
-Moving and absorbing particle walls, local time-level stepping,
-relativistic pushing, and accelerator and distributed backends remain open.
+mixed-axis capture and work, grouped retry, capture across refinement,
+and raw and archive continuation remains open. Moving walls, emission,
+local time-level stepping, relativistic pushing, and accelerator and
+distributed backends remain open.
