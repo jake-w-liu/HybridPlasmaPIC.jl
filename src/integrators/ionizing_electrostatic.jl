@@ -272,17 +272,40 @@ end
 _ionizing_es_field_energy(fields, g) =
     _field_square_sum_exact(fields) * prod(_exact_rational, g.dx) / 2
 
+mutable struct _IonizingESCooling
+    kinetic_loss::_IonizingESQ
+    recoil::NTuple{3,_IonizingESQ}
+end
+
+function _record_ionization_cooling!(receipt::_IonizingESCooling, before, after, mass, weight)
+    factor = _exact_rational(mass) * _exact_rational(weight)
+    old, cooled = map(_exact_rational, before), map(_exact_rational, after)
+    recoil = ntuple(d -> factor * (old[d] - cooled[d]), 3)
+    receipt.kinetic_loss += sum(d -> recoil[d] * (old[d] + cooled[d]), 1:3) / 2
+    receipt.recoil = map(+, receipt.recoil, recoil)
+    return nothing
+end
+
 function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) where {D,T}
     e, i = work.staged
     ne, ni = nparticles(e), nparticles(i)
-    before = _kinetic_energy_rational((e,))
-    old_momentum = _momentum_rational((e,))
+    z = zero(_IonizingESQ)
+    cooling = _IonizingESCooling(z, (z, z, z))
     # The primitive allocates ids per population. These temporary ranges remain
     # private and are replaced with adjacent globally unique pairs before commit.
-    nb = ionize_mcc!(
-        e, i, h;
-        nσ_iz = rate, E_iz = st.E_iz, T_n = zero(T),
-        e_nextid = Ref(st.nextid), i_nextid = Ref(st.nextid), rng = st.candidate_rng,
+    nb = _ionize_mcc_batch!(
+        cooling,
+        e,
+        i,
+        h,
+        rate,
+        st.E_iz,
+        zero(T),
+        one(T),
+        (zero(T), zero(T), zero(T)),
+        Ref(st.nextid),
+        Ref(st.nextid),
+        st.candidate_rng,
     )
     nb == 0 && return _zero_ionizing_es_exchange(), st.nextid
     newborn_e = _ionizing_es_birth_tail(e, ne)
@@ -296,9 +319,7 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) w
         newborn_e.id[k], newborn_i.id[k] = id, id + one(UInt64)
     end
     # The cold, stationary births add no physical kinetic energy or momentum.
-    # Original ions did not change. These receipts exclude velocity priming.
-    kinetic_loss = before - _kinetic_energy_rational((e,))
-    recoil = map(-, old_momentum, _momentum_rational((e,)))
+    # The reaction ledger visits only changed primaries, before velocity priming.
     es = st.inner
     old_field = _ionizing_es_field_energy(work.E, es.g)
     _espic_collection_fields!(es, work.staged)
@@ -311,10 +332,10 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate) w
         events = nb,
         neutral = consumed,
         binding = _exact_rational(st.E_iz) * consumed,
-        kinetic_loss = kinetic_loss,
+        kinetic_loss = cooling.kinetic_loss,
         birth_phase_energy = _kinetic_energy_rational(newborns),
         field_rounding = field_rounding,
-        recoil = recoil,
+        recoil = cooling.recoil,
         birth_phase_momentum = _momentum_rational(newborns),
     ), nextid
 end

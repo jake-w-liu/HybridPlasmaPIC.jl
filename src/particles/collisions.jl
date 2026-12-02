@@ -1025,29 +1025,29 @@ comparison for the stored finite components, including when intermediate norms o
 Uncertain cooling components are evaluated from the complete expression before rounding;
 an overflowing norm alone does not saturate a representable optical depth. On ionization:
 
-  * the incident (primary) electron is **cooled by exactly `E_iz`** — its speed is rescaled
-    by `√((KE−E_iz)/KE)` (so its new `KE = KE−E_iz`), the energy going into unbinding;
+  * the incident (primary) electron is cooled by the binding energy `E_iz` in
+    exact arithmetic. The speed rescaling factor is `√((KE−E_iz)/KE)`. Stored
+    velocities carry the rounding of that rescaling.
   * a **secondary electron** and a **positive ion** are created at the incident position, each
     with a velocity drawn from the neutral Maxwellian (temperature `T_n`, mass `m_n`, drift
     `u_n`), inheriting the incident macro-particle weight.
 
 `electrons` and `ions` grow by the number of ionizations (in place, via `append_particles!`),
 which is returned. Net charge change per event is zero (`+1 e⁻`, `+1 ion` from a neutral). The
-neutral reservoir supplies the secondary/ion energy and absorbs recoil momentum; with `T_n=0`
-the secondaries are born at rest, so the weighted electron-population energy loses **exactly**
-`E_iz Σ_{p∈ionized} w_p` (equal to `nionized·E_iz` only for unit macro-particle weights).
+neutral reservoir supplies the secondary/ion energy and absorbs recoil momentum.
+With `T_n=0` and zero neutral drift, the newborns are stationary. The target
+weighted electron energy loss is `E_iz Σ_{p∈ionized} w_p`.
 
 `nσ_iz ≥ 0`, `E_iz ≥ 0`, `T_n ≥ 0`, `dt ≥ 0`, `m_n > 0`. The electron species must
 have finite negative charge and the ion species the exactly opposite positive charge, as required
 by the neutral pair-creation model. Elastic-secondary reservoir model (a
 differential-cross-section secondary spectrum is the upgrade). Returns the ionization count.
 
-**Particle ids.** Pass a persistent per-species monotonic counter `e_nextid`/`i_nextid`
-(`Ref{UInt64}`, as [`inject_face_1d!`](@ref) does) to give newborns **globally unique** ids
-that are never reused — required when id-keyed provenance/restart is active and particles are
-removed between calls. Without a counter the ids are only unique against the current **live**
-set (`max(existing)+k`); that is safe for the immediate physics but a removed particle's id can
-later be reissued.
+**Particle ids.** Persistent per-species counters `e_nextid` and `i_nextid`
+(`Ref{UInt64}`) reserve monotone IDs within each population, including across
+deletions when the caller persists the counters. Use disjoint namespaces when
+IDs must be unique across species. Omitted counters start after the largest
+live ID in each population and can reissue removed IDs.
 """
 function ionize_mcc!(
     electrons::ParticleSet{D,T},
@@ -1061,6 +1061,27 @@ function ionize_mcc!(
     e_nextid::Union{Nothing,Base.RefValue{UInt64}} = nothing,
     i_nextid::Union{Nothing,Base.RefValue{UInt64}} = nothing,
     rng = Random.default_rng(),
+) where {D,T}
+    return _ionize_mcc_batch!(
+        nothing, electrons, ions, dt, nσ_iz, E_iz, T_n, m_n, u_n, e_nextid, i_nextid, rng,
+    )
+end
+
+@inline _record_ionization_cooling!(::Nothing, before, after, mass, weight) = nothing
+
+function _ionize_mcc_batch!(
+    receipt,
+    electrons::ParticleSet{D,T},
+    ions::ParticleSet{D,T},
+    dt,
+    nσ_iz,
+    E_iz,
+    T_n,
+    m_n,
+    u_n,
+    e_nextid,
+    i_nextid,
+    rng,
 ) where {D,T}
     nσT = _require_finite_nonnegative_real("nσ_iz", nσ_iz, T)
     dtT = _validated_nonnegative_dt(T, dt; name = "ionize_mcc!")
@@ -1182,6 +1203,7 @@ function ionize_mcc!(
             hypot(velocity...),
             ionization_speed,
         )
+        _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p])
         evx[p], evy[p], evz[p] = cooled
     end
     append_particles!(electrons, new_e)

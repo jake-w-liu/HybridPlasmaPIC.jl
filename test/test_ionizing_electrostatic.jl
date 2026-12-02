@@ -64,6 +64,18 @@ end
         @test rand(copy(st.rng), UInt64, 8) == advanced_stream
         @test electrostatic_diagnostics(st, species).last_ionization.events == 0
     end
+
+    st, species = fixture(Float64; neutral = 2)
+    e, i = species
+    e.v[1] .= [1.0, 0.25]
+    e.weight .= i.weight .= [1.5, 0.5]
+    init!(st, species)
+    step!(st, species, 1 / 64)
+    receipt = electrostatic_diagnostics(st, species).last_ionization
+    cooled = Q(e.v[1][1])
+    @test receipt.events == 1 && receipt.neutral == 3 // 2 && e.v[1][2] == 0.25
+    @test receipt.kinetic_loss == (3 // 4) * (1 - cooled^2)
+    @test receipt.recoil == ((3 // 2) * (1 - cooled), 0, 0)
 end
 
 @testset "Late depletion rolls back both populations, fields, ids, clock and RNG" begin
