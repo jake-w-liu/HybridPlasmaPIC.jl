@@ -48,10 +48,7 @@ function _particle_cell_position(
     isfinite(x) && (d != 1 || 0 <= x <= mesh.L[1]) ||
         throw(ArgumentError("annular CIC coordinate is outside its logical domain"))
     coordinate = d == 1 ? x / mesh.dx[d] : _periodic_cell_position(x, mesh.L[d], mesh.dx[d])
-    isfinite(coordinate) &&
-        _exact_rational(typemin(Int)) <=
-        _exact_rational(coordinate) <=
-        _exact_rational(typemax(Int) - 2) ||
+    isfinite(coordinate) && typemin(Int) <= coordinate <= typemax(Int) - 2 ||
         throw(ArgumentError("annular CIC coordinate is not safely Int-convertible"))
     return coordinate
 end
