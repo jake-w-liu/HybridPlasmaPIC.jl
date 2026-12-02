@@ -396,7 +396,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Static/dynamic 1D and [grounded, periodic and mixed-axis D2/3 electrostatic PIC](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) have source implementations. Neumann, electrode and general material cases remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Static/dynamic 1D and [D2/3 electrostatic PIC with periodic and conducting axes](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) have source implementations. The D2/3 model supports fixed affine electrode bias and work. Neumann, general electrode profiles and material cases remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`.
 

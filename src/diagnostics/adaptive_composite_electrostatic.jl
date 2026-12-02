@@ -1,6 +1,6 @@
 # Physical-gradient fluxes are observed separately from weak nodal reactions.
 function _ace_flux(state::_AdaptiveCompositePhysical{D}) where {D}
-    mesh, raw = state.mesh, _acq_raw_potential(state.mesh, state.phi)
+    mesh, raw = state.mesh, _acq_raw_potential(state.operator, state.phi)
     exterior = _CompositeQ[]
     jumps = _CompositeQ[]
     boundary_faces, interior_faces = Int[], Int[]
@@ -56,7 +56,7 @@ function composite_electric_field(
             return _periodic_coordinate(coordinate, zero(_CompositeQ), period, period)
         end
         k = _camr_locate(st.mesh, exact; trace = true)
-        return _acq_field(st.mesh, _acq_raw_potential(st.mesh, st._state.phi), k, exact)
+        return _acq_field(st.mesh, _acq_raw_potential(st._state.operator, st._state.phi), k, exact)
     finally
         _ace_release(st)
     end
@@ -75,7 +75,7 @@ function patch_electric_field(
         n = Int(patch) == 1 ? st.mesh.nbase : ntuple(_ -> 2, D)
         result = ntuple(_ -> Array{T,D}(undef, n), 3)
         denominators = _aca_denominators(st.mesh.nbase, p.level)
-        raw = _acq_raw_potential(st.mesh, st._state.phi)
+        raw = _acq_raw_potential(st._state.operator, st._state.phi)
         for (slot, a) in enumerate(p.cells)
             lo, hi = _camr_bounds(a, st.mesh.L, denominators)
             mean = _acq_box_field(st.mesh, raw, lo, hi)
@@ -117,7 +117,7 @@ function _ace_diagnostics_ready(
 ) where {D,T}
     state = st._state
     state === nothing && throw(ArgumentError("call init! before adaptive composite diagnostics"))
-    reaction, residual = _acq_residual(state.operator, state.phi, source.total)
+    reaction, residual = _ace_residual(state, source)
     inventory = _ace_inventory(state, source)
     flux = _ace_flux(state)
     history =
@@ -131,12 +131,13 @@ function _ace_diagnostics_ready(
             state = _ace_physical_payload(state),
         )
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
+    electrode_work = st._initial_electrode_voltage_energy - state.electrode_voltage_energy
     diagnostics = merge(
         _ace_phase(st),
         (
             mesh = st.mesh,
             phi = st.phi,
-            E_mean = _acq_means(st.mesh, state.phi),
+            E_mean = _acq_means(state.operator, st.mesh, state.phi),
             nodal_source = source.total,
             inside_nodal_charge = source.inside,
             tail_nodal_charge = source.tail,
@@ -154,15 +155,31 @@ function _ace_diagnostics_ready(
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+            accounting_defect = K + U - st.initial_energy - electrode_work -
+                                st.physical_defect - st.mesh_work,
             solve_report = state.solve_report,
             last_step_report = state.step_report,
             last_physical_step = history,
             epoch_steps = st.step - st.epoch_start_step,
         ),
     )
+    electrode = state.operator.electrode
+    if electrode !== nothing
+        last_work = history === nothing ? state.last_electrode_work : history.state.last_electrode_work
+        diagnostics = merge(
+            diagnostics,
+            (electrode = (
+                gradient = st.electrode_gradient,
+                vacuum_field_energy = electrode.field_energy,
+                voltage_energy = state.electrode_voltage_energy,
+                last_work = last_work,
+                cumulative_work = electrode_work,
+                vacuum_nodal_reaction = electrode.reaction[st.mesh.boundary],
+            ),),
+        )
+    end
     any(st.mesh.periodic_axes) || return deepcopy(diagnostics)
-    raw = _acq_raw_potential(state.mesh, state.phi)
+    raw = _acq_raw_potential(state.operator, state.phi)
     return deepcopy(
         merge(
             diagnostics,
@@ -180,7 +197,7 @@ end
 function _pacc_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, source) where {D}
     state, mesh = st._state, st.mesh
     residual, _ = _acq_residual(state.operator, state.phi, source.total)
-    raw = _acq_raw_potential(mesh, state.phi)
+    raw = _acq_raw_potential(state.operator, state.phi)
     interior = _ace_flux(state)
     history =
         state.step_report === nothing ? st._history :
@@ -204,7 +221,7 @@ function _pacc_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}, sour
                 boundary = :periodic,
                 mesh = mesh,
                 phi = st.phi,
-                E_mean = _acq_means(mesh, state.phi),
+                E_mean = _acq_means(state.operator, mesh, state.phi),
                 nodal_source = source.total,
                 particle_nodal_charge = source.particle,
                 background_nodal_charge = source.background,

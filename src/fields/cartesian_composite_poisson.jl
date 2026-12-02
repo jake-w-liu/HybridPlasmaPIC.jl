@@ -8,19 +8,27 @@ struct AdaptiveCompositeESSolveReport{T<:Union{Float32,Float64}}
     tolerance::_CompositeQ
     scale::_CompositeQ
 end
+struct _AdaptiveQ1Electrode
+    master::Vector{_CompositeQ}
+    raw::Vector{_CompositeQ}
+    reaction::Vector{_CompositeQ}
+    field_energy::_CompositeQ
+end
 struct _AdaptiveQ1Data{M}
     mesh::M
     elements::Vector{Matrix{_CompositeQ}}
     diagonal::Vector{_CompositeQ}
     scale::_CompositeQ
+    electrode::Union{Nothing,_AdaptiveQ1Electrode}
 
     function _AdaptiveQ1Data{M}(
         mesh::M,
         elements::Vector{Matrix{_CompositeQ}},
         diagonal::Vector{_CompositeQ},
         scale::_CompositeQ,
+        electrode::Union{Nothing,_AdaptiveQ1Electrode},
     ) where {M}
-        return new{M}(mesh, elements, diagonal, scale)
+        return new{M}(mesh, elements, diagonal, scale, electrode)
     end
 end
 function _AdaptiveQ1Data(
@@ -28,8 +36,9 @@ function _AdaptiveQ1Data(
     elements::Vector{Matrix{_CompositeQ}},
     diagonal::Vector{_CompositeQ},
     scale::_CompositeQ,
+    electrode::Union{Nothing,_AdaptiveQ1Electrode},
 ) where {M}
-    return _AdaptiveQ1Data{M}(mesh, elements, diagonal, scale)
+    return _AdaptiveQ1Data{M}(mesh, elements, diagonal, scale, electrode)
 end
 _acq_max(a) = maximum(abs, a; init = zero(_CompositeQ))
 function _acq_element(lower::NTuple{D}, upper) where {D}
@@ -50,7 +59,7 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     end
     return K
 end
-function _acq_data(mesh)
+function _acq_data(mesh, gradient)
     # Translating a dyadic cell leaves its exact Q1 stiffness unchanged.
     # Keep independent matrix containers while assembling one stencil per level.
     stencils = Dict{Int,Matrix{_CompositeQ}}()
@@ -75,14 +84,16 @@ function _acq_data(mesh)
     end
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("composite free Q1 diagonal is not positive"))
-    return _AdaptiveQ1Data(mesh, elements, diagonal, maximum(diagonal))
+    electrode = _acq_electrode(mesh, elements, gradient)
+    return _AdaptiveQ1Data(mesh, elements, diagonal, maximum(diagonal), electrode)
 end
-function _acq_validate(data, mesh)
+function _acq_validate(data, mesh, gradient)
     data.mesh === mesh || throw(ArgumentError("composite Q1 operator mesh binding changed"))
-    expected = _acq_data(mesh)
+    expected = _acq_data(mesh, gradient)
     isequal(data.elements, expected.elements) &&
         isequal(data.diagonal, expected.diagonal) &&
-        data.scale == expected.scale ||
+        data.scale == expected.scale &&
+        _acq_same_electrode(data.electrode, expected.electrode) ||
         throw(ArgumentError("composite original Q1 operator cache changed"))
     return nothing
 end
@@ -95,23 +106,27 @@ function _acq_master_potential(mesh, phi)
     end
     return out
 end
-function _acq_raw_potential(mesh, phi)
-    u = _acq_master_potential(mesh, phi)
+function _acq_expand(mesh, u)
     return [
         sum(pair -> pair.second * u[pair.first], row; init = zero(_CompositeQ)) for row in mesh.rows
     ]
 end
-function _acq_apply(data, u)
-    mesh = data.mesh
+_acq_raw_potential(mesh::CartesianAMRHierarchy, phi) =
+    _acq_expand(mesh, _acq_master_potential(mesh, phi))
+
+function _acq_raw_potential(data::_AdaptiveQ1Data, phi)
+    raw = _acq_raw_potential(data.mesh, phi)
+    data.electrode === nothing || map!(+, raw, raw, data.electrode.raw)
+    return raw
+end
+function _acq_apply(mesh, elements, u)
     length(u) == length(mesh.masters) ||
         throw(DimensionMismatch("composite master operand length differs"))
-    raw = [
-        sum(pair -> pair.second * u[pair.first], row; init = zero(_CompositeQ)) for row in mesh.rows
-    ]
+    raw = _acq_expand(mesh, u)
     out = fill(zero(_CompositeQ), length(mesh.masters))
-    for k in eachindex(data.elements), (a, v) in enumerate(mesh.corners[k])
+    for k in eachindex(elements), (a, v) in enumerate(mesh.corners[k])
         value = sum(
-            b -> data.elements[k][a, b] * raw[mesh.corners[k][b]],
+            b -> elements[k][a, b] * raw[mesh.corners[k][b]],
             eachindex(mesh.corners[k]);
             init = zero(_CompositeQ),
         )
@@ -121,6 +136,33 @@ function _acq_apply(data, u)
     end
     return out
 end
+_acq_apply(data::_AdaptiveQ1Data, u) = _acq_apply(data.mesh, data.elements, u)
+
+function _acq_electrode(mesh::CartesianAMRHierarchy{D}, elements, gradient) where {D}
+    all(iszero, gradient) && return nothing
+    slope = map(_exact_rational, gradient)
+    voltage(point) = sum(d -> slope[d] * point[d], 1:D)
+    master = [voltage(mesh.vertices[i]) for i in mesh.masters]
+    raw = _acq_expand(mesh, master)
+    all(i -> raw[i] == voltage(mesh.vertices[i]), eachindex(raw)) ||
+        throw(ArgumentError("affine electrode voltage violates a composite constraint"))
+    reaction = _acq_apply(mesh, elements, master)
+    all(i -> iszero(reaction[i]), mesh.free) ||
+        throw(ArgumentError("affine electrode voltage is not discrete harmonic"))
+    energy = sum(i -> master[i] * reaction[i], eachindex(master)) / 2
+    energy == prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2 ||
+        throw(ArgumentError("affine electrode voltage lost its exact vacuum field energy"))
+    return _AdaptiveQ1Electrode(master, raw, reaction, energy)
+end
+
+_acq_same_electrode(a, b) = a === nothing && b === nothing
+_acq_same_electrode(a::_AdaptiveQ1Electrode, b::_AdaptiveQ1Electrode) =
+    a.master == b.master && a.raw == b.raw && a.reaction == b.reaction &&
+    a.field_energy == b.field_energy
+
+_acq_electrode_energy(::Nothing, source) = zero(_CompositeQ)
+_acq_electrode_energy(e::_AdaptiveQ1Electrode, source) =
+    sum(i -> e.master[i] * source[i], eachindex(source); init = zero(_CompositeQ))
 _acq_free_apply(data, phi) = _acq_apply(data, _acq_master_potential(data.mesh, phi))[data.mesh.free]
 struct _AdaptiveQ1Operator{T,O}
     data::O
@@ -250,7 +292,10 @@ end
 function _acq_energy(data, phi)
     u = _acq_master_potential(data.mesh, phi)
     image = _acq_apply(data, u)
-    return sum(i -> u[i] * image[i], eachindex(u); init = zero(_CompositeQ)) / 2
+    self = sum(i -> u[i] * image[i], eachindex(u); init = zero(_CompositeQ)) / 2
+    # The lift is discrete harmonic on every free row, so its cross term
+    # with the homogeneous correction vanishes exactly.
+    return data.electrode === nothing ? self : self + data.electrode.field_energy
 end
 function _acq_field(mesh::CartesianAMRHierarchy{D}, raw, k::Int, x) where {D}
     bits = _camr_bits(Val(D))
@@ -293,8 +338,8 @@ function _acq_box_field(mesh::CartesianAMRHierarchy{D}, raw, lo, hi) where {D}
         throw(ArgumentError("composite field averaging box is not covered exactly once"))
     return ntuple(c -> total[c] / volume, 3)
 end
-function _acq_means(mesh::CartesianAMRHierarchy{D,T}, phi) where {D,T}
-    raw = _acq_raw_potential(mesh, phi)
+function _acq_means(data::_AdaptiveQ1Data, mesh::CartesianAMRHierarchy{D,T}, phi) where {D,T}
+    raw = _acq_raw_potential(data, phi)
     out = ntuple(_ -> Vector{T}(undef, length(mesh.addresses)), 3)
     for k in eachindex(mesh.addresses)
         mean = _acq_field(mesh, raw, k, ntuple(d -> (mesh.lower[k][d] + mesh.upper[k][d]) / 2, D))

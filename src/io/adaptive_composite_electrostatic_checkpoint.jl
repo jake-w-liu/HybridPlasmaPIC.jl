@@ -25,12 +25,17 @@ const _ACE_CHECKPOINT_FIELDS = (
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 const _ACE_PERIODIC_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :background_density, :transport)
-const _ACE_MIXED_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :transport)
+const _ACE_TRANSPORT_PHYSICAL_FIELDS = (_ACE_PHYSICAL_FIELDS..., :transport)
 function _ace_checkpoint_kind(st)
+    _ace_electrode_active(st) && return :biased_adaptive_composite_es
     st.mesh.periodic && return :periodic_adaptive_composite_es
     any(st.mesh.periodic_axes) && return :mixed_adaptive_composite_es
     return :adaptive_composite_es
 end
+_ace_checkpoint_version(st) = _ace_electrode_active(st) ? 2 : 1
+_ace_checkpoint_phase_fields(st) =
+    _ace_electrode_active(st) ? (_ACE_PHASE_FIELDS..., :initial_electrode_voltage_energy) :
+    _ACE_PHASE_FIELDS
 const _ACE_HISTORY_FIELDS =
     (:epoch_start_time, :epoch_start_step, :global_time, :global_step, :last_dt, :state)
 function _ace_keys(record, names)
@@ -66,9 +71,11 @@ function _ace_physical_payload(state)
                 transport = deepcopy(state.transport),
             ),
         )
-    elseif any(state.mesh.periodic_axes)
-        return merge(core, (transport = deepcopy(state.transport),))
+    elseif any(state.mesh.periodic_axes) || state.operator.electrode !== nothing
+        core = merge(core, (transport = deepcopy(state.transport),))
     end
+    state.operator.electrode === nothing ||
+        return merge(core, (last_electrode_work = deepcopy(state.last_electrode_work),))
     return core
 end
 # Structural role inventory deliberately ignores numerical values: old destination
@@ -76,12 +83,18 @@ end
 function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T}) where {D,T}
     fields = if st.mesh.periodic
         _ACE_PERIODIC_PHYSICAL_FIELDS
-    elseif any(st.mesh.periodic_axes)
-        _ACE_MIXED_PHYSICAL_FIELDS
+    elseif _ace_carries_transport(st)
+        _ACE_TRANSPORT_PHYSICAL_FIELDS
     else
         _ACE_PHYSICAL_FIELDS
     end
-    _ace_keys(record, fields)
+    if _ace_electrode_active(st)
+        _ace_keys(record, (fields..., :last_electrode_work))
+        _sce_q_finite(record.last_electrode_work) ||
+            throw(ArgumentError("adaptive composite saved electrode work must be finite"))
+    else
+        _ace_keys(record, fields)
+    end
     record.refinements isa Tuple &&
         record.species isa Vector &&
         length(record.species) == length(st._factors) &&
@@ -119,7 +132,7 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
         record.background_density isa _CompositeQ ||
             throw(ArgumentError("periodic physical background density requires original Q"))
     end
-    if any(st.mesh.periodic_axes) && record.transport !== nothing
+    if _ace_carries_transport(st) && record.transport !== nothing
         record.transport isa _PeriodicCompositeTransport{D,T} ||
             throw(ArgumentError("adaptive composite saved transport type differs"))
         append!(arrays, _pacc_transport_arrays(record.transport))
@@ -148,19 +161,23 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     end
     _ace_values(mesh, populations, st._factors)
     private = _ace_copy(populations, Val(D), T)
+    operator = _acq_data(mesh, st.electrode_gradient)
+    source = _ace_source(st, mesh, private)
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
-        _acq_data(mesh),
+        operator,
         private,
         copy(record.phi),
         _acc_bins(private, mesh),
         deepcopy(record.last_solve_report),
         deepcopy(record.last_step_report),
-        any(st.mesh.periodic_axes) ? deepcopy(record.transport) : nothing,
+        _ace_carries_transport(st) ? deepcopy(record.transport) : nothing,
         st.mesh.periodic ? deepcopy(record.background_density) : nothing,
+        _acq_electrode_energy(operator.electrode, source.total),
+        _ace_electrode_active(st) ? deepcopy(record.last_electrode_work) : zero(_CompositeQ),
     )
     _ace_independent(_ace_physical_arrays(state))
-    _ace_physical_values(st, state)
+    _ace_physical_values(st, state, source)
     return state
 end
 function _ace_validate_history(
@@ -225,9 +242,15 @@ function _ace_checkpoint_chronology(phase, current, history)
 end
 
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
-    _ace_keys(saved, _ACE_CHECKPOINT_FIELDS)
+    phase_fields = _ace_checkpoint_phase_fields(st)
+    fields = if _ace_electrode_active(st)
+        (_ACE_CHECKPOINT_FIELDS[1:end-1]..., :initial_electrode_voltage_energy, :history)
+    else
+        _ACE_CHECKPOINT_FIELDS
+    end
+    _ace_keys(saved, fields)
     saved.integrator === _ace_checkpoint_kind(st) &&
-        saved.schema_version === 1 &&
+        saved.schema_version === _ace_checkpoint_version(st) &&
         saved.phase === :synchronous_integer &&
         saved.initialized === true &&
         typeof(saved.configuration) === typeof(st._configuration) &&
@@ -248,8 +271,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
         )
     end
     current = _ace_prepare_payload(st, saved.current)
-    phase =
-        NamedTuple{_ACE_PHASE_FIELDS}(Tuple(getproperty(saved, name) for name in _ACE_PHASE_FIELDS))
+    phase = NamedTuple{phase_fields}(Tuple(getproperty(saved, name) for name in phase_fields))
     _ace_phase_check(st, current, saved.history, phase)
     _ace_checkpoint_chronology(phase, current, saved.history)
     return current, phase
@@ -265,7 +287,7 @@ function _ace_snapshot_locked(st, species)
         merge(
             (
                 integrator = _ace_checkpoint_kind(st),
-                schema_version = 1,
+                schema_version = _ace_checkpoint_version(st),
                 configuration = st._configuration,
                 phase = :synchronous_integer,
                 initialized = true,
@@ -348,7 +370,10 @@ function load_checkpoint!(
         _ace_release(st)
     end
 end
-function _ace_boundary_description(mesh)
+function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
+    mesh = st.mesh
+    _ace_electrode_active(st) &&
+        return "affine Cartesian electrode voltage; periodic axes $(mesh.periodic_axes)"
     mesh.periodic && return "periodic Cartesian composite torus"
     any(mesh.periodic_axes) &&
         return "mixed Cartesian composite box with periodic axes $(mesh.periodic_axes)"
@@ -358,7 +383,7 @@ function archive_run(
     path::AbstractString,
     st::AdaptiveCompositeElectrostaticPIC,
     species::AbstractVector;
-    boundary_desc::AbstractString = _ace_boundary_description(st.mesh),
+    boundary_desc::AbstractString = _ace_boundary_description(st),
     normalization::AbstractString = "epsilon0=1",
     kwargs...,
 )

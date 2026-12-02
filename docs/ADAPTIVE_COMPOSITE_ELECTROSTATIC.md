@@ -1,7 +1,7 @@
 # Adaptive Cartesian composite electrostatic PIC
 
 This guide describes the grounded default of the coupled CPU2D3V/3D3V
-Cartesian Q1 family and its mixed periodic/grounded boundary mode.
+Cartesian Q1 family, its mixed boundary mode, and fixed electrode voltages.
 `CartesianAMRHierarchy(...; periodic=true)` selects the
 separate [periodic torus contract](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md),
 using the same canonical numerical/lifecycle owners and a distinct checkpoint
@@ -21,7 +21,7 @@ one level. Original finite positive Float32/64 lengths define exact rational
 geometry. All counts/indices must fit Int. No finest-grid array is allocated.
 
 `AdaptiveCompositeElectrostaticPIC(mesh,species;clouds,background_charge=0,
-rtol=sqrt(eps(T)),atol=0,maxiter=0)` binds an ordered collection of ordinary
+rtol=sqrt(eps(T)),atol=0,maxiter=0,electrode_gradient=(0,...))` binds an ordered collection of ordinary
 Vector-backed `ParticleSet{D,T}`. Each axis has an existing
 `YeeTriangularCloud(a)`; original width type/bits are retained independently,
 including mixed Float32/64 widths. Hold these physical widths fixed when
@@ -166,6 +166,41 @@ and retains transport in both current and prior physical payloads. The
 homogeneous checkpoint kinds retain their previous keys and configuration
 identities.
 
+## Fixed electrode voltages
+
+Set `electrode_gradient` to a finite slope per axis to prescribe
+`Φ(x) = electrode_gradient ⋅ x` on the conducting faces. Slopes on wrapped
+axes must be zero. For parallel plates normal to the second axis, wrap the
+first axis and choose `(0, ΔV/L₂)` to apply the signed voltage difference `ΔV`.
+When several axes are conducting, their values must all come from the same
+affine voltage, including at edges and corners. Each nonzero slope must
+survive conversion to the mesh precision. Zero slopes select the original
+boundary model and its checkpoint format.
+
+The affine lift is represented exactly on the constrained Q1 mesh. The
+operator checks that its free-row stiffness image vanishes. The public `phi`
+continues to store the homogeneous correction on the free rows. The total
+field is `−∇(phi + Φ)` in both particle kicks, field queries and adaptation.
+The cloud is clamped to the same boundary used by deposition, so a cloud
+straddling a conductor receives the field averaged over its support. The
+reported weak electrode charge includes the lift's nodal reaction. The field
+energy includes the exact vacuum energy `volume*|electrode_gradient|²/2`.
+
+The electrode supplies signed work `W_e = −Φᵀ(b₁−b₀)` on each accepted
+step. The two represented endpoint clouds supply `b₀` and `b₁`. The work
+also checks against the stored particle paths using the exact one-axis
+clamped cloud moments. The self-field work in `source_work` is unchanged.
+The trajectory defect subtracts both self-field and electrode work, and
+`total_defect` is `ΔK + ΔU − W_e`. The `electrode` diagnostic reports the
+lift's field energy and reaction, plus last and cumulative work. A pure
+regrid leaves the affine cloud potential energy unchanged and records only
+the usual mesh work.
+
+Active bias uses `:biased_adaptive_composite_es` schema 2 in raw and archive
+state. It requires the same slopes and boundary mask and retains the exact
+work reference and last completed trajectory, including across regrids.
+Independent runtime, range, scientific and resource qualification are open.
+
 ## Steps, adaptation and actual work
 
 A physical step performs source-compatible half-kick, full D-coordinate drift,
@@ -176,7 +211,7 @@ half use the canonical3V Boris owner with B=0. CSR ownership and
 grouped straight-segment face/edge/corner crossings update without particle
 splitting or sorting. Endpoint ties match bins; tangencies do not invent events.
 
-For unchanged mesh, with actual endpoint sources b and potentials u:
+On an unchanged mesh with zero bias, the actual endpoint sources b and potentials u give
 `W_rho=-(u1+u0)'*(b1-b0)/2`. `W_F` is actual half-kick force power using
 pre/post mean velocities for both half-kicks. Signed receipts retain
 `D_field=DeltaU+W_rho`, `D_kick=DeltaK-W_F`,
@@ -238,8 +273,8 @@ runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
 The fully periodic stage has its own linked guide and runtime and scientific gates.
-Neutral-Neumann face charges/gauge/full-row residual, material/electrode
-events/work, hybrid/EM compatible
+Neutral-Neumann face charges, gauges and full-row residuals, general electrode
+profiles and material events, hybrid/EM compatible
 current/flux/divergence synchronization, local subcycling, partition/rebalance
 and device storage remain concrete later implementation stages. Scientific
 fixed-width convergence, h convergence, wall-image/interface self-force,

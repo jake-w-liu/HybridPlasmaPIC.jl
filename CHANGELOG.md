@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- Adaptive composite electrostatic PIC supports fixed affine electrode voltages,
+  exact signed electrode work, and restart with the original slopes and history.
+  [Electrode model](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#fixed-electrode-voltages).
 - `AdaptiveMaxwellVacuum` advances source-free fields on a fixed 3D coarse/fine
   Yee complex and retains both Gauss diagnostics and its synchronized restart.
   [Vacuum model](docs/ADAPTIVE_MAXWELL_VACUUM.md).

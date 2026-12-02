@@ -124,7 +124,7 @@ function _aca_proposal(
     denominators = _aca_denominators(st.mesh.nbase, maximum_level)
     oldmesh = st.mesh
     periodic_axes = oldmesh.periodic_axes
-    raw = _acq_raw_potential(oldmesh, st._state.phi)
+    raw = _acq_raw_potential(st._state.operator, st._state.phi)
     means = Dict{Tuple{Int,NTuple{D,Int}},NTuple{3,T}}()
     function mean(a)
         return get!(means, a) do
