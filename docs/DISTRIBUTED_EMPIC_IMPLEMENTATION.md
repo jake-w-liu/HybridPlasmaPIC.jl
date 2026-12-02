@@ -1,8 +1,9 @@
 # Rank-owned periodic electromagnetic PIC
 
 `distributed_empic(g,species; grid_dc=:project,...)` source-implements coupled
-3D CPU Float32/64 EM PIC on actual PencilFFTs physical pencils. This first slice
-is all-mobile, nonrelativistic CIC with one common particle/field step. It builds
+3D CPU Float32/64 EM PIC on actual PencilFFTs physical pencils. It advances
+all-mobile nonrelativistic or relativistic CIC species with one common
+particle/field step. It builds
 on actual-pencil ownership/transport and the canonical vector Boris, midpoint,
 current-projection and Maxwell expressions. It does not wrap a serial EMPIC or
 replicate global fields/populations.
@@ -19,8 +20,13 @@ Load PencilArrays/PencilFFTs with HybridPlasmaPIC and collectively construct a
 ordered species count and q/m; local populations may be empty or have different
 lengths. All particle leaves are independent ordinary Vectors with finite x/v,
 nonnegative finite weights, finite signed q and positive finite m. Original
-q/m factors feed the canonical mover. Nonrelativistic mode adds no |v|<c gate.
-There is no mobile mask, shape/relativity selector, subcycling or species schedule.
+q/m factors feed the canonical mover. The default `relativistic=false` preserves
+the nonrelativistic velocity domain. Use `distributed_empic(g, species;
+grid_dc=:project, c, relativistic=true)` to select the relativistic Boris mover.
+This mode uses the same represented `c` for Maxwell and particle dynamics,
+with the canonical supported subluminal guard on every population. The local
+Coulomb composition requires the nonrelativistic mover. All populations share
+the selected mode, the CIC shape and the same field interval.
 
 The new extension-owned `DistributedEMPIC` carries E/B/J three-tuples and both
 rho endpoints on its actual physical pencil. Seed owned E/B with
@@ -57,6 +63,9 @@ spectral bound, not a plasma timestep prescription or variable-step stability la
 E and positions are full-time; after a positive step, velocity and B carry the
 same negative preceding-half interval. First use primes velocity with the
 existing physical acceleration backup and B by a backward magnetic half stage.
+In relativistic mode the first backup and every Boris kick work in `u=gamma*v`
+and store the resulting physical `v`. A failed subluminal narrowing rejects
+before the private drift or current construction can use that velocity.
 For preceding interval p and new h:
 
 ```text
@@ -76,6 +85,10 @@ between first priming/kick when unchanged; B0 and Bc are separate samples. Each
 species kicks, drifts and contributes current on every step. Positive phase
 history is resolved and strictly sub-CFL; the unstepped boundary requires stored
 zero J and identical rho endpoints. No time=step*h relation is imposed.
+
+The relativistic drift and midpoint current both use the stored physical
+velocity. The routed source `q*w*v` and endpoint continuity correction have
+the same definitions in both mover modes.
 
 ## Represented source map and limits
 
@@ -138,9 +151,9 @@ it does not resize, decode or revalidate. Recoverable earlier failure preserves
 public state on every rank; scratch may change. MPI/transport loss, fatal resources
 and storage that hides overlap retain the existing exclusions.
 
-`electromagnetic_diagnostics(model,species)` reduces exact scalar charge/count,
-kinetic, three momentum components and field energy, rounding totals once; field
-energy is counted once with original c² and stored cell volume. It reports
+`electromagnetic_diagnostics(model,species)` reduces original-factor charge/count,
+kinetic, three momentum components and field energy. Field energy uses original
+c² and stored cell volume. It reports
 nominal velocity/magnetic offsets -last_dt/2. Stored staggered energy is not a
 synchronized or exactly conserved total. Absolute Gauss and continuity residuals
 use represented filtered sources and materialized divergences, with source size
@@ -149,6 +162,16 @@ non-DC derivative-null combinations. The unresolved-density remainder also
 contains filter roundoff. Unrepresentable scalar maxima/energies can return Inf;
 no Inf/Inf relative residual is manufactured. At step0 continuity is `nothing`.
 Diagnostics alter private work only and retain finite FFT/derivative boundaries.
+
+In relativistic mode the particle diagnostics use `Σ w*m*c²*(gamma-1)`
+and `Σ w*m*gamma*v` at the stored velocity phase. Local Lorentz-radical
+coefficients supply exact dyadic lower and upper bounds. The communicator
+combines those bounds before rounding kinetic energy, signed momentum and
+kinetic-plus-field total. If a value still straddles a rounding boundary,
+the canonical radical reduction combines coefficient tables on one rank and
+broadcasts the final scalars. That fallback can hold coefficient storage
+proportional to the number of distinct global speeds. Particle records and
+fields remain distributed.
 
 The model owns 11 physical and 20 private real arrays plus one extra complex
 spectrum, existing grid work, local staged particles/midpoints and temporary exact
@@ -165,6 +188,9 @@ checksummed schema with opt-in repartition. Count cache derives from admitted in
 leaves; stale destination values/counts can be replaced without reading them as
 phase evidence. Restore performs no field regeneration or migration. Its actual
 continuation/liveness/compiler/resource acceptance remains deferred.
-Relativity, fixed populations, other shapes, schedules/subcycling, collisions,
-nonperiodic fields/particles, GPU and broad distributed
-hybrid/completeness remain separate work.
+Relativistic actual-rank acceptance needs an original-factor prime and kick
+reference, physical-velocity current/continuity, cross-rank momentum
+cancellation and kinetic-plus-field rounding, late subluminal rejection with
+rollback, and matching/repartitioned schema-2 continuation. Fixed populations,
+other shapes, schedules/subcycling, relativistic collisions, nonperiodic
+fields/particles, and GPU remain separate work.

@@ -11,6 +11,7 @@ struct DistributedEMPIC{T,G,R,P,S,F}
     neutrality::Symbol
     charge_rtol::T
     grid_dc::Symbol
+    relativistic::Bool
     owners::Vector{P}
     _species_scalars::Vector{Tuple{T,T}}
     _population_counts::Vector{Int}
@@ -192,12 +193,24 @@ function _pencil_empic_species(
                     "distributed electromagnetic local particle count changed; reinitialize",
                 ),
             )
-        values && _pencil_pic_population(ps)
+        if values
+            _pencil_pic_population(ps)
+            if model.relativistic
+                HybridPlasmaPIC._require_subluminal_velocities(ps, model.c, "distributed electromagnetic PIC")
+            end
+        end
     end
     return nothing
 end
 
-function _pencil_empic_bound_config(model::DistributedEMPIC{T}) where {T}
+function _pencil_empic_require_mover(model, allow_relativistic)
+    (!model.relativistic || allow_relativistic) ||
+        throw(ArgumentError("this distributed EMPIC composition requires nonrelativistic velocities"))
+    return nothing
+end
+
+function _pencil_empic_bound_config(model::DistributedEMPIC{T}; allow_relativistic = false) where {T}
+    _pencil_empic_require_mover(model, allow_relativistic)
     HybridPlasmaPIC._require_finite_positive_real("c", model.c, T)
     isequal(model._cfl, _distributed_maxwell_cfl(model.g, model.c)) ||
         throw(ArgumentError("distributed electromagnetic cached CFL does not match the grid/speed"))
@@ -212,7 +225,7 @@ function _pencil_empic_bound_config(model::DistributedEMPIC{T}) where {T}
     for (q, m) in model._species_scalars
         HybridPlasmaPIC._validated_charge_mass(q, m, T)
     end
-    return (
+    configuration = (
         T = T,
         n = model.g.n,
         L = model.g.L,
@@ -225,6 +238,8 @@ function _pencil_empic_bound_config(model::DistributedEMPIC{T}) where {T}
         species_scalars = Tuple(model._species_scalars),
         owned_ranges = Tuple(model._layout.by_rank),
     )
+    return model.relativistic ?
+           merge(configuration, (velocity_policy = :physical_v_supported_subluminal_v1,)) : configuration
 end
 
 function _pencil_empic_finite_fields(fields)
@@ -290,9 +305,11 @@ function _pencil_empic_agreement(
     species,
     context;
     ready = true,
+    allow_relativistic = false,
 ) where {T}
     return _agree_configuration(model.g.fft.comm, context) do
         _pencil_empic_mode(T)
+        _pencil_empic_require_mover(model, allow_relativistic)
         _pencil_empic_storage(model)
         _pencil_empic_species(model, species; bound = ready)
         if ready
@@ -302,7 +319,7 @@ function _pencil_empic_agreement(
             _pencil_empic_finite_fields(_pencil_empic_physical(model))
         end
         (
-            _pencil_empic_bound_config(model),
+            _pencil_empic_bound_config(model; allow_relativistic),
             Tuple((ps.q, ps.m) for ps in species),
             ready ?
             (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
@@ -312,11 +329,13 @@ end
 
 """
     distributed_empic(grid, species; grid_dc, c=5, background_charge=0,
-                      neutrality=:require, charge_rtol=64eps(T))
+                      neutrality=:require, charge_rtol=64eps(T), relativistic=false)
 
 Collectively allocate periodic 3D CPU Float32/64 electromagnetic PIC on actual
-physical pencils. All ordered Vector-backed populations are mobile, nonrelativistic
-and CIC, with one common particle/field step. Every rank supplies every species,
+physical pencils. All ordered Vector-backed populations are mobile and CIC,
+with one common particle/field step. `relativistic=true` uses the canonical
+relativistic Boris mover on physical stored velocities in its supported
+subluminal domain. Every rank supplies every species,
 including empty local populations; q/m and configuration agree, local counts need
 not. Original finite signed charge and positive mass feed the canonical mover.
 Explicit `grid_dc=:project` separates physical neutrality from represented-grid DC.
@@ -337,6 +356,7 @@ function HybridPlasmaPIC.distributed_empic(
     background_charge = zero(T),
     neutrality = :require,
     charge_rtol = 64eps(T),
+    relativistic = false,
 ) where {T}
     context = "Distributed electromagnetic PIC"
     layout = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "ownership construction") do
@@ -355,9 +375,15 @@ function HybridPlasmaPIC.distributed_empic(
         neutrality in (:require, :neutralize) ||
             throw(ArgumentError("neutrality must be :require or :neutralize"))
         grid_dc === :project || throw(ArgumentError("grid_dc must explicitly be :project"))
+        relativistic isa Bool || throw(ArgumentError("relativistic must be Bool"))
         c isa Real && background_charge isa Real && charge_rtol isa Real ||
             throw(ArgumentError("speed, background charge and tolerance must be real"))
         speed = HybridPlasmaPIC._require_finite_positive_real("c", c, T)
+        if relativistic
+            for ps in species
+                HybridPlasmaPIC._require_subluminal_velocities(ps, speed, context)
+            end
+        end
         background =
             HybridPlasmaPIC._require_finite_real("background_charge", background_charge, T)
         rtol = HybridPlasmaPIC._require_finite_nonnegative_real("charge_rtol", charge_rtol, T)
@@ -371,7 +397,8 @@ function HybridPlasmaPIC.distributed_empic(
         rtol,
         grid_dc,
         Tuple((ps.q, ps.m) for ps in species),
-        Tuple(layout.by_rank)
+        Tuple(layout.by_rank),
+        relativistic
     end
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
         vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
@@ -396,6 +423,7 @@ function HybridPlasmaPIC.distributed_empic(
             parameters[7],
             parameters[8],
             parameters[9],
+            last(parameters),
             P[ps for ps in species],
             Tuple{T,T}[(ps.q, ps.m) for ps in species],
             Int[length(ps.weight) for ps in species],
@@ -635,7 +663,7 @@ and reset phase/count bindings publish only after complete collective success.
 """
 function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic initialization"
-    _pencil_empic_agreement(model, species, context; ready = false)
+    _pencil_empic_agreement(model, species, context; ready = false, allow_relativistic = true)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field validation") do
         _finite_vector_magnitude(model.E)
         _finite_vector_magnitude(model.B)
@@ -729,8 +757,11 @@ function _pencil_empic_advance_candidate!(
     h,
     next_time,
     next_step,
-    context,
+    context;
+    allow_relativistic = false,
 ) where {T}
+    _pencil_empic_require_mover(model, allow_relativistic)
+    relativistic = model.relativistic
     staged = _pencil_empic_stages!(model, species, context)
     fields = model._candidate
     _pencil_deposit_cic!(
@@ -756,9 +787,14 @@ function _pencil_empic_advance_candidate!(
                     HybridPlasmaPIC._validated_boris_factor(ps),
                     h / 2,
                     length(ps.weight),
-                    false,
+                    relativistic,
                     model.c,
                 )
+                if relativistic
+                    HybridPlasmaPIC._require_subluminal_velocities(
+                        ps, model.c, "distributed electromagnetic prime",
+                    )
+                end
             end
             _pencil_empic_magnetic!(fields.B, fields.B, model._curl, h, zero(T), true)
         end
@@ -778,9 +814,14 @@ function _pencil_empic_advance_candidate!(
                 Ep,
                 Bp,
                 previous / 2 + h / 2,
-                false,
+                relativistic,
                 model.c,
             )
+            if relativistic
+                HybridPlasmaPIC._require_subluminal_velocities(
+                    ps, model.c, "distributed electromagnetic kick",
+                )
+            end
             HybridPlasmaPIC._drift_record_mid!(ps, mid, h, model.g.L)
             HybridPlasmaPIC.apply_periodic!(ps, ntuple(_ -> zero(T), 3), model.g.L)
             _pencil_pic_population(ps)
@@ -851,7 +892,7 @@ private work may change. True stored-zero dt validates and leaves work unchanged
 """
 function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) where {T}
     context = "Distributed electromagnetic step"
-    _pencil_empic_agreement(model, species, context)
+    _pencil_empic_agreement(model, species, context; allow_relativistic = true)
     h, next_time, next_step = _agree_configuration(model.g.fft.comm, context) do
         dt isa Real || throw(ArgumentError("distributed electromagnetic dt must be real"))
         h = HybridPlasmaPIC._require_resolved_dt(
@@ -881,7 +922,9 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
     end
     HybridPlasmaPIC._particle_stored_zero(h) && return model
     _pencil_pic_charges(model, species, context)
-    prepared = _pencil_empic_advance_candidate!(model, species, h, next_time, next_step, context)
+    prepared = _pencil_empic_advance_candidate!(
+        model, species, h, next_time, next_step, context; allow_relativistic = true,
+    )
     binding = _pencil_empic_final(model, species, prepared, context)
     return _pencil_empic_commit!(
         model,
@@ -991,6 +1034,151 @@ function _pencil_empic_residuals(model::DistributedEMPIC{T}, context) where {T}
     )
 end
 
+const _PencilEMPICRelTerms = Dict{_PencilCharge,NTuple{4,_PencilCharge}}
+_pencil_empic_zero_moments() = ntuple(_ -> zero(_PencilCharge), 4)
+
+function _pencil_empic_rel_terms(species, speed)
+    Q = HybridPlasmaPIC._exact_rational
+    c2 = Q(speed)^2
+    terms = _PencilEMPICRelTerms()
+    empty = _pencil_empic_zero_moments()
+    for ps in species
+        mass = Q(ps.m)
+        for p in eachindex(ps.weight)
+            weight = Q(ps.weight[p])
+            iszero(weight) && continue
+            v = ntuple(d -> Q(ps.v[d][p]), 3)
+            speed2 = sum(abs2, v)
+            speed2 < c2 || throw(ArgumentError("distributed relativistic moment requires |v| < c"))
+            iszero(speed2) && continue
+            factor = mass * weight
+            radical = c2 / (c2 - speed2)
+            contribution = (factor * c2, map(x -> factor * x, v)...)
+            terms[radical] = map(+, get(terms, radical, empty), contribution)
+        end
+    end
+    return terms
+end
+
+function _pencil_empic_rel_bounds(terms, bits)
+    lower = upper = _pencil_empic_zero_moments()
+    base_scale = BigInt(1) << bits
+    for (r, a) in terms
+        # Near rest, give sqrt(r)-1 a relative enclosure while retaining
+        # dyadic endpoints. Summing arbitrary reciprocal bounds would grow
+        # unrelated denominators with the number of distinct speeds.
+        root_bits = bits
+        if r < 2
+            excess = r - 1
+            root_bits += 2 + ndigits(denominator(excess); base = 2) -
+                         ndigits(numerator(excess); base = 2)
+        end
+        scale = root_bits == bits ? base_scale : base_scale << (root_bits - bits)
+        scaled = numerator(r) << (2 * root_bits)
+        divisor = denominator(r)
+        root_floor = isqrt(div(scaled, divisor))
+        lo = root_floor // scale
+        hi = root_floor^2 * divisor == scaled ? lo : (root_floor + 1) // scale
+        low = ntuple(4) do k
+            a[k] * (k == 1 ? lo - 1 : (a[k] >= 0 ? lo : hi))
+        end
+        high = ntuple(4) do k
+            a[k] * (k == 1 ? hi - 1 : (a[k] >= 0 ? hi : lo))
+        end
+        lower = map(+, lower, low)
+        upper = map(+, upper, high)
+    end
+    return lower, upper
+end
+
+function _pencil_empic_rel_finish(::Type{T}, terms, field) where {T}
+    rational = _pencil_empic_zero_moments()
+    radicands = _PencilCharge[]
+    coefficients = NTuple{4,_PencilCharge}[]
+    for (r, a) in terms
+        root = HybridPlasmaPIC._relativistic_rational_sqrt(r)
+        if root === nothing
+            rational = Base.setindex(rational, rational[1] - a[1], 1)
+            push!(radicands, r)
+            push!(coefficients, a)
+        else
+            rational = ntuple(k -> rational[k] + a[k] * (k == 1 ? root - 1 : root), 4)
+        end
+    end
+    finish = HybridPlasmaPIC._finish_relativistic_energy
+    energy_terms = map(a -> a[1], coefficients)
+    kinetic = finish(T, rational[1], radicands, energy_terms)
+    momentum = ntuple(3) do c
+        finish(T, rational[c+1], radicands, map(a -> a[c+1], coefficients))
+    end
+    return (
+        kinetic = kinetic,
+        momentum = momentum,
+        total = finish(T, rational[1] + field, radicands, energy_terms),
+    )
+end
+
+# Exact ties or difficult cancellation need the canonical square-class owner.
+# Send compressed coefficient tables to one rank only for this fallback.
+function _pencil_empic_rel_fallback(::Type{T}, terms, field, comm, context) where {T}
+    outgoing = HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic coefficient preparation") do
+        packets = [UInt8[] for _ in 1:MPI.Comm_size(comm)]
+        isempty(terms) || (packets[1] = HybridPlasmaPIC._serialize_mpi_payload(terms))
+        packets
+    end
+    received = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
+    values = HybridPlasmaPIC._mpi_collective_stage(comm, context, "exact relativistic reduction") do
+        buffer = Vector{T}(undef, 5)
+        MPI.Comm_rank(comm) == 0 || return buffer
+        combined = _PencilEMPICRelTerms()
+        empty = _pencil_empic_zero_moments()
+        for packet in received
+            isempty(packet) && continue
+            for (r, a) in HybridPlasmaPIC._deserialize_mpi_payload(_PencilEMPICRelTerms, packet)
+                combined[r] = map(+, get(combined, r, empty), a)
+            end
+        end
+        result = _pencil_empic_rel_finish(T, combined, field)
+        buffer[1] = result.kinetic
+        for d in 1:3
+            buffer[d+1] = result.momentum[d]
+        end
+        buffer[5] = result.total
+        return buffer
+    end
+    MPI.Bcast!(values, 0, comm)
+    return (kinetic = values[1], momentum = (values[2], values[3], values[4]), total = values[5])
+end
+
+function _pencil_empic_rel_diagnostics(model::DistributedEMPIC{T}, species, field, context) where {T}
+    comm = model.g.fft.comm
+    terms = HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic moment preparation") do
+        _pencil_empic_rel_terms(species, model.c)
+    end
+    empty = _pencil_empic_zero_moments()
+    add(a, b) = (map(+, a[1], b[1]), map(+, a[2], b[2]))
+    # A fixed set of enclosure attempts handles ordinary narrowing. Exact
+    # ties can straddle a rounding boundary at every finite precision.
+    initial_bits = precision(T) + 16
+    for bits in (initial_bits, 2 * initial_bits, 4 * initial_bits)
+        lower, upper = _pencil_exact_sum(
+            comm, context, "relativistic interval preparation", "relativistic interval accumulation",
+            (empty, empty), add,
+        ) do
+            _pencil_empic_rel_bounds(terms, bits)
+        end
+        result = HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic moment rounding") do
+            convert(x) = HybridPlasmaPIC._from_exact(T, x)
+            lo = map(convert, (lower..., lower[1] + field))
+            hi = map(convert, (upper..., upper[1] + field))
+            isequal(lo, hi) || return nothing
+            (kinetic = lo[1], momentum = (lo[2], lo[3], lo[4]), total = lo[5])
+        end
+        result === nothing || return result
+    end
+    return _pencil_empic_rel_fallback(T, terms, field, comm, context)
+end
+
 """
     electromagnetic_diagnostics(model::DistributedEMPIC, species)
 
@@ -1004,7 +1192,7 @@ only. All numerical/compiler/collective/resource acceptance remains deferred.
 """
 function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic diagnostics"
-    _pencil_empic_agreement(model, species, context)
+    _pencil_empic_agreement(model, species, context; allow_relativistic = true)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "particle ownership") do
         _pencil_owned_particles(species, model.g, model._layout)
     end
@@ -1025,27 +1213,32 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
     ) do
         HybridPlasmaPIC._exact_float_sum(parent(model.rho_np1))
     end
-    kinetic = _pencil_exact_scalar_sum(
-        model.g.fft.comm,
-        context,
-        "kinetic preparation",
-        "kinetic accumulation",
-    ) do
-        HybridPlasmaPIC._kinetic_energy_rational(species)
-    end
-    local_momentum =
-        HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "momentum preparation") do
-            HybridPlasmaPIC._momentum_rational(species)
-        end
-    momentum = ntuple(3) do c
-        _pencil_exact_scalar_sum(
+    mechanical = if model.relativistic
+        nothing
+    else
+        kinetic = _pencil_exact_scalar_sum(
             model.g.fft.comm,
             context,
-            "momentum serialization",
-            "momentum accumulation",
+            "kinetic preparation",
+            "kinetic accumulation",
         ) do
-            local_momentum[c]
+            HybridPlasmaPIC._kinetic_energy_rational(species)
         end
+        local_momentum =
+            HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "momentum preparation") do
+                HybridPlasmaPIC._momentum_rational(species)
+            end
+        momentum = ntuple(3) do c
+            _pencil_exact_scalar_sum(
+                model.g.fft.comm,
+                context,
+                "momentum serialization",
+                "momentum accumulation",
+            ) do
+                local_momentum[c]
+            end
+        end
+        (kinetic = kinetic, momentum = momentum)
     end
     field = _pencil_exact_scalar_sum(
         model.g.fft.comm,
@@ -1068,6 +1261,7 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
     ) do
         sum((BigInt(length(ps.weight)) for ps in species); init = BigInt(0)) // BigInt(1)
     end
+    relativistic = model.relativistic ? _pencil_empic_rel_diagnostics(model, species, field, context) : nothing
     residuals = _pencil_empic_residuals(model, context)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -1080,6 +1274,15 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
         grid_charge = (model.step[] == 0 ? grid_n : grid_np1) * volume
         physical_compensator = model.neutrality === :neutralize ? -charges.net : zero(_PencilCharge)
         offset = model.primed[] ? -model.last_dt[] / 2 : zero(T)
+        moments = if mechanical === nothing
+            relativistic
+        else
+            (
+                kinetic = HybridPlasmaPIC._from_exact(T, mechanical.kinetic),
+                momentum = map(value -> HybridPlasmaPIC._from_exact(T, value), mechanical.momentum),
+                total = HybridPlasmaPIC._from_exact(T, mechanical.kinetic + field),
+            )
+        end
         merge(
             (
                 time = model.time[],
@@ -1098,10 +1301,10 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
                                                 (grid_volume - declared_volume),
                 deposition_discrepancy = grid_charge - Q(model.background_charge) * grid_volume -
                                          charges.particle,
-                momentum = map(value -> HybridPlasmaPIC._from_exact(T, value), momentum),
-                kinetic = HybridPlasmaPIC._from_exact(T, kinetic),
+                momentum = moments.momentum,
+                kinetic = moments.kinetic,
                 field = HybridPlasmaPIC._from_exact(T, field),
-                total = HybridPlasmaPIC._from_exact(T, kinetic + field),
+                total = moments.total,
                 velocity_time_offset = offset,
                 magnetic_time_offset = offset,
             ),

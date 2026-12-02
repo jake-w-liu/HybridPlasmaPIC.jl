@@ -12,15 +12,17 @@ restores the same carried state on a destination with a different process grid.
 
 ## Physical state and exact matching
 
-The dedicated `pencil_empic_manifest.ser` wraps a checksummed schema-1
-`:distributed_empic` manifest. Its explicit policies identify single-rate
-nonrelativistic, all-mobile CIC/Boris evolution, carried magnetic/velocity phase,
+The dedicated `pencil_empic_manifest.ser` wraps a checksummed
+`:distributed_empic` manifest. Schema 1 describes nonrelativistic evolution.
+Schema 2 records the canonical relativistic Boris mover and supported
+subluminal physical velocity policy. Both carry single-rate, all-mobile CIC
+evolution, magnetic/velocity phase,
 original-factor exact charge routing with one density rounding, represented
 odd-Nyquist-zero derivatives, and corrected midpoint current that retains raw
 true DC and zeros other fully derivative-null current modes. These identify the
 implemented family, rather than selectable checkpoint options.
 
-Precision, global n/L/dx, speed c, background charge, physical neutrality
+Precision, global n/L/dx, speed c, mover mode, background charge, physical neutrality
 policy/tolerance, explicit `grid_dc=:project`, ordered cached species q/m,
 species count and order must match exactly. In the default mode, the communicator
 rank count and actual rank-indexed owned ranges also match, as do each rank's
@@ -100,7 +102,9 @@ binding, rather than replaceable destination particle q/m.
 All ranks agree the verified manifest. Each rank streams its file digest before
 decoding from that same open file, then checks exact schema/configuration/rank,
 layout, typed phase/history, initial current/endpoints, finite fields/particles,
-source ownership and storage independence. Incoming buffers cannot alias one
+source ownership and storage independence. Relativistic checkpoints also check
+all incoming velocities against the destination's supported subluminal domain
+before any particle or field publication. Incoming buffers cannot alias one
 another, public/private particles, fields, spectra, metadata, caches or Fourier
 storage. Every same-type replacement leaf, typed scalar row and derived count
 row is allocated before the final collective physical-neutrality check.
@@ -125,8 +129,8 @@ Create the destination electromagnetic model and FFT plans on its own
 communicator. Its ordered species slots may be empty. Every destination rank
 calls `load_mpi_checkpoint!(model, directory; repartition=true)`. Precision,
 global grid, wave speed, particle factors, neutrality and discretization
-policies must still match the source. The schema-1 writer is unchanged. Use a
-new directory to save on the changed rank layout.
+policies must still match the source. The nonrelativistic writer keeps its
+schema-1 payload. Use a new directory to save on the changed rank layout.
 
 The manifest records the old rank ranges. They must form an exact Cartesian
 cover. Each destination checks and decodes only the files that intersect its
@@ -156,3 +160,7 @@ a rank file in memory order, and checks exact restored states and numerical
 continuation. Separate checksum-valid perturbations test late rank phase failure
 and global nonneutrality. Both must preserve live state and allow a corrected
 retry. The new control requires GitHub MPI for acceptance.
+
+Schema-2 continuation still requires independent actual-rank controls for
+matching and changed layouts, mode mismatch, unsupported saved velocities,
+and unchanged destinations after rejected restores.
