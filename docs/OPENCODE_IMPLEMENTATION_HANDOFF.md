@@ -383,7 +383,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P21](#p21), [P20](#p20), [P35](#p35).
 
-**Current state:** Nonuniform/toroidal/delta-f/collision/kinetic-EM/backend stages missing. **Operator status:** open; owner not assigned.
+**Current state:** [Static planar mirror geometry](SLAB_GYROKINETIC.md#static-planar-mirror-geometry) and separate local pitch diffusion have source implementations. Inhomogeneous field response, toroidal geometry, delta-f, finite-Larmor collisions, kinetic EM and backends remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/particles/collisions.jl`.
 

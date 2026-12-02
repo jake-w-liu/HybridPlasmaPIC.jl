@@ -16,6 +16,8 @@ const _SG_CHECKPOINT_KEYS = (
 const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
+_sg_checkpoint_schema(st) = st.mirror !== nothing ? 3 : st.pitch === nothing ? 1 : 2
+
 function _sg_configuration(st)
     baseline = (
         dimension = 3,
@@ -45,6 +47,18 @@ function _sg_configuration(st)
         field_norm = :normalized_modal_component_max,
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
+    if st.mirror !== nothing
+        return merge(
+            baseline,
+            (
+                magnetic_geometry = :periodic_planar_sine_tilt,
+                mirror_amplitude = st.mirror.amplitude,
+                characteristic_policy = :planar_guiding_center_Bstar,
+                ring_policy = :local_B_smooth_perpendicular_frame_center_derivative,
+                polarization_policy = :homogeneous_reference_full_k_perpendicular,
+            ),
+        )
+    end
     st.pitch === nothing && return baseline
     return merge(
         baseline,
@@ -163,7 +177,7 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     keys = active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
     _sg_checkpoint_keys(s, keys)
     s.integrator === :slab_gyrokinetic_fullf &&
-        s.schema === (active ? 2 : 1) &&
+        s.schema === _sg_checkpoint_schema(st) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported gyrokinetic checkpoint family/schema/phase"))
@@ -233,7 +247,7 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
     _sg_boundary(st)
     saved = (
         integrator = :slab_gyrokinetic_fullf,
-        schema = st.pitch === nothing ? 1 : 2,
+        schema = _sg_checkpoint_schema(st),
         configuration = _sg_configuration(st),
         phase = :synchronous_integer,
         initialized = true,

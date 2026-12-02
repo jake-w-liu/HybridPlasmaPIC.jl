@@ -1,4 +1,4 @@
-# Full-f electrostatic gyrocentres in a constant-B periodic Cartesian slab.
+# Full-f electrostatic gyrocentres in a periodic Cartesian slab.
 # Physical mu=m*vperp^2/(2B), coherent SI-form units, Te in energy units.
 
 """
@@ -96,6 +96,22 @@ struct _SlabPitchDiffusion{T}
     report::Base.RefValue{_SlabPitchReport}
 end
 
+struct _SlabGyroMirrorRing{T}
+    center::NTuple{3,T}
+    radius::T
+    B::Rational{BigInt}
+    derivative_B::Rational{BigInt}
+    bx::Rational{BigInt}
+    bz::Rational{BigInt}
+    frame_turn::Rational{BigInt}
+end
+
+struct _SlabGyroMirror{T}
+    amplitude::T
+    wavenumber::Rational{BigInt}
+    rings::Vector{Vector{_SlabGyroMirrorRing{T}}}
+end
+
 function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
     isfinite(rate) && rate >= 0 ||
         throw(ArgumentError("gyrocentre pitch collision rate must be finite and nonnegative"))
@@ -121,7 +137,7 @@ end
 """
     SlabGyrokineticPIC(g, populations; B0, Te, e=1, nring=16,
                       field_rtol=sqrt(eps(T)), field_atol=0,
-                      pitch_collision_rate=0, collision_rng=nothing)
+                      pitch_collision_rate=0, collision_rng=nothing, mirror_amplitude=0)
 
 Collective 3D periodic CPU full-f positive-ion gyrokinetics with equilibrium
 long-wavelength polarization, modified adiabatic electrons and fixed number
@@ -129,6 +145,9 @@ weights. A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
 enable local test-particle pitch diffusion at fixed gyrocentre position.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
+Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
+local Larmor rings and mirror/curvature characteristics with the homogeneous
+reference field response. That geometry requires fixed magnetic moments.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
 mutable struct SlabGyrokineticPIC{T,G,C}
@@ -156,6 +175,7 @@ mutable struct SlabGyrokineticPIC{T,G,C}
     const _gain::T
     const work::_SlabGyroWork{T}
     const pitch::C
+    const mirror::Union{Nothing,_SlabGyroMirror{T}}
     initialized::Bool
     time::T
     step::Int
@@ -226,6 +246,10 @@ function _sg_storage_arrays(st)
         append!(arrays, st.pitch.mu)
         append!(arrays, st.pitch.radius)
     end
+    if st.mirror !== nothing
+        push!(arrays, st.mirror.rings)
+        append!(arrays, st.mirror.rings)
+    end
     append!(
         arrays,
         (
@@ -265,6 +289,15 @@ function _sg_storage(st)
 end
 function _sg_geometry(st)
     N = length(st.owners)
+    if st.mirror !== nothing
+        amplitude = st.mirror.amplitude
+        st.pitch === nothing && isfinite(amplitude) && _stored_positive(amplitude) &&
+            st.mirror.wavenumber == _exact_rational(2π) / _exact_rational(st.g.L[3]) ||
+            throw(ArgumentError("gyrokinetic mirror configuration changed"))
+        length(st.mirror.rings) == length(st._counts) &&
+            all(i -> length(st.mirror.rings[i]) == st._counts[i], eachindex(st._counts)) ||
+            throw(DimensionMismatch("gyrokinetic mirror ring cache must match the fixed inventory"))
+    end
     all(
         a -> length(a) == N,
         (st._counts, st._qm, st._mu, st._weight, st._radius, st._components),
@@ -364,6 +397,7 @@ function SlabGyrokineticPIC(
     field_atol = zero(T),
     pitch_collision_rate::Real = zero(T),
     collision_rng = nothing,
+    mirror_amplitude::Real = zero(T),
 ) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() ||
         throw(ArgumentError("slab gyrokinetics requires nearest rounding and gradual underflow"))
@@ -399,6 +433,18 @@ function SlabGyrokineticPIC(
         ),
     )
     counts = map(nparticles, owners)
+    mirror_amplitude >= 0 || throw(ArgumentError("mirror_amplitude must be nonnegative"))
+    amplitude = _require_finite_nonnegative_real("mirror_amplitude", mirror_amplitude, T)
+    iszero(amplitude) && !iszero(mirror_amplitude) &&
+        throw(ArgumentError("positive mirror amplitude must survive grid conversion"))
+    !iszero(amplitude) && (!iszero(pitch_collision_rate) || collision_rng !== nothing) &&
+        throw(ArgumentError("slab mirror geometry requires fixed magnetic moments"))
+    mirror = if iszero(amplitude)
+        nothing
+    else
+        rings = [Vector{_SlabGyroMirrorRing{T}}(undef, N) for N in counts]
+        _SlabGyroMirror(amplitude, Q(2π) / Q(g.L[3]), rings)
+    end
     pitch = _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts)
     radii = [map(mu -> _sg_radius(T, p.q, p.m, B, mu), p.mu) for p in owners]
     phases = NTuple{2,T}[]
@@ -456,6 +502,7 @@ function SlabGyrokineticPIC(
         gain,
         work,
         pitch,
+        mirror,
         false,
         zero(T),
         0,
@@ -475,8 +522,50 @@ function _sg_radius(::Type{T}, q, m, B, mu) where {T}
     return radius
 end
 
-function _sg_ring(st, stage, k, p, radii)
+function _sg_mirror_sine(phase)
+    Q = _exact_rational
+    fraction = _from_exact(Float64, phase)
+    # At subnormal phase the cubic correction is below binary64 relative
+    # accuracy. Retain the exact linear factor until the complete geometry.
+    return abs(fraction) < floatmin(Float64) ? Q(Float64(π)) * phase : Q(sinpi(fraction))
+end
+
+function _sg_mirror_field(mirror::_SlabGyroMirror, z::T, length_z::T, B0::T) where {T}
+    Q = _exact_rational
+    period = Q(length_z)
+    wrapped = _periodic_coordinate(Q(z), zero(period), period, period)
+    phase = 2 * wrapped / period
+    # Reduce around each trigonometric zero before conversion to avoid losing
+    # either a small tilt or its small derivative close to a field extremum.
+    integer = floor(Int, phase + 1 // 2)
+    remainder = phase - integer
+    sine = _sg_mirror_sine(remainder)
+    cosine = _sg_mirror_sine(1 // 2 - abs(remainder))
+    signed_amplitude = isodd(integer) ? -Q(mirror.amplitude) : Q(mirror.amplitude)
+    u = signed_amplitude * sine
+    du = signed_amplitude * mirror.wavenumber * cosine
+    metric_squared = 1 + u^2
+    metric = _scaled_positive_rational_root(Float64, metric_squared, RoundNearest)
+    return (
+        B = Q(B0) * metric,
+        derivative_B = Q(B0) * u * du / metric,
+        bx = u / metric,
+        bz = inv(metric),
+        frame_turn = du / metric_squared,
+    )
+end
+
+function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii) where {T}
     X = ntuple(d -> stage[k].X[d][p], 3)
+    mirror = st.mirror
+    if mirror !== nothing
+        field = _sg_mirror_field(mirror, X[3], st.g.L[3], st.B0)
+        q, m = st._qm[k]
+        radius = _sg_radius(T, q, m, field.B, st._mu[k][p])
+        return _SlabGyroMirrorRing(
+            X, radius, field.B, field.derivative_B, field.bx, field.bz, field.frame_turn,
+        )
+    end
     radius = radii[k][p]
     B = (zero(st.B0), zero(st.B0), st.B0)
     return (X, radius, B, _gyro_ring_geometry(X, radius, B))
@@ -486,8 +575,24 @@ function _sg_ring_point(ring, phase)
     all(isfinite, point) || throw(ArgumentError("gyrocentre ring point is not representable"))
     return point
 end
+
+function _sg_ring_point(ring::_SlabGyroMirrorRing{T}, phase) where {T}
+    iszero(ring.radius) && return ring.center
+    Q = _exact_rational
+    cosine, sine = map(Q, phase)
+    radius = Q(ring.radius)
+    # e1=(b_z,0,-b_x), e2=(0,1,0), so e1 × e2 = b.
+    offsets = (radius * cosine * ring.bz, radius * sine, -radius * cosine * ring.bx)
+    point = map((x, shift) -> _from_exact(T, Q(x) + shift), ring.center, offsets)
+    all(isfinite, point) ||
+        throw(ArgumentError("gyrocentre mirror ring point is not representable"))
+    return point
+end
 _sg_stencil(point, g) =
     ntuple(d -> _stencil1d(TSC(), _periodic_cell_position(point[d], g.L[d], g.dx[d])), 3)
+
+_sg_deposited_ring(st, stage, k, p, radii) =
+    st.mirror === nothing ? _sg_ring(st, stage, k, p, radii) : st.mirror.rings[k][p]
 
 function _sg_deposit!(st::SlabGyrokineticPIC{T}, stage, radii = st._radius) where {T}
     out, g = st.work.rho, st.g
@@ -495,6 +600,7 @@ function _sg_deposit!(st::SlabGyrokineticPIC{T}, stage, radii = st._radius) wher
     lost = false
     for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
         ring = _sg_ring(st, stage, k, p, radii)
+        st.mirror === nothing || (st.mirror.rings[k][p] = ring)
         charge = pset.q * pset.weight[p]
         lost |= _deposition_product_lost(pset.q, pset.weight[p], charge)
         for phase in st._phases
@@ -527,7 +633,7 @@ function _sg_deposit!(st::SlabGyrokineticPIC{T}, stage, radii = st._radius) wher
         Q = _exact_rational
         sums = fill(zero(Rational{BigInt}), g.n)
         for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
-            ring = _sg_ring(st, stage, k, p, radii)
+            ring = _sg_deposited_ring(st, stage, k, p, radii)
             charge = Q(pset.q) * Q(pset.weight[p])
             for phase in st._phases
                 stencils = _sg_stencil(_sg_ring_point(ring, phase), g)
@@ -654,15 +760,38 @@ function _sg_stream_add(state, sample)
     return parts, exact + _exact_rational(sample)
 end
 function _sg_gather(st::SlabGyrokineticPIC{T}, stage, k, p, radii = st._radius) where {T}
+    return _sg_gather(st, _sg_ring(st, stage, k, p, radii))
+end
+
+function _sg_stream_add(state, sample::Rational{BigInt})
+    parts, exact = state
+    total = exact === nothing ? _gyro_exact_parts(parts) : exact
+    return parts, total + sample
+end
+
+_sg_ring_z_gradient(ring, phase, sample) = sample[4]
+function _sg_ring_z_gradient(ring::_SlabGyroMirrorRing, phase, sample)
+    iszero(ring.radius) && return sample[4]
+    Q = _exact_rational
+    cosine, sine = map(Q, phase)
+    gx, gy, gz = map(Q, Base.tail(sample))
+    radius = Q(ring.radius)
+    radial = (gx * ring.bz - gz * ring.bx) * cosine + gy * sine
+    rotation = (gx * ring.bx + gz * ring.bz) * cosine
+    # Include both rho' and e1'=-frame_turn*b in the derivative of the
+    # deposited ring's pullback. Only the centre's z coordinate varies them.
+    return gz - radius * (ring.derivative_B * radial / (2 * ring.B) + ring.frame_turn * rotation)
+end
+
+function _sg_gather(st::SlabGyrokineticPIC{T}, ring) where {T}
     sums = ntuple(_ -> ((zero(T), zero(T), 0, true), nothing), 4)
-    ring = _sg_ring(st, stage, k, p, radii)
     for phase in st._phases
         sample = _sg_sample(st.work.phi, _sg_ring_point(ring, phase), st.g)
         sums = (
             _sg_stream_add(sums[1], sample[1]),
             _sg_stream_add(sums[2], sample[2]),
             _sg_stream_add(sums[3], sample[3]),
-            _sg_stream_add(sums[4], sample[4]),
+            _sg_stream_add(sums[4], _sg_ring_z_gradient(ring, phase, sample)),
         )
     end
     values = (
@@ -782,23 +911,56 @@ function _sg_field_and_scale!(st::SlabGyrokineticPIC{T}) where {T}
 end
 _sg_field!(st) = first(_sg_field_and_scale!(st))
 
+function _sg_characteristic(st, ring, k, p, v, gx, gy, gz)
+    q, m = st._qm[k]
+    return (
+        _gyro_scaled_ratio((-gy,), (st.B0,)),
+        _gyro_scaled_ratio((gx,), (st.B0,)),
+        v,
+        _gyro_scaled_ratio((-q, gz), (m,)),
+    )
+end
+
+function _sg_characteristic(
+    st::SlabGyrokineticPIC{T},
+    ring::_SlabGyroMirrorRing,
+    k,
+    p,
+    v,
+    gx,
+    gy,
+    gz,
+) where {T}
+    Q = _exact_rational
+    q, m = map(Q, st._qm[k])
+    velocity = Q(v)
+    ax, ay, az = q * Q(gx), q * Q(gy), q * Q(gz) + Q(st._mu[k][p]) * ring.derivative_B
+    bstar_y = m * velocity * ring.frame_turn * ring.bz / (q * ring.B)
+    # B*/|B|=(bx,bstar_y,bz) and B_parallel*=|B| since b·curl(b)=0.
+    # A=mu*grad(|B|)+q*grad(gyroaverage(phi)); use its same components in
+    # both equations so the mirror/curvature terms have consistent signs.
+    dX = (
+        velocity * ring.bx - ring.bz * ay / (q * ring.B),
+        velocity * bstar_y + (ring.bz * ax - ring.bx * az) / (q * ring.B),
+        velocity * ring.bz + ring.bx * ay / (q * ring.B),
+    )
+    dv = -(ring.bx * ax + bstar_y * ay + ring.bz * az) / m
+    return map(x -> _from_exact(T, x), (dX..., dv))
+end
+
 function _sg_rhs!(out, st::SlabGyrokineticPIC{T}, stage, radii) where {T}
     _sg_deposit!(st, stage, radii)
     _, scale = _sg_field_and_scale!(st)
     for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
-        _, gx, gy, gz = _sg_gather(st, stage, k, p, radii)
-        rate = (
-            _gyro_scaled_ratio((-gy,), (st.B0,)),
-            _gyro_scaled_ratio((gx,), (st.B0,)),
-            stage[k].vpar[p],
-        )
-        acceleration = _gyro_scaled_ratio((-pset.q, gz), (pset.m,))
-        all(isfinite, (rate..., acceleration)) ||
+        ring = _sg_deposited_ring(st, stage, k, p, radii)
+        _, gx, gy, gz = _sg_gather(st, ring)
+        rate = _sg_characteristic(st, ring, k, p, stage[k].vpar[p], gx, gy, gz)
+        all(isfinite, rate) ||
             throw(ArgumentError("gyrocentre characteristic rate is not representable"))
         for d = 1:3
             out[k].X[d][p] = rate[d]
         end
-        out[k].vpar[p] = acceleration
+        out[k].vpar[p] = rate[4]
     end
     return scale
 end
@@ -1056,13 +1218,28 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         Kpar = Kmu = momentum = zero(Rational{BigInt})
         number = Rational{BigInt}[]
         charge = Rational{BigInt}[]
+        mirror = st.mirror
+        radius = zero(T)
+        coverage_squared = zero(Rational{BigInt})
+        corners = mirror === nothing ? nothing :
+                  map(axis -> maximum(x -> abs(Q(x)), axis), st.g.kfull)
         for p in st.owners
             n = _exact_float_sum(p.weight)
             push!(number, n)
             push!(charge, Q(p.q) * n)
             for i in eachindex(p.weight)
                 Kpar += Q(p.weight[i]) * Q(p.m) * Q(p.vpar[i])^2 / 2
-                Kmu += Q(p.weight[i]) * Q(p.mu[i]) * Q(st.B0)
+                if mirror === nothing
+                    Kmu += Q(p.weight[i]) * Q(p.mu[i]) * Q(st.B0)
+                else
+                    field = _sg_mirror_field(mirror, p.X[3][i], st.g.L[3], st.B0)
+                    Kmu += Q(p.weight[i]) * Q(p.mu[i]) * field.B
+                    local_radius = _sg_radius(T, p.q, p.m, field.B, p.mu[i])
+                    radius = max(radius, local_radius)
+                    kx, ky, kz = corners
+                    kperp_squared = ky^2 + (abs(field.bz) * kx + abs(field.bx) * kz)^2
+                    coverage_squared = max(coverage_squared, Q(local_radius)^2 * kperp_squared)
+                end
                 momentum += Q(p.weight[i]) * Q(p.m) * Q(p.vpar[i])
             end
         end
@@ -1073,11 +1250,14 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             sum((Q(a) * Q(b) for (a, b) in zip(st.rho_gc, st.phi)); init = zero(Rational{BigInt})) /
             2
         total = Kpar + Kmu + Upol + Ue
-        radius = maximum((r for rs in st._radius for r in rs); init = zero(T))
-        k2 =
-            maximum(_exact_rational(x)^2 for x in st.g.kfull[1]) +
-            maximum(_exact_rational(y)^2 for y in st.g.kfull[2])
-        coverage = _sqrt_from_exact(T, Q(radius)^2 * k2)
+        if mirror === nothing
+            radius = maximum((r for rs in st._radius for r in rs); init = zero(T))
+            k2 =
+                maximum(_exact_rational(x)^2 for x in st.g.kfull[1]) +
+                maximum(_exact_rational(y)^2 for y in st.g.kfull[2])
+            coverage_squared = Q(radius)^2 * k2
+        end
+        coverage = _sqrt_from_exact(T, coverage_squared)
         reservoirs = map(x -> _from_exact(T, x), (Kpar, Kmu, Upol, Ue, total, Upol + Ue - pairing))
         displayed_momentum = _from_exact(T, momentum)
         resolved =
@@ -1107,6 +1287,10 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             last_field = st.last_report,
             range_resolved = resolved,
         )
+        mirror !== nothing && return merge(diagnostics, (
+            magnetic_geometry = :planar_periodic_mirror,
+            mirror_amplitude = mirror.amplitude,
+        ))
         st.pitch === nothing && return diagnostics
         return merge(diagnostics, (last_pitch_collision = st.pitch.report[],))
     finally

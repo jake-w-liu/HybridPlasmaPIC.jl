@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `SlabGyrokineticPIC` supports an optional periodic, divergence-free planar
+  mirror with local rings, mirror/curvature motion, and geometry-aware restart.
+  [Mirror geometry](docs/SLAB_GYROKINETIC.md#static-planar-mirror-geometry).
 - `AdaptiveMaxwellSourced` advances prescribed edge-current impulses with
   exact nodal continuity, signed field work and matching-topology restart.
   [Sourced Maxwell](docs/ADAPTIVE_MAXWELL_SOURCED.md).

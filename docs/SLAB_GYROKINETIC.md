@@ -36,13 +36,13 @@ certificate borrowed from the hybrid whistler recommendation.
 
 ## Physical model and units
 
-The fixed field is `(0,0,B0)`, with B0 positive. The electrostatic model
+The default fixed field is `(0,0,B0)`, with B0 positive. The electrostatic model
 uses uniform equilibrium densities. By default, it leaves magnetic moments
 fixed. The optional pitch diffusion source evolves them as described below.
-Counts, charges, masses and full-f number weights stay fixed. This slab
-family excludes mirror and curvature forces, toroidal geometry, nonlinear
-polarization, kinetic electrons, magnetic perturbations, and adaptive, MPI
-or device execution.
+Counts, charges, masses and full-f number weights stay fixed. An optional
+static planar field adds mirror and curvature forces. Toroidal geometry,
+nonlinear polarization, kinetic electrons, magnetic perturbations, and
+adaptive, MPI or device execution remain outside this family.
 
 Equations use coherent SI form. Te is an **energy**, not an electron-volt count
 or temperature in kelvin. The default e=1 is appropriate only when the selected
@@ -82,7 +82,7 @@ The physical magnetic-moment convention is also given by
 
 ## Coupling, field equation and time phase
 
-Every fixed-radius ring uses the existing robust geometry and phase order. The
+The default fixed-radius rings use the robust slab geometry and phase order. The
 existing TSC basis deposits physical gyroaveraged ion charge and interpolates
 the same potential. Force differentiates that interpolated basis, using centered
 potential differences that annihilate a constant represented potential. It is
@@ -124,6 +124,68 @@ including empty arrays. Give each concurrent simulation its own grid and work.
 The busy guard prevents reentry; it is not synchronization against external
 mutation. Ready public arrays are read-only between calls; use init! after
 editing positions/parallel velocities or fields.
+
+## Static planar mirror geometry
+
+Use `SlabGyrokineticPIC(g, species; B0, Te, mirror_amplitude=0.5)` to enable a
+periodic magnetic mirror. The dimensionless amplitude `a` is finite and
+nonnegative. Zero selects the original slab. This geometry holds physical
+magnetic moments fixed and requires the pitch source to be inactive.
+
+With `u(z)=a*sin(2π*z/Lz)` and `W=sqrt(1+u²)`, the imposed field is
+`B_vec = B0*(u,0,1)`, its magnitude is `B=B0*W`, and its direction is
+`b=(u,0,1)/W`. The field is divergence free in the Cartesian box. Along
+each field line `b_z=1/W > 0`, so particles encounter a varying magnitude.
+`B'=B0*u*u'/W` and `curl(b)=(0,u'/W³,0)`. In particular `b⋅curl(b)=0` and
+`b⋅B_star=B`, with `B_star=B_vec+(m*vpar/q)*curl(b)` at every parallel
+velocity.
+
+For `psi` the gyroaveraged potential and `A=mu*grad(B)+q*grad(psi)`, the
+guiding-centre Hamiltonian bracket gives
+
+```text
+Xdot    = (vpar*B_star + b × A/q)/B
+vpardot = -(B_star ⋅ A)/(m*B)
+```
+
+The gyroangle-integrated phase-space measure is `2π*B/m * d³X*dvpar*dmu`.
+The weighted flow has zero divergence. In the spatial divergence of
+`B*Xdot` the term `curl(b)⋅A/q` cancels the parallel-velocity derivative
+of `B*vpardot`. Particle weights represent physical number with the initial
+quadrature measure already included, and remain fixed along characteristics.
+The deposit divides this fixed marker inventory by Cartesian cell volume.
+
+Each RK stage computes the local ring radius `sqrt(2*m*mu/(q²*B))` and
+uses the smooth perpendicular frame `e1=(1,0,-u)/W`, `e2=(0,1,0)`.
+The same cached stage geometry drives TSC deposition and potential evaluation. The
+gather differentiates the ring with respect to its centre z, including
+`rho'=-rho*B'/(2B)` and `e1'=-u'*b/W²`. The gathered force is the centre
+derivative of the same gyroaveraged coupling, including the varying
+finite-Larmor-radius response. The ring model presumes the usual separation
+of gyro-radius and geometry scales.
+
+The self-consistent field uses homogeneous reference polarization and
+adiabatic response with `B0` and the reference x-y perpendicular projection.
+Every stage and the endpoint redeposit the local rings before solving that
+field law. With exact spatial operators, the symmetric field quadratic
+gives the potential gradient `q*grad(psi)`. The continuous-time energy
+balance follows from `A⋅Xdot + m*vpar*vpardot = 0` and the field pairing.
+Transform, interpolation, geometric rounding and time advancement have
+separate numerical errors. The inhomogeneity in this model is in the kinetic
+geometry and ring coupling.
+
+For a source-free orbit with constant potential, the particle invariant is
+`E=m*vpar²/2+mu*B(z)`. For `mu > 0` and `mu*B_min < E < mu*B_max`, the
+parallel velocity reverses at `mu*B(z)=E`. Between turning points
+`zdot=b_z*vpar`. The analytical bounce period is twice the integral of
+`1/(b_z*sqrt(2*(E-mu*B)/m))` between the two turning points of a well.
+The mover evolves through `vpar=0` using the smooth force. A self-consistent
+nonuniform potential contributes to the actual mirror force.
+
+The diagnostics use the current `mu*B(z)` energy and current local ring
+radii. The reported `k_perp*rho` coverage uses the full-k corner envelope
+relative to the local frame. Parallel momentum remains a diagnostic since
+the static mirror breaks parallel translation symmetry.
 
 ## Optional local Lorentz pitch diffusion
 
@@ -233,6 +295,14 @@ mu. Restore privately rebuilds radii from the saved moments before validating
 the saved density and field. A checkpoint must match the requested source
 family and configuration. The deterministic schema 1 layout is unchanged.
 
+The planar mirror uses schema 3 with the same synchronous physical leaves.
+The configuration retains the magnetic amplitude and geometry, Hamiltonian
+characteristic, ring derivative, and reference polarization policies. Incoming
+coordinates and moments reconstruct the local rings during density and field
+validation. Restore requires the matching mirror configuration and moment
+inventory and retains the saved fields verbatim. The ring cache is derived
+scratch. The model is deterministic.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The active stream
 is preserved in the schema 2 payload. `load_archive!(simulation, species, "run.bin")` first
@@ -265,8 +335,8 @@ state intact and constructor domain failures (negative `mu`, `B0 <= 0`,
 `Te <= 0`, `nring < 3`).
 
 Still open for 006B acceptance: genuinely nonuniform-time (RK truncation)
-order measurement, an analytic linear-mode dispersion oracle, mirror/bounce
-orbits (absent in this constant-B model by contract), delta-f/weight-evolution
+order measurement, an analytic linear-mode dispersion oracle, independent
+mirror/bounce and local-field-ring oracles, delta-f/weight-evolution
 variants, field-solve failure rollback through a stage failure rather than the
 boundary guards, independent-code (e.g. GX-class) comparison, marker/ring/field
 resource budgets and MPI/device coverage. Runtime continuation, accuracy/
