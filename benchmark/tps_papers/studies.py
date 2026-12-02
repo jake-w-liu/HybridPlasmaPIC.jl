@@ -31,6 +31,8 @@ STUDIES = {
     'p3-forces': 'Conditional collisional, residence and bath work from four fresh 3V branch states per branch; not wave work.',
     'p3-field': 'Linear fields from fresh end-of-fall observations; independent time and velocity refinements.',
     'p3-prepared-forecast': 'Forward predictions from three fresh retained histories; project held-out times only after prediction.',
+    'p3-prepared-wave-seed': 'Shared positive neutral wave seed from fresh 744 retained/reset marginals; no time evolution.',
+    'p3-prepared-wave': 'Both native nonlinear endpoints from that fresh 744 seed, with newly measured post-hoc 3V forces (costly).',
     'p3-forecast': 'Forward predictions from three archived initial observations; later observations for scoring only.',
     'p3-nonlinear': 'Nonlinear reference and common positive-seed endpoints from archived initial marginals.',
     'p3-nonlinear-matrix': 'All eight nonlinear endpoints and the work table from archived initial marginals (costly).',
@@ -43,8 +45,11 @@ ADAPTERS = {
     'p3-field': ('onset_iv/prepared_inputs.py', 'onset_iv/verify_prepared.py'),
     'p3-forces': ('prepare/force.jl', 'prepare/verify_force.py'),
     'p3-prepared-forecast': ('forecast/project_fresh.jl', 'forecast/verify_fresh.py'),
+    'p3-prepared-wave-seed': ('prepared_wave/seed.jl', 'prepared_wave/verify_seed.py'),
+    'p3-prepared-wave': ('prepared_wave/seed.jl', 'prepared_wave/verify_seed.py', 'prepared_wave/run.jl',
+                         'prepared_wave/finish.jl', 'prepared_wave/verify_wave.py', 'prepare/force.jl', 'prepare/verify_force.py'),
 }
-PREPARED_CONSUMERS = {'p3-field', 'p3-forces', 'p3-prepared-forecast'}
+PREPARED_CONSUMERS = {'p3-field', 'p3-forces', 'p3-prepared-forecast', 'p3-prepared-wave-seed', 'p3-prepared-wave'}
 
 
 def available_studies():
@@ -70,10 +75,23 @@ class Stage:
     args: tuple = ()
     copies: tuple = ()  # Explicit (source, destination) whitelist for a primary-input stage.
     completion: Path | None = None  # Lane-owned TOML record with complete=true.
-    seal: Path | None = None  # Bind a subsequent projector to this exact producer's bytes.
+    seals: tuple = ()  # Bind subsequent stages to the producing stage's exact bytes.
 
 
-def plan(selected, papers, prepared_root=None, history_pins=()):
+def require_pins(option, pairs, seeds):
+    pinned = {}
+    for key, digest in pairs:
+        if key in pinned or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError(f'duplicate seed or invalid lowercase SHA-256 in {option} {key}')
+        pinned[key] = digest
+    if set(pinned) != seeds:
+        if not seeds:
+            raise ValueError(f'{option} is only for an external branch required by the selected study')
+        raise ValueError(f'provide one trusted {option} SEED SHA256 for each of {", ".join(sorted(seeds))}')
+    return pinned
+
+
+def plan(selected, papers, prepared_root=None, history_pins=(), reset_pins=()):
     """Relative destinations and command arguments are rooted in the *new* run directory."""
     if not selected or set(selected) - STUDIES.keys() or len(set(selected)) != len(selected):
         raise ValueError(f'expected distinct named studies, got {selected}')
@@ -81,16 +99,13 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
     if prepared_root is not None and (not using_prepared or {'p3-prepare', 'p3-controls'} & set(selected)):
         raise ValueError('--prepared-root requires a prepared-state consumer, not a preparation request')
     fresh_forecast = 'p3-prepared-forecast' in selected
-    pinned = {}
-    if history_pins or (fresh_forecast and prepared_root is not None):
-        if not (fresh_forecast and prepared_root is not None):
-            raise ValueError('--history-pin is only for p3-prepared-forecast with --prepared-root')
-        for key, digest in history_pins:
-            if key in pinned or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
-                raise ValueError(f'duplicate seed or invalid lowercase SHA-256 in --history-pin {key}')
-            pinned[key] = digest
-        if set(pinned) != {'744', '746', '747'}:
-            raise ValueError('provide one trusted --history-pin SEED SHA256 for each of 744, 746, 747')
+    full_wave = 'p3-prepared-wave' in selected
+    wave_seed = full_wave or 'p3-prepared-wave-seed' in selected
+    force_seeds = (744, 746) if 'p3-forces' in selected else (744,) if full_wave else ()
+    external = prepared_root is not None
+    histories = ({'744', '746', '747'} if fresh_forecast else {'744'} if wave_seed else set()) if external else set()
+    pinned = require_pins('--history-pin', history_pins, histories)
+    resets = require_pins('--reset-pin', reset_pins, {'744'} if wave_seed and external else set())
     surface, p2, p3 = (papers / name for name in ARCHIVES)
     compact = p3 / 'kinetic_transition/compact_inputs'
     steps, scoring, directories = [], [], set()
@@ -103,8 +118,8 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
     def primary(name, files):
         steps.append(Stage(name, 'primary', None, copies=tuple(files)))
 
-    def command(name, script, *args, phase='generate', completion=None, seal=None):
-        (scoring if phase == 'score' else steps).append(Stage(name, phase, script, args, completion=completion, seal=seal))
+    def command(name, script, *args, phase='generate', completion=None, seals=()):
+        (scoring if phase == 'score' else steps).append(Stage(name, phase, script, args, completion=completion, seals=seals))
 
     def score(name, script, *args):
         command(name, script, *args, phase='score')
@@ -144,6 +159,9 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
                         command('native-' + cell, 'p2modes/native.jl', basis, native/cell, grid, parity, kind)
                 if modes:
                     score('budget-' + grid, 'p2modes/budgets.jl', native, grid)
+                    if (HERE/'p2modes/verify_power.py').is_file():
+                        score('budget-check-' + grid, 'p2modes/verify_power.py', p2, grid + '-pair',
+                              Path('logs')/('budget-' + grid + '.out'))
             if modes:
                 score('native-check', 'p2modes/verify.py', p2, native)
                 score('native-refinement', 'p2modes/verify_refinement.py', native)
@@ -165,12 +183,20 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
                         completion=Path(study)/'complete.toml' if kind == 'full' else None)
                 score(study + '-samples', 'p2modes/verify_corner.py', p2, study,
                       *(['--partial'] if kind == 'full' else []))
+                if kind == 'full' and (HERE/'p2modes/verify_full_census.py').is_file():
+                    score('p2-census-certificate', 'p2modes/verify_full_census.py', p2, study,
+                          '--output', 'p2-census-certificate.json')
 
-    pairs = bool({'p3-prepare', 'p3-controls', 'p3-field', 'p3-forces'} & set(selected)) and prepared_root is None
-    generate_preps = pairs or (fresh_forecast and prepared_root is None)
+    pair_seeds = ()
+    if not external:
+        if {'p3-prepare', 'p3-controls', 'p3-field', 'p3-forces'} & set(selected):
+            pair_seeds = (744, 746)
+        elif wave_seed:
+            pair_seeds = (744,)
+    generate_preps = bool(pair_seeds) or (fresh_forecast and not external)
     prepared = prepared_root if prepared_root is not None else Path('prepared')
     drivers = Path('primary/drivers')
-    if generate_preps or 'p3-forces' in selected:
+    if generate_preps or force_seeds:
         # Use the decoder's named driver files, never the archive as the particle generator's input.
         if __package__:
             from .prepare.driver import DRIVERS
@@ -184,12 +210,13 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
         filenames = [Path('exploration_next/mirror') / (DRIVERS[fall][0] + ext)
                      for fall in falls for ext in ('.json', '.npz')]
         primary('preparation-drivers', ((p3 / f, drivers / f) for f in filenames))
-    if pairs:
+    if pair_seeds:
         prepared = folder('prepared')
-        for seed in (744, 746):
+        for seed in pair_seeds:
             case = prepared / f'seed{seed}'
+            branches = ('history', 'reset') if wave_seed and seed == 744 else ('history',) if fresh_forecast else ()
             command(f'prepare-{seed}', 'prepare/generate.jl', 'all', drivers, case, seed, 200000,
-                    seal=case/'history/complete.toml' if fresh_forecast else None)
+                    seals=tuple(case/m/'complete.toml' for m in branches))
             extra = []
             if 'p3-controls' in selected:
                 spectrum = prepared / f'spectrum{seed}'
@@ -215,12 +242,12 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
             case = prepared/f'seed{seed}'
             prep, hist, marker = case/'preparation', case/'history', case/'history/complete.toml'
             pin = pinned[str(seed)] if prepared_root is not None else ProducerPin(marker)
-            if prepared_root is None and (seed == 747 or not pairs):
+            if not external and seed not in pair_seeds:
                 folder(case)
                 dt = '0.02' if seed == 747 else '0.04'
                 command(f'cutoff-{seed}', 'prepare/generate.jl', 'prepare', drivers, prep, seed, 200000, dt)
                 command(f'retained-{seed}', 'prepare/generate.jl', 'branch', drivers, prep/'states/tau_0160.000000',
-                        hist, 'history', '0.15', '0.0025', seal=marker)
+                        hist, 'history', '0.15', '0.0025', seals=(marker,))
             products = folder(cohort/f'seed{seed}')
             initial, later = products/'initial', products/'held-out'
             command(f'project-initial-{seed}', 'forecast/project_fresh.jl', 'initial', seed, pin, prep, hist, initial,
@@ -231,13 +258,26 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
             cases.extend(('--case', seed, pin, prep, hist))
         score('prepared-forecast-check', 'forecast/verify_fresh.py', cohort, *cases)
 
-    if 'p3-forces' in selected:
-        for seed in (744, 746):
+    if wave_seed:
+        wave = folder('prepared-wave')
+        initial = Path('primary/wave-branches')
+        geometry = Path('primary/wave-driver')
+        driver = Path('exploration_next/mirror/r016_fall_sensitivity/cut160_fall0.15.json')
+        primary('wave-driver', [(p3/driver, geometry/driver)])
+        wave_records = [Path('seed744')/mode/name for mode in ('history', 'reset')
+                        for name in ('run.toml', 'complete.toml', 'histograms/tau_0160.112500.toml')]
+        primary('wave-initial-branches', [(prepared/r, initial/r) for r in wave_records])
+        hpin, rpin = ((pinned['744'], resets['744']) if external else
+                      tuple(ProducerPin(prepared/'seed744'/m/'complete.toml') for m in ('history', 'reset')))
+        pair = wave/'pair'
+        command('wave-seed', 'prepared_wave/seed.jl', geometry, initial, hpin, rpin, pair, seals=(pair/'pair.toml',))
+        pair_pin = ProducerPin(pair/'pair.toml')
+        score('wave-seed-check', 'prepared_wave/verify_seed.py', p3, prepared, pair, pair_pin, hpin, rpin)
+        if full_wave:
             for mode in ('history', 'reset'):
-                src = prepared/f'seed{seed}'/mode
-                target = folder(f'forces/seed{seed}')/mode
-                command(f'force-{seed}-{mode}', 'prepare/force.jl', drivers, src, target, 96, 9301)
-                score(f'force-check-{seed}-{mode}', 'prepare/verify_force.py', p3, src, target)
+                run = wave/mode
+                command('wave-run-' + mode, 'prepared_wave/run.jl', pair, pair_pin, mode, run,
+                        seals=(run/'complete.toml',))  # No step limit or resume; prefixes have no completion.
 
     if 'p3-field' in selected:
         field_input = Path('primary/field')
@@ -280,6 +320,8 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
             command('nonlinear-' + case, 'nonlinear/generate.jl', src, run, case)
             command('panels-' + case, 'nonlinear/panels.jl', src, run, panels)
             score('nonlinear-check-' + case, 'nonlinear/verify.py', p3, src, run, panels)
+            if (HERE/'nonlinear/verify_rates.py').is_file():
+                score('nonlinear-rates-' + case, 'nonlinear/verify_rates.py', p3, run, panels)
         base = sources['history', 'standard']
         command('nonlinear-source', 'nonlinear/source_probe.jl', base, outputs/'source.toml', 'reference')
         score('nonlinear-source-check', 'nonlinear/verify_source.py', p3, outputs/'source.toml')
@@ -287,6 +329,37 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
               sources['reset', 'positive'])
         if matrix:
             command('work-table', 'nonlinear/work_table.jl', outputs/'work_table.tsv', *(outputs/c for c in cases))
+
+    # Measure the conditional 3V force only after prospective wave evolution. It is never a solver input.
+    for seed in force_seeds:
+        for mode in ('history', 'reset'):
+            src = prepared/f'seed{seed}'/mode
+            target = folder(f'forces/seed{seed}')/mode
+            command(f'force-{seed}-{mode}', 'prepare/force.jl', drivers, src, target, 96, 9301,
+                    seals=(target/'complete.toml',) if full_wave and seed == 744 else ())
+            score(f'force-check-{seed}-{mode}', 'prepare/verify_force.py', p3, src, target)
+
+    if full_wave:
+        # Finish and verify expect branches and forces under the same root. Project exactly the
+        # records they check; do not write into a reused preparation or copy particle arrays.
+        closed = Path('conditional-inputs/wave')
+        files = [(prepared/r, closed/r) for r in wave_records]
+        for mode in ('history', 'reset'):
+            branch = Path('seed744')/mode
+            for t in ('0160.112500', '0160.135000', '0160.150000', '0160.165000'):
+                state = branch/'states'/('tau_' + t)/'checkpoint.toml'
+                files.append((prepared/state, closed/state))
+            for name in ('complete.toml', 'force.toml'):
+                f = Path('forces')/branch/name
+                files.append((f, closed/f))
+        scoring.append(Stage('wave-force-closure', 'score', None, copies=tuple(files)))
+        for mode in ('history', 'reset'):
+            run, products = wave/mode, wave/('products-' + mode)
+            args = (closed, pair, pair_pin, mode, run, ProducerPin(run/'complete.toml'),
+                    ProducerPin(Path('forces/seed744')/mode/'complete.toml'), products)
+            command('wave-products-' + mode, 'prepared_wave/finish.jl', *args, phase='score',
+                    seals=(products/'complete.toml',))
+            score('wave-check-' + mode, 'prepared_wave/verify_wave.py', p3, *args, ProducerPin(products/'complete.toml'))
 
     return directories, steps + scoring
 
@@ -335,9 +408,10 @@ def execute(stage, work, jl, env, pins):
                     if tomllib.load(stream).get('complete') is not True:
                         raise ValueError(f'{name} did not complete; see {marker}')
                 receipt['completion_sha256'] = sha(marker)
-            if stage.seal is not None:
-                pins[stage.seal] = sha(work/stage.seal)
-                receipt['bound_sha256'] = {str(stage.seal): pins[stage.seal]}
+            if stage.seals:
+                bound = {path: sha(work/path) for path in stage.seals}
+                pins.update(bound)
+                receipt['bound_sha256'] = {str(path): digest for path, digest in bound.items()}
         receipt['status'] = 'passed'
     finally:
         receipt['seconds'] = round(time.monotonic() - start, 3)
@@ -377,7 +451,7 @@ def require_nominal_force_branches(prepared):
                 raise ValueError(f'{path}: expected the nominal 200k seed {seed} {mode} branch')
 
 
-def run_studies(papers, requested, julia, selected, prepared_root=None, history_pins=()):
+def run_studies(papers, requested, julia, selected, prepared_root=None, history_pins=(), reset_pins=()):
     if sys.version_info < (3, 11) or os.name != 'posix':
         raise RuntimeError('extended studies require Python 3.11+ on POSIX')
     papers = papers.resolve(strict=True)
@@ -400,7 +474,7 @@ def run_studies(papers, requested, julia, selected, prepared_root=None, history_
         prepared_root = prepared_root.resolve(strict=True)
         if not prepared_root.is_dir() or out.is_relative_to(prepared_root):
             raise ValueError('choose an existing --prepared-root and an output outside it')
-    directories, stages = plan(selected, papers, prepared_root, history_pins)
+    directories, stages = plan(selected, papers, prepared_root, history_pins, reset_pins)
     if 'p3-forces' in selected and prepared_root is not None:
         require_nominal_force_branches(prepared_root)
     for s in stages:
@@ -410,8 +484,8 @@ def run_studies(papers, requested, julia, selected, prepared_root=None, history_
             if src.is_absolute() and not src.is_file():
                 raise FileNotFoundError(f'{s.name} requires the primary input {src}')
     for label in selected:
-        if label == 'p2-pulse-pilot':  # Only fresh histories; no archive comparison.
-            continue
+        if label == 'p2-pulse-pilot' or (label == 'p3-prepared-forecast' and prepared_root is not None):
+            continue  # Only fresh histories; no paper archive consumed by these scopes.
         archive = ARCHIVES[1] if label.startswith('p2-') else ARCHIVES[2] if label.startswith('p3-') else ARCHIVES[0]
         if not (papers/archive).is_dir():
             raise FileNotFoundError(f'{label} requires the archive {papers / archive}')
