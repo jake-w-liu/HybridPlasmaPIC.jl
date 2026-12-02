@@ -285,10 +285,10 @@ _open_hall_bath_cumulative(::Nothing) = nothing
 _open_hall_bath_cumulative(history::_OpenHallBathHistory) = history.cumulative
 
 _open_hall_prescribed_heat(face) = face !== nothing && haskey(face, :outward_flux)
+_open_hall_robin_heat(face) = face !== nothing && !_open_hall_prescribed_heat(face)
 _open_hall_has_prescribed_heat(bath) = any(_open_hall_prescribed_heat, bath.faces)
 _open_hall_has_robin_heat(::Nothing) = false
-_open_hall_has_robin_heat(bath::_OpenHallElectronBath) =
-    any(face -> face !== nothing && !_open_hall_prescribed_heat(face), bath.faces)
+_open_hall_has_robin_heat(bath::_OpenHallElectronBath) = any(_open_hall_robin_heat, bath.faces)
 
 function _open_hall_bath_face(spec, ::Type{T}) where {T}
     spec === nothing && return nothing
@@ -313,12 +313,17 @@ function _open_hall_bath_face(spec, ::Type{T}) where {T}
     return (coefficient = coefficient, temperature = temperature)
 end
 
-function _open_hall_make_bath(spec, ::Type{T}) where {T}
+function _open_hall_bath_faces(spec, ::Type{T}) where {T}
     spec === nothing && return nothing
     spec isa Tuple && length(spec) == 2 ||
         throw(ArgumentError("open Hall electron_thermal_bath requires a (left, right) pair"))
     faces = map(side -> _open_hall_bath_face(side, T), spec)
-    all(isnothing, faces) && return nothing
+    return all(isnothing, faces) ? nothing : faces
+end
+
+function _open_hall_make_bath(spec, ::Type{T}) where {T}
+    faces = _open_hall_bath_faces(spec, T)
+    faces === nothing && return nothing
     return _OpenHallElectronBath(faces, Ref{Union{Nothing,_OpenHallBathHistory}}(nothing))
 end
 
@@ -1994,6 +1999,30 @@ function _open_hall_bath_integral(powers, coefficients)
     )
 end
 
+_open_hall_bath_stage_faces(::Nothing, area) = nothing
+function _open_hall_bath_stage_faces(faces::Tuple, area)
+    Q = _exact_rational
+    return map(faces) do face
+        face === nothing && return nothing
+        _open_hall_prescribed_heat(face) && return (inward = -area * Q(face.outward_flux),)
+        temperature = Q(face.temperature)
+        return (
+            conductance = area * Q(face.coefficient),
+            temperature = temperature,
+            reciprocal = inv(temperature),
+        )
+    end
+end
+
+@inline function _open_hall_bath_stage_power(face, pe, density, conductive_temperature)
+    haskey(face, :inward) && return face.inward, zero(_OpenHallQ)
+    Q = _exact_rational
+    temperature = conductive_temperature === nothing ? Q(pe) / Q(density) : conductive_temperature
+    power = face.conductance * (face.temperature - temperature)
+    affinity = iszero(power) ? zero(_OpenHallQ) : inv(temperature) - face.reciprocal
+    return power, affinity
+end
+
 _open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui) = nothing
 function _open_hall_pressure_rate!(
     st::OpenHallHybrid{D,T}, out::Array{T,D}, pressure, density, ui,
@@ -2015,20 +2044,7 @@ function _open_hall_pressure_rate!(
     ideal_entropy = conduction === nothing ? zero(_OpenHallQ) :
         _open_hall_conductive_edges!(st, conduction, pressure, density)
     bath = thermal.bath
-    bath_faces = if bath === nothing
-        nothing
-    else
-        map(bath.faces) do face
-            face === nothing && return nothing
-            _open_hall_prescribed_heat(face) && return (inward = -area * Q(face.outward_flux),)
-            temperature = Q(face.temperature)
-            return (
-                conductance = area * Q(face.coefficient),
-                temperature = temperature,
-                reciprocal = inv(temperature),
-            )
-        end
-    end
+    bath_faces = _open_hall_bath_stage_faces(bath === nothing ? nothing : bath.faces, area)
     bath_inward = bath_outward = bath_represented = faces
     bath_ideal_entropy = bath_represented_entropy = zero(_OpenHallQ)
     pressure_work = power = conductive_power = represented_entropy = zero(_OpenHallQ)
@@ -2064,24 +2080,15 @@ function _open_hall_pressure_rate!(
             side = I[1] == 1 ? 1 : 2
             face = bath_faces[side]
             if face !== nothing
-                temperature = if haskey(face, :inward)
-                    # An imposed flux carries energy. No exterior reservoir
-                    # temperature is part of this policy's entropy balance.
-                    nothing
-                else
-                    conduction === nothing ? Q(pressure[I]) / Q(density[I]) :
-                        conduction.temperature[I]
-                end
-                inward = temperature === nothing ? face.inward :
-                         face.conductance * (face.temperature - temperature)
+                temperature = conduction === nothing ? nothing : conduction.temperature[I]
+                inward, affinity = _open_hall_bath_stage_power(face, pressure[I], density[I], temperature)
                 if !iszero(inward)
                     combined = _from_exact(T, rate + gamma_minus_one * inward / volume)
                     isfinite(combined) || throw(_OpenHallRetry(:bath_rate_range, (side = side, index = I)))
                     transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
-                    if temperature !== nothing
-                        bracket = inv(temperature) - face.reciprocal
-                        bath_ideal_entropy += inward * bracket
-                        bath_represented_entropy += transfer * bracket
+                    if !iszero(affinity)
+                        bath_ideal_entropy += inward * affinity
+                        bath_represented_entropy += transfer * affinity
                     end
                     bath_inward = Base.setindex(bath_inward, bath_inward[side] + max(inward, 0), side)
                     bath_outward = Base.setindex(bath_outward, bath_outward[side] + max(-inward, 0), side)

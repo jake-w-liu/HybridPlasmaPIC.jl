@@ -178,6 +178,14 @@ source acts only on locally owned face nodes and adds `-(γ - 1) * q_out / H`
 to the pressure rate at each RK stage, with `H` the face's SBP norm weight.
 [Serial face convention](OPEN_HALL_THERMAL_BATH.md).
 
+Use `electron_thermal_bath` for a pair of face laws, with
+`(coefficient = g, temperature = Θb)` for exchange with a fixed thermostat,
+`(outward_flux = q,)` for prescribed heat, and `nothing` for insulation.
+A Robin face adds inward power `A*g*(Θb-pe/n)` at each owned node, where
+`A` is the represented transverse cell area. It may heat some nodes and
+cool others at the same RK stage. The other face may use any law. The
+two keyword forms can coexist if they specify different active faces.
+
 Set `electron_conductivity = κ` for constant isotropic conduction, or supply
 `(κx, κy)` in 2D or `(κx, κy, κz)` in 3D for fixed-axis conduction.
 All coefficients must be finite and nonnegative at grid precision. An input
@@ -192,12 +200,13 @@ edges wrap periodically. For a decomposed axis, ranks exchange only the stored
 pressure and density on the two neighboring planes. Each owner evaluates its
 signed power at a shared edge, and only the owner on the positive-edge origin
 adds its ideal entropy. The exact sum of all conductive powers must be zero.
-Prescribed x-face heat can be active at the same time.
+Interior conduction and either x-face heat law can be active together.
 
 The explicit step requires `dt * (γ - 1) * C / n ≤ 1` at each node.
 Here `C = m_x κx / (dx H) + 2∑(κd / dx_d²)` over nonsingleton transverse axes,
-and `m_x` is one at an x face and two in the interior. This bound controls the
-conduction operator. The common RK stage guards still require finite, strictly
+and `m_x` is one at an x face and two in the interior. A thermostat adds
+`g/H` to `C` on its face. If any thermostat is active, the combined bound
+is strict. The common RK stage guards still require finite, strictly
 positive stored pressure with advection, compression, and applied heat.
 The optional `report.thermal.conduction` gives the RK-integrated
 `energy_defect`, `ideal_entropy`, and `represented_entropy`. Its represented
@@ -214,12 +223,16 @@ In `report.thermal`, the two endpoint energies use SBP quadrature of
 `pe / (γ - 1)`. The ledger gives RK-integrated pressure work and separate
 signed low/high enthalpy, plus spatial and time-integration defects. The
 optional `report.thermal.boundary_heat` receipt holds low/high pairs for
-`ideal_outward` energy (flux times represented face area and step duration),
+`ideal_outward` signed net energy (flux times represented area and duration for a prescribed face),
 `represented_inward` energy (RK-weighted change of the stored pressure rates
 due to the source), and `storage_defect` (their signed sum). The exact
 represented energy identity subtracts the outward enthalpy and ideal
 outward heat. Its spatial defect includes the heat storage defect.
-Temperature-driven exterior heat exchange remains open.
+A thermostat also records separate positive `ideal_inward` and
+`ideal_removed` energies across each face. The joint gas-plus-thermostat
+entropy uses `W*(1/Θ - 1/Θb)` at each Robin face patch, with either the ideal
+power or its isolated change to the represented pressure rate. Prescribed
+flux has no exterior entropy term.
 
 ## Integration and validation scope
 
@@ -254,5 +267,7 @@ late pressure rejection leaving both caller fields unchanged. Conductive
 acceptance should also compare serial edge rates and entropy across uneven
 partitions, width-one owners, and size-two and singleton periodic axes. It
 should cover a pure x flux, simultaneous prescribed heat, and rollback when
-one rank exceeds the diffusion bound. This implementation has received source
-review only.
+one rank exceeds the diffusion bound. Thermostat controls should cover both
+flux signs on one face, temperature equality, independent laws on the other
+face, exact joint entropy, and rejection at the combined thermal bound.
+This implementation has received source review only.
