@@ -4,13 +4,14 @@ struct _MixedPencilHeatHalo{T}
     recv::NTuple{2,Vector{T}}
 end
 
-struct _MixedPencilConduction{D,T,H}
-    conductivity::NTuple{D,T}
+struct _MixedPencilConduction{D,C,F,H,P}
+    conductivity::C
     temperature::Array{Rational{BigInt},D}
     power::Array{Rational{BigInt},D}
-    conductance::NTuple{D,NTuple{2,Rational{BigInt}}}
+    conductance::F
     rowsum::NTuple{2,Rational{BigInt}}
     halos::H
+    remote_power::P
 end
 
 struct _MixedPencilThermalWork{D,T,R,H,C}
@@ -50,6 +51,10 @@ _mixed_pencil_robin(faces::Tuple) = any(HybridPlasmaPIC._open_hall_robin_heat, f
 
 function _mixed_pencil_conductivity(op::DistributedMixedShockOperators{D,T}, coefficient) where {D,T}
     coefficient === nothing && return nothing
+    if coefficient isa NamedTuple
+        coefficients = HybridPlasmaPIC._open_hall_aligned_conductivity(coefficient, T)
+        return iszero(coefficients.parallel) ? nothing : coefficients
+    end
     canonical(k) = HybridPlasmaPIC._open_hall_conductivity_value(T, k)
     if coefficient isa Tuple
         length(coefficient) == D ||
@@ -91,7 +96,9 @@ function _mixed_pencil_heat_halo(op::DistributedMixedShockOperators{D,T}, axis) 
 end
 
 _mixed_pencil_conduction_workspace(op, ::Nothing) = nothing
-function _mixed_pencil_conduction_workspace(op::DistributedMixedShockOperators{D}, conductivity) where {D}
+function _mixed_pencil_conduction_workspace(
+    op::DistributedMixedShockOperators{D}, conductivity::NTuple{D},
+) where {D}
     exact = HybridPlasmaPIC._exact_rational
     spacing = map(exact, op.dx)
     area = prod(Base.tail(spacing))
@@ -118,7 +125,26 @@ function _mixed_pencil_conduction_workspace(op::DistributedMixedShockOperators{D
     shape = size(parent(op.stage[1]))
     return _MixedPencilConduction(
         conductivity, zeros(Rational{BigInt}, shape), zeros(Rational{BigInt}, shape),
-        conductance, rowsum, halos,
+        conductance, rowsum, halos, nothing,
+    )
+end
+
+function _mixed_pencil_conduction_workspace(
+    op::DistributedMixedShockOperators{D}, conductivity::NamedTuple,
+) where {D}
+    exact = HybridPlasmaPIC._exact_rational
+    normal, transverse = HybridPlasmaPIC._open_hall_aligned_heat_loss_coefficients(op, conductivity.parallel)
+    rowsum = (transverse + normal / exact(op.sbp.H[1]), transverse + 2 * normal / exact(op.sbp.H[2]))
+    halos = ntuple(Val(D)) do d
+        d == 1 || op.n[d] == 1 ? nothing : _mixed_pencil_heat_halo(op, d)
+    end
+    remote_power = map(halos) do halo
+        halo === nothing ? nothing : ntuple(_ -> zeros(Rational{BigInt}, length(halo.send[1]) ÷ 2), 2)
+    end
+    shape = size(parent(op.stage[1]))
+    return _MixedPencilConduction(
+        conductivity, zeros(Rational{BigInt}, shape), zeros(Rational{BigInt}, shape),
+        nothing, rowsum, halos, remote_power,
     )
 end
 
@@ -145,6 +171,12 @@ function _mixed_pencil_conduction_storage(work::_MixedPencilConduction, op)
         all(a -> length(a) == words, (halo.send..., halo.recv...)) ||
             throw(DimensionMismatch("distributed mixed Hall heat halo storage changed size"))
         arrays = (arrays..., halo.send..., halo.recv...)
+        if work.remote_power !== nothing
+            power = work.remote_power[d]
+            all(a -> length(a) == words ÷ 2, power) ||
+                throw(DimensionMismatch("distributed mixed Hall transpose heat halo changed size"))
+            arrays = (arrays..., power...)
+        end
     end
     return arrays
 end
@@ -166,10 +198,11 @@ function _mixed_pencil_conduction_gate(work, bath_faces, density, gamma, h, op)
         high += row(last(bath_faces), last(op.sbp.H))
     end
     thresholds = (scale * low, scale * interior, scale * high)
+    strict = robin || (work !== nothing && work.remote_power !== nothing)
     for I in CartesianIndices(density)
         region = I[1] == 1 ? 1 : I[1] == op.n[1] ? 3 : 2
         value, threshold = exact(density[I]), thresholds[region]
-        (robin ? value > threshold : value >= threshold) || throw(ArgumentError(
+        (strict ? value > threshold : value >= threshold) || throw(ArgumentError(
             "distributed mixed Hall electron heat exchange exceeds its explicit timestep bound at owned index $I",
         ))
     end
@@ -207,19 +240,26 @@ function _mixed_pencil_prepare_conduction!(conduction::_MixedPencilConduction, p
 end
 
 _mixed_pencil_exchange_heat!(::Nothing, op) = true
-function _mixed_pencil_exchange_heat!(conduction::_MixedPencilConduction{D,T}, op) where {D,T}
+function _mixed_pencil_exchange_heat!(conduction::_MixedPencilConduction, op)
+    send = map(halo -> halo === nothing ? nothing : halo.send, conduction.halos)
+    recv = map(halo -> halo === nothing ? nothing : halo.recv, conduction.halos)
+    return _mixed_pencil_exchange_heat_planes!(recv, send, conduction.halos, op, 0)
+end
+
+function _mixed_pencil_exchange_heat_planes!(recv, send, halos, op, tag_offset)
     cart = PencilArrays.get_comm(PencilArrays.pencil(op.physical))
     complete = true
-    for (d, halo) in enumerate(conduction.halos)
+    for (d, halo) in enumerate(halos)
         halo === nothing && continue
         for side in 1:2
             opposite = 3 - side
-            tag = 2 * (d - 1) + side
+            tag = tag_offset + 2 * (d - 1) + side
+            received = recv[d][opposite]
             _, status = MPI.Sendrecv!(
-                halo.send[side], halo.recv[opposite], cart, MPI.Status;
+                send[d][side], received, cart, MPI.Status;
                 dest = halo.ranks[side], source = halo.ranks[opposite], sendtag = tag, recvtag = tag,
             )
-            complete &= MPI.Get_count(status, T) == length(halo.recv[opposite])
+            complete &= MPI.Get_count(status, eltype(received)) == length(received)
         end
     end
     return complete
@@ -276,9 +316,130 @@ function _mixed_pencil_conductive_edges!(conduction::_MixedPencilConduction{D}, 
     return entropy
 end
 
+@inline function _mixed_pencil_aligned_edge(work, I, d, direction, n, inverse_spacing, face_indices)
+    z = zero(Rational{BigInt})
+    n[d] == 1 && return (node = I, side = 0, slot = 0, weight = z, gradient = z)
+    direction = HybridPlasmaPIC._open_hall_heat_direction(I[d], n[d], d, direction)
+    temperature = work.temperature
+    j = I[d] + direction
+    count = size(temperature, d)
+    halo = work.halos[d]
+    if halo === nothing || 1 <= j <= count
+        index = j < 1 ? count : j > count ? 1 : j
+        node = CartesianIndex(Base.setindex(Tuple(I), index, d))
+        right = temperature[node]
+        side, slot = 0, 0
+    else
+        side = j < 1 ? 1 : 2
+        face = face_indices[d]
+        slot = face[ntuple(k -> I[k < d ? k : k+1], ndims(face))...]
+        received = halo.recv[side]
+        Q = HybridPlasmaPIC._exact_rational
+        right = Q(received[2*slot-1]) / Q(received[2*slot])
+        node = I
+    end
+    factors = HybridPlasmaPIC._open_hall_entropy_edge(temperature[I], right, direction, inverse_spacing[d])
+    return (; node, side, slot, factors...)
+end
+
+function _mixed_pencil_aligned_edges!(work::_MixedPencilConduction{D}, B, op) where {D}
+    temperature, power = work.temperature, work.power
+    for faces in work.remote_power
+        faces === nothing && continue
+        foreach(face -> fill!(face, 0), faces)
+    end
+    face_indices = ntuple(Val(D)) do d
+        LinearIndices(axes(selectdim(temperature, d, 1)))
+    end
+    Q = HybridPlasmaPIC._exact_rational
+    inverse_spacing = map(h -> inv(Q(h)), op.dx)
+    weights = map(Q, op.sbp.H)
+    area_half = prod(Q, Base.tail(op.dx)) / 2
+    coefficients = HybridPlasmaPIC._open_hall_aligned_coefficients(work.conductivity)
+    field = map(parent, B)
+    T = eltype(op.L)
+    entropy = zero(Rational{BigInt})
+    for I in CartesianIndices(temperature)
+        samples = map((-1, 1)) do direction
+            ntuple(Val(D)) do d
+                _mixed_pencil_aligned_edge(work, I, d, direction, op.n, inverse_spacing, face_indices)
+            end
+        end
+        any(edges -> any(edge -> !iszero(edge.gradient), edges), samples) || continue
+        tensor = HybridPlasmaPIC._open_hall_aligned_tensor(T, temperature[I], field, I, coefficients)
+        half_volume = area_half * weights[I[1]]
+        for edges in samples
+            fluxes = HybridPlasmaPIC._open_hall_aligned_fluxes(edges, tensor, half_volume)
+            for d = 1:D
+                edge = edges[d]
+                iszero(edge.weight) && continue
+                flux = fluxes[d]
+                transfer = edge.weight * flux
+                power[I] += transfer
+                if iszero(edge.side)
+                    power[edge.node] -= transfer
+                else
+                    work.remote_power[d][edge.side][edge.slot] -= transfer
+                end
+                entropy += edge.gradient * flux
+            end
+        end
+    end
+    return entropy
+end
+
+function _mixed_pencil_exchange_aligned_power!(work::_MixedPencilConduction{D}, op) where {D}
+    all(isnothing, work.halos) && return nothing
+    comm, context = op.comm, _MIXED_PENCIL_ADVANCE
+    send, sizes, incoming = HybridPlasmaPIC._mpi_collective_stage(comm, context, "transpose heat packing") do
+        payload = map(work.remote_power) do faces
+            faces === nothing && return nothing
+            map(faces) do plane
+                all(iszero, plane) ? UInt8[] : HybridPlasmaPIC._serialize_mpi_payload(plane)
+            end
+        end
+        counts = map(payload) do faces
+            faces === nothing && return nothing
+            map(plane -> [HybridPlasmaPIC._check_mpi_count(length(plane), "transpose heat plane")], faces)
+        end
+        receive_counts = map(sizes -> sizes === nothing ? nothing : (Cint[0], Cint[0]), counts)
+        payload, counts, receive_counts
+    end
+    counts_match = _mixed_pencil_exchange_heat_planes!(incoming, sizes, work.halos, op, 2 * D)
+    recv = HybridPlasmaPIC._mpi_collective_stage(comm, context, "transpose heat receive allocation") do
+        counts_match || throw(DimensionMismatch("distributed mixed Hall heat exchange truncated a plane count"))
+        map(incoming) do sides
+            sides === nothing && return nothing
+            map(sides) do count
+                n = HybridPlasmaPIC._check_mpi_count(only(count), "received transpose heat plane")
+                Vector{UInt8}(undef, Int(n))
+            end
+        end
+    end
+    planes_match = _mixed_pencil_exchange_heat_planes!(recv, send, work.halos, op, 4 * D)
+    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "transpose heat receipt") do
+        planes_match || throw(DimensionMismatch("distributed mixed Hall heat exchange truncated a transpose plane"))
+        for (d, sides) in enumerate(recv)
+            sides === nothing && continue
+            for (side, edge) in enumerate((1, size(work.power, d)))
+                bytes = sides[side]
+                isempty(bytes) && continue
+                delta = HybridPlasmaPIC._deserialize_mpi_payload(Vector{Rational{BigInt}}, bytes)
+                plane = selectdim(work.power, d, edge)
+                length(delta) == length(plane) && all(isfinite, delta) ||
+                    throw(DimensionMismatch("distributed mixed Hall transpose heat plane has invalid entries"))
+                for (i, I) in enumerate(CartesianIndices(plane))
+                    plane[I] += delta[i]
+                end
+            end
+        end
+        nothing
+    end
+end
+
 _mixed_pencil_thermal_rate!(::Nothing, args...) = nothing
 function _mixed_pencil_thermal_rate!(
-    work::_MixedPencilThermalWork, out, n, ui, hall, physics, op::DistributedMixedShockOperators{D,T},
+    work::_MixedPencilThermalWork, out, n, ui, B, hall, physics, op::DistributedMixedShockOperators{D,T},
 ) where {D,T}
     # The Ohm stage has already admitted and stored this pressure, its
     # spatial gradient, the same-stage current, and the density reciprocal.
@@ -300,6 +461,17 @@ function _mixed_pencil_thermal_rate!(
     end
     _mixed_pencil_divergence!(work.divergence, work.flux, op)
     heat_received = _mixed_pencil_exchange_heat!(conduction, op)
+    aligned = conduction !== nothing && conduction.remote_power !== nothing
+    aligned_entropy = if aligned
+        entropy = HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_ADVANCE, "owned aligned heat") do
+            heat_received || throw(DimensionMismatch("distributed mixed Hall heat exchange truncated a face"))
+            _mixed_pencil_aligned_edges!(conduction, B, op)
+        end
+        _mixed_pencil_exchange_aligned_power!(conduction, op)
+        entropy
+    else
+        nothing
+    end
     exact = HybridPlasmaPIC._exact_rational
     z = zero(Rational{BigInt})
     bath = work.bath_faces
@@ -311,7 +483,13 @@ function _mixed_pencil_thermal_rate!(
         zero_receipt, (a, b) -> map(+, a, b),
     ) do
         heat_received || throw(DimensionMismatch("distributed mixed Hall heat exchange truncated a face"))
-        ideal_entropy = conduction === nothing ? z : _mixed_pencil_conductive_edges!(conduction, op)
+        ideal_entropy = if conduction === nothing
+            z
+        elseif aligned
+            aligned_entropy
+        else
+            _mixed_pencil_conductive_edges!(conduction, op)
+        end
         gamma = exact(physics.closure.γ)
         gamma_minus_one = gamma - 1
         area = prod(exact, Base.tail(op.dx))

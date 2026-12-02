@@ -192,8 +192,8 @@ All coefficients must be finite and nonnegative at grid precision. An input
 strictly above zero that rounds to zero is rejected. Zero coefficients and
 singleton periodic axes have no conductive edges.
 
-Conduction uses the same temperature and edge weights as the serial open Hall
-model. For each pair of neighboring nodes it moves power toward the colder
+Constant conduction uses the same temperature and edge weights as serial open
+Hall. For each pair of neighboring nodes it moves power toward the colder
 node, using `Te = pe/n` from the stored pressure and density at that RK stage.
 Normal edges stay on the owning rank and end at the physical x faces. Transverse
 edges wrap periodically. For a decomposed axis, ranks exchange only the stored
@@ -208,6 +208,30 @@ and `m_x` is one at an x face and two in the interior. A thermostat adds
 `g/H` to `C` on its face. If any thermostat is active, the combined bound
 is strict. The common RK stage guards still require finite, strictly
 positive stored pressure with advection, compression, and applied heat.
+
+For capped field-aligned conduction, pass
+`(parallel = κ∥, perpendicular = κ⊥, reference_temperature = Θref, magnetic_scale = B0)`
+as `electron_conductivity`. The coefficients satisfy
+`0 ≤ κ⊥ ≤ κ∥`, `Θref > 0`, and `B0 > 0`. The cap multiplies
+the field-aligned tensor by `min(1, (Te/Θref)^(5/2))`. The tensor uses
+the three components of the actual stage magnetic field, with a smooth
+isotropic limit at zero field. [Serial formula](OPEN_HALL_EVOLVING_PRESSURE.md#field-aligned-conductive-heat-flux).
+
+Each pencil evaluates the two half-volume entropy-gradient samples at
+its owned nodes. The x stencil uses one-sided samples at the physical
+faces. On each decomposed transverse axis a pencil first receives the
+represented pressure and density of its neighbors' adjacent planes.
+It then sends the signed exact transpose contributions to those neighbors
+so that every transfer enters the two owners with opposite signs. This
+retains cross-axis terms at pencil corners using face exchanges. Only
+scalar ledgers are reduced globally. Interior heat conserves total energy
+exactly before rate rounding and produces nonnegative ideal entropy.
+Apply the strict thermal bound with
+`C = S * (m_x/H + 2∑(1/dx_d))` and
+`S = 4κ∥ ∑(1/dx_d)`, excluding singleton axes from both sums and
+counting only transverse axes in the sum within `C`. A thermostat
+adds `g/H` independently at its face.
+
 The optional `report.thermal.conduction` gives the RK-integrated
 `energy_defect`, `ideal_entropy`, and `represented_entropy`. Its represented
 channels compare the rounded pressure rate with conduction to the rounded
@@ -219,6 +243,9 @@ The coupled step uses the same four-stage RK update for the magnetic field
 and pressure. Pressure-range and positivity failures reject both outputs.
 Each output may independently reuse its own input storage, and the two
 fields publish together after the magnetic and thermal ledgers complete.
+The field-only call keeps the accepted B and pressure in caller-owned
+pencils. Its workspace and heat planes are scratch. Reconstruct the same
+workspace configuration after restoring your fields.
 In `report.thermal`, the two endpoint energies use SBP quadrature of
 `pe / (γ - 1)`. The ledger gives RK-integrated pressure work and separate
 signed low/high enthalpy, plus spatial and time-integration defects. The

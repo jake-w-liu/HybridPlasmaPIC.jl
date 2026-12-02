@@ -1975,17 +1975,7 @@ end
 function _open_hall_heat_loss_coefficients(op::MixedShockOperators{D}, work) where {D}
     Q = _exact_rational
     if _open_hall_aligned_conduction(work)
-        inverse_spacing = map(h -> inv(Q(h)), op.dx)
-        # At either endpoint harmonic mean temperature is at most twice the
-        # endpoint temperature. The normalized gradient has magnitude at
-        # most 2/h. Each absolute tensor entry is bounded by κ_parallel.
-        bound = 4 * Q(work.coefficient.parallel) *
-                sum(inverse_spacing[d] for d = 1:D if op.n[d] > 1)
-        transverse = sum(
-            (2 * inverse_spacing[d] for d = 2:D if op.n[d] > 1);
-            init = zero(_OpenHallQ),
-        )
-        return bound, bound * transverse
+        return _open_hall_aligned_heat_loss_coefficients(op, work.coefficient.parallel)
     end
     κ = _open_hall_conductivity_axes(work, Val(D))
     transverse = sum(
@@ -1993,6 +1983,21 @@ function _open_hall_heat_loss_coefficients(op::MixedShockOperators{D}, work) whe
         init = zero(_OpenHallQ),
     )
     return κ[1] / Q(op.dx[1]), transverse
+end
+
+function _open_hall_aligned_heat_loss_coefficients(op, parallel)
+    Q = _exact_rational
+    D = length(op.n)
+    inverse_spacing = map(h -> inv(Q(h)), op.dx)
+    # At either endpoint harmonic mean temperature is at most twice the
+    # endpoint temperature. The normalized gradient has magnitude at
+    # most 2/h. Each absolute tensor entry is bounded by κ_parallel.
+    bound = 4 * Q(parallel) * sum(inverse_spacing[d] for d = 1:D if op.n[d] > 1)
+    transverse = sum(
+        (2 * inverse_spacing[d] for d = 2:D if op.n[d] > 1);
+        init = zero(_OpenHallQ),
+    )
+    return bound, bound * transverse
 end
 
 function _open_hall_conduction_prepare!(work, pe, density)
@@ -2035,34 +2040,77 @@ function _open_hall_conductive_edges!(st::OpenHallHybrid{D}, work, pe, density) 
     return entropy
 end
 
+@inline function _open_hall_heat_direction(i, n, dimension, direction)
+    if dimension == 1 && ((i == 1 && direction < 0) || (i == n && direction > 0))
+        return -direction
+    end
+    return direction
+end
+
+@inline function _open_hall_entropy_edge(left, right, direction, inverse_spacing)
+    # m*G(-1/Θ), where m = 2Θ_iΘ_j/(Θ_i+Θ_j). Keep the cancellation
+    # explicit to avoid two divisions by small temperatures.
+    scale = (2 * direction * inverse_spacing) / (left + right)
+    return (weight = scale * left * right, gradient = scale * (right - left))
+end
+
 @inline function _open_hall_entropy_edge(temperature, I, d, direction, n, inverse_spacing)
     if n[d] == 1
         zero_q = zero(_OpenHallQ)
         return (node = I, weight = zero_q, gradient = zero_q)
     end
     i = I[d]
-    if d == 1 && ((i == 1 && direction < 0) || (i == n[d] && direction > 0))
-        direction = -direction
-    end
+    direction = _open_hall_heat_direction(i, n[d], d, direction)
     j = i + direction
     j = j < 1 ? n[d] : j > n[d] ? 1 : j
     J = CartesianIndex(Base.setindex(Tuple(I), j, d))
-    left, right = temperature[I], temperature[J]
-    scale = (2 * direction * inverse_spacing[d]) / (left + right)
-    # m*G(-1/Θ), where m = 2Θ_iΘ_j/(Θ_i+Θ_j). Keeping the
-    # cancellation explicit avoids two divisions by small temperatures.
-    return (node = J, weight = scale * left * right, gradient = scale * (right - left))
+    return (; node = J, _open_hall_entropy_edge(temperature[I], temperature[J], direction, inverse_spacing[d])...)
+end
+
+function _open_hall_aligned_coefficients(config)
+    Q = _exact_rational
+    parallel = Q(config.parallel)
+    return (
+        parallel = parallel, difference = parallel - Q(config.perpendicular),
+        reference = Q(config.reference_temperature), magnetic_scale2 = Q(config.magnetic_scale)^2,
+    )
+end
+
+@inline function _open_hall_aligned_tensor(::Type{T}, temperature, fields, I, coefficients) where {T}
+    theta_scale = if temperature >= coefficients.reference
+        one(_OpenHallQ)
+    else
+        ratio = temperature / coefficients.reference
+        ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
+    end
+    field = iszero(coefficients.difference) ? ntuple(_ -> zero(_OpenHallQ), 3) :
+            map(a -> _exact_rational(a[I]), fields)
+    norm2 = sum(abs2, field)
+    tensor_factor = iszero(norm2) ? zero(_OpenHallQ) :
+                    coefficients.difference / (norm2 + coefficients.magnetic_scale2)
+    return (;
+        field, isotropic = coefficients.parallel - tensor_factor * norm2, tensor_factor, theta_scale,
+    )
+end
+
+@inline function _open_hall_aligned_fluxes(edges::NTuple{D}, tensor, half_volume) where {D}
+    projection = iszero(tensor.tensor_factor) ? zero(_OpenHallQ) :
+                 sum(tensor.field[d] * edges[d].gradient for d = 1:D)
+    measure = half_volume * tensor.theta_scale
+    return ntuple(Val(D)) do d
+        iszero(edges[d].weight) && return zero(_OpenHallQ)
+        measure * (
+            tensor.isotropic * edges[d].gradient +
+            tensor.tensor_factor * tensor.field[d] * projection
+        )
+    end
 end
 
 function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B) where {D,T}
     op = st.op
     Q = _exact_rational
     temperature, power = _open_hall_conduction_prepare!(work, pe, density)
-    config = work.coefficient
-    parallel = Q(config.parallel)
-    difference = parallel - Q(config.perpendicular)
-    reference = Q(config.reference_temperature)
-    magnetic_scale2 = Q(config.magnetic_scale)^2
+    coefficients = _open_hall_aligned_coefficients(work.coefficient)
     inverse_spacing = map(h -> inv(Q(h)), op.dx)
     area_half = prod(Q, Base.tail(op.dx)) / 2
     entropy = zero(_OpenHallQ)
@@ -2073,25 +2121,14 @@ function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B
             end
         end
         any(edges -> any(edge -> !iszero(edge.gradient), edges), samples) || continue
-        θ = temperature[I]
-        temperature_scale = if θ >= reference
-            one(_OpenHallQ)
-        else
-            ratio = θ / reference
-            ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
-        end
-        field = iszero(difference) ? ntuple(_ -> zero(_OpenHallQ), 3) : map(a -> Q(a[I]), B)
-        norm2 = sum(abs2, field)
-        tensor_factor = iszero(norm2) ? zero(_OpenHallQ) : difference / (norm2 + magnetic_scale2)
-        isotropic = parallel - tensor_factor * norm2
-        measure = area_half * Q(op.sbp.H[I[1]]) * temperature_scale
+        tensor = _open_hall_aligned_tensor(T, temperature[I], B, I, coefficients)
+        half_volume = area_half * Q(op.sbp.H[I[1]])
         for edges in samples
-            projection = iszero(tensor_factor) ?
-                         zero(_OpenHallQ) : sum(field[d] * edges[d].gradient for d = 1:D)
+            fluxes = _open_hall_aligned_fluxes(edges, tensor, half_volume)
             for d = 1:D
                 edge = edges[d]
                 iszero(edge.weight) && continue
-                flux = measure * (isotropic * edge.gradient + tensor_factor * field[d] * projection)
+                flux = fluxes[d]
                 transfer = edge.weight * flux
                 power[I] += transfer
                 power[edge.node] -= transfer

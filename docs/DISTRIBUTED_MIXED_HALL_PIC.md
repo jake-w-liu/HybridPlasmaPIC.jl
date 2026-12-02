@@ -104,9 +104,15 @@ The checkpoint stores the accepted magnetic field, evolved pressure
 when configured, owned particle records, clock, and exact last field,
 thermal, and ion work and exit report. It also stores the exact global
 ion inventory. A synchronized step-zero state has no last report.
-Schema 1 is the absorbing-only policy. Schema 2 additionally stores the
-reservoir configuration, exact elapsed source time, carry and IDs. Its
-continuation uses the bound Xoshiro runtime. The reader recomputes the
+Schemas 1 and 2 retain the existing thermal policies with absorption and
+injection, respectively. With capped field-aligned electron conduction,
+schemas 3 and 4 also bind the aligned coefficients and preserve the exact
+conductive and boundary heat receipts. The workspace uses neighboring
+planes from the destination pencil geometry.
+[Aligned thermal law](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
+Both injection schemas store the reservoir configuration, exact elapsed
+source time, carry and IDs. Continuation uses the bound Xoshiro runtime.
+The reader recomputes the
 last birth counts from exact elapsed face flux, verifies global ID
 uniqueness and checks that all live IDs precede the saved next indices.
 Restore reads magnetic fields and evolved pressure unchanged and derives
@@ -127,6 +133,7 @@ Finite material laws and device execution remain open. MPI qualification
 should cover independent
 one-rank/serial comparisons, unequal-width and corner migration, exit at
 the endpoint, invariant birth samples across rank layouts, exact particle
-and thermal ledgers, checkpoint continuation on the same or changed
-layout with both schemas and closures, rejection of corrupted or
+and thermal ledgers, an oblique aligned-heat front across an unequal
+pencil boundary, checkpoint continuation on the same or changed
+layout with each checkpoint policy and closure, rejection of corrupted or
 mismatched checkpoints, late collective rollback and complete-call cost.

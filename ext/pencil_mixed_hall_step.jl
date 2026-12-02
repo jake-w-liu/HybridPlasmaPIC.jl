@@ -24,7 +24,10 @@ operator belong to one caller at a time. Supply a positive pressure pair
 An optional signed heat flux pair uses the same face order. Positive flux
 removes electron energy and negative flux supplies it. Supply a nonnegative
 conductivity scalar or one coefficient per spatial axis to diffuse electron
-temperature on the owned edge graph. Each `electron_thermal_bath` face
+temperature on the owned edge graph. A named tuple with `parallel`,
+`perpendicular`, `reference_temperature` and `magnetic_scale` selects
+capped field-aligned conduction on the actual RK-stage magnetic field.
+Each `electron_thermal_bath` face
 accepts `nothing`, `(coefficient, temperature)` or `(outward_flux,)` as a
 named tuple with the documented keys. Configure at most one law per face.
 """
@@ -68,6 +71,7 @@ function _mixed_pencil_advance_preflight(
             throw(ArgumentError("distributed mixed Hall advance requires a HybridModel"))
         closure = physics.closure
         thermal = work.thermal
+        conduction = nothing
         if pressure === nothing
             closure isa HybridPlasmaPIC.IsothermalElectrons{T} && thermal === nothing ||
                 throw(ArgumentError("distributed mixed Hall magnetic advance requires grid-precision isothermal electrons and isothermal scratch"))
@@ -159,7 +163,7 @@ end
 
 function _mixed_pencil_advance_rate!(out, pressure_rate, B, pressure, n, ui, physics, op, work, volume, options)
     result = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work.sat; pressure)
-    thermal = _mixed_pencil_thermal_rate!(work.thermal, pressure_rate, n, ui, result.hall, physics, op)
+    thermal = _mixed_pencil_thermal_rate!(work.thermal, pressure_rate, n, ui, B, result.hall, physics, op)
     project = HybridPlasmaPIC.project_mixed_rate!(
         out, result.rate, B, op, work.projection; options...,
     )

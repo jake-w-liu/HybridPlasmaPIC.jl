@@ -40,16 +40,20 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
     species = sim.state[].species
     foreach(HybridPlasmaPIC._validated_boris_factor, species)
+    aligned = thermal !== nothing && closure.conductivity isa NamedTuple
     base = (
-        schema = 1, model = :pencil_mixed_hall_pic,
-        phase_policy = :projected_integer_fields_absorbing_boris_then_drift,
+        schema = aligned ? 3 : 1, model = :pencil_mixed_hall_pic,
+        phase_policy = aligned ? :projected_integer_fields_spitzer_heat_absorbing_boris_then_drift :
+                       :projected_integer_fields_absorbing_boris_then_drift,
         geometry = (T = T, n = op.n, L = op.L, dx = op.dx, owned = Tuple(sim.layout.by_rank)),
         physics = (; closure, floor, targets, speeds, controls),
         species = Tuple((ps.q, ps.m) for ps in species),
     )
     sim.reservoir === nothing && return base
     return merge(base, (
-        schema = 2, phase_policy = :projected_integer_fields_reservoir_boris_then_drift,
+        schema = aligned ? 4 : 2,
+        phase_policy = aligned ? :projected_integer_fields_spitzer_heat_reservoir_boris_then_drift :
+                       :projected_integer_fields_reservoir_boris_then_drift,
         reservoir = sim.reservoir,
     ))
 end
