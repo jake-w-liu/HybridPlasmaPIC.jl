@@ -137,7 +137,22 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             inflow_pressure = st.thermal.faces,
             history = deepcopy(st.thermal.history[]),
         )
-        return merge(result, (electron_pressure = pressure,))
+        work = _open_hall_conduction(st)
+        work === nothing && return merge(result, (electron_pressure = pressure,))
+        receipt = deepcopy(work.history[])
+        conduction = (
+            coefficient = work.coefficient,
+            outward_conductive_heat = (zero(_OpenHallQ), zero(_OpenHallQ)),
+            history = receipt,
+            last_entropy_roundoff = receipt.last.represented_entropy - receipt.last.ideal_entropy,
+            cumulative_entropy_roundoff =
+                receipt.cumulative.represented_entropy - receipt.cumulative.ideal_entropy,
+            last_advective_spatial_defect =
+                pressure.history.last.spatial_defect - receipt.last.energy_defect,
+            cumulative_advective_spatial_defect =
+                pressure.history.cumulative.spatial_defect - receipt.cumulative.energy_defect,
+        )
+        return merge(result, (electron_pressure = merge(pressure, (conduction = conduction,)),))
     finally
         st.busy = false
     end

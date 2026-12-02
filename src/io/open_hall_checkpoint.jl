@@ -19,9 +19,17 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
     :last_report,
 )
 
-_open_hall_checkpoint_schema(st) = st.thermal === nothing ? 1 : 2
-_open_hall_checkpoint_fields(st) = st.thermal === nothing ? _OPEN_HALL_CHECKPOINT_FIELDS :
-    (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
+function _open_hall_checkpoint_schema(st)
+    st.thermal === nothing && return 1
+    return _open_hall_conduction(st) === nothing ? 2 : 3
+end
+
+function _open_hall_checkpoint_fields(st)
+    schema = _open_hall_checkpoint_schema(st)
+    schema == 1 && return _OPEN_HALL_CHECKPOINT_FIELDS
+    schema == 2 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
+    return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
+end
 
 function _open_hall_checkpoint_keys(s, required)
     _validate_checkpoint_container(s, required)
@@ -53,8 +61,10 @@ function _open_hall_checkpoint_rng_metadata(st, s)
     ) do remember, backing, owned
         _open_hall_register_owned!(remember, backing, owned, st)
         thermal = get(s, :thermal_history, nothing)
+        conduction = get(s, :conduction_history, nothing)
         for value in (
-            s.species, s.fields, s.source, s.last_report, thermal, _collisional_rng_buffers(s.rng),
+            s.species, s.fields, s.source, s.last_report, thermal, conduction,
+            _collisional_rng_buffers(s.rng),
         )
             _visit_checkpoint_objects(remember, value; backing)
         end
@@ -151,6 +161,9 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
                 throw(ArgumentError("open Hall checkpoint $name differs from completed pressure and fields"))
         end
     end
+    if _open_hall_conduction(st) !== nothing
+        _open_hall_validate_conduction_history(s.conduction_history, s.step)
+    end
     _open_hall_direct_state(st, fields.B)
     return populations, fields
 end
@@ -183,6 +196,10 @@ function _checkpoint_state(st::OpenHallHybrid, species::AbstractVector)
     if st.thermal !== nothing
         state = merge(state, (thermal_history = st.thermal.history[],))
     end
+    conduction = _open_hall_conduction(st)
+    if conduction !== nothing
+        state = merge(state, (conduction_history = conduction.history[],))
+    end
     # Live metadata links were checked by the boundary owner before detachment.
     # One whole-graph copy preserves actual physical/source/stream values.
     saved = deepcopy(state)
@@ -213,6 +230,7 @@ function _restore_checkpoint_state!(st::OpenHallHybrid, species::AbstractVector,
         saved.last_dt,
         saved.last_report,
         st.thermal === nothing ? nothing : saved.thermal_history,
+        _open_hall_conduction(st) === nothing ? nothing : saved.conduction_history,
     )
 end
 
@@ -221,8 +239,9 @@ end
 
 Atomically save `:open_hall_hybrid` fields, ordered particles, synchronous phase,
 source/ID/energy histories, fixed policy, detached last report and full stock
-RNG. Isothermal states use schema 1. Evolving pressure uses schema 2 with the
-inlet policy and exact thermal history. Initialized completed
+RNG. Isothermal states use schema 1 and nonconducting evolving pressure uses
+schema 2. Conducting pressure uses schema 3 with its fixed conductivity,
+insulated conductive boundary policy and exact history. Initialized completed
 boundaries only. The raw checkpoint has no separate checksum; `archive_run`
 uses the existing checksummed run container.
 """

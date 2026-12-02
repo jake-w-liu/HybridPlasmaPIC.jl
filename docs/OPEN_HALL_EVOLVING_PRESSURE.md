@@ -87,8 +87,62 @@ the prepared publication route. Restore checks positive pressure, the
 thermal balance and the completed Ohm fields before publishing. Isothermal
 states retain schema 1.
 
-This source-reviewed closure covers strictly positive scalar ideal pressure
-and the perpendicular numerical reservoir. Cold states, conductive heat
-flux, dissipative heating, electron inertia, material/sheath physics and
-transparent open outflow remain separate work. Runtime, refinement,
-boundary reflection and resource qualification remain pending.
+## Insulated conductive heat flux
+
+Set `electron_conductivity` to a positive constant to add isotropic diffusion
+in the same actual pressure stages. Omit it or use zero to retain the
+nonconducting pressure map. The temperature is `Θ = p/n` using positive
+stored pressure and the frozen density in each stage.
+
+The heat law is `q = -κ grad(Θ)`. Its mixed-grid discretization uses
+two-point face transfers with the existing stored SBP volumes and periodic
+axis spacings. Each internal x face has the transverse area and length
+`dx[1]`. Each transverse face has area `V_i/dx[d]` and length `dx[d]`.
+There are no external conductive x faces. Transverse neighbors wrap
+periodically, including the two distinct faces on a two-node axis. The
+regular mixed Hall and advective operators continue to use their SBP/Fourier
+derivatives. The added diffusion uses the two-point discretization.
+
+For a face with conductance `G = κ * area / length` between nodes i and j,
+the internal-energy powers added to i and j are
+`G*(Θ_j-Θ_i)` and `-G*(Θ_j-Θ_i)`. The exact stage sum is zero and the
+entropy-production rate is
+`G*(Θ_j-Θ_i)^2/(Θ_i*Θ_j)`. Equal temperatures give zero on the face.
+The conductive source is converted to pressure rate by multiplying by
+`(γ-1)/V_i` and adding it before the combined stage rate rounds.
+The electron reservoir still exchanges advective enthalpy through the open
+faces. The outward conductive heat there is exactly zero.
+
+The represented increment is the rounded combined pressure rate minus
+the rounded advective rate at the same input stage. Both must fit the grid
+precision. The diagnostic integrates the increment's net internal-energy
+power and its entropy production, as well as the ideal edge entropy.
+The exact edge entropy is nonnegative. The difference between represented
+and ideal conductive entropy is a signed rounding diagnostic. In a nearly
+uniform state the subtraction of rounded rates can suppress unequal parts
+of a transfer and change the sign of the represented increment. An exact
+zero source leaves the original rounded rate intact and gives zero conductive
+entropy. These diagnostics refer to stage rates. The full nonlinear entropy
+change also depends on transport, pressure work and the open reservoirs.
+
+The signed represented conductive energy defect is part of the combined
+thermal spatial defect. The diagnostic also reports the advective spatial
+defect after subtracting that separate conductive contribution. Conductive
+heat is never added to the boundary enthalpy ledger.
+
+For the frozen pure diffusion operator, let
+`ρ_row = max_i((γ-1) * sum_j(G_ij) / (n_i*V_i))`.
+The controller uses `segment_dt*ρ_row <= 1` for the coarse segment as
+well as the accepted half maps. The operator is symmetric after scaling
+by the square root of `n_i*V_i/(γ-1)` and its real spectrum is contained
+in `[-2ρ_row,0]`. Classical RK4 admits that interval under the row bound.
+The coupled Hall and pressure error and positivity checks still govern
+the actual step.
+
+Conducting pressure uses schema 3 with the exact fixed coefficient,
+insulated boundary policy and completed conduction ledger, alongside the
+existing pressure and physical/RNG phase. Schemas 1 and 2 retain their
+original payloads. Runtime, mixed-resolution diffusion, reflection,
+continuation and resource qualification remain pending. Cold states,
+field-aligned or flux-limited open conduction, imposed wall heat flux,
+dissipative heating, inertia and material/sheath physics remain open.

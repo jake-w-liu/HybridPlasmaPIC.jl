@@ -1,11 +1,14 @@
 # OpenHallHybrid checkpoint and archive
 
 The CPU D2/3 `OpenHallHybrid` numerical reservoir uses schema 1 for isothermal
-states and schema 2 for evolving pressure. The latter stores the fixed electron
-inlet policy and pressure controller plus the exact initial, last and cumulative
-thermal histories. It checks positive loaded pressure and the represented
-thermal balance before publication. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) Source implementation does not
-establish runtime, stochastic continuation, compiler or resource acceptance.
+states, schema 2 for nonconducting evolving pressure and schema 3 for
+conducting pressure. Both pressure schemas store the electron inlet policy,
+pressure controller and exact thermal histories. Schema 3 also binds the
+constant conductivity and insulated conductive boundary policy and saves the
+exact conductive receipt. Restore checks positive loaded pressure, represented
+thermal balance and the stored conductive history before publication. Runtime,
+stochastic continuation, compiler and resource acceptance remain open.
+[Evolving pressure and conduction](OPEN_HALL_EVOLVING_PRESSURE.md).
 Exact integrated remote CI must close for every push; no local Julia or device
 workload was run for this candidate.
 
