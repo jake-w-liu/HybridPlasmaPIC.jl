@@ -18,6 +18,15 @@ const _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS = (
 
 _antenna_envelope_record(e::_AntennaLinearEnvelope) = (times = e.times, gains = e.gains)
 
+function _antenna_checkpoint_policy(st::AntennaHybridStepper)
+    timed = st._envelope !== nothing
+    if _antenna_hybrid_transport(st)
+        return timed ? (4, :post_transport_field_envelope_work) :
+                       (3, :post_transport_field_magnetic_work)
+    end
+    return timed ? (2, :post_field_envelope_work) : (1, :post_field_magnetic_work)
+end
+
 function _checkpoint_state(
     st::AntennaHybridStepper{D,T},
     particles::_HybridPopulations{D,T},
@@ -25,10 +34,11 @@ function _checkpoint_state(
     work = _antenna_hybrid_work(st)
     _antenna_hybrid_storage(st, particles)
     pulse = st._envelope
+    schema, policy = _antenna_checkpoint_policy(st)
     saved = (
         integrator = :antenna_hybrid,
-        schema_version = pulse === nothing ? 1 : 2,
-        source_policy = pulse === nothing ? :post_field_magnetic_work : :post_field_envelope_work,
+        schema_version = schema,
+        source_policy = policy,
         inner = _checkpoint_state(st.inner, particles),
         fields = _hybrid_field_state(st.inner.fields),
         floor_count = st.inner.fields.floor_count[],
@@ -43,15 +53,60 @@ function _checkpoint_state(
     )
 end
 
+function _validate_antenna_transport_checkpoint(s, st::AntennaHybridStepper{D,T}) where {D,T}
+    model = s.inner.model
+    _validate_transport_density(s.fields.n, T(model.nfloor), "antenna checkpoint endpoint")
+    s.floor_count == 0 ||
+        throw(ArgumentError("antenna transport checkpoint requires an inactive density floor"))
+    _validate_field_aligned_direction(model.closure, s.fields.B, T)
+
+    # The complete exposed fields and the inner ion force have separate
+    # backing even when the zero-resistivity case gives identical values.
+    force = s.inner.Eforce
+    public_fields = Tuple(a for v in values(s.fields) for a in (v isa Tuple ? v : (v,)))
+    source_arrays = st._envelope === nothing ? s.profile :
+        (s.profile..., s.envelope.times, s.envelope.gains)
+    arrays = (public_fields..., force..., source_arrays...)
+    for i in eachindex(arrays), j = 1:(i-1)
+        _particle_arrays_mightalias(arrays[i], arrays[j]) &&
+            throw(ArgumentError("antenna transport checkpoint field, force and source arrays must be independent"))
+    end
+    records = haskey(s.inner, :particle_layout) ? s.inner.species : (s.inner,)
+    populations = ParticleSet{D,T}[_checkpoint_species(record, Val(D), T) for record in records]
+    _validate_hybrid_species(populations)
+    for ps in populations
+        _require_particle_ordinary_stores(ps, "antenna transport checkpoint")
+        for a in arrays
+            _mightalias_particle_storage(a, ps) &&
+                throw(ArgumentError("antenna transport checkpoint particle storage overlaps fields or source"))
+        end
+    end
+
+    # The Ohmic-only owner can be replayed directly from the represented
+    # current and ion force. The full-field inventory separately preserves the
+    # hyperresistive electric field and materialized current Laplacian.
+    if iszero(model.ηH)
+        η = T(model.η)
+        for c = 1:3, i in eachindex(force[c])
+            expected = iszero(η) ? force[c][i] :
+                _ohmic_field_value(force[c][i], η, s.fields.J[c][i])
+            isequal(s.fields.E[c][i], expected) ||
+                throw(ArgumentError("antenna transport checkpoint electric field disagrees with its carried ion force"))
+        end
+    end
+    return nothing
+end
+
 function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T}
     pulse = st._envelope
     expected =
         pulse === nothing ? _ANTENNA_HYBRID_CHECKPOINT_KEYS : _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
+    schema, policy = _antenna_checkpoint_policy(st)
     keys(s) == expected &&
         s.integrator === :antenna_hybrid &&
-        s.schema_version === (pulse === nothing ? 1 : 2) &&
-        s.source_policy === (pulse === nothing ? :post_field_magnetic_work : :post_field_envelope_work) ||
+        s.schema_version === schema &&
+        s.source_policy === policy ||
         throw(ArgumentError("unsupported antenna hybrid checkpoint schema or source phase"))
     s.profile isa NTuple{3,Array{T,D}} && isequal(s.profile, st._profile) ||
         throw(ArgumentError("antenna checkpoint profile must match the destination"))
@@ -60,8 +115,12 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
         isequal(s.source_clock, (s.inner.time, s.inner.step, s.inner.last_dt)) ||
         throw(ArgumentError("antenna checkpoint source clock differs from its hybrid phase"))
     if pulse !== nothing
-        isequal(s.envelope, _antenna_envelope_record(pulse)) ||
+        envelope = _antenna_envelope_record(pulse)
+        isequal(s.envelope, envelope) ||
             throw(ArgumentError("antenna checkpoint envelope must match the destination"))
+        _antenna_hybrid_transport(st) &&
+            typeof(s.envelope) !== typeof(envelope) &&
+            throw(ArgumentError("antenna transport checkpoint envelope must use matching CPU vectors"))
         start = s.source_time_before
         time, step, dt = s.source_clock
         start isa T &&
@@ -82,6 +141,7 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
         throw(ArgumentError("antenna hybrid checkpoint field records disagree"))
     s.floor_count isa Int && 0 <= s.floor_count <= length(st.inner.fields.n) ||
         throw(ArgumentError("invalid antenna hybrid checkpoint floor count"))
+    _antenna_hybrid_transport(st) && _validate_antenna_transport_checkpoint(s, st)
     s.work isa _AntennaHybridWork && all(x -> denominator(x) > 0, values(s.work)) ||
         throw(ArgumentError("invalid exact antenna hybrid checkpoint work"))
     w = s.work

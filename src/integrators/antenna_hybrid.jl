@@ -74,13 +74,14 @@ _antenna_envelope_arrays(e::_AntennaLinearEnvelope) = (e.times, e.gains, e.prefi
 
 Drive a periodic `HybridStepper` with a fixed spatial electric antenna profile.
 The profile is an owned copy of three finite grid arrays. Supports CPU Float32
-and Float64 grids with ideal `EvolvingElectrons`. Load the physical seed fields
-through `state.inner.fields`, then call `init!(state, ions)`.
+and Float64 grids with ideal `EvolvingElectrons` and the compatible periodic
+scalar transport closures. Load the physical seed fields through
+`state.inner.fields`, then call `init!(state, ions)`.
 
-Each positive step applies `B -= dt * curl(E_ant)` once, after advancing the
-source-free magnetic field and electron pressure and before recomputing the
-carried electric field. An envelope `(times=..., gains=...)` replaces the
-constant multiplier with the exact signed integral of a piecewise-linear gain
+Each positive step applies `B -= dt * curl(E_ant)` once, after the canonical
+magnetic and pressure advance and before refreshing the carried field and
+ion force. An envelope `(times=..., gains=...)` replaces the constant
+multiplier with the exact signed integral of a piecewise-linear gain
 over the stored time interval. The gain is zero outside the knots. The
 field/source split is first order. It changes the
 magnetic field directly and acts on particles through the self-consistent
@@ -109,8 +110,8 @@ function AntennaHybridStepper(
     envelope = nothing,
 ) where {D,T}
     T in (Float32, Float64) || throw(ArgumentError("antenna hybrid requires Float32 or Float64"))
-    model.closure isa EvolvingElectrons ||
-        throw(ArgumentError("antenna hybrid requires ideal EvolvingElectrons"))
+    model.closure isa Union{EvolvingElectrons,_ScalarTransportClosure} ||
+        throw(ArgumentError("antenna hybrid requires ideal evolving or scalar transport electrons"))
     shape isa Union{NGP,CIC,TSC} ||
         throw(ArgumentError("unsupported antenna hybrid particle shape"))
     for a in E_ant
@@ -134,6 +135,24 @@ function AntennaHybridStepper(
     )
 end
 
+_antenna_hybrid_transport(st::AntennaHybridStepper) = _transports_electrons(st.inner.model.closure)
+
+"""
+    recommended_dt(st::AntennaHybridStepper; kwargs...)
+
+Use the wrapped hybrid field and electron transport recommendation. The
+result applies to the hybrid subcycles and supplies no bound on the magnitude
+or magnetic direction of the prescribed antenna update.
+"""
+function recommended_dt(st::AntennaHybridStepper; kwargs...)
+    _acquire_antenna_hybrid!(st)
+    try
+        return recommended_dt(st.inner; kwargs...)
+    finally
+        st._busy[] = false
+    end
+end
+
 function _acquire_antenna_hybrid!(st::AntennaHybridStepper)
     Threads.atomic_cas!(st._busy, false, true) &&
         throw(ArgumentError("antenna hybrid already has an active operation"))
@@ -152,7 +171,9 @@ end
 
 function _antenna_hybrid_storage(st::AntennaHybridStepper, particles)
     fields = _hybrid_field_state(st.inner.fields)
-    arrays = Tuple(a for v in values(fields) for a in (v isa Tuple ? v : (v,)))
+    field_arrays = Tuple(a for v in values(fields) for a in (v isa Tuple ? v : (v,)))
+    force = _antenna_hybrid_transport(st) ? st.inner.pressure_work.Eforce : ()
+    arrays = (field_arrays..., force...)
     g = st.inner.g
     fft = (g.cbuf, g.tbuf, g.abuf, g.sbuf, g.midx..., g.kfull..., g.ik..., g.kvec...)
     private = (st._profile..., st._scratch..., _antenna_envelope_arrays(st._envelope)...)
@@ -191,7 +212,7 @@ end
 
 _antenna_magnetic_energy(B, g) = _field_square_sum_exact(B) * prod(_exact_rational, g.dx) / 2
 
-function _apply_hybrid_source!(st::AntennaHybridStepper, particles, dt)
+function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) where {D,T}
     inner = st.inner
     B = inner.fields.B
     old = st._work[]::_AntennaHybridWork
@@ -201,6 +222,10 @@ function _apply_hybrid_source!(st::AntennaHybridStepper, particles, dt)
         before
     else
         _apply_antenna_factor!(B, st._profile, factor, inner.g, st._scratch)
+        # A magnetic drive can cancel a direction even when the source-free
+        # pressure stages all had admissible fields. Reject inside their common
+        # transaction, before new carried electric fields or work are visible.
+        _validate_field_aligned_direction(inner.model.closure, B, T)
         _antenna_magnetic_energy(B, inner.g)
     end
     st._pending[] = (
