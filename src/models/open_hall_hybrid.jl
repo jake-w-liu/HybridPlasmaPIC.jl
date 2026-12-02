@@ -284,10 +284,25 @@ _open_hall_bath_last(history::_OpenHallBathHistory) = history.last
 _open_hall_bath_cumulative(::Nothing) = nothing
 _open_hall_bath_cumulative(history::_OpenHallBathHistory) = history.cumulative
 
+_open_hall_prescribed_heat(face) = face !== nothing && haskey(face, :outward_flux)
+_open_hall_has_prescribed_heat(bath) = any(_open_hall_prescribed_heat, bath.faces)
+_open_hall_has_robin_heat(::Nothing) = false
+_open_hall_has_robin_heat(bath::_OpenHallElectronBath) =
+    any(face -> face !== nothing && !_open_hall_prescribed_heat(face), bath.faces)
+
 function _open_hall_bath_face(spec, ::Type{T}) where {T}
     spec === nothing && return nothing
+    if spec isa NamedTuple && keys(spec) == (:outward_flux,)
+        flux = spec.outward_flux
+        flux isa Real && isfinite(flux) ||
+            throw(ArgumentError("open Hall outward heat flux must be finite"))
+        stored = _require_finite_real("open Hall outward heat flux", flux, T)
+        iszero(flux) && return nothing
+        !iszero(stored) || throw(ArgumentError("open Hall heat flux disappears at grid precision"))
+        return (outward_flux = stored,)
+    end
     spec isa NamedTuple && length(spec) == 2 && haskey(spec, :coefficient) && haskey(spec, :temperature) ||
-        throw(ArgumentError("open Hall bath face requires (coefficient, temperature)"))
+        throw(ArgumentError("open Hall thermal face needs (coefficient, temperature) or outward_flux"))
     κ, θ = spec.coefficient, spec.temperature
     κ isa Real && isfinite(κ) && κ >= 0 && θ isa Real && isfinite(θ) && θ > 0 ||
         throw(ArgumentError("open Hall bath requires finite nonnegative conductance and positive temperature"))
@@ -380,7 +395,9 @@ function _open_hall_thermal_config(thermal)
     end
     bath = thermal.bath
     bath === nothing && return config
-    return merge(config, (boundary_heat_policy = :local_robin_sbp_face_v1, bath_faces = bath.faces))
+    policy = _open_hall_has_prescribed_heat(bath) ? :mixed_prescribed_robin_sbp_face_v1 :
+             :local_robin_sbp_face_v1
+    return merge(config, (boundary_heat_policy = policy, bath_faces = bath.faces))
 end
 
 function _open_hall_make_thermal(op::MixedShockOperators{D,T}, faces, rtol, atol, conductivity, bath_spec) where {D,T}
@@ -653,7 +670,8 @@ function _open_hall_configuration(
         config,
         (
             report_policy = thermal.bath === nothing ? :exact_open_enthalpy_signed_work_v1 :
-                            :exact_open_enthalpy_robin_signed_work_v1,
+                _open_hall_has_prescribed_heat(thermal.bath) ? :exact_open_enthalpy_boundary_heat_v1 :
+                :exact_open_enthalpy_robin_signed_work_v1,
             electron_pressure = _open_hall_thermal_config(thermal),
         ),
     )
@@ -919,6 +937,7 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     bath = _open_hall_electron_bath(st)
     bath_history = _open_hall_bath_history(bath)
     _open_hall_validate_bath_history(bath, bath_history, st.step[])
+    _open_hall_validate_prescribed_heat(st, bath, bath_history, st.last_dt[], st.source_elapsed)
     outward_heat = _open_hall_bath_outward(_open_hall_bath_last(bath_history))
     _open_hall_phase_values(st, true, st.time[], st.step[], st.last_dt[], st.last_report, outward_heat)
     _open_hall_fields(st, st.fields)
@@ -1441,7 +1460,8 @@ strictly positive stored pressure and supply both electron inlet pressures.
 Each inlet is sampled only when the stage electron velocity points into the domain.
 A positive `electron_conductivity` adds isotropic temperature diffusion with
 insulated exterior by default. With `electron_thermal_bath`, each x face accepts
-`nothing` or `(coefficient=..., temperature=...)` for local Robin heat exchange.
+`nothing`, `(coefficient=..., temperature=...)` for local Robin heat exchange,
+or `(outward_flux=...,)` for a signed prescribed heat flux per unit area.
 The intended perpendicular space has Bx=Jx=0 at both x faces; represented
 residual gates apply.
 Transverse axes are periodic. This is a restrictive
@@ -1727,7 +1747,7 @@ function _open_hall_validate_thermal_history(
             history.cumulative.delta_energy + cumulative.field.outward_poynting +
             total_flux + _open_hall_bath_outward(bath_history.cumulative)
         cumulative.energy_residual == (residual, residual) ||
-            throw(ArgumentError("open Hall cumulative energy residual disagrees with Robin heat"))
+            throw(ArgumentError("open Hall cumulative energy residual disagrees with boundary heat"))
     end
     if step == 0
         for ledger in (history.last, history.cumulative)
@@ -1746,7 +1766,7 @@ function _open_hall_validate_thermal_history(
             change = report.field.delta_magnetic + report.kick_energy + report.event_energy +
                 history.last.delta_energy
             report.energy_change == (change, change) ||
-                throw(ArgumentError("open Hall Robin report energy does not match its last physical channels"))
+                throw(ArgumentError("open Hall heat-source report energy differs from its physical channels"))
         end
         if step == 1
             for field in fieldnames(_OpenHallThermalLedger)
@@ -1805,16 +1825,22 @@ function _open_hall_validate_bath_history(bath, history, step)
         _open_hall_finite_scalars(values)
         all(>=(0), ledger.inward) && all(>=(0), ledger.outward) &&
             ledger.ideal_joint_entropy >= 0 && ledger.represented_joint_entropy >= 0 ||
-            throw(ArgumentError("invalid open Hall Robin heat or entropy history"))
+            throw(ArgumentError("invalid open Hall boundary heat or entropy history"))
+        (_open_hall_has_robin_heat(bath) ||
+            (iszero(ledger.ideal_joint_entropy) && iszero(ledger.represented_joint_entropy))) ||
+            throw(ArgumentError("open Hall prescribed heat has no Robin entropy receipt"))
         for side = 1:2
-            if bath.faces[side] === nothing
+            face = bath.faces[side]
+            if face === nothing || (!_open_hall_prescribed_heat(face) && iszero(ledger.ideal_joint_entropy))
                 all(iszero, (ledger.inward[side], ledger.outward[side], ledger.represented_inward[side])) ||
-                    throw(ArgumentError("inactive open Hall bath face carries heat"))
+                    throw(ArgumentError("inactive or zero-jump open Hall thermal face carries heat"))
             end
         end
-        if step == 0 || iszero(ledger.ideal_joint_entropy)
+        if step == 0
             all(iszero, values) ||
-                throw(ArgumentError("open Hall Robin history carries heat without an active temperature jump"))
+                throw(ArgumentError("unadvanced open Hall boundary heat history must be zero"))
+        elseif iszero(ledger.ideal_joint_entropy) && !iszero(ledger.represented_joint_entropy)
+            throw(ArgumentError("open Hall heat history has represented Robin entropy without an ideal jump"))
         end
     end
     last, total = history.last, history.cumulative
@@ -1822,16 +1848,34 @@ function _open_hall_validate_bath_history(bath, history, step)
                 last.outward[side] <= total.outward[side], 1:2) &&
         last.ideal_joint_entropy <= total.ideal_joint_entropy &&
         last.represented_joint_entropy <= total.represented_joint_entropy ||
-        throw(ArgumentError("open Hall Robin cumulative positive channels decrease"))
+        throw(ArgumentError("open Hall cumulative boundary heat or entropy channels decrease"))
     if step == 1
         all(name -> getfield(last, name) == getfield(total, name), fieldnames(_OpenHallBathLedger)) ||
-            throw(ArgumentError("first open Hall Robin receipt must equal its cumulative history"))
+            throw(ArgumentError("first open Hall boundary heat receipt must equal its cumulative history"))
+    end
+    return nothing
+end
+
+function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed)
+    bath === nothing && return nothing
+    _open_hall_has_prescribed_heat(bath) || return nothing
+    Q = _exact_rational
+    area = prod(Q, Base.tail(st.op.dx)) * prod(Base.tail(st.op.n))
+    for (ledger, duration) in ((history.last, Q(dt)), (history.cumulative, elapsed))
+        for (side, face) in enumerate(bath.faces)
+            _open_hall_prescribed_heat(face) || continue
+            outward = area * duration * Q(face.outward_flux)
+            ledger.outward[side] == max(outward, 0) &&
+                ledger.inward[side] == max(-outward, 0) &&
+                ledger.represented_inward[side] * Q(face.outward_flux) <= 0 ||
+                throw(ArgumentError("open Hall prescribed heat receipt differs from its flux and elapsed time"))
+        end
     end
     return nothing
 end
 
 function _open_hall_heat_rowsum(st, work, bath)
-    work === nothing && bath === nothing && return zero(_OpenHallQ)
+    work === nothing && !_open_hall_has_robin_heat(bath) && return zero(_OpenHallQ)
     op, density = st.op, st.fields.n
     Q = _exact_rational
     transverse = work === nothing ? zero(_OpenHallQ) :
@@ -1840,7 +1884,8 @@ function _open_hall_heat_rowsum(st, work, bath)
     γm1 = Q(st.model.closure.γ) - 1
     conductivity = work === nothing ? zero(_OpenHallQ) : Q(work.coefficient)
     bath_conductance = bath === nothing ? nothing :
-        map(face -> face === nothing ? zero(_OpenHallQ) : Q(face.coefficient), bath.faces)
+        map(face -> face === nothing || _open_hall_prescribed_heat(face) ? zero(_OpenHallQ) :
+                    Q(face.coefficient), bath.faces)
     bound = zero(_OpenHallQ)
     for I in CartesianIndices(density)
         ix = I[1]
@@ -1936,6 +1981,7 @@ function _open_hall_pressure_rate!(
     else
         map(bath.faces) do face
             face === nothing && return nothing
+            _open_hall_prescribed_heat(face) && return (inward = -area * Q(face.outward_flux),)
             temperature = Q(face.temperature)
             return (
                 conductance = area * Q(face.coefficient),
@@ -1979,16 +2025,25 @@ function _open_hall_pressure_rate!(
             side = I[1] == 1 ? 1 : 2
             face = bath_faces[side]
             if face !== nothing
-                temperature = conduction === nothing ? Q(pressure[I]) / Q(density[I]) :
-                    conduction.temperature[I]
-                inward = face.conductance * (face.temperature - temperature)
+                temperature = if haskey(face, :inward)
+                    # An imposed flux carries energy. No exterior reservoir
+                    # temperature is part of this policy's entropy balance.
+                    nothing
+                else
+                    conduction === nothing ? Q(pressure[I]) / Q(density[I]) :
+                        conduction.temperature[I]
+                end
+                inward = temperature === nothing ? face.inward :
+                         face.conductance * (face.temperature - temperature)
                 if !iszero(inward)
                     combined = _from_exact(T, rate + gamma_minus_one * inward / volume)
                     isfinite(combined) || throw(_OpenHallRetry(:bath_rate_range, (side = side, index = I)))
                     transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
-                    bracket = inv(temperature) - face.reciprocal
-                    bath_ideal_entropy += inward * bracket
-                    bath_represented_entropy += transfer * bracket
+                    if temperature !== nothing
+                        bracket = inv(temperature) - face.reciprocal
+                        bath_ideal_entropy += inward * bracket
+                        bath_represented_entropy += transfer * bracket
+                    end
                     bath_inward = Base.setindex(bath_inward, bath_inward[side] + max(inward, 0), side)
                     bath_outward = Base.setindex(bath_outward, bath_outward[side] + max(-inward, 0), side)
                     bath_represented = Base.setindex(bath_represented, bath_represented[side] + transfer, side)
@@ -2149,6 +2204,7 @@ function _open_hall_field_flow!(st, h)
     w, thermal = st.work, st.thermal
     conduction = _open_hall_conduction(st)
     bath = _open_hall_electron_bath(st)
+    robin = _open_hall_has_robin_heat(bath)
     heat_rowsum = _open_hall_heat_rowsum(st, conduction, bath)
     pressure = thermal === nothing ? (base = nothing, coarse = nothing, half = nothing, fine = nothing) :
         thermal
@@ -2162,7 +2218,7 @@ function _open_hall_field_flow!(st, h)
             err isa ArgumentError || rethrow()
             throw(OpenHallControllerError(level, :duration, err))
         end
-        if bath !== nothing && _exact_rational(delta) * heat_rowsum >= 1
+        if robin && _exact_rational(delta) * heat_rowsum >= 1
             detail = (conduction_interval = delta, heat_rowsum = heat_rowsum)
             continue
         elseif conduction !== nothing && _exact_rational(delta) * heat_rowsum > 1
@@ -2497,6 +2553,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             _OpenHallBathHistory(field.bath, _open_hall_bath_add(previous.cumulative, field.bath))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)
+        _open_hall_validate_prescribed_heat(st, bath, bath_history, h, source.source_elapsed)
         history = nothing
         if field.thermal !== nothing
             previous = st.thermal.history[]

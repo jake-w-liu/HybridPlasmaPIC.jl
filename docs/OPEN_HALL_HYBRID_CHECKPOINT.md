@@ -7,8 +7,10 @@ pressure controller and exact thermal histories. Schema 3 also binds the
 constant conductivity and insulated conductive boundary policy and saves the
 exact conductive receipt. Schema 4 is for an active
 [Robin electron bath](OPEN_HALL_THERMAL_BATH.md) and stores its fixed face
-configuration and accepted heat history. Restore checks positive loaded pressure,
-the represented thermal balance and the active heat histories before publication. Runtime,
+configuration and accepted heat history. Schema 5 covers any prescribed heat
+face and checks its heat against the last interval and exact cumulative clock.
+Restore checks positive loaded pressure, the represented thermal balance
+and the active heat histories before publication. Runtime,
 stochastic continuation, compiler and resource acceptance remain open.
 [Evolving pressure and conduction](OPEN_HALL_EVOLVING_PRESSURE.md).
 Exact integrated remote CI must close for every push; no local Julia or device

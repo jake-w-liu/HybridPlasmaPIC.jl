@@ -326,7 +326,7 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 
 | model | what it is | entry points |
 |---|---|---|
-| **Open Hall hybrid** | CPU D2/3 positive-ion numerical reservoirs, SBP-volume CIC and projected full-Hall RK4. Evolving electron pressure supports interior conduction and optional Robin heat exchange at either face. Physical, source and RNG histories restart together. [Model](docs/OPEN_HALL_HYBRID.md) · [Thermal boundaries](docs/OPEN_HALL_THERMAL_BATH.md) | `OpenHallHybrid`, `OpenHallReservoir`, `init!`, `step!`, `open_hall_diagnostics` |
+| **Open Hall hybrid** | CPU D2/3 positive-ion numerical reservoirs, SBP-volume CIC and projected full-Hall RK4. Evolving pressure supports interior conduction and Robin or prescribed heat at either face. Physical, source and RNG histories restart together. [Model](docs/OPEN_HALL_HYBRID.md) · [Thermal boundaries](docs/OPEN_HALL_THERMAL_BATH.md) | `OpenHallHybrid`, `OpenHallReservoir`, `init!`, `step!`, `open_hall_diagnostics` |
 | **Mixed Hall operators** | D2/3 CPU SBP-x/periodic-transverse raw isothermal full-Hall RHS, transpose, exact face-work ledger and constrained perpendicular field/rate projection; [source contract](docs/MIXED_HALL_OPERATORS.md). Runtime acceptance remains open; the separate coupled numerical-reservoir source is described above | `MixedShockOperators`, `MixedHallWorkspace`, `mixed_hall_rhs!`, `MixedHallProjectionWorkspace`, `project_mixed_field!`, `project_mixed_rate!` |
 | **Hall-MHD** | periodic single-fluid Hall-MHD with algebraic electron closures; ion pressure `p_i = Ti·n`; the electron pressure force acts in both Ohm's law and the bulk momentum equation; explicit RK4 with divergence-free projection | `HallMHDModel`, `HallMHDState`, `step_hall_mhd!` |
 | **Electrostatic PIC** | arbitrary kinetic species on periodic CPU grids, explicit charge/background policy, shared spectral Poisson field and synchronized leapfrog in 1D/2D/3D; scalar electron compatibility | `ElectrostaticPIC` (or `Electrostatic1D`), `init_espic!`, `step_espic!` |
@@ -732,7 +732,7 @@ container; `load_archive!(simulation, species, path)` validates and restores it.
 Species may be omitted for the bound populations. Continuation acceptance
 remains pending; see [the complete payload and limits](docs/SLAB_GYROKINETIC.md#diagnostics-and-restart).
 `OpenHallHybrid` has a separate complete physical/source/RNG payload, including
-last and cumulative face exchanges and optional Robin heat work. Use the same explicit species forms
+last and cumulative face exchanges and optional Robin or prescribed heat work. Use the same explicit species forms
 of `save_checkpoint`, `load_checkpoint!`, `archive_run` and `load_archive!`.
 Continuation uses the full saved RNG rather than provenance seed metadata.
 Exact-revision acceptance remains pending; [restore contract](docs/OPEN_HALL_HYBRID_CHECKPOINT.md).

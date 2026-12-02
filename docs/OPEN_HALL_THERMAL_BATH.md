@@ -1,15 +1,16 @@
-# Robin electron heat exchange at open Hall boundaries
+# Electron heat exchange at open Hall boundaries
 
 An evolving-pressure `OpenHallHybrid` can exchange heat with a fixed-temperature
-electron bath on either normal x face. The model evaluates heat exchange from
-the actual pressure at every coupled Hall/pressure stage. The bath shares the
+electron bath on either normal x face or apply a signed prescribed heat flux.
+The model evaluates the source at each coupled Hall/pressure stage. It shares the
 existing mixed SBP/Fourier geometry and the normal electron inflow pressure
 keeps its separate role in upwind enthalpy.
 
 Pass a left/right pair through `electron_thermal_bath`. Each side is either
-`nothing` for a thermally insulated face or a named tuple with positive heat
-transfer coefficient and positive bath temperature. The values are uniform
-over each face and constant in time. A zero coefficient disables that side.
+`nothing` for an insulated face, a named tuple with heat transfer coefficient
+and positive bath temperature, or `(outward_flux = value,)`. The values are
+uniform over each face and constant in time. A zero coefficient or flux
+disables that side.
 Both sides disabled retain the insulated checkpoint policy.
 
 ```julia
@@ -46,13 +47,30 @@ volumes recovers the physical face integral `sum(W)`. A zero temperature jump
 leaves the represented rate unchanged.
 
 The controller bounds the pure thermal row sum using the existing interior
-diffusion contribution and a face term `(γ−1)g/(H[x] n)`. With an active
+diffusion contribution and a face term `(γ−1)g/(H[x] n)`. With an active Robin
 bath, the coarse trial width times the maximum combined rate must be strictly
 less than one. This retains a positive diagonal weight for a pure thermal
 Euler row. The actual coupled RK4 pressure stages and endpoint must each
 remain finite and strictly positive. The field/pressure error and projection
 checks can also reject a trial. Only the accepted fine RK4 stages contribute
 to the bath ledger and a failed step publishes no new source history.
+
+### Prescribed heat flux
+
+Configure `(outward_flux = q,)` on either face, independently of the other
+face's insulated, Robin, or prescribed policy. The flux is energy per unit
+area and time. A positive value removes heat from the plasma and a negative
+value adds it. At each stage the source adds inward power `W = −A q` and
+pressure rate `(γ−1)W/V` to that face cell, using the same `A` and `V` as
+the Robin law.
+
+The imposed flux contributes zero to the linear diffusion row sum. It still
+passes the actual finite, strictly positive pressure checks at each RK
+stage and endpoint. A cooling flux can exhaust local thermal energy and
+reject the trial. The same controller can retry exact dyadic substeps.
+The ideal face heat over accepted duration `h` is `q * total_face_area * h`.
+The represented heat records the difference across the actual pressure-rate
+rounding, using the same signed convention as the Robin receipt.
 
 ## Heat, entropy and restart
 
@@ -66,7 +84,9 @@ represented inward heat minus the ideal inward net heat.
 
 The ideal instantaneous gas-plus-bath entropy rate for a face patch is
 `W (1/Θ − 1/Θb) ≥ 0`. The represented bracket uses the isolated rounded heat
-rate in the same expression. These stage quadratures describe local exchange
+rate in the same expression. This joint entropy covers the Robin faces in a
+mixed boundary setup. Prescribed flux carries a heat receipt without an
+exterior-temperature entropy term. The Robin quadratures describe local exchange
 with the fixed bath. They do not certify an entropy inequality for the full
 Hall, particle, and advection step or for the represented endpoint entropy.
 
@@ -83,3 +103,10 @@ stores the interior conductive receipt when that model is active. Restore
 requires the same fixed geometry, bath and interior diffusion configuration,
 and validates the signed and cumulative energy balances before publication.
 Insulated schemas 1–3 keep their existing payloads.
+
+Any prescribed face selects schema 5. Restore requires the fixed fluxes
+and verifies signed last and cumulative ideal heat against the saved
+interval and exact cumulative source time. The full boundary and pressure
+energy receipts still close after adding ideal net outward heat. Runtime
+qualification includes independent insulated, mixed and prescribed modes,
+flux exhaustion and retry, schema-5 continuation and whole-step cost.

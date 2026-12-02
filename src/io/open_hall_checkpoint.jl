@@ -21,7 +21,8 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
 
 function _open_hall_checkpoint_schema(st)
     st.thermal === nothing && return 1
-    _open_hall_electron_bath(st) === nothing || return 4
+    bath = _open_hall_electron_bath(st)
+    bath === nothing || return _open_hall_has_prescribed_heat(bath) ? 5 : 4
     return _open_hall_conduction(st) === nothing ? 2 : 3
 end
 
@@ -117,6 +118,9 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     end
     _open_hall_particles(st, populations)
     _open_hall_source_values(st, s.source, populations, s.step; report = s.last_report)
+    _open_hall_validate_prescribed_heat(
+        st, _open_hall_electron_bath(st), bath_history, s.last_dt, s.source.source_elapsed,
+    )
 
     references = _hybrid_field_state(st.fields)
     _open_hall_checkpoint_keys(s.fields, keys(references))
@@ -258,7 +262,8 @@ source/ID/energy histories, fixed policy, detached last report and full stock
 RNG. Isothermal states use schema 1 and nonconducting evolving pressure uses
 schema 2. Conducting pressure uses schema 3 with its fixed conductivity,
 insulated conductive boundary policy and exact history. Schema 4 adds the fixed
-Robin heat configuration and its separate accepted face history. Initialized completed
+Robin heat configuration and its separate accepted face history. Schema 5
+also supports prescribed face heat with elapsed-time receipts. Initialized completed
 boundaries only. The raw checkpoint has no separate checksum; `archive_run`
 uses the existing checksummed run container.
 """

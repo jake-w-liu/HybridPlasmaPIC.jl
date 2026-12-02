@@ -90,7 +90,8 @@ end
 Detached exact particle/source/work scalars and energy intervals. The isothermal
 electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
 the accepted stage quadrature by face and exact represented internal energy.
-An active electron bath reports Robin heat and a separate joint entropy bracket.
+An active thermal face reports Robin or prescribed heat. Joint entropy
+accounts for the Robin faces.
 The total residual includes coupling, spatial, time and reservoir contributions.
 Stored-norm and declared geometry are separate.
 Private transforms may change while direct B constraints are checked.
@@ -145,14 +146,18 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
         last_bath_defect = _open_hall_bath_storage_defect(last_bath)
         cumulative_bath_defect = _open_hall_bath_storage_defect(cumulative_bath)
         if bath !== nothing
-            pressure = merge(pressure, (bath = (
+            heat = (
                 faces = bath.faces,
                 history = bath_history,
                 last_net_outward = _open_hall_bath_outward(last_bath),
                 cumulative_net_outward = _open_hall_bath_outward(cumulative_bath),
                 last_storage_defect = last_bath_defect,
                 cumulative_storage_defect = cumulative_bath_defect,
-            ),))
+            )
+            if _open_hall_has_prescribed_heat(bath)
+                heat = merge(heat, (joint_entropy_scope = :robin_faces,))
+            end
+            pressure = merge(pressure, (bath = heat,))
         end
         work = _open_hall_conduction(st)
         work === nothing && return merge(result, (electron_pressure = pressure,))

@@ -526,7 +526,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P32](#p32), [P40](#p40), [P41](#p41).
 
-**Current state:** Open Hall evolves scalar pressure with stage enthalpy and optional interior conduction. Optional Robin baths use each actual thermal stage and the SBP face weights with separate signed heat and entropy accounting through schema-4 restart. Runtime, broader heat laws, heating, inertia and material laws remain open. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) · [Robin heat](OPEN_HALL_THERMAL_BATH.md).
+**Current state:** Open Hall evolves scalar pressure with stage enthalpy and optional interior conduction. Faces can use independent Robin or imposed signed heat in the actual SBP pressure stage. Schema 5 checks prescribed flux and elapsed time, and the Robin entropy retains its own scope. Runtime, broader conduction, inertia and material laws remain open. [Evolving pressure](OPEN_HALL_EVOLVING_PRESSURE.md) · [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `src/io/open_hall_checkpoint.jl`.
 

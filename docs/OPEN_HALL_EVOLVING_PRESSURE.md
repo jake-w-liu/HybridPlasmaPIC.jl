@@ -89,9 +89,8 @@ states retain schema 1.
 
 ## Insulated conductive heat flux
 
-The internal edge model below also composes with the optional
-[Robin electron bath](OPEN_HALL_THERMAL_BATH.md). That separate policy supplies
-the physical exterior face heat while retaining this interior diffusion.
+The internal edge model below also composes with Robin or prescribed exterior
+face heat. [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
 
 Set `electron_conductivity` to a positive constant to add isotropic diffusion
 in the same actual pressure stages. Omit it or use zero to retain the
