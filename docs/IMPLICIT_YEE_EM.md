@@ -1,6 +1,6 @@
 # Compatible periodic Yee implicit electromagnetic PIC
 
-`ImplicitYeeEMPICStepper` implements synchronous CPU 1D3V midpoint PIC.
+`ImplicitYeeEMPICStepper` implements synchronous CPU 1D3V and planar 2D3V midpoint PIC.
 Its orbit-averaged current and electric gather consume the same original
 rational cloud coefficients. The default uses nonrelativistic kinematics.
 An optional relativistic mode stores synchronized proper velocity. Numerical,
@@ -8,8 +8,8 @@ compiler and restart regressions registered at main `9b4d363` passed the
 [26-job CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753).
 The independent transverse references subsequently passed on minimum/latest
 Julia at `62f985f` in [run 42552199520](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/42552199520),
-with 366 assertions per job, including 38 new transverse checks. The source implementation is
-not a floating-point conservation or nonlinear stability theorem.
+with 366 assertions per job, including 38 new transverse checks. The planar extension
+awaits separate numerical, restart, compiler, and resource acceptance.
 
 ## Supported model and use
 
@@ -27,17 +27,17 @@ archive_run("state.run", state, species; rng_seed = provenance_seed)
 load_archive!(state, species, "state.run")
 ```
 
-The first family requires Float32/64 nearest rounding with gradual underflow,
+Both geometries require Float32/64 nearest rounding with gradual underflow,
 ordinary Vector-backed ordered mobile populations, finite signed q, positive m,
 nonnegative weights and exact physical neutrality. Empty populations and typed
 empty collections support vacuum. Normalization is epsilon0=1, mu0=1/c².
-Both transverse polarizations evolve. Bx must be exactly constant and may be
-nonzero; its stored entries, including signed zeros, copy unchanged.
+In 1D, both transverse polarizations evolve. Bx must be exactly constant and may be
+nonzero. Its stored entries, including signed zeros, copy unchanged.
 
 The physical period must satisfy `Q(L)==n*Q(dx)` exactly, and the original cloud
-half-width must satisfy `0<a<=L/2`. These are explicit first-tier restrictions.
-The model periodizes the existing free-space triangular density with three
-images. It does not change closed PEC shape/coupling APIs or their plate tails.
+half-width must satisfy `0<a<=L/2` on each axis. The 1D implementation
+periodizes the existing free-space triangular density with three images.
+The closed PEC shape and coupling APIs own the separate plate-tail policy.
 Even grids are supported: the staggered derivative has only a DC nullspace.
 There is no spectral Nyquist suppression or current projection.
 
@@ -57,9 +57,9 @@ No timestamp is reconstructed by subtracting dt from rounded time.
 
 ## Actual coupled equations
 
-Every nonlinear trial rebuilds exact endpoint-average velocity, lifted/wrapped
-endpoint, periodized charge and orbit-averaged current/gather from the same
-velocity/E/By/Bz unknown. The represented path retains its signed winding.
+Every nonlinear trial rebuilds exact endpoint-average velocity, lifted and wrapped
+positions, periodized charge, and orbit-averaged current and gather from the same
+particle and field unknowns. The rest of this section details the 1D rows. The represented path retains its signed winding.
 Each complete period contributes an exact uniform term, using the period
 integrals `dx` for a nodal basis and 1 for an edge basis. A remaining segment
 shorter than one period uses the same cloud primitives and is normalized by
@@ -83,7 +83,7 @@ a different algebraic solver reformulation could admit a wider range.
 The full Lorentz midpoint residual reuses canonical original-Q Lorentz increment
 parts; this is not an Euler advance. Mean fields, factors and canonical forward/
 backward Yee curl expressions remain rational through residual completion. Bx
-has no1D Maxwell update. No separately rounded gather/mean/curl or frozen field
+has no 1D Maxwell update. No separately rounded gather/mean/curl or frozen field
 predictor supplies the force, and no post-solve correction projects fields.
 
 Inside every residual the published endpoint Ex is rebuilt from the exact
@@ -113,9 +113,53 @@ to zero cannot certify an out-of-budget equation. Only owned trial-domain errors
 allow existing bounded shrink; other errors rethrow. Exhaustion rejects the
 whole operation, without a smaller-step retry.
 
+## Planar periodic geometry
+
+Use a two-axis grid and ordinary `ParticleSet{2,T}` populations. Both velocity
+kinematics support all three velocity and field components.
+
+```julia
+g = YeeGrid((16, 8), (1.0, 1.0); boundaries = (:periodic, :periodic))
+state = ImplicitYeeEMPICStepper(g, species;
+    shape = YeeTriangularCloud(physical_half_width), c = light_speed,
+    max_orbit_segments = 4096)
+```
+
+For each axis, `S` is the convolved nodal hat and `G` is the integral of the
+triangular density over an edge interval. The endpoint charge uses `Sx*Sy`.
+The electric orbit bases for x, y and z are respectively `Gx*Sy`, `Sx*Gy`,
+and `Sx*Sy`. The magnetic bases are `Sx*Gy`, `Gx*Sy`, and `Gx*Gy`.
+The source scatters `q*w*V/area` times the same coefficients used for the electric
+gather. Differentiating the endpoint charge basis along each lifted path gives
+the negative backward incidence of the corresponding edge basis. The cell area
+weights current work, and the same path-rounding and stored-current error bounds
+add the two incident axis contributions per node.
+
+The orbit integrator splits the straight lifted path at both axes' cloud knots.
+It exactly integrates each polynomial segment with rational weights. Wrapped
+support images fold into the same periodic coefficients. A stationary path
+uses one sample. The integer `max_orbit_segments` bounds the number of distinct
+segments per particle per residual, including diagonal paths and windings.
+Trials beyond the bound follow the existing bounded shrink and rejection rules.
+The bound is part of the fixed restart configuration.
+
+Initialization conditions the electric field on deposited charge and checks the
+seeded magnetic field's forward divergence. During every nonlinear trial, the
+electric and magnetic endpoint cochains are conditioned before midpoint curl
+and force evaluation. The periodic prefix construction retains the x-row means
+of each first component and the global mean and zero-x-mean row parts of each
+second component in exact arithmetic. The third components pass through.
+Each complete reconstructed entry rounds to storage precision. The exact
+endpoint equations are identity on the Gauss-compatible fields. The solve
+retains all six unknown field rows. Final acceptance gates both the unknown
+rows and the actual represented Ampère and Faraday rows against the same
+nonlinear tolerance. The source constraints and magnetic divergence have a
+separate tolerance. Diagnostics expose the latter as `magnetic_gauss` and use
+it to check stored boundary data on ready use and restore.
+
 ## Charge, work and diagnostics
 
-Initialization deposits exact neutral charge and initializes Ex by a cyclic
+In 1D, initialization deposits exact neutral charge and initializes Ex by a cyclic
 prefix while retaining its seeded mean. It preserves transverse seeds and
 rejects inadmissible Bx. There are no free plates or imposed longitudinal voltage.
 For the actual represented path, continuity error is the sum of the explicit
@@ -229,9 +273,14 @@ interval against the saved proper momenta, the scoped report identities, and
 the existing charge and field boundary. The destination must use the matching
 kinematic policy. Schemas 1 and 2 retain their nonrelativistic phase.
 
-D2/3 compatible paths/forms, broader spacing and width, bounded walls,
-collisions, schedules and distributed/device paths remain open. Relativistic
-numerical, restart, compiler and complete-step resource acceptance is pending.
+Planar checkpoints use schema 4. The configuration binds the planar basis and
+segment policy. Fields, currents and charges retain both dimensions. Both
+kinematics use schema 4, and restore requires the matching kinematic policy.
+
+Three-dimensional compatible paths and forms, broader spacing and width,
+bounded walls, collisions, schedules and distributed/device execution remain
+open. Relativistic numerical, restart, compiler and complete-step resource
+acceptance is pending.
 
 ## Acceptance scope
 
@@ -252,6 +301,11 @@ Both references are registered in full test group1 and the `implicit-yee-em`
 focused GitHub selector. The recorded two-job run above passed both references
 on Julia 1.12.7 and 1.13.3; every raw job log was checked against that revision.
 Full exact-head CI remains required before later integrated main publication.
+
+Planar qualification requires independent oblique Maxwell and particle references,
+including two-axis wraps, stationary and axis-aligned limits, continuity and both
+Gauss gates, complete work, rejection preservation, and raw/archive split restarts
+in Float32 and Float64.
 
 Actual order/dispersion, nonuniform transverse transport, nonlinear conditioning
 and complete-step resource acceptance remain open. Compiler/format and all

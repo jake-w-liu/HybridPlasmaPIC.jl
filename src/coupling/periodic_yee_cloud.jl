@@ -79,7 +79,7 @@ end
 
 # Both deposit and gather consume each identical original-Q coefficient in this
 # one pass; no rounded sample or per-particle/grid coefficient matrix intervenes.
-function _pyee_couple!(w, species, g, shape)
+function _pyee_couple!(w, species, g::YeeGrid{1}, shape, _)
     Q = _exact_rational
     h, a = Q(g.dx[1]), Q(shape.half_width)
     foreach(a -> fill!(a, zero(Rational{BigInt})), (w.exact_current..., w.Ep..., w.Bp...))
@@ -88,10 +88,10 @@ function _pyee_couple!(w, species, g, shape)
     for ps in species
         for p in eachindex(ps.weight)
             index = offset + p
-            x, y = Q(ps.x[1][p]), w.lift[index]
+            x, y = Q(ps.x[1][p]), w.lift[1][index]
             charge = Q(ps.q) * Q(ps.weight[p])
             velocity = ntuple(c -> w.average_velocity[c][index], 3)
-            bound = abs(charge * w.path_error[index])
+            bound = abs(charge * w.path_error[1][index])
             _pyee_each_basis(x, y, g, a, Val(false)) do i, coefficient
                 w.exact_current[1][i] += charge * velocity[1] * coefficient
                 w.Ep[1][index] += h * w.mean_E[1][i] * coefficient

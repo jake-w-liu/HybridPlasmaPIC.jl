@@ -21,11 +21,17 @@ function _pyee_checkpoint_keys(s, required)
         throw(ArgumentError("compatible Yee checkpoint contains unsupported fields"))
     return nothing
 end
-function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
+function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
     _pyee_checkpoint_keys(s, _COMPATIBLE_YEE_CHECKPOINT_FIELDS)
     relativistic = _pyee_is_relativistic(st)
-    schema_matches = relativistic ? s.schema === 3 : (s.schema === 1 || s.schema === 2)
+    schema_matches = if D == 2
+        s.schema === 4
+    elseif relativistic
+        s.schema === 3
+    else
+        s.schema === 1 || s.schema === 2
+    end
     s.integrator === :implicit_periodic_yee_cloud_midpoint &&
         schema_matches &&
         s.phase === :synchronous_integer &&
@@ -39,6 +45,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
         st.controls,
         st.constraint_tolerances,
         st._kinematics,
+        st.max_orbit_segments,
     )
     if s.schema === 1
         configuration = merge(configuration, (path = :straight_less_than_one_period_v1,))
@@ -48,11 +55,11 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
     _pyee_phase(st, s.initialized, s.time, s.step, s.last_dt, s.last_report)
     s.species isa Vector && length(s.species) == length(st.owners) ||
         throw(ArgumentError("compatible Yee checkpoint requires its ordered species count"))
-    populations = _ElectrostaticHostParticle{1,T}[]
+    populations = _ElectrostaticHostParticle{D,T}[]
     for (index, record) in enumerate(s.species)
         _pyee_checkpoint_keys(record, _CHECKPOINT_PARTICLE_FIELDS)
-        ps = _checkpoint_species(record, Val(1), T)
-        ps isa _ElectrostaticHostParticle{1,T} &&
+        ps = _checkpoint_species(record, Val(D), T)
+        ps isa _ElectrostaticHostParticle{D,T} &&
             isequal((ps.q, ps.m), st._species_scalars[index]) || throw(
             ArgumentError(
                 "compatible Yee checkpoint requires ordinary matching populations/original factors",
@@ -63,16 +70,16 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
     _pyee_particles(st, populations)
     _pyee_checkpoint_keys(s.fields, (:E, :B))
     _validate_checkpoint_fields(s.fields, (E = st.fields.E, B = st.fields.B))
-    all(a -> a isa Vector{T} && all(isfinite, a), (s.fields.E..., s.fields.B...)) || throw(
-        ArgumentError("compatible Yee checkpoint fields must be finite ordinary matching Vectors"),
+    all(a -> a isa Array{T,D} && all(isfinite, a), (s.fields.E..., s.fields.B...)) || throw(
+        ArgumentError("compatible Yee checkpoint fields must be finite ordinary matching arrays"),
     )
-    s.current isa NTuple{3,Vector{T}} &&
-        all(a -> axes(a, 1) == Base.OneTo(st.g.n[1]) && all(isfinite, a), s.current) || throw(
-        ArgumentError("compatible Yee checkpoint current must be finite ordinary matching Vectors"),
+    s.current isa NTuple{3,Array{T,D}} &&
+        all(a -> size(a) == st.g.n && all(isfinite, a), s.current) || throw(
+        ArgumentError("compatible Yee checkpoint current must be finite ordinary matching arrays"),
     )
     for charge in (s.charge_n, s.charge_np1)
-        charge isa Vector{Rational{BigInt}} && axes(charge, 1) == Base.OneTo(st.g.n[1]) || throw(
-            ArgumentError("compatible Yee checkpoint charge must be matching exact-Q Vectors"),
+        charge isa Array{Rational{BigInt},D} && size(charge) == st.g.n || throw(
+            ArgumentError("compatible Yee checkpoint charge must be matching exact-Q arrays"),
         )
         _pyee_finite(charge)
     end
@@ -102,7 +109,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T}) where {T}
     # Configuration is a fixed scalar/type/policy tuple. Q source/report records
     # have their explicit numeric owner; shared BigInt values are not metadata.
     _validate_checkpoint_configuration(s, st, s.configuration)
-    fields = YeeFields{1,T}(s.fields.E, s.fields.B)
+    fields = YeeFields{D,T}(s.fields.E, s.fields.B)
     _pyee_field_values(fields, st.g)
     _pyee_charge!(st.work.charge1, populations, st.g, st.shape)
     isequal(st.work.charge1, s.charge_np1) ||
@@ -161,7 +168,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
     _pyee_ready!(st)
     state = (
         integrator = :implicit_periodic_yee_cloud_midpoint,
-        schema = _pyee_is_relativistic(st) ? 3 : 2,
+        schema = st.g isa YeeGrid{2} ? 4 : (_pyee_is_relativistic(st) ? 3 : 2),
         configuration = _pyee_configuration(
             st.g,
             st.shape,
@@ -170,6 +177,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
             st.controls,
             st.constraint_tolerances,
             st._kinematics,
+            st.max_orbit_segments,
         ),
         phase = :synchronous_integer,
         initialized = true,

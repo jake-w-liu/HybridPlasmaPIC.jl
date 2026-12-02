@@ -8,7 +8,7 @@ function _pyee_finite(x::Real)
     return nothing
 end
 _pyee_finite(x::Tuple) = foreach(_pyee_finite, x)
-_pyee_finite(x::Vector{Rational{BigInt}}) = foreach(_pyee_finite, x)
+_pyee_finite(x::AbstractArray{Rational{BigInt}}) = foreach(_pyee_finite, x)
 function _pyee_finite(report::CompatibleYeeSolveReport)
     for i = 1:fieldcount(typeof(report))
         _pyee_finite(getfield(report, i))
@@ -60,7 +60,7 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
         r.kinematic_bound >= 0 &&
         r.current_rounding_bound >= 0 &&
         r.continuity <= r.kinematic_bound + r.current_rounding_bound &&
-        0 <= r.path_error < Q(st.g.L[1]) ||
+        0 <= r.path_error < maximum(Q, st.g.L) ||
         throw(ArgumentError("compatible Yee report constraint/bound values differ"))
     r.defects == (
             r.delta_kinetic - r.particle_work,
@@ -75,6 +75,19 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
         r.energy_change == r.delta_kinetic + r.delta_field == sum(r.defects) ||
         throw(ArgumentError("compatible Yee complete signed work identities differ"))
     return nothing
+end
+
+_pyee_magnetic_gauss(fields, g::YeeGrid{1}) = zero(Rational{BigInt})
+function _pyee_magnetic_gauss(fields, g::YeeGrid{2})
+    Q = _exact_rational
+    dx, dy = map(Q, g.dx)
+    scale = max(one(Rational{BigInt}), dy * maximum(x -> abs(Q(x)), fields.B[1]),
+        dx * maximum(x -> abs(Q(x)), fields.B[2]))
+    area = dx * dy
+    return maximum(
+        i -> area * abs(_pyee_divergence(fields.B, i, g, true)) / scale,
+        CartesianIndices(fields.B[1]),
+    )
 end
 function _pyee_constraints(
     st,
@@ -92,19 +105,22 @@ function _pyee_constraints(
         throw(ArgumentError("compatible Yee source snapshots must be exactly neutral"))
     all(a -> all(isfinite, a), current) ||
         throw(ArgumentError("compatible Yee current must be finite"))
-    Q, dx = _exact_rational, _exact_rational(st.g.dx[1])
+    Q, g = _exact_rational, st.g
+    volume = prod(Q, g.dx)
     C = G = zero(Rational{BigInt})
-    for i in eachindex(charge1)
-        incidence = dx * _yee_difference_exact(fields.E[1], CartesianIndex(i), 1, st.g, false)
+    for i in CartesianIndices(charge1)
+        incidence = volume * _pyee_divergence(fields.E, i, g, false)
         G = max(G, abs(incidence - charge1[i]))
         if continuity
-            flux = dx * _yee_difference_exact(current[1], CartesianIndex(i), 1, st.g, false)
+            flux = volume * _pyee_divergence(current, i, g, false)
             C = max(C, abs(charge1[i] - charge0[i] + Q(h) * flux))
         end
     end
     values = (C / scale, G / scale)
     tolerance = Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2])
     all(x -> x <= tolerance, values) || throw(_CompatibleYeeTrialError(:constraint_tolerance))
+    _pyee_magnetic_gauss(fields, g) <= tolerance ||
+        throw(_CompatibleYeeTrialError(:magnetic_gauss_tolerance))
     return values
 end
 function _pyee_ready!(st)
@@ -172,6 +188,15 @@ end
 
 function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where {T}
     w, Q = st.work, _exact_rational
+    if st.g isa YeeGrid{2}
+        # Check the represented endpoints as well as the Newton coordinates.
+        physical_e = maximum(a -> maximum(abs, a), w.exact_electric_residual) / Q(w.electric_scale)
+        physical_b = maximum(a -> maximum(abs, a), w.exact_magnetic_residual) / Q(w.magnetic_scale)
+        v, e, b = w.exact_residuals
+        w.exact_residuals = (v, max(e, physical_e), max(b, physical_b))
+        w.electric_residual = _from_exact(T, w.exact_residuals[2])
+        w.magnetic_residual = _from_exact(T, w.exact_residuals[3])
+    end
     all(x -> x <= Q(w.tolerance), w.exact_residuals) ||
         throw(_CompatibleYeeTrialError(:exact_final_residual))
     continuity, gauss = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h)
@@ -195,36 +220,38 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         end
         offset += nparticles(old)
     end
-    dx = Q(st.g.dx[1])
-    Wstar = w.tau * dx * _implicit_em_dot_exact(w.mean_E, w.exact_current)
-    W = w.tau * dx * _implicit_em_dot_exact(w.mean_E, w.current)
+    volume = prod(Q, st.g.dx)
+    Wstar = w.tau * volume * _implicit_em_dot_exact(w.mean_E, w.exact_current)
+    W = w.tau * volume * _implicit_em_dot_exact(w.mean_E, w.current)
     field_residual =
-        dx * (
+        volume * (
             _implicit_em_dot_exact(w.mean_E, w.exact_electric_residual) +
             Q(st.c)^2 * _implicit_em_dot_exact(w.mean_B, w.exact_magnetic_residual)
         )
     curl_work = zero(Rational{BigInt})
-    for c = 1:3, i in eachindex(w.mean_E[c])
-        I = CartesianIndex(i)
+    for c = 1:3, i in CartesianIndices(w.mean_E[c])
         curl_work +=
             w.tau *
-            dx *
+            volume *
             Q(st.c)^2 *
             (
-                w.mean_E[c][i] * _yee_curl_exact(w.mean_B, I, c, st.g, false) -
-                w.mean_B[c][i] * _yee_curl_exact(w.mean_E, I, c, st.g, true)
+                w.mean_E[c][i] * _yee_curl_exact(w.mean_B, i, c, st.g, false) -
+                w.mean_B[c][i] * _yee_curl_exact(w.mean_E, i, c, st.g, true)
             )
     end
     current_bound = zero(Rational{BigInt})
-    for i in eachindex(w.charge1)
-        previous = i == 1 ? st.g.n[1] : i - 1
-        bound =
-            w.tau * (
-                abs(Q(w.current[1][i]) - w.exact_current[1][i]) +
-                abs(Q(w.current[1][previous]) - w.exact_current[1][previous])
+    face_areas = map(h -> volume / Q(h), st.g.dx)
+    for i in CartesianIndices(w.charge1)
+        bound = zero(Rational{BigInt})
+        for d in eachindex(st.g.n)
+            positive, negative = _yee_difference_indices(i, d, st.g, false)
+            bound += w.tau * face_areas[d] * (
+                abs(Q(w.current[d][positive]) - w.exact_current[d][positive]) +
+                abs(Q(w.current[d][negative]) - w.exact_current[d][negative])
             )
+        end
         defect =
-            w.charge1[i] - w.charge0[i] + w.tau * (Q(w.current[1][i]) - Q(w.current[1][previous]))
+            w.charge1[i] - w.charge0[i] + w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
         abs(defect) <= w.kinematic_bound[i] + bound ||
             error("compatible Yee exact continuity bound identity failed")
         current_bound = max(current_bound, bound)
@@ -248,7 +275,7 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         gauss,
         maximum(w.kinematic_bound) / w.charge_scale,
         current_bound / w.charge_scale,
-        maximum(abs, w.path_error; init = zero(Rational{BigInt})),
+        maximum(a -> maximum(abs, a; init = zero(Rational{BigInt})), w.path_error),
         DK,
         DU,
         Wp,
@@ -304,6 +331,9 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
             current_time_offset = st.step[] == 0 ? zero(T) : -st.last_dt[] / 2,
             last_report = deepcopy(st.last_report),
         )
+        if st.g isa YeeGrid{2}
+            result = merge(result, (magnetic_gauss = _pyee_magnetic_gauss(st.fields, st.g),))
+        end
         bounds === nothing && return result
         return merge(
             result,
