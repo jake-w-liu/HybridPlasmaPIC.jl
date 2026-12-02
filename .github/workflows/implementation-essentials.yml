@@ -15,6 +15,7 @@ on:
           - collisional-transport
           - collision-resources
           - ionizing-electrostatic
+          - ionization-resources
           - collisional-cgl
           - electron-ion-thermal
           - particle-accuracy
@@ -123,6 +124,7 @@ jobs:
               "persistent-species" => ("test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl", "test_empic_relativistic_species.jl"),
               "coupled-empic" => ("test_empic_coupled_error_control.jl", "test_empic_persistent_schedule.jl", "test_empic_species_schedule.jl", "test_empic_species.jl", "test_empic1d_species.jl"),
               "ionizing-electrostatic" => ("test_ionizing_electrostatic.jl", "test_collisions.jl", "test_collisional_physics.jl"),
+              "ionization-resources" => ("test_ionizing_electrostatic.jl",),
               "collision-resources" => ("test_collisions.jl", "test_collisional_physics.jl"),
               "collisional-transport" => ("test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_collisional_physics.jl"),
               "collisional-cgl" => ("test_collisional_cgl.jl", "test_cgl.jl", "test_collisional_hybrid.jl", "test_collisional_checkpoint.jl", "test_electron_ion_thermal_exchange.jl", "test_electron_ion_overlap.jl", "test_collisional_physics.jl"),
@@ -136,7 +138,7 @@ jobs:
               "yee-electromagnetic-pic" => ("test_yee_electromagnetic_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "longitudinal-pic" => ("test_yee_absorbing_longitudinal_pic.jl", "test_yee_impact_longitudinal_pic.jl", "test_yee_longitudinal_pic.jl", "test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl"),
               "rk4-affine" => ("test_rk4_original_duration.jl", "test_rk4_mixed_stability.jl", "test_transport_electrons.jl", "test_phase_helpers.jl"),
-              "bounded-fields" => ("test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl", "test_sourced_yee_modes.jl", "test_sourced_yee_additional.jl"),
+              "bounded-fields" => ("test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl", "test_sourced_yee_modes.jl", "test_sourced_yee_additional.jl", "test_yee_pml.jl"),
             )
             if ENV["IMPLEMENTATION_SUITE"] == "bounded-fields"
               import JET
@@ -197,6 +199,30 @@ jobs:
         with:
           name: essentials-${{ inputs.suite }}-${{ matrix.julia-version }}-${{ github.sha }}
           path: implementation-essentials.log
+          if-no-files-found: warn
+      - name: Check out ionization before the cooling receipt optimization
+        if: ${{ inputs.suite == 'ionization-resources' }}
+        uses: actions/checkout@v4
+        with:
+          ref: 2d10f37720e5cbff9e19441ab69f4c95e6fe7c88
+          path: .hpic-before-ionization-receipt
+      - name: Observe complete ionization steps before and after receipt optimization
+        if: ${{ inputs.suite == 'ionization-resources' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --project="$PWD/.hpic-before-ionization-receipt" -e 'using Pkg; Pkg.instantiate()'
+          julia --project="$PWD/.hpic-before-ionization-receipt" benchmark/ionizing_electrostatic.jl \
+            2>&1 | tee ionization-before.log
+          julia --project=. benchmark/ionizing_electrostatic.jl 2>&1 | tee ionization-after.log
+      - name: Retain ionization step observations
+        if: ${{ always() && inputs.suite == 'ionization-resources' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ionization-resources-${{ matrix.julia-version }}-${{ github.sha }}
+          path: |
+            ionization-before.log
+            ionization-after.log
           if-no-files-found: warn
       - name: Check out pre-pressure schema1 source
         if: ${{ inputs.suite == 'implicit-hybrid-pressure' }}
