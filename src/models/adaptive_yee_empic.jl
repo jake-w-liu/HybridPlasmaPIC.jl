@@ -64,7 +64,7 @@ const _AdaptiveYeeWallEvents{T<:Union{Float32,Float64}} = Union{
     Vector{_AdaptiveYeeThermalEvent{T}},
     Vector{_AdaptiveYeeCaptureEvent{T}},
 }
-const _AdaptiveYeeFaceTemperatures = NTuple{3,NTuple{2,_AdaptiveYeePoint}}
+const _AdaptiveYeeFaceVectors = NTuple{3,NTuple{2,_AdaptiveYeePoint}}
 
 struct _AdaptiveYeeRegridReport{T<:Union{Float32,Float64}}
     time::T
@@ -98,7 +98,7 @@ end
     AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
                     max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)),
-                    wall_temperature=nothing, wall_seed=nothing)
+                    wall_temperature=nothing, wall_seed=nothing, wall_velocity=nothing)
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Periodic paths wind explicitly. The default requires strictly interior
@@ -107,6 +107,8 @@ closed-wall endpoints. Restitution coefficients give the lower and upper
 face values for each axis. The thermal policy also admits wall endpoints
 and samples a flux-weighted outgoing distribution. Set three temperature
 components for each PEC face in lower/upper axis order and pass a wall seed.
+Optional tangential wall velocities use the same face order and keep the
+PEC planes fixed.
 The capture policy stops drift at the first PEC contact, removes the particle,
 and retains its signed charge on the collector surface.
 The contact budget counts faces per step.
@@ -120,8 +122,9 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     const particle_boundary::Symbol
     const max_wall_contacts::Int
     const normal_restitution::NTuple{3,NTuple{2,_CompositeQ}}
-    const wall_temperature::Union{Nothing,_AdaptiveYeeFaceTemperatures}
+    const wall_temperature::Union{Nothing,_AdaptiveYeeFaceVectors}
     const wall_seed::Union{Nothing,UInt64}
+    const wall_velocity::Union{Nothing,_AdaptiveYeeFaceVectors}
     _particles::Vector{_ElectrostaticHostParticle{3,T}}
     _candidate::Vector{_ElectrostaticHostParticle{3,T}}
     _wall_events::_AdaptiveYeeWallEvents{T}
@@ -147,6 +150,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         normal_restitution::NTuple{3,NTuple{2,_AycScalar}} = ((1, 1), (1, 1), (1, 1)),
         wall_temperature = nothing,
         wall_seed::Union{Nothing,Integer} = nothing,
+        wall_velocity = nothing,
     ) where {T,R}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
@@ -157,6 +161,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         temperatures, seed = _aep_thermal_configuration(
             wall_temperature, wall_seed, particle_boundary, coupling.topology.periodic_axes,
         )
+        velocities = _aep_wall_velocities(wall_velocity, particle_boundary, coupling.topology.periodic_axes, T)
         coefficients = _aep_wall_coefficients(
             normal_restitution, particle_boundary, coupling.topology.periodic_axes,
         )
@@ -182,6 +187,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             coefficients,
             temperatures,
             seed,
+            velocities,
             _ElectrostaticHostParticle{3,T}[],
             _ElectrostaticHostParticle{3,T}[],
             events,
@@ -219,6 +225,7 @@ end
 _aep_specular(model) = model.particle_boundary === :specular
 _aep_restitution(model) = model.particle_boundary === :restitution
 _aep_thermal(model) = model.particle_boundary === :thermal
+_aep_drifting_wall(model) = model.wall_velocity !== nothing
 _aep_capture(model) = model.particle_boundary === :capture
 _aep_wall_trace(model) = model.particle_boundary !== :reject
 _aep_resident_wall_trace(model) = _aep_wall_trace(model) && !_aep_capture(model)
@@ -259,6 +266,26 @@ function _aep_thermal_configuration(temperatures, seed, policy, periodic)
         end
     end
     return profile, _nonnegative_uint64("wall_seed", seed)
+end
+
+function _aep_wall_velocities(velocities, policy, periodic, ::Type{T}) where {T}
+    velocities === nothing && return nothing
+    policy === :thermal || throw(ArgumentError("wall_velocity requires the thermal particle boundary"))
+    velocities isa NTuple{3,NTuple{2,NTuple{3,_AycScalar}}} ||
+        throw(ArgumentError("wall_velocity requires three components per lower/upper axis face"))
+    profile = ntuple(3) do d
+        map(velocities[d]) do face
+            all(isfinite, face) && iszero(face[d]) && (!periodic[d] || all(iszero, face)) ||
+                throw(ArgumentError("wall velocities must be finite and tangent to PEC faces, and zero on periodic faces"))
+            map(face) do value
+                represented = _require_finite_real("thermal wall velocity", value, T)
+                iszero(value) == iszero(represented) ||
+                    throw(ArgumentError("nonzero wall velocity must survive conversion"))
+                _exact_rational(represented)
+            end
+        end
+    end
+    return all(axis -> all(face -> all(iszero, face), axis), profile) ? nothing : profile
 end
 
 function _aep_background(coupling, density)
@@ -663,7 +690,7 @@ end
 
 function _aep_wall_receipts(model)
     _aep_capture(model) && return _aep_capture_receipts(model._wall_events, model._particles, model._capture)
-    _aep_thermal(model) && return _aep_thermal_receipts(model._wall_events, model._particles)
+    _aep_thermal(model) && return _aep_thermal_receipts(model, model._wall_events, model._particles)
     impulse = fill(zero(_CompositeQ), 2, 3)
     work = zero(_CompositeQ)
     roundoff = zero(_CompositeQ)
@@ -704,9 +731,11 @@ function _aep_wall_receipts(model)
     return restitution ? merge(report, (; wall_velocity_roundoff_work = roundoff)) : report
 end
 
-function _aep_thermal_ledger(events, particles)
+function _aep_thermal_ledger(model, events, particles)
     impulse = fill(zero(_CompositeQ), 3, 2, 3)
-    work = fill(zero(_CompositeQ), 2, 3)
+    heat = fill(zero(_CompositeQ), 2, 3)
+    velocities = model.wall_velocity
+    mechanical = velocities === nothing ? nothing : fill(zero(_CompositeQ), 2, 3)
     contacts = 0
     for event in events
         ps = particles[event.population]
@@ -715,7 +744,7 @@ function _aep_thermal_ledger(events, particles)
         count_faces = count(!iszero, event.sides)
         contacts += count_faces
         reaction = map((u, v) -> mass * (u - v), incoming, outgoing)
-        component_work = map((Δp, u, v) -> -Δp * (v + u) / 2, reaction, incoming, outgoing)
+        energy = map((Δp, u, v) -> Δp * (u + v) / 2, reaction, incoming, outgoing)
         for d = 1:3
             side = event.sides[d]
             iszero(side) && continue
@@ -725,26 +754,42 @@ function _aep_thermal_ledger(events, particles)
                 # Split tangential components evenly across the grouped faces.
                 divisor = iszero(event.sides[c]) ? count_faces : (d == c ? 1 : 0)
                 iszero(divisor) && continue
-                impulse[c, face, d] += reaction[c] / divisor
-                work[face, d] += component_work[c] / divisor
+                part = reaction[c] / divisor
+                impulse[c, face, d] += part
+                heat[face, d] += energy[c] / divisor
+                if mechanical !== nothing
+                    driven = velocities[d][face][c] * part
+                    mechanical[face, d] += driven
+                    heat[face, d] -= driven
+                end
             end
         end
     end
-    return (
+    ledger = (
         wall_contact_count = contacts,
         wall_vector_impulse = ntuple(d -> ntuple(f -> ntuple(c -> impulse[c, f, d], 3), 2), 3),
-        wall_heat_by_face = ntuple(d -> (-work[1, d], -work[2, d]), 3),
+        wall_heat_by_face = ntuple(d -> (heat[1, d], heat[2, d]), 3),
     )
+    mechanical === nothing && return ledger
+    return merge(ledger, (wall_mechanical_energy_by_face = ntuple(d -> (mechanical[1, d], mechanical[2, d]), 3),))
 end
 
-function _aep_thermal_receipts(events, particles)
-    ledger = _aep_thermal_ledger(events, particles)
-    impulse = ledger.wall_vector_impulse
+function _aep_thermal_totals(model, ledger)
     heat = sum(sum, ledger.wall_heat_by_face)
+    _aep_drifting_wall(model) || return (wall_heat = heat,)
+    mechanical = sum(sum, ledger.wall_mechanical_energy_by_face)
+    return (wall_heat = heat, wall_mechanical_energy = mechanical)
+end
+
+function _aep_thermal_receipts(model, events, particles)
+    ledger = _aep_thermal_ledger(model, events, particles)
+    totals = _aep_thermal_totals(model, ledger)
+    impulse = ledger.wall_vector_impulse
+    energy = totals.wall_heat + (_aep_drifting_wall(model) ? totals.wall_mechanical_energy : zero(_CompositeQ))
     return merge(ledger, (
         wall_impulse = ntuple(d -> (impulse[d][1][d], impulse[d][2][d]), 3),
-        wall_work = -heat,
-        wall_heat = heat,
+        wall_work = -energy,
+    ), totals, (
         wall_velocity_roundoff_work = zero(_CompositeQ),
         wall_events = deepcopy(events),
     ))
@@ -1094,7 +1139,8 @@ function _aep_thermal_velocity(
         seed = _combine_seed(seed, key)
     end
     rng = Random.Xoshiro(seed)
-    profile = model.wall_temperature::_AdaptiveYeeFaceTemperatures
+    profile = model.wall_temperature::_AdaptiveYeeFaceVectors
+    velocities = model.wall_velocity
     mass = _exact_rational(ps.m)
     contacts = count(!iszero, sides)
     return ntuple(3) do d
@@ -1107,7 +1153,16 @@ function _aep_thermal_velocity(
             unit = Random.randn(rng, Float64)
             v = _sqrt_from_exact(T, _exact_rational(unit)^2 * temperature / mass)
             isfinite(v) || throw(ArgumentError("adaptive EMPIC thermal wall velocity is unrepresentable"))
-            return signbit(unit) ? -v : v
+            centered = signbit(unit) ? -v : v
+            velocities === nothing && return centered
+            drift = sum(
+                j -> iszero(sides[j]) ? zero(_CompositeQ) : velocities[j][_aep_face_index(sides[j])][d],
+                1:3,
+            ) / contacts
+            iszero(drift) && return centered
+            outgoing = _from_exact(T, drift + _exact_rational(centered))
+            isfinite(outgoing) || throw(ArgumentError("adaptive EMPIC drifted thermal wall velocity is unrepresentable"))
+            return outgoing
         end
         temperature = profile[d][_aep_face_index(side)][d]
         # Midpoints of 52-bit bins give a strictly open uniform draw.
@@ -1933,9 +1988,8 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
             account = merge(account, (; last_subcycle = deepcopy(subcycle)))
             events = _aep_report_events(subcycle, model._wall_events)
             if _aep_thermal(model)
-                ledger = _aep_thermal_ledger(events, model._particles)
-                heat = sum(sum, ledger.wall_heat_by_face)
-                account = merge(account, (subcycle_thermal_wall = merge(ledger, (wall_heat = heat,)),))
+                ledger = _aep_thermal_ledger(model, events, model._particles)
+                account = merge(account, (subcycle_thermal_wall = merge(ledger, _aep_thermal_totals(model, ledger)),))
             elseif _aep_capture(model)
                 _aep_validate_capture_history(model._capture, events, model._particles)
                 amounts = _aep_capture_step_amounts(events, model._particles)

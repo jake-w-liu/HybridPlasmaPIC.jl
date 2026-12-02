@@ -274,6 +274,35 @@ the kinetic change before comparing with the electric current work.
 For grouped stepping, `subcycle_thermal_wall` gives the contact count,
 vector impulse and heat per face summed across every inner interval.
 
+### Tangential motion of thermal material
+
+The optional `wall_velocity` profile gives Cartesian velocities in the same
+lower/upper face order as `wall_temperature`. Each PEC face accepts two
+tangential components. Its normal component and all components on periodic
+faces must be zero. Values must remain finite at model precision, and
+nonzero components must survive conversion. A zero profile uses the
+stationary boundary policy.
+
+For the conducting y faces in the example above, set
+`wall_velocity=(unused, ((1//4, 0, 0), (-1//4, 0, 0)), unused)` to give
+the walls opposing x velocities. The PEC planes stay in place. For each
+free velocity component, the wall adds the arithmetic mean of that
+component across the contacted faces to the centered represented
+Gaussian sample and rounds the sum in model precision. Constrained
+components keep their individual inward Rayleigh samples. The drift
+and deposition use the same represented outgoing velocity.
+
+Each face receives the same share of lab-frame kinetic energy and
+reaction impulse as in the stationary policy. The mechanical energy
+received by the face is its velocity dotted with its assigned impulse.
+`wall_mechanical_energy_by_face` and `wall_mechanical_energy` report the
+signed mechanical gain. The heat fields report the remainder, namely the
+lab-frame gain minus mechanical gain. The identity
+`wall_work == -(wall_heat + wall_mechanical_energy)` keeps the particle
+work defect tied to the total lab-frame change. These diagnostics are
+also available in the corresponding grouped wall report, with the same
+sign for both gains.
+
 ## Absorbing PEC particle contacts
 
 Set `particle_boundary=:capture` to collect particles at conducting walls.
@@ -355,6 +384,10 @@ heat and impulse before publication. Grouped reports also replay each
 inner wall record. The event stream uses the restored inner step, so
 there is no mutable random generator to advance during restore.
 
+Schema 8 uses the same thermal event layout and also binds the represented
+tangential velocities. Restore recomputes the energy split and replays the
+shifted velocity on every contact before accepting the saved state.
+
 Schema 7 stores the capture policy, exact collector surface sites and
 their nodal projection, signed population and face receipts, and latest
 contact records. It also stores the accepted inner histories when a
@@ -364,7 +397,7 @@ total charge before publication.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
-mixed-axis capture and work, grouped retry, capture across refinement,
-and raw and archive continuation remains open. Moving walls, emission,
-local time-level stepping, relativistic pushing, and accelerator and
-distributed backends remain open.
+mixed-axis capture and work, tangential drift and Galilean heat transfer,
+grouped retry, capture across refinement, and raw and archive continuation
+remains open. Moving PEC geometry, emission, local time-level stepping,
+relativistic pushing, and accelerator and distributed backends remain open.

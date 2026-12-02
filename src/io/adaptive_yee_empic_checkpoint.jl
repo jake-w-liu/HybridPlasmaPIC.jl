@@ -30,9 +30,12 @@ const _AEP_THERMAL_CHECKPOINT_FIELDS =
 const _AEP_THERMAL_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal_v6
 const _AEP_CAPTURE_CHECKPOINT_FIELDS = (_AEP_SUBCYCLE_CHECKPOINT_FIELDS..., :capture)
 const _AEP_CAPTURE_MOVER_POLICY = :synchronized_boris_whitney_rt0_capture_v7
+const _AEP_DRIFTING_WALL_CHECKPOINT_FIELDS = (_AEP_THERMAL_CHECKPOINT_FIELDS..., :wall_velocity)
+const _AEP_DRIFTING_WALL_MOVER_POLICY = :synchronized_boris_whitney_rt0_drifting_thermal_v8
 
 _aep_checkpoint_mover(model) =
     _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
+    _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
     _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
     _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
     (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
@@ -52,6 +55,7 @@ function _aep_checkpoint_snapshot(model)
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
     thermal = _aep_thermal(model)
+    drifting_wall = _aep_drifting_wall(model)
     absorbing = _aep_capture(model)
     extended_wall = thermal || absorbing
     wall_trace = _aep_wall_trace(model)
@@ -69,7 +73,8 @@ function _aep_checkpoint_snapshot(model)
         model.coupling, field, model._regrid_count, model._mesh_work, model._last_regrid,
         field.time, field.step, field.last_dt, field.electric, field.magnetic,
     )
-    version = absorbing ? 7 : thermal ? 6 : grouped ? 5 : restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
+    version = drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : grouped ? 5 :
+              restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
     state = (
         integrator = :adaptive_yee_empic,
         schema_version = version,
@@ -114,8 +119,11 @@ function _aep_checkpoint_snapshot(model)
                 wall_temperature = deepcopy(model.wall_temperature),
                 wall_seed = model.wall_seed,
                 wall_runtime = _collisional_runtime(),
-                wall_ledger = _aep_thermal_ledger(model._wall_events, model._particles),
+                wall_ledger = _aep_thermal_ledger(model, model._wall_events, model._particles),
             ))
+            if drifting_wall
+                state = merge(state, (wall_velocity = deepcopy(model.wall_velocity),))
+            end
         elseif absorbing
             events = _aep_report_events(subcycle, model._wall_events)
             _aep_validate_capture_history(model._capture, events, model._particles)
@@ -143,6 +151,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
     thermal = _aep_thermal(model)
+    drifting_wall = _aep_drifting_wall(model)
     absorbing = _aep_capture(model)
     extended_wall = thermal || absorbing
     wall_trace = _aep_wall_trace(model)
@@ -150,8 +159,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     dynamic = !extended_wall && !restitution && saved.schema_version === 3
     legacy_group = !extended_wall && saved.schema_version === 5
     mesh_receipt = dynamic || restitution || legacy_group || extended_wall
-    version = absorbing ? 7 : thermal ? 6 : legacy_group ? 5 : restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
-    required = if absorbing
+    version = drifting_wall ? 8 : absorbing ? 7 : thermal ? 6 : legacy_group ? 5 :
+              restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
+    required = if drifting_wall
+        _AEP_DRIFTING_WALL_CHECKPOINT_FIELDS
+    elseif absorbing
         _AEP_CAPTURE_CHECKPOINT_FIELDS
     elseif thermal
         _AEP_THERMAL_CHECKPOINT_FIELDS
@@ -180,11 +192,16 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     end
     grouped = legacy_group || (extended_wall && saved.last_subcycle !== nothing)
     if thermal
-        saved.wall_temperature isa _AdaptiveYeeFaceTemperatures &&
+        saved.wall_temperature isa _AdaptiveYeeFaceVectors &&
             isequal(saved.wall_temperature, model.wall_temperature) &&
             saved.wall_seed === model.wall_seed &&
             isequal(saved.wall_runtime, _collisional_runtime()) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal wall configuration or RNG runtime differs"))
+    end
+    if drifting_wall
+        saved.wall_velocity isa _AdaptiveYeeFaceVectors &&
+            isequal(saved.wall_velocity, model.wall_velocity) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint tangential wall velocity differs"))
     end
     if extended_wall
         (grouped || saved.subcycle_policy === nothing) ||
@@ -242,7 +259,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     end
     _aep_validate_wall_events(model, events, particles, field.step, field.last_dt)
     if thermal
-        ledger = _aep_thermal_ledger(events, particles)
+        ledger = _aep_thermal_ledger(model, events, particles)
         typeof(saved.wall_ledger) === typeof(ledger) && isequal(saved.wall_ledger, ledger) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal wall heat or impulse differs"))
     end
