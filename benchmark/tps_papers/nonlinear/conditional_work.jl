@@ -2,6 +2,7 @@
 # pinned 3V snapshots' paired-force quadrature. They are not newly measured in
 # this nonlinear solver. Re-integrate with Julia's newly computed imposed current.
 include("load.jl")
+include("conditional_integrals.jl")
 function conditional_work(root, input, run, out)
     !ispath(out) || error("choose a new comparison report")
     cfg = TOML.parsefile(joinpath(run, "run.toml"))
@@ -13,42 +14,12 @@ function conditional_work(root, input, run, out)
     python = get(ENV, "PYTHON", "python3")
     bridge = joinpath(@__DIR__, "conditional_inputs.py")
     a = TOML.parse(read(`$python -B $bridge $root`, String))
-    times = a["time"]
-    all(>(0), diff(times)) && first(times) <= c.seed_time < c.stop <= last(times) ||
-        error("force snapshots do not bracket the full interval")
-    knots = sort!(unique!(vcat(c.ts, filter(t -> c.seed_time <= t <= c.stop, times))))
-    J = [interpolate(c.ts, c.current, t) for t in knots]
-    # Exact integral of the product of two piecewise-linear functions on the
-    # common knot partition, rather than quadrature across a derivative jump.
-    function integral(field)
-        F = [interpolate(times, field, t) for t in knots]
-        return sum(
-            (knots[i+1] - knots[i]) / 6 * (J[i] * (2F[i] + F[i+1]) + J[i+1] * (F[i] + 2F[i+1])) for
-            i = 1:length(F)-1
-        )
-    end
     data = readlines(joinpath(run, "history.tsv"))
     header = split(data[1], '\t')
     row = parse.(Float64, split(data[end], '\t'))
     lastval(k) = row[only(findall(==(k), header))]
     lastval("tau") == c.stop || error("incomplete history")
-    integrals = Dict[]
-    for j in eachindex(a["h"])
-        collision = getindex.(a["E_collision"], j)
-        sb = getindex.(a["E_escape"], j) .+ a["E_bath"]
-        wc = integral(collision)
-        ws = integral(sb)
-        push!(
-            integrals,
-            Dict(
-                "h" => a["h"][j],
-                "collision" => wc,
-                "escape_bath" => ws,
-                "total" => wc + ws,
-                "endpoint_field" => interpolate(times, collision .+ sb, c.stop),
-            ),
-        )
-    end
+    integrals = conditional_integrals(c, a)
     sel = only(filter(r -> r["h"] == 0.0025, integrals))
     total = sel["total"]
     open(out, "w") do io

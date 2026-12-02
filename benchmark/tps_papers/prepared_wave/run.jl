@@ -2,8 +2,13 @@
 include("receipts.jl")
 include("../nonlinear/generate.jl")
 function prepared_run(pairdir, pair_sha, branch, out; max_steps = 0, resume = false)
-    pair, raw = read_pair(pairdir, pair_sha, branch)
+    # Canonicalize the basename before acquiring the solver's sidecar lock.
+    # An existing final symlink (including `alias/`) must not bypass that lock
+    # or turn a resume into a write through a supposedly external path.
+    out = joinpath(splitpath(abspath(out))...)
+    islink(out) && error("refusing wave output symlink")
     out = woutside(out, pairdir)
+    pair, raw = read_pair(pairdir, pair_sha, branch)
     input = joinpath(pairdir, branch)
     case = "prepared_" * branch
     run_case(input, out, case; max_steps, resume, expected_input_sha = pair["inputs"][branch])
