@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `YeeColdElectronFluid` couples periodic 1D3V finite-mass cold electrons
+  to Maxwell with an immobile ion profile, charge/work ledgers and restart.
+  [Cold electron fluid](docs/YEE_COLD_ELECTRON_FLUID.md).
 - Actual-pencil hybrid advances scalar electron pressure within the Hall RK4
   stages, with exact thermal work and schema-2 repartitionable restart.
   [Distributed pressure](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-adiabatic-pressure).

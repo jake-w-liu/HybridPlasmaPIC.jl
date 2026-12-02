@@ -1,0 +1,140 @@
+# Finite-mass cold electrons on a periodic Yee grid
+
+`YeeColdElectronFluid` evolves nonrelativistic, pressureless electrons with a
+fixed ion charge profile and self-consistent Maxwell fields. In normalized
+units with `ε₀ = 1` and `μ₀ = 1/c²`, its variables are electron number density
+`n`, momentum density `P = m n u`, and staggered fields `E` and `B`. The
+stored density and momentum have one degree of freedom at each periodic Yee
+node. The model advances the following system in one spatial dimension with
+all three components of momentum and both fields.
+
+```text
+∂ₜ n + ∂ₓ(n uₓ) = 0
+∂ₜ P + ∂ₓ(uₓ P) = q n E + (q/m) P × B
+∂ₜ E = c² curl B − J
+∂ₜ B = −curl E
+J = (q/m) P,    ρ = ρᵢ + q n,    q < 0
+```
+
+The constructor takes an immutable copy of the nonnegative `ion_charge` profile.
+The ions contribute charge to Gauss's law and have zero current. This is a
+standalone CPU Float32/Float64 fluid-Maxwell model. Finite-mass quasineutral Hall
+coupling, mobile ions, electron thermal pressure, relativistic inertia and
+higher-dimensional transport are separate capabilities. The pressureless
+single-fluid state describes single-valued velocity and uses donor mixing where
+different velocities enter the same node. It cannot resolve kinetic
+multistreaming. The nonrelativistic equations apply at fluid speeds small
+compared with `c`.
+
+## Synchronized initialization
+
+The caller seeds positive `model.density`, physical `model.momentum`, and
+transverse fields. A constant longitudinal magnetic field may also be seeded.
+`init!(model)` requires periodic neutrality in the exact values represented by
+the stored density and ion profiles. It constructs an edge field whose backward
+difference is `ρ` in exact arithmetic, sets its mean to `mean_electric_x`, then
+rounds each field sample to the grid precision. The Gauss residual reports the
+effect of that final rounding. Density, momentum and all E/B components are at
+time zero after initialization. No half-step momentum needs to be supplied or
+persisted.
+
+```julia
+using HybridPlasmaPIC
+
+g = YeeGrid((64,), (8.0,); boundaries = (:periodic,))
+model = YeeColdElectronFluid(g; ion_charge = ones(64), electron_mass = 0.25)
+model.density .= 1.0
+model.momentum[2][1] = 0.001
+init!(model)
+
+step!(model, 0.02)
+balance = yee_cold_electron_diagnostics(model)
+```
+
+## Coupled update and admission
+
+The first Boris half kick uses the old synchronized fields and density.
+Longitudinal E and transverse B are averaged from the adjacent edges to each
+node. Transverse E and longitudinal B already live on nodes. With density held
+fixed, each kick integrates the electric force on physical momentum and the
+magnetic rotation. A pure magnetic kick has zero electric work.
+
+For step `h`, define the signed donor amount `A[i] = h*P_half[x,i]/m`. Face
+`i` is between nodes `i` and `i+1`, with periodic indices. Its integrated
+number flux is `M[i] = max(A[i],0) + min(A[i+1],0)`. Momentum flux uses the
+same two donor amounts, each multiplied by its donor value of `P_half/n`.
+Density and momentum are advanced by subtracting the backward difference of
+their corresponding face fluxes. The strict `abs(A[i]) < dx*n[i]` bound keeps
+a positive packet at every node. The represented candidate density must remain
+strictly positive.
+
+The electric step uses longitudinal impulse `I[x,i] = q*M[i]` rounded to the
+field precision. The nodal transverse components use the trapezoidal current
+from the half-kicked and transported momenta over the same interval. The actual
+impulse drives the shared Yee magnetic-half, electric-full, magnetic-half step.
+The second Boris half kick uses the transported density and new synchronized
+fields. The donor transport is first-order. The full split carries no
+higher-order accuracy guarantee.
+
+The first accepted step fixes the represented `h`. The strict coupled guard is
+`h² * (4c²/dx² + q²*maximum(n)/m) < 4` at the incoming and transported
+densities. About an unmagnetized uniform rest state, the magnetic and momentum
+half kicks combine in the transverse E oscillator with squared frequency
+`c²*k_Yee² + q²*n/m`, where `abs(k_Yee) ≤ 2/dx`. The guard uses this envelope
+and a separate moving donor constraint. `maxwell_cfl(model)` returns the
+vacuum Maxwell ceiling. It supplies no nonlinear,
+inhomogeneous or magnetized stability guarantee. The step also checks finite
+storage and advancing time before committing fields, fluid, impulse and
+diagnostics together. The model requires nearest rounding, gradual underflow,
+and rejects overlapping model operations.
+
+## Charge and work diagnostics
+
+Before the final density and source rounding,
+`q*(n_new[i]-n_old[i]) + (I[x,i]-I[x,i-1])/dx = 0`, since both terms use the
+same stored rational `M`. Define the represented residual `R` by the left
+side. If `G = (E[x,i]-E[x,i-1])/dx - ρ[i]` and
+`S[i] = E_new[x,i] - E_old[x,i] + I[x,i]`, the represented values obey
+`G_new - G_old = -R + (S[i]-S[i-1])/dx`. This uses the fact that the
+longitudinal Ampère update has zero curl term. Diagnostics return the separate
+maximum absolute values of `R`, `G` and `S` and the signed net charge change.
+The field evolves from the one initialization throughout the trajectory.
+
+The last-step and cumulative work entries have the following meanings.
+
+- `field_source` is the signed work leaving the field through the actual
+  represented source, using `dx*sum(I*(E_old+E_new))/2`.
+- `lorentz_work` is the electric work of the two Boris kicks, using each
+  exact before/after momentum midpoint. Magnetic rotation contributes zero to
+  this term.
+- `transport_loss` is the nonnegative kinetic loss from donor mixing. At a
+  node, transported packet energies minus the energy of their combined density
+  and momentum are nonnegative by convexity of `|P|²/(2*m*n)`.
+- `kick_storage` and `transport_storage` account for stage storage and the
+  diagnostic sample rounding. The kinetic ledger is `ΔK = lorentz_work +
+  kick_storage - transport_loss + transport_storage`.
+- `field_residual = ΔU + field_source`,
+  `force_source_residual = lorentz_work - field_source` and
+  `physical_total_change = ΔK + ΔU` report separate field evolution and
+  force/source differences. The method does not assert exact physical total
+  energy conservation.
+
+The field energy is the physical staggered-field energy. Fluid kinetic energy
+and work samples use exact local fractions rounded to 128-bit dyadic
+significands before summation. This bounds denominator growth over many cells
+while retaining a wider diagnostic range than the fluid storage precision.
+Totals, charge and the represented residuals are returned as rationals.
+
+## Persistence
+
+`save_checkpoint` and `load_checkpoint!` store and restore the synchronized
+state. `archive_run(...; rng_seed=...)` and `load_archive!` use the same payload
+in the checksummed archive container. The seed is metadata for this
+deterministic model. Restoring requires identical grid, precision, fixed ion
+profile, coefficients and initial longitudinal mean policy. The saved state
+includes the fixed timestep phase, density, momentum, fields, last impulse and
+work history. Destination arrays retain their identities. Scratch data are
+rebuilt from the restored synchronized state on the next step.
+
+Independent plasma-wave, transport, charge/work, rollback, restart and
+resource qualification remain open on the supported Julia runtimes.

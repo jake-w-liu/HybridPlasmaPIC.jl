@@ -1500,6 +1500,7 @@ function _save_checkpoint(
         AdaptiveMaxwellVacuum,
         AdaptiveMaxwellSourced,
         AdaptiveYeeEMPIC,
+        YeeColdElectronFluid,
         YeeConductiveLayer,
         YeePML,
         AntennaHybridStepper,
