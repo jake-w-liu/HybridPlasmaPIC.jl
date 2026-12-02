@@ -675,11 +675,14 @@ end
         source.n_sub = 3
         modern = deepcopy(H._checkpoint_state(source, species))
         s1 = s1_payload(modern)
+        order = reverse(keys(s1.fields))
+        s1 = merge(s1, (fields = NamedTuple{order}(s1.fields),))
         target, destination = fixture(T; n_sub = 4)
         target.n_sub = 5
         target.collection.schedule.stride[1] = 0
         target.collection.schedule.last_species_dt[1] = -one(T)
         H._restore_checkpoint_state!(target, destination, s1)
+        @test physical(target, destination) == physical(source, species)
         @test target.n_sub == 3 && target.collection.schedule.stride == [1, 1, 0, 1]
         @test target.collection.schedule.last_species_dt ==
               T[modern.last_sub_dt, modern.last_sub_dt, 0, modern.last_sub_dt]

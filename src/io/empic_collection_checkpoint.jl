@@ -628,6 +628,10 @@ function _restore_empic_collection_checkpoint!(
     # copying one directly would overwrite a later source leaf.
     saved = deepcopy(s)
     _validate_normalized_empic_collection_checkpoint(saved, st, st.g)
+    # Legacy fields are validated by name and may carry extra keys. Prepare the
+    # exact field inventory before any particles or fields are changed.
+    fields = _empic_checkpoint_fields(st)
+    restored_fields = NamedTuple{keys(fields)}(saved.fields)
     stride =
         work.schedule === nothing ? nothing :
         _empic_species_stride_values(saved.mobile, saved.n_sub, saved.species_stride)
@@ -648,7 +652,7 @@ function _restore_empic_collection_checkpoint!(
     for (ps, record) in zip(species, saved.species)
         _restore_checkpoint_particles!(ps, record)
     end
-    _restore_checkpoint_fields!(_empic_checkpoint_fields(st), saved.fields)
+    _restore_checkpoint_fields!(fields, restored_fields)
     st.c, st.shape, st.n_sub = saved.c, saved.shape, saved.n_sub
     if work.schedule !== nothing
         work.schedule.stride = stride

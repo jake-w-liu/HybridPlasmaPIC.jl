@@ -393,7 +393,12 @@ end
                 mobile = Bool[true, true, false, true],
                 c = T(2),
             )
-            load_checkpoint!(restored, destination, path)
+            saved = deserialize(path)
+            f = saved.fields
+            edited = merge((metadata = :extra, B = f.B), f)
+            edited_path = joinpath(dir, "edited.chk")
+            serialize(edited_path, merge(saved, (fields = edited,)))
+            load_checkpoint!(restored, destination, edited_path)
             @test physical(restored, destination) == physical(state, species)
             for (dt, ns) in ((T(0.02), 2), (zero(T), 4), (T(0.012), 3))
                 state.n_sub = restored.n_sub = ns
