@@ -539,7 +539,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P33](#p33), [P10](#p10), [P14](#p14).
 
-**Current state:** Native D2/3 pencils own full SBP x lines and disjoint transverse tiles. Projected Hall RK4 accepts isothermal or evolving pressure with conduction and face heat laws. The coupled PIC map adds live Boris ions, transverse migration, x-face exits and exact metered births. Matching-layout restart retains fields, histories and reservoir phase. Changed-layout restart, devices and actual MPI validation remain open. [Distributed mixed Hall](DISTRIBUTED_MIXED_HALL_OPERATORS.md) · [Live ions](DISTRIBUTED_MIXED_HALL_PIC.md).
+**Current state:** Native D2/3 pencils own full SBP x lines and disjoint transverse tiles. Projected Hall RK4 accepts isothermal or evolving pressure with conduction and face heat laws. The coupled PIC map adds live Boris ions, transverse migration, x-face exits and exact metered births. Same- or changed-layout restart retains fields, histories and reservoir phase. Changed layouts transfer field intersections and particles directly to their resulting owners. Devices and actual MPI validation remain open. [Distributed mixed Hall](DISTRIBUTED_MIXED_HALL_OPERATORS.md) · [Live ions](DISTRIBUTED_MIXED_HALL_PIC.md).
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/boundaries/open_hall_reservoir.jl`, `ext/pencil_mixed_hall.jl`, `ext/pencil_hybrid.jl`.
 
