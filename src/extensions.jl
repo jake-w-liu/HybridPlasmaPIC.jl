@@ -95,6 +95,8 @@ distributed_mixed_shock_operators(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_mixed_shock_operators)
 distributed_mixed_hall_workspace(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_mixed_hall_workspace)
+distributed_mixed_hall_sat_workspace(args...; kwargs...) =
+    _extension_missing(:pencilfft, :distributed_mixed_hall_sat_workspace)
 distributed_field(args...; kwargs...) = _extension_missing(:pencilfft, :distributed_field)
 distributed_maxwell_vacuum(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_maxwell_vacuum)

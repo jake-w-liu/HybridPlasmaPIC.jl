@@ -58,18 +58,56 @@ at a single stage. Time integration has its own energy error.
 `mixed_magnetic_rate_budget(B, E, J, rate, op)` can evaluate the same ledger
 outside the Hall stage.
 
+## Tangential magnetic boundary penalty
+
+Use `distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)` in the
+same `mixed_hall_rhs!` call to assemble the raw induction and the tangential
+simultaneous-approximation-term (SAT) penalty. Supply a pair of `(By, Bz)`
+targets and a pair of nonnegative speeds, ordered low x then high x. Values
+must be finite, at grid precision, and equal across ranks. The controls stay
+fixed for that workspace.
+
+On each active face the stage applies `-speed * (B_t - target) / H_x` to the
+two tangential components, where `H_x = dx/2`. The normal component and
+interior rows receive zero penalty, as do all rows on a zero-speed face.
+The operator uses the same two rounding steps as the serial open Hall
+model. It first stores the penalty in grid precision, then adds that value
+to the represented raw Hall rate and rounds the combined row. A range error
+in either step rejects the call on every rank before publishing the output.
+
+The report contains the raw Hall report in `hall` and the combined borrowed
+field in `rate`. The exact `budget` gives `ideal_sat_work` and `sat_work`
+at each face, before and after rounding the penalty. `sat_rounding_work`
+is their difference. `assembly_work` measures the separate rounding of the
+full rate, again per face. Under a zero target the ideal penalty removes
+magnetic energy. A prescribed nonzero target can supply or remove energy.
+The total represented magnetic power satisfies
+
+```text
+budget.magnetic_power = hall.budget.magnetic_power
+                      + sum(budget.sat_work) + sum(budget.assembly_work)
+```
+
+The raw outward Poynting terms remain in `hall.budget`. The penalty supplies
+an additional boundary-work channel. Normal-field and divergence constraints
+belong to the subsequent projection.
+
 ## Integration and validation scope
 
-This entry point computes the raw magnetic source. A distributed open-Hall
-advance still needs the constrained field/rate projection and SAT stages
-described in [the serial mixed Hall guide](MIXED_HALL_OPERATORS.md), particle
-gather and deposition on the mixed mesh, boundary particle and reservoir
-ownership, and rollback and restart for those coupled stages.
+These entry points compute the magnetic source through SAT assembly. A
+distributed open-Hall advance still needs the constrained field/rate
+projection described in [the serial mixed Hall guide](MIXED_HALL_OPERATORS.md),
+field/pressure time stages, particle gather and deposition on the mixed mesh,
+boundary particle and reservoir ownership, and rollback and restart for those
+coupled stages.
 
 Actual MPI acceptance should compare serial and distributed D2/D3 operators
 and Hall sources in both precisions. It should cover a nonuniform transverse
 partition, one- and multiple-rank layouts, SBP boundary and Euclidean adjoint
 identities, transverse odd/even and singleton modes, curl divergence, and the
-separate signed face budgets. A rank-local invalid operand or late Hall
-source event should reject on all ranks with every caller-owned output
-unchanged. This implementation has received source review only.
+separate signed face budgets. SAT acceptance should compare both faces against
+the serial scalar rows with zero, driven, and absorbing targets, including a
+zero-speed face and the exact combined-rate power identity. A rank-local
+invalid operand, late Hall source event, or unrepresentable SAT or combined
+row should reject on all ranks with every caller-owned output unchanged. This
+implementation has received source review only.

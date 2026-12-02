@@ -320,31 +320,27 @@ _mixed_pencil_hall_arrays(work) = (
     work.pe, work.ninv, work.gradp..., work.E..., work.J..., work.zero_lapJ, work.rate...,
 )
 
-function _mixed_pencil_budget(B, E, J, rate, op)
-    context = "Distributed mixed magnetic budget"
+function _mixed_pencil_owned_budget(B, E, J, rate, op)
     exact = HybridPlasmaPIC._exact_rational
-    zero_sum = ntuple(_ -> zero(Rational{BigInt}), 4)
-    power, work, lower, upper = _pencil_exact_sum(
-        op.comm, context, "owned magnetic and face work", "global work assembly",
-        zero_sum, (a, b) -> map(+, a, b),
-    ) do
-        Bₗ, Eₗ, Jₗ, rateₗ = map(parent, B), map(parent, E), map(parent, J), map(parent, rate)
-        volume = prod(map(exact, op.dx))
-        area = prod(map(exact, Base.tail(op.dx)))
-        lower = zero(Rational{BigInt})
-        upper = zero(Rational{BigInt})
-        for I in CartesianIndices(Base.tail(axes(Bₗ[1])))
-            lo, hi = CartesianIndex((1, Tuple(I)...)), CartesianIndex((op.n[1], Tuple(I)...))
-            lower -= exact(Eₗ[2][lo]) * exact(Bₗ[3][lo]) - exact(Eₗ[3][lo]) * exact(Bₗ[2][lo])
-            upper += exact(Eₗ[2][hi]) * exact(Bₗ[3][hi]) - exact(Eₗ[3][hi]) * exact(Bₗ[2][hi])
-        end
-        (
-            volume * HybridPlasmaPIC._mixed_qdot(Bₗ, rateₗ, op),
-            volume * HybridPlasmaPIC._mixed_qdot(Jₗ, Eₗ, op),
-            area * lower,
-            area * upper,
-        )
+    Bₗ, Eₗ, Jₗ, rateₗ = map(parent, B), map(parent, E), map(parent, J), map(parent, rate)
+    volume = prod(map(exact, op.dx))
+    area = prod(map(exact, Base.tail(op.dx)))
+    lower = zero(Rational{BigInt})
+    upper = zero(Rational{BigInt})
+    for I in CartesianIndices(Base.tail(axes(Bₗ[1])))
+        lo, hi = CartesianIndex((1, Tuple(I)...)), CartesianIndex((op.n[1], Tuple(I)...))
+        lower -= exact(Eₗ[2][lo]) * exact(Bₗ[3][lo]) - exact(Eₗ[3][lo]) * exact(Bₗ[2][lo])
+        upper += exact(Eₗ[2][hi]) * exact(Bₗ[3][hi]) - exact(Eₗ[3][hi]) * exact(Bₗ[2][hi])
     end
+    return (
+        volume * HybridPlasmaPIC._mixed_qdot(Bₗ, rateₗ, op),
+        volume * HybridPlasmaPIC._mixed_qdot(Jₗ, Eₗ, op),
+        area * lower,
+        area * upper,
+    )
+end
+
+function _mixed_pencil_budget_report(power, work, lower, upper)
     outward = lower + upper
     return (
         magnetic_power = power,
@@ -354,6 +350,16 @@ function _mixed_pencil_budget(B, E, J, rate, op)
         outward_poynting_low = lower,
         outward_poynting_high = upper,
     )
+end
+
+function _mixed_pencil_budget(B, E, J, rate, op)
+    totals = _pencil_exact_sum(
+        op.comm, "Distributed mixed magnetic budget", "owned magnetic and face work",
+        "global work assembly", ntuple(_ -> zero(Rational{BigInt}), 4), (a, b) -> map(+, a, b),
+    ) do
+        _mixed_pencil_owned_budget(B, E, J, rate, op)
+    end
+    return _mixed_pencil_budget_report(totals...)
 end
 
 function HybridPlasmaPIC.mixed_magnetic_rate_budget(B, E, J, rate, op::DistributedMixedShockOperators)
@@ -380,8 +386,19 @@ operator. Calling it does not apply SAT, projection, or a time step.
 function HybridPlasmaPIC.mixed_hall_rhs!(
     out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work; pressure = nothing,
 ) where {D,T}
+    fields = _mixed_pencil_hall_fields!(out, B, n, ui, physics, op, work; pressure)
+    budget = _mixed_pencil_budget(B, fields.E, fields.J, fields.rate, op)
+    report = merge(fields, (; budget))
+    _mixed_pencil_publish!(out, fields.rate, 3)
+    return report
+end
+
+function _mixed_pencil_hall_fields!(
+    out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work;
+    pressure, extra = (),
+) where {D,T}
     context = "Distributed mixed Hall stage"
-    floor, isothermal, _ = _agree_configuration(op.comm, context) do
+    controls = _agree_configuration(op.comm, context) do
         physics isa HybridPlasmaPIC.HybridModel ||
             throw(ArgumentError("distributed mixed Hall needs a HybridModel"))
         work isa DistributedMixedHallWorkspace && work.op === op ||
@@ -404,13 +421,14 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
             control = closure.γ
             inputs = (B..., n, ui..., pressure)
         end
-        _mixed_pencil_preflight(op, out, inputs; extra = _mixed_pencil_hall_arrays(work))
+        _mixed_pencil_preflight(op, out, inputs; extra = (_mixed_pencil_hall_arrays(work)..., extra...))
         all(x -> x >= floor, parent(n)) ||
             throw(ArgumentError("distributed mixed Hall density must be at least nfloor"))
         pressure === nothing || all(>(zero(T)), parent(pressure)) ||
             throw(ArgumentError("distributed mixed Hall stored pressure must be strictly positive"))
-        floor, pressure === nothing, control
+        floor, pressure === nothing, control, length(extra)
     end
+    floor, isothermal = controls[1], controls[2]
 
     HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "pressure and reciprocal density") do
         pe = parent(work.pe)
@@ -444,8 +462,7 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
     end
     _mixed_pencil_curl!(work.rate, work.E, op)
     HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
-    budget = _mixed_pencil_budget(B, work.E, work.J, work.rate, op)
-    report = (
+    return (
         E = work.E,
         J = work.J,
         pe = work.pe,
@@ -453,8 +470,5 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
         ninv = work.ninv,
         rate = work.rate,
         source_risk = false,
-        budget = budget,
     )
-    _mixed_pencil_publish!(out, work.rate, 3)
-    return report
 end

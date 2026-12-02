@@ -1520,14 +1520,7 @@ function OpenHallHybrid(
         )
     length(sources) == length(species) && all(s -> s isa NTuple{2,OpenHallReservoir{T}}, sources) ||
         throw(ArgumentError("open Hall requires one fixed same-precision source pair per species"))
-    targets isa NTuple{2,NTuple{2,T}} &&
-        sat_speeds isa NTuple{2,T} &&
-        all(isfinite, (targets[1]..., targets[2]..., sat_speeds...)) &&
-        all(>=(zero(T)), sat_speeds) || throw(
-        ArgumentError(
-            "open Hall tangent targets/speeds must be finite at grid precision; speeds nonnegative",
-        ),
-    )
+    _open_hall_sat_parameters(T, targets, sat_speeds)
     length(namespaces) == length(species) ||
         throw(DimensionMismatch("open Hall namespace count differs"))
     ids = UInt64[_particle_species(s) for s in namespaces]
@@ -2088,6 +2081,28 @@ function _open_hall_thermal_integral(st, input, output, powers, coefficients, ba
     return ledger
 end
 
+function _open_hall_sat_parameters(::Type{T}, targets, speeds) where {T}
+    targets isa NTuple{2,NTuple{2,T}} &&
+        speeds isa NTuple{2,T} &&
+        all(isfinite, (targets[1]..., targets[2]..., speeds...)) &&
+        all(>=(zero(T)), speeds) || throw(
+        ArgumentError(
+            "open Hall tangent targets/speeds must be finite at grid precision; speeds nonnegative",
+        ),
+    )
+    return targets, speeds
+end
+
+@inline function _open_hall_sat_row(B::T, target::T, speed::T, H::T) where {T}
+    Q = _exact_rational
+    ideal = -Q(speed) * (Q(B) - Q(target)) / Q(H)
+    return ideal, _from_exact(T, ideal)
+end
+
+@inline function _open_hall_sat_assemble(raw::T, sat::T) where {T}
+    return _from_exact(T, _exact_rational(raw) + _exact_rational(sat))
+end
+
 function _open_hall_rate!(st::OpenHallHybrid{D,T}, out, B, n, ui, pressure, pressure_rate) where {D,T}
     w, op = st.work, st.op
     w.rhs_evaluations += 1
@@ -2096,17 +2111,17 @@ function _open_hall_rate!(st::OpenHallHybrid{D,T}, out, B, n, ui, pressure, pres
     for a in w.sat
         fill!(a, zero(T))
     end
-    Q = _exact_rational
     for side = 1:2, I in CartesianIndices(Base.tail(op.n)), c = 2:3
         ix = side == 1 ? 1 : op.n[1]
         index = CartesianIndex((ix, Tuple(I)...))
-        value =
-            -Q(st.sat_speeds[side]) * (Q(B[c][index]) - Q(st.targets[side][c-1])) / Q(op.sbp.H[ix])
-        w.sat[c][index] = _from_exact(T, value)
+        _, value = _open_hall_sat_row(
+            B[c][index], st.targets[side][c-1], st.sat_speeds[side], op.sbp.H[ix],
+        )
+        w.sat[c][index] = value
     end
     foreach(a -> _mixed_finite(a, "open Hall materialized SAT"), w.sat)
     for c = 1:3, I in CartesianIndices(w.raw[c])
-        w.raw[c][I] = _from_exact(T, Q(w.combined[c][I]) + Q(w.sat[c][I]))
+        w.raw[c][I] = _open_hall_sat_assemble(w.combined[c][I], w.sat[c][I])
     end
     foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), w.raw)
     raw = result.budget
