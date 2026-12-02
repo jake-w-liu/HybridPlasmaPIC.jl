@@ -28,6 +28,7 @@ include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/work_table.jl"))
                 "cfl" => plan[6],
                 "start" => 160.1125,
                 "corner" => 160.15,
+                "stop" => 160.155,
                 "D" => plan[7] .* [0.005, 0.003],
                 "initial_wave_energy" => plan[8]^2 * 0.012,
             )
@@ -36,6 +37,7 @@ include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/work_table.jl"))
                 "status" => "completed",
                 "step" => 2,
                 "tau" => 160.155,
+                "endpoint" => 160.155,
                 "additional_work" => w,
                 "max_energy_error" => 1e-13,
                 "work_difference" => eps(),
@@ -63,6 +65,25 @@ include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/work_table.jl"))
         fresh = fixture(:prepared_history)
         @test_throws "all eight supplied-state" work_table([runs; fresh], bad)
         @test_throws "all eight supplied-state" work_table([runs[1:7]; fresh], bad)
+        # A below-floor measurement must not disguise a corrupt budget or clock.
+        for (file, field, value, message) in (
+            ("status", "max_energy_error", -1.0, "invalid work-resolution"),
+            ("status", "work_difference", Inf, "invalid work-resolution"),
+            ("run", "corner", 160.155, "wrong endpoint"),
+        )
+            path = joinpath(runs[7], file * ".toml")
+            original = read(path)
+            doc = TOML.parsefile(path)
+            doc[field] = value
+            open(io -> TOML.print(io, doc), path, "w")
+            @test_throws message work_table(runs, bad)
+            write(path, original)
+        end
+        trace = joinpath(runs[7], "history.tsv")
+        rows = split.(readlines(trace), '\t')
+        rows[2][3] = "NaN"
+        write(trace, join(join.(rows, '\t'), '\n') * "\n")
+        @test_throws "nonfinite work at source corner" work_table(runs, bad)
         @test !ispath(bad)
     end
 end

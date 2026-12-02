@@ -17,6 +17,9 @@ On POSIX, use Python 3.11+ (also install mpmath for `surfacewave` and Matplotlib
 ```sh
 # Surface paper: specular Figs. 1–5 and smooth-layer Fig. 6
 python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_SURFACE" --study surfacewave --study layer
+# Optional: render six PDFs from the newly checked surface tables (requires Matplotlib)
+python3 benchmark/tps_papers/surfacewave/render.py "$NEW_SURFACE/surfacewave" \
+  "$NEW_SURFACE/peak-check" "$NEW_SURFACE/layer" "$NEW_FIGURES"
 # P3: predict first, then measure the withheld later states and score the crossings
 python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_FORECAST" --study p3-forecast
 ```
@@ -26,7 +29,7 @@ python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_FORECAST" --study p3-f
 | [`surfacewave`](surfacewave/README.md), [`layer`](layer/README.md) | Distribution, response, pulse, stability and figure-panel data for the specular model; separately, eigenfields and refinement for the prescribed smooth **electrostatic** reflecting layer. |
 | [`p2-modes`](p2modes/README.md) | Fresh open EM and Poisson branches in both parities on both grids. The EM branches continue through the instantaneous mirror and delayed X return. Check poles, fields, currents and traces; report work budgets and coarse/fine profile changes. Tracking a pair is not a spectral census. |
 | `p2-pulse-pilot`, `p2-pulse` | Evolve an analytic magnetic pulse with the energetic population on and off. The underresolved pilot checks band amplitudes and blind mode extraction; it does **not** check the paper-grid result. The costly paper-grid study also compares the extracted modes afterward to freshly solved coarse open modes and renders Fig. 4. Both need the native pulse CLIs and a Git checkout for producer metadata. |
-| `p2-corner`, `p2-census` | Choose one fresh determinant point or explicitly request the **full, costly** nested coarse contour. Only the latter requires a successful count; compare determinants at shared coordinates. With the full-census verifier installed, publication also requires its independent inventory, winding and bounded-pole certificate (`p2-census-certificate.json`). Neither result counts poles outside the rectangle. |
+| `p2-corner`, `p2-census` | Choose one fresh determinant point or explicitly request the **full, costly** nested coarse contour. Only the latter requires a successful count; compare determinants at shared coordinates. Publication requires the independent inventory, winding and bounded-pole certificate (`p2-census-certificate.json`). Neither result counts poles outside the rectangle. |
 | `p2-conditional` | Generate the coarse EM pair and analyze **archived** full pulse histories and contour samples afterward. This is neither fresh pulse evolution nor a fresh census. Shared mode calculations run once when combined with `p2-modes`. |
 | [`p3-prepare`](prepare/README.md), `p3-controls` | Two new 200k-marker preparations (744, 746), each with retained and reset branches. `p3-controls` additionally runs both full K spectra, 200 fixed-time conditional resamples per branch, and the seed-744 half-step and two duration controls. These are independent stochastic realizations, not bitwise replays. |
 | `p3-forces` | Compute conditional collision, residence and bath fields from four full 3V snapshots per prepared branch. Integrate the mechanical work with the prescribed preparation current; this is not extra wave work. Requires the v2 force CLIs. |
@@ -55,7 +58,7 @@ For either prepared-wave study, the only required external branches are `DIR/see
 
 The extended runner uses one Julia/BLAS/OpenMP thread per process and executes one lane command at a time. Full particle preparations, layer fields, two-grid modes, the contour census and especially the nonlinear matrix can be expensive on a shared host; select only the scopes you need. See the lane READMEs for discretizations, dependencies and limits. Use `--julia PATH` to select an executable. For a smaller conditional calculation use `p3-forecast`; a determinant pilot or conditional pulse check cannot stand in for a completed native census or IVP.
 
-When the lane provides independent paired-power checks (`p2-modes`) or endpoint slope-rate checks (the archived nonlinear studies), they must pass too. The slope-rate check compares two instantaneous terms, not an integrated balance.
+`p2-modes` requires independent paired-power checks. The supplied-state nonlinear studies require endpoint slope-rate checks; the eight-case study also scores the complete work table against the separate reference after generation. The slope-rate check compares two instantaneous terms, not an integrated balance.
 
 Keep the output outside both `PAPERS` and the checkout. Progress on stderr identifies a private sibling `.NAME.partial-…`. It retains stdout/stderr in `logs/`, primary projections in `primary/` when needed, and a JSON receipt in `receipts/` for each attempted stage. Generation takes place before scoring. A nonzero exit stops the run; inspect the named logs and choose a new path for another attempt. Neither an individual stage receipt nor an incomplete staging directory is a published result.
 
