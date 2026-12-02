@@ -1,9 +1,9 @@
 # Accounted magnetic antenna in a periodic hybrid simulation
 
 `AntennaHybridStepper` advances kinetic ions and evolving scalar electron
-pressure on a CPU Float32 or Float64 `FourierGrid`. It owns a detached copy of a fixed spatial
-profile `E_ant`, supplied in the simulation's electric field units. This is the
-prescribed Faraday drive from `apply_antenna!`, with an external work account.
+pressure on a CPU Float32 or Float64 `FourierGrid`. It owns a detached copy
+of a fixed spatial electric profile `E_ant`. Use the profile as a prescribed
+Faraday drive or as a coupling mode for a finite energy reservoir.
 
 ```julia
 using HybridPlasmaPIC
@@ -87,11 +87,10 @@ W = (product(dx) / 2) * sum(|B_after|² - |B_before|²).
 Both field reductions and their difference retain the stored operands exactly.
 The direct magnetic work can be positive or negative even with a fixed profile.
 `antenna_work(st).last` and `.total` report the latest and accumulated work.
-`.reservoir_change = -total` is the change of the prescribed external drive's
-energy account from initialization. It can become negative when the drive
-supplies energy. This is an accounting reservoir; there is no finite stored
-energy cap or time-dependent circuit model. The ledger measures this source
-operation independently of the ordinary hybrid evolution's energy error.
+`.reservoir_change = -total` is the change of the external drive's energy
+account from initialization. In prescribed mode this is a signed work
+account. The ledger measures this source operation independently of the
+ordinary hybrid evolution's energy error.
 
 The canonical evolving-pressure transaction restores all public fields, ion
 phase, clock, carried force and any thermal receipt if the drive or subsequent
@@ -100,6 +99,55 @@ field that loses its magnetic direction rejects inside this transaction. The wor
 receipt stays provisional until that full step completes. A failed step can
 change private scratch. A zero profile selects the canonical source-free step
 and maintains a zero work ledger.
+
+## Finite reciprocal reservoir
+
+Pass `reservoir=(energy=1//8, polarity=1)` to set the initial stored energy
+and amplitude polarity. Energy accepts finite nonnegative integers, rationals
+and IEEE Float16, Float32 or Float64 values. Polarity is `1` or `-1`. An
+initially empty reservoir can absorb energy from a magnetic field with a
+nonzero projection on the antenna mode.
+
+Let `C=curl(E_ant)` be the cached represented mode. The brackets below
+denote the magnetic inner product, weighted by the cell volume. With signed
+coupling variable `s`, the isolated source equations and their midpoint
+impulse are
+
+```text
+dB/ds = -a C,      da/ds = <C,B>,      a²/2 = reservoir energy
+beta = <C,B_before>,   S = <C,C>
+delta = s (a_before + s beta/2)/(1+s² S/4)
+B_target = B_before - delta C
+a_target = a_before + s (beta - delta S/2)
+```
+
+For each step, `s` is its duration with constant gain or the exact signed
+envelope integral. In this mode `E_ant` sets the electric profile per unit
+reservoir amplitude. The source starts with the stored polarity and the
+square root of twice the remaining energy, rounded down in magnitude at
+the grid's significand precision. It retains the new amplitude's sign and
+keeps the previous sign if the target amplitude equals zero.
+The isolated midpoint conserves magnetic energy plus `a²/2` before field
+rounding. [Implicit midpoint and quadratic invariants](https://unige.ch/~hairer/poly_geoint/week2.pdf#page=5)
+
+The source stages the nearest-rounded field. If its exact represented work
+would spend more than the available energy, the same affine field is staged
+with rounding toward zero. The resulting magnitude of each component is
+bounded by its exact midpoint target, whose work is bounded by the
+available energy at the start of the source interval. The actual field work
+debits or credits the reservoir.
+The hybrid pressure and field update before this source and the carried-force
+refresh afterward retain their usual order. The entire step must succeed
+for the reservoir phase and work to publish.
+
+`antenna_work(st)` reports `reservoir_energy`, `reservoir_polarity` and
+`last_magnetic_impulse`. The `last_rounding_work` is the represented
+magnetic change minus the midpoint's exact work from its starting amplitude.
+`bounded_rounding` indicates the use of rounding toward zero. A zero
+envelope integral preserves the magnetic endpoint and reservoir polarity.
+A zero curl yields an inactive source. Positive steps require an advancing
+represented clock. The ordinary hybrid stability guidance applies to the
+hybrid stages.
 
 ## Persistence
 
@@ -115,10 +163,17 @@ receipt. Timed schemas also store the represented knots and the start of the
 last source interval. Restore into another
 `AntennaHybridStepper` with the same grid, profile and envelope policy
 using `load_checkpoint!` or `load_archive!`. Ion input can be a single population
-or an ordered collection. Ordinary vector storage can change size. No forcing,
-priming, or field recomputation is performed during restore. The archive uses
-the existing checksummed container and `rng_seed` is provenance. This source
-does not draw random numbers.
+or an ordered collection. Ordinary vector storage can change size.
 
-Direct RF particle forcing, Raycon power transfer, coupled radiation,
-non-scalar closures and device backends remain separate capabilities.
+The finite reservoir uses schema 5 for ideal evolving electrons and schema 6
+for transporting electrons. Both store the initial energy and polarity, the
+represented curl, and the last accepted pre-source field and midpoint receipt
+when active. A timed reservoir also stores its prescribed envelope. Restore
+replays the last magnetic source operation in scratch storage, checks its
+endpoint against the saved field, and restores the accepted phase and ledger.
+The archive uses the checksummed container and records `rng_seed` as provenance.
+
+Independent runtime checks of energy transfer, source refinement, late step
+rollback and raw/archive continuation remain open for the finite reservoir.
+Direct RF particle forcing, Raycon coupling, radiation, non-scalar closures
+and device backends remain separate capabilities.

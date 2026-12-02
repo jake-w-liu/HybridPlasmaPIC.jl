@@ -18,7 +18,32 @@ const _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS = (
 
 _antenna_envelope_record(e::_AntennaLinearEnvelope) = (times = e.times, gains = e.gains)
 
+function _antenna_reservoir_record(r::_AntennaReservoir)
+    return (
+        initial_energy = r.initial_energy,
+        initial_polarity = r.initial_polarity,
+        curl = r.curl,
+        before = r.last === nothing ? nothing : r.before,
+        last = r.last,
+    )
+end
+
+function _antenna_checkpoint_keys(st::AntennaHybridStepper)
+    if st._envelope !== nothing
+        base = _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS
+    elseif st._reservoir !== nothing
+        base = (_ANTENNA_HYBRID_CHECKPOINT_KEYS..., :source_time_before)
+    else
+        base = _ANTENNA_HYBRID_CHECKPOINT_KEYS
+    end
+    return st._reservoir === nothing ? base : (base..., :reservoir)
+end
+
 function _antenna_checkpoint_policy(st::AntennaHybridStepper)
+    if st._reservoir !== nothing
+        return _antenna_hybrid_transport(st) ? (6, :post_transport_field_reciprocal_reservoir_midpoint) :
+               (5, :post_field_reciprocal_reservoir_midpoint)
+    end
     timed = st._envelope !== nothing
     if _antenna_hybrid_transport(st)
         return timed ? (4, :post_transport_field_envelope_work) :
@@ -46,11 +71,50 @@ function _checkpoint_state(
         source_clock = st._source_clock[],
         work = work,
     )
-    pulse === nothing && return saved
-    return merge(
-        saved,
-        (envelope = _antenna_envelope_record(pulse), source_time_before = st._source_time_before[]),
+    pulse === nothing || (saved = merge(saved, (envelope = _antenna_envelope_record(pulse),)))
+    reservoir = st._reservoir
+    if pulse !== nothing || reservoir !== nothing
+        saved = merge(saved, (source_time_before = st._source_time_before[],))
+    end
+    return reservoir === nothing ? saved : merge(saved, (reservoir = _antenna_reservoir_record(reservoir),))
+end
+
+function _validate_antenna_reservoir_checkpoint(s, st, reservoir::_AntennaReservoir{D,T}) where {D,T}
+    record = s.reservoir
+    expected = (:initial_energy, :initial_polarity, :curl, :before, :last)
+    _validate_checkpoint_container(record, expected)
+    keys(record) == expected &&
+        record.initial_energy isa _AntennaWorkQ && record.initial_energy == reservoir.initial_energy &&
+        record.initial_polarity === reservoir.initial_polarity &&
+        record.curl isa NTuple{3,Array{T,D}} && isequal(record.curl, reservoir.curl) ||
+        throw(ArgumentError("antenna checkpoint reservoir configuration or stored curl differs"))
+
+    energy = reservoir.initial_energy - s.work.previous
+    energy >= 0 && reservoir.initial_energy >= s.work.total ||
+        throw(ArgumentError("antenna checkpoint reservoir energy is negative"))
+    if s.inner.step == 0 || !st._active
+        record.before === nothing && record.last === nothing ||
+            throw(ArgumentError("inactive antenna checkpoint reservoir must have empty history"))
+        return nothing
+    end
+    record.before isa NTuple{3,Array{T,D}} &&
+        all(a -> size(a) == st.inner.g.n && all(isfinite, a), record.before) ||
+        throw(ArgumentError("antenna checkpoint reservoir requires finite pre-source fields"))
+    receipt = record.last
+    receipt isa _AntennaReservoirReceipt && (receipt.polarity_before == 1 || receipt.polarity_before == -1) &&
+        (s.inner.step > 1 || receipt.polarity_before === reservoir.initial_polarity) ||
+        throw(ArgumentError("antenna checkpoint reservoir source phase differs"))
+    before = _antenna_magnetic_energy(record.before, st.inner.g)
+    before == s.work.energy_before ||
+        throw(ArgumentError("antenna checkpoint reservoir pre-source energy differs"))
+    factor = _antenna_scale(st._envelope, s.source_time_before, s.inner.last_dt)
+    replay = map(similar, s.fields.B)
+    after, reconstructed = _antenna_reservoir_map!(
+        replay, record.before, reservoir, factor, energy, receipt.polarity_before, before,
     )
+    after == s.work.energy_after && isequal(replay, s.fields.B) && isequal(receipt, reconstructed) ||
+        throw(ArgumentError("antenna checkpoint reservoir midpoint replay differs"))
+    return nothing
 end
 
 function _validate_antenna_transport_checkpoint(s, st::AntennaHybridStepper{D,T}) where {D,T}
@@ -99,8 +163,9 @@ end
 
 function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T}
     pulse = st._envelope
-    expected =
-        pulse === nothing ? _ANTENNA_HYBRID_CHECKPOINT_KEYS : _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS
+    reservoir = st._reservoir
+    reservoir === nothing || _antenna_reservoir_check_arithmetic(T)
+    expected = _antenna_checkpoint_keys(st)
     _validate_checkpoint_container(s, expected)
     schema, policy = _antenna_checkpoint_policy(st)
     keys(s) == expected &&
@@ -121,13 +186,15 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
         _antenna_hybrid_transport(st) &&
             typeof(s.envelope) !== typeof(envelope) &&
             throw(ArgumentError("antenna transport checkpoint envelope must use matching CPU vectors"))
+    end
+    if pulse !== nothing || reservoir !== nothing
         start = s.source_time_before
         time, step, dt = s.source_clock
         start isa T &&
             (step == 0 ? isequal(start, zero(T)) :
              isfinite(start) && 0 <= start < time && isequal(start + dt, time) &&
              (step == 1 ? iszero(start) : start > 0)) ||
-            throw(ArgumentError("antenna checkpoint envelope interval differs from its source clock"))
+            throw(ArgumentError("antenna checkpoint interval differs from its source clock"))
     end
     fields = _hybrid_field_state(st.inner.fields)
     _validate_checkpoint_fields(s.fields, fields)
@@ -159,6 +226,7 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
                 throw(ArgumentError("a zero antenna envelope integral must deliver zero work"))
         end
     end
+    reservoir === nothing || _validate_antenna_reservoir_checkpoint(s, st, reservoir)
     return nothing
 end
 
@@ -184,7 +252,14 @@ function _restore_checkpoint_state!(
     st.inner.fields.floor_count[] = saved.floor_count
     st._work[] = saved.work
     st._source_clock[] = saved.source_clock
-    st._source_time_before[] = st._envelope === nothing ? zero(T) : saved.source_time_before
+    reservoir = st._reservoir
+    st._source_time_before[] =
+        st._envelope === nothing && reservoir === nothing ? zero(T) : saved.source_time_before
+    if reservoir !== nothing
+        record = saved.reservoir
+        record.before === nothing || foreach(copyto!, reservoir.before, record.before)
+        reservoir.last = record.last
+    end
     return st
 end
 
