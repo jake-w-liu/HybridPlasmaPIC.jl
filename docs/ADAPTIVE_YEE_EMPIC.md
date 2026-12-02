@@ -345,6 +345,47 @@ wall amounts. Grouped stepping stages every inner field, survivor and
 surface update privately and publishes only the completed batch. A
 failure leaves the previous fields, particles, surface and clock intact.
 
+## Prescribed particle emission
+
+Use `particle_boundary=:open` to keep the capture law and allow
+`step!(model, dt; emissions)`. An emission row names an existing population,
+a Cartesian position on PEC, an inward Cartesian drift velocity, a positive
+weight and an optional tag. Initial IDs must be positive and globally unique.
+The model assigns new IDs in input order above the initial maximum.
+
+```julia
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons]; particle_boundary=:open)
+launch = (
+    (population=2, position=(0.0, 0.25, 0.375),
+     velocity=(0.25, -0.125, 0.0), weight=0.01, tag=3),
+)
+step!(model, dt; emissions=launch)
+```
+
+This example uses a conducting x axis with the stated position on its
+lower face. A corner or edge launch must point inward on every touching
+PEC face. The exact opening flight and the stored endpoint must both
+remain interior at its end. Periodic components may cross their seams.
+The launch velocity drives the full first drift and the newborn receives
+the common closing Boris half-kick. During a grouped step, only the first
+inner interval receives the prescribed source. Later inner intervals can
+capture those particles. Each touched emission or capture face consumes
+one place in the same per-inner contact budget.
+
+At opening, the collector loses the same signed nodal charge that the
+particle gains at the wall. These cochains cancel pointwise and create
+no instantaneous edge current. The live Whitney current transports
+charge from that launch shape to the represented endpoint. The net
+collector cochain retains capture minus emission, and regridding
+redeposits these net amounts at the same physical PEC sites. The
+prescribed source can supply either sign of charge from the wall.
+
+The `emitted` diagnostic includes separate face transfer of launch
+momentum and kinetic energy, latest source records and cumulative charge
+and count. For the last inner interval, `wall_work` is launch kinetic
+energy less incoming captured kinetic energy. Grouped stepping also
+reports `subcycle_wall_work` across the completed group.
+
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
@@ -395,9 +436,16 @@ step was grouped. Restore checks first-contact geometry and ordering,
 population inventory, surface projection on the saved mesh and exact
 total charge before publication.
 
+Schema 9 stores the open collector and emitted inventories, issued IDs,
+and the latest opening rows. It rechecks the launch geometry and, after a
+single interval, the represented endpoints. If grouped, it checks that
+each newly issued ID survives or appears in a later accepted capture.
+The stored counts, signed charge ledgers and projected net cochain must
+agree before restoring the physical state.
+
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
 mixed-axis capture and work, tangential drift and Galilean heat transfer,
 grouped retry, capture across refinement, and raw and archive continuation
-remains open. Moving PEC geometry, emission, local time-level stepping,
+remains open. Moving PEC geometry, autonomous material emission laws, local time-level stepping,
 relativistic pushing, and accelerator and distributed backends remain open.

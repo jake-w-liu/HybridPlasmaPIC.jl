@@ -1,0 +1,270 @@
+function _aep_initial_emission(::Type{T}, particles) where {T}
+    seed = zero(UInt64)
+    seen = Set{UInt64}()
+    for ps in particles, id in ps.id
+        id > 0 && !(id in seen) ||
+            throw(ArgumentError("adaptive EMPIC emission requires globally unique positive initial IDs"))
+        push!(seen, id)
+        seed = max(seed, id)
+    end
+    return _AdaptiveYeeEmissionState(
+        seed, seed, zeros(Int, length(particles)), zeros(_CompositeQ, length(particles)),
+        fill(_aep_zero_capture_amounts(), 2, 3), 0, _AdaptiveYeeEmissionEvent{T}[],
+    )
+end
+
+function _aep_emission_flight(event::_AdaptiveYeeEmissionEvent{T}, h, topology) where {T}
+    Q = _exact_rational
+    all(isfinite, event.point) && all(isfinite, event.velocity) &&
+        isfinite(event.weight) && _stored_positive(event.weight) && h > 0 ||
+        throw(ArgumentError("adaptive EMPIC emission requires finite positions and velocities, positive weight and time"))
+    point, velocity = map(Q, event.point), map(Q, event.velocity)
+    lengths, periodic = map(Q, topology.L), topology.periodic_axes
+    all(d -> periodic[d] ? 0 <= point[d] < lengths[d] : 0 <= point[d] <= lengths[d], 1:3) ||
+        throw(ArgumentError("adaptive EMPIC emission point is outside the represented domain"))
+    sides = _aep_touching_pec_faces(point, lengths, periodic)
+    any(!iszero, sides) && all(d -> iszero(sides[d]) || sides[d] * velocity[d] < 0, 1:3) ||
+        throw(ArgumentError("adaptive EMPIC emission must start on PEC and point inward on each touched face"))
+    landing = ntuple(3) do d
+        endpoint = point[d] + h * velocity[d]
+        periodic[d] && return _periodic_represented_lift(endpoint, topology.L[d])
+        0 < endpoint < lengths[d] ||
+            throw(ArgumentError("adaptive EMPIC emission must complete its opening flight in the interior"))
+        stored = _aep_wall_endpoint(T, endpoint, lengths[d])
+        0 < Q(stored) < lengths[d] ||
+            throw(ArgumentError("adaptive EMPIC emission endpoint rounds onto a wall"))
+        return (wrapped = stored, lifted = Q(stored))
+    end
+    return (; point, sides, stored = map(x -> x.wrapped, landing), lifted = map(x -> x.lifted, landing))
+end
+
+function _aep_prepare_emission(model::AdaptiveYeeEMPIC{T}, particles, request, step, h) where {T}
+    old = model._emission
+    request === nothing || _aep_open(model) ||
+        throw(ArgumentError("emissions require particle_boundary=:open"))
+    old === nothing && return nothing
+    if request === nothing || (request isa Union{Tuple,AbstractVector} && isempty(request))
+        isempty(old.opening) && return old
+        return _AdaptiveYeeEmissionState(
+            old.seed_last_id, old.last_id, old.counts, old.charge, old.faces, 0,
+            _AdaptiveYeeEmissionEvent{T}[],
+        )
+    end
+    request isa Union{Tuple,AbstractVector} ||
+        throw(ArgumentError("emissions must be an ordered tuple or one-based vector"))
+    request isa AbstractVector && Base.require_one_based_indexing(request)
+    length(request) <= model.max_wall_contacts ||
+        throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
+    counts, charge, faces = copy(old.counts), copy(old.charge), copy(old.faces)
+    events = _AdaptiveYeeEmissionEvent{T}[]
+    sizehint!(events, length(request))
+    id, budget = old.last_id, model.max_wall_contacts
+    for source in request
+        fields = (:population, :position, :velocity, :weight)
+        source isa NamedTuple && all(key -> haskey(source, key), fields) &&
+            all(key -> key in (fields..., :tag), keys(source)) ||
+            throw(ArgumentError("emission rows require population, position, velocity and weight, with optional tag"))
+        source.population isa Integer && 1 <= source.population <= length(particles) ||
+            throw(ArgumentError("emission requires an existing adaptive EMPIC population"))
+        source.position isa NTuple{3,Real} && source.velocity isa NTuple{3,Real} &&
+            source.weight isa Real ||
+            throw(ArgumentError("emission position and velocity require three real components and a real weight"))
+        tag = get(source, :tag, UInt32(0))
+        tag isa Integer && 0 <= tag <= typemax(UInt32) ||
+            throw(ArgumentError("emission tag must fit in UInt32"))
+        s = Int(source.population)
+        weight = _require_finite_positive_real("emission weight", source.weight, T)
+        point = map(value -> _require_finite_real("emission position", value, T), source.position)
+        velocity = map(value -> _require_finite_real("emission velocity", value, T), source.velocity)
+        id = Base.checked_add(id, one(UInt64))
+        event = _AdaptiveYeeEmissionEvent(s, id, UInt32(tag), weight, point, velocity)
+        flight = _aep_emission_flight(event, h, model.coupling.topology)
+        budget -= count(!iszero, flight.sides)
+        budget >= 0 || throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
+        amount = _aep_wall_amount(particles[s], weight, velocity)
+        _aep_add_capture_faces!(faces, flight.sides, amount)
+        counts[s] = Base.checked_add(counts[s], 1)
+        charge[s] += amount.charge
+        push!(events, event)
+    end
+    return _AdaptiveYeeEmissionState(old.seed_last_id, id, counts, charge, faces, step, events)
+end
+
+function _aep_opening_rows(emission, step)
+    (emission === nothing || emission.opening_step != step) && return ()
+    return emission.opening
+end
+
+function _aep_opening_context(model, emission, step, species)
+    rows = _aep_opening_rows(emission, step)
+    return isempty(rows) ? nothing : _aep_opening_account(rows, species, model.coupling.topology)
+end
+
+function _aep_emit_particles!(model, new_particles, capture, after, impulse, rows, h)
+    coupling = model.coupling
+    topology = coupling.topology
+    lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
+    for event in rows
+        ps = new_particles[event.population]
+        flight = _aep_emission_flight(event, h, topology)
+        foreach(push!, ps.x, flight.stored)
+        foreach(push!, ps.v, event.velocity)
+        push!(ps.weight, event.weight)
+        push!(ps.id, event.id)
+        push!(ps.tag, event.tag)
+        charge = _yee_macrocharge(ps, lastindex(ps.weight), Val(true))
+        iszero(charge) && continue
+        _aep_collect_surface!(capture, coupling, flight.point, -charge)
+        _ayc_lifted_segment_current!(impulse, coupling, flight.point, flight.lifted, charge, lengths, periodic)
+        _ayc_nodal_charge!(after, coupling, map(_exact_rational, flight.stored), charge)
+    end
+    return nothing
+end
+
+function _aep_opening_account(rows, species, topology)
+    counts = zeros(Int, length(species))
+    charge = zeros(_CompositeQ, length(species))
+    faces = fill(_aep_zero_capture_amounts(), 2, 3)
+    contact_count = 0
+    lengths = map(_exact_rational, topology.L)
+    for event in rows
+        s = event.population
+        1 <= s <= length(species) || throw(ArgumentError("invalid adaptive EMPIC emission population"))
+        point = map(_exact_rational, event.point)
+        sides = _aep_touching_pec_faces(point, lengths, topology.periodic_axes)
+        count_faces = count(!iszero, sides)
+        count_faces > 0 || throw(ArgumentError("adaptive EMPIC emission lacks a PEC face"))
+        contact_count = Base.checked_add(contact_count, count_faces)
+        amount = _aep_wall_amount(species[s], event.weight, event.velocity)
+        _aep_add_capture_faces!(faces, sides, amount)
+        counts[s] = Base.checked_add(counts[s], 1)
+        charge[s] += amount.charge
+    end
+    return (; counts, charge, faces, contact_count, energy = sum(a -> a.energy, faces))
+end
+
+function _aep_validate_emission(
+    model::AdaptiveYeeEMPIC{T}, state, species, events, report, step, dt,
+) where {T}
+    if !_aep_open(model)
+        state === nothing || throw(ArgumentError("adaptive EMPIC policy has an unexpected emission ledger"))
+        return nothing
+    end
+    state isa _AdaptiveYeeEmissionState{T} &&
+        length(state.counts) == length(state.charge) == length(species) && size(state.faces) == (2, 3) ||
+        throw(ArgumentError("invalid adaptive EMPIC emission ledger dimensions"))
+    total = sum(BigInt, state.counts; init = BigInt(0))
+    all(>=(0), state.counts) && BigInt(state.seed_last_id) + total == state.last_id &&
+        length(state.opening) <= total <= BigInt(step) * model.max_wall_contacts ||
+        throw(ArgumentError("adaptive EMPIC emission count or ID phase differs"))
+    expected_step = report === nothing ? step : report.field.start_step + 1
+    state.opening_step == (isempty(state.opening) ? 0 : expected_step) ||
+        throw(ArgumentError("adaptive EMPIC emission is outside the last opening phase"))
+    topology = model.coupling.topology
+    for (s, ps) in enumerate(species)
+        q = state.charge[s]
+        isfinite(q) && (iszero(q) || (state.counts[s] > 0 && sign(q) == sign(ps.q))) ||
+            throw(ArgumentError("adaptive EMPIC emission population charge differs"))
+    end
+    sum(a -> a.charge, state.faces) == sum(state.charge; init = zero(_CompositeQ)) ||
+        throw(ArgumentError("adaptive EMPIC emission face and population charges differ"))
+    for d in 1:3, f in 1:2
+        a = state.faces[f, d]
+        isfinite(a.charge) && all(isfinite, a.momentum) && isfinite(a.energy) && a.energy >= 0 &&
+            (f == 1 ? a.momentum[d] >= 0 : a.momentum[d] <= 0) ||
+            throw(ArgumentError("adaptive EMPIC emission has invalid face amounts"))
+        if iszero(total) || topology.periodic_axes[d]
+            iszero(a.charge) && all(iszero, a.momentum) && iszero(a.energy) ||
+                throw(ArgumentError("adaptive EMPIC emission has a receipt on an inactive face"))
+        end
+    end
+    _aep_verify_opening(model, state, species, events, report, step, dt)
+    return nothing
+end
+
+function _aep_verify_opening(model, state, species, events, report, step, dt)
+    topology = model.coupling.topology
+    live = Dict{UInt64,Tuple{Int,Int}}()
+    for (s, ps) in enumerate(species), p in eachindex(ps.id)
+        id = ps.id[p]
+        0 < id <= state.last_id && !haskey(live, id) ||
+            throw(ArgumentError("adaptive EMPIC live particle has a duplicate or unissued ID"))
+        live[id] = (s, p)
+    end
+    if step == 0
+        maximum(keys(live); init = zero(UInt64)) == state.seed_last_id ||
+            throw(ArgumentError("adaptive EMPIC initial emission namespace differs"))
+    end
+    captures = Dict{UInt64,eltype(events)}()
+    for event in _aep_report_events(report, events)
+        0 < event.id <= state.last_id && !haskey(captures, event.id) && !haskey(live, event.id) ||
+            throw(ArgumentError("adaptive EMPIC captured ID is invalid, repeated or still live"))
+        captures[event.id] = event
+    end
+    isempty(state.opening) && return nothing
+    recent = _aep_opening_account(state.opening, species, topology)
+    recent.contact_count <= model.max_wall_contacts ||
+        throw(ArgumentError("adaptive EMPIC emission exceeds its opening contact budget"))
+    for (s, ps) in enumerate(species)
+        remaining = state.counts[s] - recent.counts[s]
+        charge = state.charge[s] - recent.charge[s]
+        remaining >= 0 && (iszero(charge) || (remaining > 0 && sign(charge) == sign(ps.q))) ||
+            throw(ArgumentError("adaptive EMPIC recent emission exceeds the population history"))
+    end
+    for (receipt, saved) in zip(recent.faces, state.faces)
+        receipt.energy <= saved.energy || throw(ArgumentError("adaptive EMPIC recent emission exceeds its energy ledger"))
+        if recent.counts == state.counts
+            receipt.charge == saved.charge && receipt.momentum == saved.momentum && receipt.energy == saved.energy ||
+                throw(ArgumentError("adaptive EMPIC complete emission differs from its face ledger"))
+        end
+    end
+    first_id = state.last_id - UInt64(length(state.opening))
+    opening_captures = report === nothing ? events : first(report.inner).wall_events
+    all(event -> event.id <= first_id, opening_captures) ||
+        throw(ArgumentError("adaptive EMPIC cannot collect a particle in its opening flight"))
+    for (k, event) in enumerate(state.opening)
+        event.id == first_id + UInt64(k) || throw(ArgumentError("adaptive EMPIC emission IDs changed order"))
+        flight = _aep_emission_flight(event, _exact_rational(dt), topology)
+        if haskey(live, event.id)
+            s, p = live[event.id]
+            ps = species[s]
+            s == event.population && ps.tag[p] == event.tag && isequal(ps.weight[p], event.weight) ||
+                throw(ArgumentError("adaptive EMPIC emitted particle identity or weight differs"))
+            if report === nothing
+                isequal(ntuple(d -> ps.x[d][p], 3), flight.stored) ||
+                    throw(ArgumentError("adaptive EMPIC emitted particle endpoint differs from its opening flight"))
+            end
+        else
+            captured = get(captures, event.id, nothing)
+            captured !== nothing && captured.population == event.population &&
+                captured.tag == event.tag && isequal(captured.weight, event.weight) ||
+                throw(ArgumentError("adaptive EMPIC emitted particle is missing from both the live and capture ledgers"))
+        end
+    end
+    return nothing
+end
+
+function _aep_emission_diagnostics(model, wall, state, step)
+    latest = _aep_opening_account(state.opening, model._particles, model.coupling.topology)
+    wall = merge(wall, (emitted = (
+        opening_step = state.opening_step,
+        events = deepcopy(state.opening),
+        last_faces = latest.faces,
+        launch_energy = latest.energy,
+        cumulative_count = copy(state.counts),
+        cumulative_population_charge = deepcopy(state.charge),
+        cumulative_faces = deepcopy(state.faces),
+        last_issued_id = state.last_id,
+    ),))
+    state.opening_step == step && !isempty(state.opening) || return wall
+    impulse = ntuple(3) do d
+        ntuple(f -> map(-, wall.wall_vector_impulse[d][f], latest.faces[f, d].momentum), 2)
+    end
+    return merge(wall, (
+        wall_contact_count = Base.checked_add(wall.wall_contact_count, latest.contact_count),
+        wall_vector_impulse = impulse,
+        wall_impulse = ntuple(d -> ntuple(f -> impulse[d][f][d], 2), 3),
+        wall_work = wall.wall_work + latest.energy,
+        wall_energy = wall.wall_energy - latest.energy,
+    ))
+end
