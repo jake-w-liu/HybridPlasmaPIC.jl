@@ -11,7 +11,8 @@ The December audit starts from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d
 The December source work covers mixed-axis adaptive electrostatics, coupled
 adaptive electromagnetic PIC, periodic and open electron transport, broader
 gyrokinetic fields, stochastic sources, wall paths, radiation and antenna
-forcing, and mapped toroidal loading. The audit tracker records each integrated
+forcing, mapped toroidal loading and magnetic seeding, and barotropic electron
+momentum. The audit tracker records each integrated
 change and its evidence. [Current audit](DEEP_DEBUG_TRACKER.md#current-progress).
 
 ## File ownership and parallel work

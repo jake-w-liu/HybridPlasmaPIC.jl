@@ -100,13 +100,12 @@ continuation. It is CPU 3D with odd grids and one fixed nonorthogonal map.
 Runtime, scientific and resource acceptance remain open.
 
 A separate [toroidal-annulus hybrid](docs/TOROIDAL_ANNULUS_HYBRID.md) now has
-source for coupled logical-position/Cartesian-velocity ions, nonconstant metric
-magnetic flux and adiabatic electron pressure through all four RK4 stages.
-Electrical contacts and incoming pressure reservoirs have explicit signed work;
-complete physical checkpoint/archive state retains the synchronous phase.
-Minimum/latest runtime, scientific and resource acceptance are pending. Solid-axis
-regularity, material walls, boundary-qualified equilibria, imports and backends remain in the
-[completeness plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
+source for coupled logical-position/Cartesian-velocity ions, metric magnetic
+flux and adiabatic electron pressure through all four RK4 stages. It accepts
+tabulated axisymmetric magnetic seeds and tracks signed electrical and thermal
+contact work in the synchronized state. Runtime qualification, solid-axis
+regularity, material walls, coupled equilibria, imported mesh geometry and
+backends remain open. [Completeness plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 
 A separate [synchronous implicit EM family](docs/IMPLICIT_EM.md) now has complete
 CPU D1–3 source for a joint particle-velocity/E/B solve, canonical continuity
