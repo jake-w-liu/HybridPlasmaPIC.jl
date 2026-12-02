@@ -24,6 +24,30 @@ struct _YeeColdElectronHistory
     longitudinal_ampere_error::_YeeColdElectronQ
 end
 
+const _YeeBarotropicElectronWork = @NamedTuple{
+    kinetic_change::_YeeColdElectronQ,
+    internal_change::_YeeColdElectronQ,
+    field_change::_YeeColdElectronQ,
+    lorentz_work::_YeeColdElectronQ,
+    kick_storage::_YeeColdElectronQ,
+    transport_work::_YeeColdElectronQ,
+    transport_storage::_YeeColdElectronQ,
+    field_source::_YeeColdElectronQ,
+    charge_change::_YeeColdElectronQ,
+}
+
+struct _YeeBarotropicElectronHistory
+    initial_kinetic::_YeeColdElectronQ
+    initial_internal::_YeeColdElectronQ
+    initial_field::_YeeColdElectronQ
+    initial_charge::_YeeColdElectronQ
+    last::_YeeBarotropicElectronWork
+    cumulative::_YeeBarotropicElectronWork
+    continuity_error::_YeeColdElectronQ
+    gauss_error::_YeeColdElectronQ
+    longitudinal_ampere_error::_YeeColdElectronQ
+end
+
 struct _YeeColdElectronStage{T}
     density::Vector{T}
     half::NTuple{3,Vector{T}}
@@ -41,7 +65,7 @@ end
 
 """
     YeeColdElectronFluid(g::YeeGrid{1}; ion_charge, electron_mass, electron_charge=-1,
-                         c=1, mean_electric_x=0)
+                         c=1, mean_electric_x=0, pressure_coefficient=0)
 
 Finite-mass, nonrelativistic cold electrons and immobile ions coupled to
 synchronized Maxwell fields on a periodic 1D Yee mesh. Electron number density
@@ -49,6 +73,9 @@ and all three components of physical momentum density live at the nodes. The
 fixed ion charge is copied at construction, is nonnegative, and has one entry
 per node. Seed `density`, `momentum` and `fields` before calling `init!`;
 initialization computes longitudinal E from neutral periodic Gauss data.
+Set positive `pressure_coefficient` to evolve a barotropic electron fluid
+with pressure `pe=pressure_coefficient*density^2`, using a conservative
+Rusanov flux and a separate internal-energy account.
 
 CPU Float32/Float64 only. The model rejects overlapping operations. Published
 arrays may be seeded or edited before a new initialization. See
@@ -61,6 +88,7 @@ struct YeeColdElectronFluid{T}
     electron_charge::T
     c::T
     mean_electric_x::T
+    pressure_coefficient::T
     density::Vector{T}
     momentum::NTuple{3,Vector{T}}
     fields::YeeFields{1,T}
@@ -68,7 +96,7 @@ struct YeeColdElectronFluid{T}
     step::Base.RefValue{Int}
     last_dt::Base.RefValue{T}
     last_impulse::NTuple{3,Vector{T}}
-    _history::Base.RefValue{Union{Nothing,_YeeColdElectronHistory}}
+    _history::Base.RefValue{Union{Nothing,_YeeColdElectronHistory,_YeeBarotropicElectronHistory}}
     _stage::_YeeColdElectronStage{T}
     _cfl::T
     _busy::Threads.Atomic{Bool}
@@ -81,6 +109,7 @@ function YeeColdElectronFluid(
     electron_charge::Real = -1,
     c::Real = 1,
     mean_electric_x::Real = 0,
+    pressure_coefficient::Real = 0,
 ) where {T}
     g.periodic == (true,) || throw(ArgumentError("cold-electron Yee grid must be periodic"))
     n = only(g.n)
@@ -100,6 +129,9 @@ function YeeColdElectronFluid(
         throw(ArgumentError("electron charge must be finite and strictly negative"))
     speed = _require_finite_positive_real("c", c, T)
     mean_ex = _require_finite_real("initial mean longitudinal E", mean_electric_x, T)
+    pressure = _require_finite_nonnegative_real("electron pressure coefficient", pressure_coefficient, T)
+    iszero(pressure) && !iszero(pressure_coefficient) &&
+        throw(ArgumentError("nonzero electron pressure coefficient must be representable"))
     floats() = ntuple(_ -> zeros(T, n), 3)
     exact() = Vector{_YeeColdElectronQ}(undef, n)
     stage = _YeeColdElectronStage(
@@ -107,12 +139,15 @@ function YeeColdElectronFluid(
         ntuple(_ -> exact(), 3), exact(), exact(), ntuple(_ -> exact(), 3), exact(),
     )
     return YeeColdElectronFluid{T}(
-        g, Tuple(ions), mass, charge, speed, mean_ex, zeros(T, n), floats(), YeeFields(g),
+        g, Tuple(ions), mass, charge, speed, mean_ex, pressure, zeros(T, n), floats(), YeeFields(g),
         Ref(zero(T)), Ref(0), Ref(zero(T)), floats(),
-        Ref{Union{Nothing,_YeeColdElectronHistory}}(nothing), stage, _yee_cfl(g, speed),
+        Ref{Union{Nothing,_YeeColdElectronHistory,_YeeBarotropicElectronHistory}}(nothing),
+        stage, _yee_cfl(g, speed),
         Threads.Atomic{Bool}(false),
     )
 end
+
+_barotropic_electrons(model) = !iszero(model.pressure_coefficient)
 
 maxwell_cfl(model::YeeColdElectronFluid) = model._cfl
 
@@ -231,6 +266,11 @@ function _cold_total_charge(model, density)
            sum(i -> _cold_node_charge(model, density, q, i), eachindex(density))
 end
 
+function _barotropic_total_internal(model, density)
+    return _exact_rational(model.pressure_coefficient) * _exact_rational(only(model.g.dx)) *
+           sum(n -> abs2(_exact_rational(n)), density)
+end
+
 function _cold_gauss_error(model, density, ex)
     q = _exact_rational(model.electron_charge)
     dx = _exact_rational(only(model.g.dx))
@@ -245,7 +285,18 @@ end
 function _cold_history(model)
     history = model._history[]
     history === nothing && throw(ArgumentError("initialize the cold-electron fluid first"))
-    return history::_YeeColdElectronHistory
+    (_barotropic_electrons(model) ? history isa _YeeBarotropicElectronHistory :
+     history isa _YeeColdElectronHistory) ||
+        throw(ArgumentError("electron-fluid work history differs from its pressure policy"))
+    return history
+end
+
+_barotropic_live_internal(model, density, ::_YeeColdElectronHistory) = nothing
+function _barotropic_live_internal(model, density, history::_YeeBarotropicElectronHistory)
+    internal = _barotropic_total_internal(model, density)
+    internal == history.initial_internal + history.cumulative.internal_change ||
+        throw(ArgumentError("electron-fluid internal energy differs from its work history"))
+    return internal
 end
 
 function _cold_live_energies(model, history)
@@ -256,7 +307,23 @@ function _cold_live_energies(model, history)
         field == history.initial_field + history.cumulative.field_change &&
         charge == history.initial_charge + history.cumulative.charge_change ||
         throw(ArgumentError("cold-electron state and work history differ; reinitialize edited data"))
-    return kinetic, field, charge
+    return kinetic, field, charge, _barotropic_live_internal(model, model.density, history)
+end
+
+function _electron_fluid_initial_history(model, candidate)
+    z = zero(_YeeColdElectronQ)
+    kinetic = _cold_total_kinetic(model, model.density, model.momentum)
+    field = _cold_total_field(model, candidate)
+    gauss_error = _cold_gauss_error(model, model.density, candidate.E[1])
+    if _barotropic_electrons(model)
+        work = _YeeBarotropicElectronWork(ntuple(_ -> z, 9))
+        return _YeeBarotropicElectronHistory(
+            kinetic, _barotropic_total_internal(model, model.density), field, z,
+            work, work, z, gauss_error, z,
+        )
+    end
+    work = _YeeColdElectronWork(ntuple(_ -> z, 8))
+    return _YeeColdElectronHistory(kinetic, field, z, work, work, z, gauss_error, z)
 end
 
 function _cold_initial_electric!(ex, model::YeeColdElectronFluid{T}, density, primitive) where {T}
@@ -299,13 +366,7 @@ function init!(model::YeeColdElectronFluid{T}) where {T}
         _cold_copy_fields!(candidate, model.fields)
         _cold_initial_electric!(candidate.E[1], model, model.density, model._stage.flux)
 
-        z = zero(_YeeColdElectronQ)
-        ledger = _YeeColdElectronWork(ntuple(_ -> z, 8))
-        history = _YeeColdElectronHistory(
-            _cold_total_kinetic(model, model.density, model.momentum),
-            _cold_total_field(model, candidate), z, ledger, ledger, z,
-            _cold_gauss_error(model, model.density, candidate.E[1]), z,
-        )
+        history = _electron_fluid_initial_history(model, candidate)
         copyto!(model.fields.E[1], candidate.E[1])
         for a in model.last_impulse
             fill!(a, zero(T))
@@ -353,6 +414,30 @@ function _cold_force!(
     return (kinetic = dx * kinetic, work = dx * work)
 end
 
+function _electron_fluid_transport_row!(s, i, ni, h, dx, mass, q, ::Type{T}) where {T}
+    left = _cold_previous(i, length(s.density))
+    ideal_n = ni - (s.flux[i] - s.flux[left]) / dx
+    new_n = _cold_represent(T, ideal_n, "transport density")
+    new_n > zero(T) ||
+        throw(ArgumentError("electron-fluid transport density must remain positive in storage"))
+    s.density[i] = new_n
+    half_p = _cold_vector(s.half, i)
+    ideal_p = ntuple(3) do c
+        flux = s.momentum_flux[c]
+        half_p[c] - (flux[i] - flux[left]) / dx
+    end
+    for c = 1:3
+        s.advected[c][i] = ideal_p[c] == half_p[c] ? s.half[c][i] :
+                          _cold_represent(T, ideal_p[c], "transport momentum")
+    end
+    stored_p = _cold_vector(s.advected, i)
+    for c = 2:3
+        impulse = q * h * (half_p[c] + stored_p[c]) / (2mass)
+        s.impulse[c][i] = _cold_represent(T, impulse, "transverse current impulse")
+    end
+    return ideal_n, ideal_p, _cold_sample(_cold_kinetic(stored_p, _exact_rational(new_n), mass))
+end
+
 function _cold_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q) where {T}
     s = model._stage
     n = model.density
@@ -388,33 +473,62 @@ function _cold_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q) where 
     for i in eachindex(n)
         left = _cold_previous(i, count)
         ni = _exact_rational(n[i])
-        ideal_n = ni - (s.flux[i] - s.flux[left]) / dx
-        new_n = _cold_represent(T, ideal_n, "transport density")
-        new_n > zero(T) ||
-            throw(ArgumentError("cold-electron transport density must remain positive in storage"))
-        s.density[i] = new_n
-        half_p = _cold_vector(s.half, i)
-        ideal_p = ntuple(3) do c
-            flux = s.momentum_flux[c]
-            half_p[c] - (flux[i] - flux[left]) / dx
-        end
-        for c = 1:3
-            s.advected[c][i] = ideal_p[c] == half_p[c] ? s.half[c][i] :
-                              _cold_represent(T, ideal_p[c], "transport momentum")
-        end
-        stored_p = _cold_vector(s.advected, i)
-        for c = 2:3
-            impulse = q * h * (half_p[c] + stored_p[c]) / (2mass)
-            s.impulse[c][i] = _cold_represent(T, impulse, "transverse current impulse")
-        end
+        ideal_n, ideal_p, stored_kinetic =
+            _electron_fluid_transport_row!(s, i, ni, h, dx, mass, q, T)
         arriving_energy = ni * s.specific_kinetic[i] -
                           (s.kinetic_flux[i] - s.kinetic_flux[left]) / dx
         mixing_loss = arriving_energy - _cold_kinetic(ideal_p, ideal_n, mass)
         mixing_loss >= 0 || error("cold-electron donor mixing violated kinetic convexity")
         loss += _cold_sample(mixing_loss)
-        kinetic += _cold_sample(_cold_kinetic(stored_p, _exact_rational(new_n), mass))
+        kinetic += stored_kinetic
     end
     return (kinetic = dx * kinetic, loss = dx * loss)
+end
+
+_barotropic_sound_squared(κ, density, mass) = 2κ * _exact_rational(maximum(density)) / mass
+
+function _barotropic_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q) where {T}
+    s, density = model._stage, model.density
+    κ = _exact_rational(model.pressure_coefficient)
+    speed = _scaled_positive_rational_root(
+        T, _barotropic_sound_squared(κ, density, mass), RoundUp,
+    )
+    for i in eachindex(density)
+        ni = _exact_rational(density[i])
+        s.donor[i] = _exact_rational(s.half[1][i]) / (mass * ni)
+        # The barotropic flux uses pressure in the cold transport's scalar scratch.
+        s.specific_kinetic[i] = κ * ni^2
+    end
+    speed += maximum(abs, s.donor)
+    # The density update is a positive combination of this and both adjacent
+    # densities when h*speed < dx and speed bounds every |u_x|.
+    h * speed < dx ||
+        throw(ArgumentError("barotropic electron transport requires dt*(max|u_x|+max sound speed) < dx"))
+    half = h / 2
+    for i in eachindex(density)
+        j = _cold_next(i, length(density))
+        left_n, right_n = _exact_rational(density[i]), _exact_rational(density[j])
+        ul, ur = s.donor[i], s.donor[j]
+        left_p, right_p = _cold_vector(s.half, i), _cold_vector(s.half, j)
+        s.flux[i] = half * ((left_p[1] + right_p[1]) / mass - speed * (right_n - left_n))
+        pressure = s.specific_kinetic[i] + s.specific_kinetic[j]
+        for c in 1:3
+            flux = left_p[c] * ul + right_p[c] * ur - speed * (right_p[c] - left_p[c])
+            s.momentum_flux[c][i] = half * (c == 1 ? flux + pressure : flux)
+        end
+        s.impulse[1][i] = _cold_represent(T, q * s.flux[i], "longitudinal current impulse")
+    end
+
+    kinetic = internal = ideal_energy = zero(_YeeColdElectronQ)
+    for i in eachindex(density)
+        ni = _exact_rational(density[i])
+        ideal_n, ideal_p, stored_kinetic =
+            _electron_fluid_transport_row!(s, i, ni, h, dx, mass, q, T)
+        kinetic += stored_kinetic
+        internal += κ * abs2(_exact_rational(s.density[i]))
+        ideal_energy += _cold_sample(_cold_kinetic(ideal_p, ideal_n, mass)) + κ * ideal_n^2
+    end
+    return (kinetic = dx * kinetic, internal = dx * internal, ideal_energy = dx * ideal_energy)
 end
 
 function _cold_charge_stage(model, dx, q)
@@ -458,10 +572,53 @@ function _cold_rest_limit(density, h, dx, c, q, mass)
     return nothing
 end
 
+function _electron_fluid_rest_limit(model, density, h, dx, c, q, mass)
+    _cold_rest_limit(density, h, dx, c, q, mass)
+    _barotropic_electrons(model) || return nothing
+    κ = _exact_rational(model.pressure_coefficient)
+    frequency_squared = 4 * _barotropic_sound_squared(κ, density, mass) / dx^2 +
+                        q^2 * _exact_rational(maximum(density)) / mass
+    h^2 * frequency_squared < 4 ||
+        throw(ArgumentError("dt must be below the coupled plasma and acoustic rest limit"))
+    return nothing
+end
+
+function _electron_fluid_step_history(
+    old::_YeeColdElectronHistory, common, transport, kicked_energy, old_internal, charge,
+)
+    last = _YeeColdElectronWork((
+        common.kinetic, common.field, common.lorentz, common.kick,
+        transport.loss, transport.kinetic - kicked_energy + transport.loss,
+        common.field_source, charge.charge_change,
+    ))
+    cumulative = _YeeColdElectronWork(map(+, Tuple(old.cumulative), Tuple(last)))
+    return _YeeColdElectronHistory(
+        old.initial_kinetic, old.initial_field, old.initial_charge, last, cumulative,
+        charge.continuity, charge.gauss, charge.ampere,
+    )
+end
+
+function _electron_fluid_step_history(
+    old::_YeeBarotropicElectronHistory, common, transport, kicked_energy, old_internal, charge,
+)
+    last = _YeeBarotropicElectronWork((
+        common.kinetic, transport.internal - old_internal, common.field,
+        common.lorentz, common.kick,
+        transport.ideal_energy - kicked_energy - old_internal,
+        transport.kinetic + transport.internal - transport.ideal_energy,
+        common.field_source, charge.charge_change,
+    ))
+    cumulative = _YeeBarotropicElectronWork(map(+, Tuple(old.cumulative), Tuple(last)))
+    return _YeeBarotropicElectronHistory(
+        old.initial_kinetic, old.initial_internal, old.initial_field, old.initial_charge,
+        last, cumulative, charge.continuity, charge.gauss, charge.ampere,
+    )
+end
+
 """
     step!(model::YeeColdElectronFluid, dt)
 
-Advance the coupled pressureless fluid and Maxwell fields by a constant timestep.
+Advance the coupled electron fluid and Maxwell fields by a constant timestep.
 The first accepted step fixes `dt` for the trajectory. The electric stage receives
 the signed face density flux and the transverse fluid current. Failed steps
 leave all public state and history intact. Returns the model.
@@ -486,15 +643,16 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         h, dx = _exact_rational(dtT), _exact_rational(only(model.g.dx))
         mass, q = _exact_rational(model.electron_mass), _exact_rational(model.electron_charge)
         c = _exact_rational(model.c)
-        _cold_rest_limit(model.density, h, dx, c, q, mass)
-        old_kinetic, old_field, _ = _cold_live_energies(model, old)
+        _electron_fluid_rest_limit(model, model.density, h, dx, c, q, mass)
+        old_kinetic, old_field, _, old_internal = _cold_live_energies(model, old)
 
         s = model._stage
         first_kick = _cold_force!(
             s.half, model.momentum, model.density, model.fields, mass, q, h / 2, dx, T,
         )
-        transport = _cold_transport!(model, h, dx, mass, q)
-        _cold_rest_limit(s.density, h, dx, c, q, mass)
+        transport = _barotropic_electrons(model) ? _barotropic_transport!(model, h, dx, mass, q) :
+                    _cold_transport!(model, h, dx, mass, q)
+        _electron_fluid_rest_limit(model, s.density, h, dx, c, q, mass)
         _yee_validate_impulse(s.impulse, model.g)
         _yee_candidate_step!(s.fields, model.fields, model.g, dtT, model.c, s.impulse)
         _cold_fields(s.fields, model.g)
@@ -504,20 +662,17 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
 
         charge = _cold_charge_stage(model, dx, q)
         lorentz = first_kick.work + final_kick.work
-        last = _YeeColdElectronWork((
-            final_kick.kinetic - old_kinetic,
-            _cold_total_field(model, s.fields) - old_field,
-            lorentz,
-            first_kick.kinetic - old_kinetic + final_kick.kinetic - transport.kinetic - lorentz,
-            transport.loss,
-            transport.kinetic - first_kick.kinetic + transport.loss,
-            _yee_source_work_rational(model.fields.E, s.fields.E, s.impulse, only(model.g.dx)),
-            charge.charge_change,
-        ))
-        cumulative = _YeeColdElectronWork(map(+, Tuple(old.cumulative), Tuple(last)))
-        history = _YeeColdElectronHistory(
-            old.initial_kinetic, old.initial_field, old.initial_charge, last, cumulative,
-            charge.continuity, charge.gauss, charge.ampere,
+        common = (
+            kinetic = final_kick.kinetic - old_kinetic,
+            field = _cold_total_field(model, s.fields) - old_field,
+            lorentz = lorentz,
+            kick = first_kick.kinetic - old_kinetic + final_kick.kinetic - transport.kinetic - lorentz,
+            field_source = _yee_source_work_rational(
+                model.fields.E, s.fields.E, s.impulse, only(model.g.dx),
+            ),
+        )
+        history = _electron_fluid_step_history(
+            old, common, transport, first_kick.kinetic, old_internal, charge,
         )
 
         copyto!(model.density, s.density)
@@ -536,11 +691,19 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
     end
 end
 
-function _cold_work_diagnostics(work)
+function _cold_work_diagnostics(work::_YeeColdElectronWork)
     return merge(work, (
         field_residual = work.field_change + work.field_source,
         force_source_residual = work.lorentz_work - work.field_source,
         physical_total_change = work.kinetic_change + work.field_change,
+    ))
+end
+
+function _cold_work_diagnostics(work::_YeeBarotropicElectronWork)
+    return merge(work, (
+        field_residual = work.field_change + work.field_source,
+        force_source_residual = work.lorentz_work - work.field_source,
+        physical_total_change = work.kinetic_change + work.internal_change + work.field_change,
     ))
 end
 
@@ -562,10 +725,10 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
         _cold_fluid_data(model.density, model.momentum, only(model.g.n))
         _cold_fields(model.fields, model.g)
         history = deepcopy(_cold_history(model))
-        kinetic, field, charge = _cold_live_energies(model, history)
+        kinetic, field, charge, internal = _cold_live_energies(model, history)
         _cold_gauss_error(model, model.density, model.fields.E[1]) == history.gauss_error ||
             throw(ArgumentError("cold-electron Gauss receipt differs from the stored fields"))
-        return (
+        result = (
             time = model.time[], step = model.step[],
             kinetic_energy = kinetic,
             field_energy = field,
@@ -576,6 +739,8 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
             gauss_error = history.gauss_error,
             longitudinal_ampere_error = history.longitudinal_ampere_error,
         )
+        _barotropic_electrons(model) || return result
+        return merge(result, (internal_energy = internal,))
     finally
         _cold_release(model)
     end

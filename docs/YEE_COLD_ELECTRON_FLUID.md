@@ -1,16 +1,17 @@
-# Finite-mass cold electrons on a periodic Yee grid
+# Finite-mass electrons on a periodic Yee grid
 
-`YeeColdElectronFluid` evolves nonrelativistic, pressureless electrons with a
+`YeeColdElectronFluid` evolves nonrelativistic electrons with a
 fixed ion charge profile and self-consistent Maxwell fields. In normalized
 units with `ε₀ = 1` and `μ₀ = 1/c²`, its variables are electron number density
 `n`, momentum density `P = m n u`, and staggered fields `E` and `B`. The
 stored density and momentum have one degree of freedom at each periodic Yee
 node. The model advances the following system in one spatial dimension with
-all three components of momentum and both fields.
+all three components of momentum and both fields. The default has zero
+pressure; the optional barotropic law is described below.
 
 ```text
 ∂ₜ n + ∂ₓ(n uₓ) = 0
-∂ₜ P + ∂ₓ(uₓ P) = q n E + (q/m) P × B
+∂ₜ P + ∂ₓ(uₓ P + pₑ eₓ) = q n E + (q/m) P × B
 ∂ₜ E = c² curl B − J
 ∂ₜ B = −curl E
 J = (q/m) P,    ρ = ρᵢ + q n,    q < 0
@@ -19,8 +20,8 @@ J = (q/m) P,    ρ = ρᵢ + q n,    q < 0
 The constructor takes an immutable copy of the nonnegative `ion_charge` profile.
 The ions contribute charge to Gauss's law and have zero current. This is a
 standalone CPU Float32/Float64 fluid-Maxwell model. Finite-mass quasineutral Hall
-coupling, mobile ions, electron thermal pressure, relativistic inertia and
-higher-dimensional transport are separate capabilities. The pressureless
+coupling, mobile ions, independent temperature evolution, relativistic
+inertia and higher-dimensional transport remain open. The pressureless
 single-fluid state describes single-valued velocity and uses donor mixing where
 different velocities enter the same node. It cannot resolve kinetic
 multistreaming. The nonrelativistic equations apply at fluid speeds small
@@ -88,6 +89,29 @@ storage and advancing time before committing fields, fluid, impulse and
 diagnostics together. The model requires nearest rounding, gradual underflow,
 and rejects overlapping model operations.
 
+## Barotropic pressure
+
+Set `pressure_coefficient=K` with `K>0` to use `pₑ=K n²`. Only the
+longitudinal momentum flux receives the pressure term. The pressure law
+implies internal energy density `K n²` and sound speed squared `2 K n/m`.
+The electron equation remains barotropic, with no independent temperature
+variable or heat source.
+
+After the first Lorentz half-kick, a Rusanov flux advances the conserved
+vector `U=(n,P)`. For each periodic face it uses the two physical fluxes
+`(n*uₓ, uₓ*P + pₑ*eₓ)` and subtracts `a*(U_right-U_left)` from their sum
+before multiplying by `h/2`. The constant stage speed `a` is the exact
+maximum of `abs(uₓ)` plus an upward bound on the maximum sound speed.
+With `h*a < dx`, each exact density update is a positive combination of
+the current node and the two neighbors. An unresolved positive density in
+grid precision rejects the step. The same signed density flux, including
+its numerical diffusion, drives longitudinal Ampère.
+
+An additional step guard compares the plasma frequency and the acoustic
+envelope `2 max(sound_speed)/dx` at the incoming and transported densities.
+This guard complements the transverse Yee/plasma envelope and the Rusanov
+transport bound. Coupled wave stability and dispersion remain to be measured.
+
 ## Charge and work diagnostics
 
 Before the final density and source rounding,
@@ -125,6 +149,15 @@ significands before summation. This bounds denominator growth over many cells
 while retaining a wider diagnostic range than the fluid storage precision.
 Totals, charge and the represented residuals are returned as rationals.
 
+Barotropic diagnostics add `internal_energy` and report `internal_change`.
+`transport_work` is the signed change in kinetic plus internal energy across
+the unrounded transport candidate, with the same local kinetic sampling.
+`transport_storage` compares stored transport with that candidate. In this
+policy the fluid work closes as
+`ΔK + Δinternal = lorentz_work + kick_storage + transport_work + transport_storage`.
+The sign of the complete numerical transport change is reported as measured
+by these terms. Physical total change includes the internal reservoir.
+
 ## Persistence
 
 `save_checkpoint` and `load_checkpoint!` store and restore the synchronized
@@ -135,6 +168,9 @@ profile, coefficients and initial longitudinal mean policy. The saved state
 includes the fixed timestep phase, density, momentum, fields, last impulse and
 work history. Destination arrays retain their identities. Scratch data are
 rebuilt from the restored synchronized state on the next step.
+The original cold policy uses schema 1. The barotropic policy uses schema 2
+with the pressure coefficient and kinetic/internal transport receipts.
 
-Independent plasma-wave, transport, charge/work, rollback, restart and
-resource qualification remain open on the supported Julia runtimes.
+Independent plasma and acoustic waves, transport and positivity at the
+admission boundary, charge/work, rollback, restart and performance
+qualification remain open on the supported Julia runtimes.

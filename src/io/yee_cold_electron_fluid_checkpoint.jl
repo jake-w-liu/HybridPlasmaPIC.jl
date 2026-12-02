@@ -3,25 +3,34 @@ const _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS = (
     :time, :step, :last_dt, :density, :momentum, :fields, :last_impulse, :history,
 )
 
-_cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T} = (
-    T = T,
-    ncell = model.g.n,
-    L = model.g.L,
-    dx = model.g.dx,
-    periodic = model.g.periodic,
-    c = model.c,
-    ion_charge = model.ion_charge,
-    electron_mass = model.electron_mass,
-    electron_charge = model.electron_charge,
-    mean_electric_x = model.mean_electric_x,
-)
+function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
+    config = (
+        T = T,
+        ncell = model.g.n,
+        L = model.g.L,
+        dx = model.g.dx,
+        periodic = model.g.periodic,
+        c = model.c,
+        ion_charge = model.ion_charge,
+        electron_mass = model.electron_mass,
+        electron_charge = model.electron_charge,
+        mean_electric_x = model.mean_electric_x,
+    )
+    _barotropic_electrons(model) || return config
+    return merge(config, (pressure_coefficient = model.pressure_coefficient,))
+end
+
+_electron_fluid_checkpoint_policy(model) = _barotropic_electrons(model) ?
+    (2, :barotropic_rusanov_boris_sourced_yee_v2) :
+    (1, :conservative_donor_boris_sourced_yee_v1)
 
 function _cold_checkpoint_locked(model::YeeColdElectronFluid)
     _cold_storage(model)
+    schema, policy = _electron_fluid_checkpoint_policy(model)
     return (
         integrator = :yee_cold_electron_fluid,
-        schema_version = 1,
-        integrator_policy = :conservative_donor_boris_sourced_yee_v1,
+        schema_version = schema,
+        integrator_policy = policy,
         field_phase = :synchronized,
         config = _cold_checkpoint_config(model),
         time = model.time[],
@@ -44,7 +53,7 @@ function _checkpoint_state(model::YeeColdElectronFluid)
     end
 end
 
-function _cold_validate_work(work)
+function _cold_validate_work(work::_YeeColdElectronWork)
     all(isfinite, work) && work.transport_loss >= 0 ||
         throw(ArgumentError("cold-electron checkpoint work must be finite with nonnegative transport loss"))
     work.kinetic_change ==
@@ -53,10 +62,29 @@ function _cold_validate_work(work)
     return nothing
 end
 
+function _cold_validate_work(work::_YeeBarotropicElectronWork)
+    all(isfinite, work) &&
+        work.kinetic_change + work.internal_change ==
+        work.lorentz_work + work.kick_storage + work.transport_work + work.transport_storage ||
+        throw(ArgumentError("barotropic electron checkpoint fluid work ledger does not close"))
+    return nothing
+end
+
+_electron_fluid_validate_transport_history(::_YeeColdElectronHistory) = nothing
+function _electron_fluid_validate_transport_history(history::_YeeBarotropicElectronHistory)
+    isfinite(history.initial_internal) && history.initial_internal > 0 ||
+        throw(ArgumentError("barotropic electron checkpoint internal energy must be positive"))
+    return nothing
+end
+
+_electron_fluid_check_transport_loss(history::_YeeColdElectronHistory) =
+    history.last.transport_loss <= history.cumulative.transport_loss
+_electron_fluid_check_transport_loss(::_YeeBarotropicElectronHistory) = true
+
 function _cold_validate_history(saved, model, fields)
     history = saved.history
-    history isa _YeeColdElectronHistory ||
-        throw(ArgumentError("unsupported cold-electron checkpoint history"))
+    expected = _barotropic_electrons(model) ? _YeeBarotropicElectronHistory : _YeeColdElectronHistory
+    history isa expected || throw(ArgumentError("electron-fluid checkpoint history policy differs"))
     all(x -> isfinite(x) && x >= 0, (
         history.initial_kinetic, history.initial_field, history.continuity_error,
         history.gauss_error, history.longitudinal_ampere_error,
@@ -64,6 +92,8 @@ function _cold_validate_history(saved, model, fields)
         throw(ArgumentError("invalid cold-electron checkpoint history scales"))
     _cold_validate_work(history.last)
     _cold_validate_work(history.cumulative)
+    _electron_fluid_validate_transport_history(history)
+    _barotropic_live_internal(model, saved.density, history)
 
     kinetic = _cold_total_kinetic(model, saved.density, saved.momentum)
     field = _cold_total_field(model, fields)
@@ -75,7 +105,7 @@ function _cold_validate_history(saved, model, fields)
         charge == history.initial_charge + history.cumulative.charge_change &&
         gauss == history.gauss_error && abs(charge) <= volume * gauss &&
         abs(history.last.charge_change) <= volume * history.continuity_error &&
-        history.last.transport_loss <= history.cumulative.transport_loss ||
+        _electron_fluid_check_transport_loss(history) ||
         throw(ArgumentError("cold-electron checkpoint history does not match physical state"))
 
     if iszero(saved.step)
@@ -98,9 +128,10 @@ end
 function _validate_checkpoint_state(saved, model::YeeColdElectronFluid{T}) where {T}
     _cold_arithmetic(T)
     _validate_checkpoint_container(saved, _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS)
+    schema, policy = _electron_fluid_checkpoint_policy(model)
     length(keys(saved)) == length(_YEE_COLD_ELECTRON_CHECKPOINT_FIELDS) &&
-        saved.integrator === :yee_cold_electron_fluid && saved.schema_version === 1 &&
-        saved.integrator_policy === :conservative_donor_boris_sourced_yee_v1 &&
+        saved.integrator === :yee_cold_electron_fluid && saved.schema_version === schema &&
+        saved.integrator_policy === policy &&
         saved.field_phase === :synchronized ||
         throw(ArgumentError("unsupported cold-electron checkpoint schema or stage policy"))
     config = _cold_checkpoint_config(model)
@@ -131,8 +162,8 @@ function _validate_checkpoint_state(saved, model::YeeColdElectronFluid{T}) where
         saved.density, saved.momentum..., fields.E..., fields.B..., saved.last_impulse...,
     ))
     if saved.step > 0
-        _cold_rest_limit(
-            saved.density, _exact_rational(saved.last_dt), _exact_rational(only(model.g.dx)),
+        _electron_fluid_rest_limit(
+            model, saved.density, _exact_rational(saved.last_dt), _exact_rational(only(model.g.dx)),
             _exact_rational(model.c), _exact_rational(model.electron_charge),
             _exact_rational(model.electron_mass),
         )
@@ -169,9 +200,10 @@ end
     save_checkpoint(path, model::YeeColdElectronFluid)
     load_checkpoint!(model::YeeColdElectronFluid, path)
 
-Save or restore an initialized synchronized cold-electron state, including the
-constant timestep phase, physical fields and conservative source history.
+Save or restore an initialized synchronized electron-fluid state, including the
+fixed timestep phase, physical fields and conservative source history.
 The configured fixed ion profile and geometry must match the destination.
+Schema 2 additionally retains the fixed barotropic pressure law and work history.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)
