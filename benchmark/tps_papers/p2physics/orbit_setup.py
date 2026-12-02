@@ -34,6 +34,9 @@ def production_setup(root, grid, amplitude=.1):
         from half_range import HalfRangeMaxwellExterior,ExteriorParameters
         from passing_response import PassingResponse
         eq=equilibrium(amplitude)
+        audit=eq.audit_ion_density(length=32.)
+        if not audit['positive'] or audit['minimum_potential']<0 or audit['face_potential']>1e-10:
+            raise ValueError('invalid Poisson-compatible open source')
         gp=source_parameters(eq,n=n,degree=p,length=32.,ky=.35,omega_c=1.5,
                              energy_order=e,subcells=2,orbit_degree=od,geometry_order=32)
         trapped=TrappedPopulations(eq,gp,perpendicular_degree=2,max_energy_panel_width=width,

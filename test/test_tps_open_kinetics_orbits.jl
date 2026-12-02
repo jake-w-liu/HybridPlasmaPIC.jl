@@ -61,10 +61,18 @@ end
         end
         return r
     end
+    audit = K.audit_open_source(g.src)
+    @test 1e-3 < audit.minimum_ion_density < 2e-3 && audit.face_potential < 1e-10
+    @test audit.minimum_ion_density ≈ TPSTrapped.densities(g.src, audit.position).ion atol = 2e-11
+    @test_throws ArgumentError K.orbit_model(;
+        source = TPSTrapped.reference_source(; corrugation = 50.0),
+    )
     @test K._orbit_phi(g.src, big"2.37") ≈ first(TPSTrapped.potential(g.src, 2.37)) atol = 4e-14
     @test all(o -> isfinite(sum(o.width)) && minimum(o.width) > 0 && o.h < 0, g.trapped)
     @test length(g.passing) == 6 && all(o -> !o.periodic && o.h > 0, g.passing)
     j = K.orbit_action(g, s, f)
+    @test K.orbit_matrix(g, s) * f ≈ j rtol = 2e-12
+    @test K.orbit_matrix(g, s; population = :passing)[:, 3m+1:5m] == zeros(3m, 2m)
     np = length(g.beta)
     jb = K.orbit_action(g, s, f; population = :beam)
     plateau = K.orbit_action(g, s, f; population = :plateau)

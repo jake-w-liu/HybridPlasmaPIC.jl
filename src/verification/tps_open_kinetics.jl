@@ -90,12 +90,7 @@ function cold_core(;
     z = quad.x
     right = sqrt.((2 .* (0:degree) .+ 1) ./ dx)
     left = right .* (-1.0) .^ (0:degree)
-    basis = ones(Base.length(z), d)
-    d > 1 && (basis[:, 2] = z)
-    for l = 2:degree
-        basis[:, l+1] = ((2l - 1) .* z .* basis[:, l] .- (l - 1) .* basis[:, l-1]) ./ l
-    end
-    basis .*= transpose(right)
+    basis = _legendre(z, d) .* transpose(right)
     volume = [i > j && isodd(i - j) ? 2right[i] * right[j] : 0.0 for i = 1:d, j = 1:d]
     central = (right * right' - left * left') / 2 - volume
     penalty = (right * right' + left * left') / 2
@@ -232,6 +227,7 @@ end
 
 include("tps_open_kinetics_exterior.jl")
 include("tps_open_kinetics_orbits.jl")
+include("tps_open_kinetics_matrix.jl")
 include("tps_open_kinetics_geometry.jl")
 
 end
