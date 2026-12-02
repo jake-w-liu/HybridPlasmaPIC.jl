@@ -1,5 +1,7 @@
 # Forecast the positive-phase ion-acoustic onset
 
+For new native particle runs, see [Forecast from fresh retained histories](FRESH.md). The commands below reproduce the **conditional archived experiment** (33 of 36 in-bracket predictions; three misses), not an independent stochastic preparation.
+
 This benchmark has two inputs with different roles. `generate.jl` predicts the crossing from the three initial electron/proton observations at τ = 160.1125 and the prescribed mirror driver. `observed.jl` estimates margins from all six observation times per preparation. The forecast never reads those later observations, archived crossing times, or the reference landscape.
 
 From the package root, with Julia and Python 3.11+ with NumPy installed:
