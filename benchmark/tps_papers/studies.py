@@ -172,7 +172,10 @@ def plan(selected, papers, prepared_root=None, history_pins=()):
     drivers = Path('primary/drivers')
     if generate_preps or 'p3-forces' in selected:
         # Use the decoder's named driver files, never the archive as the particle generator's input.
-        from prepare.driver import DRIVERS
+        if __package__:
+            from .prepare.driver import DRIVERS
+        else:
+            from prepare.driver import DRIVERS
         falls = ['0.15']
         if generate_preps:
             falls.append('0.3')

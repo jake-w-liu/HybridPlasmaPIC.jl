@@ -75,6 +75,9 @@ function contour_nodes(k)
 end
 
 function count_contour(observe, output; maxlevel = 4)
+    isempty(readdir(output)) || error("refusing to overwrite an existing census")
+    witness = joinpath(output, "node-sha256.tsv")
+    write(witness, "")
     cache = Dict{ComplexF64,Any}()
     previous = Dict{String,Int}()
     for level = 0:maxlevel
@@ -84,11 +87,10 @@ function count_contour(observe, output; maxlevel = 4)
             row = observe(z)
             cache[z] = row
             # Preserve every raw point, including on a failed convergence gate.
-            open(
-                io -> TOML.print(io, Dict("lambda" => [real(z), imag(z)], "determinants" => row)),
-                joinpath(output, "node_$(length(cache)).toml"),
-                "w",
-            )
+            bytes = sprint(io -> TOML.print(io, Dict("lambda" => [real(z), imag(z)], "determinants" => row)))
+            digest = bytes2hex(sha256(bytes)) # bind original producer bytes, not a post-hoc rehash
+            write(joinpath(output, "node_$(length(cache)).toml"), bytes)
+            open(io -> println(io, length(cache), '\t', digest), witness, "a")
         end
         integers = Dict{String,Int}()
         step = 0.0

@@ -183,3 +183,36 @@ It reports profile changes; equal branch ranking is not exact profile
 convergence. The checker also reconstructs full DG/velocity-trace parity and
 both signed half-range particle powers (independent weighted-polynomial QR),
 in addition to direct face photon flux and per-population work.
+
+### Independent complete bounded-census certificate
+
+```sh
+"$PYTHON" -B "$P/verify_full_census.py" "$P2_ARCHIVE" "$OUT/fresh-contour" \
+    --output "$OUT/verified-native-full-census.json"
+"$PYTHON" -B "$P/tps_full_census_test.py"
+```
+
+Run the first command only after `census.jl ... full` finishes. The checker is
+independent of the generator. It binds the native node byte inventory to its
+contemporaneous `node-sha256.tsv`, reconstructs the 6/24/6/24 CCW grid and
+successive doubled grids from scratch, checks all 12 absolute log determinants
+and physical action/parity diagnostics, and computes 6 controlled/open ratio
+windings via differences of unit-phasor arguments (radians). It checks the
+closing edge, grid stability, phase resolution, zero boundary counts and the
+actual stopping round against every level and the final native `complete.toml`.
+Then it compares all shared physical logdet samples, independently unwinds the
+pinned accepted reference contours, and counts 13 distinct identified interior
+modal checkpoints across the four terminations (7 open, 6 returned). Archived
+poles are a post-solve cross-check, never the supplier of the native count.
+
+Success is exit **0** and `complete: true`. Refusal is **1**, with no new output.
+An explicit `--audit-prefix` prints `complete: false` and returns **3** even for
+a valid prefix; it never accepts `--output`. A corner is not a prefix of a
+completed count. `--output` atomically creates a **new** external JSON; it never
+overwrites an older receipt. For a generator already running before hash
+receipts were implemented, an independent concurrent observer can supply
+`FULL_DIR.node-sha256.tsv` beside the directory (or use `--witness FILE`).
+Each line is contiguous decimal file ID, TAB, lowercase SHA-256 of original
+bytes. Do not manufacture a witness from untrusted final files. This checks
+integrity relative to the witness, not provenance against a coordinated
+rewrite of the producer, all samples and the witness.
