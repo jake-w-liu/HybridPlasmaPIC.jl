@@ -1,0 +1,276 @@
+import SHA
+
+const _DCP_MANIFEST = "cuda-slab-es.manifest"
+const _DCP_GENERATION = "cuda-slab-es-"
+const _DCP_STATE_KEYS = (
+    :integrator, :schema, :configuration, :rank, :owned, :phase,
+    :fields, :species, :transfer, :device_uuid,
+)
+
+_dcp_phase(st) = (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
+_dcp_owned(st) = (st.slab.lower, st.slab.upper)
+
+function _dcp_snapshot_locked(st)
+    _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
+    return _dcp_gpu(st, "owned snapshot") do
+        _dcp_ready(st)
+        (
+            integrator = :cuda_mpi_slab_es_d1, schema = 1, configuration = st.configuration,
+            rank = st.rank, owned = _dcp_owned(st), phase = _dcp_phase(st),
+            fields = (rho = Array(st.fields.rho), Ex = Array(st.fields.Ex)),
+            species = [_ch_host_particle(ps) for ps in st.species],
+            transfer = st.transfer, device_uuid = st.device_uuid,
+        )
+    end
+end
+
+"""
+    cuda_mpi_electrostatic_host_snapshot(st)
+
+Collectively verify the ready phase and copy only this rank's owned arrays to
+ordinary host storage. No global particle or field arrays are assembled.
+"""
+function _CH.cuda_mpi_electrostatic_host_snapshot(st::_ResidentCUDAMPIES)
+    return _dcp_operation(st, :snapshot) do
+        _dcp_snapshot_locked(st)
+    end
+end
+
+function _dcp_path(st, dir)
+    local_path = _dcp_stage(st, "checkpoint directory name") do
+        dir isa AbstractString || throw(ArgumentError("MPI/CUDA slab directory must be a string"))
+        abspath(dir)
+    end
+    return _dcp_agree(st.comm, "checkpoint directory", local_path)
+end
+
+_dcp_filename(generation, rank) = joinpath(generation, "rank-$(rank).jls")
+_dcp_digest(path) = open(SHA.sha256, path, "r")
+
+function _dcp_checkpoint_phase(p, st)
+    _ch_keys(p, (:initialized, :time, :step, :last_dt))
+    _ces_phase(p.initialized, p.time, p.step, p.last_dt, st.configuration.dt)
+    isequal(p.time, _CH._fixed_step_replayed_time(st.configuration.dt, p.step)) ||
+        throw(ArgumentError("MPI/CUDA slab saved clock does not match its fixed-step replay"))
+    return nothing
+end
+
+function _dcp_manifest(m, st)
+    _ch_keys(m, (:integrator, :schema, :configuration, :phase, :generation, :sha256))
+    m.integrator === :cuda_mpi_slab_es_manifest && m.schema === 1 &&
+        typeof(m.configuration) === typeof(st.configuration) &&
+        isequal(m.configuration, st.configuration) ||
+        throw(ArgumentError("MPI/CUDA slab requires its exact saved layout and configuration"))
+    _dcp_checkpoint_phase(m.phase, st)
+    m.generation isa String && startswith(m.generation, _DCP_GENERATION) &&
+        basename(m.generation) == m.generation && !occursin('\\', m.generation) ||
+        throw(ArgumentError("invalid MPI/CUDA slab checkpoint generation name"))
+    m.sha256 isa Vector{UInt8} && length(m.sha256) == 32 * st.size ||
+        throw(ArgumentError("invalid MPI/CUDA slab checksum inventory"))
+    return nothing
+end
+
+function _dcp_shard(s, st, phase)
+    _ch_keys(s, _DCP_STATE_KEYS)
+    s.integrator === :cuda_mpi_slab_es_d1 && s.schema === 1 &&
+        typeof(s.configuration) === typeof(st.configuration) &&
+        isequal(s.configuration, st.configuration) &&
+        isequal(s.rank, st.rank) && isequal(s.owned, _dcp_owned(st)) &&
+        isequal(s.phase, phase) ||
+        throw(ArgumentError("MPI/CUDA slab rank snapshot policy, ownership or phase differs"))
+    s.transfer isa NTuple{2,Int} && all(>=(0), s.transfer) &&
+        (!iszero(phase.step) || s.transfer == (0, 0)) ||
+        throw(ArgumentError("invalid MPI/CUDA slab migration receipt"))
+    s.device_uuid isa String && !isempty(s.device_uuid) ||
+        throw(ArgumentError("invalid MPI/CUDA slab device provenance"))
+    _ch_keys(s.fields, (:rho, :Ex))
+    arrays = AbstractArray[]
+    for a in values(s.fields)
+        _ch_host_vector(a, Float64, _dcp_count(st.slab))
+        push!(arrays, a)
+    end
+    _ch_host_supported(values(s.fields))
+    s.species isa Vector && length(s.species) == length(st.species) ||
+        throw(ArgumentError("MPI/CUDA slab snapshot populations differ"))
+    for (i, p) in enumerate(s.species)
+        _ch_keys(p, _CH_PARTICLE_KEYS)
+        p.q isa Float64 && p.m isa Float64 && isequal((p.q, p.m), st.configuration.species[i]) ||
+            throw(ArgumentError("MPI/CUDA slab saved original particle factors differ"))
+        p.x isa Tuple{Vector{Float64}} && p.v isa NTuple{3,Vector{Float64}} &&
+            p.weight isa Vector{Float64} ||
+            throw(ArgumentError("MPI/CUDA slab requires ordinary host particle vectors"))
+        count = length(p.weight)
+        0 <= count <= _DCP_LIMIT || throw(ArgumentError("MPI/CUDA slab saved particle count exceeds capacity"))
+        physical = (p.x..., p.v..., p.weight)
+        foreach(a -> _ch_host_vector(a, Float64, count), physical)
+        _ch_host_vector(p.id, UInt64, count)
+        _ch_host_vector(p.tag, UInt32, count)
+        _ch_host_supported(physical)
+        all(x -> 0 <= x < only(st.configuration.L), only(p.x)) && all(>=(0), p.weight) ||
+            throw(ArgumentError("MPI/CUDA slab saved positions or weights are invalid"))
+        append!(arrays, (physical..., p.id, p.tag))
+    end
+    for i in eachindex(arrays), j = 1:(i-1)
+        _CH._particle_arrays_mightalias(arrays[i], arrays[j]) &&
+            throw(ArgumentError("MPI/CUDA slab snapshot physical arrays must be independent"))
+    end
+    return nothing
+end
+
+"""
+    save_mpi_checkpoint(dir, st::CUDAMPIElectrostaticStepper)
+
+Write each rank's owned state to a fresh generation in a shared directory.
+After all rank files are complete, atomically publish the common checksummed
+manifest. Prior generations remain available to existing readers.
+"""
+function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
+    return _dcp_operation(st, :checkpoint_save) do
+        base = _dcp_path(st, dir)
+        state = _dcp_snapshot_locked(st)
+        _dcp_stage(st, "owned checkpoint state") do
+            _dcp_checkpoint_phase(state.phase, st)
+            _dcp_shard(state, st, state.phase)
+        end
+        manifest_path = joinpath(base, _DCP_MANIFEST)
+        generation = _dcp_stage(st, "checkpoint generation") do
+            if st.rank == 0
+                mkpath(base)
+                if ispath(manifest_path)
+                    _dcp_manifest(Serialization.deserialize(manifest_path), st)
+                end
+                basename(mktempdir(base; prefix = _DCP_GENERATION, cleanup = false))
+            else
+                ""
+            end
+        end
+        generation = _DCPMPI.bcast(generation, 0, st.comm)
+        digest = _dcp_stage(st, "owned shard publication") do
+            filename = _dcp_filename(joinpath(base, generation), st.rank)
+            _CH._atomic_serialize(filename, state)
+            _dcp_digest(filename)
+        end
+        checksums = _DCPMPI.Allgather(digest, st.comm)
+        _dcp_stage(st, "checkpoint manifest publication") do
+            if st.rank == 0
+                manifest = (
+                    integrator = :cuda_mpi_slab_es_manifest, schema = 1,
+                    configuration = st.configuration, phase = state.phase,
+                    generation = generation, sha256 = checksums,
+                )
+                _dcp_manifest(manifest, st)
+                _CH._atomic_serialize(manifest_path, manifest)
+            end
+        end
+        manifest_path
+    end
+end
+
+function _dcp_restore!(st, state, phase)
+    prepared = _dcp_gpu(st, "resident checkpoint replacements") do
+        _dcp_storage(st)
+        fields = _CUDAESFields(_ch_device_vector(state.fields.rho), _ch_device_vector(state.fields.Ex))
+        particles = _ch_restore_particles(state.species)
+        _dcp_validate_particles(st, particles)
+        _ch_launch!(st, "restored slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(fields))
+        binding = [_ch_binding(ps) for ps in particles]
+        motion = [_dcp_motion(length(ps.weight)) for ps in particles]
+        recycled = _CHParticle[
+            _CH.ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+            for ps in st.species
+        ]
+        (fields, particles, binding, motion, recycled)
+    end
+    fields, particles, binding, motion, recycled = prepared
+    return _dcp_commit!(
+        st, particles, fields, binding, recycled, motion,
+        phase.time, phase.step, phase.last_dt, state.transfer,
+    )
+end
+
+"""
+    load_mpi_checkpoint!(st::CUDAMPIElectrostaticStepper, dir)
+
+Verify all saved rank checksums and ownership against the same rank-ordered
+layout. Prepare changed-count device replacements and restore stored fields
+and the synchronized clock only after every rank admits its candidates.
+"""
+function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir)
+    return _dcp_operation(st, :checkpoint_restore) do
+        base = _dcp_path(st, dir)
+        manifest = _dcp_stage(st, "checkpoint manifest read") do
+            st.rank == 0 ? Serialization.deserialize(joinpath(base, _DCP_MANIFEST)) : nothing
+        end
+        manifest = _DCPMPI.bcast(manifest, 0, st.comm)
+        state = _dcp_stage(st, "checksum and rank ownership validation") do
+            _dcp_manifest(manifest, st)
+            filename = _dcp_filename(joinpath(base, manifest.generation), st.rank)
+            begin_index = 32 * st.rank + 1
+            expected = view(manifest.sha256, begin_index:begin_index+31)
+            saved = open(filename, "r") do io
+                SHA.sha256(io) == expected ||
+                    throw(ArgumentError("MPI/CUDA slab rank checkpoint checksum differs"))
+                seekstart(io)
+                Serialization.deserialize(io)
+            end
+            _dcp_shard(saved, st, manifest.phase)
+            saved
+        end
+        _dcp_restore!(st, state, manifest.phase)
+    end
+end
+
+"""
+    cuda_mpi_electrostatic_diagnostics(st)
+
+Compute collective scalar charge, energy and projected Gauss diagnostics from
+an explicit rank-local snapshot. No full rank-owned fields are gathered.
+"""
+function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
+    return _dcp_operation(st, :diagnostics) do
+        s = _dcp_snapshot_locked(st)
+        local_mean, electric_mean, kinetic, field, counts = _dcp_stage(st, "local diagnostics") do
+            Q = _CH._exact_rational
+            n, dx = only(st.configuration.n), Q(only(st.configuration.dx))
+            particles = _CH.ParticleSet{1,Float64}[
+                _CH.ParticleSet{1,Float64}(p.x, p.v, p.weight, p.id, p.tag, p.q, p.m)
+                for p in s.species
+            ]
+            native(x, name) = _dcp_native(_CH._from_exact(Float64, x), name)
+            return (
+                native(_CH._exact_float_sum(s.fields.rho) / n, "diagnostic charge mean"),
+                native(_CH._exact_float_sum(s.fields.Ex) / n, "diagnostic electric mean"),
+                native(_CH._kinetic_energy_rational(particles), "diagnostic kinetic energy"),
+                native(dx * _CH._field_square_sum_exact((s.fields.Ex,)) / 2, "diagnostic field energy"),
+                Int64[length(p.weight) for p in particles],
+            )
+        end
+        values = _DCPMPI.Allreduce(Float64[local_mean, electric_mean, kinetic, field], +, st.comm)
+        total_counts = _DCPMPI.Allreduce(counts, +, st.comm)
+        incoming = Float64[0]
+        _dcp_sendrecv!(st, Float64[last(s.fields.Ex)], incoming, st.slab.right, st.slab.left, 41)
+        local_gauss = _dcp_stage(st, "periodic Gauss diagnostic") do
+            all(isfinite, values) || throw(ArgumentError("MPI/CUDA slab diagnostic global reduction is nonfinite"))
+            Q = _CH._exact_rational
+            dx, mean = Q(only(st.configuration.dx)), Q(values[1])
+            left = Q(only(incoming))
+            result = zero(Rational{BigInt})
+            for (rho, field) in zip(s.fields.rho, s.fields.Ex)
+                right = Q(field)
+                result = max(result, abs((right - left) / dx - Q(rho) + mean))
+                left = right
+            end
+            _dcp_native(_CH._from_exact(Float64, result), "diagnostic Gauss residual")
+        end
+        gauss = _DCPMPI.Allreduce(local_gauss, max, st.comm)
+        return (
+            rank = st.rank, owned = _dcp_owned(st), time = st.time, step = st.step,
+            global_counts = total_counts, projected_mean_charge = values[1],
+            electric_mean = values[2], kinetic_energy = values[3], electric_energy = values[4],
+            projected_gauss_error = gauss, last_local_migrants_sent = st.transfer[1],
+            last_local_migrants_received = st.transfer[2],
+            last_local_particle_payload_bytes =
+                (_DCP_WORDS * 8 * BigInt(st.transfer[1]), _DCP_WORDS * 8 * BigInt(st.transfer[2])),
+        )
+    end
+end

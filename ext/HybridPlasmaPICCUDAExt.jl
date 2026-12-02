@@ -87,5 +87,8 @@ include("cuda_electrostatic/checkpoint.jl")
 include("cuda_yee_em/kernels.jl")
 include("cuda_yee_em/evolution.jl")
 include("cuda_yee_em/checkpoint.jl")
+include("cuda_mpi_electrostatic/kernels.jl")
+include("cuda_mpi_electrostatic/evolution.jl")
+include("cuda_mpi_electrostatic/checkpoint.jl")
 
 end # module

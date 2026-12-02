@@ -1,0 +1,576 @@
+const _DCPMPI = _CH.MPI
+const _DCPMask = CUDA.CuArray{Int32,1,CUDA.DeviceMemory}
+const _DCP_LIMIT = min(_CH_INDEX_LIMIT, Int(typemax(Cint)) ÷ _DCP_WORDS)
+const _DCP_CONTEXT = "MPI/CUDA slab electrostatic"
+
+struct _DCPSlab
+    lower::Int
+    upper::Int
+    left::Int
+    right::Int
+end
+
+struct _DCPMotion
+    x::_CHF
+    vx::_CHF
+    masks::NTuple{3,_DCPMask}
+    scan::NTuple{3,_DCPMask}
+end
+
+mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
+    const comm::_DCPMPI.Comm
+    const rank::Int
+    const size::Int
+    const slab::_DCPSlab
+    const configuration::C
+    const context::CUDA.CuContext
+    const device::CUDA.CuDevice
+    const stream::CUDA.CuStream
+    const device_uuid::String
+    const species::Vector{_CHParticle}
+    binding::Vector{Tuple{_CHF,_CHF,_CHF,_CHF,_CHF,_CHI,_CHT}}
+    fields::_CUDAESFields
+    candidate::_CUDAESFields
+    motion::Vector{_DCPMotion}
+    recycled::Vector{_CHParticle}
+    const charge_halo::_CHF
+    const scratch::_CHF
+    const status::_CHStatus
+    initialized::Bool
+    time::Float64
+    step::Int
+    last_dt::Float64
+    transfer::NTuple{2,Int}
+    closed::Bool
+    const busy::Threads.Atomic{Bool}
+end
+
+_dcp_count(slab) = slab.upper - slab.lower + 1
+_dcp_stage(f, comm, label) = _CH._mpi_collective_stage(f, comm, _DCP_CONTEXT, label)
+_dcp_stage(f, st::_ResidentCUDAMPIES, label) = _dcp_stage(f, st.comm, label)
+
+function _dcp_agree(comm, label, value)
+    reference = _DCPMPI.bcast(value, 0, comm)
+    return _dcp_stage(comm, label) do
+        isequal(value, reference) ||
+            throw(ArgumentError("$_DCP_CONTEXT ranks disagree on $label"))
+        reference
+    end
+end
+
+function _dcp_gpu(f, st, label)
+    return _dcp_stage(st, label) do
+        _ch_scope(st.context, st.stream) do
+            try
+                result = f()
+                CUDA.synchronize(st.stream)
+                result
+            catch
+                CUDA.synchronize(st.stream)
+                rethrow()
+            end
+        end
+    end
+end
+
+function _dcp_operation(f, st, operation)
+    st.closed && throw(ArgumentError("MPI/CUDA slab communicator is closed"))
+    acquired = false
+    try
+        _dcp_stage(st, "operation admission") do
+            Threads.atomic_cas!(st.busy, false, true) == false ||
+                throw(ArgumentError("MPI/CUDA slab already has an active operation"))
+            acquired = true
+        end
+        _dcp_agree(st.comm, "operation", operation)
+        return f()
+    finally
+        acquired && Threads.atomic_xchg!(st.busy, false)
+    end
+end
+
+function _dcp_devices(comm, rank)
+    shared = _DCPMPI.Comm_split_type(comm, _DCPMPI.COMM_TYPE_SHARED, rank)
+    try
+        local_rank = Int(_DCPMPI.Comm_rank(shared))
+        dev, uuid = _dcp_stage(comm, "device discovery") do
+            CUDA.functional() || throw(ArgumentError("MPI/CUDA slab requires a functional CUDA device"))
+            visible = collect(CUDA.devices())
+            index = length(visible) == 1 ? 1 : local_rank + 1
+            index <= length(visible) ||
+                throw(ArgumentError("rank-local CUDA ordinal exceeds the visible devices"))
+            chosen = visible[index]
+            chosen, string(CUDA.parent_uuid(chosen))
+        end
+        bytes = collect(codeunits(uuid))
+        all_devices = _DCPMPI.Allgather(bytes, shared)
+        _dcp_stage(comm, "distinct physical GPUs") do
+            width = length(bytes)
+            identities = [String(copy(all_devices[i:i+width-1])) for i = 1:width:length(all_devices)]
+            allunique(identities) ||
+                throw(ArgumentError("MPI/CUDA slab ranks on a shared node require distinct physical GPU UUIDs"))
+        end
+        return dev, uuid
+    finally
+        _DCPMPI.free(shared)
+    end
+end
+
+function _dcp_motion(n)
+    masks() = ntuple(_ -> _DCPMask(undef, n), 3)
+    return _DCPMotion(_ch_float(n), _ch_float(n), masks(), masks())
+end
+
+_dcp_arrays(w::_DCPMotion) = (w.x, w.vx, w.masks..., w.scan...)
+
+function _dcp_particles(n, q, m)
+    return _CH.ParticleSet{1,Float64}(
+        (_ch_float(n),), _ch_vector3(n), _ch_float(n),
+        _CHI(undef, n), _CHT(undef, n), q, m,
+    )
+end
+
+function _dcp_seed_config(n, L, species, dt, background, ranks)
+    Sys.WORD_SIZE == 64 || throw(ArgumentError("MPI/CUDA slab requires a 64-bit host"))
+    length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
+        throw(ArgumentError("MPI/CUDA slab needs one integer grid count and Float64 length"))
+    2 <= ranks <= n[1] <= _CH_INDEX_LIMIT ||
+        throw(ArgumentError("MPI/CUDA slab requires at least two ranks and one or more nodes per rank"))
+    grid = _CH.YeeGrid((Int(only(n)),), L; boundaries = (:periodic,))
+    dx = only(grid.dx)
+    _ch_positive("MPI/CUDA slab half-cell width", dx / 2)
+    h = _ch_positive("MPI/CUDA slab dt", _ch_duration(dt))
+    fixed = _ces_signed(background, "MPI/CUDA slab background")
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("MPI/CUDA slab requires nearest host rounding and gradual underflow"))
+    species isa AbstractVector && !isempty(species) &&
+        axes(species, 1) == Base.OneTo(length(species)) ||
+        throw(ArgumentError("MPI/CUDA slab requires ordered host particle seeds"))
+    _CH._check_mpi_count(length(species), "MPI/CUDA slab population count")
+    scalars = Tuple{Float64,Float64}[]
+    kicks = Float64[]
+    for ps in species
+        ps isa _CH.ParticleSet{1,Float64} ||
+            throw(ArgumentError("MPI/CUDA slab requires D1 Float64 particle seeds"))
+        all(a -> a isa Vector, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)) ||
+            throw(ArgumentError("MPI/CUDA slab construction seeds must use ordinary host vectors"))
+        _CH._check_particle_storage_axes(ps)
+        length(ps.weight) <= _DCP_LIMIT ||
+            throw(ArgumentError("MPI/CUDA slab particle count exceeds its fixed packet domain"))
+        push!(scalars, (ps.q, ps.m))
+        push!(kicks, _ces_kick_factor(ps.q, ps.m, h))
+    end
+    _CH._require_independent_hybrid_species(species)
+    return (
+        n = grid.n, L = grid.L, dx = grid.dx, dt = h, background_charge = fixed,
+        ranks = ranks, species = Tuple(scalars), half_kick = Tuple(kicks),
+        topology = :rank_ordered_periodic_node_edge_slab,
+        stage = :integer_velocity_verlet,
+        poisson = :exclusive_rank_prefix_closed_zero_mean,
+        transport = :cuda_stayers_packed_host_neighbor_migrants,
+    )
+end
+
+"""
+    cuda_mpi_electrostatic_stepper(n, L, species; dt, comm=MPI.COMM_WORLD,
+                                  background_charge=0)
+
+Collectively construct a rank-owned periodic D1/3V Float64 electrostatic
+solver. Give one already-owned ordinary host seed collection per rank.
+Each participating rank selects a unique physical CUDA device on its node.
+See `docs/CUDA_MPI_ELECTROSTATIC.md`.
+"""
+function _CH.cuda_mpi_electrostatic_stepper(
+    n::Tuple, L::Tuple, species::AbstractVector;
+    dt::Real, comm::_DCPMPI.Comm = _DCPMPI.COMM_WORLD, background_charge::Real = 0,
+)
+    _CH.ensure_mpi_initialized!()
+    private_comm = _DCPMPI.Comm_dup(comm)
+    try
+        rank, size = Int(_DCPMPI.Comm_rank(private_comm)), Int(_DCPMPI.Comm_size(private_comm))
+        cfg = _dcp_stage(private_comm, "initial configuration") do
+            _dcp_seed_config(n, L, species, dt, background_charge, size)
+        end
+        _dcp_agree(private_comm, "configuration", cfg)
+        dev, uuid = _dcp_devices(private_comm, rank)
+        return _dcp_stage(private_comm, "initial resident allocation") do
+            CUDA.device!(dev) do
+                context, stream = CUDA.context(), CUDA.CuStream()
+                _ch_scope(context, stream) do
+                    total = only(cfg.n)
+                    slab = _DCPSlab(
+                        rank * total ÷ size + 1, (rank + 1) * total ÷ size,
+                        mod(rank - 1, size), mod(rank + 1, size),
+                    )
+                    count = _dcp_count(slab)
+                    owners = _ch_restore_particles([
+                        (x = ps.x, v = ps.v, weight = ps.weight, id = ps.id, tag = ps.tag,
+                         q = ps.q, m = ps.m) for ps in species
+                    ])
+                    motion = [_dcp_motion(length(ps.weight)) for ps in owners]
+                    recycled = [_dcp_particles(length(ps.weight), ps.q, ps.m) for ps in owners]
+                    fields = _ces_fields(count)
+                    foreach(a -> fill!(a, 0.0), _ces_arrays(fields))
+                    st = _ResidentCUDAMPIES(
+                        private_comm, rank, size, slab, cfg, context, dev, stream, uuid,
+                        owners, [_ch_binding(ps) for ps in owners], fields, _ces_fields(count),
+                        motion, recycled, _ch_float(count + 1), _ch_float(count),
+                        CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
+                        false, 0.0, 0, 0.0, (0, 0), false, Threads.Atomic{Bool}(false),
+                    )
+                    _dcp_storage(st)
+                    _dcp_validate_particles(st, owners)
+                    CUDA.synchronize(stream)
+                    st
+                end
+            end
+        end
+    catch
+        _DCPMPI.free(private_comm)
+        rethrow()
+    end
+end
+
+function _dcp_leaf(a::_DCPMask, n, st)
+    length(a) == n && CUDA.context(a) == st.context && CUDA.device(a) == st.device ||
+        throw(ArgumentError("MPI/CUDA slab scan binding differs"))
+    a.data[]
+    return nothing
+end
+
+_dcp_leaf(a, n, st) = _ch_leaf(a, n, st.context, st.device)
+
+function _dcp_storage(st)
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("MPI/CUDA slab requires nearest host rounding and gradual underflow"))
+    all(length(a) == length(st.species) for a in (st.binding, st.motion, st.recycled)) ||
+        throw(ArgumentError("MPI/CUDA slab particle workspace inventory changed"))
+    n = _dcp_count(st.slab)
+    arrays = Any[_ces_arrays(st.fields)..., _ces_arrays(st.candidate)..., st.scratch]
+    foreach(a -> _dcp_leaf(a, n, st), arrays)
+    _dcp_leaf(st.charge_halo, n + 1, st)
+    _dcp_leaf(st.status, 3, st)
+    append!(arrays, (st.charge_halo, st.status))
+    for (i, ps) in enumerate(st.species)
+        leaves = _ch_binding(ps)
+        q, m = st.configuration.species[i]
+        isequal((ps.q, ps.m), (q, m)) &&
+            all(j -> leaves[j] === st.binding[i][j], eachindex(leaves)) ||
+            throw(ArgumentError("MPI/CUDA slab original particle binding changed"))
+        np = length(ps.weight)
+        0 <= np <= _DCP_LIMIT || throw(ArgumentError("MPI/CUDA slab particle count exceeds capacity"))
+        foreach(a -> _dcp_leaf(a, np, st), leaves)
+        foreach(a -> _dcp_leaf(a, np, st), _dcp_arrays(st.motion[i]))
+        old = st.recycled[i]
+        foreach(a -> _dcp_leaf(a, length(old.weight), st), _ch_particle_leaves(old))
+        append!(arrays, (leaves..., _dcp_arrays(st.motion[i])..., _ch_particle_leaves(old)...))
+    end
+    _ch_independent(arrays)
+    return nothing
+end
+
+function _dcp_validate_particles(st, species)
+    cfg = st.configuration
+    for ps in species
+        _ch_launch!(
+            st, "slab particle values", _ch_particle_values!, length(ps.weight),
+            only(ps.x), ps.v, ps.weight, only(cfg.L),
+        )
+        _ch_launch!(
+            st, "slab particle ownership", _dcp_owned!, length(ps.weight), only(ps.x),
+            only(cfg.L), only(cfg.dx), only(cfg.n), st.slab.lower, st.slab.upper,
+        )
+    end
+    return nothing
+end
+
+function _dcp_ready(st)
+    _dcp_storage(st)
+    _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
+    _dcp_validate_particles(st, st.species)
+    _ch_launch!(st, "slab fields", _ch_vector_values!, _dcp_count(st.slab), _ces_arrays(st.fields))
+    return nothing
+end
+
+function _dcp_scalar(a, i, st)
+    CUDA.synchronize(st.stream)
+    host = Vector{eltype(a)}(undef, 1)
+    copyto!(host, 1, a, i, 1)
+    return only(host)
+end
+
+function _dcp_native(x, name)
+    _ch_supported(x) || throw(ArgumentError("MPI/CUDA slab $name exceeds native Float64 range"))
+    return x
+end
+
+function _dcp_owned_mean(st, a)
+    _ch_launch!(
+        st, "slab mean operands", _dcp_scaled_sum_input!, length(a),
+        st.scratch, a, only(st.configuration.n),
+    )
+    return _dcp_native(sum(st.scratch), "local mean")
+end
+
+function _dcp_sendrecv!(st, send::Vector{T}, recv::Vector{T}, destination, source, tag) where {T}
+    _, status = _DCPMPI.Sendrecv!(
+        send, recv, st.comm, _DCPMPI.Status;
+        dest = destination, source, sendtag = tag, recvtag = tag,
+    )
+    _dcp_stage(st, "host neighbor message length") do
+        _DCPMPI.Get_count(status, T) == length(recv) ||
+            throw(ArgumentError("MPI/CUDA slab neighbor message length disagrees with its record"))
+    end
+    return recv
+end
+
+function _dcp_solve!(st, dest, species)
+    cfg = st.configuration
+    n, L, dx, slab = only(cfg.n), only(cfg.L), only(cfg.dx), st.slab
+    local_n = _dcp_count(slab)
+    outgoing = _dcp_gpu(st, "rank-local charge deposition") do
+        fill!(st.charge_halo, 0.0)
+        for ps in species
+            _ch_zero(ps.q) && continue
+            _ch_launch!(
+                st, "slab CIC charge", _dcp_charge!, length(ps.weight), st.charge_halo,
+                only(ps.x), ps.weight, ps.q, L, dx, n, slab.lower, slab.upper,
+            )
+        end
+        _ch_launch!(st, "slab charge/halo", _ch_vector_values!, local_n + 1, (st.charge_halo,))
+        _dcp_scalar(st.charge_halo, local_n + 1, st)
+    end
+    received = Float64[0]
+    _dcp_sendrecv!(st, Float64[outgoing], received, slab.right, slab.left, 11)
+    local_mean = _dcp_gpu(st, "charge halo and local mean") do
+        _dcp_native(only(received), "charge halo")
+        _ch_launch!(
+            st, "slab charge halo merge", _dcp_close_charge!, local_n,
+            dest.rho, st.charge_halo, only(received), cfg.background_charge,
+        )
+        _dcp_owned_mean(st, dest.rho)
+    end
+    mean = _DCPMPI.Allreduce(local_mean, +, st.comm)
+    tail = _dcp_gpu(st, "resident local Gauss scan") do
+        _dcp_native(mean, "projected charge mean")
+        _ch_launch!(st, "slab Gauss increments", _dcp_gauss_increment!, local_n, st.scratch, dest.rho, mean, dx)
+        accumulate!(+, dest.Ex, st.scratch)
+        _ch_launch!(st, "checked slab Gauss scan", _ch_vector_values!, local_n, (dest.Ex,))
+        _dcp_scalar(dest.Ex, local_n, st)
+    end
+    prefix = Float64[0]
+    _DCPMPI.Exscan!(Float64[tail], prefix, +, st.comm)
+    offset = st.rank == 0 ? 0.0 : only(prefix)
+    global_tail = _DCPMPI.Allreduce(tail, +, st.comm)
+    local_E_mean = _dcp_gpu(st, "rank prefix and periodic closure") do
+        _dcp_native(offset, "rank-exclusive Gauss prefix")
+        _dcp_native(global_tail, "global Gauss tail")
+        _ch_launch!(
+            st, "slab periodic prefix closure", _dcp_close_prefix!, local_n,
+            dest.Ex, slab.lower, n, offset, global_tail,
+        )
+        _dcp_owned_mean(st, dest.Ex)
+    end
+    E_mean = _DCPMPI.Allreduce(local_E_mean, +, st.comm)
+    _dcp_gpu(st, "zero-mean electric gauge") do
+        _dcp_native(E_mean, "electric mean")
+        _ch_launch!(st, "slab electric gauge", _dcp_field_mean!, local_n, dest.Ex, E_mean)
+    end
+    return nothing
+end
+
+function _dcp_prepare_migration!(st, h)
+    cfg, slab = st.configuration, st.slab
+    L, dx, n = only(cfg.L), only(cfg.dx), only(cfg.n)
+    return _dcp_gpu(st, "first kicks, drift and departure packing") do
+        map(eachindex(st.species)) do s
+            ps, w = st.species[s], st.motion[s]
+            np = length(ps.weight)
+            if np == 0
+                return (kept = 0, left = UInt64[], right = UInt64[])
+            end
+            _ch_launch!(
+                st, "slab half-kick and drift", _dcp_drift!, np,
+                w.x, w.vx, w.masks, only(ps.x), ps.v[1], st.fields.Ex,
+                cfg.half_kick[s], h, L, dx, n, slab.lower, slab.upper,
+            )
+            for c = 1:3
+                accumulate!(+, w.scan[c], w.masks[c])
+            end
+            kept, left, right = ntuple(c -> Int(_dcp_scalar(w.scan[c], np, st)), 3)
+            all(x -> 0 <= x <= np, (kept, left, right)) && kept + left + right == np ||
+                throw(ArgumentError("MPI/CUDA slab migration partition lost a particle"))
+            if iszero(left) && iszero(right)
+                return (kept = kept, left = UInt64[], right = UInt64[])
+            end
+            packets = (_CHI(undef, _DCP_WORDS * left), _CHI(undef, _DCP_WORDS * right))
+            _ch_launch!(
+                st, "slab departure packing", _dcp_pack!, np, packets, w.masks, w.scan,
+                w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag,
+            )
+            return (kept = kept, left = Array(packets[1]), right = Array(packets[2]))
+        end
+    end
+end
+
+function _dcp_exchange(st, send, destination, source, tag)
+    length_in = Int64[0]
+    _dcp_sendrecv!(st, Int64[length(send)], length_in, destination, source, tag)
+    received = _dcp_stage(st, "arrival packet allocation") do
+        nwords = only(length_in)
+        0 <= nwords <= _DCP_WORDS * _DCP_LIMIT && rem(nwords, _DCP_WORDS) == 0 ||
+            throw(ArgumentError("MPI/CUDA slab arrival packet size is outside capacity"))
+        Vector{UInt64}(undef, nwords)
+    end
+    _dcp_sendrecv!(st, send, received, destination, source, tag + 1)
+    return received
+end
+
+function _dcp_arrivals(st, packed)
+    slab = st.slab
+    return map(packed) do p
+        right = _dcp_exchange(st, p.left, slab.left, slab.right, 21)
+        left = _dcp_exchange(st, p.right, slab.right, slab.left, 23)
+        (left = left, right = right)
+    end
+end
+
+function _dcp_settle!(st, packed, received)
+    return _dcp_gpu(st, "resident stayer compaction and arrival upload") do
+        candidates = _CHParticle[]
+        workspace = _DCPMotion[]
+        balance = Vector{Int64}(undef, length(st.species))
+        sent, received_count = 0, 0
+        for (s, ps) in enumerate(st.species)
+            p, incoming, w = packed[s], received[s], st.motion[s]
+            left, right = length(incoming.left) ÷ _DCP_WORDS, length(incoming.right) ÷ _DCP_WORDS
+            total = p.kept + left + right
+            total <= _DCP_LIMIT ||
+                throw(ArgumentError("MPI/CUDA slab arrival would exceed local particle capacity"))
+            original = length(ps.weight)
+            recycling = st.recycled[s]
+            dest = length(recycling.weight) == total ? recycling : _dcp_particles(total, ps.q, ps.m)
+            leaves = _ch_binding(dest)
+            if p.kept > 0
+                _ch_launch!(
+                    st, "slab local compaction", _dcp_keep!, original, leaves,
+                    w.masks, w.scan, w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag,
+                )
+            end
+            if left > 0
+                _ch_launch!(
+                    st, "slab left arrivals", _dcp_unpack!, left, leaves,
+                    _ch_device_vector(incoming.left), p.kept,
+                )
+            end
+            if right > 0
+                _ch_launch!(
+                    st, "slab right arrivals", _dcp_unpack!, right, leaves,
+                    _ch_device_vector(incoming.right), p.kept + left,
+                )
+            end
+            push!(candidates, dest)
+            push!(workspace, total == original ? w : _dcp_motion(total))
+            departures = length(p.left) ÷ _DCP_WORDS + length(p.right) ÷ _DCP_WORDS
+            sent = Base.checked_add(sent, departures)
+            received_count = Base.checked_add(received_count, left + right)
+            balance[s] = departures - left - right
+        end
+        _dcp_validate_particles(st, candidates)
+        (particles = candidates, workspace = workspace, transfer = (sent, received_count),
+         balance = balance)
+    end
+end
+
+function _dcp_commit!(st, part, fields, binding, recycled, motion, time, step, last_dt, transfer)
+    # No MPI/device calls, conversions or allocations follow this first store.
+    for s in eachindex(st.species)
+        old, new = st.species[s], part[s]
+        old.x, old.v, old.weight, old.id, old.tag = new.x, new.v, new.weight, new.id, new.tag
+    end
+    st.fields, st.candidate = fields, st.fields
+    st.binding, st.recycled, st.motion = binding, recycled, motion
+    st.time, st.step, st.last_dt = time, step, last_dt
+    st.transfer = transfer
+    st.initialized = true
+    return st
+end
+
+function _CH.init!(st::_ResidentCUDAMPIES)
+    return _dcp_operation(st, :initialize) do
+        _dcp_gpu(st, "initial ready particles") do
+            _dcp_storage(st)
+            _dcp_validate_particles(st, st.species)
+        end
+        _dcp_solve!(st, st.candidate, st.species)
+        # Initial particles retain their loaded integer velocities.
+        st.fields, st.candidate = st.candidate, st.fields
+        st.time, st.step, st.last_dt = 0.0, 0, 0.0
+        st.transfer = (0, 0)
+        st.initialized = true
+        st
+    end
+end
+
+function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
+    return _dcp_operation(st, :step) do
+        h, clocks = _dcp_stage(st, "fixed phase and timestep") do
+            resolved = _ch_duration(dt, st.configuration.dt)
+            _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.configuration.dt)
+            resolved, (st.time, st.step, st.last_dt)
+        end
+        _dcp_agree(st.comm, "fixed phase and timestep", (h, clocks))
+        _dcp_gpu(st, "accepted resident boundary") do
+            _dcp_ready(st)
+        end
+        _ch_zero(h) && return st
+        time, step = _dcp_stage(st, "next clock") do
+            time, step = _CH._validated_step_clock(st.time, st.step, h)
+            time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
+            time, step
+        end
+        packed = _dcp_prepare_migration!(st, h)
+        received = _dcp_arrivals(st, packed)
+        settled = _dcp_settle!(st, packed, received)
+        transfer_balance = _DCPMPI.Allreduce(settled.balance, +, st.comm)
+        all(iszero, transfer_balance) ||
+            throw(ArgumentError("MPI/CUDA slab global migration inventory is inconsistent"))
+        _dcp_solve!(st, st.candidate, settled.particles)
+        binding, recycled = _dcp_gpu(st, "final kicks and publication preparation") do
+            cfg, slab = st.configuration, st.slab
+            for (s, ps) in enumerate(settled.particles)
+                _ch_launch!(
+                    st, "slab final half-kick", _dcp_finish!, length(ps.weight),
+                    ps.v[1], only(ps.x), st.candidate.Ex, cfg.half_kick[s],
+                    only(cfg.L), only(cfg.dx), only(cfg.n), slab.lower, slab.upper,
+                )
+            end
+            _dcp_validate_particles(st, settled.particles)
+            _ch_launch!(
+                st, "slab candidate fields", _ch_vector_values!, _dcp_count(slab),
+                _ces_arrays(st.candidate),
+            )
+            binding = [_ch_binding(ps) for ps in settled.particles]
+            recycled = _CHParticle[
+                _CH.ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+                for ps in st.species
+            ]
+            binding, recycled
+        end
+        _dcp_commit!(
+            st, settled.particles, st.candidate, binding, recycled, settled.workspace,
+            time, step, h, settled.transfer,
+        )
+    end
+end
+
+_CH.step!(st::_ResidentCUDAMPIES, dt::Real) = _CH.step!(st; dt)
+
+function Base.close(st::_ResidentCUDAMPIES)
+    st.closed && return nothing
+    return _dcp_operation(st, :close) do
+        _DCPMPI.free(st.comm)
+        st.closed = true
+        nothing
+    end
+end
