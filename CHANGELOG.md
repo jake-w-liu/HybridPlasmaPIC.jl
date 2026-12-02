@@ -11,6 +11,16 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- Time envelopes for the periodic hybrid antenna integrate signed
+  piecewise-linear gain over each stored interval and retain the external work and
+  source phase in restart state. [Antenna guide](docs/ANTENNA_HYBRID.md).
+- Variable-step serial collisional ES can use a synchronous
+  Coulomb–Verlet–Coulomb split with full RNG continuation.
+  [Time levels and restart](docs/COLLISIONAL_ELECTROSTATIC.md).
+- Closed 1D Yee impact supports an opt-in sequence of certified wall contact
+  clusters with per-interval charged current, wall heat and momentum.
+  [Contact policy](docs/YEE_IMPACT_LONGITUDINAL.md).
+
 - Opt-in persistent `EMPIC`/`EMPIC1D` species schedules retain exact nondividing
   kick deadlines across macro steps, independently of actual field segments.
   Canonical particle/current/continuity/Maxwell owners still advance every mobile
@@ -22,14 +32,12 @@ records scoped verification and remaining exact-revision acceptance gates.
   All new remote, scientific and resource acceptance remains pending. Full
   coupled error control and source/composition/backend extensions remain open.
 
-- `CartesianAMRHierarchy` and `AdaptiveCompositeElectrostaticPIC` add coupled
-  CPU 2D3V/3D3V grounded-box evolution: balanced dyadic patches, exact hanging
-  Q1 constraints, full tensor physical clouds, cold matrix-free field solve,
-  KDK and signed charge/field/kick/trajectory work. Real multilevel adaptation
-  records mesh-energy exchange and preserves prior physical-step history on its
-  own mesh. Complete topology/count-aware raw/archive persistence and compact
-  independent references are registered. Source review is complete; all new
-  numerical/compiler/format/scientific/resource acceptance remains pending.
+- `CartesianAMRHierarchy` and `AdaptiveCompositeElectrostaticPIC` support
+  grounded, periodic and mixed-axis CPU 2D3V/3D3V evolution. They use balanced
+  dyadic patches, constrained Q1 fields, tensor clouds and KDK accounting.
+  Adaptation records mesh work and retains the last step on its own mesh.
+  Restart preserves topology and checks the fixed rounded clock.
+  [Adaptive model](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md).
 
 - `FieldAlignedConductingElectrons` adds varying-B tensor heat transport to
   canonical scalar-pressure stages, with diagonal Nyquist complements, two

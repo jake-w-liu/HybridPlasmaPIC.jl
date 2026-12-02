@@ -1321,10 +1321,10 @@ its collision positions are at the new integer time and velocities remain at the
 carried fast half level. No second field or current snapshot is constructed.
 Both collision `epsilon0` and `weight_to_number` are explicit, positive and equal
 at the stored precision to match the unit Maxwell source coefficient.
-[`CollisionalElectrostaticPIC`](@ref) retains its distinct schema-1 ES collection
-state, field-then-collision policy, fixed normalization, full RNG and sole wrapper
-source clock/count. It saves initialized ready boundaries; count zero is unprimed,
-and advanced state retains the common carried half-time velocities. Collision
+`CollisionalElectrostaticPIC` keeps full RNG, normalization and source clock.
+Schema 1 saves the fixed field-then-collision policy and its carried half-time
+velocities. Schema 2 saves the variable Coulomb–Verlet–Coulomb policy with
+full-time velocities and the previous actual source interval. Collision
 `epsilon0` and `weight_to_number` are explicit, positive and equal at stored precision.
 For [`Electrostatic1D`](@ref) and [`ElectrostaticPIC`](@ref), save the electron
 particles, electric field, number density, background density, and priming/timestep

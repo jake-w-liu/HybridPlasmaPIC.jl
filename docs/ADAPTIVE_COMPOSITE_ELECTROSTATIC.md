@@ -228,9 +228,11 @@ charge/means/bins rebuild from saved primary state. No solver workspace or
 invented half-step state is serialized. Restore checks original input aliases
 before reconstructing one detached candidate, admits changed topology/counts
 under matching fixed policies, and ignores stale destination numerical values.
-Saved primary fields, history and phase restore verbatim without solving or
-reinitializing. Invalid keys/schema,
-config, source/residual, history or accounting reject atomically. Raw uses the
+Saved primary fields, history and phase restore verbatim. The checkpoint
+validator checks the global and epoch times against the fixed sequence of
+represented duration additions, including the start of the last physical
+step on its own mesh. Invalid keys, configuration, residuals or histories
+reject before publication. Raw uses the
 shared atomic serializer; archive uses the shared checksum container. Same-
 runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.

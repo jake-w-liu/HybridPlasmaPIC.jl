@@ -100,10 +100,10 @@ They retain the full advanced RNG, fixed configuration and completed source
 ledger; restored fields and charge/current snapshots are copied verbatim.
 The explicit positive collision permittivity and count conversion must be equal
 at the stored precision, as required by the Maxwell source normalization.
-Collisional ES archives use distinct `:collisional_espic` schema 1 with the nested
-ES E/ne/particle/phase state, full RNG, fixed equal positive collision permittivity
-and count conversion, and sole wrapper source clock/count. They restore physical
-fields verbatim and retain the new-position/carried-half collision policy.
+Collisional ES archives preserve the nested ES physical state, full RNG and
+source clock. The `:collisional_espic` payload uses schema 1 for fixed
+field-then-collision phase and schema 2 for variable-step synchronous
+Coulomb–Verlet–Coulomb phase. Restore requires the same split policy.
 Field-only `MaxwellVacuum` archives retain synchronized fields, clock and actual
 Yee grid/boundary/speed configuration in a distinct schema, with no particle or
 waveform payload. Their defaults describe vacuum units and actual wall axes.
