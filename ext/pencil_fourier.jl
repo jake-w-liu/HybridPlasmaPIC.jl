@@ -13,10 +13,33 @@ function _pencil_exact_sum(f, comm, context, preparation, accumulation, total::S
         HybridPlasmaPIC._check_mpi_count(length(bytes), "distributed exact sum")
         bytes
     end
-    for rank = 0:(MPI.Comm_size(comm)-1)
-        count = MPI.Bcast(Cint(length(encoded)), rank, comm)
-        payload = HybridPlasmaPIC._mpi_collective_stage(comm, context, "receive allocation") do
-            MPI.Comm_rank(comm) == rank ? encoded : Vector{UInt8}(undef, count)
+    counts = MPI.Allgather(Cint(length(encoded)), comm)
+    # Scalar receipts usually fit in a small shared gather. A stream retains
+    # one remote payload at a time when the aggregate would be much larger.
+    aggregate = sum(Int64, counts)
+    if aggregate <= (1 << 20)
+        offsets, received = HybridPlasmaPIC._mpi_collective_stage(
+            comm, context, "scalar receive allocation",
+        ) do
+            offsets, count = HybridPlasmaPIC._mpi_byte_displacements(counts)
+            offsets, Vector{UInt8}(undef, count)
+        end
+        MPI.Allgatherv!(encoded, MPI.VBuffer(received, counts, offsets), comm)
+        return HybridPlasmaPIC._mpi_collective_stage(comm, context, accumulation) do
+            result = total
+            for (count, offset) in zip(counts, offsets)
+                payload = view(received, (Int(offset)+1):(Int(offset)+Int(count)))
+                result = add(result, HybridPlasmaPIC._deserialize_mpi_payload(S, payload))
+            end
+            return result
+        end
+    end
+
+    own_rank = MPI.Comm_rank(comm)
+    for (i, count) in enumerate(counts)
+        rank = i - 1
+        payload = HybridPlasmaPIC._mpi_collective_stage(comm, context, "scalar receive allocation") do
+            own_rank == rank ? encoded : Vector{UInt8}(undef, count)
         end
         MPI.Bcast!(payload, rank, comm)
         total = HybridPlasmaPIC._mpi_collective_stage(comm, context, accumulation) do
