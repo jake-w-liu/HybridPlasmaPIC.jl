@@ -57,11 +57,13 @@ admission is not called to validate incoming replacements.
 Before publication every rank checks manifest/rank checksums, strict keys and
 types, fixed policies, full incoming phase, independent finite eighteen-field
 storage, density bounds, complete positive-ion particles and actual CIC ownership.
-Incoming links to destination physical/private/metadata/particle/FFT storage reject
-before detachment; incoming fields cannot alias particles or each other. A detached
-copy validates again. Same-type complete replacement leaves, q/m/count rows and
-all eighteen source/destination array references prepare before the final all-rank
-gate. Ordinary leaf/scalar/field/cache/Ref stores then publish the boundary. Model
+The checksummed file decodes into private rank data. Incoming fields cannot alias
+particles, other fields, or destination physical/private/metadata/particle/FFT
+storage. All alias checks precede the complete same-type particle replacement
+copies. The source field arrays are used directly during the final copy into
+existing public storage. Same-type replacement leaves, q/m/count rows and all
+eighteen source/destination references prepare before the final all-rank gate.
+Ordinary leaf/scalar/field/cache/Ref stores then publish the boundary. Model
 owners, public field arrays, cache Vectors and clock/phase Ref identities persist;
 particle component arrays can rebind as in normal migration.
 

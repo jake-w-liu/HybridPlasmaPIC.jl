@@ -19,9 +19,12 @@ phase/cache state are checked. A separate analytic single-mode KDK reference
 checks nonconstant Maxwell evolution. One-rank invalid-duration rejection must
 complete collectively and preserve public physical/phase state.
 
-Every family saves an advanced boundary, advances a different positive duration,
-loads over stale fields/clocks/counts, and repeats continuation. All 4 ES, 11 EM,
-18 hybrid and 6 Maxwell arrays are compared with the saved/continued values.
+Every family saves an advanced boundary and advances a different positive
+duration. The test damages one rank file and checks that the originating rank
+reports the checksum mismatch, peers exit the same collective, and every field,
+particle, clock and cache stays unchanged. It repairs the file, loads over stale
+fields/clocks/counts, and repeats continuation. All 4 ES, 11 EM, 18 hybrid and 6
+Maxwell arrays are compared with the saved and continued values.
 This checks matching-layout carried-state restart; other layouts, closures,
 precisions, shapes, backend combinations and scientific refinement remain open.
 

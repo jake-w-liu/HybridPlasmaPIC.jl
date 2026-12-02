@@ -109,6 +109,60 @@ Base.@nospecializeinfer function _pencil_reject_step(
     return nothing
 end
 
+# Corrupt only the final rank file after a successful save. The manifest
+# agrees on every rank, so failure occurs inside late rank preparation, after
+# the other ranks have reached a valid, ready-to-restore checkpoint state.
+Base.@nospecializeinfer function _pencil_reject_rank_restore(
+    @nospecialize(model),
+    @nospecialize(fields),
+    @nospecialize(species),
+    @nospecialize(phase),
+    @nospecialize(caches),
+    directory,
+    comm,
+)
+    origin = MPI.Comm_rank(comm) == MPI.Comm_size(comm) - 1
+    damage = HybridPlasmaPIC._mpi_collective_stage(comm, "rank corruption control", "damage file") do
+        origin || return nothing
+        generation = only(filter(isdir, readdir(directory; join = true)))
+        path = joinpath(
+            generation,
+            HybridPlasmaPIC._mpi_checkpoint_rank_filename(MPI.Comm_rank(comm) + 1),
+        )
+        size = filesize(path)
+        open(path, "a") do file
+            write(file, UInt8(0))
+        end
+        return (path, size)
+    end
+    try
+        before = _pencil_boundary(fields, species, phase, caches)
+        caught = try
+            load_mpi_checkpoint!(model, directory)
+            nothing
+        catch error
+            error
+        end
+        @test caught isa (origin ? ArgumentError : ErrorException)
+        if caught isa Exception
+            marker = origin ? "rank checksum mismatch" : "failed on another rank"
+            @test occursin(marker, sprint(showerror, caught))
+        end
+        @test isequal(_pencil_boundary(fields, species, phase, caches), before)
+        @test MPI.Allreduce(1, +, comm) == MPI.Comm_size(comm)
+    finally
+        MPI.Barrier(comm)
+        HybridPlasmaPIC._mpi_collective_stage(comm, "rank corruption control", "repair file") do
+            damage === nothing && return nothing
+            path, size = damage
+            open(path, "r+") do file
+                truncate(file, size)
+            end
+        end
+    end
+    return nothing
+end
+
 Base.@nospecializeinfer function _pencil_checkpoint_continuation(
     @nospecialize(advance),
     @nospecialize(model),
@@ -126,6 +180,7 @@ Base.@nospecializeinfer function _pencil_checkpoint_continuation(
         @test isfile(manifest)
         @test advance(3 / 128) === model
         expected = _pencil_boundary(fields, species, phase, caches)
+        _pencil_reject_rank_restore(model, fields, species, phase, caches, directory, comm)
         # Valid destination representation survives while replaceable values,
         # local lengths and cached counts deliberately cease to be ready state.
         foreach(a -> fill!(parent(a), NaN), fields)

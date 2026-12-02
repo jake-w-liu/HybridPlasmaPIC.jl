@@ -413,8 +413,8 @@ end
 Restore matching rank/layout, exact typed cached physics/qm and complete carried
 fields/particles/phase. Old destination field/qm/count/cache/clock/phase values may
 be stale; ordinary representation and immutable configuration remain required.
-Incoming fields/particles detach and validate, and replacement leaves/count rows
-prepare on every rank before any public store. No reconstruction, deposition,
+Deserialize into private rank data, check all aliases, and prepare replacement
+leaves/count rows on every rank before any public store. No reconstruction, deposition,
 Poisson, curl, Ohm, predictor, recentering, priming or field projection occurs.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir)
@@ -451,9 +451,9 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir)
         location = _pencil_hybrid_generation_path(directory, manifest.generation)
         path = joinpath(location, manifest.rank_files[rank+1])
         incoming = _pencil_hybrid_rank_state(path, manifest.rank_sha256[rank+1])
+        # File decoding owns these arrays. Preparation checks the incoming
+        # aliases and builds independent, ready-to-publish particle leaves.
         _pencil_hybrid_prepare_rank_state(incoming, manifest, model, rank, nranks)
-        detached = deepcopy(incoming)
-        _pencil_hybrid_prepare_rank_state(detached, manifest, model, rank, nranks)
     end
     # This explicit final allrank gate has no reconstruction or neutrality policy.
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete publication preflight") do
