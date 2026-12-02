@@ -1,10 +1,11 @@
-# Field-first fixed-step composition on the canonical ES collection candidate.
+# Coulomb composition on the canonical periodic ES collection candidate.
 
 """
     CollisionalElectrostaticPIC(inner::ElectrostaticPIC, species::AbstractVector;
-        dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
+        dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
+        split=:field_then_coulomb)
 
-Fixed-step CPU composition of periodic electrostatic PIC and cell-local
+CPU composition of periodic electrostatic PIC and cell-local
 nonrelativistic [`collide_coulomb!`](@ref), for Float32/64 in D=1:3. Uses the
 generic all-mobile CIC collection, ordinary Vector particle leaves, zero
 background charge and `neutrality=:require`. Both normalization keywords are
@@ -12,19 +13,22 @@ required and must resolve to the same positive value: the Poisson source
 coefficient is `weight_to_number/epsilon0` in these stored particle units.
 Nearest rounding and gradual underflow are required and never changed internally.
 
-Call `init!` with physical full-time velocities. Each positive step forms the
-canonical ES kick/drift/Poisson candidate, then scatters its carried half-time
-velocities at the new integer-time positions. Scattering changes neither charge
-nor positions, so E/ne are retained without another Poisson solve. This is a
-field-then-collision first-order Lie split, not a symmetric split or an exact
-discrete energy law. Unequal macro-weights inherit conservation in expectation.
+Call `init!` with physical full-time velocities. The default fixed-step
+`:field_then_coulomb` policy scatters the canonical ES candidate's carried
+half-time velocities at new positions. `:coulomb_verlet_coulomb` keeps
+full-time velocities and applies equal Coulomb subintervals around a full
+electric velocity-Verlet step. It accepts variable positive intervals. Both
+policies use `dt` when the duration argument to `step!` is omitted.
+Unequal macro-weights inherit conservation in expectation. Symmetric stage
+ordering does not certify the weak order of the collision kernel.
 
-Particle identities/order/counts, q/m, field/collision configuration and dt are
-fixed. Evolution leaves weights/provenance unchanged. Zero dt validates without
-priming/draws; all-zero logs skip collisions and both RNG copies. The wrapper's
-`source_time` and `source_count` are its sole clock and completed-source ledger;
-the inner ES state has no clock. It is borrowed exclusively: an extra same-dt
-bare-inner advance after priming cannot be detected from its phase metadata.
+Particle identities/order/counts, q/m, field/collision configuration, configured
+dt and split policy are fixed. Evolution leaves weights/provenance unchanged.
+Zero dt validates without priming or draws. All-zero logs skip collisions and
+both RNG copies. The wrapper owns `source_time`, `source_count` and
+`source_last_dt`. The inner ES state has no clock and is borrowed exclusively.
+In the Lie policy, an extra same-dt bare-inner advance after priming leaves its
+phase metadata unchanged.
 External edits retain consistent-field and declared velocity-phase obligations.
 
 Fields, particles, phase, clock and advanced RNG publish only after successful
@@ -35,13 +39,14 @@ setters and concurrent external mutation. Use independent states/grids/populatio
 for concurrent calls. The explicit Xoshiro or MersenneTwister is deeply detached;
 init preserves its stream, and restart retains its full same-runtime state.
 """
-mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T}}
+mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T},P}
     const inner::S
     const grid::G
     const species::Vector{_ElectrostaticHostParticle{D,T}}
     const identities::Vector{Tuple{Int,T,T}}
     const charge_rtol::T
     const dt::T
+    const split::Val{P}
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -54,7 +59,11 @@ mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T}}
     phase::Symbol
     source_time::T
     source_count::Int
+    source_last_dt::T
 end
+
+_collisional_espic_synchronous(st::CollisionalElectrostaticPIC) =
+    st.split isa Val{:coulomb_verlet_coulomb}
 
 function _validate_collisional_espic_mode()
     _boris_accuracy_mode() || throw(
@@ -95,6 +104,7 @@ function CollisionalElectrostaticPIC(
     epsilon0::Real,
     weight_to_number::Real,
     u_floor::Real = 1e-3,
+    split::Symbol = :field_then_coulomb,
 ) where {D,T}
     _validate_collisional_espic_mode()
     work = _validate_collisional_espic_model(inner)
@@ -103,6 +113,13 @@ function CollisionalElectrostaticPIC(
     !inner.primed[] && _particle_stored_zero(inner.last_dt[]) ||
         throw(ArgumentError("construct collisional ES from an unprimed inner state"))
     h = _require_resolved_dt("collisional ES dt", _require_finite_positive_real("dt", dt, T))
+    policy = if split === :field_then_coulomb
+        Val(:field_then_coulomb)
+    elseif split === :coulomb_verlet_coulomb
+        Val(:coulomb_verlet_coulomb)
+    else
+        throw(ArgumentError("unsupported collisional ES split policy"))
+    end
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)
     isequal(epsilon, number_scale) ||
@@ -122,6 +139,7 @@ function CollisionalElectrostaticPIC(
         Tuple{Int,T,T}[(nparticles(ps), ps.q, ps.m) for ps in populations]::Vector{Tuple{Int,T,T}},
         work.charge_rtol::T,
         h,
+        policy,
         logs,
         copy(logs)::typeof(logs),
         epsilon::T,
@@ -217,6 +235,8 @@ function _validate_collisional_espic_binding(
     values::Bool = true,
 ) where {D,T}
     _validate_collisional_espic_mode()
+    st.split isa Union{Val{:field_then_coulomb},Val{:coulomb_verlet_coulomb}} ||
+        throw(ArgumentError("unsupported collisional ES split policy"))
     st.phase in (:uninitialized, :ready) ||
         throw(ArgumentError("collisional ES state is in flight or has an invalid phase"))
     _validate_collisional_espic_population_storage(species, st.grid)
@@ -282,24 +302,49 @@ function _validate_collisional_espic_binding(
     return nothing
 end
 
-function _validate_collisional_espic_boundary(st::CollisionalElectrostaticPIC{D,T}) where {D,T}
+function _validate_collisional_espic_history(
+    st::CollisionalElectrostaticPIC{D,T},
+    time,
+    count,
+    last_dt,
+    primed,
+    inner_dt,
+) where {D,T}
+    _validate_checkpoint_clock_state((time = time, step = count), T)
+    last_dt isa T && isfinite(last_dt) ||
+        throw(ArgumentError("collisional ES previous interval must be finite at grid precision"))
+    if count == 0
+        _particle_stored_zero(time) && _particle_stored_zero(last_dt) ||
+            throw(ArgumentError("unstepped collisional ES requires zero clock and timestep history"))
+    else
+        zero(T) < last_dt <= time ||
+            throw(ArgumentError("collisional ES clock must include its previous positive interval"))
+        _require_resolved_dt("collisional ES timestep history", last_dt)
+    end
+    if count == 0 || _collisional_espic_synchronous(st)
+        !primed && _particle_stored_zero(inner_dt) ||
+            throw(ArgumentError("collisional ES synchronous velocities require no leapfrog history"))
+    else
+        primed && isequal(last_dt, st.dt) && isequal(inner_dt, last_dt) ||
+            throw(ArgumentError("collisional ES carried half phase requires its fixed timestep"))
+    end
+    return nothing
+end
+
+function _validate_collisional_espic_boundary(st::CollisionalElectrostaticPIC)
     st.phase === :ready || throw(ArgumentError("initialize collisional ES before use"))
     inner = st.inner
     _espic_collection(inner).initialized[] ||
         throw(ArgumentError("collisional ES inner state must be initialized"))
     _espic_require_bound_species(_espic_collection(inner), st.species)
-    _validate_checkpoint_clock_state((time = st.source_time, step = st.source_count), T)
-    (
-        st.source_count == 0 ?
-        _particle_stored_zero(st.source_time) &&
-        !inner.primed[] &&
-        _particle_stored_zero(inner.last_dt[]) :
-        st.source_time > zero(T) &&
-        inner.primed[] &&
-        isequal(inner.last_dt[], st.dt) &&
-        st.dt <= st.source_time
-    ) || throw(ArgumentError("collisional ES clock and carried phase do not match its fixed dt"))
-    return nothing
+    return _validate_collisional_espic_history(
+        st,
+        st.source_time,
+        st.source_count,
+        st.source_last_dt,
+        inner.primed[],
+        inner.last_dt[],
+    )
 end
 
 function _acquire_collisional_espic!(st::CollisionalElectrostaticPIC)
@@ -318,6 +363,7 @@ function init!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector) wh
         init_espic!(st.inner, st.species)
         st.source_time = zero(T)
         st.source_count = 0
+        st.source_last_dt = zero(T)
         st.phase = :ready
         return st
     finally
@@ -325,7 +371,66 @@ function init!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector) wh
     end
 end
 
-function step!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector, dt::Real) where {D,T}
+function _collisional_espic_scatter_candidate!(st, work, h)
+    collide_coulomb!(
+        work.staged,
+        st.grid,
+        h;
+        coulomb_log = st.coulomb_log,
+        epsilon0 = st.epsilon0,
+        weight_to_number = st.weight_to_number,
+        u_floor = st.u_floor,
+        rng = st.candidate_rng,
+        workspace = st.workspace,
+    )
+    for ps in work.staged
+        _require_finite_particle_velocities(ps, "collisional ES output")
+    end
+    return nothing
+end
+
+function _collisional_espic_forward_kick!(inner, staged, field, h)
+    for ps in staged
+        _resize_espic_particle_workspaces!(inner, nparticles(ps))
+        gather_vector!(inner.Ep, field, ps, inner.g, CIC())
+        factor = _validated_boris_factor(ps)
+        # The canonical affine kick subtracts the supplied interval. Its
+        # negative interval adds the forward impulse, retaining original q/m.
+        _espic_prime!(ps, inner.Ep, -h, factor, -h * _boris_native_factor(factor), Val(true))
+        _require_finite_particle_velocities(ps, "collisional ES electric half kick")
+    end
+    return nothing
+end
+
+function _collisional_espic_verlet_candidate!(
+    st::CollisionalElectrostaticPIC{D,T},
+    work,
+    h,
+    active,
+) where {D,T}
+    inner, grid = st.inner, st.grid
+    half = h / 2
+    _espic_prepare_stages!(inner, st.species)
+    active && _collisional_espic_scatter_candidate!(st, work, half)
+    _collisional_espic_forward_kick!(inner, work.staged, inner.E, half)
+    lower = ntuple(_ -> zero(T), Val(D))
+    for ps in work.staged
+        for d = 1:D, p in eachindex(ps.weight)
+            ps.x[d][p] = _coordinate_eval(Val(true), ps.x[d][p], ps.v[d][p], h)
+        end
+        apply_periodic!(ps, lower, grid.L)
+    end
+    _espic_collection_fields!(inner, work.staged)
+    _collisional_espic_forward_kick!(inner, work.staged, work.E, half)
+    active && _collisional_espic_scatter_candidate!(st, work, half)
+    return work
+end
+
+function step!(
+    st::CollisionalElectrostaticPIC{D,T},
+    species::AbstractVector,
+    dt::Real = st.dt,
+) where {D,T}
     h = _require_resolved_dt(
         "collisional ES step!",
         _validated_nonnegative_dt(T, dt; name = "collisional ES step!"),
@@ -340,7 +445,9 @@ function step!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector, dt
         all(a -> all(isfinite, a), st.inner.E) ||
             throw(ArgumentError("collisional ES field must be finite"))
         _particle_stored_zero(h) && return st
-        isequal(h, st.dt) || throw(ArgumentError("collisional ES step! requires its fixed dt"))
+        synchronous = _collisional_espic_synchronous(st)
+        synchronous || isequal(h, st.dt) ||
+            throw(ArgumentError("collisional ES step! requires its fixed dt"))
         next_time, next_count = _validated_step_clock(st.source_time, st.source_count, h)
         next_time > st.source_time ||
             throw(ArgumentError("collisional ES clock must advance at the stored precision"))
@@ -351,31 +458,27 @@ function step!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector, dt
         completed = false
         try
             work = _espic_collection(st.inner)
-            _espic_collection_advance_candidate!(st.inner, st.species, work, h)
-            if active
-                collide_coulomb!(
-                    work.staged,
-                    st.grid,
-                    h;
-                    coulomb_log = st.coulomb_log,
-                    epsilon0 = st.epsilon0,
-                    weight_to_number = st.weight_to_number,
-                    u_floor = st.u_floor,
-                    rng = st.candidate_rng,
-                    workspace = st.workspace,
-                )
-                for ps in work.staged
-                    _require_finite_particle_velocities(ps, "collisional ES output")
-                end
-                _validate_collisional_rng(st.candidate_rng)
+            if synchronous
+                _collisional_espic_verlet_candidate!(st, work, h, active)
+            else
+                _espic_collection_advance_candidate!(st.inner, st.species, work, h)
+                active && _collisional_espic_scatter_candidate!(st, work, h)
             end
+            active && _validate_collisional_rng(st.candidate_rng)
             # All candidate arithmetic, dimensions and RNG structure passed.
             # Fixed-size stock copying and typed assignments cannot discover a
             # new expected input error after the first public RNG/physical store.
             active && copy!(st.rng, st.candidate_rng)
-            _espic_collection_publish!(st.inner, st.species, work, h)
+            _espic_collection_publish!(
+                st.inner,
+                st.species,
+                work,
+                synchronous ? zero(T) : h;
+                primed = !synchronous,
+            )
             st.source_time = next_time
             st.source_count = next_count
+            st.source_last_dt = h
             completed = true
             return st
         finally
@@ -391,14 +494,16 @@ function electrostatic_diagnostics(st::CollisionalElectrostaticPIC, species::Abs
     try
         _validate_collisional_espic_binding(st, species)
         _validate_collisional_espic_boundary(st)
-        return merge(
+        synchronous = _collisional_espic_synchronous(st)
+        d = merge(
             electrostatic_diagnostics(st.inner, st.species),
             (
-                split_policy = :field_then_coulomb,
+                split_policy = synchronous ? :coulomb_verlet_coulomb : :field_then_coulomb,
                 source_time = st.source_time,
                 source_count = st.source_count,
             ),
         )
+        return synchronous ? merge(d, (source_last_dt = st.source_last_dt,)) : d
     finally
         st.busy[] = false
     end
@@ -414,6 +519,7 @@ end
     identities,
     rtol,
     h,
+    split,
     logs,
     logs_copy,
     epsilon,
@@ -433,6 +539,7 @@ end
         identities,
         rtol,
         h,
+        split,
         logs,
         logs_copy,
         epsilon,
@@ -445,5 +552,6 @@ end
         label,
         zero_dt,
         step_count,
+        zero_dt,
     )
 end

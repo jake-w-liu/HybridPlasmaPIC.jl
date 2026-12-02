@@ -20,16 +20,27 @@ const _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS = (
     :source_count,
 )
 
+function _collisional_espic_checkpoint_policy(st)
+    if _collisional_espic_synchronous(st)
+        return (schema = 2, split = 2, position = :old_and_new_integer, velocity = :full_time)
+    end
+    return (schema = 1, split = 1, position = :new_integer, velocity = :carried_half)
+end
+
+_collisional_espic_saved_last_dt(s, st) =
+    _collisional_espic_synchronous(st) ? s.source_last_dt : s.inner.last_dt
+
 function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVector)
     _validate_collisional_espic_binding(st, species)
     _validate_collisional_espic_boundary(st)
     _validate_collisional_espic_rngs(st)
-    return (
+    policy = _collisional_espic_checkpoint_policy(st)
+    state = (
         integrator = :collisional_espic,
-        schema = 1,
-        split_policy = 1,
-        collision_position_policy = :new_integer,
-        collision_velocity_policy = :carried_half,
+        schema = policy.schema,
+        split_policy = policy.split,
+        collision_position_policy = policy.position,
+        collision_velocity_policy = policy.velocity,
         inner = _checkpoint_state(st.inner, st.species),
         dt = st.dt,
         coulomb_log = copy(st.coulomb_log),
@@ -44,13 +55,21 @@ function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVec
         source_time = st.source_time,
         source_count = st.source_count,
     )
+    return _collisional_espic_synchronous(st) ?
+           merge(state, (source_last_dt = st.source_last_dt,)) : state
 end
 
 function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) where {D,T}
-    _validate_checkpoint_container(s, _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS)
-    s.integrator === :collisional_espic && s.schema === 1 && s.split_policy === 1 ||
+    fields = _collisional_espic_synchronous(st) ?
+             (_COLLISIONAL_ESPIC_CHECKPOINT_FIELDS..., :source_last_dt) :
+             _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS
+    _validate_checkpoint_container(s, fields)
+    policy = _collisional_espic_checkpoint_policy(st)
+    s.integrator === :collisional_espic &&
+        s.schema === policy.schema && s.split_policy === policy.split ||
         throw(ArgumentError("unsupported collisional ES checkpoint schema or split policy"))
-    s.collision_position_policy === :new_integer && s.collision_velocity_policy === :carried_half ||
+    s.collision_position_policy === policy.position &&
+        s.collision_velocity_policy === policy.velocity ||
         throw(ArgumentError("collisional ES checkpoint collision phase does not match"))
     isequal(s.runtime, _collisional_runtime()) || throw(
         ArgumentError("collisional ES checkpoint requires the same Julia runtime and platform"),
@@ -89,17 +108,14 @@ function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) whe
         )
     # ES has no inner clock. The wrapper clock is authoritative; do not infer
     # time from count*h, whose rounding history differs from stored additions.
-    _validate_checkpoint_clock_state((time = s.source_time, step = s.source_count), T)
-    (
-        s.source_count == 0 ?
-        _particle_stored_zero(s.source_time) &&
-        !s.inner.primed &&
-        _particle_stored_zero(s.inner.last_dt) :
-        s.source_time > zero(T) &&
-        s.inner.primed &&
-        isequal(s.inner.last_dt, st.dt) &&
-        st.dt <= s.source_time
-    ) || throw(ArgumentError("collisional ES checkpoint source clock and velocity phase disagree"))
+    _validate_collisional_espic_history(
+        st,
+        s.source_time,
+        s.source_count,
+        _collisional_espic_saved_last_dt(s, st),
+        s.inner.primed,
+        s.inner.last_dt,
+    )
     length(s.inner.species) == length(st.identities) &&
         axes(s.inner.species, 1) == Base.OneTo(length(st.identities)) || throw(
         ArgumentError("collisional ES checkpoint requires matching ordered population records"),
@@ -154,6 +170,7 @@ function _restore_checkpoint_state!(st::CollisionalElectrostaticPIC, species::Ab
     # Detach every incoming leaf, including RNG metadata, before publication.
     saved = deepcopy(s)
     _validate_checkpoint_state(saved, st)
+    last_dt = _collisional_espic_saved_last_dt(saved, st)
     # Canonical ES restore detaches again, validates destinations and reserves
     # owner capacity before its first store. Fixed matching Vector counts avoid
     # particle resizing. All stock RNG state/cache sizes passed preflight.
@@ -161,6 +178,7 @@ function _restore_checkpoint_state!(st::CollisionalElectrostaticPIC, species::Ab
     copy!(st.rng, saved.rng)
     st.source_time = saved.source_time
     st.source_count = saved.source_count
+    st.source_last_dt = last_dt
     st.phase = :ready
     return st
 end

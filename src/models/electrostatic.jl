@@ -755,13 +755,13 @@ function _espic_collection_advance_candidate!(es, species, work, dtT)
     return work
 end
 
-function _espic_collection_publish!(es, species, work, dtT)
+function _espic_collection_publish!(es, species, work, dtT; primed::Bool = true)
     for (ps, stage) in zip(species, work.staged)
         foreach(copyto!, ps.x, stage.x)
         foreach(copyto!, ps.v, stage.v)
     end
     _espic_publish_fields!(es, work)
-    es.primed[] = true
+    es.primed[] = primed
     es.last_dt[] = dtT
     return es
 end
