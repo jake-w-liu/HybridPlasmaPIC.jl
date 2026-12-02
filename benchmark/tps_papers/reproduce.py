@@ -114,9 +114,12 @@ def run(papers, requested, julia, refine):
 
 
 def main(argv=None):
-    from studies import THREADS, available_studies, run_studies
+    if __package__:
+        from . import studies
+    else:
+        import studies
 
-    choices = available_studies()
+    choices = studies.available_studies()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 epilog='Extended studies in this checkout:\n' + '\n'.join(f'  {k}: {v}' for k, v in choices.items()))
     p.add_argument('papers', type=Path, help='parent of the unpacked research archives')
@@ -138,9 +141,9 @@ def main(argv=None):
     if len(a.study) != len(set(a.study)):
         p.error('specify each --study only once')
     # Set before a primary decoder imports NumPy, not just in the Julia child.
-    os.environ.update(THREADS)
+    os.environ.update(studies.THREADS)
     try:
-        run_studies(a.papers, a.output, a.julia, a.study, a.prepared_root, a.history_pin)
+        studies.run_studies(a.papers, a.output, a.julia, a.study, a.prepared_root, a.history_pin)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         p.exit(1, f'{p.prog}: {exc}\n')
 

@@ -157,6 +157,21 @@ class Plans(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
+    def test_module_entrypoint_with_sibling_imports(self):
+        env = {**os.environ, **studies.THREADS, 'PYTHONDONTWRITEBYTECODE': '1'}
+        mod = subprocess.run([sys.executable, '-B', '-m', 'benchmark.tps_papers.reproduce', '--help'],
+                             cwd=studies.PACKAGE, capture_output=True, text=True, env=env)
+        self.assertEqual(mod.returncode, 0, mod.stderr)
+        self.assertEqual(mod.stdout, cli('--help').stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp); (t/'papers').mkdir()
+            mod = subprocess.run([sys.executable, '-B', '-m', 'benchmark.tps_papers.reproduce',
+                                  str(t/'papers'), str(t/'new'), '--study', 'p3-prepare'],
+                                 cwd=studies.PACKAGE, capture_output=True, text=True, env=env)
+            self.assertEqual(mod.returncode, 1)
+            self.assertIn('requires the primary input', mod.stderr)
+            self.assertNotIn('ModuleNotFoundError', mod.stderr)
+
     def test_parser_errors(self):
         for args, why in [(['--study', 'unknown'], 'invalid choice'),
                           (['--study', 'layer', '--refine'], 'not allowed'),
