@@ -58,6 +58,19 @@ class Plans(unittest.TestCase):
             self.assertEqual(j.args[-1], kind)
             self.assertNotIn('conditional', str(j.args))
 
+    def test_integrated_oracles_run_only_after_their_generation(self):
+        verifiers = ('p2modes/verify_full_census.py', 'p2modes/verify_power.py', 'nonlinear/verify_rates.py')
+        selected = ['p2-census', 'p2-corner', 'p2-modes', 'p3-nonlinear-matrix']
+        with tempfile.TemporaryDirectory() as tmp, patch.object(studies, 'HERE', Path(tmp)):
+            self.assertFalse(any(j.script in verifiers for j in studies.plan(selected, Path('/papers'))[1]))
+            for script in verifiers:
+                f = Path(tmp)/script; f.parent.mkdir(parents=True, exist_ok=True); f.touch()
+            jobs = studies.plan(selected, Path('/papers'))[1]
+            check = [[j for j in jobs if j.script == script] for script in verifiers]
+            self.assertEqual(list(map(len, check)), [1, 2, 8]); self.assertEqual(check[0][0].args[1], 'p2-census')
+            self.assertTrue(all(j.phase == 'score' for group in check for j in group))
+            self.assertEqual({j.args[-1] for j in check[1]}, {Path('logs/budget-' + g + '.out') for g in ('coarse', 'fine')})
+
     def test_fresh_pulse_does_not_read_mode_or_archive_to_evolve_or_extract(self):
         _, pilot = studies.plan(['p2-pulse-pilot'], Path('/papers'))
         self.assertFalse(any(j.script.startswith('p2modes/') for j in pilot))
@@ -107,9 +120,60 @@ class Plans(unittest.TestCase):
         _, combined = studies.plan([study, 'p3-field'], papers)
         self.assertEqual([j.args[0] for j in combined if j.script == 'prepare/generate.jl'], ['all', 'all', 'prepare', 'branch'])
         for jobs in (own, combined):
-            sealed = {j.seal for j in jobs if j.seal}
+            sealed = {p for j in jobs for p in j.seals}
             self.assertEqual(sealed, {Path(f'prepared/seed{s}/history/complete.toml') for s, _ in pins})
             self.assertTrue(all(j.args[2].path in sealed for j in jobs if j.script == 'forecast/project_fresh.jl'))
+
+    def test_wave_seed_closes_the_driver_and_two_marginals_before_seed_check(self):
+        study, papers, root = 'p3-prepared-wave-seed', Path('/papers'), Path('/runs')
+        h, r = [('744', 'a' * 64)], [('744', 'b' * 64)]
+        for bad in ([], [('746', 'b' * 64)], r + r):
+            with self.assertRaisesRegex(ValueError, '--reset-pin'):
+                studies.plan([study], papers, root, h, bad)
+        _, jobs = studies.plan([study], papers, root, h, r)
+        seed, = [j for j in jobs if j.phase == 'generate']
+        self.assertEqual(seed.args, (Path('primary/wave-driver'), Path('primary/wave-branches'),
+                                     h[0][1], r[0][1], Path('prepared-wave/pair')))
+        copies = {str(dst) for j in jobs for _, dst in j.copies}
+        want = {f'primary/wave-branches/seed744/{m}/{n}' for m in ('history', 'reset')
+                for n in ('run.toml', 'complete.toml', 'histograms/tau_0160.112500.toml')}
+        self.assertEqual(copies - want, {'primary/wave-driver/exploration_next/mirror/r016_fall_sensitivity/cut160_fall0.15.json'})
+        self.assertTrue(want <= copies)
+        self.assertEqual(jobs[-1].args[3].path, seed.seals[0]); self.assertEqual(jobs[-1].args[1], root)
+        _, local = studies.plan([study], papers)
+        producer, = [j for j in local if j.script == 'prepare/generate.jl']
+        self.assertEqual(producer.args[3:], (744, 200000))
+        local_seed, = [j for j in local if j.name == 'wave-seed']
+        self.assertEqual(tuple(a.path for a in local_seed.args[2:4]), producer.seals)
+        _, both = studies.plan([study, 'p3-prepared-forecast'], papers)
+        self.assertEqual([j.args[0] for j in both if j.script == 'prepare/generate.jl'], ['all', 'prepare', 'branch', 'prepare', 'branch'])
+
+    def test_wave_endpoints_precede_force_measurement_and_seal_every_report(self):
+        for extra in [[], ['p3-prepared-wave-seed', 'p3-field', 'p3-forces']]:
+            selected = ['p3-prepared-wave', *extra]
+            _, jobs = studies.plan(selected, Path('/papers'), Path('/runs'), [('744', 'a'*64)], [('744', 'b'*64)])
+            self.assertEqual(sum(j.name == 'wave-seed' for j in jobs), 1)
+            waves = [j for j in jobs if j.script == 'prepared_wave/run.jl']
+            forces = [j for j in jobs if j.script == 'prepare/force.jl']
+            self.assertEqual(len(waves), 2); self.assertEqual(len(forces), 4 if extra else 2)
+            self.assertLess(jobs.index(waves[-1]), jobs.index(forces[0]))
+            prior = set()
+            for j in jobs:
+                for arg in j.args:
+                    if isinstance(arg, studies.ProducerPin):
+                        self.assertIn(arg.path, prior, j.name)
+                prior.update(j.seals)
+            closure, = [j for j in jobs if j.name == 'wave-force-closure']
+            self.assertEqual(closure.phase, 'score'); self.assertEqual(len(closure.copies), 18)
+            for s, _ in closure.copies:
+                self.assertIn('seed744/', str(s)); self.assertNotIn('tau_0160.150000.toml', str(s))
+            for mode, wave in zip(('history', 'reset'), waves):
+                self.assertEqual(wave.args, (Path('prepared-wave/pair'), studies.ProducerPin(Path('prepared-wave/pair/pair.toml')),
+                                            mode, Path('prepared-wave')/mode))
+                self.assertEqual(wave.seals, (wave.args[-1]/'complete.toml',))
+                score, = [j for j in jobs if j.name == 'wave-check-' + mode]
+                self.assertEqual(score.phase, 'score'); self.assertEqual(score.script, 'prepared_wave/verify_wave.py')
+                self.assertEqual(score.args[6], studies.ProducerPin(wave.seals[0]))
 
     def test_forces_use_the_right_prepared_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -282,7 +346,7 @@ print('scoring rejected the held-out file', file=sys.stderr); sys.exit(23)
             t = Path(tmp); (t/'logs').mkdir(); (t/'receipts').mkdir(); pins = {}
             program = t/'write.py'; marker = Path('complete.toml')
             program.write_text("from pathlib import Path\nPath('complete.toml').write_text('original')\n")
-            producer = studies.Stage('produce', 'generate', str(program), seal=marker)
+            producer = studies.Stage('produce', 'generate', str(program), seals=(marker,))
             studies.execute(producer, t, [], {}, pins)
             bound = json.loads((t/'receipts/produce.json').read_text())['bound_sha256'][str(marker)]
             self.assertEqual(bound, studies.sha(t/marker))
