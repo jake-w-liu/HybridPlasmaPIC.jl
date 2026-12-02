@@ -333,7 +333,6 @@ end
 function _amv_periods(model, displacement, magnetic)
     topology = model.topology
     periodic = topology.periodic_axes
-    lengths = map(_exact_rational, topology.L)
     electric_periods = ntuple(3) do d
         all(j -> j == d || periodic[j], 1:3) || return nothing
         return sum(eachindex(topology.edges); init = zero(_CompositeQ)) do i
@@ -342,14 +341,19 @@ function _amv_periods(model, displacement, magnetic)
             return (edge.upper[d] - edge.lower[d]) * displacement[i]
         end
     end
-    magnetic_periods = ntuple(3) do d
+    return electric_periods, _amv_magnetic_periods(topology, magnetic)
+end
+
+function _amv_magnetic_periods(topology, magnetic)
+    periodic = topology.periodic_axes
+    lengths = map(_exact_rational, topology.L)
+    return ntuple(3) do d
         periodic[d] || return nothing
         return sum(eachindex(topology.faces); init = zero(_CompositeQ)) do i
             face = topology.faces[i]
             return face.axis == d && face.lower[d] == lengths[d] ? magnetic[i] : zero(_CompositeQ)
         end
     end
-    return electric_periods, magnetic_periods
 end
 
 """Exact diagnostics of the represented energy, bulk Gauss quantities and boundary periods."""

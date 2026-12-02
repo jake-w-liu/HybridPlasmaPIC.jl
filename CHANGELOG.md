@@ -60,6 +60,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Adaptive Yee EMPIC supports repeated and simultaneous specular PEC contacts.
   The reflected paths supply current, and schema 2 retains the wall history.
   [Specular contacts](docs/ADAPTIVE_YEE_EMPIC.md#specular-pec-particle-contacts).
+- Adaptive Yee EMPIC can refine or coarsen at a completed step with geometric
+  field transfer, gradient-only Gauss correction, exact mesh work and restart.
+  [Synchronized regridding](docs/ADAPTIVE_YEE_EMPIC.md#synchronized-regridding).
 - Adaptive composite electrostatic PIC supports fixed affine electrode voltages,
   exact signed electrode work, and restart with the original slopes and history.
   [Electrode model](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#fixed-electrode-voltages).

@@ -217,6 +217,129 @@ function _ayc_magnetic(tet, point, face_fluxes)
     end
 end
 
+function _ayc_clip_polygon!(out, polygon, tet, gradient, offset)
+    empty!(out)
+    isempty(polygon) && return out
+    value(x) = offset + _ayc_dot(gradient, map(-, x, tet.points[1]))
+    previous = last(polygon)
+    a = value(previous)
+    for point in polygon
+        b = value(point)
+        if (a < 0 < b) || (b < 0 < a)
+            push!(out, _ayc_lerp(previous, point, a / (a - b)))
+        end
+        b >= 0 && push!(out, point)
+        previous, a = point, b
+    end
+    return out
+end
+
+function _ayc_polygon_area(polygon, a, b)
+    length(polygon) >= 3 || return zero(_CompositeQ)
+    area = zero(_CompositeQ)
+    left = last(polygon)
+    for right in polygon
+        area += left[a] * right[b] - left[b] * right[a]
+        left = right
+    end
+    return area / 2
+end
+
+function _ayc_face_flux(coupling, values::NTuple{N}, face, domain) where {N}
+    axis = face.axis
+    a, b = mod1(axis + 1, 3), mod1(axis + 2, 3)
+    lower, upper = face.lower, face.upper
+    plane = lower[axis]
+    rectangle = (
+        lower,
+        Base.setindex(lower, upper[a], a),
+        upper,
+        Base.setindex(lower, upper[b], b),
+    )
+    # Prefer the positive-side trace, except at the upper box face. A
+    # coplanar old interface therefore contributes from exactly one owner.
+    upper_boundary = plane == domain[axis]
+    area = zero(_CompositeQ)
+    flux = fill(zero(_CompositeQ), N)
+    polygon, scratch = _AdaptiveYeePoint[], _AdaptiveYeePoint[]
+    for cell in _camr_query(coupling.mesh, lower, upper; closed = true)
+        for tet in coupling.tetrahedra[cell]
+            if upper_boundary
+                any(point -> point[axis] < plane, tet.points) || continue
+            else
+                any(point -> point[axis] > plane, tet.points) || continue
+            end
+            append!(empty!(polygon), rectangle)
+            for (i, gradient) in enumerate(_ayc_gradients(tet))
+                _ayc_clip_polygon!(scratch, polygon, tet, gradient, Int(i == 1))
+                polygon, scratch = scratch, polygon
+                isempty(polygon) && break
+            end
+            measure = _ayc_polygon_area(polygon, a, b)
+            iszero(measure) && continue
+            measure > 0 || throw(ArgumentError("adaptive Yee face intersection lost orientation"))
+            # The RT0 normal component is constant on this coordinate plane.
+            area += measure
+            scale = measure / (3 * tet.volume)
+            for j in eachindex(values)
+                normal = sum(
+                    i -> _ayt_incidence_sum(tet.magnetic[i], values[j]) *
+                         (plane - tet.points[i][axis]),
+                    1:4,
+                )
+                flux[j] += scale * normal
+            end
+        end
+    end
+    area == _ayc_face_area(face) ||
+        throw(ArgumentError("adaptive Yee transfer does not cover its face exactly once"))
+    return Tuple(flux)
+end
+
+# RT0 has constant divergence in each tetrahedron. The magnetic fan gives
+# it the leaf's divergence divided by leaf volume in every tetrahedron.
+function _ayc_verify_divergence_transfer(before, after, old_flux, new_flux)
+    old_div = adaptive_yee_divergence(before.topology, old_flux)
+    new_div = adaptive_yee_divergence(after.topology, new_flux)
+    if all(iszero, old_div)
+        all(iszero, new_div) ||
+            throw(ArgumentError("adaptive Yee transfer did not preserve magnetic Gauss"))
+        return nothing
+    end
+    old, new = before.mesh, after.mesh
+    density = old_div ./ old.volumes
+    for i in eachindex(new_div)
+        lo, hi = new.lower[i], new.upper[i]
+        expected = zero(_CompositeQ)
+        for j in _camr_query(old, lo, hi)
+            volume = prod(d -> min(hi[d], old.upper[j][d]) - max(lo[d], old.lower[j][d]), 1:3)
+            expected += density[j] * volume
+        end
+        new_div[i] == expected ||
+            throw(ArgumentError("adaptive Yee transfer changed the integrated magnetic divergence"))
+    end
+    return nothing
+end
+
+_ayc_entity_key(entity) = (entity.axis, entity.lower, entity.upper)
+
+function _ayc_transfer_fields(before, after, electric, magnetic, curl)
+    old_edges = Dict(_ayc_entity_key(edge) => i for (i, edge) in enumerate(before.topology.edges))
+    old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))
+    domain = map(_exact_rational, before.topology.L)
+    e = map(after.topology.edges) do edge
+        index = get(old_edges, _ayc_entity_key(edge), 0)
+        return iszero(index) ? _ayc_edge_integral(before, electric, edge.lower, edge.upper) :
+               electric[index]
+    end
+    split_flux = map(after.topology.faces) do face
+        index = get(old_faces, _ayc_entity_key(face), 0)
+        return iszero(index) ? _ayc_face_flux(before, (magnetic, curl), face, domain) :
+               (magnetic[index], curl[index])
+    end
+    return e, map(first, split_flux), map(last, split_flux)
+end
+
 """
     adaptive_yee_gather_magnetic(coupling, face_fluxes, point)
 

@@ -338,7 +338,7 @@ function _ayc_clip(tet, x, y)
     return lo, hi
 end
 
-function _ayc_segment_current!(out, coupling, x, y, charge)
+function _ayc_each_segment(f, coupling, x, y)
     x == y && return nothing
     pieces = Tuple{_CompositeQ,_CompositeQ,_AycTetrahedron}[]
     for cell in _camr_segment(coupling.mesh, x, y), tet in coupling.tetrahedra[cell]
@@ -353,17 +353,33 @@ function _ayc_segment_current!(out, coupling, x, y, charge)
             throw(ArgumentError("adaptive Yee trajectory has an uncovered fan interval"))
         a = _ayc_barycentric(tet, _ayc_lerp(x, y, covered))
         b = _ayc_barycentric(tet, _ayc_lerp(x, y, hi))
+        f(tet, a, b)
+        covered = hi
+        covered == 1 && break
+    end
+    covered == 1 || throw(ArgumentError("adaptive Yee trajectory leaves its fan complex"))
+    return nothing
+end
+
+function _ayc_segment_current!(out, coupling, x, y, charge)
+    return _ayc_each_segment(coupling, x, y) do tet, a, b
         for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
             value = charge * (a[i] * b[j] - a[j] * b[i])
             for (edge, weight) in row
                 out[edge] += value * weight
             end
         end
-        covered = hi
-        covered == 1 && break
     end
-    covered == 1 || throw(ArgumentError("adaptive Yee trajectory leaves its fan complex"))
-    return nothing
+end
+
+function _ayc_edge_integral(coupling, values, x, y)
+    total = zero(_CompositeQ)
+    _ayc_each_segment(coupling, x, y) do tet, a, b
+        for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
+            total += (a[i] * b[j] - a[j] * b[i]) * _ayt_incidence_sum(row, values)
+        end
+    end
+    return total
 end
 
 function _ayc_seam_breaks(a, b, lengths, periodic)

@@ -1,7 +1,7 @@
 # Adaptive Yee electromagnetic particle in cell
 
 `AdaptiveYeeEMPIC` couples CPU Float32 or Float64, 3D3V nonrelativistic
-particles to electromagnetic fields on a fixed
+particles to electromagnetic fields on an
 [adaptive Yee topology](ADAPTIVE_YEE_TOPOLOGY.md). Long-lived state includes
 positions, velocities, weights, species charge and mass, IDs and tags,
 electric edge integrals, magnetic face fluxes, and extensive nodal charge.
@@ -30,6 +30,34 @@ must satisfy the PEC normal field constraint. Diagnostics show its actual
 magnetic Gauss content. The optional uniform `background_density` integrates
 against the exact nodal shape and participates in charge balance without a
 current. Fully periodic topology requires exact total neutrality.
+
+## Synchronized regridding
+
+`regrid!(model, mesh)` admits a canonical balanced 3D hierarchy with the
+same base counts, domain, precision and boundary mask. Both refinement and
+coarsening can change the local leaf layout. The particle positions,
+velocities, identities and weights stay fixed. The new field owner redraws
+the uniform background and deposits the same particles on its new nodal basis.
+An equal hierarchy returns without reconstruction.
+
+The transfer integrates the old tangential Whitney electric field on the
+new edges and the old Raviart–Thomas normal magnetic field over the new
+face tiles. Exact tetrahedron intersections choose one old trace on
+coincident interfaces. The implementation checks the new curl against
+an independent transfer of the old curl on every face. It also checks
+periodic magnetic fluxes and the volume-remapped integral of magnetic
+divergence on each new leaf. An exact
+nodal-gradient correction matches new electric Gauss and preserves that curl.
+The terminal field rounding remains observable in the represented diagnostics.
+
+The global clock, fixed duration, and previous physical-step work and wall
+records survive regridding. The old fixed duration must fit the new field
+bound. Failure leaves the original topology and fields intact. Diagnostics
+after the first change report `regrid_count`, cumulative signed `mesh_work`,
+and `last_regrid`. The receipt shows the field energy before the change,
+after geometric transfer, after Gauss correction, and after rounding.
+All four values use the same step-size correction for modified field energy.
+The particle kinetic energy is unchanged by the mesh transaction.
 
 ## Coupled step
 
@@ -91,18 +119,25 @@ specular wall is exactly zero.
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
-particles, clock, work receipts, and background density. Restore requires
-matching original topology, boundary mask, speed, precision and background
+particles, clock, work receipts, and background density. Restore checks
+the original base, domain, boundary mask, speed, precision and background
 density. It recomputes nodal charge from the incoming particles before
-publication. The matching topology reconstructs the metric, interpolation
-and scratch data. Same-version restart execution, scientific convergence,
+publication. The saved topology supplies the metric, interpolation and
+scratch data. Same-version restart execution, scientific convergence,
 and measured resource performance remain pending.
 
-The strict-wall mode retains schema 1. Specular mode uses schema 2 and also
-stores the contact budget and completed-step event groups. Restore checks
+Fixed-topology strict-wall records retain schema 1. Fixed-topology specular
+records use schema 2 and also store the contact budget and completed-step
+event groups. Restore checks
 the ordered faces, repeated-flight intervals, and ending position implied
 by those records. Each schema restores into its matching particle policy.
 
+Schema 3 stores the mesh receipt and can rebuild the saved current hierarchy
+in a destination with different refinements over the same base and domain.
+It validates the rebuilt field configuration, the regridded endpoint charge,
+the original clock, and the last mesh-work receipt before publication.
+Restart preserves earlier physical-step receipts and resumes on the saved mesh.
+
 The model uses classical particle kinematics. It admits mobile species and
-zero-weight tracers. Other particle wall laws, dynamic remeshing, subcycling,
+zero-weight tracers. Automatic mesh selection, other particle wall laws, subcycling,
 relativistic pushing, and accelerator and distributed backends remain open.
