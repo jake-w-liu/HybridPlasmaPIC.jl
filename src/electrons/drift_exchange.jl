@@ -211,7 +211,7 @@ function electron_ion_drift_exchange!(
             electron_velocity,
             ion_mean[i],
             electron_mass,
-            ion_mass[i],
+            ion_moments[i].mass,
             transfers[j],
         )
         heating[i] += heat
