@@ -25,8 +25,12 @@ const _AEP_RESTITUTION_MOVER_POLICY = :synchronized_boris_whitney_rt0_restitutio
 const _AEP_SUBCYCLE_CHECKPOINT_FIELDS =
     (_AEP_RESTITUTION_CHECKPOINT_FIELDS..., :subcycle_policy, :last_subcycle)
 const _AEP_SUBCYCLE_CHECKPOINT_POLICY = :synchronized_equal_global_particle_field_intervals_v1
+const _AEP_THERMAL_CHECKPOINT_FIELDS =
+    (_AEP_SUBCYCLE_CHECKPOINT_FIELDS..., :wall_temperature, :wall_seed, :wall_runtime, :wall_ledger)
+const _AEP_THERMAL_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal_v6
 
 _aep_checkpoint_mover(model) =
+    _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
     _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
     (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
 
@@ -44,6 +48,7 @@ function _aep_checkpoint_snapshot(model)
     _aep_clock(model)
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
+    thermal = _aep_thermal(model)
     wall_trace = _aep_wall_trace(model)
     _aep_validate_particles(model.coupling, model._particles; wall_trace)
     isequal(_aep_charge(model, model._particles), model._sourced._charge) ||
@@ -58,16 +63,17 @@ function _aep_checkpoint_snapshot(model)
         model.coupling, field, model._regrid_count, model._mesh_work, model._last_regrid,
         field.time, field.step, field.last_dt, field.electric, field.magnetic,
     )
+    version = thermal ? 6 : (grouped ? 5 : (restitution ? 4 : (dynamic ? 3 : (specular ? 2 : 1))))
     state = (
         integrator = :adaptive_yee_empic,
-        schema_version = grouped ? 5 : (restitution ? 4 : (dynamic ? 3 : (specular ? 2 : 1))),
+        schema_version = version,
         mover = _aep_checkpoint_mover(model),
         sourced = sourced,
         background_density = deepcopy(model.background_density),
         particles = [deepcopy(_checkpoint_particle_state(ps)) for ps in model._particles],
         last_kinetic_change = deepcopy(model.last_kinetic_change),
     )
-    if dynamic || restitution || grouped
+    if dynamic || restitution || grouped || thermal
         state = merge(
             state,
             (
@@ -79,7 +85,7 @@ function _aep_checkpoint_snapshot(model)
                 last_regrid = deepcopy(model._last_regrid),
             ),
         )
-        if restitution || grouped
+        if restitution || grouped || thermal
             state = merge(state, (; normal_restitution = deepcopy(model.normal_restitution)))
         end
         if grouped
@@ -94,6 +100,16 @@ function _aep_checkpoint_snapshot(model)
                     last_subcycle = deepcopy(subcycle),
                 ),
             )
+        elseif thermal
+            state = merge(state, (subcycle_policy = nothing, last_subcycle = nothing))
+        end
+        if thermal
+            state = merge(state, (
+                wall_temperature = deepcopy(model.wall_temperature),
+                wall_seed = model.wall_seed,
+                wall_runtime = _collisional_runtime(),
+                wall_ledger = _aep_thermal_ledger(model._wall_events, model._particles),
+            ))
         end
         return state
     end
@@ -116,13 +132,16 @@ end
 function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
+    thermal = _aep_thermal(model)
     wall_trace = _aep_wall_trace(model)
     _validate_checkpoint_container(saved, (:schema_version,))
-    dynamic = !restitution && saved.schema_version === 3
-    grouped = saved.schema_version === 5
-    mesh_receipt = dynamic || restitution || grouped
-    version = grouped ? 5 : (restitution ? 4 : (dynamic ? 3 : (specular ? 2 : 1)))
-    required = if grouped
+    dynamic = !thermal && !restitution && saved.schema_version === 3
+    legacy_group = !thermal && saved.schema_version === 5
+    mesh_receipt = dynamic || restitution || legacy_group || thermal
+    version = thermal ? 6 : (legacy_group ? 5 : (restitution ? 4 : (dynamic ? 3 : (specular ? 2 : 1))))
+    required = if thermal
+        _AEP_THERMAL_CHECKPOINT_FIELDS
+    elseif legacy_group
         _AEP_SUBCYCLE_CHECKPOINT_FIELDS
     elseif restitution
         _AEP_RESTITUTION_CHECKPOINT_FIELDS
@@ -145,7 +164,17 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         saved.max_wall_contacts === model.max_wall_contacts ||
             throw(ArgumentError("adaptive EMPIC checkpoint wall contact budget differs"))
     end
-    if restitution || grouped
+    grouped = legacy_group || (thermal && saved.last_subcycle !== nothing)
+    if thermal
+        saved.wall_temperature isa _AdaptiveYeeFaceTemperatures &&
+            isequal(saved.wall_temperature, model.wall_temperature) &&
+            saved.wall_seed === model.wall_seed &&
+            isequal(saved.wall_runtime, _collisional_runtime()) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint thermal wall configuration or RNG runtime differs"))
+        (grouped || saved.subcycle_policy === nothing) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint has dangling thermal subcycle policy"))
+    end
+    if restitution || grouped || thermal
         saved.normal_restitution isa typeof(model.normal_restitution) &&
             isequal(saved.normal_restitution, model.normal_restitution) ||
             throw(ArgumentError("adaptive EMPIC checkpoint wall restitution coefficients differ"))
@@ -157,7 +186,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     count, work, report = 0, zero(_CompositeQ), nothing
     if mesh_receipt
         count, work, report = saved.regrid_count, saved.mesh_work, saved.last_regrid
-        count isa Int && (count > 0 || ((restitution || grouped) && iszero(count))) &&
+        count isa Int && (count > 0 || ((restitution || grouped || thermal) && iszero(count))) &&
             (iszero(count) ? report === nothing : report isa _AdaptiveYeeRegridReport{T}) ||
             throw(ArgumentError("adaptive EMPIC regrid checkpoint receipt differs"))
         if !iszero(count) && !isequal(report.after_refinements, coupling.mesh.refinements)
@@ -190,6 +219,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     end
     _aep_validate_particles(coupling, particles; wall_trace)
     _aep_validate_wall_events(model, events, particles, field.step, field.last_dt)
+    if thermal
+        ledger = _aep_thermal_ledger(events, particles)
+        typeof(saved.wall_ledger) === typeof(ledger) && isequal(saved.wall_ledger, ledger) ||
+            throw(ArgumentError("adaptive EMPIC checkpoint thermal wall heat or impulse differs"))
+    end
     push!(arrays, events)
     subcycle = nothing
     if grouped

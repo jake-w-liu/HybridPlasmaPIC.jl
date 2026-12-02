@@ -149,8 +149,9 @@ counter counts inner intervals, and the existing work, field-rounding,
 kinetic and wall diagnostics describe the final one. `last_subcycle`
 gives the last batch's starting clock, full duration and count under
 `field`, initial and final modified field and kinetic energies, and
-per-interval work and wall events under `inner`. It records the represented
-ending coordinates of contacted axes as a compact geometry witness.
+per-interval work and wall events under `inner`. It records represented
+ending coordinates as a geometry witness, including all three axes for a
+particle that contacts a thermal wall.
 Current, rounding and kinetic changes telescope across the batch. Manual
 and automatic regrids keep the physical-step receipts and record subsequent
 mesh work separately. The stored `h` must still fit the new field bound.
@@ -217,6 +218,59 @@ contributes separately to `wall_velocity_roundoff_work`. The diagnostic
 `particle_work_defect_after_wall` subtracts both terms from the stored
 particle kinetic-energy change minus the electric current work.
 
+## Diffuse thermal PEC particle contacts
+
+Set `particle_boundary=:thermal`, a nonnegative integer `wall_seed`, and
+`wall_temperature` in x, y, z order. Each axis contains its lower and
+upper face, and each face holds a triple of Cartesian thermal energies
+`(kBTx, kBTy, kBTz)` in simulation units. All three components on a PEC
+face must be positive and finite. Periodic faces use zero components.
+For a domain with periodic x and z and conducting y, one configuration is
+
+```julia
+unused = ((0, 0, 0), (0, 0, 0))
+y_walls = ((1//4, 1//4, 1//4), (1//5, 2//5, 1//5))
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+                         particle_boundary=:thermal,
+                         wall_temperature=(unused, y_walls, unused),
+                         wall_seed=17)
+```
+
+A particle reaches the first exact outward contact along its flight. At
+that point every PEC face containing the contact is resolved together.
+This includes a face where the particle was resting before reaching an
+edge. A contacted normal draws a positive Rayleigh speed with scale
+`sqrt(kBTnormal/m)` directed inward, the flux-weighted Maxwellian law.
+Each free component draws an independent centered Gaussian with variance
+equal to its mean temperature over the touched faces divided by the
+species mass. The edge and corner temperature average defines this
+model's simultaneous-contact policy.
+[Diffuse reflection and flux sampling](https://www.colorado.edu/lab/ngpdl/media/11#page=79)
+
+The grouped sample acts at the start or the end of a drift when it hits
+there exactly. Each outgoing normal must remain finite and strictly
+inward in model precision. If it rounds to zero or the contact budget
+is exhausted, the whole step rejects. The represented sample drives
+the remaining exact flight and its Whitney current. Particle identity,
+weight and charge persist. Sampling uses an independent stream keyed
+by the configured seed, inner step, population and particle position in
+the owned ordering, particle ID, and group ordinal. Repeating a failed
+step repeats its samples on the same Julia runtime and platform.
+
+Each contact records its exact point and time fraction and the represented
+incoming and outgoing velocity. The wall receives the vector reaction
+`mW*(v_in-v_out)`, and the heat it absorbs is
+`mW*(|v_in|²-|v_out|²)/2`. The wall can supply or absorb energy.
+`wall_vector_impulse` and `wall_heat_by_face` report these signed amounts
+in lower/upper order for each axis. Each constrained component goes to
+its own face, and each unconstrained component is shared equally across
+the touched faces. This is a face-accounting convention for a grouped
+event. `wall_heat` sums the face heats and equals `-wall_work`.
+The work receipt uses the represented samples directly, so there is no
+separate end-of-drift velocity rounding term. Use
+`particle_work_defect_after_wall` to remove the wall's contribution to
+the kinetic change before comparing with the electric current work.
+
 ## Restart and supported scope
 
 Raw checkpoints and checksummed archives store the synchronized fields,
@@ -247,7 +301,17 @@ each contacted axis, alternate-face flight times, and ending particle
 positions before publication. A stored regrid permits rebuilding the saved
 hierarchy in a destination with different refinements.
 
-The model uses classical particle kinematics. It admits mobile species and
-zero-weight tracers. Moving, thermal, and absorbing particle walls,
-local time-level stepping, relativistic pushing, and accelerator and
-distributed backends remain open.
+Schema 6 owns thermal-wall checkpoints, whether the latest step was
+grouped or the mesh was regridded. Restore matches the wall temperatures,
+seed, contact budget, Julia runtime and platform. It reconstructs each
+recorded flight through the exact contact groups, redraws the keyed
+samples, checks the represented endpoints and recomputes the saved signed
+heat and impulse before publication. Grouped reports also replay each
+inner wall record. The event stream uses the restored inner step, so
+there is no mutable random generator to advance during restore.
+
+The model uses classical particle kinematics and admits mobile species
+and zero-weight tracers. Runtime qualification of thermal sampling,
+contact and work, grouped retry and checkpoint continuation remains open.
+Moving and absorbing particle walls, local time-level stepping,
+relativistic pushing, and accelerator and distributed backends remain open.
