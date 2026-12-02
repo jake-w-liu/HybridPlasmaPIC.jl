@@ -39,6 +39,11 @@ Its exact commit passed 29/29 jobs in [validation run 46798933951](https://githu
 
 The current milestone rows contain 23 legacy checks, one complete milestone and 55 open. Checked or complete rows account for 30.4% of the 79-row checklist. The 44 work packages contain two complete, three science accepted, 20 in progress and 19 open. New implementations and partial checks stay in the evidence tables until their corresponding gates are met. [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md) · [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md).
 
+The current pass prioritizes implementation and source review. New test design
+and execution follow the implementation sweep. The published validation branch
+and its existing scheduled jobs remain available while new source commits are
+recorded in the shared workspace. [Working procedure](IMPLEMENTATION_WORKFLOW.md).
+
 | Surface | Fresh audit entry points and obligations | Coverage at this snapshot |
 | --- | --- | --- |
 | CAP-001 / CAP-010 collisions and sources | Local pair ownership, arbitrary weights, reaction growth, RNG and source composition and restore. Measure full init/call/diagnostic/restore cost on serial and production backends. | Source map identified. The fixed-profile antenna source is integrated on the validation branch. Recheck OpenCode's collision baselines. Growth and device composition remain open. |
@@ -72,6 +77,7 @@ The current milestone rows contain 23 legacy checks, one complete milestone and 
 | Material wall slice | Passive normal restitution is integrated in the charged longitudinal Yee event solver, including contracted departure bounds, represented contact heat and momentum, and schema-2 state. | `5b814b7` adds real two-interval charged coupling and passive heat/rollback/restart controls. Elastic schema 1 is retained. Multidimensional and repeated-contact acceptance remains open. |
 | Thin/unequal pencil ownership | Retain real pencil decomposition and use an independently computed Fourier field with a charged marker crossing the periodic corner. | `4ac6fa0` checks one- and two-cell owners, density, self-force and migration. `4792b21` runs actual-pencil model lifecycles on 2, 4 and 8 ranks on minimum/latest Julia. Execution is pending. |
 | Accounted antenna | A fixed spatial antenna advances the periodic evolving-pressure solver after the field/pressure advance and before the carried electric refresh. The represented magnetic change is debited from the external reservoir. | [Production path, source receipts and raw/archive continuation](ANTENNA_HYBRID.md) are integrated on the validation branch. General RF, ray or radiation source coupling remains open. |
+| Time-dependent antenna | A piecewise-linear gain over a fixed spatial curl has an exact signed source impulse across each represented interval. | The production step integrates a detached pulse over any knot crossings, uses the shared magnetic source owner, and carries the last interval in schema 2. The fixed driver retains schema 1. Source-reviewed. [Envelope and work](ANTENNA_HYBRID.md). |
 | Electrostatic restart on more ranks | The changed-layout manifest validated saved filenames against the source rank count but digest count against the destination rank count. A manifest with two saved files and digests necessarily failed before restore on four ranks. | The shared manifest now validates both counts against the source. The existing half-to-full communicator case must pass the actual MPI gate. |
 | Vacuum Maxwell restart on different ranks | Schema 1 stores logical bounds and memory permutation in each verified rank file. | The opt-in reader exchanges compact source bounds and prepares the six fields with the same physical intersection copier as electrostatic restart. Actual-rank exact restoration, checksum rollback and continuation are registered. [Policy and filesystem cost](DISTRIBUTED_MAXWELL_CHECKPOINT.md). |
 | Charged electromagnetic restart on different ranks | The schema-1 manifest already identifies the original charged pencil boxes. | The new opt-in restore stages all eleven carried fields, both charge endpoints, complete markers and clock, then checks physical charge on the destination communicator. The registered rank test includes checked rank-phase and neutrality rejection. [Policy and verification](DISTRIBUTED_EMPIC_CHECKPOINT.md). |
@@ -116,13 +122,14 @@ not raised by source presence.
 
 ### Development history before handoff
 
-Checked on 2026-11-09: main is `9b4d363806722319c2241e4af04ed1ed1da00119`.
+On 2026-11-09, main was `9b4d363806722319c2241e4af04ed1ed1da00119`.
 [Run 41813949753](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41813949753)
 passes all 26 jobs: eleven test groups on actual Julia 1.12.7 and 1.13.3,
 formatting, and real MPI at 2/4/8 ranks. All 26 raw job logs were retained and
 matched to that exact revision. Group 11 records 86/79 whole-package JET reports
 and zero package-located reports; the full reports remain in the logs.
-These results establish the current CI result, not every physical or resource gate.
+These results apply to that revision. See [current progress](#current-progress)
+for the December integration and its acceptance evidence.
 
 Post-pause source reconciliation found that the prior bounded source stack,
 compatible implicit Yee EM, corrected scalar storage/clock/restore paths and new
@@ -130,10 +137,9 @@ independent species-schedule/implicit-hybrid/slab oracles are already on main.
 The historical dirty primary checkout and its seven recorded file hashes are
 unchanged; new work uses isolated current-main checkouts.
 
-Recorded milestones are **23 checked / 56 open / 79 total (29.1%)**. This is an
-unweighted checklist, not a measured percentage of complete simulator physics.
-All eleven capability areas retain open work. The previously recorded 14/79
-snapshot is historical; no new checkbox is raised by this resumption alone.
+The November handoff recorded **23 checked / 56 open / 79 total (29.1%)**.
+The earlier 14/79 count and the dated handoff count remain part of the
+milestone history. [Current milestone tracker](OPENCODE_ACCEPTANCE_TRACKER.md).
 
 SpectralOperators **0.1.9 is registered, annotated-tagged and
 [released](https://github.com/jake-w-liu/SpectralOperators.jl/releases/tag/v0.1.9)**

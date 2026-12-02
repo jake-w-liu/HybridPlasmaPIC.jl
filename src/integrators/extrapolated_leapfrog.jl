@@ -1690,8 +1690,7 @@ function step!(
     return _step_hybrid!(st, ps, dtT, NB, nothing)
 end
 
-# A velocity source between the field advance and the integer-time moments.
-# Plain stepping passes `nothing`; collisional_hybrid.jl owns the only source.
+# Split sources act after the field advance and before the carried electric build.
 @inline _apply_hybrid_source!(::Nothing, ps, dtT) = nothing
 
 # Body of `step!` for a validated nonzero `dtT`. A source sees positions and B at

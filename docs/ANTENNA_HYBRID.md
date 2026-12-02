@@ -21,9 +21,12 @@ step!(st, ions, 0.001; NB = 2)
 work = antenna_work(st)
 ```
 
-The constructor accepts the usual NGP, CIC and TSC hybrid shapes. Follow the
-ordinary hybrid timestep guidance and choose a timestep that also resolves the
-antenna drive. Each positive outer step uses its one represented duration `h`.
+The constructor accepts the usual NGP, CIC and TSC hybrid shapes. Set
+`envelope = (times = [0.0, 0.1, 0.2, 0.3], gains = [0.0, 1.0, -1.0, 0.0])`
+for a signed piecewise-linear drive. The knots use absolute simulation time
+from initialization. The stepper copies the inputs and requires finite gains
+and strictly increasing nonnegative times after grid conversion. Gain is zero
+outside the knot interval. Follow the ordinary hybrid timestep guidance.
 A zero duration leaves fields, ion phase and ledgers as they were. A nonzero
 duration that vanishes in grid precision is rejected. The profile and grid
 configuration stay fixed for the life of the state. Use the inner fields to
@@ -40,8 +43,17 @@ are at the carried half level. The antenna changes only the magnetic field at
 this boundary,
 
 ```text
-B_after = B_before - h * curl(E_ant).
+B_after = B_before - integral * curl(E_ant).
 ```
+
+For a constant drive, `integral = h`. With an envelope, it is the exact signed
+area under the represented gain between the stored start and end times. A
+prefix integral and binary knot search handle intervals crossing any number of
+knots. The timed field update rounds only the final affine expression from the
+represented B and curl. A zero net area leaves the field unchanged by the
+source, including when gains cancel over the interval. A positive timed step
+must advance the represented clock. The signed area is available as
+`antenna_work(st).last_envelope_integral`.
 
 The electric field is rebuilt from the driven field by the canonical endpoint
 moment and ion predictor recomputation. The drive has no direct electric kick,
@@ -75,17 +87,17 @@ and maintains a zero work ledger.
 ## Persistence
 
 `save_checkpoint(path, st, ions)` and `archive_run(path, st, ions; rng_seed=...)`
-store schema 1 with the `:antenna_hybrid` and `:post_field_magnetic_work` tags.
-The payload contains the canonical hybrid phase, complete exposed fields and
-floor history, the fixed profile, source clock and exact completed source receipt. Restore
-into another `AntennaHybridStepper` with the same grid and represented profile
+store the canonical hybrid phase, exposed fields, floor history, spatial
+profile, source clock and completed work receipt. The constant drive uses
+schema 1 with the `:post_field_magnetic_work` policy. An envelope uses schema 2
+with the `:post_field_envelope_work` policy and also stores its represented knots
+and the start of the last source interval. Restore into another
+`AntennaHybridStepper` with the same grid, profile and envelope policy
 using `load_checkpoint!` or `load_archive!`. Ion input can be a single population
 or an ordered collection. Ordinary vector storage can change size. No forcing,
 priming, or field recomputation is performed during restore. The archive uses
 the existing checksummed container and `rng_seed` is provenance. This source
 does not draw random numbers.
 
-This first source slice covers a fixed spatial drive on the ideal evolving
-pressure solver. Time-dependent waveforms, direct RF particle forcing, Raycon
-power transfer, radiation in a coupled solver, other closures, and backends
-remain separate implementation and validation work.
+Direct RF particle forcing, Raycon power transfer, radiation in a coupled
+solver, other closures, and backends remain open.

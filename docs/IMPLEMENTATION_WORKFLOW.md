@@ -8,7 +8,10 @@ The [OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) owns P00–P43, dependen
 
 The December audit starts from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d88`. The same commit passed [all 29 validation jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951). Keep the November handoff and its hashes as the historical record. Read the current tree and raw CI before accepting any implementation or measurement from either operator.
 
-Independent lanes now cover checkpoint and EMPIC phase, Yee accuracy and cost, implicit amplification and mixed Hall projection, and flux-limited electron conduction. The audit tracker records the scope and evidence. Acceptance of the wider solver, backend, scientific and resource requirements continues through P00–P43.
+Current implementation lanes cover mixed-axis adaptive electrostatic PIC,
+variable-step stochastic sources, repeated longitudinal wall events, and
+time-dependent antenna forcing. The audit tracker records each integrated
+commit and its evidence. [Current audit](DEEP_DEBUG_TRACKER.md#current-progress).
 
 ## File ownership and parallel work
 
@@ -16,7 +19,10 @@ Independent lanes now cover checkpoint and EMPIC phase, Yee accuracy and cost, i
 2. Assign independent sizeable slices under the plan's parallel-lane table. Freeze equations, interfaces, aliases, publication, phase and persistence first. Propose shared-owner hunks instead of editing another writer's file.
 3. Collision/source and transport paths overlap; controller/calendar and parser/current owners overlap; implicit/explicit EM and boundary operators overlap. Serialize those owners or transfer a frozen complete result explicitly.
 4. Require a full patch/file handoff with source base/hash, complete caller review, schema, source checks and explicit pending gates. The lead reads the complete final result, reconciles current source and preserves canonical physical policies.
-5. Run compact independent essential controls and actual full verification on GitHub/approved remote hardware. While waiting, advance another ready nonoverlapping slice and keep the tracker current. Source-only review never closes executable/science/resource gates.
+5. During the implementation pass, review equations and each complete source
+   path and commit the changes in the shared workspace. Design and execute
+   verification after the implementation sweep. Keep executable, scientific
+   and resource gates open until their evidence is available.
 
 ## Shared-machine and publication rules
 
@@ -26,7 +32,12 @@ Keep all numerical assertions, compiler caps/filters, the 34-entry compiler ledg
 
 Use the existing remote `Implementation essentials` workflow for focused suites. `suite=format-candidate` prepares an exact formatter artifact for changed Julia files; review/apply its hunks only after the affected writer has handed off. Preparation success does not accept input formatting or physics. Re-run real full-CI formatting and complete exact-head checks afterward.
 
-Push every coherent reviewed change to a validation branch. Promote that exact revision to main after all required CI passes; re-check any merge/rebase result whose source differs. Record immutable SHA, actual runtime/dependencies, raw logs and separate scientific/resource acceptance. Read back main and its CI after publication. Billing exceptions require direct evidence and never establish unexecuted science/hardware acceptance.
+The current source-only pass defers new test dispatches. Keep new commits local
+during this pass because every push starts the existing CI workflow. Earlier
+jobs can finish. In the verification pass, publish the candidate and require
+exact-revision CI before promotion to main. Record the checked SHA, runtime,
+dependencies and applicable acceptance evidence. Read back main and its CI
+after publication. Billing exceptions require direct evidence.
 
 ## Completion
 

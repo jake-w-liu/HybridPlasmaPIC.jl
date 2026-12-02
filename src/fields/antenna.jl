@@ -24,6 +24,13 @@ end
     return isfinite(value) ? value : rounded
 end
 
+@inline function _antenna_update_value(b::T, curl::T, integral::Rational{BigInt}) where {T}
+    iszero(curl) && return b
+    value = _from_exact(T, _antenna_update_native(_exact_rational(b), _exact_rational(curl), integral))
+    isfinite(value) || throw(ArgumentError("complete antenna magnetic field is not finite in $T"))
+    return value
+end
+
 """
     apply_antenna!(B, E_ant, dt, g; work=nothing) -> B
 
@@ -55,7 +62,17 @@ function apply_antenna!(
 ) where {D,T}
     dt >= 0 || throw(ArgumentError("dt must be ≥ 0"))
     dtT = _validated_nonnegative_dt(T, dt; name = "apply_antenna!")
-    _particle_stored_zero(dtT) && return B
+    return _apply_antenna_factor!(B, E_ant, dtT, g, work)
+end
+
+function _apply_antenna_factor!(
+    B::NTuple{3,<:Array{T,D}},
+    E_ant::NTuple{3,<:Array{T,D}},
+    factor,
+    g::FourierGrid{D,T},
+    work,
+) where {D,T}
+    _particle_stored_zero(factor) && return B
     rounding(T) === RoundNearest && !get_zero_subnormals() ||
         throw(ArgumentError("apply_antenna! requires nearest rounding and gradual underflow"))
     for c = 1:3
@@ -89,7 +106,7 @@ function apply_antenna!(
                     "completion through a later timestep factor is not supported",
                 ),
             )
-            cc[I] = _antenna_update_value(b, curl, dtT)
+            cc[I] = _antenna_update_value(b, curl, factor)
         end
     end
     for c = 1:3

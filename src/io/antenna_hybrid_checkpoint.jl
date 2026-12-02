@@ -10,16 +10,25 @@ const _ANTENNA_HYBRID_CHECKPOINT_KEYS = (
     :work,
 )
 
+const _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS = (
+    _ANTENNA_HYBRID_CHECKPOINT_KEYS...,
+    :envelope,
+    :source_time_before,
+)
+
+_antenna_envelope_record(e::_AntennaLinearEnvelope) = (times = e.times, gains = e.gains)
+
 function _checkpoint_state(
     st::AntennaHybridStepper{D,T},
     particles::_HybridPopulations{D,T},
 ) where {D,T}
     work = _antenna_hybrid_work(st)
     _antenna_hybrid_storage(st, particles)
-    return (
+    pulse = st._envelope
+    saved = (
         integrator = :antenna_hybrid,
-        schema_version = 1,
-        source_policy = :post_field_magnetic_work,
+        schema_version = pulse === nothing ? 1 : 2,
+        source_policy = pulse === nothing ? :post_field_magnetic_work : :post_field_envelope_work,
         inner = _checkpoint_state(st.inner, particles),
         fields = _hybrid_field_state(st.inner.fields),
         floor_count = st.inner.fields.floor_count[],
@@ -27,14 +36,22 @@ function _checkpoint_state(
         source_clock = st._source_clock[],
         work = work,
     )
+    pulse === nothing && return saved
+    return merge(
+        saved,
+        (envelope = _antenna_envelope_record(pulse), source_time_before = st._source_time_before[]),
+    )
 end
 
 function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T}
-    _validate_checkpoint_container(s, _ANTENNA_HYBRID_CHECKPOINT_KEYS)
-    keys(s) == _ANTENNA_HYBRID_CHECKPOINT_KEYS &&
+    pulse = st._envelope
+    expected =
+        pulse === nothing ? _ANTENNA_HYBRID_CHECKPOINT_KEYS : _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS
+    _validate_checkpoint_container(s, expected)
+    keys(s) == expected &&
         s.integrator === :antenna_hybrid &&
-        s.schema_version === 1 &&
-        s.source_policy === :post_field_magnetic_work ||
+        s.schema_version === (pulse === nothing ? 1 : 2) &&
+        s.source_policy === (pulse === nothing ? :post_field_magnetic_work : :post_field_envelope_work) ||
         throw(ArgumentError("unsupported antenna hybrid checkpoint schema or source phase"))
     s.profile isa NTuple{3,Array{T,D}} && isequal(s.profile, st._profile) ||
         throw(ArgumentError("antenna checkpoint profile must match the destination"))
@@ -42,6 +59,17 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
     s.source_clock isa Tuple{T,Int,T} &&
         isequal(s.source_clock, (s.inner.time, s.inner.step, s.inner.last_dt)) ||
         throw(ArgumentError("antenna checkpoint source clock differs from its hybrid phase"))
+    if pulse !== nothing
+        isequal(s.envelope, _antenna_envelope_record(pulse)) ||
+            throw(ArgumentError("antenna checkpoint envelope must match the destination"))
+        start = s.source_time_before
+        time, step, dt = s.source_clock
+        start isa T &&
+            (step == 0 ? isequal(start, zero(T)) :
+             isfinite(start) && 0 <= start < time && isequal(start + dt, time) &&
+             (step == 1 ? iszero(start) : start > 0)) ||
+            throw(ArgumentError("antenna checkpoint envelope interval differs from its source clock"))
+    end
     fields = _hybrid_field_state(st.inner.fields)
     _validate_checkpoint_fields(s.fields, fields)
     keys(s.fields) == keys(fields) ||
@@ -65,6 +93,11 @@ function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T
             w.total == w.previous + (w.energy_after - w.energy_before) &&
             (s.inner.step > 1 || iszero(w.previous)) ||
             throw(ArgumentError("antenna checkpoint work disagrees with its field or phase"))
+        if pulse !== nothing
+            interval = _antenna_scale(pulse, s.source_time_before, s.inner.last_dt)
+            iszero(interval) && w.energy_before != w.energy_after &&
+                throw(ArgumentError("a zero antenna envelope integral must deliver zero work"))
+        end
     end
     return nothing
 end
@@ -91,6 +124,7 @@ function _restore_checkpoint_state!(
     st.inner.fields.floor_count[] = saved.floor_count
     st._work[] = saved.work
     st._source_clock[] = saved.source_clock
+    st._source_time_before[] = st._envelope === nothing ? zero(T) : saved.source_time_before
     return st
 end
 

@@ -6,19 +6,10 @@ acceptance; the [completeness plan](PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md)
 owns missing capabilities and their gates. Source presence, a passing primitive
 test and an end-to-end simulator are separate milestones.
 
-The inventory below covers all 128 Markdown files tracked at audit baseline
-`cd8b94d8a9737f68ed63fe0a64cb4c8d3196d70b`; this map is the additional audit entry
-point. It is a dated inventory, not a claim that every historical experiment
-was rerun. Later contracts and work orders are linked below as they land;
-the current tracked set is available with `git ls-files '*.md'`.
-Versioned plans retain baseline failures, candidate checklists and
-older runtime results as evidence history. Read their named revision and current
-tracker before treating a pending or completed gate as present-day acceptance.
-
-At that baseline, local links and heading anchors were checked across the
-inventory. External website availability, historical `/tmp` files and untracked generated artifacts
-are separate evidence boundaries; commands and scientific results were not
-rerun by this documentation-only audit.
+This map links model guides, active trackers and dated work records. Use
+`git ls-files '*.md'` for the full tracked inventory. Dated plans retain their
+original failures, checklists and runtime measurements. The audit tracker
+records evidence for the current revision.
 
 ## User and contributor entry points
 
@@ -84,6 +75,8 @@ rerun by this documentation-only audit.
   isotropic and field-aligned saturation and their checkpoint policies.
 - [Electron–ion drift exchange](ELECTRON_ION_DRIFT_EXCHANGE.md) covers homogeneous
   recoil, electron heating and the represented momentum and energy receipts.
+- [Accounted antenna](ANTENNA_HYBRID.md) covers the signed time envelope,
+  magnetic work and source restart.
 - [Cold-neutral ionization](IONIZING_ELECTROSTATIC.md) covers finite inventory,
   charged newborn phase and RNG restart.
 - [docs/LOCAL_COULOMB.md](LOCAL_COULOMB.md)
