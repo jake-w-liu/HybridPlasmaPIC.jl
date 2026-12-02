@@ -1,5 +1,15 @@
 # Two-face full-time transport/source orchestration; the flux and Boris kernels
 # remain canonical. Every object returned here is still a private candidate.
+function _open_hall_birth_rate(source::OpenHallReservoir, flux, area)
+    Q = _exact_rational
+    return Q(source.density) * Q(flux) * area / Q(source.weight)
+end
+
+function _open_hall_split_carry(amount::_OpenHallQ)
+    count = fld(numerator(amount), denominator(amount))
+    return count, amount - count
+end
+
 function _open_hall_birth_plan(st, h)
     ns = length(st.owners)
     counts = zeros(Int, 2ns)
@@ -7,25 +17,21 @@ function _open_hall_birth_plan(st, h)
     next = copy(st.next_index)
     total = BigInt(0)
     area = prod(_exact_rational, Base.tail(st.op.L))
+    duration = _exact_rational(h)
     for s = 1:ns
         produced = BigInt(0)
         for face = 1:2
             i = 2(s - 1) + face
             record = st.sources[s][face]
-            u =
-                alpha[i] +
-                _exact_rational(record.density) *
-                _exact_rational(st.fluxes[s][face]) *
-                area *
-                _exact_rational(h) / _exact_rational(record.weight)
-            number = fld(numerator(u), denominator(u))
+            u = alpha[i] + _open_hall_birth_rate(record, st.fluxes[s][face], area) * duration
+            number, carry = _open_hall_split_carry(u)
             number >= 0 && number <= st.controls.max_births - total || throw(
                 ArgumentError(
                     "open Hall predicted births exceed max_births; no source count is capped",
                 ),
             )
             counts[i] = Int(number)
-            alpha[i] = u - number
+            alpha[i] = carry
             total += number
             produced += number
         end
@@ -90,6 +96,36 @@ function _open_hall_put_particle!(ps, p, position, velocity, weight, id, tag)
     end
     ps.weight[p], ps.id[p], ps.tag[p] = weight, id, tag
     return nothing
+end
+
+function _open_hall_sample_birth(
+    draws,
+    source::OpenHallReservoir{T},
+    face::Int,
+    lengths::NTuple{D,T},
+) where {D,T}
+    Q = _exact_rational
+    speed = flux_speed(draws, source.drift, source.spread)
+    age_draw = rand(draws, T)
+    isfinite(speed) && speed >= 0 && isfinite(age_draw) && 0 <= age_draw < 1 ||
+        throw(ArgumentError("open Hall reservoir produced an invalid normal speed or age draw"))
+    position = ntuple(Val(D)) do d
+        d == 1 && return face == 1 ? zero(T) : lengths[1]
+        uniform = rand(draws, T)
+        isfinite(uniform) && 0 <= uniform < 1 ||
+            throw(ArgumentError("open Hall reservoir position draw is outside[0,1)"))
+        value = _from_exact(T, Q(lengths[d]) * Q(uniform))
+        return value == lengths[d] ? zero(T) : value
+    end
+    normals = (randn(draws, T), randn(draws, T))
+    velocity = (
+        face == 1 ? speed : -speed,
+        source.tangent_drift[1] + source.tangent_spread[1] * normals[1],
+        source.tangent_drift[2] + source.tangent_spread[2] * normals[2],
+    )
+    all(isfinite, velocity) ||
+        throw(ArgumentError("open Hall sampled tangent velocity exceeds its finite range"))
+    return (; position, velocity, age_draw)
 end
 
 function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
@@ -172,31 +208,8 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
             i = 2(s - 1) + face
             source = st.sources[s][face]
             for birth = 1:plan.counts[i]
-                speed = flux_speed(draws, source.drift, source.spread)
-                age_draw = rand(draws, T)
-                isfinite(speed) && speed >= 0 && isfinite(age_draw) && 0 <= age_draw < 1 || throw(
-                    ArgumentError(
-                        "open Hall reservoir produced an invalid normal speed or age draw",
-                    ),
-                )
-                position = ntuple(Val(D)) do d
-                    d == 1 && return face == 1 ? zero(T) : st.op.L[1]
-                    uniform = rand(draws, T)
-                    isfinite(uniform) && 0 <= uniform < 1 || throw(
-                        ArgumentError("open Hall reservoir position draw is outside[0,1)"),
-                    )
-                    value = _from_exact(T, Q(st.op.L[d]) * Q(uniform))
-                    return value == st.op.L[d] ? zero(T) : value
-                end
-                normals = (randn(draws, T), randn(draws, T))
-                velocity = (
-                    face == 1 ? speed : -speed,
-                    source.tangent_drift[1] + source.tangent_spread[1] * normals[1],
-                    source.tangent_drift[2] + source.tangent_spread[2] * normals[2],
-                )
-                all(isfinite, velocity) || throw(
-                    ArgumentError("open Hall sampled tangent velocity exceeds its finite range"),
-                )
+                sampled = _open_hall_sample_birth(draws, source, face, st.op.L)
+                position, velocity, age_draw = sampled.position, sampled.velocity, sampled.age_draw
                 id = global_particle_id(next; species = st.namespaces[s])
                 next += UInt64(1) # The complete two-face reservation already fits.
                 event = _open_hall_event(ps, source.weight, velocity)
