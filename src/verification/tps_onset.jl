@@ -72,29 +72,51 @@ function check_observation(h, density, nref)
     return nothing
 end
 
+# The same reconstruction serves both observed species. Keep the laboratory-frame
+# measured moments, not the binned centroid and variance, after density smoothing.
+function observed_mixture(h, bandwidth)
+    isfinite(bandwidth) && bandwidth > 0 && bandwidth^2 < h.variance ||
+        throw(ArgumentError("smoothing variance must be positive and below measured variance"))
+    occupied = findall(>(0), h.counts)
+    p = h.counts[occupied] ./ h.count
+    c = [(h.edges[j] + h.edges[j+1]) / 2 for j in occupied]
+    offsets = c .- dot(c, p)
+    v = dot(p, offsets .^ 2)
+    isfinite(v) && v > 0 || throw(ArgumentError("no resolved histogram variance"))
+    return GaussianMixture(h.mean .+ sqrt((h.variance - bandwidth^2) / v) .* offsets, p, bandwidth)
+end
+
 """
-    frozen_state(t, ne, ni, nref, mass_ratio, e, i; bandwidth=0.35)
+    frozen_state(t, ne, ni, nref, mass_ratio, e, i; bandwidth=0.35, ion_alpha=nothing)
 
 Build the primary mixture from observer records `(; counts, edges, count, mean,
 variance)` (exact parallel mean and variance). Retain every occupied electron bin;
 affinely restore its center and variance *after* smoothing. Ions are the measured
-single Gaussian, not particles binned at the electron width or Boltzmann ions.
+single Gaussian by default. For the ion smoothing sensitivity, `ion_alpha` is a
+fraction of the *ion* standard deviation, not an electron-scale bandwidth.
 """
-function frozen_state(t, ne, ni, nref::Integer, mass_ratio, e, i; bandwidth = 0.35)
+function frozen_state(
+    t,
+    ne,
+    ni,
+    nref::Integer,
+    mass_ratio,
+    e,
+    i;
+    bandwidth = 0.35,
+    ion_alpha = nothing,
+)
     nref > 0 || throw(ArgumentError("nref must be positive"))
     check_observation(e, ne, nref)
     check_observation(i, ni, nref)
-    isfinite(bandwidth) && bandwidth > 0 && bandwidth^2 < e.variance ||
-        throw(ArgumentError("smoothing variance must be positive and below measured variance"))
-    occupied = findall(>(0), e.counts)
-    p = e.counts[occupied] ./ e.count
-    c = [(e.edges[j] + e.edges[j+1]) / 2 for j in occupied]
-    offsets = c .- dot(c, p)
-    v = dot(p, offsets .^ 2)
-    isfinite(v) && v > 0 || throw(ArgumentError("no resolved electron variance"))
-    electron =
-        GaussianMixture(e.mean .+ sqrt((e.variance - bandwidth^2) / v) .* offsets, p, bandwidth)
-    ion = GaussianMixture([i.mean], [1.0], sqrt(i.variance))
+    electron = observed_mixture(e, bandwidth)
+    ion = if isnothing(ion_alpha)
+        GaussianMixture([i.mean], [1.0], sqrt(i.variance))
+    else
+        isfinite(ion_alpha) && 0 < ion_alpha < 1 ||
+            throw(ArgumentError("ion_alpha must be in (0,1)"))
+        observed_mixture(i, ion_alpha * sqrt(i.variance))
+    end
     for (g, h) in ((electron, e), (ion, i))
         m = moments(g)
         isapprox(m.mean, h.mean; atol = 2e-13, rtol = 2e-13) &&
