@@ -143,7 +143,7 @@ function toroidal_annulus_diagnostics(
         last_work = Q(st.last_dt) * heat.annulus_power
         rf = (
             electron_species = heat.electron_species,
-            power_density = copy(heat.density),
+            power_density = heat.density,
             total_electron_power = heat.electron_power,
             annulus_power = heat.annulus_power,
             outside_power = outside,

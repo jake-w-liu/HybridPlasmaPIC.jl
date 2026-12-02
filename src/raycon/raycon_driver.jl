@@ -74,7 +74,7 @@ function trace_rays(
     while !isempty(queue)
         item = popfirst!(queue)
         segs_sigma = Float64[]
-        segs_y = Matrix{Float64}(undef, 4, 0)
+        segs_y = Float64[]
         y = collect(item.y)
         σ = item.sigma0
         nconv = 0
@@ -87,8 +87,8 @@ function trace_rays(
             # :cld2x2 (MATLAB-pinned) and :cld3x3 (corrected extension)
             det = prob.model in (:cld2x2, :cld3x3) && nconv < max_conversions
             tr = integrate_ray(prob, y, σ, span; rtol, atol, detect_conversion = det)
-            segs_sigma = vcat(segs_sigma, tr.sigma)
-            segs_y = hcat(segs_y, tr.y)
+            append!(segs_sigma, tr.sigma)
+            append!(segs_y, vec(tr.y))
             status = tr.status
             if tr.status !== :conversion_event
                 break
@@ -119,9 +119,10 @@ function trace_rays(
             # A transmitted ray born exactly at the final parameter still has
             # its launch sample and zero path length.
             push!(segs_sigma, σ)
-            segs_y = reshape(copy(y), 4, 1)
+            append!(segs_y, y)
         end
-        push!(rays, (; parent = item.parent, sigma = segs_sigma, y = segs_y, status))
+        coordinates = reshape(segs_y, 4, length(segs_sigma))
+        push!(rays, (; parent = item.parent, sigma = segs_sigma, y = coordinates, status))
     end
     if !amplitude
         return (; rays, conversions)

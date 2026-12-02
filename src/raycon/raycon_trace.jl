@@ -26,7 +26,7 @@ const _DP_E = (71 / 57600, 0.0, -71 / 16695, 71 / 1920, -17253 / 339200, 22 / 52
 One integrated ray segment: ray parameter values `sigma`, states `y` (4×N:
 r, z, kr, kz), the recorded monitors, the stop `status`
 (`:end_of_span`, `:conversion_event`, `:left_domain`, `:step_underflow`,
-`:max_steps`, `:nonfinite_rhs`), and — when a conversion event fired — the detection state with
+`:max_steps`, `:nonfinite_rhs`, `:nonfinite_monitor`), and — when a conversion event fired — the detection state with
 the divided-difference velocity and acceleration needed by
 [`analyze_conversion`](@ref).
 """
@@ -111,6 +111,8 @@ function integrate_ray(
 
     all(isfinite, k1) ||
         return RayconTrace(sigmas, reshape(ys, 4, 1), mons, :nonfinite_rhs, zdot, zddot)
+    isfinite(only(mons)) ||
+        return RayconTrace(sigmas, reshape(ys, 4, 1), Float64[], :nonfinite_monitor, zdot, zddot)
     nacc = 1
     ks = Vector{Vector{Float64}}(undef, 7)
     # step-underflow scale follows the σ-SPAN (a span of 1e-8 uses steps far
@@ -159,16 +161,10 @@ function integrate_ray(
             h *= max(0.2, 0.9 * err^(-0.2))
             continue
         end
-        # accept
-        σ += h
-        y = ynew
-        k1 = ks[7]
-        h *= min(5.0, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
-        nacc += 1
-        push!(sigmas, σ)
-        append!(ys, y)
-        try
-            push!(mons, conversion_monitors(prob, y).mon2)
+        # A represented point and its monitor form one accepted sample.
+        # On domain exit retain the last state with a valid monitor.
+        monitor = try
+            conversion_monitors(prob, ynew).mon2
         catch e
             if e isa DomainError
                 status = :left_domain
@@ -176,6 +172,18 @@ function integrate_ray(
             end
             rethrow()
         end
+        if !isfinite(monitor)
+            status = :nonfinite_monitor
+            break
+        end
+        σ += h
+        y = ynew
+        k1 = ks[7]
+        h *= min(5.0, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
+        nacc += 1
+        push!(sigmas, σ)
+        append!(ys, y)
+        push!(mons, monitor)
 
         # ---- conversion event: bracketed minimum of the conversion monitor ----
         if detect_conversion && nacc > warmup && length(mons) >= 4
