@@ -568,6 +568,15 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P30 replay green on main (2026-12-02)
+
+Run `46817924881` at `fb29aef` completed **29/29 jobs green** after the
+external queue drained; `main` advanced `f3fba9a -> fb29aef`. The tree adds the
+fresh-process controller replay (new FFT plans/buffers, exact `isequal` full
+state), the dual-runtime local runs (1.12/1.13) and the `Pkg.test` group-8
+evidence (168,275/168,275 including JET). NGP jump, true-error/effectivity and
+resource gates for P30 remain open.
+
 ### P30 fresh-process controller replay (2026-12-02, local)
 The replay test also passes under local Julia 1.12 (2/2, 85 s). A full
 `HPIC_TEST_GROUP=8 julia --project=. -e 'using Pkg; Pkg.test()'` run passes

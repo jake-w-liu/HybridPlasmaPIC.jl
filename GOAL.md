@@ -156,8 +156,8 @@ presence, a focused test or a green primitive does not close a package.
   fails the discrete divergence gate); P02 production workload and per-case
   peak-memory acceptance; P32 D3 physical regime (RHS null-space floor);
   P08/P12/P17/P21/P23/P25/P27/P35 remain in progress. P30 branch
-  `goal/p30-replay-20261202` (`fb29aef`) adds a fresh-process controller
-  replay with new FFT plans (2 checks, `isequal` full state); run
-  `46817924881` is queued.
+  `goal/p30-replay-20261202` (`fb29aef`) added a fresh-process controller
+  replay with new FFT plans (2 checks, `isequal` full state); exact-head run
+  `46817924881` passed 29/29 and `main` is `fb29aef`.
 
 Detailed queue and dependencies: [PLAN.md](PLAN.md).
