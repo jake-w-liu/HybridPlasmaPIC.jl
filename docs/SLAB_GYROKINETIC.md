@@ -450,7 +450,7 @@ usual field pairing diagnostic or establish a total-energy theorem.
 ## Optional conservative gyrocentre pair relaxation
 
 Pass a positive `pair_collision_rate` and an explicit `collision_rng::Xoshiro`
-in the constant-guide electrostatic slab. The source supports both electron
+in the electrostatic slab. The source supports both electron
 responses and both polarization discretizations. Each population must have
 equal positive number weights among its colliding markers. Other populations
 can use different weights. Zero-weight tracers are outside the pairing pool.
@@ -467,17 +467,20 @@ simulation = SlabGyrokineticPIC(
 At each half-step the source groups positive-weight gyrocentres by the
 containing periodic mesh cell and their ordered population. It shuffles
 each cell's markers and pairs neighbors in the shuffled order. An unpaired
-marker keeps its velocity and moment. Each pair with nonzero internal energy
-relaxes with probability `1-exp(-pair_collision_rate*dt/2)`. The two
+marker keeps its velocity and moment. An eligible pair relaxes with
+probability `1-exp(-pair_collision_rate*dt/2)`. The two
 half-steps choose pairs independently using the evolving stream. Positions,
 number weights and particle identities are fixed during either source half.
 This is a constant-rate model for long-wavelength gyrophase-averaged
 relaxation. Interspecies recoil, gyrocentre displacement and physical
 velocity-dependent cross sections require separate operators.
 
+### Constant-guide parallel and perpendicular relaxation
+
 Write `u=(v₁+v₂)/2` and
 `H=m*(v₁-v₂)²/4+B₀*(mu₁+mu₂)`. Both source invariants are multiplied by
-the common number weight to give macro-particle quantities. At fixed `u`
+the common number weight to give macro-particle quantities. Pairs with
+positive `H` are eligible. At fixed `u`
 and `H`, the flat velocity measure
 `dv₁ dv₂ dmu₁ dmu₂` gives a density proportional to `1-x²` for
 `x∈[-1,1]`, where `x` is the signed parallel deviation normalized by
@@ -494,13 +497,37 @@ represented relative kinetic energy before assigning the two moments.
 If the velocity stores would exceed the budget, the inward stores are
 used, or the rounded mean when no distinct inward pair exists. The
 moment stores use the available relative energy and must remain
-nonnegative and finite. The diagnostic `last_pair_collision` records
+nonnegative and finite.
+
+### Mirror-guide perpendicular energy exchange
+
+The planar and full-vector mirror guides use each marker's local field
+magnitude `Bᵢ=|B(Xᵢ)|` from the same geometry as the gyro-ring. During
+either collision half, `Xᵢ` and `vparᵢ` are fixed. The mechanical momentum
+vector `m*vparᵢ*b(Xᵢ)` and the spatial guiding-centre symplectic term of
+each marker therefore stay fixed. So does its admitted `B*par` in the
+full-vector model. These statements apply to the source half at frozen
+positions. Parallel motion and the mirror force still act in the kinetic step.
+
+A mirror pair is eligible when `S=B₁*mu₁+B₂*mu₂` is positive. A uniform
+fraction `s` gives `mu₁′=s*S/B₁` and `mu₂′=(1-s)*S/B₂`. At fixed
+parallel velocities the factors `B*parᵢ` in the guiding-centre phase
+measure are constant. Changing variables from `muᵢ` to `Bᵢ*muᵢ` adds
+the constant Jacobian `1/(B₁*B₂)`, so the share is uniform on the line
+of fixed total perpendicular energy. The exact-real update preserves
+pair kinetic energy and gives each marker an expected perpendicular
+energy `S/2`. Parallel thermalization is outside this mirror source.
+
+The diagnostic `last_pair_collision` records
 the pair count in each half, exact signed represented kinetic and
 parallel momentum rounding, and the change in the stored field quadratic
-across both source halves. The exact-real collision invariants concern
-particle kinetic energy and parallel momentum. Moving the finite-radius
-charge from the old rings to the new ones can perform field work, which
-is reported separately.
+across both source halves. With a mirror, `parallel_rounding` is exactly
+zero and `perpendicular_energy_transfer` sums the part of one marker's
+perpendicular energy loss balanced by its partner's gain, including the
+common macro weight. The signed residual is counted separately as kinetic
+rounding. Moving the finite-radius charge from the old rings to the new
+ones can perform field work. The receipt keeps this field work separate
+from the kinetic quantities.
 
 The first half's moments feed every stage of the kinetic RK4 map. The
 last half refreshes the completed field if a represented radius changes,
@@ -679,6 +706,12 @@ collision receipt. Restore validates the pair count and receipt, rebuilds
 the radii from the saved moments and checks the detached charge and field
 against the same endpoint equations before publishing.
 
+Planar and full-vector mirror pair exchange uses schema 10 with the frozen
+parallel source policy, mirror geometry, advanced Xoshiro, and perpendicular
+transfer receipt. Restore checks that the stored parallel rounding is zero,
+rebuilds the local mirror rings, and validates the accepted phase against the
+same field equations. The constant-guide law retains schema 9.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
 preserves the active stream. `load_archive!(simulation, species, "run.bin")`
@@ -693,8 +726,11 @@ Pair relaxation awaits Julia qualification on the minimum and latest
 supported runtimes. Check the `H/5` parallel energy share, uneven cell
 occupancy, exact represented work and momentum receipts, finite-radius
 field refresh, rejected-step rollback and raw/archive continuation.
-Unequal-weight, interspecies, nonuniform-guide and electromagnetic
-pair relaxation remain open.
+For mirrors, also check perpendicular sharing at unequal local magnitudes,
+exactly unchanged source-half parallel momenta and `B*par`, separate
+transfer and rounding receipts, and refresh using the actual local radii.
+Unequal-weight, interspecies, mirror parallel thermalization and
+electromagnetic pair relaxation remain open.
 
 The electromagnetic slab awaits actual Julia qualification on minimum
 and latest supported runtimes. The physics cases include a manufactured

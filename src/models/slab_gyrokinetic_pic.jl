@@ -217,7 +217,8 @@ A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
 enable local test-particle pitch diffusion at fixed gyrocentre position and
 local magnetic magnitude, for either geometry and field response.
 A positive `pair_collision_rate` uses cell-local, equal-weight conservative
-pair relaxation in the constant-guide electrostatic slab, with an explicit Xoshiro.
+pair relaxation in the electrostatic slab, with an explicit Xoshiro. A static
+mirror guide exchanges perpendicular energy at fixed parallel velocities.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -579,9 +580,9 @@ function SlabGyrokineticPIC(
     else
         iszero(pitch_collision_rate) ||
             throw(ArgumentError("enable a single gyrocentre collision policy"))
-        mirror === nothing && permeability === nothing ||
-            throw(ArgumentError("gyrocentre pair relaxation requires a constant-guide electrostatic slab"))
-        nothing, _sg_pair_setup(T, pair_collision_rate, collision_rng, owners, counts, g)
+        permeability === nothing ||
+            throw(ArgumentError("gyrocentre pair relaxation requires an electrostatic slab"))
+        nothing, _sg_pair_setup(T, pair_collision_rate, collision_rng, owners, counts, g, mirror)
     end
     if permeability !== nothing
         kinetic && mirror === nothing && pitch === nothing && polarization === :local_perpendicular ||

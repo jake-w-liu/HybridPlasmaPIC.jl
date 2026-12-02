@@ -20,7 +20,9 @@ const _SG_PAIR_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pair_runtime, :pair_r
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
-    st.pair === nothing || return 9
+    if st.pair !== nothing
+        return st.mirror === nothing ? 9 : 10
+    end
     st.electromagnetic === nothing || return 8
     st.mirror isa _SlabGyroVectorMirror && return 7
     _sg_kinetic_electrons(st) && return 6
@@ -119,10 +121,12 @@ function _sg_configuration(st)
         ))
     end
     if st.pair !== nothing
+        pair_policy = st.mirror === nothing ? :cell_local_same_population_microcanonical_relative_parallel :
+                      :cell_local_same_population_fixed_parallel_perpendicular_exchange
         return merge(baseline, (
             fixed_invariants = :particle_counts_charge_mass_fullf_weight,
             integrator_policy = :pair_half_full_collective_rk4_pair_half_endpoint_refresh,
-            pair_policy = :cell_local_same_population_microcanonical_relative_parallel,
+            pair_policy = pair_policy,
             pair_collision_rate = st.pair.rate,
             pair_rng_type = Random.Xoshiro,
         ))
@@ -235,14 +239,19 @@ function _sg_checkpoint_collision_receipt(st, ::_SlabPitchDiffusion, receipt, st
     return nothing
 end
 
-function _sg_checkpoint_collision_receipt(st, ::_SlabPairRelaxation, receipt, step)
-    receipt isa _SlabPairReport ||
+function _sg_checkpoint_collision_receipt(st, ::_SlabPairRelaxation{T,R}, receipt, step) where {T,R}
+    receipt isa R ||
         throw(ArgumentError("gyrokinetic checkpoint requires its pair collision receipt"))
     bound = sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
     all(n -> 0 <= n <= bound, receipt.relaxed_pairs) &&
         (step != 0 || all(iszero, receipt.relaxed_pairs)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
     ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_rounding)
+    if receipt isa _SlabMirrorPairReport
+        iszero(receipt.parallel_rounding) && receipt.perpendicular_energy_transfer >= 0 ||
+            throw(ArgumentError("gyrokinetic checkpoint mirror pair transfer is invalid"))
+        ledger = (ledger..., receipt.perpendicular_energy_transfer)
+    end
     all(q -> denominator(q) > 0, ledger) &&
         (!all(iszero, receipt.relaxed_pairs) || all(iszero, ledger)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision receipt is invalid"))

@@ -5,7 +5,15 @@ struct _SlabPairReport
     parallel_rounding::_SlabPitchQ
 end
 
-struct _SlabPairRelaxation{T}
+struct _SlabMirrorPairReport
+    relaxed_pairs::NTuple{2,Int}
+    kinetic_rounding::_SlabPitchQ
+    field_energy_change::_SlabPitchQ
+    parallel_rounding::_SlabPitchQ
+    perpendicular_energy_transfer::_SlabPitchQ
+end
+
+struct _SlabPairRelaxation{T,R}
     rate::T
     rng::Random.Xoshiro
     trial_rng::Random.Xoshiro
@@ -14,14 +22,16 @@ struct _SlabPairRelaxation{T}
     cells::Vector{Int}
     order::Vector{Int}
     inverse_cell_length::NTuple{3,_SlabPitchQ}
-    report::Base.RefValue{_SlabPairReport}
+    report::Base.RefValue{R}
 end
 
-_sg_zero_pair_report() =
+_sg_zero_pair_report(::Type{_SlabPairReport}) =
     _SlabPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
-_sg_zero_collision_report(::_SlabPairRelaxation) = _sg_zero_pair_report()
+_sg_zero_pair_report(::Type{_SlabMirrorPairReport}) =
+    _SlabMirrorPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
+_sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pair_report(R)
 
-function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g) where {T}
+function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g, mirror) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
     stored = _require_finite_positive_real("gyrocentre pair collision rate", rate, T)
@@ -36,6 +46,7 @@ function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g) where {T}
     end
     count = maximum(counts)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
+    report = _sg_zero_pair_report(mirror === nothing ? _SlabPairReport : _SlabMirrorPairReport)
     return _SlabPairRelaxation(
         stored,
         deepcopy(rng),
@@ -45,7 +56,7 @@ function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g) where {T}
         Vector{Int}(undef, count),
         Vector{Int}(undef, count),
         inverse_cell_length,
-        Ref(_sg_zero_pair_report()),
+        Ref(report),
     )
 end
 
@@ -100,6 +111,26 @@ function _sg_pair_row(::Type{T}, va, vb, B, mass, internal, rng) where {T}
     return a, b, ma, mb
 end
 
+# Fixed parallel velocities keep each marker's spatial symplectic term and
+# parallel B* unchanged. The two local magnetic energies have a uniform
+# conditional share under dμₐ dμᵦ at fixed positive total perpendicular energy.
+function _sg_mirror_pair_moments(::Type{T}, Ba, Bb, mua, mub, rng) where {T}
+    Q = _exact_rational
+    available = Ba * Q(mua) + Bb * Q(mub)
+    share = Q(rand(rng, T))
+    ma = _from_exact(T, share * available / Ba)
+    mb = _from_exact(T, (1 - share) * available / Bb)
+    isfinite(ma) && isfinite(mb) ||
+        throw(ArgumentError("relaxed mirror gyrocentre pair moment is not representable"))
+    return ma, mb
+end
+
+function _sg_mirror_pair_radius_changed(::Type{T}, population, B, old_mu, new_mu) where {T}
+    isequal(old_mu, new_mu) && return false
+    q, m = population.q, population.m
+    return !isequal(_sg_radius(T, q, m, B, old_mu), _sg_radius(T, q, m, B, new_mu))
+end
+
 function _sg_pair_cell!(work, positions, weights, n)
     Q = _exact_rational
     linear = LinearIndices(n)
@@ -119,9 +150,10 @@ end
 function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probability) where {T}
     Q = _exact_rational
     B = Q(st.B0)
+    mirror = st.mirror
     count = 0
     radius_changed = false
-    energy = impulse = zero(_SlabPitchQ)
+    energy = impulse = transfer = zero(_SlabPitchQ)
     rng = work.trial_rng
     for (k, population) in enumerate(st.owners)
         row, mu, radius = stage[k], work.mu[k], work.radius[k]
@@ -138,26 +170,56 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
             for i in lo:2:(hi-1)
                 a, b = order[i], order[i + 1]
                 va, vb, mua, mub = row.vpar[a], row.vpar[b], mu[a], mu[b]
-                va == vb && iszero(mua) && iszero(mub) && continue
+                if iszero(mua) && iszero(mub) && (mirror !== nothing || va == vb)
+                    continue
+                end
                 rand(rng, T) < probability || continue
-                internal = ((Q(va) - Q(vb)) / 2)^2 + B * (Q(mua) + Q(mub)) / mass
-                na, nb, ma, mb = _sg_pair_row(T, va, vb, B, mass, internal, rng)
+                weight = Q(population.weight[a])
+                if mirror === nothing
+                    internal = ((Q(va) - Q(vb)) / 2)^2 + B * (Q(mua) + Q(mub)) / mass
+                    na, nb, ma, mb = _sg_pair_row(T, va, vb, B, mass, internal, rng)
+                    energy += weight * (mass * (Q(na)^2 + Q(nb)^2 - Q(va)^2 - Q(vb)^2) / 2 +
+                                         B * (Q(ma) + Q(mb) - Q(mua) - Q(mub)))
+                    impulse += weight * mass * (Q(na) + Q(nb) - Q(va) - Q(vb))
+                    row.vpar[a], row.vpar[b] = na, nb
+                else
+                    za, zb = row.X[3][a], row.X[3][b]
+                    Ba = _sg_mirror_field(mirror, za, st.g.L[3], st.B0).B
+                    Bb = za == zb ? Ba : _sg_mirror_field(mirror, zb, st.g.L[3], st.B0).B
+                    ma, mb = _sg_mirror_pair_moments(T, Ba, Bb, mua, mub, rng)
+                    da = Ba * (Q(ma) - Q(mua))
+                    db = Bb * (Q(mb) - Q(mub))
+                    energy += weight * (da + db)
+                    # Only the loss matched by a gain is a transfer.
+                    transfer += weight * (abs(da) + abs(db) - abs(da + db)) / 2
+                    # Equal rounded reference radii can hide different local rings.
+                    radius_changed = radius_changed ||
+                        _sg_mirror_pair_radius_changed(T, population, Ba, mua, ma) ||
+                        _sg_mirror_pair_radius_changed(T, population, Bb, mub, mb)
+                end
                 ra = _sg_radius(T, population.q, population.m, st.B0, ma)
                 rb = _sg_radius(T, population.q, population.m, st.B0, mb)
-                radius_changed |= !isequal(ra, radius[a]) || !isequal(rb, radius[b])
-                weight = Q(population.weight[a])
-                energy += weight * (mass * (Q(na)^2 + Q(nb)^2 - Q(va)^2 - Q(vb)^2) / 2 +
-                                     B * (Q(ma) + Q(mb) - Q(mua) - Q(mub)))
-                impulse += weight * mass * (Q(na) + Q(nb) - Q(va) - Q(vb))
-                row.vpar[a], row.vpar[b], mu[a], mu[b], radius[a], radius[b] = na, nb, ma, mb, ra, rb
+                if mirror === nothing
+                    radius_changed |= !isequal(ra, radius[a]) || !isequal(rb, radius[b])
+                end
+                mu[a], mu[b], radius[a], radius[b] = ma, mb, ra, rb
                 count = Base.checked_add(count, 1)
             end
             lo = hi + 1
         end
     end
-    return (; count, energy, impulse, radius_changed)
+    return (; count, energy, impulse, transfer, radius_changed)
 end
 
-_sg_collision_receipt(::_SlabPairRelaxation, first, second, field_change) = _SlabPairReport(
-    (first.count, second.count), first.energy + second.energy, field_change, first.impulse + second.impulse,
-)
+function _sg_collision_receipt(::_SlabPairRelaxation{T,_SlabPairReport}, first, second, field_change) where {T}
+    return _SlabPairReport(
+        (first.count, second.count), first.energy + second.energy, field_change, first.impulse + second.impulse,
+    )
+end
+
+function _sg_collision_receipt(::_SlabPairRelaxation{T,_SlabMirrorPairReport}, first, second, field_change) where {T}
+    return _SlabMirrorPairReport(
+        (first.count, second.count), first.energy + second.energy, field_change,
+        first.impulse + second.impulse, first.transfer + second.transfer,
+    )
+end
