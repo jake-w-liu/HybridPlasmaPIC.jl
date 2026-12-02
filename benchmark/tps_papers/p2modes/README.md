@@ -4,7 +4,8 @@ This is a nonlinear finite-source eigenproblem, **not** an escape-rate formula.
 Time convention: `exp(λt + i k_y y)`, with `λ = γ + iω`, normalized to `ω_p`.
 The target branches are the high-frequency minus and plus parity modes. A
 pairwise reversal is not a count of all unstable poles, or an independent
-initial-value experiment.
+initial-value experiment. See [the checked native run](RUN_RESULTS.md) for
+measured poles, signed work rates, profile changes and scope limits.
 
 `native.jl` uses `TPSOpenKinetics` for freshly built trapped/passing orbits,
 localized cold Hermite–DG currents and the warm exterior, and `TPSOpenModes`
@@ -14,7 +15,7 @@ is the **prescribed 2-by-2 photon basis at each face**. These are physical
 control coordinates from the P2 release's `research_v4/exterior/` mirror
 sensitivity file (SHA bound in `network_input.py` through the frozen release
 manifest); they are not susceptibilities or stored modal solutions. Both
-parities and both resolutions use exactly the same X projectors. Generation
+parities and both resolutions use exactly the same X projectors. Primary generation
 never reads a checkpoint current, field, frequency, adjoint or preconditioner.
 
 - Source: Table I, corrugation A=0.10, centered equilibrium, `L=32`,
@@ -64,6 +65,9 @@ for grid in coarse fine; do for parity in -1 1; do for kind in em es; do
         "$OUT/frozen-input.bin" "$OUT/native/${grid}_${parity}_${kind}" "$grid" "$parity" "$kind" || exit 1
 done; done; done
 "$PYTHON" -B "$P/verify.py" "$P2_ARCHIVE" "$OUT/native" > "$OUT/native-comparison.json"
+# Independent dense orbit/cold/trace reconstruction at the two final delayed poles:
+julia --startup-file=no --compiled-modules=existing --project=. "$P/certify_dense.jl" \
+    "$OUT/frozen-input.bin" "$OUT/native" fine delayed > "$OUT/native-final-dense.toml"
 for grid in coarse fine; do
     julia --startup-file=no --compiled-modules=existing --project=. "$P/budgets.jl" \
         "$OUT/native" "$grid" > "$OUT/native-budget-$grid.toml" || exit 1
@@ -124,6 +128,8 @@ is saved, and a failed convergence gate never produces `complete.toml`.
 julia --startup-file=no --compiled-modules=existing --project=. "$P/census.jl" \
     "$OUT/frozen-input.bin" "$OUT/fresh-corner" corner
 "$PYTHON" -B "$P/verify_corner.py" "$P2_ARCHIVE" "$OUT/fresh-corner"
+# Compare only common physical frequencies of a saved sweep, not its winding:
+# "$PYTHON" -B "$P/verify_corner.py" "$P2_ARCHIVE" "$OUT/fresh-contour" --partial
 # To generate a fresh *complete* count instead, choose a new output and use `full`.
 julia --startup-file=no --compiled-modules=existing --project=. "$P/tps_census_test.jl"
 ```
@@ -145,3 +151,35 @@ julia --startup-file=no --compiled-modules=existing --project=. "$P/conditional_
     "$OUT/conditional-inputs" "$OUT/native" > "$OUT/conditional.toml"
 "$PYTHON" -B "$P/tps_check_reader.py" "$P2_ARCHIVE" "$OUT/native/coarse_-1_em" coarse -1 em open
 ```
+
+The optional fine-minus `r_X=+0.3` work counterfactual uses **only this
+run's native open mode** as a continuation gauge, not a stored paper pole.
+The source is rebuilt, and the old state has to pass an open-boundary
+physical residual check before the independent positive-mirror solve. A
+SHA-256 of the supplied current is recorded. `neutral.toml` always describes
+the primary `r_X=-0.9`, τ=0/1.78 loss comparison; it is not a separate
+measurement at +0.3. Verification still happens strictly after generation:
+
+```sh
+julia --startup-file=no --compiled-modules=existing --project=. "$P/native.jl" \
+  "$OUT/frozen-input.bin" "$OUT/fine-positive" fine -1 em "$OUT/native/fine_-1_em/open"
+for cell in "$OUT/native/fine_-1_em/open" "$OUT/fine-positive/positive"; do
+  julia --startup-file=no --compiled-modules=existing --project=. "$P/budgets.jl" \
+      --mode "$cell" > "$cell/budget.toml"
+done
+"$PYTHON" -B "$P/verify_power.py" "$P2_ARCHIVE" fine-positive \
+    "$OUT/native/fine_-1_em/open/budget.toml" "$OUT/fine-positive/positive/budget.toml" "$OUT/fine-positive"
+"$PYTHON" -B "$P/verify_power.py" "$P2_ARCHIVE" coarse "$OUT/native-budget-coarse.toml"
+for grid in coarse fine; do
+  "$PYTHON" -B "$P/verify_power.py" "$P2_ARCHIVE" "$grid-pair" "$OUT/native-budget-$grid.toml" || exit 1
+done
+"$PYTHON" -B "$P/verify_refinement.py" "$OUT/native" > "$OUT/refinement.json"
+```
+
+The refinement diagnostic integrates complex modal currents and six fields
+on the union of the two actual DG meshes, checks quadrature against analytic
+modal norms, and applies **one** current phase to both current and field.
+It reports profile changes; equal branch ranking is not exact profile
+convergence. The checker also reconstructs full DG/velocity-trace parity and
+both signed half-range particle powers (independent weighted-polynomial QR),
+in addition to direct face photon flux and per-population work.
