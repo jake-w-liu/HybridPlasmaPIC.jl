@@ -1538,6 +1538,12 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                 diagnostics.modified_energy, _aep_mesh_ledger(model); kinetic,
             )
             account = merge(account, (; last_subcycle = deepcopy(subcycle)))
+            if _aep_thermal(model)
+                events = Iterators.flatten(entry.wall_events for entry in subcycle.inner)
+                ledger = _aep_thermal_ledger(events, model._particles)
+                heat = sum(sum, ledger.wall_heat_by_face)
+                account = merge(account, (subcycle_thermal_wall = merge(ledger, (wall_heat = heat,)),))
+            end
         end
         iszero(model._regrid_count) && return account
         return merge(

@@ -270,6 +270,8 @@ The work receipt uses the represented samples directly, so there is no
 separate end-of-drift velocity rounding term. Use
 `particle_work_defect_after_wall` to remove the wall's contribution to
 the kinetic change before comparing with the electric current work.
+For grouped stepping, `subcycle_thermal_wall` gives the contact count,
+vector impulse and heat per face summed across every inner interval.
 
 ## Restart and supported scope
 

@@ -162,7 +162,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P04](#p04).
 
-**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular and passive per-face restitution on 3D faces, edges and corners. Runtime, moving and thermal walls, general material exits and emission remain open. [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
+**Current state:** Closed 1D reflection admits bounded repeated contact clusters. Adaptive Yee supports grouped specular, passive restitution and diffuse thermal contacts on 3D faces, edges and corners. Thermal checkpoint schema 6 preserves the exact contact geometry, keyed samples and signed wall heat and impulse. Runtime, moving walls, general material exits and emission remain open. [Longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) · [Adaptive restitution](ADAPTIVE_YEE_EMPIC.md#passive-pec-particle-restitution).
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`, `src/models/adaptive_yee_empic.jl`.
 
