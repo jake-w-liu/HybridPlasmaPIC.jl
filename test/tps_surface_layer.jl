@@ -56,3 +56,78 @@ end
     @test_throws ArgumentError L._splines([0,0,1])
     @test_throws DomainError L._basis(b,-3)
 end
+
+@testset "TPS layer time kernel against independent homogeneous dielectric" begin
+    # For exp(iqx), Maxwellian averaging gives exp(-(qσ_n τ)^2/2).
+    # The density response equals (q²+k²)(ε−1) from the independent, rotated
+    # contour bulk dielectric. An incorrect causal sign or anisotropy term fails.
+    f = S.MatchedFamily()
+    for k in (.1,-.1), qx in (0., .52), ω in (.81+.023im, .78-.012im)
+        s2 = 1-f.U^2
+        Q = L._quadrature(abs(k),sqrt(s2),6,.8,12,10.,9.)
+        @test sum(Q.vw) ≈ 1 atol=4e-14
+        @test sum(Q.vw .* Q.v.^2) ≈ 1 atol=4e-14
+        @test sum(Q.vw .* Q.v.^4) ≈ 3 atol=6e-13
+        numeric = sum(S._populations(f)) do (w,u,sn)
+            avg = sum(tw*exp(-.5*(qx*sn*t)^2)*L._timeweight(t,ω-k*u,k^2,s2,sn^2) for (t,tw) in zip(Q.t,Q.tw))
+            w*(1/sn^2 + avg)
+        end
+        bulk = (qx^2+k^2)*(S.bulk_dielectric(f,qx,k,ω)-1)
+        @test numeric ≈ bulk atol=2e-12
+    end
+end
+
+@testset "TPS layer kinetic field modes and controls" begin
+    f = S.MatchedFamily()
+    cfg = (h=.36, wall_points=3, time_scale=1.6, velocity_order=8)
+    m = L.build_layer(.3;cfg...)
+    n = length(m.basis.x)
+    Q = L._quadrature(m.a,sqrt(1-f.U^2),4,cfg.time_scale,cfg.velocity_order,9.,8.5)
+    # Independent direct quadrature of all local spline entries incl. both
+    # exponential continuations (no cached buckets, no flattened row indices).
+    for tab in m.tables, i in (2,m.anchor,n-1), t in (1,length(Q.t)÷2,length(Q.t))
+        avg = zeros(n)
+        for (v,w) in zip(Q.v,Q.vw)
+            y = L.reflected_position(m.basis.x[i],tab.sn*v,Q.t[t],m.ell)
+            yc = clamp(y,first(m.basis.edges),last(m.basis.edges))
+            avg .+= (w*exp(-m.a*abs(y-yc))) .* L._basis(m.basis,yc)
+        end
+        @test tab.table[t,(i-1)*n+1:i*n] ≈ avg atol=3e-14
+    end
+    pp, pm = (L.layer_pole(m,d) for d in (1,-1))
+    cp, cm = (L.layer_pole(m,d;control=true) for d in (1,-1))
+    @test imag(pp.omega) > imag(pm.omega) > 0
+    @test abs(pp.omega - pm.omega) > 3e-3
+    @test cp.omega ≈ cm.omega atol=1e-11
+    @test cp.phi ≈ cm.phi atol=1e-10
+    @test maximum(abs,pp.phi-pm.phi) > .005
+    @test pp.phi ≈ m.B*pp.coefficients
+    @test dot(m.normalization,pp.coefficients) ≈ 1 atol=2e-13
+    for (i,sgn) in ((1,1),(n,-1))
+        @test dot(L._basis(m.basis,m.basis.x[i],1),pp.coefficients) ≈ sgn*m.a*pp.phi[i] atol=5e-12
+    end
+    @test maximum(p.equation_error for p in (pp,pm,cp,cm)) < 1e-10
+    @test_throws ErrorException L.layer_pole(m,1; maxiter=1)
+    @test_throws ArgumentError L.layer_pole(m,2)
+    @test_throws ArgumentError L.layer_pole(m,1; guess=Inf)
+    @test_throws ArgumentError L.build_layer(0.; cfg..., max_table_bytes=1)
+    for params in ((kabs=0.,),(left_potential=.7,),(velocity_order=1,),(time_scale=NaN,),(h=-1.,))
+        @test_throws ArgumentError L.build_layer(.3;params...)
+    end
+    @info "coarse CI reflecting layer eigenmodes" plus=pp.omega minus=pm.omega control=cp.omega
+end
+
+@testset "TPS layer independent hard-wall limit" begin
+    f = S.MatchedFamily()
+    target = S.surface_pole(f,.1).omega
+    cfg = (wall_points=3,time_scale=1.,velocity_order=12)
+    # Isolate spatial convergence of the true ℓ=0 reflected orbit, holding
+    # time and velocity fixed. Compare to the q-integral, not a stored pole.
+    w = [L.layer_pole(L.build_layer(0.; h,cfg...),1).omega for h in (.3,.16)]
+    @info "layer specular collocation vs q-integral" coarse=w[1] fine=w[2] target
+    @test abs(w[2]-target) < abs(w[1]-target) < 4e-3
+    @test abs(w[2]-target) < 1e-3
+    edges, extended = (L._breaks(.1,.3,.1,8,r,l) for (r,l) in ((7.,45.),(10.,60.)))
+    @test all(in(extended),edges)
+    @test first(extended) < first(edges) && last(extended) > last(edges)
+end

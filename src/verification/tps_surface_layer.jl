@@ -8,7 +8,7 @@ module TPSSurfaceLayer
 using ..TPSSurface: MatchedFamily, _populations, _rule
 using LinearAlgebra
 
-export equilibrium, sheet_current, reflected_position
+export equilibrium, sheet_current, reflected_position, build_layer, layer_pole
 
 function _geometry(x::Real, ell::Real)
     x, ell = Float64(x), Float64(ell)
@@ -72,5 +72,7 @@ function reflected_position(x::Real, v::Real, t::Real, ell::Real)
 end
 
 include("tps_surface_layer/splines.jl")
+include("tps_surface_layer/grid.jl")
+include("tps_surface_layer/response.jl")
 
 end # module
