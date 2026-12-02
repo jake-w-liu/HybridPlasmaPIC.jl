@@ -3,7 +3,7 @@
 from pathlib import Path
 import unittest
 
-from verify_fresh import classify, first_bracket, verify_cohort, when
+from verify_fresh import classify, first_bracket, verify_cohort, verify_margin, when
 
 
 class Brackets(unittest.TestCase):
@@ -14,6 +14,14 @@ class Brackets(unittest.TestCase):
         self.assertEqual(first_bracket(times, (None, 0.0, 1.0, 2.0)), (2.0, 3.0, 0.0, 1.0))
         self.assertEqual(first_bracket(times, (-1.0, 1.0, -2.0, 1.0)), (1.0, 2.0, -1.0, 1.0))
         self.assertIsNone(first_bracket(times, (2.0, 1.0, 0.5, -0.25)))
+
+    def test_small_difference_must_not_change_bracket_sign(self):
+        self.assertEqual(verify_margin(None, None), 0.0)
+        self.assertEqual(verify_margin(-1e-9, 0.0), 1e-9)
+        with self.assertRaisesRegex(ValueError, "bracket sign"):
+            verify_margin(1e-9, -1e-9)
+        with self.assertRaisesRegex(ValueError, "missing-minimum"):
+            verify_margin(None, 0.0)
 
     def test_forecasts_can_be_absent(self):
         b = (2.0, 3.0, -0.1, 0.01)
