@@ -2745,10 +2745,14 @@ end
 # Shared Maxwell owners; particle population scheduling does not alter these
 # centering and complete-expression field-update operations.
 function _empic_center_magnetic!(es::EMPIC{D,T}, g, dt_previous) where {D,T}
-    electric_parts = _em_curl_parts!(es.curlE, es.E, g)
+    return _empic_center_magnetic!(es.Bc, es.curlE, es.B, es.E, g, dt_previous)
+end
+
+function _empic_center_magnetic!(centered, curlE, B, E, g, dt_previous::T) where {T}
+    electric_parts = _em_curl_parts!(curlE, E, g)
     for c = 1:3
         parts = electric_parts === nothing ? nothing : electric_parts[c]
-        _em_magnetic_update!(es.Bc[c], es.B[c], es.curlE[c], parts, dt_previous, zero(T))
+        _em_magnetic_update!(centered[c], B[c], curlE[c], parts, dt_previous, zero(T))
     end
 
     return electric_parts

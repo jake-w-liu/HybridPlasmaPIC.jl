@@ -945,13 +945,13 @@ is not a valid speed baseline without reporting its different physics.
 
 ## CAP-010 — composed sources, collisions and reproducible restart
 
-The [bounded generic EMPIC composition](COLLISIONAL_EMPIC.md) now has a source
-implementation: fixed-step field-first local Coulomb scattering at new positions
-and carried half-time velocities, consistent unit field/collision normalization,
-private field/particle/RNG staging and distinct complete restart. It retains the
-canonical field and collision owners. No tests were added or run; runtime,
+Generic EMPIC composes field-first local Coulomb scattering with the original
+fixed-step carried-half policy and an opt-in common integer collision phase.
+The latter supports dividing species strides, variable macro intervals, exact
+represented kinetic-work receipts and complete phase/RNG restart. Runtime,
 stochastic/physical, rollback/restart, compiler/CI and resource acceptance remain
-deferred. [Collisional electrostatic PIC](COLLISIONAL_ELECTROSTATIC.md) now also
+open. [Collisional EMPIC](COLLISIONAL_EMPIC.md).
+[Collisional electrostatic PIC](COLLISIONAL_ELECTROSTATIC.md) also
 source-implements generic CIC ES composition with a sole wrapper clock, private
 state/RNG staging and complete restart; its acceptance is deferred. Specialized
 schedules, relativistic collisions, additional sources and broader backends remain

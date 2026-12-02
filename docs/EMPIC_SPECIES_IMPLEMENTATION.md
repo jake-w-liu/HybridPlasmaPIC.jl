@@ -29,13 +29,13 @@ strides at `n_sub=4`, and 119,984 B/1,877 with `species_stride=[2,3]` at
 `n_sub=6`. Broader collision composition, nonperiodic boundaries and resident
 MPI/GPU evolution remain open.
 
-A first [electromagnetic–local-Coulomb composition](COLLISIONAL_EMPIC.md) is now a
-source candidate for all-mobile ordinary-Vector generic collections with fixed
-dt, `n_sub=1`, nonrelativistic motion, no species schedule owner and consistent
-collision normalization.
-It stages fields, scattering and advanced RNG before publication and has a
-distinct checkpoint schema. No tests were added or run; runtime acceptance and
-broader collision intersections remain open.
+The electromagnetic–local-Coulomb composition has a fixed-step common-half
+policy and an opt-in integer endpoint policy. The latter composes synchronous or
+dividing generic EMPIC with variable macro intervals, phase-aware scattering,
+source-work receipts and complete RNG/schedule restart. It supports all-mobile
+nonrelativistic populations and uses the canonical field and collision
+normalization. Runtime acceptance and broader intersections remain open.
+[Collisional EMPIC](COLLISIONAL_EMPIC.md).
 
 ## Ordinary-store admission (2026-11-01)
 

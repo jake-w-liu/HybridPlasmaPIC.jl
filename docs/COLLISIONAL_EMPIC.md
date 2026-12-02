@@ -10,11 +10,11 @@ collection with the existing cell-local `collide_coulomb!`. It supports CPU
 Float32/64 in one to three spatial dimensions, all three velocity components,
 ordinary Vector particle leaves, and arbitrary finite signed charges with
 positive masses and nonnegative weights. Every population is mobile. The inner
-state must have `n_sub=1`, `relativistic=false`, zero background charge,
-`neutrality=:require` and no species schedule owner. Opted-in scheduled states
-are rejected even with all-fast rows and `n_sub=1`; the wrapper's common-fast
-collision phase and schema 1 remain unchanged. NGP, CIC and TSC retain their
-existing source/gather rules.
+state uses `relativistic=false`, zero background charge and
+`neutrality=:require`. The default `:carried_fast_half` policy requires
+unscheduled `n_sub=1`. The opt-in `:integer_endpoint` policy accepts any fixed
+positive `n_sub` and both synchronous and dividing-stride collections. NGP, CIC
+and TSC use the canonical EMPIC source and gather rules.
 Nearest rounding and gradual underflow are required; no arithmetic mode is
 changed. The wrapper borrows the inner state exclusively.
 
@@ -23,7 +23,8 @@ The public operations are:
 ```julia
 composed = CollisionalEMPICStepper(inner, species;
     dt, rng, coulomb_log,
-    epsilon0=N0, weight_to_number=N0, u_floor)
+    epsilon0=N0, weight_to_number=N0, u_floor,
+    collision_velocity_policy=:integer_endpoint)
 init!(composed, species)
 step!(composed, species, dt)
 diagnostic = electromagnetic_diagnostics(composed, species)
@@ -31,12 +32,16 @@ save_checkpoint(path, composed, species)
 archive_run(archive_path, composed, species; rng_seed)
 ```
 
-Here `inner`, the ordered populations, fixed positive resolved `dt`, explicit
+Here `inner`, the ordered populations, positive resolved `dt`, explicit
 Xoshiro or MersenneTwister RNG, collision logarithms and normalization are supplied
 by the caller. A scalar or symmetric species-by-species matrix supplies
 `coulomb_log`; zero entries disable channels. The wrapper deeply copies the RNG
-and logarithms. Particle objects, order, counts, charges, masses, field/collision
-configuration and dt are fixed. Initialization requires physical full-time
+and logarithms. Particle objects, order, counts, charges, masses and field
+geometry are fixed. Under the endpoint policy, `dt` is the upper macro interval.
+Each positive call may use a different resolved interval up to that bound,
+with resolved `dt_call/n_sub`. For a dividing inner state,
+`set_empic_schedule!(composed; species_stride=[...])` updates future strides
+under the same guard and keeps completed per-row intervals. Initialization requires physical full-time
 velocities and seeded physical E/B, resets the physical clock, and preserves the
 current RNG stream. Reinitializing a previously advanced inner state requires
 the caller to supply physical initial velocities and fields again.
@@ -61,17 +66,27 @@ widths, count conversion and pair-rate factors. Equal macro-weights inherit its
 pairwise momentum/energy conservation to roundoff. Unequal macro-weights inherit
 its conservation in expectation. Finite collision intervals still have sampling
 and discretization error. No relativistic collision substitution, bath, fixed
-background energy reservoir, source injection, particle growth, independent
-species schedule or device/distributed evolution is supplied.
+background energy reservoir, source injection, particle growth, persistent
+event or coupled controller, or device/distributed evolution is supplied here.
 
 ## Ordering, publication and diagnostics
 
-For each fixed h, the canonical field candidate advances positions to n+1,
-velocities and B to n+1/2, and E to n+1. On the first step it performs the existing
-physical-state priming. Local Coulomb scattering then acts over h at the new
-positions while velocities retain that common half-time label. This declared
-field-then-collision Lie split is first order, with no symmetric-split or general
-temporal-order theorem. The next field step uses the scattered velocities.
+The canonical field candidate advances positions and E to the next macro
+boundary, B to the fast half time and each stored velocity to its own half time.
+On the first step it performs the existing physical-state priming. For
+`:carried_fast_half`, collisions use the common carried half-time velocities
+and new positions.
+
+For `:integer_endpoint`, the candidate centers B at the new integer time with
+the canonical half Faraday update from the endpoint E. It gathers both fields
+at the new positions. Each mobile row takes a Boris kick of half its just
+completed kick interval, then all rows scatter over the macro interval at the
+shared nominal time. The opposite kick with the same gathered fields returns
+each changed velocity to its carried phase. Markers with unchanged
+scattering output retain their original carried bits. The next field step
+uses the scattered velocities and the original field and species phase
+history. These are field-then-collision Lie maps. Endpoint centering supplies a
+common collision phase, with temporal order to be measured.
 
 Collisions leave positions, charges, masses, weights and provenance unchanged.
 The stored current remains the actual preceding drift source, and charge
@@ -79,10 +94,14 @@ snapshots retain the same discrete continuity relation. No postcollision current
 refresh or second Maxwell update is performed. The canonical Fourier/Nyquist and
 range/conditioning limits remain. Diagnostics delegate the canonical stored-time
 particle moments and shared field energy, with nominal half-time offsets and the
-completed source clock/count. The nonrelativistic momentum reduction retains its
-existing range limitations; this composition adds no separate moment formula.
-Diagnostics do not synchronize velocities or project energy. No
-exact fully discrete energy, momentum or Gauss-storage law is claimed.
+completed source clock/count. Endpoint diagnostics also report the last and
+cumulative signed kinetic-energy changes in the common collision phase and
+in the carried phase. Each receipt reduces the actual stored before/after
+velocities exactly using the represented macro weights and masses. Their
+difference includes the influence of translating the collision impulse
+through the force map, including rounding. The nonrelativistic momentum
+reduction retains its range limits. Diagnostics report stored states without
+projecting energy.
 
 The field map, collisions and RNG advance on private candidates before one
 prevalidated publication. A failed input, field, arithmetic or sampling stage
@@ -91,7 +110,8 @@ live RNG unchanged. Private FFT, field/particle/RNG candidates and collision
 scratch may change and are reset before use. All-zero logarithms skip collision
 and RNG reset/copy; the field candidate/publication owners are the ordinary EMPIC
 owners. Zero dt validates and preserves the completed boundary without priming
-or RNG draws. Other nonzero converted dt values must equal the configured h.
+or RNG draws. The carried policy requires every nonzero call to equal the
+configured interval.
 
 Standard Array/Vector storage identities remain. Resource exhaustion,
 OS-protected memory, custom setter side effects and concurrent external mutation
@@ -103,12 +123,14 @@ sources and declared velocity phases; the wrapper adds no injection-current mode
 
 ## Restart and remaining work
 
-Distinct `:collisional_empic` schema 1 requires integer `split_policy=1`,
-`collision_position_policy=:new_integer` and
-`collision_velocity_policy=:carried_fast_half`. It contains the canonical generic
-EMPIC collection payload verbatim, the complete advanced RNG/algorithm/runtime,
-fixed collision settings and completed source ledger. Only initialized ready
-boundaries save. The original field/current/charge arrays restore without a
+Both `:collisional_empic` schemas use `split_policy=1` and
+`collision_position_policy=:new_integer`. Schema 1 uses
+`collision_velocity_policy=:carried_fast_half` with its original payload.
+Schema 2 uses `:integer_endpoint` with last and cumulative work in both phases.
+Each embeds the canonical generic EMPIC collection payload, the complete
+advanced RNG/algorithm/runtime, collision settings and completed source ledger.
+The endpoint payload also carries the nested dividing schedule and history
+when selected. Only initialized ready boundaries save. The original field/current/charge arrays restore without a
 projection or recomputation. Full RNG state, not seed provenance, determines
 stochastic continuation in the same Julia runtime/platform.
 
@@ -121,9 +143,10 @@ deterministic EMPIC and CollisionalHybrid payloads cannot substitute for this
 schema; the shared checksum/archive container remains version 4.
 
 Source/caller/inverse review is separate from runtime acceptance. Existing tests,
-compiler assertions and tolerances remain unchanged. Collision-rate/relaxation,
-coupled convergence, rollback/retry, advanced-RNG continuation and complete-call
-cost remain unverified. Broader CAP-010 physics and backends remain open.
+compiler assertions and tolerances remain unchanged. The runtime acceptance gate covers a noncommuting two-stride field/collision
+reference with variable intervals, no-change and rejected-step controls,
+collision rates and relaxation, temporal refinement, exact work, raw/archive
+advanced-RNG continuation and complete-call cost. Broader CAP-010 physics and backends remain open.
 
 The separate [actual-pencil collisional EM source](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 now composes the distributed model with the same local scheduler on admitted

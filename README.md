@@ -488,11 +488,12 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   normalization above plus explicit grid DC projection. Source-reviewed only;
   [scope and deferred acceptance](docs/DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md).
 - `CollisionalEMPICStepper(inner, species; dt, rng, coulomb_log, epsilon0,
-  weight_to_number)` — source-implemented fixed-step field-first generic EMPIC /
-  local-Coulomb composition with full owned-RNG restart. Requires all-mobile CPU
-  nonrelativistic populations, `n_sub=1`, zero background, required neutrality and
-  matching positive permittivity/count conversion. Tests and runtime acceptance
-  are deferred; see the [scope and normalization](docs/COLLISIONAL_EMPIC.md).
+  weight_to_number)` — generic EMPIC with field-first local Coulomb collisions
+  and full RNG restart. The default uses fixed `dt` and `n_sub=1`.
+  `collision_velocity_policy=:integer_endpoint` supports variable macro
+  intervals and dividing species strides at a shared collision time. Both use
+  all-mobile nonrelativistic CPU populations and consistent field/collision
+  units. [Scope and runtime acceptance](docs/COLLISIONAL_EMPIC.md).
 - `distributed_collisional_empic(inner, species; dt, rng, coulomb_log, epsilon0,
   weight_to_number)` — fixed-step actual-pencil EM/local-Coulomb source with
   admitted owned cells, unchanged drift-current/field history and complete

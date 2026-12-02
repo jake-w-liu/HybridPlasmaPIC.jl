@@ -1,14 +1,21 @@
-# Field-first fixed-step composition on the canonical EMPIC collection candidate.
+# Field-first Coulomb composition on the canonical EMPIC collection candidate.
+
+const _CollisionalEMPICWork = NTuple{2,Rational{BigInt}}
+_zero_collisional_empic_work() = (big(0) // big(1), big(0) // big(1))
 
 """
     CollisionalEMPICStepper(inner::EMPIC, species::AbstractVector;
-        dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
+        dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
+        collision_velocity_policy=:carried_fast_half)
 
-First-order, fixed-step CPU composition of synchronous electromagnetic PIC and
+Field-first CPU composition of electromagnetic PIC and
 cell-local nonrelativistic [`collide_coulomb!`](@ref). Supports Float32/64 in
-D=1:3 with ordinary Vector particle leaves, all populations mobile, `n_sub=1`,
-zero background charge, `neutrality=:require` and no species schedule owner,
-even for opted-in all-fast `n_sub=1`. `weight_to_number` explicitly
+D=1:3 with ordinary Vector particle leaves, all populations mobile, zero
+background charge and `neutrality=:require`. The default policy uses fixed
+`dt`, `n_sub=1` and no species schedule. Set
+`collision_velocity_policy=:integer_endpoint` for a shared integer-time
+collision with any fixed `n_sub`, optional dividing species strides and
+positive intervals up to `dt`. `weight_to_number` explicitly
 converts macro-weights to real-particle counts. The collision `epsilon0` and
 `weight_to_number` must resolve to the same positive value: with these stored
 weights, the Maxwell charge/current coefficient is `weight_to_number/epsilon0`.
@@ -17,20 +24,23 @@ underflow are required; the operation never changes the caller's arithmetic mode
 
 Call `init!` with physical full-time velocities before stepping. Each nonzero
 `step!(state, species, dt)` first forms the canonical EMPIC candidate, then
-scatters its carried half-time velocities at the new integer-time positions.
+scatters at the new integer-time positions. The endpoint policy applies
+opposite Boris maps around the source to translate each row between its own
+carried velocity phase and the common collision time.
 Positions and charge snapshots do not change during scattering. The current
 remains the actual preceding drift source; neither Maxwell nor current is
 recomputed after scattering. This is a field-then-collision Lie split, not a
 symmetric split or an exact discrete energy law. Unequal macro-weights inherit
 the collision owner's momentum/energy conservation in expectation.
 
-Particle objects/order/counts, q/m, grid, field/collision configuration and dt
-are fixed. Weights and provenance are unchanged by evolution. External edits
+Particle objects/order/counts, q/m, grid, field and collision configuration are
+fixed, except future strides on a dividing schedule. Weights and provenance are
+unchanged by evolution. External edits
 retain the underlying EMPIC phase and consistent-source responsibilities. A
 zero dt validates the completed state and consumes no priming or RNG draws;
 all-zero Coulomb logarithms skip collision and all RNG copying. Relativistic,
-fixed-population, source-injection and independent-species schedules are outside
-this first scope.
+fixed-population, source-injection and persistent event schedules are outside
+this scope.
 
 The inner state is borrowed exclusively. Fields, particles, clocks and RNG stage
 until the whole operation succeeds; expected input/arithmetic/sampling errors
@@ -50,6 +60,8 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     const shape::SH
     const charge_rtol::T
     const dt::T
+    const n_sub::Int
+    const collision_velocity_policy::Symbol
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -62,6 +74,8 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     phase::Symbol
     source_time::T
     source_count::Int
+    last_work::_CollisionalEMPICWork
+    cumulative_work::_CollisionalEMPICWork
 end
 
 function _validate_collisional_empic_mode()
@@ -71,16 +85,24 @@ function _validate_collisional_empic_mode()
     return nothing
 end
 
-function _validate_collisional_empic_model(inner::EMPIC{D,T}) where {D,T}
+function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T}
     T in (Float32, Float64) ||
         throw(ArgumentError("CollisionalEMPICStepper requires Float32 or Float64"))
     work = _empic_collection(inner)
-    work.schedule === nothing || throw(
-        ArgumentError("CollisionalEMPICStepper requires an unscheduled generic EMPIC collection"),
-    )
+    if policy === :carried_fast_half
+        work.schedule === nothing && inner.n_sub == 1 || throw(
+            ArgumentError("carried-fast-half collisions require unscheduled EMPIC with n_sub = 1"),
+        )
+    elseif policy === :integer_endpoint
+        work.schedule isa Union{Nothing,_EMPICSpeciesSchedule} || throw(
+            ArgumentError("integer-endpoint collisions require synchronous or dividing EMPIC"),
+        )
+    else
+        throw(ArgumentError("unknown collisional EMPIC velocity policy: $policy"))
+    end
     !inner.relativistic ||
         throw(ArgumentError("CollisionalEMPICStepper requires nonrelativistic EMPIC"))
-    inner.n_sub == 1 || throw(ArgumentError("CollisionalEMPICStepper requires n_sub = 1"))
+    inner.n_sub >= 1 || throw(ArgumentError("collisional EMPIC n_sub must be positive"))
     _particle_stored_zero(inner.n0) ||
         throw(ArgumentError("CollisionalEMPICStepper requires zero background charge"))
     work.neutrality === :require ||
@@ -112,9 +134,10 @@ function CollisionalEMPICStepper(
     epsilon0::Real,
     weight_to_number::Real,
     u_floor::Real = 1e-3,
+    collision_velocity_policy::Symbol = :carried_fast_half,
 ) where {D,T}
     _validate_collisional_empic_mode()
-    work = _validate_collisional_empic_model(inner)
+    work = _validate_collisional_empic_model(inner, collision_velocity_policy)
     _validate_collisional_empic_population_storage(species, inner.g)
     _empic_collection_validate_species(inner, species)
     _empic_collection_validate_phase(inner)
@@ -124,6 +147,8 @@ function CollisionalEMPICStepper(
         _particle_stored_zero(inner.last_sub_dt[]) ||
         throw(ArgumentError("construct collisional EMPIC from an unadvanced inner state"))
     h = _require_resolved_dt("collisional EMPIC dt", _require_finite_positive_real("dt", dt, T))
+    fast = _require_resolved_dt("collisional EMPIC dt/n_sub", h / inner.n_sub)
+    fast > zero(T) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)
     isequal(epsilon, number_scale) || throw(
@@ -146,6 +171,8 @@ function CollisionalEMPICStepper(
         inner.shape::ShapeFunction,
         work.charge_rtol::T,
         h::T,
+        inner.n_sub,
+        collision_velocity_policy,
         logs,
         copy(logs)::typeof(logs),
         epsilon::T,
@@ -197,10 +224,11 @@ function _validate_collisional_empic_binding(
             throw(ArgumentError("collisional EMPIC charges and masses are fixed"))
     end
     st.inner.g === st.grid || throw(ArgumentError("collisional EMPIC grid is fixed"))
-    work = _validate_collisional_empic_model(st.inner)
+    work = _validate_collisional_empic_model(st.inner, st.collision_velocity_policy)
     isequal(st.inner.c, st.c) &&
         isequal(st.inner.shape, st.shape) &&
-        isequal(work.charge_rtol, st.charge_rtol) ||
+        isequal(work.charge_rtol, st.charge_rtol) &&
+        st.inner.n_sub == st.n_sub ||
         throw(ArgumentError("collisional EMPIC field configuration is fixed"))
     isequal(st.coulomb_log, st.log_binding) ||
         throw(ArgumentError("collisional EMPIC Coulomb logarithms are fixed"))
@@ -255,6 +283,22 @@ function _validate_collisional_empic_binding(
     return charges
 end
 
+function _collisional_empic_admits_dt(st, h)
+    return st.collision_velocity_policy === :carried_fast_half ? isequal(h, st.dt) :
+           zero(h) < h <= st.dt
+end
+
+function _validate_collisional_empic_history(st, time, count, full, fast)
+    valid = if count == 0
+        all(_particle_stored_zero, (time, full, fast))
+    else
+        _collisional_empic_admits_dt(st, full) &&
+            isequal(fast, _require_resolved_dt("collisional EMPIC saved dt/n_sub", full / st.n_sub))
+    end
+    valid || throw(ArgumentError("collisional EMPIC history does not match its timestep policy"))
+    return nothing
+end
+
 function _validate_collisional_empic_boundary(st::CollisionalEMPICStepper)
     st.phase === :ready || throw(ArgumentError("initialize collisional EMPIC before use"))
     inner = st.inner
@@ -264,11 +308,9 @@ function _validate_collisional_empic_boundary(st::CollisionalEMPICStepper)
     _empic_collection_validate_phase(inner)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("collisional EMPIC source ledger does not match its field clock"))
-    initial = st.source_count == 0
-    (initial ? _particle_stored_zero(st.source_time) : true) &&
-        (initial ? _particle_stored_zero(inner.last_dt[]) : isequal(inner.last_dt[], st.dt)) &&
-        (initial ? _particle_stored_zero(inner.last_sub_dt[]) : isequal(inner.last_sub_dt[], st.dt)) ||
-        throw(ArgumentError("collisional EMPIC history does not match its fixed dt"))
+    _validate_collisional_empic_history(
+        st, st.source_time, st.source_count, inner.last_dt[], inner.last_sub_dt[],
+    )
     return nothing
 end
 
@@ -282,16 +324,146 @@ function init!(st::CollisionalEMPICStepper, species::AbstractVector)
     _acquire_collisional_empic!(st)
     try
         _validate_collisional_empic_binding(st, species)
+        last_work, cumulative_work = _zero_collisional_empic_work(), _zero_collisional_empic_work()
         # The inner initializer is already a complete staged publication. Only
         # typed assignments follow its first public store; RNG is untouched.
         init_empic!(st.inner, st.species)
         st.source_time = st.inner.time[]
         st.source_count = st.inner.step[]
+        st.last_work = last_work
+        st.cumulative_work = cumulative_work
         st.phase = :ready
         return st
     finally
         st.busy[] = false
     end
+end
+
+function set_empic_schedule!(st::CollisionalEMPICStepper; species_stride = nothing)
+    _acquire_collisional_empic!(st)
+    try
+        _validate_collisional_empic_binding(st, st.species)
+        st.phase === :ready && _validate_collisional_empic_boundary(st)
+        st.collision_velocity_policy === :integer_endpoint &&
+            _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule || throw(
+            ArgumentError("changing strides requires dividing EMPIC with integer-endpoint collisions"),
+        )
+        set_empic_schedule!(st.inner; species_stride = species_stride)
+        return st
+    finally
+        st.busy[] = false
+    end
+end
+
+function _collisional_empic_scatter!(st, staged, h)
+    return collide_coulomb!(
+        staged,
+        st.grid,
+        h;
+        coulomb_log = st.coulomb_log,
+        epsilon0 = st.epsilon0,
+        weight_to_number = st.weight_to_number,
+        u_floor = st.u_floor,
+        rng = st.candidate_rng,
+        workspace = st.workspace,
+    )
+end
+
+function _collisional_empic_phase_kick(v, E, B, factor, lag)
+    next = _boris_kick_checked(v..., E..., B..., factor, lag)
+    all(isfinite, next) ||
+        throw(ArgumentError("collisional EMPIC velocity phase map exceeds numeric range"))
+    return next
+end
+
+@inline _collisional_empic_velocity(ps, p) = ntuple(d -> ps.v[d][p], Val(3))
+
+function _collisional_empic_speed2_change(before, after)
+    change = big(0) // big(1)
+    for (old, new) in zip(before, after)
+        old == new && continue
+        x, y = _exact_rational(old), _exact_rational(new)
+        change += (y - x) * (y + x)
+    end
+    return change
+end
+
+function _collisional_empic_gather_endpoint!(stage, ps, centered)
+    _ensure_empic_electron_buffers!(stage, nparticles(ps))
+    gather_vector!(stage.Ep, stage.E, ps, stage.g, stage.shape)
+    gather_vector!(stage.Bp, centered, ps, stage.g, stage.shape)
+    return nothing
+end
+
+_collisional_empic_lag(::Nothing, i, fast) = fast / 2
+_collisional_empic_lag(schedule::_EMPICSpeciesSchedule, i, fast) =
+    schedule.previous_species_dt[i] / 2
+
+function _collisional_empic_endpoint!(
+    st::CollisionalEMPICStepper{D,T}, work, h, fast,
+) where {D,T}
+    stage = work.stage
+    # Use private endpoint buffers. Bc and curlE in the field candidate still
+    # describe the preceding field interval and publish unchanged.
+    centered = map(similar, stage.B)
+    curlE = map(similar, stage.curlE)
+    _empic_center_magnetic!(centered, curlE, stage.B, stage.E, st.grid, fast)
+    all(a -> all(isfinite, a), centered) ||
+        throw(ArgumentError("collisional EMPIC endpoint magnetic field exceeds numeric range"))
+    counts = [iszero(ps.q) ? 0 : nparticles(ps) for ps in work.staged]
+    carried = [Vector{NTuple{3,T}}(undef, count) for count in counts]
+    before = map(similar, carried)
+    for (i, ps) in enumerate(work.staged)
+        iszero(counts[i]) && continue
+        lag = _collisional_empic_lag(work.schedule, i, fast)
+        _collisional_empic_gather_endpoint!(stage, ps, centered)
+        factor = _validated_boris_factor(ps)
+        for p in eachindex(ps.weight)
+            old = _collisional_empic_velocity(ps, p)
+            E = ntuple(d -> stage.Ep[d][p], Val(3))
+            B = ntuple(d -> stage.Bp[d][p], Val(3))
+            next = _collisional_empic_phase_kick(old, E, B, factor, lag)
+            carried[i][p] = old
+            before[i][p] = next
+            for d in 1:3
+                ps.v[d][p] = next[d]
+            end
+        end
+    end
+    _collisional_empic_scatter!(st, work.staged, h)
+    synchronous, stored = _zero_collisional_empic_work()
+    for (i, ps) in enumerate(work.staged)
+        iszero(counts[i]) && continue
+        lag = _collisional_empic_lag(work.schedule, i, fast)
+        factor = _validated_boris_factor(ps)
+        use_fields = false
+        for p in eachindex(ps.weight)
+            old = carried[i][p]
+            b = _collisional_empic_velocity(ps, p)
+            a = before[i][p]
+            next = old
+            # Unchanged markers keep the exact carried bits. Gather endpoint
+            # fields a second time only for populations with a changed marker.
+            if !isequal(a, b)
+                if !use_fields
+                    _collisional_empic_gather_endpoint!(stage, ps, centered)
+                    use_fields = true
+                end
+                E = ntuple(d -> stage.Ep[d][p], Val(3))
+                B = ntuple(d -> stage.Bp[d][p], Val(3))
+                next = _collisional_empic_phase_kick(b, E, B, factor, -lag)
+                if !_particle_stored_zero(ps.weight[p])
+                    coefficient = _exact_rational(ps.m) * _exact_rational(ps.weight[p]) / 2
+                    synchronous += coefficient * _collisional_empic_speed2_change(a, b)
+                    stored += coefficient * _collisional_empic_speed2_change(old, next)
+                end
+            end
+            for d in 1:3
+                ps.v[d][p] = next[d]
+            end
+        end
+    end
+    return synchronous, stored
 end
 
 function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Real) where {D,T}
@@ -308,9 +480,16 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
         _validate_collisional_empic_boundary(st)
         _empic_collection_require_finite_fields(st.inner)
         _particle_stored_zero(h) && return st
-        isequal(h, st.dt) || throw(ArgumentError("collisional EMPIC step! requires its fixed dt"))
-        next_time, next_step = _validated_step_clock(st.inner.time[], st.inner.step[], h, 1)
-        active = _collisional_active(st.coulomb_log)
+        _collisional_empic_admits_dt(st, h) ||
+            throw(ArgumentError("collisional EMPIC step! exceeds or disagrees with its dt policy"))
+        fast = _require_resolved_dt("collisional EMPIC step! dt/n_sub", h / st.n_sub)
+        fast > zero(T) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
+        next_time, next_step = _validated_step_clock(st.inner.time[], st.inner.step[], fast, st.n_sub)
+        endpoint = st.collision_velocity_policy === :integer_endpoint
+        endpoint && next_time <= st.inner.time[] &&
+            throw(ArgumentError("collisional EMPIC endpoint clock must advance"))
+        active = endpoint ? _coulomb_active(st.species, st.coulomb_log, T) :
+                 _collisional_active(st.coulomb_log)
         active && copy!(st.candidate_rng, st.rng)
         previous_phase = st.phase
         st.phase = :inflight
@@ -323,22 +502,19 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
                 work,
                 charges,
                 h,
-                h,
+                fast,
                 next_time,
                 next_step,
             )
+            last_work = endpoint ? _zero_collisional_empic_work() : st.last_work
+            cumulative_work = st.cumulative_work
             if active
-                collide_coulomb!(
-                    work.staged,
-                    st.grid,
-                    h;
-                    coulomb_log = st.coulomb_log,
-                    epsilon0 = st.epsilon0,
-                    weight_to_number = st.weight_to_number,
-                    u_floor = st.u_floor,
-                    rng = st.candidate_rng,
-                    workspace = st.workspace,
-                )
+                if endpoint
+                    last_work = _collisional_empic_endpoint!(st, work, h, fast)
+                    cumulative_work = map(+, cumulative_work, last_work)
+                else
+                    _collisional_empic_scatter!(st, work.staged, h)
+                end
                 for ps in work.staged
                     _require_finite_particle_velocities(ps, "collisional EMPIC output")
                 end
@@ -352,6 +528,8 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
             _empic_collection_publish!(st.inner, work; particles = true)
             st.source_time = next_time
             st.source_count = next_step
+            st.last_work = last_work
+            st.cumulative_work = cumulative_work
             completed = true
             return st
         finally
@@ -367,12 +545,23 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
     try
         _validate_collisional_empic_binding(st, species)
         _validate_collisional_empic_boundary(st)
-        return merge(
+        result = merge(
             electromagnetic_diagnostics(st.inner, st.species),
             (
                 split_policy = :field_then_coulomb,
                 source_time = st.source_time,
                 source_count = st.source_count,
+            ),
+        )
+        st.collision_velocity_policy === :carried_fast_half && return result
+        return merge(
+            result,
+            (
+                collision_velocity_policy = st.collision_velocity_policy,
+                last_synchronous_collision_work = deepcopy(st.last_work[1]),
+                last_carried_collision_work = deepcopy(st.last_work[2]),
+                cumulative_synchronous_collision_work = deepcopy(st.cumulative_work[1]),
+                cumulative_carried_collision_work = deepcopy(st.cumulative_work[2]),
             ),
         )
     finally
@@ -392,6 +581,8 @@ end
     shape,
     rtol,
     h,
+    n_sub,
+    collision_velocity_policy,
     logs,
     logs_copy,
     epsilon,
@@ -413,6 +604,8 @@ end
         shape,
         rtol,
         h,
+        n_sub,
+        collision_velocity_policy,
         logs,
         logs_copy,
         epsilon,
@@ -425,5 +618,7 @@ end
         label,
         zero_dt,
         step_count,
+        _zero_collisional_empic_work(),
+        _zero_collisional_empic_work(),
     )
 end

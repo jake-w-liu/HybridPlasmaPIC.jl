@@ -500,7 +500,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P30](#p30), [P35](#p35), [P05](#p05), [P09](#p09), [P14](#p14).
 
-**Current state:** Current collision wrappers intentionally reject many combinations. **Operator status:** open; owner not assigned.
+**Current state:** Generic periodic EMPIC implements common integer-time Coulomb scattering for synchronous and dividing schedules, with variable macro intervals and full phase/work/RNG restart. Runtime qualification and the persistent-controller, boundary, device and additional-source intersections remain open. [Source and acceptance](COLLISIONAL_EMPIC.md).
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/integrators/collisional_empic.jl`, `src/integrators/collisional_electrostatic.jl`.
 
