@@ -35,6 +35,21 @@ def verify_rates(root, run, panels):
     # if the underlying rate does not exceed that error scale.
     floors = {'wave_correlation': 1e-20, 'diffusion': 64*np.finfo(float).eps * D*max(abs(get('e_reference')))/h**3}
     result = {'case':name, 'comparison_velocity':phase, 'scope':'two instantaneous terms; not a total rate or an integrated balance'}
+    # The native spline was exported at its knots. Within this one cell its
+    # Hermite representation gives its exact derivative, not a linear fit to
+    # a few plotted points near the marked speed.
+    sl = table(panels/'slopes.tsv'); check(np.array_equal(sl['w'],v), 'mismatched slope grid')
+    i = int(np.searchsorted(v,phase))-1
+    check(0 <= i < len(v)-1, 'phase speed outside slope domain')
+    width = v[i+1]-v[i]; s = (phase-v[i])/width
+    def derivative(f,m):
+        return float(6*s*(1-s)*(sl[f][i+1]-sl[f][i])/width +
+                     (1-4*s+3*s*s)*sl[m][i] + (3*s*s-2*s)*sl[m][i+1])
+    mean = derivative('f_mean','slope_mean'); wavefree = derivative('f_ref','slope_ref')
+    check(abs(mean-report['cases'][key]['slope_with_waves']) < 5e-9 and
+          abs(wavefree-report['cases'][key]['slope_reference']) < 5e-9, 'phase-marked spline slopes')
+    result['slope_with_waves'] = mean; result['slope_reference'] = wavefree
+    result['fractional_slope_reduction'] = 1-mean/wavefree if abs(mean-wavefree)>5e-9 and abs(wavefree)>5e-9 else None
     for col, expected in [('wave_correlation',wave),('diffusion',collision)]:
         actual = data[col][2:-2]; err = float(max(abs(actual-expected))); peak = float(max(abs(expected)))
         value = float(np.interp(phase,v,data[col])); floor = float(floors[col]); target = ref[col]
