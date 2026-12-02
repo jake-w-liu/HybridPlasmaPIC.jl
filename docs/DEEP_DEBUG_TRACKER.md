@@ -68,13 +68,16 @@ The initial workspace cleanup removed 102 clean idle auxiliary checkouts
 already reachable from the main baseline and pruned 19 missing directories.
 The subsequent passes removed four more idle checkouts reachable from main
 and eleven whose source changes were integrated on the simulator branch.
-Archive refs preserve the exact removed revisions. The December 2 scan
-counted 364 registrations and zero prunable. It found 215 integrated
-checkouts with local files or edits, 131 whose tips were outside the
-integration candidate's history, and 18 protected checkouts. The released
-simulator and accepted paper source will share the canonical `main`.
-Retire auxiliary branches after their accepted contents reach `main` and
-its CI passes.
+The latest cleanup also removed 16 integrated, idle checkouts whose only
+local file was an ignored Julia manifest. The exact manifests are in
+`HybridPlasmaPIC.jl/.git/hpic-worktree-local-files/`, indexed by checkout
+name and revision. Archive refs preserve the removed revisions. The latest
+December 2 scan counted 348 registrations and zero prunable, with 199
+integrated checkouts that still had local files or edits, 131 whose tips
+were outside the candidate's history, and 18 protected checkouts. The
+released simulator and accepted paper source will share the canonical
+`main`. Retire auxiliary branches after their accepted contents reach
+`main` and its CI passes.
 
 | Surface | Fresh audit entry points and obligations | Coverage at this snapshot |
 | --- | --- | --- |
@@ -93,6 +96,7 @@ its CI passes.
 | --- | --- | --- |
 | Yee peak-memory units | `benchmark/yee_peak_memory.jl` applied a Linux factor of 1,024 to `Sys.maxrss()`. Julia documents bytes on [1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/sysinfo.jl#L371-L379) and [1.13.4](https://github.com/JuliaLang/julia/blob/v1.13.4/base/sysinfo.jl#L407-L415). | Corrected in `d4939e1`. Linux readings from the old implementation were overstated by that factor. Peak differences from separate processes remain observational. |
 | Exact Yee path cost | `src/coupling/shapes.jl` previously evaluated three clipped fourth powers even off the support. On the right tail their exact combination simplifies to `t²/2 + a²/12`. `src/coupling/yee_transverse.jl` computed the path even when both transverse source factors were exactly zero. | Consolidated the exact primitive and skip the zero terms in `d4939e1`. Compare warmed allocation traffic for the same EM profiles on both Julia versions, with preserved independent path/current, seam and rollback controls. Timings and peak evidence are separate observations. |
+| Electromagnetic slab ring work | Zero-radius phases all return the same represented centre and exact TSC row. Charge density and Ampère skin coefficients factor by species before marker weights. | `47f769d` evaluates the zero-radius row once and hoists species ratios outside the marker loops in deposition and the Ampère matrix action. Exact weights and gradients retain their prior algebra. Runtime and resource measurements remain open. [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons) |
 | Implicit Hall wave | The reduced shock CN controls do not exercise an independently assembled nonuniform coupled ion/field mode. `test/test_implicit_hybrid.jl` now compares the published samples to the exact two-component midpoint amplification on a closed helical subspace. | Both Julia 1.12.7 and 1.13.4 passed all 6,083 focused checks at `f3f7d6e`, including all 48 new amplification checks. [Focused run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46813507641). |
 | Checkpoint fields by name | `src/io/checkpoint.jl` accepts named fields in any order but dispatches restore by identical key sequence. Legacy collection and Yee raw restores can update particles before reaching that method. Other callers can reject admitted field orders while staging. | The shared repair in `7b54d3b` matches admitted names and keeps exact-inventory copies for strict controller stages. Legacy collection and Yee tests exercise reordered raw state. Strict schema 4 still rejects reordered keys. Runtime and compiler revalidation are pending. |
 | Controller verification receipts | `_ec_validate_phase` replayed the trial but trusted its saved cost receipt, allowing coordinated decreases across the four matching force-counter totals. | `fe45793` compares the saved receipt with the replay meter delta. A consistent edit of all four totals is the regression witness. |
