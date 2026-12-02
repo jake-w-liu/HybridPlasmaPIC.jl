@@ -9,10 +9,14 @@ const _RADIATING_EMPIC_CHECKPOINT_FIELDS = (
     :ledger,
 )
 
-_radiating_empic_schema(st) =
-    st.n_sub == 1 && _empic_collection(st.inner).schedule === nothing ? 1 : 2
+function _radiating_empic_schema(st)
+    schedule = _empic_collection(st.inner).schedule
+    schedule isa _EMPICEventSchedule && return 3
+    return st.n_sub == 1 && schedule === nothing ? 1 : 2
+end
 _radiating_empic_source_policy(version) =
-    version == 1 ? :post_lorentz_pre_drift : :post_due_lorentz_pre_drift
+    version == 1 ? :post_lorentz_pre_drift :
+    version == 2 ? :post_due_lorentz_pre_drift : :post_persistent_kick_pre_drift
 
 function _checkpoint_state(st::RadiatingEMPICStepper, species::AbstractVector)
     _validate_radiating_empic_binding(st, species)
@@ -51,11 +55,19 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         throw(ArgumentError("radiating EMPIC checkpoint requires its fixed relativistic model"))
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))
-    inner.step == 0 || isequal((inner.last_dt, inner.last_sub_dt), (st.dt, st.fast_dt)) ||
-        throw(ArgumentError("radiating EMPIC checkpoint requires its fixed timestep history"))
-    intervals = Base.checked_mul(inner.step, st.n_sub)
-    isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) ||
-        throw(ArgumentError("radiating EMPIC checkpoint time differs from the fixed field interval count"))
+    inner.step == 0 || isequal(inner.last_dt, st.dt) ||
+        throw(ArgumentError("radiating EMPIC checkpoint requires its fixed macro timestep history"))
+    _validate_empic_radiation_ledger(s.ledger, inner.step, any(!iszero, st.coefficients))
+    if version == 3
+        phase = inner.event_phase
+        _validate_radiating_empic_event(st, inner.step, phase.time, phase.report, s.ledger)
+    else
+        inner.step == 0 || isequal(inner.last_sub_dt, st.fast_dt) ||
+            throw(ArgumentError("radiating EMPIC checkpoint requires its fixed field timestep history"))
+        intervals = Base.checked_mul(inner.step, st.n_sub)
+        isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) ||
+            throw(ArgumentError("radiating EMPIC checkpoint time differs from the fixed field interval count"))
+    end
     length(inner.species) == length(st.identities) ||
         throw(DimensionMismatch("radiating EMPIC checkpoint population count differs"))
     for (p, binding) in zip(inner.species, st.identities)
@@ -66,7 +78,7 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
     end
     all(a -> a isa Array, _empic_collection_checkpoint_arrays(st.inner, inner.fields)) ||
         throw(ArgumentError("radiating EMPIC checkpoint requires ordinary field arrays"))
-    return _validate_empic_radiation_ledger(s.ledger, inner.step, any(!iszero, st.coefficients))
+    return nothing
 end
 
 function _restore_checkpoint_state!(st::RadiatingEMPICStepper, species::AbstractVector, s)

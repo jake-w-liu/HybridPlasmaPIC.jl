@@ -49,7 +49,7 @@ velocity samples. `radiation_ledger`
 returns the removed particle kinetic energy and signed momentum.
 
 The model uses all-mobile CPU Float32/64 populations, standard particle
-vectors, synchronous or dividing kicks, zero background charge and
+vectors, synchronous, dividing or persistent staggered kicks, zero background charge and
 `neutrality=:require`. The particle/field/source values publish together. The
 ledger is a mechanical drag sink. See `docs/RADIATING_EMPIC.md` for the model,
 coefficient and accounting conventions.
@@ -79,8 +79,9 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
         ),
     )
     work = _empic_collection(inner)
-    inner.relativistic && work.schedule isa Union{Nothing,_EMPICSpeciesSchedule} && all(work.mobile) ||
-        throw(ArgumentError("radiating EMPIC requires all-mobile relativistic synchronous or dividing schedules"))
+    inner.relativistic && work.schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule} &&
+        all(work.mobile) ||
+        throw(ArgumentError("radiating EMPIC requires an all-mobile relativistic staggered collection"))
     _particle_stored_zero(inner.n0) && work.neutrality === :require ||
         throw(ArgumentError("radiating EMPIC requires zero background and neutrality=:require"))
     inner.shape isa Union{NGP,CIC,TSC} ||
@@ -115,8 +116,13 @@ function RadiatingEMPICStepper(
     inner.step[] == 0 ||
         throw(ArgumentError("construct radiating EMPIC before advancing its inner state"))
     h = _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", dt, T))
-    fast = _require_resolved_dt("radiating EMPIC dt/n_sub", h / inner.n_sub)
-    fast > zero(T) || throw(ArgumentError("radiating EMPIC dt/n_sub must be positive"))
+    fast = if work.schedule isa _EMPICEventSchedule
+        zero(T)
+    else
+        value = _require_resolved_dt("radiating EMPIC dt/n_sub", h / inner.n_sub)
+        value > zero(T) || throw(ArgumentError("radiating EMPIC dt/n_sub must be positive"))
+        value
+    end
     length(radiation_coefficients) == length(species) ||
         throw(DimensionMismatch("radiating EMPIC needs one coefficient per population"))
     K = Tuple(
@@ -232,13 +238,28 @@ function _validate_radiating_empic_boundary(st)
     _empic_collection_validate_phase(inner)
     isequal(st.source_clock, (inner.time[], inner.step[])) ||
         throw(ArgumentError("radiating EMPIC source and field clocks differ"))
-    st.source_clock[2] == 0 || isequal((inner.last_dt[], inner.last_sub_dt[]), (st.dt, st.fast_dt)) ||
-        throw(ArgumentError("radiating EMPIC requires its fixed timestep history"))
-    return _validate_empic_radiation_ledger(
-        st.ledger,
-        st.source_clock[2],
-        any(!iszero, st.coefficients),
-    )
+    count = st.source_clock[2]
+    count == 0 || isequal(inner.last_dt[], st.dt) ||
+        throw(ArgumentError("radiating EMPIC requires its fixed macro timestep history"))
+    _validate_empic_radiation_ledger(st.ledger, count, any(!iszero, st.coefficients))
+    if work.schedule isa _EMPICEventSchedule
+        phase = work.schedule.phase
+        _validate_radiating_empic_event(st, count, phase.time, phase.report, st.ledger)
+    else
+        count == 0 || isequal(inner.last_sub_dt[], st.fast_dt) ||
+            throw(ArgumentError("radiating EMPIC requires its fixed field timestep history"))
+    end
+    return nothing
+end
+
+function _validate_radiating_empic_event(st, count, time, report, ledger)
+    time == count * _exact_rational(st.dt) ||
+        throw(ArgumentError("radiating EMPIC exact event time differs from its macro count"))
+    if count > 0 && !any(kick -> !iszero(st.coefficients[kick.species]), report.kicks)
+        ledger.last == _empty_empic_radiation_transfer() ||
+            throw(ArgumentError("radiating EMPIC received drag work without an active due kick"))
+    end
+    return nothing
 end
 
 function _acquire_radiating_empic!(st)
@@ -262,15 +283,26 @@ function init!(st::RadiatingEMPICStepper{D,T}, species::AbstractVector) where {D
     end
 end
 
-"""Replace future dividing species strides at a completed radiation boundary."""
-function set_empic_schedule!(st::RadiatingEMPICStepper; species_stride = nothing)
+"""Replace future dividing or persistent species proposals at a completed radiation boundary."""
+function set_empic_schedule!(
+    st::RadiatingEMPICStepper;
+    species_stride = nothing,
+    species_dt = nothing,
+    species_adaptive = nothing,
+    species_dt_min = nothing,
+    schedule_limits = nothing,
+    event_budget = nothing,
+)
     _acquire_radiating_empic!(st)
     try
         _validate_radiating_empic_binding(st, st.species)
         st.initialized && _validate_radiating_empic_boundary(st)
-        _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule ||
-            throw(ArgumentError("radiating EMPIC stride changes require its dividing policy"))
-        set_empic_schedule!(st.inner; n_sub = st.n_sub, species_stride)
+        _empic_collection(st.inner).schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule} ||
+            throw(ArgumentError("radiating EMPIC proposal changes require a scheduled collection"))
+        set_empic_schedule!(
+            st.inner; n_sub = st.n_sub, species_stride, species_dt, species_adaptive, species_dt_min,
+            schedule_limits, event_budget,
+        )
         return st
     finally
         st.busy[] = false
@@ -332,7 +364,26 @@ function _empic_radiate_gathered!(stage::EMPIC{D,T}, ps, h, K) where {D,T}
     end
 end
 
-function _radiating_empic_candidate!(st, work, charges, h, time, count)
+function _radiating_empic_evolve!(st, work, charges, h; post_kick = nothing)
+    inner = st.inner
+    if work.schedule isa _EMPICEventSchedule
+        return _empic_event_advance!(inner, st.species, work, charges, h; post_kick)
+    end
+    count = Base.checked_add(inner.step[], 1)
+    Base.checked_mul(count, st.n_sub)
+    time = inner.time[]
+    for _ in 1:st.n_sub
+        advanced = time + st.fast_dt
+        isfinite(advanced) && advanced > time ||
+            throw(ArgumentError("radiating EMPIC clock must advance at each field interval"))
+        time = advanced
+    end
+    return _empic_collection_advance_candidate!(
+        inner, st.species, work, charges, h, st.fast_dt, time, count; post_kick,
+    )
+end
+
+function _radiating_empic_candidate!(st, work, charges, h)
     initial = st.inner.step[] == 0
     transfer = Ref(_empty_empic_radiation_transfer())
     function post_kick(stage, ps, i, interval, index)
@@ -346,9 +397,7 @@ function _radiating_empic_candidate!(st, work, charges, h, time, count)
         end
         return nothing
     end
-    _empic_collection_advance_candidate!(
-        st.inner, st.species, work, charges, h, st.fast_dt, time, count; post_kick,
-    )
+    _radiating_empic_evolve!(st, work, charges, h; post_kick)
     return transfer[]
 end
 
@@ -371,25 +420,20 @@ function step!(
             throw(ArgumentError("nonzero radiating EMPIC dt must survive precision conversion"))
         iszero(h) && return st
         isequal(h, st.dt) || throw(ArgumentError("radiating EMPIC requires its fixed timestep"))
-        count = Base.checked_add(inner.step[], 1)
-        Base.checked_mul(count, st.n_sub)
-        time = inner.time[]
-        for _ in 1:st.n_sub
-            advanced = time + st.fast_dt
-            isfinite(advanced) && advanced > time ||
-                throw(ArgumentError("radiating EMPIC clock must advance at each field interval"))
-            time = advanced
-        end
         work = _empic_collection(inner)
         transfer = if all(iszero, st.coefficients)
-            _empic_collection_advance_candidate!(
-                inner, st.species, work, charges, h, st.fast_dt, time, count,
-            )
+            _radiating_empic_evolve!(st, work, charges, h)
             _empty_empic_radiation_transfer()
         else
-            _radiating_empic_candidate!(st, work, charges, h, time, count)
+            _radiating_empic_candidate!(st, work, charges, h)
         end
         ledger = (last = transfer, total = _add_empic_radiation(st.ledger.total, transfer))
+        stage = work.stage
+        time, count = stage.time[], stage.step[]
+        if work.schedule isa _EMPICEventSchedule
+            phase = work.schedule.candidate
+            _validate_radiating_empic_event(st, count, phase.time, phase.report, ledger)
+        end
         _empic_collection_publish!(inner, work; particles = true)
         st.source_clock = (time, count)
         st.ledger = ledger

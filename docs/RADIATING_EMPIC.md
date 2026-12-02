@@ -6,8 +6,8 @@ relativistic spectral EMPIC particle and field update. It supports periodic
 underflow and NGP, CIC or TSC. It uses an unscheduled generic `EMPIC`
 collection with all populations mobile, zero background charge,
 `neutrality=:require` and ordinary particle vectors. The fixed macro timestep
-can use several field intervals and optionally dividing species strides.
-The wrapper owns
+can use several field intervals, dividing species strides or the staggered
+persistent event policy. The wrapper owns
 the inner state and particles exclusively while advancing them.
 
 ```julia
@@ -52,6 +52,16 @@ intervals stay fixed at that boundary. The source clock records completed
 macro boundaries, and the nested EMPIC diagnostics give each species'
 carried velocity offset.
 
+With a persistent event schedule, each species receives its first half
+interval of drag at bootstrap. Later drag runs only when its kick is due,
+using the same represented duration between carried velocity centres
+used by the Lorentz kick. The cooled velocity drives all actual drifts
+until the next kick. A macro interval with no due active kick adds zero
+to the ledger. A carried velocity centre can lie ahead of the public
+field boundary, so the radiation receipt follows the carried phase.
+Use the persistent proposal keywords of `set_empic_schedule!` on the
+wrapper to change future selections. The pending kick deadlines stay fixed.
+
 The cooled velocity drives the actual wrapped displacement during the
 interval, the recorded midpoint current and endpoint charge. The canonical
 continuity correction and Maxwell update then use those particle sources.
@@ -90,8 +100,8 @@ The stage holds the predicted positions, velocities, charge/current and
 Maxwell fields in the canonical private EMPIC candidate. The source receipt,
 clock and physical state publish together after the complete interval has
 passed. A rejected source or field operation preserves the prior public
-state and ledger. Reuse restarts from the public boundary. The source uses
-no random draws or callbacks.
+state and ledger. Reuse restarts from the public boundary. Source evaluation
+is deterministic and contained within the field and particle transaction.
 
 `save_checkpoint` and `archive_run` store the canonical relativistic
 collection checkpoint, fixed source coefficients and interval, completed
@@ -99,6 +109,11 @@ source clock and ledger. The unscheduled one-interval policy retains schema 1.
 Subcycled or dividing policies use schema 2, which checks the fixed macro
 and fast durations, the original nested schedule and the count of actual
 field intervals represented by the saved clock.
+Persistent radiation uses schema 3 and carries the nested exact event
+calendar, represented field time, pending kicks and mechanical ledger.
+The exact time must equal the accepted macro count times its original
+macro duration. The latest ledger receipt is zero when the saved event
+report contains no kick with a positive radiation coefficient.
 Restore requires the same configuration and ordered population counts and
 q/m. The field clock must match the fixed sequence of represented timesteps.
 Restore preserves the saved staggered fields and current along with the ledger and prepares future candidates from that state. The serialized ledger
@@ -108,5 +123,7 @@ the saved endpoint alone. Pass `rng_seed` to the archive API for provenance.
 The implementation has been source-reviewed. Numerical and restart behavior
 still require independent acceptance, including zero-source equivalence,
 field-coupled cooling and current, changes in dividing strides, rollback,
-and interval refinement. Persistent schedules and the full-time
-Euler–Heun controller require a separately derived radiation phase.
+and interval refinement. Persistent tests also need due kicks on both
+sides of a macro boundary, a macro interval without kicks and continuation
+with pending deadlines. The full-time Euler–Heun controller requires a
+separately derived radiation phase.

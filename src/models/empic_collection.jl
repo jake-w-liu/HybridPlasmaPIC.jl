@@ -2329,6 +2329,7 @@ function _empic_event_advance!(
     charges,
     duration::T;
     prepared::Bool = false,
+    post_kick = nothing,
 ) where {T}
     schedule, Q = work.schedule, _exact_rational
     es.n_sub <= schedule.proposal.budget ||
@@ -2389,12 +2390,14 @@ function _empic_event_advance!(
                 # The initial decision was made on full-time values exactly once.
                 _empic_collection_gather!(stage, ps)
                 _empic_collection_push_gathered!(stage, ps, H[i])
+                post_kick === nothing || post_kick(stage, ps, i, H[i], 1)
             elseif b[i] == time
                 _empic_collection_gather!(stage, ps)
                 decision = _empic_event_decision(stage, schedule, ps, i, time, H[i], false)
                 push!(kicks, decision)
                 _empic_event_budget(schedule, intervals, kicks)
                 _empic_collection_push_gathered!(stage, ps, decision.duration)
+                post_kick === nothing || post_kick(stage, ps, i, decision.duration, length(intervals) + 1)
                 H[i], a[i], b[i] = decision.selected, time, time + Q(decision.selected)
             end
         end
