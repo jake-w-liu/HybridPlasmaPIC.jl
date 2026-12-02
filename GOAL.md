@@ -112,14 +112,14 @@ presence, a focused test or a green primitive does not close a package.
   The full reflection/distance/mesh/time regime,
   pressure/free-energy ledgers, reservoir/birth phase, bounded time control and
   full RNG/controller restart remain open.
-- `main` is `1c09906`; exact-head run `46735756397` passed **29/29** after the
-  known Whistler BigInt flake was rerun and cleared. It adds the controlled
-  collision timing/allocation benchmark (scratch 0 B, 9–21 ns/particle
-  locally) on top of the P16 Jacobian-action audit and the `aaa4cde` resource
-  baselines. Per-case peak memory remains open. Branch
-  `goal/p19-sat-20261202` (`a1f5fd6`) adds the zero-inflow pressure-reservoir
-  SAT gate (5 checks; standalone run `46753583782` passed 29/29 at `a1f5fd6`,
-  merge with `main` queued as run `46765333144`). This
+- `main` is `1883ba6`; exact-head run `46765333144` passed **29/29**. It merges
+  the P19 zero-inflow pressure-reservoir SAT gate (5 checks; standalone run
+  `46753583782` also 29/29 at `a1f5fd6`) with the collision timing/allocation
+  benchmark and the P16/P02 trees. G9 predeclared baseline at `1883ba6`
+  (`benchmark/yee_coupled_steps.jl`, `acceptance=false`): longitudinal
+  8-cell/2-particle Float64 492,552 B per two steps; EM zero-B 3,172,104 B and
+  nonzero-B 5,102,456 B per two steps; peak memory still `:unmeasured`. Raw
+  log `audit-evidence/2026-12-02/yee-g9-baseline-1883ba6.log`. This
   adds the P02 BGK/MCC and ionization resource baselines on top of the previous
   `531997b` tree. The
   accepted tree adds the P16 fresh-final-residual test, P32 exact uniform
