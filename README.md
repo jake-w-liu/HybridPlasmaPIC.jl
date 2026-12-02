@@ -350,6 +350,7 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 | **Charge-conserving adaptive Yee Maxwell** | fixed 3D coarse/fine topology, prescribed path currents, exact nodal continuity and Gauss initialization, reciprocal electric gather, signed field work, and raw/archive restart. [Sourced model](docs/ADAPTIVE_MAXWELL_SOURCED.md) | `AdaptiveMaxwellSourced`, `AdaptiveYeeCoupling`, `adaptive_yee_deposit_current`, `init!`, `step_maxwell!`, `adaptive_maxwell_diagnostics` |
 | **Adaptive 2D/3D composite electrostatic PIC** | coupled CPU species, balanced dyadic patches, constrained Q1 fields with periodic or conducting axes, optional affine electrode voltages, tensor particle clouds, signed work and full topology restart. [Model and boundaries](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) | `CartesianAMRHierarchy`, `AdaptiveCompositeElectrostaticPIC`, `init!`, `step!`, `regrid!`, `adapt!`, `composite_electric_field`, `composite_electrostatic_diagnostics` |
 | **Resident CUDA isothermal hybrid** | source-implemented optional single-device D1/3V Float64 CIC lifecycle, shared numerical owners, magnetic subcycles, full predictor diagnostics and physical checkpoint/archive; [source contract and required NVIDIA acceptance](docs/CUDA_HYBRID.md). Hosted extension-load checks do not establish device correctness or performance | `CUDAHybridStepper`, `cuda_hybrid_stepper`, `init!`, `step!`, `cuda_hybrid_host_snapshot`, `cuda_hybrid_host_diagnostics` |
+| **Resident CUDA Yee electromagnetics** | periodic single-device D1/3V Float64, matched nodal CIC and face current, synchronized Boris and Maxwell fields, Gauss/work diagnostics and checkpoint/archive. NVIDIA runtime acceptance remains open. [Model and limits](docs/CUDA_YEE_ELECTROMAGNETIC.md) | `CUDAYeeEMStepper`, `cuda_yee_em_stepper`, `init!`, `step!`, `cuda_yee_em_host_diagnostics` |
 | **Event-free longitudinal cloud PIC** | source candidate for CPU 1D synchronized electrostatic Verlet coupling, background/free plates, strict impact-risk rejection, diagnostics and restart; [contract and pending GitHub acceptance](docs/BOUNDED_PARTICLE_COUPLING_PLAN.md#event-free-longitudinal-coupled-source-candidate) | `YeeLongitudinalPIC`, `init!`, `step!`, `yee_longitudinal_diagnostics` |
 | **Bounded 1D3V electromagnetic cloud PIC** | synchronized Boris/Yee with all three cloud current components, PEC, optional transverse damping, and passive capture of one particle at the end of a step or at its earliest drift hit. [Base model](docs/BOUNDED_PARTICLE_COUPLING_PLAN.md#event-free-1d3v-electromagnetic-source-candidate) · [Charged layer](docs/YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](docs/YEE_TERMINAL_CAPTURE.md) | `YeeElectromagneticPIC`, `init!`, `step!`, `yee_electromagnetic_diagnostics` |
 | **Event-local longitudinal reflection** | closed 1D CPU Float32/64 finite-cloud solver with passive restitution, charged interval deposition and wall receipts. The default admits one contact cluster. Set `max_contact_clusters` for a bounded sequence. [Contact certificates and restart](docs/YEE_IMPACT_LONGITUDINAL.md) | `YeeImpactLongitudinalPIC`, `init!`, `step!`, `yee_impact_longitudinal_diagnostics` |
@@ -805,9 +806,12 @@ GPU backend storage is exposed through `particle_storage_backend`. Metal
 provides particle gather, deposit and push kernels. CUDA also has a single-device
 D1/3V Float64 CIC isothermal hybrid lifecycle with resident fields and particles.
 The CUDA electrostatic lifecycle advances signed CIC populations with resident
-cuFFT solves, synchronized velocity Verlet and restart. Both lifecycles need
-NVIDIA execution and resource qualification. [CUDA hybrid](docs/CUDA_HYBRID.md) ·
-[CUDA electrostatics](docs/CUDA_ELECTROSTATIC.md).
+cuFFT solves, synchronized velocity Verlet and restart. The periodic CUDA Yee
+solver advances both electromagnetic polarizations with charge-compatible
+trajectory current and synchronized Boris kicks. NVIDIA execution and resource
+qualification remain open. [CUDA hybrid](docs/CUDA_HYBRID.md) ·
+[CUDA electrostatics](docs/CUDA_ELECTROSTATIC.md) ·
+[CUDA electromagnetics](docs/CUDA_YEE_ELECTROMAGNETIC.md).
 `backend_memory_status` returns independent telemetry counters as nonnegative
 integers fitting `Int`, or `nothing` when unavailable. Every `BackendMemoryStatus`
 constructor enforces that counter contract; [validation details](docs/BACKEND_MEMORY_CONSTRUCTOR_PLAN.md).

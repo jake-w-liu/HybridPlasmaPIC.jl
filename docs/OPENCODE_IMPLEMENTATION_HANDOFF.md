@@ -279,9 +279,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P13](#p13), [P35](#p35).
 
-**Current state:** Broader closures, solvers, sources and geometry/device combinations missing. **Operator status:** open; owner not assigned.
+**Current state:** CUDA periodic D1/3V Float64 Yee EM stages nonrelativistic Boris motion, matched nodal CIC and face trajectory current, and both transverse Maxwell polarizations. Diagnostics and restart preserve the previous accepted phase and the actual source. NVIDIA qualification, Metal field lifecycles, broader closures, sources and geometry/device combinations remain open. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
 
-**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/HybridPlasmaPICMetalExt.jl`.
+**Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_yee_em/`, `ext/HybridPlasmaPICMetalExt.jl`.
 
 **Deliver:** Port each required accepted serial family and closure/source/phase to resident storage/operators, including ES/EM, transport/tensors, collisions, implicit/geometry/GK/AMR where valid.
 
