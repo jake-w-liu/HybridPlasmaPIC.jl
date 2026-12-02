@@ -569,7 +569,10 @@ branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
 ### P30 fresh-process controller replay (2026-12-02, local)
-The replay test also passes under local Julia 1.12 (2/2, 85 s). A local
+The replay test also passes under local Julia 1.12 (2/2, 85 s). A full
+`HPIC_TEST_GROUP=8 julia --project=. -e 'using Pkg; Pkg.test()'` run passes
+**168,275/168,275** in 6m06s, including the JET extras and the spawned child
+process under the temporary `Pkg.test` environment. A local
 `HPIC_TEST_GROUP=8` run reports 159,716 passes plus one error from the missing
 `JET` test dependency in `test/shock_energy_flux/contracts.jl`; the CI test
 environment installs JET, and the error is not from the replay test. The
