@@ -74,6 +74,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 - Adaptive sourced Maxwell supports fixed-topology Ohmic regions, with a
   midpoint Ampère update, material charge continuity, accounted Joule work
   and schema-3 restart. [Ohmic regions](docs/ADAPTIVE_MAXWELL_SOURCED.md#ohmic-material-regions).
+- Fixed-topology adaptive Yee Maxwell accepts positive relative permittivity
+  and permeability per leaf. Its weighted field metrics govern the update,
+  CFL, Gauss, energy and restart, including when Ohmic current is active.
+  [Linear media](docs/ADAPTIVE_MAXWELL_VACUUM.md).
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart.
