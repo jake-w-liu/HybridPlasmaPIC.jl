@@ -457,10 +457,13 @@ function _ace_step_report(
         isequal(report.refinements, state.mesh.refinements) ||
         throw(ArgumentError("adaptive composite last step chronology differs"))
     next, count = _validated_step_clock(report.time_before, report.step_before, dt)
+    epoch_interval_valid =
+        report.step_before == epoch_step ? isequal(report.time_before, epoch_time) :
+        report.time_before > epoch_time
     isequal(next, time) &&
         count == step &&
         report.time_before < time &&
-        epoch_time <= report.time_before ||
+        epoch_interval_valid ||
         throw(ArgumentError("adaptive composite last step interval is invalid"))
     values = (
         report.kinetic_before,

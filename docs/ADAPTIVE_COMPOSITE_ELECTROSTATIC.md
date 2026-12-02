@@ -162,9 +162,11 @@ is a multilevel heuristic, not a physical error estimator. max_level cannot be
 below the existing deepest leaf. No hidden callback adapts partway through KDK.
 
 Global time/count and fixed h continue across regrids; epoch origins are stored
-verbatim and epoch step count is derived. The preceding physical step remains
-on its actual old mesh. A complete detached ending payload is retained only
-while the new epoch has no physical step; repeated no-step regrids preserve it.
+verbatim and epoch step count is derived. The first physical interval starts at
+the epoch origin, and subsequent intervals start strictly later. The preceding
+physical step remains on its actual old mesh. A complete detached ending payload
+is retained only while the new epoch has no physical step; repeated no-step
+regrids preserve it.
 The next step replaces it. Never interpret old history on current leaves.
 Exact cumulative accounting is `H-H0=physical_defect+mesh_work`, with
 `physical_defect=field_defect+kick_defect+trajectory_defect`. Init starts a new

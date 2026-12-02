@@ -365,7 +365,27 @@ end
             @test r.total_defect == r.field_defect + r.kick_defect + r.trajectory_defect
             @test !iszero(r.trajectory_defect)
             @test_throws ArgumentError step!(st, species, T(1000))
-            stepped = _ace_test_snapshot(st, species)
+            saved_step = H._checkpoint_state(st, species)
+            stepped = _ace_test_value(saved_step)
+            if D == 2 && T === Float64
+                # The shifted interval has the right duration and ending count,
+                # but the first physical step must begin at its epoch origin.
+                receipt = saved_step.current.last_step_report
+                R = typeof(receipt)
+                fields = NamedTuple{fieldnames(R)}(
+                    ntuple(i -> getfield(receipt, i), fieldcount(R)),
+                )
+                shifted = R(values(merge(fields, (time_before = h, time_after = 2h)))...)
+                corrupt = merge(
+                    saved_step,
+                    (
+                        time = 2h,
+                        current = merge(saved_step.current, (last_step_report = shifted,)),
+                    ),
+                )
+                @test_throws ArgumentError H._restore_checkpoint_state!(st, species, corrupt)
+                @test isequal(_ace_test_snapshot(st, species), stepped)
+            end
             mktempdir() do dir
                 path = joinpath(dir, "physical-step.chk")
                 save_checkpoint(path, st, species)
