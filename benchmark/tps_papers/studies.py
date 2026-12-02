@@ -1,0 +1,328 @@
+"""Serial recipes for the opt-in TPS studies. The lane CLIs own the physics and checks."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import hashlib
+from importlib.metadata import version
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+PACKAGE = HERE.parents[1]
+STUDIES = {
+    'surfacewave': 'Surface Figs. 1–5: specular waves and bulk stability.',
+    'layer': 'Surface Fig. 6: smooth electrostatic reflecting layer.',
+    'p2-modes': 'Native open EM/ES pairs, mirror and delayed EM pairs on both grids; work and refinement.',
+    'p2-conditional': 'Fresh coarse EM pairs versus archived pulse histories and archived contour samples; no new IVP/count.',
+    'p2-corner': 'One fresh determinant corner in the P2 spectral rectangle; not a pole count.',
+    'p2-census': 'Full fresh nested coarse contour (costly); compare determinants at shared archive nodes.',
+    'p3-prepare': 'Fresh 200k-marker preparations 744/746, each with retained and reset branches.',
+    'p3-controls': 'Both nominal preparations plus fall/step controls, full K sweeps and fixed-time resampling.',
+    'p3-field': 'Linear fields from fresh end-of-fall observations; independent time and velocity refinements.',
+    'p3-forecast': 'Forward predictions from three archived initial observations; later observations for scoring only.',
+    'p3-nonlinear': 'Nonlinear reference and common positive-seed endpoints from archived initial marginals.',
+    'p3-nonlinear-matrix': 'All eight nonlinear endpoints and the work table from archived initial marginals (costly).',
+}
+# Integrated adapter recipes are selectable only in a checkout containing their lane CLIs.
+ADAPTERS = {'p3-field': ('onset_iv/prepared_inputs.py', 'onset_iv/verify_prepared.py')}
+PREPARED_CONSUMERS = {'p3-field'}
+
+
+def available_studies():
+    return {k: v for k, v in STUDIES.items() if all((HERE/f).is_file() for f in ADAPTERS.get(k, ()))}
+
+
+ARCHIVES = ('surface_velocity_correlations', 'priority2_research', 'priority3_complete')
+THREADS = {k: '1' for k in ('JULIA_NUM_THREADS', 'JULIA_NUM_GC_THREADS', 'OMP_NUM_THREADS',
+                             'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
+                             'BLIS_NUM_THREADS', 'NUMEXPR_NUM_THREADS')}
+
+
+@dataclass(frozen=True)
+class Stage:
+    name: str
+    phase: str
+    script: str | None
+    args: tuple = ()
+    copies: tuple = ()  # Explicit (source, destination) whitelist for a primary-input stage.
+    completion: Path | None = None  # Lane-owned TOML record with complete=true.
+
+
+def plan(selected, papers, prepared_root=None):
+    """Relative destinations and command arguments are rooted in the *new* run directory."""
+    if not selected or set(selected) - STUDIES.keys() or len(set(selected)) != len(selected):
+        raise ValueError(f'expected distinct named studies, got {selected}')
+    using_prepared = bool(set(selected) & PREPARED_CONSUMERS)
+    if prepared_root is not None and (not using_prepared or {'p3-prepare', 'p3-controls'} & set(selected)):
+        raise ValueError('--prepared-root requires a prepared-state consumer, not a preparation request')
+    surface, p2, p3 = (papers / name for name in ARCHIVES)
+    compact = p3 / 'kinetic_transition/compact_inputs'
+    steps, scoring, directories = [], [], set()
+
+    def folder(name):
+        path = Path(name)
+        directories.add(path)
+        return path
+
+    def primary(name, files):
+        steps.append(Stage(name, 'primary', None, copies=tuple(files)))
+
+    def command(name, script, *args, phase='generate', completion=None):
+        (scoring if phase == 'score' else steps).append(Stage(name, phase, script, args, completion=completion))
+
+    def score(name, script, *args):
+        command(name, script, *args, phase='score')
+
+    if 'surfacewave' in selected:
+        command('surfacewave', 'surfacewave/generate.jl', 'surfacewave')
+        score('surfacewave-peak', 'surfacewave/verify_peak.jl', 'surfacewave/stability', 'peak-check')
+        score('surfacewave-check', 'surfacewave/verify.py', 'surfacewave', surface)
+    if 'layer' in selected:
+        command('layer', 'layer/generate.jl', 'layer')
+        score('layer-check', 'layer/verify.py', 'layer', surface)
+
+    if any(s.startswith('p2-') for s in selected):
+        basis = folder('primary') / 'photon-basis.bin'
+        command('p2-basis', 'p2modes/network_input.py', p2, basis, phase='primary')
+        modes, conditional = 'p2-modes' in selected, 'p2-conditional' in selected
+        if modes or conditional:
+            native = folder('native')
+            for grid in (('coarse', 'fine') if modes else ('coarse',)):
+                for parity in (-1, 1):
+                    for kind in (('em', 'es') if modes else ('em',)):
+                        cell = f'{grid}_{parity}_{kind}'
+                        command('native-' + cell, 'p2modes/native.jl', basis, native/cell, grid, parity, kind)
+                if modes:
+                    score('budget-' + grid, 'p2modes/budgets.jl', native, grid)
+            if modes:
+                score('native-check', 'p2modes/verify.py', p2, native)
+                score('native-refinement', 'p2modes/verify_refinement.py', native)
+            else:
+                for parity in (-1, 1):
+                    score(f'native-check-{parity}', 'p2modes/verify.py', p2, native, '--case', 'coarse', parity, 'em')
+            if conditional:
+                score('archived-pulse-and-contour', 'p2modes/conditional_inputs.py', p2, 'conditional-inputs')
+                score('conditional-check', 'p2modes/conditional_checks.jl', 'conditional-inputs', native)
+        for study, kind in [('p2-corner', 'corner'), ('p2-census', 'full')]:
+            if study in selected:
+                command(study, 'p2modes/census.jl', basis, study, kind,
+                        completion=Path(study)/'complete.toml' if kind == 'full' else None)
+                score(study + '-samples', 'p2modes/verify_corner.py', p2, study,
+                      *(['--partial'] if kind == 'full' else []))
+
+    prepare = {'p3-prepare', 'p3-controls'} & set(selected) or (using_prepared and prepared_root is None)
+    prepared = prepared_root if prepared_root is not None else Path('prepared')
+    if prepare:
+        # Use the decoder's named driver files, never the archive as the particle generator's input.
+        from prepare.driver import DRIVERS
+        drivers = Path('primary/drivers')
+        falls = ('0.15', '0.3', '0.5') if 'p3-controls' in selected else ('0.15', '0.3')
+        filenames = [Path('exploration_next/mirror') / (DRIVERS[fall][0] + ext)
+                     for fall in falls for ext in ('.json', '.npz')]
+        primary('preparation-drivers', ((p3 / f, drivers / f) for f in filenames))
+        prepared = folder('prepared')
+        for seed in (744, 746):
+            case = prepared / f'seed{seed}'
+            command(f'prepare-{seed}', 'prepare/generate.jl', 'all', drivers, case, seed, 200000)
+            extra = []
+            if 'p3-controls' in selected:
+                spectrum = prepared / f'spectrum{seed}'
+                conditional = folder(prepared / f'conditional{seed}')
+                command(f'spectrum-{seed}', 'prepare/spectrum.jl', drivers, case, spectrum)
+                for mode, offset in [('history', 150), ('reset', 250)]:
+                    command(f'bootstrap-{seed}-{mode}', 'prepare/bootstrap.jl', drivers, case/mode,
+                            conditional/mode, 200, seed*1000 + offset)
+                extra = ['--spectrum', spectrum, '--conditional', conditional]
+            score(f'prepare-check-{seed}', 'prepare/verify.py', p3, case, '--paper', *extra)
+        if 'p3-controls' in selected:
+            checkpoint = prepared / 'seed744/preparation/states/tau_0160.000000'
+            controls = prepared / 'controls744'
+            command('prepare-controls', 'prepare/controls.jl', drivers, checkpoint, controls)
+            for kind in ('halfstep', 'original', 'slow'):
+                score('control-check-' + kind, 'prepare/verify.py', p3, controls/kind,
+                      '--branches-only', '--prepared', checkpoint)
+
+    if 'p3-field' in selected:
+        field_input = Path('primary/field')
+        records = [Path(f'seed{s}') / mode / name for s in (744, 746) for mode in ('history', 'reset')
+                   for name in ('run.toml', 'complete.toml', 'histograms/tau_0160.150000.toml')]
+        primary('end-of-fall-inputs', [(compact/'driver.json', field_input/'driver.json'),
+                                       *((prepared/f, field_input/f) for f in records)])
+        fields = folder('field')
+        grids = [('base', '0.1', '4'), ('half-dt', '0.05', '4'), ('half-dv', '0.1', '8')]
+        for grid, dt, padding in grids:
+            command('field-' + grid, 'onset_iv/generate.jl', '--prepared', field_input, fields/grid, dt, padding)
+        score('field-check', 'onset_iv/verify_prepared.py', field_input, prepared, compact,
+              *(fields/grid for grid, _, _ in grids))
+
+    if 'p3-forecast' in selected:
+        initial = Path('primary/forecast')
+        names = ['driver.json', *(f'onset/s{s}_tau_0160.11250.npz' for s in (744, 746, 747))]
+        primary('forecast-initial', ((compact/n, initial/n) for n in names))
+        command('forecast', 'forecast/generate.jl', initial, 'forecast')
+        score('later-observations', 'forecast/observed.jl', compact, 'measurements')
+        score('forecast-check', 'forecast/verify.py', compact.parent, 'forecast', 'measurements')
+
+    matrix = 'p3-nonlinear-matrix' in selected
+    if matrix or 'p3-nonlinear' in selected:
+        inputs = folder('primary/nonlinear')
+        outputs = folder('nonlinear')
+        cases = ['reference', 'positive_history', 'positive_reset']
+        if matrix:
+            cases.extend(['time', 'grid', 'harmonics', 'diffusion2', 'half_amplitude'])
+        sources = {}
+        for case in cases:
+            branch = 'reset' if case == 'positive_reset' else 'history'
+            seed = 'positive' if case.startswith('positive_') else ('fine' if case == 'grid' else 'standard')
+            if (branch, seed) not in sources:
+                src = inputs / (branch + '-' + seed)
+                command('decode-' + src.name, 'nonlinear/primary.py', p3, branch, seed, src, phase='primary')
+                sources[branch, seed] = src
+            src = sources[branch, seed]
+            run, panels = outputs/case, outputs/('panels-' + case)
+            command('nonlinear-' + case, 'nonlinear/generate.jl', src, run, case)
+            command('panels-' + case, 'nonlinear/panels.jl', src, run, panels)
+            score('nonlinear-check-' + case, 'nonlinear/verify.py', p3, src, run, panels)
+        base = sources['history', 'standard']
+        command('nonlinear-source', 'nonlinear/source_probe.jl', base, outputs/'source.toml', 'reference')
+        score('nonlinear-source-check', 'nonlinear/verify_source.py', p3, outputs/'source.toml')
+        score('nonlinear-seed-check', 'nonlinear/verify_seeds.jl', base, sources['history', 'positive'],
+              sources['reset', 'positive'])
+        if matrix:
+            command('work-table', 'nonlinear/work_table.jl', outputs/'work_table.tsv', *(outputs/c for c in cases))
+
+    return directories, steps + scoring
+
+
+def sha(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def write_json(path, value):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
+    tmp.replace(path)
+
+
+def execute(stage, work, jl, env):
+    name = stage.name
+    receipt = dict(phase=stage.phase, status='incomplete', started=datetime.now(timezone.utc).isoformat())
+    start = time.monotonic()
+    print(f'[{stage.phase}] {name}', file=sys.stderr, flush=True)
+    try:
+        if stage.script is None:
+            receipt['files'] = []
+            for src, dst in stage.copies:
+                target = work / dst
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with (work/src).open('rb') as inp, target.open('xb') as out:
+                    shutil.copyfileobj(inp, out)
+                receipt['files'].append(dict(source=str(src), file=str(dst), sha256=sha(target)))
+        else:
+            script = HERE / stage.script
+            interpreter = jl if script.suffix == '.jl' else [sys.executable, '-B']
+            cmd = [*interpreter, str(script), *map(str, stage.args)]
+            log, err = Path('logs') / (name + '.out'), Path('logs') / (name + '.err')
+            receipt.update(command=cmd, script_sha256=sha(script), stdout=str(log), stderr=str(err))
+            with (work/log).open('xb') as stdout, (work/err).open('xb') as stderr:
+                rc = subprocess.run(cmd, cwd=work, env=env, stdout=stdout, stderr=stderr).returncode
+            receipt['exit_code'] = rc
+            if rc:
+                receipt['status'] = 'failed'
+                raise RuntimeError(f'{name} exited {rc}; see {work / log} and {work / err}')
+            if stage.completion is not None:
+                import tomllib
+                marker = work / stage.completion
+                with marker.open('rb') as stream:
+                    if tomllib.load(stream).get('complete') is not True:
+                        raise ValueError(f'{name} did not complete; see {marker}')
+                receipt['completion_sha256'] = sha(marker)
+        receipt['status'] = 'passed'
+    finally:
+        receipt['seconds'] = round(time.monotonic() - start, 3)
+        write_json(work / 'receipts' / (name + '.json'), receipt)
+
+
+def destination(papers, requested):
+    parent = requested.parent.resolve(strict=True)
+    if not parent.is_dir():
+        raise NotADirectoryError(parent)
+    out = parent / requested.name
+    if out.exists() or out.is_symlink():
+        raise FileExistsError(f'output must be a new directory: {out}')
+    if any(out.is_relative_to(root) for root in [PACKAGE, papers, *((papers/n).resolve() for n in ARCHIVES)]):
+        raise ValueError(f'choose an output outside the paper archives and package checkout: {out}')
+    return out
+
+
+def publish(work, out, receipt):
+    # POSIX permits replacing an *empty* directory. Exclusively reserve its name first:
+    # a plain exists()/rename() pair could replace an unrelated, newly created empty dir.
+    out.mkdir(mode=0o700)
+    write_json(work/'receipt.json', receipt)
+    work.replace(out)
+
+
+def run_studies(papers, requested, julia, selected, prepared_root=None):
+    if sys.version_info < (3, 11) or os.name != 'posix':
+        raise RuntimeError('extended studies require Python 3.11+ on POSIX')
+    papers = papers.resolve(strict=True)
+    if not papers.is_dir():
+        raise NotADirectoryError(papers)
+    out = destination(papers, requested)
+    if prepared_root is not None:
+        prepared_root = prepared_root.resolve(strict=True)
+        if not prepared_root.is_dir() or out.is_relative_to(prepared_root):
+            raise ValueError('choose an existing --prepared-root and an output outside it')
+    directories, stages = plan(selected, papers, prepared_root)
+    for s in stages:
+        if s.script is not None and not (HERE/s.script).is_file():
+            raise FileNotFoundError(f'{s.name} requires the lane entrypoint {HERE / s.script}')
+        for src, _ in s.copies:
+            if src.is_absolute() and not src.is_file():
+                raise FileNotFoundError(f'{s.name} requires the primary input {src}')
+    for label in selected:
+        archive = ARCHIVES[1] if label.startswith('p2-') else ARCHIVES[2] if label.startswith('p3-') else ARCHIVES[0]
+        if not (papers/archive).is_dir():
+            raise FileNotFoundError(f'{label} requires the archive {papers / archive}')
+    exe = shutil.which(julia)
+    if not exe:
+        raise FileNotFoundError(f'Julia executable not found: {julia}; use --julia PATH')
+    jl = [str(Path(exe).absolute()), '--startup-file=no', '--history-file=no', '--compiled-modules=existing',
+          '--project=' + str(PACKAGE)]
+    env = {**os.environ, **THREADS, 'PYTHON': sys.executable, 'PYTHONDONTWRITEBYTECODE': '1',
+           'JULIA_PKG_OFFLINE': 'true'}
+    julia_version = subprocess.check_output([jl[0], '--version'], text=True, env=env).strip()
+    git = shutil.which('git')
+    head = (subprocess.check_output([git, '-C', PACKAGE, 'rev-parse', 'HEAD'], text=True).strip()
+            if git and (PACKAGE/'.git').exists() else None)
+    receipt = dict(schema='tps-studies/1', studies={s: STUDIES[s] for s in selected}, git_head=head,
+                   package=str(PACKAGE), julia=julia_version, python=sys.version, numpy=version('numpy'),
+                   scipy=version('scipy'), architecture=platform.machine(), threads=THREADS,
+                   external_prepared_root=str(prepared_root) if prepared_root else None,
+                   manifest_sha256=sha(PACKAGE/'Manifest.toml'),
+                   runner_sha256={n: sha(HERE/n) for n in ('reproduce.py', 'studies.py')})
+    work = Path(tempfile.mkdtemp(prefix='.' + out.name + '.partial-', dir=out.parent))
+    print(f'Working directory (retained on failure): {work}', file=sys.stderr, flush=True)
+    for d in directories | {Path('logs'), Path('receipts')}:
+        (work/d).mkdir(parents=True, exist_ok=True)
+    for stage in stages:
+        execute(stage, work, jl, env)
+    # Hash each artifact once, after scoring (including reports, staged inputs and stage receipts).
+    files = sorted(p for p in work.rglob('*') if p.is_file())
+    manifest = work / 'artifacts.sha256'
+    with manifest.open('x') as stream:
+        for p in files:
+            stream.write(f'{sha(p)}  {p.relative_to(work)}\n')
+    receipt.update(stages_passed=[s.name for s in stages], artifacts_manifest_sha256=sha(manifest))
+    publish(work, out, receipt)
+    print(f'{len(stages)} stages passed for {", ".join(selected)}; {out / "receipt.json"}')
