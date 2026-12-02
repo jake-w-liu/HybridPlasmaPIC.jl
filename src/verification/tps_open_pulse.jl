@@ -104,4 +104,7 @@ function initial_field(mesh, d; parity = 0)
     end
     return field
 end
+include("tps_open_pulse_states.jl")
+include("tps_open_pulse_evolution.jl")
+include("tps_open_pulse_weak.jl")
 end # module
