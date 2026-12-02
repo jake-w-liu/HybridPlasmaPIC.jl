@@ -123,6 +123,59 @@ entropy separately from that quadratic argument. For each frozen stage,
 `max(κ_parallel, κ_perpendicular)` bounds the effective tensor norm and
 sets the conservative pure-diffusion cap.
 
+## Field-aligned Spitzer conductivity
+
+`FieldAlignedSpitzerConductingElectrons` scales a reference field-aligned
+tensor with the actual temperature at each pressure stage. It uses the same
+serial periodic HybridStepper and stored-pressure interface.
+
+```julia
+closure = FieldAlignedSpitzerConductingElectrons(
+    5 / 3;
+    κ_parallel = 0.02,
+    electron_mass = 1 / 1836,
+    reference_temperature = 1,
+)
+```
+
+The coefficients are conductivities at `reference_temperature`, which must
+be finite and positive. At each collocated Fourier grid point calculate
+`Θ = pe/ne` from the original stored operands and form `A_ref` from the
+actual three-component stage field and the reference coefficients as above.
+The local tensor is `A(Θ) = s A_ref` with
+`s = (Θ/reference_temperature)^(5/2)`. The default transverse reference
+coefficient is zero, giving parallel Spitzer transport in the strongly
+magnetized limit. A nonzero transverse reference coefficient supplies a
+fixed anisotropy ratio that scales with the same temperature power.
+
+Let `P = A_ref*G_D` and `P_N,d = A_ref,dd*N_d(Θ)` be the reference flux
+channels at that point. The shared multiplier for the limited flux is
+
+```text
+m = s / (1 + sqrt(s² * (|P|² + |P_N|²) / q_sat²))
+q_D = -m P
+q_N = -m P_N
+```
+
+The code encloses `m` using the exact rational square
+`s² = (Θ/reference_temperature)^5` and the existing directed mobility
+solver. A zero reference flux contributes zero without evaluating a root.
+The conductivity factor, field projector and channel magnitudes do not
+require native intermediate products to fit the grid type. The same prepared
+full-vector cap, conservative projected source and conductive entropy gate
+apply to these channels. Each stage checks the frozen tensor norm against
+the pure-diffusion RK4 ceiling using the maximum actual `Θ` and minimum
+actual density. `recommended_dt` uses the current maximum pressure and
+`nfloor`, with the same conductivity law and a directed upper bound.
+
+Equal reference coefficients select the existing isotropic Spitzer path,
+including its lack of a magnetic-direction requirement. Two zero coefficients
+select inactive transport. Unequal coefficients retain the finite nonzero
+magnetic-field requirement, even for a constant or wholly cold temperature.
+The wholly cold state has zero conductive heat. Active mixed cold and warm
+pressure still rejects at validation. This first model does not infer a
+perpendicular conductivity from magnetic strength or collision frequency.
+
 ## Diagnostics and restart
 
 `electron_conduction_diagnostics(st, species)` deposits fresh density at the
@@ -143,8 +196,11 @@ derived scratch. A plain matching-concrete-type destination can restore
 active saved parameters into an initially zero-conductivity instance.
 Policy 5 adds the original conductivity pair and requires the full-tensor
 cap and magnetic direction tags. It validates the incoming magnetic field
-under the saved coefficient pair. Policies 1–4 retain their existing
-valid payloads. Collisional composition
+under the saved coefficient pair. The Spitzer tensor uses policy 6, which
+requires the original-quotient temperature law in addition to the tensor,
+direction, cap and preparation tags. It saves the reference temperature and
+conductivity pair in the closure parameters. Policies 1–5 retain their existing
+payloads. Collisional composition
 retains its fixed model and outer checkpoint schema. Optional electron–ion
 thermal exchange requires exact agreement with its bound electron mass and
 uses the existing grid gamma requirement of 5/3.
@@ -154,6 +210,7 @@ witness, complete steps, rollback and raw/archive continuation. Minimum/latest
 Julia CI and full-step resource validation are pending for the field-aligned
 extension. Its controls compare against independent dense-tensor Fourier rows,
 test the omitted physical component's effect, and exercise the lifecycle and
-restart. Mixed cold fronts, state-dependent tensor coefficients, arbitrary
-coefficient fields, physical boundaries, implicit, device and MPI execution
-remain outside this implementation.
+restart. The state-dependent tensor still needs independent varying-temperature
+flux, cap, timestep, rollback and restart acceptance. Mixed cold fronts,
+arbitrary coefficient fields, physical boundaries, implicit, device and MPI
+execution remain outside this implementation.

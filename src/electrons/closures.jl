@@ -324,6 +324,24 @@ function _electron_conductivity(c::FluxLimitedConductingElectrons, ::Type{T}) wh
     return _field_aligned_coefficient("kappa", c.κ, T)
 end
 
+function _field_aligned_flux_values(
+    γ,
+    κ_parallel,
+    κ_perpendicular,
+    electron_mass,
+    alpha,
+    ::Type{T},
+) where {T}
+    gamma = _require_finite_real("gamma", γ, T)
+    γ > 1 && gamma > one(T) ||
+        throw(ArgumentError("flux-limited electron gamma must be greater than one"))
+    parallel = _field_aligned_coefficient("κ_parallel", κ_parallel, T)
+    perpendicular = _field_aligned_coefficient("κ_perpendicular", κ_perpendicular, T)
+    mass = _flux_limited_positive("electron_mass", electron_mass, T)
+    α = _flux_limited_positive("alpha", alpha, T)
+    return gamma, parallel, perpendicular, mass, α
+end
+
 """
     FieldAlignedFluxLimitedConductingElectrons(γ=5/3; κ_parallel, κ_perpendicular=0,
         electron_mass, alpha=0.4*sqrt(2/pi))
@@ -351,13 +369,8 @@ struct FieldAlignedFluxLimitedConductingElectrons{T<:Union{Float32,Float64}} <: 
         electron_mass::Real,
         alpha::Real = 0.4 * sqrt(2 / pi),
     ) where {T<:Union{Float32,Float64}}
-        gamma = _require_finite_real("gamma", γ, T)
-        γ > 1 && gamma > one(T) ||
-            throw(ArgumentError("flux-limited electron gamma must be greater than one"))
-        parallel = _field_aligned_coefficient("κ_parallel", κ_parallel, T)
-        perpendicular = _field_aligned_coefficient("κ_perpendicular", κ_perpendicular, T)
-        mass = _flux_limited_positive("electron_mass", electron_mass, T)
-        α = _flux_limited_positive("alpha", alpha, T)
+        gamma, parallel, perpendicular, mass, α =
+            _field_aligned_flux_values(γ, κ_parallel, κ_perpendicular, electron_mass, alpha, T)
         return new{T}(gamma, parallel, perpendicular, mass, α)
     end
 end
@@ -385,24 +398,95 @@ function FieldAlignedFluxLimitedConductingElectrons(
     )
 end
 
-closure_gamma(c::FieldAlignedFluxLimitedConductingElectrons) = c.γ
-_evolves_pressure(::FieldAlignedFluxLimitedConductingElectrons) = true
-_transports_electrons(::FieldAlignedFluxLimitedConductingElectrons) = true
-electron_pressure!(::Any, ::Any, ::FieldAlignedFluxLimitedConductingElectrons) =
-    throw(ArgumentError("FieldAlignedFluxLimitedConductingElectrons requires stored pressure; use ohms_law!"))
+"""
+    FieldAlignedSpitzerConductingElectrons(γ=5/3; κ_parallel, κ_perpendicular=0,
+        electron_mass, alpha=0.4*sqrt(2/pi), reference_temperature=1)
 
-function _electron_conductivity(c::FieldAlignedFluxLimitedConductingElectrons, ::Type{T}) where {T}
+Stored scalar pressure with flux-limited field-aligned conductivity. The
+reference conductivity tensor uses the actual three-component stage magnetic
+field and both eigenvalues scale by `(pe/ne/reference_temperature)^(5/2)`.
+The default parallel-only law represents strong magnetization. A supplied
+perpendicular coefficient gives a fixed anisotropy ratio. Equal reference
+coefficients use the isotropic Spitzer operator. See
+`docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md` for admission and policy-6 restart.
+"""
+struct FieldAlignedSpitzerConductingElectrons{T<:Union{Float32,Float64}} <: ElectronClosure
+    γ::T
+    κ_parallel::T
+    κ_perpendicular::T
+    electron_mass::T
+    α::T
+    reference_temperature::T
+
+    function FieldAlignedSpitzerConductingElectrons{T}(
+        γ::Real = 5 / 3;
+        κ_parallel::Real,
+        κ_perpendicular::Real = 0,
+        electron_mass::Real,
+        alpha::Real = 0.4 * sqrt(2 / pi),
+        reference_temperature::Real = 1,
+    ) where {T<:Union{Float32,Float64}}
+        gamma, parallel, perpendicular, mass, α =
+            _field_aligned_flux_values(γ, κ_parallel, κ_perpendicular, electron_mass, alpha, T)
+        reference = _flux_limited_positive("reference_temperature", reference_temperature, T)
+        return new{T}(gamma, parallel, perpendicular, mass, α, reference)
+    end
+end
+
+function FieldAlignedSpitzerConductingElectrons(
+    γ::Real = 5 / 3;
+    κ_parallel::Real,
+    κ_perpendicular::Real = 0,
+    electron_mass::Real,
+    alpha::Real = 0.4 * sqrt(2 / pi),
+    reference_temperature::Real = 1,
+)
+    T = float(
+        promote_type(
+            typeof(γ),
+            typeof(κ_parallel),
+            typeof(κ_perpendicular),
+            typeof(electron_mass),
+            typeof(alpha),
+            typeof(reference_temperature),
+        ),
+    )
+    T in (Float32, Float64) ||
+        throw(ArgumentError("flux-limited closure coefficients require Float32 or Float64"))
+    return FieldAlignedSpitzerConductingElectrons{T}(
+        γ;
+        κ_parallel,
+        κ_perpendicular,
+        electron_mass,
+        alpha,
+        reference_temperature,
+    )
+end
+
+const _FieldAlignedFluxLimitedClosure =
+    Union{FieldAlignedFluxLimitedConductingElectrons,FieldAlignedSpitzerConductingElectrons}
+
+closure_gamma(c::_FieldAlignedFluxLimitedClosure) = c.γ
+_evolves_pressure(::_FieldAlignedFluxLimitedClosure) = true
+_transports_electrons(::_FieldAlignedFluxLimitedClosure) = true
+electron_pressure!(::Any, ::Any, c::_FieldAlignedFluxLimitedClosure) =
+    throw(ArgumentError("$(nameof(typeof(c))) requires stored pressure; use ohms_law!"))
+
+function _electron_conductivity(c::_FieldAlignedFluxLimitedClosure, ::Type{T}) where {T}
     T === Float32 || T === Float64 ||
         throw(ArgumentError("flux-limited conduction requires a Float32 or Float64 grid"))
     _flux_limited_positive("electron_mass", c.electron_mass, T)
     _flux_limited_positive("alpha", c.α, T)
+    if c isa FieldAlignedSpitzerConductingElectrons
+        _flux_limited_positive("reference_temperature", c.reference_temperature, T)
+    end
     parallel = _field_aligned_coefficient("κ_parallel", c.κ_parallel, T)
     perpendicular = _field_aligned_coefficient("κ_perpendicular", c.κ_perpendicular, T)
     return max(parallel, perpendicular)
 end
 
 const _FluxLimitedTransportClosure =
-    Union{FluxLimitedConductingElectrons,FieldAlignedFluxLimitedConductingElectrons}
+    Union{FluxLimitedConductingElectrons,_FieldAlignedFluxLimitedClosure}
 
 const _ScalarTransportClosure = Union{
     TransportElectrons,

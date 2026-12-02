@@ -617,11 +617,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P01](#p01), [P35](#p35).
 
-**Current state:** Constant scalar/tensor source exists; frozen limiter proposal unapproved. **Operator status:** open; owner not assigned.
+**Current state:** The [limited scalar and field-aligned sources](FLUX_LIMITED_ELECTRON_CONDUCTION.md) cover constant and Spitzer conductivities. Tensor qualification, mixed-zero fronts and broader domains remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
-**Read/change canonical owners:** `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/field_aligned_conduction.jl`.
+**Read/change canonical owners:** `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/flux_limited_conduction.jl`, `src/electrons/field_aligned_conduction.jl`.
 
-**Deliver:** Review frozen physical limiter proposal first; settle original-factor saturation, full Nyquist/classical limit, variable divergence-form mobility, actual prepared-flux cap, entropy and cold/boundary domains before coding.
+**Deliver:** Qualify original-factor saturation, joint Nyquist/classical channels, variable divergence-form mobility, the prepared-flux cap and entropy. Extend conservative transport to active cold-front, boundary and backend domains.
 
 **Close only when:** Independent actual-stage cap and source/mean/work/entropy defects, constant/zero/classical limits, varying-B/coefficient and finite saturated range rescue, positivity/late undo/full policy IO. Mixed-zero fronts need an admitted positive conservative model, not clipping or undefined-rate acceptance.
 

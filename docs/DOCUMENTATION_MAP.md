@@ -74,7 +74,8 @@ records evidence for the current revision.
 - [docs/EVOLVING_ELECTRONS.md](EVOLVING_ELECTRONS.md) — stored pressure, transport
   and the bounded original-quotient conduction source candidate (policy 2).
 - [Flux-limited electron conduction](FLUX_LIMITED_ELECTRON_CONDUCTION.md) covers
-  isotropic and field-aligned saturation and their checkpoint policies.
+  isotropic and field-aligned saturation, constant and Spitzer tensor laws, and
+  their checkpoint policies.
 - [Electron–ion drift exchange](ELECTRON_ION_DRIFT_EXCHANGE.md) covers homogeneous
   recoil, electron heating and the represented momentum and energy receipts.
 - [Accounted antenna](ANTENNA_HYBRID.md) covers the signed time envelope,

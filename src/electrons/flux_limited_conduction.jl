@@ -24,10 +24,10 @@ _conduction_arrays(w::_FluxLimitedConductionWorkspace) =
     (w.odd..., w.nyquist..., w.channel, w.heat, w.cap_remaining)
 
 _flux_limited_active(c::FluxLimitedConductingElectrons) = !_particle_stored_zero(c.κ)
-_flux_limited_active(c::FieldAlignedFluxLimitedConductingElectrons) =
+_flux_limited_active(c::_FieldAlignedFluxLimitedClosure) =
     !_particle_stored_zero(c.κ_parallel) || !_particle_stored_zero(c.κ_perpendicular)
 
-function _validate_field_aligned_direction(c::FieldAlignedFluxLimitedConductingElectrons, B, ::Type)
+function _validate_field_aligned_direction(c::_FieldAlignedFluxLimitedClosure, B, ::Type)
     c.κ_parallel == c.κ_perpendicular && return nothing
     return _field_aligned_direction!(B)
 end
@@ -53,25 +53,28 @@ function _validate_conduction_exchange_mass(closure::_FluxLimitedTransportClosur
     return nothing
 end
 
-function _flux_conductivity_factor(c::FluxLimitedConductingElectrons, κ::_HeatFluxQ)
+_flux_spitzer(c::FluxLimitedConductingElectrons) = c.conductivity === :spitzer
+_flux_spitzer(::FieldAlignedFluxLimitedConductingElectrons) = false
+_flux_spitzer(::FieldAlignedSpitzerConductingElectrons) = true
+
+_flux_reference_conductivity(c::FluxLimitedConductingElectrons) = _exact_rational(c.κ)
+_flux_reference_conductivity(c::_FieldAlignedFluxLimitedClosure) =
+    max(_exact_rational(c.κ_parallel), _exact_rational(c.κ_perpendicular))
+
+function _flux_conductivity_factor(c::_FluxLimitedTransportClosure, κ::_HeatFluxQ)
     squared = κ^2
-    return c.conductivity === :spitzer ? squared / _exact_rational(c.reference_temperature)^5 :
-           squared
+    return _flux_spitzer(c) ? squared / _exact_rational(c.reference_temperature)^5 : squared
 end
 
 function _flux_conductivity_upper(
-    c::FluxLimitedConductingElectrons,
+    c::_FluxLimitedTransportClosure,
     θmax::_HeatFluxQ,
     ::Type{T},
 ) where {T}
-    κ = _exact_rational(c.κ)
-    c.conductivity === :constant && return κ
+    κ = _flux_reference_conductivity(c)
+    _flux_spitzer(c) || return κ
     κ2 = _flux_conductivity_factor(c, κ) * θmax^5
     return iszero(κ2) ? κ2 : _scaled_positive_rational_root(T, κ2, RoundUp)
-end
-
-function _flux_conductivity_upper(c::FieldAlignedFluxLimitedConductingElectrons, θmax, ::Type)
-    return max(_exact_rational(c.κ_parallel), _exact_rational(c.κ_perpendicular))
 end
 
 # c2 is the saturation cap squared. Enclose the mobility, using rational
@@ -142,7 +145,7 @@ function _prepare_limited_flux!(
     κ = _exact_rational(closure.κ)
     κ_factor = _flux_conductivity_factor(closure, κ)
     return _prepare_isotropic_limited_flux!(
-        w, quotient, pe, κ, κ_factor, cap_coefficient, closure.conductivity === :spitzer, u, T, budget,
+        w, quotient, pe, κ, κ_factor, cap_coefficient, _flux_spitzer(closure), u, T, budget,
     )
 end
 
@@ -150,7 +153,7 @@ function _prepare_limited_flux!(
     w::_FluxLimitedConductionWorkspace{D},
     quotient,
     pe,
-    closure::FieldAlignedFluxLimitedConductingElectrons,
+    closure::_FieldAlignedFluxLimitedClosure,
     B,
     cap_coefficient,
     u,
@@ -160,12 +163,15 @@ function _prepare_limited_flux!(
     Q = _HeatFluxQ
     perpendicular = _exact_rational(closure.κ_perpendicular)
     difference = _exact_rational(closure.κ_parallel) - perpendicular
+    spitzer = _flux_spitzer(closure)
     if iszero(difference)
+        κ_factor = _flux_conductivity_factor(closure, perpendicular)
         return _prepare_isotropic_limited_flux!(
-            w, quotient, pe, perpendicular, perpendicular^2, cap_coefficient, false, u, T, budget,
+            w, quotient, pe, perpendicular, κ_factor, cap_coefficient, spitzer, u, T, budget,
         )
     end
     zeroQ, oneQ = zero(Q), one(Q)
+    scale_coefficient = _flux_conductivity_factor(closure, oneQ)
     dissipation = entropy_target = constitutive_fraction = zeroQ
     for I in eachindex(quotient)
         θ = quotient[I]
@@ -183,9 +189,14 @@ function _prepare_limited_flux!(
                 w.nyquist[d][I]
         end
         flux2 = sum(abs2, classical) + sum(abs2, diagonal)
-        # The harmonic factor is dimensionless. Include all physical and
-        # completion channels in the same outward cap certificate.
-        factor = iszero(flux2) ? zeroQ : _flux_mobility(T, oneQ, oneQ, flux2, c2, false, u)
+        # Factor the positive temperature scale out of the reference tensor.
+        # One mobility bounds all physical and completion channels together.
+        factor = if iszero(flux2)
+            zeroQ
+        else
+            scale_square = spitzer ? scale_coefficient * θ^5 : oneQ
+            _flux_mobility(T, oneQ, scale_square, flux2, c2, spitzer, u)
+        end
         factor2 = factor^2
         transverse2 = sum(d -> classical[d]^2, (D+1):3; init = zeroQ)
         w.cap_remaining[I] = c2 - factor2 * transverse2

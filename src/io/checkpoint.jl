@@ -295,6 +295,7 @@ const _CONDUCTION_POLICY_VERSION = 2
 const _FIELD_ALIGNED_CONDUCTION_POLICY_VERSION = 3
 const _FLUX_LIMITED_CONDUCTION_POLICY_VERSION = 4
 const _FIELD_ALIGNED_FLUX_LIMITED_POLICY_VERSION = 5
+const _FIELD_ALIGNED_SPITZER_POLICY_VERSION = 6
 
 _validate_checkpoint_conduction_state(s, ::ElectronClosure) = nothing
 function _validate_checkpoint_conduction_state(s, ::ConductingElectrons)
@@ -747,6 +748,10 @@ function _validate_checkpoint_state(s, st::_HybridCheckpointStepper{D,T}) where 
     typeof(s.shape) === typeof(st.shape) ||
         throw(ArgumentError("checkpoint shape type $(typeof(s.shape)) ≠ $(typeof(st.shape))"))
     _validate_evolving_model(s.model, T)
+    if haskey(s, :conduction_temperature_law) &&
+       !(s.model.closure isa FieldAlignedSpitzerConductingElectrons)
+        throw(ArgumentError("checkpoint tensor temperature law requires field-aligned Spitzer conduction"))
+    end
     if collection
         s.particle_layout === :collection ||
             throw(ArgumentError("unsupported checkpoint particle layout $(s.particle_layout)"))
@@ -856,13 +861,21 @@ _conduction_checkpoint_state(::FluxLimitedConductingElectrons) = (
     conduction_preparation = :two_term_axis_null_gradient_flux,
     conduction_admission = :prepared_vector_cap_projected_entropy,
 )
-_conduction_checkpoint_state(::FieldAlignedFluxLimitedConductingElectrons) = (
-    conduction_policy_version = _FIELD_ALIGNED_FLUX_LIMITED_POLICY_VERSION,
+const _FIELD_ALIGNED_FLUX_TAGS = (
     conduction_operator = :odd_tensor_diagonal_nyquist,
     conduction_direction = :original_Q_nonzero_B3_projector,
     conduction_saturation = :harmonic_cm77_full_spatial_tensor,
     conduction_preparation = :two_term_axis_null_gradient_flux,
     conduction_admission = :prepared_vector_cap_projected_entropy,
+)
+_conduction_checkpoint_state(::FieldAlignedFluxLimitedConductingElectrons) = merge(
+    (conduction_policy_version = _FIELD_ALIGNED_FLUX_LIMITED_POLICY_VERSION,),
+    _FIELD_ALIGNED_FLUX_TAGS,
+)
+_conduction_checkpoint_state(::FieldAlignedSpitzerConductingElectrons) = merge(
+    (conduction_policy_version = _FIELD_ALIGNED_SPITZER_POLICY_VERSION,),
+    _FIELD_ALIGNED_FLUX_TAGS,
+    (conduction_temperature_law = :original_quotient_spitzer_common_tensor,),
 )
 _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) = merge(
     (
@@ -1480,6 +1493,8 @@ harmonic cap, channel, preparation and admission tags. Restore validates the
 incoming pressure and model coefficients. `FieldAlignedFluxLimitedConductingElectrons`
 uses policy 5 with its full-tensor cap and direction tags. Admission includes
 the incoming three-component B. Derived flux and source arrays are recomputed.
+`FieldAlignedSpitzerConductingElectrons` uses policy 6, which also stores the
+temperature-law tag and reference-temperature parameter.
 Collection destinations require the same number of ordered populations and
 matching dimension/precision. Each population keeps its existing storage while
 saved charge, mass, provenance and phase space replace its values. Every

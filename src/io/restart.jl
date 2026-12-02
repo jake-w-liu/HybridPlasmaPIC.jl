@@ -69,6 +69,8 @@ and the exact harmonic flux, channel, preparation and admission tags. Its
 closure parameters and pressure are saved with the carried force and phase.
 `FieldAlignedFluxLimitedConductingElectrons` requires policy 5 and its
 direction and tensor-cap tags. It restores the original conductivities and B.
+`FieldAlignedSpitzerConductingElectrons` uses policy 6 and also stores its
+reference temperature and temperature-law tag.
 Plain and collisional `load_archive!` verify the checksum and
 delegate to their canonical checkpoint restore. All are covered by the unchanged
 schema-4 checksum; `load_archive` checks integrity, not destination compatibility.
