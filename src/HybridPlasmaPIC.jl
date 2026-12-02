@@ -233,6 +233,7 @@ include("io/adaptive_composite_electrostatic_checkpoint.jl")
 include("io/slab_gyrokinetic_checkpoint.jl")
 include("io/sheared_hybrid_checkpoint.jl")
 include("io/toroidal_annulus_hybrid_checkpoint.jl")
+include("io/toroidal_geqdsk.jl")
 include("io/implicit_hybrid_checkpoint.jl")
 include("io/implicit_em_checkpoint.jl")
 include("io/implicit_yee_em_checkpoint.jl")
@@ -420,7 +421,7 @@ export PeriodicShearGrid, ShearedPeriodicHybridPIC, ShearedHybridFieldReport
 export ToroidalAnnulusGrid, ToroidalAnnulusHybridPIC
 export ToroidalAnnulusStageReport, ToroidalAnnulusStepReport
 export load_toroidal_annulus_cold!, load_toroidal_annulus_rotating!
-export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics
+export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics, read_toroidal_geqdsk
 export to_logical, load_sheared_uniform!, sheared_hybrid_diagnostics
 export ToroidalGrid,
     gridsize,

@@ -194,6 +194,26 @@ simulation = ToroidalAnnulusHybridPIC(mesh, species;
 init!(simulation, species)
 ```
 
+For an EFIT or other standard ASCII G-EQDSK file, construct the same seed
+with `read_toroidal_geqdsk("gfile"; z_origin=:magnetic_axis)`. The reader uses
+the dimensions, rectangular flux grid and ordered axis-to-boundary `F`
+profile from the magnetic records. It reads the required magnetic prefix in
+fixed-width or whitespace-separated form, including Fortran D exponents.
+The table is in metres, Wb/rad and T·m. Set `flux_units=:total` when the file
+uses total poloidal flux. Set `poloidal_sign` or `toroidal_sign` to `-1`
+when the source convention requires that orientation change. Use
+`z_origin` to place the annulus at an explicit cylindrical height, or
+choose a zero-centred table with `:magnetic_axis`.
+[Original G-EQDSK format](https://w3.pppl.gov/ntcc/TORAY/G_EQDSK.pdf)
+
+The default retains the original flux interval of the F profile. For
+annular nodes beyond the plasma-boundary end, `f_exterior=:edge_constant`
+extends the terminal F value to the rectangular data's extremum on that
+side. The magnetic-axis end still has the original bound. Pressure profiles,
+safety factors and wall contours do not supply particle weights, electron
+pressure or the annulus mesh through this reader. The input must cover the
+chosen physical annulus.
+
 Choose either `axisymmetric_equilibrium` or `beta0` for the magnetic seed.
 `F` can also be a constant. Each tabulated axis must be strictly monotone.
 The constructor accepts either direction and uses bilinear interpolation at the
