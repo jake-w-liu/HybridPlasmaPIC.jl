@@ -1431,6 +1431,7 @@ function _save_checkpoint(
         _CheckpointStepper,
         HallMHDState,
         MaxwellVacuum,
+        AdaptiveMaxwellVacuum,
         YeeConductiveLayer,
         YeePML,
         AntennaHybridStepper,

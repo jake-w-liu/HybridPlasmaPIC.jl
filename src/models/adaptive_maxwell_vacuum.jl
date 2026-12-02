@@ -1,0 +1,334 @@
+function _amv_frequency_bound(topology, hodge, speed_squared)
+    # The local Hodge controls half its diagonal reference norm by the
+    # triangle inequality for the constant and residual parts. The magnetic
+    # upper comparison and the reference curl row sums then bound omega^2.
+    rows = fill(zero(_CompositeQ), length(topology.edges))
+    for (f, face) in enumerate(topology.faces)
+        active = count(pair -> hodge.free_edges[pair.first], face.edges)
+        for (e, _) in face.edges
+            hodge.free_edges[e] || continue
+            rows[e] += active * hodge.magnetic.diagonal[f]
+        end
+    end
+    inverse_electric_bound = all(block -> block.lumped, hodge.electric.blocks) ? 1 : 2
+    row_sum = maximum(i -> rows[i] / hodge.electric.diagonal[i], eachindex(rows))
+    return speed_squared * inverse_electric_bound * _ayh_upper_bound(hodge.magnetic) * row_sum
+end
+
+"""
+    AdaptiveMaxwellVacuum(topology::AdaptiveYeeTopology; c=1)
+
+Source-free 3D Maxwell evolution of synchronized electric edge integrals and
+magnetic face fluxes on fixed adaptive topology. Periodic seams and homogeneous
+PEC walls use the topology's existing incidence. The model owns a detached
+topology; its derived geometry is read-only. Use `init!` to replace fields and
+`step_maxwell!` to advance at one fixed positive timestep.
+"""
+mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
+    const topology::AdaptiveYeeTopology{T}
+    const c::T
+    const electric::Vector{T}
+    const magnetic::Vector{T}
+    const _hodge::_AdaptiveYeeHodge
+    const _speed_squared::_CompositeQ
+    const _cfl::T
+    const _busy::Threads.Atomic{Bool}
+    time::T
+    step::Int
+    last_dt::T
+    last_roundoff_work::_CompositeQ
+
+    function AdaptiveMaxwellVacuum(topology::AdaptiveYeeTopology{T}; c = 1) where {T}
+        _amv_mode(T)
+        speed = _require_finite_positive_real("c", c, T)
+        owned = deepcopy(topology)
+        hodge = _amv_hodge(owned)
+        speed_squared = _exact_rational(speed)^2
+        frequency_bound = _amv_frequency_bound(owned, hodge, speed_squared)
+        cfl = iszero(frequency_bound) ? T(Inf) :
+              _sqrt_from_exact(T, 4 / frequency_bound, Int128(0), RoundDown, false)
+        model = new{T}(
+            owned,
+            speed,
+            zeros(T, length(owned.edges)),
+            zeros(T, length(owned.faces)),
+            hodge,
+            speed_squared,
+            cfl,
+            Threads.Atomic{Bool}(false),
+            zero(T),
+            0,
+            zero(T),
+            zero(_CompositeQ),
+        )
+        _amv_check_constant_fields(model)
+        return model
+    end
+end
+
+"""Strict conservative constant-step limit for the represented adaptive vacuum scheme."""
+maxwell_cfl(model::AdaptiveMaxwellVacuum) = model._cfl
+
+function _amv_acquire(model)
+    Threads.atomic_cas!(model._busy, false, true) == false ||
+        throw(ArgumentError("adaptive vacuum already has an active operation"))
+    return nothing
+end
+
+_amv_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
+
+function _amv_mode(::Type{T}) where {T}
+    Base.rounding(T) === RoundNearest && !Base.get_zero_subnormals() ||
+        throw(ArgumentError("adaptive vacuum requires nearest rounding and gradual underflow"))
+    return nothing
+end
+
+function _amv_pec(hodge, electric, magnetic)
+    all(i -> hodge.free_edges[i] || iszero(electric[i]), eachindex(hodge.free_edges)) &&
+        all(i -> hodge.free_faces[i] || iszero(magnetic[i]), eachindex(hodge.free_faces)) ||
+        throw(ArgumentError("adaptive vacuum PEC requires zero tangential E and normal B"))
+    return nothing
+end
+
+function _amv_storage(model::AdaptiveMaxwellVacuum{T}) where {T}
+    _amv_mode(T)
+    length(model.electric) == length(model.topology.edges) &&
+        length(model.magnetic) == length(model.topology.faces) ||
+        throw(DimensionMismatch("adaptive vacuum field storage size differs"))
+    Base.mightalias(model.electric, model.magnetic) &&
+        throw(ArgumentError("adaptive vacuum electric and magnetic storage must be independent"))
+    return nothing
+end
+
+function _amv_fields(model, electric, magnetic)
+    e = _ayt_values(electric, length(model.topology.edges))
+    b = _ayt_values(magnetic, length(model.topology.faces))
+    _amv_pec(model._hodge, e, b)
+    return e, b
+end
+
+function _amv_materialize(::Type{T}, values) where {T}
+    stored = [_from_exact(T, value) for value in values]
+    all(isfinite, stored) ||
+        throw(ArgumentError("adaptive vacuum endpoint fields exceed represented range"))
+    return stored
+end
+
+function _amv_publish!(model, electric, magnetic, time, step, dt, work)
+    copyto!(model.electric, electric)
+    copyto!(model.magnetic, magnetic)
+    model.time, model.step, model.last_dt, model.last_roundoff_work = time, step, dt, work
+    return model
+end
+
+"""Replace adaptive vacuum fields, validating their exact PEC values before rounding once."""
+function init!(
+    model::AdaptiveMaxwellVacuum{T},
+    electric::AbstractVector,
+    magnetic::AbstractVector,
+) where {T}
+    _amv_acquire(model)
+    try
+        _amv_storage(model)
+        e, b = _amv_fields(model, electric, magnetic)
+        return _amv_publish!(
+            model,
+            _amv_materialize(T, e),
+            _amv_materialize(T, b),
+            zero(T),
+            0,
+            zero(T),
+            zero(_CompositeQ),
+        )
+    finally
+        _amv_release(model)
+    end
+end
+
+function _amv_adjoint_curl_load(model, b)
+    hodge = model._hodge
+    magnetic_dual = _ayh_apply(hodge.magnetic, b)
+    result = fill(zero(_CompositeQ), length(hodge.free_edges))
+    for (f, face) in enumerate(model.topology.faces)
+        for (e, sign) in face.edges
+            hodge.free_edges[e] && (result[e] += sign * magnetic_dual[f])
+        end
+    end
+    return result
+end
+
+function _amv_adjoint_curl(model, b)
+    hodge = model._hodge
+    return _ayh_inverse(hodge.electric, hodge.free_edges, _amv_adjoint_curl_load(model, b))
+end
+
+_amv_square_sum(hodge, x) = _ayh_dot(x, _ayh_apply(hodge, x))
+
+function _amv_energies(model, e, b, curl, h)
+    electric = _amv_square_sum(model._hodge.electric, e) / 2
+    magnetic = model._speed_squared * _amv_square_sum(model._hodge.magnetic, b) / 2
+    correction = (h^2 * model._speed_squared / 8) * _amv_square_sum(model._hodge.magnetic, curl)
+    return (electric = electric, magnetic = magnetic, modified = electric + magnetic - correction)
+end
+
+function _amv_phase(model, time, step, dt, work)
+    T = typeof(model.c)
+    time isa T && dt isa T && step isa Int &&
+        isfinite(time) && isfinite(dt) && work isa _CompositeQ && isfinite(work) ||
+        throw(ArgumentError("adaptive vacuum phase types or values differ"))
+    if iszero(step)
+        isequal(time, zero(T)) && isequal(dt, zero(T)) && iszero(work) ||
+            throw(ArgumentError("unadvanced adaptive vacuum must retain its zero clock and work"))
+    else
+        step > 0 && 0 < dt <= time && (step != 1 || isequal(time, dt)) ||
+            throw(ArgumentError("adaptive vacuum stored clock is inconsistent"))
+        dt < maxwell_cfl(model) ||
+            throw(ArgumentError("adaptive vacuum stored duration exceeds the strict stability bound"))
+    end
+    return nothing
+end
+
+"""
+    step_maxwell!(model::AdaptiveMaxwellVacuum, dt)
+
+Advance a synchronized magnetic half-kick, reciprocal electric drift, and
+magnetic half-kick. Candidate arithmetic is exact on the stored input and rounds
+the finished fields once. All positive steps must keep the first represented
+duration and lie strictly below `maxwell_cfl(model)`.
+"""
+function step_maxwell!(model::AdaptiveMaxwellVacuum{T}, dt::Real) where {T}
+    _amv_acquire(model)
+    try
+        _amv_storage(model)
+        _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
+        tau = _validated_nonnegative_dt(T, dt; name = "adaptive Maxwell vacuum")
+        iszero(tau) && !iszero(dt) &&
+            throw(ArgumentError("nonzero adaptive vacuum duration rounds to zero"))
+        e, b = _amv_fields(model, model.electric, model.magnetic)
+        iszero(tau) && return model
+        iszero(model.step) || isequal(tau, model.last_dt) ||
+            throw(ArgumentError("adaptive vacuum requires a fixed represented duration"))
+        tau < maxwell_cfl(model) ||
+            throw(ArgumentError("adaptive vacuum duration exceeds the strict stability bound"))
+        time, step = _validated_step_clock(model.time, model.step, tau)
+        time > model.time || throw(ArgumentError("adaptive vacuum clock must advance strictly"))
+
+        h = _exact_rational(tau)
+        curl0 = adaptive_yee_curl(model.topology, e)
+        half = b - (h / 2) * curl0
+        e_next = e + (h * model._speed_squared) * _amv_adjoint_curl(model, half)
+        curl1 = adaptive_yee_curl(model.topology, e_next)
+        b_next = half - (h / 2) * curl1
+        _amv_pec(model._hodge, e_next, b_next)
+        before = _amv_energies(model, e, b, curl0, h).modified
+        exact_next = _amv_energies(model, e_next, b_next, curl1, h).modified
+        before == exact_next ||
+            throw(ArgumentError("adaptive vacuum exact modified-energy identity failed"))
+
+        electric = _amv_materialize(T, e_next)
+        magnetic = _amv_materialize(T, b_next)
+        stored_e, stored_b = _amv_fields(model, electric, magnetic)
+        stored_curl = adaptive_yee_curl(model.topology, stored_e)
+        stored_energy = _amv_energies(model, stored_e, stored_b, stored_curl, h).modified
+        return _amv_publish!(model, electric, magnetic, time, step, tau, stored_energy - exact_next)
+    finally
+        _amv_release(model)
+    end
+end
+
+step!(model::AdaptiveMaxwellVacuum, dt::Real) = step_maxwell!(model, dt)
+
+function _amv_electric_charge(model, displacement)
+    charge = fill(zero(_CompositeQ), length(model.topology.vertices))
+    for (i, edge) in enumerate(model.topology.edges)
+        flux = displacement[i]
+        tail, head = edge.vertices
+        charge[tail] += flux
+        charge[head] -= flux
+    end
+    return charge
+end
+
+function _amv_check_constant_fields(model)
+    hodge = model._hodge
+    periodic = model.topology.periodic_axes
+    for d = 1:3
+        if all(j -> j == d || periodic[j], 1:3)
+            e = [
+                axis == d ? measure : zero(_CompositeQ) for
+                (axis, measure) in zip(hodge.electric.directions, hodge.electric.measures)
+            ]
+            q = _amv_electric_charge(model, _ayh_apply(hodge.electric, e))
+            all(iszero, adaptive_yee_curl(model.topology, e)) &&
+                all(i -> !hodge.free_vertices[i] || iszero(q[i]), eachindex(q)) ||
+                throw(ArgumentError("adaptive vacuum constant E violates curl or Gauss consistency"))
+        end
+        if periodic[d]
+            b = [
+                axis == d ? area : zero(_CompositeQ) for
+                (axis, area) in zip(hodge.magnetic.directions, hodge.magnetic.measures)
+            ]
+            all(iszero, adaptive_yee_divergence(model.topology, b)) &&
+                all(iszero, _amv_adjoint_curl_load(model, b)) ||
+                throw(ArgumentError("adaptive vacuum constant B violates Gauss or curl consistency"))
+        end
+    end
+    return nothing
+end
+
+function _amv_periods(model, displacement, magnetic)
+    topology = model.topology
+    periodic = topology.periodic_axes
+    lengths = map(_exact_rational, topology.L)
+    electric_periods = ntuple(3) do d
+        all(j -> j == d || periodic[j], 1:3) || return nothing
+        return sum(eachindex(topology.edges); init = zero(_CompositeQ)) do i
+            edge = topology.edges[i]
+            edge.axis == d || return zero(_CompositeQ)
+            return (edge.upper[d] - edge.lower[d]) * displacement[i]
+        end
+    end
+    magnetic_periods = ntuple(3) do d
+        periodic[d] || return nothing
+        return sum(eachindex(topology.faces); init = zero(_CompositeQ)) do i
+            face = topology.faces[i]
+            return face.axis == d && face.lower[d] == lengths[d] ? magnetic[i] : zero(_CompositeQ)
+        end
+    end
+    return electric_periods, magnetic_periods
+end
+
+"""Exact diagnostics of the represented energy, bulk Gauss quantities and boundary periods."""
+function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellVacuum)
+    _amv_acquire(model)
+    try
+        _amv_storage(model)
+        _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
+        e, b = _amv_fields(model, model.electric, model.magnetic)
+        curl = adaptive_yee_curl(model.topology, e)
+        energy = _amv_energies(model, e, b, curl, _exact_rational(model.last_dt))
+        displacement = _ayh_apply(model._hodge.electric, e)
+        charge = _amv_electric_charge(model, displacement)
+        bulk = findall(model._hodge.free_vertices)
+        walls = findall(!, model._hodge.free_vertices)
+        electric_periods, magnetic_periods = _amv_periods(model, displacement, b)
+        return (
+            time = model.time,
+            step = model.step,
+            last_dt = model.last_dt,
+            electric_energy = energy.electric,
+            magnetic_energy = energy.magnetic,
+            modified_energy = energy.modified,
+            last_roundoff_work = model.last_roundoff_work,
+            electric_nodes = bulk,
+            electric_gauss = charge[bulk],
+            wall_nodes = walls,
+            wall_charge = charge[walls],
+            magnetic_gauss = adaptive_yee_divergence(model.topology, b),
+            electric_closed_pairings = electric_periods,
+            magnetic_seam_fluxes = magnetic_periods,
+        )
+    finally
+        _amv_release(model)
+    end
+end

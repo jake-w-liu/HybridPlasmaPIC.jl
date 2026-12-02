@@ -409,9 +409,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** The [3D primal Yee complex and conservative transfer](ADAPTIVE_YEE_TOPOLOGY.md) cover coarse/fine and mixed-boundary geometry. Dual electric operators, charged evolution and synchronization remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The [3D Yee vacuum reference](ADAPTIVE_MAXWELL_VACUUM.md) advances fixed coarse/fine topology with reciprocal curl operators. Charged evolution, remeshing and time synchronization remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
-**Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
+**Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_vacuum.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 
 **Deliver:** Derive compatible face/edge currents, divergence/Gauss/reflux and work; implement all coupled stages/local time interpolation, pending subcycles, partition/rebalance and device hierarchy.
 

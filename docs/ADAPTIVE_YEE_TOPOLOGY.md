@@ -54,7 +54,7 @@ length by its cell count rounded. Fine edges internal to a face and fine
 faces internal to a leaf cancel with opposing signs. Any divergence already
 present in the source field contributes to the restricted leaf flux sum.
 
-This establishes the 3D primal geometry and transfer for a future adaptive
-Maxwell evolution. The dual electric Hodge, electric Gauss and current
-coupling, time evolution, subcycling, and integrator checkpoint state remain
-open. Numerical convergence and measured resource acceptance are pending.
+The [adaptive vacuum Maxwell solver](ADAPTIVE_MAXWELL_VACUUM.md) uses this
+fixed topology for its electric and magnetic Hodge operators, field updates
+and restart. Charged current coupling and subcycling remain open. Numerical
+convergence and measured resource acceptance are pending.

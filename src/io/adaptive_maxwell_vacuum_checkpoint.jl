@@ -1,0 +1,162 @@
+const _AMV_CHECKPOINT_FIELDS = (
+    :integrator,
+    :schema_version,
+    :policy,
+    :phase,
+    :T,
+    :nbase,
+    :lengths,
+    :periodic_axes,
+    :addresses,
+    :c,
+    :time,
+    :step,
+    :last_dt,
+    :last_roundoff_work,
+    :electric,
+    :magnetic,
+)
+const _AMV_CHECKPOINT_POLICY = :constant_consistent_yee_hodge_exact_kdk_v1
+
+function _amv_checkpoint_snapshot(model::AdaptiveMaxwellVacuum{T}) where {T}
+    _amv_storage(model)
+    topology = model.topology
+    _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
+    _amv_fields(model, model.electric, model.magnetic)
+    return (
+        integrator = :adaptive_maxwell_vacuum,
+        schema_version = 1,
+        policy = _AMV_CHECKPOINT_POLICY,
+        phase = :synchronized,
+        T = T,
+        nbase = topology.nbase,
+        lengths = topology.L,
+        periodic_axes = topology.periodic_axes,
+        addresses = copy(topology.addresses),
+        c = model.c,
+        time = model.time,
+        step = model.step,
+        last_dt = model.last_dt,
+        last_roundoff_work = model.last_roundoff_work,
+        electric = copy(model.electric),
+        magnetic = copy(model.magnetic),
+    )
+end
+
+function _checkpoint_state(model::AdaptiveMaxwellVacuum)
+    _amv_acquire(model)
+    try
+        return _amv_checkpoint_snapshot(model)
+    finally
+        _amv_release(model)
+    end
+end
+
+function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) where {T}
+    _amv_mode(T)
+    _validate_checkpoint_container(saved, _AMV_CHECKPOINT_FIELDS)
+    keys(saved) == _AMV_CHECKPOINT_FIELDS ||
+        throw(ArgumentError("adaptive vacuum checkpoint keys differ"))
+    saved.integrator === :adaptive_maxwell_vacuum &&
+        saved.schema_version === 1 &&
+        saved.policy === _AMV_CHECKPOINT_POLICY &&
+        saved.phase === :synchronized &&
+        saved.T === T ||
+        throw(ArgumentError("adaptive vacuum checkpoint policy, phase or precision differs"))
+    topology = model.topology
+    for (name, expected) in (
+        (:nbase, topology.nbase),
+        (:lengths, topology.L),
+        (:periodic_axes, topology.periodic_axes),
+        (:addresses, topology.addresses),
+        (:c, model.c),
+    )
+        value = getproperty(saved, name)
+        typeof(value) === typeof(expected) && isequal(value, expected) ||
+            throw(ArgumentError("adaptive vacuum checkpoint $(name) differs"))
+    end
+    _amv_phase(model, saved.time, saved.step, saved.last_dt, saved.last_roundoff_work)
+    isequal(saved.time, _fixed_step_replayed_time(saved.last_dt, saved.step)) ||
+        throw(ArgumentError("adaptive vacuum checkpoint clock differs from its fixed-step replay"))
+    saved.electric isa Vector{T} && saved.magnetic isa Vector{T} ||
+        throw(ArgumentError("adaptive vacuum checkpoint fields need ordinary exact-type vectors"))
+    Base.mightalias(saved.electric, saved.magnetic) &&
+        throw(ArgumentError("adaptive vacuum checkpoint electric and magnetic arrays overlap"))
+    _amv_fields(model, saved.electric, saved.magnetic)
+    return nothing
+end
+
+function _amv_restore_locked!(model, saved)
+    _amv_storage(model)
+    _validate_checkpoint_state(saved, model)
+    electric, magnetic = copy(saved.electric), copy(saved.magnetic)
+    return _amv_publish!(
+        model,
+        electric,
+        magnetic,
+        saved.time,
+        saved.step,
+        saved.last_dt,
+        deepcopy(saved.last_roundoff_work),
+    )
+end
+
+function _restore_checkpoint_state!(model::AdaptiveMaxwellVacuum, saved)
+    _amv_acquire(model)
+    try
+        return _amv_restore_locked!(model, saved)
+    finally
+        _amv_release(model)
+    end
+end
+
+"""Atomically save the adaptive vacuum's synchronized fields and fixed-step phase."""
+function save_checkpoint(path::AbstractString, model::AdaptiveMaxwellVacuum)
+    _amv_acquire(model)
+    try
+        return _save_checkpoint(path, model, _amv_checkpoint_snapshot(model))
+    finally
+        _amv_release(model)
+    end
+end
+
+"""Restore an adaptive vacuum checkpoint into a model with matching topology and speed."""
+function load_checkpoint!(model::AdaptiveMaxwellVacuum, path::AbstractString)
+    _amv_acquire(model)
+    try
+        return _amv_restore_locked!(model, deserialize(path))
+    finally
+        _amv_release(model)
+    end
+end
+
+function archive_run(
+    path::AbstractString,
+    model::AdaptiveMaxwellVacuum;
+    boundary_desc::AbstractString = "adaptive Yee periodic axes $(model.topology.periodic_axes)",
+    normalization::AbstractString = "epsilon0=1",
+    kwargs...,
+)
+    _amv_acquire(model)
+    try
+        return _archive_run(
+            path,
+            model,
+            _amv_checkpoint_snapshot(model);
+            boundary_desc,
+            normalization,
+            kwargs...,
+        )
+    finally
+        _amv_release(model)
+    end
+end
+
+function load_archive!(model::AdaptiveMaxwellVacuum, path::AbstractString)
+    _amv_acquire(model)
+    try
+        return _amv_restore_locked!(model, load_run(path).state)
+    finally
+        _amv_release(model)
+    end
+end

@@ -11,6 +11,9 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Added
 
+- `AdaptiveMaxwellVacuum` advances source-free fields on a fixed 3D coarse/fine
+  Yee complex and retains both Gauss diagnostics and its synchronized restart.
+  [Vacuum model](docs/ADAPTIVE_MAXWELL_VACUUM.md).
 - `FieldAlignedSpitzerConductingElectrons` adds a temperature-dependent tensor,
   the shared heat-flux cap and policy-6 checkpoint and archive continuation.
   [Conductivity law](docs/FLUX_LIMITED_ELECTRON_CONDUCTION.md#field-aligned-spitzer-conductivity).

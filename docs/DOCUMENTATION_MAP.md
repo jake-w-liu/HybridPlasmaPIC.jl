@@ -90,6 +90,8 @@ records evidence for the current revision.
   candidates, including original-geometry force completion and schema-2 policy.
 - [Adaptive Yee topology](ADAPTIVE_YEE_TOPOLOGY.md) covers the 3D oriented
   complex and conservative restriction from aligned uniform Yee fields.
+- [Adaptive vacuum Maxwell](ADAPTIVE_MAXWELL_VACUUM.md) covers the fixed 3D
+  coarse/fine field solver, Gauss diagnostics, timestep bound and restart.
 - [docs/SOURCED_YEE_FIELDS.md](SOURCED_YEE_FIELDS.md)
 - [docs/YEE_CONDUCTIVE_LAYER.md](YEE_CONDUCTIVE_LAYER.md)
   — graded scalar E/B conductivity, exact loss/work/field-defect budgets, fixed
