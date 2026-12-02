@@ -15,6 +15,26 @@ function network_input(path)
     end
 end
 
+# The full contour driver's parity sectors share the same per-frequency
+# geometry/trace/field maps, but not their cold current or parity projection.
+function native_maps(K, ext, g, z, n, deg)
+    es = ext.electrostatic
+    nf, nh = es ? (1, 2) : (2, 4)
+    lift = M.green_maps(z, n, deg, 32.0; es)
+    tr = K.passing_traces(g, z)
+    faces = ntuple(2) do i
+        r = K.scattering(ext, z, i == 1 ? :left : :right)
+        (; lift.faces[i]..., ci = r.ci[1:nf, 1:nh], co = r.co[1:nf, 1:nh], medium = r.reflection)
+    end
+    return (; lift, tr, faces)
+end
+
+function terminate(z, maps, P, nets)
+    lift, tr, faces = maps.lift, maps.tr, maps.faces
+    bm = M.eliminate(z, lift.G, lift.H, tr.T, tr.H, faces, P, nets)
+    return (; bm, Q = tr.Q, contact = lift.contact, faces)
+end
+
 function native_case(K, input, folder, grid, parity, es)
     BLAS.set_num_threads(1)
     bases = network_input(input)
@@ -66,21 +86,7 @@ function native_case(K, input, folder, grid, parity, es)
         end
         open(p -> TOML.print(p, Dict("rows" => rows)), joinpath(folder, "neutral.toml"), "w")
     end
-    function build(z, nets)
-        lift = M.green_maps(z, n, deg, 32.0; es)
-        tr = K.passing_traces(g, z)
-        faces = ntuple(2) do i
-            r = K.scattering(ext, z, i == 1 ? :left : :right)
-            (;
-                lift.faces[i]...,
-                ci = r.ci[1:nf, 1:nh],
-                co = r.co[1:nf, 1:nh],
-                medium = r.reflection,
-            )
-        end
-        bm = M.eliminate(z, lift.G, lift.H, tr.T, tr.H, faces, P, nets)
-        return (; bm, Q = tr.Q, contact = lift.contact, faces)
-    end
+    build(z, nets) = terminate(z, native_maps(K, ext, g, z, n, deg), P, nets)
     function act(z, v, b)
         f = b.bm.field * v
         return P' * M.closure(P * v, f, b.bm.incoming * v, kernel(z, f), b.contact, b.Q)
@@ -90,18 +96,23 @@ function native_case(K, input, folder, grid, parity, es)
     anchor = 0.025 + im * (parity == -1 ? 0.895 : 0.87)
     open_ports = (nothing, nothing)
     base = build(anchor, open_ports)
-    initial = zeros(ComplexF64, size(P, 2), size(P, 2))
-    # Bound the temporary orbit-leg x time-DG x RHS and Hermite solve blocks.
-    batch = 48
-    for k = 1:batch:size(P, 2)
-        rr = k:min(k + batch - 1, size(P, 2))
-        f = base.bm.field[:, rr]
-        jp = kernel(anchor, f)
-        initial[:, rr] =
-            P' * M.closure(P[:, rr], f, base.bm.incoming[:, rr], jp, base.contact, base.Q)
-        println("NATIVE tangents ", last(rr), "/", size(P, 2))
-        flush(stdout)
-    end
+    # This independent packed orbit-moment contraction is faster than sweeping
+    # every current column individually. Only the linear preconditioner uses it.
+    susceptibility = K.orbit_matrix(g, anchor)
+    initial =
+        P' * M.closure(
+            P,
+            base.bm.field,
+            base.bm.incoming,
+            susceptibility * base.bm.field + K.cold_action(c, anchor, base.bm.field),
+            base.contact,
+            base.Q,
+        )
+    v = normalize([cis(0.13j) for j in axes(P, 2)])
+    anchor_error = norm(initial * v - act(anchor, v, base)) / max(norm(initial * v), eps())
+    anchor_error < 1e-9 || error("dense and action anchor contractions disagree: $anchor_error")
+    println("NATIVE independent dense anchor/action relative difference ", anchor_error)
+    flush(stdout)
     λ, j = anchor, nothing
     for (label, r, τ) in (
         es ? [("open", 0.0, 0.0)] :

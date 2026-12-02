@@ -105,3 +105,43 @@ orders 24 and 36, including `B_x`; source photon flux is directly from
 work or minus outward EM flux divided by twice this continuous energy. The
 fixed-work counterfactual is reported **after** both independent solutions;
 its sign failure must not be patched by adjusting the loss.
+
+## Spectrum and pulse controls: separate the evidence levels
+
+`census.jl` uses the coarse model and the published rectangle
+`0.024 ≤ Re λ ≤ 0.075`, `0.80 ≤ Im λ ≤ 1.05`. Each point gets freshly
+assembled Julia DG/kinetic matrices in both parities for EM, ES, mirror and
+delayed return. It compares dense orbit moments and a separate orbit sweep.
+`corner` computes twelve physical log-determinants (eliminated boundary and
+two condensed operators per termination) but **does not count poles**.
+`full` repeatedly doubles a complete counterclockwise uniform contour; it
+requires two matching nested counts, at least three levels, resolved phase
+increments below π/3, and zero eliminated-boundary winding. Each fresh node
+is saved, and a failed convergence gate never produces `complete.toml`.
+`full` is substantially more expensive than tracking selected branches.
+
+```sh
+julia --startup-file=no --compiled-modules=existing --project=. "$P/census.jl" \
+    "$OUT/frozen-input.bin" "$OUT/fresh-corner" corner
+"$PYTHON" -B "$P/verify_corner.py" "$P2_ARCHIVE" "$OUT/fresh-corner"
+# To generate a fresh *complete* count instead, choose a new output and use `full`.
+julia --startup-file=no --compiled-modules=existing --project=. "$P/tps_census_test.jl"
+```
+
+`conditional_checks.jl` is an explicitly **conditional verifier**, never a
+provider for these generators: it unwinds the complete archived contour
+samples and analyzes the released six-field **time histories** (not saved
+DMD results). The published physical pulses are not evolved by this script.
+Blind rank-40 DMD on the late 300–600 window is midpoint mapped first;
+only then compare the leading eight positive-frequency candidates to the
+freshly solved coarse open poles, projecting degree 7 to 5 and testing full
+six-field overlaps. The zero-beam controls report final electric over initial
+magnetic norm in both parities. These conditional checks are neither fresh
+complete census generation nor fresh time-domain pulse evolution.
+
+```sh
+"$PYTHON" -B "$P/conditional_inputs.py" "$P2_ARCHIVE" "$OUT/conditional-inputs"
+julia --startup-file=no --compiled-modules=existing --project=. "$P/conditional_checks.jl" \
+    "$OUT/conditional-inputs" "$OUT/native" > "$OUT/conditional.toml"
+"$PYTHON" -B "$P/tps_check_reader.py" "$P2_ARCHIVE" "$OUT/native/coarse_-1_em" coarse -1 em open
+```

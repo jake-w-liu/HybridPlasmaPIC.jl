@@ -1,6 +1,7 @@
 """Exercise real-array acceptance/failure paths on a copy of one completed case."""
 from pathlib import Path
 import argparse
+import re
 import shutil
 import tempfile
 import numpy as np
@@ -40,6 +41,19 @@ def run(root, folder, grid, parity, kind, label):
         # Norms alone would accept this sign error.
         trace.write_bytes(header+b'\n'+(-np.frombuffer(raw,'<c16')).tobytes())
         rejected('trace in the wrong gauge')
+        trace.write_bytes(header+b'\n'+raw)
+        if kind=='em':
+            # Preserve flux+particle-medium closure artificially by adding the
+            # same offset on both sides. Raw half-range flux must still reject.
+            meta=tmp/label/'mode.toml'; saved=meta.read_text()
+            corrupted = re.sub(r'(?m)^((?:source|medium)_particle = )([^\n]+)$',
+                               lambda m:m[1]+str(float(m[2])+1e-7), saved)
+            if corrupted==saved:
+                raise AssertionError('no half-range powers mutated')
+            meta.write_text(corrupted)
+            rejected('correlated source/medium particle budget error')
+            meta.write_text(saved)
+
 
 
 if __name__ == '__main__':
