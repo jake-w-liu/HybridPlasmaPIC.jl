@@ -36,12 +36,13 @@ certificate borrowed from the hybrid whistler recommendation.
 
 ## Physical model and units
 
-The fixed field is `(0,0,B0)`, with B0 positive. The model is collisionless,
-electrostatic and has uniform equilibrium densities. It has no mirror,
-curvature, toroidal geometry, nonlinear polarization, kinetic electrons,
-magnetic perturbation, heating/source, transport, MPI, device or adaptive mesh
-integration. Magnetic moment and full-f weights are fixed; changing those
-invariants, species q/m or particle counts requires a new object.
+The fixed field is `(0,0,B0)`, with B0 positive. The electrostatic model
+uses uniform equilibrium densities. By default, it leaves magnetic moments
+fixed. The optional pitch diffusion source evolves them as described below.
+Counts, charges, masses and full-f number weights stay fixed. This slab
+family excludes mirror and curvature forces, toroidal geometry, nonlinear
+polarization, kinetic electrons, magnetic perturbations, and adaptive, MPI
+or device execution.
 
 Equations use coherent SI form. Te is an **energy**, not an electron-volt count
 or temperature in kelvin. The default e=1 is appropriate only when the selected
@@ -124,10 +125,87 @@ The busy guard prevents reentry; it is not synchronization against external
 mutation. Ready public arrays are read-only between calls; use init! after
 editing positions/parallel velocities or fields.
 
+## Optional local Lorentz pitch diffusion
+
+Supply a positive `pitch_collision_rate` and an explicit `collision_rng` to
+activate a homogeneous test-particle source.
+
+```julia
+using Random
+simulation = SlabGyrokineticPIC(
+    g, species; B0 = 1, Te = 1, e = 1, nring = 16,
+    pitch_collision_rate = 0.25, collision_rng = Xoshiro(38),
+)
+```
+
+The collision subflow holds each gyrocentre position X fixed and scatters
+its direction at fixed speed. At constant B, velocity-space measure is
+`2π*B0/m * dvpar*dmu` after integrating gyrophase, with a constant Jacobian
+for each species. The
+source samples directions on their velocity sphere with fixed particle
+number weights. This is a long-wavelength local approximation to the
+gyrophase-averaged Lorentz test-particle operator. It omits gyrodiffusion
+of the gyrocentre, interspecies recoil, speed diffusion, field-particle
+momentum correction and detailed bath dynamics. Use it when omission of
+the collision-induced spatial shift is consistent with the chosen physical
+ordering. The general numerical context is described in
+[Zhang, Fu and Qin](https://doi.org/10.1103/PhysRevE.102.033302), whose
+Cayley method differs from the two-angle sampling law used here.
+
+Write ξ=vpar/vspeed. The target continuous pitch generator at fixed speed
+is `ν/2 * ∂ξ[(1-ξ²)∂ξ]`. Its Legendre mode `l` decays at
+`ν*l*(l+1)/2`. The discrete subflow uses a uniform azimuth and samples a
+deflection cosine C of 1 or `1-b`. For half-step s=νh/2, define
+`d=1-exp(-s)`, `b=(2/3)*d*(3-d)`, and probability `p=3/(2*(3-d))`
+for the nonzero angle. Then `p*b=d` and
+`(3/2)*p*b²=d²*(3-d)`. Azimuthal averaging maps the incoming mode
+`P_l(ξ)` to `E[P_l(C)]*P_l(ξ)`. The first two factors are
+`1-p*b=exp(-s)` and `1-3*p*b+(3/2)*p*b²=exp(-3s)` in exact-real
+arithmetic. For fixed l put `a=l*(l+1)/2`. Since `P_l'(1)=a` and
+`P_l''(1)=a*(a-1)/2`, the first two complement moments give
+`E[P_l(C)]=1-a*d+a*(a-1)*d²/2+O(d³)`. This matches `(1-d)^a`
+through second order. The remainder is O(s³) because the nonzero
+deflection complement scales with s. The full coupled weak order still
+needs refinement.
+
+The source requires `0 < νh/2 <= 1` and a represented positive interval
+for each admitted positive h. The rate is in inverse time units and
+remains fixed after grid conversion. Ordinary stochastic error and
+represented dispersion affect accuracy. Unscattered and zero-speed
+markers retain their state. A nonzero-speed marker draws the deflection,
+then draws an azimuth if it scatters, in population and marker order.
+Zero-weight tracers follow the same rule. The active family owns a copy
+of the caller's Xoshiro stream.
+
+With the nonzero deflection, the new parallel target is
+`C*vpar + cos(azimuth)*sqrt((1-C²)*2*mu*B0/m)`. The complete signed
+target uses original factors and a downward-rounded scaled root.
+If rounding places the result outside the original sphere, the adjacent
+inward representable value is used. New mu uses the remaining speed
+squared and must materialize finite, retaining a nonzero remainder.
+Its rebuilt radius must pass the same admission as initial radii.
+
+Two collision half-steps enclose the full four-stage kinetic RK4 map.
+Every RK stage uses the radii after the first half. The last half updates
+mu, vpar and radii before the completed position/radius state is deposited
+and its field refreshed. A lost range, invalid candidate or failed field
+solve leaves physical arrays, phase, report and live RNG unchanged. The
+next attempt starts from the live stream. `init!` resets phase and the
+last collision receipt while preserving the live pitch RNG.
+
+The diagnostic's `last_pitch_collision` contains counts for both halves,
+exact represented kinetic rounding and signed ion parallel momentum
+change. The latter represents exchange with the prescribed scattering
+bath. A separate signed `field_energy_change` sums the changes in the
+stored field quadratic across both fixed-X source halves when a radius
+changes. Changing a finite-radius ring can change charge deposition and
+field energy even with speed conserved. This receipt does not replace the
+usual field pairing diagnostic or establish a total-energy theorem.
+
 ## Diagnostics and restart
 
 Diagnostics report exact number/charge inventories, parallel momentum,
-parallel kinetic energy, fixed mu*B energy, equilibrium polarization energy,
+parallel kinetic energy, mu*B energy, equilibrium polarization energy,
 quadratic electron-response free energy and their complete total. The field
 terms are computed from the full-k spectral quadratic form with the correct
 FFT normalization. A signed source-pairing defect exposes numerical disagreement.
@@ -146,9 +224,16 @@ a replacement solve or recentering. Stale destination positions/velocities,
 fields and clock can be replaced. Full fixed-length physical publication occurs
 only after all validation and preparation.
 
+An active pitch source uses schema 2 with the same completed marker and field
+phase. It adds fixed pitch law and rate tags, advanced Xoshiro state and the
+last collision receipt. Incoming mu can differ from the destination's initial
+mu. Restore privately rebuilds radii from the saved moments before validating
+the saved density and field. A checkpoint must match the requested source
+family and configuration. The deterministic schema 1 layout is unchanged.
+
 `archive_run` uses the same physical payload and shared checksum container.
-Its required rng_seed argument is provenance metadata; this deterministic family
-has no active RNG state. `load_archive!(simulation, species, "run.bin")` first
+Its required rng_seed argument is provenance metadata. The active stream
+is preserved in the schema 2 payload. `load_archive!(simulation, species, "run.bin")` first
 verifies the shared run-container schema/checksum, then uses the same complete
 physical restore as `load_checkpoint!`; omitting species selects the bound owners.
 `load_archive(path)` remains a read-only data/provenance reader. A malformed
@@ -185,3 +270,10 @@ boundary guards, independent-code (e.g. GX-class) comparison, marker/ring/field
 resource budgets and MPI/device coverage. Runtime continuation, accuracy/
 refinement, package/JET, latest Julia and cost acceptance require
 exact-revision remote evidence.
+
+The active pitch tests check the first two Legendre factors, kinetic
+rounding and a charged run with a changed ring, an injected field failure
+after trial draws, a valid retry and raw/archive continuation into a
+different initial mu and RNG. Remote execution, coupled weak-order
+refinement, full physical collision models and measured resources remain
+open.

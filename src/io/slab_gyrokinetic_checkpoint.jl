@@ -13,10 +13,11 @@ const _SG_CHECKPOINT_KEYS = (
     :last_dt,
     :last_report,
 )
+const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_rng, :last_pitch_collision)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_configuration(st)
-    return (
+    baseline = (
         dimension = 3,
         precision = eltype(st.phi),
         n = st.g.n,
@@ -44,6 +45,17 @@ function _sg_configuration(st)
         field_norm = :normalized_modal_component_max,
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
+    st.pitch === nothing && return baseline
+    return merge(
+        baseline,
+        (
+            fixed_invariants = :particle_counts_charge_mass_fullf_weight,
+            integrator_policy = :pitch_half_full_collective_rk4_pitch_half_endpoint_refresh,
+            pitch_policy = :fixed_X_lorentz_test_particle_two_moments,
+            pitch_collision_rate = st.pitch.rate,
+            pitch_rng_type = Random.Xoshiro,
+        ),
+    )
 end
 function _sg_checkpoint_keys(s, expected)
     s isa NamedTuple && keys(s) == expected ||
@@ -65,7 +77,7 @@ function _sg_checkpoint_population(s, st::SlabGyrokineticPIC{T}, k) where {T}
     _sg_population(p)
     nparticles(p) == st._counts[k] &&
         isequal((p.q, p.m), st._qm[k]) &&
-        isequal(p.mu, st._mu[k]) &&
+        (st.pitch !== nothing || isequal(p.mu, st._mu[k])) &&
         isequal(p.weight, st._weight[k]) ||
         throw(ArgumentError("gyrokinetic checkpoint fixed population inventory/mu differs"))
     for d = 1:3, x in p.X[d]
@@ -117,11 +129,39 @@ function _sg_checkpoint_configuration(s, st)
         (populations = s.populations, rho_gc = s.rho_gc, phi = s.phi, last_report = s.last_report)
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
+function _sg_checkpoint_radii(st::SlabGyrokineticPIC{T}, s, populations) where {T}
+    pitch = st.pitch
+    pitch === nothing && return st._radius
+    rng = get(s, :pitch_rng, nothing)
+    rng isa Random.Xoshiro && rng !== pitch.rng && rng !== pitch.trial_rng ||
+        throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
+    _validate_collisional_rng(rng)
+    receipt = get(s, :last_pitch_collision, nothing)
+    receipt isa _SlabPitchReport ||
+        throw(ArgumentError("gyrokinetic checkpoint requires its pitch collision receipt"))
+    all(n -> 0 <= n <= sum(st._counts), receipt.scattered) &&
+        (s.step != 0 || all(iszero, receipt.scattered)) ||
+        throw(ArgumentError("gyrokinetic checkpoint pitch collision counts are invalid"))
+    ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_impulse)
+    all(q -> denominator(q) > 0, ledger) &&
+        (!all(iszero, receipt.scattered) || all(iszero, ledger)) ||
+        throw(ArgumentError("gyrokinetic checkpoint pitch collision receipt is invalid"))
+    for (k, pop) in enumerate(populations)
+        copyto!(pitch.mu[k], pop.mu)
+        for i in eachindex(pop.mu)
+            pitch.radius[k][i] = _sg_radius(T, pop.q, pop.m, st.B0, pop.mu[i])
+        end
+    end
+    return pitch.radius
+end
+
 function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
-    _sg_checkpoint_keys(s, _SG_CHECKPOINT_KEYS)
+    active = st.pitch !== nothing
+    keys = active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
+    _sg_checkpoint_keys(s, keys)
     s.integrator === :slab_gyrokinetic_fullf &&
-        s.schema === 1 &&
+        s.schema === (active ? 2 : 1) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported gyrokinetic checkpoint family/schema/phase"))
@@ -174,8 +214,9 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_checkpoint_configuration(s, st)
     # Original incoming roles are checked before any detach or scratch mutation.
     # These are validation calculations; the stored fields are not replaced by a solve.
+    radii = _sg_checkpoint_radii(st, s, populations)
     _sg_copy!(st.work.endpoint, populations)
-    _sg_deposit!(st, st.work.endpoint)
+    _sg_deposit!(st, st.work.endpoint, radii)
     isequal(st.work.rho, s.rho_gc) || throw(
         ArgumentError("gyrokinetic saved density differs from its full-f populations/quadrature"),
     )
@@ -190,7 +231,7 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
     _sg_boundary(st)
     saved = (
         integrator = :slab_gyrokinetic_fullf,
-        schema = 1,
+        schema = st.pitch === nothing ? 1 : 2,
         configuration = _sg_configuration(st),
         phase = :synchronous_integer,
         initialized = true,
@@ -213,6 +254,12 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
         last_dt = st.last_dt,
         last_report = st.last_report,
     )
+    if st.pitch !== nothing
+        saved = merge(saved, (
+            pitch_rng = deepcopy(st.pitch.rng),
+            last_pitch_collision = deepcopy(st.pitch.report[]),
+        ))
+    end
     _sg_checkpoint_configuration(saved, st)
     return saved
 end
@@ -229,6 +276,11 @@ function _restore_checkpoint_state!(
     _sg_copy!(st.work.endpoint, incoming)
     # All storage, values, graphs, scalar conversions and private computations
     # are complete. Fixed-length ordinary stores are the sole remaining action.
+    if st.pitch !== nothing
+        rng = get(saved, :pitch_rng, nothing)::Random.Xoshiro
+        receipt = get(saved, :last_pitch_collision, nothing)::_SlabPitchReport
+        _sg_publish_pitch!(st, st.pitch, rng, receipt)
+    end
     for k in eachindex(st.owners), i in eachindex(st.owners[k].weight)
         @inbounds st.owners[k].mu[i] = incoming[k].mu[i]
         @inbounds st.owners[k].weight[i] = incoming[k].weight[i]
@@ -247,7 +299,7 @@ function _restore_checkpoint_state!(
     )
 end
 
-"""Atomically save complete schema-1 full-f gyrocentre fields, invariants and synchronous phase."""
+"""Atomically save completed gyrocentre fields and marker phase, including pitch RNG when active."""
 function save_checkpoint(
     path::AbstractString,
     st::SlabGyrokineticPIC,
