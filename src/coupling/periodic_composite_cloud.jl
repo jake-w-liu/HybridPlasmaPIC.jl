@@ -100,19 +100,20 @@ function _pacc_span(
     end
     return sort!(unique!(leaves))
 end
-function _acc_gauged_source(mesh, species, particle, background, neutrality)
+function _acc_gauged_source(mesh, species, particle, background, neutrality, outward_flux)
     neutrality in (:require, :neutralize) ||
         throw(ArgumentError("composite neutrality must be :require or :neutralize"))
     charges = _pic_collection_charges(mesh, background, species)
-    neutrality === :require &&
-        !iszero(charges.net) &&
-        throw(ArgumentError("ungrounded composite Poisson requires exact physical neutrality"))
-    neutralizing = neutrality === :neutralize ? -charges.net : zero(_CompositeQ)
+    discrepancy = charges.net - outward_flux
+    neutrality === :require && !iszero(discrepancy) && throw(
+        ArgumentError("ungrounded composite volume charge must equal the prescribed outward flux"),
+    )
+    neutralizing = neutrality === :neutralize ? -discrepancy : zero(_CompositeQ)
     density = _exact_rational(background) + neutralizing / prod(_exact_rational, mesh.L)
     bkg = _acc_background(mesh, density)
     total = particle + bkg
-    iszero(sum(total; init = zero(_CompositeQ))) ||
-        throw(ArgumentError("ungrounded composite source has a nonzero original null mode"))
+    sum(total) == outward_flux ||
+        throw(ArgumentError("ungrounded composite source and flux have a nonzero original null mode"))
     return _GaugedCompositeSource(total, particle, bkg, density, charges.background, neutralizing)
 end
 function _pacc_transport_axis(old, half, dt, L, periodic)

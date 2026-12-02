@@ -22,6 +22,7 @@ struct _AdaptiveQ1Data{M}
     scale::_CompositeQ
     electrode::Union{Nothing,_AdaptiveQ1Electrode}
     permittivity::Union{Nothing,Vector{_CompositeQ}}
+    neumann_load::Union{Nothing,Vector{_CompositeQ}}
 
     function _AdaptiveQ1Data{M}(
         mesh::M,
@@ -31,8 +32,11 @@ struct _AdaptiveQ1Data{M}
         scale::_CompositeQ,
         electrode::Union{Nothing,_AdaptiveQ1Electrode},
         permittivity::Union{Nothing,Vector{_CompositeQ}},
+        neumann_load::Union{Nothing,Vector{_CompositeQ}},
     ) where {M}
-        return new{M}(mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity)
+        return new{M}(
+            mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity, neumann_load,
+        )
     end
 end
 function _AdaptiveQ1Data(
@@ -43,8 +47,11 @@ function _AdaptiveQ1Data(
     scale::_CompositeQ,
     electrode::Union{Nothing,_AdaptiveQ1Electrode},
     permittivity::Union{Nothing,Vector{_CompositeQ}},
+    neumann_load::Union{Nothing,Vector{_CompositeQ}},
 ) where {M}
-    return _AdaptiveQ1Data{M}(mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity)
+    return _AdaptiveQ1Data{M}(
+        mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity, neumann_load,
+    )
 end
 _acq_max(a) = maximum(abs, a; init = zero(_CompositeQ))
 
@@ -123,7 +130,44 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     end
     return K
 end
-function _acq_data(mesh, gradient, corners = nothing, material = nothing)
+_acq_neumann_total(mesh::CartesianAMRHierarchy, ::Nothing) = zero(_CompositeQ)
+function _acq_neumann_total(mesh::CartesianAMRHierarchy{D}, flux) where {D}
+    lengths = map(_exact_rational, mesh.L)
+    volume = prod(lengths)
+    return sum(d -> (flux[d][1] + flux[d][2]) * volume / lengths[d], 1:D)
+end
+_acq_neumann_total(data::_AdaptiveQ1Data) =
+    data.neumann_load === nothing ? zero(_CompositeQ) : sum(data.neumann_load)
+
+_acq_neumann_load(mesh::CartesianAMRHierarchy, ::Nothing) = nothing
+function _acq_neumann_load(mesh::CartesianAMRHierarchy{D}, flux) where {D}
+    load = fill(zero(_CompositeQ), length(mesh.masters))
+    bits = _camr_bits(Val(D))
+    vertices_per_face = 1 << (D - 1)
+    for face in mesh.faces
+        d = face.axis
+        mesh.neumann_axes[d] || continue
+        lower = iszero(face.left)
+        lower || iszero(face.right) || continue
+        side, leaf = lower ? (1, face.right) : (2, face.left)
+        density = flux[d][side]
+        iszero(density) && continue
+        # Constant D⋅n times a tensor Q1 trace integrates to area/2^(D-1)
+        # at each incident vertex. Apply the same raw-to-master transpose
+        # used by the volume source, including intersections with conductors.
+        nodal = density * face.area / vertices_per_face
+        for (a, vertex) in enumerate(mesh.corners[leaf])
+            bits[a][d] == side - 1 || continue
+            for (master, weight) in mesh.rows[vertex]
+                load[master] += weight * nodal
+            end
+        end
+    end
+    sum(load) == _acq_neumann_total(mesh, flux) ||
+        throw(ArgumentError("composite Q1 Neumann trace lost its exact boundary integral"))
+    return load
+end
+function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux = nothing)
     coefficients = _acq_material_coefficients(mesh, material)
     # Cells at one level share a geometric stencil. Scaled stencils are
     # shared by all leaves having the same level and material.
@@ -161,15 +205,17 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing)
     electrode = _acq_electrode(mesh, stencils, stencil_index, gradient, corners, material !== nothing)
     return _AdaptiveQ1Data(
         mesh, stencils, stencil_index, diagonal, maximum(diagonal), electrode, coefficients,
+        _acq_neumann_load(mesh, flux),
     )
 end
-function _acq_validate(data, mesh, gradient, corners = nothing, material = nothing)
+function _acq_validate(data, mesh, gradient, corners = nothing, material = nothing, flux = nothing)
     data.mesh === mesh || throw(ArgumentError("composite Q1 operator mesh binding changed"))
-    expected = _acq_data(mesh, gradient, corners, material)
+    expected = _acq_data(mesh, gradient, corners, material, flux)
     isequal(data.stencils, expected.stencils) &&
         isequal(data.stencil_index, expected.stencil_index) &&
         isequal(data.diagonal, expected.diagonal) &&
         isequal(data.permittivity, expected.permittivity) &&
+        isequal(data.neumann_load, expected.neumann_load) &&
         data.scale == expected.scale &&
         _acq_same_electrode(data.electrode, expected.electrode) ||
         throw(ArgumentError("composite original Q1 operator cache changed"))
@@ -349,12 +395,15 @@ end
 function _acq_residual(data, phi, source)
     all = _acq_apply(data, _acq_master_potential(data.mesh, phi)) - source
     data.electrode === nothing || map!(+, all, all, data.electrode.reaction)
+    data.neumann_load === nothing || map!(+, all, all, data.neumann_load)
     return all, all[data.mesh.free]
 end
 function _acq_charge_rhs(data, source)
     electrode = data.electrode
-    return electrode === nothing || data.permittivity === nothing ? source :
-        source - electrode.reaction
+    # div(D)=rho and D=-epsilon*grad(phi) give K*phi = source - integral(D⋅n N_i).
+    rhs = data.neumann_load === nothing ? source : source - data.neumann_load
+    return electrode === nothing || data.permittivity === nothing ? rhs :
+        rhs - electrode.reaction
 end
 _acq_charge_norm(data, rhs) =
     _acq_max(_camr_has_gauge(data.mesh) ? rhs : view(rhs, data.mesh.free))
@@ -369,12 +418,11 @@ function _acq_solve(
     # A grounded face makes its free block coercive. Without one, fix the
     # origin but still admit the original residual on all masters.
     has_gauge = _camr_has_gauge(data.mesh)
-    has_gauge &&
-        !iszero(sum(source; init = zero(_CompositeQ))) &&
-        throw(ArgumentError("ungrounded Q1 solve requires exact original neutrality"))
+    charge_rhs = _acq_charge_rhs(data, source)
+    has_gauge && !iszero(sum(charge_rhs)) &&
+        throw(ArgumentError("ungrounded Q1 volume charge must equal the prescribed outward flux"))
     n = length(data.diagonal)
     iterations = iszero(maxiter) ? Base.checked_mul(2, n) : maxiter
-    charge_rhs = _acq_charge_rhs(data, source)
     norm = _acq_charge_norm(data, charge_rhs)
     target = _acq_charge_target(norm, rtol, atol)
     divisor = data.scale * (has_gauge ? n : 1)
@@ -428,14 +476,13 @@ function _acq_solve(
 end
 function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where {T}
     has_gauge = _camr_has_gauge(data.mesh)
-    has_gauge &&
-        !iszero(sum(source; init = zero(_CompositeQ))) &&
-        throw(ArgumentError("ungrounded Q1 receipt requires exact original neutrality"))
+    charge_rhs = _acq_charge_rhs(data, source)
+    has_gauge && !iszero(sum(charge_rhs)) &&
+        throw(ArgumentError("ungrounded Q1 receipt volume charge must equal the prescribed outward flux"))
     report isa AdaptiveCompositeESSolveReport{T} ||
         throw(ArgumentError("composite solve receipt type differs"))
     all_residual, free_residual = _acq_residual(data, phi, source)
     residual = has_gauge ? all_residual : free_residual
-    charge_rhs = _acq_charge_rhs(data, source)
     norm = _acq_charge_norm(data, charge_rhs)
     target = _acq_charge_target(norm, rtol, atol)
     limit = iszero(maxiter) ? Base.checked_mul(2, length(phi)) : maxiter

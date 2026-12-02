@@ -81,6 +81,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     periodic_neutrality::Symbol
     const electrode_gradient::NTuple{D,T}
     const electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
+    const neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_CompositeQ}}}
     const _material::Union{Nothing,Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}}
     _initial_electrode_voltage_energy::_CompositeQ
     _electrode_regrid_offset::_CompositeQ
@@ -120,6 +121,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         periodic_neutrality::Symbol,
         electrode_gradient::NTuple{D,T},
         electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
+        neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_CompositeQ}}},
         _material::Union{Nothing,Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}},
         _initial_electrode_voltage_energy::_CompositeQ,
         _electrode_regrid_offset::_CompositeQ,
@@ -157,6 +159,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             periodic_neutrality,
             electrode_gradient,
             electrode_corners,
+            neumann_flux,
             _material,
             _initial_electrode_voltage_energy,
             _electrode_regrid_offset,
@@ -200,6 +203,24 @@ function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) whe
     _camr_has_gauge(mesh) &&
         throw(ArgumentError("adaptive composite electrode voltage requires a conducting axis"))
     return corners
+end
+
+function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where {D}
+    input === nothing && return nothing
+    input isa NTuple{D,Tuple{Real,Real}} || throw(
+        ArgumentError("adaptive composite Neumann flux requires one (lower, upper) pair per axis"),
+    )
+    result = ntuple(D) do d
+        pair = map(input[d]) do value
+            value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) ||
+                throw(ArgumentError("adaptive composite Neumann flux must be finite"))
+            deepcopy(_exact_rational(value))
+        end
+        mesh.neumann_axes[d] || all(iszero, pair) ||
+            throw(ArgumentError("nonzero outward displacement flux requires a Neumann axis"))
+        pair
+    end
+    return all(pair -> all(iszero, pair), result) ? nothing : result
 end
 
 function _ace_configuration(st)
@@ -264,6 +285,15 @@ function _ace_configuration(st)
                 events = :represented_axis_lifts_grounded_interior_v1,
                 periodic_axes = st.mesh.periodic_axes,
                 periodization = :exact_integer_cubic_bands_v1,
+            ),
+        )
+    end
+    if st.neumann_flux !== nothing
+        base = merge(
+            base,
+            (
+                boundary = :fixed_displacement_neumann_folded_cloud_v1,
+                neumann_flux = deepcopy(st.neumann_flux),
             ),
         )
     end
@@ -388,6 +418,7 @@ function _ace_operator_arrays!(arrays, operator)
     push!(arrays, operator.stencils, operator.stencil_index, operator.diagonal)
     append!(arrays, operator.stencils)
     operator.permittivity === nothing || push!(arrays, operator.permittivity)
+    operator.neumann_load === nothing || push!(arrays, operator.neumann_load)
     electrode = operator.electrode
     electrode === nothing || push!(arrays, electrode.master, electrode.raw, electrode.reaction)
     return arrays
@@ -419,7 +450,8 @@ function _ace_storage(
         throw(ArgumentError("adaptive composite immutable configuration changed"))
     st._state === nothing ||
         _acq_validate(
-            st._state.operator, st.mesh, st.electrode_gradient, st.electrode_corners, st._material,
+            st._state.operator, st.mesh, st.electrode_gradient, st.electrode_corners,
+            st._material, st.neumann_flux,
         )
     st.phi isa Vector{T} && length(st.phi) == length(st.mesh.free) ||
         throw(DimensionMismatch("adaptive composite public potential storage changed"))
@@ -450,13 +482,20 @@ function _ace_acquire(st)
     return nothing
 end
 _ace_release(st) = (Threads.atomic_xchg!(st._busy, false); nothing)
-_ace_source(st, mesh, species) = _acc_source(
-    mesh,
-    species,
-    st.clouds,
-    st.background_charge;
-    periodic_neutrality = st.periodic_neutrality,
-)
+function _ace_source(st, mesh, species)
+    outward_flux = _camr_has_gauge(mesh) ? _acq_neumann_total(mesh, st.neumann_flux) :
+                   zero(_CompositeQ)
+    return _acc_source(
+        mesh,
+        species,
+        st.clouds,
+        st.background_charge;
+        periodic_neutrality = st.periodic_neutrality,
+        outward_flux,
+    )
+end
+_ace_operator(st, mesh) =
+    _acq_data(mesh, st.electrode_gradient, st.electrode_corners, st._material, st.neumann_flux)
 # The bound background belongs to the source admissible in the constant null mode.
 _ace_bound_background(source::_GaugedCompositeSource) = source.background_density
 _ace_bound_background(::_AdaptiveCompositeSource) =
@@ -465,7 +504,7 @@ function _ace_physical(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     mesh,
     species;
-    operator = _acq_data(mesh, st.electrode_gradient, st.electrode_corners, st._material),
+    operator = _ace_operator(st, mesh),
 ) where {D,T}
     _ace_values(mesh, species, st._factors)
     source = _ace_source(st, mesh, species)
@@ -536,6 +575,10 @@ end
 _ace_energy(state) =
     _kinetic_energy_rational(state.species) + _acq_energy(state.operator, state.phi)
 _ace_residual(state, source) = _acq_residual(state.operator, state.phi, source.total)
+function _ace_neumann_inventory(state, inventory, outward_flux)
+    state.operator.neumann_load === nothing && return inventory
+    return merge(inventory, (; prescribed_neumann_flux = outward_flux))
+end
 function _ace_inventory(state, source::_AdaptiveCompositeSource)
     reaction, free = _ace_residual(state, source)
     wall = sum(reaction[state.mesh.boundary]; init = zero(_CompositeQ))
@@ -544,9 +587,11 @@ function _ace_inventory(state, source::_AdaptiveCompositeSource)
     inside = sum(source.inside; init = zero(_CompositeQ))
     full = sum(source.strata; init = zero(_CompositeQ))
     residual = sum(free; init = zero(_CompositeQ))
-    full + background + wall + residual == 0 && inside + background + wall + tail + residual == 0 ||
+    outward_flux = _acq_neumann_total(state.operator)
+    full + background + wall + residual == outward_flux &&
+        inside + background + wall + tail + residual == outward_flux ||
         throw(ArgumentError("adaptive composite weak conductor charge closure failed"))
-    return (
+    inventory = (
         particle = full,
         inside = inside,
         tail = tail,
@@ -556,6 +601,7 @@ function _ace_inventory(state, source::_AdaptiveCompositeSource)
         net_wall = wall + tail,
         free_residual_sum = residual,
     )
+    return _ace_neumann_inventory(state, inventory, outward_flux)
 end
 function _ace_inventory(state, source::_GaugedCompositeSource)
     residual, _ = _acq_residual(state.operator, state.phi, source.total)
@@ -563,11 +609,12 @@ function _ace_inventory(state, source::_GaugedCompositeSource)
     background = sum(source.background; init = zero(_CompositeQ))
     total = sum(source.total; init = zero(_CompositeQ))
     residual_sum = sum(residual; init = zero(_CompositeQ))
-    particle + background == total == 0 &&
+    outward_flux = _acq_neumann_total(state.operator)
+    particle + background == total == outward_flux &&
         background == source.declared_background + source.neutralizing_charge &&
         iszero(residual_sum) ||
         throw(ArgumentError("gauged composite physical charge/null-mode closure failed"))
-    return (
+    inventory = (
         particle = particle,
         declared_background = source.declared_background,
         neutralizing_charge = source.neutralizing_charge,
@@ -576,6 +623,7 @@ function _ace_inventory(state, source::_GaugedCompositeSource)
         gauge_residual = residual[state.mesh.gauge],
         full_residual_sum = residual_sum,
     )
+    return _ace_neumann_inventory(state, inventory, outward_flux)
 end
 
 _ace_electrode_path_work(st, state) = _ace_electrode_path_work(st, state, st.electrode_corners)
@@ -937,19 +985,21 @@ function _ace_publish!(
     return st
 end
 """
-    AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, permittivity, electrode_gradient, electrode_corners, ...)
+    AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, permittivity, neumann_flux,
+                                      electrode_gradient, electrode_corners, ...)
 
 Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded, periodic
-or homogeneous Neumann adaptive Q1 fields. A positive relative `permittivity`
-scalar or vector in leaf address order sets the dielectric in the weighted
-Poisson operator. Regrids preserve the original physical material regions.
+or Neumann adaptive Q1 fields. Pass `neumann_flux` as one (lower, upper) pair
+per axis to prescribe constant outward displacement on each Neumann face.
+A positive relative `permittivity` scalar or vector in leaf address order
+sets the dielectric in the weighted Poisson operator. Regrids preserve the original physical material regions.
 The optional `electrode_gradient` sets the
 constant gradient of an affine Dirichlet voltage on the conducting faces.
 Alternatively, `electrode_corners` sets the fixed corner voltages of a
 multi-affine profile, with the first coordinate varying fastest. The voltage
 must be constant along each periodic or Neumann axis. With no conducting faces,
-`periodic_neutrality` selects exact physical neutrality or
-an explicit compensating uniform background.
+`periodic_neutrality` selects exact compatibility between total volume charge
+and outward displacement, or an explicit compensating uniform background.
 """
 function AdaptiveCompositeElectrostaticPIC(
     mesh::CartesianAMRHierarchy{D,T},
@@ -963,6 +1013,7 @@ function AdaptiveCompositeElectrostaticPIC(
     electrode_gradient = ntuple(_ -> zero(T), D),
     electrode_corners = nothing,
     permittivity = nothing,
+    neumann_flux = nothing,
 ) where {D,T}
     _sce_mode()
     _camr_validate(mesh)
@@ -999,6 +1050,7 @@ function AdaptiveCompositeElectrostaticPIC(
     electrode_corners !== nothing && any(!iszero, gradient) &&
         throw(ArgumentError("choose either adaptive composite electrode slopes or corner voltages"))
     corners = _ace_corner_configuration(mesh, electrode_corners)
+    flux = _ace_neumann_configuration(mesh, neumann_flux)
     _ace_populations(species, Val(D), T)
     factors = Tuple(_validated_charge_mass(ps) for ps in species)
     _ace_values(mesh, species, factors)
@@ -1008,8 +1060,8 @@ function AdaptiveCompositeElectrostaticPIC(
     b = _yl_source_scalar("background_charge", background_charge, T)
     _camr_has_gauge(mesh) &&
         periodic_neutrality === :require &&
-        !iszero(_pic_collection_charges(owned, b, species).net) &&
-        throw(ArgumentError("ungrounded composite Poisson requires exact physical neutrality"))
+        _pic_collection_charges(owned, b, species).net != _acq_neumann_total(owned, flux) &&
+        throw(ArgumentError("ungrounded composite volume charge must equal the prescribed outward flux"))
     z = zero(_CompositeQ)
     st = AdaptiveCompositeElectrostaticPIC{D,T,typeof(clouds),typeof(b),typeof(factors)}(
         owned,
@@ -1036,6 +1088,7 @@ function AdaptiveCompositeElectrostaticPIC(
         periodic_neutrality,
         gradient,
         corners,
+        flux,
         material,
         z,
         z,
@@ -1187,6 +1240,7 @@ function step!(
         _ace_values(old.mesh, private, st._factors)
         u0, u1 =
             _acq_master_potential(old.mesh, old.phi), _acq_master_potential(old.mesh, endpoint.phi)
+        # The fixed Neumann load cancels from residual differences on this mesh.
         sourcework = _ace_source_work(old.operator, u0, u1, oldsource.total, newsource.total)
         U0, U1, K0, K1 = _acq_energy(old.operator, old.phi),
         _acq_energy(old.operator, endpoint.phi),
@@ -1317,8 +1371,8 @@ function _ace_regrid_report_check(
             throw(ArgumentError("adaptive composite selection/topology bounds differ"))
         _aca_denominators(state.mesh.nbase, r.selection.max_level)
     end
-    _ace_inventory_check(r.before_inventory, st.mesh)
-    _ace_inventory_check(r.after_inventory, st.mesh)
+    _ace_inventory_check(r.before_inventory, st)
+    _ace_inventory_check(r.after_inventory, st)
     preserved =
         _camr_has_gauge(st.mesh) ?
         (:particle, :declared_background, :neutralizing_charge, :background, :source_total) :
@@ -1360,7 +1414,7 @@ function _ace_regrid!(
     owned = _camr_rebuild(mesh)
     old = st._state
     old === nothing && throw(ArgumentError("call init! before adaptive composite regrid"))
-    operator = _acq_data(owned, st.electrode_gradient, st.electrode_corners, st._material)
+    operator = _ace_operator(st, owned)
     private = _ace_copy(old.species, Val(D), T)
     state, newsource = _ace_physical(st, owned, private; operator)
     offset = old.electrode_voltage_energy - state.electrode_voltage_energy
@@ -1431,7 +1485,9 @@ function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector,
         _ace_release(st)
     end
 end
-function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {D}
+function _ace_inventory_check(inventory, st::AdaptiveCompositeElectrostaticPIC{D}) where {D}
+    mesh = st.mesh
+    outward_flux = _acq_neumann_total(mesh, st.neumann_flux)
     if _camr_has_gauge(mesh)
         names = (
             :particle,
@@ -1442,11 +1498,13 @@ function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {
             :gauge_residual,
             :full_residual_sum,
         )
+        st.neumann_flux === nothing || (names = (names..., :prescribed_neumann_flux))
         inventory isa NamedTuple &&
             keys(inventory) == names &&
             all(_sce_q_finite, values(inventory)) &&
+            get(inventory, :prescribed_neumann_flux, zero(_CompositeQ)) == outward_flux &&
             inventory.background == inventory.declared_background + inventory.neutralizing_charge &&
-            inventory.particle + inventory.background == inventory.source_total == 0 &&
+            inventory.particle + inventory.background == inventory.source_total == outward_flux &&
             iszero(inventory.full_residual_sum) ||
             throw(ArgumentError("gauged composite inventory schema/closure differs"))
         return nothing
@@ -1461,8 +1519,10 @@ function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {
         :net_wall,
         :free_residual_sum,
     )
+    st.neumann_flux === nothing || (names = (names..., :prescribed_neumann_flux))
     inventory isa NamedTuple &&
         keys(inventory) == names &&
+        get(inventory, :prescribed_neumann_flux, zero(_CompositeQ)) == outward_flux &&
         inventory.strata isa Tuple &&
         length(inventory.strata) == 3^D ||
         throw(ArgumentError("adaptive composite inventory schema differs"))
@@ -1477,6 +1537,7 @@ function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {
                 inventory.free_conductor,
                 inventory.net_wall,
                 inventory.free_residual_sum,
+                get(inventory, :prescribed_neumann_flux, zero(_CompositeQ)),
             ),
         ) &&
         inventory.inside == inventory.strata[(3^D+1)÷2] &&
@@ -1487,7 +1548,7 @@ function _ace_inventory_check(inventory, mesh::CartesianAMRHierarchy{D}) where {
         inventory.particle +
         inventory.background +
         inventory.free_conductor +
-        inventory.free_residual_sum == 0 ||
+        inventory.free_residual_sum == outward_flux ||
         throw(ArgumentError("adaptive composite inventory identities differ"))
     if any(mesh.periodic_axes) || any(mesh.neumann_axes)
         for (sigma, charge) in zip(_acc_strata(Val(D)), inventory.strata)

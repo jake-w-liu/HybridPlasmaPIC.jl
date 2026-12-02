@@ -1,8 +1,9 @@
 # Adaptive Cartesian composite electrostatic PIC
 
 This guide describes the grounded default of the coupled CPU2D3V/3D3V
-Cartesian Q1 family, its mixed periodic and homogeneous Neumann boundary
-modes, fixed electrode voltages, and piecewise-constant dielectrics.
+Cartesian Q1 family, its mixed periodic and Neumann boundary modes,
+fixed outward displacement flux, electrode voltages, and piecewise-constant
+dielectrics.
 `CartesianAMRHierarchy(...; periodic=true)` selects the
 separate [periodic torus contract](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md),
 using the same canonical numerical/lifecycle owners and a distinct checkpoint
@@ -23,7 +24,7 @@ geometry. All counts/indices must fit Int. No finest-grid array is allocated.
 
 `AdaptiveCompositeElectrostaticPIC(mesh,species;clouds,background_charge=0,
 rtol=sqrt(eps(T)),atol=0,maxiter=0,electrode_gradient=(0,...),electrode_corners=nothing,
-permittivity=nothing)`
+neumann_flux=nothing,permittivity=nothing)`
 binds an ordered collection of ordinary
 Vector-backed `ParticleSet{D,T}`. Each axis has an existing
 `YeeTriangularCloud(a)`; original width type/bits are retained independently,
@@ -228,6 +229,67 @@ grounded, mixed periodic/grounded and torus schemas retain their
 configuration and payloads. Adaptive Yee electrodynamics requires its
 periodic or PEC field faces.
 
+## Prescribed outward displacement
+
+Pass `neumann_flux=((lower_x, upper_x), (lower_y, upper_y), ...)` to set a
+constant outward normal displacement density on each Neumann face. Both
+entries use the local outward normal. A positive number points out of the
+domain, including on a lower face. The input may contain finite integers,
+rationals, and Float32 or Float64 values. The model retains their exact
+values. Periodic and grounded axes require zero entries. Omission or an
+all-zero profile selects the homogeneous policy and its checkpoint format.
+
+For example, a particle-free box with periodic x, Neumann y, and no volume
+charge admits a constant positive y displacement of magnitude `g`.
+
+```julia
+mesh = CartesianAMRHierarchy((4, 4), (4.0, 4.0);
+    periodic = (true, false), neumann = (false, true))
+species = ParticleSet{2,Float64}[]
+g = 1 // 2
+st = AdaptiveCompositeElectrostaticPIC(mesh, species;
+    clouds = (YeeTriangularCloud(0.25), YeeTriangularCloud(0.25)),
+    neumann_flux = ((0, 0), (-g, g)))
+init!(st, species)
+```
+
+With `D = -epsilon * grad(phi)` and `div(D) = rho`, the weak equation
+uses `K*phi = b - N` for tests vanishing on conducting faces. Here `b`
+contains volume and particle sources and `N` is the outward displacement
+paired with each test trace. Each physical leaf face contributes its flux
+density times area divided by the number of Q1 trace vertices to those
+vertices. The transpose of the hanging and periodic constraint rows maps
+these contributions to all masters. Including the conductor entries in
+`N` preserves the corresponding weak reaction and charge inventory.
+Dielectric weights enter `K`. The prescribed datum already has displacement
+units and carries no extra permittivity factor.
+
+Without a conductor, the origin gauge and all-master residual checks remain
+in force. The exact compatibility is total particle plus background charge
+equal to the total prescribed outward flux. `:require` checks that equality.
+`:neutralize` adjusts the uniform background to match the flux. A grounded
+axis gives a coercive free block and the conductor reaction closes the balance.
+Fixed electrode voltages on grounded faces can coexist with the flux.
+
+The field energy remains `integral(epsilon * |E|^2 / 2)`. The fixed flux
+appears in both endpoint residuals and cancels in their difference. It
+supplies zero separate work over a step. Particle source work and the
+fixed-voltage electrode ledger use the existing reciprocal pairings.
+Regrids rebuild the exact master loads on new leaf faces and account for
+changes of the represented field energy as mesh work.
+
+When a nonzero profile is configured, the `neumann` diagnostic reports
+the densities, prescribed and represented integrated displacement on each
+physical Neumann leaf face, and the exact master load. The inventory adds
+`prescribed_neumann_flux` as the total. The represented traces remain
+finite-resolution observations of the weak solution. Schema 6 of
+`:flux_neumann_adaptive_composite_es` binds the exact profile for raw and
+archive restart. Restore rebuilds the load on the saved mesh before
+checking its original residual, voltage work, and regrid history.
+Numerical qualification is pending for signed uniform displacement, gauged
+charge compatibility, dielectric interfaces, mixed electrode work, regrid
+rollback, and split raw and archive continuation.
+
 ## Fixed electrode voltages
 
 Set `electrode_gradient` to a finite slope per axis to prescribe
@@ -316,11 +378,11 @@ same weighted field supplies the electric energy
 With voltage bias, the configured affine or multi-affine profile sets
 conductor voltages. The free unknowns in `phi` are the total physical
 free-master potentials, including the dielectric response to the applied
-voltage. The solve checks the original free rows of `K * (u + v) - b`,
+voltage. The solve checks the original free rows of `K * (u + v) - b + N`,
 where `v` contains the conductor voltages and is zero on all free rows.
-The relative tolerance uses the free-row norm of `b - K*v`, including
-dielectric boundary forcing on charge-free runs. The original homogeneous
-Neumann and exact neutrality and gauge rules apply wherever selected.
+The relative tolerance uses the free-row norm of `b - N - K*v`, including
+dielectric and Neumann boundary forcing on charge-free runs. A homogeneous
+configuration has `N=0`.
 
 For a fixed mesh, let `c = (K*v)' * (u1-u0)`. The field ledger uses
 `source_work = -((u0+u1)/2)' * (b1-b0) - c`. The electrode supplies
@@ -429,9 +491,9 @@ runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
 The fully periodic stage has its own linked guide and runtime and scientific gates.
-Inhomogeneous Neumann loads, electrode profiles beyond multi-affine traces and material events,
-hybrid/EM compatible
-current/flux/divergence synchronization, local subcycling, partition/rebalance
+Time-dependent or spatially varying per-face flux, electrode profiles beyond
+multi-affine traces, material events, hybrid/EM-compatible
+current, flux and divergence synchronization, local subcycling, partition/rebalance
 and device storage remain concrete later implementation stages. Scientific
 fixed-width convergence, h convergence, wall-image/interface self-force,
 physical flux convergence, long-run repeated adaptation and independent-code

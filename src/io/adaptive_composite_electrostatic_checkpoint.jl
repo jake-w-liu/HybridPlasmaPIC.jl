@@ -23,6 +23,7 @@ const _ACE_CHECKPOINT_HEADER_FIELDS = (
 )
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_kind(st)
+    st.neumann_flux === nothing || return :flux_neumann_adaptive_composite_es
     st._material === nothing || return :dielectric_adaptive_composite_es
     st.electrode_corners === nothing || return :corner_biased_adaptive_composite_es
     any(st.mesh.neumann_axes) && return :neumann_adaptive_composite_es
@@ -32,6 +33,7 @@ function _ace_checkpoint_kind(st)
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st)
+    st.neumann_flux === nothing || return 6
     st._material === nothing || return 5
     st.electrode_corners === nothing || return 4
     any(st.mesh.neumann_axes) && return 3
@@ -167,7 +169,7 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     phi = copy(record.phi)
     length(phi) == length(mesh.free) && all(isfinite, phi) ||
         throw(ArgumentError("adaptive composite saved potential is invalid"))
-    operator = _acq_data(mesh, st.electrode_gradient, st.electrode_corners, st._material)
+    operator = _ace_operator(st, mesh)
     source = _ace_source(st, mesh, private)
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
@@ -376,6 +378,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if st.neumann_flux !== nothing
+        return "fixed outward Neumann displacement $(st.neumann_flux), periodic axes $(mesh.periodic_axes), fixed voltage $(_ace_electrode_active(st))"
+    end
     if st.electrode_corners !== nothing
         return "fixed Cartesian corner electrode voltages, Neumann axes $(mesh.neumann_axes), periodic axes $(mesh.periodic_axes)"
     end
