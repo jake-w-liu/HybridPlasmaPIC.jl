@@ -33,6 +33,8 @@ def verify(root, data):
                     for u in (slice(nf),slice(nf,None)):
                         for v in (slice(nf),slice(nf,None)):
                             errors.append(np.linalg.norm(r[u,v]-j[u,v])/np.linalg.norm(r[u,v]))
+                            if not np.isfinite(errors[-1]) or errors[-1]>2e-8:
+                                raise ValueError(f'{label} {face}: unresolved individual scattering block')
                             np.testing.assert_allclose(j[u,v],r[u,v],atol=5e-11,rtol=5e-9)
                     print(f'{label} {s} {face}: relative ff,fk,kf,kk = {errors}',flush=True)
 
