@@ -568,6 +568,19 @@ the unchanged 512-byte allowance on Julia-1 x86. The same source passes
 branch touches no Whistler code. The failed group-1 job was rerun; no gate was
 changed.
 
+### P19 SAT merge green; main 1883ba6 (2026-12-02)
+
+Run `46765333144` at `1883ba6` completed **29/29 jobs green**; `main` advanced
+`1c09906 -> 1883ba6`. The merged tree contains the P19 zero-inflow SAT gate,
+the collision timing/allocation benchmark and the P16 Jv/action tree.
+
+The predeclared G9 observation (`benchmark/yee_coupled_steps.jl`,
+`acceptance=false`) was run at `1883ba6` and retained as
+`audit-evidence/2026-12-02/yee-g9-baseline-1883ba6.log`: 13 profiles, 39 raw
+samples, longitudinal 8-cell/2-particle Float64 two-step traffic 492,552 B,
+EM zero-B 3,172,104 B and nonzero-B 5,102,456 B, peak memory `:unmeasured`.
+This is a measured baseline, not G9 acceptance.
+
 ### P19 SAT gate green; merge queued (2026-12-01)
 
 Run `46753583782` at `a1f5fd6` passed **29/29**. The merge with `main`
