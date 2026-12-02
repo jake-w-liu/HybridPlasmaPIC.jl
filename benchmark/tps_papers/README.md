@@ -12,7 +12,7 @@ With or without `--refine`, this produces the [specular electrostatic poles](sur
 
 ## Extended studies: select the calculation
 
-On POSIX, use Python 3.11+ (also install mpmath for `surfacewave`). `--study` **replaces** the default run; repeat it to combine studies in a single serial run. Use `--help` to see the studies supported by this checkout. No full census, particle preparation or nonlinear endpoint is run implicitly by the default command.
+On POSIX, use Python 3.11+ (also install mpmath for `surfacewave` and Matplotlib for the `p2-pulse` figure). `--study` **replaces** the default run; repeat it to combine studies in a single serial run. Use `--help` to see the studies supported by this checkout. No full census, particle preparation or nonlinear endpoint is run implicitly by the default command.
 
 ```sh
 # Surface paper: specular Figs. 1–5 and smooth-layer Fig. 6
@@ -25,14 +25,16 @@ python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_FORECAST" --study p3-f
 |---|---|
 | [`surfacewave`](surfacewave/README.md), [`layer`](layer/README.md) | Distribution, response, pulse, stability and figure-panel data for the specular model; separately, eigenfields and refinement for the prescribed smooth **electrostatic** reflecting layer. |
 | [`p2-modes`](p2modes/README.md) | Fresh open EM and Poisson branches in both parities on both grids. The EM branches continue through the instantaneous mirror and delayed X return. Check poles, fields, currents and traces; report work budgets and coarse/fine profile changes. Tracking a pair is not a spectral census. |
+| `p2-pulse-pilot`, `p2-pulse` | Evolve an analytic magnetic pulse with the energetic population on and off. The underresolved pilot checks band amplitudes and blind mode extraction; it does **not** check the paper-grid result. The costly paper-grid study also compares the extracted modes afterward to freshly solved coarse open modes and renders Fig. 4. Both need the native pulse CLIs and a Git checkout for producer metadata. |
 | `p2-corner`, `p2-census` | Choose one fresh determinant point or explicitly request the **full, costly** nested coarse contour. Only the latter requires a successful count; the archive comparison checks determinants at shared coordinates, not completeness outside the rectangle. |
 | `p2-conditional` | Generate the coarse EM pair and analyze **archived** full pulse histories and contour samples afterward. This is neither fresh pulse evolution nor a fresh census. Shared mode calculations run once when combined with `p2-modes`. |
 | [`p3-prepare`](prepare/README.md), `p3-controls` | Two new 200k-marker preparations (744, 746), each with retained and reset branches. `p3-controls` additionally runs both full K spectra, 200 fixed-time conditional resamples per branch, and the seed-744 half-step and two duration controls. These are independent stochastic realizations, not bitwise replays. |
+| `p3-forces` | Compute conditional collision, residence and bath fields from four full 3V snapshots per prepared branch. Integrate the mechanical work with the prescribed preparation current; this is not extra wave work. Requires the v2 force CLIs. |
 | [`p3-field`](onset_iv/README.md) | Use the nominal prepared branches for all four linear field histories. Copy only the physical driver, branch run/completion records and end-of-fall histograms into the field input. The fresh dielectric poles and compact archive fits are **checks**, never field inputs. Always runs base, half-dt and half-dv. Requires the v2 preparation and prepared-field CLIs. |
 | [`p3-forecast`](forecast/README.md) | Start from three **observed** initial states and the driver. Score 36 prospective crossings against later observed states. Does not regenerate the initial preparations. |
 | [`p3-nonlinear`](nonlinear/README.md), `p3-nonlinear-matrix` | Start from **observed** seed-time marginals and prescribed Fourier seeds. Evolve and check reference, positive-history and positive-reset endpoints and panels. The matrix explicitly requests all eight full endpoints, including refinements and the work table. No prefix or sub-resolution reset signal counts as resolved signed work. |
 
-The prepared-field study normally generates its own preparations. To reuse **trusted, completed v2 runs** without claiming to have regenerated them, pass `--prepared-root DIR` where `DIR/seed744/{history,reset}` and `DIR/seed746/{history,reset}` contain the producer's bound outputs. The checker rejects unbound v1 runs. The output must also be outside `DIR`. Do not combine reuse with a request to generate preparations. There is no automatic cache or resume.
+The prepared-field and force studies normally generate their own preparations. To reuse **trusted, completed v2 runs** without claiming to have regenerated them, pass `--prepared-root DIR` where `DIR/seed744/{history,reset}` and `DIR/seed746/{history,reset}` contain the producer's bound outputs. The checker rejects unbound v1 runs. The output must also be outside `DIR`. Do not combine reuse with a request to generate preparations. There is no automatic cache or resume.
 
 ### Cost, results and failure
 

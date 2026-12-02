@@ -58,6 +58,48 @@ class Plans(unittest.TestCase):
             self.assertEqual(j.args[-1], kind)
             self.assertNotIn('conditional', str(j.args))
 
+    def test_fresh_pulse_does_not_read_mode_or_archive_to_evolve_or_extract(self):
+        _, pilot = studies.plan(['p2-pulse-pilot'], Path('/papers'))
+        self.assertFalse(any(j.script.startswith('p2modes/') for j in pilot))
+        _, combined = studies.plan(['p2-pulse', 'p2-modes'], Path('/papers'))
+        blind = [j for j in combined if j.script in ('p2pulse/evolve.jl', 'p2pulse/extract.jl')]
+        self.assertEqual([j.args[:4] for j in blind if j.script.endswith('evolve.jl')],
+                         [('paper', 'on', '0.5', 600), ('paper', 'off', '0.5', 500)])
+        self.assertLess(combined.index(blind[-1]), next(i for i, j in enumerate(combined) if j.script == 'p2modes/native.jl'))
+        for j in blind:
+            self.assertEqual(j.phase, 'generate')
+            self.assertFalse(any('native' in str(a) or '/papers' in str(a) for a in j.args))
+        match, = [j for j in combined if j.script == 'p2pulse/compare.jl']
+        self.assertEqual(match.phase, 'score')
+        self.assertEqual(match.args[1:3], (Path('native/coarse_-1_em/open'), Path('native/coarse_1_em/open')))
+
+    def test_hide_missing_lane_contracts(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(studies, 'HERE', Path(tmp)):
+            missing = set(studies.ADAPTERS)
+            self.assertFalse(missing & studies.available_studies().keys())
+            self.assertIn('p2-conditional', studies.available_studies())
+            for f in studies.PULSE:
+                p = Path(tmp)/f; p.parent.mkdir(parents=True, exist_ok=True); p.touch()
+            self.assertIn('p2-pulse-pilot', studies.available_studies())
+            self.assertNotIn('p2-pulse', studies.available_studies())
+
+    def test_forces_use_the_right_prepared_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for s in (744, 746):
+                for m in ('history', 'reset'):
+                    d = root/f'seed{s}'/m; d.mkdir(parents=True)
+                    (d/'run.toml').write_text(f'seed={s}\nmode="{m}"\nnref=200000\ndt_max=0.0025\n')
+            studies.require_nominal_force_branches(root)
+            p = root/'seed744/history/run.toml'
+            p.write_bytes((root/'seed746/history/run.toml').read_bytes())
+            with self.assertRaisesRegex(ValueError, 'seed 744 history'):
+                studies.require_nominal_force_branches(root)
+            _, jobs = studies.plan(['p3-forces'], Path('/papers'), root)
+            self.assertEqual(len([j for j in jobs if j.script == 'prepare/force.jl']), 4)
+            self.assertTrue(all(j.args[0] == Path('primary/drivers') for j in jobs if j.phase == 'generate'))
+            self.assertFalse(any(j.script == 'prepare/generate.jl' for j in jobs))
+
     def test_prepared_field_inputs_hide_pole_and_archive_comparisons(self):
         papers, prepared = Path('/papers'), Path('/trusted')
         _, jobs = studies.plan(['p3-field'], papers, prepared)
