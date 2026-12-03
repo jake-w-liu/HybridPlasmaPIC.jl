@@ -5,6 +5,14 @@ using FFTW: fft!, plan_fft!, plan_ifft!
 
 _positive(x) = isfinite(x) && x > 0
 
+# One-based ranges can have wider-than-Int lengths. Before reading any samples,
+# require that even the power-of-two ComplexF64 buffer has an addressable byte count.
+function _fft_sample_count(samples::Integer)
+    samples <= prevpow(2, typemax(Int) ÷ sizeof(ComplexF64)) ||
+        throw(OverflowError("padded ComplexF64 FFT workspace exceeds Int byte range"))
+    return Int(samples)
+end
+
 function _grid(K::Float64, dt::Float64, n::Int)
     _positive(K) &&
         _positive(dt) &&
@@ -58,7 +66,7 @@ function beam_characteristic(marginal, support, K::Float64, dt::Float64, n::Int;
     nyquist = pi / (K * dt)
     isfinite(nyquist) && -nyquist < lo < hi < nyquist ||
         throw(ArgumentError("beam support must lie inside ±π/(K*dt); reduce dt"))
-    size = nextpow(2, Base.checked_mul(n, padding))
+    size = nextpow(2, _fft_sample_count(Base.checked_mul(n, padding)))
     dv = nyquist * (2 / size)
     _positive(dv) || throw(ArgumentError("beam velocity spacing outside Float64 range"))
     first_j, last_j = ceil(Int, lo / dv), floor(Int, hi / dv)
@@ -120,27 +128,27 @@ there is no exponential ansatz, frequency input or periodic time wraparound.
 """
 function volterra_field(kernel::AbstractVector, free::AbstractVector, dt::Float64)
     Base.require_one_based_indexing(kernel, free)
-    length(kernel) == length(free) > 0 && _positive(dt) ||
+    samples = length(free)
+    length(kernel) == samples > 0 && _positive(dt) ||
         throw(ArgumentError("kernel and forcing must share a nonempty grid with finite dt > 0"))
+    n = _fft_sample_count(samples)
     all(isfinite, kernel) && all(isfinite, free) || throw(ArgumentError("nonfinite Volterra data"))
     coeff = ComplexF64.(dt .* kernel)
     all(isfinite, coeff) || throw(ArgumentError("nonfinite Volterra coefficients"))
     diag = 1 + coeff[1] / 2
-    iszero(diag) &&
-        length(free) > 1 &&
-        throw(ArgumentError("singular trapezoidal Volterra diagonal"))
+    iszero(diag) && n > 1 && throw(ArgumentError("singular trapezoidal Volterra diagonal"))
     first_field = ComplexF64(first(free))
     isfinite(first_field) || throw(ArgumentError("initial field outside ComplexF64 range"))
-    length(free) == 1 && return [first_field]
-    field = Vector{ComplexF64}(undef, length(free))
+    field = Vector{ComplexF64}(undef, n)
     # No quadrature or division at t=0: even a nearly singular subsequent
     # diagonal must not change the specified initial condition.
     field[1] = first_field
-    for i = 2:length(free)
+    n == 1 && return field
+    for i = 2:n
         field[i] = free[i] + (coeff[i] / 2) * field[1]
     end
     coeff[1] = 0
-    top = nextpow(2, length(field))
+    top = nextpow(2, n)
     levels = map(7:trailing_zeros(top)) do level
         width = 1 << level
         work = zeros(ComplexF64, width)
@@ -182,7 +190,7 @@ end
 
 """Linear field seeded by equal absolute electron and ion density Fourier coefficients, without an initial beam perturbation."""
 function neutral_seed_field(electron, ion, beam, ne, ni, mass_ratio, K, dt; amplitude = 1e-12)
-    n = length(electron)
+    n = _fft_sample_count(length(electron))
     _grid(K, dt, n)
     n == length(ion) == length(beam) || throw(DimensionMismatch("characteristic grids differ"))
     all(_positive, (ne, ni, mass_ratio)) && isfinite(amplitude) && !iszero(amplitude) || throw(
