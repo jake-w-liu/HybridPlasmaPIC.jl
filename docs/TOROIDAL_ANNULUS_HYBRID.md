@@ -8,8 +8,8 @@ fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
 The implemented geometry has a hollow inner boundary, stationary electrical
-contacts and an independent Cartesian specular drift. Solid-axis topology, coupled
-material ion-wall evolution, closed thermal
+contacts and optional stationary specular ion walls. Solid-axis topology, thermal
+ion accommodation, closed electron thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
 formatting, runtime, numerical, boundary-stability, convergence and resource
@@ -56,8 +56,8 @@ the two angular coordinates use normalized turns in `[0,1)`.
 Bound `ParticleSet.x` holds logical `(xi,u,v)` positions. Its three velocity
 components are physical Cartesian components. Positions, velocities, primary
 `beta` and electron pressure share the same integer global time. There is no
-half-step priming or field subcycling. Four coupled RK4 stages evolve all these
-primaries; a fifth endpoint refresh synchronizes derived fields and admission
+half-step priming or field subcycling. By default four coupled RK4 stages evolve
+all these primaries. A fifth endpoint refresh synchronizes derived fields and admission
 receipts without entering the four-stage work quadrature. Positive macro
 durations may vary. Zero duration validates the phase and is a no-op; negative,
 nonfinite, disappearing nonzero or clock-nonadvancing durations reject.
@@ -356,9 +356,9 @@ stiffness; it is not a full coupled stability bound or an RK4 positivity proof.
 The contacts may exchange electrical and thermal energy with the domain; they
 are not an isolated adiabatic material wall. Every actual logical radial
 particle stage must lie in `[0,ell]`. A stage outside rejects the whole step.
-Folded CIC supplies the boundary shape weights. The coupled RK4 update still
-admits only its evaluated stages and supplies no ion reflection, removal or
-injection. The deposited normal-current trace is a field observation.
+The default `particle_boundary=:reject` uses folded CIC and admits only its
+evaluated stages. The deposited normal-current trace is a field observation.
+The opt-in `particle_boundary=:specular` below admits physical ion reflection.
 
 ### Cartesian outward-contact queries
 
@@ -491,19 +491,33 @@ materializing the grid density, current or gathered field. The chart and
 stencil handoff applies to the new material phase. The existing smooth
 RK4 solver continues to use its original represented stencil arithmetic.
 
-An opt-in coupled map can compose a fixed-position ion/field source half,
-one full material drift, and another fixed-position source half. The
-current `_tah_rhs!` deposits all logical marker positions and evaluates
-the ion and field rates together, while `_tah_affine!` applies all of
-those rates in the same smooth RK4 update. A frozen-field particle Boris
-kick alone omits the coupled current, pressure and flux response during
-each source half. Connecting the material phase requires private ownership
-of the Cartesian coordinates for each bound marker, using the same material
-stencil in both deposition and gathering, and accounting for the recorded
-anchor displacement if a path-continuity current is used. It also requires
-a combined work report and checkpoint phase for the two source halves and
-the wall events. The current `_tah_step_report` represents one four-stage
-work quadrature. [Coupled model source](../src/models/toroidal_annulus_hybrid_pic.jl)
+### Coupled specular ion walls
+
+Pass `particle_boundary=:specular` to `ToroidalAnnulusHybridPIC` to use
+the material phase and CIC handoff for every bound ion. Initialization
+lifts the bound logical positions and publishes the synchronized views
+from those exact Cartesian positions. The material step applies a full
+Cartesian specular drift for `dt` between two fixed-position collective
+RK4 source halves of `dt/2`. Each source stage recomputes charge, current,
+Ohm's law, magnetic flux and electron pressure rates at its current
+velocities and fields. The endpoint refresh uses the completed markers
+and fields. An exactly representable positive half duration is required.
+The `max_wall_contacts` budget is shared by all markers over the step.
+
+The material mode uses the exact complementary stencil in both kernels.
+Raw deposited charge sums to the particle inventory before density
+rounding. The paired raw scatter and gather also have the same work
+bilinear form before their respective storage rounding. The stage
+receipts retain the represented particle/grid work difference. The
+current is the instantaneous Cartesian velocity moment. The model has no
+discrete trajectory-current continuity theorem for the anchored drift.
+
+The diagnostics `material` field includes the detached Cartesian phases,
+per-face event counts, signed impulse to each wall, stored kinetic
+rounding, and raw deposited charge. The last step report stores both
+source quadratures and the ordered recent contact trace. A rejected
+source, contact or endpoint leaves the accepted Cartesian and logical
+phase and all work receipts unchanged.
 
 ## Work observations, rollback and complete restart
 
@@ -523,18 +537,19 @@ it. Physical enthalpy flux uses the evolved face pressure, not p_res. Per-face
 controller powers, physical fluxes, incoming relaxation coefficients and complete
 pressure-rate assembly defects remain visible.
 
-With the four classical RK4 weights, accumulated outward work Wout, controller
-work Wcontroller, stage residual Dstage and finite-step residual DRK satisfy
+Accumulated outward work Wout, controller work Wcontroller, represented wall
+kinetic rounding Wwall, stage residual Dstage and finite-step residual DRK satisfy
 
 ```text
-Hnew-Hold + Wout-Wcontroller = Dstage+DRK
-Hcurrent-H0 + Wout_cumulative-Wcontroller_cumulative
+Hnew-Hold + Wout-Wcontroller-Wwall = Dstage+DRK
+Hcurrent-H0 + Wout_cumulative-Wcontroller_cumulative-Wwall_cumulative
     = Dstage_cumulative+DRK_cumulative
 ```
 
-These exact ledger relations account for the actual stored phase and consumed
-stages. They are not zero energy-error, momentum, angular-momentum, stability or
-convergence theorems. The fifth endpoint receipt is separate from stage work.
+The default mode uses one four-stage quadrature and zero Wwall. The
+material mode adds the two source-half quadratures and measures Wwall
+from the stored contact velocities. Its stationary specular walls have
+zero material heat. The endpoint receipt is separate from stage work.
 
 All trial stages and fields are private. Complete expected validation, report
 and ledger checks precede fixed-length ordinary publication. A separate committed
@@ -552,6 +567,11 @@ RF heating adds its fixed source profile and completed exposure in schema 2.
 Elongated geometry uses schema 3, or schema 4 with RF heating. Its fixed
 configuration includes the elongation and full-metric contact policy.
 Unit elongation preserves the original circular checkpoint identities.
+The specular modes use schemas 5 through 8 in the same geometry and RF
+order. They store exact Cartesian positions, material ledgers, both source
+quadratures, and the latest ordered contact trace. Restore checks the
+logical views, replays the most recent reflected flights against their
+Cartesian endpoints, and applies the usual detached field refresh.
 Private FFT plans and warm scratch are rebuilt, not serialized.
 
 Restore checks original incoming aliases before detachment, exact fixed
@@ -612,12 +632,17 @@ frozen revision, in both admitted precisions:
   Cartesian continuation after an irrational contact, interior positions
   that round to a radial endpoint, and exact CIC partition and adjoint
   pairing at nodes, seams and off-grid material positions.
+- Coupled specular mode with nonuniform populations and live fields across
+  both source halves, both wall impulses and the exact stored work ledger.
+  Compare split refinement with an independent physical reference and verify
+  rejected-contact/field rollback, stale-destination raw and archive replay,
+  immutable smooth-mode checkpoint schemas and material-step cost.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
 
 Full CAP006A still requires a solid-axis owner with regularity/parity and
-axis-crossing particles; coupled curved-wall events and closed field/thermal-wall
+axis-crossing particles; diffuse ion accommodation and closed field/thermal-wall
 physics, boundary-qualified finite-temperature equilibria and independent imported references, general
 nonorthogonal maps/topologies; and distributed ownership and device operators.
 An annular cutout is not axis support and does not close those requirements.
@@ -629,6 +654,7 @@ Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annul
 [single-contact specular reflection](../src/models/toroidal_annulus_specular.jl),
 [complete specular drift](../src/models/toroidal_annulus_specular_drift.jl),
 [material phase and CIC handoff](../src/coupling/toroidal_annulus_material_phase.jl),
+[coupled material step](../src/models/toroidal_annulus_material_step.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and

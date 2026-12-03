@@ -1,4 +1,5 @@
 include("toroidal_annulus_contacts.jl")
+include("toroidal_annulus_material_step.jl")
 
 struct _TAHStage{T}
     species::Vector{_ElectrostaticHostParticle{3,T}}
@@ -56,11 +57,13 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
 """
     ToroidalAnnulusHybridPIC(mesh, species; closure, beta0, pe0=0,
         pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
-        refresh_rtol=sqrt(eps(T)), rf_heating=nothing)
+        refresh_rtol=sqrt(eps(T)), rf_heating=nothing,
+        particle_boundary=:reject, max_wall_contacts=4096)
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
-have explicit measured work. This is not solid-axis or material-wall evolution.
+have explicit measured work. `particle_boundary=:specular` uses a full material
+drift between two frozen-position collective source halves.
 """
 mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const mesh::M
@@ -70,6 +73,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const fields::F
     const pressure_reservoir::NTuple{2,T}
     const rf_heating::Union{Nothing,_AnnulusRFHeat{T}}
+    const material::Union{Nothing,_TAHMaterialPolicy{T}}
     const div_rtol::T
     const div_atol::T
     const refresh_rtol::T
@@ -91,7 +95,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
     rf_elapsed::_CompositeQ
-    last_report::Union{Nothing,ToroidalAnnulusStepReport{T}}
+    last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialStepReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
 
@@ -103,6 +107,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         fields::F,
         pressure_reservoir::NTuple{2,T},
         rf_heating::Union{Nothing,_AnnulusRFHeat{T}},
+        material::Union{Nothing,_TAHMaterialPolicy{T}},
         div_rtol::T,
         div_atol::T,
         refresh_rtol::T,
@@ -124,7 +129,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
         rf_elapsed::_CompositeQ,
-        last_report::Union{Nothing,ToroidalAnnulusStepReport{T}},
+        last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialStepReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
     ) where {T,M,C,F}
@@ -136,6 +141,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             fields,
             pressure_reservoir,
             rf_heating,
+            material,
             div_rtol,
             div_atol,
             refresh_rtol,
@@ -213,6 +219,15 @@ function _tah_configuration(st)
             ),
         )
     end
+    if st.material !== nothing
+        config = merge(config, (
+            coordinates = :exact_cartesian_positions_logical_views_cartesian_velocities,
+            shape = :exact_complementary_annulus_material_cic,
+            time_policy = :collective_frozen_position_rk4_specular_drift_rk4,
+            material_policy = :exact_cartesian_anchored_specular_drift,
+            max_wall_contacts = st.material.max_wall_contacts,
+        ))
+    end
     heat = st.rf_heating
     return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
 end
@@ -253,6 +268,12 @@ function _tah_owned_arrays(st)
     ]
     if st.rf_heating !== nothing
         push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
+    end
+    if st.material !== nothing && st.material.history !== nothing
+        positions = st.material.history.phases
+        push!(arrays, positions)
+        append!(arrays, positions)
+        st.last_report isa _TAHMaterialStepReport && push!(arrays, st.last_report.events)
     end
     append!(arrays, st._weights)
     for p in st.owners
@@ -380,9 +401,12 @@ function ToroidalAnnulusHybridPIC(
     div_atol = zero(T),
     refresh_rtol = sqrt(eps(T)),
     rf_heating = nothing,
+    particle_boundary::Symbol = :reject,
+    max_wall_contacts::Integer = 4096,
 ) where {T}
     _tah_geometry(mesh)
     heat = _tah_rf_bind(mesh, rf_heating)
+    material = _tah_material_policy(T, particle_boundary, max_wall_contacts)
     closure isa EvolvingElectrons{T} ||
         throw(ArgumentError("annular hybrid requires grid-precision EvolvingElectrons"))
     closure.γ > one(T) && isfinite(closure.γ) ||
@@ -485,6 +509,7 @@ function ToroidalAnnulusHybridPIC(
         fields,
         reservoirs,
         heat,
+        material,
         r,
         a,
         refresh,
@@ -538,10 +563,10 @@ function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T) where {T}
         E, B = _tah_gather(st, p, marker)
         velocity = ntuple(c -> p.v[c][marker], 3)
         acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
-        geo = _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3))
         exact_velocity = map(Q, velocity)
+        geo = st.material === nothing ? _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3)) : nothing
         for c = 1:3
-            output.x[c][marker] = _tah_round(
+            output.x[c][marker] = geo === nothing ? zero(T) : _tah_round(
                 T,
                 _tah_dot(geo.dual[c], exact_velocity),
                 "annular logical position rate";
@@ -555,9 +580,9 @@ function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T) where {T}
     return _tah_stage_report(T, h, data, kinetic, particle)
 end
 
-function _tah_affine!(destination, original, rates, affine)
+function _tah_affine!(destination, original, rates, affine, components)
     _tah_copy!(destination, original.species, original.beta, original.pe)
-    for k in eachindex(destination.species), c = 1:3, name in (:x, :v)
+    for k in eachindex(destination.species), c = 1:3, name in components
         output = getproperty(destination.species[k], name)[c]
         initial = getproperty(original.species[k], name)[c]
         for marker in eachindex(output)
@@ -580,6 +605,20 @@ function _tah_affine!(destination, original, rates, affine)
             throw(ArgumentError("annular RK pressure must remain nonnegative"))
     end
     return nothing
+end
+
+function _tah_rk4_stages!(st, h)
+    w = st.work
+    components = st.material === nothing ? (:x, :v) : (:v,)
+    p1 = _tah_rhs!(w.rates[1], st, w.old, h)
+    _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
+    p2 = _tah_rhs!(w.rates[2], st, w.trial, h)
+    _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
+    p3 = _tah_rhs!(w.rates[3], st, w.trial, h)
+    _tah_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1), components)
+    p4 = _tah_rhs!(w.rates[4], st, w.trial, h)
+    _tah_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6), components)
+    return (p1, p2, p3, p4)
 end
 
 function _tah_wrap!(stage)
@@ -737,12 +776,15 @@ function _tah_phase(
     rk,
     report,
     endpoint,
-    rf_elapsed,
+    rf_elapsed;
+    material_history = nothing,
 )
     T = eltype(st.beta[1])
     reservoirs isa NTuple{3,_CompositeQ} && all(x -> _sce_q_finite(x) && x >= 0, reservoirs) ||
         throw(ArgumentError("annular current physical reservoirs are invalid"))
     energy = sum(reservoirs)
+    (st.material === nothing ? material_history === nothing : material_history isa _TAHMaterialHistory{T}) ||
+        throw(ArgumentError("annular physical phase and material owner differ"))
     initialized === true &&
         time isa T &&
         count isa Int &&
@@ -754,7 +796,7 @@ function _tah_phase(
         h >= 0 &&
         all(_sce_q_finite, (initial, outward, controller, defect, rk)) &&
         initial >= 0 &&
-        energy - initial + outward - controller == defect + rk &&
+        energy - initial + outward - controller - _tah_material_rounding(material_history) == defect + rk &&
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
     _tah_rf_phase(st, time, count, h, rf_elapsed)
@@ -768,7 +810,8 @@ function _tah_phase(
             all(iszero, (outward, controller, defect, rk)) ||
             throw(ArgumentError("unadvanced annular phase carries completed-step history"))
     else
-        time > 0 && 0 < h <= time && report isa ToroidalAnnulusStepReport{T} ||
+        report_type = st.material === nothing ? ToroidalAnnulusStepReport{T} : _TAHMaterialStepReport{T}
+        time > 0 && 0 < h <= time && report isa report_type ||
             throw(ArgumentError("advanced annular phase lacks a real positive completed interval"))
         _tah_step_valid(report, time, count, h)
         report.after == reservoirs && isequal(report.endpoint, endpoint) || throw(
@@ -786,6 +829,7 @@ function _tah_phase(
                 throw(ArgumentError("annular first completed interval/history is inconsistent"))
         end
     end
+    _tah_material_history_valid(st, material_history, report, count, h)
     return nothing
 end
 
@@ -825,6 +869,8 @@ function _tah_ready(st, species)
     _tah_storage(st, species)
     st.initialized || throw(ArgumentError("initialize the annular hybrid before evolution or save"))
     _tah_same_primary(st, species)
+    material_history = st.material === nothing ? nothing : st.material.history
+    _tah_material_positions(st, material_history, species)
     _tah_normal_flux(st, st.beta)
     reservoirs = _tah_reservoirs(st, species, st.beta, st.fields.pe)
     _tah_phase(
@@ -841,7 +887,8 @@ function _tah_ready(st, species)
         st.rk_defect,
         st.last_report,
         st.last_endpoint,
-        st.rf_elapsed,
+        st.rf_elapsed;
+        material_history,
     )
     observed = _tah_rhs!(st.work.endpoint_rate, st, st._committed, st.last_dt)
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
@@ -866,6 +913,7 @@ function _tah_publish!(
     endpoint,
     rf_elapsed;
     provenance = false,
+    material_history = nothing,
 )
     # All graph/range/source/boundary/ledger checks and allocations precede these stores.
     for (destination, prepared) in zip(st.owners, stage.species)
@@ -887,6 +935,7 @@ function _tah_publish!(
     st.initial_energy, st.outward_work, st.controller_work = initial, outward, controller
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed = rf_elapsed
+    st.material === nothing || (st.material.history = material_history)
     st.last_report, st.last_endpoint = report, endpoint
     st.initialized = true
     return st
@@ -898,6 +947,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         _tah_storage(st, species)
         _tah_copy!(st.work.endpoint, species, st.beta, st.fields.pe)
         _tah_wrap!(st.work.endpoint)
+        material_history = _tah_material_start!(st, st.work.endpoint)
         endpoint = _tah_rhs!(st.work.endpoint_rate, st, st.work.endpoint, zero(T))
         reservoirs = _tah_reservoirs(
             st,
@@ -920,7 +970,8 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z,
             nothing,
             endpoint,
-            z,
+            z;
+            material_history,
         )
         _tah_storage(st, species)
         return _tah_publish!(
@@ -937,7 +988,8 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z,
             nothing,
             endpoint,
-            z,
+            z;
+            material_history,
         )
     finally
         _tah_release(st)
@@ -957,21 +1009,15 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         iszero(h) && return st
         time, count = _validated_step_clock(st.time, st.step, h)
         time > st.time || throw(ArgumentError("annular global clock must advance"))
+        st.material === nothing || return _tah_material_advance!(st, species, h, time, count)
         w = st.work
         before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
-        p1 = _tah_rhs!(w.rates[1], st, w.old, h)
-        _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2))
-        p2 = _tah_rhs!(w.rates[2], st, w.trial, h)
-        _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2))
-        p3 = _tah_rhs!(w.rates[3], st, w.trial, h)
-        _tah_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1))
-        p4 = _tah_rhs!(w.rates[4], st, w.trial, h)
-        _tah_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6))
+        stages = _tah_rk4_stages!(st, h)
         _tah_wrap!(w.endpoint)
         endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h)
         after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
-        report = _tah_step_report(time, count, h, before, after, (p1, p2, p3, p4), endpoint)
+        report = _tah_step_report(time, count, h, before, after, stages, endpoint)
         outward, controller =
             st.outward_work + report.outward_work, st.controller_work + report.controller_work
         defect, rk = st.stage_defect + report.stage_defect, st.rk_defect + report.rk_defect

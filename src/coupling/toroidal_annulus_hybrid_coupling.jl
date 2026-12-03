@@ -60,7 +60,11 @@ function _tah_moments!(st, species)
     foreach(a -> fill!(a, zero(_CompositeQ)), sums)
     Q = _exact_rational
     for p in species
-        _deposit_exact_charged_moments!(sums, p, mesh, CIC(), Val(:fold_x))
+        if st.material === nothing
+            _deposit_exact_charged_moments!(sums, p, mesh, CIC(), Val(:fold_x))
+        else
+            _tah_material_deposit!(sums, p, mesh)
+        end
     end
     T = eltype(f.n)
     for I in CartesianIndices(f.n)
@@ -81,6 +85,7 @@ end
 
 function _tah_gather(st, p::ParticleSet{3,T}, marker) where {T}
     mesh, f = st.mesh, st.work.fields
+    st.material === nothing || return _tah_material_gather(mesh, f, p, marker)
     stencil = ntuple(d -> _stencil1d(CIC(), _particle_cell_position(p, mesh, d, marker)), 3)
     stamp = CartesianIndices((2, 2, 2))
     E = _gather_vector_stencil(stencil, mesh.n, stamp, T, Val(:fold_x), Val(true)) do index
@@ -89,5 +94,47 @@ function _tah_gather(st, p::ParticleSet{3,T}, marker) where {T}
     B = _gather_vector_stencil(stencil, mesh.n, stamp, T, Val(:fold_x), Val(true)) do index
         ntuple(c -> f.B[c][index...], 3)
     end
+    return E, B
+end
+
+function _tah_material_term(stencil, offset)
+    weight = prod(d -> stencil[d].weights[offset[d]], 1:3)
+    index = ntuple(d -> stencil[d].nodes[offset[d]], 3)
+    return index, weight
+end
+
+function _tah_material_deposit!(sums, p, mesh)
+    Q = _exact_rational
+    q = Q(p.q)
+    for marker in eachindex(p.weight)
+        charge = q * Q(p.weight[marker])
+        iszero(charge) && continue
+        stencil = _tah_material_cic(mesh, ntuple(d -> p.x[d][marker], 3))
+        current = ntuple(d -> charge * Q(p.v[d][marker]), 3)
+        for offset in CartesianIndices((2, 2, 2))
+            index, weight = _tah_material_term(stencil, offset)
+            iszero(weight) && continue
+            sums[1][index...] += weight * charge
+            for d in 1:3
+                sums[d+1][index...] += weight * current[d]
+            end
+        end
+    end
+    return nothing
+end
+
+function _tah_material_gather(mesh::ToroidalAnnulusGrid{T}, fields, p, marker) where {T}
+    Q = _exact_rational
+    stencil = _tah_material_cic(mesh, ntuple(d -> p.x[d][marker], 3))
+    z = zero(_CompositeQ)
+    electric = magnetic = (z, z, z)
+    for offset in CartesianIndices((2, 2, 2))
+        index, weight = _tah_material_term(stencil, offset)
+        iszero(weight) && continue
+        electric = ntuple(d -> electric[d] + weight * Q(fields.E[d][index...]), 3)
+        magnetic = ntuple(d -> magnetic[d] + weight * Q(fields.B[d][index...]), 3)
+    end
+    E = map(x -> _tah_round(T, x, "annular material gathered electric field"), electric)
+    B = map(x -> _tah_round(T, x, "annular material gathered magnetic field"), magnetic)
     return E, B
 end

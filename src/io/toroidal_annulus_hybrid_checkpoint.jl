@@ -22,7 +22,8 @@ const _TAH_CHECKPOINT_KEYS = (
 const _TAH_RF_CHECKPOINT_KEYS = (_TAH_CHECKPOINT_KEYS..., :rf_elapsed)
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
-_tah_checkpoint_schema(st) = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
+_tah_checkpoint_schema(st) =
+    (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing) + 4 * (st.material !== nothing)
 
 function _tah_checkpoint_keys(saved, expected)
     saved isa NamedTuple && keys(saved) == expected ||
@@ -57,6 +58,11 @@ function _tah_checkpoint_arrays(saved, populations)
     arrays = Any[saved.species, saved.beta..., _tah_field_arrays(saved.fields)...]
     for population in populations
         append!(arrays, _tah_particle_arrays(population))
+    end
+    if haskey(saved, :material_history)
+        push!(arrays, saved.material_history.phases)
+        append!(arrays, saved.material_history.phases)
+        saved.last_report === nothing || push!(arrays, saved.last_report.events)
     end
     return arrays
 end
@@ -106,7 +112,9 @@ end
 function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
     _tah_storage(st, st.owners; values = false)
     rf = st.rf_heating !== nothing
-    _tah_checkpoint_keys(saved, rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS)
+    material = st.material !== nothing
+    keys = rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS
+    _tah_checkpoint_keys(saved, material ? (keys..., :material_history) : keys)
     saved.integrator === :toroidal_annulus_hybrid &&
         saved.schema === _tah_checkpoint_schema(st) &&
         saved.phase === :synchronous_integer &&
@@ -116,10 +124,11 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         isequal(saved.configuration, st._configuration) || throw(
         ArgumentError("annular checkpoint fixed geometry/source/closure/boundary policy differs"),
     )
+    report_type = material ? _TAHMaterialStepReport{T} : ToroidalAnnulusStepReport{T}
     saved.time isa T &&
         saved.step isa Int &&
         saved.last_dt isa T &&
-        saved.last_report isa Union{Nothing,ToroidalAnnulusStepReport{T}} &&
+        (saved.last_report === nothing || saved.last_report isa report_type) &&
         saved.last_endpoint isa ToroidalAnnulusStageReport{T} &&
         all(
             _sce_q_finite,
@@ -131,12 +140,15 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
                 saved.rk_defect,
             ),
         ) || throw(ArgumentError("annular checkpoint phase/receipt/exact-ledger types differ"))
+    (!material || saved.material_history isa _TAHMaterialHistory{T}) ||
+        throw(ArgumentError("annular checkpoint material phase differs"))
     saved.species isa Vector &&
         length(saved.species) == length(st.owners) &&
         all(index -> isassigned(saved.species, index), eachindex(saved.species)) ||
         throw(ArgumentError("annular checkpoint ordered population layout differs"))
     populations =
         [_tah_checkpoint_population(p, st, index) for (index, p) in enumerate(saved.species)]
+    _tah_material_positions(st, get(saved, :material_history, nothing), populations)
     saved.beta isa NTuple{3,Array{T,3}} && typeof(saved.fields) === typeof(st.fields) ||
         throw(ArgumentError("annular checkpoint primary/derived field precision/storage differs"))
     _tah_checkpoint_keys(saved.fields, keys(st.fields))
@@ -188,8 +200,12 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         saved.rk_defect,
         saved.last_report,
         saved.last_endpoint,
-        get(saved, :rf_elapsed, zero(_CompositeQ)),
+        get(saved, :rf_elapsed, zero(_CompositeQ));
+        material_history = get(saved, :material_history, nothing),
     )
+    if st.material !== nothing && saved.last_report !== nothing
+        _tah_material_replay(st, saved.material_history, saved.last_report.events, saved.last_dt)
+    end
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
     refreshed = _tah_rhs!(st.work.endpoint_rate, st, stage, saved.last_dt)
@@ -233,7 +249,9 @@ function _tah_checkpoint_state_locked(st::ToroidalAnnulusHybridPIC, species)
         last_report = st.last_report,
         last_endpoint = st.last_endpoint,
     )
-    saved = deepcopy(rf ? merge(state, (rf_elapsed = st.rf_elapsed,)) : state)
+    rf && (state = merge(state, (rf_elapsed = st.rf_elapsed,)))
+    st.material === nothing || (state = merge(state, (material_history = st.material.history,)))
+    saved = deepcopy(state)
     _tah_validate_checkpoint_locked(saved, st)
     return saved
 end
@@ -260,6 +278,7 @@ function _tah_restore_checkpoint_locked!(st::ToroidalAnnulusHybridPIC, species, 
         saved.last_endpoint,
         get(saved, :rf_elapsed, zero(_CompositeQ));
         provenance = true,
+        material_history = get(saved, :material_history, nothing),
     )
 end
 
@@ -318,7 +337,9 @@ function archive_run(
     species::AbstractVector = st.owners;
     rng_seed::Integer = 0,
     normalization::AbstractString = "Omega_ci; toroidal annulus logical x, Cartesian v; e=mu0=1",
-    boundary_desc::AbstractString = "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions",
+    boundary_desc::AbstractString = st.material === nothing ?
+        "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions" :
+        "equipotential contacts; incoming electron-pressure reservoirs; stationary specular ions",
     kwargs...,
 )
     _tah_acquire(st)

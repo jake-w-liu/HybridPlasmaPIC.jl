@@ -27,9 +27,14 @@ function toroidal_annulus_diagnostics(
             3,
         )
         axial_momentum = zero(_CompositeQ)
-        for p in species, marker in eachindex(p.weight)
-            point = _tah_point_geometry(mesh, ntuple(c -> p.x[c][marker], 3))
-            position = _tah_cartesian_point(mesh, point)
+        material = st.material === nothing ? nothing : st.material.history
+        for (k, p) in enumerate(species), marker in eachindex(p.weight)
+            position = if material === nothing
+                point = _tah_point_geometry(mesh, ntuple(c -> p.x[c][marker], 3))
+                _tah_cartesian_point(mesh, point)
+            else
+                material.phases[k][marker].position
+            end
             axial_momentum +=
                 Q(p.m) *
                 Q(p.weight[marker]) *
@@ -107,7 +112,7 @@ function toroidal_annulus_diagnostics(
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
             accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work -
-                                st.stage_defect - st.rk_defect,
+                                _tah_material_rounding(material) - st.stage_defect - st.rk_defect,
             physical_volume = volume,
             represented_nominal_volume = nominal,
             quadrature_volume_defect = volume - nominal,
@@ -137,6 +142,17 @@ function toroidal_annulus_diagnostics(
             last_endpoint = deepcopy(st.last_endpoint),
             observed_endpoint = observed,
         )
+        if material !== nothing
+            last_wall = st.last_report === nothing ? _tah_material_zero_wall() : st.last_report.wall
+            material_observation = (
+                phases = material.phases,
+                last_wall = last_wall,
+                cumulative_wall = material.wall,
+                wall_heat = zero(_CompositeQ),
+                charge_before_density_rounding = sum(st.work.moments[1]),
+            )
+            result = merge(result, (; material = deepcopy(material_observation)))
+        end
         heat = st.rf_heating
         heat === nothing && return result
         outside = heat.electron_power - heat.annulus_power

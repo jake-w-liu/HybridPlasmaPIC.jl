@@ -136,13 +136,18 @@ function toroidal_annulus_specular_drift(
     return merge(drift, (; phase = _tah_material_phase(mesh, drift.position)))
 end
 
+function _tah_drift_anchor_budget(mesh::ToroidalAnnulusGrid{T}) where {T}
+    Q = _exact_rational
+    xy = Q(mesh.R0) + Q(mesh.r_outer)
+    vertical = Q(mesh.elongation) * Q(mesh.r_outer)
+    return map(x -> _exact_binary_scale(x, -precision(T)), (xy, xy, vertical))
+end
+
 function _tah_run_specular_drift(mesh::ToroidalAnnulusGrid{T}, p, v, h, max_wall_contacts) where {T}
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
     Q = _exact_rational
-    xy = Q(mesh.R0) + Q(mesh.r_outer)
-    vertical = Q(mesh.elongation) * Q(mesh.r_outer)
-    budget = map(x -> _exact_binary_scale(x, -precision(T)), (xy, xy, vertical))
+    budget = _tah_drift_anchor_budget(mesh)
     incoming = map(x -> _from_exact(T, x), v)
     remaining = h
     events = _TAHSpecularDriftEvent{T}[]
