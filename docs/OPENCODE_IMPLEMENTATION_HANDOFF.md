@@ -367,11 +367,11 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Standalone exact Cartesian queries isolate the first outward wall crossing for circular and elongated geometry and can compute the stored inward specular velocity. Shaped configurations have separate restart policies. Runtime, coupled equilibria, solid axis, material walls, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
+**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around a complete stationary specular drift. Schemas 5–8 retain particle phase and wall receipts. Runtime, coupled equilibria, solid axis, diffuse and moving walls, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 
-**Deliver:** Couple the annular contact map to a synchronized material drift with a wall anchor, bounded repeated contacts and stored ion/field work and restart. Add thermal accommodation once that drift carries its exact phase. Implement solid-axis topology/parity/crossings, finite-temperature/flow equilibria and imported/shaped/general topology, followed by owned/device implementations.
+**Deliver:** Qualify the synchronized specular drift, including bounded repeated contacts, ion and field work and restart. Integrate diffuse thermal accommodation with the same Cartesian phase and quantify its velocity law and work. Implement solid-axis topology/parity/crossings, finite-temperature/flow equilibria and imported/shaped/general topology, followed by owned/device implementations.
 
 **Close only when:** Axis/orbit/metric refinement and physical force balance, invariant and work checks appropriate to symmetry, actual coupled evolution and full boundary/equilibrium persistence; independent geometry reference and error-matched resource evidence.
 
