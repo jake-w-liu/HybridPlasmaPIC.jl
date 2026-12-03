@@ -47,7 +47,10 @@ using LinearAlgebra
     g = hcat([f .* (1 .+ 0.1j .* v) .* ((0.003 + 0.001im) * cis(0.4j)) for j = 1:H]...)
     b = [0.0001 * (i - j) * cis(0.3i * j) for i in eachindex(vb), j = 1:H]
     E = (vec(-dv .* sum(g, dims = 1) - sum(b, dims = 1)) ./ (im * k0 .* (1:H)))
-    m = NL.WaveState([NL.Population(v, -1.0, 1.0, 0.13, f, g)], k0, wf, E, vb, b)
+    populations = [NL.Population(v, -1.0, 1.0, 0.13, f, g)]
+    m = NL.WaveState(populations, k0, wf, E, vb, b)
+    @test m.ss === populations
+    @test_throws MethodError NL.WaveState(trues(1), k0, wf, E, vb, b)
     even = exp.(-1.2 .* v .^ 2)
     # Change shape but not density or current: the subtraction identity
     # requires wave-free and wave-bearing branches with matched old moments.
