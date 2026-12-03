@@ -523,9 +523,9 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   and full RNG restart. The default uses fixed `dt` and `n_sub=1`.
   `collision_velocity_policy=:integer_endpoint` supports variable macro
   intervals and dividing strides at a shared collision time, with optional
-  `split=:coulomb_field_coulomb`. Both velocity policies use
-  all-mobile nonrelativistic CPU populations and consistent field/collision
-  units. [Scope and runtime acceptance](docs/COLLISIONAL_EMPIC.md).
+  `split=:coulomb_field_coulomb`. Use `collision_velocity_policy=:full_time_endpoint`
+  for common-boundary scattering with the projected CIC/TSC controller. All
+  policies use mobile nonrelativistic CPU populations and consistent units. [Scope and runtime acceptance](docs/COLLISIONAL_EMPIC.md).
 - `distributed_collisional_empic(inner, species; dt, rng, coulomb_log, epsilon0,
   weight_to_number)` — fixed-step actual-pencil EM/local-Coulomb source with
   admitted owned cells, unchanged drift-current/field history and complete
