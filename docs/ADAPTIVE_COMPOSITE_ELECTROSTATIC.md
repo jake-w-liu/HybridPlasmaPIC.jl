@@ -544,8 +544,11 @@ records histories that have crossed between vacuum and dielectric. It
 stores vacuum operands as `nothing` and uses the original unit operator
 and vacuum electrode lift. Active operands keep their canonical region
 maps. The first crossing's count and direction stay in the ledger even
-after later active-to-active changes. Raw and archive restore check the
-marker against the retained epochs and replay the same full Q1 pairings.
+after later active-to-active changes. Read it from
+`profile_transition.first_vacuum_transition`. The electrode diagnostic
+retains `regrid_reaction_change` at vacuum endpoints in this history.
+Raw and archive restore check the marker against the retained epochs
+and replay the same full Q1 pairings.
 The target must use the final material and boundary profiles, including
 vacuum when appropriate. Physical-step and remesh work keep their
 original conventions at each retained epoch.

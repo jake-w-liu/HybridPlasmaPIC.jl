@@ -232,6 +232,9 @@ function _ace_diagnostics_ready(
                 vacuum_nodal_reaction = electrode.reaction[st.mesh.boundary],
             )
         end
+        if state.operator.permittivity === nothing && haskey(phase, :electrode_regrid_offset)
+            ledger = merge(ledger, (regrid_reaction_change = phase.electrode_regrid_offset,))
+        end
         diagnostics = merge(diagnostics, (electrode = merge(profile, ledger),))
     end
     epsilon = state.operator.permittivity
@@ -306,22 +309,25 @@ function _ace_boundary_transition_observation(st)
                     corners = regrid.corners,
                     material = regrid.material,
                 )
-            return (
-                profile_transition = (;
-                    time = latest.time,
-                    step = latest.step,
-                    latest.before_flux,
-                    latest.after_flux,
-                    latest.before_corners,
-                    latest.after_corners,
-                    latest.before_material,
-                    latest.after_material,
-                    latest.report...,
-                    count = series.count,
-                    cumulative = _ace_series_totals(series),
-                    last_regrid_profile = regrid_profile,
-                ),
+            profile = (;
+                time = latest.time,
+                step = latest.step,
+                latest.before_flux,
+                latest.after_flux,
+                latest.before_corners,
+                latest.after_corners,
+                latest.before_material,
+                latest.after_material,
+                latest.report...,
+                count = series.count,
+                cumulative = _ace_series_totals(series),
+                last_regrid_profile = regrid_profile,
             )
+            if _ace_vacuum_series(series)
+                marker = _ace_vacuum_transition_marker(series)
+                profile = merge(profile, (first_vacuum_transition = marker,))
+            end
+            return (profile_transition = profile,)
         end
         if _ace_material_series(series)
             last_regrid =
