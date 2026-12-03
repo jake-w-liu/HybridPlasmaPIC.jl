@@ -66,6 +66,16 @@ mutable struct _IonizingESElasticNeutral{T}
     const candidate_rng::Random.Xoshiro
     last::_IonizingESElasticExchange
     total::_IonizingESElasticExchange
+
+    function _IonizingESElasticNeutral(
+        nσ::T,
+        mass::T,
+        velocity::NTuple{3,T},
+        rng::Random.Xoshiro,
+    ) where {T}
+        empty = _zero_ionizing_es_elastic_exchange()
+        return new{T}(nσ, mass, velocity, deepcopy(rng), deepcopy(rng), empty, empty)
+    end
 end
 
 mutable struct _IonizingESRecoilNeutral{T}
@@ -109,18 +119,9 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) || throw(
         ArgumentError("elastic and ionization channels require different Xoshiro starting states"),
     )
-    empty = _zero_ionizing_es_elastic_exchange()
     if prescribed
         nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
-        return _IonizingESElasticNeutral(
-            nσ,
-            mass,
-            velocity,
-            deepcopy(rng),
-            deepcopy(rng),
-            empty,
-            empty,
-        )
+        return _IonizingESElasticNeutral(nσ, mass, velocity, rng)
     end
     stock = _require_finite_positive_real("elastic neutral inventory", config.inventory, T)
     cross_section =
@@ -133,6 +134,7 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     rate = _from_exact(T, Q(stock) * Q(cross_section) / prod(Q, lengths))
     isfinite(rate) && rate > 0 ||
         throw(ArgumentError("elastic neutral density times cross section must be represented"))
+    empty = _zero_ionizing_es_elastic_exchange()
     bath = _IonizingESRecoilNeutral(
         rate,
         mass,
