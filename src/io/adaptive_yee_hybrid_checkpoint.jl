@@ -8,6 +8,11 @@ const _AYHYM_REGRID_CHECKPOINT_FIELDS =
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
+    if diffusion !== nothing && diffusion.flux_cap !== nothing
+        return density isa AdaptiveYeePathIonDensity ?
+               (20, :periodic_limited_electron_diffusion_path_density_v1) :
+               (19, :periodic_limited_electron_diffusion_prescribed_density_v1)
+    end
     if diffusion !== nothing && operator._resistivity === nothing
         return density isa AdaptiveYeePathIonDensity ?
                (17, :periodic_passive_electron_diffusion_path_density_v1) :
@@ -38,6 +43,9 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
 end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion)
+    if diffusion !== nothing && diffusion.flux_cap !== nothing
+        return (21, :periodic_limited_electron_diffusion_completed_remesh_v1)
+    end
     if diffusion !== nothing && operator._resistivity === nothing
         return (18, :periodic_passive_electron_diffusion_completed_remesh_v1)
     end
@@ -78,11 +86,13 @@ function _ayhym_configuration(
     resistivity === nothing || (configuration = (; configuration..., resistivity))
     if diffusion !== nothing
         policy = resistivity === nothing ? :leaf_diffusion_v1 : :leaf_joule_work_and_diffusion_v1
-        return (;
+        configuration = (;
             configuration...,
             electron_heat_policy = policy,
             electron_diffusivity = _ayhym_diffusivity_record(diffusion.diffusivity),
         )
+        cap = diffusion.flux_cap
+        return cap === nothing ? configuration : (; configuration..., electron_heat_flux_cap = cap)
     end
     return heating ? (; configuration..., electron_heat_policy = :leaf_joule_work_v1) :
            configuration
@@ -418,7 +428,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     input = path_density ? AdaptiveYeePathIonDensity(profile) : profile
     density = _ayhym_density(input, length(mesh.addresses))
-    diffusion = _ayhym_heat_diffusion(coupling.mesh, dt, _ayhym_diffusivity(target.diffusion))
+    diffusion = _ayhym_rebuild_heat_diffusion(coupling.mesh, dt, target.diffusion)
     return _ayhym_fixed_checkpoint_candidate(
         origin,
         operator,
@@ -508,7 +518,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
     schema = saved.schema_version
-    if schema isa Int && schema in (3, 6, 9, 12, 15, 18)
+    if schema isa Int && schema in (3, 6, 9, 12, 15, 18, 21)
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(

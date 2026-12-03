@@ -2,7 +2,8 @@
 
 `AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
 position_atol, velocity_atol, max_iterations, max_orbit_iterations,
-resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing)`
+resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing,
+electron_heat_flux_cap=nothing)`
 owns the completed state of the
 [coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
 The domain is fully periodic. The closure uses normalized
@@ -115,6 +116,22 @@ The same setup with either normal coefficient zero leaves the initial
 energies intact. Hosted qualification of these controls and remesh replay
 remains open.
 
+### Face heat-flux cap
+
+Set `electron_heat_flux_cap=F` to a finite positive energy per unit face
+area and time. For each face segment, the same two-point law computes
+the signed transfer. Its magnitude is bounded by `h A F`, and both
+leaves receive opposite increments. The bound preserves the direction
+of heat flow and reduces the corresponding convex weights. The original
+positivity condition still applies to the unbounded face weights.
+
+For two unit cubes on a periodic x axis with diffusivity `(1,0,0)`,
+interval `1/4`, initial heat `(1,0)`, zero Joule work and cap `1/2`,
+each x face transfers `1/8`. The final energies are `(3/4,1/4)`.
+Refinement recomputes each segment's cap from its area. Schemas 19 and 20
+bind the cap for prescribed and path-derived density. Schema 21 also
+rebuilds the historical meshes and replays the latest physical transfer.
+
 ## Regrid an accepted boundary
 
 An active resistivity profile follows the same exact intensive transfer
@@ -217,7 +234,8 @@ It verifies both the represented energy balance and the full rebuilt
 phase before publishing. With nonzero resistivity, uniform diffusion uses
 schemas 10 and 11 for the two density policies and schema 12 for a pending
 remesh. Regional and ideal diffusion use the schemas described above.
-The restore target must have the same exact diffusivity. Replay rebuilds
+The restore target must have the same exact diffusivity and heat-flux cap,
+if configured. Replay rebuilds
 face coefficients on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted
 reservoir before replacing any part of the target.
@@ -254,5 +272,7 @@ paired periodic seams, the zero exchange of self-seams and a zero
 directional coefficient. Check equal entries against the scalar policy,
 uniform heat, the positivity limit and rejected refined meshes, conservation over
 multiple steps, and raw and archive replay with altered diffusivity or
-transfer rows. Quantitative interface convergence and resource measurements
-remain open.
+transfer rows. For capped diffusion, check both signs of a gradient, the
+exact cap and the uncapped branch, segment-area scaling, unchanged uniform
+heat, and continuation and altered-cap rejection for schemas 19–21.
+Quantitative interface convergence and resource measurements remain open.

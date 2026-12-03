@@ -47,13 +47,17 @@ struct _AYHYMHeatDiffusion
     diffusivity::_AYHYMHeatDiffusivity
     links::Vector{_AYHYMHeatLink}
     inverse_volume::Vector{_CompositeQ}
+    flux_cap::Union{Nothing,_CompositeQ}
+    maximum_transfer::Union{Nothing,Vector{_CompositeQ}}
 
     function _AYHYMHeatDiffusion(
         diffusivity::_AYHYMHeatDiffusivity,
         links::Vector{_AYHYMHeatLink},
         inverse_volume::Vector{_CompositeQ},
+        flux_cap::Union{Nothing,_CompositeQ},
+        maximum_transfer::Union{Nothing,Vector{_CompositeQ}},
     )
-        return new(diffusivity, links, inverse_volume)
+        return new(diffusivity, links, inverse_volume, flux_cap, maximum_transfer)
     end
 end
 
@@ -179,7 +183,8 @@ end
     AdaptiveYeeHybridPIC(mesh, magnetic, ions, ion_charge_density;
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
                          max_iterations, max_orbit_iterations, resistivity=nothing,
-                         electron_heat=nothing, electron_diffusivity=nothing)
+                         electron_heat=nothing, electron_diffusivity=nothing,
+                         electron_heat_flux_cap=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -193,7 +198,9 @@ uniform density, and a vector follows the canonical leaf order.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
 axis, either uniformly or per leaf. Diffusion also runs with zero resistivity.
-The fixed interval must satisfy the positivity limit on every mesh.
+Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
+per unit face area and time. The fixed interval must satisfy the
+diffusion positivity limit on every mesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -243,7 +250,22 @@ function _ayhym_diffusion_coefficient(values::NTuple{3,_AycScalar})
     return all(==(isotropic), axes) ? isotropic : axes
 end
 
-_ayhym_heat_diffusion(mesh, dt, ::Nothing) = nothing
+_ayhym_heat_diffusion(mesh, dt, ::Nothing, ::Nothing) = nothing
+function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::_CompositeQ)
+    throw(ArgumentError("adaptive Yee heat flux cap requires nonzero electron diffusivity"))
+end
+
+_ayhym_heat_flux_cap(::Nothing) = nothing
+function _ayhym_heat_flux_cap(value::_AycScalar)
+    isfinite(value) && value > 0 ||
+        throw(ArgumentError("adaptive Yee heat flux cap must be finite and positive"))
+    return _exact_rational(value)
+end
+
+_ayhym_rebuild_heat_diffusion(mesh, dt, ::Nothing) = nothing
+function _ayhym_rebuild_heat_diffusion(mesh, dt, diffusion::_AYHYMHeatDiffusion)
+    return _ayhym_heat_diffusion(mesh, dt, diffusion.diffusivity, diffusion.flux_cap)
+end
 
 _ayhym_heat_diagonal(value::_CompositeQ) = ntuple(_ -> value, Val(3))
 _ayhym_heat_diagonal(value::_AYHYMHeatDiagonal) = value
@@ -278,17 +300,25 @@ function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3},
     dt,
     diffusivity::_AYHYMHeatDiffusivityInput,
+    flux_cap,
 )
     coefficient = _ayhym_diffusion_coefficient(diffusivity)
-    coefficient isa _CompositeQ && iszero(coefficient) && return nothing
-    return _ayhym_build_heat_diffusion(mesh, dt, coefficient, _ayhym_heat_diagonal(coefficient))
+    coefficient isa _CompositeQ && iszero(coefficient) &&
+        return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
+    return _ayhym_build_heat_diffusion(
+        mesh, dt, coefficient, _ayhym_heat_diagonal(coefficient), flux_cap,
+    )
 end
 
-function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, profile::AbstractVector)
-    return _ayhym_heat_diffusion(mesh, dt, _ayhym_heat_regions(mesh, profile))
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3}, dt, profile::AbstractVector, flux_cap,
+)
+    return _ayhym_heat_diffusion(mesh, dt, _ayhym_heat_regions(mesh, profile), flux_cap)
 end
 
-function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, regions::_AYHYMHeatRegions)
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3}, dt, regions::_AYHYMHeatRegions, flux_cap,
+)
     diagonals = Vector{_AYHYMHeatDiagonal}(undef, length(mesh.addresses))
     for (index, address) in enumerate(mesh.addresses)
         diagonal = _acq_material_value(regions.coefficients, address)
@@ -296,11 +326,14 @@ function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, regions::_AYH
             throw(ArgumentError("adaptive Yee heat remesh must preserve diffusivity interfaces"))
         diagonals[index] = diagonal
     end
-    return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals)
+    return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals, flux_cap)
 end
 
-function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals)
-    double_step = 2 * _exact_rational(dt)
+function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals, flux_cap)
+    step = _exact_rational(dt)
+    double_step = 2 * step
+    maximum_transfer = flux_cap === nothing ? nothing : _CompositeQ[]
+    maximum_per_area = flux_cap === nothing ? zero(_CompositeQ) : step * flux_cap
     uniform_scale =
         diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
     links = _AYHYMHeatLink[]
@@ -323,13 +356,18 @@ function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals)
             double_step * face.area / (wleft / left + wright / right)
         end
         push!(links, (left = l, right = r, exchange = exchange))
+        if maximum_transfer !== nothing
+            push!(maximum_transfer, maximum_per_area * face.area)
+        end
         outgoing[l] += exchange
         outgoing[r] += exchange
     end
     all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) || throw(
         ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
     )
-    return _AYHYMHeatDiffusion(coefficient, links, map(inv, mesh.volumes))
+    return _AYHYMHeatDiffusion(
+        coefficient, links, map(inv, mesh.volumes), flux_cap, maximum_transfer,
+    )
 end
 
 _ayhym_stationary_diffusion(::Nothing) = nothing
@@ -340,9 +378,15 @@ function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeat
     density = map(*, energy, diffusion.inverse_volume)
     z = zero(_CompositeQ)
     transfer = fill(z, length(energy))
-    for link in diffusion.links
+    limits = diffusion.maximum_transfer
+    for (i, link) in enumerate(diffusion.links)
         l, r = link.left, link.right
         amount = link.exchange * (density[l] - density[r])
+        if limits !== nothing
+            limit = limits[i]
+            # One signed transfer applies to both sides of each face segment.
+            amount = clamp(amount, -limit, limit)
+        end
         transfer[l] -= amount
         transfer[r] += amount
     end
@@ -426,6 +470,7 @@ function AdaptiveYeeHybridPIC(
     resistivity = nothing,
     electron_heat = nothing,
     electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput,AbstractVector} = nothing,
+    electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -435,7 +480,8 @@ function AdaptiveYeeHybridPIC(
     coupling = AdaptiveYeeCoupling(mesh)
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     heat = _ayhym_initial_heat(operator, electron_heat)
-    diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity)
+    flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
+    diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
     diffusion !== nothing &&
         heat === nothing &&
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
