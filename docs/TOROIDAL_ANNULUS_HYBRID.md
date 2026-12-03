@@ -416,7 +416,7 @@ single-contact result leaves positions and coupled fields unchanged.
 
 ### Complete stationary-specular Cartesian drift
 
-`HybridPlasmaPIC.toroidal_annulus_specular_drift(mesh, X, v, h)` consumes
+`toroidal_annulus_specular_drift(mesh, X, v, h)` consumes
 the entire duration, with reflection and residual flight after each
 outward contact. The returned `position` is a Cartesian tuple of exact
 rationals for the represented drift. Passing it into the next call keeps

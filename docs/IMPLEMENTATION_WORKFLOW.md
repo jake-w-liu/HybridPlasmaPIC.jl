@@ -1,6 +1,6 @@
 # Parallel implementation workflow
 
-Updated 2026-12-02. Codex resumed after OpenCode contributed fixes, implementation and acceptance evidence. See the [current audit and implementation status](DEEP_DEBUG_TRACKER.md#current-progress). The full simulator goal remains incomplete.
+Updated 2026-12-03. Codex resumed after OpenCode contributed fixes, implementation and acceptance evidence. See the [current audit and implementation status](DEEP_DEBUG_TRACKER.md#current-progress). The full simulator goal remains incomplete.
 
 The [OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) owns P00–P43, dependency ordering, parallel lanes and G1–G10 acceptance. The [79-row tracker](OPENCODE_ACCEPTANCE_TRACKER.md) maps every original requirement; the [original completeness plan](PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md) retains milestone history. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) retains checked revisions and historical failures. The [packet index](../handoff/2026-11-09/README.md) identifies all frozen work and hashes.
 
@@ -44,7 +44,8 @@ after publication. Billing exceptions require direct evidence.
 The release target is one canonical GitHub `main` branch containing the
 accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
 includes the initial published TPS commit and the extended studies through
-`4b4d5f7` in local merge `730616d`. Adopt subsequent paper changes from an
+`8164690` in local merge `918c922`, which checks the physical contour operator
+in each adaptive lane. Adopt subsequent paper changes from an
 identified committed revision and qualify the combined tree.
 Consolidate auxiliary worktrees after recording the status of their changes.
 For integrated idle checkouts, compare changes against the candidate and pin

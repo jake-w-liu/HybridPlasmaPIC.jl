@@ -125,10 +125,12 @@ and replays the recorded mesh changes before publication. A successful
 physical step releases that replay chain and retains the cumulative mesh
 work and latest regrid report.
 
-Automatic refinement for this source path, per-leaf timesteps and coupling
-these material coefficients to adaptive EMPIC remain open. Independent
-interface, damping, mesh continuation and resource qualification also remain
-open.
+Adaptive EMPIC also uses the permittivity and permeability Hodge with
+live particles and material-preserving regrids. Conductivity in that
+coupled model remains open. Automatic refinement for this prescribed
+source path, per-leaf timesteps, and independent interface, damping,
+mesh continuation and resource qualification also remain open.
+[Fixed material coefficients in EMPIC](ADAPTIVE_YEE_EMPIC.md#fixed-permittivity-and-permeability).
 
 ## Deposit prescribed particle paths
 

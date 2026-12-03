@@ -92,7 +92,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   of a straight Cartesian flight using exact quartic signs and root brackets.
   A single-contact reflection computes the stored inward velocity, opposite
   impulses and kinetic rounding at the exact physical normal.
-  [Annular contact query](docs/TOROIDAL_ANNULUS_HYBRID.md#cartesian-outward-contact-queries).
+  `toroidal_annulus_specular_drift` follows the remaining Cartesian flight
+  through successive stationary contacts using certified rational wall anchors.
+  [Annular drift](docs/TOROIDAL_ANNULUS_HYBRID.md#complete-stationary-specular-cartesian-drift).
 - `OpenHallHybrid` supports evolving scalar electron pressure with upwind
   electron-inlet enthalpy, exact thermal accounting and schema-2 restart.
   [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md).
@@ -142,12 +144,14 @@ records scoped verification and remaining exact-revision acceptance gates.
   for fixed material regions. Diagnostics report displacement flux and
   biased electrode reaction work. Schema 5 binds the regions across restart.
   [Composite dielectrics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity).
-- Adaptive electrostatic PIC accepts prescribed outward displacement on
-  Neumann faces, with exact Q1 loads, mixed conductor and dielectric support,
-  and schema-6 restart. [Prescribed flux](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#prescribed-outward-displacement).
+- Adaptive electrostatic PIC accepts constant or corner-profiled outward
+  displacement on Neumann faces, with exact Q1 loads and mixed conductor
+  and dielectric support. Schema 6 retains constant flux. Schema 7
+  replays the work of a nonconstant face profile. [Prescribed flux](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#prescribed-outward-displacement).
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
-  charge-conserving trajectory currents and synchronized restart.
+  charge-conserving trajectory currents and synchronized restart. Fixed
+  per-leaf permittivity and permeability survive material-preserving regrids.
   [Adaptive Yee EMPIC](docs/ADAPTIVE_YEE_EMPIC.md).
 - Adaptive Yee EMPIC supports repeated and simultaneous specular PEC contacts.
   The reflected paths supply current, and schema 2 retains the wall history.

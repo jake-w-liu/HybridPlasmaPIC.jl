@@ -449,7 +449,7 @@ export ToroidalAnnulusGrid, ToroidalAnnulusHybridPIC
 export ToroidalAnnulusStageReport, ToroidalAnnulusStepReport
 export load_toroidal_annulus_cold!, load_toroidal_annulus_rotating!
 export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics, read_toroidal_geqdsk
-export toroidal_annulus_contact, toroidal_annulus_specular_contact
+export toroidal_annulus_contact, toroidal_annulus_specular_contact, toroidal_annulus_specular_drift
 export to_logical, load_sheared_uniform!, sheared_hybrid_diagnostics
 export ToroidalGrid,
     gridsize,
