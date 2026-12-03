@@ -66,10 +66,25 @@ struct _TAHRotatingMaterialHistory{T}
     end
 end
 
+const _TAHWallRestitutionFace{T} = @NamedTuple{law::Symbol, coefficient::T}
+const _TAHWallThermalFace{T} = @NamedTuple{law::Symbol, temperature::T, seed::UInt64}
+const _TAHMixedWallFace{T} = Union{Symbol,_TAHWallRestitutionFace{T},_TAHWallThermalFace{T}}
+const _TAHMixedWalls{T} = NTuple{2,_TAHMixedWallFace{T}}
+
+struct _TAHMixedFlight{T}
+    walls::_TAHMixedWalls{T}
+    mass::_CompositeQ
+    step::Int
+    population::Int
+    marker::Int
+    id::UInt64
+end
+
 mutable struct _TAHMaterialPolicy{T}
     const max_wall_contacts::Int
     const thermal::Union{Nothing,_TAHAnnulusThermal{T}}
     const restitution::Union{Nothing,_TAHAnnulusRestitution{T}}
+    const mixed::Union{Nothing,_TAHMixedWalls{T}}
     history::Union{
         Nothing,
         _TAHMaterialHistory{T},
@@ -151,7 +166,13 @@ Base.hash(report::_TAHMaterialRecord, seed::UInt) =
 _tah_thermal_enabled(st) = st.material !== nothing && st.material.thermal !== nothing
 _tah_restitution(st) = st.material === nothing ? nothing : st.material.restitution
 _tah_restitution_enabled(st) = _tah_restitution(st) !== nothing
-_tah_material_has_heat(st) = _tah_thermal_enabled(st) || _tah_restitution_enabled(st)
+_tah_mixed_walls(st) = st.material === nothing ? nothing : st.material.mixed
+
+function _tah_material_has_heat(st)
+    mixed = _tah_mixed_walls(st)
+    mixed === nothing || return any(face -> face !== :specular, mixed)
+    return _tah_thermal_enabled(st) || _tah_restitution_enabled(st)
+end
 
 function _tah_thermal_rotation(st)
     thermal = st.material === nothing ? nothing : st.material.thermal
@@ -206,6 +227,29 @@ function _tah_material_add_wall(a, b)
     return merge(with_heat, (; mechanical = map(+, a.mechanical, b.mechanical)))
 end
 
+function _tah_mixed_wall_face(::Type{T}, face) where {T}
+    face === :specular && return face
+    face isa NamedTuple ||
+        throw(ArgumentError("annular wall face requires :specular or a restitution or thermal law"))
+    law = get(face, :law, nothing)
+    if law === :restitution && length(face) == 2 && haskey(face, :coefficient)
+        return (; law, coefficient = _tah_restitution_coefficient(T, face.coefficient))
+    end
+    if law === :thermal && length(face) == 3 && haskey(face, :temperature) && haskey(face, :seed)
+        value = face.temperature
+        value isa Real || throw(ArgumentError("annular wall temperature must be real"))
+        temperature = _require_finite_positive_real("annular wall temperature", value, T)
+        return (; law, temperature, seed = _tah_thermal_seed(face.seed))
+    end
+    throw(ArgumentError("annular wall face requires only its stationary law parameters"))
+end
+
+function _tah_mixed_wall_policy(::Type{T}, walls) where {T}
+    walls isa NamedTuple && length(walls) == 2 && haskey(walls, :inner) && haskey(walls, :outer) ||
+        throw(ArgumentError("annular wall_laws requires named inner and outer wall faces"))
+    return (_tah_mixed_wall_face(T, walls.inner), _tah_mixed_wall_face(T, walls.outer))
+end
+
 function _tah_material_policy(
     ::Type{T},
     boundary,
@@ -214,10 +258,11 @@ function _tah_material_policy(
     seed,
     angular_velocity,
     coefficient,
+    wall_laws,
 ) where {T}
-    boundary in (:reject, :specular, :thermal, :restitution) || throw(
+    boundary in (:reject, :specular, :thermal, :restitution, :mixed) || throw(
         ArgumentError(
-            "annular particle_boundary must be :reject, :specular, :thermal or :restitution",
+            "annular particle_boundary must be :reject, :specular, :thermal, :restitution or :mixed",
         ),
     )
     thermal = if boundary === :thermal
@@ -225,6 +270,14 @@ function _tah_material_policy(
     else
         temperature === nothing && seed === nothing && angular_velocity === nothing || throw(
             ArgumentError("annular wall temperature, seed and angular velocity require :thermal"),
+        )
+        nothing
+    end
+    mixed = if boundary === :mixed
+        _tah_mixed_wall_policy(T, wall_laws)
+    else
+        wall_laws === nothing || throw(
+            ArgumentError("annular wall_laws requires particle_boundary=:mixed"),
         )
         nothing
     end
@@ -239,7 +292,7 @@ function _tah_material_policy(
     boundary === :reject && return nothing
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
-    return _TAHMaterialPolicy{T}(Int(max_wall_contacts), thermal, restitution, nothing)
+    return _TAHMaterialPolicy{T}(Int(max_wall_contacts), thermal, restitution, mixed, nothing)
 end
 
 function _tah_material_start!(st, stage)
@@ -291,14 +344,58 @@ _tah_material_event(k, i, event::_TAHSpecularDriftEvent) = _TAHMaterialWallEvent
 _tah_material_event(k, i, event::_TAHThermalDriftEvent) =
     _TAHThermalMaterialWallEvent(k, i, event.contact, event.specific_ion_heat)
 
+_tah_drift_events(::Type{T}, ::_TAHMixedFlight{T}) where {T} = _TAHThermalDriftEvent{T}[]
+_tah_drift_event(event, heat, ::_TAHMixedFlight) = _TAHThermalDriftEvent(event, heat)
+
+function _tah_drift_contact(
+    mesh::ToroidalAnnulusGrid{T},
+    p::_TAHDriftPoint,
+    v::_TAHDriftPoint,
+    h::_CompositeQ,
+    result,
+    budget::_TAHDriftPoint,
+    flight::_TAHMixedFlight{T},
+    ordinal::Int,
+) where {T}
+    wall = flight.walls[first(result).face]
+    if wall isa _TAHWallThermalFace{T}
+        return _tah_thermal_contact(
+            mesh,
+            p,
+            v,
+            result,
+            budget,
+            flight,
+            wall.temperature,
+            wall.seed,
+            zero(T),
+            ordinal,
+        )
+    elseif wall isa _TAHWallRestitutionFace{T}
+        return _tah_restitution_contact(mesh, p, v, h, result, budget, wall.coefficient, ordinal)
+    end
+    return _tah_drift_contact(mesh, p, v, h, result, budget, nothing, ordinal)
+end
+
 function _tah_material_flight(st, p, k, i, step)
     material = st.material
     material === nothing && return nothing
     restitution = material.restitution
     restitution === nothing || return restitution
+    walls = material.mixed
+    if walls !== nothing
+        all(face -> face === :specular, walls) && return nothing
+        return _TAHMixedFlight{typeof(p.m)}(walls, _exact_rational(p.m), step, k, i, p.id[i])
+    end
     thermal = material.thermal
     thermal === nothing && return nothing
     return _TAHThermalFlight(thermal, _exact_rational(p.m), step, k, i, p.id[i])
+end
+
+function _tah_wall_face_coefficient(restitution, wall, face)
+    restitution === nothing || return restitution.coefficient[face]
+    wall isa _TAHWallRestitutionFace && return wall.coefficient
+    return nothing
 end
 
 function _tah_material_wall_ledger(st, events, h)
@@ -307,7 +404,8 @@ function _tah_material_wall_ledger(st, events, h)
     previous = (0, 0, -one(_CompositeQ))
     rotation = _tah_thermal_rotation(st)
     restitution = _tah_restitution(st)
-    has_heat = rotation !== nothing || restitution !== nothing
+    mixed = _tah_mixed_walls(st)
+    has_heat = _tah_material_has_heat(st)
     rotating = rotation !== nothing && any(!_particle_stored_zero, rotation)
     totals = _tah_material_zero_wall(st)
     budget = _tah_drift_anchor_budget(st.mesh)
@@ -348,8 +446,12 @@ function _tah_material_wall_ledger(st, events, h)
         wall = map(-, vin, vout)
         heat = _tah_event_heat(entry)
         isfinite(heat) || throw(ArgumentError("annular material contact heat is nonfinite"))
-        if restitution !== nothing
-            elastic = isone(restitution.coefficient[face])
+        material_face = mixed === nothing ? nothing : mixed[face]
+        coefficient = _tah_wall_face_coefficient(restitution, material_face, face)
+        if material_face === :specular
+            iszero(heat) || throw(ArgumentError("annular specular contact must have zero heat"))
+        elseif coefficient !== nothing
+            elastic = isone(coefficient)
             (elastic ? iszero(heat) : heat < 0) ||
                 throw(ArgumentError("annular restitution heat must match a passive wall"))
         end
@@ -573,12 +675,16 @@ function _tah_material_history_valid(st, history, report, count, h)
     mechanical = _tah_material_mechanical(history.wall)
     rotation = _tah_thermal_rotation(st)
     restitution = _tah_restitution(st)
-    if restitution !== nothing
+    mixed = _tah_mixed_walls(st)
+    if restitution !== nothing || mixed !== nothing
         recent_heat = _tah_material_heat(wall)
         for side = 1:2
-            elastic = isone(restitution.coefficient[side])
+            material_face = mixed === nothing ? nothing : mixed[side]
+            coefficient = _tah_wall_face_coefficient(restitution, material_face, side)
+            material_face !== :specular && coefficient === nothing && continue
+            elastic = material_face === :specular || isone(coefficient)
             (elastic ? iszero(heat[side]) : heat[side] <= recent_heat[side] <= 0) || throw(
-                ArgumentError("annular cumulative restitution heat differs from a passive wall"),
+                ArgumentError("annular cumulative stationary heat differs from its face law"),
             )
         end
     end

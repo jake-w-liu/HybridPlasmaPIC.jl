@@ -62,7 +62,7 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
         refresh_rtol=sqrt(eps(T)), rf_heating=nothing,
         particle_boundary=:reject, max_wall_contacts=4096,
         wall_temperature=nothing, wall_seed=nothing, wall_angular_velocity=nothing,
-        wall_restitution=nothing)
+        wall_restitution=nothing, wall_laws=nothing)
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
@@ -74,6 +74,9 @@ The optional `wall_angular_velocity=(inner, outer)` gives signed rotation about
 the Cartesian z axis for the thermal walls. The restitution policy requires
 `wall_restitution=(inner, outer)` with coefficients in `(0, 1]`. It dissipates
 normal drift kinetic energy at a stationary wall.
+The `:mixed` policy takes `wall_laws=(inner=..., outer=...)`. Each face can
+be `:specular`, `(law=:restitution, coefficient=e)`, or
+`(law=:thermal, temperature=Twall, seed=seed)`. Both faces are stationary.
 """
 mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const mesh::M
@@ -274,6 +277,20 @@ function _tah_configuration(st)
             ),
         )
     end
+    mixed = _tah_mixed_walls(st)
+    if mixed !== nothing
+        config = merge(
+            config,
+            (
+                time_policy = :collective_frozen_position_rk4_mixed_wall_drift_rk4,
+                material_policy = :independent_stationary_annular_wall_laws,
+                wall_laws = (inner = mixed[1], outer = mixed[2]),
+            ),
+        )
+        if any(face -> face isa _TAHWallThermalFace, mixed)
+            config = merge(config, (wall_runtime = _collisional_runtime(),))
+        end
+    end
     heat = st.rf_heating
     return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
 end
@@ -453,6 +470,7 @@ function ToroidalAnnulusHybridPIC(
     wall_seed = nothing,
     wall_angular_velocity = nothing,
     wall_restitution = nothing,
+    wall_laws = nothing,
 ) where {T}
     _tah_geometry(mesh)
     heat = _tah_rf_bind(mesh, rf_heating)
@@ -464,6 +482,7 @@ function ToroidalAnnulusHybridPIC(
         wall_seed,
         wall_angular_velocity,
         wall_restitution,
+        wall_laws,
     )
     closure isa EvolvingElectrons{T} ||
         throw(ArgumentError("annular hybrid requires grid-precision EvolvingElectrons"))
