@@ -59,6 +59,12 @@ Positive constant power uses schema 9. Both layouts derive the exact energy
 supplied from the saved accepted source clock and replay the midpoint with
 the resulting available energy. Canonical zero uses schema 8.
 
+The [ideal isothermal collisional wrapper](DISTRIBUTED_COLLISIONAL_HYBRID.md)
+uses schema 10. The manifest and each rank record bind the fixed
+source interval, seed, initialization epoch and accepted source count.
+The stored source clock must agree with the completed field clock and
+the replayed sequence of represented fixed intervals.
+
 Each rank stores the eighteen common physical scalar arrays:
 
 - B and E, three components each;

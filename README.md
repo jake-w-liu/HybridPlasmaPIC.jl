@@ -535,6 +535,10 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   per-rank RNG/physical restart. Uses zero background, required neutrality,
   explicit grid DC projection and matching positive normalization. Source-reviewed
   only; [scope and deferred acceptance](docs/DISTRIBUTED_COLLISIONAL_EMPIC.md).
+- `distributed_collisional_hybrid(inner, species; dt, collision_seed, coulomb_log,
+  epsilon0, weight_to_number)` — native periodic isothermal CIC hybrid with
+  a global-cell ion Coulomb source, carried Ohm refresh and schema-10
+  matching or changed-layout restart. [Model and pending qualification](docs/DISTRIBUTED_COLLISIONAL_HYBRID.md).
 - `collide_bgk!(ps, ν, dt)` — BGK relaxation toward the set's own drifting
   Maxwellian, conserving momentum and energy exactly.
 - `collide_neutral_mcc!` / `ionize_mcc!` — Monte-Carlo elastic scattering off
