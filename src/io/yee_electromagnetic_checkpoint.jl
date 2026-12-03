@@ -428,8 +428,9 @@ function _ye_validate_specular_checkpoint(
         factors,
         duration,
     )
-    recorded = receipt isa _YeeEMMultiReflectionReceipt ?
-               (contacts = receipt.contacts, legs = receipt.legs) : receipt.contacts
+    recorded =
+        receipt isa _YeeEMMultiReflectionReceipt ?
+        (contacts = receipt.contacts, legs = receipt.legs) : receipt.contacts
     isequal(contacts, recorded) && isequal(impulse, s.last_impulse) ||
         throw(ArgumentError("checkpoint specular wall contacts or current differ on replay"))
     _yee_candidate_step!(closing, receipt.fields, st.g, s.last_dt, st.c, impulse)
@@ -668,8 +669,7 @@ function archive_run(
     st::YeeElectromagneticPIC,
     species;
     boundary_desc::AbstractString = if _ye_restitution_coefficients(st) !== nothing
-        _ye_multi_reflection(st) ?
-        "closed PEC with bounded multi-contact stationary restitution" :
+        _ye_multi_reflection(st) ? "closed PEC with bounded multi-contact stationary restitution" :
         "closed PEC with stationary passive restitution"
     elseif st._specular !== nothing
         _ye_multi_reflection(st) ?

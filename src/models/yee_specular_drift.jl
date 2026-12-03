@@ -19,8 +19,7 @@ function _ye_record_reflection!(
 )
     wall_heat = mass * (incoming^2 - ideal^2) / 2
     rounding = outgoing === nothing ? zero(ideal) : mass * (outgoing^2 - ideal^2) / 2
-    wall_heat >= 0 ||
-        throw(ArgumentError("electromagnetic wall must have nonnegative ideal heat"))
+    wall_heat >= 0 || throw(ArgumentError("electromagnetic wall must have nonnegative ideal heat"))
     push!(
         contacts,
         _YeeEMMultiReflectionContact((contact, incoming, ideal, outgoing, wall_heat, rounding)),
@@ -140,19 +139,19 @@ function _ye_specular_drift!(
                 Q(endpoint), duration
             else
                 if hit_count == max_contacts
-                    message = max_contacts == 1 ?
-                              "specular electromagnetic drift reaches a second wall" :
-                              "electromagnetic reflected drift exceeds max_wall_contacts"
+                    message =
+                        max_contacts == 1 ?
+                        "specular electromagnetic drift reaches a second wall" :
+                        "electromagnetic reflected drift exceeds max_wall_contacts"
                     throw(ArgumentError(message))
                 end
                 plate = face == 1 ? zero(limit) : limit
                 travel = (plate - x) / normal
-                0 < travel < remaining ||
-                    throw(
-                        ArgumentError(
-                            "specular electromagnetic drift requires a strict interior contact time",
-                        ),
-                    )
+                0 < travel < remaining || throw(
+                    ArgumentError(
+                        "specular electromagnetic drift requires a strict interior contact time",
+                    ),
+                )
                 ideal = plate
                 hit_count == 0 && (mass = Q(ps.m) * weight)
                 plate, elapsed + travel
@@ -190,8 +189,9 @@ function _ye_specular_drift!(
                     )
                     if last_loss !== nothing
                         measured = mass * (initial_normal^2 - outgoing^2) / 2
-                        measured >= 0 && accumulated_loss + last_loss == measured ||
-                            throw(ArgumentError("electromagnetic reflected drift wall loss differs"))
+                        measured >= 0 && accumulated_loss + last_loss == measured || throw(
+                            ArgumentError("electromagnetic reflected drift wall loss differs"),
+                        )
                     end
                     stored
                 end
@@ -295,7 +295,10 @@ function _ye_specular_wall_status(
     if receipt isa _YeeEMMultiReflectionReceipt
         return merge(
             report,
-            (legs = copy(receipt.legs), represented_kinetic_loss = sum(report.wall_energy_transfer)),
+            (
+                legs = copy(receipt.legs),
+                represented_kinetic_loss = sum(report.wall_energy_transfer),
+            ),
         )
     end
     return report

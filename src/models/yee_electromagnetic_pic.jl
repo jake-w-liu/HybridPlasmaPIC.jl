@@ -263,10 +263,8 @@ const _YeeEMReflectionLeg = @NamedTuple{
     normal::_YeeLayerQ,
 }
 
-const _YeeEMMultiReflectionTrace = @NamedTuple{
-    contacts::Vector{_YeeEMMultiReflectionContact},
-    legs::Vector{_YeeEMReflectionLeg},
-}
+const _YeeEMMultiReflectionTrace =
+    @NamedTuple{contacts::Vector{_YeeEMMultiReflectionContact}, legs::Vector{_YeeEMReflectionLeg}}
 
 struct _YeeEMMultiReflectionReceipt{T}
     time::T
@@ -302,7 +300,12 @@ function _YeeEMReflectingWall(coefficients, ::Type{R}, max_contacts::Int) where 
     )
 end
 
-function _ye_reflecting_configuration(::Type{T}, boundary, normal_restitution, max_contacts) where {T}
+function _ye_reflecting_configuration(
+    ::Type{T},
+    boundary,
+    normal_restitution,
+    max_contacts,
+) where {T}
     limit = _require_positive_intlike("max_wall_contacts", max_contacts)
     if boundary !== :specular
         normal_restitution === nothing && limit == 1 || throw(
@@ -471,7 +474,8 @@ function YeeElectromagneticPIC(
     particle_boundary === :specular &&
         conductive_layer !== nothing &&
         throw(ArgumentError("specular electromagnetic walls require conductive_layer=nothing"))
-    specular = _ye_reflecting_configuration(T, particle_boundary, normal_restitution, max_wall_contacts)
+    specular =
+        _ye_reflecting_configuration(T, particle_boundary, normal_restitution, max_wall_contacts)
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])
