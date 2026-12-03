@@ -93,7 +93,8 @@ function _ayhym_configuration(
     resistivity = operator._resistivity
     resistivity === nothing || (configuration = (; configuration..., resistivity))
     if diffusion !== nothing
-        policy = if diffusion.diffusivity isa _AYHYMHeatSpitzer
+        diffusivity = _ayhym_diffusivity(diffusion)
+        policy = if diffusivity isa _AYHYMHeatSpitzer
             resistivity === nothing ? :leaf_spitzer_diffusion_v1 :
             :leaf_joule_work_and_spitzer_diffusion_v1
         else
@@ -102,7 +103,7 @@ function _ayhym_configuration(
         configuration = (;
             configuration...,
             electron_heat_policy = policy,
-            electron_diffusivity = _ayhym_diffusivity_record(diffusion.diffusivity),
+            electron_diffusivity = _ayhym_diffusivity_record(diffusivity),
         )
         cap = diffusion.flux_cap
         return cap === nothing ? configuration : (; configuration..., electron_heat_flux_cap = cap)
