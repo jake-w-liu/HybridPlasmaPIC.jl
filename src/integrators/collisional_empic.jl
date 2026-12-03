@@ -451,11 +451,12 @@ end
     set_empic_schedule!(state::CollisionalEMPICStepper; species_stride=nothing,
                        species_dt=nothing, species_adaptive=nothing,
                        species_dt_min=nothing, schedule_limits=nothing,
-                       event_budget=nothing)
+                       event_budget=nothing, error_control=nothing)
 
-Change future dividing strides or persistent event proposals for an
-integer-endpoint collision owner. The field substep count, completed velocity
-intervals and any pending kick deadlines stay fixed.
+Change future dividing strides or persistent proposals at a completed collision
+boundary. With a full-time endpoint source, `error_control` updates the future
+field controller through its existing proposal policy. The field substep
+count, completed intervals and current pending deadlines stay fixed.
 """
 function set_empic_schedule!(
     st::CollisionalEMPICStepper;
@@ -465,6 +466,7 @@ function set_empic_schedule!(
     species_dt_min = nothing,
     schedule_limits = nothing,
     event_budget = nothing,
+    error_control = nothing,
 )
     _acquire_collisional_empic!(st)
     try
@@ -488,6 +490,7 @@ function set_empic_schedule!(
             species_dt_min,
             schedule_limits,
             event_budget,
+            error_control,
         )
         return st
     finally

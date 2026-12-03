@@ -179,6 +179,9 @@ accepted macro endpoint positions and velocities and the represented duration
 passed to the macro call. There is no extra field interval or half-kick. The
 controller's subinterval clock and the accumulated represented duration of its
 accepted intervals remain available separately.
+Use `set_empic_schedule!(state; error_control=proposal)` at a completed
+boundary to change future controller settings while preserving the admitted
+policy and receipt of the last macro.
 
 The stored E, B, continuity-projected current, raw transverse source and charge
 rows come from the accepted field branch. They remain the same after scattering.
