@@ -456,16 +456,54 @@ velocities, because straight flight keeps the velocity fixed. The
 stationary specular wall has zero material heat. The drift reports the
 path and receipts independently of the field and checkpoint state.
 
+### Material phase and CIC handoff
+
+`HybridPlasmaPIC.toroidal_annulus_material_phase(mesh, X)` keeps the exact
+Cartesian `position` and derives its mesh-precision `logical` view.
+Use `coordinates=:logical` to lift initial logical coordinates into the
+exact physical annulus. That lift gives the radial endpoints their original
+wall radii and uses two exact unit rational directions. The Cartesian
+position then owns the phase for the rest of the material evolution.
+
+The inverse classifies the original Cartesian point using both exact
+radial-level comparisons. At a physical wall it returns the matching
+logical endpoint. In the interior it rounds the radial offset directly from
+comparisons at `r_inner+offset`, before any cancellation with a rounded
+minor radius. The angular components are deterministic half-open mesh views
+from scaled meridional and toroidal directions. They feed interpolation,
+while the exact Cartesian coordinates feed contact, position and drift.
+`wall` maintains the exact physical classification even when an interior
+point's rounded logical offset coincides with an endpoint.
+
+Pass a material phase to `toroidal_annulus_specular_drift` in place of
+the Cartesian position. The call checks that both representations agree,
+runs the drift on the exact Cartesian position and returns a new `phase`
+prepared from the exact endpoint. A zero-duration drift retains the same
+Cartesian value. Passing `result.phase` into the next step preserves the
+material path without lifting the rounded view back to Cartesian space.
+
+`HybridPlasmaPIC.toroidal_annulus_material_stencil(mesh, phase)` returns
+one-based node pairs and exact complementary CIC weights for each axis.
+It uses the actual stored mesh nodes and the periodic angular seam. The
+three-dimensional product weights sum to one exactly. Applying the same
+weights to both deposition and gathering gives adjoint pairing before
+materializing the grid density, current or gathered field. The chart and
+stencil handoff applies to the new material phase. The existing smooth
+RK4 solver continues to use its original represented stencil arithmetic.
+
 An opt-in coupled map can compose a fixed-position ion/field source half,
 one full material drift, and another fixed-position source half. The
 current `_tah_rhs!` deposits all logical marker positions and evaluates
 the ion and field rates together, while `_tah_affine!` applies all of
-those rates in the same smooth RK4 update. The coupled map needs a
-synchronized Cartesian-to-logical phase representation, a charge
-deposition policy for the recorded anchor correction, and a combined
-work report and checkpoint phase for both source halves and the wall
-events. The current `_tah_step_report` represents one four-stage work
-quadrature. [Coupled model source](../src/models/toroidal_annulus_hybrid_pic.jl)
+those rates in the same smooth RK4 update. A frozen-field particle Boris
+kick alone omits the coupled current, pressure and flux response during
+each source half. Connecting the material phase requires private ownership
+of the Cartesian coordinates for each bound marker, using the same material
+stencil in both deposition and gathering, and accounting for the recorded
+anchor displacement if a path-continuity current is used. It also requires
+a combined work report and checkpoint phase for the two source halves and
+the wall events. The current `_tah_step_report` represents one four-stage
+work quadrature. [Coupled model source](../src/models/toroidal_annulus_hybrid_pic.jl)
 
 ## Work observations, rollback and complete restart
 
@@ -570,6 +608,10 @@ frozen revision, in both admitted precisions:
   the displacement enclosure, positive residual progress, represented
   impulse and kinetic closure, and exact-position continuation. Include
   zero duration, endpoint contacts and contact-budget rejection.
+- Material chart endpoints on both walls and at both angular seams, exact
+  Cartesian continuation after an irrational contact, interior positions
+  that round to a radial endpoint, and exact CIC partition and adjoint
+  pairing at nodes, seams and off-grid material positions.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
@@ -586,6 +628,7 @@ Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annul
 [Cartesian contact query](../src/models/toroidal_annulus_contacts.jl),
 [single-contact specular reflection](../src/models/toroidal_annulus_specular.jl),
 [complete specular drift](../src/models/toroidal_annulus_specular_drift.jl),
+[material phase and CIC handoff](../src/coupling/toroidal_annulus_material_phase.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and

@@ -201,13 +201,8 @@ end
 function _tah_cartesian_flight(mesh::ToroidalAnnulusGrid{T}, point, velocity, duration; exact_point = false) where {T}
     _tah_geometry(mesh)
     Q = _exact_rational
-    p = map(point) do x
-        if exact_point && x isa _CompositeQ
-            isfinite(x) || throw(ArgumentError("annular flight position must be finite"))
-            return x
-        end
-        Q(_require_finite_real("annular flight position", x, T))
-    end
+    p = exact_point ? map(x -> _tah_exact_cartesian_component(T, x), point) :
+        map(x -> Q(_require_finite_real("annular flight position", x, T)), point)
     v = map(x -> _require_finite_real("annular flight velocity", x, T), velocity)
     h = _require_finite_real("annular flight duration", duration, T)
     duration >= 0 && (iszero(duration) || !iszero(h)) ||

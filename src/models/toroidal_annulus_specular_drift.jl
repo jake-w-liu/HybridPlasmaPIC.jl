@@ -111,9 +111,34 @@ function toroidal_annulus_specular_drift(
     duration::Real;
     max_wall_contacts::Integer = 4096,
 ) where {T}
+    p, v, h = _tah_cartesian_flight(mesh, point, velocity, duration; exact_point = true)
+    return _tah_run_specular_drift(mesh, p, v, h, max_wall_contacts)
+end
+
+"""
+    toroidal_annulus_specular_drift(mesh, phase::ToroidalAnnulusMaterialPhase, velocity, duration; max_wall_contacts=4096)
+
+Run the same Cartesian material drift from a checked material phase and add
+its final synchronized chart phase to the result as `phase`. Drift always
+starts from `phase.position`. The logical view is prepared from the exact
+endpoint and never converted back into a flight position.
+"""
+function toroidal_annulus_specular_drift(
+    mesh::ToroidalAnnulusGrid{T},
+    phase::ToroidalAnnulusMaterialPhase{T},
+    velocity::NTuple{3,Real},
+    duration::Real;
+    max_wall_contacts::Integer = 4096,
+) where {T}
+    p, v, h = _tah_cartesian_flight(mesh, phase.position, velocity, duration; exact_point = true)
+    _tah_material_validate(mesh, phase)
+    drift = _tah_run_specular_drift(mesh, p, v, h, max_wall_contacts)
+    return merge(drift, (; phase = _tah_material_phase(mesh, drift.position)))
+end
+
+function _tah_run_specular_drift(mesh::ToroidalAnnulusGrid{T}, p, v, h, max_wall_contacts) where {T}
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
-    p, v, h = _tah_cartesian_flight(mesh, point, velocity, duration; exact_point = true)
     Q = _exact_rational
     xy = Q(mesh.R0) + Q(mesh.r_outer)
     vertical = Q(mesh.elongation) * Q(mesh.r_outer)
