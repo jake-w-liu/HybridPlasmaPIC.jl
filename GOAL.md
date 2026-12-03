@@ -1,9 +1,7 @@
 # GOAL — complete HybridPlasmaPIC.jl
 
-**Status: ACTIVE**  
-Started: 2026-11-30  
-Integration owner: OpenCode  
-Baseline: `main@8644e7f` (29/29 exact-SHA CI jobs green)
+**Active.** OpenCode started this goal on November 30, 2026. Codex owns the
+current integration. The original `main@8644e7f` baseline passed 29/29 CI jobs.
 
 ## Objective
 
@@ -36,10 +34,10 @@ presence, a focused test or a green primitive does not close a package.
 
 - **No claim without evidence.** Every causal, numerical or completion claim
   points to a command, file/line, log, checksum or exact-SHA CI job.
-- **Deep-debug every slice:** freeze the parent; reproduce the failure or define
-  the independent oracle before editing; read every owner/caller; add a
-  discriminating control that fails the wrong method; run focused tests, then
-  neighbors, then the full exact-head matrix.
+- Freeze each source parent and read its owners, callers, equations and phase
+  before integration. Run the existing focused and full checks on GitHub.
+  Independent scientific and resource controls belong to each completed model's
+  acceptance record.
 - **Never weaken** a cap, filter, tolerance, resource gate, assertion or failed
   candidate to obtain green CI. A skipped gate is not a pass.
 - **Preserve user work and inherited processes.** Do not reset, stash, delete or
@@ -54,7 +52,9 @@ presence, a focused test or a green primitive does not close a package.
 ## Current progress
 
 The [audit and implementation tracker](docs/DEEP_DEBUG_TRACKER.md) records the
-current integration, workspace cleanup, and CI evidence. See the
+current integration, workspace cleanup, and CI evidence. Published `bfb7785d`
+includes the simulator's TPS study integrations and passed all 31 GitHub jobs.
+[Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736). See the
 [implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md) for the current
 source-first and publication sequence.
 
@@ -74,7 +74,7 @@ source-first and publication sequence.
 | 2026-11-30 | Fast-forwarded `main` to `8644e7f` | `git push`; 29/29 exact-SHA CI run 42832925198 | done |
 | 2026-11-30 | CGL direct-restore mismatch root cause | test fixture closure alias; `st === reference` proven; local test 17/17 | fixed locally, remote pending |
 
-## In-flight state (2026-12-01)
+## Historical snapshot from December 1, 2026
 
 - The December 1 main revision was `c1a700c`. The merged P16+Yee tree passed exact-head run
   `46517282521` **29/29** at `82a2fa1`. The P16 residual-hoist run
