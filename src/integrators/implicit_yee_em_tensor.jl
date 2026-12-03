@@ -50,7 +50,8 @@ function _pyee_charge!(out::Array{_PyeeRational,D}, species, g::YeeGrid{D}, shap
         for d = 1:D
             _pyee_tensor_stencil!(nodes[d], nothing, Q(ps.x[d][p]), h[d], g.n[d], a, twoa2)
         end
-        for terms in Iterators.product(nodes...)
+        for row in CartesianIndices(map(length, nodes))
+            terms = ntuple(d -> nodes[d][row[d]], Val(D))
             out[CartesianIndex(map(first, terms))] += charge * prod(last, terms)
         end
     end
@@ -107,7 +108,13 @@ function _pyee_tensor_samples(f, knots, x::NTuple{D}, travel, h, a, limit) where
     return nothing
 end
 
-function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
+function _pyee_couple!(
+    w::_CompatibleYeeWork{T,D},
+    species,
+    g::YeeGrid{D,T},
+    shape::YeeTriangularCloud,
+    limit::Int,
+) where {T,D}
     Q = _exact_rational
     h, a = map(Q, g.dx), Q(shape.half_width)
     twoa2 = 2a^2
@@ -135,7 +142,8 @@ function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
                 # In 2D the in-plane magnetic rows share the in-plane E bases.
                 magnetic_component = D == 2 && c <= 2 ? 3 - c : 0
                 bound_scale = c <= D ? path_bound[c] : zero(_PyeeRational)
-                for terms in Iterators.product(electric...)
+                for stencil_row in CartesianIndices(map(length, electric))
+                    terms = ntuple(d -> electric[d][stencil_row[d]], Val(D))
                     i = CartesianIndex(map(first, terms))
                     coefficient = weight * prod(last, terms)
                     w.exact_current[c][i] += flux[c] * coefficient
@@ -157,7 +165,8 @@ function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
             end
             for c = (D == 2 ? 3 : 1):3
                 magnetic = ntuple(d -> _yee_node(false, c, d) ? nodes[d] : edges[d], Val(D))
-                for terms in Iterators.product(magnetic...)
+                for stencil_row in CartesianIndices(map(length, magnetic))
+                    terms = ntuple(d -> magnetic[d][stencil_row[d]], Val(D))
                     i = CartesianIndex(map(first, terms))
                     w.Bp[c][row] += w.mean_B[c][i] * weight * prod(last, terms)
                 end

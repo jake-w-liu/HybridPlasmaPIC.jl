@@ -73,7 +73,7 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))
     event = version in (3, 5) ? inner.event_phase : nothing
-    phase = st.variable_dt ? s.source_phase : nothing
+    phase = get(s, :source_phase, nothing)
     _validate_radiating_empic_source_phase(
         st,
         phase,
@@ -109,7 +109,7 @@ function _restore_checkpoint_state!(st::RadiatingEMPICStepper, species::Abstract
     _validate_radiating_empic_binding(st, species; values = false)
     _validate_checkpoint_state(s, st)
     ledger = deepcopy(s.ledger)
-    phase = st.variable_dt ? deepcopy(s.source_phase) : nothing
+    phase = deepcopy(get(s, :source_phase, nothing))
     # Preserve the collection's alias checks against the original incoming arrays.
     # It detaches the inner payload after those checks and before publication.
     _restore_checkpoint_state!(st.inner, st.species, s.inner)

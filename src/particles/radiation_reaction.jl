@@ -448,6 +448,8 @@ end
         p.usable ? _radiation_native_factor(vf, p, Val(true)) : (1.0, false)
     else
         p = plan.wide
+        p isa _RadiationNative{Float64} ||
+            throw(ArgumentError("wider radiation evaluation requires Float64 constants"))
         p.usable ? _radiation_native_factor(vf, p, Val(false)) : (1.0, false)
     end
     factor = ok ? F : _radiation_scaled_factor(vf, plan.scaled)

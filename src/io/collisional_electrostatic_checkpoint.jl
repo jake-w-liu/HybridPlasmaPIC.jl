@@ -27,8 +27,13 @@ function _collisional_espic_checkpoint_policy(st)
     return (schema = 1, split = 1, position = :new_integer, velocity = :carried_half)
 end
 
-_collisional_espic_saved_last_dt(s, st) =
-    _collisional_espic_synchronous(st) ? s.source_last_dt : s.inner.last_dt
+function _collisional_espic_saved_last_dt(s, st)
+    _collisional_espic_synchronous(st) || return s.inner.last_dt
+    source_last_dt = get(s, :source_last_dt, nothing)
+    source_last_dt === nothing &&
+        throw(ArgumentError("synchronous collisional ES checkpoint requires its source timestep"))
+    return source_last_dt
+end
 
 function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVector)
     _validate_collisional_espic_binding(st, species)

@@ -304,7 +304,7 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
         (w.solver = _implicit_hybrid_solver(T, dimension, st.controls.memory))
     return nothing
 end
-function _pyee_owned_arrays(st)
+function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
     w = st.work
     return (
         _pyee_fields(st.fields)...,
@@ -352,7 +352,7 @@ function _pyee_owned_arrays(st)
         _gmres_workspace_arrays(w.solver)...,
     )
 end
-function _pyee_storage(st)
+function _pyee_storage(st::ImplicitYeeEMPICStepper)
     n, w, ns = st.g.n, st.work, length(st.owners)
     all(
         a -> axes(a, 1) == Base.OneTo(ns),
