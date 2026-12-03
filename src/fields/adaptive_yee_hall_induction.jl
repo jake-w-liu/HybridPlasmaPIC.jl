@@ -55,6 +55,12 @@ function _ayhi_edge_solve(
     return values
 end
 
+function _ayhi_sample_current(basis, edge_current)
+    return ntuple(Val(3)) do d
+        sum(i -> edge_current[i] * basis[i][d], 1:6)
+    end
+end
+
 function _ayhi_tetra_load!(
     local_hall::Vector{_CompositeQ},
     local_motional::Vector{_CompositeQ},
@@ -63,13 +69,15 @@ function _ayhi_tetra_load!(
     magnetic::AbstractVector{_CompositeQ},
     inverse_density::_CompositeQ,
     ion_velocity::Union{Nothing,_AdaptiveYeeVector},
+    edge_ion_current::Union{Nothing,NTuple{6,_CompositeQ}},
 )
     gradients = _ayc_gradients(tet)
     local_flux = map(row -> _ayt_incidence_sum(row, magnetic), tet.magnetic)
     hall_active = any(!iszero, edge_current)
+    motion_active = ion_velocity !== nothing || edge_ion_current !== nothing
     ion_power = zero(_CompositeQ)
     fill!(local_hall, zero(_CompositeQ))
-    ion_velocity === nothing || fill!(local_motional, zero(_CompositeQ))
+    motion_active && fill!(local_motional, zero(_CompositeQ))
     for (barycentric, weight) in _AYHI_CUBATURE
         basis = map(_AYC_TETRA_EDGES) do edge
             i, j = edge
@@ -81,24 +89,28 @@ function _ayhi_tetra_load!(
             return sum(a -> barycentric[a] * tet.points[a][d], 1:4)
         end
         field = _ayc_magnetic_from_local_flux(tet, point, local_flux)
+        sample_velocity = if edge_ion_current === nothing
+            ion_velocity
+        else
+            ion_current = _ayhi_sample_current(basis, edge_ion_current)
+            map(value -> value * inverse_density, ion_current)
+        end
         volume_weight = weight * tet.volume
         if hall_active
             # Use the same Whitney basis for the reconstructed current and
             # both transpose loads. The cross product does no Hall work.
-            current = ntuple(Val(3)) do d
-                return sum(i -> edge_current[i] * basis[i][d], 1:6)
-            end
+            current = _ayhi_sample_current(basis, edge_current)
             force = _ayc_cross(current, field)
             hall_weight = volume_weight * inverse_density
             for i in eachindex(local_hall)
                 local_hall[i] += hall_weight * _ayc_dot(basis[i], force)
             end
-            if ion_velocity !== nothing
-                ion_power += volume_weight * _ayc_dot(ion_velocity, force)
+            if sample_velocity !== nothing
+                ion_power += volume_weight * _ayc_dot(sample_velocity, force)
             end
         end
-        if ion_velocity !== nothing
-            motional = _ayc_cross(field, ion_velocity) # -u_i × B
+        if sample_velocity !== nothing
+            motional = _ayc_cross(field, sample_velocity) # -u_i × B
             for i in eachindex(local_motional)
                 local_motional[i] += volume_weight * _ayc_dot(basis[i], motional)
             end
@@ -128,6 +140,33 @@ function _ayhi_ion_velocity(operator, velocity)
     return all(iszero, value) ? nothing : value
 end
 
+struct _AdaptiveYeeWeakIonCurrent
+    rate::Vector{_CompositeQ}
+    cochain::Vector{_CompositeQ}
+end
+
+function _ayhi_ion_sources(operator, ion_velocity, weak_ion_current)
+    if weak_ion_current === nothing
+        return _ayhi_ion_velocity(operator, ion_velocity), nothing
+    end
+    ion_velocity === nothing ||
+        throw(ArgumentError("choose either ion_velocity or weak_ion_current"))
+    weak_ion_current isa AbstractVector ||
+        throw(ArgumentError("weak_ion_current must be an edge vector of current rates"))
+    free = operator._hodge.free_edges
+    rate = collect(_ayt_values(weak_ion_current, length(free)))
+    all(i -> free[i] || iszero(rate[i]), eachindex(rate)) ||
+        throw(ArgumentError("weak_ion_current must be zero on constrained PEC edges"))
+    return nothing, rate
+end
+
+_ayhi_reconstruct_ion_current(operator, ::Nothing) = nothing
+
+function _ayhi_reconstruct_ion_current(operator, rate::Vector{_CompositeQ})
+    cochain = _ayhi_edge_solve(operator, rate, "prescribed ion current")
+    return _AdaptiveYeeWeakIonCurrent(rate, cochain)
+end
+
 _ayhi_leaf_velocity(::Nothing, cell) = nothing
 _ayhi_leaf_velocity(velocity::_AdaptiveYeeVector, cell) = velocity
 
@@ -146,13 +185,18 @@ function _ayhi_scatter_load!(load, free, rows, samples)
     return nothing
 end
 
-function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity)
+function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity, ion_current)
     free = operator._hodge.free_edges
     hall_load = fill(zero(_CompositeQ), length(free))
     motional_load = copy(hall_load)
     ion_mechanical_power = zero(_CompositeQ)
     current_nonzero = any(!iszero, current)
-    if ion_velocity === nothing && !current_nonzero
+    ion_cochain = if ion_current === nothing || all(iszero, ion_current.cochain)
+        nothing
+    else
+        ion_current.cochain
+    end
+    if ion_velocity === nothing && ion_cochain === nothing && !current_nonzero
         return (; hall_load, motional_load, ion_mechanical_power)
     end
     zero_edge_current = ntuple(_ -> zero(_CompositeQ), Val(6))
@@ -165,7 +209,14 @@ function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity)
             edge_current =
                 current_nonzero ? map(row -> _ayt_incidence_sum(row, current), tet.edges) :
                 zero_edge_current
-            velocity === nothing && all(iszero, edge_current) && continue
+            edge_ion_current = if ion_cochain === nothing
+                nothing
+            else
+                values = map(row -> _ayt_incidence_sum(row, ion_cochain), tet.edges)
+                all(iszero, values) ? nothing : values
+            end
+            motion_active = velocity !== nothing || edge_ion_current !== nothing
+            !motion_active && all(iszero, edge_current) && continue
             ion_mechanical_power += _ayhi_tetra_load!(
                 local_hall,
                 local_motional,
@@ -174,9 +225,10 @@ function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity)
                 magnetic,
                 coefficient,
                 velocity,
+                edge_ion_current,
             )
             _ayhi_scatter_load!(hall_load, free, tet.edges, local_hall)
-            if velocity !== nothing
+            if motion_active
                 _ayhi_scatter_load!(motional_load, free, tet.edges, local_motional)
             end
         end
@@ -185,26 +237,39 @@ function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity)
 end
 
 """
-    adaptive_yee_hall_induction(operator, magnetic, ion_charge_density; ion_velocity=nothing)
+    adaptive_yee_hall_induction(operator, magnetic, ion_charge_density;
+                                ion_velocity=nothing, weak_ion_current=nothing)
 
 Return exact edge current and electric cochains, separate Hall and motional
 dual loads, the face magnetic tendency and the work and divergence rates.
 `magnetic` supplies oriented face fluxes. Ion charge density is a finite
 strictly positive scalar or an intensive leaf vector in canonical address
 order. An optional prescribed Cartesian velocity triple or leaf vector of
-triples contributes the ideal `-u_i × B` electric load. Evaluation leaves
-the inputs untouched.
+triples contributes the ideal `-u_i × B` electric load. Alternatively,
+pass the weak ion edge current rate, in canonical edge order, with zero
+constrained PEC rows. Its Whitney reconstruction contributes
+`-(J_i × B)/nq`, and the result includes the input rate and reconstructed
+edge current. Divide any deposited current impulse by its path interval
+before supplying the rate. Evaluation leaves the inputs untouched.
 """
 function adaptive_yee_hall_induction(
     operator::AdaptiveYeeHallInduction,
     magnetic::AbstractVector,
     ion_charge_density;
     ion_velocity = nothing,
+    weak_ion_current = nothing,
 )
     b = _ayhi_magnetic_values(operator, magnetic)
     inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
-    velocity = _ayhi_ion_velocity(operator, ion_velocity)
-    return _ayhi_induction(operator, b, inverse_density, velocity)
+    velocity, rate = _ayhi_ion_sources(operator, ion_velocity, weak_ion_current)
+    ion_current = _ayhi_reconstruct_ion_current(operator, rate)
+    evaluation = _ayhi_induction(operator, b, inverse_density, velocity, ion_current)
+    ion_current === nothing && return evaluation
+    return (;
+        evaluation...,
+        ion_current = ion_current.cochain,
+        weak_ion_current = ion_current.rate,
+    )
 end
 
 function _ayhi_magnetic_values(operator::AdaptiveYeeHallInduction, magnetic::AbstractVector)
@@ -226,14 +291,21 @@ function _ayhi_inverse_density(operator::AdaptiveYeeHallInduction, ion_charge_de
     return map(inv, density)
 end
 
-function _ayhi_induction(operator::AdaptiveYeeHallInduction, b, inverse_density, ion_velocity)
+function _ayhi_induction(
+    operator::AdaptiveYeeHallInduction,
+    b,
+    inverse_density,
+    ion_velocity,
+    ion_current::Union{Nothing,_AdaptiveYeeWeakIonCurrent},
+)
     topology, hodge = operator.topology, operator._hodge
     magnetic_dual = _ayh_apply(hodge.magnetic, b)
     current_load = _amv_adjoint_curl_rows(operator, magnetic_dual)
     current = _ayhi_edge_solve(operator, current_load, "Ampère current")
-    loads = _ayhi_load(operator, current, b, inverse_density, ion_velocity)
+    loads = _ayhi_load(operator, current, b, inverse_density, ion_velocity, ion_current)
     hall_load, motional_load = loads.hall_load, loads.motional_load
-    electric_load = ion_velocity === nothing ? hall_load : hall_load + motional_load
+    motion_active = ion_velocity !== nothing || ion_current !== nothing
+    electric_load = motion_active ? hall_load + motional_load : hall_load
     electric = _ayhi_edge_solve(operator, electric_load, "electric induction load")
     magnetic_rate = map(-, adaptive_yee_curl(topology, electric))
     divergence_rate = adaptive_yee_divergence(topology, magnetic_rate)
@@ -244,7 +316,7 @@ function _ayhi_induction(operator::AdaptiveYeeHallInduction, b, inverse_density,
     # J·(B×u) = u·(J×B). The paired curl transfers the same power out
     # of the magnetic field.
     hall_work = _ayh_dot(current, hall_load)
-    motional_work = ion_velocity === nothing ? zero(_CompositeQ) : _ayh_dot(current, motional_load)
+    motional_work = motion_active ? _ayh_dot(current, motional_load) : zero(_CompositeQ)
     motional_magnetic_rate = -motional_work
     magnetic_energy_rate = _ayh_dot(magnetic_dual, magnetic_rate)
     iszero(hall_work) &&
@@ -252,6 +324,16 @@ function _ayhi_induction(operator::AdaptiveYeeHallInduction, b, inverse_density,
         _ayh_dot(current_load, electric) == hall_work + motional_work &&
         magnetic_energy_rate == motional_magnetic_rate ||
         throw(ArgumentError("adaptive Hall violated the exact Hall or motional work pairing"))
+    if ion_current !== nothing
+        # The paired original rows and the common cubature give the same
+        # power for j and j_i because (J-J_i) is orthogonal to its Hall field.
+        ion_primal_work = _ayh_dot(ion_current.cochain, electric_load)
+        ion_dual_work = _ayh_dot(ion_current.rate, electric)
+        total_primal_work = _ayh_dot(current, electric_load)
+        iszero(_ayh_dot(ion_current.cochain, motional_load)) &&
+            total_primal_work == ion_primal_work == ion_dual_work == loads.ion_mechanical_power ||
+            throw(ArgumentError("adaptive Hall violated the prescribed ion current work pairing"))
+    end
     return (;
         current,
         current_load,
@@ -276,6 +358,7 @@ function _ayhi_midpoint_result(
     electric,
     inverse_density,
     ion_velocity,
+    ion_current,
     dt,
     tolerance,
     iterations,
@@ -301,7 +384,7 @@ function _ayhi_midpoint_result(
         increment == -h * adaptive_yee_curl(topology, exact_electric) ||
             throw(ArgumentError("adaptive Hall midpoint changed the accepted curl increment"))
         midpoint = (before + after) / 2
-        original = _ayhi_induction(operator, midpoint, inverse_density, ion_velocity)
+        original = _ayhi_induction(operator, midpoint, inverse_density, ion_velocity, ion_current)
         residual = increment - h * original.magnetic_rate
         max_residual = _ayhi_maxabs(residual)
         max_residual <= tolerance ||
@@ -342,7 +425,8 @@ end
 
 """
     adaptive_yee_hall_midpoint(operator, magnetic, ion_charge_density, dt;
-                               atol, rtol, max_iterations, ion_velocity=nothing)
+                               atol, rtol, max_iterations, ion_velocity=nothing,
+                               weak_ion_current=nothing)
 
 Return a pure bounded midpoint magnetic step on a fixed adaptive Yee mesh.
 The returned `electric` is the stored IEEE edge field used for the update.
@@ -351,7 +435,8 @@ Set an absolute tolerance in face-flux units, a dimensionless relative
 tolerance in `[0, 1)`, and a positive Int-sized Picard budget with room for
 one final spatial evaluation. Acceptance uses the original face equation
 and an independently recomputed receipt of motional and residual work.
-The optional ion velocity has the spatial operator's prescribed semantics.
+The optional ion velocity or weak ion current rate has the spatial
+operator's prescribed semantics and stays fixed throughout the step.
 A true zero duration returns the input flux in detached exact storage.
 """
 function adaptive_yee_hall_midpoint(
@@ -363,6 +448,7 @@ function adaptive_yee_hall_midpoint(
     rtol::_AycScalar,
     max_iterations::Integer,
     ion_velocity = nothing,
+    weak_ion_current = nothing,
 ) where {T}
     _amv_mode(T)
     isfinite(dt) && dt >= 0 ||
@@ -378,7 +464,7 @@ function adaptive_yee_hall_midpoint(
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
-    velocity = _ayhi_ion_velocity(operator, ion_velocity)
+    velocity, rate = _ayhi_ion_sources(operator, ion_velocity, weak_ion_current)
     tolerance = _exact_rational(atol) + _exact_rational(rtol) * _ayhi_maxabs(before)
     electric = zeros(T, length(operator.topology.edges))
     if iszero(stored_dt)
@@ -389,6 +475,7 @@ function adaptive_yee_hall_midpoint(
             electric,
             inverse_density,
             velocity,
+            nothing,
             stored_dt,
             tolerance,
             0,
@@ -396,11 +483,12 @@ function adaptive_yee_hall_midpoint(
     end
 
     h = _exact_rational(stored_dt)
+    ion_current = _ayhi_reconstruct_ion_current(operator, rate)
     proposed_electric = similar(electric)
     for iteration = 1:limit
         increment = -h * adaptive_yee_curl(operator.topology, electric)
         midpoint = before + increment / 2
-        trial = _ayhi_induction(operator, midpoint, inverse_density, velocity)
+        trial = _ayhi_induction(operator, midpoint, inverse_density, velocity, ion_current)
         residual = increment - h * trial.magnetic_rate
         if _ayhi_maxabs(residual) <= tolerance
             return _ayhi_midpoint_result(
@@ -410,6 +498,7 @@ function adaptive_yee_hall_midpoint(
                 electric,
                 inverse_density,
                 velocity,
+                ion_current,
                 stored_dt,
                 tolerance,
                 iteration,
