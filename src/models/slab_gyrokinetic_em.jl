@@ -4,6 +4,14 @@ struct _SlabEMRingRow
     nodes::Vector{Int}
     weights::Vector{_SlabEMQ}
     gradients::Vector{NTuple{3,_SlabEMQ}}
+
+    function _SlabEMRingRow(
+        nodes::Vector{Int},
+        weights::Vector{_SlabEMQ},
+        gradients::Vector{NTuple{3,_SlabEMQ}},
+    )
+        return new(nodes, weights, gradients)
+    end
 end
 
 const _SlabEMReport = @NamedTuple{
@@ -396,8 +404,9 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabEMAmpereOperator, x::Vector{
     return out
 end
 
-function _sg_em_solve!(st, velocity; skin)
-    em, T = st.electromagnetic, eltype(st.phi)
+function _sg_em_solve!(
+    em::_SlabGyroEM{T}, st, velocity; skin::Bool
+) where {T<:Union{Float32,Float64}}
     _sg_em_current!(em, st, velocity)
     source_norm = maximum(abs, em.current)
     if iszero(source_norm)
@@ -420,14 +429,12 @@ function _sg_em_solve!(st, velocity; skin)
     !isfinite(atol) && (atol = floatmax(T))
     Q(atol) > target && (atol = prevfloat(atol))
     solver = em.solver
-    Krylov.cg!(
+    _sg_solve_cg!(
         solver,
         _SlabEMAmpereOperator(st, skin),
-        em.rhs;
-        rtol = zero(T),
+        em.rhs,
         atol,
-        itmax = Base.checked_mul(2, length(em.rhs)),
-        history = false,
+        Base.checked_mul(2, length(em.rhs)),
     )
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic Ampère solve failed: $(solver.stats.status)"))
@@ -497,13 +504,12 @@ function _sg_em_receipt!(st, stage; report = true)
     )
 end
 
-function _sg_em_init!(st, stage)
-    em, T = st.electromagnetic, eltype(st.phi)
+function _sg_em_init!(em::_SlabGyroEM{T}, st, stage) where {T}
     Q = _exact_rational
     for (k, pop) in enumerate(stage)
         copyto!(em.mechanical[k], pop.vpar)
     end
-    _sg_em_solve!(st, em.mechanical; skin = false)
+    _sg_em_solve!(em, st, em.mechanical; skin = false)
     _sg_em_project!(em.projected, em.trial_apar)
     for (k, population) in enumerate(st.owners), p in eachindex(population.weight)
         ratio = Q(population.q) / Q(population.m)

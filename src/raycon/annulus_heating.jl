@@ -41,7 +41,8 @@ function raycon_annulus_heating(
     calibrated = _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
-    rays, amplitude = normalized_trace.rays, normalized_trace.amplitude
+    rays = get(normalized_trace, :rays, nothing)
+    amplitude = get(normalized_trace, :amplitude, nothing)
     rays isa AbstractVector &&
         amplitude isa AbstractVector &&
         !isempty(rays) &&

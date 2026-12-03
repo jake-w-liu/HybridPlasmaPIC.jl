@@ -1024,6 +1024,28 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabPolarizationOperator{T}, x::
     return out
 end
 
+function _sg_solve_cg!(
+    solver::Krylov.CgWorkspace{T,T,Vector{T}},
+    operator::Union{_SlabPolarizationOperator,_SlabEMAmpereOperator},
+    rhs::Vector{T},
+    atol::T,
+    maxiter::Int,
+) where {T<:Union{Float32,Float64}}
+    return Krylov.cg!(
+        solver,
+        operator,
+        rhs;
+        M = I,
+        ldiv = false,
+        radius = zero(T),
+        linesearch = false,
+        rtol = zero(T),
+        atol,
+        itmax = maxiter,
+        history = false,
+    )
+end
+
 function _sg_local_residual!(st)
     data, w, g = st.polarization, st.work, st.g
     _sg_load_local_potential!(data, w.phi)
@@ -1037,6 +1059,8 @@ function _sg_local_residual!(st)
         sum(i -> abs(data.action[i] - (_exact_rational(w.rho[i]) - mean)), eachindex(w.rho)) / n
     st.electromagnetic === nothing && return represented
     source = w.rho_exact
+    source === nothing &&
+        throw(ArgumentError("gyrokinetic electromagnetic residual requires the exact charge source"))
     source_mean = sum(source) / n
     original = sum(i -> abs(data.action[i] - (source[i] - source_mean)), eachindex(source)) / n
     return max(represented, original)
@@ -1399,9 +1423,13 @@ function _sg_source_norm(st, source_scale)
     return Q(magnitude) * Q(source_scale) / length(spectrum)
 end
 
-function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) where {T}
+function _sg_solve_local_polarization!(
+    st::SlabGyrokineticPIC{T}, source_scale
+) where {T<:Union{Float32,Float64}}
     Q = _exact_rational
     data, w = st.polarization, st.work
+    data === nothing &&
+        throw(ArgumentError("gyrokinetic local field solve requires paired polarization"))
     n = length(w.rho)
     mean = _exact_float_sum(w.rho) / n
     for i in eachindex(w.rho)
@@ -1431,15 +1459,7 @@ function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) 
     end
     operator = _SlabPolarizationOperator(data, st.g, Q(st.alpha))
     solver = data.solver
-    Krylov.cg!(
-        solver,
-        operator,
-        data.rhs;
-        rtol = zero(T),
-        atol,
-        itmax = Base.checked_mul(2, n),
-        history = false,
-    )
+    _sg_solve_cg!(solver, operator, data.rhs, atol, Base.checked_mul(2, n))
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic local polarization solve failed: $(solver.stats.status)"))
     solution = Krylov.solution(solver)
@@ -1625,7 +1645,7 @@ function _sg_rhs!(out, st::SlabGyrokineticPIC{T}, stage, radii, moments) where {
     _, scale = _sg_field_and_scale!(st)
     em = st.electromagnetic
     if em !== nothing
-        _sg_em_solve!(st, map(pop -> pop.vpar, stage); skin = true)
+        _sg_em_solve!(em, st, map(pop -> pop.vpar, stage); skin = true)
         _sg_em_receipt!(st, stage; report = false)
     end
     for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
@@ -1874,7 +1894,8 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
         _sg_wrap!(st.work.endpoint, st.g)
         _sg_deposit!(st, st.work.endpoint)
         report = _sg_field!(st)
-        em_report = st.electromagnetic === nothing ? nothing : _sg_em_init!(st, st.work.endpoint)
+        em = st.electromagnetic
+        em_report = em === nothing ? nothing : _sg_em_init!(em, st, st.work.endpoint)
         em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, true)
         collision = _sg_collision(st)
         collision === nothing || (collision.report[] = _sg_zero_collision_report(collision))
@@ -1985,7 +2006,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         em_report = if em === nothing
             nothing
         else
-            _sg_em_solve!(st, map(pop -> pop.vpar, w.endpoint); skin = true)
+            _sg_em_solve!(em, st, map(pop -> pop.vpar, w.endpoint); skin = true)
             _sg_em_receipt!(st, w.endpoint)
         end
         em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, false)
