@@ -105,7 +105,7 @@ function _antenna_reservoir_check_arithmetic(::Type{T}) where {T}
     return nothing
 end
 
-function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
+function _antenna_reservoir_configuration(config, ::Type{T}) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
         length(config) == 2 &&
@@ -120,14 +120,20 @@ function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
     polarity isa Integer && (polarity == 1 || polarity == -1) ||
         throw(ArgumentError("antenna reservoir polarity must be 1 or -1"))
     _antenna_reservoir_check_arithmetic(T)
+    return (energy = _exact_rational(energy), polarity = Int8(polarity))
+end
+
+function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
+    initial = _antenna_reservoir_configuration(config, T)
+    initial === nothing && return nothing
     mode = map(similar, profile)
     curl!(mode, profile, g)
     all(component -> all(isfinite, component), mode) ||
         throw(ArgumentError("antenna reservoir requires a finite materialized curl"))
     volume = prod(_exact_rational, g.dx)
     return _AntennaReservoir(
-        _exact_rational(energy),
-        Int8(polarity),
+        initial.energy,
+        initial.polarity,
         mode,
         volume,
         volume * _field_square_sum_exact(mode),
@@ -174,6 +180,18 @@ function _antenna_reservoir_field!(out, before, curl, impulse, toward_zero)
     return nothing
 end
 
+function _antenna_reservoir_midpoint(::Type{T}, interval, energy, polarity, overlap, norm_squared) where {T}
+    amplitude =
+        iszero(energy) ? zero(energy) :
+        polarity * _scaled_positive_rational_root(T, 2 * energy, RoundDown)
+    impulse = interval * (amplitude + interval * overlap / 2) / (1 + interval^2 * norm_squared / 4)
+    midpoint_overlap = overlap - impulse * norm_squared / 2
+    amplitude_after = amplitude + interval * midpoint_overlap
+    polarity_after = iszero(amplitude_after) ? polarity : (amplitude_after < 0 ? Int8(-1) : Int8(1))
+    ideal_work = -impulse * midpoint_overlap
+    return impulse, polarity_after, ideal_work
+end
+
 function _antenna_reservoir_map!(
     out,
     before,
@@ -191,16 +209,10 @@ function _antenna_reservoir_map!(
     end
 
     interval = _exact_rational(factor)
-    amplitude =
-        iszero(energy) ? zero(energy) :
-        polarity * _scaled_positive_rational_root(T, 2 * energy, RoundDown)
     overlap = _antenna_reservoir_overlap(before, reservoir)
-    norm_squared = reservoir.norm_squared
-    impulse = interval * (amplitude + interval * overlap / 2) / (1 + interval^2 * norm_squared / 4)
-    midpoint_overlap = overlap - impulse * norm_squared / 2
-    amplitude_after = amplitude + interval * midpoint_overlap
-    polarity_after = iszero(amplitude_after) ? polarity : (amplitude_after < 0 ? Int8(-1) : Int8(1))
-    ideal_work = -impulse * midpoint_overlap
+    impulse, polarity_after, ideal_work = _antenna_reservoir_midpoint(
+        T, interval, energy, polarity, overlap, reservoir.norm_squared,
+    )
 
     if iszero(impulse)
         foreach(copyto!, out, before)
