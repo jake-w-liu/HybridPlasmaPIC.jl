@@ -249,11 +249,11 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     _tah_moments!(st, stage.species)
     copyto!(f.pe, stage.pe)
     for I in CartesianIndices(f.n)
-        h, J = _tah_metric(mesh, I)
-        primal = _tah_primal(mesh, _tah_basis(mesh, I), h)
+        scales, J = _tah_metric(mesh, I)
+        primal = _tah_primal(mesh, _tah_basis(mesh, I), scales)
         contravariant = map(x -> x / J, _tah_row(stage.beta, I))
         physical = _tah_transform(primal, contravariant)
-        covariant = _tah_metric_apply(mesh, I, h, contravariant)
+        covariant = _tah_metric_apply(mesh, I, scales, contravariant)
         for c = 1:3
             f.B[c][I] = _tah_round(T, physical[c], "annular physical magnetic field")
             w.Bcov[c][I] = _tah_round(T, covariant[c], "annular magnetic covector")
@@ -262,8 +262,8 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     mixed_curl!(w.curlB, w.Bcov, mesh.op)
     mixed_gradient!(w.gradient, stage.pe, mesh.op)
     for I in CartesianIndices(f.n)
-        basis, (h, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
-        primal, dual = _tah_primal(mesh, basis, h), _tah_reciprocal(mesh, basis, h)
+        basis, (scales, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        primal, dual = _tah_primal(mesh, basis, scales), _tah_reciprocal(mesh, basis, scales)
         for c = 1:3
             # sigma=-1: actual current flux is minus the logical curl.
             w.alpha[c][I] = -w.curlB[c][I]
@@ -283,8 +283,8 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     all(a -> all(isfinite, a), f.ue) ||
         throw(ArgumentError("annular electron velocity is not finite"))
     for I in CartesianIndices(f.n)
-        basis, (h, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
-        primal, dual = _tah_primal(mesh, basis, h), _tah_reciprocal(mesh, basis, h)
+        basis, (scales, J) = _tah_basis(mesh, I), _tah_metric(mesh, I)
+        primal, dual = _tah_primal(mesh, basis, scales), _tah_reciprocal(mesh, basis, scales)
         electric, electron = _tah_row(f.Eohm, I), _tah_row(f.ue, I)
         flux = _tah_volume_flux(T, dual, J, electron)
         face = I[1] == 1 || I[1] == mesh.n[1]
@@ -359,7 +359,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
     end
     grid = current = magnetic = pressure = A = zero(_CompositeQ)
     for I in CartesianIndices(f.n)
-        h, J = _tah_metric(mesh, I)
+        scales, J = _tah_metric(mesh, I)
         volume = _tah_volume(mesh, I, J)
         E, Ji, j, ue = _tah_row(f.E, I), _tah_row(f.Ji, I), _tah_row(f.J, I), _tah_row(f.ue, I)
         grid += volume * _tah_dot(Ji, E)
@@ -367,7 +367,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
         A += volume * _tah_dot(ue, _tah_row(f.gradp, I))
         pressure += volume * Q(rate.pe[I]) / (gamma - 1)
         logical_volume = volume / J
-        covariant = _tah_metric_apply(mesh, I, h, _tah_row(stage.beta, I))
+        covariant = _tah_metric_apply(mesh, I, scales, _tah_row(stage.beta, I))
         magnetic += logical_volume * _tah_dot(covariant, _tah_row(rate.beta, I)) / J
     end
     contact = _tah_contact_observation(st, f)
