@@ -69,7 +69,9 @@ suites.
 
 The [eight-rank timeout](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021/job/144494811986)
 followed passing ion-collection checks on all eight ranks. The cause of the
-timeout and the runtime effect of the split require hosted evidence.
+timeout remains open. In the revised candidate, the eight-rank core and
+evolving-pressure steps passed in 32m49s and 5m12s, respectively.
+[Revised eight-rank job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959/job/144535208641).
 
 ## Distributed FFT process partition
 
