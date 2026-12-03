@@ -161,8 +161,7 @@ function _ye_specular_snapshot(
     else
         _YeeEMRestitutionReceipt{T}(time, opening, positions, velocities, contacts)
     end
-    receipt isa R ||
-        throw(ArgumentError("Yee electromagnetic wall contact receipt differs from its policy"))
+    receipt isa R || throw(ArgumentError("Yee electromagnetic wall contact receipt differs from its policy"))
     return receipt
 end
 

@@ -211,16 +211,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     ) do
         snapshot =
             _MixedPencilPICState(zero(T), 0, fields, particles, totals, reservoir_phase, nothing)
-        _DistributedMixedHallPIC(
-            op,
-            physics,
-            work,
-            layout,
-            settings,
-            reservoir,
-            Ref(snapshot),
-            shape,
-        )
+        _DistributedMixedHallPIC(op, physics, work, layout, settings, reservoir, Ref(snapshot), shape)
     end
 end
 

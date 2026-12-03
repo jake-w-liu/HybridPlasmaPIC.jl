@@ -36,6 +36,52 @@ function _empic1d_ngp_nominal_check_proposal(::Type{T}, nominal, mobile, minimum
     return nothing
 end
 
+function _empic1d_ngp_nominal_quantum(::Type{T}, value, control) where {T}
+    value === nothing && return nothing
+    value isa Real || throw(ArgumentError("adaptive NGP nominal quantum must be real"))
+    quantum = _require_finite_positive_real("adaptive NGP nominal quantum", value, T)
+    value == quantum &&
+        control.h_min <= quantum <= control.h_max &&
+        frexp(quantum)[1] == T(0.5) ||
+        throw(
+            ArgumentError(
+                "adaptive NGP nominal quantum must be an exact power of two within h_min and h_max",
+            ),
+        )
+    return quantum
+end
+
+function _empic1d_ngp_nominal_check_lattice(clock, calendar, quantum)
+    tick = _exact_rational(quantum)
+    isinteger(clock.source_time / tick) &&
+        isinteger(_exact_rational(clock.last_dt) / tick) &&
+        all(t -> isinteger(t / tick), calendar.last) &&
+        all(t -> isinteger(t / tick), calendar.next) ||
+        throw(
+            ArgumentError(
+                "adaptive NGP macro duration and nominal deadlines must lie on their exact quantum",
+            ),
+        )
+    return nothing
+end
+
+function _empic1d_ngp_nominal_sample(nominal, mobile, hint::T, quantum::T) where {T}
+    nominal isa NamedTuple{(:interval, :budget)} ||
+        throw(ArgumentError("adaptive NGP requires nominal interval caps"))
+    tick = _exact_rational(quantum)
+    cap = _exact_rational(max(hint, quantum))
+    interval = ntuple(length(mobile)) do i
+        mobile[i] || return zero(T)
+        ticks = min(cap, _exact_rational(nominal.interval[i]::T)) / tick
+        exact = floor(BigInt, ticks) * tick
+        stored = _from_exact(T, exact)
+        stored >= quantum && _exact_rational(stored) == exact ||
+            throw(ArgumentError("adaptive NGP sampled a nonrepresentable nominal interval"))
+        return stored
+    end
+    return (interval = interval, budget = nominal.budget)
+end
+
 function _empic1d_ngp_nominal_validate(
     ::Type{T},
     calendar,

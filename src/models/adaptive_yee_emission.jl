@@ -96,7 +96,7 @@ function _aep_prepare_emission(
                 "adaptive EMPIC thermal inflow exceeds the configured per-inner birth limit",
             ),
         )
-        thermal_rows = _aep_thermal_birth_rows(model, particles, schedule)
+        thermal_rows = _aep_thermal_birth_rows(model, particles, schedule, step, h)
     end
     total = prescribed + thermal_count
     total <= model.max_wall_contacts ||

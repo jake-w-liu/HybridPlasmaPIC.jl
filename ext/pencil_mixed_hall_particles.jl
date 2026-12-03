@@ -106,8 +106,15 @@ function _mixed_pencil_gather_particles(
     context = "Distributed mixed Hall particle gather"
     fields = (E, B)
     _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, fields, shape)
-    electric, magnetic =
-        _pencil_gather_fields(fields, species, op, layout, context, shape, Val(true))
+    electric, magnetic = _pencil_gather_fields(
+        fields,
+        species,
+        op,
+        layout,
+        context,
+        shape,
+        Val(true),
+    )
     return (; electric, magnetic)
 end
 

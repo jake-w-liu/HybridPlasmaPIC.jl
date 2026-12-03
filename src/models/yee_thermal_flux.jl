@@ -13,14 +13,14 @@ function _ye_thermal_flux(value)
     return _exact_rational(value)
 end
 
-function _ye_thermal_profile_values(knots, name)
+function _ye_thermal_profile_values(knots, name; label = "thermal flux profile")
     knots isa Union{Tuple,AbstractVector} ||
-        throw(ArgumentError("thermal flux profile $name must be an ordered list"))
+        throw(ArgumentError("$label $name must be an ordered list"))
     knots isa AbstractVector && Base.require_one_based_indexing(knots)
     values = Vector{_YeeThermalQ}(undef, length(knots))
     for (i, value) in enumerate(knots)
         value isa _YeeThermalFlux && isfinite(value) && _stored_nonnegative(value) ||
-            throw(ArgumentError("thermal flux profile $name must be finite and nonnegative"))
+            throw(ArgumentError("$label $name must be finite and nonnegative"))
         values[i] = _exact_rational(value)
     end
     return values

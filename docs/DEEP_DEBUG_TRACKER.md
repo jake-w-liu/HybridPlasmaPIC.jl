@@ -93,6 +93,17 @@ exact anchor budget across markers. Raw and archive writes replay the
 detached checkpoint once through the canonical writer. Hosted runtime and
 allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+The next annulus source assigns independent stationary specular, passive
+restitution or thermal laws to either face. It shares the contact budget
+and keys thermal draws by the full flight order. Schemas 21–24 bind both
+laws and replay the contact sequence. Direct hosted wall-order, work and
+restart qualification remains open.
+The rotating mixed policy adds a signed speed independently to either
+thermal face. Schemas 25–28 bind the opening and cumulative axial wall
+reaction and verify its mechanical work before replay and publication.
+Stationary faces keep their passive work checks. Hosted mixed-speed and
+restart qualification remains open.
+[Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-inner-and-outer-wall-laws).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
 once and passes its admitted populations directly to preparation.
@@ -114,6 +125,12 @@ keyed position draws map into the strict rectangle interior. The inner schema
 15 records the original bounds and replays the grouped openings. The Ohmic
 envelope retains schema 13.
 [Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+Adaptive source schema 16 stages piecewise-linear Cartesian temperature
+on that same launch path. Metered source count and carry still come from
+the independent flux law. The opening samples the represented knot data
+with exact times and replays the existing keyed velocities and positions.
+Direct mixed-flux, temperature, patch and grouped replay qualification
+remains open.
 A subsequent adaptive Hall candidate evaluates capped scalar Spitzer
 diffusivity from post-Joule electron heat. Its fixed timestep bound uses
 the configured maximum diffusivity. Schemas 22–24 replay the paired heat
@@ -127,6 +144,16 @@ replay validator. The destination and reconstructed mesh still undergo
 complete validation before publication. Direct hosted Spitzer remesh
 continuation remains open.
 [Checkpoint dispatch](../src/io/adaptive_yee_hybrid_checkpoint.jl).
+The adaptive Spitzer source also stages a face-temperature policy. It
+interpolates the post-Joule state across each face segment before evaluating
+the bounded diffusivity. This admits heat into a cold neighbor while
+using the same conservative transfer, positivity bound and flux cap.
+Schemas 25–27 bind and replay the policy. Face links store the two exact
+width fractions and area-to-distance scale once per hierarchy. The
+interpolated step reuses these factors for temperature and transfer.
+Direct cold-front, mixed-level interface and raw/archive qualification
+and resource measurements remain open.
+[Cold-leaf transport](ADAPTIVE_YEE_HYBRID_PIC.md#cold-leaves-with-interpolated-face-temperature).
 Adaptive composite ES now stages corner-bias activation and removal at
 grounded conductors with zero fixed affine gradient. Schema 18 retains
 the initial electrode reference and uses each physical and remesh
@@ -451,7 +478,7 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Staged compiler follow-up | The initial staged preflight reported eight package-located findings per runtime. The next checks reported two findings per runtime, then one after the ballistic stage ownership fix. The last measured package totals were 91 on Julia 1.12.7 and 74 on Julia 1.13.4. | The remaining package-located finding was the scalar path-density remesh dispatch that had been removed during cleanup. `3bddcdc9` restores that route and binds the reported Hall, emission, radiation and annular paths. Existing compiler limits still apply. [Initial run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47156704637) · [Last measured run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47162174827) · [Current retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47164025867). |
 | Planar charge jump and NGP ownership | `bcc73fab` and `8987b11a` implement the zero-duration longitudinal current impulse. `401e7ec3` exports the localizer. `ad9942ba` and `feda3c37` compose the one-sided Euler–Heun and jump phases, including the physical mean current, exact work and metered localization and state receipts. | Whole-macro scheduling, checkpoint continuation and direct hosted physics and resource checks remain open. [Smooth candidate](EMPIC_COUPLED_ERROR_CONTROL.md#one-sided-smooth-ngp-candidate). |
 | Detached planar NGP macro | `87e38074` and `557cb7a0` add a whole-boundary candidate with a shared meter for retries and exact source and represented clocks. It carries outgoing ownership through ordered smooth intervals and jump groups and checks work and resource totals. | The persistent common-clock and nominal-deadline models now consume this macro. Direct event, deadline and resource qualification remain open. [Planar controller guide](EMPIC_COUPLED_ERROR_CONTROL.md). |
-| Persistent planar NGP | The synchronous periodic D1 model uses full-time particle and field storage. It validates the outgoing phase against the shared work cap before publishing and replays the latest macro from its predecessor in raw and archive schema 1. Schema 2 replays fixed exact species deadlines and decision receipts. Schema 3 retains future proposal changes and reconstructs the last macro using its historical admission and pending deadlines. | Source reviewed. Sampled adaptive cadence, source intersections, restart across FFT plans, independent event and deadline oracles and resource measurements remain open. [Persistent NGP](EMPIC_COUPLED_ERROR_CONTROL.md#persistent-synchronous-planar-ngp). |
+| Persistent planar NGP | The synchronous periodic D1 model uses full-time particle and field storage. It validates the outgoing phase against the shared work cap before publishing and replays the latest macro from its predecessor in raw and archive schema 1. Schema 2 replays fixed exact species deadlines and decision receipts. Schema 3 retains future proposal changes and reconstructs the last macro using its historical admission and pending deadlines. Staged schema 4 samples the accepted shared interval hint for the next macro, retaining the exact pending deadlines and historical caps. | Source reviewed. Sampled-cadence qualification, source intersections, restart across FFT plans, independent event and deadline oracles and resource measurements remain open. [Persistent NGP](EMPIC_COUPLED_ERROR_CONTROL.md#persistent-synchronous-planar-ngp). |
 | Planar macro continuity | The optional live diagnostic replays the accepted macro under its historical schedule and verifies the full charge change against every represented smooth and jump impulse. It observes the original Fourier range and reports the DC and Nyquist components separately. | Source reviewed. Independent endpoint sums, alternating and cancelling jumps, replay and observational budget rollback remain open. [Continuity observation](EMPIC_COUPLED_ERROR_CONTROL.md#observe-complete-macro-continuity). |
 | Planar macro load order | The first macro preflight failed to load on both Julia versions because it loaded the rejection method before the coupled controller defined its exception type. [Hosted logs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47169823068). | The module now loads the macro after the coupled controller and before the persistent models. Hosted requalification is pending. |
 | Planar calendar inference and heat-row arithmetic | After the load-order fix, the Julia 1.12.7 preflight passed 284 of 286 assertions, including all nine Aqua checks. JET reported 88 total and one package-located finding at the nominal budget call. [Compiler log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47176484077/job/144503644897). | The following candidate binds the proposal and decision rows before budget checks and uses typed elementwise heat addition. The zero package-finding requirement and cap of 86 remain in force. |
