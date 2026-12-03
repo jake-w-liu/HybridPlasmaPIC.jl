@@ -519,7 +519,13 @@ function IonizingElectrostaticPIC(
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
     removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic, populations)
     product_stock = _ionizing_es_product_stock(
-        g, reuse_products, removal, neutral, drift, streams, residence_budget,
+        g,
+        reuse_products,
+        removal,
+        neutral,
+        drift,
+        streams,
+        residence_budget,
     )
     counts = (nparticles(populations[1]), nparticles(populations[2]))
     if elastic isa _IonizingESRecoilNeutral
@@ -1357,7 +1363,10 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 primary_lab_loss = st.total.kinetic_loss + stock.bath_work,
             )
             if _ionizing_es_residence(stock)
-                reuse = merge(reuse, (policy = :ballistic_residence, residence_budget = stock.residence_budget))
+                reuse = merge(
+                    reuse,
+                    (policy = :ballistic_residence, residence_budget = stock.residence_budget),
+                )
             elseif _ionizing_es_cell_local(stock)
                 reuse = merge(reuse, (policy = :cell_local,))
             end

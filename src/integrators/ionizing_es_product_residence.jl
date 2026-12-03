@@ -1,10 +1,6 @@
 function _ionizing_es_residence_geometry(g)
     periods = map(_exact_rational, g.L)
-    return (
-        periods = periods,
-        widths = map(/, periods, g.n),
-        strides = _particle_cell_strides(g),
-    )
+    return (periods = periods, widths = map(/, periods, g.n), strides = _particle_cell_strides(g))
 end
 
 function _ionizing_es_residence_cell(g::FourierGrid{D}, geometry, position) where {D}
@@ -20,7 +16,15 @@ function _ionizing_es_residence_cell(g::FourierGrid{D}, geometry, position) wher
 end
 
 function _ionizing_es_residence_changes!(
-    out, g::FourierGrid{D}, geometry, position, velocity, duration, target, used, budget,
+    out,
+    g::FourierGrid{D},
+    geometry,
+    position,
+    velocity,
+    duration,
+    target,
+    used,
+    budget,
 ) where {D}
     z = zero(_IonizingESQ)
     cells = Vector{Int}(undef, D)
@@ -70,8 +74,16 @@ function _ionizing_es_residence_changes!(
 end
 
 function _ionizing_es_residence_batch(
-    st::IonizingElectrostaticPIC{D,T}, available, events, origins, last_donor,
-    opening, h::T, primary::Vector{Int}, geometry, budget,
+    st::IonizingElectrostaticPIC{D,T},
+    available,
+    events,
+    origins,
+    last_donor,
+    opening,
+    h::T,
+    primary::Vector{Int},
+    geometry,
+    budget,
 ) where {D,T}
     scale, law = _ionizing_es_product_rate_law(st, true)
     changes = Dict{Int,Vector{_IonizationResidenceChange}}()
@@ -83,7 +95,7 @@ function _ionizing_es_residence_batch(
     duration = Q(h)
     masses = map(factor -> Q(last(factor)), st.factors)
     used = Ref(0)
-    for j in 1:last_donor
+    for j = 1:last_donor
         weight = available[j]
         iszero(weight) && continue
         frame = _ionizing_es_product_velocity(st, events[j])
@@ -92,14 +104,28 @@ function _ionizing_es_residence_batch(
             throw(ArgumentError("ballistic residence donor velocity cannot be represented"))
         origin = origins[j]
         position = _ionizing_es_product_position(
-            st.inner.g, origin, opening, frame, masses, geometry.periods, geometry.strides,
+            st.inner.g,
+            origin,
+            opening,
+            frame,
+            masses,
+            geometry.periods,
+            geometry.strides,
         )
         push!(frames, frame)
         push!(velocities, velocity)
         push!(rates, scale * weight)
         push!(products, j)
         _ionizing_es_residence_changes!(
-            changes, st.inner.g, geometry, position, frame, duration, length(products), used, budget,
+            changes,
+            st.inner.g,
+            geometry,
+            position,
+            frame,
+            duration,
+            length(products),
+            used,
+            budget,
         )
     end
     for rows in values(changes)
@@ -108,12 +134,23 @@ function _ionizing_es_residence_batch(
     threshold = 2Q(st.E_iz) / Q(st.factors[1][2])
     cells = _IonizationProductResidence{T}(primary, changes, _IonizationResidenceSample{T}[])
     return _IonizationProductBatch(
-        frames, velocities, rates, threshold, law, _IonizingESQ[], Int[], products, cells,
+        frames,
+        velocities,
+        rates,
+        threshold,
+        law,
+        _IonizingESQ[],
+        Int[],
+        products,
+        cells,
     )
 end
 
 function _ionizing_es_residence_open(
-    st::IonizingElectrostaticPIC{D,T}, stock, electrons::ParticleSet{D,T}, h,
+    st::IonizingElectrostaticPIC{D,T},
+    stock,
+    electrons::ParticleSet{D,T},
+    h,
 ) where {D,T}
     rec = st.recombination
     transport = rec.transport
@@ -126,8 +163,16 @@ function _ionizing_es_residence_open(
         return _ionizing_es_residence_cell(g, geometry, position)
     end
     return _ionizing_es_residence_batch(
-        st, stock.available, rec.events, transport.origins, length(rec.events),
-        transport.elapsed, h, primary, geometry, stock.residence_budget,
+        st,
+        stock.available,
+        rec.events,
+        transport.origins,
+        length(rec.events),
+        transport.elapsed,
+        h,
+        primary,
+        geometry,
+        stock.residence_budget,
     )
 end
 
@@ -145,7 +190,10 @@ function _ionizing_es_residence_donor(active, total, draw, ::Type{T}) where {T}
 end
 
 function _ionizing_es_residence_event(
-    batch::_IonizationProductBatch{T,C,_IonizationProductResidence{T}}, velocity, cell, draw,
+    batch::_IonizationProductBatch{T,C,_IonizationProductResidence{T}},
+    velocity,
+    cell,
+    draw,
 ) where {T,C}
     changes = get(batch.cells.changes, cell, nothing)
     changes === nothing && return nothing
@@ -177,7 +225,11 @@ function _ionizing_es_residence_event(
         end
         left = right
         if change.entering
-            hazard = get!(() -> _ionization_velocity_hazard(batch, v, change.target), rates, change.target)
+            hazard = get!(
+                () -> _ionization_velocity_hazard(batch, v, change.target),
+                rates,
+                change.target,
+            )
             if !iszero(hazard)
                 active[change.target] = hazard
                 total += hazard
@@ -193,7 +245,13 @@ end
 
 function _ionization_select_target!(
     batch::_IonizationProductBatch{T,C,_IonizationProductResidence{T}},
-    velocity, me, Eiz, rate, dt, rng, p,
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
+    rng,
+    p,
 ) where {T,C}
     hit = _ionizing_es_residence_event(batch, velocity, batch.cells.primary[p], () -> rand(rng, T))
     hit === nothing && return false

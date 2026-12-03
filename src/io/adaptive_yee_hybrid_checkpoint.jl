@@ -24,8 +24,7 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
                (10, :periodic_electron_diffusion_prescribed_density_v1)
     end
     if heating
-        return density isa AdaptiveYeePathIonDensity ?
-               (8, :periodic_joule_heat_path_density_v1) :
+        return density isa AdaptiveYeePathIonDensity ? (8, :periodic_joule_heat_path_density_v1) :
                (7, :periodic_joule_heat_prescribed_density_v1)
     end
     if operator._resistivity !== nothing
@@ -85,7 +84,8 @@ function _ayhym_configuration(
             electron_diffusivity = _ayhym_diffusivity_record(diffusion.diffusivity),
         )
     end
-    return heating ? (; configuration..., electron_heat_policy = :leaf_joule_work_v1) : configuration
+    return heating ? (; configuration..., electron_heat_policy = :leaf_joule_work_v1) :
+           configuration
 end
 
 function _ayhym_configuration(context::_AdaptiveYeeHybridContext, dt, controls)
@@ -104,7 +104,10 @@ _ayhym_checkpoint_phase(state) = (; _ayhym_phase_data(state)..., state.previous)
 
 function _ayhym_fixed_checkpoint(context, dt, controls)
     schema_version, policy = _ayhym_checkpoint_format(
-        context.operator, context.density, context.phase.electron_heat !== nothing, context.diffusion,
+        context.operator,
+        context.density,
+        context.phase.electron_heat !== nothing,
+        context.diffusion,
     )
     return (
         integrator = :adaptive_yee_hybrid_pic,
@@ -122,7 +125,9 @@ function _ayhym_checkpoint_snapshot(model)
         return deepcopy(_ayhym_fixed_checkpoint(context, model.dt, model._controls))
     end
     schema_version, policy = _ayhym_regrid_format(
-        context.operator, context.phase.electron_heat !== nothing, context.diffusion,
+        context.operator,
+        context.phase.electron_heat !== nothing,
+        context.diffusion,
     )
     return deepcopy((
         integrator = :adaptive_yee_hybrid_pic,
@@ -176,11 +181,13 @@ function _ayhym_checkpoint_heat(heat, count, joule_work, stationary, transfer)
         throw(ArgumentError("adaptive Yee checkpoint contains invalid electron heat"))
     previous = heat.previous
     if stationary
-        previous === nothing && all(iszero, heat.deposited) &&
+        previous === nothing &&
+            all(iszero, heat.deposited) &&
             (transfer === nothing || all(iszero, transfer)) ||
             throw(ArgumentError("adaptive Yee stationary electron heat has a physical debit"))
     else
-        previous isa Vector{_CompositeQ} && length(previous) == count &&
+        previous isa Vector{_CompositeQ} &&
+            length(previous) == count &&
             all(q -> isfinite(q) && q >= 0, previous) ||
             throw(ArgumentError("adaptive Yee checkpoint preceding electron heat differs"))
         updated = map(+, previous, heat.deposited)
@@ -206,8 +213,14 @@ function _ayhym_checkpoint_validate_storage(
         fields = (fields..., :ion_charge_density, :live_leaf_charge)
     end
     resistive = operator._resistivity !== nothing
-    heating && !resistive && diffusion === nothing &&
-        throw(ArgumentError("adaptive Yee checkpoint electron heat requires resistivity or diffusion"))
+    heating &&
+        !resistive &&
+        diffusion === nothing &&
+        throw(
+            ArgumentError(
+                "adaptive Yee checkpoint electron heat requires resistivity or diffusion",
+            ),
+        )
     resistive && (fields = (fields..., :ohmic))
     heating && (fields = (fields..., :electron_heat))
     if diffusion !== nothing
@@ -265,13 +278,20 @@ function _ayhym_checkpoint_validate_storage(
             nothing
         else
             row = phase.electron_diffusion
-            row isa Vector{_CompositeQ} && length(row) == leaves && all(isfinite, row) &&
-                iszero(sum(row; init = zero(_CompositeQ))) ||
-                throw(ArgumentError("adaptive Yee checkpoint contains invalid electron diffusion"))
+            row isa Vector{_CompositeQ} &&
+                length(row) == leaves &&
+                all(isfinite, row) &&
+                iszero(sum(row; init = zero(_CompositeQ))) || throw(
+                ArgumentError("adaptive Yee checkpoint contains invalid electron diffusion"),
+            )
             row
         end
         _ayhym_checkpoint_heat(
-            phase.electron_heat, leaves, joule_work, phase.receipt === nothing, transfer,
+            phase.electron_heat,
+            leaves,
+            joule_work,
+            phase.receipt === nothing,
+            transfer,
         )
     end
     _ayhy_ions(coupling, phase.ions, T)
@@ -350,7 +370,8 @@ function _ayhym_fixed_checkpoint_candidate(
         if heat !== nothing
             energy = heat.previous::Vector{_CompositeQ}
             resistive = operator._resistivity !== nothing
-            electron_heat, transfer = _ayhym_advance_heat(copy(energy), solved, diffusion, resistive)
+            electron_heat, transfer =
+                _ayhym_advance_heat(copy(energy), solved, diffusion, resistive)
         end
     end
     candidate = _ayhym_phase(phase.time, phase.step, solved, previous, electron_heat, transfer)
@@ -362,7 +383,8 @@ end
 function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, controls) where {T}
     _validate_checkpoint_container(origin, _AYHYM_CHECKPOINT_FIELDS)
     heating = target.phase.electron_heat !== nothing
-    version, policy = _ayhym_checkpoint_format(target.operator, target.density, heating, target.diffusion)
+    version, policy =
+        _ayhym_checkpoint_format(target.operator, target.density, heating, target.diffusion)
     keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
         origin.integrator === :adaptive_yee_hybrid_pic &&
         origin.schema_version === version &&
@@ -398,7 +420,14 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     density = _ayhym_density(input, length(mesh.addresses))
     diffusion = _ayhym_heat_diffusion(coupling.mesh, dt, _ayhym_diffusivity(target.diffusion))
     return _ayhym_fixed_checkpoint_candidate(
-        origin, operator, coupling, density, dt, controls; heating, diffusion,
+        origin,
+        operator,
+        coupling,
+        density,
+        dt,
+        controls;
+        heating,
+        diffusion,
     )
 end
 

@@ -30,7 +30,10 @@ function _ionizing_es_replay_product_time(intervals, cursor, step)
 end
 
 function _ionizing_es_replay_residence_sample(
-    g, geometry, batch, row::_IonizingESResidenceProductUse{D,T},
+    g,
+    geometry,
+    batch,
+    row::_IonizingESResidenceProductUse{D,T},
 ) where {D,T}
     sample = row.sample
     denominator(sample.time) > 0 && sample.time >= 0 ||
@@ -47,8 +50,7 @@ function _ionizing_es_replay_residence_sample(
     end
     cell = _ionizing_es_residence_cell(g, geometry, row.position)
     hit = _ionizing_es_residence_event(batch, row.before, cell, draw)
-    hit !== nothing && batch.products[hit.target] == row.product &&
-        isequal(hit.sample, sample) ||
+    hit !== nothing && batch.products[hit.target] == row.product && isequal(hit.sample, sample) ||
         throw(ArgumentError("ballistic residence checkpoint hazard, time or donor differs"))
     return nothing
 end
@@ -144,7 +146,10 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                 residence_batch isa _IonizationProductBatch ||
                     throw(ArgumentError("ballistic residence checkpoint lacks the opening stock"))
                 _ionizing_es_replay_residence_sample(
-                    g, residence_geometry, residence_batch, row::_IonizingESResidenceProductUse{D,T},
+                    g,
+                    residence_geometry,
+                    residence_batch,
+                    row::_IonizingESResidenceProductUse{D,T},
                 )
             end
             if k >= first_last

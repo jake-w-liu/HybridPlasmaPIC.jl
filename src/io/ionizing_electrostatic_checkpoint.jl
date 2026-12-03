@@ -73,7 +73,11 @@ function _ionizing_es_recombination_checkpoint_policy(
     stock::_IonizingESProductStock,
 )
     if _ionizing_es_residence(stock)
-        return (14, :ballistic_residence_neutral_product_reuse, _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS)
+        return (
+            14,
+            :ballistic_residence_neutral_product_reuse,
+            _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS,
+        )
     end
     if _ionizing_es_cell_local(stock)
         return (

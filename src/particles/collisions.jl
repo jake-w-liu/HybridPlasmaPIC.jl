@@ -1125,16 +1125,9 @@ struct _IonizationProductCells
     targets::Dict{Int,Vector{Int}}
 end
 
-const _IonizationResidenceChange = @NamedTuple{
-    time::Rational{BigInt},
-    target::Int,
-    entering::Bool,
-}
-const _IonizationResidenceSample{T} = @NamedTuple{
-    clock_draw::T,
-    donor_draw::Union{Nothing,T},
-    time::Rational{BigInt},
-}
+const _IonizationResidenceChange = @NamedTuple{time::Rational{BigInt}, target::Int, entering::Bool}
+const _IonizationResidenceSample{T} =
+    @NamedTuple{clock_draw::T, donor_draw::Union{Nothing,T}, time::Rational{BigInt}}
 
 struct _IonizationProductResidence{T}
     primary::Vector{Int}

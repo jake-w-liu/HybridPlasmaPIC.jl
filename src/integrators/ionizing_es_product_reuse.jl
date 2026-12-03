@@ -9,9 +9,11 @@ function _ionizing_es_product_stock(
 ) where {D,T}
     residence = policy === :ballistic_residence
     budget = if residence
-        residence_budget isa Integer && !(residence_budget isa Bool) &&
-            1 <= residence_budget <= typemax(Int) ÷ 2 ||
-            throw(ArgumentError("ballistic residence requires a positive bounded residence_budget"))
+        residence_budget isa Integer &&
+            !(residence_budget isa Bool) &&
+            1 <= residence_budget <= typemax(Int) ÷ 2 || throw(
+            ArgumentError("ballistic residence requires a positive bounded residence_budget"),
+        )
         Int(residence_budget)
     else
         residence_budget === nothing ||
@@ -19,7 +21,9 @@ function _ionizing_es_product_stock(
         0
     end
     policy === false && return nothing
-    policy === true || policy === :cell_local || residence ||
+    policy === true ||
+        policy === :cell_local ||
+        residence ||
         throw(ArgumentError("unsupported neutral product reuse policy"))
     rec isa _IonizingESPartialRecombination && rec.transport !== nothing || throw(
         ArgumentError("neutral product reuse requires ballistic unequal-weight recombination"),
@@ -176,14 +180,22 @@ end
 
 function _ionizing_es_product_use(
     ::Type{_IonizingESResidenceProductUse{D,T}},
-    product, before, after, newborn, batch, k,
+    product,
+    before,
+    after,
+    newborn,
+    batch,
+    k,
 ) where {D,T}
     cells = batch.cells
     cells isa _IonizationProductResidence{T} ||
         throw(ArgumentError("ballistic residence product use is missing its interval sample"))
     return (
-        product = product, before = before, after = after,
-        position = map(x -> x[k], newborn.x), sample = cells.samples[k],
+        product = product,
+        before = before,
+        after = after,
+        position = map(x -> x[k], newborn.x),
+        sample = cells.samples[k],
     )
 end
 
