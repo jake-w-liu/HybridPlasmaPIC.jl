@@ -36,13 +36,18 @@ function _implicit_hybrid_checkpoint_report(
     return nothing
 end
 
+function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
+    closure_schema = st.model.closure isa EvolvingElectrons ? 2 : 1
+    return st.work.hall === nothing ? closure_schema : closure_schema + 2
+end
+
 function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
     _implicit_hybrid_binding(st, species)
     _implicit_hybrid_boundary(st)
     configuration = _implicit_hybrid_configuration(st)
     state = (
         integrator = :implicit_hybrid_midpoint,
-        schema = st.model.closure isa EvolvingElectrons ? 2 : 1,
+        schema = _implicit_hybrid_checkpoint_schema(st),
         configuration = configuration,
         phase = :synchronous_integer,
         initialized = true,
@@ -68,7 +73,7 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     _implicit_hybrid_binding(st, st.owners; values = false, counts = false)
     _implicit_hybrid_checkpoint_keys(s, _IMPLICIT_HYBRID_CHECKPOINT_FIELDS)
     s.integrator === :implicit_hybrid_midpoint &&
-        s.schema === (st.model.closure isa EvolvingElectrons ? 2 : 1) &&
+        s.schema === _implicit_hybrid_checkpoint_schema(st) &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported implicit hybrid checkpoint family, schema or phase"))
@@ -190,11 +195,11 @@ end
 """
     save_checkpoint(path, st::ImplicitHybridStepper, species)
 
-Atomically save `:implicit_hybrid_midpoint` (isothermal schema1 or evolving
-pressure schema2): complete public
-fields, ordered particles, synchronous clock/history, exact fixed physics and
-solver policy, and the last accepted scalar report. Nonlinear/FFT scratch is
-omitted. Only initialized completed boundaries can be saved.
+Atomically save `:implicit_hybrid_midpoint` with complete public fields, ordered
+particles, synchronous clock/history, fixed physics and solver policy, and the
+last accepted scalar report. Identity preconditioning uses schemas 1 and 2 for
+isothermal and evolving pressure, respectively. Hall preconditioning uses
+schemas 3 and 4. Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)
     _acquire_implicit_hybrid!(st)

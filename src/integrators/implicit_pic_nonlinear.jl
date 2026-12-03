@@ -58,6 +58,8 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     throw(_implicit_pic_failure(st, :jv_domain, cause))
 end
 
+_implicit_pic_right_preconditioner(st) = I
+
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
     ::Type{T},
@@ -80,6 +82,7 @@ function _implicit_pic_solve!(
     for i in eachindex(w.z)
         A.qscale[i] = Q(_implicit_pic_scale(st, i, nv))
     end
+    N = I
     for iteration = 0:controls.max_newton
         rho <= w.tolerance && break
         iteration == controls.max_newton && throw(_implicit_pic_failure(st, :nonlinear_limit))
@@ -106,11 +109,13 @@ function _implicit_pic_solve!(
         delta = if zero_residual <= target
             w.zero
         else
+            iteration == 0 && (N = _implicit_pic_right_preconditioner(st))
             Krylov.gmres!(
                 w.solver,
                 A,
                 w.rhs,
                 w.zero;
+                N,
                 restart = true,
                 reorthogonalization = true,
                 atol = estimated_target,
