@@ -503,14 +503,15 @@ function _exact_float_dot(
     return _exact_binary_scale(total, lowest - 2p)
 end
 
-function _exact_float_dot_integer(x, y, precision_bits, lowest, ::Type{I}) where {I<:Integer}
+function _exact_float_dot_integer(x, y, precision_bits::Int, lowest, ::Type{I}) where {I<:Integer}
+    significand_scale = Float64(UInt64(1) << precision_bits)
     total = zero(I)
     for i in eachindex(x, y)
         a, b = x[i], y[i]
         (iszero(a) || iszero(b)) && continue
         fa, ea = frexp(Float64(a))
         fb, eb = frexp(Float64(b))
-        product = Int128(ldexp(fa, precision_bits)) * Int128(ldexp(fb, precision_bits))
+        product = Int128(fa * significand_scale) * Int128(fb * significand_scale)
         total += I(product) << (ea + eb - lowest)
     end
     return total

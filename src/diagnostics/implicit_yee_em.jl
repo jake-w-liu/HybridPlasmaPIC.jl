@@ -170,7 +170,8 @@ function _pyee_relativistic_kinetic_change(w, ::Type{T}) where {T}
     z = zero(Rational{BigInt})
     delta = error_bound = z
     before = after = (z, z)
-    gamma0, gamma1 = w.relativity.before, w.relativity.after
+    relativity = w.relativity::_CompatibleYeeRelativisticWork
+    gamma0, gamma1 = relativity.before, relativity.after
     index = 0
     for (old, endpoint) in zip(w.old_species, w.endpoint_species), p in eachindex(old.weight)
         index += 1

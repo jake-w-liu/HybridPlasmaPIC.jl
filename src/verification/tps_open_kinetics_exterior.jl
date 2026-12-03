@@ -74,6 +74,8 @@ function half_range_exterior(;
     for j = 1:nx, k = 1:3
         C[(j-1)*np+g.selectors[k], k] = sqrt(w[j]) * (k == 1 ? v[j] : 1.0)
     end
+    streaming = g.streaming
+    block = streaming isa Matrix ? streaming : [streaming[i, j] for i = 1:np, j = 1:np]
     return Exterior(
         vt,
         w,
@@ -81,7 +83,7 @@ function half_range_exterior(;
         ky,
         electrostatic,
         repeat(vt; inner = np),
-        kron(Matrix{Float64}(I, nx, nx), g.streaming),
+        kron(Matrix{Float64}(I, nx, nx), block),
         -sqrt(density) * thermal * C',
         -sqrt(density) / thermal * C,
     )
