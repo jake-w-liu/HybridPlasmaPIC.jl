@@ -557,7 +557,12 @@ Schema 17 still needs qualification in both crossing directions at fixed
 charge or fixed voltage, a joint change with Neumann and corner profiles,
 physical steps and compatible regrids between changes, and raw/archive
 rejection of a mismatched crossing marker, missing remesh fields or an
-incompatible region merge.
+incompatible region merge. A unit square with `u=x`, periodic transverse
+sides and uniform permittivity changing from 1 to 2 has exact increments
+`ΔU=1/2`, conductor work `1`, material work `−1/2`, and zero free-row
+work. The reverse crossing flips the signs. Check the independent
+electrode reference and an earlier dielectric remesh offset after returning
+to vacuum.
 
 Qualify a simultaneous change on a unit square with `u₀=x`, `u₁=2x`,
 x-side conductors, signed y-side fluxes `(+1,−1)` and `(+2,−2)`, and
