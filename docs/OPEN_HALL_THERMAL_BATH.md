@@ -102,6 +102,11 @@ their accepted RK4 weights. They are stage quadratures across the sign
 change. The represented heat and signed storage defect still measure the
 actual pressure-rate rounding.
 
+For the example above, a normalized interval from 0 to 1 with one dyadic
+segment has zero net ideal heat. Its accepted pair of RK4 halves contributes
+exactly `A/16` to each unsigned ledger. A zero crossing between stage nodes
+requires a separate comparison against the weighted stage samples.
+
 ## Heat, entropy and restart
 
 `open_hall_diagnostics(model).electron_pressure.bath` gives last-step and
