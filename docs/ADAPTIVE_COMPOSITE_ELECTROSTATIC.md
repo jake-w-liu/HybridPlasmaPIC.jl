@@ -318,14 +318,15 @@ and archive continuation.
 ## Completed-state Neumann profile change
 
 `set_neumann_flux!(st, species, flux)` accepts the same exact constant and
-corner profiles as construction. A run admits one distinct change after
-initialization and before its first regrid. Reapplying the same canonical
-profile has no effect. The transition keeps the mesh, positions, velocities,
-species factors, step, time and stored physical duration. It reconstructs the
-Gauss field on the same mesh and starts a new physical epoch at the current
-clock. Subsequent steps and regrids use the new profile. A gauged model
-requires the same exact net outward displacement on both profiles, so the
-volume charge and any compensating uniform background stay fixed.
+corner profiles as construction. Changes can be repeated after initialization,
+including between steps or compatible regrids. Reapplying the same canonical
+profile has no effect. Each change keeps the mesh, positions, velocities,
+species factors, step, time and stored physical duration. It reconstructs
+the Gauss field on the same mesh and starts a new physical epoch at the
+current clock. The first accepted physical duration remains fixed across
+these changes. A gauged model requires the same exact net outward
+displacement on both profiles. This preserves the volume charge and any
+compensating uniform background.
 
 Let `φ̄` be the mean of the two total master potentials, `ΔN` the change in
 Neumann load, and `Δr` the change in represented Gauss residual
@@ -334,26 +335,38 @@ Neumann load, and `Δr` the change in represented Gauss residual
 The `neumann_transition` diagnostic records the signed Neumann pairing,
 the voltage-weighted change in conductor reaction, and the remaining
 free-row residual work separately. The latter two sum to `φ̄⋅Δr` because
-the origin gauge, when used, is zero. The cumulative accounting keeps
-the transition exchange separate from physical-step and mesh work.
+the origin gauge, when used, is zero. The diagnostic includes the exact
+cumulative signed work, the change count, and the profile of the last
+regrid. Transition exchange stays separate from physical-step and mesh work.
 
 An invalid profile, gauge incompatibility or failed solve preserves the old
-state and leaves the transition available. A successful change uses schema 10
-of `:neumann_transition_adaptive_composite_es` for raw and archive restart.
-Restore into a target configured with the final profile and matching mesh
-domain, solver and material policies. The checkpoint retains the original
-profile, preceding physical receipt on its original operator, and both
-represented potentials at the transition. Replay checks the original Gauss
-rows, fixed clock and exact signed work. Runs with no distinct transition
-retain their existing checkpoint formats.
+state and does not advance the change count. New changes use raw and archive
+schema 11 of `:neumann_series_adaptive_composite_es`. Restore into a target
+configured with the final profile and matching domain, solver and material.
+The retained latest transition replays both original Gauss fields, its work
+and the represented clock. The latest regrid performed in a series retains
+both Gauss fields and its own profile. Before the next accepted physical step,
+the latest physical receipt keeps its own profile and original mesh. Change
+and regrid counters order these operations even at the same physical clock.
+
+Older transitions contribute exact cumulative work to a folded prefix.
+Their fields and complete receipt sequence are released when replaced by
+later transitions. Restore replays the retained field evidence and checks
+the cumulative ledger. It does not reconstruct evicted field or particle
+states. Stores keep a bounded number of field and particle snapshots.
+Older static formats and the single-change schema 10 remain readable. A
+later change upgrades to schema 11. When an older file supplies only
+a regrid receipt, the new replay retains the historical profile and checks
+the stored regrid evidence at its original level.
 
 A hosted analytic control can switch a charge-free all-Neumann square of
-side 4 from homogeneous data to the corner profile
-`(((0,-1),(0,1)),((0,-1),(0,1)))`. The target solution
-`φ=-x*y/4` has total field energy `16/3` with unit permittivity.
-Additional hosted checks cover mixed conductor reaction, rejected
-incompatible flux, malformed work receipts, save and restore immediately
-after a change, and continuation through later steps and regrids.
+side 4 from homogeneous data to
+`(((0,-1),(0,1)),((0,-1),(0,1)))` and back. The target nonzero
+solution `φ=-x*y/4` has total field energy `16/3` with unit permittivity.
+Additional hosted checks cover alternating same-clock changes and regrids,
+mixed conductor work, incompatible gauge rejection, corrupt counts and
+regrid profile receipts, legacy migration, and raw and archive continuation
+through later steps.
 
 ## Fixed electrode voltages
 
@@ -586,7 +599,7 @@ runtime continuation requires remote acceptance; cross-Julia serialization
 bitwise portability is not established.
 
 The fully periodic stage has its own linked guide and runtime and scientific gates.
-Repeated or continuously time-dependent face-flux profiles, electrode profiles beyond
+Continuously time-dependent face-flux profiles, electrode profiles beyond
 multi-affine traces, material events, hybrid/EM-compatible
 current, flux and divergence synchronization, local subcycling, partition/rebalance
 and device storage remain concrete later implementation stages. Scientific

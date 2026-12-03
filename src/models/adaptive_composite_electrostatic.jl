@@ -90,6 +90,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     _state::Union{Nothing,_AdaptiveCompositePhysical{D,T}}
     _history::Union{Nothing,NamedTuple}
     _neumann_transition::Union{Nothing,NamedTuple}
+    _neumann_series::Union{Nothing,NamedTuple}
     _owners::Vector{_ElectrostaticHostParticle{D,T}}
     _components::Vector{Tuple}
     _counts::Vector{Int}
@@ -168,6 +169,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             _configuration,
             _state,
             _history,
+            nothing,
             nothing,
             _owners,
             _components,
@@ -477,6 +479,8 @@ function _ace_live_arrays(st, species)
     st._history === nothing || append!(arrays, _ace_history_arrays(st._history, st))
     transition = st._neumann_transition
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
+    series = st._neumann_series
+    series === nothing || append!(arrays, _ace_series_arrays(series, st))
     return arrays
 end
 function _ace_storage(
@@ -883,9 +887,11 @@ function _ace_phase(st; include_transition::Bool = true)
         st._initial_electrode_voltage_energy,
         st._electrode_regrid_offset,
     )
+    include_transition || return phase
+    series = st._neumann_series
+    series === nothing || return merge(phase, (; neumann_series = series))
     transition = st._neumann_transition
-    (transition === nothing || !include_transition) && return phase
-    return merge(phase, (; neumann_transition = transition))
+    return transition === nothing ? phase : merge(phase, (; neumann_transition = transition))
 end
 
 function _ace_with_electrode_phase(st, phase, initial_voltage_energy, offset = zero(_CompositeQ))
@@ -895,16 +901,35 @@ function _ace_with_electrode_phase(st, phase, initial_voltage_energy, offset = z
     return merge(phase, (electrode_regrid_offset = offset,))
 end
 
+const _ACE_NEUMANN_FOLD = (
+    :neumann_work, :electrode_work, :residual_work, :electrode_reference_jump,
+)
+function _ace_neumann_totals(series)
+    prefix, report = series.prefix, series.latest.report
+    values = map(k -> getproperty(prefix, k) + getproperty(report, k), _ACE_NEUMANN_FOLD)
+    return NamedTuple{_ACE_NEUMANN_FOLD}(values)
+end
+
 function _ace_electrode_cumulative(phase, state)
     initial = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
     cumulative = initial - state.electrode_voltage_energy - offset
+    series = get(phase, :neumann_series, nothing)
+    if series !== nothing
+        return cumulative - series.prefix.electrode_reference_jump -
+               series.latest.report.electrode_reference_jump
+    end
     transition = get(phase, :neumann_transition, nothing)
     transition === nothing && return cumulative
     return cumulative - transition.report.electrode_reference_jump
 end
 
 function _ace_without_neumann_exchange(energy, phase)
+    series = get(phase, :neumann_series, nothing)
+    if series !== nothing
+        totals = _ace_neumann_totals(series)
+        return energy - (totals.neumann_work + totals.electrode_work + totals.residual_work)
+    end
     transition = get(phase, :neumann_transition, nothing)
     transition === nothing && return energy
     return energy - (transition.report.field_after - transition.report.field_before)
@@ -924,6 +949,7 @@ function _ace_phase_check(
     phase;
     source = nothing,
     prior_source = nothing,
+    flux = st.neumann_flux,
 ) where {D,T}
     t, n, h = phase.time, phase.step, phase.last_dt
     et, en = phase.epoch_start_time, phase.epoch_start_step
@@ -968,9 +994,12 @@ function _ace_phase_check(
         _sce_q_finite(offset) &&
         (phase.regrid_count > 0 || iszero(offset)) ||
         throw(ArgumentError("adaptive composite initial electrode voltage energy is invalid"))
+    series = get(phase, :neumann_series, nothing)
     transition = get(phase, :neumann_transition, nothing)
     transition_step = transition === nothing ? 0 : transition.before.global_step
-    if transition !== nothing
+    if series !== nothing
+        _ace_series_phase(phase, series, history, flux, T)
+    elseif transition !== nothing
         0 <= transition_step <= en &&
             (transition_step != en || isequal(transition.before.global_time, et)) ||
             throw(ArgumentError("adaptive composite Neumann transition chronology differs"))
@@ -998,12 +1027,12 @@ function _ace_phase_check(
             history === nothing ||
                 throw(ArgumentError("adaptive composite transition duplicated history"))
         else
-            _ace_validate_history(st, history, state, phase)
+            _ace_validate_history(st, history, state, phase, flux)
         end
     else
         t > et && history === nothing ||
             throw(ArgumentError("advanced adaptive composite epoch has stale prior history"))
-        _ace_step_report(st, state, t, n, h, et, en; source, prior_source)
+        _ace_step_report(st, state, t, n, h, et, en; source, prior_source, flux)
     end
     if _ace_electrode_active(st) && n == 1
         retained = _ace_retained_history(phase, history)
@@ -1015,15 +1044,17 @@ function _ace_phase_check(
         )
     end
     if iszero(phase.regrid_count)
-        phase.last_regrid_report === nothing &&
-            iszero(phase.mesh_work) &&
-            en == transition_step &&
-            (
-                transition === nothing ? _particle_stored_zero(et) :
-                isequal(et, transition.before.global_time)
-            ) || throw(ArgumentError("unregridded adaptive composite has mesh accounting/origin"))
+        origin = if series !== nothing
+            en == series.latest.step && isequal(et, series.latest.time)
+        elseif transition !== nothing
+            en == transition_step && isequal(et, transition.before.global_time)
+        else
+            en == 0 && _particle_stored_zero(et)
+        end
+        phase.last_regrid_report === nothing && iszero(phase.mesh_work) && origin ||
+            throw(ArgumentError("unregridded adaptive composite has mesh accounting/origin"))
     else
-        _ace_regrid_report_check(st, state, phase)
+        _ace_regrid_report_check(st, state, phase, flux)
     end
     return nothing
 end
@@ -1041,12 +1072,14 @@ function _ace_ready(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::Abstrac
     _ace_phase_check(st, state, st._history, _ace_phase(st); source)
     return source
 end
-function _ace_prepared(st, state, public, public_phi, history; transition = nothing)
+function _ace_prepared(st, state, public, public_phi, history;
+    transition = nothing, series = nothing)
     arrays = _ace_particle_arrays(public)
     push!(arrays, public_phi)
     append!(arrays, _ace_physical_arrays(state))
     history === nothing || append!(arrays, _ace_history_arrays(history, st))
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
+    series === nothing || append!(arrays, _ace_series_arrays(series, st))
     _ace_independent(arrays)
     return nothing
 end
@@ -1073,6 +1106,7 @@ function _ace_publish!(
         get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     st._electrode_regrid_offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
     st._neumann_transition = get(phase, :neumann_transition, nothing)
+    st._neumann_series = get(phase, :neumann_series, nothing)
     st.initialized = true
     return st
 end
@@ -1489,13 +1523,103 @@ function _ace_neumann_work(old, new_operator, new_phi, source)
     )
 end
 
+_ace_neumann_count(st) =
+    st._neumann_series === nothing ? Int(st._neumann_transition !== nothing) :
+    st._neumann_series.count
+
+function _ace_series_history(st, old, count)
+    history = old.step_report === nothing ? st._history : _ace_physical_history(st, old)
+    if history !== nothing
+        haskey(history, :neumann_flux) && return history
+        profile = (neumann_flux = deepcopy(st.neumann_flux), transition_count = count)
+        return merge(history, profile)
+    end
+    legacy = st._neumann_transition
+    if legacy !== nothing && 0 < st.step == legacy.before.global_step
+        profile = (neumann_flux = deepcopy(legacy.before_flux), transition_count = 0)
+        return merge(legacy.before, profile)
+    end
+    return nothing
+end
+
+function _ace_series_prefix(st)
+    st._neumann_series === nothing || return _ace_neumann_totals(st._neumann_series)
+    legacy = st._neumann_transition
+    values = map(_ACE_NEUMANN_FOLD) do key
+        legacy === nothing ? zero(_CompositeQ) : getproperty(legacy.report, key)
+    end
+    return NamedTuple{_ACE_NEUMANN_FOLD}(values)
+end
+
+function _ace_series_regrid(st, count)
+    st._neumann_series === nothing || return st._neumann_series.regrid
+    iszero(st.regrid_count) && return nothing
+    # The older checkpoint layouts stored the receipt without either field.
+    return (
+        transition_count = count,
+        flux = deepcopy(st.neumann_flux),
+        before = nothing,
+        after_phi = nothing,
+        after_solve_report = nothing,
+    )
+end
+
+function _ace_series_phase(
+    phase,
+    series,
+    history,
+    flux,
+    ::Type{T},
+) where {T}
+    latest = series.latest
+    t, n, h = latest.time, latest.step, latest.last_dt
+    n isa Int && t isa T && h isa T && isfinite(t) && isfinite(h) &&
+        0 <= n <= phase.epoch_start_step && 0 <= t <= phase.epoch_start_time &&
+        (n == phase.epoch_start_step) == isequal(t, phase.epoch_start_time) &&
+        0 <= latest.regrid_count <= phase.regrid_count && isequal(latest.after_flux, flux) &&
+        (iszero(n) ? isequal(t, zero(T)) && isequal(h, zero(T)) :
+         _stored_positive(h) && h <= t) &&
+        (n != phase.step || isequal(h, phase.last_dt)) ||
+        throw(ArgumentError("adaptive composite Neumann series chronology differs"))
+    regrid = series.regrid
+    iszero(phase.regrid_count) == (regrid === nothing) ||
+        throw(ArgumentError("adaptive composite Neumann series lost its regrid receipt"))
+    if latest.regrid_count == phase.regrid_count
+        n == phase.epoch_start_step && isequal(t, phase.epoch_start_time) &&
+            (regrid === nothing || regrid.transition_count < series.count) ||
+            throw(ArgumentError("adaptive composite Neumann series epoch differs"))
+    else
+        regrid !== nothing && regrid.transition_count == series.count &&
+            isequal(regrid.flux, flux) ||
+            throw(ArgumentError("adaptive composite regrid lost its Neumann series epoch"))
+    end
+    if regrid !== nothing && regrid.transition_count == series.count - 1
+        isequal(regrid.flux, latest.before_flux) ||
+            throw(ArgumentError("regrid profile differs from its Neumann epoch"))
+    end
+    if history !== nothing
+        count = history.transition_count
+        count isa Int && 0 <= count <= series.count &&
+            (n == phase.step ? count < series.count : count == series.count) ||
+            throw(ArgumentError("adaptive composite physical receipt has an invalid profile count"))
+        if count == series.count
+            isequal(history.neumann_flux, flux) ||
+                throw(ArgumentError("physical receipt has the wrong active Neumann profile"))
+        elseif count == series.count - 1
+            isequal(history.neumann_flux, latest.before_flux) ||
+                throw(ArgumentError("physical receipt differs from preceding Neumann profile"))
+        end
+    end
+    return nothing
+end
+
 """
     set_neumann_flux!(st::AdaptiveCompositeElectrostaticPIC, species, flux)
 
 Change the prescribed outward Neumann displacement at a completed state,
-using the constructor's per-axis face profiles. An initialized run admits
-one distinct change before its first regrid. An identical canonical profile
-is a no-op. A gauged mesh requires the same total outward displacement.
+using the constructor's per-axis face profiles. Changes can be repeated
+between steps and regrids. An identical canonical profile is a no-op.
+A gauged mesh requires the same total outward displacement.
 The clock and particles stay fixed, and a fresh solve records signed
 Neumann, conductor and free-residual work.
 """
@@ -1509,36 +1633,44 @@ function set_neumann_flux!(
         oldsource = _ace_ready(st, species)
         profile = _ace_neumann_configuration(st.mesh, flux)
         isequal(profile, st.neumann_flux) && return st
-        st._neumann_transition === nothing && iszero(st.regrid_count) ||
-            throw(ArgumentError("adaptive composite admits one Neumann change before regridding"))
+        count = _ace_neumann_count(st)
+        next_count = Base.checked_add(count, 1)
         old = st._state
         operator = _ace_neumann_change(st, st.mesh, st.neumann_flux, profile)
         private = _ace_copy(old.species, Val(D), T)
         state, source = _ace_physical(st, st.mesh, private; flux = profile, operator)
         source.total == oldsource.total ||
             throw(ArgumentError("adaptive composite Neumann change altered the volume source"))
-        transition = (
+        latest = (
+            time = st.time,
+            step = st.step,
+            last_dt = st.last_dt,
+            regrid_count = st.regrid_count,
             before_flux = deepcopy(st.neumann_flux),
-            before = _ace_physical_history(st, old),
+            after_flux = deepcopy(profile),
+            before = _ace_physical_payload(old, st; step_receipt = false),
             after_phi = copy(state.phi),
             after_solve_report = deepcopy(state.solve_report),
             report = _ace_neumann_work(old, operator, state.phi, source),
         )
+        series = (
+            count = next_count,
+            prefix = _ace_series_prefix(st),
+            latest = latest,
+            regrid = _ace_series_regrid(st, count),
+        )
+        history = _ace_series_history(st, old, count)
         phase = merge(
-            _ace_phase(st),
-            (
-                epoch_start_time = st.time,
-                epoch_start_step = st.step,
-                neumann_transition = transition,
-            ),
+            _ace_phase(st; include_transition = false),
+            (epoch_start_time = st.time, epoch_start_step = st.step, neumann_series = series),
         )
         phi = copy(state.phi)
         configuration = _ace_configuration(st, profile)
         _ace_physical_values(st, state, source; flux = profile)
-        _ace_phase_check(st, state, nothing, phase; source)
-        _ace_prepared(st, state, species, phi, nothing; transition)
+        _ace_phase_check(st, state, history, phase; source, flux = profile)
+        _ace_prepared(st, state, species, phi, history; series)
         st.neumann_flux, st._configuration = profile, configuration
-        return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, nothing, phase)
+        return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
     finally
         _ace_release(st)
     end
@@ -1548,14 +1680,26 @@ function _ace_regrid_report_check(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     state,
     phase,
+    flux = st.neumann_flux,
 ) where {D,T}
     r = phase.last_regrid_report
     r isa AdaptiveCompositeESRegridReport{D,T} &&
         r.regrid == phase.regrid_count &&
-        r.step == phase.epoch_start_step &&
-        isequal(r.time, phase.epoch_start_time) &&
         isequal(r.after_refinements, state.mesh.refinements) ||
         throw(ArgumentError("adaptive composite regrid receipt chronology differs"))
+    series = get(phase, :neumann_series, nothing)
+    active = series === nothing || series.latest.regrid_count < phase.regrid_count
+    if active
+        r.step == phase.epoch_start_step && isequal(r.time, phase.epoch_start_time) ||
+            throw(ArgumentError("adaptive composite regrid receipt has the wrong epoch"))
+    else
+        latest = series.latest
+        0 <= r.step <= latest.step && 0 <= r.time <= latest.time &&
+            (r.step == latest.step) == isequal(r.time, latest.time) &&
+            isequal(r.after_refinements, latest.before.refinements) ||
+            throw(ArgumentError("adaptive composite regrid receipt precedes another mesh or clock"))
+    end
+    regrid_flux = series === nothing ? flux : series.regrid.flux
     before = _camr_rebuild(st.mesh, r.before_refinements)
     _acq_material_coefficients(before, st._material)
     r.before_leaves == length(before.addresses) &&
@@ -1591,8 +1735,8 @@ function _ace_regrid_report_check(
             throw(ArgumentError("adaptive composite selection/topology bounds differ"))
         _aca_denominators(state.mesh.nbase, r.selection.max_level)
     end
-    _ace_inventory_check(r.before_inventory, st)
-    _ace_inventory_check(r.after_inventory, st)
+    _ace_inventory_check(r.before_inventory, st, regrid_flux)
+    _ace_inventory_check(r.after_inventory, st, regrid_flux)
     preserved =
         _camr_has_gauge(st.mesh) ?
         (:particle, :declared_background, :neutralizing_charge, :background, :source_total) :
@@ -1602,8 +1746,8 @@ function _ace_regrid_report_check(
             isequal(getproperty(r.before_inventory, name), getproperty(r.after_inventory, name)),
         preserved,
     ) || throw(ArgumentError("adaptive composite regrid changed physical source inventory"))
-    if phase.step == phase.epoch_start_step
-        source = _ace_source(st, state.mesh, state.species)
+    if active && phase.step == phase.epoch_start_step
+        source = _ace_source(st, state.mesh, state.species, flux)
         isequal(r.after_inventory, _ace_inventory(state, source)) &&
             r.field_after == _acq_energy(state.operator, state.phi) &&
             r.kinetic_after == _kinetic_energy_rational(state.species) &&
@@ -1667,7 +1811,12 @@ function _ace_regrid!(
         state.solve_report.max_residual,
         selection,
     )
-    history = old.step_report === nothing ? st._history : _ace_physical_history(st, old)
+    series = st._neumann_series
+    history = if series === nothing
+        old.step_report === nothing ? st._history : _ace_physical_history(st, old)
+    else
+        _ace_series_history(st, old, series.count)
+    end
     history = history === nothing ? nothing : deepcopy(history)
     phase = merge(
         _ace_phase(st),
@@ -1682,10 +1831,21 @@ function _ace_regrid!(
     if _ace_dielectric_electrode(st)
         phase = merge(phase, (electrode_regrid_offset = phase.electrode_regrid_offset + offset,))
     end
+    if series !== nothing
+        witness = (
+            transition_count = series.count,
+            flux = deepcopy(st.neumann_flux),
+            before = _ace_physical_payload(old, st; step_receipt = false),
+            after_phi = copy(state.phi),
+            after_solve_report = deepcopy(state.solve_report),
+        )
+        series = merge(series, (; regrid = witness))
+        phase = merge(phase, (; neumann_series = series))
+    end
     phi = copy(state.phi)
     _ace_physical_values(st, state, newsource)
     _ace_phase_check(st, state, history, phase)
-    _ace_prepared(st, state, species, phi, history)
+    _ace_prepared(st, state, species, phi, history; series)
     return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
 end
 function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector, mesh)
@@ -1697,9 +1857,13 @@ function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector,
         _ace_release(st)
     end
 end
-function _ace_inventory_check(inventory, st::AdaptiveCompositeElectrostaticPIC{D}) where {D}
+function _ace_inventory_check(
+    inventory,
+    st::AdaptiveCompositeElectrostaticPIC{D},
+    flux = st.neumann_flux,
+) where {D}
     mesh = st.mesh
-    outward_flux = _acq_neumann_total(mesh, st.neumann_flux)
+    outward_flux = _acq_neumann_total(mesh, flux)
     if _camr_has_gauge(mesh)
         names = (
             :particle,
@@ -1710,7 +1874,7 @@ function _ace_inventory_check(inventory, st::AdaptiveCompositeElectrostaticPIC{D
             :gauge_residual,
             :full_residual_sum,
         )
-        st.neumann_flux === nothing || (names = (names..., :prescribed_neumann_flux))
+        flux === nothing || (names = (names..., :prescribed_neumann_flux))
         inventory isa NamedTuple &&
             keys(inventory) == names &&
             all(_sce_q_finite, values(inventory)) &&
@@ -1731,7 +1895,7 @@ function _ace_inventory_check(inventory, st::AdaptiveCompositeElectrostaticPIC{D
         :net_wall,
         :free_residual_sum,
     )
-    st.neumann_flux === nothing || (names = (names..., :prescribed_neumann_flux))
+    flux === nothing || (names = (names..., :prescribed_neumann_flux))
     inventory isa NamedTuple &&
         keys(inventory) == names &&
         get(inventory, :prescribed_neumann_flux, zero(_CompositeQ)) == outward_flux &&
