@@ -1,12 +1,22 @@
 # Post hoc only: physical overlap in the common degree-five space. Keep all
 # eight amplitude-selected candidates so that a nearest-lambda match is auditable.
 include("histories.jl")
+function read_blind_profile(path, d, n)
+    bytes = Base.checked_mul(d, sizeof(ComplexF64) * 6 * (n ÷ 2))
+    return open(path) do stream
+        filesize(stream) == bytes || error("incorrect blind DMD profile byte count")
+        profile = read!(stream, Array{ComplexF64}(undef, d, n ÷ 2, 6))
+        eof(stream) && all(isfinite, profile) || error("invalid blind DMD profile")
+        profile
+    end
+end
+
 function compare(extraction, minus, plus, out)
     md = TOML.parsefile(joinpath(extraction, "extraction.toml"))
     n = md["n"]
     d = md["d"]
     dr = 6
-    n == 24 && d >= dr ||
+    n === 24 && d isa Int && d >= dr ||
         error("comparison requires coarse open-mode cells and degree-five containment")
     mkdir(out)
     data = split.(readlines(joinpath(extraction, "modes.csv"))[2:end], ',')
@@ -26,7 +36,9 @@ function compare(extraction, minus, plus, out)
                 r["r_X"] == 0 &&
                 r["tau_X"] == 0 &&
                 startswith(r["producer"], "Native Julia geometry") &&
-                r["full_action_residual"] < 1e-8 || error("not a checked native open root")
+                isfinite(λ) &&
+                real(λ) > 0 &&
+                0 <= r["full_action_residual"] < 1e-8 || error("not a checked native open root")
             fp = joinpath(dir, "field.bin")
             raw = open(fp) do stream
                 parse.(Int, split(readline(stream))) == [5 * n * dr, 1] ||
@@ -42,6 +54,7 @@ function compare(extraction, minus, plus, out)
                 dims = 3,
             )
             ref = vec(P.fold(vec(six), n, dr, p))
+            0 < norm(ref) < Inf || error("invalid native open field")
             ref ./= norm(ref)
             meta["p$p"] = Dict(
                 "open_directory" => abspath(dir),
@@ -58,18 +71,21 @@ function compare(extraction, minus, plus, out)
                             parse(Int, v[4]) == rank,
                     data,
                 )
-                isempty(candidates) &&
-                    error("no positive candidate for p=$p window=$window rank=$rank")
+                # This published comparison is among the eight blind candidates,
+                # not a nearest-pole search on a truncated or reordered subset.
+                [parse(Int, v[8]) for v in candidates] == 1:8 && all(v -> parse(Float64, v[3]) == md["tmax"], candidates) ||
+                    error("incomplete blind candidates for p=$p window=$window rank=$rank")
                 exps = [complex(parse(Float64, v[9]), parse(Float64, v[10])) for v in candidates]
+                all(z -> isfinite(z) && imag(z) > 0, exps) || error("invalid DMD candidates")
                 best = argmin(abs.(exps .- λ))
                 selected[p][(window, rank)] = exps[best]
                 for (j, v) in enumerate(candidates)
-                    observed = read!(
-                        IOBuffer(read(joinpath(extraction, v[end]))),
-                        zeros(ComplexF64, d, n ÷ 2, 6),
-                    )
+                    observed = read_blind_profile(joinpath(extraction, v[end]), d, n)
                     common = vec(observed[1:dr, :, :])
-                    ov = dot(ref, common) / norm(common)
+                    scale = norm(common)
+                    0 < scale < Inf || error("zero or nonfinite common DMD profile")
+                    ov = dot(ref, common) / scale
+                    isfinite(ov) || error("nonfinite DMD overlap")
                     println(
                         io,
                         join(
@@ -92,7 +108,8 @@ function compare(extraction, minus, plus, out)
                         ),
                     )
                     if j == best && window == 300 && rank == 40
-                        aligned = observed .* (conj(ov) / abs(ov) / norm(common))
+                        iszero(ov) && error("orthogonal principal mode cannot be phase-aligned")
+                        aligned = observed .* (conj(ov) / abs(ov) / scale)
                         open(s -> write(s, aligned), joinpath(out, "pulse_folded_p$p.c128"), "w")
                         open(s -> write(s, ref), joinpath(out, "open_folded_p$p.c128"), "w")
                         println(

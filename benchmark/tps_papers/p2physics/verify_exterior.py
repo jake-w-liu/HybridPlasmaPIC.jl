@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import sys
 import numpy as np
+from probe_io import read_probe
 
 
 def verify(root, data):
@@ -20,12 +21,12 @@ def verify(root, data):
         for nx in (24,32):
             ex=cls(ExteriorParameters(nx=nx,perpendicular_degree=2,density=.002,thermal=1/52,omega_c=1.5,ky=.35))
             label=f'{name}_N{nx}'; shape=nf+3*nx
-            rule=np.fromfile(data/(label+'_rule.f64'),dtype='<f8').reshape((nx,2),order='F')
+            rule=read_probe(data/(label+'_rule.f64'),'<f8',(nx,2))
             np.testing.assert_allclose(rule,np.stack([ex.velocity_nodes,ex.gauss_weights],axis=1),atol=5e-13,rtol=1e-11)
             for i,s in enumerate((.031+.807j,.047+.936j),1):
                 for face in ('left','right'):
                     r=ex.scattering(s,face)['reflection']
-                    j=np.fromfile(data/f'{label}_{i}_{face}.c128',dtype='<c16').reshape((shape,shape),order='F')
+                    j=read_probe(data/f'{label}_{i}_{face}.c128','<c16',(shape,shape))
                     if not np.isfinite(j).all() or not np.isfinite(r).all():
                         raise ValueError('non-finite scattering data')
                     # Check all four blocks, not just the (large) kf contribution to ||R||.

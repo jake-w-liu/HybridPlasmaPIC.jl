@@ -16,6 +16,7 @@ from pathlib import Path
 import tomllib
 
 import numpy as np
+from scipy.optimize import brentq
 from scipy.special import roots_legendre, wofz
 
 from driver import DRIVERS, checked
@@ -166,6 +167,27 @@ def mirror(d, z, order):
     return ans
 
 
+def acoustic_phases(slope):
+    grid = np.linspace(0.025, 0.06, 561)
+    values = [slope(x) for x in grid]
+    require(np.isfinite(values).all(), "nonfinite acoustic slope")
+    return [
+        brentq(slope, a, b)
+        for a, b, left, right in zip(grid[:-1], grid[1:], values[:-1], values[1:], strict=True)
+        if left < 0 <= right
+    ]
+
+
+def checked_minima(p, expected):
+    minima = p["acoustic_minima"]
+    require(
+        len(minima) == p["n_acoustic_minima"] == len(expected)
+        and all(abs(m["phase"] - x) < 1e-9 for m, x in zip(minima, expected, strict=True)),
+        "wrong acoustic minimum inventory",
+    )
+    return minima
+
+
 def response_checks(dir_, done, run, obs):
     f = run["physical"]["fall"]
     t = run["physical"]["cutoff"] + f
@@ -178,11 +200,19 @@ def response_checks(dir_, done, run, obs):
         "wrong freeze",
     )
 
-    def val(z, full, n=96):
-        a = h["ne"] * ambient(h["e"], z, False) + h["ni"] / d["bath_proton_mass_ratio"] * ambient(
+    def ambient_value(z):
+        return h["ne"] * ambient(h["e"], z, False) + h["ni"] / d["bath_proton_mass_ratio"] * ambient(
             h["i"], z, True
         )
-        return a + (mirror(d, z, n) if full else 0)
+
+    def val(z, full):
+        return ambient_value(z) + (mirror(d, z, 96) if full else 0)
+
+    # At end of fall the reflected beam has no support in the positive
+    # acoustic window. Im(chi) on the real axis is pi times the weighted
+    # ambient slope for BOTH controls. Independently inventory its minima;
+    # checking only the supplied roots would certify an empty list by default.
+    expected = acoustic_phases(lambda x: ambient_value(x).imag)
 
     errors = {}
     refine = 0.0
@@ -190,7 +220,8 @@ def response_checks(dir_, done, run, obs):
         p = o[key]
         K = p["K"]
         z = complex(p["phase_real"], p["phase_imag"])
-        require(K == 0.14 and K * z == complex(p["omega_real"], p["growth"]), "phase normalization")
+        require(K == 0.14 and 0.025 <= z.real <= 0.06 and abs(z.imag) <= 0.005
+                and K * z == complex(p["omega_real"], p["growth"]), "acoustic phase normalization")
         full = key == "full"
         residual = abs(val(z, full) - K * K)
         require(
@@ -199,8 +230,7 @@ def response_checks(dir_, done, run, obs):
         if full:
             refine = abs(mirror(d, z, 128) - mirror(d, z, 96))
             require(refine < 2e-10, "beam quadrature unresolved")
-        minima = p["acoustic_minima"]
-        require(len(minima) == p["n_acoustic_minima"], "minimum count")
+        minima = checked_minima(p, expected)
         for m in minima:
             z0 = m["phase"]
             dm = val(z0, full)

@@ -1,6 +1,7 @@
 """Compare all plotted roots/cutoffs, sampled counts and timescales; keep additional detections."""
 
 from check import inputs, rows, obj, require, close, np
+from check_broad import reference_counts
 from verify_maxwell import tensor_reference, mp
 
 
@@ -61,6 +62,8 @@ def main(out, paper):
             r = b[i * len(grid) + j]
             close("broad coordinate", [r["K"], r["angle"]], [K, angle], 1e-15)
             counted(r, 0.11)
+            close("independent broad winding", [r["ordinary"], r["hybrid"]],
+                  reference_counts(K, angle), 1e-8)
             # Use absolute tolerance only on coordinates: adjacent small-K cases are distinct.
             a = d[(d["angle"] == angle) & (abs(d["K"] - K) < 1e-15)]
             refs = [
@@ -77,7 +80,7 @@ def main(out, paper):
                 for v in at:
                     z = complex(v["omega_r"], v["growth"])
                     require(
-                        z.imag > 1e-8 and 0 <= v["residual"] < 3.1e-13,
+                        abs(z.real) < 2*K and 1e-8 < z.imag < 1.5*K and 0 <= v["residual"] < 3.1e-13,
                         "not resolved growth",
                     )
                     err = independent_residual(K, angle, z, mode)

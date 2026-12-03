@@ -2,6 +2,7 @@
 # mesh (never a completed uniform census). Only its Julia workers evaluate
 # physical operators. This process has no archive/reference argument.
 using TOML, SHA
+include("census_measurements.jl")
 const AQ = 3^9
 const PERIOD = 60AQ
 const ABS_COLS =
@@ -32,8 +33,9 @@ function coord_cols(raw)
     return v
 end
 
-function coord_binary(file, t)
+function coord_binary(file, t, receipt)
     data = read(file)
+    receipt == "$t\t$(bytes2hex(sha256(data)))" || error("unwitnessed adaptive binary: $t")
     length(data) == 352 || error("truncated or extra binary response: $file")
     io = IOBuffer(data)
     String(read(io, 8)) == "TPSACN01" && read(io, Int64) == t || error("misbound binary response")
@@ -217,17 +219,36 @@ function coord_main(root; poll = 3.0)
     end
 end
 
-function coord_run(root, rd, poll)
-    base = joinpath(root, "base")
+function coord_base(base)
+    names = union(Set(["level_0.toml", "node-sha256.tsv"]), ("node_$i.toml" for i = 1:60))
+    !islink(base) && Set(readdir(base)) == names && all(f -> !islink(joinpath(base, f)), names) ||
+        error("incomplete or unexpected adaptive base inventory")
+    proof = readlines(joinpath(base, "node-sha256.tsv"))
+    length(proof) == 60 || error("incomplete base witness")
     values = Dict{Int,Any}()
+    rows = map(1:60) do i
+        t = (i - 1) * AQ
+        bytes = read(joinpath(base, "node_$i.toml"))
+        proof[i] == "$i\t$(bytes2hex(sha256(bytes)))" || error("unwitnessed adaptive base: $i")
+        d = TOML.parse(String(bytes))
+        abs(complex(d["lambda"]...) - coord_z(t)) < 8e-16 || error("bad frozen base")
+        row = census_measurement(d["determinants"])
+        values[t] = coord_cols(row)
+        return row
+    end
+    check_census_level(
+        TOML.parsefile(joinpath(base, "level_0.toml")),
+        census_level(rows, 0, nothing),
+        "level_0.toml",
+    )
+    return values
+end
+
+function coord_run(root, rd, poll)
+    values = coord_base(joinpath(root, "base"))
     prior = nothing
     previous = nothing
-    for i = 1:60
-        t = (i - 1) * AQ
-        d = TOML.parsefile(joinpath(base, "node_$i.toml"))
-        abs(complex(d["lambda"]...) - coord_z(t)) < 8e-16 || error("bad frozen base")
-        values[t] = coord_cols(d["determinants"])
-    end
+    received = [0, 0]
     for round = 0:10
         xs = sort(collect(keys(values)))
         a = coord_mesh(xs, values, prior)
@@ -279,9 +300,17 @@ function coord_run(root, rd, poll)
             end
             strip(read(done, String)) == bytes2hex(sha256(plan)) || error("wrong lane plan receipt")
         end
+        proofs = [readlines(joinpath(root, "lane_$lane", "points-sha256.tsv")) for lane = 1:2]
         for t in ticks
             haskey(values, t) && error("duplicate tick")
-            values[t] = coord_binary(joinpath(root, "lane_$(1+t%2)", "p_$t.bin"), t)
+            lane = 1 + t % 2
+            received[lane] += 1
+            received[lane] <= length(proofs[lane]) || error("incomplete lane witness")
+            values[t] = coord_binary(
+                joinpath(root, "lane_$lane", "p_$t.bin"),
+                t,
+                proofs[lane][received[lane]],
+            )
         end
         prior = xs
         previous = a

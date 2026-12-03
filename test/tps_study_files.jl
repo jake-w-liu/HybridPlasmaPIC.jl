@@ -1,0 +1,20 @@
+# Canonical order for the TPS regressions in Pkg.test group 2 and the focused workflow.
+[
+    "test_tps_surface.jl",
+    "test_tps_trapped.jl",
+    "test_tps_onset.jl",
+    "test_tps_linear_iv.jl",
+    "tps_surfacewaves.jl",
+    "tps_surfacewaves_tensor.jl",
+    "tps_surface_layer.jl",
+    "test_tps_forecast.jl",
+    "test_tps_prepare.jl",
+    "tps_nonlinear.jl",
+    "tps_work_table.jl",
+    "tps_prepared_wave.jl",
+    "test_tps_open_kinetics.jl",
+    "test_tps_open_kinetics_orbits.jl",
+    "test_tps_open_modes.jl",
+    "test_tps_open_pulse.jl",
+    "tps_census_admission.jl",
+]

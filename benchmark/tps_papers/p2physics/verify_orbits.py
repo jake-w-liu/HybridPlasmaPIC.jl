@@ -4,6 +4,7 @@ Does not read the geometry bridge or use a saved susceptibility in either direct
 import argparse
 from pathlib import Path
 import numpy as np
+from probe_io import read_probe
 from orbit_setup import GRIDS, production_setup
 
 
@@ -11,7 +12,7 @@ def verify(root,data,grid,amp):
     with production_setup(root,grid,amp) as (tr,pa):
         m=tr.size
         def check(name,expected,ext='c128'):
-            shape=expected.shape; a=np.fromfile(data/(name+'.'+ext),dtype='<c16' if ext=='c128' else '<f8').reshape(shape,order='F')
+            shape=expected.shape; a=read_probe(data/(name+'.'+ext),'<c16' if ext=='c128' else '<f8',shape)
             if not np.isfinite(a).all() or not np.isfinite(expected).all():
                 raise ValueError('nonfinite verification array: '+name)
             scale=np.linalg.norm(expected); err=np.linalg.norm(a-expected)/max(scale,np.finfo(float).tiny)

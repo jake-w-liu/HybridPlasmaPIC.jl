@@ -12,11 +12,12 @@ export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 JULIA_PKG_OFFLINE=true
 B=benchmark/tps_papers/surfacewave
 # OUT and PEAK_CHECK must be NEW paths with existing parents, outside the checkout.
 # SVC is the read-only surface_velocity_correlations archive. The verifier needs
-# NumPy and mpmath in PY (for the audit environment use plasma_audit/venv/bin/python).
+# NumPy, SciPy and mpmath in PY (for the audit environment use plasma_audit/venv/bin/python).
 J=(julia --startup-file=no --compiled-modules=existing --project=. --heap-size-hint=800M)
 "${J[@]}" "$B/generate.jl" "$OUT"
 "${J[@]}" "$B/verify_peak.jl" "$OUT/stability" "$PEAK_CHECK"
 "$PY" -B "$B/verify.py" "$OUT" "$SVC"
+"$PY" -B "$B/test_broad.py"
 "$PY" -B "$B/tps_evidence_failures.py" "$OUT" "$SVC"
 "${J[@]}" -e 'include("test/test_tps_surface.jl"); include("test/tps_surfacewaves.jl"); include("test/tps_surfacewaves_tensor.jl")'
 ```
@@ -32,7 +33,7 @@ After verifying the wave, local-peak and [layer](../layer/README.md) outputs, ru
 "$PY" -B "$B/test_render.py"
 ```
 
-The optional renderer uses NumPy and Matplotlib to produce six vector PDFs (with a rasterized joint-distribution map). It reads 16 Julia tables, not manuscript PDFs, NPZ files, or archived figure coordinates. `receipt.json` binds the input and PDF bytes. Lines and symbols distinguish the causal field from pole decay in Fig. 3 and the two finite-width layer meshes in Fig. 6. The zero-width point is the independent specular integral. This is postprocessing, not another solver or a replacement for the physics checks above. Choose a new directory outside the inputs and repositories.
+The optional renderer uses NumPy and Matplotlib to produce six vector PDFs (with a rasterized joint-distribution map). It reads 16 Julia tables, not manuscript PDFs, NPZ files, or archived figure coordinates. The renderer checks plotted abscissae against the prescribed grids; the growing traces end at a solved marginal within the next mesh interval, not at a fixed row count. `receipt.json` binds the input and PDF bytes. Lines and symbols distinguish the causal field from pole decay in Fig. 3 and the two finite-width layer meshes in Fig. 6. The zero-width point is the independent specular integral. This is postprocessing, not another solver or a replacement for the physics checks above. Choose a new directory outside the inputs and repositories.
 
 ## Inputs and conventions
 
@@ -50,7 +51,7 @@ The optional renderer uses NumPy and Matplotlib to produce six vector PDFs (with
 | 3b: post-pulse | `pulse/{slow,base,fine,qcheck}.csv` (time, full complex drive and signal), `fits.csv`; `panels/fig3b_*.csv` give measured amplitudes normalized at 80 and separate pole-only markers. | Advance the causal trapezoidal Vlasov memory equation. Finite polynomial reciprocals by Newton doubling give the same causal solution as direct history summation; FFTs only multiply polynomials. Three dt grids (0.1, 0.05, 0.025), a separate normal-quadrature check (160/320), and a direct stepping unit test. Three complex-exponential fits per trace are post-hoc diagnostics, **not** how the traces are generated. |
 | 3c: retardation | `panels/{fig2a_3c_electrostatic,fig3c_maxwell}.csv`, `maxwell/tm.csv`. | Specular q integral of the tangential component of **the inverse full Maxwell tensor**. Includes anisotropic drift coupling and evanescent vacuum projection. Integrate the Gaussian response directly (kinetic moment expansion in the large-phase-speed asymptotic sector). Compare 72 full complex matrices to a 60-digit Cartesian assembly and separately to a direct 3V integral in a unit test. `ions.csv` resolves ES poles with kinetic ions on their own q scale, and with zero ion mass ratio. |
 | 4: correlation amplitude, thermal spread | `panels/fig4*.csv`, `longitudinal/controls.csv`. | Independently solve both signs for every `α` and every `(U,d)`. Compare the signed differences and ratios; `covariance/` covers `U=0`, `d=0`, and physically shifting every component for two common velocities (poles and off-axis denominators). |
-| 5a: growing branches | `stability/{detected,branches,extrema,static}.csv`, `panels/fig5a_growth.csv`; `verify_peak.jl` writes the independent local K/angle maximum and the null eigenvector powers from a separate full 3×3 eigensolve. | Count both analytic mode factors on bounded complex-phase rectangles, using the first contour moment to seed isolated roots. Continue each plotted hybrid branch, retrace with doubled quadrature, and solve peak and zero-growth endpoints. Compare perpendicular marginality to a separate static equation. Never join interpolated growth estimates. |
+| 5a: growing branches | `stability/{detected,branches,extrema,static}.csv`, `panels/fig5a_growth.csv`; `verify_peak.jl` writes the independent local K/angle maximum and the null eigenvector powers from a separate full 3×3 eigensolve. | Count both analytic mode factors on bounded complex-phase rectangles, using the first contour moment to seed isolated roots. Independently recount the finite rectangles with Gaussian velocity-pole moments and SciPy’s Faddeeva function, including positions where neither catalog reports a root. Continue each plotted hybrid branch, retrace with doubled quadrature, and solve peak and zero-growth endpoints. Compare perpendicular marginality to a separate static equation. Never join interpolated growth estimates. |
 | 5b: time scales | `stability/timescales.csv`: separate unit-amplitude evolutions for both surface modes and detected bulk growth. | Compare each time series and the local peak on the displayed branch to the archive and the independent fastest-detection check. |
 | Stability/continuation controls | `stability/{broad,nyquist,penrose,minima_counts}.csv`; `continuation/strips.csv`. | 65 probe-band K/angle contours, positive control and four denser rechecks. Compare all sampled electron-ion Penrose minima. For each of 12 signed TM poles, check both bulk mode windings from the retarded real axis through the pole, with 701/1,401 normal wave numbers and independent frequency/ballistic orders. |
 

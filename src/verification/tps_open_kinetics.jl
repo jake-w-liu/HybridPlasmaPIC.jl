@@ -6,14 +6,19 @@ using SHA: sha256
 using ..TPSTrapped: TPSTrapped
 using ..TPSOnset: LegendreRule
 
-function _causal(λ)
-    s = ComplexF64(λ)
+function _causal(λ::Number)
+    s = ComplexF64(λ)::ComplexF64
     isfinite(s) && real(s) > 0 || throw(ArgumentError("finite Re(λ)>0 required"))
     return s
 end
 
 # Orthonormal probabilists' Hermites (ny,nz), total degree then increasing ny.
-function _gyro(degree, vt, Ω, ky)
+function _gyro(degree::Int, vt::Real, Ω::Real, ky::Real)
+    # The eigensolve uses a ComplexF64 streaming matrix. The thermal and gyro
+    # coefficients can still be evaluated at input precision before storage.
+    ky64 = Float64(ky)::Float64
+    isfinite(Float64(vt)) && isfinite(Float64(Ω)) && isfinite(ky64) ||
+        throw(ArgumentError("unrepresentable gyro parameters"))
     degree >= 1 || throw(ArgumentError("perpendicular basis must retain both currents"))
     basis = [(y, k - y) for k = 0:degree for y = 0:k]
     idx = Dict(b => j for (j, b) in enumerate(basis))
@@ -30,7 +35,7 @@ function _gyro(degree, vt, Ω, ky)
             g[j, i] = -g[i, j]
         end
     end
-    streaming = im * ky * ay + g
+    streaming = im * ky64 * ay + g
     modes = eigen(Hermitian(-im * streaming))
     selectors = [idx[(0, 0)], idx[(1, 0)], idx[(0, 1)]]
     return (; streaming, modes, selectors, vertices = modes.vectors[selectors, :])
@@ -99,7 +104,7 @@ operator with open (zero incoming) kinetic traces. Length in c/ωp, vt in c.
 function cold_core(;
     n::Int = 32,
     degree::Int = 7,
-    length = 32.0,
+    length::Real = 32.0,
     nx::Int = 48,
     perpendicular_degree::Int = 2,
     omega_c = 1.5,
@@ -107,9 +112,10 @@ function cold_core(;
     closure_strength = 2.0,
     closure_order::Int = 8,
     parity::Int = 0,
-    source = TPSTrapped.reference_source(),
+    source::TPSTrapped.Source = TPSTrapped.reference_source(),
 )
-    n >= 1 && degree >= 0 && isfinite(length) && length > 0 && nx >= 2 && iseven(nx) ||
+    # Check the stored precision's range without rounding the DG coordinate arithmetic.
+    n >= 1 && degree >= 0 && 0 < Float64(length) < Inf && nx >= 2 && iseven(nx) ||
         throw(ArgumentError("invalid DG mesh or parallel Hermite order"))
     isfinite(omega_c) &&
         isfinite(ky) &&
@@ -232,8 +238,8 @@ function cold_action(c::ColdCore, λ, F::AbstractVecOrMat; diagnostics = false)
     m = n * d
     size(F, 1) in (3m, 5m) && size(F, 2) > 0 && all(isfinite, F) ||
         throw(ArgumentError("invalid DG field"))
-    E = reshape(complex(F), size(F, 1), size(F, 2))
-    nr = size(E, 2)
+    nr = Int(size(F, 2))::Int
+    E = reshape(complex(F), Int(size(F, 1))::Int, nr)
     current = zeros(ComplexF64, 3m, nr)
     norm2 = zeros(nr)
     upwind = zeros(nr)

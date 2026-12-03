@@ -47,7 +47,21 @@ using LinearAlgebra
     g = hcat([f .* (1 .+ 0.1j .* v) .* ((0.003 + 0.001im) * cis(0.4j)) for j = 1:H]...)
     b = [0.0001 * (i - j) * cis(0.3i * j) for i in eachindex(vb), j = 1:H]
     E = (vec(-dv .* sum(g, dims = 1) - sum(b, dims = 1)) ./ (im * k0 .* (1:H)))
-    m = NL.WaveState([NL.Population(v, -1.0, 1.0, 0.13, f, g)], k0, wf, E, vb, b)
+    populations = [NL.Population(v, -1.0, 1.0, 0.13, f, g)]
+    m = NL.WaveState(populations, k0, wf, E, vb, b)
+    @test m.ss === populations
+    other = deepcopy(only(populations))
+    inventory = [only(populations), other, other]
+    from_view = NL.WaveState(view(inventory, 3:-2:1), k0, wf, E, vb, b)
+    inventory[3] = only(populations)
+    @test from_view.ss isa Vector{NL.Population}
+    @test length(from_view.ss) == 2
+    @test from_view.ss[1] === other && from_view.ss[2] === only(populations)
+    gathered = NL.WaveState(view(inventory, [2, 1, 2]), k0, wf, E, vb, b)
+    @test gathered.ss == [other, only(populations), other]
+    @test_throws ArgumentError NL.WaveState(view(inventory, 1:0), k0, wf, E, vb, b)
+    @test_throws ArgumentError NL.WaveState(view(inventory, 1:1), k0, wf, E[1:2], vb, b[:, 1:2])
+    @test_throws MethodError NL.WaveState(trues(1), k0, wf, E, vb, b)
     even = exp.(-1.2 .* v .^ 2)
     # Change shape but not density or current: the subtraction identity
     # requires wave-free and wave-bearing branches with matched old moments.
@@ -142,6 +156,37 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "panels
         mkdir(out * ".writer-lock")
         @test_throws Base.IOError run_case(path, out, "reference"; resume = true)
         @test isdir(out * ".writer-lock") && !ispath(out)
+        # Reference and half-amplitude use the very same primary arrays. Even a
+        # matching history prefix cannot authenticate a transplanted wave state.
+        cfg = Dict(
+            "case" => "reference",
+            "code_sha256" => "code",
+            "input_sha256" => "inputs",
+            "julia_version" => string(VERSION),
+        )
+        runfile = joinpath(path, "run.toml")
+        write_toml(runfile, cfg)
+        run_sha = bytes2hex(open(sha256, runfile))
+        cp = (; code_sha = "code", input_sha = "inputs", run_sha, status = "step_limit")
+        checkpoint = joinpath(path, "checkpoint.jls")
+        serialize(checkpoint, cp)
+        @test resumable_checkpoint(path, "reference", "code", "inputs") == cp
+        cfg["case"] = "half_amplitude"
+        write_toml(runfile, cfg)
+        @test_throws "different or unbound run" resumable_checkpoint(
+            path,
+            "half_amplitude",
+            "code",
+            "inputs",
+        )
+        write_toml(runfile, merge(cfg, Dict("case" => "reference")))
+        serialize(checkpoint, merge(cp, (; status = "inadmissible")))
+        @test_throws "not a resumable checkpoint" resumable_checkpoint(
+            path,
+            "reference",
+            "code",
+            "inputs",
+        )
         file = joinpath(path, "history.tsv")
         prefix = "step\ttau\n1\t160.12\n100\t160.135\n"
         tail = "125\t160.136\n150\tinterrupted"

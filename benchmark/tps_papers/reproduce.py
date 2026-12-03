@@ -2,7 +2,6 @@
 """Generate the three papers' supported datasets in Julia, then compare them to the independent archives."""
 import argparse
 import csv
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,16 +12,13 @@ import sys
 import tempfile
 
 
+if __package__:
+    from .run_io import THREADS, check_publication, file_digest as digest, julia_environment, publish_directory
+else:
+    from run_io import THREADS, check_publication, file_digest as digest, julia_environment, publish_directory
+
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parents[1]
-
-
-def digest(path):
-    h = hashlib.sha256()
-    with path.open('rb') as stream:
-        for block in iter(lambda: stream.read(1 << 20), b''):
-            h.update(block)
-    return h.hexdigest()
 
 
 def run(papers, requested, julia, refine):
@@ -44,9 +40,10 @@ def run(papers, requested, julia, refine):
     julia = shutil.which(julia)
     if not julia:
         raise FileNotFoundError('Julia executable not found; pass --julia or set PATH')
-    env = dict(os.environ, PYTHON=sys.executable, PYTHONDONTWRITEBYTECODE='1',
-               OPENBLAS_NUM_THREADS='1', JULIA_NUM_THREADS='1', OMP_NUM_THREADS='1')
-    jl = [julia, '--startup-file=no', '--history-file=no', '--project=' + str(PACKAGE)]
+    env = {**os.environ, **THREADS, 'PYTHON': sys.executable, 'PYTHONDONTWRITEBYTECODE': '1'}
+    jl = [str(Path(julia).absolute()), '--startup-file=no', '--history-file=no', '--project=' + str(PACKAGE)]
+    runtime = julia_environment(jl, env)
+    check_publication(out.parent)
     py = [sys.executable, '-B']
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         work = Path(tmp)
@@ -98,18 +95,18 @@ def run(papers, requested, julia, refine):
         git, rev = shutil.which('git'), None
         if git and (PACKAGE/'.git').exists():
             rev = subprocess.check_output([git, '-C', str(PACKAGE), 'rev-parse', 'HEAD'], text=True).strip()
+        if julia_environment(jl, env) != runtime:
+            raise RuntimeError('Julia version or active manifest changed during the reference run')
         receipt = dict(schema='tps-paper-data/1', scope='Specular electrostatic poles, trapped-source equilibrium, frozen dielectric poles and linear field histories. Not full-f particle preparation, open modes or nonlinear work.',
             jobs_passed=jobs, temporal_and_velocity_refinements=refine, git_head=rev,
             source_sha256={str(f.relative_to(PACKAGE)):digest(f) for f in sorted(set(entrypoints))},
-            julia_manifest_sha256=digest(PACKAGE/'Manifest.toml') if (PACKAGE/'Manifest.toml').is_file() else None,
+            julia_manifest_file=runtime[1].name, julia_manifest_sha256=runtime[2],
             primary_input_sha256={name:digest(raw/name) for name in inputs},
-            julia=subprocess.check_output([julia,'--version'], text=True).strip(), python=platform.python_version(),
+            julia=runtime[0], python=platform.python_version(),
             numpy=np.__version__, scipy=scipy.__version__, architecture=platform.machine(),
             artifacts_sha256={str(f.relative_to(stage)):digest(f) for f in sorted(stage.rglob('*')) if f.is_file()})
         (stage/'receipt.json').write_text(json.dumps(receipt,indent=2,allow_nan=False)+'\n')
-        if out.is_symlink() or out.exists():
-            raise FileExistsError(f'destination created during run: {out}')
-        stage.rename(out)
+        publish_directory(stage, out)
     print(f'{len(jobs)} generation/comparison jobs passed; {out / "receipt.json"}')
 
 
@@ -139,12 +136,13 @@ def main(argv=None):
     if not a.study:
         if a.prepared_root is not None or a.history_pin or a.reset_pin:
             p.error('--prepared-root, --history-pin and --reset-pin require a prepared-state --study')
-        return run(a.papers, a.output, a.julia, a.refine)
-    if len(a.study) != len(set(a.study)):
+    elif len(a.study) != len(set(a.study)):
         p.error('specify each --study only once')
     # Set before a primary decoder imports NumPy, not just in the Julia child.
-    os.environ.update(studies.THREADS)
+    os.environ.update(THREADS)
     try:
+        if not a.study:
+            return run(a.papers, a.output, a.julia, a.refine)
         studies.run_studies(a.papers, a.output, a.julia, a.study, a.prepared_root, a.history_pin, a.reset_pin)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         p.exit(1, f'{p.prog}: {exc}\n')

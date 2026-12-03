@@ -184,3 +184,14 @@ using Test
         @info "TPSOnset signed no-perturbed-beam poles" damped.growth driven.growth
     end
 end
+
+module TPSOnsetPoleTableTest
+using Test
+include(joinpath(@__DIR__, "../benchmark/tps_papers/onset/verify.jl"))
+@testset "an equation root is not necessarily the tracked acoustic root" begin
+    header = "case,K,phase_real,phase_imag,omega_real,growth,residual,dielectric_residual,iterations\n"
+    row(z) = join(("case", 0.005, real(z), imag(z), 0.005real(z), 0.005imag(z), 0, 0, 3), ',')
+    @test length(pole_table(header * row(0.04 - 0.001im))) == 1
+    @test_throws "acoustic phase window" pole_table(header * row(203.43065646176973 + 0im))
+end
+end

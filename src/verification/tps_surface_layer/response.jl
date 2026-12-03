@@ -23,20 +23,20 @@ struct LayerResponse
     table_bytes::Int
 
     function LayerResponse(
-        ell,
-        a,
-        family,
-        basis,
-        B,
-        static,
-        rowscale,
+        ell::Float64,
+        a::Float64,
+        family::MatchedFamily,
+        basis::_Splines,
+        B::Matrix{Float64},
+        static::Matrix{Float64},
+        rowscale::Vector{Float64},
         tables::Vector{_PopulationTable},
-        t,
-        tw,
-        normalization,
-        anchor,
-        nv,
-        bytes,
+        t::Vector{Float64},
+        tw::Vector{Float64},
+        normalization::Vector{Float64},
+        anchor::Int,
+        nv::Int,
+        table_bytes::Int,
     )
         return new(
             ell,
@@ -52,9 +52,28 @@ struct LayerResponse
             normalization,
             anchor,
             nv,
-            bytes,
+            table_bytes,
         )
     end
+end
+
+# Each Greville point supplies a row, including the two vacuum Robin rows.
+# B and P are always n×n, not a concatenation whose rank depends on the input.
+function _collocation(b::_Splines, a::Float64)
+    n = length(b.x)
+    B, P = Matrix{Float64}(undef, n, n), Matrix{Float64}(undef, n, n)
+    for (i, x) in enumerate(b.x)
+        row = _basis(b, x)
+        B[i, :] = row
+        P[i, :] = if i == 1
+            _basis(b, x, 1) .- a .* row
+        elseif i == n
+            _basis(b, x, 1) .+ a .* row
+        else
+            _basis(b, x, 2) .- a^2 .* row
+        end
+    end
+    return B, P
 end
 
 # A bucket finds the first plausible interval; only the handful of knots in
@@ -152,14 +171,7 @@ function build_layer(
     bytes <= max_table_bytes ||
         throw(ArgumentError("orbit tables require $bytes bytes; limit $max_table_bytes"))
     b = _splines(edges)
-    B = reduce(hcat, (_basis(b, x) for x in b.x))' |> Matrix
-    P = reduce(hcat, (_basis(b, x, 2) for x in b.x))' .- a^2 .* B
-    left = _basis(b, b.x[1], 1)
-    right = _basis(b, b.x[end], 1)
-    for j in axes(P, 2)
-        P[1, j] = left[j] - a * B[1, j]
-        P[end, j] = right[j] + a * B[end, j]
-    end
+    B, P = _collocation(b, a)
     rowscale = 1 ./ max.(vec(maximum(abs, P; dims = 2)), 1.0)
     static = rowscale .* P
     V = ell == 0 ? zeros(n) : exp.(-b.x ./ ell)

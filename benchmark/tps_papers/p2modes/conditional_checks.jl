@@ -11,6 +11,24 @@ function read_conditional(path, shape = nothing)
     end
 end
 
+# SHA-256 of the ordered accepted_contour_nodes as little-endian pairs of
+# binary64 (gamma, omega) from each pinned release JSON in conditional_inputs.py.
+# Bind geometry, not platform-dependent transcendentals of the measured phases.
+const ARCHIVED_CONTOURS = Dict(
+    "em" => ((4, 267), "7fdb6f12f08063cbcb20ed9e4f423a815538dd9f9d08275c479234f3b186cd0e"),
+    "es" => ((4, 209), "f5859b3587c5f90668fe5b456eb2949747171a9531f3017f398c0a84c53874e6"),
+    "ratio" => ((7, 77), "2e2ef5fc93aad3da54df5f08d255fe911394be408772fd4279d35bcfd0e35cf6"),
+)
+
+function archived_winding(dir, case)
+    shape, digest = ARCHIVED_CONTOURS[case]
+    a = read_conditional(joinpath(dir, case * "_phases.bin"), shape)
+    xy = htol.(reinterpret(UInt64, a[1, :]))
+    bytes2hex(sha256(reinterpret(UInt8, xy))) == digest ||
+        error("wrong accepted $case contour nodes")
+    return winding(a)
+end
+
 function winding(a)
     # Verify actual oriented rectangle: monotone forward progress along its
     # perimeter (allow subdivision, no jumping across a corner).
@@ -109,7 +127,7 @@ function check_conditional(dir, evidence)
         "scope" => "conditional on archived full trajectories and determinant samples; not a new IVP or contour evaluation",
     )
     for case in ("em", "es", "ratio")
-        count = winding(read_conditional(joinpath(dir, case * "_phases.bin")))
+        count = archived_winding(dir, case)
         expected = case == "ratio" ? zeros(Int, 6) : case == "em" ? [0, 2, 1] : [0, 2, 2]
         count.counts == expected || error("wrong conditional spectral count $case $(count.counts)")
         checks[case*"_conditional_count"] = Dict(

@@ -58,6 +58,10 @@ end
 
 @testset "TPS layer clamped cubic basis and derivatives on nonuniform knots" begin
     b = L._splines([-2.0, -0.45, 0.2, 0.23, 1.055, 4.1])
+    # Convert real coordinates at the factory, not at the storage boundary.
+    wide = BigFloat.(b.edges)
+    @test L._splines(view(wide, :)).knots == b.knots
+    @test_throws MethodError L._Splines(wide, b.knots, b.spans, b.x)
     # The cubic blossom of x³ at consecutive triples gives its exact coefficients.
     c = [prod(b.knots[i+1:i+3]) for i in eachindex(b.x)]
     for x in [b.x; b.edges; range(-2, 4.1; length = 41)]
@@ -69,6 +73,16 @@ end
         @test dot(D, c) ≈ 3x^2 atol = 5e-14
         @test dot(DD, c) ≈ 6x atol = 2e-13
     end
+    # Apply the assembled collocation rows
+    # to the same analytic cubic; the vacuum rows are not Poisson rows.
+    k = 0.13
+    B, P = L._collocation(b, k)
+    target = @. 6 * b.x - k^2 * b.x^3
+    target[1] = 3b.x[1]^2 - k * b.x[1]^3
+    target[end] = 3b.x[end]^2 + k * b.x[end]^3
+    @test size(B) == size(P) == (length(c), length(c))
+    @test B * c ≈ b.x .^ 3 atol = 5e-14
+    @test P * c ≈ target atol = 3e-12 rtol = 0
     @test_throws ArgumentError L._splines([0, 0, 1])
     @test_throws DomainError L._basis(b, -3)
 end
@@ -99,6 +113,11 @@ end
     f = S.MatchedFamily()
     cfg = (h = 0.36, wall_points = 3, time_scale = 1.6, velocity_order = 8)
     m = L.build_layer(0.3; cfg...)
+    # The private response must not silently copy or convert a foreign workspace.
+    args = map(fieldnames(typeof(m))) do name
+        name === :B ? view(m.B, :, :) : getfield(m, name)
+    end
+    @test_throws MethodError L.LayerResponse(args...)
     n = length(m.basis.x)
     Q = L._quadrature(m.a, sqrt(1 - f.U^2), 4, cfg.time_scale, cfg.velocity_order, 9.0, 8.5)
     # Independent direct quadrature of all local spline entries incl. both

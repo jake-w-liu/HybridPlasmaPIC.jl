@@ -76,10 +76,10 @@ end
 function generate_stability(out)
     W = TPSSurfaceWaves
     f = TPSSurface.MatchedFamily()
-    c = 400.0
+    mesh = broad_mesh()
     publish(out) do stage
         broad, roots, branches, special, ny, penrose, nmins = [NamedTuple[] for _ = 1:7]
-        for angle in range(0, 90; length = 13), K in logrange(0.01 / c, 3 / c; length = 29)
+        for angle in mesh.angles, K in mesh.K
             r = W.detected_branch(f, K, deg2rad(angle))
             m = r.count
             push!(
