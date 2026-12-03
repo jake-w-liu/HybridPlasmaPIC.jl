@@ -1402,10 +1402,7 @@ function _sg_source_norm(st, source_scale)
     return Q(magnitude) * Q(source_scale) / length(spectrum)
 end
 
-function _sg_solve_local_polarization!(
-    st::SlabGyrokineticPIC{T},
-    source_scale,
-) where {T<:Union{Float32,Float64}}
+function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) where {T}
     Q = _exact_rational
     data, w = st.polarization, st.work
     data === nothing &&
