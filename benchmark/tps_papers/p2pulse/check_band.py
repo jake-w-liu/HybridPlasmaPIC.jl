@@ -5,6 +5,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 from pathlib import Path
 import tomllib
 import numpy as np
@@ -13,12 +14,29 @@ import numpy as np
 def read_run(src, extracted):
     m = tomllib.loads((src/'run.toml').read_text())
     x = tomllib.loads((extracted/'extraction.toml').read_text())
-    data = (src/'fields.c128').read_bytes()
-    if not m['complete'] or hashlib.sha256(data).hexdigest() != m['field_sha256'] or x['snapshot_sha256'] != m['field_sha256']:
-        raise ValueError('incomplete or damaged time history / incorrect extraction')
-    a = np.frombuffer(data,dtype='<c16').reshape(m['count'],6,m['n'],m['maxwell_degree']+1)
-    if np.any(a[0,:5]) or not np.linalg.norm(a[0,5]) > 0: raise ValueError('invalid magnetic pulse')
-    rows = list(csv.DictReader((extracted/'band.csv').open()))
+    if m['complete'] is not True:
+        raise ValueError('incomplete time history')
+    n,degree,count=(m[k] for k in ('n','maxwell_degree','count'))
+    dt,sample,stop=(m[k] for k in ('dt','snapshot_dt','tmax'))
+    if not (all(type(i) is int for i in (n,degree,count)) and n>0 and n%2==0 and degree>=0 and count>1):
+        raise ValueError('invalid snapshot dimensions')
+    if not (all(type(i) in (float,int) and math.isfinite(i) and i>0 for i in (dt,sample,stop)) and
+            math.isclose((count-1)*sample,stop,rel_tol=math.sqrt(np.finfo(float).eps)) and
+            math.isclose(round(sample/dt)*dt,sample,rel_tol=math.sqrt(np.finfo(float).eps))):
+        raise ValueError('inconsistent time grid or snapshot count')
+    if (any(x[k]!=m[k] for k in ('n','dt','ky','grid','energetic')) or x['d']!=degree+1 or
+            x['tmax']!=(count-1)*sample or x['snapshot_sha256']!=m['field_sha256']):
+        raise ValueError('incorrect extraction for time history')
+    path=src/'fields.c128'
+    if path.stat().st_size!=16*count*6*n*(degree+1):
+        raise ValueError('incorrect snapshot byte count')
+    data=path.read_bytes()
+    if hashlib.sha256(data).hexdigest()!=m['field_sha256']:
+        raise ValueError('damaged time history')
+    a = np.frombuffer(data,dtype='<c16').reshape(count,6,n,degree+1)
+    if not np.isfinite(a).all() or np.any(a[0,:5]) or not np.linalg.norm(a[0,5]) > 0:
+        raise ValueError('nonfinite field or invalid magnetic pulse')
+    with (extracted/'band.csv').open() as f: rows=list(csv.DictReader(f))
     return m,a,rows
 
 
