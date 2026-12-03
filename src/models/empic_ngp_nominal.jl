@@ -26,47 +26,84 @@ function _empic1d_ngp_nominal_seed(count)
     return (last = fill(z, count), next = fill(z, count))
 end
 
-function _empic1d_ngp_nominal_validate(calendar, nominal, mobile, source)
-    calendar isa _EMPIC1DNGPNominalCalendar &&
-        length(calendar.last) == length(calendar.next) == length(nominal.interval) ==
-        length(mobile) ||
-        throw(ArgumentError("persistent NGP nominal calendar rows differ"))
-    for i in eachindex(mobile)
-        a, b = calendar.last[i], calendar.next[i]
-        _ec_q(a) && _ec_q(b) ||
-            throw(ArgumentError("persistent NGP nominal deadlines must be finite"))
-        if !mobile[i] || iszero(source)
-            iszero(a) && iszero(b) ||
-                throw(ArgumentError("initial and fixed NGP nominal rows must have zero deadlines"))
-        else
-            H = _exact_rational(nominal.interval[i])
-            0 <= a < source <= b && b - a == H && isinteger(a / H) ||
-                throw(ArgumentError("persistent NGP nominal phase differs from its cadence"))
-        end
-    end
+function _empic1d_ngp_nominal_check_minimum(nominal, mobile, minimum)
+    all(
+        i -> !mobile[i] || nominal.interval[i] >= minimum,
+        eachindex(mobile),
+    ) || throw(ArgumentError("persistent NGP species_dt is below the minimum shared interval"))
     return nothing
 end
 
-function _empic1d_ngp_nominal_prepare(::Type{T}, nominal, calendar, mobile, source) where {T}
-    if nominal === nothing
-        calendar === nothing ||
-            throw(ArgumentError("NGP nominal calendar requires a represented species proposal"))
-        return nothing, nothing
-    end
-    keys(nominal) == (:interval, :budget) && nominal.interval isa Tuple ||
+function _empic1d_ngp_nominal_check_proposal(::Type{T}, nominal, mobile, minimum) where {T}
+    nominal isa NamedTuple && keys(nominal) == (:interval, :budget) &&
+        nominal.interval isa Tuple ||
         throw(ArgumentError("persistent NGP requires a closed nominal proposal"))
     checked = _empic1d_ngp_nominal_proposal(
         T, mobile, collect(nominal.interval), nominal.budget,
     )
     _ec_identical(checked, nominal) ||
         throw(ArgumentError("persistent NGP nominal proposal is not represented"))
-    state = if calendar === nothing && iszero(source)
-        _empic1d_ngp_nominal_seed(length(mobile))
-    else
-        _empic1d_ngp_nominal_validate(calendar, nominal, mobile, source)
-        (last = copy(calendar.last), next = copy(calendar.next))
+    _empic1d_ngp_nominal_check_minimum(nominal, mobile, minimum)
+    return nothing
+end
+
+function _empic1d_ngp_nominal_validate(
+    ::Type{T}, calendar, nominal, mobile, source, minimum; pending = nothing,
+) where {T}
+    calendar isa _EMPIC1DNGPNominalCalendar &&
+        length(calendar.last) == length(calendar.next) == length(nominal.interval) ==
+        length(mobile) ||
+        throw(ArgumentError("persistent NGP nominal calendar rows differ"))
+    fixed = pending === nothing
+    fixed || (pending isa Tuple && length(pending) == length(mobile)) ||
+        throw(ArgumentError("persistent NGP pending interval rows differ"))
+    for i in eachindex(mobile)
+        a, b = calendar.last[i], calendar.next[i]
+        _ec_q(a) && _ec_q(b) ||
+            throw(ArgumentError("persistent NGP nominal deadlines must be finite"))
+        if !mobile[i] || iszero(source)
+            iszero(a) && iszero(b) && (fixed || isequal(pending[i], zero(T))) ||
+                throw(ArgumentError("initial or immobile NGP rows require zero calendar entries"))
+        else
+            interval = fixed ? nominal.interval[i] : pending[i]
+            interval isa T && isfinite(interval) && interval >= minimum ||
+                throw(ArgumentError("persistent NGP pending interval differs from the represented bounds"))
+            H = _exact_rational(interval)
+            0 <= a < source <= b && b - a == H && (!fixed || isinteger(a / H)) ||
+                throw(ArgumentError("persistent NGP nominal phase differs from its pending interval"))
+        end
     end
-    return state, _EMPIC1DNGPNominalDecision{T}[]
+    return nothing
+end
+
+function _empic1d_ngp_nominal_prepare(
+    ::Type{T}, nominal, calendar, mobile, source, minimum, pending,
+) where {T}
+    if nominal === nothing
+        calendar === nothing && pending === nothing ||
+            throw(ArgumentError("NGP nominal calendar requires a represented species proposal"))
+        return nothing, nothing
+    end
+    _empic1d_ngp_nominal_check_proposal(T, nominal, mobile, minimum)
+    seed = calendar === nothing && iszero(source) ?
+        _empic1d_ngp_nominal_seed(length(mobile)) : calendar
+    _empic1d_ngp_nominal_validate(T, seed, nominal, mobile, source, minimum; pending)
+    return (last = copy(seed.last), next = copy(seed.next)), _EMPIC1DNGPNominalDecision{T}[]
+end
+
+function _empic1d_ngp_nominal_pending(::Type{T}, pending, decisions) where {T}
+    pending === nothing && return nothing
+    intervals = T[pending...]
+    for row in decisions
+        intervals[row.species] = row.interval
+    end
+    return Tuple(intervals)
+end
+
+function _empic1d_ngp_nominal_report(summary, decisions, pending, nominal)
+    decisions === nothing && return summary
+    result = merge(summary, (decisions = decisions,))
+    return pending === nothing ? result : merge(result, (pending = pending, admission = nominal))
 end
 
 function _empic1d_ngp_nominal_budget(nominal, decisions, accepted)

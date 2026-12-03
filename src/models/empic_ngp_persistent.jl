@@ -8,11 +8,27 @@ const _PLANAR_NGP_WORK_KEYS = (
     :total_defect,
 )
 
-function _planar_ngp_schema(st)
-    if haskey(st.configuration, :nominal)
+function _planar_ngp_schema(settings, state)
+    if haskey(settings, :nominal)
+        if haskey(state, :retiming)
+            return 3, :full_time_one_sided_ngp_retimed
+        end
         return 2, :full_time_one_sided_ngp_nominal
     end
     return 1, :full_time_one_sided_ngp
+end
+
+function _planar_ngp_future(settings, state)
+    retiming = get(state, :retiming, nothing)
+    return retiming === nothing ?
+        (proposal = get(settings, :nominal, nothing), pending = nothing) :
+        (proposal = retiming.future, pending = retiming.pending)
+end
+
+function _planar_ngp_fixed_pending(::Type{T}, settings, clock) where {T}
+    return ntuple(length(settings.mobile)) do i
+        return settings.mobile[i] && clock.step > 0 ? settings.nominal.interval[i] : zero(T)
+    end
 end
 
 """
@@ -110,10 +126,7 @@ function PlanarNGPEMPICStepper(
     work = _empic_collection(inner)
     nominal = _empic1d_ngp_nominal_proposal(T, work.mobile, species_dt, event_budget)
     if nominal !== nothing
-        all(
-            i -> !work.mobile[i] || nominal.interval[i] >= control.h_min,
-            eachindex(work.mobile),
-        ) || throw(ArgumentError("persistent NGP species_dt is below the minimum shared interval"))
+        _empic1d_ngp_nominal_check_minimum(nominal, work.mobile, control.h_min)
     end
     configuration = (
         control = control,
@@ -201,7 +214,7 @@ function _planar_ngp_binding(st::PlanarNGPEMPICStepper{T}, species; values = tru
     return nothing
 end
 
-function _planar_ngp_ready(st, species)
+function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
     charges = _planar_ngp_binding(st, species)
     state = st.state
     state === nothing &&
@@ -209,10 +222,11 @@ function _planar_ngp_ready(st, species)
     current = state.current
     clock = current.clock
     settings = st.configuration
-    nominal = get(settings, :nominal, nothing)
-    if nominal !== nothing
+    future = _planar_ngp_future(settings, state)
+    if future.proposal !== nothing
         _empic1d_ngp_nominal_validate(
-            current.calendar, nominal, settings.mobile, clock.source_time,
+            T, current.calendar, future.proposal, settings.mobile, clock.source_time,
+            settings.control.h_min; pending = future.pending,
         )
     end
     published_clock = (clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
@@ -315,7 +329,7 @@ function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.specie
     end
 end
 
-function _planar_ngp_run(st, origin, species, duration)
+function _planar_ngp_run(st, origin, species, duration, schedule)
     settings = st.configuration
     clock = origin.clock
     fields = (Ex = origin.fields.Ex, Ey = origin.fields.Ey, Bz = origin.fields.Bz)
@@ -340,8 +354,9 @@ function _planar_ngp_run(st, origin, species, duration)
         jump_rtol = settings.jump_rtol,
         max_evaluations = settings.max_evaluations,
         max_crossings = settings.max_crossings,
-        nominal = get(settings, :nominal, nothing),
+        nominal = schedule.proposal,
         calendar = get(origin, :calendar, nothing),
+        pending = schedule.pending,
     )
 end
 
@@ -459,7 +474,12 @@ function _planar_ngp_report(replay, publication_costs)
         localization = replay.localization,
     )
     decisions = get(replay, :decisions, nothing)
-    return decisions === nothing ? report : merge(report, (decisions = copy(decisions),))
+    decisions === nothing && return report
+    admitted = merge(report, (decisions = copy(decisions),))
+    if haskey(replay, :admission)
+        return merge(admitted, (nominal_admission = replay.admission,))
+    end
+    return admitted
 end
 
 function step!(
@@ -473,10 +493,58 @@ function step!(
         isfinite(dt) && _stored_nonnegative(dt) && (iszero(dt) || !iszero(duration)) ||
             throw(ArgumentError("persistent NGP macro duration must remain represented"))
         iszero(duration) && return st
-        replay = _planar_ngp_run(st, current, st.species, duration)
+        state = st.state::NamedTuple
+        schedule = _planar_ngp_future(st.configuration, state)
+        replay = _planar_ngp_run(st, current, st.species, duration, schedule)
         candidate, publication_costs = _planar_ngp_candidate(st, current, replay)
         report = _planar_ngp_report(replay, publication_costs)
-        return _planar_ngp_publish!(st, (current = candidate, previous = current, report = report))
+        completed = (current = candidate, previous = current, report = report)
+        if schedule.pending !== nothing
+            retiming = (future = schedule.proposal, pending = replay.pending, admission = schedule)
+            completed = merge(completed, (retiming = retiming,))
+        end
+        return _planar_ngp_publish!(st, completed)
+    finally
+        st.busy[] = false
+    end
+end
+
+"""
+    set_empic1d_schedule!(st::PlanarNGPEMPICStepper; species_dt=nothing, event_budget=nothing)
+
+Replace the future nominal intervals or event budget at an initialized
+boundary. Supply a vector of represented intervals in population order.
+`nothing` retains the current value. Each mobile population keeps its
+pending interval and deadline and uses the new cadence when next due.
+The accepted field, particle, calendar and replay state stay at their
+completed phase. Construct with a nominal schedule before calling this
+method.
+"""
+function set_empic1d_schedule!(
+    st::PlanarNGPEMPICStepper{T}; species_dt = nothing, event_budget = nothing,
+) where {T}
+    _planar_ngp_acquire!(st)
+    try
+        _, current = _planar_ngp_ready(st, st.species)
+        settings = st.configuration
+        haskey(settings, :nominal) ||
+            throw(ArgumentError("construct persistent NGP with species_dt before updating its schedule"))
+        state = st.state::NamedTuple
+        old = _planar_ngp_future(settings, state)
+        intervals = species_dt === nothing ? collect(old.proposal.interval) : species_dt
+        budget = event_budget === nothing ? old.proposal.budget : event_budget
+        future = _empic1d_ngp_nominal_proposal(T, settings.mobile, intervals, budget)
+        _empic1d_ngp_nominal_check_minimum(future, settings.mobile, settings.control.h_min)
+        _ec_identical(future, old.proposal) && return st
+        retiming = if old.pending === nothing
+            pending = _planar_ngp_fixed_pending(T, settings, current.clock)
+            admission = state.report === nothing ? nothing : old
+            (future = future, pending = pending, admission = admission)
+        else
+            merge(state.retiming, (future = future,))
+        end
+        st.state = merge(state, (retiming = retiming,))
+        return st
     finally
         st.busy[] = false
     end
@@ -498,7 +566,7 @@ function electromagnetic_diagnostics(
             inner, species, charges, _empic_collection(inner),
         )
         state = st.state::NamedTuple
-        _, policy = _planar_ngp_schema(st)
+        _, policy = _planar_ngp_schema(st.configuration, state)
         result = merge(
             moments,
             (
@@ -513,19 +581,30 @@ function electromagnetic_diagnostics(
                 last_ngp_macro = deepcopy(state.report),
             ),
         )
-        nominal = get(st.configuration, :nominal, nothing)
-        if nominal !== nothing
-            return merge(
-                result,
-                (
-                    species_dt = nominal.interval,
-                    event_budget = nominal.budget,
-                    last_deadline = copy(current.calendar.last),
-                    next_deadline = copy(current.calendar.next),
-                ),
-            )
+        future = _planar_ngp_future(st.configuration, state)
+        if future.proposal === nothing
+            return result
         end
-        return result
+        result = merge(
+            result,
+            (
+                species_dt = future.proposal.interval,
+                event_budget = future.proposal.budget,
+                last_deadline = copy(current.calendar.last),
+                next_deadline = copy(current.calendar.next),
+            ),
+        )
+        if future.pending === nothing
+            return result
+        end
+        admission = state.retiming.admission
+        return merge(
+            result,
+            (
+                pending_species_dt = future.pending,
+                admission_schedule = admission === nothing ? nothing : admission.proposal,
+            ),
+        )
     finally
         st.busy[] = false
     end

@@ -426,20 +426,50 @@ When an exact gap has no value in the grid precision, the smooth solver uses
 the rounded-down duration and checks its difference from the exact source
 advance against the existing clock tolerance. Rejected trials subdivide the
 pending gap without replaying the due decisions. Mandatory gaps below the
-controller's represented duration limit cause the whole macro to roll back. The event budget bounds the combined nominal decisions and
-accepted smooth or zero-duration crossing intervals within each macro.
+controller's represented duration limit cause the whole macro to roll back.
+The event budget bounds the combined nominal decisions and accepted smooth
+or zero-duration crossing intervals within each macro.
 Trial and work budgets continue to cover rejected evaluations.
 
-The nominal schedule uses schema 2 and phase
-`:full_time_one_sided_ngp_nominal` for raw and archive restart. Freeze the
-same nominal periods and event budget when constructing the destination.
-Each boundary retains the exact last and next deadlines as rational clocks.
+Without a cadence or budget update, the nominal schedule uses schema 2 and
+phase `:full_time_one_sided_ngp_nominal` for raw and archive restart. Each
+boundary retains the exact last and next deadlines as rational clocks.
 The last accepted macro retains its due population, time, represented
-interval and next deadline receipts for deterministic replay. Diagnostics
-expose these clocks alongside the accepted physics phase. Changing
-per-population periods during evolution, asynchronous force updates,
-radiation and relativistic intersections, and independent numerical and
-resource qualification remain open.
+interval and next deadline receipts for deterministic replay.
+
+### Update future nominal intervals
+
+At an initialized boundary, call
+`set_empic1d_schedule!(state; species_dt=[0.25, 0.1875], event_budget=64)`
+to change the future cadence and event budget of two already scheduled
+populations. An omitted keyword or `nothing` retains the current value.
+The setter validates the whole proposal before committing it. Each
+population keeps its exact pending deadline and the represented interval
+that produced it. Its new cadence takes effect when that population next
+becomes due, including a due event at the start of the next positive
+macro. The new budget applies to that macro. A budget too small to
+complete the required intervals causes the macro to roll back.
+
+Retiming preserves the completed field, particles, owners, exact clocks,
+work and last-macro report. Diagnostics give future `species_dt` and
+`event_budget`, the intervals still in effect in `pending_species_dt` and
+the last macro's `admission_schedule`. Repeated setter calls replace the
+future proposal at the same boundary. Reinitialization starts a new
+calendar with the original constructor settings.
+
+An effective update selects schema 3, `:full_time_one_sided_ngp_retimed`.
+It stores the future proposal, the current pending intervals, and the
+proposal and pending intervals that admitted the last macro. The loader
+checks the exact difference between each active row's last and next
+deadline against its pending interval. It reruns the last macro under
+the recorded historical settings and matches the accepted receipts and
+current pending intervals. A fresh destination for schema 2 or 3 requires
+the original constructor periods and budget. Schema 3 restores the updated
+future settings from the saved state. A previously accepted report can
+be saved and restored after lowering the future budget.
+
+Asynchronous force updates, radiation and relativistic intersections, and
+independent numerical and resource qualification remain open.
 
 ## Planned D1 NGP event policy
 
@@ -572,7 +602,12 @@ stored operands.
 2. Check dividing and nondividing deadline order, deterministic coincident
    decisions, a deadline coincident with an NGP event, a mandatory short gap,
    and budget exhaustion after earlier private intervals.
-3. Compare fresh-grid raw/archive continuation against uninterrupted
+3. Check retiming before the first step, after a completed step, at a due
+   boundary, across mixed old and new row cadences, and after repeated
+   setter calls. Exercise lowering the future budget, invalid updates,
+   zero-duration calls, rollback and restored continuation from both
+   the originally fixed and already retimed last-macro witnesses.
+4. Compare fresh-grid raw/archive continuation against uninterrupted
    trajectories, and confirm the default planar NGP and the CIC/TSC phase
    layouts and replay stay compatible. Measure local true error and
    effectivity separately on smooth and event-bearing intervals.

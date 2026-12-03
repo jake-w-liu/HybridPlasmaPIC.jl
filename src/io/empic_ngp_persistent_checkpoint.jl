@@ -13,7 +13,8 @@ const _PlanarNGPLocalizationCosts = @NamedTuple{evaluations::Int, root_candidate
 function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
     _planar_ngp_ready(st, species)
     g = st.inner.g
-    version, policy = _planar_ngp_schema(st)
+    state = st.state::NamedTuple
+    version, policy = _planar_ngp_schema(st.configuration, state)
     return (
         integrator = :planar_ngp_empic,
         schema_version = version,
@@ -21,13 +22,15 @@ function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
         geometry = (n = g.n, L = g.L, dx = g.dx),
         spectral_signature = st.spectral_signature,
         configuration = st.configuration,
-        state = deepcopy(st.state::NamedTuple),
+        state = deepcopy(state),
     )
 end
 
-function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary) where {T}
+function _planar_ngp_validate_boundary(
+    st::PlanarNGPEMPICStepper{T}, boundary, schedule,
+) where {T}
     settings = st.configuration
-    nominal = get(settings, :nominal, nothing)
+    nominal = schedule.proposal
     boundary_keys = nominal === nothing ? _PLANAR_NGP_BOUNDARY_KEYS :
         (_PLANAR_NGP_BOUNDARY_KEYS..., :calendar)
     boundary isa NamedTuple && keys(boundary) == boundary_keys &&
@@ -43,7 +46,8 @@ function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary) w
         throw(ArgumentError("persistent NGP checkpoint clock layout differs"))
     if nominal !== nothing
         _empic1d_ngp_nominal_validate(
-            boundary.calendar, nominal, settings.mobile, clock.source_time,
+            T, boundary.calendar, nominal, settings.mobile, clock.source_time,
+            settings.control.h_min; pending = schedule.pending,
         )
     end
     _validate_empic_clock_phase(clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
@@ -102,39 +106,72 @@ end
 function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
     _validate_checkpoint_container(s, _PLANAR_NGP_CHECKPOINT_KEYS)
     g = st.inner.g
-    version, policy = _planar_ngp_schema(st)
+    state, settings = s.state, st.configuration
+    state isa NamedTuple ||
+        throw(ArgumentError("persistent NGP checkpoint phase layout differs"))
+    version, policy = _planar_ngp_schema(settings, state)
     keys(s) == _PLANAR_NGP_CHECKPOINT_KEYS &&
         s.integrator === :planar_ngp_empic && s.schema_version === version &&
         s.phase_policy === policy &&
         isequal(s.geometry, (n = g.n, L = g.L, dx = g.dx)) &&
         isequal(s.spectral_signature, st.spectral_signature) &&
         s.spectral_signature == _ec_spectral_signature(g) &&
-        _ec_identical(s.configuration, st.configuration) ||
+        _ec_identical(s.configuration, settings) ||
         throw(ArgumentError("persistent NGP checkpoint schema, grid or configuration differs"))
-    state = s.state
-    state isa NamedTuple{(:current,:previous,:report)} ||
+    state_keys = version == 3 ?
+        (:current, :previous, :report, :retiming) : (:current, :previous, :report)
+    keys(state) == state_keys ||
         throw(ArgumentError("persistent NGP checkpoint phase layout differs"))
     _ec_closed(s)
     _ec_independent(_ec_role_arrays(s))
     _empic_event_checkpoint_graph(s)
-    _planar_ngp_validate_boundary(st, state.current)
+    retiming = get(state, :retiming, nothing)
+    if version == 3
+        retiming isa NamedTuple{(:future,:pending,:admission)} && retiming.pending isa Tuple ||
+            throw(ArgumentError("persistent NGP retimed checkpoint witnesses differ"))
+        _empic1d_ngp_nominal_check_proposal(
+            T, retiming.future, settings.mobile, settings.control.h_min,
+        )
+    end
+    future = _planar_ngp_future(settings, state)
+    _planar_ngp_validate_boundary(st, state.current, future)
     if iszero(state.current.clock.step)
-        state.previous === nothing && state.report === nothing ||
+        state.previous === nothing && state.report === nothing &&
+            (retiming === nothing || retiming.admission === nothing) ||
             throw(ArgumentError("persistent NGP seed checkpoint has unexpected macro history"))
         return nothing
     end
     previous, report = state.previous, state.report
     previous isa NamedTuple && report isa NamedTuple ||
         throw(ArgumentError("persistent NGP checkpoint requires its previous macro boundary"))
-    particles = _planar_ngp_validate_boundary(st, previous)
+    admission = if retiming === nothing
+        future
+    else
+        admitted = retiming.admission
+        admitted isa NamedTuple{(:proposal,:pending)} &&
+            (admitted.pending isa Tuple ||
+             (admitted.pending === nothing && _ec_identical(admitted.proposal, settings.nominal))) ||
+            throw(ArgumentError("persistent NGP checkpoint lacks its historical nominal proposal"))
+        _empic1d_ngp_nominal_check_proposal(
+            T, admitted.proposal, settings.mobile, settings.control.h_min,
+        )
+        admitted
+    end
+    particles = _planar_ngp_validate_boundary(st, previous, admission)
     duration = get(report, :requested, nothing)
     duration isa T && isfinite(duration) && duration > 0 ||
         throw(ArgumentError("persistent NGP checkpoint macro duration differs"))
-    replay = _planar_ngp_run(st, previous, particles, duration)
+    replay = _planar_ngp_run(st, previous, particles, duration, admission)
     candidate, publication_costs = _planar_ngp_candidate(st, previous, replay)
     _ec_identical(candidate, state.current) &&
         _ec_identical(_planar_ngp_report(replay, publication_costs), report) ||
         throw(ArgumentError("persistent NGP checkpoint differs from exact macro replay"))
+    if retiming !== nothing
+        pending = admission.pending === nothing ?
+            _planar_ngp_fixed_pending(T, settings, candidate.clock) : replay.pending
+        _ec_identical(pending, retiming.pending) ||
+            throw(ArgumentError("persistent NGP pending intervals differ from exact macro replay"))
+    end
     return nothing
 end
 

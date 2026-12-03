@@ -123,7 +123,10 @@ Pass full-time `fields = (Ex=Ex, Ey=Ey, Bz=Bz)` and incoming owners. A continued
 macro can use the preceding result's phase and retained `next_h`, `time`,
 `source_time` and `elapsed`. Accepted and rejected attempts retain their
 ordered work and localization counters. A zero macro duration validates the
-incoming phase without taking even a pending zero-time jump.
+incoming phase without taking even a pending zero-time jump. For a retimed
+nominal calendar, `pending` supplies one represented interval per population,
+including zero for initial and fixed rows. Each due decision replaces its
+row in the returned `pending` tuple.
 """
 function empic1d_ngp_macro(
     g::FourierGrid{1,T},
@@ -148,6 +151,7 @@ function empic1d_ngp_macro(
     max_crossings::Int = 1024,
     nominal::Union{Nothing,NamedTuple} = nothing,
     calendar::Union{Nothing,_EMPIC1DNGPNominalCalendar} = nothing,
+    pending::Union{Nothing,Tuple} = nothing,
 ) where {T<:Union{Float32,Float64}}
     configuration = _empic1d_ngp_configuration(
         T, error_control, c, background_charge, neutralize, charge_atol, field_atol, jump_rtol,
@@ -180,7 +184,13 @@ function empic1d_ngp_macro(
     axes(mobile, 1) == Base.OneTo(length(species)) ||
         throw(DimensionMismatch("one-sided NGP macro mobility rows differ"))
     mask = BitVector(mobile)
-    nominal_state, decisions = _empic1d_ngp_nominal_prepare(T, nominal, calendar, mask, start)
+    nominal_state, decisions = _empic1d_ngp_nominal_prepare(
+        T, nominal, calendar, mask, start, control.h_min, pending,
+    )
+    # A retimed transcript retains one pending interval and one proposal
+    # interval per row, plus the proposal's event budget.
+    schedule_cells = pending === nothing ? 0 :
+        Base.checked_add(Base.checked_add(length(pending), length(nominal.interval)), 1)
     accepted = NamedTuple[]
     rejected = NamedTuple[]
     if iszero(duration)
@@ -194,7 +204,7 @@ function empic1d_ngp_macro(
         if nominal_state !== nothing
             phase = merge(phase, (calendar = nominal_state,))
         end
-        _ec_charge!(meter, :report_cells, _ec_report_cells(phase))
+        _ec_charge!(meter, :report_cells, Base.checked_add(_ec_report_cells(phase), schedule_cells))
         summary = (
             phase = phase,
             work = result.work,
@@ -209,7 +219,7 @@ function empic1d_ngp_macro(
             rejected_totals = _empic1d_ngp_attempt_totals(rejected),
             localization = _empic1d_ngp_localization_cost(budget),
         )
-        return decisions === nothing ? summary : merge(summary, (decisions = decisions,))
+        return _empic1d_ngp_nominal_report(summary, decisions, pending, nominal)
     end
 
     initial_owners = if owners === nothing
@@ -325,11 +335,14 @@ function empic1d_ngp_macro(
     # The caller can publish the resulting phase without sharing its arrays
     # with the history retained for future replay.
     final = merge(deepcopy(origin), (next_h = hint,))
+    pending_after = _empic1d_ngp_nominal_pending(T, pending, decisions)
     if nominal_state !== nothing
-        _empic1d_ngp_nominal_validate(nominal_state, nominal, mask, finish)
+        _empic1d_ngp_nominal_validate(
+            T, nominal_state, nominal, mask, finish, control.h_min; pending = pending_after,
+        )
         final = merge(final, (calendar = nominal_state,))
     end
-    final_cells = _ec_report_cells(final)
+    final_cells = Base.checked_add(_ec_report_cells(final), schedule_cells)
     decision_cells = decisions === nothing ? 0 : length(decisions)
     _ec_charge!(meter, :report_cells, final_cells)
     accepted_totals = _empic1d_ngp_attempt_totals(accepted)
@@ -356,5 +369,5 @@ function empic1d_ngp_macro(
         rejected_totals,
         localization,
     )
-    return decisions === nothing ? summary : merge(summary, (decisions = decisions,))
+    return _empic1d_ngp_nominal_report(summary, decisions, pending_after, nominal)
 end
