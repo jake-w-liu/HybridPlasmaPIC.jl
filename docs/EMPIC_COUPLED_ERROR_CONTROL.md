@@ -515,53 +515,6 @@ the original constructor periods and budget. Schema 3 restores the updated
 future settings from the saved state. A previously accepted report can
 be saved and restored after lowering the future budget.
 
-### Sample adaptive nominal intervals
-
-Pass `adaptive_nominal_quantum=q` with `species_dt` and `event_budget` to
-sample the shared Euler–Heun duration recommendation once per completed
-macro. The quantum must be an exact power of two in
-`[error_control.h_min, error_control.h_max]`. Each positive macro duration
-must be a multiple of the quantum in grid precision. Each mobile
-`species_dt[i]` is a cap at least as large as the quantum. Fixed populations
-still require a zero cap.
-
-The last accepted positive smooth interval of the previous macro supplies
-the shared recommendation. The existing controller keeps or doubles that
-interval according to its normalized embedded defect, within its admitted
-duration limits. The initialized seed uses `error_control.h_max`. For each
-population due during the next macro, choose the largest exact quantum
-multiple at or below both its cap and the recommendation, with one
-quantum as the lower bound. The sample stays fixed for that macro.
-Pending deadlines keep the exact interval that created them. Coincident
-crossings, species deadlines and macro endpoints keep their usual order.
-
-The numerical field and particle solver retains its live interval
-recommendation and all trial, localization, work and event bounds. It
-can subdivide any nominal interval. A localized crossing can still
-leave a gap below `h_min`; such an inadmissible gap rolls back the macro.
-All populations use the same accuracy observation and full-time force
-updates.
-
-`set_empic1d_schedule!` changes future caps or the event budget without
-retiming pending deadlines. The diagnostics report the saved caps in
-`species_dt`, the held recommendation for the next macro in
-`nominal_sample`, and the resulting intervals in `next_nominal_species_dt`.
-`last_nominal_species_dt` gives the sampled admission of the previous macro.
-
-Raw and archive schema 4, `:full_time_one_sided_ngp_sampled_nominal`, retains
-the cap and pending rows that admitted the last macro. Restore reconstructs
-the sampled proposal from its previous boundary's saved recommendation,
-verifies the source/deadline lattice, and replays the same macro and decision
-receipts before publication. The additional retained cap and budget are
-metered against the report-cell limit. Schemas 1–3 keep their fixed cadence
-or explicit retiming behavior.
-
-Hosted qualification should compare deterministic accepted decisions and
-costs across fresh-plan raw and archive restores, including a lowered
-future budget, an unsampled pending deadline and simultaneous due species.
-Numerical benefit, error effectivity and work savings need independent
-measurement against the fixed calendar.
-
 Asynchronous force updates, radiation and relativistic intersections, and
 independent numerical and resource qualification remain open.
 

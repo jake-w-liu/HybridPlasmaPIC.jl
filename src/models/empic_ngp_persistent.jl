@@ -9,9 +9,6 @@ const _PLANAR_NGP_WORK_KEYS = (
 )
 
 function _planar_ngp_schema(settings, state)
-    if haskey(settings, :adaptive_nominal_quantum)
-        return 4, :full_time_one_sided_ngp_sampled_nominal
-    end
     if haskey(settings, :nominal)
         if haskey(state, :retiming)
             return 3, :full_time_one_sided_ngp_retimed
@@ -20,9 +17,6 @@ function _planar_ngp_schema(settings, state)
     end
     return 1, :full_time_one_sided_ngp
 end
-
-_planar_ngp_nominal_minimum(settings) =
-    get(settings, :adaptive_nominal_quantum, settings.control.h_min)
 
 function _planar_ngp_future(settings, state)
     retiming = get(state, :retiming, nothing)
@@ -51,9 +45,6 @@ population objects, counts, charge and mass are fixed. Initial weights,
 IDs and tags persist through each evolution. All mobile populations use a
 synchronous common clock. With `species_dt` and `event_budget`, independent
 fixed nominal cadences partition the shared clock at their exact deadlines.
-With an `adaptive_nominal_quantum`, the supplied intervals are caps and
-the last accepted macro's shared duration hint sets the next macro's due
-intervals on the exact nominal lattice.
 """
 mutable struct PlanarNGPEMPICStepper{
     T<:Union{Float32,Float64},
@@ -108,7 +99,6 @@ function PlanarNGPEMPICStepper(
     max_crossings::Int = 1024,
     species_dt = nothing,
     event_budget = nothing,
-    adaptive_nominal_quantum = nothing,
 ) where {T<:Union{Float32,Float64}}
     _ec_mode(T)
     _espic_validate_collection_type(species, g)
@@ -141,12 +131,8 @@ function PlanarNGPEMPICStepper(
     )
     work = _empic_collection(inner)
     nominal = _empic1d_ngp_nominal_proposal(T, work.mobile, species_dt, event_budget)
-    quantum = _empic1d_ngp_nominal_quantum(T, adaptive_nominal_quantum, control)
-    quantum === nothing || nominal !== nothing ||
-        throw(ArgumentError("adaptive_nominal_quantum requires species_dt and event_budget"))
     if nominal !== nothing
-        minimum = quantum === nothing ? control.h_min : quantum
-        _empic1d_ngp_nominal_check_minimum(nominal, work.mobile, minimum)
+        _empic1d_ngp_nominal_check_minimum(nominal, work.mobile, control.h_min)
     end
     configuration = (
         control = control,
@@ -163,9 +149,6 @@ function PlanarNGPEMPICStepper(
     )
     if nominal !== nothing
         configuration = merge(configuration, (nominal = nominal,))
-    end
-    if quantum !== nothing
-        configuration = merge(configuration, (adaptive_nominal_quantum = quantum,))
     end
     bindings = Tuple(
         (owner = ps, leaves = _empic_event_arrays(ps), count = nparticles(ps), q = ps.q, m = ps.m) for ps in populations
@@ -252,15 +235,6 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
     clock = current.clock
     settings = st.configuration
     future = _planar_ngp_future(settings, state)
-    quantum = get(settings, :adaptive_nominal_quantum, nothing)
-    if quantum !== nothing
-        hint = clock.next_h
-        future.pending isa Tuple &&
-            hint isa T &&
-            settings.control.h_min <= hint <= settings.control.h_max ||
-            throw(ArgumentError("adaptive NGP requires represented pending intervals and sample"))
-        _empic1d_ngp_nominal_check_proposal(T, future.proposal, settings.mobile, quantum)
-    end
     if future.proposal !== nothing
         _empic1d_ngp_nominal_validate(
             T,
@@ -268,10 +242,9 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
             future.proposal,
             settings.mobile,
             clock.source_time,
-            _planar_ngp_nominal_minimum(settings);
+            settings.control.h_min;
             pending = future.pending,
         )
-        quantum === nothing || _empic1d_ngp_nominal_check_lattice(clock, current.calendar, quantum)
     end
     published_clock = (clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
     inner = st.inner
@@ -372,34 +345,16 @@ function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.specie
             calendar = _empic1d_ngp_nominal_seed(length(source))
             current = merge(current, (calendar = calendar,))
         end
-        state = (current = current, previous = nothing, report = nothing)
-        if haskey(settings, :adaptive_nominal_quantum)
-            pending = _planar_ngp_fixed_pending(T, settings, current.clock)
-            retiming = (future = settings.nominal, pending = pending, admission = nothing)
-            state = merge(state, (; retiming))
-        end
-        return _planar_ngp_publish!(st, state)
+        return _planar_ngp_publish!(st, (current = current, previous = nothing, report = nothing))
     finally
         st.busy[] = false
     end
 end
 
-function _planar_ngp_run(st::PlanarNGPEMPICStepper{T}, origin, species, duration, schedule) where {T}
+function _planar_ngp_run(st, origin, species, duration, schedule)
     settings = st.configuration
     clock = origin.clock
     fields = (Ex = origin.fields.Ex, Ey = origin.fields.Ey, Bz = origin.fields.Bz)
-    quantum = get(settings, :adaptive_nominal_quantum, nothing)
-    nominal = if quantum === nothing
-        schedule.proposal
-    else
-        isinteger(_exact_rational(duration) / _exact_rational(quantum)) ||
-            throw(
-                ArgumentError(
-                    "adaptive NGP macro duration must be an exact multiple of its quantum",
-                ),
-            )
-        _empic1d_ngp_nominal_sample(schedule.proposal, settings.mobile, clock.next_h::T, quantum)
-    end
     return empic1d_ngp_macro(
         st.inner.g,
         species,
@@ -421,7 +376,7 @@ function _planar_ngp_run(st::PlanarNGPEMPICStepper{T}, origin, species, duration
         jump_rtol = settings.jump_rtol,
         max_evaluations = settings.max_evaluations,
         max_crossings = settings.max_crossings,
-        nominal,
+        nominal = schedule.proposal,
         calendar = get(origin, :calendar, nothing),
         pending = schedule.pending,
     )
@@ -456,11 +411,6 @@ function _planar_ngp_candidate(st, origin, replay)
     meter = _ec_meter(control)
     for name in _EC_COST_KEYS
         _ec_charge!(meter, name, getproperty(replay.costs, name))
-    end
-    if haskey(st.configuration, :adaptive_nominal_quantum)
-        # The macro meters the sampled proposal and pending rows. The original
-        # interval caps and event budget are a separate replay operand.
-        _ec_charge!(meter, :report_cells, Base.checked_add(length(st.configuration.mobile), 1))
     end
     probe = _ec_new_stage(st.inner)
     _ec_restore_fields!(probe, fields)
@@ -559,17 +509,13 @@ function _planar_ngp_historical_schedule(st::PlanarNGPEMPICStepper{T}, state) wh
     admitted = retiming.admission
     admitted isa NamedTuple{(:proposal, :pending)} && (
         admitted.pending isa Tuple ||
-        (
-            !haskey(settings, :adaptive_nominal_quantum) &&
-            admitted.pending === nothing &&
-            _ec_identical(admitted.proposal, settings.nominal)
-        )
+        (admitted.pending === nothing && _ec_identical(admitted.proposal, settings.nominal))
     ) || throw(ArgumentError("persistent NGP replay lacks its historical nominal proposal"))
     _empic1d_ngp_nominal_check_proposal(
         T,
         admitted.proposal,
         settings.mobile,
-        _planar_ngp_nominal_minimum(settings),
+        settings.control.h_min,
     )
     return admitted
 end
@@ -709,9 +655,8 @@ end
 
 Replace the future nominal intervals or event budget at an initialized
 boundary. Supply a vector of represented intervals in population order.
-`nothing` retains the current value. In adaptive nominal mode the intervals
-are future caps. Each mobile population keeps its pending interval and
-deadline and uses the new cadence when next due.
+`nothing` retains the current value. Each mobile population keeps its
+pending interval and deadline and uses the new cadence when next due.
 The accepted field, particle, calendar and replay state stay at their
 completed phase. Construct with a nominal schedule before calling this
 method.
@@ -733,11 +678,7 @@ function set_empic1d_schedule!(
         intervals = species_dt === nothing ? collect(old.proposal.interval) : species_dt
         budget = event_budget === nothing ? old.proposal.budget : event_budget
         future = _empic1d_ngp_nominal_proposal(T, settings.mobile, intervals, budget)
-        _empic1d_ngp_nominal_check_minimum(
-            future,
-            settings.mobile,
-            _planar_ngp_nominal_minimum(settings),
-        )
+        _empic1d_ngp_nominal_check_minimum(future, settings.mobile, settings.control.h_min)
         _ec_identical(future, old.proposal) && return st
         retiming = if old.pending === nothing
             pending = _planar_ngp_fixed_pending(T, settings, current.clock)
@@ -806,35 +747,13 @@ function electromagnetic_diagnostics(
             return result
         end
         admission = state.retiming.admission
-        result = merge(
+        return merge(
             result,
             (
                 pending_species_dt = future.pending,
                 admission_schedule = admission === nothing ? nothing : admission.proposal,
             ),
         )
-        quantum = get(st.configuration, :adaptive_nominal_quantum, nothing)
-        if quantum !== nothing
-            sample = current.clock.next_h::T
-            next = _empic1d_ngp_nominal_sample(
-                future.proposal,
-                st.configuration.mobile,
-                sample,
-                quantum,
-            )
-            prior = state.report
-            admitted = prior === nothing ? nothing : prior.nominal_admission.interval
-            result = merge(
-                result,
-                (
-                    adaptive_nominal_quantum = quantum,
-                    nominal_sample = sample,
-                    next_nominal_species_dt = next.interval,
-                    last_nominal_species_dt = admitted,
-                ),
-            )
-        end
-        return result
     finally
         st.busy[] = false
     end

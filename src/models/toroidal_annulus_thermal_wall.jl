@@ -21,14 +21,10 @@ end
 _tah_drift_events(::Type{T}, ::_TAHThermalFlight{T}) where {T} = _TAHThermalDriftEvent{T}[]
 _tah_drift_event(event, heat, ::_TAHThermalFlight) = _TAHThermalDriftEvent(event, heat)
 
-function _tah_thermal_seed(seed)
-    seed isa Integer || throw(ArgumentError("annular thermal walls require an integer wall_seed"))
-    return _nonnegative_uint64("annular wall seed", seed)
-end
-
 function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
     profile isa Tuple{Real,Real} ||
         throw(ArgumentError("annular wall_temperature requires (inner, outer)"))
+    seed isa Integer || throw(ArgumentError("annular thermal walls require an integer wall_seed"))
     temperatures =
         map(x -> _require_finite_positive_real("annular wall temperature", x, T), profile)
     rotation = if angular_velocity === nothing
@@ -49,7 +45,7 @@ function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
     end
     return _TAHAnnulusThermal(
         temperatures,
-        _tah_thermal_seed(seed),
+        _nonnegative_uint64("annular wall seed", seed),
         rotation,
     )
 end
@@ -78,27 +74,21 @@ function _tah_thermal_frame(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, fa
     return normal, toroidal, tangent, norm2
 end
 
-function _tah_thermal_lanes(
-    temperature::T,
-    wall_seed::UInt64,
-    flight,
-    face::Int,
-    ordinal::Int,
-) where {T}
+function _tah_thermal_lanes(::Type{T}, law::_TAHThermalFlight{T}, face::Int, ordinal::Int) where {T}
     Q = _exact_rational
-    seed = _combine_seed(wall_seed, 0x7461685f74686572)
+    seed = _combine_seed(law.wall.seed, 0x7461685f74686572)
     for key in (
-        UInt64(flight.step),
-        UInt64(flight.population),
-        UInt64(flight.marker),
-        flight.id,
+        UInt64(law.step),
+        UInt64(law.population),
+        UInt64(law.marker),
+        law.id,
         UInt64(ordinal),
         UInt64(face),
     )
         seed = _combine_seed(seed, key)
     end
     rng = Random.Xoshiro(seed)
-    variance = Q(temperature) / flight.mass
+    variance = Q(law.wall.temperature[face]) / law.mass
     # Match the open 52-bit midpoint convention of the planar thermal source.
     u = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
     flux_square = Q(-2 * log(u))
@@ -141,33 +131,6 @@ function _tah_drift_contact(
     law::_TAHThermalFlight{T},
     ordinal::Int,
 ) where {T}
-    face = first(result).face
-    return _tah_thermal_contact(
-        mesh,
-        p,
-        v,
-        result,
-        budget,
-        law,
-        law.wall.temperature[face],
-        law.wall.seed,
-        law.wall.angular_velocity[face],
-        ordinal,
-    )
-end
-
-function _tah_thermal_contact(
-    mesh::ToroidalAnnulusGrid{T},
-    p::_TAHDriftPoint,
-    v::_TAHDriftPoint,
-    result,
-    budget::_TAHDriftPoint,
-    flight,
-    temperature::T,
-    seed::UInt64,
-    omega::T,
-    ordinal::Int,
-) where {T}
     Q = _exact_rational
     contact, polynomial = result
     root = _TAHSpecularRoot(polynomial, contact.outward_sign, contact.exact_time)
@@ -179,7 +142,8 @@ function _tah_thermal_contact(
         )
     anchor = _tah_drift_anchor(mesh, p, v, nothing, root, contact.face, budget)
     normal, toroidal, tangent, norm2 = _tah_thermal_frame(mesh, anchor.point, contact.face)
-    vn, (vphi, vpol), ideal = _tah_thermal_lanes(temperature, seed, flight, contact.face, ordinal)
+    vn, (vphi, vpol), ideal = _tah_thermal_lanes(T, law, contact.face, ordinal)
+    omega = law.wall.angular_velocity[contact.face]
     wall_velocity = if _particle_stored_zero(omega)
         nothing
     else

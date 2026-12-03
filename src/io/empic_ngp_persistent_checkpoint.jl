@@ -56,11 +56,9 @@ function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary, s
             nominal,
             settings.mobile,
             clock.source_time,
-            _planar_ngp_nominal_minimum(settings);
+            settings.control.h_min;
             pending = schedule.pending,
         )
-        quantum = get(settings, :adaptive_nominal_quantum, nothing)
-        quantum === nothing || _empic1d_ngp_nominal_check_lattice(clock, boundary.calendar, quantum)
     end
     _validate_empic_clock_phase(clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
     boundary.work isa NamedTuple &&
@@ -134,23 +132,22 @@ function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
         s.spectral_signature == _ec_spectral_signature(g) &&
         _ec_identical(s.configuration, settings) ||
         throw(ArgumentError("persistent NGP checkpoint schema, grid or configuration differs"))
-    has_retiming = version == 3 || version == 4
     state_keys =
-        has_retiming ? (:current, :previous, :report, :retiming) : (:current, :previous, :report)
+        version == 3 ? (:current, :previous, :report, :retiming) : (:current, :previous, :report)
     keys(state) == state_keys ||
         throw(ArgumentError("persistent NGP checkpoint phase layout differs"))
     _ec_closed(s)
     _ec_independent(_ec_role_arrays(s))
     _empic_event_checkpoint_graph(s)
     retiming = get(state, :retiming, nothing)
-    if has_retiming
+    if version == 3
         retiming isa NamedTuple{(:future, :pending, :admission)} && retiming.pending isa Tuple ||
             throw(ArgumentError("persistent NGP retimed checkpoint witnesses differ"))
         _empic1d_ngp_nominal_check_proposal(
             T,
             retiming.future,
             settings.mobile,
-            _planar_ngp_nominal_minimum(settings),
+            settings.control.h_min,
         )
     end
     future = _planar_ngp_future(settings, state)

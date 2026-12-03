@@ -9,8 +9,7 @@ contacts with prescribed incoming electron-pressure reservoirs.
 
 The implemented geometry has a hollow inner boundary, stationary electrical
 contacts, stationary elastic or normal restitution ion walls, and diffuse
-thermal ion walls with optional azimuthal rotation. The inner and outer
-faces can use independent stationary ion wall laws.
+thermal ion walls with optional azimuthal rotation.
 Solid-axis topology, closed electron thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
@@ -360,7 +359,7 @@ are not an isolated adiabatic material wall. Every actual logical radial
 particle stage must lie in `[0,ell]`. A stage outside rejects the whole step.
 The default `particle_boundary=:reject` uses folded CIC and admits only its
 evaluated stages. The deposited normal-current trace is a field observation.
-The opt-in material policies below admit physical ion reflection.
+The opt-in `:specular` and `:thermal` policies below admit physical ion reflection.
 
 ### Cartesian outward-contact queries
 
@@ -625,37 +624,6 @@ ledger contribution uses the marker's mass times its stored weight.
 signed work supplied to the ions on each rotating or stationary face.
 Wall heat continues to describe thermal exchange in the wall frame.
 
-### Independent stationary inner and outer wall laws
-
-Use `particle_boundary=:mixed` with a `wall_laws` named tuple. For example,
-set a passive inner face and a diffuse thermal outer face with
-
-```julia
-sim = ToroidalAnnulusHybridPIC(mesh, species; beta0, pe0,
-    particle_boundary=:mixed,
-    wall_laws=(
-        inner=(law=:restitution, coefficient=0.8),
-        outer=(law=:thermal, temperature=0.25, seed=51),
-    ))
-```
-
-Each face accepts `:specular`, `(law=:restitution, coefficient=e)` with
-`0 < e ≤ 1`, or `(law=:thermal, temperature=Twall, seed=seed)` with
-positive temperature and a nonnegative integer seed. Supply only the parameters
-of that face. The global temperature, seed, angular velocity and restitution
-keywords belong to the single-law policies. The independent policy keeps both
-walls stationary.
-
-The Cartesian drift applies the law at each physical contact and spends the
-remaining time on the new ray. The thermal draw uses that face's seed together
-with the existing step, population, marker, ion ID, face and contact ordinal.
-A specular or restitution contact before a thermal contact advances that
-ordinal. The same whole-step contact budget applies across both walls. The
-per-face heat ledger records signed ideal ion kinetic change, with zero for
-specular contacts and nonpositive heat for passive restitution. Positive
-energy received by a stationary wall is the negative of that heat. The
-represented velocity rounding and reaction impulse retain their own receipts.
-
 ## Work observations, rollback and complete restart
 
 Primary reservoirs use exact rational expressions of admitted stored operands:
@@ -722,11 +690,6 @@ through 20 in the same geometry and RF order. They bind both represented
 coefficients and replay the latest impacted trajectories from their original
 incoming rays and velocities, including exact anchor geometry, ideal
 wall heating, velocity rounding and Cartesian endpoint.
-Independent stationary wall laws use schemas 21 through 24 in the same order.
-Restore requires the same per-face laws and effective parameters, including
-the thermal RNG runtime when either face uses diffuse reemission. Replay
-applies the original policy to each recorded contact in order and checks the
-resulting heat, reaction, rounding and Cartesian endpoint.
 The smooth, specular and thermal payloads retain their original keys and
 report types. Private FFT plans and warm scratch are rebuilt for restore.
 
@@ -807,10 +770,6 @@ frozen revision, in both admitted precisions:
   separate heat and rounding, and outward grazing or stored non-inward
   rejection. Check rollback on exhaustion of the shared contact budget and
   raw/archive continuation with rejected coefficient and receipt changes.
-- Independent walls with all three laws across each face and an ordered
-  flight that reaches both faces. Check unchanged draw ordinals after an
-  earlier passive contact, zero mechanical work, same-configuration raw and
-  archive replay, and rollback after changing a side's seed or swapped law.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
