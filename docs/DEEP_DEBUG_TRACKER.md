@@ -113,6 +113,13 @@ the configured maximum diffusivity. Schemas 22–24 replay the paired heat
 transfers and any pending remesh. Hosted nonlinear diffusion and resource
 qualification remain open.
 [Spitzer heat contract](ADAPTIVE_YEE_HYBRID_PIC.md#bounded-spitzer-diffusivity).
+Source audit found that checkpoint dispatch omitted the Spitzer remesh
+format (schema 24). Restore now derives the accepted remesh format from
+the destination policy with the same function used by the writer and
+replay validator. The destination and reconstructed mesh still undergo
+complete validation before publication. Direct hosted Spitzer remesh
+continuation remains open.
+[Checkpoint dispatch](../src/io/adaptive_yee_hybrid_checkpoint.jl).
 Adaptive composite ES now stages corner-bias activation and removal at
 grounded conductors with zero fixed affine gradient. Schema 18 retains
 the initial electrode reference and uses each physical and remesh

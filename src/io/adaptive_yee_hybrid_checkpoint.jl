@@ -531,8 +531,9 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _amv_mode(T)
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
-    schema = saved.schema_version
-    if schema isa Int && schema in (3, 6, 9, 12, 15, 18, 21)
+    heating = context.phase.electron_heat !== nothing
+    regrid_schema, _ = _ayhym_regrid_format(context.operator, heating, context.diffusion)
+    if saved.schema_version === regrid_schema
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(
@@ -542,7 +543,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         context.density,
         model.dt,
         model._controls;
-        heating = context.phase.electron_heat !== nothing,
+        heating,
         diffusion = context.diffusion,
     )
 end
