@@ -259,10 +259,10 @@ per leaf, using the constructor's format. Unit relative permittivity
 selects the canonical vacuum operator. An identical profile is a
 no-op. The transition holds the particles, physical clock and imposed boundary
 profiles fixed and records signed material, conductor and residual work
-from the original Q1 fields. Start before a regrid or boundary change to
-use the isolated dielectric history. An existing boundary history can
-join the coupled profile history when its original remesh fields are
-available. Ordinary physical steps and compatible regrids can follow.
+from the original Q1 fields. The isolated dielectric history starts before
+a regrid or boundary change. A witnessed ordinary regrid or an existing
+boundary history with its original remesh fields can join the coupled
+profile history. Ordinary physical steps and compatible regrids can follow.
 """
 function set_dielectric_permittivity!(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
@@ -278,7 +278,7 @@ function set_dielectric_permittivity!(
         if st._material === nothing ||
            material === nothing ||
            _ace_profile_series(st._boundary_series) ||
-           (!retained && !iszero(_ace_boundary_count(st)))
+           (!retained && (!iszero(_ace_boundary_count(st)) || st._regrid_witness !== nothing))
             return _ace_set_profile_series!(
                 st,
                 species,

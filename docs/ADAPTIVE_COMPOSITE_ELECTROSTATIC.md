@@ -444,9 +444,9 @@ before the first regrid or boundary-profile change. Initially refined
 hierarchies are supported. Further material changes, ordinary physical
 steps and compatible regrids can then be interleaved. A regrid must
 preserve the physical regions of the material active at that time.
-Material changes after an existing boundary history use the coupled
-profile chronology described below. Reinitialization starts a new
-ledger with the active profiles.
+Material changes after a witnessed ordinary regrid or an existing boundary
+history use the coupled profile chronology described below.
+Reinitialization starts a new ledger with the active profiles.
 
 Let `u₀,u₁` be the full represented master potentials, with the prescribed
 conductor values included, and `K₀,K₁` the two symmetric exact Q1 operators.
@@ -608,9 +608,12 @@ An activation or removal requires at least one conducting axis and a zero
 fixed affine gradient. A model constructed with a nonzero fixed affine
 gradient retains that bias when the corner argument is `nothing`. The
 constructor keeps affine bias and active corner profiles mutually exclusive.
-If a prior remesh has no original before/after field evidence, the first
-crossing rejects. Regrids with original evidence can precede or follow
-activation and removal.
+An ordinary regrid with these fixed conductor controls keeps its latest
+original before-state, ending field and solve report. Activation and
+removal can follow that regrid, including on the same physical step.
+Later physical steps carry the same witness until the next regrid or
+profile change. A legacy remesh with only a summary still needs a new
+compatible regrid before the first crossing.
 
 Raw and archive schema 18 retains both the first corner-mode crossing and
 the original voltage reference, including after the current profile is
@@ -621,6 +624,16 @@ their own recorded corner, Neumann and material inputs. The
 `profile_transition` diagnostic exposes the crossing, and
 `electrode.cumulative_work` still reports physical-step work after removal.
 Construct a restore target with the final boundary and material profiles.
+
+Raw and archive schema 19 stores the latest witnessed ordinary regrid
+before any completed-state profile change. Restore binds its original
+corner, Neumann and material data and recomputes both Poisson solves,
+source inventories and signed mesh work. It checks the saved ending
+particles and field against the current state when both lie at the same
+physical step. The first later profile change carries that witness into
+its own boundary or material history as the pre-transition regrid.
+Older files remain readable, and this extension retains one regrid
+witness at a time.
 
 Hosted qualification remains open for a mixed Neumann and corner change
 with a full dielectric tensor, a uniform vacuum voltage offset under
@@ -634,9 +647,10 @@ y faces. Sequential updates need separate intermediate source work
 while reaching the same final field. For activation and removal, also
 check a zero-source unit square in vacuum. With corner voltages
 `(0,1,0,1)`, activation contributes `1/2` of conductor work, and removal
-contributes `-1/2`. Check physical steps and regrids on both sides of a
-crossing, retention of the configuration after a mixed material and
-Neumann change, and raw/archive rejection of changed corner witnesses.
+contributes `-1/2`. Check ordinary regrids at step zero and after a physical
+step, including raw and archive replay before the first profile change.
+Check regrids and steps on both sides of a crossing, and rejection of
+changed original corner fields, mesh work and ending solve receipts.
 
 ## Piecewise-constant relative permittivity
 

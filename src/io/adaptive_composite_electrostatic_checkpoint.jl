@@ -25,9 +25,11 @@ function _ace_checkpoint_boundary(st)
     _ace_profile_series(series) && return :profile_series
     _ace_material_series(series) && return :material_series
     series === nothing || return _ace_composed_series(series) ? :boundary_series : :series
-    return st._neumann_transition === nothing ? :static : :single
+    st._neumann_transition === nothing || return :single
+    return st._regrid_witness === nothing ? :static : :static_regrid
 end
 function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
+    mode === :static_regrid && return :witnessed_regrid_adaptive_composite_es
     mode === :corner_profile_series && return :corner_profile_series_adaptive_composite_es
     mode === :vacuum_profile_series &&
         return :vacuum_dielectric_profile_series_adaptive_composite_es
@@ -51,6 +53,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
+    mode === :static_regrid && return 19
     mode === :corner_profile_series && return 18
     mode === :vacuum_profile_series && return 17
     mode === :profile_series && return 16
@@ -83,6 +86,7 @@ function _ace_checkpoint_phase_fields(st, mode = _ace_checkpoint_boundary(st))
     mode === :material && return (fields..., :material_transition)
     mode === :voltage && return (fields..., :electrode_transition)
     mode in (:series, :boundary_series) && return (fields..., :neumann_series)
+    mode === :static_regrid && return (fields..., :regrid_witness)
     return mode === :single ? (fields..., :neumann_transition) : fields
 end
 const _ACE_HISTORY_FIELDS =
@@ -570,6 +574,40 @@ function _ace_series_field_arrays(
     return arrays
 end
 
+function _ace_regrid_witness_arrays(witness, st)
+    _ace_keys(witness, _ACE_PROFILE_SERIES_REGRID_FIELDS)
+    flux = _ace_saved_neumann(st, witness.flux)
+    corners = _ace_saved_profile_corners(st, witness.corners)
+    material = _ace_saved_material_type(st, witness.material; vacuum = true)
+    _ace_corner_fallback_supported(st) &&
+        witness.transition_count === 0 &&
+        isequal(flux, st.neumann_flux) &&
+        isequal(corners, st.electrode_corners) &&
+        isequal(material, get(st._configuration, :dielectric_regions, nothing)) ||
+        throw(ArgumentError("adaptive composite original remesh profiles differ from their static phase"))
+    arrays = _ace_series_field_arrays(st, witness, flux; corners, material = st._material)
+    material === nothing || push!(arrays, material)
+    return arrays
+end
+
+function _ace_regrid_witness_phase(witness, state, phase)
+    report = phase.last_regrid_report
+    report isa AdaptiveCompositeESRegridReport &&
+        witness.transition_count === 0 &&
+        isequal(witness.before.refinements, report.before_refinements) &&
+        length(witness.after_phi) == report.after_dofs &&
+        all(isfinite, witness.after_phi) &&
+        witness.after_solve_report.max_residual == report.max_residual ||
+        throw(ArgumentError("adaptive composite original remesh witness differs from its receipt"))
+    if report.step == phase.step
+        isequal(witness.after_phi, state.phi) &&
+            _ace_material_same_solve(witness.after_solve_report, state.solve_report) &&
+            _ace_species_equal(witness.before.species, state.species) ||
+            throw(ArgumentError("adaptive composite original remesh endpoint differs from the current state"))
+    end
+    return nothing
+end
+
 function _ace_series_arrays(series, st; composed = nothing)
     _validate_checkpoint_container(series, _ACE_SERIES_FIELDS)
     latest = series.latest
@@ -648,6 +686,78 @@ function _ace_replay_series_field(st, witness, mesh, operator, source)
     return phi
 end
 
+function _ace_replay_regrid_fields(st, phase, regrid, r, flux, corners, material; check_solve)
+    before = _ace_prepare_payload(st, regrid.before, flux; corners, material)
+    isequal(before.mesh.refinements, r.before_refinements) ||
+        throw(ArgumentError("adaptive composite historical regrid source topology differs"))
+    mesh = _camr_rebuild(st.mesh, r.after_refinements)
+    operator = _ace_operator(st, mesh, flux; corners, material)
+    source_before = _ace_source(st, before.mesh, before.species, flux)
+    source_after = _ace_source(st, mesh, before.species, flux)
+    phi = _ace_replay_series_field(st, regrid, mesh, operator, source_after)
+    if check_solve
+        _ace_material_check_original_solve(
+            st,
+            before.operator,
+            before.phi,
+            before.solve_report,
+            source_before,
+        )
+        _ace_material_check_original_solve(
+            st,
+            operator,
+            phi,
+            regrid.after_solve_report,
+            source_after,
+        )
+    end
+    ending = (; mesh, operator, phi)
+    kinetic = _kinetic_energy_rational(before.species)
+    r.field_before == _acq_energy(before.operator, before.phi) &&
+        r.field_after == _acq_energy(operator, phi) &&
+        r.kinetic_before == r.kinetic_after == kinetic &&
+        r.max_residual == regrid.after_solve_report.max_residual &&
+        isequal(r.before_inventory, _ace_inventory(before, source_before)) &&
+        isequal(r.after_inventory, _ace_inventory(ending, source_after)) ||
+        throw(ArgumentError("adaptive composite historical regrid work differs from replay"))
+    # For the first remesh before any profile exchange, no older mesh work or
+    # electrode remesh reference can have been folded into the phase.
+    if regrid.transition_count == 0 && r.regrid == 1
+        ending_voltage = _acq_electrode_energy(operator, phi, source_after.total)
+        offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
+        phase.mesh_work == r.mesh_work &&
+            offset == before.electrode_voltage_energy - ending_voltage ||
+            throw(ArgumentError("adaptive composite first remesh differs from its signed mesh ledger"))
+        if iszero(r.step)
+            initial_voltage = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
+            phase.initial_energy == _ace_energy(before) &&
+                initial_voltage == before.electrode_voltage_energy ||
+                throw(ArgumentError("adaptive composite first remesh differs from its seed energy"))
+        end
+    end
+    return before, phi
+end
+
+function _ace_replay_static_regrid(st, phase, witness)
+    report = phase.last_regrid_report
+    report isa AdaptiveCompositeESRegridReport &&
+        isequal(report.time, _fixed_step_replayed_time(phase.last_dt, report.step)) ||
+        throw(ArgumentError("adaptive composite original remesh differs from the fixed clock"))
+    mesh = _camr_rebuild(st.mesh, report.before_refinements)
+    material = _ace_material_from_record(mesh, witness.material; vacuum = true)
+    _ace_replay_regrid_fields(
+        st,
+        phase,
+        witness,
+        report,
+        witness.flux,
+        witness.corners,
+        material;
+        check_solve = true,
+    )
+    return nothing
+end
+
 function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     regrid = series.regrid
     regrid === nothing && return nothing
@@ -685,42 +795,20 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     else
         st._material
     end
-    before = _ace_prepare_payload(st, regrid.before, flux; corners, material)
-    isequal(before.mesh.refinements, r.before_refinements) ||
-        throw(ArgumentError("adaptive composite historical regrid source topology differs"))
-    mesh = _camr_rebuild(st.mesh, r.after_refinements)
-    operator = _ace_operator(st, mesh, flux; corners, material)
-    source_before = _ace_source(st, before.mesh, before.species, flux)
-    source_after = _ace_source(st, mesh, before.species, flux)
-    phi = _ace_replay_series_field(st, regrid, mesh, operator, source_after)
-    if _ace_material_series(series)
-        _ace_material_check_original_solve(
-            st,
-            before.operator,
-            before.phi,
-            before.solve_report,
-            source_before,
-        )
-        _ace_material_check_original_solve(
-            st,
-            operator,
-            phi,
-            regrid.after_solve_report,
-            source_after,
-        )
-    end
-    ending = (; mesh, operator, phi)
-    kinetic = _kinetic_energy_rational(before.species)
-    r.field_before == _acq_energy(before.operator, before.phi) &&
-        r.field_after == _acq_energy(operator, phi) &&
-        r.kinetic_before == r.kinetic_after == kinetic &&
-        r.max_residual == regrid.after_solve_report.max_residual &&
-        isequal(r.before_inventory, _ace_inventory(before, source_before)) &&
-        isequal(r.after_inventory, _ace_inventory(ending, source_after)) ||
-        throw(ArgumentError("adaptive composite historical regrid work differs from replay"))
+    before, phi = _ace_replay_regrid_fields(
+        st,
+        phase,
+        regrid,
+        r,
+        flux,
+        corners,
+        material;
+        check_solve = _ace_material_series(series) || iszero(regrid.transition_count),
+    )
     latest = series.latest
     if direct_predecessor
         isequal(phi, latest_before.phi) &&
+            _ace_material_same_solve(regrid.after_solve_report, latest_before.solve_report) &&
             _ace_species_equal(before.species, latest_before.species) ||
             throw(ArgumentError("adaptive composite regrid and next boundary transition differ"))
     elseif regrid.transition_count == series.count &&
@@ -734,9 +822,11 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     if r.step == phase.step
         _ace_species_equal(before.species, current.species) ||
             throw(ArgumentError("adaptive composite regrid replay changed particle state"))
-        regrid.transition_count == series.count &&
-            !isequal(phi, current.phi) &&
-            throw(ArgumentError("adaptive composite regrid replay changed its ending field"))
+        if regrid.transition_count == series.count
+            isequal(phi, current.phi) &&
+                _ace_material_same_solve(regrid.after_solve_report, current.solve_report) ||
+                throw(ArgumentError("adaptive composite regrid replay changed its ending field"))
+        end
     end
     return nothing
 end
@@ -842,6 +932,8 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
         get(saved, :schema_version, nothing) === 13 ? :boundary_series : :series
     elseif saved isa NamedTuple && haskey(saved, :neumann_transition)
         :single
+    elseif saved isa NamedTuple && haskey(saved, :regrid_witness)
+        :static_regrid
     else
         :static
     end
@@ -894,6 +986,8 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
         append!(incoming, _ace_electrode_transition_arrays(saved.electrode_transition, st))
     elseif mode === :material
         append!(incoming, _ace_material_transition_arrays(saved.material_transition, st))
+    elseif mode === :static_regrid
+        append!(incoming, _ace_regrid_witness_arrays(saved.regrid_witness, st))
     end
     st._material === nothing || push!(incoming, saved.configuration.dielectric_regions)
     _ace_independent(incoming)
@@ -911,6 +1005,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     mode === :voltage && _ace_replay_electrode_transition(st, current, phase)
     mode === :material && _ace_replay_material_transition(st, current, phase)
     _ace_phase_check(st, current, saved.history, phase)
+    mode === :static_regrid && _ace_replay_static_regrid(st, phase, saved.regrid_witness)
     series_mode && _ace_replay_neumann_series(st, current, phase, saved.history)
     material_series && _ace_replay_material_series(st, current, phase, saved.history)
     _ace_checkpoint_chronology(phase, current, saved.history)
@@ -970,6 +1065,7 @@ function _ace_restore_locked!(
     series = _ace_series(phase)
     voltage = get(phase, :electrode_transition, nothing)
     material_transition = get(phase, :material_transition, nothing)
+    regrid_witness = get(phase, :regrid_witness, nothing)
     _ace_prepared(
         st,
         current,
@@ -978,6 +1074,7 @@ function _ace_restore_locked!(
         history;
         transition,
         series,
+        regrid_witness,
         voltage,
         material_transition,
     )

@@ -75,7 +75,7 @@ function _ace_profile_admission(st)
         _ace_series_totals(existing)
     values = map(k -> get(folded, k, zero(_CompositeQ)), _ACE_PROFILE_FOLD)
     prefix = NamedTuple{_ACE_PROFILE_FOLD}(values)
-    regrid = existing === nothing ? nothing : existing.regrid
+    regrid = existing === nothing ? st._regrid_witness : existing.regrid
     if !iszero(st.regrid_count)
         regrid isa NamedTuple && regrid.before !== nothing || throw(
             ArgumentError(
