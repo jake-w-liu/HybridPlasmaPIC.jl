@@ -82,7 +82,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     const electrode_gradient::NTuple{D,T}
     electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
     neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}}
-    const _material::Union{Nothing,_AcqMaterialRegions{D}}
+    _material::Union{Nothing,_AcqMaterialRegions{D}}
     _initial_electrode_voltage_energy::_CompositeQ
     _electrode_regrid_offset::_CompositeQ
     _factors::F
@@ -92,6 +92,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     _neumann_transition::Union{Nothing,NamedTuple}
     _neumann_series::Union{Nothing,NamedTuple}
     _electrode_transition::Union{Nothing,NamedTuple}
+    _material_transition::Union{Nothing,NamedTuple}
     _owners::Vector{_ElectrostaticHostParticle{D,T}}
     _components::Vector{Tuple}
     _counts::Vector{Int}
@@ -170,6 +171,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             _configuration,
             _state,
             _history,
+            nothing,
             nothing,
             nothing,
             nothing,
@@ -269,7 +271,10 @@ function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where
     return all(pair -> all(zero_face, pair), result) ? nothing : result
 end
 
-function _ace_configuration(st, flux = st.neumann_flux; corners = st.electrode_corners)
+function _ace_configuration(
+    st, flux = st.neumann_flux;
+    corners = st.electrode_corners, permittivity_regions = st._material,
+)
     st.periodic_neutrality in (:require, :neutralize) &&
         (_camr_has_gauge(st.mesh) || st.periodic_neutrality === :require) ||
         throw(ArgumentError("adaptive composite neutrality policy does not match its boundary"))
@@ -340,15 +345,17 @@ function _ace_configuration(st, flux = st.neumann_flux; corners = st.electrode_c
             :fixed_displacement_neumann_folded_cloud_v1
         base = merge(base, (; boundary, neumann_flux = deepcopy(flux)))
     end
-    if st._material !== nothing
-        regions = if haskey(st._configuration, :dielectric_regions)
+    if permittivity_regions !== nothing
+        reuse_regions =
+            st._material === permittivity_regions && haskey(st._configuration, :dielectric_regions)
+        regions = if reuse_regions
             recorded = st._configuration.dielectric_regions
-            recorded isa Vector{eltype(st._material)} &&
-                length(recorded) == length(st._material) || throw(
+            recorded isa Vector{eltype(permittivity_regions)} &&
+                length(recorded) == length(permittivity_regions) || throw(
                 ArgumentError("adaptive composite dielectric material region inventory changed"),
             )
             for (i, region) in enumerate(recorded)
-                original = get(st._material, region.first, nothing)
+                original = get(permittivity_regions, region.first, nothing)
                 original == region.second &&
                     (i == 1 || isless(recorded[i-1].first, region.first)) || throw(
                     ArgumentError("adaptive composite dielectric material regions changed"),
@@ -356,11 +363,11 @@ function _ace_configuration(st, flux = st.neumann_flux; corners = st.electrode_c
             end
             recorded
         else
-            sort!(collect(st._material); by = first)
+            sort!(collect(permittivity_regions); by = first)
         end
-        material = if _acq_full_tensor_material(st._material)
+        material = if _acq_full_tensor_material(permittivity_regions)
             :fixed_symmetric_tensor_relative_permittivity_v1
-        elseif _acq_orthotropic_material(st._material)
+        elseif _acq_orthotropic_material(permittivity_regions)
             :fixed_axis_diagonal_relative_permittivity_v1
         else
             :fixed_scalar_relative_permittivity_v1
@@ -485,6 +492,9 @@ function _ace_live_arrays(st, species)
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
     voltage = st._electrode_transition
     voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))
+    material_transition = st._material_transition
+    material_transition === nothing ||
+        append!(arrays, _ace_material_transition_arrays(material_transition, st))
     return arrays
 end
 function _ace_storage(
@@ -548,8 +558,11 @@ function _ace_source(st, mesh, species, flux = st.neumann_flux)
         outward_flux,
     )
 end
-_ace_operator(st, mesh, flux = st.neumann_flux; corners = st.electrode_corners) =
-    _acq_data(mesh, st.electrode_gradient, corners, st._material, flux)
+function _ace_operator(
+    st, mesh, flux = st.neumann_flux; corners = st.electrode_corners, material = st._material,
+)
+    return _acq_data(mesh, st.electrode_gradient, corners, material, flux)
+end
 # The bound background belongs to the source admissible in the constant null mode.
 _ace_bound_background(source::_GaugedCompositeSource) = source.background_density
 _ace_bound_background(::_AdaptiveCompositeSource) =
@@ -893,6 +906,8 @@ function _ace_phase(st; include_transition::Bool = true)
         st._electrode_regrid_offset,
     )
     include_transition || return phase
+    material_transition = st._material_transition
+    material_transition === nothing || return merge(phase, (; material_transition))
     voltage = st._electrode_transition
     voltage === nothing || return merge(phase, (; electrode_transition = voltage))
     series = st._neumann_series
@@ -918,7 +933,9 @@ end
 
 function _ace_single_boundary_transition(phase)
     voltage = get(phase, :electrode_transition, nothing)
-    return voltage === nothing ? get(phase, :neumann_transition, nothing) : voltage
+    voltage === nothing || return voltage
+    material = get(phase, :material_transition, nothing)
+    return material === nothing ? get(phase, :neumann_transition, nothing) : material
 end
 
 function _ace_electrode_cumulative(phase, state)
@@ -1008,6 +1025,12 @@ function _ace_phase_check(
         throw(ArgumentError("adaptive composite initial electrode voltage energy is invalid"))
     series = get(phase, :neumann_series, nothing)
     transition = _ace_single_boundary_transition(phase)
+    material = get(phase, :material_transition, nothing)
+    if material !== nothing
+        iszero(phase.regrid_count) && series === nothing && history === nothing &&
+            !haskey(phase, :neumann_transition) && !haskey(phase, :electrode_transition) ||
+            throw(ArgumentError("adaptive composite material transition requires a fixed mesh and boundary profiles"))
+    end
     transition_step = transition === nothing ? 0 : transition.before.global_step
     if series !== nothing
         _ace_series_phase(phase, series, history, flux, corners, T)
@@ -1093,6 +1116,7 @@ function _ace_prepared(
     transition = nothing,
     series = nothing,
     voltage = nothing,
+    material_transition = nothing,
 )
     arrays = _ace_particle_arrays(public)
     push!(arrays, public_phi)
@@ -1101,6 +1125,8 @@ function _ace_prepared(
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
     voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))
+    material_transition === nothing ||
+        append!(arrays, _ace_material_transition_arrays(material_transition, st))
     _ace_independent(arrays)
     return nothing
 end
@@ -1129,6 +1155,7 @@ function _ace_publish!(
     st._neumann_transition = get(phase, :neumann_transition, nothing)
     st._neumann_series = get(phase, :neumann_series, nothing)
     st._electrode_transition = get(phase, :electrode_transition, nothing)
+    st._material_transition = get(phase, :material_transition, nothing)
     st.initialized = true
     return st
 end
@@ -1728,6 +1755,8 @@ function _ace_set_boundary_series!(
     flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
     corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
 ) where {D,T}
+    st._material_transition === nothing ||
+        throw(ArgumentError("adaptive composite material transition requires fixed boundary profiles"))
     count = _ace_boundary_count(st)
     composed =
         st._electrode_transition !== nothing ||
@@ -1804,6 +1833,8 @@ function set_electrode_corners!(
             ArgumentError("adaptive composite voltage change needs two active corner profiles"),
         )
         isequal(profile, previous) && return st
+        st._material_transition === nothing ||
+            throw(ArgumentError("adaptive composite material transition requires fixed boundary profiles"))
         if !iszero(st.regrid_count) || _ace_boundary_count(st) != 0
             return _ace_set_boundary_series!(st, species, oldsource, st.neumann_flux, profile)
         end
@@ -1971,6 +2002,8 @@ function _ace_regrid!(
         isequal(mesh.L, st.mesh.L) ||
         throw(ArgumentError("adaptive composite regrid must preserve base/domain and boundaries"))
     isequal(mesh.refinements, st.mesh.refinements) && return st
+    st._material_transition === nothing ||
+        throw(ArgumentError("adaptive composite material transition requires a fixed hierarchy"))
     count = Base.checked_add(st.regrid_count, 1)
     owned = _camr_rebuild(mesh)
     old = st._state
@@ -2137,3 +2170,5 @@ function _ace_inventory_check(
     end
     return nothing
 end
+
+include("adaptive_composite_material_transition.jl")

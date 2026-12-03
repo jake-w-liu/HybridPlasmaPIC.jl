@@ -426,6 +426,56 @@ retain the exact work reference and last completed trajectory, including across
 regrids.
 Independent runtime, range, scientific and resource qualification are open.
 
+### Completed-state dielectric change
+
+Use `HybridPlasmaPIC.set_dielectric_permittivity!(state, species, permittivity)`
+at a completed state to change the active relative permittivity. The argument
+uses the constructor's uniform or per-leaf scalar, diagonal or symmetric
+positive definite tensor representation. Both profiles must be active. A
+uniform unit scalar uses the vacuum policy. An identical canonical profile
+leaves the state intact.
+
+The transition recomputes Gauss on the original hierarchy. The particle
+coordinates, velocities, weights and IDs, physical clock, imposed conductor
+voltages and Neumann displacement remain fixed. The full potential may
+change on unconstrained nodes. This bounded entry admits one change on a
+fixed hierarchy with fixed boundary profiles, including initially refined
+hierarchies. Ordinary physical steps can follow. Additional material
+changes, regrids and physical boundary changes require a separate
+composition. Reinitialization starts a new ledger with the active profile.
+
+Let `u₀,u₁` be the full represented master potentials, with the prescribed
+conductor values included, and `K₀,K₁` the two symmetric exact Q1 operators.
+For the same free source `f = b − n` after subtracting the fixed Neumann
+load, let `rⱼ = Kⱼuⱼ − f`. The cross term
+`C = u₀ᵀ(K₁ − K₀)u₁/2` is checked independently against its reciprocal
+pairing. The actual field energies satisfy both identities
+
+```text
+U₁ − U₀ = (u₀ + u₁)ᵀ(r₁ − r₀)/2 − C
+        = (u₁ − u₀)ᵀ(f + (r₀ + r₁)/2) + C.
+```
+
+The `material_transition` diagnostic separates material work `−C`, the
+conductor part of the first pairing, and free-row residual work. The
+reciprocal identity uses the potential change against the volume and
+Neumann forcing and mean free residual. Fixed conductor potentials
+contribute zero to that reciprocal potential change. The electrode
+reference jump stays separate from the electrode work of physical steps.
+
+Raw and archive schema 14, `:dielectric_transition_adaptive_composite_es`,
+retain the previous material, the original and ending fields, and both
+signed work accounts. Construct the restore target with the final material
+profile and the same imposed boundary profiles. Restore reconstructs both
+operators, reruns the two original Gauss solves and checks the transition
+work before publishing. Static material profiles and earlier boundary
+schemas keep their existing layouts. Hosted qualification remains open
+for fixed-charge dielectric scaling, fixed-voltage conductor work, mixed
+boundary tensor changes, late-solve rollback and raw/archive continuation
+before and after further physical steps. A unit square with `u=x`, periodic
+transverse sides and uniform scalar permittivity changing from 2 to 3
+gives reference increments `ΔU=1/2`, `W_e=1` and `W_material=−1/2`.
+
 ### Completed-state corner voltage change
 
 Call `set_electrode_corners!(st, species, new_corners)` to change an active

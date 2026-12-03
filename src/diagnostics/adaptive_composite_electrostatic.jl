@@ -266,6 +266,21 @@ function _ace_diagnostics_ready(
 end
 
 function _ace_boundary_transition_observation(st)
+    material = st._material_transition
+    if material !== nothing
+        state = st._state
+        state === nothing &&
+            throw(ArgumentError("adaptive composite material transition requires a completed state"))
+        return (
+            material_transition = (;
+                time = material.before.global_time,
+                step = material.before.global_step,
+                material.before_permittivity,
+                after_permittivity = state.operator.permittivity,
+                material.report...,
+            ),
+        )
+    end
     voltage = st._electrode_transition
     if voltage !== nothing
         return (
