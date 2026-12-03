@@ -35,6 +35,17 @@ no particle elements to overwrite. Detection does not cover every custom array
 or unsafe independently wrapped pointer. Read-only midpoint storage remains
 outside the writable-output contract.
 
+## Gathered array index and store admission
+
+The gathered push reads every field and writes every midpoint at its
+one-based particle index. The shared CPU and Metal validator now requires
+that range on each gathered field and midpoint vector before motion starts.
+It also rejects direct range outputs and known storage that needs special
+stores, including read-only or atomic array wrappers. The focused regression
+checks equal-length offset inputs and unwritable midpoint destinations
+against an unchanged particle state. GitHub runtime and resource
+verification remain pending.
+
 ## Acceptance tracker
 
 - [x] Preserve the original CPU and actual-Metal witness and pre-edit sources.

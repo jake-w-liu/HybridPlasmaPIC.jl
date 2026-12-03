@@ -199,6 +199,27 @@ end
     @test_throws DimensionMismatch push_gathered!(ps_gathered, (E[1][1:4], E[2], E[3]), B, dt)
 end
 
+@testset "Gathered push checks indexing and midpoint writes before publication" begin
+    ps = ParticleSet{1,Float64}(2)
+    ps.x[1] .= [0.25, 0.75]
+    ps.v[1] .= [1.0, 2.0]
+    before = deepcopy(ps)
+    E = (fill(0.25, 2), zeros(2), zeros(2))
+    B = ntuple(_ -> zeros(2), 3)
+    offset = OffsetParticleVector(zeros(2), 0)
+    readonly = Base.Experimental.Const(zeros(2))
+    for (electric, magnetic, midpoint) in (
+        (Base.setindex(E, offset, 1), B, nothing),
+        (E, Base.setindex(B, offset, 3), nothing),
+        (E, B, (offset,)),
+        (E, B, (readonly,)),
+        (E, B, (1:2,)),
+    )
+        @test_throws ArgumentError push_gathered!(ps, electric, magnetic, 0.125; xmid = midpoint)
+        @test (ps.x, ps.v) == (before.x, before.v)
+    end
+end
+
 @testset "pushers reject invalid inputs" begin
     T = Float64
 
