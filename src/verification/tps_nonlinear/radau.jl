@@ -40,7 +40,8 @@ struct WaveState
     E::Vector{ComplexF64}
     vb::Vector{Float64}
     gb::Matrix{ComplexF64}    # weighted beam modes; no extra velocity spacing
-    function WaveState(ss::Vector{Population}, k0, frame, E, vb, gb)
+    function WaveState(populations::AbstractVector{Population}, k0, frame, E, vb, gb)
+        ss = convert(Vector{Population}, populations)::Vector{Population}
         harmonics = Int(length(E))
         for s in ss
             size(s.g, 2) == harmonics || throw(ArgumentError("inconsistent population harmonics"))

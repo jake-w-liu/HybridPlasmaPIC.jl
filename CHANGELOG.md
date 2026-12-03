@@ -25,9 +25,11 @@ records scoped verification and remaining exact-revision acceptance gates.
   results. Onset checks distinguish acoustic from other dielectric roots, require
   the extrema measured on the selected preparation, and validate nonlinear work
   before assigning a sign. Nonlinear restart requires a checkpoint from the same
-  run and Julia version; older checkpoints need their producing checkout. The
-  runners record Julia's active manifest and publish without replacing an existing
-  result.
+  run and Julia version; older checkpoints need their producing checkout.
+  `TPSNonlinear.WaveState` accepts population vectors and their views; it stores
+  the selected populations in order without cloning their velocity arrays.
+  The runners record Julia's active manifest and publish without replacing an
+  existing result.
 
 - Opt-in persistent `EMPIC`/`EMPIC1D` species schedules retain exact nondividing
   kick deadlines across macro steps, independently of actual field segments.

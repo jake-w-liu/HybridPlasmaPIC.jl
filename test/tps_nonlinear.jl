@@ -50,6 +50,15 @@ using LinearAlgebra
     populations = [NL.Population(v, -1.0, 1.0, 0.13, f, g)]
     m = NL.WaveState(populations, k0, wf, E, vb, b)
     @test m.ss === populations
+    other = deepcopy(only(populations))
+    inventory = [only(populations), other, other]
+    from_view = NL.WaveState(view(inventory, 3:-2:1), k0, wf, E, vb, b)
+    inventory[3] = only(populations)
+    @test from_view.ss isa Vector{NL.Population}
+    @test length(from_view.ss) == 2
+    @test from_view.ss[1] === other && from_view.ss[2] === only(populations)
+    @test_throws ArgumentError NL.WaveState(view(inventory, 1:0), k0, wf, E, vb, b)
+    @test_throws ArgumentError NL.WaveState(view(inventory, 1:1), k0, wf, E[1:2], vb, b[:, 1:2])
     @test_throws MethodError NL.WaveState(trues(1), k0, wf, E, vb, b)
     even = exp.(-1.2 .* v .^ 2)
     # Change shape but not density or current: the subtraction identity
