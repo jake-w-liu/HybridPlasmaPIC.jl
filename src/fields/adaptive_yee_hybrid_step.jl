@@ -29,8 +29,7 @@ function _ayhy_ions(coupling, input, ::Type{T}) where {T}
         ion isa _AdaptiveYeeHybridIon{T} || throw(
             ArgumentError("adaptive Yee hybrid requires named mesh-precision ion records"),
         )
-        all(isfinite, ion.position) && all(isfinite, ion.velocity) && isfinite(ion.charge) &&
-            isfinite(ion.mass) && ion.mass > 0 ||
+        _ayc_ion_state_valid(ion.position, ion.velocity, ion.charge, ion.mass) ||
             throw(ArgumentError("adaptive Yee hybrid ions require finite state and positive mass"))
         _camr_locate(coupling.mesh, map(_exact_rational, ion.position))
         ions[i] = ion
@@ -38,32 +37,35 @@ function _ayhy_ions(coupling, input, ::Type{T}) where {T}
     return ions
 end
 
-function _ayhy_move_and_deposit(coupling, electric, magnetic, ions, dt, controls)
+function _ayhy_move_and_deposit(
+    coupling,
+    electric::Vector{_CompositeQ},
+    magnetic::Vector{_CompositeQ},
+    ions,
+    controls,
+)
+    # The trial midpoint, zero-step input copy and electric conversion are
+    # detached exact vectors. Admit the shared fields before the per-ion loop.
+    topology = coupling.topology
+    e = _ayt_values(electric, length(topology.edges))
+    b = _ayt_values(magnetic, length(topology.faces))
     orbits = map(ions) do ion
-        return adaptive_yee_ion_orbit(
-            coupling,
-            electric,
-            magnetic,
-            ion.position,
-            ion.velocity,
-            ion.charge,
-            ion.mass,
-            dt;
-            controls...,
-        )
+        start = map(_exact_rational, ion.position)
+        return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
     end
     paths = AdaptiveYeeTrajectory[orbit.trajectory for orbit in orbits]
     current = adaptive_yee_deposit_current(coupling, paths)
     return orbits, current
 end
 
-function _ayhy_trial(operator, coupling, before, ions, electric, inverse_density, dt, h, controls)
+function _ayhy_trial(operator, coupling, before, ions, electric, inverse_density, controls)
     topology = operator.topology
+    h = controls.h
     exact_electric = map(_exact_rational, electric)
     increment = -h * adaptive_yee_curl(topology, exact_electric)
     magnetic = before + increment
     midpoint = (before + magnetic) / 2
-    orbits, current = _ayhy_move_and_deposit(coupling, exact_electric, midpoint, ions, dt, controls)
+    orbits, current = _ayhy_move_and_deposit(coupling, exact_electric, midpoint, ions, controls)
 
     # Use the original weak-current Hall row on the very same accepted paths.
     rate = current.impulse / h
@@ -257,21 +259,27 @@ function adaptive_yee_hybrid_step(
     edge_tolerance, face_tolerance, position_tolerance, velocity_tolerance =
         map(_exact_rational, tolerance_inputs)
     tolerances = (; edge_tolerance, face_tolerance, position_tolerance, velocity_tolerance)
+    h = _exact_rational(stored_dt)
     orbit_controls = (;
-        position_atol = position_tolerance,
-        velocity_atol = velocity_tolerance,
-        max_iterations = Int(max_orbit_iterations),
+        stored_dt,
+        h,
+        position_tolerance,
+        velocity_tolerance,
+        limit = Int(max_orbit_iterations),
     )
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
     input = _ayhy_ions(coupling, ions, T)
     electric = zeros(T, length(operator.topology.edges))
-    h = _exact_rational(stored_dt)
     if iszero(h)
         exact_electric = map(_exact_rational, electric)
         orbits, current = _ayhy_move_and_deposit(
-            coupling, exact_electric, before, input, stored_dt, orbit_controls,
+            coupling,
+            exact_electric,
+            before,
+            input,
+            orbit_controls,
         )
         accepted = (;
             magnetic = before,
@@ -297,8 +305,6 @@ function adaptive_yee_hybrid_step(
             input,
             electric,
             inverse_density,
-            stored_dt,
-            h,
             orbit_controls,
         )
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
@@ -309,8 +315,6 @@ function adaptive_yee_hybrid_step(
                 input,
                 electric,
                 inverse_density,
-                stored_dt,
-                h,
                 orbit_controls,
             )
             _ayhy_within_tolerances(accepted, edge_tolerance, face_tolerance) ||

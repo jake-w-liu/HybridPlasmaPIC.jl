@@ -78,6 +78,11 @@ function _ayc_ion_orbit_result(
     )
 end
 
+function _ayc_ion_state_valid(position, velocity, charge, mass)
+    return all(isfinite, position) && all(isfinite, velocity) && isfinite(charge) &&
+           isfinite(mass) && mass > 0
+end
+
 """
     adaptive_yee_ion_orbit(coupling, electric, magnetic, position, velocity, charge, mass, dt;
                            position_atol, velocity_atol, max_iterations)
@@ -108,8 +113,7 @@ function adaptive_yee_ion_orbit(
     topology = coupling.topology
     all(topology.periodic_axes) ||
         throw(ArgumentError("adaptive Yee ion orbit requires all axes to be periodic"))
-    all(isfinite, position) && all(isfinite, velocity) && isfinite(charge) &&
-        isfinite(mass) && mass > 0 ||
+    _ayc_ion_state_valid(position, velocity, charge, mass) ||
         throw(ArgumentError("adaptive Yee ion orbit requires finite state and positive mass"))
     isfinite(dt) && dt >= 0 ||
         throw(ArgumentError("adaptive Yee ion orbit requires finite nonnegative dt"))
@@ -123,13 +127,36 @@ function adaptive_yee_ion_orbit(
     1 <= max_iterations < typemax(Int) ||
         throw(ArgumentError("adaptive Yee ion orbit iteration limit must be in 1:(typemax(Int)-1)"))
 
-    start, before = map(_exact_rational, position), map(_exact_rational, velocity)
+    start = map(_exact_rational, position)
     _camr_locate(coupling.mesh, start)
     e = _ayt_values(electric, length(topology.edges))
     b = _ayt_values(magnetic, length(topology.faces))
     position_tolerance, velocity_tolerance = map(_exact_rational, (position_atol, velocity_atol))
-    q, m = _exact_rational(charge), _exact_rational(mass)
-    h = _exact_rational(stored_dt)
+    ion = (; position, velocity, charge, mass)
+    controls = (;
+        stored_dt,
+        h = _exact_rational(stored_dt),
+        position_tolerance,
+        velocity_tolerance,
+        limit = Int(max_iterations),
+    )
+    return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
+end
+
+# The caller admits the periodic complex, original ion state, finite exact
+# field cochains and represented integration controls before entering here.
+function _ayc_ion_orbit_prepared(
+    coupling::AdaptiveYeeCoupling{T},
+    e::AbstractVector{_CompositeQ},
+    b::AbstractVector{_CompositeQ},
+    ion,
+    start::_AdaptiveYeePoint,
+    controls,
+) where {T}
+    position, velocity = ion.position, ion.velocity
+    before = map(_exact_rational, velocity)
+    q, m = _exact_rational(ion.charge), _exact_rational(ion.mass)
+    (; stored_dt, h, position_tolerance, velocity_tolerance, limit) = controls
     if iszero(h)
         zero_vector = ntuple(_ -> zero(_CompositeQ), Val(3))
         orbit = (;
@@ -157,7 +184,6 @@ function adaptive_yee_ion_orbit(
     end
 
     factor = q / m
-    limit = Int(max_iterations)
     proposed = velocity
     for iteration = 1:limit
         trial = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h)
