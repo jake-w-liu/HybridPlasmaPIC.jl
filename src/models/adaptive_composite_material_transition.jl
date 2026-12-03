@@ -20,12 +20,19 @@ function _ace_material_work(before, after, source; composed::Bool = false)
     (composed || all(i -> iszero(delta[i]), mesh.boundary)) ||
         throw(ArgumentError("adaptive composite dielectric exchange changed a conductor potential"))
 
-    a00, a01 = _acq_apply(K0, u0), _acq_apply(K0, u1)
-    a10, a11 = _acq_apply(K1, u0), _acq_apply(K1, u1)
-    c0, c1 = _ace_material_pair(u0, a01), _ace_material_pair(u0, a11)
-    c0 == _ace_material_pair(u1, a00) && c1 == _ace_material_pair(u1, a10) ||
-        throw(ArgumentError("adaptive composite material exchange lost reciprocal Q1 pairing"))
-    cross = (c1 - c0) / 2
+    a00 = _acq_apply(K0, u0)
+    a11 = _acq_apply(K1, u1)
+    cross = if same_material
+        # The stiffness stencils depend only on the shared mesh and material.
+        zero(_CompositeQ)
+    else
+        a01 = _acq_apply(K0, u1)
+        a10 = _acq_apply(K1, u0)
+        c0, c1 = _ace_material_pair(u0, a01), _ace_material_pair(u0, a11)
+        c0 == _ace_material_pair(u1, a00) && c1 == _ace_material_pair(u1, a10) ||
+            throw(ArgumentError("adaptive composite material exchange lost reciprocal Q1 pairing"))
+        (c1 - c0) / 2
+    end
     field_before, field_after = _acq_energy(K0, before.phi), _acq_energy(K1, after.phi)
     field_before == _ace_material_pair(u0, a00) / 2 &&
         field_after == _ace_material_pair(u1, a11) / 2 ||

@@ -195,8 +195,8 @@ ignored files only and 117 were clean. The top level also contains
 23 linked SpectralOperators worktrees, its primary checkout and separate
 repositories and evidence directories. The HybridPlasmaPIC primary had
 two tracked changes and five untracked files, including prior radiation
-work, as well as ignored validation artifacts. It is still behind GitHub
-`main`. Two idle clean worktrees already in verified revision `03f3d29`
+work, as well as ignored validation artifacts. At that point it was behind
+GitHub `main`. Two idle clean worktrees already in verified revision `03f3d29`
 were removed. Their original tips and paths are recorded in
 `receipt-03f3d29-green-worktrees-20261204.jsonl` under the shared Git
 metadata. Another 166 idle worktrees were relocated intact into
@@ -234,8 +234,7 @@ Git directory. The cleanup also archived one unregistered October source
 copy. The audit evidence directory remains at the location recorded in the
 frozen handoff manifests. A verified snapshot of the live primary's tracked
 diff and five untracked files is under
-`workspace-cleanup/primary-snapshot-20261204._an2ukkt/`. The live primary
-remains in use and still carries those local changes.
+`workspace-cleanup/primary-snapshot-20261204._an2ukkt/`.
 The final top-level pass relocated 40 more idle checkouts and verified their
 Git status at the new paths. See
 `workspace-cleanup/relocated-final-top-level-20261204.jsonl`. The only
@@ -263,8 +262,7 @@ paper scratch branch names, preserving original tips, reflogs and
 worktree status. Three redundant clean source workers were removed
 after pinning their exact trees. The only locally named branch is now
 `main`. Unique historical work remains recoverable for reconciliation.
-The active original checkout still holds its local changes. The exact
-tracked and untracked files are pinned by the local recovery ref
+The exact original tracked and untracked files are pinned by the local recovery ref
 `refs/archive/hpic-primary-working-state-20261204`. The receipts are
 `retired-compiler-and-diagnostic-preflights-20261204.jsonl`,
 `archived-historical-local-branch-names-20261204.jsonl`,
@@ -274,6 +272,18 @@ Git directory's `workspace-cleanup/`. The old CUDA hybrid integration
 branch was retired after matching production and checkpoint source and
 checking the factory's updated scalar-indexing policy. Its receipt is
 `retired-resident-cuda-branch-20261204.json`.
+The primary was fast-forwarded to verified `bfb7785d` after preserving the
+seven original local files under
+`workspace-cleanup/primary-originals-20261204.2bpx32x2/`. The receipt lists
+the original byte hashes and the checkpoint ref. The primary status is
+clean at the published revision, the only local branch is `main`, and the
+workspace root has no stray linked source checkouts. A scan of 220 older
+archived worktrees reachable from published `main` found 197 with tracked or
+untracked local files and 23 with ignored files. These archived worktrees
+retain that content. Three superseded qualification refs were retired with
+their exact trees under `refs/archive/hpic-retired-ci/`. The continuing
+qualification and historical branches remain recorded for final retirement.
+
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 [Paper integration CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736).
@@ -308,7 +318,7 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Completed adaptive Neumann profile changes | Staged `f43b1294` adds repeated changes between physical steps and compatible regrids. Schema 11 retains the latest transition, each retained historical receipt's original profile and the exact prior work totals. Schema 10 remains readable. | The existing adaptive ES suite passed on Julia 1.12.7 and 1.13.4 with the repeated-update source present. Direct manufactured potential, signed work, adjacent replay, corruption rollback and continuation remain open. [Adaptive ES](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-neumann-profile-change) · [Hosted checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47160834119). |
 | Completed adaptive voltage change | Staged `f0edcebb` supports one change between active corner-voltage profiles before the first regrid. It uses the same boundary work owner as the Neumann path, separates the electrode reference jump and retains the old physical receipt under schema 12. | The existing adaptive ES suite passed on both Julia versions with the voltage source present. Direct voltage, work and corruption cases, quantitative resource acceptance remain open. [Voltage change](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-corner-voltage-change) · [Hosted checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47166350356). |
 | Composed adaptive electrostatic profiles | The boundary setters accept repeated and simultaneous active corner and Neumann changes. Schema 13 binds historical profiles to the latest boundary, physical and mesh evidence while preserving the exact folded work. | Source reviewed against the original weighted Gauss residual and its reciprocal work pairing. Direct mixed-interface, migration, restart, rollback and resource checks remain open. [Corner voltage changes](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-corner-voltage-change). |
-| Completed adaptive dielectric material change | The staged fixed-hierarchy entry recomputes Gauss for a changed active scalar, diagonal or tensor profile at fixed particles and boundary data. Both original Q1 operators close the signed reciprocity and work identities. Schema 14 replays the two original solves. | Source reviewed. Fixed-charge and fixed-voltage controls, mixed material and boundary histories, regrid, rollback and measured resources remain open. [Dielectric transition](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-dielectric-change). |
+| Completed adaptive dielectric and boundary changes | The staged setters recompute Gauss for active material, imposed Neumann displacement and corner profiles at fixed particles and clock. Schema 14 replays an isolated dielectric change, schema 15 retains repeated changes and compatible regrids, and schema 16 retains atomic and interleaved material and boundary exchanges. Both original Q1 work identities and the independent electrode-reference ledger are checked. | Source reviewed. Hosted continuation, promotion, rollback and measured resources remain open. [Dielectric transition](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-dielectric-change). |
 | Staged compiler follow-up | The initial staged preflight reported eight package-located findings per runtime. The next checks reported two findings per runtime, then one after the ballistic stage ownership fix. The last measured package totals were 91 on Julia 1.12.7 and 74 on Julia 1.13.4. | The remaining package-located finding was the scalar path-density remesh dispatch that had been removed during cleanup. `3bddcdc9` restores that route and binds the reported Hall, emission, radiation and annular paths. Existing compiler limits still apply. [Initial run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47156704637) · [Last measured run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47162174827) · [Current retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47164025867). |
 | Planar charge jump and NGP ownership | `bcc73fab` and `8987b11a` implement the zero-duration longitudinal current impulse. `401e7ec3` exports the localizer. `ad9942ba` and `feda3c37` compose the one-sided Euler–Heun and jump phases, including the physical mean current, exact work and metered localization and state receipts. | Whole-macro scheduling, checkpoint continuation and direct hosted physics and resource checks remain open. [Smooth candidate](EMPIC_COUPLED_ERROR_CONTROL.md#one-sided-smooth-ngp-candidate). |
 | Detached planar NGP macro | `87e38074` and `557cb7a0` add a whole-boundary candidate with a shared meter for retries and exact source and represented clocks. It carries outgoing ownership through ordered smooth intervals and jump groups and checks work and resource totals. | The persistent common-clock and nominal-deadline models now consume this macro. Direct event, deadline and resource qualification remain open. [Planar controller guide](EMPIC_COUPLED_ERROR_CONTROL.md). |
