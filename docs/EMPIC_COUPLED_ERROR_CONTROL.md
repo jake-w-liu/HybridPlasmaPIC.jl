@@ -208,3 +208,169 @@ convergence, asynchronous multirate force reduction, source-growth/collision/
 boundary/backend intersections and measured resource acceptance remain open.
 Minimum/latest supported Julia acceptance runs on GitHub; no local numerical
 workload or unexecuted result is presented as a passing check by this guide.
+
+## Planned D1 NGP event policy
+
+The first implementation should target periodic, nonrelativistic planar
+`EMPIC1D` on the existing CPU Float32/Float64 Fourier grid, with fixed
+population order and weights. Start with grids for which the stored spacing
+`d` is a power of two and `Q(L) = n Q(d)`. Require a representable coordinate
+at every accepted crossing. Keep the CIC/TSC controller, radiation wrapper
+and existing schemas on their current policies.
+
+### Side ownership and event localization
+
+The canonical NGP stencil rounds the fractional coordinate `mod(x,L)/d` to
+nearest, with ties upward. The physical cuts on the admitted grid are
+`b_j = (j+1/2)d` on the lifted line. A rightward crossing changes node `j` to
+`j+1`. A leftward crossing makes the inverse transition. Fold node IDs
+periodically. For example, a particle left at `b_j` after a negative
+crossing still maps to `j+1` under ordinary NGP. The coupled phase must retain
+its actual post-crossing owner `j`. A particle crossing the periodic seam
+inside the cell centered at zero keeps its owner.
+
+Initialize each owner from the canonical stencil. At an initialized cut, the
+upward rule chooses the upper owner and an immediate leftward departure is
+a zero-duration event before the first smooth interval. Group such departures
+and require a certified outgoing sign. A path that touches a cut and returns
+to the same cell makes no owner change. Reject an unresolved tangency or a
+repeated zero-time owner change before publication.
+
+Freeze the owner for both smooth force, raw-current and charge evaluations.
+Keep the Euler position predictor for the embedded position defect. If this
+predictor lies outside the cell near the end of the smooth segment, the
+second force and current still evaluate the incoming one-sided operator.
+The actual endpoint follows the accepted high branch. Use a separate
+position rule for this policy so its dense trajectory and event search share
+the same exact inputs. For elapsed time `s` within a smooth trial, let
+`a_x` be the exact stored-input longitudinal Lorentz coefficient at the
+origin, using the current owner. Use
+
+```text
+x_E(s) = x_0 + s v_{x,0}
+x_H(s) = x_0 + s v_{x,0} + s² a_x/2.
+```
+
+The second identity uses the exact unrounded Euler drift velocity when
+forming the Heun position. Continue to use the represented Euler velocity
+for its Lorentz and current samples. Round each full position endpoint once
+with the existing periodic lift. Keep the complete Euler/Heun velocity
+and field endpoint comparisons.
+
+Find the first outgoing root of `x_H(s)-b_j` over the proposed smooth
+horizon using exact coefficients. Split the quadratic at its turning point
+to bound monotone searches for the two boundaries of the current cell.
+Order distinct candidate roots with certified rational brackets. Group
+simultaneous transitions only when equality is proved. A final bracket for
+an irrational root ends at adjacent represented times. Use its lower time
+as the materialized smooth horizon, pin the crossing marker to the exact
+cut, and record the bracket and the signed pin displacement. Admit the
+position correction and event-time uncertainty under the existing position
+and clock scales. Require a strictly positive outgoing normal speed in
+the crossing direction after the accepted pre-jump update. A proved root
+exactly at a mandatory calendar edge is part of that interval's event group.
+
+Stop with the existing transaction intact if a positive event duration
+cannot satisfy `h_min`, if distinct events cannot be ordered at the
+supported time precision, or if localization, crossing or report budgets
+are exhausted. An embedded defect failure retries from the same one-sided
+origin with a smaller proposal. Localization itself selects an event
+horizon directly. It avoids retrying an ordinary NGP deposition across the
+jump until two endpoint deposits happen to agree.
+
+### Integrated longitudinal current and field work
+
+On a smooth interval, NGP charge stays on the retained nodes. Deposit
+transverse current using those same owners and keep the continuous physical
+mean longitudinal current from the velocity samples. At an event, apply the
+simultaneous signed node transfers to the charge assembly before rounding
+and reconciling the next stored charge. The ideal charge-density jump is
+
+```text
+Δρ*[i] = Σ_crossing (q w/d) ([i = to] - [i = from]).
+```
+
+Retain both the exact ideal delta and the delta between represented before
+and after charge arrays, including charge reconciliation. The ideal sum
+over nodes is zero. Project the represented delta onto the derivative range
+using the actual stored Fourier multiplier `ik`, including its Nyquist
+zeros. Use an integrated current row `I` with no duration denominator.
+
+```text
+I_hat[k] = -Δρ_hat[k]/(ik),       ik ≠ 0
+I_hat[k] = 0,                    ik = 0
+E_x^+    = E_x^- - I.
+```
+
+This is the same nonzero-mode inverse used for longitudinal current, applied
+to a zero-duration charge transfer. Its identities are
+`D_h I = -P_range Δρ` and `D_h E_x^+ = D_h E_x^- + P_range Δρ` before
+materialization. There is no DC jump current and the Nyquist density jump
+remains an explicit excluded-mode observation. Check represented
+continuity, electric Gauss and the excluded field-mode rounding separately.
+Keep `E_y`, `B_z` and all particle velocities continuous at the event. The
+tagged particle at the cut changes its force stencil for the next smooth
+interval.
+
+The jump's field-current work uses the arithmetic mean of the pre- and
+post-jump stored longitudinal fields. It is signed and contains no time
+factor. With represented arrays, record
+
+```text
+W_jump = d Σ_i I[i] (E_x^-[i] + E_x^+[i])/2
+ΔU_x   = d Σ_i (E_x^+[i]^2 - E_x^-[i]^2)/2
+η_E    = E_x^+ - E_x^- + I
+ΔU_x + W_jump = d Σ_i η_E[i] (E_x^-[i] + E_x^+[i])/2.
+```
+
+Track `W_jump` separately from smooth `h J⋅E` and particle `q v⋅E`.
+There is no particle kinetic impulse in this reduced NGP law. Including
+`W_jump` in the interval's used field work and using the actual post-jump
+energy in the balance assigns the jump's uncompensated particle work to the
+coupling defect. Check the last identity on the exact rationals of the
+stored operands.
+
+### Implementation sequence and acceptance
+
+1. Add a closed D1 planar NGP domain and an event-owned node inventory to the
+   coupled controller. Route force gathers and charge and transverse-current
+   assembly through that inventory, including nominal schedule sampling,
+   source validation and the right-limit state used by the next interval.
+   Keep the ordinary D1 shape and prior controller domains separate.
+2. Add the signed integrated-current operator at the longitudinal projection
+   owner. Reuse its effective Fourier derivative and range checks. Keep the
+   smooth current's sampled stages and pre-jump endpoint in the controller
+   report. Record the jump snapshots and current impulse separately. The
+   public finite-interval continuity observation must combine
+   `h*J_smooth + I` and the complete charge delta when it covers a jump,
+   while diagnostics retain the smooth and impulse contributions separately.
+3. Compose localization, one-sided integration and the grouped charge jump in
+   the existing private macro candidate. Record distinct `smooth end` and
+   `after jump` phases at the same source time. The midpoint work field in
+   the impulse receipt is the average of the two event limits. A zero-time
+   jump does not advance any clock, accepted smooth duration or species
+   deadline. Reject a failure in any later interval before publishing the
+   macro's earlier intervals or side changes.
+4. Persist the owner vector, exact event brackets and direction/order,
+   smooth receipts, jump work and side phase in a new closed raw/archive
+   schema. Validate the original graph and replay the same root ordering,
+   actual represented step, side-aware charge/current, impulse, residue and
+   work on a fresh destination before publication. At a leftward cut,
+   reconstruct the outgoing owner from the stored directed event, including
+   at a macro boundary. Changing the future controller proposal must retain
+   the completed event and its historical replay controls.
+5. Exercise independent single-event references in both directions, periodic
+   seam transport, simultaneous cancellation, Nyquist-only charge changes,
+   a start on the cut, a rejected tangency, close unordered events, and a
+   late budget failure that rolls back earlier private jumps. Check both
+   precisions, an empty mobile row, zero-weight crossing and fixed charge.
+   Compare fresh-grid raw/archive continuation against uninterrupted
+   trajectories, and confirm that the CIC/TSC phase layout and replay stay
+   compatible. Then measure local true error and effectivity on smooth and
+   event-bearing intervals separately.
+
+The existing NGP constructor guard remains in force. The present smooth
+controller owns one finite-duration continuity row and validates its
+ending charge through ordinary shape deposition. The separate zero-time
+operator and one-sided owner in this plan are required before the new
+domain can publish a valid state.
