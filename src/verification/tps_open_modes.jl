@@ -17,7 +17,8 @@ struct XReturn
             throw(ArgumentError("expected a unitary two-photon basis"))
         isfinite(reflection) && abs(reflection) <= 1 && isfinite(delay) && delay >= 0 ||
             throw(ArgumentError("expected passive real mirror and nonnegative delay"))
-        return new(Tuple(normalize(ComplexF64.(basis[:, 2]))), reflection, delay)
+        x = normalize(ComplexF64.(basis[:, 2]))
+        return new((first(x), last(x)), reflection, delay)
     end
 end
 
@@ -41,15 +42,23 @@ function reflection(net::XReturn, R::AbstractMatrix, λ)
     return delay * (r + t * R * ((I + r * R) \ t))
 end
 
+function _network_port_product(A::Matrix{T}, x::AbstractVector{S}) where {T,S}
+    # Match promotion and real-strided input conversion from dense matvec.
+    # The port output is always one-dimensional, including for view inputs.
+    U = Base.promote_op(LinearAlgebra.matprod, T, S)
+    input = x isa StridedVector{<:Real} && isconcretetype(U) ? convert(AbstractVector{U}, x) : x
+    return mul!(Vector{U}(undef, size(A, 1)), A, input)
+end
+
 """Trace both sides of the lossless network in power coordinates, not an escape rate."""
 function network_power(net::XReturn, R::AbstractMatrix, λ, source_out::AbstractVector)
     n = length(source_out)
     n == size(R, 1) == size(R, 2) || throw(DimensionMismatch("incompatible ports"))
     all(isfinite, R) && all(isfinite, source_out) || throw(ArgumentError("nonfinite port"))
     r, t, delay = _factors(net, λ, n)
-    medium_out = (I + r * R) \ (t * source_out)
+    medium_out = (I + r * R) \ _network_port_product(t, source_out)
     medium_in = R * medium_out
-    mirror_in = r * source_out + t * medium_in
+    mirror_in = _network_port_product(r, source_out) + t * medium_in
     source_in = delay * mirror_in
     γ = real(λ)
     transit = iszero(γ) ? net.delay : -expm1(-2γ * net.delay) / (2γ)
@@ -186,10 +195,11 @@ function solve_pole(
         isfinite(derivative_step) &&
         derivative_step > 0 &&
         maxiter >= 0 || throw(ArgumentError("invalid causal solver parameters"))
-    x = isnothing(current) ? svd(start_matrix).V[:, end] : copy(current)
-    x isa AbstractVector && length(x) == n && 0 < norm(x) < Inf ||
-        throw(ArgumentError("invalid gauge"))
-    g = normalize(ComplexF64.(x))
+    x = isnothing(current) ? svd(start_matrix).V[:, end] : current
+    x isa AbstractVector && length(x) == n || throw(ArgumentError("invalid gauge"))
+    gauge = collect(eltype(x), x)
+    0 < norm(gauge) < Inf || throw(ArgumentError("invalid gauge"))
+    g = normalize(ComplexF64.(gauge))
     state = [g; complex(λ0)]
     function residual(v)
         applied = action(v[end], v[1:end-1])

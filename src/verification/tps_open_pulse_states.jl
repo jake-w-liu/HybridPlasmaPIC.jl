@@ -93,7 +93,7 @@ struct OrbitMemory
 
     function OrbitMemory(
         geo,
-        drive,
+        drive::Matrix{ComplexF64},
         vertex,
         kernels::Vector{LegKernel},
         mass,
@@ -112,7 +112,13 @@ function _orbit_memory(g, o, f, df, s, sig, h)
     mass = transpose(o.width) ./ (2 .* (0:d-1) .+ 1)
     damping = [c == 0 ? 0.0 : sig[c] for c in o.cell]
     kernels = [_kernel(g.phase, o, s + im * b, damping) for b in g.beta]
-    drive = hcat([collect(K._force_vertices(v, f, df)) for v in eachcol(g.vertices)]...)
+    drive = Matrix{ComplexF64}(undef, 5, size(g.vertices, 2))
+    for (channel, vertex) in enumerate(eachcol(g.vertices))
+        forces = K._force_vertices(vertex, f, df)
+        for field = 1:5
+            drive[field, channel] = forces[field]
+        end
+    end
     st = zeros(ComplexF64, d, ns, length(kernels))
     return OrbitMemory(
         o,

@@ -6,12 +6,12 @@ function audit_open_source(src = TPSTrapped.reference_source())
     # 401 points resolve the narrowest profile scale (wc/8) by at least eight
     # samples and the corrugation wavelength by at least sixteen samples.
     grid = range(-16.0, 16.0; length = 401)
-    state = TPSTrapped.densities.(Ref(src), grid)
+    state = [TPSTrapped.densities(src, x) for x in grid]
     all(p -> isfinite(p.ion) && p.electron > 0 && p.phi >= 0, state) ||
         throw(ArgumentError("invalid open-source density or passing potential"))
     face = max(abs(first(state).phi), abs(last(state).phi))
     face <= 1e-10 || throw(ArgumentError("matching faces are not in the uniform exterior"))
-    ni = getproperty.(state, :ion)
+    ni = [p.ion for p in state]
     best, idx = findmin(ni)
     xmin = grid[idx]
     golden = (sqrt(5) - 1) / 2
@@ -89,7 +89,7 @@ function _mesh(src, n, sub)
     # internal extrema. Split support and energy at every critical point.
     sample = range(-16.0, 16.0; length = max(1001, 20n + 1))
     slope(x) = TPSTrapped.potential(src, x)[2]
-    y = slope.(sample)
+    y = [slope(x) for x in sample]
     critical = Float64[]
     for i = 1:length(y)-1
         if i > 1 && y[i] == 0 && signbit(y[i-1]) != signbit(y[i+1])
@@ -156,7 +156,7 @@ function _trapped_legs(src, n, ds, dt::Integer, edges, left, right, h, weight, q
         margins = [h + _orbit_phi(src, t) for t in x]
         all(>(0), margins) ||
             error("nonpositive trapped interior energy margin, h=$h interval $(bounds[j:j+1])")
-        speed = TPSTrapped.VT .* sqrt.(2 .* Float64.(margins))
+        speed = [TPSTrapped.VT * sqrt(2 * Float64(margin)) for margin in margins]
         _project_leg!(
             u0,
             ux,
@@ -261,7 +261,10 @@ function _passing_mesh(src, n, ds, dt, edges, nodes, q, iq; span = 32.0)
             a, b = edges[j], edges[j+1]
             dx = (b - a) / 2
             x = (a + b) / 2 .+ dx .* q.x
-            speed = sqrt.(v^2 .+ (2TPSTrapped.VT^2) .* first.(TPSTrapped.potential.(Ref(src), x)))
+            speed = map(x) do position
+                phi = first(TPSTrapped.potential(src, position))
+                return sqrt(v^2 + (2TPSTrapped.VT^2) * phi)
+            end
             _project_leg!(u0, ux, cell, j, width, a, b, x, dx, speed, n, q, iq, span)
         end
         if v < 0

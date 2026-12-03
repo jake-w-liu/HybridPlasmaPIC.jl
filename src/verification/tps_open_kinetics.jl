@@ -128,8 +128,13 @@ function cold_core(;
     left = right .* (-1.0) .^ (0:degree)
     basis = _legendre(z, d) .* transpose(right)
     volume = [i > j && isodd(i - j) ? 2right[i] * right[j] : 0.0 for i = 1:d, j = 1:d]
-    central = (right * right' - left * left') / 2 - volume
-    penalty = (right * right' + left * left') / 2
+    central = [
+        (right[i] * conj(right[j]) - left[i] * conj(left[j])) / 2 - volume[i, j]
+        for i = 1:d, j = 1:d
+    ]
+    penalty = [
+        (right[i] * conj(right[j]) + left[i] * conj(left[j])) / 2 for i = 1:d, j = 1:d
+    ]
     off = vt * sqrt.(1:nx-1)
     velocity = SymTridiagonal(zeros(nx), off)
     ve = eigen(velocity)
@@ -179,18 +184,21 @@ end
 
 # Exact block elimination, one shifted perpendicular channel at a time. Positive
 # Hermitian part for Re λ>0 makes every leading principal block nonsingular.
-function _sweep!(rhs, c::ColdCore, shift)
+function _sweep!(rhs::Vector{Matrix{ComplexF64}}, c::ColdCore, shift::ComplexF64)
     k = length(rhs)
     factors = Vector{Matrix{ComplexF64}}(undef, k - 1)
     for i = 1:k
-        a = complex(c.diagonal[i]) + shift * I
+        a = complex(c.diagonal[i])
+        for j in axes(a, 1)
+            a[j, j] += shift
+        end
         if i > 1
             mul!(a, c.lower, factors[i-1], -1.0, 1.0)
             mul!(rhs[i], c.lower, rhs[i-1], -1.0, 1.0)
         end
         lu = lu!(a)
         ldiv!(lu, rhs[i])
-        i < k && (factors[i] = lu \ c.upper)
+        i < k && (factors[i] = ldiv!(lu, copy(c.upper)))
     end
     for i = k-1:-1:1
         mul!(rhs[i], factors[i], rhs[i+1], -1.0, 1.0)

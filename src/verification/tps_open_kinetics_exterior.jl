@@ -99,7 +99,11 @@ function exterior_generator(e::Exterior, λ)
     A = zeros(ComplexF64, m + nf, m + nf)
     cx, cy, cz = eachrow(e.current)
     rx, ry, rz = eachcol(e.drive)
-    A[v, v] = -(s * I + e.streaming + rx * transpose(cx) / s) ./ e.speeds
+    for j = 1:m, i = 1:m
+        streaming = e.streaming[i, j]
+        base = i == j ? s + streaming : streaming
+        A[nf+i, nf+j] = -(base + (rx[i] * cx[j]) / s) / e.speeds[i]
+    end
     if e.electrostatic
         A[1, 2] = -1 / s
         A[1, v] = cx / s
@@ -156,7 +160,22 @@ function scattering(e::Exterior, λ, face::Symbol)
     ci = _characteristics(e, -normal)
     out = co * stable
     inc = ci * stable
-    R = inc / out
+    # The outgoing characteristic map and its adjoint are square. Solve
+    # out' * R' = inc' on owned arrays, retaining diagonal and triangular cases.
+    lhs = copy(adjoint(out))
+    rhs = copy(adjoint(inc))
+    if istril(lhs)
+        if istriu(lhs)
+            ldiv!(Diagonal(lhs), rhs)
+        else
+            ldiv!(LowerTriangular(lhs), rhs)
+        end
+    elseif istriu(lhs)
+        ldiv!(UpperTriangular(lhs), rhs)
+    else
+        ldiv!(lu!(lhs), rhs)
+    end
+    R = copy(adjoint(rhs))
     rel = norm(R * out - inc) / max(norm(inc), eps())
     invres = norm(A * stable - stable * view(S.T, 1:h, 1:h)) / norm(A)
     isfinite(rel) && isfinite(invres) && max(rel, invres) < 1e-9 ||

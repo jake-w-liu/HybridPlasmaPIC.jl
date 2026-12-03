@@ -154,8 +154,12 @@ function build_layer(
     b = _splines(edges)
     B = reduce(hcat, (_basis(b, x) for x in b.x))' |> Matrix
     P = reduce(hcat, (_basis(b, x, 2) for x in b.x))' .- a^2 .* B
-    P[1, :] = _basis(b, b.x[1], 1) - a * B[1, :]
-    P[end, :] = _basis(b, b.x[end], 1) + a * B[end, :]
+    left = _basis(b, b.x[1], 1)
+    right = _basis(b, b.x[end], 1)
+    for j in axes(P, 2)
+        P[1, j] = left[j] - a * B[1, j]
+        P[end, j] = right[j] + a * B[end, j]
+    end
     rowscale = 1 ./ max.(vec(maximum(abs, P; dims = 2)), 1.0)
     static = rowscale .* P
     V = ell == 0 ? zeros(n) : exp.(-b.x ./ ell)
@@ -234,7 +238,7 @@ function _bordered(m, ω, direction, control)
     F[m.anchor, :] = m.normalization
     rhs = zeros(ComplexF64, size(F, 1))
     rhs[m.anchor] = 1.0
-    c = lu!(F) \ rhs
+    c = ldiv!(lu!(F), rhs)
     # The dropped equation is bilinear, NOT a Hermitian dot product.
     residual = transpose(view(A, m.anchor, :)) * c
     defect = A * c
