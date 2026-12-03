@@ -323,35 +323,55 @@ function adaptive_yee_gather_electric(
     edge_integrals::AbstractVector,
     path::AdaptiveYeeTrajectory,
 )
-    topology = coupling.topology
-    values = _ayt_values(edge_integrals, length(topology.edges))
+    values = _ayt_values(edge_integrals, length(coupling.topology.edges))
+    return _ayc_orbit_fields(coupling, values, nothing, path).electric
+end
+
+function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajectory)
     a, b = path.start, path.finish
     if a == b
         tet, weights = _ayc_point_tetrahedron(coupling, a)
-        return _ayc_electric(tet, weights, values)
+        return (;
+            electric = electric === nothing ? nothing : _ayc_electric(tet, weights, electric),
+            magnetic = magnetic === nothing ? nothing : _ayc_magnetic(tet, a, magnetic),
+            electric_integral = zero(_CompositeQ),
+        )
     end
 
+    topology = coupling.topology
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
     _camr_locate(coupling.mesh, a)
     _camr_locate(coupling.mesh, _ayc_canonical_endpoint(b, lengths, periodic))
-    average = fill(zero(_CompositeQ), 3)
+    zeros3 = ntuple(_ -> zero(_CompositeQ), Val(3))
+    electric_average = Ref(zeros3)
+    magnetic_average = Ref(zeros3)
     line_integral = Ref(zero(_CompositeQ))
     _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece
         fraction = (last(seam) - first(seam)) * (last(piece) - first(piece))
         midpoint_weights = map((x, y) -> (x + y) / 2, left, right)
-        local_edges = map(row -> _ayt_incidence_sum(row, values), tet.edges)
-        field = _ayc_electric_from_local_edges(tet, midpoint_weights, local_edges)
-        for d in eachindex(average)
-            average[d] += fraction * field[d]
+        if electric !== nothing
+            local_edges = map(row -> _ayt_incidence_sum(row, electric), tet.edges)
+            field = _ayc_electric_from_local_edges(tet, midpoint_weights, local_edges)
+            electric_average[] = map((x, y) -> x + fraction * y, electric_average[], field)
+            line_integral[] += _ayc_piece_edge_integral(left, right, local_edges)
         end
-        line_integral[] += _ayc_piece_edge_integral(left, right, local_edges)
+        if magnetic !== nothing
+            midpoint = ntuple(Val(3)) do d
+                sum(i -> midpoint_weights[i] * tet.points[i][d], 1:4)
+            end
+            field = _ayc_magnetic(tet, midpoint, magnetic)
+            magnetic_average[] = map((x, y) -> x + fraction * y, magnetic_average[], field)
+        end
     end
-    field = (average[1], average[2], average[3])
     # The independent determinant contraction gives edge work per unit
     # charge. Multiplication by the macrocharge gives eᵀ * impulse.
-    _ayc_dot(map(-, b, a), field) == line_integral[] ||
+    electric !== nothing && _ayc_dot(map(-, b, a), electric_average[]) != line_integral[] &&
         throw(ArgumentError("adaptive Yee orbit gather disagrees with deposited edge work"))
-    return field
+    return (;
+        electric = electric === nothing ? nothing : electric_average[],
+        magnetic = magnetic === nothing ? nothing : magnetic_average[],
+        electric_integral = line_integral[],
+    )
 end
 
 function _ayc_gradients(tet)

@@ -181,6 +181,10 @@ average is compatible with the field step's midpoint-cochain work.
 `adaptive_yee_gather_magnetic` uses a Raviart–Thomas reconstruction on the
 same fan. It shares normal flux across face tiles, commutes with the lifted
 electric curl, and distributes each leaf's divergence by tetrahedron volume.
+Pass an `AdaptiveYeeTrajectory` to integrate the magnetic field at the same
+piece midpoints and with the same original path fractions as the electric
+gather. A path tangent to a shared face uses the selected magnetic trace
+for its Cartesian average. The normal component is shared across the face.
 Grounded particle coordinates
 must remain strictly inside the box. The periodic start is canonical, and
 each periodic endpoint is specified in the lifted real coordinate. This mode
@@ -209,6 +213,65 @@ and measured resource costs still require qualification. Orbit checks should
 compare a direct affine-field integral and a separately assembled impulse,
 exercise nonuniform intersections, signed periodic windings, exact shared-face
 traces and stationary paths, and verify rejection of invalid endpoints.
+
+## Prescribed periodic ion orbit
+
+`HybridPlasmaPIC.adaptive_yee_ion_orbit(coupling, electric, magnetic,
+position, velocity, charge, mass, dt; position_atol, velocity_atol,
+max_iterations)` advances one nonrelativistic ion in supplied fields on
+a fully periodic adaptive mesh. Supply its canonical position, velocity,
+macrocharge and positive macromass in the mesh precision, Float32 or
+Float64. The electric input uses edge integrals and the magnetic input uses
+face fluxes. Position and velocity tolerances are finite, nonnegative
+absolute limits, in length and speed units respectively. The duration
+must be finite and nonnegative. A positive duration must remain finite and
+positive at the mesh precision. The iteration limit is a positive integer
+less than `typemax(Int)`, leaving room to reevaluate the accepted trial.
+
+Let `h` denote the represented duration and `v̄` the exact mean of the
+stored endpoint velocities. The first Picard trial uses the initial
+velocity. For each trial, the ideal drift is `h v̄`. The periodic lift
+rounds the endpoint to its canonical stored position and tracks its signed
+integer winding, including a carry when the rounded coordinate reaches the
+period. The actual displacement `Δx` comes from the returned lifted
+trajectory. Both fields are averaged on this same path in one traversal.
+The next trial uses the canonical Boris velocity rotation with those fixed
+fields and the exact stored charge-to-mass ratio, then rounds the velocity
+to the mesh precision.
+
+Acceptance recomputes both infinity-norm residuals from the stored
+candidate. Write `Δv` for its velocity change and `E_avg`, `B_avg` for the
+average fields:
+
+```text
+r_v = Δv - h (q/m) (E_avg + v̄ × B_avg)
+r_x = h v̄ - Δx
+ΔK  = K_after - K_before
+W_e = q Δx · E_avg
+ΔK  = W_e + m v̄ · r_v + q E_avg · r_x
+```
+
+The two residual work terms are signed and use the same energy units as
+the kinetic change. The routine computes the endpoint kinetic energies
+directly and takes `W_e` from the exact contraction with the path deposition
+weights. It checks the energy equality exactly. Because `v̄ · (v̄ × B_avg) = 0`,
+the magnetic force supplies no kinetic work. The returned trajectory can
+be passed to `adaptive_yee_deposit_current`.
+
+The result includes the stored `position` and `velocity`, exact lifted
+`trajectory`, signed `winding`, both field averages and the signed
+work and residual receipt. Zero duration returns the original stored
+state and zero work, with zero evaluations and both field averages set
+to `nothing`. Overflow, stagnation above tolerance or exhaustion of the
+iteration budget rejects the call. The inputs remain untouched on success
+and failure.
+
+Hosted qualification remains pending. Compare a uniform electric and
+magnetic case against the analytic velocity midpoint, then check the work
+against an independently deposited impulse on a winding path through a
+refined mesh. Exercise both precisions, rounded seam carries, stationary
+and zero-duration paths, finite nonzero drift and velocity residual work,
+and rejection on invalid geometry, overflow, stagnation or iteration limits.
 
 ## Global source substeps
 

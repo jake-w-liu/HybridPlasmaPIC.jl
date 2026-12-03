@@ -355,10 +355,13 @@ end
 
 """
     adaptive_yee_gather_magnetic(coupling, face_fluxes, point)
+    adaptive_yee_gather_magnetic(coupling, face_fluxes, path::AdaptiveYeeTrajectory)
 
 Evaluate the adaptive Raviart–Thomas magnetic field on the same fan as the
-Whitney electric field. Shared tile normals and leaf-integrated divergence
-are retained. Coordinates are canonical on periodic axes and interior on PEC.
+Whitney electric field. A path returns its exact Cartesian average, using
+the same unwrapped trajectory and trace convention as the electric gather.
+Shared tile normals and leaf-integrated divergence are retained. Coordinates
+are canonical on periodic axes and interior on PEC.
 """
 function adaptive_yee_gather_magnetic(
     coupling::AdaptiveYeeCoupling,
@@ -372,3 +375,14 @@ function adaptive_yee_gather_magnetic(
     tet, _ = _ayc_point_tetrahedron(coupling, exact)
     return _ayc_magnetic(tet, exact, values)
 end
+
+function adaptive_yee_gather_magnetic(
+    coupling::AdaptiveYeeCoupling,
+    face_fluxes::AbstractVector,
+    path::AdaptiveYeeTrajectory,
+)
+    values = _ayt_values(face_fluxes, length(coupling.topology.faces))
+    return _ayc_orbit_fields(coupling, nothing, values, path).magnetic
+end
+
+include("adaptive_yee_ion_orbit.jl")
