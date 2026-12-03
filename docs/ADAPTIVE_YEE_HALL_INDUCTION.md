@@ -4,8 +4,8 @@
 fixed conforming fan of a balanced three-dimensional Cartesian hierarchy.
 `adaptive_yee_hall_induction(operator, magnetic, ion_charge_density;
 ion_velocity=nothing)` evaluates it at a supplied magnetic state, including
-a caller's midpoint state. Magnetic
-values are face fluxes and electric and current values are edge integrals.
+a caller's midpoint state. Magnetic values are face fluxes, and electric and
+current values are edge integrals.
 The mesh uses periodic axes or homogeneous PEC walls. Treat the operator's
 topology as read-only.
 
@@ -46,8 +46,8 @@ products follow from `Σ λ_i = 1`. Density is constant on each leaf for this
 evaluation.
 
 The free-edge electric solve is `M1 e = (L_H + L_U)_free`. The operator
-checks both mass solves against the original weak rows and returns the magnetic tendency
-`ḃ = −C e`. Wall-normal magnetic input flux must be zero. Constrained
+checks both mass solves against the original weak rows and returns the
+magnetic tendency `ḃ = −C e`. Wall-normal magnetic input flux must be zero. Constrained
 electric and current edges stay zero, and `ḃ` must be zero on the wall faces.
 The original incidence gives `D ḃ = 0` on every leaf, including coarse/fine
 interfaces and periodic seams. A mesh with no free electric edges returns
