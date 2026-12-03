@@ -37,8 +37,9 @@ source-free Maxwell bound for the configured medium.
 The sourced checkpoint and archive kind stores the complete synchronized
 field record, nodal charge, and last current work. Fixed-topology
 records require matching topology, speed, precision and constitutive profiles
-and validate the fixed clock before publication. The field record uses
-schema 2 for active permittivity or permeability. Regridded states use
+and validate the fixed clock before publication. The nested field record uses
+schema 2 for active scalar material and schema 3 for diagonal fan forms.
+Regridded states use
 the [mesh replay policy](#remesh-a-completed-state). The caller supplies
 subsequent source impulses.
 
@@ -48,8 +49,10 @@ Pass `conductivity` to `AdaptiveMaxwellSourced` as a finite nonnegative
 scalar or as a vector in the topology's canonical `addresses` order. A
 scalar applies to every leaf. A vector can model a layer or an interior
 region by assigning nonzero conductivity to the relevant leaves. The model
-owns a detached profile. An all-zero conductivity leaves the usual
-single-step and grouped source record policies in effect.
+owns a detached profile. Diagonal fan media require zero conductivity
+because the Ohmic solver uses the scalar geometric electric Hodge. An
+all-zero conductivity leaves the usual single-step and grouped source record
+policies in effect.
 
 Each leaf contributes its geometric electric Hodge block `Hₑ,ℓ` to the
 conductivity form `Hσ = Σℓ σℓ Hₑ,ℓ`. Conductivity is in the reference units
@@ -92,7 +95,7 @@ Call `regrid!(model, mesh)` with a balanced 3D dyadic hierarchy on the same
 base grid, box and PEC or periodic axes. Refined leaves inherit their
 material coefficients. A new leaf covering multiple old leaves is admitted
 when their intersecting regions have exactly equal permittivity,
-permeability and conductivity. A mesh change can therefore refine a material
+permeability and conductivity, including every diagonal component. A mesh change can therefore refine a material
 interface or coarsen inside a uniform region. The existing positive timestep
 must fit the new material-weighted CFL.
 

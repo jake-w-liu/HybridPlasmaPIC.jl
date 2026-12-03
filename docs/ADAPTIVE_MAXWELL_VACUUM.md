@@ -26,8 +26,8 @@ budget = adaptive_maxwell_diagnostics(model)
 
 ## Metric and constraints
 
-Each leaf builds a positive electric and magnetic Hodge. For either cochain
-degree, `R` maps a constant vector into local oriented integrals. A positive
+For the scalar material path, each leaf builds a positive electric and
+magnetic Hodge. For either cochain degree, `R` maps a constant vector into local oriented integrals. A positive
 diagonal reference weight `D` apportions the leaf volume among the actual
 edge segments or face tiles. Electric weights use the tile fraction of a
 leaf side and each segment's fraction of its tile side. Magnetic weights use
@@ -59,21 +59,33 @@ the boundary mask.
 ## Permittivity and permeability
 
 Set `permittivity` and `permeability` to dimensionless relative coefficients.
-Each accepts a strictly positive, finite scalar or a vector ordered by
+Each accepts a strictly positive, finite scalar, a Cartesian diagonal
+triple ordered as `(x, y, z)`, or a vector of either ordered by
 `topology.addresses`. Use integers, rationals, Float32 or Float64 for the
-coefficients. The model copies the profiles. Omitted coefficients
-and all-unit profiles use the reference medium.
+coefficients. The model copies the profiles. Omitted coefficients and
+all-unit profiles use the reference medium. A triple with equal components
+is equivalent to its scalar.
 
 ```julia
 epsilon = [level == 0 ? 1 : 3 for (level, _) in topology.addresses]
 dielectric = AdaptiveMaxwellVacuum(topology; permittivity=epsilon, permeability=2)
 ```
 
-For leaf `ℓ`, the electric form weights its geometric block by `εᵣ,ℓ`.
-The magnetic form weights its block by `1/μᵣ,ℓ`, with the reference factor
-`c²` in the magnetic dual and energy. These are fixed, isotropic,
-nondispersive coefficients. The incidence maps, free-edge solve and PEC
-masks have the same geometry as the unit medium. Bulk electric Gauss uses
+With scalar profiles, the electric form weights each geometric block by
+`εᵣ,ℓ`, and the magnetic form weights it by `1/μᵣ,ℓ`. If either profile
+has unequal diagonal components on any leaf, both forms use the actual
+Whitney electric and Raviart–Thomas magnetic reconstruction on the
+conforming fan tetrahedra. A scalar or omitted profile on the other form
+sets equal Cartesian weights within that fan form.
+
+On each tetrahedron, an affine component with vertex values `F_a` pairs
+with another with values `G_a` through
+`V/20 * (sum(F_a)*sum(G_a) + sum(F_a*G_a))`. The electric form weights
+these moments by the diagonal permittivity, and the magnetic form by the
+reciprocal diagonal permeability. The magnetic dual and energy also use
+the reference factor `c²`. The fan forms use the same edge and face lifts
+as the particle gather. The PEC constraints use the free-edge and free-face
+masks, and the KDK update uses the original incidence maps. Bulk electric Gauss uses
 the free charge pairing of the displacement `M_E E`. Polarization is already
 included in this displacement. A constant E can have displacement
 divergence at a jump in permittivity. A constant B can have magnetic dual
@@ -91,9 +103,13 @@ half-kick. Positive steps retain the first represented duration. They must
 be strictly below the downward-rounded `maxwell_cfl(model)`. The bound
 uses the absolute curl row sum of the weighted diagonal forms, a positive
 comparison bound for each Hodge, and the requirement `h ω < 2`. The positive
-leaf coefficients multiply both each local Hodge and its diagonal comparison,
-so the bounds apply to heterogeneous media. For uniform relative coefficients
-the squared-frequency bound scales as `1/(εᵣ μᵣ)` from the reference medium.
+scalar leaf coefficients multiply both each local Hodge and its diagonal comparison.
+For uniform scalar coefficients, the squared-frequency bound scales as
+`1/(εᵣ μᵣ)` from the reference medium. For the fan forms, each tetrahedron's
+physical edge integral provides an electric lower bound using its tangential
+permittivity, volume and squared length. Magnetic absolute row sums give an
+upper comparison diagonal. Both are assembled before the same curl row-sum
+bound is evaluated.
 
 The staged update preserves the exact modified energy
 `(Eᵀ M_E E + c² Bᵀ M_B B)/2 - h² c² (C E)ᵀ M_B (C E)/8`.
@@ -106,9 +122,10 @@ step leaves fields and clock unchanged.
 `save_checkpoint` and `archive_run` store detached fields, the fixed-step
 clock and last roundoff work. Restore requires matching canonical leaf addresses,
 lengths, periodic mask, speed, precision and constitutive profiles. The unit
-medium uses the original schema 1. Active constitutive profiles use schema 2
-and match exact leaf values before publication. The destination builds its
-Hodge from topology and its configured profiles. Checkpoint admission also
+medium uses the original schema 1, scalar constitutive profiles use schema 2,
+and diagonal fan forms use schema 3. Restore checks the exact leaf coefficients
+and policy before publication. The destination builds its Hodge from its
+topology and configured profiles. Checkpoint admission also
 replays the represented fixed-step clock. Supported storage is CPU Float32
 or Float64 with nearest rounding and gradual underflow. Field vectors retain their
 identity across successful steps and restarts. Use `init!` to replace
@@ -119,8 +136,11 @@ discrete dispersion, then refine a material interface against the
 normal-incidence reflection and transmission coefficients. Check Gauss and
 energy through that interface, reject mismatched restart profiles even when
 their product agrees, and measure whole-step cost at matched accuracy.
-Dynamic remeshing of these profiles, dispersive constitutive laws and
-distributed/device execution remain open.
+Sourced Maxwell and EMPIC support completed-state regridding on the same
+material regions. Runtime qualification of diagonal fan forms still needs
+independent tetrahedral mass and spectrum checks, polarization-dependent
+interface refinement, raw and archive replay, and whole-step cost.
+Dispersive constitutive laws and distributed/device execution remain open.
 
 [Charge-conserving adaptive Maxwell](ADAPTIVE_MAXWELL_SOURCED.md) uses the
 same field map with integrated prescribed current and a nodal charge state.

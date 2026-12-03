@@ -151,9 +151,11 @@ end
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Positive relative permittivity and permeability take
-a scalar or a vector in canonical leaf order. They weight the Maxwell Hodge
-forms, and particles gather the physical E and B cochains. Nonnegative
-conductivity drives separate material charge and midpoint Joule work.
+scalars, Cartesian diagonal triples, or vectors of these in canonical leaf
+order. Genuine diagonal media use the Whitney/RT fan mass and require zero
+conductivity. Particles gather the physical E and B cochains. In isotropic
+media, nonnegative conductivity drives separate material charge and midpoint
+Joule work.
 Periodic paths wind explicitly. The default requires strictly interior
 PEC particle trajectories. The specular and restitution policies admit
 closed-wall endpoints. Restitution coefficients give the lower and upper

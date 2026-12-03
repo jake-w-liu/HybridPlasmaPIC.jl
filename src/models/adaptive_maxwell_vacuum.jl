@@ -1,18 +1,18 @@
 function _amv_frequency_bound(topology, hodge, speed_squared)
-    # Positive leaf scales multiply both a Hodge block and its reference
-    # diagonal, preserving their comparison bounds. Use the weighted
-    # diagonals in the absolute curl row-sum bound for omega^2.
+    # Bound the curl between the electric lower and magnetic upper
+    # diagonals. Each constitutive path supplies its own exact comparison.
+    electric_diagonal, inverse_electric_bound = _ayh_cfl_electric(hodge.electric)
+    magnetic_diagonal, magnetic_bound = _ayh_cfl_magnetic(hodge.magnetic)
     rows = fill(zero(_CompositeQ), length(topology.edges))
     for (f, face) in enumerate(topology.faces)
         active = count(pair -> hodge.free_edges[pair.first], face.edges)
         for (e, _) in face.edges
             hodge.free_edges[e] || continue
-            rows[e] += active * hodge.magnetic.diagonal[f]
+            rows[e] += active * magnetic_diagonal[f]
         end
     end
-    inverse_electric_bound = hodge.electric.lumped ? 1 : 2
-    row_sum = maximum(i -> rows[i] / hodge.electric.diagonal[i], eachindex(rows))
-    return speed_squared * inverse_electric_bound * _ayh_upper_bound(hodge.magnetic) * row_sum
+    row_sum = maximum(i -> rows[i] / electric_diagonal[i], eachindex(rows))
+    return speed_squared * inverse_electric_bound * magnetic_bound * row_sum
 end
 
 function _amv_leaf_values(profile, count, quantity)
@@ -29,12 +29,72 @@ function _amv_leaf_values(profile, count, quantity)
     return deepcopy(values)
 end
 
+function _amv_axis_value(value, quantity)
+    value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) && value > 0 ||
+        throw(ArgumentError("adaptive Maxwell $(quantity) components must be finite and positive"))
+    return deepcopy(_exact_rational(value))
+end
+
+function _amv_axis_profile(value, quantity)
+    if value isa Tuple
+        value isa NTuple{3,Real} || throw(
+            ArgumentError("adaptive Maxwell $(quantity) needs three Cartesian diagonal components"),
+        )
+        return map(component -> _amv_axis_value(component, quantity), value)
+    end
+    scalar = _amv_axis_value(value, quantity)
+    return (scalar, scalar, scalar)
+end
+
 function _amv_relative_profile(topology, profile, quantity)
     profile === nothing && return nothing
-    values = _amv_leaf_values(profile, length(topology.addresses), quantity)
+    count = length(topology.addresses)
+    if profile isa Tuple
+        components = _amv_axis_profile(profile, quantity)
+        all(==(first(components)), components) || return fill(components, count)
+        return isone(first(components)) ? nothing : fill(first(components), count)
+    end
+    if profile isa AbstractVector && !(eltype(profile) <: Real)
+        Base.require_one_based_indexing(profile)
+        length(profile) == count ||
+            throw(DimensionMismatch("adaptive Maxwell $(quantity) needs one value per leaf"))
+        if any(value -> value isa Tuple, profile)
+            values = _AdaptiveYeeVector[_amv_axis_profile(value, quantity) for value in profile]
+            all(components -> all(==(first(components)), components), values) || return values
+            scalars = map(first, values)
+            return all(isone, scalars) ? nothing : scalars
+        end
+    end
+    values = _amv_leaf_values(profile, count, quantity)
     all(>(zero(_CompositeQ)), values) ||
         throw(ArgumentError("adaptive Maxwell $(quantity) must be strictly positive"))
     return all(isone, values) ? nothing : values
+end
+
+_amv_reciprocal_profile(::Nothing) = nothing
+_amv_reciprocal_profile(values::Vector{_CompositeQ}) = map(inv, values)
+_amv_reciprocal_profile(values::Vector{_AdaptiveYeeVector}) = map(value -> map(inv, value), values)
+
+function _amv_material_hodge(
+    topology::AdaptiveYeeTopology,
+    epsilon::_AdaptiveYeeConstitutiveProfile,
+    inverse_mu::_AdaptiveYeeConstitutiveProfile,
+)
+    if !(epsilon isa Vector{_AdaptiveYeeVector}) && !(inverse_mu isa Vector{_AdaptiveYeeVector})
+        return _amv_hodge(topology, epsilon, inverse_mu)
+    end
+    geometry = _amv_hodge(topology, nothing, nothing)
+    mesh = _ayt_topology_mesh(topology)
+    tetrahedra = _ayc_tetrahedra(mesh, topology)
+    electric = _ayh_fan_form(geometry.electric, tetrahedra, epsilon, Val(:electric))
+    magnetic = _ayh_fan_form(geometry.magnetic, tetrahedra, inverse_mu, Val(:magnetic))
+    return _AdaptiveYeeHodge(
+        electric,
+        magnetic,
+        geometry.free_edges,
+        geometry.free_faces,
+        geometry.free_vertices,
+    )
 end
 
 """
@@ -44,10 +104,12 @@ end
 Source-free 3D Maxwell evolution of synchronized electric edge integrals and
 magnetic face fluxes on fixed adaptive topology. Periodic seams and homogeneous
 PEC walls use the topology's existing incidence. Optional relative permittivity
-and relative permeability are positive scalars or vectors in canonical leaf
-address order. Each defaults to one. The model owns a detached topology and
-coefficients. Treat the topology as read-only. Use `init!` to replace fields
-and `step_maxwell!` to advance at one fixed positive timestep.
+and relative permeability are positive scalars, Cartesian diagonal triples,
+or vectors of these in canonical leaf address order. Each defaults to one.
+Genuine diagonal media use the compatible Whitney/RT fan mass forms. The model
+owns a detached topology and coefficients. Treat the topology as read-only.
+Use `init!` to replace fields and `step_maxwell!` to advance at one fixed
+positive timestep.
 """
 mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
     const topology::AdaptiveYeeTopology{T}
@@ -74,7 +136,7 @@ mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
         epsilon = _amv_relative_profile(topology, permittivity, "permittivity")
         mu = _amv_relative_profile(topology, permeability, "permeability")
         owned = deepcopy(topology)
-        hodge = _amv_hodge(owned, epsilon, mu === nothing ? nothing : map(inv, mu))
+        hodge = _amv_material_hodge(owned, epsilon, _amv_reciprocal_profile(mu))
         speed_squared = _exact_rational(speed)^2
         frequency_bound = _amv_frequency_bound(owned, hodge, speed_squared)
         cfl =
@@ -103,9 +165,11 @@ function _amv_constitutive(model)
     epsilon = model._hodge.electric.scales
     inverse_mu = model._hodge.magnetic.scales
     epsilon === nothing && inverse_mu === nothing && return nothing
-    mu = inverse_mu === nothing ? nothing : map(inv, inverse_mu)
+    mu = _amv_reciprocal_profile(inverse_mu)
     return (permittivity = epsilon, permeability = mu)
 end
+
+_amv_fan_medium(model) = model._hodge.electric isa _AdaptiveYeeFanForm
 
 """Strict conservative constant-step limit for the configured adaptive Maxwell medium."""
 maxwell_cfl(model::AdaptiveMaxwellVacuum) = model._cfl
@@ -186,9 +250,16 @@ function init!(
     end
 end
 
-function _amv_adjoint_curl_load(model, b, scales = model._hodge.magnetic.scales)
+_amv_adjoint_curl_load(model, b) =
+    _amv_adjoint_curl_rows(model, _ayh_apply(model._hodge.magnetic, b))
+
+function _amv_adjoint_curl_load(model, b, ::Nothing)
+    geometry = _ayh_geometry(model._hodge.magnetic)
+    return _amv_adjoint_curl_rows(model, _ayh_apply(geometry, b, nothing))
+end
+
+function _amv_adjoint_curl_rows(model, magnetic_dual)
     hodge = model._hodge
-    magnetic_dual = _ayh_apply(hodge.magnetic, b, scales)
     result = fill(zero(_CompositeQ), length(hodge.free_edges))
     for (f, face) in enumerate(model.topology.faces)
         for (e, sign) in face.edges
@@ -307,6 +378,9 @@ function _amv_electric_stage(
         work = impulse === nothing ? zero(_CompositeQ) : _ayh_dot(impulse, e + next) / 2
         return next, work, nothing, zero(_CompositeQ)
     end
+    electric isa _AdaptiveYeeFormHodge || throw(
+        ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"),
+    )
     # Solve for the electric midpoint so the same constitutive current
     # closes Ampère, nodal continuity and the discrete work equation.
     half_duration = h / 2
@@ -429,14 +503,16 @@ function _amv_check_constant_fields(model)
     # Check the geometric metric. A heterogeneous constitutive law can
     # produce interface charge or nonzero H curl even for constant E or B.
     hodge = model._hodge
+    electric = _ayh_geometry(hodge.electric)
+    magnetic = _ayh_geometry(hodge.magnetic)
     periodic = model.topology.periodic_axes
     for d = 1:3
         if all(j -> j == d || periodic[j], 1:3)
             e = [
                 axis == d ? measure : zero(_CompositeQ) for
-                (axis, measure) in zip(hodge.electric.directions, hodge.electric.measures)
+                (axis, measure) in zip(electric.directions, electric.measures)
             ]
-            q = _amv_electric_charge(model, _ayh_apply(hodge.electric, e, nothing))
+            q = _amv_electric_charge(model, _ayh_apply(electric, e, nothing))
             all(iszero, adaptive_yee_curl(model.topology, e)) &&
                 all(i -> !hodge.free_vertices[i] || iszero(q[i]), eachindex(q)) || throw(
                 ArgumentError("adaptive vacuum constant E violates curl or Gauss consistency"),
@@ -445,7 +521,7 @@ function _amv_check_constant_fields(model)
         if periodic[d]
             b = [
                 axis == d ? area : zero(_CompositeQ) for
-                (axis, area) in zip(hodge.magnetic.directions, hodge.magnetic.measures)
+                (axis, area) in zip(magnetic.directions, magnetic.measures)
             ]
             all(iszero, adaptive_yee_divergence(model.topology, b)) &&
                 all(iszero, _amv_adjoint_curl_load(model, b, nothing)) || throw(

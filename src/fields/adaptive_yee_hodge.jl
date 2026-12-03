@@ -1,4 +1,6 @@
 const _AdaptiveYeeVector = NTuple{3,_CompositeQ}
+const _AdaptiveYeeConstitutiveProfile =
+    Union{Nothing,Vector{_CompositeQ},Vector{_AdaptiveYeeVector}}
 
 struct _AdaptiveYeeHodgeBlock
     entities::Vector{Int}
@@ -38,9 +40,24 @@ struct _AdaptiveYeeFormHodge
     end
 end
 
-struct _AdaptiveYeeHodge
-    electric::_AdaptiveYeeFormHodge
-    magnetic::_AdaptiveYeeFormHodge
+struct _AdaptiveYeeFanBlock
+    entities::Vector{Int}
+    matrix::Matrix{_CompositeQ}
+end
+
+struct _AdaptiveYeeFanForm
+    geometry::_AdaptiveYeeFormHodge
+    blocks::Vector{_AdaptiveYeeFanBlock}
+    diagonal::Vector{_CompositeQ}
+    comparison::Vector{_CompositeQ}
+    scales::_AdaptiveYeeConstitutiveProfile
+end
+
+const _AdaptiveYeeForm = Union{_AdaptiveYeeFormHodge,_AdaptiveYeeFanForm}
+
+struct _AdaptiveYeeHodge{F<:_AdaptiveYeeForm}
+    electric::F
+    magnetic::F
     free_edges::BitVector
     free_faces::BitVector
     free_vertices::BitVector
@@ -305,7 +322,7 @@ function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
     return output
 end
 
-function _ayh_upper_bound(hodge)
+function _ayh_upper_bound(hodge::_AdaptiveYeeFormHodge)
     bound = one(_CompositeQ)
     for block in hodge.blocks
         block.lumped && continue
@@ -319,9 +336,168 @@ function _ayh_upper_bound(hodge)
     return bound
 end
 
+_ayh_geometry(form::_AdaptiveYeeFormHodge) = form
+_ayh_geometry(form::_AdaptiveYeeFanForm) = form.geometry
+
+_ayh_cfl_electric(form::_AdaptiveYeeFormHodge) = (form.diagonal, form.lumped ? 1 : 2)
+_ayh_cfl_electric(form::_AdaptiveYeeFanForm) = (form.comparison, 1)
+_ayh_cfl_magnetic(form::_AdaptiveYeeFormHodge) = (form.diagonal, _ayh_upper_bound(form))
+_ayh_cfl_magnetic(form::_AdaptiveYeeFanForm) = (form.comparison, 1)
+
+_ayh_leaf_axes(::Nothing, cell) = (one(_CompositeQ), one(_CompositeQ), one(_CompositeQ))
+_ayh_leaf_axes(scales::Vector{_CompositeQ}, cell) = (scales[cell], scales[cell], scales[cell])
+_ayh_leaf_axes(scales::Vector{_AdaptiveYeeVector}, cell) = scales[cell]
+
+# At a tetrahedron vertex a, the lifted Whitney edge shape for (i,j)
+# is grad(lambda_j) at i, -grad(lambda_i) at j and zero elsewhere.
+function _ayh_fan_samples!(samples, tet, local_index, ::Val{:electric})
+    gradients = _ayc_gradients(tet)
+    for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges), (edge, weight) in row
+        column = local_index[edge]
+        for direction = 1:3
+            samples[direction, i, column] += weight * gradients[j][direction]
+            samples[direction, j, column] -= weight * gradients[i][direction]
+        end
+    end
+    return nothing
+end
+
+# A unit outward RT flux in the triangle opposite i contributes
+# (x-p_i)/(3V). The fan provides its signed lift from physical tile fluxes.
+function _ayh_fan_samples!(samples, tet, local_index, ::Val{:magnetic})
+    denominator = 3 * tet.volume
+    for (i, row) in enumerate(tet.magnetic), (face, weight) in row
+        column = local_index[face]
+        coefficient = weight / denominator
+        for vertex = 1:4, direction = 1:3
+            samples[direction, vertex, column] +=
+                coefficient * (tet.points[vertex][direction] - tet.points[i][direction])
+        end
+    end
+    return nothing
+end
+
+function _ayh_fan_gram!(matrix, samples, sums, volume, coefficients)
+    columns = axes(matrix, 1)
+    for j in columns, d = 1:3
+        sums[d, j] = sum(v -> samples[d, v, j], 1:4)
+    end
+    factors = map(value -> (volume * value) / 20, coefficients)
+    for j in columns, i = j:last(columns)
+        total = zero(_CompositeQ)
+        for d = 1:3
+            paired = sums[d, i] * sums[d, j]
+            for vertex = 1:4
+                paired += samples[d, vertex, i] * samples[d, vertex, j]
+            end
+            total += factors[d] * paired
+        end
+        matrix[i, j] += total
+    end
+    return nothing
+end
+
+function _ayh_fan_trace_bound!(comparison, geometry, tet, coefficients, ::Val{:electric})
+    edge, sign = only(tet.edges[1])
+    abs(sign) == 1 || throw(ArgumentError("adaptive Yee fan has an invalid physical edge trace"))
+    direction = geometry.directions[edge]
+    edge_length = geometry.measures[edge]
+    # Each fan tetrahedron has one physical edge. Its endpoint electric
+    # samples bound the squared tangential integral by L^2/2 times the
+    # sum of their squares. The Gram moment bounds each such square by
+    # its directional coefficient times V/20.
+    comparison[edge] += tet.volume * coefficients[direction] / (10 * edge_length^2)
+    return nothing
+end
+
+_ayh_fan_trace_bound!(comparison, geometry, tet, coefficients, ::Val{:magnetic}) = nothing
+
+_ayh_fan_row_bound!(comparison, entities, matrix, ::Val{:electric}) = nothing
+
+function _ayh_fan_row_bound!(comparison, entities, matrix, ::Val{:magnetic})
+    for (i, face) in enumerate(entities)
+        comparison[face] += sum(j -> abs(matrix[i, j]), axes(matrix, 2))
+    end
+    return nothing
+end
+
+function _ayh_fan_check_constants(geometry, entities, matrix, coefficients, volume)
+    moments = fill(zero(_CompositeQ), 3, 3)
+    for (j, right) in enumerate(entities), (i, left) in enumerate(entities)
+        d, e = geometry.directions[left], geometry.directions[right]
+        moments[d, e] += geometry.measures[left] * geometry.measures[right] * matrix[i, j]
+    end
+    for e = 1:3, d = 1:3
+        expected = d == e ? volume * coefficients[d] : zero(_CompositeQ)
+        moments[d, e] == expected ||
+            throw(ArgumentError("adaptive Yee fan Hodge does not pair constant fields exactly"))
+    end
+    return nothing
+end
+
+function _ayh_fan_form(
+    geometry::_AdaptiveYeeFormHodge,
+    tetrahedra,
+    scales::_AdaptiveYeeConstitutiveProfile,
+    degree::Val,
+)
+    diagonal = fill(zero(_CompositeQ), length(geometry.diagonal))
+    comparison = copy(diagonal)
+    blocks = _AdaptiveYeeFanBlock[]
+    for (cell, fan) in enumerate(tetrahedra)
+        entities = sort!(unique(geometry.blocks[cell].entities))
+        local_index = Dict(entity => i for (i, entity) in enumerate(entities))
+        count = length(entities)
+        matrix = fill(zero(_CompositeQ), count, count)
+        samples = fill(zero(_CompositeQ), 3, 4, count)
+        sums = fill(zero(_CompositeQ), 3, count)
+        coefficients = _ayh_leaf_axes(scales, cell)
+        for tet in fan
+            fill!(samples, zero(_CompositeQ))
+            _ayh_fan_samples!(samples, tet, local_index, degree)
+            _ayh_fan_gram!(matrix, samples, sums, tet.volume, coefficients)
+            _ayh_fan_trace_bound!(comparison, geometry, tet, coefficients, degree)
+        end
+        for j = 1:count
+            diagonal[entities[j]] += matrix[j, j]
+            for i = j+1:count
+                matrix[j, i] = matrix[i, j]
+            end
+        end
+        _ayh_fan_check_constants(
+            geometry,
+            entities,
+            matrix,
+            coefficients,
+            geometry.blocks[cell].volume,
+        )
+        _ayh_fan_row_bound!(comparison, entities, matrix, degree)
+        push!(blocks, _AdaptiveYeeFanBlock(entities, matrix))
+    end
+    all(>(zero(_CompositeQ)), diagonal) && all(>(zero(_CompositeQ)), comparison) ||
+        throw(ArgumentError("adaptive Yee fan Hodge has an entity without positive support"))
+    return _AdaptiveYeeFanForm(geometry, blocks, diagonal, comparison, scales)
+end
+
+function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
+    output = fill(zero(_CompositeQ), length(hodge.diagonal))
+    for block in hodge.blocks, (j, source) in enumerate(block.entities)
+        value = input[source]
+        iszero(value) && continue
+        for (i, target) in enumerate(block.entities)
+            output[target] += block.matrix[i, j] * value
+        end
+    end
+    return output
+end
+
+function _ayh_inverse(hodge::_AdaptiveYeeFanForm, free, rhs)
+    return _ayh_positive_solve(input -> _ayh_apply(hodge, input), hodge.diagonal, free, rhs)
+end
+
 _ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
-function _ayh_inverse(hodge, free, rhs, scales = hodge.scales)
+function _ayh_inverse(hodge::_AdaptiveYeeFormHodge, free, rhs, scales = hodge.scales)
     diagonal =
         scales === hodge.scales ? hodge.diagonal :
         _ayh_reference_diagonal(hodge.blocks, length(hodge.diagonal), scales)

@@ -94,6 +94,9 @@ function _ams_material(field::AdaptiveMaxwellVacuum{T}, conductivity) where {T}
     all(>=(zero(_CompositeQ)), values) ||
         throw(ArgumentError("adaptive Maxwell conductivity must be nonnegative"))
     all(iszero, values) && return nothing
+    _amv_fan_medium(field) && throw(
+        ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"),
+    )
     charge = fill(zero(_CompositeQ), length(field.topology.vertices))
     return _AdaptiveOhmicMaterial{T}(values, charge, nothing, nothing)
 end
@@ -103,8 +106,9 @@ end
                           permittivity=nothing, permeability=nothing)
 
 Three-dimensional adaptive Maxwell evolution with prescribed, charge-conserving
-current impulses. Nonnegative conductivity and positive relative permittivity
-and permeability accept scalars or vectors in canonical leaf order. Electric
+current impulses. Relative permittivity and permeability accept scalars,
+Cartesian diagonal triples, or vectors of these in canonical leaf order.
+A genuine diagonal profile requires zero conductivity. Electric
 Gauss uses free nodal charge from the prescribed and Ohmic currents, with
 polarization included in the displacement Hodge.
 Use `init!` and `step_maxwell!` to replace and advance the physical state.
@@ -176,6 +180,9 @@ function _ams_storage(model)
         throw(DimensionMismatch("adaptive Maxwell nodal charge storage size differs"))
     material = model._material
     if material !== nothing
+        _amv_fan_medium(field) && throw(
+            ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"),
+        )
         length(material.charge) == length(model._charge) &&
             length(material.conductivity) == length(field.topology.addresses) || throw(
             DimensionMismatch("adaptive Maxwell material storage does not match its topology"),
@@ -708,56 +715,37 @@ function _ams_diagnostics_locked(model)
     return merge(out, (; last_subcycle = deepcopy(report)))
 end
 
-function _ams_topology_mesh(topology)
-    refined = Set{Tuple{Int,NTuple{3,Int}}}()
-    # A leaf denominator must fit in Int before reconstructing its ancestors.
-    max_level = minimum(leading_zeros, topology.nbase) - 1
-    for leaf in topology.addresses
-        level, index = leaf
-        0 <= level <= max_level && all(d -> 1 <= index[d] <= (topology.nbase[d] << level), 1:3) ||
-            throw(ArgumentError("adaptive Maxwell leaf address is outside its dyadic level"))
-        ancestor = leaf
-        while ancestor[1] > 0
-            ancestor = _camr_parent(ancestor)
-            ancestor in refined && break
-            push!(refined, ancestor)
-        end
+_ams_transfer_profile(::Nothing, matches) = nothing
+
+function _ams_transfer_profile(values::Vector{C}, matches) where {C}
+    mapped = Vector{C}(undef, length(matches))
+    for (i, sources) in enumerate(matches)
+        value = values[first(sources)]
+        all(j -> values[j] == value, sources) || throw(
+            ArgumentError("adaptive Maxwell regrid would merge distinct material regions"),
+        )
+        mapped[i] = value
     end
-    mesh = CartesianAMRHierarchy(
-        topology.nbase,
-        topology.L,
-        sort!(collect(refined));
-        periodic = topology.periodic_axes,
-    )
-    isequal(mesh.addresses, topology.addresses) ||
-        throw(ArgumentError("adaptive Maxwell leaves are not a canonical dyadic hierarchy"))
-    return mesh
+    return mapped
 end
 
 function _ams_regrid_model(model, old_mesh, new_mesh, topology)
     field, material = model._field, model._material
     e = field._hodge.electric.scales
     inverse_mu = field._hodge.magnetic.scales
-    mu = inverse_mu === nothing ? nothing : map(inv, inverse_mu)
+    mu = _amv_reciprocal_profile(inverse_mu)
     sigma = material === nothing ? nothing : material.conductivity
     coefficients = (e, mu, sigma)
-    mapped = map(coefficients) do values
-        values === nothing ? nothing : Vector{_CompositeQ}(undef, length(new_mesh.addresses))
-    end
-    if any(!isnothing, coefficients)
-        for i in eachindex(new_mesh.addresses)
-            sources = _camr_query(old_mesh, new_mesh.lower[i], new_mesh.upper[i])
-            isempty(sources) &&
-                throw(ArgumentError("adaptive Maxwell regrid leaf has no physical material source"))
-            for (source, target) in zip(coefficients, mapped)
-                source === nothing && continue
-                value = source[first(sources)]
-                all(j -> source[j] == value, sources) || throw(
-                    ArgumentError("adaptive Maxwell regrid would merge distinct material regions"),
-                )
-                target[i] = value
-            end
-        end
+    mapped = if any(!isnothing, coefficients)
+        matches = [
+            _camr_query(old_mesh, new_mesh.lower[i], new_mesh.upper[i])
+            for i in eachindex(new_mesh.addresses)
+        ]
+        any(isempty, matches) &&
+            throw(ArgumentError("adaptive Maxwell regrid leaf has no physical material source"))
+        map(values -> _ams_transfer_profile(values, matches), coefficients)
+    else
+        coefficients
     end
     return AdaptiveMaxwellSourced(
         topology;
@@ -923,7 +911,7 @@ function _ams_regrid_locked!(model::AdaptiveMaxwellSourced{T}, mesh) where {T}
     old_e, old_b = _amv_fields(field, field.electric, field.magnetic)
     _camr_validate(mesh)
     isequal(mesh.addresses, topology.addresses) && return model
-    old_mesh = _ams_topology_mesh(topology)
+    old_mesh = _ayt_topology_mesh(topology)
     before, after = AdaptiveYeeCoupling(old_mesh), AdaptiveYeeCoupling(mesh)
     canonical = before.topology
     _ams_same_topology(canonical, topology) &&
