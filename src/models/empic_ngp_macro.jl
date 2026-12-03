@@ -1,4 +1,5 @@
 include("empic_ngp_nominal.jl")
+include("empic_ngp_continuity.jl")
 
 # A macro attempt consumes its resources even if its private fields and
 # particles are discarded. Only the accepted candidate replaces the origin.

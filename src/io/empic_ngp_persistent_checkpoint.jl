@@ -144,34 +144,9 @@ function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
     previous, report = state.previous, state.report
     previous isa NamedTuple && report isa NamedTuple ||
         throw(ArgumentError("persistent NGP checkpoint requires its previous macro boundary"))
-    admission = if retiming === nothing
-        future
-    else
-        admitted = retiming.admission
-        admitted isa NamedTuple{(:proposal,:pending)} &&
-            (admitted.pending isa Tuple ||
-             (admitted.pending === nothing && _ec_identical(admitted.proposal, settings.nominal))) ||
-            throw(ArgumentError("persistent NGP checkpoint lacks its historical nominal proposal"))
-        _empic1d_ngp_nominal_check_proposal(
-            T, admitted.proposal, settings.mobile, settings.control.h_min,
-        )
-        admitted
-    end
+    admission = _planar_ngp_historical_schedule(st, state)
     particles = _planar_ngp_validate_boundary(st, previous, admission)
-    duration = get(report, :requested, nothing)
-    duration isa T && isfinite(duration) && duration > 0 ||
-        throw(ArgumentError("persistent NGP checkpoint macro duration differs"))
-    replay = _planar_ngp_run(st, previous, particles, duration, admission)
-    candidate, publication_costs = _planar_ngp_candidate(st, previous, replay)
-    _ec_identical(candidate, state.current) &&
-        _ec_identical(_planar_ngp_report(replay, publication_costs), report) ||
-        throw(ArgumentError("persistent NGP checkpoint differs from exact macro replay"))
-    if retiming !== nothing
-        pending = admission.pending === nothing ?
-            _planar_ngp_fixed_pending(T, settings, candidate.clock) : replay.pending
-        _ec_identical(pending, retiming.pending) ||
-            throw(ArgumentError("persistent NGP pending intervals differ from exact macro replay"))
-    end
+    _planar_ngp_replay_completed(st, state, particles, admission)
     return nothing
 end
 

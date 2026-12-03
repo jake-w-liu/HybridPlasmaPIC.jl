@@ -437,6 +437,47 @@ boundary retains the exact last and next deadlines as rational clocks.
 The last accepted macro retains its due population, time, represented
 interval and next deadline receipts for deterministic replay.
 
+### Observe complete macro continuity
+
+`charge_conservation_residual(state)` returns the exact rational relative
+residual of the last accepted macro. An explicit duration argument must
+convert to that macro's represented duration. An initialized seed has
+zero residual. Use `charge_conservation_residual(state; details=true)`
+or `electromagnetic_diagnostics(state; macro_continuity=true)` for the
+complete observation.
+
+The observation verifies the last macro by replaying its preceding
+boundary under its recorded admission policy. It sums each accepted
+smooth interval's represented `h*Jx` and each accepted jump impulse in
+exact arithmetic. The per-row charge changes telescope to the difference
+between the represented macro endpoint charges. Each smooth current is
+a uniform row with the actual physical mean, so only the jump current
+contributes on the Fourier derivative range. The diagnostic applies the
+grid's original stored multiplier to the complete endpoint charge change
+and integrated current. The exact DC charge and smooth current, jump DC
+leakage, and even-grid Nyquist charge and impulse are reported separately.
+
+On the range, the absolute norm is the maximum absolute real or imaginary
+residual coefficient divided by the grid size. It has the units of
+charge density. The relative scale is the greater of the aggregate
+observed scale and the sum of the accepted jump scales, with unit scale
+for an entirely zero scale. The admission bound sums the individual
+accepted jump bounds, so cancellation can reduce the residual without
+reducing the allowances already used by those jumps. If the fresh
+aggregate transform exceeds that bound, the observation independently
+reconstructs the original jump spectra and adds the measured charge and
+current-divergence transform closure terms to the bound. Exact DC charge
+and excluded impulse leakage use the sums of their corresponding
+accepted bounds. Nyquist charge is an observation of the omitted mode.
+
+Requested continuity observations reserve their replay and extra Fourier
+work and retained charge and impulse rows against the configured trial and work
+limits. The detailed result gives the costs of replay and observation
+separately. If the combined work exceeds a cap, the observation fails
+without changing the state. Ordinary stepping and diagnostics have no
+additional replay or continuity storage. Previously saved schemas replay
+the same way through their existing historical admission state.
+
 ### Update future nominal intervals
 
 At an initialized boundary, call
@@ -611,3 +652,7 @@ stored operands.
    trajectories, and confirm the default planar NGP and the CIC/TSC phase
    layouts and replay stay compatible. Measure local true error and
    effectivity separately on smooth and event-bearing intervals.
+5. Compare complete-macro continuity with independent endpoint Fourier
+   sums for smooth-only, event-only interval contributions and cancelling
+   transfers. Check the physical mean current, DC/Nyquist observations,
+   restored observations and rejection on exhausted observation work.

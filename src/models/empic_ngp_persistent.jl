@@ -482,6 +482,118 @@ function _planar_ngp_report(replay, publication_costs)
     return admitted
 end
 
+function _planar_ngp_historical_schedule(st::PlanarNGPEMPICStepper{T}, state) where {T}
+    settings = st.configuration
+    retiming = get(state, :retiming, nothing)
+    retiming === nothing && return _planar_ngp_future(settings, state)
+    admitted = retiming.admission
+    admitted isa NamedTuple{(:proposal,:pending)} &&
+        (admitted.pending isa Tuple ||
+         (admitted.pending === nothing && _ec_identical(admitted.proposal, settings.nominal))) ||
+        throw(ArgumentError("persistent NGP replay lacks its historical nominal proposal"))
+    _empic1d_ngp_nominal_check_proposal(
+        T, admitted.proposal, settings.mobile, settings.control.h_min,
+    )
+    return admitted
+end
+
+function _planar_ngp_replay_completed(
+    st::PlanarNGPEMPICStepper{T}, state, particles, admission,
+) where {T}
+    previous, report = state.previous, state.report
+    report isa NamedTuple ||
+        throw(ArgumentError("persistent NGP replay lacks the last macro report"))
+    duration = get(report, :requested, nothing)
+    duration isa T && isfinite(duration) && duration > 0 ||
+        throw(ArgumentError("persistent NGP replay macro duration differs"))
+    replay = _planar_ngp_run(st, previous, particles, duration, admission)
+    candidate, publication_costs = _planar_ngp_candidate(st, previous, replay)
+    _ec_identical(candidate, state.current) &&
+        _ec_identical(_planar_ngp_report(replay, publication_costs), report) ||
+        throw(ArgumentError("persistent NGP state differs from exact macro replay"))
+    retiming = get(state, :retiming, nothing)
+    if retiming !== nothing
+        pending = admission.pending === nothing ?
+            _planar_ngp_fixed_pending(T, st.configuration, candidate.clock) : replay.pending
+        _ec_identical(pending, retiming.pending) ||
+            throw(ArgumentError("persistent NGP pending intervals differ from exact macro replay"))
+    end
+    return replay, publication_costs
+end
+
+function _planar_ngp_observe_continuity(st, state, current)
+    meter = _ec_meter(st.configuration.control)
+    rho = current.fields.rho_np1
+    if iszero(current.clock.step)
+        receipt = _empic1d_ngp_macro_continuity(st.inner.g, rho, rho, (), meter)
+        return merge(
+            receipt,
+            (
+                duration = current.clock.last_dt,
+                replay_costs = _ec_zero_costs(),
+                observation_costs = _ec_costs(meter),
+            ),
+        )
+    end
+
+    previous = state.previous
+    previous isa NamedTuple ||
+        throw(ArgumentError("persistent NGP continuity needs the preceding macro boundary"))
+    admission = _planar_ngp_historical_schedule(st, state)
+    particles = _ec_snapshot_check(
+        st.inner, (species = previous.species, fields = previous.fields),
+    )
+    replay, publication = _planar_ngp_replay_completed(st, state, particles, admission)
+    replay_costs = _ec_cost_add(replay.costs, publication)
+    for key in _EC_COST_KEYS
+        _ec_charge!(meter, key, getproperty(replay_costs, key))
+    end
+    receipt = _empic1d_ngp_macro_continuity(
+        st.inner.g, previous.fields.rho_np1, rho, replay.accepted, meter,
+    )
+    receipt.elapsed == current.clock.elapsed - previous.clock.elapsed ||
+        throw(ArgumentError("persistent NGP continuity elapsed duration differs from its macro"))
+    return merge(
+        receipt,
+        (
+            duration = replay.requested,
+            replay_costs = replay_costs,
+            observation_costs = _ec_cost_sub(_ec_costs(meter), replay_costs),
+        ),
+    )
+end
+
+"""
+    charge_conservation_residual(st::PlanarNGPEMPICStepper, [dt]; details=false)
+
+Observe the last completed macro's continuity on the represented Fourier
+derivative range. The accepted smooth current and zero-time impulses are
+composed from a metered replay of the accepted macro. If supplied, `dt`
+must match the represented duration of that macro. An initialized seed
+returns zero. With `details=true`, return the exact charge difference and
+integrated current, absolute residual, component bound, excluded DC and
+Nyquist observations, and observation and replay costs along with the
+relative residual.
+"""
+function charge_conservation_residual(
+    st::PlanarNGPEMPICStepper{T}, dt::Union{Nothing,Real} = nothing; details::Bool = false,
+) where {T}
+    _planar_ngp_acquire!(st)
+    try
+        _, current = _planar_ngp_ready(st, st.species)
+        if dt !== nothing
+            h = _validated_nonnegative_dt(T, dt; name = "persistent NGP continuity duration")
+            isfinite(dt) && h == current.clock.last_dt && (iszero(dt) || !iszero(h)) ||
+                throw(ArgumentError("persistent NGP continuity requires the last macro duration"))
+        end
+        !details && iszero(current.clock.step) && return zero(_EMPIC1DNGPQ)
+        observation = _planar_ngp_observe_continuity(st, st.state::NamedTuple, current)
+        return details ? observation : observation.relative
+    finally
+        st.busy[] = false
+    end
+end
+
 function step!(
     st::PlanarNGPEMPICStepper{T}, species::AbstractVector, dt::Real,
 ) where {T}
@@ -556,7 +668,9 @@ step_empic!(st::PlanarNGPEMPICStepper, species::AbstractVector, dt::Real) = step
 step_empic!(st::PlanarNGPEMPICStepper, dt::Real) = step!(st, dt)
 
 function electromagnetic_diagnostics(
-    st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.species,
+    st::PlanarNGPEMPICStepper{T},
+    species::AbstractVector = st.species;
+    macro_continuity::Bool = false,
 ) where {T}
     _planar_ngp_acquire!(st)
     try
@@ -581,6 +695,10 @@ function electromagnetic_diagnostics(
                 last_ngp_macro = deepcopy(state.report),
             ),
         )
+        if macro_continuity
+            continuity = _planar_ngp_observe_continuity(st, state, current)
+            result = merge(result, (macro_continuity = continuity,))
+        end
         future = _planar_ngp_future(st.configuration, state)
         if future.proposal === nothing
             return result
