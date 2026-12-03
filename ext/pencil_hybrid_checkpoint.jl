@@ -64,13 +64,19 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
     end
     source = model._antenna
     if source !== nothing && source.reservoir !== nothing
+        powered = _pencil_antenna_powered(source.configuration)
         identity = merge(
             identity,
             (
-                schema = 8,
-                model = :distributed_finite_reservoir_antenna_hybrid,
-                integrator_policy = :after_subcycles_reservoir_midpoint_before_carried_ohm_v1,
-                antenna_reservoir_policy = :global_original_midpoint_represented_work_v1,
+                schema = powered ? 9 : 8,
+                model = powered ? :distributed_powered_reservoir_antenna_hybrid :
+                        :distributed_finite_reservoir_antenna_hybrid,
+                integrator_policy = powered ?
+                                    :after_subcycles_powered_reservoir_midpoint_before_carried_ohm_v1 :
+                                    :after_subcycles_reservoir_midpoint_before_carried_ohm_v1,
+                antenna_reservoir_policy = powered ?
+                                           :global_original_midpoint_represented_work_constant_power_v1 :
+                                           :global_original_midpoint_represented_work_v1,
             ),
         )
     end
@@ -291,6 +297,8 @@ gyrotropic pressures, carried pressure force and gyrotropic work ledger.
 Prescribed antenna and TSC configurations retain their existing outer schemas.
 Opt-in finite-reservoir schema 8 also stores the original pre-source magnetic
 field, exact midpoint receipt and the global energy guard's rounding decision.
+Positive reservoir power uses schema 9 and binds the exact supply to the
+retained source clock and midpoint replay.
 Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
 Predictor ui/E and stored half-time velocities persist verbatim.
 
@@ -725,7 +733,8 @@ be stale; ordinary representation and immutable configuration remain required.
 Deserialize into private rank data, check all aliases, and prepare replacement
 leaves/count rows on every rank before any public store. No reconstruction, deposition,
 Poisson, curl, Ohm, predictor, recentering, priming or field projection occurs.
-Schema 8 replays the last antenna substep in scratch to validate the saved operands.
+Schemas 8 and 9 replay the last antenna substep in scratch to validate the saved
+operands and work.
 
 With `repartition=true`, allow a different rank count or physical pencil layout
 on the same global grid. Each destination reads the old rank files intersecting

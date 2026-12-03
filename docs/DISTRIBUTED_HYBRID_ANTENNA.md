@@ -75,13 +75,34 @@ with nearest rounding. If the resulting global work would overdraw the
 reservoir, every rank retries the same midpoint field with each changed
 component rounded toward zero. The represented work then passes the same
 exact energy bound before the step can publish. A zero gain integral
-preserves the pre-source field bits, reservoir energy and polarity. The
+preserves the pre-source field bits and reservoir polarity. The
 receipt gives the exact stored work, remaining `reservoir_energy`, signed
 `reservoir_polarity`, `last_magnetic_impulse`, `last_rounding_work`
 relative to the ideal midpoint work, and the `bounded_rounding` decision.
 The paired energy balance applies to the antenna substep. The hybrid
 magnetic, pressure, and particle integrators have their respective energy
 budgets.
+
+### Constant-power supply
+
+Add `reservoir_power = 0.125` alongside `reservoir` in the antenna
+configuration to replenish the finite reservoir. The power can be a
+finite nonnegative integer, rational or binary Float16, Float32 or
+Float64. Zero uses the original finite-reservoir configuration.
+
+For accepted represented source times `t₀` and `t₁`, the step credits
+exactly `P*(Q(t₁)-Q(t₀))`, where `Q` denotes the exact value of each
+stored endpoint. This convention matches the serial antenna clock.
+With cumulative magnetic work `Wtotal` from previous operations,
+the midpoint uses available energy `Rinitial + P*Q(t₁) - Wtotal`.
+The supply is independent of the envelope integral and still accrues
+when that integral is zero. Step rejection leaves the supply clock and
+reservoir work at their previous completed phase.
+
+`antenna_work(model)` reports `last_reservoir_supply` and
+`cumulative_reservoir_supply` when power is active. `last` and `total`
+still measure the signed magnetic exchange. `reservoir_change` includes
+the supply minus that cumulative exchange.
 
 ## Restart
 
@@ -100,6 +121,10 @@ also stores the original pre-source magnetic triple. Both layouts replay the
 last update from that triple and the saved curl, checking the global work,
 polarity, impulse, rounding branch and every carried magnetic value before any
 live storage changes.
+Positive power uses schema 9. Both restore modes bind the original power
+and source endpoints, verify the opening and closing reservoir balance, and
+replay the midpoint with the energy available at the saved closing time.
+Canonical zero power retains schema 8.
 
 Julia and actual-rank acceptance remain to be run. Exercise fixed and timed
 drives through a signed knot crossing, closure variants with carried force
@@ -108,3 +133,6 @@ matching and changed-layout continuation, and the literal old checkpoint
 schemas. Finite-reservoir acceptance also needs a represented energy-guard
 control, zero-integral and zero-curl controls, pre-source operand or receipt
 corruption rejection, and rank-partition-invariant source replay.
+Powered acceptance should also cover variable represented intervals,
+zero-envelope credit, rollback after attempted credit and changed-layout
+continuation with the same exact last and cumulative supply.
