@@ -36,7 +36,7 @@ all assertions and the 4,096-byte gate; an outer testset allows the subsequent
 observations to be written before a failed assertion gives the job a nonzero
 exit. Allocation tracing occurs after the original tests and raw samples.
 Trace-instrumented allocation data is separate from the ordinary measurements.
-The six-job main CI workflow is unchanged and remains required for every push.
+The six-job main workflow in use during this investigation ran on every push.
 
 ## Tracker
 
@@ -103,3 +103,13 @@ other equality between nonzero `@allocated` counts in the suite,
 `frequency_bytes` in the same file, measures pooled frequency vectors of at most
 1,024 bytes. Every remaining `@allocated` assertion checks zero or an upper
 limit.
+
+## Packet step counts (2026-12-03)
+
+Revision `8dd40d7` shares the allocation recorder between the linear CN and
+step-count tests. Each hardware packet fixture compares the full requested
+Julia heap allocation inventory and the counted allocation calls at one and
+100 steps. An injected generic timestep confirms that the recorder detects
+growing history in both counts and requested bytes. The separate BigInt
+iteration checks still compare byte counts. The original November BigInt
+failures remain historical observations. [Exact-revision CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064336147).

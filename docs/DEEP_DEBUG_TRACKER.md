@@ -41,8 +41,12 @@ GitHub `main` subsequently advanced to `fb29aef`, which adds a fresh-process
 checkpoint continuation check for the coupled EMPIC controller. The local
 integration branch merges that exact commit and retains its test registration.
 The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46871174440)
-was canceled. A fresh full run for the same published commit is
+was canceled. The replacement for that revision is
 [47064420949](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064420949).
+Published `main` advanced again to `8dd40d7` with the TPS paper integration
+and the whistler allocation test. That revision passed all 29 jobs on the
+paper branch and has a separate push run on `main`.
+[Paper preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064336147) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47076677230).
 Exact-revision CI for the combined candidate remains open. SpectralOperators
 `8266c9f`, the current dependency repository's `main`, passed all five jobs
 on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
@@ -100,8 +104,11 @@ replay. Merge `918c922` checks the original physical operator in every
 adaptive contour lane. Merge `6964091` publishes each completed plan receipt
 by rename and integrates the paper's coarse-grid census record. Merge
 `67eeb9b` adopts the initial-value solver's padded FFT byte bound and wide
-sample-count controls. A separate allocation-test change at `b47c075` still
-needs review against the existing resource gates.
+sample-count controls. The merge of published `8dd40d7` includes its whistler
+allocation test and keeps the candidate's checked machine-word FFT padding.
+The test compares the complete Julia allocation requests and counted
+allocation calls across step counts, and verifies detection of injected
+per-step growth. The separate BigInt benchmarks retain their byte limits.
 CI group 2 registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
