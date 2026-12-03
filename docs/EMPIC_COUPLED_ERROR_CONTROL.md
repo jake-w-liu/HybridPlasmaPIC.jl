@@ -204,10 +204,16 @@ grids/plans within their runtime. Broader planning/wisdom/backend portability is
 unexecuted.
 
 Full NGP jump handling, a true-error guarantee, knot/seam effectivity and
-convergence, asynchronous multirate force reduction, source-growth/collision/
+convergence, asynchronous multirate force reduction, source-growth/
 boundary/backend intersections and measured resource acceptance remain open.
 Minimum/latest supported Julia acceptance runs on GitHub; no local numerical
 workload or unexecuted result is presented as a passing check by this guide.
+
+The [full-time Coulomb endpoint policy](COLLISIONAL_EMPIC.md#full-time-coupled-endpoint)
+adds one nonrelativistic generic CIC/TSC source composition. It uses the final
+accepted full-time positions and velocities, preserves the original field and
+current rows, and binds exact represented energy/momentum and replayable Xoshiro
+state to the same boundary. Its scientific and restart acceptance is pending.
 
 ## D1 longitudinal charge-jump operator
 

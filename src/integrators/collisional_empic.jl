@@ -44,8 +44,11 @@ unchanged by evolution. External edits
 retain the underlying EMPIC phase and consistent-source responsibilities. A
 zero dt validates the completed state and consumes no priming or RNG draws;
 all-zero Coulomb logarithms skip collision and all RNG copying. Relativistic,
-fixed-population, source-injection and full-time coupled error control are
-outside this scope.
+fixed-population and source-injection combinations are outside this scope.
+Set `collision_velocity_policy=:full_time_endpoint` for nonrelativistic
+CIC/TSC EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
+The one-sided source acts after the accepted field macro, without a new
+field interval, and uses the macro duration for Coulomb scattering.
 
 The inner state is borrowed exclusively. Fields, particles, clocks and RNG stage
 until the whole operation succeeds; expected input/arithmetic/sampling errors
@@ -83,6 +86,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     last_work::_CollisionalEMPICWork
     last_initial_work::_CollisionalEMPICWork
     cumulative_work::_CollisionalEMPICWork
+    last_source_rng::Union{Nothing,R}
 
     # Keep both owned streams linked to one concrete RNG type.
     @noinline function CollisionalEMPICStepper(
@@ -132,6 +136,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
             _zero_collisional_empic_work(),
             _zero_collisional_empic_work(),
             _zero_collisional_empic_work(),
+            nothing,
         )
     end
 end
@@ -157,6 +162,11 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
                 "integer-endpoint collisions require synchronous, dividing or persistent-event EMPIC",
             ),
         )
+    elseif policy === :full_time_endpoint
+        work.schedule isa _EMPICCoupledSchedule &&
+            work.schedule.radiation === nothing &&
+            inner.shape isa Union{CIC,TSC} ||
+            throw(ArgumentError("full-time endpoint collisions require smooth CIC/TSC coupled EMPIC"))
     else
         throw(ArgumentError("unknown collisional EMPIC velocity policy: $policy"))
     end
@@ -212,7 +222,7 @@ function CollisionalEMPICStepper(
         _particle_stored_zero(inner.last_sub_dt[]) ||
         throw(ArgumentError("construct collisional EMPIC from an unadvanced inner state"))
     h = _require_resolved_dt("collisional EMPIC dt", _require_finite_positive_real("dt", dt, T))
-    if !(work.schedule isa _EMPICEventSchedule)
+    if !(work.schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule})
         fast = _require_resolved_dt("collisional EMPIC dt/n_sub", h / inner.n_sub)
         fast > zero(T) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
     end
@@ -226,6 +236,8 @@ function CollisionalEMPICStepper(
     logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
         throw(ArgumentError("CollisionalEMPICStepper requires Xoshiro or MersenneTwister"))
+    collision_velocity_policy === :full_time_endpoint && !(rng isa Random.Xoshiro) &&
+        throw(ArgumentError("full-time endpoint Coulomb requires Random.Xoshiro"))
     _validate_collisional_rng(rng)
     _validate_checkpoint_configuration((species = species,), inner, (rng,))
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
@@ -250,6 +262,12 @@ function CollisionalEMPICStepper(
         CoulombCollisionWorkspace(populations, inner.g),
     )
     _validate_collisional_empic_binding(st, populations)
+    if collision_velocity_policy === :full_time_endpoint
+        schedule = work.schedule
+        schedule isa _EMPICCoupledSchedule ||
+            throw(ArgumentError("missing full-time endpoint Coulomb controller"))
+        _ec_bind_endpoint_coulomb!(inner, schedule)
+    end
     return st
 end
 
@@ -263,6 +281,12 @@ function _validate_collisional_empic_rngs(st::CollisionalEMPICStepper)
     )
     _validate_checkpoint_configuration(sources, st.inner, (st.rng,))
     _validate_checkpoint_configuration(sources, st.inner, (st.candidate_rng,))
+    prior = st.last_source_rng
+    if prior !== nothing
+        _validate_collisional_rng_pair(st.rng, prior, "full-time opening Coulomb witness")
+        _validate_collisional_rng_pair(st.candidate_rng, prior, "full-time opening Coulomb witness")
+        _validate_checkpoint_configuration(sources, st.inner, (prior,))
+    end
     return nothing
 end
 
@@ -353,12 +377,13 @@ function _collisional_empic_admits_dt(st, h)
 end
 
 _collisional_empic_persistent(st) = _empic_collection(st.inner).schedule isa _EMPICEventSchedule
+_collisional_empic_fulltime(st) = st.collision_velocity_policy === :full_time_endpoint
 
 function _validate_collisional_empic_history(st, time, count, full, fast)
     valid = if count == 0
         all(_particle_stored_zero, (time, full, fast))
-    elseif _collisional_empic_persistent(st)
-        # Canonical event validation already ties fast to the last actual segment.
+    elseif _collisional_empic_persistent(st) || _collisional_empic_fulltime(st)
+        # Canonical controller validation ties fast to the last actual segment.
         _collisional_empic_admits_dt(st, full) && zero(fast) < fast <= full
     else
         _collisional_empic_admits_dt(st, full) && isequal(
@@ -404,12 +429,17 @@ function init!(st::CollisionalEMPICStepper, species::AbstractVector)
         cumulative_work = _zero_collisional_empic_work()
         # The inner initializer is already a complete staged publication. Only
         # typed assignments follow its first public store; RNG is untouched.
-        init_empic!(st.inner, st.species)
+        if _collisional_empic_fulltime(st)
+            _empic_coupled_init!(st.inner, st.species; endpoint_owner = true)
+        else
+            init_empic!(st.inner, st.species)
+        end
         st.source_time = st.inner.time[]
         st.source_count = st.inner.step[]
         st.last_work = last_work
         st.last_initial_work = last_initial_work
         st.cumulative_work = cumulative_work
+        st.last_source_rng = nothing
         st.phase = :ready
         return st
     finally
@@ -440,11 +470,14 @@ function set_empic_schedule!(
     try
         _validate_collisional_empic_binding(st, st.species)
         st.phase === :ready && _validate_collisional_empic_boundary(st)
-        st.collision_velocity_policy === :integer_endpoint &&
-            _empic_collection(st.inner).schedule isa
-            Union{_EMPICSpeciesSchedule,_EMPICEventSchedule} || throw(
+        schedule = _empic_collection(st.inner).schedule
+        (
+            (st.collision_velocity_policy === :integer_endpoint &&
+             schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule}) ||
+            (_collisional_empic_fulltime(st) && schedule isa _EMPICCoupledSchedule)
+        ) || throw(
             ArgumentError(
-                "changing proposals requires dividing or persistent-event EMPIC with integer-endpoint collisions",
+                "changing proposals requires dividing, persistent-event or full-time endpoint collisions",
             ),
         )
         set_empic_schedule!(
@@ -462,7 +495,7 @@ function set_empic_schedule!(
     end
 end
 
-function _collisional_empic_scatter!(st, staged, h)
+function _collisional_empic_scatter!(st, staged, h; rng = st.candidate_rng)
     return collide_coulomb!(
         staged,
         st.grid,
@@ -471,9 +504,41 @@ function _collisional_empic_scatter!(st, staged, h)
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
-        rng = st.candidate_rng,
+        rng,
         workspace = st.workspace,
     )
+end
+
+function _collisional_empic_coupled_candidate!(endpoint, particles, duration)
+    if endpoint.active
+        st = endpoint.owner
+        _collisional_empic_scatter!(st, particles, duration)
+        for ps in particles
+            _require_finite_particle_velocities(ps, "full-time Coulomb endpoint")
+        end
+        _validate_collisional_rng(st.candidate_rng)
+    end
+    return nothing
+end
+
+function _collisional_empic_step_fulltime!(st::CollisionalEMPICStepper{D,T}, h) where {D,T}
+    if _particle_stored_zero(h)
+        _empic_coupled_step!(st.inner, st.species, h; endpoint = (owner = st, active = false))
+        return st
+    end
+    _collisional_empic_admits_dt(st, h) ||
+        throw(ArgumentError("collisional EMPIC step! exceeds its dt cap"))
+    active = _coulomb_active(st.species, st.coulomb_log, T)
+    opening = active ? deepcopy(st.rng) : nothing
+    active && copy!(st.candidate_rng, st.rng)
+    _empic_coupled_step!(st.inner, st.species, h; endpoint = (owner = st, active = active))
+    # All field candidates, source draws, receipts and witnesses are accepted.
+    # The remaining writes are fixed-size stock RNG and typed scalar stores.
+    active && copy!(st.rng, st.candidate_rng)
+    st.last_source_rng = opening
+    st.source_time = st.inner.time[]
+    st.source_count = st.inner.step[]
+    return st
 end
 
 function _collisional_empic_phase_kick(
@@ -727,6 +792,7 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
         charges = _validate_collisional_empic_binding(st, species)
         _validate_collisional_empic_boundary(st)
         _empic_collection_require_finite_fields(st.inner)
+        _collisional_empic_fulltime(st) && return _collisional_empic_step_fulltime!(st, h)
         _particle_stored_zero(h) && return st
         _collisional_empic_admits_dt(st, h) ||
             throw(ArgumentError("collisional EMPIC step! exceeds or disagrees with its dt policy"))
@@ -801,7 +867,8 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
         _validate_collisional_empic_binding(st, species)
         _validate_collisional_empic_boundary(st)
         clock =
-            _collisional_empic_persistent(st) ? (collision_public_time = st.source_time,) :
+            (_collisional_empic_persistent(st) || _collisional_empic_fulltime(st)) ?
+            (collision_public_time = st.source_time,) :
             (source_time = st.source_time,)
         result = merge(
             electromagnetic_diagnostics(st.inner, st.species),
@@ -809,6 +876,16 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
             clock,
             (source_count = st.source_count,),
         )
+        if _collisional_empic_fulltime(st)
+            return merge(
+                result,
+                (
+                    collision_velocity_policy = :full_time_endpoint,
+                    collision_last_duration = st.inner.last_dt[],
+                    collision_velocity_time_offset = zero(_EMPICCoupledQ),
+                ),
+            )
+        end
         st.collision_velocity_policy === :carried_fast_half && return result
         result = merge(
             result,

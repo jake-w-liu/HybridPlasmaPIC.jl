@@ -15,8 +15,10 @@ state uses `relativistic=false`, zero background charge and
 unscheduled `n_sub=1`. The opt-in `:integer_endpoint` policy accepts any fixed
 positive `n_sub` with synchronous, dividing-stride or persistent-event
 collections. NGP, CIC and TSC use the canonical EMPIC source and gather rules.
-Nearest rounding and gradual underflow are required; no arithmetic mode is
-changed. The wrapper borrows the inner state exclusively.
+The opt-in `:full_time_endpoint` policy accepts generic CIC/TSC EMPIC with
+the [projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) and an
+explicit Xoshiro RNG. The wrapper borrows the inner state exclusively.
+All policies require nearest rounding and gradual underflow.
 
 The public operations are:
 
@@ -75,8 +77,8 @@ pairwise momentum/energy conservation to roundoff. Unequal macro-weights inherit
 its conservation in expectation. Populations without an active charged pair
 channel remain in their carried phase. Finite collision intervals still have sampling
 and discretization error. No relativistic collision substitution, bath, fixed
-background energy reservoir, source injection, particle growth, full-time
-Euler–Heun error controller, or device/distributed evolution is supplied here.
+background energy reservoir, source injection, particle growth, or
+device/distributed evolution is supplied here.
 
 ## Ordering, publication and diagnostics
 
@@ -167,6 +169,38 @@ inner state outside the wrapper invalidates its source/phase contract. External
 particle or field edits retain the existing EMPIC requirement for consistent
 sources and declared velocity phases; the wrapper adds no injection-current model.
 
+### Full-time coupled endpoint
+
+Use `collision_velocity_policy=:full_time_endpoint` with an `EMPIC` collection
+configured with `error_control`, `species_dt` and `event_budget`, and with the
+default `split=:field_then_coulomb`. The coupled controller completes its accepted
+Euler–Heun intervals on a common clock. The Coulomb kernel then uses the
+accepted macro endpoint positions and velocities and the represented duration
+passed to the macro call. There is no extra field interval or half-kick. The
+controller's subinterval clock and the accumulated represented duration of its
+accepted intervals remain available separately.
+
+The stored E, B, continuity-projected current, raw transverse source and charge
+rows come from the accepted field branch. They remain the same after scattering.
+The report keeps its original accepted high-stage particles. The live velocity
+at this boundary is the post-collision value that supplies the next field solve.
+Diagnostics report the exact scheduler `source_time`, represented
+`collision_public_time`, `collision_last_duration`, zero velocity offset and
+the last and cumulative `endpoint_coulomb` transfer. For original phase-space
+values immediately before and after scattering, that signed transfer is
+`Δp = sum(m*w*(v_after - v_before))` and
+`ΔK = sum(m*w*(|v_after|² - |v_before|²))/2`, evaluated exactly on stored values.
+The field error-control ledger excludes this impulse by deducting its cumulative
+represented energy change from the measured energy change. Unequal-weight
+scattering still conserves energy and momentum in expectation.
+
+Field adaptation and rejections run before scattering. Fields, source velocity
+outputs and the advanced live RNG publish only after both maps and the endpoint
+accounting pass. The same explicit owner handles initialization and restart.
+This policy is a one-sided stochastic source split. Two-sided and weak-order
+claims, NGP and planar polarization, relativistic combinations and distributed
+or device ownership are outside this implementation.
+
 ## Restart and remaining work
 
 The first two `:collisional_empic` schemas tag the endpoint as
@@ -177,7 +211,13 @@ Schema 3 uses `:integer_endpoint` with
 `collision_position_policy=:persistent_event_endpoint`. It embeds the
 canonical persistent payload with proposals, exact pending deadlines,
 segment reports and postcollision velocities, plus the collision work
-receipts. A destination must have the matching schedule family.
+receipts. Schema 4 uses `:full_time_endpoint` and
+`collision_position_policy=:coupled_macro_endpoint`. The nested coupled
+checkpoint retains the original accepted high-stage particles, post-collision
+particles, and exact endpoint transfers. Active steps also save the Xoshiro
+state at source opening. The loader replays the cell-local collision from
+those original operands to check the stored velocity output and closing RNG
+before publication. A destination must have the matching schedule family.
 `split_policy=1` stores the field-then-collision composition. `split_policy=2`
 stores the two-sided composition and its separate initial-half work.
 Each embeds the canonical generic EMPIC collection payload, the complete
@@ -205,8 +245,10 @@ exact work, raw/archive
 advanced-RNG continuation and complete-call cost. Persistent coverage also
 needs signed-offset oracles, deadline ties, late failure after an initial
 scatter, no-collision reduction and same-runtime continuation across pending
-events. The full-time controller needs a source receipt tied to its own
-accepted branch. Broader CAP-010 physics and backends remain open.
+events. Full-time endpoint acceptance still needs an active noncommuting
+reference, exact represented transfer and current controls, all-zero reduction,
+late transactional failure, and bitwise raw and archive continuation through
+variable accepted durations. Broader CAP-010 physics and backends remain open.
 
 The separate [actual-pencil collisional EM source](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 now composes the distributed model with the same local scheduler on admitted

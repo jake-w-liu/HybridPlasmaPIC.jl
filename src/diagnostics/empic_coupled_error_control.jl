@@ -13,6 +13,12 @@ function _empic_collection_schedule_diagnostics(schedule::_EMPICCoupledSchedule,
             radiation_coefficients = schedule.radiation,
             represented_energy_change = measured - phase.radiation.total.energy,
         )
+    coulomb =
+        schedule.endpoint_coulomb ?
+        (
+            endpoint_coulomb = phase.coulomb,
+            represented_energy_change = measured + _ec_coulomb_total(phase.coulomb).energy,
+        ) : NamedTuple()
     return deepcopy(
         merge(
             result,
@@ -46,6 +52,7 @@ function _empic_collection_schedule_diagnostics(schedule::_EMPICCoupledSchedule,
                 last_error_control_report = report,
             ),
             source,
+            coulomb,
         ),
     )
 end
@@ -62,6 +69,9 @@ function _empic_coupled_diagnostics(es, species)
             schedule.phase.particle_defect - schedule.phase.coupling_defect
         if schedule.radiation !== nothing
             defect += schedule.phase.radiation.total.energy
+        end
+        if schedule.phase.coulomb !== nothing
+            defect -= schedule.phase.coulomb.total.energy
         end
         return merge(
             result,

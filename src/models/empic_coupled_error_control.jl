@@ -30,6 +30,47 @@ const _EC_PHASE_KEYS = (
     :costs,
     :report,
 )
+const _EMPICEndpointCoulombTransfer = @NamedTuple{
+    energy::_EMPICCoupledQ,
+    momentum::NTuple{3,_EMPICCoupledQ},
+}
+const _EMPICEndpointCoulombLedger = @NamedTuple{
+    previous::_EMPICEndpointCoulombTransfer,
+    last::_EMPICEndpointCoulombTransfer,
+    total::_EMPICEndpointCoulombTransfer,
+}
+function _ec_zero_coulomb()
+    z = zero(_EMPICCoupledQ)
+    return (energy = z, momentum = (z, z, z))
+end
+_ec_add_coulomb(a, b) = (energy = a.energy + b.energy, momentum = map(+, a.momentum, b.momentum))
+_ec_coulomb_total(::Nothing) = _ec_zero_coulomb()
+_ec_coulomb_total(ledger::_EMPICEndpointCoulombLedger) = ledger.total
+function _ec_endpoint_coulomb_transfer(before, after)
+    length(before) == length(after) || throw(DimensionMismatch("endpoint Coulomb species count differs"))
+    energy = zero(_EMPICCoupledQ)
+    momentum = (energy, energy, energy)
+    Q = _exact_rational
+    for (a, b) in zip(before, after)
+        _ec_identical((a.x, a.weight, a.id, a.tag, a.q, a.m), (b.x, b.weight, b.id, b.tag, b.q, b.m)) ||
+            throw(ArgumentError("endpoint Coulomb changed nonvelocity particle data"))
+        mass = Q(a.m)
+        for i in eachindex(a.weight)
+            factor = mass * Q(a.weight[i])
+            iszero(factor) && continue
+            for d = 1:3
+                u, v = a.v[d][i], b.v[d][i]
+                isequal(u, v) && continue
+                qu, qv = Q(u), Q(v)
+                impulse = factor * (qv - qu)
+                momentum = Base.setindex(momentum, momentum[d] + impulse, d)
+                energy += impulse * (qv + qu) / 2
+            end
+        end
+    end
+    return (energy = energy, momentum = momentum)
+end
+
 struct _EMPICCoupledPhase{T}
     time::_EMPICCoupledQ
     elapsed::_EMPICCoupledQ
@@ -45,6 +86,7 @@ struct _EMPICCoupledPhase{T}
     costs::NamedTuple
     report::Union{Nothing,NamedTuple}
     radiation::_EMPICRadiationLedger
+    coulomb::Union{Nothing,_EMPICEndpointCoulombLedger}
 
     function _EMPICCoupledPhase{T}(
         time::_EMPICCoupledQ,
@@ -61,6 +103,7 @@ struct _EMPICCoupledPhase{T}
         costs::NamedTuple,
         report::Union{Nothing,NamedTuple},
         radiation::_EMPICRadiationLedger,
+        coulomb::Union{Nothing,_EMPICEndpointCoulombLedger},
     ) where {T}
         return new{T}(
             time,
@@ -77,6 +120,7 @@ struct _EMPICCoupledPhase{T}
             costs,
             report,
             radiation,
+            coulomb,
         )
     end
 end
@@ -89,6 +133,7 @@ mutable struct _EMPICCoupledSchedule{T}
     candidate_shadow::Any
     signature::Union{Nothing,String}
     radiation::Union{Nothing,Tuple{Vararg{T}}}
+    endpoint_coulomb::Bool
     busy::Threads.Atomic{Bool}
 end
 mutable struct _EMPICCoupledMeter
@@ -254,6 +299,7 @@ function _ec_zero_phase(
         costs,
         nothing,
         _empty_empic_radiation_ledger(),
+        nothing,
     )
 end
 function _empic_coupled_schedule(
@@ -286,6 +332,7 @@ function _empic_coupled_schedule(
         nothing,
         nothing,
         nothing,
+        false,
         Threads.Atomic{Bool}(false),
     )
 end
@@ -1254,6 +1301,10 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
             ),
         )
     end
+    if schedule.endpoint_coulomb
+        es isa EMPIC && !es.relativistic && all(es.collection.mobile) && radiation === nothing ||
+            throw(ArgumentError("endpoint Coulomb requires an all-mobile nonrelativistic EMPIC controller"))
+    end
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
         throw(ArgumentError("coupled control representation changed"))
@@ -1309,14 +1360,16 @@ function _ec_configuration(
             signature = signature,
         ),
     )
-    radiation = es.collection.schedule.radiation
-    return radiation === nothing ? configuration : merge(configuration, (radiation = radiation,))
+    schedule = es.collection.schedule
+    radiation = schedule.radiation
+    radiation === nothing || return merge(configuration, (radiation = radiation,))
+    return schedule.endpoint_coulomb ? merge(configuration, (endpoint_coulomb = true,)) : configuration
 end
 function _ec_bind_radiation!(es, coefficients)
     schedule = es.collection.schedule
     _ec_acquire(schedule)
     try
-        schedule.radiation === nothing && es.step[] == 0 ||
+        schedule.radiation === nothing && !schedule.endpoint_coulomb && es.step[] == 0 ||
             throw(ArgumentError("full-time radiation must bind before advancing the controller"))
         if es.collection.initialized[]
             _ec_shadow_matches(es, schedule)
@@ -1327,6 +1380,24 @@ function _ec_bind_radiation!(es, coefficients)
             shadow = merge(shadow, (configuration = configuration,))
         end
         schedule.radiation = coefficients
+        schedule.shadow = shadow
+        return nothing
+    finally
+        _ec_release(schedule)
+    end
+end
+function _ec_bind_endpoint_coulomb!(es, schedule::_EMPICCoupledSchedule)
+    _ec_acquire(schedule)
+    try
+        !schedule.endpoint_coulomb && schedule.radiation === nothing && es.step[] == 0 ||
+            throw(ArgumentError("endpoint Coulomb must bind an unadvanced unowned controller"))
+        es.collection.initialized[] && _ec_shadow_matches(es, schedule)
+        shadow = schedule.shadow
+        if shadow !== nothing
+            configuration = merge(shadow.configuration, (endpoint_coulomb = true,))
+            shadow = merge(shadow, (configuration = configuration,))
+        end
+        schedule.endpoint_coulomb = true
         schedule.shadow = shadow
         return nothing
     finally
@@ -1399,6 +1470,17 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
     radiation = es.collection.schedule.radiation
     active = radiation !== nothing && any(!iszero, radiation)
     _validate_empic_radiation_ledger(phase.radiation, step, active; dyadic = false)
+    coulomb = phase.coulomb
+    if es.collection.schedule.endpoint_coulomb && step > 0
+        coulomb isa _EMPICEndpointCoulombLedger ||
+            throw(ArgumentError("coupled endpoint Coulomb history is missing"))
+        all(w -> _ec_q(w.energy) && all(_ec_q, w.momentum), values(coulomb)) &&
+            coulomb.total == _ec_add_coulomb(coulomb.previous, coulomb.last) &&
+            (step > 1 || coulomb.previous == _ec_zero_coulomb()) ||
+            throw(ArgumentError("coupled endpoint Coulomb cumulative transfer does not close"))
+    else
+        coulomb === nothing || throw(ArgumentError("unexpected coupled endpoint Coulomb history"))
+    end
     _ec_identical(phase.admission_control, _ec_control(phase.admission_control, T)) ||
         throw(ArgumentError("coupled historical admission control differs"))
     count = length(es.collection.mobile)
@@ -1477,6 +1559,9 @@ function _ec_validate_phase(
         energy_change = K + U - phase.initial_energy
         if coefficients !== nothing
             energy_change += phase.radiation.total.energy
+        end
+        if phase.coulomb !== nothing
+            energy_change -= phase.coulomb.total.energy
         end
         energy_change == phase.field_defect + phase.particle_defect + phase.coupling_defect ||
             throw(ArgumentError("coupled cumulative measured-energy ledger differs"))
@@ -1585,11 +1670,15 @@ function _ec_initialize_fields!(stage::EMPIC1D, meter)
     all(isfinite, Ex) || throw(ArgumentError("coupled initialized longitudinal field is nonfinite"))
     return stage
 end
-function _empic_coupled_init!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector)
+function _empic_coupled_init!(
+    es::Union{EMPIC,EMPIC1D}, species::AbstractVector; endpoint_owner = false,
+)
     work = es.collection
     schedule = work.schedule
     _ec_acquire(schedule)
     try
+        schedule.endpoint_coulomb == endpoint_owner ||
+            throw(ArgumentError("initialize endpoint Coulomb through its collisional owner"))
         T = eltype(es.rho_n)
         all(ps -> ps isa eltype(work.owners), species) ||
             throw(ArgumentError("coupled population storage type differs"))
@@ -1636,6 +1725,7 @@ function _empic_coupled_init!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector)
             _ec_costs(meter),
             nothing,
             phase.radiation,
+            phase.coulomb,
         )
         shadow = _ec_shadow(
             es,
@@ -1703,6 +1793,7 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
             phase.costs,
             deepcopy(phase.report),
             phase.radiation,
+            phase.coulomb,
         )
         shadow =
             es.collection.initialized[] ?
@@ -1869,11 +1960,15 @@ function _ec_sum_work(intervals, kind, radiation)
     end
     return merge(work, (radiation = transfer,))
 end
-function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector, dt::Real)
+function _empic_coupled_step!(
+    es::Union{EMPIC,EMPIC1D}, species::AbstractVector, dt::Real; endpoint = nothing,
+)
     work = es.collection
     schedule = work.schedule
     _ec_acquire(schedule)
     try
+        schedule.endpoint_coulomb == (endpoint !== nothing) ||
+            throw(ArgumentError("advance endpoint Coulomb through its collisional owner"))
         T = eltype(es.rho_n)
         D = length(es.g.n)
         duration = _require_resolved_dt(
@@ -2057,6 +2152,16 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             report = merge(report, (radiation_before = ledger.total, radiation = transfer))
             ledger = (last = transfer, total = _add_empic_radiation(ledger.total, transfer))
         end
+        coulomb = nothing
+        if endpoint !== nothing
+            # The accepted high-stage row in the field report stays pre-source.
+            # Scatter only staged endpoint velocities, using the whole macro
+            # duration without another field-time interval or source row.
+            _collisional_empic_coupled_candidate!(endpoint, work.staged, duration)
+            previous = _ec_coulomb_total(original.coulomb)
+            transfer = _ec_endpoint_coulomb_transfer(last(intervals).high.species, work.staged)
+            coulomb = (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
+        end
         _ec_report_cells(report) == meter.report_cells ||
             throw(ArgumentError("coupled report-cell reservation differs"))
         phase = _EMPICCoupledPhase{T}(
@@ -2074,6 +2179,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             report.cost_after,
             report,
             ledger,
+            coulomb,
         )
         verification = _ec_validate_phase(
             es,
@@ -2108,6 +2214,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             report.cost_after,
             report,
             ledger,
+            coulomb,
         )
         _ec_report_check(
             es,
@@ -2577,8 +2684,14 @@ function _ec_report_check(
         throw(ArgumentError("coupled final clock/calendar/retry history differs"))
     previous_high !== nothing && isequal(previous_high.fields, fields) ||
         throw(ArgumentError("coupled report ending physical fields differ"))
-    _ec_species_records_equal(previous_high.species, species) ||
-        throw(ArgumentError("coupled report ending particles differ"))
+    coulomb = phase.coulomb
+    if coulomb === nothing
+        _ec_species_records_equal(previous_high.species, species) ||
+            throw(ArgumentError("coupled report ending particles differ"))
+    else
+        coulomb.last == _ec_endpoint_coulomb_transfer(previous_high.species, species) ||
+            throw(ArgumentError("coupled endpoint Coulomb represented transfer differs"))
+    end
     expected_cost = _ec_cost_add(_ec_cost_add(r.admission_costs, r.verification_costs), trial_cost)
     expected_cost = merge(
         expected_cost,
@@ -2612,6 +2725,9 @@ function _ec_report_check(
             dyadic = false,
         )
         prior_loss = previous.energy
+    end
+    if coulomb !== nothing
+        prior_loss -= coulomb.previous.energy
     end
     r.defects_before isa NamedTuple &&
         keys(r.defects_before) == (:field, :particle, :coupling) &&
