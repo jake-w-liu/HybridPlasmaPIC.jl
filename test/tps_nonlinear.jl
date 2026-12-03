@@ -57,6 +57,8 @@ using LinearAlgebra
     @test from_view.ss isa Vector{NL.Population}
     @test length(from_view.ss) == 2
     @test from_view.ss[1] === other && from_view.ss[2] === only(populations)
+    gathered = NL.WaveState(view(inventory, [2, 1, 2]), k0, wf, E, vb, b)
+    @test gathered.ss == [other, only(populations), other]
     @test_throws ArgumentError NL.WaveState(view(inventory, 1:0), k0, wf, E, vb, b)
     @test_throws ArgumentError NL.WaveState(view(inventory, 1:1), k0, wf, E[1:2], vb, b[:, 1:2])
     @test_throws MethodError NL.WaveState(trues(1), k0, wf, E, vb, b)
