@@ -165,6 +165,13 @@ keyed position draws map into the strict rectangle interior. The inner schema
 15 records the original bounds and replays the grouped openings. The Ohmic
 envelope retains schema 13.
 [Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+Staged adaptive wall schema 18 assigns stationary specular, restitution
+or diffuse laws independently to PEC faces. Simultaneous contacts constrain
+all touching normals. Only diffuse faces supply free tangential samples
+and share their heat and reaction. The shared Whitney path and grouped
+contact budget apply. Direct corner, repeated-event and checkpoint
+qualification remains open.
+[Independent PEC face laws](ADAPTIVE_YEE_EMPIC.md#independent-stationary-pec-face-laws).
 Adaptive source schema 16 stages piecewise-linear Cartesian temperature
 on that same launch path. Metered source count and carry still come from
 the independent flux law. The opening samples the represented knot data
