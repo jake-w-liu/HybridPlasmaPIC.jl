@@ -273,7 +273,8 @@ function _ace_prepare_payload(
         _ace_carries_transport(st, flux, corners) ? deepcopy(record.transport) : nothing,
         _camr_has_gauge(st.mesh) ? deepcopy(record.background_density) : nothing,
         _acq_electrode_energy(operator, phi, source.total),
-        _ace_electrode_active(st, corners) ? deepcopy(record.last_electrode_work) : zero(_CompositeQ),
+        _ace_electrode_active(st, corners) ? deepcopy(record.last_electrode_work) :
+        zero(_CompositeQ),
         previous,
     )
     _ace_independent(_ace_physical_arrays(state))
@@ -676,7 +677,11 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
 
     material = if _ace_material_series(series)
         old_mesh = _camr_rebuild(st.mesh, r.before_refinements)
-        _ace_material_from_record(old_mesh, regrid.material; vacuum = _ace_profile_allows_vacuum(series))
+        _ace_material_from_record(
+            old_mesh,
+            regrid.material;
+            vacuum = _ace_profile_allows_vacuum(series),
+        )
     else
         st._material
     end
@@ -861,7 +866,10 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     material_series = mode === :material_series || profile_series
     composed = mode === :boundary_series || profile_series
     if saved.history !== nothing
-        append!(incoming, _ace_history_arrays(saved.history, st; vacuum = vacuum || fallback, fallback))
+        append!(
+            incoming,
+            _ace_history_arrays(saved.history, st; vacuum = vacuum || fallback, fallback),
+        )
         (series_mode || material_series) == haskey(saved.history, :neumann_flux) &&
             composed == haskey(saved.history, :electrode_corners) &&
             material_series == haskey(saved.history, :material) ||

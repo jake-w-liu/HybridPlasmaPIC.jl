@@ -190,8 +190,12 @@ _ace_profiled_neumann(flux) =
     flux !== nothing && any(pair -> any(face -> face isa Tuple, pair), flux)
 _ace_profiled_neumann(st::AdaptiveCompositeElectrostaticPIC) =
     _ace_profiled_neumann(st.neumann_flux)
-_ace_retains_work_field(st, flux = st.neumann_flux, material = st._material, corners = st.electrode_corners) =
-    _ace_dielectric_electrode(st, material, corners) || _ace_profiled_neumann(flux)
+_ace_retains_work_field(
+    st,
+    flux = st.neumann_flux,
+    material = st._material,
+    corners = st.electrode_corners,
+) = _ace_dielectric_electrode(st, material, corners) || _ace_profiled_neumann(flux)
 _ace_carries_transport(st, flux = st.neumann_flux, corners = st.electrode_corners) =
     any(st.mesh.periodic_axes) || _ace_electrode_active(st, corners) || _ace_profiled_neumann(flux)
 
@@ -1124,8 +1128,9 @@ function _ace_phase_check(
     end
     if (_ace_electrode_active(st, corners) || _ace_corner_series(series)) && n == 1
         retained = _ace_retained_history(phase, history)
-        last = retained === nothing ? state.last_electrode_work :
-               get(retained.state, :last_electrode_work, zero(_CompositeQ))
+        last =
+            retained === nothing ? state.last_electrode_work :
+            get(retained.state, :last_electrode_work, zero(_CompositeQ))
         last == electrode_work || throw(
             ArgumentError(
                 "first adaptive composite electrode work differs from the voltage ledger",
@@ -2027,7 +2032,11 @@ function _ace_regrid_report_check(
         witness = series.regrid
         witness isa NamedTuple ||
             throw(ArgumentError("adaptive composite material regrid lacks its original profile"))
-        _ace_material_from_record(before, witness.material; vacuum = _ace_profile_allows_vacuum(series))
+        _ace_material_from_record(
+            before,
+            witness.material;
+            vacuum = _ace_profile_allows_vacuum(series),
+        )
     else
         _acq_material_coefficients(before, st._material)
     end

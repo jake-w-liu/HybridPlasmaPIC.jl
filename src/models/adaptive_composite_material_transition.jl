@@ -210,7 +210,10 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
     if corner_marker !== nothing
         _ace_corner_profile_phase(corner_marker, latest.before_corners, series.count - 1)
         _ace_corner_profile_phase(corner_marker, latest.after_corners, series.count)
-        (marker !== nothing || (latest.before_material === nothing) == (active_material === nothing)) ||
+        (
+            marker !== nothing ||
+            (latest.before_material === nothing) == (active_material === nothing)
+        ) ||
             throw(ArgumentError("adaptive composite historical material crossing lacks its marker"))
     end
     changed_boundary =
@@ -228,8 +231,12 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
         marker === nothing || _ace_vacuum_material_phase(marker, witness.material, count)
         if corner_marker !== nothing
             _ace_corner_profile_phase(corner_marker, getproperty(witness, corner_field), count)
-            (marker !== nothing || (witness.material === nothing) == (active_material === nothing)) ||
-                throw(ArgumentError("adaptive composite historical material crossing lacks its marker"))
+            (
+                marker !== nothing ||
+                (witness.material === nothing) == (active_material === nothing)
+            ) || throw(
+                ArgumentError("adaptive composite historical material crossing lacks its marker"),
+            )
         end
     end
     if !composed
