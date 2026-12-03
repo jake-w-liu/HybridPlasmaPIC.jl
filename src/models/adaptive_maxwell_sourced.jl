@@ -221,7 +221,11 @@ function _ams_material_phase(step, group, charge, last_step, work)
             throw(ArgumentError("adaptive Maxwell initial material phase must be empty"))
         return nothing
     end
-    last_step !== nothing && isfinite(last_step.joule_work) && last_step.joule_work >= 0 ||
+    last_step === nothing &&
+        throw(ArgumentError("adaptive Maxwell last Joule work is missing or invalid"))
+    ohmic_step = last_step::_AdaptiveOhmicStep
+    joule_work = ohmic_step.joule_work
+    isfinite(joule_work) && joule_work >= 0 ||
         throw(ArgumentError("adaptive Maxwell last Joule work is missing or invalid"))
     if group === nothing
         work === nothing ||
@@ -231,7 +235,7 @@ function _ams_material_phase(step, group, charge, last_step, work)
             !isempty(work) &&
             length(work) == group.substeps &&
             all(value -> isfinite(value) && value >= 0, work) &&
-            last(work) == last_step.joule_work ||
+            last(work) == joule_work ||
             throw(ArgumentError("adaptive Maxwell material subcycle work differs from its phase"))
     end
     return nothing

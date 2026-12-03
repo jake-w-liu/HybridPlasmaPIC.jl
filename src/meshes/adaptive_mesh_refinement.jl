@@ -70,12 +70,20 @@ end
     return total, error
 end
 
+# Retain each IEEE precision at the binary rescaling boundary, including
+# subnormal results. Other floating formats keep their native rescaling.
+@inline _amr_binary_scale(x::Float16, power::Int) = ldexp(x, power)
+@inline _amr_binary_scale(x::Float32, power::Int) = ldexp(x, power)
+@inline _amr_binary_scale(x::Float64, power::Int) = ldexp(x, power)
+@inline _amr_binary_scale(x::BigFloat, power::Int) = ldexp(x, power)
+@inline _amr_binary_scale(x, power::Int) = ldexp(x, power)
+
 # The two components are exact and their addition is safe at the working scale.
 # A result above the smallest normal (or overflow) preserves this single
 # rounding under binary rescaling. Subnormals and the smallest normal share a
 # rounding boundary where rescaling can round again and need certification.
 @inline function _amr_round_exact_pair(high::T, low::T, power::Int) where {T}
-    result = ldexp(high + low, power)
+    result = _amr_binary_scale(high + low, power)
     iszero(low) && return result, true
     ordinary =
         T <: Union{Float16,Float32,Float64} ? abs(result) > floatmin(T) :
@@ -99,10 +107,10 @@ end
         certified && return result, true
     end
 
-    result = ldexp(value, power)
+    result = _amr_binary_scale(value, power)
     # The exact normalized result is value + error_hi + error_lo. Reversible
     # rescaling and an error strictly inside both rounding midpoints certify it.
-    if isfinite(result) && ldexp(result, -power) == value
+    if isfinite(result) && _amr_binary_scale(result, -power) == value
         radius = min(value - prevfloat(value), nextfloat(value) - value) / T(2)
         abs(error_hi) + abs(error_lo) < radius && return result, true
     end
@@ -130,7 +138,7 @@ end
 @inline function _amr_scaled_product(a::T, b::T) where {T<:AbstractFloat}
     (iszero(a) || iszero(b)) && return zero(T)
     product, error, exponent = _amr_product_parts(a, b)
-    return ldexp(product + error, exponent)
+    return _amr_binary_scale(product + error, exponent)
 end
 
 # Evaluate `a*b - c*d` after aligning two exact product expansions. This avoids
@@ -148,12 +156,12 @@ end
     left_shift = left_exponent - common_exponent
     right_shift = right_exponent - common_exponent
     difference = _amr_compensated_sum4(
-        ldexp(left, left_shift),
-        -ldexp(right, right_shift),
-        ldexp(left_error, left_shift),
-        -ldexp(right_error, right_shift),
+        _amr_binary_scale(left, left_shift),
+        -_amr_binary_scale(right, right_shift),
+        _amr_binary_scale(left_error, left_shift),
+        -_amr_binary_scale(right_error, right_shift),
     )
-    return ldexp(difference, common_exponent)
+    return _amr_binary_scale(difference, common_exponent)
 end
 
 # Widen integer inputs before forming the second difference. Int128 and UInt128
@@ -206,7 +214,11 @@ end
     # affine profile into nonzero curvature. A power of two preserves the inputs
     # unless normalization reaches the subnormal range, checked below.
     _, power = frexp(scale)
-    an, bn, cn = ldexp(a, -power), ldexp(b, -power), ldexp(c, -power)
+    an, bn, cn = (
+        _amr_binary_scale(a, -power),
+        _amr_binary_scale(b, -power),
+        _amr_binary_scale(c, -power),
+    )
     if _amr_normalisation_loses_precision(a, an) ||
        _amr_normalisation_loses_precision(b, bn) ||
        _amr_normalisation_loses_precision(c, cn)
@@ -229,14 +241,14 @@ end
     scale = max(abs(a), abs(b), abs(c))
     iszero(scale) && return a - zero(T), a + zero(T)
     if !isfinite(scale)
-        adjustment = ldexp(c - b, shift)
+        adjustment = _amr_binary_scale(c - b, shift)
         return a - adjustment, a + adjustment
     end
     if T === BigFloat && rounding(BigFloat) != RoundNearest
         return _amr_exact_reconstruction(a, b, c, shift), _amr_exact_reconstruction(a, c, b, shift)
     end
 
-    fraction = ldexp(one(T), shift)
+    fraction = _amr_binary_scale(one(T), shift)
     inverse_fraction = inv(fraction)
     bn, cn = b * fraction, c * fraction
     # With |a,b,c| <= max/2 and fraction <= 1/4, all intermediate sums are
@@ -250,7 +262,11 @@ end
         an, power = a, 0
     else
         _, power = frexp(scale)
-        an, bn, cn = ldexp(a, -power), ldexp(b, shift - power), ldexp(c, shift - power)
+        an, bn, cn = (
+            _amr_binary_scale(a, -power),
+            _amr_binary_scale(b, shift - power),
+            _amr_binary_scale(c, shift - power),
+        )
         if _amr_normalisation_loses_precision(a, an) ||
            _amr_normalisation_loses_precision(b, bn) ||
            _amr_normalisation_loses_precision(c, cn)
