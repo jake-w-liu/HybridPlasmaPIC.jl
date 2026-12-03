@@ -180,7 +180,8 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 The adaptive PEC collector schedules area-weighted thermal births at every
 inner interval and preserves draws and carry in schema 12. Schema 14 binds
 piecewise-linear flux, schema 15 binds a rectangular face patch, and staged
-schema 16 evaluates piecewise-linear temperature at the original opening.
+schemas 16 and 17 sample piecewise-linear temperature and tangential drift
+at the original opening.
 [Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
 
 **Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/models/adaptive_yee_emission.jl`, `src/models/adaptive_yee_emission_thermal.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`, `src/io/adaptive_yee_empic_checkpoint.jl`.

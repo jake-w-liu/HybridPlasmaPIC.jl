@@ -34,10 +34,7 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         flux = _ye_thermal_flux(source.flux)
         weight = _require_finite_positive_real("thermal marker weight", source.weight, T)
         temperature = _aep_thermal_temperature(T, source.temperature)
-        drift = get(source, :drift, (zero(T), zero(T)))
-        drift isa NTuple{2,Real} ||
-            throw(ArgumentError("thermal inflow drift requires two tangential velocities"))
-        drift = map(x -> _require_finite_real("thermal inflow drift", x, T), drift)
+        drift = _aep_thermal_drift(T, get(source, :drift, (zero(T), zero(T))))
         tag = get(source, :tag, UInt32(0))
         tag isa Integer && 0 <= tag <= typemax(UInt32) ||
             throw(ArgumentError("thermal inflow tag must fit in UInt32"))
@@ -67,36 +64,52 @@ function _aep_thermal_temperature(::Type{T}, value) where {T}
     return map(x -> _require_finite_positive_real("thermal inflow temperature", x, T), value)
 end
 
-function _aep_thermal_temperature(::Type{T}, profile::NamedTuple) where {T}
+function _aep_thermal_drift(::Type{T}, value) where {T}
+    value isa NTuple{2,Real} ||
+        throw(ArgumentError("thermal inflow drift requires two tangential velocities"))
+    return map(x -> _require_finite_real("thermal inflow drift", x, T), value)
+end
+
+_aep_thermal_temperature(::Type{T}, profile::NamedTuple) where {T} =
+    _aep_inflow_profile(T, Val(3), profile, "temperature", _aep_thermal_temperature)
+_aep_thermal_drift(::Type{T}, profile::NamedTuple) where {T} =
+    _aep_inflow_profile(T, Val(2), profile, "drift", _aep_thermal_drift)
+
+function _aep_inflow_profile(
+    ::Type{T},
+    ::Val{N},
+    profile::NamedTuple,
+    quantity::String,
+    convert_values,
+) where {T,N}
+    label = "thermal inflow $quantity profile"
     length(profile) == 2 && haskey(profile, :times) && haskey(profile, :values) ||
-        throw(ArgumentError("thermal inflow temperature profile requires times and values"))
-    times = _ye_thermal_profile_values(
-        profile.times,
-        "times";
-        label = "thermal inflow temperature profile",
-    )
+        throw(ArgumentError("$label requires times and values"))
+    times = _ye_thermal_profile_values(profile.times, "times"; label)
     input = profile.values
     input isa Union{Tuple,AbstractVector} && length(input) == length(times) >= 2 ||
-        throw(ArgumentError("thermal inflow temperature profile requires matching knots"))
+        throw(ArgumentError("$label requires matching knots"))
     input isa AbstractVector && Base.require_one_based_indexing(input)
     all(i -> times[i-1] < times[i], 2:length(times)) ||
-        throw(ArgumentError("thermal inflow temperature times must strictly increase"))
-    values = Vector{NTuple{3,T}}(undef, length(times))
+        throw(ArgumentError("$label times must strictly increase"))
+    values = Vector{NTuple{N,T}}(undef, length(times))
     for (i, item) in enumerate(input)
-        item isa NTuple{3,Real} || throw(
-            ArgumentError("thermal inflow temperature knots require three Cartesian energies"),
-        )
-        values[i] = _aep_thermal_temperature(T, item)
+        item isa NTuple{N,Real} ||
+            throw(ArgumentError("$label knots require $N real components"))
+        values[i] = convert_values(T, item)
     end
-    return _AdaptiveYeeThermalTemperature(times, values)
+    return _AdaptiveYeeInflowProfile(times, values)
 end
 
 _aep_temperature_profiled_thermal(::Nothing) = false
 _aep_temperature_profiled_thermal(inflow) =
-    any(source -> source.temperature isa _AdaptiveYeeThermalTemperature, inflow.sources)
+    any(source -> source.temperature isa _AdaptiveYeeInflowProfile, inflow.sources)
+_aep_drift_profiled_thermal(::Nothing) = false
+_aep_drift_profiled_thermal(inflow) =
+    any(source -> source.drift isa _AdaptiveYeeInflowProfile, inflow.sources)
 
-_aep_temperature_at_opening(value::NTuple{3}, opening::_CompositeQ) = value
-function _aep_temperature_at_opening(profile::_AdaptiveYeeThermalTemperature, opening::_CompositeQ)
+_aep_at_opening(value::Tuple, opening::_CompositeQ) = value
+function _aep_at_opening(profile::_AdaptiveYeeInflowProfile, opening::_CompositeQ)
     times, values = profile.times, profile.values
     i = searchsortedlast(times, opening)
     i == 0 && return map(_exact_rational, first(values))
@@ -108,9 +121,8 @@ function _aep_temperature_at_opening(profile::_AdaptiveYeeThermalTemperature, op
     end
 end
 
-_aep_checkpoint_temperature(value::NTuple{3}) = value
-_aep_checkpoint_temperature(profile::_AdaptiveYeeThermalTemperature) =
-    (; profile.times, profile.values)
+_aep_checkpoint_profile(value::Tuple) = value
+_aep_checkpoint_profile(profile::_AdaptiveYeeInflowProfile) = (; profile.times, profile.values)
 
 _aep_inflow_tangents(axis) = axis == 1 ? (2, 3) : axis == 2 ? (1, 3) : (1, 2)
 
@@ -201,15 +213,10 @@ function _aep_thermal_birth(
     draw,
     mass,
     topology,
-    temperature,
+    frame,
 ) where {T}
     n = source.axis
     a, b = _aep_inflow_tangents(n)
-    frame = (
-        side = source.side,
-        temperature = (temperature[n], temperature[a], temperature[b]),
-        drift = source.drift,
-    )
     normal, tangent_a, tangent_b = _ye_thermal_velocity(
         T,
         _combine_seed(seed, _AEP_THERMAL_VELOCITY_SEED),
@@ -271,9 +278,17 @@ function _aep_thermal_birth_rows(
         source, phase = entry
         phase.count == phase.previous && return ()
         mass = _exact_rational(species[source.population].m)
-        temperature = _aep_temperature_at_opening(source.temperature, opening)
+        temperature = _aep_at_opening(source.temperature, opening)
+        n = source.axis
+        a, b = _aep_inflow_tangents(n)
+        frame = (
+            side = source.side,
+            temperature = (temperature[n], temperature[a], temperature[b]),
+            drift = _aep_at_opening(source.drift, opening),
+        )
         return (
-            _aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology, temperature) for draw = (phase.previous+1):phase.count
+            _aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology, frame) for
+            draw = (phase.previous+1):phase.count
         )
     end
     return Iterators.flatten(channels)
@@ -305,8 +320,11 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
     h = _exact_rational(dt)
     schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, h)
     temperature_profiled = _aep_temperature_profiled_thermal(inflow)
-    if opening_phase &&
-       (temperature_profiled || _ye_profiled_thermal(inflow) || _aep_patched_thermal(inflow))
+    drift_profiled = _aep_drift_profiled_thermal(inflow)
+    if opening_phase && (
+        temperature_profiled || drift_profiled || _ye_profiled_thermal(inflow) ||
+        _aep_patched_thermal(inflow)
+    )
         opening, closing = _ye_thermal_opening_window(step, h)
         receipt = (
             step = step,
@@ -316,11 +334,12 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
             channels = schedule,
         )
         if temperature_profiled
-            temperatures = map(
-                source -> _aep_temperature_at_opening(source.temperature, opening),
-                inflow.sources,
-            )
-            return (; receipt..., temperatures)
+            temperatures = map(source -> _aep_at_opening(source.temperature, opening), inflow.sources)
+            receipt = (; receipt..., temperatures)
+        end
+        if drift_profiled
+            drifts = map(source -> _aep_at_opening(source.drift, opening), inflow.sources)
+            return (; receipt..., drifts)
         end
         return receipt
     end

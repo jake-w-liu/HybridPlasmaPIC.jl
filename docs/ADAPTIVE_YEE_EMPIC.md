@@ -528,8 +528,12 @@ opening uses the same triple. The source's flux still controls its quota.
 
 The inward normal speed follows the flux-weighted half-Maxwellian.
 Tangential speeds follow centered Gaussian components shifted by optional
-`drift` in increasing tangential-axis order. The default drift is zero
-and the default tag is zero. No accepted draw depends on the current mesh
+`drift` in increasing tangential-axis order. Use a fixed pair or a profile
+such as `drift=(times=(0, 1), values=((0, -1//4), (1//2, 0)))`. A profile
+uses finite signed tangential velocities and the same exact opening-time
+interpolation and endpoint rules as temperature. Drift changes only the
+mean tangential velocity. Its default is zero, and the default tag is zero.
+No accepted draw depends on the current mesh
 refinements, Julia task scheduling or the number of prescribed births.
 
 Let `F(t)` be the exact flux integral from time zero to `t` and let `h`
@@ -652,9 +656,11 @@ flux, including explicit full-face bounds. A source with profiled
 `temperature` uses schema 16, including when its flux is profiled or its
 position is restricted to a patch. The schema binds the thermal knots
 and verifies the latest evaluated temperatures and every retained keyed
-birth. Active conductivity keeps the schema 13 envelope around the
-particle and source state. Regridding preserves the source clock, patch
-geometry, temperature profile, birth ordinals and keyed samples. It
+birth. Schema 17 binds a profiled drift and the latest exact drift samples,
+including when flux or temperature is profiled. Active conductivity keeps
+the schema 13 envelope around the particle and source state. Regridding
+preserves the source clock, patch geometry, thermal profiles, birth
+ordinals and keyed samples. It
 redeposits the net collector charge on the new mesh.
 
 The model uses classical particle kinematics and admits mobile species
@@ -666,6 +672,8 @@ velocity statistics, grouped and single-step history comparisons, opposing
 and adjacent opening contacts, tied receivers, periodic wraps, and late
 rollback. For profiled temperature, check knots, interpolation at
 openings, held endpoints, and rejection of changed profile data on restart.
+For profiled drift, check both tangential signs, a zero crossing, unchanged
+normal samples and source quotas, and a grouped raw or archive replay.
 Restricted patches also need independent
 area/count and position checks with mixed source types, a periodic tangent,
 a narrow representable interval, regrid, and changed-bound rejection.

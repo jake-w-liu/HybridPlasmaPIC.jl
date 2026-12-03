@@ -150,8 +150,10 @@ Adaptive source schema 16 stages piecewise-linear Cartesian temperature
 on that same launch path. Metered source count and carry still come from
 the independent flux law. The opening samples the represented knot data
 with exact times and replays the existing keyed velocities and positions.
-Direct mixed-flux, temperature, patch and grouped replay qualification
-remains open.
+Staged schema 17 samples independent signed tangential drift on that same
+clock. It reuses the temperature interpolation and prepares the launch
+frame once per source cohort. Direct mixed-flux, temperature, drift, patch
+and grouped replay qualification remains open.
 A subsequent adaptive Hall candidate evaluates capped scalar Spitzer
 diffusivity from post-Joule electron heat. Its fixed timestep bound uses
 the configured maximum diffusivity. Schemas 22–24 replay the paired heat
