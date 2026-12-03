@@ -182,17 +182,18 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         )
     end
 end
-_ace_electrode_active(st) = st.electrode_corners !== nothing || any(!iszero, st.electrode_gradient)
-_ace_dielectric_electrode(st, material = st._material) =
-    material !== nothing && _ace_electrode_active(st)
+_ace_electrode_active(st, corners = st.electrode_corners) =
+    corners !== nothing || any(!iszero, st.electrode_gradient)
+_ace_dielectric_electrode(st, material = st._material, corners = st.electrode_corners) =
+    material !== nothing && _ace_electrode_active(st, corners)
 _ace_profiled_neumann(flux) =
     flux !== nothing && any(pair -> any(face -> face isa Tuple, pair), flux)
 _ace_profiled_neumann(st::AdaptiveCompositeElectrostaticPIC) =
     _ace_profiled_neumann(st.neumann_flux)
-_ace_retains_work_field(st, flux = st.neumann_flux, material = st._material) =
-    _ace_dielectric_electrode(st, material) || _ace_profiled_neumann(flux)
-_ace_carries_transport(st, flux = st.neumann_flux) =
-    any(st.mesh.periodic_axes) || _ace_electrode_active(st) || _ace_profiled_neumann(flux)
+_ace_retains_work_field(st, flux = st.neumann_flux, material = st._material, corners = st.electrode_corners) =
+    _ace_dielectric_electrode(st, material, corners) || _ace_profiled_neumann(flux)
+_ace_carries_transport(st, flux = st.neumann_flux, corners = st.electrode_corners) =
+    any(st.mesh.periodic_axes) || _ace_electrode_active(st, corners) || _ace_profiled_neumann(flux)
 
 function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) where {D,T}
     values === nothing && return nothing
@@ -377,7 +378,7 @@ function _ace_configuration(
         end
         base = merge(base, (; material, dielectric_regions = regions))
     end
-    _ace_electrode_active(st) || return base
+    _ace_electrode_active(st, corners) || return base
     corners === nothing || return merge(
         base,
         (
@@ -609,6 +610,7 @@ function _ace_physical_values(
     state::_AdaptiveCompositePhysical{D,T},
     source = nothing;
     flux = st.neumann_flux,
+    corners = st.electrode_corners,
 ) where {D,T}
     _ace_values(state.mesh, state.species, st._factors)
     length(state.phi) == length(state.mesh.free) && all(isfinite, state.phi) ||
@@ -632,7 +634,7 @@ function _ace_physical_values(
             throw(ArgumentError("grounded composite has gauged background state"))
     end
     prior = state.prior_work_phi
-    if _ace_retains_work_field(st, flux, state.operator.permittivity) &&
+    if _ace_retains_work_field(st, flux, state.operator.permittivity, corners) &&
        state.step_report !== nothing
         prior isa Vector{T} && length(prior) == length(state.phi) && all(isfinite, prior) ||
             throw(ArgumentError("adaptive composite prior work field is invalid"))
@@ -642,7 +644,7 @@ function _ace_physical_values(
     end
     _sce_q_finite(state.last_electrode_work) &&
         (state.step_report !== nothing || iszero(state.last_electrode_work)) &&
-        (_ace_electrode_active(st) || iszero(state.last_electrode_work)) &&
+        (_ace_electrode_active(st, corners) || iszero(state.last_electrode_work)) &&
         state.electrode_voltage_energy ==
         _acq_electrode_energy(state.operator, state.phi, source.total) ||
         throw(ArgumentError("adaptive composite electrode energy or last work differs"))
@@ -876,12 +878,12 @@ function _ace_step_report(
             any(event.axes) ||
             throw(ArgumentError("adaptive composite crossing receipt is invalid"))
     end
-    if _ace_carries_transport(st, flux)
+    if _ace_carries_transport(st, flux, corners)
         _pacc_transport_check(state.mesh, state.species, state.transport, report)
         material = state.operator.permittivity
-        _ace_retains_work_field(st, flux, material) &&
+        _ace_retains_work_field(st, flux, material, corners) &&
             _ace_verify_step_work(st, state, source, prior_source, flux)
-        if !_ace_dielectric_electrode(st, material) && _ace_electrode_active(st)
+        if !_ace_dielectric_electrode(st, material, corners) && _ace_electrode_active(st, corners)
             electrode_work == _ace_electrode_path_work(st, state, corners) || throw(
                 ArgumentError("adaptive composite electrode work differs from the stored path"),
             )
@@ -914,6 +916,7 @@ function _ace_phase(st; include_transition::Bool = true)
         st._initial_electrode_voltage_energy,
         st._electrode_regrid_offset;
         vacuum_history = _ace_vacuum_series(st._boundary_series),
+        corner_history = _ace_corner_series(st._boundary_series),
     )
     include_transition || return phase
     material_transition = st._material_transition
@@ -932,10 +935,11 @@ function _ace_with_electrode_phase(
     initial_voltage_energy,
     offset = zero(_CompositeQ);
     vacuum_history = false,
+    corner_history = false,
 )
-    _ace_electrode_active(st) || return phase
+    (_ace_electrode_active(st) || corner_history) || return phase
     phase = merge(phase, (initial_electrode_voltage_energy = initial_voltage_energy,))
-    (_ace_dielectric_electrode(st) || vacuum_history) || return phase
+    (_ace_dielectric_electrode(st) || vacuum_history || corner_history) || return phase
     return merge(phase, (electrode_regrid_offset = offset,))
 end
 
@@ -949,6 +953,9 @@ _ace_material_series(series) = haskey(series.latest, :before_material)
 _ace_profile_series(series) = _ace_material_series(series) && _ace_composed_series(series)
 _ace_vacuum_series(::Nothing) = false
 _ace_vacuum_series(series) = haskey(series, :first_vacuum_transition)
+_ace_corner_series(::Nothing) = false
+_ace_corner_series(series) = haskey(series, :first_corner_transition)
+_ace_profile_allows_vacuum(series) = _ace_vacuum_series(series) || _ace_corner_series(series)
 _ace_series(phase) =
     get(phase, :profile_series, get(phase, :material_series, get(phase, :neumann_series, nothing)))
 function _ace_with_series(phase, series)
@@ -1113,11 +1120,12 @@ function _ace_phase_check(
     else
         t > et && history === nothing ||
             throw(ArgumentError("advanced adaptive composite epoch has stale prior history"))
-        _ace_step_report(st, state, t, n, h, et, en; source, prior_source, flux)
+        _ace_step_report(st, state, t, n, h, et, en; source, prior_source, flux, corners)
     end
-    if _ace_electrode_active(st) && n == 1
+    if (_ace_electrode_active(st, corners) || _ace_corner_series(series)) && n == 1
         retained = _ace_retained_history(phase, history)
-        last = retained === nothing ? state.last_electrode_work : retained.state.last_electrode_work
+        last = retained === nothing ? state.last_electrode_work :
+               get(retained.state, :last_electrode_work, zero(_CompositeQ))
         last == electrode_work || throw(
             ArgumentError(
                 "first adaptive composite electrode work differs from the voltage ledger",
@@ -1167,8 +1175,15 @@ function _ace_prepared(
     arrays = _ace_particle_arrays(public)
     push!(arrays, public_phi)
     append!(arrays, _ace_physical_arrays(state))
-    history === nothing ||
-        append!(arrays, _ace_history_arrays(history, st; vacuum = _ace_vacuum_series(series)))
+    history === nothing || append!(
+        arrays,
+        _ace_history_arrays(
+            history,
+            st;
+            vacuum = _ace_profile_allows_vacuum(series),
+            fallback = _ace_corner_series(series),
+        ),
+    )
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
     voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))
@@ -1813,7 +1828,7 @@ function _ace_set_boundary_series!(
     flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
     corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
 ) where {D,T}
-    if _ace_has_material_history(st)
+    if _ace_crosses_corner_fallback(st.electrode_corners, corners) || _ace_has_material_history(st)
         return _ace_set_profile_series!(st, species, oldsource, st._material, flux, corners)
     end
     count = _ace_boundary_count(st)
@@ -1872,11 +1887,12 @@ end
 """
     set_electrode_corners!(st::AdaptiveCompositeElectrostaticPIC, species, corners)
 
-Change an active multi-affine conductor profile at a completed state,
-including after a previous boundary change or regrid. Both the old and new
-corner tuples must represent active conductor profiles. Keep the particles, physical time and Neumann
-condition fixed. The new field records the signed conductor and residual
-exchange. Reapplying the same canonical profile leaves the phase intact.
+Change a multi-affine conductor profile at a completed state. Pass `nothing`
+to select the fixed grounded fallback. The first activation or removal needs
+a conducting axis, zero fixed affine gradient and original evidence for any
+preceding regrid. The particles, physical time and Neumann condition stay fixed.
+The new field records the signed conductor and residual exchange. Reapplying
+the same canonical profile leaves the phase intact.
 """
 function set_electrode_corners!(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
@@ -1888,11 +1904,8 @@ function set_electrode_corners!(
         oldsource = _ace_ready(st, species)
         previous = st.electrode_corners
         profile = _ace_corner_configuration(st.mesh, corners)
-        previous !== nothing && profile !== nothing || throw(
-            ArgumentError("adaptive composite voltage change needs two active corner profiles"),
-        )
         isequal(profile, previous) && return st
-        if _ace_has_material_history(st)
+        if _ace_crosses_corner_fallback(previous, profile) || _ace_has_material_history(st)
             return _ace_set_profile_series!(
                 st,
                 species,
@@ -1944,8 +1957,9 @@ end
 Change the outward Neumann and conductor corner profiles in one completed-state
 transition. Use `permittivity` to change the active dielectric profile in the
 same solve. Omitting the keyword keeps the current material. Supply unit
-relative permittivity to select the canonical vacuum operator. The profiles
-follow the constructor and individual setter rules. A single solve at fixed particle positions records the signed exchanges.
+relative permittivity to select the canonical vacuum operator. The corner
+argument may select the fixed grounded fallback as in `set_electrode_corners!`.
+A single solve at fixed particle positions records the signed exchanges.
 """
 function set_electrostatic_boundary_profiles!(
     st::AdaptiveCompositeElectrostaticPIC,
@@ -1965,12 +1979,9 @@ function set_electrostatic_boundary_profiles!(
             permittivity === nothing ? st._material : _acq_material_regions(st.mesh, permittivity)
         same_material = isequal(material, st._material)
         same_flux && same_corners && same_material && return st
-        same_corners ||
-            (st.electrode_corners !== nothing && next_corners !== nothing) ||
-            throw(
-                ArgumentError("adaptive composite voltage change needs two active corner profiles"),
-            )
-        if !same_material || _ace_has_material_history(st)
+        if _ace_crosses_corner_fallback(st.electrode_corners, next_corners) ||
+           !same_material ||
+           _ace_has_material_history(st)
             return _ace_set_profile_series!(
                 st,
                 species,
@@ -2016,7 +2027,7 @@ function _ace_regrid_report_check(
         witness = series.regrid
         witness isa NamedTuple ||
             throw(ArgumentError("adaptive composite material regrid lacks its original profile"))
-        _ace_material_from_record(before, witness.material; vacuum = _ace_vacuum_series(series))
+        _ace_material_from_record(before, witness.material; vacuum = _ace_profile_allows_vacuum(series))
     else
         _acq_material_coefficients(before, st._material)
     end

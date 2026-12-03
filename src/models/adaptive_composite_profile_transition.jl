@@ -1,4 +1,28 @@
 const _AceVacuumTransitionMarker = @NamedTuple{count::Int, vacuum_after::Bool}
+const _AceCornerTransitionMarker = @NamedTuple{count::Int, fallback_after::Bool}
+
+_ace_crosses_corner_fallback(before, after) = (before === nothing) != (after === nothing)
+_ace_corner_fallback_supported(st) =
+    !_camr_has_gauge(st.mesh) && !isempty(st.mesh.boundary) && all(iszero, st.electrode_gradient)
+
+function _ace_corner_transition_marker(series)
+    marker = series.first_corner_transition
+    marker isa _AceCornerTransitionMarker &&
+        series.count isa Int &&
+        1 <= marker.count <= series.count ||
+        throw(ArgumentError("adaptive composite first corner transition differs from its epoch"))
+    return marker
+end
+
+function _ace_corner_profile_phase(marker, corners, count)
+    if count <= marker.count
+        expected_fallback = count == marker.count ? marker.fallback_after : !marker.fallback_after
+        (corners === nothing) == expected_fallback || throw(
+            ArgumentError("adaptive composite corner witness differs from the first crossing"),
+        )
+    end
+    return nothing
+end
 
 function _ace_vacuum_transition_marker(series)
     marker = series.first_vacuum_transition
@@ -89,18 +113,22 @@ function _ace_set_profile_series!(
     previous_series = st._boundary_series
     crossing_vacuum = (st._material === nothing) != (material === nothing)
     vacuum_history = _ace_vacuum_series(previous_series)
+    crossing_corners = _ace_crosses_corner_fallback(st.electrode_corners, corners)
+    corner_history = _ace_corner_series(previous_series)
+    if crossing_corners
+        _ace_corner_fallback_supported(st) ||
+            throw(ArgumentError("adaptive composite corner activation requires a grounded fallback"))
+    end
     vacuum_history ||
         crossing_vacuum ||
+        corner_history ||
+        crossing_corners ||
         st._material !== nothing ||
         throw(
             ArgumentError(
                 "adaptive composite coupled material history requires a dielectric exchange",
             ),
         )
-    (
-        isequal(corners, st.electrode_corners) ||
-        (corners !== nothing && st.electrode_corners !== nothing)
-    ) || throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
     if _camr_has_gauge(st.mesh)
         _acq_neumann_total(st.mesh, flux) == _acq_neumann_total(st.mesh, st.neumann_flux) ||
             throw(ArgumentError("gauged profile change must preserve total outward displacement"))
@@ -141,17 +169,27 @@ function _ace_set_profile_series!(
         marker = (count = next_count, vacuum_after = material === nothing)
         series = merge(series, (first_vacuum_transition = marker,))
     end
+    if corner_history
+        series = merge(
+            series,
+            (first_corner_transition = _ace_corner_transition_marker(previous_series),),
+        )
+    elseif crossing_corners
+        marker = (count = next_count, fallback_after = corners === nothing)
+        series = merge(series, (first_corner_transition = marker,))
+    end
     history = _ace_profile_history(st, old, count)
     phase = _ace_phase(st; include_transition = false)
-    if _ace_vacuum_series(series)
-        # The original vacuum reference and the dielectric conductor reaction
-        # are distinct. Keep the remesh part of their signed ledger across both.
+    if _ace_vacuum_series(series) || _ace_corner_series(series)
+        # Keep the original voltage reference and remesh offset even when
+        # the current reference has changed to the vacuum or grounded form.
         phase = _ace_with_electrode_phase(
             st,
             phase,
             st._initial_electrode_voltage_energy,
             st._electrode_regrid_offset;
-            vacuum_history = true,
+            vacuum_history = _ace_vacuum_series(series),
+            corner_history = _ace_corner_series(series),
         )
     end
     phase = merge(
@@ -159,7 +197,7 @@ function _ace_set_profile_series!(
         (epoch_start_time = st.time, epoch_start_step = st.step, profile_series = series),
     )
     phi = copy(state.phi)
-    _ace_physical_values(st, state, source; flux)
+    _ace_physical_values(st, state, source; flux, corners)
     _ace_phase_check(
         st,
         state,
