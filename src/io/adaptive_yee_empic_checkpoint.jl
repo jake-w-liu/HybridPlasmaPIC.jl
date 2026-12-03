@@ -49,6 +49,16 @@ const _AEP_PROFILED_TEMPERATURE_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_profiled_temperature_inflow_contact_v16
 const _AEP_PROFILED_DRIFT_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_profiled_drift_inflow_contact_v17
+const _AEP_MIXED_WALL_CHECKPOINT_FIELDS = (
+    _AEP_REGRID_CHECKPOINT_FIELDS...,
+    :subcycle_policy,
+    :last_subcycle,
+    :wall_laws,
+    :wall_seed,
+    :wall_runtime,
+    :wall_ledger,
+)
+const _AEP_MIXED_WALL_MOVER_POLICY = :synchronized_boris_whitney_rt0_stationary_mixed_wall_v18
 
 function _aep_inflow_checkpoint_configuration(inflow)
     profiled = _ye_profiled_thermal(inflow)
@@ -105,6 +115,7 @@ function _aep_checkpoint_mover(model; legacy_open = false)
            (legacy_open ? _AEP_OPEN_MOVER_POLICY : _AEP_OPEN_CONTACT_MOVER_POLICY) :
            _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
            _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
+           _aep_mixed(model) ? _AEP_MIXED_WALL_MOVER_POLICY :
            _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
            _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
            (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
@@ -172,10 +183,11 @@ function _aep_checkpoint_payload(model)
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
     thermal = _aep_thermal(model)
+    mixed = _aep_mixed(model)
     drifting_wall = _aep_drifting_wall(model)
     open = _aep_open(model)
     absorbing = _aep_capture(model)
-    extended_wall = thermal || absorbing
+    extended_wall = thermal || absorbing || mixed
     wall_trace = _aep_wall_trace(model)
     _aep_validate_particles(
         model.coupling,
@@ -227,6 +239,7 @@ function _aep_checkpoint_payload(model)
         field.magnetic,
     )
     version =
+        mixed ? 18 :
         _aep_drift_profiled_thermal(inflow) ? 17 :
         _aep_temperature_profiled_thermal(inflow) ? 16 :
         _aep_patched_thermal(inflow) ? 15 :
@@ -256,7 +269,7 @@ function _aep_checkpoint_payload(model)
                 last_regrid = deepcopy(model._last_regrid),
             ),
         )
-        if restitution || grouped || extended_wall
+        if !mixed && (restitution || grouped || extended_wall)
             state = merge(state, (; normal_restitution = deepcopy(model.normal_restitution)))
         end
         if grouped
@@ -280,7 +293,17 @@ function _aep_checkpoint_payload(model)
         elseif extended_wall
             state = merge(state, (subcycle_policy = nothing, last_subcycle = nothing))
         end
-        if thermal
+        if mixed
+            state = merge(
+                state,
+                (
+                    wall_laws = deepcopy(model.wall_laws),
+                    wall_seed = model.wall_seed,
+                    wall_runtime = model.wall_seed === nothing ? nothing : _collisional_runtime(),
+                    wall_ledger = _aep_mixed_wall_ledger(model, (model._wall_events,), model._particles),
+                ),
+            )
+        elseif thermal
             state = merge(
                 state,
                 (
@@ -470,10 +493,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
     thermal = _aep_thermal(model)
+    mixed = _aep_mixed(model)
     drifting_wall = _aep_drifting_wall(model)
     open = _aep_open(model)
     absorbing = _aep_capture(model)
-    extended_wall = thermal || absorbing
+    extended_wall = thermal || absorbing || mixed
     wall_trace = _aep_wall_trace(model)
     saved, remesh = _aep_unpack_checkpoint(saved, model)
     ohmic = model._sourced._material !== nothing
@@ -494,6 +518,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         !drift_profiled &&
         saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
+        mixed ? 18 :
         drift_profiled ? 17 :
         temperature_profiled ? 16 :
         patched ? 15 :
@@ -503,7 +528,9 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         drifting_wall ? 8 :
         absorbing ? 7 :
         thermal ? 6 : legacy_group ? 5 : restitution ? 4 : dynamic ? 3 : specular ? 2 : 1
-    required = if inflow !== nothing
+    required = if mixed
+        _AEP_MIXED_WALL_CHECKPOINT_FIELDS
+    elseif inflow !== nothing
         _AEP_THERMAL_INFLOW_CHECKPOINT_FIELDS
     elseif open
         _AEP_OPEN_CHECKPOINT_FIELDS
@@ -546,7 +573,14 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
             ),
         )
     end
-    if thermal
+    if mixed
+        runtime = model.wall_seed === nothing ? nothing : _collisional_runtime()
+        typeof(saved.wall_laws) === typeof(model.wall_laws) &&
+            isequal(saved.wall_laws, model.wall_laws) &&
+            saved.wall_seed === model.wall_seed &&
+            isequal(saved.wall_runtime, runtime) ||
+            throw(ArgumentError("adaptive EMPIC mixed wall law, seed or RNG runtime differs"))
+    elseif thermal
         saved.wall_temperature isa _AdaptiveYeeFaceVectors &&
             isequal(saved.wall_temperature, model.wall_temperature) &&
             saved.wall_seed === model.wall_seed &&
@@ -565,7 +599,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         (grouped || saved.subcycle_policy === nothing) ||
             throw(ArgumentError("adaptive EMPIC checkpoint has dangling wall subcycle policy"))
     end
-    if restitution || grouped || extended_wall
+    if !mixed && (restitution || grouped || extended_wall)
         saved.normal_restitution isa typeof(model.normal_restitution) &&
             isequal(saved.normal_restitution, model.normal_restitution) ||
             throw(ArgumentError("adaptive EMPIC checkpoint wall restitution coefficients differ"))
@@ -666,7 +700,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     end
     opening = _aep_opening_context(model, emission, field.step, particles; trace)
     _aep_validate_wall_events(model, events, particles, field.step, field.last_dt; opening)
-    if thermal
+    if mixed
+        ledger = _aep_mixed_wall_ledger(model, (events,), particles)
+        typeof(saved.wall_ledger) === typeof(ledger) && isequal(saved.wall_ledger, ledger) ||
+            throw(ArgumentError("adaptive EMPIC mixed wall heat, impulse or rounding differs"))
+    elseif thermal
         ledger = _aep_thermal_ledger(model, events, particles)
         typeof(saved.wall_ledger) === typeof(ledger) && isequal(saved.wall_ledger, ledger) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal wall heat or impulse differs"))
