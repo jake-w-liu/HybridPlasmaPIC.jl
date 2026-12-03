@@ -234,14 +234,13 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux =
     # Cells at one level share a geometric stencil. Scaled stencils are
     # shared by all leaves having the same level and material.
     by_level = Dict{Int,Matrix{_CompositeQ}}()
-    by_material = coefficients === nothing ? Dict{Int,Int}() : Dict{Tuple{Int,_CompositeQ},Int}()
+    by_material = Dict{Tuple{Int,_CompositeQ},Int}()
     stencils = Matrix{_CompositeQ}[]
     stencil_index = Vector{Int}(undef, length(mesh.addresses))
     unit = one(_CompositeQ)
     for (k, (level, _)) in enumerate(mesh.addresses)
         coefficient = coefficients === nothing ? unit : coefficients[k]
-        key = coefficients === nothing ? level : (level, coefficient)
-        stencil_index[k] = get!(by_material, key) do
+        stencil_index[k] = get!(by_material, (level, coefficient)) do
             element = get!(by_level, level) do
                 _acq_element(mesh.lower[k], mesh.upper[k])
             end

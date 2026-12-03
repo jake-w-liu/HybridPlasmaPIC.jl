@@ -12,6 +12,10 @@ struct _Splines
     knots::Vector{Float64}
     spans::Vector{_Span}
     x::Vector{Float64}
+
+    function _Splines(edges, knots, spans::Vector{_Span}, x)
+        return new(edges, knots, spans, x)
+    end
 end
 
 function _splines(edges)

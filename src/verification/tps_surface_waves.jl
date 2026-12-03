@@ -7,6 +7,7 @@ module TPSSurfaceWaves
 
 import ..TPSSurface as ES
 using ..TPSSurface: MatchedFamily
+using ..TPSLinearIV: _fft_padding
 
 include("tps_surface_waves/equilibrium.jl")
 include("tps_surface_waves/longitudinal.jl")

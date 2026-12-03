@@ -21,6 +21,25 @@ struct LayerResponse
     anchor::Int
     nv::Int
     table_bytes::Int
+
+    function LayerResponse(
+        ell,
+        a,
+        family,
+        basis,
+        B,
+        static,
+        rowscale,
+        tables::Vector{_PopulationTable},
+        t,
+        tw,
+        normalization,
+        anchor,
+        nv,
+        bytes,
+    )
+        return new(ell, a, family, basis, B, static, rowscale, tables, t, tw, normalization, anchor, nv, bytes)
+    end
 end
 
 # A bucket finds the first plausible interval; only the handful of knots in

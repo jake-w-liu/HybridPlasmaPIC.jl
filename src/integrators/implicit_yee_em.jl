@@ -50,6 +50,13 @@ _pyee_common_report(report::RelativisticYeeSolveReport) = report.solve
 struct _CompatibleYeeRelativisticWork
     before::Vector{NTuple{2,Rational{BigInt}}}
     after::Vector{NTuple{2,Rational{BigInt}}}
+
+    function _CompatibleYeeRelativisticWork(
+        before::Vector{NTuple{2,Rational{BigInt}}},
+        after::Vector{NTuple{2,Rational{BigInt}}},
+    )
+        return new(before, after)
+    end
 end
 
 _pyee_gamma_arrays(::Nothing) = ()

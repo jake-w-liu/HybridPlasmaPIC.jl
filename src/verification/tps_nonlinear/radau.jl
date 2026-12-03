@@ -40,7 +40,7 @@ struct WaveState
     E::Vector{ComplexF64}
     vb::Vector{Float64}
     gb::Matrix{ComplexF64}    # weighted beam modes; no extra velocity spacing
-    function WaveState(ss, k0, frame, E, vb, gb)
+    function WaveState(ss::Vector{Population}, k0, frame, E, vb, gb)
         !isempty(ss) &&
             !isempty(E) &&
             size(gb) == (length(vb), length(E)) &&

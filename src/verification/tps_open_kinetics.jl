@@ -52,6 +52,29 @@ struct ColdCore
     rates::Vector{Float64}
     frequencies::Vector{Float64}
     vertices::Matrix{ComplexF64}
+
+    function ColdCore(
+        n,
+        d,
+        nx,
+        parity,
+        diagonal::Vector{Matrix{Float64}},
+        lower,
+        upper,
+        densityroot::Vector{Matrix{Float64}},
+        mirror,
+        left,
+        right,
+        absv,
+        rates,
+        frequencies,
+        vertices,
+    )
+        return new(
+            n, d, nx, parity, diagonal, lower, upper, densityroot, mirror, left, right,
+            absv, rates, frequencies, vertices,
+        )
+    end
 end
 
 """
@@ -174,7 +197,7 @@ function cold_action(c::ColdCore, λ, F::AbstractVecOrMat; diagnostics = false)
     m = n * d
     size(F, 1) in (3m, 5m) && size(F, 2) > 0 && all(isfinite, F) ||
         throw(ArgumentError("invalid DG field"))
-    E = reshape(complex(F), size(F, 1), :)
+    E = reshape(complex(F), size(F, 1), size(F, 2))
     nr = size(E, 2)
     current = zeros(ComplexF64, 3m, nr)
     norm2 = zeros(nr)

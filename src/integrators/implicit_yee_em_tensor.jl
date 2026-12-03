@@ -147,7 +147,9 @@ function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
                     if !iszero(bound_scale)
                         # The three-moving-axis rule has signed weights.
                         bound = bound_scale * abs(coefficient)
-                        next, _ = _yee_difference_indices(i, c, g, true)
+                        indices = _yee_difference_indices(i, c, g, true)
+                        indices === nothing && error("compatible Yee current has no spatial edge")
+                        next = first(indices)
                         w.kinematic_bound[i] += bound
                         w.kinematic_bound[next] += bound
                     end

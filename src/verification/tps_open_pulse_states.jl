@@ -90,6 +90,10 @@ struct OrbitMemory
     state::Array{ComplexF64,3}
     history::Array{ComplexF64,3}
     force::Array{ComplexF64,3}
+
+    function OrbitMemory(geo, drive, vertex, kernels::Vector{LegKernel}, mass, invmass, state, history, force)
+        return new(geo, drive, vertex, kernels, mass, invmass, state, history, force)
+    end
 end
 function _orbit_memory(g, o, f, df, s, sig, h)
     o = _split(o, h)
@@ -201,6 +205,16 @@ struct ColdMemory
     ups::Vector{Vector{Matrix{ComplexF64}}}
     state::Array{ComplexF64,3}
     history::Array{ComplexF64,3}
+
+    function ColdMemory(
+        core,
+        lus::Vector{Vector{LU{ComplexF64,Matrix{ComplexF64},Vector{Int}}}},
+        ups::Vector{Vector{Matrix{ComplexF64}}},
+        state,
+        history,
+    )
+        return new(core, lus, ups, state, history)
+    end
 end
 function _cold_memory(c, s)
     block = c.d * c.nx
