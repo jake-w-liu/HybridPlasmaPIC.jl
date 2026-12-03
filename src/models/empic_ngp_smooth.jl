@@ -3,6 +3,13 @@
 struct _EMPIC1DNGPChart{T<:Union{Float32,Float64},P<:NamedTuple}
     plan::_EMPIC1DNGPLocalization{T,P}
     charge::Vector{T}
+
+    function _EMPIC1DNGPChart(
+        plan::_EMPIC1DNGPLocalization{T,P},
+        charge::Vector{T},
+    ) where {T<:Union{Float32,Float64},P<:NamedTuple}
+        return new{T,P}(plan, charge)
+    end
 end
 
 function _empic1d_ngp_trial_context(stage, chart::_EMPIC1DNGPChart, mobile, h, radiation)
@@ -399,6 +406,6 @@ function empic1d_ngp_trial(
         phase = phase,
         work = work,
     )
-    _ec_charge!(meter, :report_cells, _ec_report_cells(result))
+    _ec_charge!(meter, :report_cells, _ec_report_cells((result, plan.crossings, plan.phase)))
     return merge(result, (costs = _ec_costs(meter),))
 end

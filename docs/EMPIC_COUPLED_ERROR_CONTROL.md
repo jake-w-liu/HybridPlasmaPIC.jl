@@ -291,7 +291,7 @@ only in the detached output of that operation.
 
 ## One-sided smooth NGP candidate
 
-`HybridPlasmaPIC.empic1d_ngp_trial(grid, species, owners, fields, horizon, proposal)`
+`empic1d_ngp_trial(grid, species, owners, fields, horizon, proposal)`
 runs one complete candidate, through the selected smooth horizon and any
 simultaneous crossing at its end. Give `fields = (Ex=Ex, Ey=Ey, Bz=Bz)`
 at the common full-time origin with incoming Gauss already satisfied.
