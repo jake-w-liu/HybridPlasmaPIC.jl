@@ -69,6 +69,15 @@ nonnegative. Each iteration budget is a positive integer below
 
 ## Accepted state and work
 
+With nonzero operator resistivity, Faraday uses the total electric
+cochain and the ion orbit gathers its difference with the exact resistive
+cochain. This applies the electron-ion friction force with opposite sign
+using the same gather as the electric force. The result adds
+`ohmic.electric` and nonnegative `ohmic.joule_work` from the accepted
+midpoint. The change in magnetic plus ion kinetic energy, plus Joule
+work, equals the signed face, edge, orbit and velocity-rounding residual
+work. A zero-duration step has zero Joule work.
+
 After a first candidate meets the tolerances, recompute the orbit solves,
 deposit, ideal Hall row and both residuals from the original state and the
 stored candidate electric field. Match every final ion to its lifted

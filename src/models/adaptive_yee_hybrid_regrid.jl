@@ -19,6 +19,8 @@ function _ayhym_require_regrid_domain(before, after)
     return nothing
 end
 
+_ayhym_transfer_density(value::_CompositeQ, before, after) = value
+
 function _ayhym_transfer_density(values::Vector{_CompositeQ}, before, after)
     first_value = first(values)
     all(==(first_value), values) && return fill(first_value, length(after.addresses))
@@ -44,7 +46,11 @@ function _ayhym_prepare_regrid(
     before.mesh.refinements != mesh.refinements ||
         throw(ArgumentError("adaptive Yee hybrid transfer requires a different mesh"))
     after = AdaptiveYeeCoupling(mesh)
-    operator = AdaptiveYeeHallInduction{T}(after)
+    resistivity = context.operator._resistivity
+    if resistivity isa Vector{_CompositeQ}
+        resistivity = _ayhym_transfer_density(resistivity, before.mesh, after.mesh)
+    end
+    operator = AdaptiveYeeHallInduction{T}(after; resistivity)
     density = _ayhym_transfer_density(context.density, before.mesh, after.mesh)
     old = context.phase
     magnetic = map(only, _ayc_transfer_face_cochains(before, after, (old.magnetic,)))
@@ -74,7 +80,8 @@ function _ayhym_prepare_regrid(
     )
     previous = context.remesh
     if previous === nothing
-        meshes = Tuple[after.mesh.refinements]
+        meshes = Vector{Tuple}(undef, 1)
+        meshes[1] = after.mesh.refinements
         mesh_work = report.mesh_work
     else
         energy_before == previous.last.magnetic_energy_after ||

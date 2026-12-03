@@ -1,20 +1,27 @@
 const _AYHYM_CHECKPOINT_FIELDS = (:integrator, :schema_version, :policy, :configuration, :phase)
 const _AYHYM_COMMON_PHASE_FIELDS =
     (:time, :step, :magnetic, :electric, :ions, :paths, :current, :receipt)
-const _AYHYM_PHASE_FIELDS = (_AYHYM_COMMON_PHASE_FIELDS..., :previous)
-const _AYHYM_PATH_PHASE_FIELDS =
-    (_AYHYM_COMMON_PHASE_FIELDS..., :ion_charge_density, :live_leaf_charge, :previous)
 const _AYHYM_CHECKPOINT_POLICY = :periodic_prescribed_density_latest_transition_v1
 const _AYHYM_PATH_CHECKPOINT_POLICY = :periodic_path_density_latest_transition_v1
 const _AYHYM_REGRID_CHECKPOINT_FIELDS =
     (_AYHYM_CHECKPOINT_FIELDS..., :origin, :meshes, :mesh_work, :last_regrid)
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
-function _ayhym_checkpoint_format(density)
+function _ayhym_checkpoint_format(operator, density)
+    if operator._resistivity !== nothing
+        return density isa AdaptiveYeePathIonDensity ?
+               (5, :periodic_resistive_path_density_v1) :
+               (4, :periodic_resistive_prescribed_density_v1)
+    end
     if density isa AdaptiveYeePathIonDensity
         return (2, _AYHYM_PATH_CHECKPOINT_POLICY)
     end
     return (1, _AYHYM_CHECKPOINT_POLICY)
+end
+
+function _ayhym_regrid_format(operator)
+    return operator._resistivity === nothing ?
+           (3, _AYHYM_REGRID_CHECKPOINT_POLICY) : (6, :periodic_resistive_completed_remesh_v1)
 end
 
 function _ayhym_configuration(
@@ -34,10 +41,13 @@ function _ayhym_configuration(
         refinements = coupling.mesh.refinements,
         dt,
     )
-    if density isa AdaptiveYeePathIonDensity
-        return (; geometry..., background_charge_density = density.background, controls)
+    configuration = if density isa AdaptiveYeePathIonDensity
+        (; geometry..., background_charge_density = density.background, controls)
+    else
+        (; geometry..., ion_charge_density = density, controls)
     end
-    return (; geometry..., ion_charge_density = density, controls)
+    resistivity = operator._resistivity
+    return resistivity === nothing ? configuration : (; configuration..., resistivity)
 end
 
 function _ayhym_configuration(context::_AdaptiveYeeHybridContext, dt, controls)
@@ -47,7 +57,7 @@ end
 _ayhym_checkpoint_phase(state) = (; _ayhym_phase_data(state)..., state.previous)
 
 function _ayhym_fixed_checkpoint(context, dt, controls)
-    schema_version, policy = _ayhym_checkpoint_format(context.density)
+    schema_version, policy = _ayhym_checkpoint_format(context.operator, context.density)
     return (
         integrator = :adaptive_yee_hybrid_pic,
         schema_version = schema_version,
@@ -63,10 +73,11 @@ function _ayhym_checkpoint_snapshot(model)
     if remesh === nothing
         return deepcopy(_ayhym_fixed_checkpoint(context, model.dt, model._controls))
     end
+    schema_version, policy = _ayhym_regrid_format(context.operator)
     return deepcopy((
         integrator = :adaptive_yee_hybrid_pic,
-        schema_version = 3,
-        policy = _AYHYM_REGRID_CHECKPOINT_POLICY,
+        schema_version = schema_version,
+        policy = policy,
         configuration = _ayhym_configuration(context, model.dt, model._controls),
         phase = _ayhym_checkpoint_phase(context.phase),
         origin = remesh.origin,
@@ -114,8 +125,13 @@ function _ayhym_checkpoint_validate_storage(
     dt;
     remesh::Bool = false,
 ) where {T}
-    phase_fields =
-        density isa AdaptiveYeePathIonDensity ? _AYHYM_PATH_PHASE_FIELDS : _AYHYM_PHASE_FIELDS
+    fields = _AYHYM_COMMON_PHASE_FIELDS
+    if density isa AdaptiveYeePathIonDensity
+        fields = (fields..., :ion_charge_density, :live_leaf_charge)
+    end
+    resistive = operator._resistivity !== nothing
+    resistive && (fields = (fields..., :ohmic))
+    phase_fields = (fields..., :previous)
     _validate_checkpoint_container(phase, phase_fields)
     keys(phase) == phase_fields ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint phase keys differ"))
@@ -145,6 +161,18 @@ function _ayhym_checkpoint_validate_storage(
     _ayhi_magnetic_values(operator, phase.magnetic)
     length(phase.electric) == length(topology.edges) && all(isfinite, phase.electric) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint electric cochain differs"))
+    if resistive
+        ohmic = phase.ohmic
+        ohmic isa _AYHYMOhmic &&
+            length(ohmic.electric) == length(topology.edges) &&
+            all(isfinite, ohmic.electric) &&
+            isfinite(ohmic.joule_work) && ohmic.joule_work >= 0 ||
+            throw(ArgumentError("adaptive Yee hybrid checkpoint resistive work is invalid"))
+        if phase.receipt === nothing
+            all(iszero, ohmic.electric) && iszero(ohmic.joule_work) ||
+                throw(ArgumentError("adaptive Yee hybrid stationary phase has resistive work"))
+        end
+    end
     _ayhy_ions(coupling, phase.ions, T)
     finite_paths = all(phase.paths) do path
         all(isfinite, path.start) && all(isfinite, path.finish) && isfinite(path.charge)
@@ -178,7 +206,7 @@ function _ayhym_fixed_checkpoint_candidate(
     controls,
 ) where {T}
     _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
-    schema_version, policy = _ayhym_checkpoint_format(density)
+    schema_version, policy = _ayhym_checkpoint_format(operator, density)
     keys(saved) == _AYHYM_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
         saved.schema_version === schema_version &&
@@ -219,12 +247,12 @@ end
 
 function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, controls) where {T}
     _validate_checkpoint_container(origin, _AYHYM_CHECKPOINT_FIELDS)
-    version, policy = _ayhym_checkpoint_format(target.density)
+    version, policy = _ayhym_checkpoint_format(target.operator, target.density)
     keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
         origin.integrator === :adaptive_yee_hybrid_pic &&
         origin.schema_version === version &&
         origin.policy === policy ||
-        throw(ArgumentError("adaptive Yee hybrid remesh origin has a different density policy"))
+        throw(ArgumentError("adaptive Yee hybrid remesh origin has a different Hall policy"))
     path_density = target.density isa AdaptiveYeePathIonDensity
     density_key = path_density ? :background_charge_density : :ion_charge_density
     configuration = origin.configuration
@@ -242,9 +270,14 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     profile = getproperty(configuration, density_key)
     profile isa Vector{_CompositeQ} ||
         throw(ArgumentError("adaptive Yee hybrid remesh origin has invalid density storage"))
+    resistivity = get(configuration, :resistivity, nothing)
+    if target.operator._resistivity !== nothing
+        resistivity isa Union{_CompositeQ,Vector{_CompositeQ}} ||
+            throw(ArgumentError("adaptive Yee hybrid remesh origin has invalid resistivity storage"))
+    end
     mesh = _camr_rebuild(target_mesh, configuration.refinements)
     coupling = AdaptiveYeeCoupling(mesh)
-    operator = AdaptiveYeeHallInduction{T}(coupling)
+    operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     input = path_density ? AdaptiveYeePathIonDensity(profile) : profile
     density = _ayhym_density(input, length(mesh.addresses))
     return _ayhym_fixed_checkpoint_candidate(origin, operator, coupling, density, dt, controls)
@@ -257,10 +290,11 @@ function _ayhym_regrid_checkpoint_candidate(
     controls,
 ) where {T}
     _validate_checkpoint_container(saved, _AYHYM_REGRID_CHECKPOINT_FIELDS)
+    schema_version, policy = _ayhym_regrid_format(target.operator)
     keys(saved) == _AYHYM_REGRID_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
-        saved.schema_version === 3 &&
-        saved.policy === _AYHYM_REGRID_CHECKPOINT_POLICY &&
+        saved.schema_version === schema_version &&
+        saved.policy === policy &&
         saved.meshes isa Vector{Tuple} &&
         !isempty(saved.meshes) &&
         saved.mesh_work isa _CompositeQ &&
@@ -322,7 +356,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _amv_mode(T)
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
-    if saved.schema_version === 3
+    if saved.schema_version === 3 || saved.schema_version === 6
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(

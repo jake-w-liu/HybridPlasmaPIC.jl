@@ -22,6 +22,8 @@ const _AYHYMPrevious{T} =
 const _AYHYMDensity =
     @NamedTuple{ion_charge_density::Vector{_CompositeQ}, live_leaf_charge::Vector{_CompositeQ}}
 
+const _AYHYMOhmic = @NamedTuple{electric::Vector{_CompositeQ}, joule_work::_CompositeQ}
+
 const _AYHYMReceipt{T} = @NamedTuple{
     dt::T,
     iterations::Int,
@@ -59,6 +61,25 @@ struct _AdaptiveYeeHybridPhase{T}
     receipt::Union{Nothing,_AYHYMReceipt{T}}
     previous::Union{Nothing,_AYHYMPrevious{T}}
     density::Union{Nothing,_AYHYMDensity}
+    ohmic::Union{Nothing,_AYHYMOhmic}
+
+    function _AdaptiveYeeHybridPhase{T}(
+        time::T,
+        step::Int,
+        magnetic::Vector{_CompositeQ},
+        electric::Vector{T},
+        ions::Vector{_AdaptiveYeeHybridIon{T}},
+        paths::Vector{_AYHYMPath},
+        current::_AYHYMCurrent,
+        receipt::Union{Nothing,_AYHYMReceipt{T}},
+        previous::Union{Nothing,_AYHYMPrevious{T}},
+        density::Union{Nothing,_AYHYMDensity},
+        ohmic::Union{Nothing,_AYHYMOhmic},
+    ) where {T}
+        return new{T}(
+            time, step, magnetic, electric, ions, paths, current, receipt, previous, density, ohmic,
+        )
+    end
 end
 
 struct _AYHYMRegridReport{T}
@@ -76,6 +97,12 @@ struct _AYHYMPendingRegrid{T}
     meshes::Vector{Tuple}
     last::_AYHYMRegridReport{T}
     mesh_work::_CompositeQ
+
+    function _AYHYMPendingRegrid(
+        origin::NamedTuple, meshes::Vector{Tuple}, last::_AYHYMRegridReport{T}, mesh_work::_CompositeQ,
+    ) where {T}
+        return new{T}(origin, meshes, last, mesh_work)
+    end
 end
 
 struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupling{T}}
@@ -89,13 +116,14 @@ end
 """
     AdaptiveYeeHybridPIC(mesh, magnetic, ions, ion_charge_density;
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
-                         max_iterations, max_orbit_iterations)
+                         max_iterations, max_orbit_iterations, resistivity=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
-[`AdaptiveYeePathIonDensity`](@ref) policy. Advance via `step!(model)`
-at the represented interval `dt`. Read a detached accepted state with
-`adaptive_yee_hybrid_state(model)`.
+[`AdaptiveYeePathIonDensity`](@ref) policy. An optional nonnegative
+resistivity adds electron-ion friction and magnetic Joule loss. Advance
+via `step!(model)` at the represented interval `dt`. Read a detached
+accepted state with `adaptive_yee_hybrid_state(model)`.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -121,19 +149,24 @@ function _ayhym_density(policy::AdaptiveYeePathIonDensity, count)
 end
 
 function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
-    paths = _AYHYMPath[
-        (;
+    paths = Vector{_AYHYMPath}(undef, length(solved.orbits))
+    for (i, orbit) in enumerate(solved.orbits)
+        paths[i] = (;
             start = orbit.trajectory.start,
             finish = orbit.trajectory.finish,
             charge = orbit.trajectory.charge,
-        ) for orbit in solved.orbits
-    ]
+        )
+    end
     deposited = solved.current
     current = (; deposited.charge_before, deposited.charge_after, deposited.impulse)
-    density = if hasproperty(solved, :ion_charge_density)
-        (; solved.ion_charge_density, solved.live_leaf_charge)
-    else
+    charge_density = get(solved, :ion_charge_density, nothing)
+    density = if charge_density === nothing
         nothing
+    else
+        live_charge = get(solved, :live_leaf_charge, nothing)
+        charge_density isa Vector{_CompositeQ} && live_charge isa Vector{_CompositeQ} ||
+            throw(ArgumentError("adaptive Yee hybrid solution has invalid path density storage"))
+        (ion_charge_density = charge_density, live_leaf_charge = live_charge)
     end
     return _AdaptiveYeeHybridPhase{T}(
         time,
@@ -146,6 +179,7 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
         iszero(solved.receipt.dt) ? nothing : solved.receipt,
         previous,
         density,
+        get(solved, :ohmic, nothing),
     )
 end
 
@@ -161,6 +195,7 @@ function AdaptiveYeeHybridPIC(
     velocity_atol::_AycScalar,
     max_iterations::Integer,
     max_orbit_iterations::Integer,
+    resistivity = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -168,7 +203,7 @@ function AdaptiveYeeHybridPIC(
     stored_dt = _ayhym_duration(T, dt)
     stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
     coupling = AdaptiveYeeCoupling(mesh)
-    operator = AdaptiveYeeHallInduction{T}(coupling)
+    operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
     initial = adaptive_yee_hybrid_step(
         operator,
@@ -246,7 +281,8 @@ end
 function _ayhym_phase_data(s)
     state = (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
     density = s.density
-    return density === nothing ? state : (; state..., density...)
+    density === nothing || (state = (; state..., density...))
+    return s.ohmic === nothing ? state : (; state..., s.ohmic)
 end
 
 """Return a detached snapshot of the accepted fields, ions, charge and signed work."""
@@ -257,13 +293,15 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
         state = (; model.dt, _ayhym_phase_data(context.phase)...)
         remesh = context.remesh
         remesh === nothing && return deepcopy(state)
-        return deepcopy((;
+        pending = (;
             state...,
             remesh.mesh_work,
             last_regrid = _ayhym_regrid_report(remesh.last),
             last_physical_receipt = remesh.origin.phase.receipt,
             physical_refinements = remesh.origin.configuration.refinements,
-        ))
+        )
+        ohmic = get(remesh.origin.phase, :ohmic, nothing)
+        return deepcopy(ohmic === nothing ? pending : (; pending..., last_physical_ohmic = ohmic))
     finally
         _ayhym_release(model)
     end

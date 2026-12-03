@@ -1,19 +1,26 @@
 """
-    AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3})
+    AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3}; resistivity=nothing)
 
 Prepare the exact Whitney edge and Raviart–Thomas face mass forms on a
 fixed adaptive Yee fan. The Hall spatial operator uses normalized unit
 magnetic permeability and the topology's homogeneous PEC and periodic masks.
 Pass positive prescribed ion charge density to `adaptive_yee_hall_induction`.
+`resistivity` accepts a nonnegative scalar or one intensive value per
+canonical leaf. Resistive electric work uses the same Whitney mass as Ampère.
 """
 struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
     topology::AdaptiveYeeTopology{T}
     _hodge::_AdaptiveYeeHodge{_AdaptiveYeeFanForm}
     _tetrahedra::Vector{Vector{_AycTetrahedron}}
+    _resistivity::Union{Nothing,_CompositeQ,Vector{_CompositeQ}}
 
-    function AdaptiveYeeHallInduction{T}(coupling::AdaptiveYeeCoupling{T}) where {T}
+    function AdaptiveYeeHallInduction{T}(
+        coupling::AdaptiveYeeCoupling{T};
+        resistivity = nothing,
+    ) where {T}
         topology = coupling.topology
         tetrahedra = coupling.tetrahedra
+        resistance = _ayhi_resistivity(resistivity, length(topology.addresses))
         geometry = _amv_hodge(topology, nothing, nothing)
         electric = _ayh_fan_form(geometry.electric, tetrahedra, nothing, Val(:electric))
         magnetic = _ayh_fan_form(geometry.magnetic, tetrahedra, nothing, Val(:magnetic))
@@ -24,12 +31,26 @@ struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
             geometry.free_faces,
             geometry.free_vertices,
         )
-        return new{T}(topology, hodge, tetrahedra)
+        return new{T}(topology, hodge, tetrahedra, resistance)
     end
 end
 
-function AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3,T}) where {T}
-    return AdaptiveYeeHallInduction{T}(AdaptiveYeeCoupling(mesh))
+function AdaptiveYeeHallInduction(
+    mesh::CartesianAMRHierarchy{3,T};
+    resistivity = nothing,
+) where {T}
+    return AdaptiveYeeHallInduction{T}(AdaptiveYeeCoupling(mesh); resistivity)
+end
+
+_ayhi_resistivity(::Nothing, count) = nothing
+
+function _ayhi_resistivity(profile, count)
+    values = _amv_leaf_values(profile, count, "Hall resistivity")
+    all(>=(zero(_CompositeQ)), values) ||
+        throw(ArgumentError("adaptive Hall resistivity must be nonnegative"))
+    value = first(values)
+    all(==(value), values) || return values
+    return iszero(value) ? nothing : value
 end
 
 # Normalized degree-three tetrahedral weights. The outer product of an affine
@@ -248,7 +269,11 @@ pass the weak ion edge current rate, in canonical edge order, with zero
 constrained PEC rows. Its Whitney reconstruction contributes
 `-(J_i × B)/nq`, and the result includes the input rate and reconstructed
 edge current. Divide any deposited current impulse by its path interval
-before supplying the rate. Evaluation leaves the inputs untouched.
+before supplying the rate. A resistive operator includes the exact
+`resistive_electric`, `resistive_load` and nonnegative `joule_power`.
+Its magnetic energy rate includes that loss, and the reported ion
+mechanical power remains the ideal Hall pairing. Evaluation leaves the
+inputs untouched.
 """
 function adaptive_yee_hall_induction(
     operator::AdaptiveYeeHallInduction,
@@ -285,17 +310,54 @@ function _ayhi_inverse_density(operator::AdaptiveYeeHallInduction, ion_charge_de
     return map(inv, density)
 end
 
-function _ayhi_induction(
+function _ayhi_ampere(operator, b)
+    magnetic_dual = _ayh_apply(operator._hodge.magnetic, b)
+    current_load = _amv_adjoint_curl_rows(operator, magnetic_dual)
+    current = _ayhi_edge_solve(operator, current_load, "Ampère current")
+    return (; magnetic_dual, current_load, current)
+end
+
+_ayhi_ohmic(operator, ampere, ::Nothing) = nothing
+
+function _ayhi_ohmic(operator, ampere, η::_CompositeQ)
+    electric = η * ampere.current
+    load = η * ampere.current_load
+    power = _ayh_dot(ampere.current, load)
+    power >= 0 || throw(ArgumentError("adaptive Hall Joule power is negative"))
+    return (; electric, load, power)
+end
+
+function _ayhi_ohmic(operator, ampere, η::Vector{_CompositeQ})
+    form = operator._hodge.electric
+    free = operator._hodge.free_edges
+    load = fill(zero(_CompositeQ), length(free))
+    for cell in eachindex(form.blocks, η)
+        block, weight = form.blocks[cell], η[cell]
+        iszero(weight) && continue
+        for (j, source) in enumerate(block.entities)
+            value = weight * ampere.current[source]
+            iszero(value) && continue
+            for (i, target) in enumerate(block.entities)
+                free[target] && (load[target] += block.matrix[i, j] * value)
+            end
+        end
+    end
+    electric = _ayhi_edge_solve(operator, load, "resistive electric load")
+    power = _ayh_dot(ampere.current, load)
+    power >= 0 || throw(ArgumentError("adaptive Hall Joule power is negative"))
+    return (; electric, load, power)
+end
+
+function _ayhi_ideal_induction(
     operator::AdaptiveYeeHallInduction,
     b,
     inverse_density,
     ion_velocity,
     ion_current::Union{Nothing,_AdaptiveYeeWeakIonCurrent},
+    ampere,
 )
     topology, hodge = operator.topology, operator._hodge
-    magnetic_dual = _ayh_apply(hodge.magnetic, b)
-    current_load = _amv_adjoint_curl_rows(operator, magnetic_dual)
-    current = _ayhi_edge_solve(operator, current_load, "Ampère current")
+    (; magnetic_dual, current_load, current) = ampere
     loads = _ayhi_load(operator, current, b, inverse_density, ion_velocity, ion_current)
     hall_load, motional_load = loads.hall_load, loads.motional_load
     motion_active = ion_velocity !== nothing || ion_current !== nothing
@@ -343,6 +405,38 @@ function _ayhi_induction(
     )
 end
 
+_ayhi_complete_induction(operator, ideal, ampere, ::Nothing) = ideal
+
+function _ayhi_complete_induction(operator, ideal, ampere, ohmic)
+    electric = ideal.electric + ohmic.electric
+    magnetic_rate = map(-, adaptive_yee_curl(operator.topology, electric))
+    divergence_rate = adaptive_yee_divergence(operator.topology, magnetic_rate)
+    magnetic_energy_rate = _ayh_dot(ampere.magnetic_dual, magnetic_rate)
+    all(iszero, divergence_rate) &&
+        all(i -> operator._hodge.free_faces[i] || iszero(magnetic_rate[i]), eachindex(magnetic_rate)) &&
+        _ayh_dot(ampere.current_load, ohmic.electric) == ohmic.power &&
+        magnetic_energy_rate == ideal.magnetic_energy_rate - ohmic.power ||
+        throw(ArgumentError("adaptive Hall induction violated its exact resistive work pairing"))
+    return (;
+        ideal...,
+        electric,
+        magnetic_rate,
+        divergence_rate,
+        magnetic_energy_rate,
+        ideal_electric = ideal.electric,
+        resistive_electric = ohmic.electric,
+        resistive_load = ohmic.load,
+        joule_power = ohmic.power,
+    )
+end
+
+function _ayhi_induction(operator, b, inverse_density, ion_velocity, ion_current)
+    ampere = _ayhi_ampere(operator, b)
+    ideal = _ayhi_ideal_induction(operator, b, inverse_density, ion_velocity, ion_current, ampere)
+    ohmic = _ayhi_ohmic(operator, ampere, operator._resistivity)
+    return _ayhi_complete_induction(operator, ideal, ampere, ohmic)
+end
+
 _ayhi_maxabs(values) = maximum(abs, values; init = zero(_CompositeQ))
 
 function _ayhi_midpoint_result(
@@ -359,6 +453,7 @@ function _ayhi_midpoint_result(
 )
     topology, hodge = operator.topology, operator._hodge
     magnetic_energy_before = _amv_square_sum(hodge.magnetic, before) / 2
+    joule_work = zero(_CompositeQ)
     if iszero(dt)
         magnetic_energy_after = magnetic_energy_before
         energy_change =
@@ -393,7 +488,8 @@ function _ayhi_midpoint_result(
         midpoint_hall_work = h * original.hall_work
         midpoint_motional_magnetic_work = h * original.motional_magnetic_rate
         midpoint_ion_mechanical_work = h * original.ion_mechanical_power
-        paired_energy_change = midpoint_motional_magnetic_work + residual_work
+        joule_work = h * get(original, :joule_power, zero(_CompositeQ))
+        paired_energy_change = midpoint_motional_magnetic_work + residual_work - joule_work
         iszero(midpoint_hall_work) &&
             midpoint_motional_magnetic_work == -midpoint_ion_mechanical_work &&
             energy_change == paired_energy_change == applied_magnetic_work ||
@@ -415,6 +511,9 @@ function _ayhi_midpoint_result(
         midpoint_motional_magnetic_work,
         midpoint_ion_mechanical_work,
     )
+    if operator._resistivity !== nothing
+        receipt = (; receipt..., joule_work)
+    end
     return (; magnetic = after, electric, receipt)
 end
 
@@ -430,6 +529,7 @@ Set an absolute tolerance in face-flux units, a dimensionless relative
 tolerance in `[0, 1)`, and a positive Int-sized Picard budget with room for
 one final spatial evaluation. Acceptance uses the original face equation
 and an independently recomputed receipt of motional and residual work.
+A resistive operator also reports the nonnegative midpoint Joule work.
 The optional ion velocity or weak ion current rate has the spatial
 operator's prescribed semantics and stays fixed throughout the step.
 A true zero duration returns the input flux in detached exact storage.
@@ -462,7 +562,7 @@ function adaptive_yee_hall_midpoint(
     inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
     velocity, rate = _ayhi_ion_sources(operator, ion_velocity, weak_ion_current)
     tolerance = _exact_rational(atol) + _exact_rational(rtol) * _ayhi_maxabs(before)
-    electric = zeros(T, length(operator.topology.edges))
+    electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))
     if iszero(stored_dt)
         return _ayhi_midpoint_result(
             operator,
@@ -480,7 +580,7 @@ function adaptive_yee_hall_midpoint(
 
     h = _exact_rational(stored_dt)
     ion_current = _ayhi_reconstruct_ion_current(operator, rate)
-    proposed_electric = similar(electric)
+    proposed_electric = Vector{T}(undef, length(electric))
     for iteration = 1:limit
         increment = -h * adaptive_yee_curl(operator.topology, electric)
         midpoint = before + increment / 2

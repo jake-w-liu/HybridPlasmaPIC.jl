@@ -66,14 +66,27 @@ function _ayhy_trial(operator, coupling, before, ions, electric, density, contro
     increment = -h * adaptive_yee_curl(topology, exact_electric)
     magnetic = before + increment
     midpoint = (before + magnetic) / 2
+    ampere = _ayhi_ampere(operator, midpoint)
+    ohmic = _ayhi_ohmic(operator, ampere, operator._resistivity)
+    # Ion-electron friction uses the same gathered resistive electric
+    # cochain with opposite sign. The full cochain still drives Faraday.
+    ion_electric = ohmic === nothing ? exact_electric : exact_electric - ohmic.electric
     orbits, deposited =
-        _ayhy_move_and_deposit(coupling, exact_electric, midpoint, ions, density, controls)
+        _ayhy_move_and_deposit(coupling, ion_electric, midpoint, ions, density, controls)
     current = deposited.current
 
     # Use the original weak-current Hall row on the very same accepted paths.
     rate = current.impulse / h
     ion_current = _ayhi_reconstruct_ion_current(operator, rate)
-    hall = _ayhi_induction(operator, midpoint, deposited.inverse_density, nothing, ion_current)
+    ideal = _ayhi_ideal_induction(
+        operator,
+        midpoint,
+        deposited.inverse_density,
+        nothing,
+        ion_current,
+        ampere,
+    )
+    hall = _ayhi_complete_induction(operator, ideal, ampere, ohmic)
     edge_residual = exact_electric - hall.electric
     face_residual = increment - h * hall.magnetic_rate
     return (;
@@ -82,7 +95,10 @@ function _ayhy_trial(operator, coupling, before, ions, electric, density, contro
         orbits,
         current,
         hall,
+        ideal_electric = ideal.electric,
+        ohmic,
         exact_electric,
+        ion_electric,
         edge_residual,
         face_residual,
         deposited.density_result,
@@ -94,8 +110,8 @@ function _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
            _ayhi_maxabs(trial.face_residual) <= face_tolerance
 end
 
-function _ayhy_accepted_ions(topology, before, orbits)
-    after = similar(before)
+function _ayhy_accepted_ions(topology, before::Vector{_AdaptiveYeeHybridIon{T}}, orbits) where {T}
+    after = Vector{_AdaptiveYeeHybridIon{T}}(undef, length(before))
     lengths = map(_exact_rational, topology.L)
     for i in eachindex(before, orbits)
         ion, orbit = before[i], orbits[i]
@@ -137,10 +153,11 @@ function _ayhy_work(operator, before, accepted, h)
     topology, magnetic_mass = operator.topology, operator._hodge.magnetic
     magnetic_energy_before = _amv_square_sum(magnetic_mass, before) / 2
     ion = _ayhy_ion_work(accepted.orbits)
-    applied_ion_work = _ayh_dot(accepted.current.impulse, accepted.exact_electric)
+    applied_ion_work = _ayh_dot(accepted.current.impulse, accepted.ion_electric)
     face_residual_work = edge_residual_work = ideal_ion_work = zero(_CompositeQ)
     magnetic_energy_after = magnetic_energy_before
     magnetic_applied_work = zero(_CompositeQ)
+    joule_work = zero(_CompositeQ)
     if accepted.hall !== nothing
         hall = accepted.hall
         accepted.face_residual == -h * adaptive_yee_curl(topology, accepted.edge_residual) ||
@@ -153,9 +170,11 @@ function _ayhy_work(operator, before, accepted, h)
         # The accepted impulse is h times the weak ion edge current rate.
         impulse = accepted.current.impulse
         edge_residual_work = _ayh_dot(impulse, accepted.edge_residual)
-        ideal_ion_work = _ayh_dot(impulse, hall.electric)
+        ideal_ion_work = _ayh_dot(impulse, accepted.ideal_electric)
+        ohmic = accepted.ohmic
+        joule_work = ohmic === nothing ? zero(_CompositeQ) : h * ohmic.power
         magnetic_applied_work = -h * _ayh_dot(hall.current_load, accepted.exact_electric)
-        h * hall.magnetic_energy_rate == -ideal_ion_work ||
+        h * hall.magnetic_energy_rate == -ideal_ion_work - joule_work ||
             throw(ArgumentError("adaptive Yee hybrid ideal Hall and ion powers do not pair"))
     else
         accepted.magnetic == before && all(iszero, accepted.current.impulse) ||
@@ -168,10 +187,11 @@ function _ayhy_work(operator, before, accepted, h)
     field_residual_work = face_residual_work + edge_residual_work
     ion.ion_electric_work == applied_ion_work == ideal_ion_work + edge_residual_work &&
         ion.kinetic_change == applied_ion_work + orbit_residual_work &&
-        magnetic_energy_change == magnetic_applied_work == face_residual_work - ideal_ion_work &&
-        total_energy_change == field_residual_work + orbit_residual_work ||
+        magnetic_energy_change == magnetic_applied_work ==
+        face_residual_work - ideal_ion_work - joule_work &&
+        total_energy_change + joule_work == field_residual_work + orbit_residual_work ||
         throw(ArgumentError("adaptive Yee hybrid step violated its exact coupled work identity"))
-    return (;
+    work = (;
         magnetic_energy_before,
         magnetic_energy_after,
         magnetic_energy_change,
@@ -182,6 +202,7 @@ function _ayhy_work(operator, before, accepted, h)
         edge_residual_work,
         total_energy_change,
     )
+    return work, joule_work
 end
 
 function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterations, tolerances)
@@ -192,7 +213,7 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
     final_ions = _ayhy_accepted_ions(topology, ions, accepted.orbits)
     current = accepted.current
     _ams_continuity(topology, current.charge_before, current.charge_after, current.impulse)
-    work = _ayhy_work(operator, before, accepted, h)
+    work, joule_work = _ayhy_work(operator, before, accepted, h)
     receipt = (;
         dt,
         iterations,
@@ -205,8 +226,12 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
         work...,
     )
     result = (; electric, accepted.magnetic, ions = final_ions, accepted.orbits, current, receipt)
-    accepted.density_result === nothing && return result
-    return (; result..., accepted.density_result...)
+    density = accepted.density_result
+    density === nothing || (result = (; result..., density...))
+    operator._resistivity === nothing && return result
+    ohmic = accepted.ohmic
+    resistive_electric = ohmic === nothing ? fill(zero(_CompositeQ), length(electric)) : ohmic.electric
+    return (; result..., ohmic = (; electric = resistive_electric, joule_work))
 end
 
 """
@@ -214,7 +239,7 @@ end
                              edge_atol, face_atol, position_atol, velocity_atol,
                              max_iterations, max_orbit_iterations)
 
-Return one coupled ideal Hall and nonrelativistic ion step on matching fixed,
+Return one coupled Hall and nonrelativistic ion step on matching fixed,
 fully periodic adaptive Yee complexes. Provide one-based ion records
 `(position, velocity, charge, mass)` in mesh precision. Pass strictly positive
 prescribed charge density or `AdaptiveYeePathIonDensity` for a positive
@@ -222,6 +247,9 @@ background plus live ion path residence. The four tolerances have electric line
 integral, magnetic flux, length and speed units, respectively. Return
 detached stored ions and electric edge values, exact magnetic fluxes, the
 accepted orbits and deposited current, and the signed exact work receipt.
+A resistive operator uses the full electric field in Faraday and the
+electron-ion friction correction in the ion kick. Its result adds the
+resistive electric cochain and Joule work in `ohmic`.
 A zero step rematerializes the stationary charge and leaves the state
 unchanged. Inputs are read-only.
 """
@@ -262,7 +290,7 @@ function adaptive_yee_hybrid_step(
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
     input = _ayhy_ions(coupling, ions, T)
-    electric = zeros(T, length(operator.topology.edges))
+    electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))
     if iszero(h)
         exact_electric = map(_exact_rational, electric)
         orbits, deposited =
@@ -272,7 +300,10 @@ function adaptive_yee_hybrid_step(
             orbits,
             deposited.current,
             hall = nothing,
+            ideal_electric = exact_electric,
+            ohmic = nothing,
             exact_electric,
+            ion_electric = exact_electric,
             edge_residual = nothing,
             face_residual = nothing,
             deposited.density_result,
@@ -291,7 +322,7 @@ function adaptive_yee_hybrid_step(
     end
 
     limit = Int(max_iterations)
-    proposed = similar(electric)
+    proposed = Vector{T}(undef, length(electric))
     for iteration = 1:limit
         trial = _ayhy_trial(operator, coupling, before, input, electric, density, orbit_controls)
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)

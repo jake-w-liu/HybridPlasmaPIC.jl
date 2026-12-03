@@ -38,6 +38,12 @@ an error.
 
 ## Regrid an accepted boundary
 
+An active resistivity profile follows the same exact intensive transfer
+as prescribed charge density. Refinement inherits the parent value and
+coarsening requires equal contributing values. A pending remesh exposes
+`last_physical_ohmic` alongside the signed mesh work. Its stationary state
+has zero Joule work.
+
 `regrid!(model, mesh)` replaces the hierarchy at the accepted clock and
 step on the same fully periodic domain, with the same base cell counts
 and precision. Magnetic flux transfers by exact Raviart–Thomas
@@ -113,7 +119,13 @@ publishing the replacement. After a positive step on that hierarchy
 the fixed-phase schema 1 or 2 applies again. The archive uses the same
 schema-3 payload under its existing checksum.
 
-Additional electron closures and boundaries remain open.
+With nonzero resistivity, schemas 4 and 5 retain the prescribed-density
+and path-density layouts with the exact resistivity and the resistive
+cochain and Joule work. Schema 6 also retains the physical origin and
+pending remesh sequence. Restore replays the physical work and the
+transferred resistivity before publishing. A zero resistivity profile
+uses the ideal schemas 1–3. An evolved electron heat closure and
+additional boundaries remain open.
 
 ## Qualification
 
@@ -131,3 +143,8 @@ restart, continuation and rejected nonconstant coarsening. For path density, inc
 an empty leaf, a signed path that violates positivity, and a changed
 leaf-residence vector with the same total charge. Measure replay cost
 separately from normal stepping.
+
+Resistive qualification is pending. Check analytic uniform-mode damping,
+a two-leaf weighted Gram assembly with a zero-resistivity region, the
+paired ion and magnetic work, and raw and archive continuation and
+tamper rollback for each resistive schema.

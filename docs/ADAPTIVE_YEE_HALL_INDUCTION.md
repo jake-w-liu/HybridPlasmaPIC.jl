@@ -114,11 +114,26 @@ The inputs stay untouched. Integer, rational and finite IEEE Float32/64
 inputs are read as exact stored values. The result remains rational for the
 caller to use.
 
+### Resistivity
+
+Construct the operator with `resistivity=η` to use a fixed nonnegative
+scalar or one intensive value per canonical leaf. The resistive weak
+load uses the same Whitney Gram block on each leaf, weighted by that
+leaf's `η`. The free edge equation is `M1 e_η = M_η j`. A uniform
+profile gives `e_η = η j`. An all-zero profile selects the ideal equations.
+The result adds `ideal_electric`, `resistive_electric`, `resistive_load` and
+`joule_power = jᵀ M_η j ≥ 0`. Faraday uses the sum of the ideal and
+resistive fields. Magnetic energy changes at rate `−P_i − joule_power`.
+This model records the energy transferred to the Joule reservoir.
+
 ## Bounded midpoint step
 
 `adaptive_yee_hall_midpoint(operator, magnetic, ion_charge_density, dt;
 atol, rtol, max_iterations, ion_velocity=nothing, weak_ion_current=nothing)`
 returns a new exact face cochain, the applied IEEE edge field and a receipt.
+For resistive induction the receipt additionally includes
+`joule_work = dt * joule_power` at the accepted midpoint. The magnetic
+energy change includes its negative along with motional and residual work.
 The three controls `atol`, `rtol` and `max_iterations` are required. The
 supplied density and ion source are fixed during this evaluation. For a
 positive interval, the weak ion rate is reconstructed once and reused in
