@@ -126,6 +126,13 @@ replay validator. The destination and reconstructed mesh still undergo
 complete validation before publication. Direct hosted Spitzer remesh
 continuation remains open.
 [Checkpoint dispatch](../src/io/adaptive_yee_hybrid_checkpoint.jl).
+The adaptive Spitzer source also stages a face-temperature policy. It
+interpolates the post-Joule state across each face segment before evaluating
+the bounded diffusivity. This admits heat into a cold neighbor while
+using the same conservative transfer, positivity bound and flux cap.
+Schemas 25–27 bind and replay the policy. Direct cold-front, mixed-level
+interface and raw/archive qualification remain open.
+[Cold-leaf transport](ADAPTIVE_YEE_HYBRID_PIC.md#cold-leaves-with-interpolated-face-temperature).
 Adaptive composite ES now stages corner-bias activation and removal at
 grounded conductors with zero fixed affine gradient. Schema 18 retains
 the initial electrode reference and uses each physical and remesh
