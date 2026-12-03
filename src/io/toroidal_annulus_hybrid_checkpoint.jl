@@ -25,7 +25,8 @@ const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 _tah_checkpoint_schema(st) =
     (isone(st.mesh.elongation) ? 1 : 3) +
     (st.rf_heating !== nothing) +
-    (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing))
+    (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
+    4 * _tah_rotating_thermal(st)
 
 function _tah_checkpoint_keys(saved, expected)
     saved isa NamedTuple && keys(saved) == expected ||
@@ -349,6 +350,8 @@ function archive_run(
     normalization::AbstractString = "Omega_ci; toroidal annulus logical x, Cartesian v; e=mu0=1",
     boundary_desc::AbstractString = if st.material === nothing
         "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions"
+    elseif _tah_rotating_thermal(st)
+        "equipotential contacts; incoming pressure reservoirs; rotating diffuse thermal ions"
     elseif _tah_thermal_enabled(st)
         "equipotential contacts; incoming electron-pressure reservoirs; diffuse thermal ions"
     else

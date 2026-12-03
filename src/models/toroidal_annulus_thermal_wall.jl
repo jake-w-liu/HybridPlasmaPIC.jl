@@ -1,6 +1,7 @@
 struct _TAHAnnulusThermal{T}
     temperature::NTuple{2,T}
     seed::UInt64
+    angular_velocity::NTuple{2,T}
 end
 
 struct _TAHThermalFlight{T}
@@ -20,13 +21,31 @@ end
 _tah_drift_events(::Type{T}, ::_TAHThermalFlight{T}) where {T} = _TAHThermalDriftEvent{T}[]
 _tah_drift_event(event, heat, ::_TAHThermalFlight) = _TAHThermalDriftEvent(event, heat)
 
-function _tah_thermal_wall(::Type{T}, profile, seed) where {T}
+function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
     profile isa Tuple{Real,Real} ||
         throw(ArgumentError("annular wall_temperature requires (inner, outer)"))
     seed isa Integer || throw(ArgumentError("annular thermal walls require an integer wall_seed"))
     temperatures =
         map(x -> _require_finite_positive_real("annular wall temperature", x, T), profile)
-    return _TAHAnnulusThermal(temperatures, _nonnegative_uint64("annular wall seed", seed))
+    rotation = if angular_velocity === nothing
+        (zero(T), zero(T))
+    else
+        angular_velocity isa Tuple{Real,Real} ||
+            throw(ArgumentError("annular wall_angular_velocity requires (inner, outer)"))
+        map(angular_velocity) do value
+            stored = _require_finite_real("annular wall angular velocity", value, T)
+            stored_zero = _particle_stored_zero(stored)
+            _particle_stored_zero(value) || !stored_zero || throw(
+                ArgumentError("nonzero annular wall angular velocity disappears on conversion"),
+            )
+            return stored_zero ? zero(T) : stored
+        end
+    end
+    return _TAHAnnulusThermal(
+        temperatures,
+        _nonnegative_uint64("annular wall seed", seed),
+        rotation,
+    )
 end
 
 function _tah_thermal_frame(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)
@@ -119,8 +138,19 @@ function _tah_drift_contact(
     anchor = _tah_drift_anchor(mesh, p, v, nothing, root, contact.face, budget)
     normal, toroidal, tangent, norm2 = _tah_thermal_frame(mesh, anchor.point, contact.face)
     vn, (vphi, vpol), ideal = _tah_thermal_lanes(T, law, contact.face, ordinal)
+    omega = law.wall.angular_velocity[contact.face]
+    wall_velocity = if _particle_stored_zero(omega)
+        nothing
+    else
+        x, y, _ = anchor.point
+        (-Q(omega) * y, Q(omega) * x, zero(_CompositeQ))
+    end
     outgoing = ntuple(3) do d
-        _tah_thermal_round(T, vphi * toroidal[d], vn * normal[d] + vpol * tangent[d], norm2)
+        azimuthal = vphi * toroidal[d]
+        if wall_velocity !== nothing
+            azimuthal += wall_velocity[d]
+        end
+        _tah_thermal_round(T, azimuthal, vn * normal[d] + vpol * tangent[d], norm2)
     end
     stored = map(Q, outgoing)
     _tah_dot(normal, v) < 0 && _tah_dot(normal, stored) > 0 ||
@@ -133,7 +163,12 @@ function _tah_drift_contact(
     direction.outward * outward_sign < 0 || throw(
         ArgumentError("annular thermal stored velocity does not enter at the algebraic contact"),
     )
-    heat = ideal - sum(abs2, v) / 2
-    rounding = sum(abs2, stored) / 2 - ideal
+    relative_in, relative_out = if wall_velocity === nothing
+        v, stored
+    else
+        map(-, v, wall_velocity), map(-, stored, wall_velocity)
+    end
+    heat = ideal - sum(abs2, relative_in) / 2
+    rounding = sum(abs2, relative_out) / 2 - ideal
     return (; anchor, root, outgoing, stored, impulse = map(-, v, stored), rounding, heat)
 end

@@ -60,13 +60,15 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
         pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
         refresh_rtol=sqrt(eps(T)), rf_heating=nothing,
         particle_boundary=:reject, max_wall_contacts=4096,
-        wall_temperature=nothing, wall_seed=nothing)
+        wall_temperature=nothing, wall_seed=nothing, wall_angular_velocity=nothing)
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
 have explicit measured work. The `:specular` and `:thermal` particle policies
 use a full material drift between two frozen-position collective source halves.
 Thermal walls require positive `(inner, outer)` temperatures and a wall seed.
+The optional `wall_angular_velocity=(inner, outer)` gives signed rotation about
+the Cartesian z axis for the thermal walls.
 """
 mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const mesh::M
@@ -98,9 +100,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
     rf_elapsed::_CompositeQ
-    last_report::Union{
-        Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialStepReport{T},_TAHThermalMaterialStepReport{T},
-    }
+    last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
 
@@ -134,9 +134,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
         rf_elapsed::_CompositeQ,
-        last_report::Union{
-            Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialStepReport{T},_TAHThermalMaterialStepReport{T},
-        },
+        last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
     ) where {T,M,C,F}
@@ -247,6 +245,12 @@ function _tah_configuration(st)
             wall_seed = thermal.seed,
             wall_runtime = _collisional_runtime(),
         ))
+        if _tah_rotating_thermal(st)
+            config = merge(config, (
+                material_policy = :anchored_keyed_rotating_diffuse_flux_maxwellian,
+                wall_angular_velocity = thermal.angular_velocity,
+            ))
+        end
     end
     heat = st.rf_heating
     return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
@@ -293,7 +297,7 @@ function _tah_owned_arrays(st)
         positions = st.material.history.phases
         push!(arrays, positions)
         append!(arrays, positions)
-        st.last_report isa Union{_TAHMaterialStepReport,_TAHThermalMaterialStepReport} &&
+        st.last_report isa _TAHMaterialReport &&
             push!(arrays, st.last_report.events)
     end
     append!(arrays, st._weights)
@@ -426,11 +430,18 @@ function ToroidalAnnulusHybridPIC(
     max_wall_contacts::Integer = 4096,
     wall_temperature = nothing,
     wall_seed = nothing,
+    wall_angular_velocity = nothing,
 ) where {T}
     _tah_geometry(mesh)
     heat = _tah_rf_bind(mesh, rf_heating)
-    material =
-        _tah_material_policy(T, particle_boundary, max_wall_contacts, wall_temperature, wall_seed)
+    material = _tah_material_policy(
+        T,
+        particle_boundary,
+        max_wall_contacts,
+        wall_temperature,
+        wall_seed,
+        wall_angular_velocity,
+    )
     closure isa EvolvingElectrons{T} ||
         throw(ArgumentError("annular hybrid requires grid-precision EvolvingElectrons"))
     closure.γ > one(T) && isfinite(closure.γ) ||

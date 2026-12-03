@@ -8,7 +8,8 @@ fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
 The implemented geometry has a hollow inner boundary, stationary electrical
-contacts and optional stationary specular or diffuse thermal ion walls.
+contacts, stationary specular ion walls and diffuse thermal ion walls with
+optional azimuthal rotation.
 Solid-axis topology, closed electron thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
@@ -560,6 +561,27 @@ opposite sign to the cumulative heat supplied to ions. Impulse is the
 exact represented reaction to the marker momentum change. In the ideal
 flux distribution the mean outgoing kinetic energy per ion is `2*Tw`.
 
+To rotate a thermal wall, set
+`wall_angular_velocity=(omega_inner, omega_outer)` in radians per unit
+simulation time. Each speed is finite and signed. At the exact Cartesian
+anchor `(X,Y,Z)`, a wall with speed `omega` moves tangentially at
+`u=omega*(-Y,X,0)`. This keeps the wall surface fixed for either elongation.
+The same keyed distribution draws velocities in the wall frame. The
+Cartesian rounding then stores their sum with `u`. Omitting both speeds
+or specifying two zeros selects the stationary law and checkpoint format.
+
+Define `K_rel(v)=|v-u|²/2` and let `K_sample` denote the sampled wall-frame
+energy per unit mass before storage. Per contact, `heat` is
+`K_sample-K_rel(v_in)`, `rounding` is `K_rel(v_out)-K_sample`, and
+`mechanical` is `u⋅(v_out-v_in)`. Their sum equals the exact represented
+laboratory kinetic-energy change per unit mass. The mechanical term is
+`omega*(X*Δv_y-Y*Δv_x)`, where `Δv=v_out-v_in` is the ion velocity
+change. The oriented contact normal plays no role in this sign. Each
+ledger contribution uses the marker's mass times its stored weight.
+`last_wall.mechanical` and `cumulative_wall.mechanical` expose the
+signed work supplied to the ions on each rotating or stationary face.
+Wall heat continues to describe thermal exchange in the wall frame.
+
 ## Work observations, rollback and complete restart
 
 Primary reservoirs use exact rational expressions of admitted stored operands:
@@ -579,19 +601,20 @@ controller powers, physical fluxes, incoming relaxation coefficients and complet
 pressure-rate assembly defects remain visible.
 
 Accumulated outward work Wout, controller work Wcontroller, wall heat to ions
-Qwall, represented contact kinetic rounding Rwall, stage residual Dstage and
-finite-step residual DRK satisfy
+Qwall, wall mechanical work Mwall, represented contact kinetic rounding Rwall,
+stage residual Dstage and finite-step residual DRK satisfy
 
 ```text
-Hnew-Hold + Wout-Wcontroller-Qwall-Rwall = Dstage+DRK
-Hcurrent-H0 + Wout_cumulative-Wcontroller_cumulative-Qwall_cumulative-Rwall_cumulative
+Hnew-Hold + Wout-Wcontroller-Qwall-Mwall-Rwall = Dstage+DRK
+Hcurrent-H0 + Wout_cumulative-Wcontroller_cumulative-Qwall_cumulative-Mwall_cumulative-Rwall_cumulative
     = Dstage_cumulative+DRK_cumulative
 ```
 
 The default mode uses one four-stage quadrature and zero wall terms. The
 material modes add the two source-half quadratures. Their wall terms sum
-to the actual stored kinetic change in the drift. Stationary specular
-walls have zero material heat. The endpoint receipt is separate from stage work.
+to the actual stored kinetic change in the drift. Stationary walls have
+zero mechanical work, and specular walls have zero material heat. The
+endpoint receipt is separate from stage work.
 
 All trial stages and fields are private. Complete expected validation, report
 and ledger checks precede fixed-length ordinary publication. A separate committed
@@ -617,8 +640,11 @@ Cartesian endpoints, and applies the usual detached field refresh.
 Thermal schemas 9 through 12 also retain wall temperatures, seed,
 runtime, and exact heat receipts. Replay regenerates the thermal draws
 from the saved completed step and incoming particle IDs before
-publication. The older smooth and specular payloads retain their original
-keys and report types.
+publication. A nonzero wall speed uses schemas 13 through 16, binding
+both represented angular velocities and per-face mechanical work.
+Restore checks the latest work against the represented angular
+impulses and replays the rotated events. The smooth, specular and
+stationary thermal payloads retain their original keys and report types.
 Private FFT plans and warm scratch are rebuilt, not serialized.
 
 Restore checks original incoming aliases before detachment, exact fixed
@@ -688,15 +714,20 @@ frozen revision, in both admitted precisions:
   independent heat, kinetic rounding and impulse checks, repeated-contact keys,
   and explicit grazing or unrepresentable sample rejection. Verify reproducible
   retry and exact raw and archive continuation before measuring whole-step cost.
+- Rotating-wall tangential drift on both faces with either sign and one
+  stationary face, exact mechanical work from an independent angular
+  impulse, and exact lab-frame work closure. Verify the explicit zero
+  tuple against the stationary state, and restore with altered speed or
+  mechanical receipts to exercise rejection and rollback.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
 
 Full CAP006A still requires a solid-axis owner with regularity/parity and
-axis-crossing particles; moving-wall and closed field/thermal-wall
-physics, boundary-qualified finite-temperature equilibria and independent imported references, general
-nonorthogonal maps/topologies; and distributed ownership and device operators.
-An annular cutout is not axis support and does not close those requirements.
+axis-crossing particles, changing wall geometry and closed field/thermal-wall
+physics, boundary-qualified finite-temperature equilibria and independent
+imported references, general nonorthogonal maps/topologies, and distributed
+ownership and device operators.
 
 Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annulus_mesh.jl),
 [cold and rotating loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),

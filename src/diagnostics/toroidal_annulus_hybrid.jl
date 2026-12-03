@@ -146,9 +146,8 @@ function toroidal_annulus_diagnostics(
             observed_endpoint = observed,
         )
         if material !== nothing
-            thermal = _tah_thermal_enabled(st)
             last_wall =
-                st.last_report === nothing ? _tah_material_zero_wall(thermal) : st.last_report.wall
+                st.last_report === nothing ? _tah_material_zero_wall(st) : st.last_report.wall
             material_observation = (
                 phases = material.phases,
                 last_wall = last_wall,
