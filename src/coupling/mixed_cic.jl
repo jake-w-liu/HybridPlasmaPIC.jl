@@ -41,13 +41,17 @@ function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, spec
         volume = _open_hall_end_node(I[1], nx) ? face : interior
         density = _from_exact(T, sums[1][I] / volume)
         isfinite(density) && density >= floor || throw(
-            ArgumentError("open Hall ion density at $I is $density. It must be finite and at least $floor."),
+            ArgumentError(
+                "open Hall ion density at $I is $density. It must be finite and at least $floor.",
+            ),
         )
         f.n[I] = density
         for c = 1:3
             momentum = _from_exact(T, sums[c+1][I] / volume)
             isfinite(momentum) || throw(
-                ArgumentError("open Hall ion momentum component $c at $I is $momentum. It must be finite."),
+                ArgumentError(
+                    "open Hall ion momentum component $c at $I is $momentum. It must be finite.",
+                ),
             )
             f.ui[c][I] = momentum
         end
