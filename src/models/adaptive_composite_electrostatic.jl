@@ -1550,10 +1550,8 @@ function _ace_boundary_work(old, new_operator, new_phi, source; voltage = false)
         flux = n0 === nothing ? z : n0[i]
         (u1[i] - u0[i]) * (source.total[i] - flux)
     end
-    voltage_pairing =
-        sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.boundary; init = z)
-    residual_pairing =
-        sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.free; init = z)
+    voltage_pairing = sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.boundary; init = z)
+    residual_pairing = sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.free; init = z)
     field_after - field_before == source_potential_pairing + voltage_pairing + residual_pairing ||
         throw(ArgumentError("adaptive composite reciprocal voltage pairing does not close"))
     return (; exchange..., source_potential_pairing, voltage_pairing, residual_pairing)
@@ -1671,8 +1669,9 @@ function set_neumann_flux!(
         oldsource = _ace_ready(st, species)
         profile = _ace_neumann_configuration(st.mesh, flux)
         isequal(profile, st.neumann_flux) && return st
-        st._electrode_transition === nothing ||
-            throw(ArgumentError("adaptive composite Neumann changes require a fixed electrode profile"))
+        st._electrode_transition === nothing || throw(
+            ArgumentError("adaptive composite Neumann changes require a fixed electrode profile"),
+        )
         count = _ace_neumann_count(st)
         next_count = Base.checked_add(count, 1)
         old = st._state
@@ -1735,11 +1734,14 @@ function set_electrode_corners!(
         oldsource = _ace_ready(st, species)
         previous = st.electrode_corners
         profile = _ace_corner_configuration(st.mesh, corners)
-        previous !== nothing && profile !== nothing ||
-            throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
+        previous !== nothing && profile !== nothing || throw(
+            ArgumentError("adaptive composite voltage change needs two active corner profiles"),
+        )
         isequal(profile, previous) && return st
-        iszero(st.regrid_count) && st._electrode_transition === nothing &&
-            st._neumann_transition === nothing && st._neumann_series === nothing ||
+        iszero(st.regrid_count) &&
+            st._electrode_transition === nothing &&
+            st._neumann_transition === nothing &&
+            st._neumann_series === nothing ||
             throw(ArgumentError("adaptive composite permits one voltage change before regridding"))
         old = st._state
         operator = _ace_operator(st, st.mesh; corners = profile)
@@ -1754,11 +1756,14 @@ function set_electrode_corners!(
             after_solve_report = deepcopy(state.solve_report),
             report = _ace_boundary_work(old, operator, state.phi, source; voltage = true),
         )
-        phase = merge(_ace_phase(st), (
-            epoch_start_time = st.time,
-            epoch_start_step = st.step,
-            electrode_transition = voltage,
-        ))
+        phase = merge(
+            _ace_phase(st),
+            (
+                epoch_start_time = st.time,
+                epoch_start_step = st.step,
+                electrode_transition = voltage,
+            ),
+        )
         phi = copy(state.phi)
         configuration = _ace_configuration(st; corners = profile)
         _ace_physical_values(st, state, source)

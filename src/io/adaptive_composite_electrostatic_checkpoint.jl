@@ -336,11 +336,18 @@ end
 function _ace_replay_electrode_transition(st, current, phase)
     transition = phase.electrode_transition
     corners = _ace_corner_configuration(st.mesh, transition.before_corners)
-    corners !== nothing && isequal(corners, transition.before_corners) &&
+    corners !== nothing &&
+        isequal(corners, transition.before_corners) &&
         !isequal(corners, st.electrode_corners) ||
         throw(ArgumentError("adaptive composite saved preceding voltage profile is invalid"))
     return _ace_replay_boundary_transition(
-        st, current, phase, transition, st.neumann_flux; corners, voltage = true,
+        st,
+        current,
+        phase,
+        transition,
+        st.neumann_flux;
+        corners,
+        voltage = true,
     )
 end
 
@@ -362,8 +369,7 @@ function _ace_replay_boundary_transition(
         n isa Int &&
         isfinite(t) &&
         isfinite(h) &&
-        n >= 0 ||
-        throw(ArgumentError("adaptive composite saved transition clock layout differs"))
+        n >= 0 || throw(ArgumentError("adaptive composite saved transition clock layout differs"))
 
     if iszero(n)
         isequal(t, zero(T)) && isequal(h, zero(T)) && before.state.last_step_report === nothing ||
@@ -371,8 +377,9 @@ function _ace_replay_boundary_transition(
     else
         _stored_positive(h) &&
             isequal(h, phase.last_dt) &&
-            isequal(t, _fixed_step_replayed_time(h, n)) ||
-            throw(ArgumentError("adaptive composite saved transition clock differs from fixed replay"))
+            isequal(t, _fixed_step_replayed_time(h, n)) || throw(
+            ArgumentError("adaptive composite saved transition clock differs from fixed replay"),
+        )
     end
     before_state = _ace_prepare_payload(st, before.state, old_flux; corners)
     if iszero(n)
@@ -384,8 +391,8 @@ function _ace_replay_boundary_transition(
             throw(ArgumentError("adaptive composite saved pre-transition step starts off clock"))
     end
     mesh = before_state.mesh
-    operator = voltage ?
-               _ace_operator(st, mesh) : _ace_neumann_change(st, mesh, old_flux, st.neumann_flux)
+    operator =
+        voltage ? _ace_operator(st, mesh) : _ace_neumann_change(st, mesh, old_flux, st.neumann_flux)
     source = _ace_source(st, mesh, before_state.species)
     after_phi = transition.after_phi
     length(after_phi) == length(mesh.free) && all(isfinite, after_phi) ||
@@ -411,8 +418,9 @@ function _ace_replay_boundary_transition(
         end
     end
     if phase.step == n
-        _ace_species_equal(before_state.species, current.species) ||
-            throw(ArgumentError("adaptive composite boundary transition changed the particle state"))
+        _ace_species_equal(before_state.species, current.species) || throw(
+            ArgumentError("adaptive composite boundary transition changed the particle state"),
+        )
     end
     return nothing
 end

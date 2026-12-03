@@ -1230,7 +1230,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             recent isa Vector{_IonizingESPartialRecombinationEvent{T}} ||
                 throw(ArgumentError("neutral product reuse requires partial-weight production"))
             _ionizing_es_prepare_product_update(
-                product_stock, debit, recent, bath_work, total.events,
+                product_stock,
+                debit,
+                recent,
+                bath_work,
+                total.events,
             )
         end
         inventory_changed =

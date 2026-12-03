@@ -2735,9 +2735,8 @@ function _empic1d_ngp_charge_jump(
     target = neutralize ? zero(Rational{BigInt}) : sum(inventory.charge)
     rho0 = _empic1d_ngp_materialize(T, inventory.charge, target)
     rho1 = _empic1d_ngp_materialize(T, inventory.charge + delta, target)
-    jump = _empic1d_charge_jump(
-        g, electric_before, rho0, rho1, charge_atol, field_atol, rtol, meter,
-    )
+    jump =
+        _empic1d_charge_jump(g, electric_before, rho0, rho1, charge_atol, field_atol, rtol, meter)
     return merge(
         jump,
         (

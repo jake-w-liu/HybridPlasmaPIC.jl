@@ -268,13 +268,15 @@ end
 function _ace_boundary_transition_observation(st)
     voltage = st._electrode_transition
     if voltage !== nothing
-        return (electrode_transition = (;
-            time = voltage.before.global_time,
-            step = voltage.before.global_step,
-            voltage.before_corners,
-            after_corners = st.electrode_corners,
-            voltage.report...,
-        ),)
+        return (
+            electrode_transition = (;
+                time = voltage.before.global_time,
+                step = voltage.before.global_step,
+                voltage.before_corners,
+                after_corners = st.electrode_corners,
+                voltage.report...,
+            ),
+        )
     end
     series = st._neumann_series
     if series !== nothing

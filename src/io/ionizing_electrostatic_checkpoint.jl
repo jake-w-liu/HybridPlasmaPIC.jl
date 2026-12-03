@@ -638,7 +638,9 @@ function _validate_ionizing_es_birth_phase(
 end
 
 function _restore_checkpoint_state!(
-    st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, s,
+    st::IonizingElectrostaticPIC{D,T},
+    species::AbstractVector,
+    s,
 ) where {D,T}
     _ionizing_es_validate_binding(st, species; values = false)
     history = _validate_checkpoint_state(s, st)

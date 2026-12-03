@@ -175,17 +175,12 @@ function _ec_mode(::Type{T}) where {T}
         throw(ArgumentError("coupled control requires nearest rounding and gradual underflow"))
     return nothing
 end
-function _ec_control(
-    proposal,
-    ::Type{T},
-    domain::Symbol = :cic_tsc_continuous_v1,
-) where {T}
+function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v1) where {T}
     proposal isa NamedTuple && keys(proposal) == _EC_CONTROL_KEYS ||
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
     proposal.pair === :projected_euler_heun_v1 &&
         proposal.metric === :component_max_v1 &&
-        proposal.domain === domain ||
-        throw(ArgumentError("unsupported coupled pair/metric/domain"))
+        proposal.domain === domain || throw(ArgumentError("unsupported coupled pair/metric/domain"))
     roles = (:x, :v, :E, :B, :clock)
     for name in (:atol, :rtol)
         record = getproperty(proposal, name)

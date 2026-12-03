@@ -1141,8 +1141,14 @@ struct _IonizationProductBatch{T,C}
         products::Vector{Int},
     ) where {T,C}
         return new{T,C}(
-            frames, velocities, rates, threshold_speed_squared, cross_section, hazards,
-            targets, products,
+            frames,
+            velocities,
+            rates,
+            threshold_speed_squared,
+            cross_section,
+            hazards,
+            targets,
+            products,
         )
     end
 end

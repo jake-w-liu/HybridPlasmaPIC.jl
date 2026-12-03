@@ -1,8 +1,5 @@
-const _IonizingESProductMoments = @NamedTuple{
-    mass::_IonizingESQ,
-    energy::_IonizingESQ,
-    momentum::NTuple{3,_IonizingESQ},
-}
+const _IonizingESProductMoments =
+    @NamedTuple{mass::_IonizingESQ, energy::_IonizingESQ, momentum::NTuple{3,_IonizingESQ}}
 const _IonizingESProductReplay{T} = @NamedTuple{
     available::Vector{_IonizingESQ},
     velocities::Vector{NTuple{3,T}},

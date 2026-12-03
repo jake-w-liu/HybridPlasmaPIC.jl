@@ -20,10 +20,7 @@ function _empic1d_ngp_trial_context(stage, chart::_EMPIC1DNGPChart, mobile, h, r
         isequal(h, chart.plan.duration) &&
         mobile == chart.plan.phase.mobile &&
         length(chart.charge) == length(stage.rho_n) &&
-        isequal(
-            chart.plan.phase.geometry,
-            (n = stage.g.n, L = stage.g.L, dx = stage.g.dx),
-        ) ||
+        isequal(chart.plan.phase.geometry, (n = stage.g.n, L = stage.g.L, dx = stage.g.dx)) ||
         throw(ArgumentError("one-sided NGP trial differs from its localized chart"))
     return nothing
 end
@@ -68,14 +65,7 @@ end
 _ec_trial_current_projection!(stage, raw, h, meter, which, ::Nothing) =
     _ec_correct!(stage, raw, h, meter, which)
 
-function _ec_trial_current_projection!(
-    stage::EMPIC1D,
-    raw,
-    h,
-    meter,
-    which,
-    ::_EMPIC1DNGPChart,
-)
+function _ec_trial_current_projection!(stage::EMPIC1D, raw, h, meter, which, ::_EMPIC1DNGPChart)
     copyto!(stage.Jy, only(raw.current))
     _zero_nyquist_mode!(stage.Jy)
     fill!(stage.Jx, raw.dc)
@@ -135,10 +125,27 @@ function _ec_trial_stencils(stage::EMPIC1D, species, chart::_EMPIC1DNGPChart)
 end
 
 function _ec_trial_particle_branch!(
-    destination, origin, euler, forces0, forces1, stage, mobile, h, which, ::Nothing,
+    destination,
+    origin,
+    euler,
+    forces0,
+    forces1,
+    stage,
+    mobile,
+    h,
+    which,
+    ::Nothing,
 )
     return _ec_particle_branch!(
-        destination, origin, euler, forces0, forces1, stage, mobile, h, which,
+        destination,
+        origin,
+        euler,
+        forces0,
+        forces1,
+        stage,
+        mobile,
+        h,
+        which,
     )
 end
 
@@ -272,7 +279,7 @@ function empic1d_ngp_trial(
     g::FourierGrid{1,T},
     species::AbstractVector{<:ParticleSet{1,T}},
     owners::Union{Nothing,AbstractVector{<:AbstractVector{Int}}},
-    fields::NamedTuple{(:Ex,:Ey,:Bz)},
+    fields::NamedTuple{(:Ex, :Ey, :Bz)},
     horizon::Real,
     error_control;
     mobile::AbstractVector{Bool} = trues(length(species)),
@@ -295,9 +302,8 @@ function empic1d_ngp_trial(
     all(a -> a isa AbstractVector{T} && axes(a, 1) == Base.OneTo(n), fields) &&
         all(a -> all(isfinite, a), fields) ||
         throw(ArgumentError("one-sided NGP fields must be finite planar grid vectors"))
-    incoming = NamedTuple{(:Ex,:Ey,:Bz)}(
-        map(a -> copyto!(Vector{T}(undef, n), a), values(fields)),
-    )
+    incoming =
+        NamedTuple{(:Ex, :Ey, :Bz)}(map(a -> copyto!(Vector{T}(undef, n), a), values(fields)))
     _espic_validate_collection_type(species, g)
     foreach(_check_particle_storage_axes, species)
     speed = _require_finite_positive_real("one-sided NGP light speed", c, T)
