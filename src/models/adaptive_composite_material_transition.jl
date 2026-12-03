@@ -1,23 +1,24 @@
 _ace_material_pair(left, right) =
     sum(i -> left[i] * right[i], eachindex(left, right); init = zero(_CompositeQ))
 
-function _ace_material_work(before, after, source)
+function _ace_material_work(before, after, source; composed::Bool = false)
     mesh = before.mesh
     K0, K1 = before.operator, after.operator
-    after.mesh === mesh && K0.permittivity !== nothing && K1.permittivity !== nothing &&
-        !isequal(K0.permittivity, K1.permittivity) &&
-        isequal(K0.neumann_load, K1.neumann_load) ||
-        throw(ArgumentError("adaptive composite material exchange requires a changed dielectric on one mesh"))
     e0, e1 = K0.electrode, K1.electrode
-    ((e0 === nothing && e1 === nothing) ||
-     (e0 !== nothing && e1 !== nothing && e0.master == e1.master)) ||
-        throw(ArgumentError("adaptive composite dielectric exchange changed the imposed voltage"))
+    same_voltage = (e0 === nothing && e1 === nothing) ||
+        (e0 !== nothing && e1 !== nothing && e0.master == e1.master)
+    same_load = isequal(K0.neumann_load, K1.neumann_load)
+    same_material = isequal(K0.permittivity, K1.permittivity)
+    after.mesh === mesh && K0.permittivity !== nothing && K1.permittivity !== nothing &&
+        (composed ? !(same_material && same_load && same_voltage) :
+         !same_material && same_load && same_voltage) ||
+        throw(ArgumentError("adaptive composite dielectric exchange has incompatible original operands"))
     u0 = _acq_master_potential(mesh, before.phi)
     u1 = _acq_master_potential(mesh, after.phi)
     e0 === nothing || map!(+, u0, u0, e0.master)
     e1 === nothing || map!(+, u1, u1, e1.master)
     delta = u1 - u0
-    all(i -> iszero(delta[i]), mesh.boundary) ||
+    (composed || all(i -> iszero(delta[i]), mesh.boundary)) ||
         throw(ArgumentError("adaptive composite dielectric exchange changed a conductor potential"))
 
     a00, a01 = _acq_apply(K0, u0), _acq_apply(K0, u1)
@@ -31,26 +32,31 @@ function _ace_material_work(before, after, source)
         field_after == _ace_material_pair(u1, a11) / 2 ||
         throw(ArgumentError("adaptive composite material energy differs from the full Q1 potential"))
 
-    load = K0.neumann_load
-    forcing = load === nothing ? source.total : source.total - load
-    r0, r1 = a00 - forcing, a11 - forcing
+    n0, n1 = K0.neumann_load, K1.neumann_load
+    f0 = n0 === nothing ? source.total : source.total - n0
+    f1 = same_load ? f0 : (n1 === nothing ? source.total : source.total - n1)
+    r0, r1 = a00 - f0, a11 - f1
     mean_u, mean_r = (u0 + u1) / 2, (r0 + r1) / 2
     delta_r = r1 - r0
     z = zero(_CompositeQ)
+    neumann_work = same_load ? z : _ace_material_pair(mean_u, f1 - f0)
     electrode_work = sum(i -> mean_u[i] * delta_r[i], mesh.boundary; init = z)
     residual_work = sum(i -> mean_u[i] * delta_r[i], mesh.free; init = z)
     material_work = -cross
-    source_pairing = _ace_material_pair(delta, forcing)
+    source_pairing = _ace_material_pair(delta, same_load ? f0 : (f0 + f1) / 2)
+    reciprocal_voltage = composed ? sum(i -> delta[i] * mean_r[i], mesh.boundary; init = z) : z
     reciprocal_residual = sum(i -> delta[i] * mean_r[i], mesh.free; init = z)
+    # Symmetry gives ΔU = mean(u)ᵀ(Δr - ΔN) - C and
+    # ΔU = Δuᵀ(b - mean(N) + mean(r)) + C for C = u₀ᵀ(K₁ - K₀)u₁/2.
     field_change = field_after - field_before
-    field_change == material_work + electrode_work + residual_work ==
-        source_pairing + reciprocal_residual + cross ||
+    field_change == neumann_work + material_work + electrode_work + residual_work ==
+        source_pairing + reciprocal_voltage + reciprocal_residual + cross ||
         throw(ArgumentError("adaptive composite dielectric work does not close in both Q1 pairings"))
 
     electrode_reference_jump = before.electrode_voltage_energy - after.electrode_voltage_energy
-    electrode_reference_jump == electrode_work ||
+    (composed || electrode_reference_jump == electrode_work) ||
         throw(ArgumentError("adaptive composite dielectric exchange has a different electrode reference"))
-    return (;
+    exchange = (;
         field_before,
         field_after,
         material_work,
@@ -61,6 +67,7 @@ function _ace_material_work(before, after, source)
         source_pairing,
         reciprocal_residual,
     )
+    return composed ? merge(exchange, (; neumann_work, reciprocal_voltage)) : exchange
 end
 
 const _AceMaterialRecord{D} = Union{
