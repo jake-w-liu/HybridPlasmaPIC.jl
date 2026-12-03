@@ -352,7 +352,54 @@ the kinetic change before comparing with the electric current work.
 For grouped stepping, `subcycle_thermal_wall` gives the contact count,
 vector impulse and heat per face summed across every inner interval.
 
-### Tangential motion of thermal material
+## Independent stationary PEC face laws
+
+Set `particle_boundary=:mixed` and supply `wall_laws` as the lower and
+upper entries of the x, y and z axes. Use `nothing` for each periodic
+face. A PEC face accepts `:specular`,
+`(law=:restitution, coefficient=e)` for `0 ≤ e ≤ 1`, or
+`(law=:thermal, temperature=(Tx, Ty, Tz))` with positive finite
+Cartesian thermal energies. Set a common `wall_seed` when a diffuse face
+is present. Each face takes only its own parameters.
+
+```julia
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+    particle_boundary=:mixed,
+    wall_laws=(
+        (:specular, (law=:restitution, coefficient=1//2)),
+        ((law=:thermal, temperature=(1//4, 1//2, 1//4)), :specular),
+        (nothing, nothing),
+    ),
+    wall_seed=17)
+```
+
+In this example x and y conduct and z is periodic. At a simultaneous
+contact, each outward specular or restitution normal uses its own law.
+Each geometrically touched diffuse face draws its own inward Rayleigh
+normal. A resting or inward passive face remains constrained and keeps
+its normal velocity. Only components free of all touched PEC normals
+are eligible for the other diffuse draws. Their Gaussian variance is
+the mean temperature of the diffuse faces in the group divided by the
+particle mass. A group with only passive or specular contacts leaves
+those free components unchanged.
+
+Each applied face consumes one contact from the common step budget.
+The exact event clock and Whitney current treat the ordered legs as
+one closed path. An exact passive normal departure drives the next
+leg, and diffuse samples drive the flight at represented precision.
+The final conversion before the closing Boris kick accounts separately
+for the signed velocity rounding of any exact passive departures.
+
+Each constrained component's impulse and signed heat belong to its
+own face. Diffuse faces share a free component's impulse and heat
+equally. The sum of face heats is `wall_heat`, with positive heat
+received by the walls and `wall_work=-wall_heat` on the ions.
+`wall_velocity_roundoff_work` records the final storage correction,
+and `subcycle_mixed_wall` totals these ledgers across accepted inner
+steps. Tangentially moving walls, capture and inflow use their own
+particle policies.
+
+## Tangential motion of thermal material
 
 The optional `wall_velocity` profile gives Cartesian velocities in the same
 lower/upper face order as `wall_temperature`. Each PEC face accepts two
@@ -662,6 +709,16 @@ the schema 13 envelope around the particle and source state. Regridding
 preserves the source clock, patch geometry, thermal profiles, birth
 ordinals and keyed samples. It
 redeposits the net collector charge on the new mesh.
+
+Schema 18 stores independent stationary wall laws, the shared diffuse
+seed and RNG runtime when applicable, and the signed mixed-face ledger.
+Restore replays each retained contact group, the resulting exact and
+represented velocities, the wrapped or closed endpoints and grouped
+receipts before publishing. The same checkpoint supports regridding
+and the existing Ohmic envelope. Hosted qualification should include
+a specular–diffuse edge, a restitution–diffuse corner, resting passive
+faces, two diffuse faces with different tangential temperatures,
+repeated contacts, exhausted face budgets and mutated wall-law replay.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,

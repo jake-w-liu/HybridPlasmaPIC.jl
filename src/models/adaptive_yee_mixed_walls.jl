@@ -1,0 +1,164 @@
+function _aep_mixed_wall_face(face, periodic)
+    if periodic
+        face === nothing ||
+            throw(ArgumentError("adaptive EMPIC periodic faces require wall_laws=nothing"))
+        return nothing
+    end
+    face === :specular && return face
+    face isa NamedTuple ||
+        throw(ArgumentError("adaptive EMPIC PEC faces require a stationary wall law"))
+    law = get(face, :law, nothing)
+    if law === :restitution && length(face) == 2 && haskey(face, :coefficient)
+        value = face.coefficient
+        value isa _AycScalar && isfinite(value) && 0 <= value <= 1 ||
+            throw(ArgumentError("adaptive EMPIC restitution coefficient is outside [0, 1]"))
+        return (law = law, coefficient = _exact_rational(value))
+    end
+    if law === :thermal && length(face) == 2 && haskey(face, :temperature)
+        values = face.temperature
+        values isa NTuple{3,_AycScalar} && all(x -> isfinite(x) && x > 0, values) ||
+            throw(ArgumentError("adaptive EMPIC diffuse face needs three positive temperatures"))
+        return (law = law, temperature = map(_exact_rational, values))
+    end
+    throw(ArgumentError("adaptive EMPIC wall face requires only its stationary law parameters"))
+end
+
+function _aep_mixed_wall_configuration(walls, seed, policy, periodic)
+    if policy !== :mixed
+        walls === nothing ||
+            throw(ArgumentError("wall_laws requires the mixed adaptive EMPIC particle boundary"))
+        return nothing, nothing
+    end
+    !all(periodic) || throw(ArgumentError("mixed adaptive EMPIC walls require a PEC face"))
+    walls isa Tuple && length(walls) == 3 &&
+        all(pair -> pair isa Tuple && length(pair) == 2, walls) ||
+        throw(ArgumentError("adaptive EMPIC wall_laws requires lower/upper faces for each axis"))
+    profile = ntuple(d -> map(face -> _aep_mixed_wall_face(face, periodic[d]), walls[d]), 3)
+    diffuse = any(pair -> any(face -> face isa _AdaptiveYeeThermalFace, pair), profile)
+    if diffuse
+        seed === nothing && throw(ArgumentError("adaptive EMPIC diffuse wall laws require wall_seed"))
+        return profile, _nonnegative_uint64("wall_seed", seed)
+    end
+    seed === nothing || throw(ArgumentError("adaptive EMPIC wall_seed requires a diffuse face"))
+    return profile, nothing
+end
+
+_aep_mixed_face(walls, d, side) = iszero(side) ? nothing : walls[d][_aep_face_index(side)]
+
+function _aep_mixed_contact_faces(model, point, lengths, periodic, triggering)
+    walls = model.wall_laws::_AdaptiveYeeMixedWalls
+    touching = _aep_touching_pec_faces(point, lengths, periodic)
+    return ntuple(3) do d
+        !iszero(triggering[d]) && return triggering[d]
+        face = _aep_mixed_face(walls, d, touching[d])
+        return face isa _AdaptiveYeeThermalFace ? touching[d] : Int8(0)
+    end
+end
+
+function _aep_mixed_wall_velocity(
+    model::AdaptiveYeeEMPIC{T},
+    ps,
+    p,
+    step,
+    population,
+    ordinal,
+    sides,
+    point,
+    incoming,
+) where {T}
+    walls = model.wall_laws::_AdaptiveYeeMixedWalls
+    topology = model.coupling.topology
+    touching = _aep_touching_pec_faces(
+        point,
+        map(_exact_rational, topology.L),
+        topology.periodic_axes,
+    )
+    faces = ntuple(d -> _aep_mixed_face(walls, d, touching[d]), 3)
+    diffuse = count(face -> face isa _AdaptiveYeeThermalFace, faces)
+    rng = iszero(diffuse) ? nothing : _aep_wall_rng(model, ps, p, step, population, ordinal)
+    mass = _exact_rational(ps.m)
+    outgoing = ntuple(3) do d
+        face = faces[d]
+        if face isa _AdaptiveYeeThermalFace
+            normal =
+                _aep_draw_wall_normal(T, rng::Random.Xoshiro, face.temperature[d], mass, sides[d])
+            return _exact_rational(normal)
+        elseif !iszero(sides[d])
+            coefficient = face isa _AdaptiveYeeRestitutionFace ? face.coefficient : one(_CompositeQ)
+            return -coefficient * incoming[d]
+        elseif !iszero(touching[d]) || iszero(diffuse)
+            # An already inward or resting passive normal is constrained.
+            return incoming[d]
+        end
+        temperature = sum(
+            face -> face isa _AdaptiveYeeThermalFace ? face.temperature[d] : zero(_CompositeQ),
+            faces,
+        ) / diffuse
+        tangent = _aep_draw_wall_tangent(T, rng::Random.Xoshiro, temperature, mass)
+        return _exact_rational(tangent)
+    end
+    all(d -> touching[d] * outgoing[d] <= 0, 1:3) ||
+        throw(ArgumentError("adaptive EMPIC mixed wall leaves a touched normal pointing outward"))
+    return outgoing
+end
+
+function _aep_mixed_wall_ledger(model::AdaptiveYeeEMPIC{T}, batches, particles) where {T}
+    walls = model.wall_laws::_AdaptiveYeeMixedWalls
+    z = zero(_CompositeQ)
+    impulse = fill(z, 3, 2, 3)
+    heat = fill(z, 2, 3)
+    roundoff = z
+    contacts = 0
+    for events in batches, i in eachindex(events)
+        event = events[i]
+        s, p = event.population, event.particle
+        ps = particles[s]
+        mass = _exact_rational(ps.m) * _exact_rational(ps.weight[p])
+        incoming, outgoing, sides = event.incoming, event.outgoing, event.sides
+        reaction = map((u, v) -> mass * (u - v), incoming, outgoing)
+        energy = map((dp, u, v) -> dp * (u + v) / 2, reaction, incoming, outgoing)
+        faces = ntuple(d -> _aep_mixed_face(walls, d, sides[d]), 3)
+        diffuse = count(face -> face isa _AdaptiveYeeThermalFace, faces)
+        contacts = Base.checked_add(contacts, count(!iszero, sides))
+        for d = 1:3
+            iszero(sides[d]) && continue
+            face = _aep_face_index(sides[d])
+            for c = 1:3
+                divisor = if !iszero(sides[c])
+                    d == c ? 1 : 0
+                else
+                    faces[d] isa _AdaptiveYeeThermalFace ? diffuse : 0
+                end
+                iszero(divisor) && continue
+                impulse[c, face, d] += reaction[c] / divisor
+                heat[face, d] += energy[c] / divisor
+            end
+        end
+        if i == lastindex(events) || (events[i+1].population, events[i+1].particle) != (s, p)
+            # Only the final drift velocity materializes before the closing kick.
+            stored = map(v -> _exact_rational(_from_exact(T, v)), outgoing)
+            roundoff += sum(map((v, u) -> mass * (v - u) * (v + u) / 2, stored, outgoing))
+        end
+    end
+    wall_heat = sum(heat)
+    return (
+        wall_contact_count = contacts,
+        wall_vector_impulse = ntuple(d -> ntuple(f -> ntuple(c -> impulse[c, f, d], 3), 2), 3),
+        wall_heat_by_face = ntuple(d -> (heat[1, d], heat[2, d]), 3),
+        wall_heat = wall_heat,
+        wall_work = -wall_heat,
+        wall_velocity_roundoff_work = roundoff,
+    )
+end
+
+function _aep_mixed_wall_receipts(model, events, particles)
+    ledger = _aep_mixed_wall_ledger(model, (events,), particles)
+    impulse = ledger.wall_vector_impulse
+    return merge(
+        ledger,
+        (
+            wall_impulse = ntuple(d -> (impulse[d][1][d], impulse[d][2][d]), 3),
+            wall_events = deepcopy(events),
+        ),
+    )
+end
