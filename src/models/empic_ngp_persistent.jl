@@ -8,6 +8,13 @@ const _PLANAR_NGP_WORK_KEYS = (
     :total_defect,
 )
 
+function _planar_ngp_schema(st)
+    if haskey(st.configuration, :nominal)
+        return 2, :full_time_one_sided_ngp_nominal
+    end
+    return 1, :full_time_one_sided_ngp
+end
+
 """
     PlanarNGPEMPICStepper(g, species; error_control, kwargs...)
 
@@ -20,8 +27,9 @@ impulses at the localized cuts before publication.
 
 Use the closed `:ngp_planar_one_sided_v1` error-control proposal. The
 population objects, counts, charge and mass are fixed. Initial weights,
-IDs and tags persist through each evolution. The model uses a synchronous
-common clock for all mobile populations.
+IDs and tags persist through each evolution. All mobile populations use a
+synchronous common clock. With `species_dt` and `event_budget`, independent
+fixed nominal cadences partition the shared clock at their exact deadlines.
 """
 mutable struct PlanarNGPEMPICStepper{
     T<:Union{Float32,Float64},
@@ -70,6 +78,8 @@ function PlanarNGPEMPICStepper(
     jump_rtol::Real = 64eps(T),
     max_evaluations::Int = 100_000,
     max_crossings::Int = 1024,
+    species_dt = nothing,
+    event_budget = nothing,
 ) where {T<:Union{Float32,Float64}}
     _ec_mode(T)
     _espic_validate_collection_type(species, g)
@@ -98,6 +108,13 @@ function PlanarNGPEMPICStepper(
         shape = NGP(),
     )
     work = _empic_collection(inner)
+    nominal = _empic1d_ngp_nominal_proposal(T, work.mobile, species_dt, event_budget)
+    if nominal !== nothing
+        all(
+            i -> !work.mobile[i] || nominal.interval[i] >= control.h_min,
+            eachindex(work.mobile),
+        ) || throw(ArgumentError("persistent NGP species_dt is below the minimum shared interval"))
+    end
     configuration = (
         control = control,
         mobile = Tuple(work.mobile),
@@ -111,6 +128,9 @@ function PlanarNGPEMPICStepper(
         max_evaluations = max_evaluations,
         max_crossings = max_crossings,
     )
+    if nominal !== nothing
+        configuration = merge(configuration, (nominal = nominal,))
+    end
     bindings = Tuple(
         (owner = ps, leaves = _empic_event_arrays(ps), count = nparticles(ps), q = ps.q, m = ps.m)
         for ps in populations
@@ -188,6 +208,13 @@ function _planar_ngp_ready(st, species)
         throw(ArgumentError("initialize the persistent NGP collection before use"))
     current = state.current
     clock = current.clock
+    settings = st.configuration
+    nominal = get(settings, :nominal, nothing)
+    if nominal !== nothing
+        _empic1d_ngp_nominal_validate(
+            current.calendar, nominal, settings.mobile, clock.source_time,
+        )
+    end
     published_clock = (clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
     inner = st.inner
     work = _empic_collection(inner)
@@ -278,6 +305,10 @@ function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.specie
             costs = _ec_zero_costs(),
             localization = _planar_ngp_zero_localization(),
         )
+        if haskey(settings, :nominal)
+            calendar = _empic1d_ngp_nominal_seed(length(source))
+            current = merge(current, (calendar = calendar,))
+        end
         return _planar_ngp_publish!(st, (current = current, previous = nothing, report = nothing))
     finally
         st.busy[] = false
@@ -309,6 +340,8 @@ function _planar_ngp_run(st, origin, species, duration)
         jump_rtol = settings.jump_rtol,
         max_evaluations = settings.max_evaluations,
         max_crossings = settings.max_crossings,
+        nominal = get(settings, :nominal, nothing),
+        calendar = get(origin, :calendar, nothing),
     )
 end
 
@@ -367,6 +400,9 @@ function _planar_ngp_candidate(st, origin, replay)
         costs = _ec_cost_add(origin.costs, costs),
         localization = map(Base.checked_add, origin.localization, replay.localization),
     )
+    if haskey(origin, :calendar)
+        current = merge(current, (calendar = deepcopy(phase.calendar),))
+    end
     return current, _ec_cost_sub(costs, replay.costs)
 end
 
@@ -408,7 +444,7 @@ function _planar_ngp_report(replay, publication_costs)
             localization = row.localization,
         )
     end
-    return (
+    report = (
         requested = replay.requested,
         source_start = replay.source_start,
         source_finish = replay.source_finish,
@@ -422,6 +458,8 @@ function _planar_ngp_report(replay, publication_costs)
         rejected_totals = replay.rejected_totals,
         localization = replay.localization,
     )
+    decisions = get(replay, :decisions, nothing)
+    return decisions === nothing ? report : merge(report, (decisions = copy(decisions),))
 end
 
 function step!(
@@ -460,10 +498,11 @@ function electromagnetic_diagnostics(
             inner, species, charges, _empic_collection(inner),
         )
         state = st.state::NamedTuple
-        return merge(
+        _, policy = _planar_ngp_schema(st)
+        result = merge(
             moments,
             (
-                phase_policy = :full_time_one_sided_ngp,
+                phase_policy = policy,
                 velocity_time_offsets = zeros(T, length(species)),
                 magnetic_time_offset = zero(T),
                 clock = current.clock,
@@ -474,6 +513,19 @@ function electromagnetic_diagnostics(
                 last_ngp_macro = deepcopy(state.report),
             ),
         )
+        nominal = get(st.configuration, :nominal, nothing)
+        if nominal !== nothing
+            return merge(
+                result,
+                (
+                    species_dt = nominal.interval,
+                    event_budget = nominal.budget,
+                    last_deadline = copy(current.calendar.last),
+                    next_deadline = copy(current.calendar.next),
+                ),
+            )
+        end
+        return result
     finally
         st.busy[] = false
     end

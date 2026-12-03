@@ -13,10 +13,11 @@ const _PlanarNGPLocalizationCosts = @NamedTuple{evaluations::Int, root_candidate
 function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
     _planar_ngp_ready(st, species)
     g = st.inner.g
+    version, policy = _planar_ngp_schema(st)
     return (
         integrator = :planar_ngp_empic,
-        schema_version = 1,
-        phase_policy = :full_time_one_sided_ngp,
+        schema_version = version,
+        phase_policy = policy,
         geometry = (n = g.n, L = g.L, dx = g.dx),
         spectral_signature = st.spectral_signature,
         configuration = st.configuration,
@@ -25,10 +26,14 @@ function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
 end
 
 function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary) where {T}
-    boundary isa NamedTuple && keys(boundary) == _PLANAR_NGP_BOUNDARY_KEYS &&
+    settings = st.configuration
+    nominal = get(settings, :nominal, nothing)
+    boundary_keys = nominal === nothing ? _PLANAR_NGP_BOUNDARY_KEYS :
+        (_PLANAR_NGP_BOUNDARY_KEYS..., :calendar)
+    boundary isa NamedTuple && keys(boundary) == boundary_keys &&
         boundary.fields isa NamedTuple ||
         throw(ArgumentError("persistent NGP checkpoint boundary layout differs"))
-    clock, settings = boundary.clock, st.configuration
+    clock = boundary.clock
     clock isa NamedTuple && keys(clock) == _PLANAR_NGP_CLOCK_KEYS &&
         clock.time isa T && clock.step isa Int && clock.last_dt isa T &&
         clock.last_sub_dt isa T && clock.next_h isa T &&
@@ -36,6 +41,11 @@ function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary) w
         _ec_q(clock.source_time) && _ec_q(clock.elapsed) &&
         clock.source_time >= 0 && clock.elapsed >= 0 ||
         throw(ArgumentError("persistent NGP checkpoint clock layout differs"))
+    if nominal !== nothing
+        _empic1d_ngp_nominal_validate(
+            boundary.calendar, nominal, settings.mobile, clock.source_time,
+        )
+    end
     _validate_empic_clock_phase(clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
     boundary.work isa NamedTuple && keys(boundary.work) == _PLANAR_NGP_WORK_KEYS &&
         all(_ec_q, values(boundary.work)) &&
@@ -92,9 +102,10 @@ end
 function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
     _validate_checkpoint_container(s, _PLANAR_NGP_CHECKPOINT_KEYS)
     g = st.inner.g
+    version, policy = _planar_ngp_schema(st)
     keys(s) == _PLANAR_NGP_CHECKPOINT_KEYS &&
-        s.integrator === :planar_ngp_empic && s.schema_version === 1 &&
-        s.phase_policy === :full_time_one_sided_ngp &&
+        s.integrator === :planar_ngp_empic && s.schema_version === version &&
+        s.phase_policy === policy &&
         isequal(s.geometry, (n = g.n, L = g.L, dx = g.dx)) &&
         isequal(s.spectral_signature, st.spectral_signature) &&
         s.spectral_signature == _ec_spectral_signature(g) &&

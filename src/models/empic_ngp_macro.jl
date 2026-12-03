@@ -1,3 +1,5 @@
+include("empic_ngp_nominal.jl")
+
 # A macro attempt consumes its resources even if its private fields and
 # particles are discarded. Only the accepted candidate replaces the origin.
 function _empic1d_ngp_macro_h(::Type{T}, gap, minimum) where {T}
@@ -144,6 +146,8 @@ function empic1d_ngp_macro(
     jump_rtol::Real = 64eps(T),
     max_evaluations::Int = 100_000,
     max_crossings::Int = 1024,
+    nominal::Union{Nothing,NamedTuple} = nothing,
+    calendar::Union{Nothing,_EMPIC1DNGPNominalCalendar} = nothing,
 ) where {T<:Union{Float32,Float64}}
     configuration = _empic1d_ngp_configuration(
         T, error_control, c, background_charge, neutralize, charge_atol, field_atol, jump_rtol,
@@ -173,18 +177,25 @@ function empic1d_ngp_macro(
         throw(ArgumentError("one-sided NGP carried charge must match the finite planar grid"))
     meter = _ec_meter(control)
     budget = _EMPIC1DNGPLocalizationBudget(max_evaluations, max_crossings)
+    axes(mobile, 1) == Base.OneTo(length(species)) ||
+        throw(DimensionMismatch("one-sided NGP macro mobility rows differ"))
+    mask = BitVector(mobile)
+    nominal_state, decisions = _empic1d_ngp_nominal_prepare(T, nominal, calendar, mask, start)
     accepted = NamedTuple[]
     rejected = NamedTuple[]
     if iszero(duration)
         result = _empic1d_ngp_attempt(
             g, species, owners, fields, duration, zero(start), before, start,
-            elapsed_start, mobile, configuration, meter, budget;
+            elapsed_start, mask, configuration, meter, budget;
             expected_charge = charge_before,
             hold = true,
         )
         phase = merge(result.phase, (next_h = hint,))
+        if nominal_state !== nothing
+            phase = merge(phase, (calendar = nominal_state,))
+        end
         _ec_charge!(meter, :report_cells, _ec_report_cells(phase))
-        return (
+        summary = (
             phase = phase,
             work = result.work,
             accepted = accepted,
@@ -198,10 +209,9 @@ function empic1d_ngp_macro(
             rejected_totals = _empic1d_ngp_attempt_totals(rejected),
             localization = _empic1d_ngp_localization_cost(budget),
         )
+        return decisions === nothing ? summary : merge(summary, (decisions = decisions,))
     end
 
-    axes(mobile, 1) == Base.OneTo(length(species)) ||
-        throw(DimensionMismatch("one-sided NGP macro mobility rows differ"))
     initial_owners = if owners === nothing
         nothing
     else
@@ -210,7 +220,6 @@ function empic1d_ngp_macro(
             throw(DimensionMismatch("one-sided NGP macro owner rows differ"))
         map(collect, owners)
     end
-    mask = BitVector(mobile)
     changed = Set{Tuple{Int,Int,UInt64}}()
     origin = (
         species = _empic1d_ngp_input_species(g, species),
@@ -222,9 +231,14 @@ function empic1d_ngp_macro(
         elapsed = elapsed_start,
     )
     count = 0
-    gap = min(Q(hint), finish - start)
+    gap = _empic1d_ngp_nominal_gap!(
+        nominal_state, nominal, decisions, accepted, mask, start, start, finish, hint, meter,
+    )
     attempted = Ref(zero(T))
     while origin.source_time < finish
+        if nominal_state !== nothing
+            _empic1d_ngp_nominal_budget(nominal, decisions, accepted)
+        end
         count < control.max_trials ||
             throw(ArgumentError("one-sided NGP macro attempt budget exhausted"))
         count += 1
@@ -278,8 +292,8 @@ function empic1d_ngp_macro(
         end
         result === nothing && error("one-sided NGP macro accepted an absent candidate")
         _empic1d_ngp_macro_record!(changed, result, origin.source_time)
-        result.phase.source_time <= finish ||
-            throw(ArgumentError("one-sided NGP macro crossed its exact right boundary"))
+        result.phase.source_time <= min(finish, origin.source_time + gap) ||
+            throw(ArgumentError("one-sided NGP macro crossed its exact interval boundary"))
         _empic1d_ngp_reserve_trial!(meter, result)
         _ec_charge!(meter, :report_cells, 1)
         push!(
@@ -299,26 +313,36 @@ function empic1d_ngp_macro(
         if smooth !== nothing
             hint = _ec_recommend(smooth.dt, smooth.norm, control)
         end
-        gap = min(Q(hint), finish - origin.source_time)
+        if origin.source_time < finish
+            gap = _empic1d_ngp_nominal_gap!(
+                nominal_state, nominal, decisions, accepted, mask, start, origin.source_time,
+                finish, hint, meter,
+            )
+        end
     end
     origin.source_time == finish && count == length(accepted) + length(rejected) ||
         error("one-sided NGP macro boundary or attempt accounting differs")
     # The caller can publish the resulting phase without sharing its arrays
     # with the history retained for future replay.
     final = merge(deepcopy(origin), (next_h = hint,))
+    if nominal_state !== nothing
+        _empic1d_ngp_nominal_validate(nominal_state, nominal, mask, finish)
+        final = merge(final, (calendar = nominal_state,))
+    end
     final_cells = _ec_report_cells(final)
+    decision_cells = decisions === nothing ? 0 : length(decisions)
     _ec_charge!(meter, :report_cells, final_cells)
     accepted_totals = _empic1d_ngp_attempt_totals(accepted)
     rejected_totals = _empic1d_ngp_attempt_totals(rejected)
     trial_costs = _ec_cost_add(accepted_totals.costs, rejected_totals.costs)
     expected_costs = (; trial_costs..., report_cells = Base.checked_add(
-        trial_costs.report_cells, final_cells,
+        trial_costs.report_cells, Base.checked_add(final_cells, decision_cells),
     ))
     localization = _empic1d_ngp_localization_cost(budget)
     expected_localization = map(+, accepted_totals.localization, rejected_totals.localization)
     _ec_costs(meter) == expected_costs && localization == expected_localization ||
         throw(ArgumentError("one-sided NGP macro resource receipts differ from metered work"))
-    return (
+    summary = (
         phase = final,
         work = _empic1d_ngp_macro_work(accepted),
         accepted = accepted,
@@ -332,4 +356,5 @@ function empic1d_ngp_macro(
         rejected_totals,
         localization,
     )
+    return decisions === nothing ? summary : merge(summary, (decisions = decisions,))
 end

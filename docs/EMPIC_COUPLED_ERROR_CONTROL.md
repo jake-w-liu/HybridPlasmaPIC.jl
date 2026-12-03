@@ -392,10 +392,10 @@ canonical grid. A zero-duration call validates the boundary and leaves it
 intact. Diagnostics report zero physical time offsets, the accepted owners,
 exact cumulative work, and actual last-macro receipts.
 
-Raw `save_checkpoint` / `load_checkpoint!` and checksummed `archive_run` /
-`load_archive!` use schema 1 with integrator `:planar_ngp_empic` and phase
-`:full_time_one_sided_ngp`. Save after initialization or an accepted macro.
-The destination requires matching ordered counts, charge/mass, fixed
+The default raw `save_checkpoint` / `load_checkpoint!` and checksummed
+`archive_run` / `load_archive!` use schema 1 with integrator `:planar_ngp_empic`
+and phase `:full_time_one_sided_ngp`. Save after initialization or an accepted
+macro. The destination requires matching ordered counts, charge/mass, fixed
 configuration and grid/operator bits. Incoming arrays may contain stale
 values because restore publishes the fully validated saved contents. The
 advanced format stores the current and preceding boundary, exact clocks,
@@ -406,10 +406,40 @@ and work before changing the destination. The seed schema checks the
 initialized source and field phase directly. Native Fourier replay must
 agree on the destination.
 
-The persistent entry uses one common clock for all mobile populations.
-Dividing and persistent nondividing species proposals, radiation and
-relativistic intersections, and independent numerical and resource
-qualification remain open.
+All mobile populations share a full-time field and particle clock. Pass
+`species_dt` and `event_budget` together to schedule fixed nominal species
+deadlines on that clock. Pass a vector with one interval per population in
+input order, with a positive interval for each mobile population and zero
+for each fixed population. Mobile intervals must be finite in the grid precision
+and at least `error_control.h_min`. For example, two mobile populations can
+use `species_dt = [0.125, 0.1875]`. Both dividing and nondividing periods
+produce deadlines by exact addition of the represented interval. All
+mobile populations contribute to both stage currents and advance together
+through each accepted smooth segment, even when only one population is due.
+
+A positive step processes due populations in input order and clips its next
+candidate to the earliest exact deadline, localized NGP crossing, or macro
+end. At coincident crossings and deadlines, the finishing segment completes
+its private NGP event before the next segment processes the due populations.
+A deadline at the macro end stays pending until the next positive step.
+When an exact gap has no value in the grid precision, the smooth solver uses
+the rounded-down duration and checks its difference from the exact source
+advance against the existing clock tolerance. Rejected trials subdivide the
+pending gap without replaying the due decisions. Mandatory gaps below the
+controller's represented duration limit cause the whole macro to roll back. The event budget bounds the combined nominal decisions and
+accepted smooth or zero-duration crossing intervals within each macro.
+Trial and work budgets continue to cover rejected evaluations.
+
+The nominal schedule uses schema 2 and phase
+`:full_time_one_sided_ngp_nominal` for raw and archive restart. Freeze the
+same nominal periods and event budget when constructing the destination.
+Each boundary retains the exact last and next deadlines as rational clocks.
+The last accepted macro retains its due population, time, represented
+interval and next deadline receipts for deterministic replay. Diagnostics
+expose these clocks alongside the accepted physics phase. Changing
+per-population periods during evolution, asynchronous force updates,
+radiation and relativistic intersections, and independent numerical and
+resource qualification remain open.
 
 ## Planned D1 NGP event policy
 
@@ -534,24 +564,15 @@ stored operands.
 
 ### Nominal scheduling and acceptance
 
-1. Add nominal species calendar state to the synchronous persistent entry to
-   support dividing and nondividing proposals. The calendar must sample
-   one-sided forces, retain due deadlines and compose with localized root
-   cuts. Preserve the common full-time velocity and field phase.
-2. Extend the saved phase to carry any nominal calendar and proposal change
-   receipts, and reproduce their decisions alongside exact macro replay.
-   A common-clock checkpoint keeps its existing layout.
-3. Exercise independent single-event references in both directions, periodic
+1. Exercise independent single-event references in both directions, periodic
    seam transport, simultaneous cancellation, Nyquist-only charge changes,
    a start on the cut, a rejected tangency, close unordered events, and a
    late budget failure that rolls back earlier private jumps. Check both
    precisions, an empty mobile row, zero-weight crossing and fixed charge.
-   Compare fresh-grid raw/archive continuation against uninterrupted
-   trajectories, and confirm that the CIC/TSC phase layout and replay stay
-   compatible. Measure local true error and effectivity on smooth and
-   event-bearing intervals separately.
-
-The CIC/TSC controller keeps its original constructor and checkpoint
-policies. The separate planar NGP entry owns live synchronous publication and
-last-macro replay. Extending it to the nominal species calendar will require
-retaining that calendar alongside the one-sided state.
+2. Check dividing and nondividing deadline order, deterministic coincident
+   decisions, a deadline coincident with an NGP event, a mandatory short gap,
+   and budget exhaustion after earlier private intervals.
+3. Compare fresh-grid raw/archive continuation against uninterrupted
+   trajectories, and confirm the default planar NGP and the CIC/TSC phase
+   layouts and replay stay compatible. Measure local true error and
+   effectivity separately on smooth and event-bearing intervals.
