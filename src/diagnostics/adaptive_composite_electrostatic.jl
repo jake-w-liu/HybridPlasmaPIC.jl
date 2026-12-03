@@ -296,6 +296,30 @@ function _ace_boundary_transition_observation(st)
     series = st._boundary_series
     if series !== nothing
         latest, regrid = series.latest, series.regrid
+        if _ace_profile_series(series)
+            regrid_profile = regrid === nothing ? nothing : (
+                transition_count = regrid.transition_count,
+                flux = regrid.flux,
+                corners = regrid.corners,
+                material = regrid.material,
+            )
+            return (
+                profile_transition = (;
+                    time = latest.time,
+                    step = latest.step,
+                    latest.before_flux,
+                    latest.after_flux,
+                    latest.before_corners,
+                    latest.after_corners,
+                    latest.before_material,
+                    latest.after_material,
+                    latest.report...,
+                    count = series.count,
+                    cumulative = _ace_series_totals(series),
+                    last_regrid_profile = regrid_profile,
+                ),
+            )
+        end
         if _ace_material_series(series)
             last_regrid = regrid === nothing ? nothing : (
                 transition_count = regrid.transition_count,

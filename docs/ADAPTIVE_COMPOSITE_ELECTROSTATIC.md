@@ -438,13 +438,14 @@ leaves the state intact.
 The transition recomputes Gauss on the current hierarchy. The particle
 coordinates, velocities, weights and IDs, physical clock, imposed conductor
 voltages and Neumann displacement remain fixed. The full potential may
-change on unconstrained nodes. Start the material history before the first
-regrid or boundary-profile change, including on an initially refined
-hierarchy. Further material changes, ordinary physical steps and compatible
-regrids can then be interleaved. A regrid must preserve the physical regions
-of the material active at that time. The material history holds the imposed
-boundary profiles fixed. Reinitialization starts a new ledger with the active
-profile.
+change on unconstrained nodes. To use an isolated material history, start
+before the first regrid or boundary-profile change. Initially refined
+hierarchies are supported. Further material changes, ordinary physical
+steps and compatible regrids can then be interleaved. A regrid must
+preserve the physical regions of the material active at that time.
+Material changes after an existing boundary history use the coupled
+profile chronology described below. Reinitialization starts a new
+ledger with the active profiles.
 
 Let `u₀,u₁` be the full represented master potentials, with the prescribed
 conductor values included, and `K₀,K₁` the two symmetric exact Q1 operators.
@@ -493,6 +494,56 @@ material changes on both sides of a regrid at the same clock, and two
 advances separated by material changes. A unit square with `u=x`, periodic
 transverse sides and uniform scalar permittivity changing from 2 to 3
 gives reference increments `ΔU=1/2`, `W_e=1` and `W_material=−1/2`.
+
+### Coupled material and boundary profiles
+
+Call `set_electrostatic_boundary_profiles!(state, species, flux, corners; permittivity)`
+to change the active dielectric, imposed Neumann displacement and electrode
+corner values in one completed-state solve. The keyword takes the same
+uniform or per-leaf values as the dielectric setter. Omit it to retain
+the active dielectric. Pass the current Neumann or corner profile to
+retain that input. Both dielectric profiles must be active, and a
+changed corner profile requires an active corner profile at each endpoint.
+Fixed affine electrode gradients retain their original rule. A gauged
+box requires equal total outward displacement before and after. The
+volume source, particles and physical clock stay fixed.
+
+For exact original operators `K₀,K₁`, full represented master potentials
+`u₀,u₁`, fixed volume load `b` and prescribed Neumann loads `N₀,N₁`,
+define `rⱼ = Kⱼuⱼ − b + Nⱼ` and
+`C = u₀ᵀ(K₁−K₀)u₁/2`. With `Δ` denoting endpoint difference and bars
+denoting the arithmetic mean, both original-operand identities hold.
+
+```text
+ΔU = −ūᵀΔN + ūᵀΔr − C
+   = Δuᵀ(b − N̄ + r̄) + C.
+```
+
+The `profile_transition` diagnostic separates Neumann work, conductor
+and free-row work, material work `−C`, and the reciprocal contributions.
+The change in endpoint electrode references is removed from the
+physical-step electrode ledger. A voltage change can make that
+reference jump differ from the conductor work.
+
+Raw and archive schema 16, `:coupled_profile_series_adaptive_composite_es`,
+stores original material, Neumann and corner data on the latest
+transition, latest remesh, and any retained last physical step. Restore
+requires all final profiles and replays each retained witness with its
+historical operator and source. The ledger folds older signed exchanges,
+and the independent mesh ledger retains remesh work. Single-profile
+setters use the same chronology once histories are combined. Existing
+boundary-only or material-only records keep their formats unless a
+coupled history is opened. Promotion after an older remesh requires
+recorded fields on both sides of the latest remesh.
+
+Qualify a simultaneous change on a unit square with `u₀=x`, `u₁=2x`,
+x-side conductors, signed y-side fluxes `(+1,−1)` and `(+2,−2)`, and
+`ε₀=[2 1; 1 3]` and `ε₁=[3 1; 1 4]`. The continuous and exact Q1
+reference is `ΔU=5`, `C=1`, zero Neumann work, conductor work 6,
+reciprocal voltage pairing 4, and electrode reference jump 10. Hosted
+qualification also needs interleaved single-profile changes and regrids,
+promotion from older history, original-operand restart, and rollback
+when admission or solve fails.
 
 ### Completed-state corner voltage change
 

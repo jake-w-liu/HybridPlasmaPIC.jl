@@ -927,15 +927,22 @@ const _ACE_NEUMANN_FOLD =
     (:neumann_work, :electrode_work, :residual_work, :electrode_reference_jump)
 const _ACE_MATERIAL_FOLD =
     (:material_work, :electrode_work, :residual_work, :electrode_reference_jump)
+const _ACE_PROFILE_FOLD = (:material_work, _ACE_NEUMANN_FOLD...)
 _ace_material_series(::Nothing) = false
 _ace_material_series(series) = haskey(series.latest, :before_material)
-_ace_series(phase) = get(phase, :material_series, get(phase, :neumann_series, nothing))
-_ace_with_series(phase, series) = _ace_material_series(series) ?
-    merge(phase, (; material_series = series)) : merge(phase, (; neumann_series = series))
+_ace_profile_series(series) = _ace_material_series(series) && _ace_composed_series(series)
+_ace_series(phase) =
+    get(phase, :profile_series, get(phase, :material_series, get(phase, :neumann_series, nothing)))
+function _ace_with_series(phase, series)
+    _ace_profile_series(series) && return merge(phase, (; profile_series = series))
+    _ace_material_series(series) && return merge(phase, (; material_series = series))
+    return merge(phase, (; neumann_series = series))
+end
 
 function _ace_series_totals(series)
     prefix, report = series.prefix, series.latest.report
-    fields = _ace_material_series(series) ? _ACE_MATERIAL_FOLD : _ACE_NEUMANN_FOLD
+    fields = _ace_profile_series(series) ? _ACE_PROFILE_FOLD :
+        _ace_material_series(series) ? _ACE_MATERIAL_FOLD : _ACE_NEUMANN_FOLD
     values = map(k -> getproperty(prefix, k) + getproperty(report, k), fields)
     return NamedTuple{fields}(values)
 end
@@ -965,8 +972,10 @@ function _ace_without_boundary_exchange(energy, phase)
     series = _ace_series(phase)
     if series !== nothing
         totals = _ace_series_totals(series)
-        work = _ace_material_series(series) ? totals.material_work : totals.neumann_work
-        return energy - (work + totals.electrode_work + totals.residual_work)
+        z = zero(_CompositeQ)
+        material_work = get(totals, :material_work, z)
+        neumann_work = get(totals, :neumann_work, z)
+        return energy - (material_work + neumann_work + totals.electrode_work + totals.residual_work)
     end
     transition = _ace_single_boundary_transition(phase)
     transition === nothing && return energy
@@ -1717,7 +1726,7 @@ function _ace_series_phase(
             throw(ArgumentError("regrid profile differs from its boundary epoch"))
     end
     if _ace_material_series(series)
-        _ace_material_series_phase(series, history, flux, material_regions)
+        _ace_material_series_phase(series, history, flux, corners, material_regions)
     end
     if history !== nothing
         count = history.transition_count
@@ -1771,8 +1780,9 @@ function _ace_set_boundary_series!(
     flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
     corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
 ) where {D,T}
-    !_ace_has_material_history(st) ||
-        throw(ArgumentError("adaptive composite material history requires fixed boundary profiles"))
+    if _ace_has_material_history(st)
+        return _ace_set_profile_series!(st, species, oldsource, st._material, flux, corners)
+    end
     count = _ace_boundary_count(st)
     composed =
         st._electrode_transition !== nothing ||
@@ -1849,8 +1859,11 @@ function set_electrode_corners!(
             ArgumentError("adaptive composite voltage change needs two active corner profiles"),
         )
         isequal(profile, previous) && return st
-        !_ace_has_material_history(st) ||
-            throw(ArgumentError("adaptive composite material history requires fixed boundary profiles"))
+        if _ace_has_material_history(st)
+            return _ace_set_profile_series!(
+                st, species, oldsource, st._material, st.neumann_flux, profile,
+            )
+        end
         if !iszero(st.regrid_count) || _ace_boundary_count(st) != 0
             return _ace_set_boundary_series!(st, species, oldsource, st.neumann_flux, profile)
         end
@@ -1888,17 +1901,19 @@ function set_electrode_corners!(
 end
 
 """
-    set_electrostatic_boundary_profiles!(st, species, flux, corners)
+    set_electrostatic_boundary_profiles!(st, species, flux, corners; permittivity=nothing)
 
 Change the outward Neumann and conductor corner profiles in one completed-state
-transition. The profiles follow the initialization and individual setter
-rules. A single solve at fixed particle positions records both exchanges.
+transition. Use `permittivity` to change the active dielectric profile in the
+same solve. The profiles follow the constructor and individual setter rules.
+A single solve at fixed particle positions records the signed exchanges.
 """
 function set_electrostatic_boundary_profiles!(
     st::AdaptiveCompositeElectrostaticPIC,
     species::AbstractVector,
     flux,
-    corners,
+    corners;
+    permittivity = nothing,
 )
     _ace_acquire(st)
     try
@@ -1907,12 +1922,21 @@ function set_electrostatic_boundary_profiles!(
         next_corners = _ace_corner_configuration(st.mesh, corners)
         same_flux = isequal(next_flux, st.neumann_flux)
         same_corners = isequal(next_corners, st.electrode_corners)
-        same_flux && same_corners && return st
+        material = permittivity === nothing ?
+            st._material : _acq_material_regions(st.mesh, permittivity)
+        if permittivity !== nothing && (st._material === nothing || material === nothing)
+            throw(ArgumentError("adaptive composite material change needs two active dielectric profiles"))
+        end
+        same_material = isequal(material, st._material)
+        same_flux && same_corners && same_material && return st
         same_corners ||
             (st.electrode_corners !== nothing && next_corners !== nothing) ||
             throw(
                 ArgumentError("adaptive composite voltage change needs two active corner profiles"),
             )
+        if !same_material || _ace_has_material_history(st)
+            return _ace_set_profile_series!(st, species, oldsource, material, next_flux, next_corners)
+        end
         return _ace_set_boundary_series!(st, species, oldsource, next_flux, next_corners)
     finally
         _ace_release(st)
@@ -2065,6 +2089,8 @@ function _ace_regrid!(
     series = st._material_transition === nothing ? st._boundary_series : _ace_promote_material(st)
     history = if series === nothing
         old.step_report === nothing ? st._history : _ace_physical_history(st, old)
+    elseif _ace_profile_series(series)
+        _ace_profile_history(st, old, series.count)
     elseif _ace_material_series(series)
         _ace_material_history(st, old, series.count)
     else
@@ -2094,10 +2120,11 @@ function _ace_regrid!(
             after_phi = copy(state.phi),
             after_solve_report = deepcopy(state.solve_report),
         )
+        if _ace_material_series(series)
+            witness = merge(witness, (material = deepcopy(st._configuration.dielectric_regions),))
+        end
         if _ace_composed_series(series)
             witness = merge(witness, (corners = st.electrode_corners,))
-        elseif _ace_material_series(series)
-            witness = merge(witness, (material = deepcopy(st._configuration.dielectric_regions),))
         end
         series = merge(series, (; regrid = witness))
         phase = _ace_with_series(phase, series)

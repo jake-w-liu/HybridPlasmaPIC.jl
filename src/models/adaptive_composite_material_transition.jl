@@ -10,8 +10,7 @@ function _ace_material_work(before, after, source; composed::Bool = false)
     same_load = isequal(K0.neumann_load, K1.neumann_load)
     same_material = isequal(K0.permittivity, K1.permittivity)
     after.mesh === mesh && K0.permittivity !== nothing && K1.permittivity !== nothing &&
-        (composed ? !(same_material && same_load && same_voltage) :
-         !same_material && same_load && same_voltage) ||
+        (composed || (!same_material && same_load && same_voltage)) ||
         throw(ArgumentError("adaptive composite dielectric exchange has incompatible original operands"))
     u0 = _acq_master_potential(mesh, before.phi)
     u1 = _acq_master_potential(mesh, after.phi)
@@ -157,11 +156,13 @@ function _ace_promote_material(st)
     return (count = 1, prefix = prefix, latest = latest, regrid = nothing)
 end
 
-function _ace_material_series_phase(series, history, flux, active_material)
+function _ace_material_series_phase(series, history, flux, corners, active_material)
     latest = series.latest
-    isequal(latest.before_flux, flux) && isequal(latest.after_flux, flux) &&
-        isequal(latest.after_material, active_material) &&
-        !isequal(latest.before_material, active_material) ||
+    composed = _ace_profile_series(series)
+    changed_material = !isequal(latest.before_material, active_material)
+    changed_boundary = composed &&
+        (!isequal(latest.before_flux, flux) || !isequal(latest.before_corners, corners))
+    isequal(latest.after_material, active_material) && (changed_material || changed_boundary) ||
         throw(ArgumentError("adaptive composite material series has different active profiles"))
     for witness in (history, series.regrid)
         witness === nothing && continue
@@ -171,11 +172,13 @@ function _ace_material_series_phase(series, history, flux, active_material)
             (count != series.count - 1 || isequal(witness.material, latest.before_material)) ||
             throw(ArgumentError("adaptive composite historical material differs from its epoch"))
     end
-    regrid = series.regrid
-    regrid === nothing || isequal(regrid.flux, flux) ||
-        throw(ArgumentError("adaptive composite material series has a different historical Neumann profile"))
-    history === nothing || isequal(history.neumann_flux, flux) ||
-        throw(ArgumentError("adaptive composite physical step has a different historical Neumann profile"))
+    if !composed
+        regrid = series.regrid
+        isequal(latest.before_flux, flux) &&
+            (regrid === nothing || isequal(regrid.flux, flux)) &&
+            (history === nothing || isequal(history.neumann_flux, flux)) ||
+            throw(ArgumentError("adaptive composite material history has a different Neumann profile"))
+    end
     return nothing
 end
 
@@ -187,9 +190,10 @@ profile at a completed state. Supply a uniform coefficient or one coefficient
 per leaf, using the constructor's format. An identical active profile is a
 no-op. The transition holds the particles, physical clock and imposed boundary
 profiles fixed and records signed material, conductor and residual work
-from the original Q1 fields. Begin the material history before a regrid
-or boundary change. Ordinary physical steps, further material changes
-and compatible regrids can follow under the same boundary profiles.
+from the original Q1 fields. Start before a regrid or boundary change to
+use the isolated dielectric history. An existing boundary history can
+join the coupled profile history when its original remesh fields are
+available. Ordinary physical steps and compatible regrids can follow.
 """
 function set_dielectric_permittivity!(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
@@ -204,8 +208,13 @@ function set_dielectric_permittivity!(
             throw(ArgumentError("adaptive composite material change needs two active dielectric profiles"))
         isequal(material, st._material) && return st
         retained = _ace_has_material_history(st)
-        retained || (iszero(st.regrid_count) && iszero(_ace_boundary_count(st))) ||
-            throw(ArgumentError("begin adaptive composite material history before regridding or changing boundaries"))
+        if _ace_profile_series(st._boundary_series) || (!retained && !iszero(_ace_boundary_count(st)))
+            return _ace_set_profile_series!(
+                st, species, oldsource, material, st.neumann_flux, st.electrode_corners,
+            )
+        end
+        retained || iszero(st.regrid_count) ||
+            throw(ArgumentError("adaptive composite material history requires the original remesh field evidence"))
 
         old = st._state::_AdaptiveCompositePhysical{D,T}
         operator = _ace_operator(st, st.mesh; material)
@@ -265,3 +274,5 @@ function set_dielectric_permittivity!(
         _ace_release(st)
     end
 end
+
+include("adaptive_composite_profile_transition.jl")

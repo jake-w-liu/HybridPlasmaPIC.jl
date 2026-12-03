@@ -79,6 +79,22 @@ end
 
 const _ACE_MATERIAL_SERIES_LATEST_FIELDS = (_ACE_SERIES_LATEST_FIELDS..., :before_material, :after_material)
 const _ACE_MATERIAL_SERIES_REGRID_FIELDS = (_ACE_SERIES_REGRID_FIELDS..., :material)
+const _ACE_PROFILE_SERIES_LATEST_FIELDS =
+    (_ACE_MATERIAL_SERIES_LATEST_FIELDS..., :before_corners, :after_corners)
+const _ACE_PROFILE_SERIES_REGRID_FIELDS = (_ACE_MATERIAL_SERIES_REGRID_FIELDS..., :corners)
+const _ACE_PROFILE_SERIES_WORK_FIELDS =
+    (_ACE_MATERIAL_TRANSITION_WORK_FIELDS..., :neumann_work, :reciprocal_voltage)
+
+function _ace_saved_profile_corners(st, corners)
+    if corners === nothing
+        st.electrode_corners === nothing ||
+            throw(ArgumentError("adaptive composite profile history has a missing corner field"))
+        return nothing
+    end
+    st.electrode_corners !== nothing ||
+        throw(ArgumentError("adaptive composite profile history has inconsistent electrode ownership"))
+    return _ace_saved_corners(st, corners)
+end
 
 function _ace_saved_material_type(::AdaptiveCompositeElectrostaticPIC{D}, material) where {D}
     material isa _AceMaterialRecord{D} ||
@@ -86,20 +102,29 @@ function _ace_saved_material_type(::AdaptiveCompositeElectrostaticPIC{D}, materi
     return material
 end
 
-function _ace_material_series_arrays(series, st)
+function _ace_material_series_arrays(series, st; composed = nothing)
     _ace_keys(series, _ACE_SERIES_FIELDS)
-    _ace_keys(series.prefix, _ACE_MATERIAL_FOLD)
+    series.latest isa NamedTuple ||
+        throw(ArgumentError("adaptive composite material series latest witness differs"))
+    joint = _ace_profile_series(series)
+    composed === nothing || joint === composed ||
+        throw(ArgumentError("adaptive composite material profile format differs from its schema"))
+    _ace_keys(series.prefix, joint ? _ACE_PROFILE_FOLD : _ACE_MATERIAL_FOLD)
     series.count isa Int && series.count > 0 &&
-        (series.count > 1 || (all(iszero, series.prefix) && series.regrid !== nothing)) &&
+        (series.count > 1 || (all(iszero, series.prefix) && (joint || series.regrid !== nothing))) &&
         all(_sce_q_finite, series.prefix) ||
         throw(ArgumentError("adaptive composite material history count or work prefix differs"))
     (_ace_electrode_active(st) ||
      (iszero(series.prefix.electrode_work) && iszero(series.prefix.electrode_reference_jump))) &&
-        series.prefix.electrode_work == series.prefix.electrode_reference_jump ||
+        (joint || series.prefix.electrode_work == series.prefix.electrode_reference_jump) ||
         throw(ArgumentError("adaptive composite material history electrode prefix differs"))
     latest = series.latest
-    _ace_keys(latest, _ACE_MATERIAL_SERIES_LATEST_FIELDS)
-    _ace_keys(latest.report, _ACE_MATERIAL_TRANSITION_WORK_FIELDS)
+    _ace_keys(latest, joint ? _ACE_PROFILE_SERIES_LATEST_FIELDS : _ACE_MATERIAL_SERIES_LATEST_FIELDS)
+    _ace_keys(latest.report, joint ? _ACE_PROFILE_SERIES_WORK_FIELDS : _ACE_MATERIAL_TRANSITION_WORK_FIELDS)
+    if joint
+        _ace_saved_profile_corners(st, latest.before_corners)
+        _ace_saved_profile_corners(st, latest.after_corners)
+    end
     latest.regrid_count isa Int && all(_sce_q_finite, latest.report) ||
         throw(ArgumentError("adaptive composite material history work receipt differs"))
     flux = _ace_saved_neumann_type(st, latest.before_flux)
@@ -113,7 +138,8 @@ function _ace_material_series_arrays(series, st)
 
     regrid = series.regrid
     if regrid !== nothing
-        _ace_keys(regrid, _ACE_MATERIAL_SERIES_REGRID_FIELDS)
+        _ace_keys(regrid, joint ? _ACE_PROFILE_SERIES_REGRID_FIELDS : _ACE_MATERIAL_SERIES_REGRID_FIELDS)
+        joint && _ace_saved_profile_corners(st, regrid.corners)
         regrid.transition_count isa Int && 1 <= regrid.transition_count <= series.count ||
             throw(ArgumentError("adaptive composite regrid material epoch differs"))
         flux = _ace_saved_neumann_type(st, regrid.flux)
@@ -131,26 +157,29 @@ function _ace_material_check_original_solve(st, operator, phi, report, source)
 end
 
 function _ace_replay_material_series(st, current, phase, history)
-    series = phase.material_series
+    series = _ace_series(phase)
     latest = series.latest
+    composed = _ace_profile_series(series)
     isequal(latest.time, _fixed_step_replayed_time(phase.last_dt, latest.step)) &&
         (iszero(latest.step) || isequal(latest.last_dt, phase.last_dt)) ||
         throw(ArgumentError("adaptive composite material transition differs from the fixed clock"))
     mesh = _camr_rebuild(st.mesh, latest.before.refinements)
     material = _ace_material_from_record(mesh, latest.before_material)
-    old = _ace_prepare_payload(st, latest.before; material)
+    flux = _ace_saved_neumann(st, latest.before_flux)
+    corners = composed ? _ace_saved_profile_corners(st, latest.before_corners) : st.electrode_corners
+    old = _ace_prepare_payload(st, latest.before, flux; material, corners)
     if series.count == 1 && iszero(latest.step)
         reference = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
         phase.initial_energy == _ace_energy(old) && reference == old.electrode_voltage_energy ||
             throw(ArgumentError("adaptive composite material history seed energy differs"))
     end
-    source = _ace_source(st, old.mesh, old.species)
+    source = _ace_source(st, old.mesh, old.species, flux)
     _ace_material_check_original_solve(st, old.operator, old.phi, old.solve_report, source)
     after, after_source = _ace_physical(st, old.mesh, old.species)
     after_source.total == source.total &&
         isequal(after.phi, latest.after_phi) &&
         _ace_material_same_solve(after.solve_report, latest.after_solve_report) &&
-        isequal(_ace_material_work(old, after, source), latest.report) ||
+        isequal(_ace_material_work(old, after, source; composed), latest.report) ||
         throw(ArgumentError("adaptive composite latest material exchange differs from its replay"))
 
     if latest.regrid_count == phase.regrid_count
