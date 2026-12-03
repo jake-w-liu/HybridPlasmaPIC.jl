@@ -29,6 +29,7 @@ const _SlabEMEnergy = @NamedTuple{initial::_SlabEMQ, before::_SlabEMQ, after::_S
 struct _SlabGyroEM{T}
     permeability::T
     atol::T
+    zero_larmor::Bool
     dx::NTuple{3,_SlabEMQ}
     stiffness::NTuple{2,_SlabEMQ}
     operator_scale::_SlabEMQ
@@ -52,6 +53,7 @@ struct _SlabGyroEM{T}
     function _SlabGyroEM(
         permeability::T,
         atol::T,
+        zero_larmor::Bool,
         dx::NTuple{3,_SlabEMQ},
         stiffness::NTuple{2,_SlabEMQ},
         operator_scale::_SlabEMQ,
@@ -75,6 +77,7 @@ struct _SlabGyroEM{T}
         return new{T}(
             permeability,
             atol,
+            zero_larmor,
             dx,
             stiffness,
             operator_scale,
@@ -104,6 +107,7 @@ function _sg_em_setup(
     permeability::Union{Nothing,Real},
     atol::Real,
     rtol::T,
+    zero_larmor::Bool,
 ) where {T<:Union{Float32,Float64}}
     isfinite(atol) && _stored_nonnegative(atol) ||
         throw(ArgumentError("Ampère absolute tolerance must be finite and nonnegative"))
@@ -140,6 +144,7 @@ function _sg_em_setup(
     return _SlabGyroEM(
         mu,
         tolerance,
+        zero_larmor,
         dx,
         stiffness,
         scale,
@@ -199,6 +204,11 @@ function _sg_em_arrays(em::_SlabGyroEM)
 end
 
 function _sg_em_geometry(em, st)
+    pair = st.pair
+    if pair !== nothing
+        em.zero_larmor && pair.opening !== nothing ||
+            throw(ArgumentError("electromagnetic pair workspace requires fixed zero-Larmor geometry"))
+    end
     n = length(st.phi)
     solver = em.solver
     all(a -> size(a) == st.g.n, (em.apar, em.trial_apar, em.projected, em.action, em.current)) &&
@@ -290,7 +300,8 @@ function _sg_em_deposit_charge!(st, stage, radii)
         charge_density = Q(population.q) / em.cell_volume
         for p in eachindex(population.weight)
             ring = _sg_ring(st, stage, k, p, radii)
-            row = _sg_em_ring_row!(em.rows[k][p], em.accumulator, st, ring, radii[k][p])
+            radius = em.zero_larmor ? zero(st.B0) : radii[k][p]
+            row = _sg_em_ring_row!(em.rows[k][p], em.accumulator, st, ring, radius)
             charge = charge_density * Q(population.weight[p])
             for (i, node) in enumerate(row.nodes)
                 exact[node] += charge * row.weights[i]
@@ -533,20 +544,20 @@ function _sg_em_init!(em::_SlabGyroEM{T}, st, stage) where {T}
     return receipt
 end
 
-function _sg_em_endpoint_energy(st, receipt)
+function _sg_em_endpoint_energy(st, receipt, moments)
     em, Q = st.electromagnetic, _exact_rational
     marker_energy = zero(_SlabEMQ)
     for (k, population) in enumerate(st.owners), p in eachindex(population.weight)
-        v, mu = Q(em.mechanical[k][p]), Q(population.mu[p])
+        v, mu = Q(em.mechanical[k][p]), Q(moments[k][p])
         marker_energy += Q(population.weight[p]) * (Q(population.m) * v^2 / 2 + mu * Q(st.B0))
     end
     electrostatic = sum(_sg_field_energy(st, one(st.B0)))
     return marker_energy + electrostatic + receipt.magnetic_energy
 end
 
-function _sg_em_energy_history(st, receipt, initial)
+function _sg_em_energy_history(st, receipt, initial, moments)
     em = st.electromagnetic
-    total = _sg_em_endpoint_energy(st, receipt)
+    total = _sg_em_endpoint_energy(st, receipt, moments)
     if initial
         return (initial = total, before = total, after = total)
     end

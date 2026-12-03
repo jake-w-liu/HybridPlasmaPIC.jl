@@ -38,7 +38,13 @@ struct _SlabMirrorPairReport
     end
 end
 
-struct _SlabPairRelaxation{T,R}
+struct _SlabEMPairInputs{T}
+    X::Vector{NTuple{3,Vector{T}}}
+    mu::Vector{Vector{T}}
+    rng::Random.Xoshiro
+end
+
+struct _SlabPairRelaxation{T,R,W}
     rate::T
     weighted::Bool
     populations::Union{Nothing,NTuple{2,Int}}
@@ -50,6 +56,7 @@ struct _SlabPairRelaxation{T,R}
     order::Vector{Int}
     inverse_cell_length::NTuple{3,_SlabPitchQ}
     report::Base.RefValue{R}
+    opening::W
 
     function _SlabPairRelaxation(
         rate::T,
@@ -63,8 +70,9 @@ struct _SlabPairRelaxation{T,R}
         order::Vector{Int},
         inverse_cell_length::NTuple{3,_SlabPitchQ},
         report::Base.RefValue{R},
-    ) where {T,R}
-        return new{T,R}(
+        opening::W,
+    ) where {T,R,W}
+        return new{T,R,W}(
             rate,
             weighted,
             populations,
@@ -76,6 +84,7 @@ struct _SlabPairRelaxation{T,R}
             order,
             inverse_cell_length,
             report,
+            opening,
         )
     end
 end
@@ -117,6 +126,7 @@ function _sg_pair_setup(
     mirror,
     weighted::Bool,
     selection,
+    fixed_canonical::Bool,
 ) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
@@ -139,7 +149,14 @@ function _sg_pair_setup(
     end
     count = _sg_pair_workspace_length(counts, populations)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
-    report = _sg_zero_pair_report(mirror === nothing ? _SlabPairReport : _SlabMirrorPairReport)
+    perpendicular = mirror !== nothing || fixed_canonical
+    report = _sg_zero_pair_report(perpendicular ? _SlabMirrorPairReport : _SlabPairReport)
+    opening = fixed_canonical ?
+              _SlabEMPairInputs(
+                  [ntuple(_ -> zeros(T, n), 3) for n in counts],
+                  [zeros(T, n) for n in counts],
+                  deepcopy(rng),
+              ) : nothing
     return _SlabPairRelaxation(
         stored,
         weighted,
@@ -152,6 +169,7 @@ function _sg_pair_setup(
         Vector{Int}(undef, count),
         inverse_cell_length,
         Ref(report),
+        opening,
     )
 end
 
@@ -259,7 +277,7 @@ end
 # Fixed parallel velocities keep each marker's spatial symplectic term and
 # parallel B* unchanged. The local magnetic factors (including any unequal
 # weights) give a constant Jacobian for the uniform perpendicular-energy share.
-function _sg_mirror_pair_row(
+function _sg_perpendicular_pair_row(
     ::Type{T},
     mirror,
     base_field::T,
@@ -273,8 +291,9 @@ function _sg_mirror_pair_row(
     rng::Random.Xoshiro,
 ) where {T}
     Q = _exact_rational
-    field_a = _sg_mirror_field(mirror, za, period, base_field).B
-    field_b = za == zb ? field_a : _sg_mirror_field(mirror, zb, period, base_field).B
+    field_a = mirror === nothing ? Q(base_field) : _sg_mirror_field(mirror, za, period, base_field).B
+    field_b = mirror === nothing || za == zb ? field_a :
+              _sg_mirror_field(mirror, zb, period, base_field).B
     magnetic_a, magnetic_b, factor = if wa == wb
         field_a, field_b, wa
     else
@@ -335,6 +354,7 @@ function _sg_stage_interspecies!(
     Q = _exact_rational
     B = Q(st.B0)
     mirror = st.mirror
+    fixed_parallel = mirror !== nothing || work.opening !== nothing
     ka, kb = populations
     pa, pb = st.owners[ka], st.owners[kb]
     row_a, row_b = stage[ka], stage[kb]
@@ -384,10 +404,10 @@ function _sg_stage_interspecies!(
         hi_b > lo_b && Random.shuffle!(rng, group_b)
         for (a, b) in zip(group_a, group_b)
             va, vb, mua, mub = row_a.vpar[a], row_b.vpar[b], mu_a[a], mu_b[b]
-            iszero(mua) && iszero(mub) && (mirror !== nothing || va == vb) && continue
+            iszero(mua) && iszero(mub) && (fixed_parallel || va == vb) && continue
             rand(rng, T) < probability || continue
             wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
-            next_parallel = if mirror === nothing
+            next_parallel = if !fixed_parallel
                 na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
                     T,
                     va,
@@ -404,7 +424,7 @@ function _sg_stage_interspecies!(
                 impulse += dp
                 (na, nb)
             else
-                exchange = _sg_mirror_pair_row(
+                exchange = _sg_perpendicular_pair_row(
                     T,
                     mirror,
                     st.B0,
@@ -420,10 +440,12 @@ function _sg_stage_interspecies!(
                 ma, mb = exchange.ma, exchange.mb
                 energy += exchange.energy
                 transfer += exchange.transfer
-                radius_changed =
-                    radius_changed ||
-                    _sg_mirror_pair_radius_changed(T, pa, exchange.field_a, mua, ma) ||
-                    _sg_mirror_pair_radius_changed(T, pb, exchange.field_b, mub, mb)
+                if mirror !== nothing
+                    radius_changed =
+                        radius_changed ||
+                        _sg_mirror_pair_radius_changed(T, pa, exchange.field_a, mua, ma) ||
+                        _sg_mirror_pair_radius_changed(T, pb, exchange.field_b, mub, mb)
+                end
                 nothing
             end
             ra = _sg_radius(T, pa.q, pa.m, st.B0, ma)
@@ -448,6 +470,7 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
     Q = _exact_rational
     B = Q(st.B0)
     mirror = st.mirror
+    fixed_parallel = mirror !== nothing || work.opening !== nothing
     count = 0
     radius_changed = false
     energy = impulse = transfer = zero(_SlabPitchQ)
@@ -471,12 +494,12 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
             for i = lo:2:(hi-1)
                 a, b = order[i], order[i+1]
                 va, vb, mua, mub = row.vpar[a], row.vpar[b], mu[a], mu[b]
-                if iszero(mua) && iszero(mub) && (mirror !== nothing || va == vb)
+                if iszero(mua) && iszero(mub) && (fixed_parallel || va == vb)
                     continue
                 end
                 rand(rng, T) < probability || continue
                 weight = Q(population.weight[a])
-                if mirror === nothing
+                if !fixed_parallel
                     if work.weighted && population.weight[a] != population.weight[b]
                         other_weight = Q(population.weight[b])
                         na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
@@ -508,7 +531,7 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                     za, zb = row.X[3][a], row.X[3][b]
                     unequal_weights = work.weighted && population.weight[a] != population.weight[b]
                     other_weight = unequal_weights ? Q(population.weight[b]) : weight
-                    exchange = _sg_mirror_pair_row(
+                    exchange = _sg_perpendicular_pair_row(
                         T,
                         mirror,
                         st.B0,
@@ -524,15 +547,17 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                     ma, mb = exchange.ma, exchange.mb
                     energy += exchange.energy
                     transfer += exchange.transfer
-                    # Equal rounded reference radii can hide different local rings.
-                    radius_changed =
-                        radius_changed ||
-                        _sg_mirror_pair_radius_changed(T, population, exchange.field_a, mua, ma) ||
-                        _sg_mirror_pair_radius_changed(T, population, exchange.field_b, mub, mb)
+                    if mirror !== nothing
+                        # Equal rounded reference radii can hide different local rings.
+                        radius_changed =
+                            radius_changed ||
+                            _sg_mirror_pair_radius_changed(T, population, exchange.field_a, mua, ma) ||
+                            _sg_mirror_pair_radius_changed(T, population, exchange.field_b, mub, mb)
+                    end
                 end
                 ra = _sg_radius(T, population.q, population.m, st.B0, ma)
                 rb = _sg_radius(T, population.q, population.m, st.B0, mb)
-                if mirror === nothing
+                if !fixed_parallel
                     radius_changed |= !isequal(ra, radius[a]) || !isequal(rb, radius[b])
                 end
                 mu[a], mu[b], radius[a], radius[b] = ma, mb, ra, rb
@@ -571,4 +596,22 @@ function _sg_collision_receipt(
         first.impulse + second.impulse,
         first.transfer + second.transfer,
     )
+end
+
+function _sg_em_pair_source_arrays(opening)
+    arrays = Any[opening.X, opening.mu]
+    append!(arrays, opening.mu)
+    for X in opening.X
+        append!(arrays, X)
+    end
+    return arrays
+end
+
+function _sg_em_pair_publish_opening!(opening::_SlabEMPairInputs, positions, moments, rng)
+    for k in eachindex(opening.X)
+        foreach(copyto!, opening.X[k], positions[k])
+        copyto!(opening.mu[k], moments[k])
+    end
+    copy!(opening.rng, rng)
+    return nothing
 end

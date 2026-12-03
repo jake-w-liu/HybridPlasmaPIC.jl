@@ -541,7 +541,8 @@ This option selects interspecies pairs in place of all same-population pairs.
 Leave `pair_collision_weighting` at its default `:equal`, which applies to
 same-population pairs only. The explicit `:weighted` option selects a different
 law and is rejected in combination. Interspecies pairing requires a positive
-pair rate, an explicit Xoshiro, and an electrostatic simulation.
+pair rate and an explicit Xoshiro. It also supports the fixed-canonical
+zero-Larmor electromagnetic policy below.
 
 At each source half, the operator sorts the two positive-weight marker lists
 into the same periodic cells used by same-population pairing. In each common
@@ -627,9 +628,10 @@ preserves the live RNG. A zero-step call consumes no random draws.
 Pass a finite positive `permeability` along with `permittivity` and an
 exactly neutral signed collection. This selects paired local polarization
 and full vacuum permittivity by default. It advances the reduced parallel
-vector potential in a constant guide `B0`, with fixed magnetic moments
-and ring geometry. The mirror, pitch and reference spectral polarization
-options are outside this policy. Supply vacuum permeability and
+vector potential in a constant guide `B0`. Finite-Larmor averaging is
+the default and uses fixed magnetic moments. The explicit zero-Larmor option
+admits perpendicular pair exchange. Mirror geometry, pitch diffusion and
+reference spectral polarization are outside the electromagnetic slab. Supply vacuum permeability and
 permittivity in the same units as the rest of the model.
 
 ```julia
@@ -710,6 +712,45 @@ changes, and `last_ampere.current_pairing_defect` compares the magnetic
 energy to half the current–potential pairing. These receipts leave
 time-integration and field-admission errors visible.
 
+### Zero-Larmor perpendicular pair exchange
+
+Select `electromagnetic_gyroaverage=:zero_larmor` to use a drift-kinetic
+approximation on the same constant-guide field equations. Every exact TSC
+shape row and its gradient use the gyrocentre position. This choice applies
+at initialization, every field stage and restart, including with zero pair
+rate. The physical `mu*B0` energy remains in the Hamiltonian. The radius
+and resolved `kperp*rho` diagnostics still use the physical moments and
+indicate the relevant long-wavelength regime.
+
+```julia
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, permeability=1, electromagnetic_gyroaverage=:zero_larmor,
+    pair_collision_rate=0.25, pair_collision_weighting=:weighted,
+    collision_rng=Xoshiro(38))
+```
+
+The source uses the same cell grouping and two independent half-step draws
+as the electrostatic pairs. Each accepted pair keeps its two gyrocentre
+positions and canonical parallel momenta fixed. For `S = B0*(w₁*mu₁ + w₂*mu₂)`,
+a uniform share of S becomes the first marker's weighted perpendicular
+energy and the complementary share goes to the second marker. The
+conditional measure in the two moments has a constant Jacobian, so the
+ideal share exchange is reciprocal for unequal positive weights. Two zero
+moments skip relaxation. The default same-population policy uses equal
+positive weights. The `:weighted` option allows unequal weights, and
+`pair_collision_populations=(i, j)` selects two populations with their
+own masses, charges and weights.
+
+At fixed positions the zero-Larmor shape rows and skin rows have no
+dependence on the moments. The pair leaves charge, canonical and mechanical
+parallel momentum, the original projected Ampère current and both field
+energies unchanged. The local Hamiltonian change is the signed stored
+perpendicular-energy rounding defect. It appears in
+`last_pair_collision.kinetic_rounding` and in the represented total-energy
+change. `last_mover_energy_change` subtracts it from the macro energy
+change. Full finite-Larmor exchanges that change the ring weights and both
+field equations remain open.
+
 ## Diagnostics and restart
 
 Diagnostics report exact number/charge inventories, parallel momentum,
@@ -782,7 +823,14 @@ records A∥, the canonical parallel velocities and the Ampère and total
 energy receipts. Restore redeposits charge, reconstructs mechanical
 velocities from the detached canonical phase and applies the original
 projected Ampère row to the incoming A∥. The completed endpoint energy
-is recomputed before the incoming phase publishes.
+is recomputed before the incoming phase publishes. The explicit zero-Larmor
+collisionless model uses schema 15. Its paired version uses schema 16 with
+the same field validation plus the source law, rate, weighting and optional
+ordered population selection. An advanced pair checkpoint retains the original
+opening positions, magnetic moments and Xoshiro state. The loader reconstructs
+both sources from the saved opening and endpoint positions, then verifies the
+represented moments, source work and closing Xoshiro bits. It also validates
+the latest field and magnetic Hamiltonian against the post-source phase.
 
 Equal-weight constant-guide pair relaxation uses schema 9. The payload
 binds the pair law and rate, the electron response and the polarization
@@ -847,7 +895,11 @@ replay of schema 13. For schema 14, run a distinct interspecies replay with
 unequal masses and weights. Check the ordered pair and policy rejection,
 the zero-perpendicular-energy case with distinct parallel velocities, and
 rejected-step retry after a failed field refresh. Mirror parallel
-thermalization and electromagnetic pair relaxation remain open.
+thermalization remains open. For zero-Larmor electromagnetic pairs, compare
+charge, current and canonical phase against the zero-rate model, verify exact
+perpendicular storage and zero source field work with unequal weights,
+exercise both population selection policies, and check late Ampère rejection
+and RNG replay through raw and archive continuation.
 
 The electromagnetic slab awaits actual Julia qualification on minimum
 and latest supported runtimes. The physics cases include a manufactured
