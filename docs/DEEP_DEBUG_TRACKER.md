@@ -83,6 +83,11 @@ velocities during the marker traversal. It compares that total against
 the independently admitted wall receipts. This removes two whole-species
 kinetic scans. Hosted runtime and allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+The bounded 1D3V Yee integration also stages independent passive restitution
+at each PEC plate. Schema 11 replays both drift legs, the same three current
+components, heat, velocity rounding and the final kick. Elastic configurations
+retain schema 10.
+[Bounded Yee wall contract](YEE_TERMINAL_CAPTURE.md#passive-normal-restitution).
 
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
 five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
