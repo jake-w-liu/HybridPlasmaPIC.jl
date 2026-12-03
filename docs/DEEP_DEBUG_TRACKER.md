@@ -41,7 +41,11 @@ GitHub `main` subsequently advanced to `fb29aef`, which adds a fresh-process
 checkpoint continuation check for the coupled EMPIC controller. The local
 integration branch merges that exact commit and retains its test registration.
 The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46871174440)
-was canceled. Exact-revision CI for the combined candidate remains open.
+was canceled. A fresh full run for the same published commit is
+[47064420949](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064420949).
+Exact-revision CI for the combined candidate remains open. SpectralOperators
+`8266c9f`, the current dependency repository's `main`, passed all five jobs
+on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
 
 ### Project-wide implementation and verification
 
@@ -145,7 +149,12 @@ On December 3, four clean worker checkouts with byte-identical integrated
 source were archived and removed, including both adaptive media checkouts,
 profiled Neumann and anchored annular drift. The receipt is
 `hpic-worktree-cleanup/receipt-6964091-workers.jsonl`. The post-removal
-inventory found 339 registrations and zero prunable.
+inventory found 339 registrations and zero prunable. Two further physics
+checkouts and three CI repair checkouts were archived after their committed
+source was integrated. Their original tips and integration matches are in
+`receipt-8929d57-workers.jsonl` and `receipt-0671132-ci-workers.jsonl` under the
+same Git metadata directory. The last scan found 341 registrations
+and zero prunable, including new worktrees created during implementation.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
@@ -171,6 +180,8 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | Formatter | The published candidate failed the package-wide JuliaFormatter check. [Formatting job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782617). | The GitHub artifact for preflight `08c5762` was applied in `75fd2b6`. The formatted source still needs exact-revision package and formatter verification. [Formatter preparation](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528489). |
 | Slab inventory declaration | Both Julia versions rejected the separator-free `@NamedTuple` inventory declaration during precompilation. GitHub reported `Expected } or ,` at `slab_gyrokinetic_pic.jl:173` for `08c5762`. [Julia 1.12](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528810/job/144097968757) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528810/job/144097969261). | The inventory keeps the same charge, mass and electron-density fields with a concrete `NamedTuple` type. Focused retests and full CI are due. |
 | December 3 GitHub preflight | Candidate tree `85d5694` matches preflight `f0ae177`. The formatter returned an empty patch, and both existing ionization suites passed. The broader check reached the tests and reported the annular scalar-duration error plus JET totals of 294 (93 package-located) on 1.12 and 262 (91 package-located) on latest stable. [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219500) · [Ionization](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219260) · [Compiler and annulus](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730). | Annular SAT, bounded Yee, open Hall, adaptive Maxwell, collision, checkpoint and solver type fixes are under exact-source review. Full CI and promotion remain due. |
+| Annular scalar and restore defects | The annular pressure stages reused the scalar step name for a metric tuple, and the checkpoint reader reused the name of the key function for a tuple. The first caused the preflight's `Rational{BigInt}(Tuple)` error. The compiler also identified the checkpoint call. | `543b0bb` keeps the duration scalar through SAT. `009d49e` preserves the checkpoint key comparison and narrows validated annulus and gyrokinetic source paths. [Repaired-tree preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375). |
+| Compiler repair scope | `f768863`, `aed5488`, `009d49e`, `e58de7a` and `0671132` address the reviewed report origins in the collision, implicit, adaptive, annular, gyrokinetic, Yee, Hall, checkpoint and TPS paths. [Prior raw compiler results](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730). | The existing compiler cap of 86 and zero package-located reports remain. The [repaired-tree preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375) and exact full qualification are open. The earlier electron–ion suite passed on both Julia versions. [Electron–ion CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219257). |
 | Yee peak-memory units | `benchmark/yee_peak_memory.jl` applied a Linux factor of 1,024 to `Sys.maxrss()`. Julia documents bytes on [1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/sysinfo.jl#L371-L379) and [1.13.4](https://github.com/JuliaLang/julia/blob/v1.13.4/base/sysinfo.jl#L407-L415). | Corrected in `d4939e1`. Linux readings from the old implementation were overstated by that factor. Peak differences from separate processes remain observational. |
 | Exact Yee path cost | `src/coupling/shapes.jl` previously evaluated three clipped fourth powers even off the support. On the right tail their exact combination simplifies to `t²/2 + a²/12`. `src/coupling/yee_transverse.jl` computed the path even when both transverse source factors were exactly zero. | Consolidated the exact primitive and skip the zero terms in `d4939e1`. Compare warmed allocation traffic for the same EM profiles on both Julia versions, with preserved independent path/current, seam and rollback controls. Timings and peak evidence are separate observations. |
 | Electromagnetic slab ring work | Zero-radius phases all return the same represented centre and exact TSC row. Charge density and Ampère skin coefficients factor by species before marker weights. | `47f769d` evaluates the zero-radius row once and hoists species ratios outside the marker loops in deposition and the Ampère matrix action. Exact weights and gradients retain their prior algebra. Runtime and resource measurements remain open. [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons) |
