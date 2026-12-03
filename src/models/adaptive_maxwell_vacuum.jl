@@ -243,7 +243,7 @@ function _amv_duration(model::AdaptiveMaxwellVacuum{T}, dt) where {T}
     return tau
 end
 
-function _amv_positive_clock(model, tau)
+function _amv_positive_clock(model::AdaptiveMaxwellVacuum{T}, tau::T) where {T}
     iszero(model.step) ||
         isequal(tau, model.last_dt) ||
         throw(ArgumentError("adaptive Maxwell requires a fixed represented duration"))
@@ -252,7 +252,7 @@ function _amv_positive_clock(model, tau)
     return _amv_advance_clock(model.time, model.step, tau)
 end
 
-function _amv_advance_clock(time, step, tau)
+function _amv_advance_clock(time::T, step::Int, tau::T) where {T<:Union{Float32,Float64}}
     after, next = _validated_step_clock(time, step, tau)
     after > time || throw(ArgumentError("adaptive Maxwell clock must advance strictly"))
     return after, next
@@ -272,12 +272,15 @@ function _amv_subcycle_phase(model::AdaptiveMaxwellVacuum{T}, dt, count::Int) wh
     return duration, h, _amv_positive_clock(model, h)
 end
 
-function _amv_electric_stage(model, e, half, h, ::Nothing, ::Nothing)
+function _amv_electric_stage(model::AdaptiveMaxwellVacuum, e::Vector{_CompositeQ}, half::Vector{_CompositeQ}, h::_CompositeQ, ::Nothing, ::Nothing)
     next = e + (h * model._speed_squared) * _amv_adjoint_curl(model, half)
     return next, zero(_CompositeQ), nothing, zero(_CompositeQ)
 end
 
-function _amv_electric_stage(model, e, half, h, impulse, conductivity)
+function _amv_electric_stage(
+    model::AdaptiveMaxwellVacuum, e::Vector{_CompositeQ}, half::Vector{_CompositeQ}, h::_CompositeQ,
+    impulse::Union{Nothing,Vector{_CompositeQ}}, conductivity::Union{Nothing,Vector{_CompositeQ}},
+)
     hodge = model._hodge
     free = hodge.free_edges
     electric = hodge.electric
@@ -290,7 +293,8 @@ function _amv_electric_stage(model, e, half, h, impulse, conductivity)
     end
     if conductivity === nothing
         next = e + _ayh_inverse(electric, free, load)
-        return next, _ayh_dot(impulse, e + next) / 2, nothing, zero(_CompositeQ)
+        work = impulse === nothing ? zero(_CompositeQ) : _ayh_dot(impulse, e + next) / 2
+        return next, work, nothing, zero(_CompositeQ)
     end
     # Solve for the electric midpoint so the same constitutive current
     # closes Ampère, nodal continuity and the discrete work equation.
@@ -320,12 +324,12 @@ end
 
 function _amv_step_candidate(
     model::AdaptiveMaxwellVacuum{T},
-    tau,
-    e,
-    b,
-    impulse = nothing;
-    clock = _amv_positive_clock(model, tau),
-    conductivity = nothing,
+    tau::T,
+    e::Vector{_CompositeQ},
+    b::Vector{_CompositeQ},
+    impulse::Union{Nothing,Vector{_CompositeQ}} = nothing;
+    clock::Tuple{T,Int} = _amv_positive_clock(model, tau),
+    conductivity::Union{Nothing,Vector{_CompositeQ}} = nothing,
 ) where {T}
     time, step = clock
     h = _exact_rational(tau)
@@ -359,9 +363,10 @@ function _amv_step_candidate(
         current_work,
         modified_before = before,
         modified_after = stored_energy,
+        ohmic,
+        joule_work,
     )
-    conductivity === nothing && return candidate
-    return merge(candidate, (; ohmic, joule_work))
+    return candidate
 end
 
 """

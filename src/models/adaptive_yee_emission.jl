@@ -184,7 +184,7 @@ function _aep_opening_context(model, emission, step, species; trace = model._the
 end
 
 function _aep_emit_particles!(
-    model,
+    model::AdaptiveYeeEMPIC{T},
     source,
     destination,
     capture,
@@ -195,7 +195,7 @@ function _aep_emit_particles!(
     h,
     events,
     budget,
-)
+) where {T}
     Q = _exact_rational
     coupling = model.coupling
     topology = coupling.topology
@@ -241,13 +241,14 @@ function _aep_emit_particles!(
             push!(events, impact)
             continue
         end
-        foreach(push!, ps.x, flight.stored)
+        stored = flight.stored::NTuple{3,T}
+        foreach(push!, ps.x, stored)
         foreach(push!, ps.v, event.velocity)
         push!(ps.weight, event.weight)
         push!(ps.id, event.id)
         push!(ps.tag, event.tag)
         if !iszero(charge)
-            _ayc_nodal_charge!(after, coupling, map(Q, flight.stored), charge)
+            _ayc_nodal_charge!(after, coupling, map(Q, stored), charge)
         end
     end
     return nothing
@@ -402,10 +403,10 @@ function _aep_verify_opening(
     end
     id = state.last_id - UInt64(recent_count)
     h = _exact_rational(dt)
-    batches =
-        trace === nothing ? ((state.opening_step, state.opening),) :
-        ((trace.first_step + (i - 1), batch.rows) for (i, batch) in enumerate(trace.batches))
-    for (opening_step, rows) in batches
+    batch_count = trace === nothing ? 1 : length(trace.batches)
+    for i in 1:batch_count
+        opening_step = trace === nothing ? state.opening_step : trace.first_step + (i - 1)
+        rows = trace === nothing ? state.opening : trace.batches[i].rows
         contacts = model.max_wall_contacts
         for event in rows
             id += one(UInt64)

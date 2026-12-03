@@ -829,16 +829,15 @@ function _aep_validate_thermal_events(
             end
             key, elapsed, ordinal = (s, p), zero(h), 0
             point = map((x, v) -> x - duration * v, event.point, incoming)
-            admitted = all(1:3) do d
+            for d in 1:3
                 x = point[d]
                 in_domain = periodic[d] ? 0 <= x < lengths[d] : 0 <= x <= lengths[d]
-                in_domain && _exact_rational(_from_exact(T, x)) == x
+                in_domain && _exact_rational(_from_exact(T, x)) == x || throw(
+                    ArgumentError(
+                        "adaptive EMPIC thermal wall trace has no represented starting point",
+                    ),
+                )
             end
-            admitted || throw(
-                ArgumentError(
-                    "adaptive EMPIC thermal wall trace has no represented starting point",
-                ),
-            )
         else
             duration > elapsed && isequal(event.incoming, velocity) || throw(
                 ArgumentError(
@@ -970,7 +969,10 @@ end
 function _aep_thermal_totals(model, ledger)
     heat = sum(sum, ledger.wall_heat_by_face)
     _aep_drifting_wall(model) || return (wall_heat = heat,)
-    mechanical = sum(sum, ledger.wall_mechanical_energy_by_face)
+    faces = get(ledger, :wall_mechanical_energy_by_face, nothing)
+    faces isa NTuple{3,NTuple{2,_CompositeQ}} ||
+        throw(ArgumentError("adaptive EMPIC drifting wall requires its face work"))
+    mechanical = sum(sum, faces)
     return (wall_heat = heat, wall_mechanical_energy = mechanical)
 end
 
@@ -980,7 +982,7 @@ function _aep_thermal_receipts(model, events, particles)
     impulse = ledger.wall_vector_impulse
     energy =
         totals.wall_heat +
-        (_aep_drifting_wall(model) ? totals.wall_mechanical_energy : zero(_CompositeQ))
+        get(totals, :wall_mechanical_energy, zero(_CompositeQ))
     return merge(
         ledger,
         (wall_impulse = ntuple(d -> (impulse[d][1][d], impulse[d][2][d]), 3), wall_work = -energy),
@@ -1050,9 +1052,9 @@ function _aep_specular_drift!(
                 periodic,
             )
         end
-        incoming = ntuple(d -> iszero(sides[d]) ? zero(T) : reflected[d], 3)
+        incoming = map((side, value) -> iszero(side) ? zero(T) : value, sides, reflected)
         push!(events, _AdaptiveYeeWallEvent(population, p, parameter, sides, incoming))
-        reflected = ntuple(d -> iszero(sides[d]) ? reflected[d] : -reflected[d], 3)
+        reflected = map((side, value) -> iszero(side) ? value : -value, sides, reflected)
         start = contact
     end
     if !iszero(charge)
@@ -1618,7 +1620,12 @@ function _aep_contact_drift!(
                 normal,
                 represented,
             )
-            thermal && (represented = events[end].outgoing)
+            if thermal
+                event = events[end]
+                event isa _AdaptiveYeeThermalEvent{T} ||
+                    throw(ArgumentError("adaptive EMPIC thermal contact lacks its outgoing velocity"))
+                represented = event.outgoing
+            end
         end
         point = next
     end
@@ -2084,7 +2091,7 @@ function _aep_subcycle_locked!(
     for i = 2:count
         destination = source === first ? alternate : first
         candidate = result.field
-        clock = _amv_advance_clock(candidate.time, candidate.step, dt)
+        clock = _amv_advance_clock(candidate.time::T, candidate.step, dt::T)
         if trace !== nothing
             emission =
                 _aep_prepare_emission(model, source, nothing, clock[2], h; old = emission, trace)
@@ -2152,7 +2159,9 @@ inner step recomputes its particle path and current and the group publishes once
 For `:open`, prescribed emissions join the first inner flight. Configured
 thermal inflow accrues and launches at each inner opening.
 """
-function step!(model::AdaptiveYeeEMPIC, dt::Real; substeps::Integer = 1, emissions = nothing)
+function step!(
+    model::AdaptiveYeeEMPIC{T}, dt::Real; substeps::Integer = 1, emissions = nothing,
+) where {T}
     _aep_acquire(model)
     try
         1 <= substeps <= typemax(Int) ||
@@ -2161,10 +2170,11 @@ function step!(model::AdaptiveYeeEMPIC, dt::Real; substeps::Integer = 1, emissio
         sourced = model._sourced
         field = sourced._field
         _ams_storage(sourced)
-        if count == 1
-            tau = _amv_duration(field, dt)
+        duration, tau, group_clock = if count == 1
+            single = _amv_duration(field, dt)
+            (single, single, nothing)
         else
-            duration, tau, clock = _amv_subcycle_phase(field, dt, count)
+            _amv_subcycle_phase(field, dt, count)
         end
         _aep_clock(model)
         e, b = _amv_fields(field, field.electric, field.magnetic)
@@ -2179,7 +2189,7 @@ function step!(model::AdaptiveYeeEMPIC, dt::Real; substeps::Integer = 1, emissio
 
         factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in model._particles]
         h = _exact_rational(tau)
-        count == 1 && (clock = _amv_positive_clock(field, tau))
+        clock = group_clock === nothing ? _amv_positive_clock(field, tau::T) : group_clock
         trace = _aep_new_opening_trace(model, clock[2], count)
         emission = _aep_prepare_emission(model, model._particles, emissions, clock[2], h; trace)
         if count != 1
@@ -2253,11 +2263,12 @@ function _aep_validate_inner_wall(
     opening,
 )
     positions = entry.wall_endpoints
-    index = 0
+    position_index = Ref(0)
     function verify_endpoint(key, d, expected)
-        index += 1
+        index = position_index[] + 1
         index <= length(positions) ||
             throw(ArgumentError("adaptive EMPIC substep wall endpoint history is incomplete"))
+        position_index[] = index
         _aep_wall_endpoint_match(positions[index], expected)
         latest && _aep_wall_endpoint_match(particles[key[1]].x[d][key[2]], expected)
         return nothing
@@ -2272,7 +2283,7 @@ function _aep_validate_inner_wall(
         later_population_loss,
         opening,
     )
-    index == length(positions) ||
+    position_index[] == length(positions) ||
         throw(ArgumentError("adaptive EMPIC substep has extra wall endpoint history"))
     return nothing
 end
@@ -2653,7 +2664,10 @@ function _aep_field_envelopes(coupling, e, b, speed)
         neighbors[left] = _aep_envelope_union(neighbors[left], leaf_ranges[right])
         neighbors[right] = _aep_envelope_union(neighbors[right], leaf_ranges[left])
     end
-    envelopes = Dict{Tuple{Int,NTuple{3,Int}},_AepEnvelope}(zip(mesh.addresses, neighbors))
+    envelopes = Dict{Tuple{Int,NTuple{3,Int}},_AepEnvelope}()
+    for i in eachindex(mesh.addresses, neighbors)
+        envelopes[mesh.addresses[i]] = neighbors[i]
+    end
     for address in sort!(collect(mesh.refinements); rev = true)
         children = _camr_children(address)
         envelopes[address] = reduce(_aep_envelope_union, (envelopes[child] for child in children))

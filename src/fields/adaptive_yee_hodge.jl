@@ -6,6 +6,16 @@ struct _AdaptiveYeeHodgeBlock
     consistency::Vector{_AdaptiveYeeVector}
     volume::_CompositeQ
     lumped::Bool
+
+    function _AdaptiveYeeHodgeBlock(
+        entities::Vector{Int},
+        weights::Vector{_CompositeQ},
+        consistency::Vector{_AdaptiveYeeVector},
+        volume::_CompositeQ,
+        lumped::Bool,
+    )
+        return new(entities, weights, consistency, volume, lumped)
+    end
 end
 
 struct _AdaptiveYeeFormHodge
@@ -15,6 +25,17 @@ struct _AdaptiveYeeFormHodge
     diagonal::Vector{_CompositeQ}
     scales::Union{Nothing,Vector{_CompositeQ}}
     lumped::Bool
+
+    function _AdaptiveYeeFormHodge(
+        blocks::Vector{_AdaptiveYeeHodgeBlock},
+        directions::Vector{Int},
+        measures::Vector{_CompositeQ},
+        diagonal::Vector{_CompositeQ},
+        scales::Union{Nothing,Vector{_CompositeQ}},
+        lumped::Bool,
+    )
+        return new(blocks, directions, measures, diagonal, scales, lumped)
+    end
 end
 
 struct _AdaptiveYeeHodge
@@ -146,7 +167,11 @@ function _ayh_form(blocks, directions, measures, scales)
     return _AdaptiveYeeFormHodge(blocks, directions, measures, diagonal, scales, lumped)
 end
 
-function _amv_hodge(topology, permittivity, inverse_permeability)
+function _amv_hodge(
+    topology::AdaptiveYeeTopology,
+    permittivity::Union{Nothing,Vector{_CompositeQ}},
+    inverse_permeability::Union{Nothing,Vector{_CompositeQ}},
+)
     edge_directions = [edge.axis for edge in topology.edges]
     face_directions = [face.axis for face in topology.faces]
     edge_lengths = [edge.upper[edge.axis] - edge.lower[edge.axis] for edge in topology.edges]
@@ -227,7 +252,7 @@ function _amv_hodge(topology, permittivity, inverse_permeability)
             if sign < 0 && topology.periodic_axes[axis] && point[axis] == lengths[axis]
                 point = Base.setindex(point, zero(_CompositeQ), axis)
             end
-            push!(face_rows, ntuple(d -> sign * (point[d] - center[d]), 3))
+            push!(face_rows, map((x, y) -> sign * (x - y), point, center))
         end
         push!(
             face_blocks,

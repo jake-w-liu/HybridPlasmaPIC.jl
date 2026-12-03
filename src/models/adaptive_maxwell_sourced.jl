@@ -60,6 +60,17 @@ struct _AdaptiveMaxwellRegridHistory{T}
     physical::Union{Nothing,NamedTuple}
     meshes::Vector{Tuple}
     physical_energy::_CompositeQ
+
+    function _AdaptiveMaxwellRegridHistory(
+        count::Int,
+        work::_CompositeQ,
+        last::_AdaptiveMaxwellRegridReport{T},
+        physical::Union{Nothing,NamedTuple},
+        meshes::Vector{Tuple},
+        physical_energy::_CompositeQ,
+    ) where {T}
+        return new{T}(count, work, last, physical, meshes, physical_energy)
+    end
 end
 
 struct _AdaptiveOhmicStep{T}
@@ -194,12 +205,16 @@ function _ams_publish_material!(
     step,
     subcycle_work = nothing,
 )
+    charge isa Vector{_CompositeQ} ||
+        throw(ArgumentError("adaptive Maxwell material publication requires a staged charge cochain"))
     copyto!(material.charge, charge)
     material.last_step, material.subcycle_work = step, subcycle_work
     return nothing
 end
 
 function _ams_material_phase(step, group, charge, last_step, work)
+    charge isa Vector{_CompositeQ} ||
+        throw(ArgumentError("adaptive Maxwell material phase requires an exact charge cochain"))
     if iszero(step)
         last_step === nothing && work === nothing && all(iszero, charge) ||
             throw(ArgumentError("adaptive Maxwell initial material phase must be empty"))
@@ -370,7 +385,10 @@ end
 
 function _ams_material_candidate(field, conductivity, charge_before, h, e, b, impulse, clock)
     candidate = _amv_step_candidate(field, h, e, b, impulse; clock, conductivity)
-    charge = charge_before - _amv_nodal_divergence(field.topology, candidate.ohmic)
+    ohmic = candidate.ohmic
+    ohmic isa Vector{_CompositeQ} ||
+        throw(ArgumentError("adaptive Maxwell conductivity requires a staged Ohmic impulse"))
+    charge = charge_before - _amv_nodal_divergence(field.topology, ohmic)
     # Oriented incidence moves charge between endpoints. An initially
     # neutral material therefore remains neutral even against a PEC wall.
     sum(charge) == sum(charge_before) ||
@@ -394,6 +412,8 @@ function _ams_field_candidate(
     if material === nothing
         return _ams_field_candidate(field, h, e, b, before, after, impulse, clock), nothing, nothing
     end
+    material_charge isa Vector{_CompositeQ} ||
+        throw(ArgumentError("adaptive Maxwell conductivity requires its preceding material charge"))
     candidate, charge = _ams_material_candidate(
         field,
         material.conductivity,
@@ -463,10 +483,10 @@ A missing current leaves the prescribed nodal charge unchanged. For positive
 steps the duration is fixed and must be strictly below `maxwell_cfl(model)`.
 """
 function step_maxwell!(
-    model::AdaptiveMaxwellSourced,
+    model::AdaptiveMaxwellSourced{T},
     dt::Real,
     current::Union{Nothing,AdaptiveYeeCurrent} = nothing,
-)
+) where {T}
     _ams_acquire(model)
     try
         field = model._field
@@ -483,7 +503,7 @@ function step_maxwell!(
             )
             return model
         end
-        clock = _amv_positive_clock(field, tau)
+        clock = _amv_positive_clock(field, tau::T)
         material_charge = _ams_material_charge(model._material)
         candidate, material_after, receipt =
             _ams_field_candidate(model, tau, e, b, charge, after, impulse, material_charge, clock)
@@ -539,10 +559,10 @@ positive intervals below the field CFL and equal to any previous inner step.
 Only the final synchronized state is published.
 """
 function step_maxwell!(
-    model::AdaptiveMaxwellSourced,
+    model::AdaptiveMaxwellSourced{T},
     dt::Real,
     currents::AbstractVector{<:AdaptiveYeeCurrent},
-)
+) where {T}
     _ams_acquire(model)
     try
         field = model._field
@@ -571,7 +591,7 @@ function step_maxwell!(
         before = candidate.modified_before
         work, roundoff = candidate.current_work, candidate.roundoff_work
         for i = 2:count
-            clock = _amv_advance_clock(candidate.time, candidate.step, h)
+            clock = _amv_advance_clock(candidate.time::T, candidate.step, h::T)
             charge, material_charge, candidate, receipt = _ams_substep(
                 model,
                 h,
@@ -654,7 +674,8 @@ function _ams_diagnostics_locked(model)
     if material !== nothing
         joule_work =
             material.last_step === nothing ? zero(_CompositeQ) : material.last_step.joule_work
-        group_work = material.subcycle_work === nothing ? nothing : sum(material.subcycle_work)
+        interval_work = material.subcycle_work
+        group_work = interval_work === nothing ? nothing : sum(interval_work)
         out = merge(
             out,
             (

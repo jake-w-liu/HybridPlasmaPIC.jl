@@ -7,6 +7,15 @@ struct _AdaptiveYeeEdge
     lower::_AdaptiveYeePoint
     upper::_AdaptiveYeePoint
     vertices::NTuple{2,Int}
+
+    function _AdaptiveYeeEdge(
+        axis::Int,
+        lower::_AdaptiveYeePoint,
+        upper::_AdaptiveYeePoint,
+        vertices::NTuple{2,Int},
+    )
+        return new(axis, lower, upper, vertices)
+    end
 end
 
 struct _AdaptiveYeeFace
@@ -15,6 +24,16 @@ struct _AdaptiveYeeFace
     upper::_AdaptiveYeePoint
     cells::NTuple{2,Int}
     edges::Vector{Pair{Int,Int}}
+
+    function _AdaptiveYeeFace(
+        axis::Int,
+        lower::_AdaptiveYeePoint,
+        upper::_AdaptiveYeePoint,
+        cells::NTuple{2,Int},
+        edges::Vector{Pair{Int,Int}},
+    )
+        return new(axis, lower, upper, cells, edges)
+    end
 end
 
 """

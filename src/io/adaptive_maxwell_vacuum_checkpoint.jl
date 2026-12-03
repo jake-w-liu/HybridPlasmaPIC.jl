@@ -71,8 +71,9 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) wher
         saved.T === T ||
         throw(ArgumentError("adaptive Maxwell checkpoint policy, phase or precision differs"))
     if constitutive !== nothing
-        typeof(saved.constitutive) === typeof(constitutive) &&
-            isequal(saved.constitutive, constitutive) || throw(
+        coefficients = get(saved, :constitutive, nothing)
+        typeof(coefficients) === typeof(constitutive) &&
+            isequal(coefficients, constitutive) || throw(
             ArgumentError("adaptive Maxwell checkpoint leaf constitutive coefficients differ"),
         )
     end

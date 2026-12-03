@@ -62,7 +62,7 @@ function _ayc_dual_tree(adjacency)
     return (; parent, labels, order)
 end
 
-function _ayc_axis_faces(topology, faces)
+function _ayc_axis_faces(topology::AdaptiveYeeTopology, faces::Vector{Pair{Int,Int}})
     return ntuple(3) do axis
         index = findfirst(side -> topology.faces[side.first].axis == axis, faces)
         index === nothing &&
@@ -71,7 +71,7 @@ function _ayc_axis_faces(topology, faces)
     end
 end
 
-function _ayc_leaf_faces(topology, faces)
+function _ayc_leaf_faces(topology::AdaptiveYeeTopology, faces::Vector{Pair{Int,Int}})
     incidence = Dict{Int,Vector{Pair{Int,Int}}}()
     for (local_face, (id, sign)) in enumerate(faces),
         (edge, orientation) in topology.faces[id].edges
@@ -326,7 +326,10 @@ end
 
 _ayc_entity_key(entity) = (entity.axis, entity.lower, entity.upper)
 
-function _ayc_transfer_fields(before, after, electric, magnetic, curl)
+function _ayc_transfer_fields(
+    before::AdaptiveYeeCoupling, after::AdaptiveYeeCoupling,
+    electric::Vector{_CompositeQ}, magnetic::Vector{_CompositeQ}, curl::Vector{_CompositeQ},
+)
     old_edges = Dict(_ayc_entity_key(edge) => i for (i, edge) in enumerate(before.topology.edges))
     old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))
     domain = map(_exact_rational, before.topology.L)

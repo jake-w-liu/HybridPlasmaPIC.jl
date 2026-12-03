@@ -202,6 +202,9 @@ function _OpenHallThermalLedger()
 end
 
 _open_hall_thermal_add(::Nothing, ::Nothing) = nothing
+function _open_hall_thermal_add(::Union{Nothing,_OpenHallThermalLedger}, ::Union{Nothing,_OpenHallThermalLedger})
+    throw(ArgumentError("open Hall thermal stage receipts must share their active policy"))
+end
 function _open_hall_thermal_add(a::_OpenHallThermalLedger, b::_OpenHallThermalLedger)
     return _OpenHallThermalLedger(
         a.delta_energy + b.delta_energy,
@@ -228,6 +231,9 @@ end
 _OpenHallConductionLedger() = _OpenHallConductionLedger(ntuple(_ -> zero(_OpenHallQ), 3)...)
 
 _open_hall_conduction_add(::Nothing, ::Nothing) = nothing
+function _open_hall_conduction_add(::Union{Nothing,_OpenHallConductionLedger}, ::Union{Nothing,_OpenHallConductionLedger})
+    throw(ArgumentError("open Hall conduction stage receipts must share their active policy"))
+end
 function _open_hall_conduction_add(a::_OpenHallConductionLedger, b::_OpenHallConductionLedger)
     return _OpenHallConductionLedger(
         a.energy_defect + b.energy_defect,
@@ -255,6 +261,9 @@ function _OpenHallBathLedger()
 end
 
 _open_hall_bath_add(::Nothing, ::Nothing) = nothing
+function _open_hall_bath_add(::Union{Nothing,_OpenHallBathLedger}, ::Union{Nothing,_OpenHallBathLedger})
+    throw(ArgumentError("open Hall bath stage receipts must share their active policy"))
+end
 function _open_hall_bath_add(a::_OpenHallBathLedger, b::_OpenHallBathLedger)
     return _OpenHallBathLedger(
         map(+, a.inward, b.inward),
@@ -551,6 +560,48 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H} <: AbstractModel
     const work::W
     const thermal::H
     busy::Bool
+
+    function OpenHallHybrid(
+        before::Tuple{
+            O,
+            M,
+            CIC,
+            HybridFields{D,T},
+            Vector{_ElectrostaticHostParticle{D,T}},
+            Vector{Tuple{T,T}},
+            Vector{Int},
+            Vector{UInt64},
+            Vector{NTuple{2,OpenHallReservoir{T}}},
+            Vector{NTuple{2,T}},
+            NTuple{2,NTuple{2,T}},
+            NTuple{2,T},
+            C,
+            K,
+        },
+        rngs::Tuple{R,R},
+        after::Tuple{
+            Vector{_OpenHallQ},
+            Vector{UInt64},
+            Vector{UInt64},
+            Vector{_OpenHallExchange},
+            Vector{_OpenHallExchange},
+            Vector{_OpenHallExchange},
+            Vector{_OpenHallExchange},
+            Vector{_OpenHallExchange},
+            _OpenHallQ,
+            _OpenHallCumulative,
+            Base.RefValue{Bool},
+            Base.RefValue{T},
+            Base.RefValue{Int},
+            Base.RefValue{T},
+            Union{Nothing,OpenHallStepReport{T}},
+            W,
+            H,
+            Bool,
+        },
+    ) where {D,T,O,M,R,C,W,K,H}
+        return new{D,T,O,M,R,C,W,K,H}(before..., rngs..., after...)
+    end
 end
 
 "Bounded private field trials failed; no physical/source/RNG state was published."
@@ -1767,7 +1818,7 @@ end
 # inference; the caller-side Union{Xoshiro,MersenneTwister} would split them.
 _open_hall_rng_pair(rng::R) where {R} = (rng, deepcopy(rng)::R)
 @noinline _open_hall_publish(before::Tuple, rngs::Tuple{R,R}, after::Tuple) where {R} =
-    OpenHallHybrid(before..., rngs[1], rngs[2], after...)
+    OpenHallHybrid(before, rngs, after)
 
 function _open_hall_pair_duration(h::T, level::Int) where {T}
     delta = ldexp(h, -level)
@@ -3036,7 +3087,10 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             nothing
         else
             previous = bath.history[]
-            _OpenHallBathHistory(field.bath, _open_hall_bath_add(previous.cumulative, field.bath))
+            receipt = field.bath
+            previous isa _OpenHallBathHistory && receipt isa _OpenHallBathLedger ||
+                throw(ArgumentError("open Hall electron bath requires its prior and staged receipts"))
+            _OpenHallBathHistory(receipt, _open_hall_bath_add(previous.cumulative, receipt))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)
         _open_hall_validate_prescribed_heat(st, bath, bath_history, h, source.source_elapsed)

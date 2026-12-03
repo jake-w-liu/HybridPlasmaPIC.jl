@@ -67,7 +67,7 @@ end
 # of each disjoint dependency. Every active transverse mode has independent
 # divergence and face-current rows, driven by its parallel and perpendicular
 # tangential components, respectively. The retained system has full row rank.
-function _mixed_constraint_basis!(indices::Vector{Int}, op, check::Bool)
+function _mixed_constraint_basis!(indices::Vector{Int}, op::MixedShockOperators, check::Bool)
     layout = _mixed_constraint_layout(op)
     length(indices) == layout.rows ||
         throw(DimensionMismatch("mixed projection constraint basis size changed"))
@@ -149,7 +149,7 @@ _mixed_projection_arrays(w) = (
     _mixed_solver_stats(w.solver)...,
 )
 
-function _mixed_projection_storage(w::MixedHallProjectionWorkspace{D,T}, op) where {D,T}
+function _mixed_projection_storage(w::MixedHallProjectionWorkspace{D,T}, op::MixedShockOperators) where {D,T}
     w.n == op.n && w.L == op.L ||
         throw(ArgumentError("mixed projection workspace geometry changed"))
     layout = _mixed_constraint_layout(op)
@@ -426,7 +426,7 @@ function _mixed_subtraction_defect(input, candidate, beta)
     return defect
 end
 
-function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w, controls) where {D,T}
+function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w::MixedHallProjectionWorkspace{D,T}, controls) where {D,T}
     _mixed_mask!(w.masked, input, op)
     _mixed_constraints!(w.rhs, w.masked, op, w)
     layout = _mixed_constraint_layout(op)
@@ -437,8 +437,9 @@ function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w, contr
     operator = _MixedHallNormal{T,typeof(op),typeof(w)}(op, w)
     # No x0, preconditioner, shift, linesearch or history. The validated cold
     # workspace keeps the six-vector path; solver status is never sufficient.
+    solver = w.solver::Krylov.MinresQlpWorkspace{T,T,Vector{T}}
     Krylov.minres_qlp!(
-        w.solver,
+        solver,
         operator,
         w.rhs;
         M = I,

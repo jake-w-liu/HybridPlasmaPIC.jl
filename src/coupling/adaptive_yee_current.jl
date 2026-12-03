@@ -36,6 +36,17 @@ struct _AycTetrahedron
     nodal::NTuple{4,_AycRow}
     edges::NTuple{6,_AycRow}
     magnetic::NTuple{4,_AycRow}
+
+    function _AycTetrahedron(
+        points::NTuple{4,_AdaptiveYeePoint},
+        volume::_CompositeQ,
+        gradients::NTuple{3,_AdaptiveYeePoint},
+        nodal::NTuple{4,_AycRow},
+        edges::NTuple{6,_AycRow},
+        magnetic::NTuple{4,_AycRow},
+    )
+        return new(points, volume, gradients, nodal, edges, magnetic)
+    end
 end
 
 """
@@ -165,7 +176,7 @@ function _ayc_chart(point, lower, upper, lengths, periodic)
     return local_point
 end
 
-function _ayc_tetrahedra(mesh, topology)
+function _ayc_tetrahedra(mesh::CartesianAMRHierarchy{3,T}, topology::AdaptiveYeeTopology{T}) where {T}
     lengths = map(_exact_rational, mesh.L)
     vertex_index = Dict(x => i for (i, x) in enumerate(topology.vertices))
     fans = [_ayc_face_fan(topology, face, lengths) for face in topology.faces]

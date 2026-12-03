@@ -302,11 +302,12 @@ function _camr_locate(mesh::CartesianAMRHierarchy{D}, x; trace = false) where {D
     a = (0, index)
     while haskey(mesh.refined, a)
         level = Base.checked_add(a[1], 1)
+        parent_index = a[2]
         a = (
             level,
             ntuple(
                 d -> begin
-                    base = Base.checked_mul(2, a[2][d])
+                    base = Base.checked_mul(2, parent_index[d])
                     midpoint =
                         _exact_rational(mesh.L[d]) * (base - 1) / (BigInt(mesh.nbase[d]) << level)
                     x[d] < midpoint ? base - 1 : base
