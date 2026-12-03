@@ -696,4 +696,6 @@ include("test_migration_storage_mpi.jl")
 include("test_periodic_migration_mpi.jl")
 include("test_multispecies_mpi.jl")
 
-include("test_evolving_pressure_mpi.jl")
+if !("--core-only" in ARGS)
+    include("test_evolving_pressure_mpi.jl")
+end

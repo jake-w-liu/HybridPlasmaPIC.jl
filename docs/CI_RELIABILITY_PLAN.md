@@ -54,6 +54,23 @@ an unsupported analyzer or a runtime defect. Allowing the current series is a
 compatibility recheck; its actual resolution and unchanged reports require
 fresh GitHub review before any acceptance.
 
+## MPI smoke process partition
+
+The [GitHub workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs the
+existing MPI smoke checks at 2, 4 and 8 ranks. A separate step instantiates the
+environment. The [launcher](../tools/ci_mpi_smoke.jl) runs the core and
+evolving-pressure suites in separate processes with one Julia and BLAS thread
+per rank. The core step keeps its existing 20-minute limit at 2 and 4 ranks
+and 40-minute limit at 8 ranks. The pressure step has a 20-minute limit and can
+produce its own result after a core failure. Nonzero exits fail their steps,
+and both streamed test logs are retained as artifacts. Running the
+[aggregate driver](../test/test_mpi_multirank.jl) directly still runs both
+suites.
+
+The [eight-rank timeout](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021/job/144494811986)
+followed passing ion-collection checks on all eight ranks. The cause of the
+timeout and the runtime effect of the split require hosted evidence.
+
 ## Distributed FFT process partition
 
 The default [aggregate driver](../test/test_distributed_fft.jl) includes the
