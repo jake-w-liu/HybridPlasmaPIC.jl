@@ -281,8 +281,8 @@ collisional composition has its stated first-order contract:
   temporal order, conservation error and cost remain untested; see the
   [represented equations and limitations](docs/IMPLICIT_HYBRID.md).
 - **`CollisionalHybridStepper`** (`init!`, `step!(st, species, dt; NB)`) —
-  `HybridStepper` composed with cell-local Coulomb collisions: each fixed step
-  scatters the half-level velocities at the new positions for the full step,
+  `HybridStepper` composed with cell-local Coulomb collisions. Each step
+  scatters half-level velocities at the new positions for the accepted interval,
   then forms the carried `E` from the scattered velocities. First order, CPU,
   ideal massless isothermal/evolving or algebraic CGL electrons, or constant
   Ohmic/hyperresistive transport (`de2=0`). The field substep advances stored
@@ -496,13 +496,15 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   the whole call succeeds. [User guide](docs/LOCAL_COULOMB.md) and
   [two-species example](examples/local_coulomb.jl).
 - `CollisionalHybridStepper(inner, species; dt, rng, coulomb_log, epsilon0,
-  weight_to_number, electron_ion=nothing)` — runs these collisions inside each fixed `HybridStepper`
-  step (after the push and field advance, before the carried `E` is formed) with
+  weight_to_number, electron_ion=nothing, variable_intervals=false)` runs these
+  collisions after the `HybridStepper` field advance and before the carried `E` is formed, with
   an owned `Xoshiro`/`MersenneTwister`. A failed step restores particles, fields,
   clock and RNG; `save_checkpoint`/`load_checkpoint!`/`archive_run` persist the
   advanced RNG. With thermal exchange disabled, zero ion-ion logarithms
   reproduce `HybridStepper` exactly. Optional `ElectronIonThermalExchange`
   supplies [reduced pressure/ion heat exchange](docs/ELECTRON_ION_THERMAL_EXCHANGE.md).
+  Set `variable_intervals=true` to change positive step sizes and read the
+  last source and velocity timing with `collisional_hybrid_phase(st, species)`.
   [Composition guide](docs/COLLISIONAL_HYBRID.md).
 - `CollisionalElectrostaticPIC(inner, species; dt, rng, coulomb_log, epsilon0,
   weight_to_number)` — periodic ES/local-Coulomb composition with privately
