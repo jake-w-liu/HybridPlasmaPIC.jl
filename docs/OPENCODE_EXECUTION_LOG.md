@@ -523,3 +523,17 @@ strict n>=nfloor`. This run leaves physical SAT and reflection acceptance
 open. The archived [December 1 record](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/af6cc3d103ad25416a9036054beb8190a3ad076f)
 mentions a private patch, which is absent from the tracked tree. The diagnostics
 in the report do not identify which moment or node triggered admission.
+
+## December 2 branch reconciliation
+
+The December implementation history retains OpenCode's documentation tip
+`f09b66e4`. Its 37 unique commits changed only `GOAL.md`, this log and the
+package status. The current tracker carries the latest state and archive
+receipts. [Historical log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/f09b66e4/docs/OPENCODE_EXECUTION_LOG.md).
+
+The focused field-square branch `1c832d7` passed all 29 jobs on its revision.
+The current accumulator retains its zero-skipping and sparse fallback with
+the later carry-capable bins. Its mixed, wide-span and dense allocation
+controls come from that historical change. Full-call allocation and peak
+memory on the combined revision remain open.
+[Historical full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46890651871).

@@ -199,6 +199,15 @@ end
     )
         @test isequal(H._field_square_sum_exact(fields), generic(fields))
     end
+    mixed = (zeros(Float64, 8), fill(0.02, 8))
+    @test isequal(H._field_square_sum_exact(mixed), generic(mixed))
+    @test (@allocated H._field_square_sum_exact(mixed)) <= 4096
+    wide = ([1.0e300, 1.0e-300, 0.0], [2.0^500, 2.0^-500, 0.0])
+    @test isequal(H._field_square_sum_exact(wide), generic(wide))
+    @test (@allocated H._field_square_sum_exact(wide)) <= 65536
+    large = (fill(0.02, 1024), fill(-0.03, 1024))
+    @test isequal(H._field_square_sum_exact(large), generic(large))
+    @test (@allocated H._field_square_sum_exact(large)) <= 65536
 end
 
 @testset "Float64 field square sum carries across significand bins" begin
