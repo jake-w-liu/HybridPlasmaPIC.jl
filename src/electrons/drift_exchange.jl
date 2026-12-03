@@ -204,28 +204,30 @@ function electron_ion_drift_exchange!(
     end
     ion_mean = copy(original_ion_mean)
     original_electron_velocity = map(Q, electrons.velocity)
-    electron_velocity = original_electron_velocity
     electron_mass = Q(electrons.mass)
     thermal = Q(electrons.thermal_energy)
     heating = fill(qzero, length(species))
     active = findall(eachindex(species)) do i
         return !iszero(h) && !iszero(rates[i]) && !iszero(ion_moments[i].mass)
     end
-    duration = Q(h)
-    if !isempty(active)
+    electron_velocity = if isempty(active)
+        original_electron_velocity
+    else
+        duration = Q(h)
         full, half = fill(qzero, length(species)), fill(qzero, length(species))
+        final = last(active)
         for i in active
             depth = Q(rates[i]) * duration
-            if i == last(active)
+            if i == final
                 full[i] = _electron_drift_transfer(depth)
             else
                 half[i] = _electron_drift_transfer(depth / 2)
             end
         end
-        electron_velocity = _electron_drift_symmetric!(
+        _electron_drift_symmetric!(
             ion_mean,
             map(m -> m.mass, ion_moments),
-            electron_velocity,
+            original_electron_velocity,
             electron_mass,
             active,
             full,

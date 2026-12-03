@@ -922,7 +922,8 @@ function _ionizing_es_publish_inventory!(st::IonizingElectrostaticPIC, work)
 end
 
 function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::Real) where {D,T}
-    h = _require_resolved_dt("ionizing ES step", _validated_nonnegative_dt(T, dt))
+    context = "ionizing ES step"
+    h = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
     iszero(h) && !iszero(dt) && throw(ArgumentError("ionizing ES dt must survive conversion"))
     _ionizing_es_acquire!(st)
     try

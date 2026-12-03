@@ -112,7 +112,7 @@ const _YI_MATERIAL_CHECKPOINT_EXTRA = (
     :last_total_energy_defect,
 )
 
-function _yi_saved_wall_history(s)
+function _yi_saved_wall_history(::YeeImpactLongitudinalPIC{T}, s) where {T}
     if s.schema_version === 1
         qz = zero(_YeeImpactQ)
         return (
@@ -121,10 +121,15 @@ function _yi_saved_wall_history(s)
             last_total_energy_defect = s.last_physical_energy_change,
         )
     end
+    heat = s.wall_work_transfer
+    cumulative = get(s, :cumulative_wall_heat, nothing)
+    total = get(s, :last_total_energy_defect, nothing)
+    heat isa NTuple{2,_YeeImpactQ} && cumulative isa NTuple{2,_YeeImpactQ} && total isa T ||
+        throw(ArgumentError("invalid impact wall history layout"))
     return (
-        wall_work_transfer = s.wall_work_transfer,
-        cumulative_wall_heat = get(s, :cumulative_wall_heat, nothing),
-        last_total_energy_defect = get(s, :last_total_energy_defect, nothing),
+        wall_work_transfer = heat,
+        cumulative_wall_heat = cumulative,
+        last_total_energy_defect = total,
     )
 end
 
@@ -184,7 +189,7 @@ function _validate_checkpoint_state(s, st::YeeImpactLongitudinalPIC{T}) where {T
         count = Base.checked_add(count, length(ps.weight))
     end
     _yi_validate_history_values(s, st.g, count, st.max_contact_clusters)
-    _yi_validate_wall_history(st, s, _yi_saved_wall_history(s))
+    _yi_validate_wall_history(st, s, _yi_saved_wall_history(st, s))
     fields = _yee_closed_checkpoint_arrays(s, st, populations)
     _yl_validate_longitudinal_fields(st, fields)
     s.right_plate_charge isa Rational{BigInt} &&
@@ -253,7 +258,7 @@ _yee_closed_make_stage(st::YeeImpactLongitudinalPIC, populations, sources, T) =
 
 function _yi_restore_checkpoint!(st::YeeImpactLongitudinalPIC, species, s, layout)
     populations, saved, stage = _yee_closed_checkpoint_restore_data(st, species, s, layout)
-    wall = _yi_saved_wall_history(saved)
+    wall = _yi_saved_wall_history(st, saved)
     _yee_closed_restore_checkpoint_values!(st, populations, saved, stage)
     _yi_publish_extra_history_refs!(st, saved)
     _yi_publish_wall_history!(st, wall)

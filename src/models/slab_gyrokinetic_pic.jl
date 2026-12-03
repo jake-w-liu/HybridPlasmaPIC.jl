@@ -1818,27 +1818,28 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 copyto!(w.old[k].vpar, em.canonical[k])
             end
         end
-        if collision === nothing
-            radii, moments = st._radius, st._mu
+        radii, moments, opening = if collision === nothing
+            (st._radius, st._mu, nothing)
         else
             law = _sg_collision_law(T, collision, h)
             _sg_activate_collision!(st, collision)
             first = _sg_stage_collision!(st, w.old, collision, law)
-            before_first = if first.radius_changed
-                initial_scale = one(T)
-                if st.polarization === nothing
-                    initial_scale = _sg_fft!(w.phihat, st.phi, st.g, one(T))
-                end
+            before = if first.radius_changed
+                initial_scale = st.polarization === nothing ?
+                    _sg_fft!(w.phihat, st.phi, st.g, one(T)) : one(T)
                 sum(_sg_field_energy(st, initial_scale, st.phi))
             else
                 zero(_SlabPitchQ)
             end
-            radii, moments = collision.radius, collision.mu
+            (collision.radius, collision.mu, (; collision, law, first, before))
         end
         first_scale = _sg_rhs!(w.rates[1], st, w.old, radii, moments)
-        if collision !== nothing
-            first_field_change = first.radius_changed ?
-                sum(_sg_field_energy(st, first_scale)) - before_first : zero(_SlabPitchQ)
+        first_interval = if opening === nothing
+            nothing
+        else
+            work = opening.first.radius_changed ?
+                sum(_sg_field_energy(st, first_scale)) - opening.before : zero(_SlabPitchQ)
+            (collision = opening.collision, law = opening.law, event = opening.first, work = work)
         end
         _sg_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2))
         _sg_rhs!(w.rates[2], st, w.trial, radii, moments)
@@ -1850,22 +1851,24 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         _sg_wrap!(w.endpoint, st.g)
         _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
-        if collision !== nothing
-            second = _sg_stage_collision!(st, w.endpoint, collision, law)
-            last_field_change = zero(_SlabPitchQ)
+        if first_interval !== nothing
+            active = first_interval.collision
+            second = _sg_stage_collision!(st, w.endpoint, active, first_interval.law)
             # At fixed X the represented radius determines the deposit.
             # Reuse the admitted field whenever every ring remains unchanged.
-            if second.radius_changed
-                before_last = sum(_sg_field_energy(st, endpoint_scale))
+            closing_work = if second.radius_changed
+                before = sum(_sg_field_energy(st, endpoint_scale))
                 _sg_deposit!(st, w.endpoint, radii, moments)
-                report, endpoint_scale = _sg_field_and_scale!(st)
-                last_field_change = sum(_sg_field_energy(st, endpoint_scale)) - before_last
+                report, scale = _sg_field_and_scale!(st)
+                sum(_sg_field_energy(st, scale)) - before
+            else
+                zero(_SlabPitchQ)
             end
             receipt = _sg_collision_receipt(
-                collision, first, second, first_field_change + last_field_change,
+                active, first_interval.event, second, first_interval.work + closing_work,
             )
-            _validate_collisional_rng(collision.trial_rng)
-            _sg_publish_collision!(st, collision, collision.trial_rng, receipt)
+            _validate_collisional_rng(active.trial_rng)
+            _sg_publish_collision!(st, active, active.trial_rng, receipt)
         end
         em_report = if em === nothing
             nothing
