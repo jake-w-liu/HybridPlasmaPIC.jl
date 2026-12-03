@@ -116,7 +116,10 @@ in D2/3 and a two-dimensional width/amplitude sweep. The next source
 candidate checks the same density floor and finite momentum while storing
 the candidate moments, with the failing node in the error. Staged serial
 TSC uses the same folded bounded stencil for moment deposition and the
-Boris gather, with shape-bound restart schemas 8–14.
+Boris gather, with shape-bound restart schemas 8–14. Staged native-pencil
+TSC routes the same folded nodes to their owners, with matching or changed
+MPI layout restart in schemas 5–8. Actual-rank verification remains open.
+[Distributed mixed Hall ions](DISTRIBUTED_MIXED_HALL_PIC.md).
 [Published qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
 
 Before the new restitution and patch changes, preflight `f9951268` passed
