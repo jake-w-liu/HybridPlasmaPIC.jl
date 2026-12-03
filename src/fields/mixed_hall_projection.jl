@@ -194,11 +194,12 @@ function _mixed_projection_controls(
     maxiter,
 ) where {T}
     function pair(name, relative, absolute)
-        r = _require_finite_nonnegative_real(name * "_rtol", relative, T)
-        a = _require_finite_nonnegative_real(name * "_atol", absolute, T)
-        r < one(T) || throw(ArgumentError("$name relative tolerance must be below one"))
-        r > zero(T) || a > zero(T) || throw(ArgumentError("$name needs a positive tolerance"))
-        return (_exact_rational(r), _exact_rational(a))
+        relative_value = _require_finite_nonnegative_real(name * "_rtol", relative, T)
+        absolute_value = _require_finite_nonnegative_real(name * "_atol", absolute, T)
+        relative_value < one(T) || throw(ArgumentError("$name relative tolerance must be below one"))
+        relative_value > zero(T) || absolute_value > zero(T) ||
+            throw(ArgumentError("$name needs a positive tolerance"))
+        return (_exact_rational(relative_value), _exact_rational(absolute_value))
     end
     r, a = pair("projection", rtol, atol)
     wr, wa = pair("projection work", work_rtol, work_atol)
