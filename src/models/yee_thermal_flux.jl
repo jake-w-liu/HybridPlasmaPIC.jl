@@ -34,7 +34,7 @@ function _ye_thermal_flux(spec::NamedTuple)
     length(times) == length(values) >= 2 ||
         throw(ArgumentError("thermal flux profile needs at least two matching times and values"))
     prefix = zeros(_YeeThermalQ, length(times))
-    for i in 2:length(times)
+    for i = 2:length(times)
         width = times[i] - times[i-1]
         width > 0 || throw(ArgumentError("thermal flux profile times must strictly increase"))
         prefix[i] = prefix[i-1] + width * (values[i-1] + values[i]) / 2
@@ -43,7 +43,8 @@ function _ye_thermal_flux(spec::NamedTuple)
 end
 
 _ye_profiled_thermal(::Nothing) = false
-_ye_profiled_thermal(thermal) = any(source -> source.flux isa _YeeLinearThermalFlux, thermal.sources)
+_ye_profiled_thermal(thermal) =
+    any(source -> source.flux isa _YeeLinearThermalFlux, thermal.sources)
 
 # The total supplied weight freezes after the last knot. Within a segment,
 # add the exact integral of the partial linear piece to its trapezoid prefix.
@@ -76,15 +77,21 @@ function _ye_thermal_supplied_weight(flux::_YeeLinearThermalFlux, time, area)
 end
 
 function _ye_thermal_channel_schedule(
-    flux::_YeeLinearThermalFlux, weight, step, duration, area = nothing,
+    flux::_YeeLinearThermalFlux,
+    weight,
+    step,
+    duration,
+    area = nothing,
 )
     opening, closing = _ye_thermal_opening_window(step, duration)
     supplied = _ye_thermal_supplied_weight(flux, closing, area)
     count = floor(BigInt, supplied / weight)
-    previous = iszero(step) ? BigInt(0) :
-               floor(BigInt, _ye_thermal_supplied_weight(flux, opening, area) / weight)
+    previous =
+        iszero(step) ? BigInt(0) :
+        floor(BigInt, _ye_thermal_supplied_weight(flux, opening, area) / weight)
     return (; count, previous, carry = supplied - count * weight)
 end
 
 _ye_thermal_checkpoint_flux(flux::_YeeThermalQ) = flux
-_ye_thermal_checkpoint_flux(flux::_YeeLinearThermalFlux) = (times = flux.times, values = flux.values)
+_ye_thermal_checkpoint_flux(flux::_YeeLinearThermalFlux) =
+    (times = flux.times, values = flux.values)

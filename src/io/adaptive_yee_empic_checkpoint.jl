@@ -47,10 +47,7 @@ const _AEP_PROFILED_THERMAL_INFLOW_MOVER_POLICY =
 function _aep_inflow_checkpoint_configuration(inflow)
     profiled = _ye_profiled_thermal(inflow)
     sources = if profiled
-        map(
-            source -> merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),)),
-            inflow.sources,
-        )
+        map(source -> merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),)), inflow.sources)
     else
         inflow.sources
     end
@@ -68,8 +65,11 @@ function _aep_checkpoint_mover(model; legacy_open = false)
     inflow = model._thermal_inflow
     _ye_profiled_thermal(inflow) && return _AEP_PROFILED_THERMAL_INFLOW_MOVER_POLICY
     return inflow !== nothing ?
-           (legacy_open ? _AEP_THERMAL_INFLOW_MOVER_POLICY : _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY) :
-           _aep_open(model) ? (legacy_open ? _AEP_OPEN_MOVER_POLICY : _AEP_OPEN_CONTACT_MOVER_POLICY) :
+           (
+        legacy_open ? _AEP_THERMAL_INFLOW_MOVER_POLICY : _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY
+    ) :
+           _aep_open(model) ?
+           (legacy_open ? _AEP_OPEN_MOVER_POLICY : _AEP_OPEN_CONTACT_MOVER_POLICY) :
            _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
            _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
            _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
@@ -579,7 +579,8 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         (field.step == 0 ? trace === nothing : trace isa _AdaptiveYeeOpeningTrace{T}) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal opening phase differs"))
         _aep_thermal_inflow_populations(inflow, particles)
-        schedule = _aep_inflow_schedule_receipt(model, field.step, field.last_dt; opening_phase = true)
+        schedule =
+            _aep_inflow_schedule_receipt(model, field.step, field.last_dt; opening_phase = true)
         typeof(saved.thermal_schedule) === typeof(schedule) &&
             isequal(saved.thermal_schedule, schedule) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal count or carry differs"))
