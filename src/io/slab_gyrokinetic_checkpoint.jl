@@ -459,7 +459,7 @@ function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) wh
     return nothing
 end
 
-function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
+function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
     active = st.pitch !== nothing
     em = st.electromagnetic
@@ -531,8 +531,13 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
         end
     end
     _sg_checkpoint_configuration(s, st)
-    # Original incoming roles are checked before any detach or scratch mutation.
-    # These are validation calculations; the stored fields are not replaced by a solve.
+    return populations
+end
+
+function _sg_checkpoint_data(s, st::SlabGyrokineticPIC)
+    populations = _sg_checkpoint_admission(s, st)
+    em, pair = st.electromagnetic, st.pair
+    # Check the stored fields against the original equations.
     radii, moments = _sg_checkpoint_ring_inputs!(st, s, populations)
     if pair !== nothing && pair.opening !== nothing
         _sg_em_pair_replay!(st, pair, s, populations)
@@ -547,6 +552,10 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     phi_scale = _sg_fft!(st.work.phihat, s.phi, st.g, one(T))
     _sg_field_receipt(st, source_scale, phi_scale)
     em === nothing || _sg_em_checkpoint_replay!(st, s, populations)
+    return populations
+end
+function _validate_checkpoint_state(s, st::SlabGyrokineticPIC)
+    _sg_checkpoint_data(s, st)
     return nothing
 end
 function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
@@ -627,10 +636,10 @@ function _restore_checkpoint_state!(
     s,
 ) where {T}
     _sg_bind(st, populations; values = false)
-    _validate_checkpoint_state(s, st)
+    # Check the incoming graph before detachment can hide storage overlap.
+    _sg_checkpoint_admission(s, st)
     saved = deepcopy(s)
-    _validate_checkpoint_state(saved, st)
-    incoming = [_sg_checkpoint_population(p, st, k) for (k, p) in enumerate(saved.populations)]
+    incoming = _sg_checkpoint_data(saved, st)
     em = st.electromagnetic
     if em === nothing
         _sg_copy!(st.work.endpoint, incoming)
