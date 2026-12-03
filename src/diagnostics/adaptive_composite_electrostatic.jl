@@ -168,8 +168,9 @@ function _ace_diagnostics_ready(
     boundary = st.mesh.boundary
     net_wall_charge = _CompositeQ[reaction[i] + source.tail[i] for i in boundary]
     phase = _ace_phase(st)
-    history = state.step_report === nothing ? _ace_retained_history(phase, st._history) :
-              _ace_physical_history(st, state)
+    history =
+        state.step_report === nothing ? _ace_retained_history(phase, st._history) :
+        _ace_physical_history(st, state)
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     electrode_work = _ace_electrode_cumulative(phase, state)
     diagnostics = merge(
@@ -267,13 +268,15 @@ end
 function _ace_neumann_transition_observation(st)
     transition = st._neumann_transition
     transition === nothing && return (;)
-    return (neumann_transition = (;
-        time = transition.before.global_time,
-        step = transition.before.global_step,
-        before_flux = transition.before_flux,
-        after_flux = st.neumann_flux,
-        transition.report...,
-    ),)
+    return (
+        neumann_transition = (;
+            time = transition.before.global_time,
+            step = transition.before.global_step,
+            before_flux = transition.before_flux,
+            after_flux = st.neumann_flux,
+            transition.report...,
+        ),
+    )
 end
 
 function _ace_neumann_traces(st, flux)
@@ -322,8 +325,9 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
     epsilon = state.operator.permittivity
     seams = _ace_seam_fluxes(mesh, raw, epsilon)
     phase = _ace_phase(st)
-    history = state.step_report === nothing ? _ace_retained_history(phase, st._history) :
-              _ace_physical_history(st, state)
+    history =
+        state.step_report === nothing ? _ace_retained_history(phase, st._history) :
+        _ace_physical_history(st, state)
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     mean_field =
         _acq_box_field(mesh, raw, ntuple(_ -> zero(_CompositeQ), D), map(_exact_rational, mesh.L))

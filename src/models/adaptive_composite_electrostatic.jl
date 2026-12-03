@@ -1018,9 +1018,10 @@ function _ace_phase_check(
         phase.last_regrid_report === nothing &&
             iszero(phase.mesh_work) &&
             en == transition_step &&
-            (transition === nothing ? _particle_stored_zero(et) :
-             isequal(et, transition.before.global_time)) ||
-            throw(ArgumentError("unregridded adaptive composite has mesh accounting/origin"))
+            (
+                transition === nothing ? _particle_stored_zero(et) :
+                isequal(et, transition.before.global_time)
+            ) || throw(ArgumentError("unregridded adaptive composite has mesh accounting/origin"))
     else
         _ace_regrid_report_check(st, state, phase)
     end
@@ -1523,11 +1524,14 @@ function set_neumann_flux!(
             after_solve_report = deepcopy(state.solve_report),
             report = _ace_neumann_work(old, operator, state.phi, source),
         )
-        phase = merge(_ace_phase(st), (
-            epoch_start_time = st.time,
-            epoch_start_step = st.step,
-            neumann_transition = transition,
-        ))
+        phase = merge(
+            _ace_phase(st),
+            (
+                epoch_start_time = st.time,
+                epoch_start_step = st.step,
+                neumann_transition = transition,
+            ),
+        )
         phi = copy(state.phi)
         configuration = _ace_configuration(st, profile)
         _ace_physical_values(st, state, source; flux = profile)

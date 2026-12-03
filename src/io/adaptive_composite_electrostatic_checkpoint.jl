@@ -187,8 +187,9 @@ function _ace_prepare_payload(
         throw(ArgumentError("adaptive composite saved potential is invalid"))
     operator = _ace_operator(st, mesh, flux)
     source = _ace_source(st, mesh, private, flux)
-    previous = _ace_retains_work_field(st, flux) ?
-               deepcopy(getproperty(record, _ace_work_field_key(flux))) : nothing
+    previous =
+        _ace_retains_work_field(st, flux) ?
+        deepcopy(getproperty(record, _ace_work_field_key(flux))) : nothing
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
@@ -290,16 +291,22 @@ function _ace_replay_neumann_transition(
         throw(ArgumentError("adaptive composite saved preceding Neumann profile is noncanonical"))
     before = transition.before
     t, n, h = before.global_time, before.global_step, before.last_dt
-    isequal(before.epoch_start_time, zero(T)) && before.epoch_start_step === 0 &&
-        t isa T && h isa T && n isa Int && isfinite(t) && isfinite(h) && n >= 0 ||
+    isequal(before.epoch_start_time, zero(T)) &&
+        before.epoch_start_step === 0 &&
+        t isa T &&
+        h isa T &&
+        n isa Int &&
+        isfinite(t) &&
+        isfinite(h) &&
+        n >= 0 ||
         throw(ArgumentError("adaptive composite saved Neumann transition clock layout differs"))
 
     if iszero(n)
-        isequal(t, zero(T)) && isequal(h, zero(T)) &&
-            before.state.last_step_report === nothing ||
+        isequal(t, zero(T)) && isequal(h, zero(T)) && before.state.last_step_report === nothing ||
             throw(ArgumentError("adaptive composite initial transition has physical history"))
     else
-        _stored_positive(h) && isequal(h, phase.last_dt) &&
+        _stored_positive(h) &&
+            isequal(h, phase.last_dt) &&
             isequal(t, _fixed_step_replayed_time(h, n)) ||
             throw(ArgumentError("adaptive composite saved Neumann clock differs from fixed replay"))
     end
