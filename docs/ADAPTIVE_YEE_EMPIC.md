@@ -653,20 +653,20 @@ flux, including explicit full-face bounds. A source with profiled
 position is restricted to a patch. The schema binds the thermal knots
 and verifies the latest evaluated temperatures and every retained keyed
 birth. Active conductivity keeps the schema 13 envelope around the
-particle and source state. Regridding
-preserves the source clock, patch geometry, birth ordinals and keyed
-samples and redeposits the net collector charge on the new mesh.
+particle and source state. Regridding preserves the source clock, patch
+geometry, temperature profile, birth ordinals and keyed samples. It
+redeposits the net collector charge on the new mesh.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
 mixed-axis capture and work, tangential drift and Galilean heat transfer,
 grouped retry, capture across refinement, and raw and archive continuation
 remains open. Thermal inflow also needs independent face-position and
-velocity statistics, grouped/single history comparisons, opposing and
-adjacent opening contacts, tied receivers, periodic wraps, exact temperature at
-knots and interval openings, held endpoints, rejection of changed thermal
-profiles on restart, and late rejection
-and restart qualification. Restricted patches also need independent
+velocity statistics, grouped and single-step history comparisons, opposing
+and adjacent opening contacts, tied receivers, periodic wraps, and late
+rollback. For profiled temperature, check knots, interpolation at
+openings, held endpoints, and rejection of changed profile data on restart.
+Restricted patches also need independent
 area/count and position checks with mixed source types, a periodic tangent,
 a narrow representable interval, regrid, and changed-bound rejection.
 Profiled inflow also needs nonunit-area integration controls, multi-knot
