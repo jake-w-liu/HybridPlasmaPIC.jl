@@ -84,22 +84,22 @@ struct _AdaptiveYeeThermalPatch{T}
     area::_CompositeQ
 end
 
-struct _AdaptiveYeeThermalTemperature{T}
+struct _AdaptiveYeeInflowProfile{T,N}
     times::Vector{_CompositeQ}
-    values::Vector{NTuple{3,T}}
+    values::Vector{NTuple{N,T}}
 
-    function _AdaptiveYeeThermalTemperature(
+    function _AdaptiveYeeInflowProfile(
         times::Vector{_CompositeQ},
-        values::Vector{NTuple{3,T}},
-    ) where {T}
-        return new{T}(times, values)
+        values::Vector{NTuple{N,T}},
+    ) where {T,N}
+        return new{T,N}(times, values)
     end
 end
 
 const _AEP_THERMAL_SOURCE_KEYS =
     (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag)
 const _AdaptiveYeeInflowFlux = Union{_CompositeQ,_YeeLinearThermalFlux}
-const _AdaptiveYeeInflowTemperature{T} = Union{NTuple{3,T},_AdaptiveYeeThermalTemperature{T}}
+const _AdaptiveYeeInflowValues{T,N} = Union{NTuple{N,T},_AdaptiveYeeInflowProfile{T,N}}
 const _AdaptiveYeeThermalSource{T} = NamedTuple{
     _AEP_THERMAL_SOURCE_KEYS,
     <:Tuple{
@@ -108,8 +108,8 @@ const _AdaptiveYeeThermalSource{T} = NamedTuple{
         Int,
         _AdaptiveYeeInflowFlux,
         T,
-        _AdaptiveYeeInflowTemperature{T},
-        NTuple{2,T},
+        _AdaptiveYeeInflowValues{T,3},
+        _AdaptiveYeeInflowValues{T,2},
         UInt32,
     },
 }
@@ -121,8 +121,8 @@ const _AdaptiveYeePatchedThermalSource{T} = NamedTuple{
         Int,
         _AdaptiveYeeInflowFlux,
         T,
-        _AdaptiveYeeInflowTemperature{T},
-        NTuple{2,T},
+        _AdaptiveYeeInflowValues{T,3},
+        _AdaptiveYeeInflowValues{T,2},
         UInt32,
         _AdaptiveYeeThermalPatch{T},
     },

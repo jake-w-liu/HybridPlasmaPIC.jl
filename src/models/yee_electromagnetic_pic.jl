@@ -243,43 +243,100 @@ struct _YeeEMRestitutionReceipt{T}
     end
 end
 
+const _YeeEMMultiReflectionContact = @NamedTuple{
+    contact::_YeeEMSpecularContact,
+    incoming_normal::_YeeLayerQ,
+    ideal_outgoing_normal::_YeeLayerQ,
+    stored_outgoing_normal::Union{Nothing,_YeeLayerQ},
+    wall_heat::_YeeLayerQ,
+    velocity_rounding_work::_YeeLayerQ,
+}
+
+const _YeeEMReflectionLeg = @NamedTuple{
+    population::Int,
+    slot::Int,
+    opened::_YeeLayerQ,
+    closed::_YeeLayerQ,
+    start::_YeeLayerQ,
+    ideal_finish::_YeeLayerQ,
+    deposited_finish::_YeeLayerQ,
+    normal::_YeeLayerQ,
+}
+
+const _YeeEMMultiReflectionTrace = @NamedTuple{
+    contacts::Vector{_YeeEMMultiReflectionContact},
+    legs::Vector{_YeeEMReflectionLeg},
+}
+
+struct _YeeEMMultiReflectionReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMMultiReflectionContact}
+    legs::Vector{_YeeEMReflectionLeg}
+
+    function _YeeEMMultiReflectionReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMMultiReflectionContact},
+        legs::Vector{_YeeEMReflectionLeg},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts, legs)
+    end
+end
+
 struct _YeeEMReflectingWall{C,R}
     coefficients::C
     history::Base.RefValue{Union{Nothing,R}}
+    max_contacts::Int
 end
 
-function _YeeEMReflectingWall(coefficients, ::Type{R}) where {R}
+function _YeeEMReflectingWall(coefficients, ::Type{R}, max_contacts::Int) where {R}
     return _YeeEMReflectingWall{typeof(coefficients),R}(
         coefficients,
         Ref{Union{Nothing,R}}(nothing),
+        max_contacts,
     )
 end
 
-function _ye_reflecting_configuration(::Type{T}, boundary, normal_restitution) where {T}
+function _ye_reflecting_configuration(::Type{T}, boundary, normal_restitution, max_contacts) where {T}
+    limit = _require_positive_intlike("max_wall_contacts", max_contacts)
     if boundary !== :specular
-        normal_restitution === nothing ||
-            throw(ArgumentError("normal_restitution requires particle_boundary=:specular"))
+        normal_restitution === nothing && limit == 1 || throw(
+            ArgumentError(
+                "normal_restitution and a higher max_wall_contacts require particle_boundary=:specular",
+            ),
+        )
         return nothing
     end
-    if normal_restitution !== nothing
-        coefficients = _yi_restitution_values(normal_restitution, T)
-        all(isone, coefficients) ||
-            return _YeeEMReflectingWall(coefficients, _YeeEMRestitutionReceipt{T})
+    coefficients = if normal_restitution === nothing
+        nothing
+    else
+        values = _yi_restitution_values(normal_restitution, T)
+        all(isone, values) ? nothing : values
     end
-    return _YeeEMReflectingWall(nothing, _YeeEMSpecularReceipt{T})
+    if limit > 1
+        return _YeeEMReflectingWall(coefficients, _YeeEMMultiReflectionReceipt{T}, limit)
+    end
+    receipt = coefficients === nothing ? _YeeEMSpecularReceipt{T} : _YeeEMRestitutionReceipt{T}
+    return _YeeEMReflectingWall(coefficients, receipt, limit)
 end
 
 function _ye_restitution_coefficients(st)
     wall = st._specular
     return wall === nothing ? nothing : wall.coefficients
 end
+_ye_multi_reflection(st) = st._specular !== nothing && st._specular.max_contacts > 1
 
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
                          conductive_layer=nothing, particle_boundary=:reject,
                          max_drift_captures=1, thermal_inflow=nothing,
-                         normal_restitution=nothing)
+                         normal_restitution=nothing, max_wall_contacts=1)
 
 Synchronized fixed-step nonrelativistic CPU Float32/64 1D3V electromagnetic cloud
 PIC on a closed PEC grid. All x/v/E/B are at integer time. Set admissible
@@ -299,11 +356,12 @@ guards apply to every particle policy. The default policy also uses a
 conservative full-speed physical-energy exit tube. Every required candidate
 and diagnostic is completed before public publication.
 
-With `particle_boundary=:specular`, each marker may reflect once during the
-first-kicked drift. The wall reverses only the normal drift velocity. Current
-integrates the incoming and outgoing trajectories before one full Yee field
-update. Both particle kicks still use the external half-step. Exact terminal
-contacts and second hits reject. This policy keeps all particles and free
+With `particle_boundary=:specular`, each marker may reflect up to
+`max_wall_contacts` times during the first-kicked drift. The default is one.
+The wall reverses only the normal drift velocity. Current integrates the
+ordered trajectories before one full Yee field update. Both particle kicks
+still use the external half-step. Contacts at either external step boundary
+and budget exhaustion reject. This policy keeps all particles and free
 plate charges and requires `conductive_layer=nothing`. Supply
 `normal_restitution=(left, right)` with coefficients in `(0, 1]` for a
 passive wall on either side. The outgoing drift uses the exact contracted
@@ -398,6 +456,7 @@ function YeeElectromagneticPIC(
     max_drift_captures = 1,
     thermal_inflow = nothing,
     normal_restitution = nothing,
+    max_wall_contacts = 1,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular) ||
@@ -412,7 +471,7 @@ function YeeElectromagneticPIC(
     particle_boundary === :specular &&
         conductive_layer !== nothing &&
         throw(ArgumentError("specular electromagnetic walls require conductive_layer=nothing"))
-    specular = _ye_reflecting_configuration(T, particle_boundary, normal_restitution)
+    specular = _ye_reflecting_configuration(T, particle_boundary, normal_restitution, max_wall_contacts)
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])

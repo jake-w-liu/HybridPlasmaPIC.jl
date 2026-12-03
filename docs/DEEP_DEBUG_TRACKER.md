@@ -89,6 +89,13 @@ Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
 with zero package-located reports on each runtime. The repaired batch
 requires normal full qualification before publication.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
+The subsequent source snapshot `3f24e646` passed all 286 existing
+preflight assertions on each runtime, with 85 and 76 total JET findings
+and zero package-located findings. It includes the rotating mixed walls,
+cold-leaf conduction, sampled NGP calendar and temperature schedule.
+The direct physics, restart and performance campaigns for these new
+paths remain open.
+[Source preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804241) · [Hosted formatting](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804187).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -140,6 +147,13 @@ at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
 retain schema 10.
 [Bounded Yee wall contract](YEE_TERMINAL_CAPTURE.md#passive-normal-restitution).
+Staged schema 12 lifts the one-contact limit for closed bounded Yee when
+explicitly requested. It replays exact drift legs and their three current
+components. Passive contacts use exact intermediate velocities and an
+independent represented loss check at the sole final normal-velocity store.
+Direct three-hit, mixed-coefficient, rollback and restart qualification
+remains open.
+[Multiple Yee wall contacts](YEE_TERMINAL_CAPTURE.md#bounded-multiple-wall-contacts).
 Adaptive Yee thermal inflow also stages rectangular regions on PEC faces.
 The exact rectangular area drives scalar or time-profiled flux and the two
 keyed position draws map into the strict rectangle interior. The inner schema
@@ -150,8 +164,10 @@ Adaptive source schema 16 stages piecewise-linear Cartesian temperature
 on that same launch path. Metered source count and carry still come from
 the independent flux law. The opening samples the represented knot data
 with exact times and replays the existing keyed velocities and positions.
-Direct mixed-flux, temperature, patch and grouped replay qualification
-remains open.
+Staged schema 17 samples independent signed tangential drift on that same
+clock. It reuses the temperature interpolation and prepares the launch
+frame once per source cohort. Direct mixed-flux, temperature, drift, patch
+and grouped replay qualification remains open.
 A subsequent adaptive Hall candidate evaluates capped scalar Spitzer
 diffusivity from post-Joule electron heat. Its fixed timestep bound uses
 the configured maximum diffusivity. Schemas 22–24 replay the paired heat
@@ -355,7 +371,10 @@ were removed after matching their changed file bytes to the published
 history and pinning their original tips and unique reflog commits.
 The receipt is
 `workspace-cleanup/retired-exact-integrated-archived-workers-20261204.jsonl`
-in the primary Git directory.
+in the primary Git directory. A subsequent pass retired three clean
+compiler and planar NGP worktrees whose last patches match staged history.
+The original tips remain pinned. That pass is recorded in
+`workspace-cleanup/retired-dec04-patch-integrated-model-workers.jsonl`.
 
 The original December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
 Of these, 198 had tracked changes, 16 had untracked files only, 41 had
