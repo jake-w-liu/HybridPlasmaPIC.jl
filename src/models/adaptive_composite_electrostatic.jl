@@ -80,7 +80,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     maxiter::Int
     periodic_neutrality::Symbol
     const electrode_gradient::NTuple{D,T}
-    const electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
+    electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
     neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}}
     const _material::Union{Nothing,_AcqMaterialRegions{D}}
     _initial_electrode_voltage_energy::_CompositeQ
@@ -91,6 +91,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     _history::Union{Nothing,NamedTuple}
     _neumann_transition::Union{Nothing,NamedTuple}
     _neumann_series::Union{Nothing,NamedTuple}
+    _electrode_transition::Union{Nothing,NamedTuple}
     _owners::Vector{_ElectrostaticHostParticle{D,T}}
     _components::Vector{Tuple}
     _counts::Vector{Int}
@@ -169,6 +170,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             _configuration,
             _state,
             _history,
+            nothing,
             nothing,
             nothing,
             _owners,
@@ -267,7 +269,7 @@ function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where
     return all(pair -> all(zero_face, pair), result) ? nothing : result
 end
 
-function _ace_configuration(st, flux = st.neumann_flux)
+function _ace_configuration(st, flux = st.neumann_flux; corners = st.electrode_corners)
     st.periodic_neutrality in (:require, :neutralize) &&
         (_camr_has_gauge(st.mesh) || st.periodic_neutrality === :require) ||
         throw(ArgumentError("adaptive composite neutrality policy does not match its boundary"))
@@ -366,11 +368,11 @@ function _ace_configuration(st, flux = st.neumann_flux)
         base = merge(base, (; material, dielectric_regions = regions))
     end
     _ace_electrode_active(st) || return base
-    st.electrode_corners === nothing || return merge(
+    corners === nothing || return merge(
         base,
         (
             electrode = :fixed_multiaffine_dirichlet_v1,
-            electrode_corners = map(_sce_ieee_config, st.electrode_corners),
+            electrode_corners = map(_sce_ieee_config, corners),
         ),
     )
     return merge(
@@ -481,6 +483,8 @@ function _ace_live_arrays(st, species)
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series = st._neumann_series
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
+    voltage = st._electrode_transition
+    voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))
     return arrays
 end
 function _ace_storage(
@@ -544,8 +548,8 @@ function _ace_source(st, mesh, species, flux = st.neumann_flux)
         outward_flux,
     )
 end
-_ace_operator(st, mesh, flux = st.neumann_flux) =
-    _acq_data(mesh, st.electrode_gradient, st.electrode_corners, st._material, flux)
+_ace_operator(st, mesh, flux = st.neumann_flux; corners = st.electrode_corners) =
+    _acq_data(mesh, st.electrode_gradient, corners, st._material, flux)
 # The bound background belongs to the source admissible in the constant null mode.
 _ace_bound_background(source::_GaugedCompositeSource) = source.background_density
 _ace_bound_background(::_AdaptiveCompositeSource) =
@@ -790,6 +794,7 @@ function _ace_step_report(
     source = nothing,
     prior_source = nothing,
     flux = st.neumann_flux,
+    corners = st.electrode_corners,
 ) where {D,T}
     report = state.step_report
     report isa AdaptiveCompositeESStepReport{D,T} ||
@@ -855,7 +860,7 @@ function _ace_step_report(
         _ace_retains_work_field(st, flux) &&
             _ace_verify_step_work(st, state, source, prior_source, flux)
         if !_ace_dielectric_electrode(st) && _ace_electrode_active(st)
-            electrode_work == _ace_electrode_path_work(st, state) || throw(
+            electrode_work == _ace_electrode_path_work(st, state, corners) || throw(
                 ArgumentError("adaptive composite electrode work differs from the stored path"),
             )
         end
@@ -888,6 +893,8 @@ function _ace_phase(st; include_transition::Bool = true)
         st._electrode_regrid_offset,
     )
     include_transition || return phase
+    voltage = st._electrode_transition
+    voltage === nothing || return merge(phase, (; electrode_transition = voltage))
     series = st._neumann_series
     series === nothing || return merge(phase, (; neumann_series = series))
     transition = st._neumann_transition
@@ -909,6 +916,11 @@ function _ace_neumann_totals(series)
     return NamedTuple{_ACE_NEUMANN_FOLD}(values)
 end
 
+function _ace_single_boundary_transition(phase)
+    voltage = get(phase, :electrode_transition, nothing)
+    return voltage === nothing ? get(phase, :neumann_transition, nothing) : voltage
+end
+
 function _ace_electrode_cumulative(phase, state)
     initial = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
@@ -918,25 +930,25 @@ function _ace_electrode_cumulative(phase, state)
         return cumulative - series.prefix.electrode_reference_jump -
                series.latest.report.electrode_reference_jump
     end
-    transition = get(phase, :neumann_transition, nothing)
+    transition = _ace_single_boundary_transition(phase)
     transition === nothing && return cumulative
     return cumulative - transition.report.electrode_reference_jump
 end
 
-function _ace_without_neumann_exchange(energy, phase)
+function _ace_without_boundary_exchange(energy, phase)
     series = get(phase, :neumann_series, nothing)
     if series !== nothing
         totals = _ace_neumann_totals(series)
         return energy - (totals.neumann_work + totals.electrode_work + totals.residual_work)
     end
-    transition = get(phase, :neumann_transition, nothing)
+    transition = _ace_single_boundary_transition(phase)
     transition === nothing && return energy
     return energy - (transition.report.field_after - transition.report.field_before)
 end
 
 function _ace_retained_history(phase, history)
     history === nothing || return history
-    transition = get(phase, :neumann_transition, nothing)
+    transition = _ace_single_boundary_transition(phase)
     transition === nothing && return nothing
     return 0 < phase.step == transition.before.global_step ? transition.before : nothing
 end
@@ -994,20 +1006,20 @@ function _ace_phase_check(
         (phase.regrid_count > 0 || iszero(offset)) ||
         throw(ArgumentError("adaptive composite initial electrode voltage energy is invalid"))
     series = get(phase, :neumann_series, nothing)
-    transition = get(phase, :neumann_transition, nothing)
+    transition = _ace_single_boundary_transition(phase)
     transition_step = transition === nothing ? 0 : transition.before.global_step
     if series !== nothing
         _ace_series_phase(phase, series, history, flux, T)
     elseif transition !== nothing
         0 <= transition_step <= en &&
             (transition_step != en || isequal(transition.before.global_time, et)) ||
-            throw(ArgumentError("adaptive composite Neumann transition chronology differs"))
+            throw(ArgumentError("adaptive composite boundary transition chronology differs"))
     end
     electrode_work = _ace_electrode_cumulative(phase, state)
     all(_sce_q_finite, fields) &&
         phase.initial_energy >= 0 &&
         phase.physical_defect == phase.field_defect + phase.kick_defect + phase.trajectory_defect &&
-        _ace_without_neumann_exchange(
+        _ace_without_boundary_exchange(
             _ace_energy(state) - phase.initial_energy - electrode_work,
             phase,
         ) == phase.physical_defect + phase.mesh_work ||
@@ -1079,6 +1091,7 @@ function _ace_prepared(
     history;
     transition = nothing,
     series = nothing,
+    voltage = nothing,
 )
     arrays = _ace_particle_arrays(public)
     push!(arrays, public_phi)
@@ -1086,6 +1099,7 @@ function _ace_prepared(
     history === nothing || append!(arrays, _ace_history_arrays(history, st))
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
+    voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))
     _ace_independent(arrays)
     return nothing
 end
@@ -1113,6 +1127,7 @@ function _ace_publish!(
     st._electrode_regrid_offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
     st._neumann_transition = get(phase, :neumann_transition, nothing)
     st._neumann_series = get(phase, :neumann_series, nothing)
+    st._electrode_transition = get(phase, :electrode_transition, nothing)
     st.initialized = true
     return st
 end
@@ -1495,13 +1510,14 @@ function _ace_neumann_change(st, mesh, before, after)
     return _ace_operator(st, mesh, after)
 end
 
-function _ace_neumann_work(old, new_operator, new_phi, source)
+function _ace_boundary_work(old, new_operator, new_phi, source; voltage = false)
     mesh = old.mesh
     before, after = old.operator, new_operator
     u0 = _acq_master_potential(mesh, old.phi)
     u1 = _acq_master_potential(mesh, new_phi)
+    before.electrode === nothing || map!(+, u0, u0, before.electrode.master)
+    after.electrode === nothing || map!(+, u1, u1, after.electrode.master)
     phi_mean = (u0 + u1) / 2
-    before.electrode === nothing || map!(+, phi_mean, phi_mean, before.electrode.master)
     r0, _ = _acq_residual(before, old.phi, source.total)
     r1, _ = _acq_residual(after, new_phi, source.total)
     n0, n1 = before.neumann_load, after.neumann_load
@@ -1516,10 +1532,10 @@ function _ace_neumann_work(old, new_operator, new_phi, source)
     residual_work = sum(i -> phi_mean[i] * (r1[i] - r0[i]), mesh.free; init = z)
     field_before, field_after = _acq_energy(before, old.phi), _acq_energy(after, new_phi)
     field_after - field_before == neumann_work + electrode_work + residual_work ||
-        throw(ArgumentError("adaptive composite Neumann transition work does not close"))
+        throw(ArgumentError("adaptive composite boundary transition work does not close"))
     electrode_reference_jump =
         old.electrode_voltage_energy - _acq_electrode_energy(after, new_phi, source.total)
-    return (;
+    exchange = (;
         field_before,
         field_after,
         neumann_work,
@@ -1527,6 +1543,20 @@ function _ace_neumann_work(old, new_operator, new_phi, source)
         residual_work,
         electrode_reference_jump,
     )
+    voltage || return exchange
+    isequal(n0, n1) && iszero(neumann_work) ||
+        throw(ArgumentError("adaptive composite voltage change altered its Neumann load"))
+    source_potential_pairing = sum(eachindex(u0); init = z) do i
+        flux = n0 === nothing ? z : n0[i]
+        (u1[i] - u0[i]) * (source.total[i] - flux)
+    end
+    voltage_pairing =
+        sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.boundary; init = z)
+    residual_pairing =
+        sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.free; init = z)
+    field_after - field_before == source_potential_pairing + voltage_pairing + residual_pairing ||
+        throw(ArgumentError("adaptive composite reciprocal voltage pairing does not close"))
+    return (; exchange..., source_potential_pairing, voltage_pairing, residual_pairing)
 end
 
 _ace_neumann_count(st) =
@@ -1641,6 +1671,8 @@ function set_neumann_flux!(
         oldsource = _ace_ready(st, species)
         profile = _ace_neumann_configuration(st.mesh, flux)
         isequal(profile, st.neumann_flux) && return st
+        st._electrode_transition === nothing ||
+            throw(ArgumentError("adaptive composite Neumann changes require a fixed electrode profile"))
         count = _ace_neumann_count(st)
         next_count = Base.checked_add(count, 1)
         old = st._state
@@ -1659,7 +1691,7 @@ function set_neumann_flux!(
             before = _ace_physical_payload(old, st; step_receipt = false),
             after_phi = copy(state.phi),
             after_solve_report = deepcopy(state.solve_report),
-            report = _ace_neumann_work(old, operator, state.phi, source),
+            report = _ace_boundary_work(old, operator, state.phi, source),
         )
         series = (
             count = next_count,
@@ -1679,6 +1711,61 @@ function set_neumann_flux!(
         _ace_prepared(st, state, species, phi, history; series)
         st.neumann_flux, st._configuration = profile, configuration
         return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
+    finally
+        _ace_release(st)
+    end
+end
+
+"""
+    set_electrode_corners!(st::AdaptiveCompositeElectrostaticPIC, species, corners)
+
+Change an active multi-affine conductor profile once at a completed state
+before the first regrid. Both the old and new corner tuples must represent
+active conductor profiles. Keep the particles, physical time and Neumann
+condition fixed. The new field records the signed conductor and residual
+exchange. Reapplying the same canonical profile leaves the phase intact.
+"""
+function set_electrode_corners!(
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    species::AbstractVector,
+    corners,
+) where {D,T}
+    _ace_acquire(st)
+    try
+        oldsource = _ace_ready(st, species)
+        previous = st.electrode_corners
+        profile = _ace_corner_configuration(st.mesh, corners)
+        previous !== nothing && profile !== nothing ||
+            throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
+        isequal(profile, previous) && return st
+        iszero(st.regrid_count) && st._electrode_transition === nothing &&
+            st._neumann_transition === nothing && st._neumann_series === nothing ||
+            throw(ArgumentError("adaptive composite permits one voltage change before regridding"))
+        old = st._state
+        operator = _ace_operator(st, st.mesh; corners = profile)
+        private = _ace_copy(old.species, Val(D), T)
+        state, source = _ace_physical(st, st.mesh, private; operator)
+        source.total == oldsource.total ||
+            throw(ArgumentError("adaptive composite voltage change altered its volume source"))
+        voltage = (
+            before_corners = previous,
+            before = _ace_physical_history(st, old),
+            after_phi = copy(state.phi),
+            after_solve_report = deepcopy(state.solve_report),
+            report = _ace_boundary_work(old, operator, state.phi, source; voltage = true),
+        )
+        phase = merge(_ace_phase(st), (
+            epoch_start_time = st.time,
+            epoch_start_step = st.step,
+            electrode_transition = voltage,
+        ))
+        phi = copy(state.phi)
+        configuration = _ace_configuration(st; corners = profile)
+        _ace_physical_values(st, state, source)
+        _ace_phase_check(st, state, nothing, phase; source)
+        _ace_prepared(st, state, species, phi, nothing; voltage)
+        st.electrode_corners, st._configuration = profile, configuration
+        return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, nothing, phase)
     finally
         _ace_release(st)
     end

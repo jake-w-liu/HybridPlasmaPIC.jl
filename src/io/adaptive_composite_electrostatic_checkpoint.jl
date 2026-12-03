@@ -17,10 +17,12 @@ const _ACE_CHECKPOINT_HEADER_FIELDS =
     (:integrator, :schema_version, :configuration, :phase, :initialized, :current)
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_boundary(st)
+    st._electrode_transition === nothing || return :voltage
     st._neumann_series === nothing || return :series
     return st._neumann_transition === nothing ? :static : :single
 end
 function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
+    mode === :voltage && return :electrode_transition_adaptive_composite_es
     mode === :series && return :neumann_series_adaptive_composite_es
     mode === :single && return :neumann_transition_adaptive_composite_es
     _acq_full_tensor_material(st._material) && return :tensor_dielectric_adaptive_composite_es
@@ -36,6 +38,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
+    mode === :voltage && return 12
     mode === :series && return 11
     mode === :single && return 10
     _acq_full_tensor_material(st._material) && return 9
@@ -53,6 +56,7 @@ function _ace_checkpoint_phase_fields(st, mode = _ace_checkpoint_boundary(st))
         fields = (fields..., :initial_electrode_voltage_energy)
         _ace_dielectric_electrode(st) && (fields = (fields..., :electrode_regrid_offset))
     end
+    mode === :voltage && return (fields..., :electrode_transition)
     mode === :series && return (fields..., :neumann_series)
     return mode === :single ? (fields..., :neumann_transition) : fields
 end
@@ -180,7 +184,8 @@ end
 function _ace_prepare_payload(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     record,
-    flux = st.neumann_flux,
+    flux = st.neumann_flux;
+    corners = st.electrode_corners,
 ) where {D,T}
     _ace_independent(_ace_payload_arrays(record, st, flux))
     all(a -> a isa Tuple{Int,NTuple{D,Int}}, record.refinements) ||
@@ -197,7 +202,7 @@ function _ace_prepare_payload(
     phi = copy(record.phi)
     length(phi) == length(mesh.free) && all(isfinite, phi) ||
         throw(ArgumentError("adaptive composite saved potential is invalid"))
-    operator = _ace_operator(st, mesh, flux)
+    operator = _ace_operator(st, mesh, flux; corners)
     source = _ace_source(st, mesh, private, flux)
     previous =
         _ace_retains_work_field(st, flux) ?
@@ -266,6 +271,8 @@ function _ace_validate_history(
 end
 
 const _ACE_TRANSITION_FIELDS = (:before_flux, :before, :after_phi, :after_solve_report, :report)
+const _ACE_ELECTRODE_TRANSITION_FIELDS =
+    (:before_corners, :before, :after_phi, :after_solve_report, :report)
 const _ACE_TRANSITION_WORK_FIELDS = (
     :field_before,
     :field_after,
@@ -274,6 +281,30 @@ const _ACE_TRANSITION_WORK_FIELDS = (
     :residual_work,
     :electrode_reference_jump,
 )
+const _ACE_ELECTRODE_TRANSITION_WORK_FIELDS =
+    (_ACE_TRANSITION_WORK_FIELDS..., :source_potential_pairing, :voltage_pairing, :residual_pairing)
+
+function _ace_electrode_transition_arrays(
+    transition,
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+) where {D,T}
+    _ace_keys(transition, _ACE_ELECTRODE_TRANSITION_FIELDS)
+    corners = transition.before_corners
+    count = 1 << D
+    st.electrode_corners !== nothing && corners isa NTuple{count,T} ||
+        throw(ArgumentError("adaptive composite voltage transition lacks corner profiles"))
+    before = transition.before
+    _ace_keys(before, _ACE_HISTORY_FIELDS)
+    arrays = _ace_payload_arrays(before.state, st)
+    transition.after_phi isa Vector{T} &&
+        transition.after_solve_report isa AdaptiveCompositeESSolveReport{T} ||
+        throw(ArgumentError("adaptive composite voltage ending field layout differs"))
+    _ace_keys(transition.report, _ACE_ELECTRODE_TRANSITION_WORK_FIELDS)
+    all(_sce_q_finite, transition.report) ||
+        throw(ArgumentError("adaptive composite voltage transition work must be finite"))
+    push!(arrays, transition.after_phi)
+    return arrays
+end
 
 function _ace_transition_arrays(transition, st::AdaptiveCompositeElectrostaticPIC{D,T}) where {D,T}
     _ace_keys(transition, _ACE_TRANSITION_FIELDS)
@@ -293,16 +324,35 @@ function _ace_transition_arrays(transition, st::AdaptiveCompositeElectrostaticPI
     return arrays
 end
 
-function _ace_replay_neumann_transition(
-    st::AdaptiveCompositeElectrostaticPIC{D,T},
-    current,
-    phase,
-) where {D,T}
+function _ace_replay_neumann_transition(st, current, phase)
     transition = phase.neumann_transition
     old_flux = transition.before_flux
     canonical = _ace_neumann_configuration(st.mesh, old_flux)
     typeof(canonical) === typeof(old_flux) && isequal(canonical, old_flux) ||
         throw(ArgumentError("adaptive composite saved preceding Neumann profile is noncanonical"))
+    return _ace_replay_boundary_transition(st, current, phase, transition, old_flux)
+end
+
+function _ace_replay_electrode_transition(st, current, phase)
+    transition = phase.electrode_transition
+    corners = _ace_corner_configuration(st.mesh, transition.before_corners)
+    corners !== nothing && isequal(corners, transition.before_corners) &&
+        !isequal(corners, st.electrode_corners) ||
+        throw(ArgumentError("adaptive composite saved preceding voltage profile is invalid"))
+    return _ace_replay_boundary_transition(
+        st, current, phase, transition, st.neumann_flux; corners, voltage = true,
+    )
+end
+
+function _ace_replay_boundary_transition(
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    current,
+    phase,
+    transition,
+    old_flux;
+    corners = st.electrode_corners,
+    voltage = false,
+) where {D,T}
     before = transition.before
     t, n, h = before.global_time, before.global_step, before.last_dt
     isequal(before.epoch_start_time, zero(T)) &&
@@ -313,7 +363,7 @@ function _ace_replay_neumann_transition(
         isfinite(t) &&
         isfinite(h) &&
         n >= 0 ||
-        throw(ArgumentError("adaptive composite saved Neumann transition clock layout differs"))
+        throw(ArgumentError("adaptive composite saved transition clock layout differs"))
 
     if iszero(n)
         isequal(t, zero(T)) && isequal(h, zero(T)) && before.state.last_step_report === nothing ||
@@ -322,23 +372,24 @@ function _ace_replay_neumann_transition(
         _stored_positive(h) &&
             isequal(h, phase.last_dt) &&
             isequal(t, _fixed_step_replayed_time(h, n)) ||
-            throw(ArgumentError("adaptive composite saved Neumann clock differs from fixed replay"))
+            throw(ArgumentError("adaptive composite saved transition clock differs from fixed replay"))
     end
-    before_state = _ace_prepare_payload(st, before.state, old_flux)
+    before_state = _ace_prepare_payload(st, before.state, old_flux; corners)
     if iszero(n)
         before_state.transport === nothing ||
-            throw(ArgumentError("adaptive composite initial Neumann transition contains transport"))
+            throw(ArgumentError("adaptive composite initial transition contains transport"))
     else
-        _ace_step_report(st, before_state, t, n, h, zero(T), 0; flux = old_flux)
+        _ace_step_report(st, before_state, t, n, h, zero(T), 0; flux = old_flux, corners)
         isequal(before_state.step_report.time_before, _fixed_step_replayed_time(h, n - 1)) ||
             throw(ArgumentError("adaptive composite saved pre-transition step starts off clock"))
     end
     mesh = before_state.mesh
-    operator = _ace_neumann_change(st, mesh, old_flux, st.neumann_flux)
+    operator = voltage ?
+               _ace_operator(st, mesh) : _ace_neumann_change(st, mesh, old_flux, st.neumann_flux)
     source = _ace_source(st, mesh, before_state.species)
     after_phi = transition.after_phi
     length(after_phi) == length(mesh.free) && all(isfinite, after_phi) ||
-        throw(ArgumentError("adaptive composite saved Neumann ending potential is invalid"))
+        throw(ArgumentError("adaptive composite saved transition ending potential is invalid"))
     _acq_report(
         operator,
         after_phi,
@@ -348,20 +399,20 @@ function _ace_replay_neumann_transition(
         st.atol,
         st.maxiter,
     )
-    report = _ace_neumann_work(before_state, operator, after_phi, source)
+    report = _ace_boundary_work(before_state, operator, after_phi, source; voltage)
     isequal(report, transition.report) ||
-        throw(ArgumentError("adaptive composite saved Neumann work differs from exact replay"))
+        throw(ArgumentError("adaptive composite saved transition work differs from exact replay"))
     if iszero(phase.regrid_count)
         isequal(current.mesh.refinements, mesh.refinements) ||
-            throw(ArgumentError("adaptive composite Neumann topology changed without a regrid"))
+            throw(ArgumentError("adaptive composite transition topology changed without a regrid"))
         if phase.step == n
             isequal(current.phi, after_phi) ||
-                throw(ArgumentError("current Neumann potential differs from replay"))
+                throw(ArgumentError("current boundary potential differs from replay"))
         end
     end
     if phase.step == n
         _ace_species_equal(before_state.species, current.species) ||
-            throw(ArgumentError("adaptive composite Neumann transition changed the particle state"))
+            throw(ArgumentError("adaptive composite boundary transition changed the particle state"))
     end
     return nothing
 end
@@ -545,7 +596,7 @@ function _ace_replay_neumann_series(st, current, phase, history)
     operator = _ace_neumann_change(st, mesh, before_flux, flux)
     source = _ace_source(st, mesh, before.species, flux)
     phi = _ace_replay_series_field(st, latest, mesh, operator, source)
-    isequal(latest.report, _ace_neumann_work(before, operator, phi, source)) ||
+    isequal(latest.report, _ace_boundary_work(before, operator, phi, source)) ||
         throw(ArgumentError("adaptive composite Neumann series work differs from replay"))
     if latest.regrid_count == phase.regrid_count
         isequal(mesh.refinements, current.mesh.refinements) ||
@@ -598,7 +649,9 @@ function _ace_checkpoint_chronology(phase, current, history)
 end
 
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
-    mode = if saved isa NamedTuple && haskey(saved, :neumann_series)
+    mode = if saved isa NamedTuple && haskey(saved, :electrode_transition)
+        :voltage
+    elseif saved isa NamedTuple && haskey(saved, :neumann_series)
         :series
     elseif saved isa NamedTuple && haskey(saved, :neumann_transition)
         :single
@@ -628,6 +681,8 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
         append!(incoming, _ace_series_arrays(saved.neumann_series, st))
     elseif mode === :single
         append!(incoming, _ace_transition_arrays(saved.neumann_transition, st))
+    elseif mode === :voltage
+        append!(incoming, _ace_electrode_transition_arrays(saved.electrode_transition, st))
     end
     st._material === nothing || push!(incoming, saved.configuration.dielectric_regions)
     _ace_independent(incoming)
@@ -642,6 +697,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     current = _ace_prepare_payload(st, saved.current)
     phase = NamedTuple{phase_fields}(Tuple(getproperty(saved, name) for name in phase_fields))
     mode === :single && _ace_replay_neumann_transition(st, current, phase)
+    mode === :voltage && _ace_replay_electrode_transition(st, current, phase)
     _ace_phase_check(st, current, saved.history, phase)
     mode === :series && _ace_replay_neumann_series(st, current, phase, saved.history)
     _ace_checkpoint_chronology(phase, current, saved.history)
@@ -699,7 +755,8 @@ function _ace_restore_locked!(
     end
     transition = get(phase, :neumann_transition, nothing)
     series = get(phase, :neumann_series, nothing)
-    _ace_prepared(st, current, prepared, public_phi, history; transition, series)
+    voltage = get(phase, :electrode_transition, nothing)
+    _ace_prepared(st, current, prepared, public_phi, history; transition, series, voltage)
     for (destination, replacement) in zip(species, prepared)
         _publish_particle_replacement!(destination, replacement)
         destination.q, destination.m = replacement.q, replacement.m
@@ -745,6 +802,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if st._electrode_transition !== nothing
+        return "Cartesian corner electrode voltages after a completed-state change"
+    end
     if st._neumann_series !== nothing
         return "outward Neumann displacement $(st.neumann_flux) after completed-state changes"
     end

@@ -424,6 +424,29 @@ retain the exact work reference and last completed trajectory, including across
 regrids.
 Independent runtime, range, scientific and resource qualification are open.
 
+### Completed-state corner voltage change
+
+Call `set_electrode_corners!(st, species, new_corners)` to change an active
+multi-affine conductor profile once before the first regrid. Both corner
+tuples must be admissible active profiles. The Neumann profile stays fixed
+through that run. The setter admits the new field and work before publishing
+the corner tuple, and accepts an identical active tuple as a no-op.
+The represented particles, mesh and physical clock stay at the accepted
+boundary. Ordinary physical steps and compatible regrids can follow.
+
+The `electrode_transition` diagnostic separates the conductor and free-row
+work from the electrode reference jump. It also checks the alternative
+pairing of the potential change with the fixed volume and Neumann load
+and the average boundary and free residuals. Raw and archive schema 12
+retain the old profile and physical receipt and the new field and work.
+A restore target uses the final corner tuple. The replay verifies the
+prior step against its own original voltage.
+
+Hosted qualification remains open for an affine voltage change with a
+full dielectric tensor, a uniform vacuum voltage offset under fixed
+nonzero charge, late-solve rollback, and raw and archive continuation
+before and after a regrid.
+
 ## Piecewise-constant relative permittivity
 
 Set `permittivity` to a positive finite scalar, a tuple of Cartesian

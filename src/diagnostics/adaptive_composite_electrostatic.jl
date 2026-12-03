@@ -197,7 +197,7 @@ function _ace_diagnostics_ready(
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = _ace_without_neumann_exchange(
+            accounting_defect = _ace_without_boundary_exchange(
                 K + U - st.initial_energy - electrode_work - st.physical_defect - st.mesh_work,
                 phase,
             ),
@@ -262,10 +262,20 @@ function _ace_diagnostics_ready(
             ),
         )
     end
-    return deepcopy(merge(diagnostics, _ace_neumann_transition_observation(st)))
+    return deepcopy(merge(diagnostics, _ace_boundary_transition_observation(st)))
 end
 
-function _ace_neumann_transition_observation(st)
+function _ace_boundary_transition_observation(st)
+    voltage = st._electrode_transition
+    if voltage !== nothing
+        return (electrode_transition = (;
+            time = voltage.before.global_time,
+            step = voltage.before.global_step,
+            voltage.before_corners,
+            after_corners = st.electrode_corners,
+            voltage.report...,
+        ),)
+    end
     series = st._neumann_series
     if series !== nothing
         latest, regrid = series.latest, series.regrid
@@ -379,7 +389,7 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = _ace_without_neumann_exchange(
+            accounting_defect = _ace_without_boundary_exchange(
                 K + U - st.initial_energy - st.physical_defect - st.mesh_work,
                 phase,
             ),
@@ -404,5 +414,5 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         )
         diagnostics = merge(diagnostics, (; dielectric))
     end
-    return deepcopy(merge(diagnostics, _ace_neumann_transition_observation(st)))
+    return deepcopy(merge(diagnostics, _ace_boundary_transition_observation(st)))
 end
