@@ -187,17 +187,13 @@ accounts for their difference in the magnetic energy balance.
 The receipt also includes `iterations`, `spatial_evaluations`,
 `max_residual` and the exact `tolerance`.
 
-## Live-ion coupling plan
+## Live-ion coupling
 
-The coupled step must use the accepted particle paths for both the
-[current and field gather](ADAPTIVE_MAXWELL_SOURCED.md#deposit-prescribed-particle-paths).
-Check ion charge continuity at the two
-endpoints and recompute the work and nonlinear residual from those same
-paths before publication. A rejected solve must preserve the accepted
-particles, fields and clock. Restart requires the accepted phase and
-all closure and topology data. Validate the uniform reduction,
-coarse/fine crossings, empty-leaf rejection and checkpoint continuation
-before adding regridding or other boundary and electron closures.
+The [fixed-topology coupled step](ADAPTIVE_YEE_HYBRID_STEP.md) uses the
+accepted particle paths for both the current and field gather and
+recomputes charge continuity, the nonlinear residuals and work before
+returning. Evolving density, electron closures, boundary policies,
+persistent phase, restart and regridding are further work.
 
 ## Qualification
 
