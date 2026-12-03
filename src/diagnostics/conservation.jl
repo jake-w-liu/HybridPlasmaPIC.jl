@@ -529,7 +529,7 @@ function electron_ion_exchange_diagnostics(st::CollisionalHybridStepper, species
             st.inner.fields,
             st.source_time,
             st.source_count,
-            st.dt,
+            _collisional_hybrid_completed_dt(st),
             st.epsilon0,
             st.weight_to_number,
         )

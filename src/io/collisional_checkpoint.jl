@@ -71,10 +71,12 @@ function _validate_collisional_checkpoint1(s, st::CollisionalHybridStepper{D,T})
         s.source_count isa Int &&
         s.source_count == s.inner.step ||
         throw(ArgumentError("collisional checkpoint source ledger must match its field clock"))
-    (
-        s.source_count == 0 ? iszero(s.source_time) && iszero(s.inner.last_dt) :
-        isequal(s.inner.last_dt, st.dt) && st.dt <= s.source_time
-    ) || throw(ArgumentError("collisional checkpoint has inconsistent timestep history"))
+    if st.intervals === nothing
+        (
+            s.source_count == 0 ? iszero(s.source_time) && iszero(s.inner.last_dt) :
+            isequal(s.inner.last_dt, st.dt) && st.dt <= s.source_time
+        ) || throw(ArgumentError("collisional checkpoint has inconsistent timestep history"))
+    end
     length(s.inner.species) == length(st.identities) ||
         throw(ArgumentError("collisional checkpoint species count must match the destination"))
     for a in eachindex(st.identities)
@@ -152,6 +154,7 @@ function _restore_checkpoint_state!(st::CollisionalHybridStepper, species::Abstr
     previous_phase = st.phase
     previous_ledger = (st.source_time, st.source_count)
     previous_report = st.thermal_report
+    prior_intervals = _collisional_interval_snapshot(st.intervals)
     st.phase = :inflight
     completed = false
     try
@@ -161,6 +164,7 @@ function _restore_checkpoint_state!(st::CollisionalHybridStepper, species::Abstr
         copy!(st.rng, saved.rng)
         st.source_time = saved.source_time
         st.source_count = saved.source_count
+        _collisional_load_intervals!(st.intervals, saved)
         if st.electron_ion !== nothing
             st.thermal_report = saved.thermal_report
             st.thermal_work.pending = nothing
@@ -176,6 +180,7 @@ function _restore_checkpoint_state!(st::CollisionalHybridStepper, species::Abstr
                 copyto!(p.tag, tag)
             end
             st.source_time, st.source_count = previous_ledger
+            _collisional_restore_intervals!(st.intervals, prior_intervals)
             st.thermal_report = previous_report
         end
         st.phase = completed ? :ready : previous_phase
@@ -194,7 +199,7 @@ _collisional_cgl_policy(::Type{T}) where {T} = (
     cgl_force_operator = :global_invariants_trial_B_tensor,
 )
 
-function _checkpoint_state(st::CollisionalHybridStepper, species::AbstractVector)
+function _collisional_checkpoint_base(st::CollisionalHybridStepper, species::AbstractVector)
     common = _collisional_checkpoint1_state(st, species)
     if st.model.closure isa CGLElectrons
         return merge(common, (schema = 4,), _collisional_cgl_policy(eltype(st.inner.fields.n)))
@@ -208,7 +213,7 @@ function _checkpoint_state(st::CollisionalHybridStepper, species::AbstractVector
         st.inner.fields,
         st.source_time,
         st.source_count,
-        st.dt,
+        _collisional_hybrid_completed_dt(st),
         st.epsilon0,
         st.weight_to_number,
     )
@@ -224,7 +229,22 @@ function _checkpoint_state(st::CollisionalHybridStepper, species::AbstractVector
     )
 end
 
+function _checkpoint_state(st::CollisionalHybridStepper, species::AbstractVector)
+    base = _collisional_checkpoint_base(st, species)
+    return _collisional_variable_checkpoint(base, st.intervals)
+end
+
 function _validate_checkpoint_state(s, st::CollisionalHybridStepper)
+    if st.intervals !== nothing
+        return _validate_collisional_variable_checkpoint(s, st)
+    end
+    if s isa NamedTuple && any(k -> haskey(s, k), _COLLISIONAL_VARIABLE_FIELDS)
+        throw(ArgumentError("fixed collisional hybrid state cannot carry variable interval fields"))
+    end
+    return _validate_collisional_checkpoint_base(s, st)
+end
+
+function _validate_collisional_checkpoint_base(s, st::CollisionalHybridStepper)
     if st.model.closure isa CGLElectrons
         return _validate_collisional_cgl_checkpoint(s, st)
     end
@@ -347,7 +367,7 @@ function _validate_collisional_thermal_checkpoint(s, st::CollisionalHybridSteppe
         s.fields,
         s.source_time,
         s.source_count,
-        s.dt,
+        s.inner.last_dt,
         s.epsilon0,
         s.weight_to_number,
     )
@@ -375,7 +395,7 @@ function _validate_collisional_overlap_checkpoint(s, st::CollisionalHybridSteppe
         s.fields,
         s.source_time,
         s.source_count,
-        s.dt,
+        s.inner.last_dt,
         s.epsilon0,
         s.weight_to_number,
     )
@@ -418,3 +438,5 @@ function load_archive!(st::CollisionalHybridStepper, species::AbstractVector, pa
         st.busy[] = false
     end
 end
+
+include("collisional_hybrid_intervals_checkpoint.jl")
