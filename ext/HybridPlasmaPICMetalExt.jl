@@ -633,6 +633,7 @@ function HybridPlasmaPIC.push_uniform!(
     G<:Metal.MtlArray{UInt32,1},
 }
     HybridPlasmaPIC.validate_particle_backend_eltype(Val(:metal), T)
+    N = HybridPlasmaPIC._check_particle_storage_axes(ps)
     qm = HybridPlasmaPIC._validated_native_boris_qm(ps)
     dtT = HybridPlasmaPIC._require_resolved_dt(
         "push_uniform!",
@@ -641,7 +642,6 @@ function HybridPlasmaPIC.push_uniform!(
     electric = HybridPlasmaPIC._validated_uniform_field("E", E, T)
     magnetic = HybridPlasmaPIC._validated_uniform_field("B", B, T)
     HybridPlasmaPIC._require_native_uniform_boris(qm, dtT, electric, magnetic)
-    N = HybridPlasmaPIC.nparticles(ps)
     N <= typemax(Int32) ||
         throw(ArgumentError("Metal uniform push supports at most $(typemax(Int32)) particles"))
     N == 0 && return ps

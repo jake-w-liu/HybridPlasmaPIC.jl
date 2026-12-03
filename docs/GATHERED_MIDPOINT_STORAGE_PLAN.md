@@ -43,8 +43,10 @@ that range on each gathered field and midpoint vector before motion starts.
 It also rejects direct range outputs and known storage that needs special
 stores, including read-only or atomic array wrappers. The focused regression
 checks equal-length offset inputs and unwritable midpoint destinations
-against an unchanged particle state. GitHub runtime and resource
-verification remain pending.
+against an unchanged particle state. The uniform and gathered push also
+recheck particle storage before entering indexed CPU or Metal kernels,
+including after a caller resizes an individual component. GitHub runtime and
+resource verification remain pending.
 
 ## Acceptance tracker
 

@@ -218,6 +218,11 @@ end
         @test_throws ArgumentError push_gathered!(ps, electric, magnetic, 0.125; xmid = midpoint)
         @test (ps.x, ps.v) == (before.x, before.v)
     end
+    resize!(ps.x[1], 1)
+    short_position = copy(ps.x[1])
+    @test_throws ArgumentError push_uniform!(ps, (0.25, 0.0, 0.0), (0.0, 0.0, 0.0), 0.125)
+    @test_throws ArgumentError push_gathered!(ps, E, B, 0.125)
+    @test ps.x[1] == short_position && ps.v == before.v
 end
 
 @testset "pushers reject invalid inputs" begin

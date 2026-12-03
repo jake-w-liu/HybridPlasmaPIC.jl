@@ -517,6 +517,7 @@ common case, which then runs the native vectorized loops (bitwise unchanged);
 otherwise every particle takes the guarded evaluation.
 """
 function push_uniform!(ps::ParticleSet{D,T}, E::NTuple{3}, B::NTuple{3}, dt::Real) where {D,T}
+    _check_particle_storage_axes(ps)
     factor = _validated_boris_factor(ps)
     qm = _boris_native_factor(factor)
     dtT = _require_resolved_dt("push_uniform!", _require_finite_real("dt", dt, T))
@@ -528,11 +529,9 @@ function push_uniform!(ps::ParticleSet{D,T}, E::NTuple{3}, B::NTuple{3}, dt::Rea
     emax, bmax = _abs3(electric...), _abs3(magnetic...)
     # S_p = max(|v_p|, K): a kick K above the threshold covers every particle.
     covered = K >= floatmin(T) * T(256) * (one(T) + 2 * (abs(h) * bmax))
-    x = all(d -> axes(ps.x[d]) == axes(ps.weight), 1:D) ? ps.x : ()
     vmax, smin, xmax =
-        covered ? _uniform_batch_scales(ps.v, x, K, indices, Val(false)) :
-        _uniform_batch_scales(ps.v, x, K, indices, Val(true))
-    x === () && (xmax = _coordinate_batch_max(ps.x, T))
+        covered ? _uniform_batch_scales(ps.v, ps.x, K, indices, Val(false)) :
+        _uniform_batch_scales(ps.v, ps.x, K, indices, Val(true))
     kick, vbound = _boris_batch_admission(ps, h, factor, dtT, vmax, emax, bmax, smin)
     drift = kick && _coordinate_batch_certified(ps, xmax, dtT, vbound)
     if kick
@@ -582,7 +581,7 @@ function _check_gathered_motion_component(component, ps, name, c, indices)
     return nothing
 end
 function _check_gathered_field_storage(ps::ParticleSet{D}, E, B, xmid) where {D}
-    N = nparticles(ps)
+    N = _check_particle_storage_axes(ps)
     indices = Base.OneTo(N)
     all(length(E[c]) == N for c = 1:3) ||
         throw(DimensionMismatch("E component length must match particle count"))
