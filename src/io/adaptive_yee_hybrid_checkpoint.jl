@@ -166,7 +166,7 @@ function _ayhym_checkpoint_heat(heat, count, joule_work, stationary, transfer)
         previous isa Vector{_CompositeQ} && length(previous) == count &&
             all(q -> isfinite(q) && q >= 0, previous) ||
             throw(ArgumentError("adaptive Yee checkpoint preceding electron heat differs"))
-        updated = previous + heat.deposited
+        updated = map(+, previous, heat.deposited)
         transfer === nothing || map!(+, updated, updated, transfer)
         updated == heat.energy ||
             throw(ArgumentError("adaptive Yee checkpoint electron heat balance differs"))

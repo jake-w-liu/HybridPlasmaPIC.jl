@@ -189,8 +189,13 @@ function empic1d_ngp_macro(
     )
     # A retimed transcript retains one pending interval and one proposal
     # interval per row, plus the proposal's event budget.
-    schedule_cells = pending === nothing ? 0 :
+    schedule_cells = if pending === nothing
+        0
+    else
+        nominal isa NamedTuple{(:interval, :budget)} ||
+            throw(ArgumentError("pending NGP intervals require a nominal proposal"))
         Base.checked_add(Base.checked_add(length(pending), length(nominal.interval)), 1)
+    end
     accepted = NamedTuple[]
     rejected = NamedTuple[]
     if iszero(duration)
@@ -246,7 +251,7 @@ function empic1d_ngp_macro(
     )
     attempted = Ref(zero(T))
     while origin.source_time < finish
-        if nominal_state !== nothing
+        if decisions !== nothing
             _empic1d_ngp_nominal_budget(nominal, decisions, accepted)
         end
         count < control.max_trials ||

@@ -50,7 +50,8 @@ end
 function _empic1d_ngp_nominal_validate(
     ::Type{T}, calendar, nominal, mobile, source, minimum; pending = nothing,
 ) where {T}
-    calendar isa _EMPIC1DNGPNominalCalendar &&
+    nominal isa NamedTuple{(:interval, :budget)} &&
+        calendar isa _EMPIC1DNGPNominalCalendar &&
         length(calendar.last) == length(calendar.next) == length(nominal.interval) ==
         length(mobile) ||
         throw(ArgumentError("persistent NGP nominal calendar rows differ"))
@@ -93,6 +94,8 @@ end
 
 function _empic1d_ngp_nominal_pending(::Type{T}, pending, decisions) where {T}
     pending === nothing && return nothing
+    decisions isa Vector{_EMPIC1DNGPNominalDecision{T}} ||
+        throw(ArgumentError("pending NGP intervals require a nominal decision inventory"))
     intervals = T[pending...]
     for row in decisions
         intervals[row.species] = row.interval
@@ -106,7 +109,9 @@ function _empic1d_ngp_nominal_report(summary, decisions, pending, nominal)
     return pending === nothing ? result : merge(result, (pending = pending, admission = nominal))
 end
 
-function _empic1d_ngp_nominal_budget(nominal, decisions, accepted)
+function _empic1d_ngp_nominal_budget(nominal, decisions::Vector, accepted)
+    nominal isa NamedTuple{(:interval, :budget)} ||
+        throw(ArgumentError("persistent NGP nominal decision budget requires a proposal"))
     length(decisions) < nominal.budget - length(accepted) ||
         throw(ArgumentError("persistent NGP nominal decision/interval budget exhausted"))
     return nothing
@@ -130,6 +135,8 @@ function _empic1d_ngp_nominal_gap!(
     hint::T,
     meter,
 ) where {T}
+    nominal isa NamedTuple{(:interval, :budget)} ||
+        throw(ArgumentError("persistent NGP nominal calendar requires a proposal"))
     for i in eachindex(mobile)
         mobile[i] || continue
         calendar.next[i] == source || continue

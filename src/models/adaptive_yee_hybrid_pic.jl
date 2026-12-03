@@ -255,9 +255,10 @@ function _ayhym_deposit_heat(energy::Vector{_CompositeQ}, solved, diffusion)
     deposited = get(solved, :leaf_joule_work, nothing)
     deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
         throw(ArgumentError("adaptive Yee hybrid accepted step lacks its leaf Joule work"))
-    updated = energy + deposited
+    accepted = deposited::Vector{_CompositeQ}
+    updated = map(+, energy, accepted)
     transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
-    return (energy = updated, deposited = deposited, previous = energy), transfer
+    return (energy = updated, deposited = accepted, previous = energy), transfer
 end
 
 function _ayhym_phase(
