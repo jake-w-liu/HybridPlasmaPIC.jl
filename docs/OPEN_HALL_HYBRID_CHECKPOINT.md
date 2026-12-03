@@ -7,12 +7,14 @@ pressure controller and exact thermal histories. Schema 3 also binds the
 constant conductivity and insulated conductive boundary policy and saves the
 exact conductive receipt. Schema 4 is for an active
 [Robin electron bath](OPEN_HALL_THERMAL_BATH.md) and stores its fixed face
-configuration and accepted heat history. Schema 5 covers any prescribed heat
+configuration and accepted heat history. Schema 5 covers constant prescribed heat
 face and checks its heat against the last interval and exact cumulative clock.
 Schemas 6 and 7 bind the fixed-axis and capped field-aligned conductivity
 policies. TSC uses schemas 8–14 with the same seven thermal layouts and
-folded TSC moment and gather tags. Construct the restore target with the
-saved shape and thermal policy.
+folded TSC moment and gather tags. An affine prescribed face uses schema 15
+with CIC or 16 with TSC. Restore verifies the accepted stage heat split and
+analytic cumulative net heat from the saved exact source clock.
+Construct the restore target with the saved shape and thermal policy.
 Restore checks positive loaded pressure, the represented thermal balance
 and the active heat histories before publication. Runtime,
 stochastic continuation, compiler and resource acceptance remain open.
