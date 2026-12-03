@@ -78,8 +78,7 @@ function _ye_specular_drift!(
     transverse = ntuple(_ -> zeros(_YeeLayerQ, n + 1), 2)
     restitution = _ye_restitution_coefficients(st)
     coefficients = restitution === nothing ? nothing : map(Q, restitution)
-    contacts =
-        coefficients === nothing ? _YeeEMSpecularContact[] : _YeeEMRestitutionContact[]
+    contacts = coefficients === nothing ? _YeeEMSpecularContact[] : _YeeEMRestitutionContact[]
     for (s, (ps, candidate, factor)) in enumerate(zip(species, candidates, factors)),
         p in eachindex(ps.weight)
 

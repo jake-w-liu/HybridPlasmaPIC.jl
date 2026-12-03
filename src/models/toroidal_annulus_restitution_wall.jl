@@ -9,8 +9,9 @@ function _tah_restitution_wall(::Type{T}, profile) where {T}
         isfinite(value) && _stored_positive(value) && value <= 1 ||
             throw(ArgumentError("annular restitution coefficients must lie in (0, 1]"))
         stored = _require_finite_positive_real("annular wall restitution", value, T)
-        (isone(value) || !isone(stored)) ||
-            throw(ArgumentError("annular restitution loses its nonunit value at mesh precision"))
+        (isone(value) || !isone(stored)) || throw(
+            ArgumentError("annular restitution loses its nonunit value at mesh precision"),
+        )
         stored
     end
     return _TAHAnnulusRestitution{T}(coefficient)
@@ -56,7 +57,8 @@ function _tah_drift_contact(
     # Test the stored release at the true crossing without changing the actual
     # lower-bound flight time and the recorded enclosure used for the anchor.
     direction = _TAHSpecularRoot(root.polynomial, root.outward, root.bracket)
-    outward_sign = _tah_specular_sign(direction, _tah_specular_polynomial_dot(normal_at_root, stored))
+    outward_sign =
+        _tah_specular_sign(direction, _tah_specular_polynomial_dot(normal_at_root, stored))
     direction.outward * outward_sign < 0 ||
         throw(ArgumentError("annular restitution stored velocity does not enter at the crossing"))
 
