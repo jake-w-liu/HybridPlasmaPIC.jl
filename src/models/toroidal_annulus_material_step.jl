@@ -170,7 +170,7 @@ _tah_mixed_walls(st) = st.material === nothing ? nothing : st.material.mixed
 
 function _tah_material_has_heat(st)
     mixed = _tah_mixed_walls(st)
-    mixed === nothing || return any(face -> face !== :specular, mixed)
+    mixed === nothing || return mixed !== (:specular, :specular)
     return _tah_thermal_enabled(st) || _tah_restitution_enabled(st)
 end
 
@@ -377,19 +377,19 @@ function _tah_drift_contact(
     return _tah_drift_contact(mesh, p, v, h, result, budget, nothing, ordinal)
 end
 
-function _tah_material_flight(st, p, k, i, step)
+function _tah_material_flight(st, p::_ElectrostaticHostParticle{3,T}, mass::_CompositeQ, k, i, step) where {T}
     material = st.material
     material === nothing && return nothing
     restitution = material.restitution
     restitution === nothing || return restitution
     walls = material.mixed
     if walls !== nothing
-        all(face -> face === :specular, walls) && return nothing
-        return _TAHMixedFlight{typeof(p.m)}(walls, _exact_rational(p.m), step, k, i, p.id[i])
+        walls === (:specular, :specular) && return nothing
+        return _TAHMixedFlight{T}(walls, mass, step, k, i, p.id[i])
     end
     thermal = material.thermal
     thermal === nothing && return nothing
-    return _TAHThermalFlight(thermal, _exact_rational(p.m), step, k, i, p.id[i])
+    return _TAHThermalFlight(thermal, mass, step, k, i, p.id[i])
 end
 
 function _tah_wall_face_coefficient(restitution, wall, face)
@@ -516,7 +516,8 @@ function _tah_material_replay(st, history, events, h, step, species)
         v = map(Q, contact.incoming_velocity)
         ray = map(-, contact.position, contact.anchor_displacement)
         start = _tah_drift_point(ray, v, -contact.time)
-        law = _tah_material_flight(st, species[k], k, i, step)
+        population = species[k]
+        law = _tah_material_flight(st, population, Q(population.m), k, i, step)
         replayed = _tah_run_wall_drift(
             st.mesh,
             start,
@@ -556,7 +557,7 @@ function _tah_material_drift!(st, stage, h, step)
             opening = ntuple(d -> p.v[d][i], 3)
             v = map(Q, opening)
             left = st.material.max_wall_contacts - length(events)
-            law = _tah_material_flight(st, p, k, i, step)
+            law = _tah_material_flight(st, p, mass, k, i, step)
             drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, duration, left, law, budget)
             phase = _tah_material_phase(st.mesh, drift.position)
             # Compare the actual stored velocities independently of the event

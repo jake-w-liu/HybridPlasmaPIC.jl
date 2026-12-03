@@ -699,7 +699,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Read/change canonical owners:** `README.md`, `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md`, `.github/workflows/HybridPlasmaPIC-CI.yml`.
 
-**Deliver:** Close all79 milestones and all required model/geometry/closure/species/source/precision/integrator/backend/restart rows, update examples/guides/schema/migrations and publish accepted main/release metadata.
+**Deliver:** Close all 79 milestones and all required model/geometry/closure/species/source/precision/integrator/backend/restart rows, update examples/guides/schema/migrations and publish accepted main/release metadata.
 
 **Close only when:** Every applicable G1-G10 gate has exact-head evidence; no required open/unknown/blocked row, no unsupported silent fallback; full required main CI green or evidenced billing-only exception, real hardware/science/resources separately complete and all docs match final behavior.
 

@@ -92,6 +92,12 @@ exact anchor budget across markers. Raw and archive writes replay the
 detached checkpoint once through the canonical writer. Hosted runtime and
 allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+The next annulus source assigns independent stationary specular, passive
+restitution or thermal laws to either face. It shares the contact budget
+and keys thermal draws by the full flight order. Schemas 21–24 bind both
+laws and replay the contact sequence. Direct hosted wall-order, work and
+restart qualification remains open.
+[Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-stationary-inner-and-outer-wall-laws).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
 once and passes its admitted populations directly to preparation.
