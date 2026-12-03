@@ -3,7 +3,7 @@
 using ..TPSOnset: LegendreRule
 
 function _system(λ::Number, ky::Real, density::Real, Ω::Real, es::Bool)
-    λ = ComplexF64(λ)::ComplexF64
+    λ = λ isa Real ? Float64(λ)::Float64 : ComplexF64(λ)::ComplexF64
     ky, density, Ω = Float64(ky)::Float64, Float64(density)::Float64, Float64(Ω)::Float64
     isfinite(λ) && real(λ) > 0 && all(isfinite, (ky, density, Ω)) && density >= 0 ||
         throw(ArgumentError("invalid cold auxiliary medium"))
