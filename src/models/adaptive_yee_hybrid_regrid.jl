@@ -19,6 +19,8 @@ function _ayhym_require_regrid_domain(before, after)
     return nothing
 end
 
+_ayhym_transfer_density(value::_CompositeQ, before, after) = value
+
 function _ayhym_transfer_density(values::Vector{_CompositeQ}, before, after)
     first_value = first(values)
     all(==(first_value), values) && return fill(first_value, length(after.addresses))

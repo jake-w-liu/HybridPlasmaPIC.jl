@@ -45,6 +45,28 @@ struct _EMPICCoupledPhase{T}
     costs::NamedTuple
     report::Union{Nothing,NamedTuple}
     radiation::_EMPICRadiationLedger
+
+    function _EMPICCoupledPhase{T}(
+        time::_EMPICCoupledQ,
+        elapsed::_EMPICCoupledQ,
+        interval::Vector{T},
+        last::Vector{_EMPICCoupledQ},
+        next::Vector{_EMPICCoupledQ},
+        next_h::T,
+        initial_energy::_EMPICCoupledQ,
+        field_defect::_EMPICCoupledQ,
+        particle_defect::_EMPICCoupledQ,
+        coupling_defect::_EMPICCoupledQ,
+        admission_control::NamedTuple,
+        costs::NamedTuple,
+        report::Union{Nothing,NamedTuple},
+        radiation::_EMPICRadiationLedger,
+    ) where {T}
+        return new{T}(
+            time, elapsed, interval, last, next, next_h, initial_energy, field_defect,
+            particle_defect, coupling_defect, admission_control, costs, report, radiation,
+        )
+    end
 end
 mutable struct _EMPICCoupledSchedule{T}
     proposal::NamedTuple

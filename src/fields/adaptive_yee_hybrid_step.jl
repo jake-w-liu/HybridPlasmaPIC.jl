@@ -60,10 +60,16 @@ function _ayhy_move_and_deposit(
 end
 
 function _ayhy_trial(
-    operator, coupling, before::Vector{_CompositeQ}, ions, electric, density, controls,
-)
+    operator::AdaptiveYeeHallInduction{T},
+    coupling::AdaptiveYeeCoupling{T},
+    before::Vector{_CompositeQ},
+    ions::Vector{_AdaptiveYeeHybridIon{T}},
+    electric::Vector{T},
+    density,
+    controls,
+) where {T}
     topology = operator.topology
-    h = controls.h
+    h = controls.h::_CompositeQ
     exact_electric = map(_exact_rational, electric)
     increment = -h * adaptive_yee_curl(topology, exact_electric)
     magnetic = before + increment
@@ -155,7 +161,7 @@ function _ayhy_ion_work(orbits)
     )
 end
 
-function _ayhy_work(operator, before, accepted, h)
+function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_CompositeQ)
     topology, magnetic_mass = operator.topology, operator._hodge.magnetic
     magnetic_energy_before = _amv_square_sum(magnetic_mass, before) / 2
     ion = _ayhy_ion_work(accepted.orbits)
@@ -168,7 +174,9 @@ function _ayhy_work(operator, before, accepted, h)
         hall = accepted.hall
         accepted.face_residual == -h * adaptive_yee_curl(topology, accepted.edge_residual) ||
             throw(ArgumentError("adaptive Yee hybrid edge and face residuals disagree"))
-        accepted.magnetic - before == -h * adaptive_yee_curl(topology, accepted.exact_electric) ||
+        magnetic = accepted.magnetic::Vector{_CompositeQ}
+        curl = adaptive_yee_curl(topology, accepted.exact_electric)
+        all(i -> magnetic[i] - before[i] == -h * curl[i], eachindex(before, magnetic, curl)) ||
             throw(ArgumentError("adaptive Yee hybrid magnetic increment differs from applied curl"))
         magnetic_energy_after = _amv_square_sum(magnetic_mass, accepted.magnetic) / 2
         face_residual_work =

@@ -27,7 +27,7 @@ struct _TAHMaterialHistory{T}
     phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
     wall::_TAHMaterialWallTotals
 
-    function _TAHMaterialHistory(
+    function _TAHMaterialHistory{T}(
         phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
         wall::_TAHMaterialWallTotals,
     ) where {T}
@@ -45,11 +45,25 @@ end
 struct _TAHThermalMaterialHistory{T}
     phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
     wall::_TAHThermalWallTotals
+
+    function _TAHThermalMaterialHistory{T}(
+        phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+        wall::_TAHThermalWallTotals,
+    ) where {T}
+        return new{T}(phases, wall)
+    end
 end
 
 struct _TAHRotatingMaterialHistory{T}
     phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
     wall::_TAHRotatingWallTotals
+
+    function _TAHRotatingMaterialHistory{T}(
+        phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+        wall::_TAHRotatingWallTotals,
+    ) where {T}
+        return new{T}(phases, wall)
+    end
 end
 
 mutable struct _TAHMaterialPolicy{T}
