@@ -111,7 +111,9 @@ previous implicit constructor. The serialized report fields stay the same.
 [Minimum-Julia trace](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47218315352/job/144653571110).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
-once and passes its admitted populations directly to preparation.
+once and passes its admitted populations directly to preparation. The
+sheared checkpoint publishes the endpoint already loaded for field replay,
+reusing its copied coordinates, velocities and flux.
 [Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
 The next compiler pass on Julia 1.12.7 and 1.13.4 reported two package
 findings after the typed stencil repair. The slab checkpoint now binds
