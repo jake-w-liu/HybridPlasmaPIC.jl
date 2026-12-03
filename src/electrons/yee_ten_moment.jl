@@ -329,6 +329,8 @@ function _yee_ten_moment_validate_source_inputs(
     history,
 ) where {T}
     tensor = model._tensor
+    history isa _YeeAdiabaticElectronHistory ||
+        throw(ArgumentError("ten-moment source replay requires an adiabatic energy history"))
     if iszero(step)
         inputs === nothing || throw(ArgumentError("initial ten-moment state has source operands"))
         return nothing
