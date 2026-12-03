@@ -142,6 +142,37 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "panels
         mkdir(out * ".writer-lock")
         @test_throws Base.IOError run_case(path, out, "reference"; resume = true)
         @test isdir(out * ".writer-lock") && !ispath(out)
+        # Reference and half-amplitude use the very same primary arrays. Even a
+        # matching history prefix cannot authenticate a transplanted wave state.
+        cfg = Dict(
+            "case" => "reference",
+            "code_sha256" => "code",
+            "input_sha256" => "inputs",
+            "julia_version" => string(VERSION),
+        )
+        runfile = joinpath(path, "run.toml")
+        write_toml(runfile, cfg)
+        run_sha = bytes2hex(open(sha256, runfile))
+        cp = (; code_sha = "code", input_sha = "inputs", run_sha, status = "step_limit")
+        checkpoint = joinpath(path, "checkpoint.jls")
+        serialize(checkpoint, cp)
+        @test resumable_checkpoint(path, "reference", "code", "inputs") == cp
+        cfg["case"] = "half_amplitude"
+        write_toml(runfile, cfg)
+        @test_throws "different or unbound run" resumable_checkpoint(
+            path,
+            "half_amplitude",
+            "code",
+            "inputs",
+        )
+        write_toml(runfile, merge(cfg, Dict("case" => "reference")))
+        serialize(checkpoint, merge(cp, (; status = "inadmissible")))
+        @test_throws "not a resumable checkpoint" resumable_checkpoint(
+            path,
+            "reference",
+            "code",
+            "inputs",
+        )
         file = joinpath(path, "history.tsv")
         prefix = "step\ttau\n1\t160.12\n100\t160.135\n"
         tail = "125\t160.136\n150\tinterrupted"

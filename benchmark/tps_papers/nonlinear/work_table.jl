@@ -1,6 +1,7 @@
 # Assemble full fixed-window matrix from the new solver's independent runs.
 # Never promote a partial checkpoint or an unresolved reset to a ratio.
 include("load.jl")
+include("work_resolution.jl")
 function work_table(runs, out)
     ispath(out) && error("choose a new table file")
     data = Dict{Symbol,NamedTuple}()
@@ -22,7 +23,8 @@ function work_table(runs, out)
             cfg["cfl"] == plan[6] || error("missing or wrong endpoint: $case")
         hist = readlines(joinpath(p, "history.tsv"))
         cols = split(hist[1], '\t')
-        endrow = parse.(Float64, split(hist[end], '\t'))
+        rows = split.(hist[2:end], '\t')
+        endrow = parse.(Float64, last(rows))
         val(k) = endrow[only(findall(==(k), cols))]
         val("tau") == st["tau"] &&
             val("step") == st["step"] &&
@@ -30,18 +32,13 @@ function work_table(runs, out)
             all(isfinite, endrow) || error("inconsistent endpoint: $case")
         # Keep the manuscript's conservative energy-balance scale, even where a
         # particular implementation has a smaller cancellation/ledger error.
-        peak, difference = st["max_energy_error"], st["work_difference"]
-        isfinite(peak) && peak >= 0 && isfinite(difference) ||
-            error("invalid work-resolution diagnostics: $case")
-        floor = max(1e-12, peak, abs(difference))
+        err_col = only(findall(==("energy_error"), cols))
+        sampled_peak = maximum(row -> abs(parse(Float64, row[err_col])), rows)
+        (; floor, resolved) =
+            work_resolution(st, val("work"), val("refwork"), val("extra"), sampled_peak)
         time_col = only(findall(==("tau"), cols))
         work_col = only(findall(==("extra"), cols))
-        corner = only(
-            filter(
-                row -> parse(Float64, row[time_col]) == cfg["corner"],
-                split.(hist[2:end], '\t'),
-            ),
-        )
+        corner = only(filter(row -> parse(Float64, row[time_col]) == cfg["corner"], rows))
         corner_work = parse(Float64, corner[work_col])
         isfinite(corner_work) || error("nonfinite work at source corner: $case")
         data[case] = (;
@@ -54,7 +51,7 @@ function work_table(runs, out)
             energy = val("wave_energy"),
             exposure = val("wave_exposure"),
             floor,
-            resolved = abs(val("extra")) > 100floor,
+            resolved,
         )
     end
     order = (
@@ -71,10 +68,15 @@ function work_table(runs, out)
         error("all eight supplied-state fixed-endpoint runs are required")
     ref = data[:reference]
     ref.resolved || error("reference below work resolution")
+    # The same primary manifest serves several refinements, but the positive
+    # seed, reset and fine-grid recipes cannot be aliases of those inputs.
+    inputs = Dict{Tuple{String,String},String}()
     for k in order
         plan = getproperty(CASES, k)
         x = data[k]
-        isapprox(x.seed_energy, plan[8]^2 * ref.seed_energy; rtol = 1e-13) ||
+        isfinite(x.seed_energy) &&
+            x.seed_energy > 0 &&
+            isapprox(x.seed_energy, plan[8]^2 * ref.seed_energy; rtol = 1e-13) ||
             error("seed-energy control mismatch: $k")
         length(x.D) == 2 && all(d -> isfinite(d) && d > 0, x.D) ||
             error("invalid projected diffusion: $k")
@@ -82,10 +84,10 @@ function work_table(runs, out)
             all(isapprox.(x.D, plan[7] .* ref.D; rtol = 1e-13, atol = 0.0)) ||
                 error("diffusion control mismatch: $k")
         end
-        if plan[1:2] == CASES.reference[1:2]
-            x.input_sha == ref.input_sha || error("changed shared primary inputs: $k")
-        end
+        get!(inputs, plan[1:2], x.input_sha) == x.input_sha ||
+            error("changed shared primary inputs: $k")
     end
+    allunique(values(inputs)) || error("distinct physical recipes used identical primary inputs")
     open(out, "w") do io
         println(
             io,
