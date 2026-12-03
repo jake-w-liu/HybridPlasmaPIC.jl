@@ -52,8 +52,7 @@ function _empic1d_ngp_macro_continuity(
         throw(ArgumentError("one-sided NGP macro requires a derivative with zero DC"))
     _ec_charge!(meter, :report_cells, Base.checked_mul(2, n))
     z = zero(_EMPIC1DNGPQ)
-    delta = map((a, b) -> Q(b) - Q(a), rho0, rho1)
-    jump_delta = fill(z, n)
+    delta = map((a, b) -> a == b ? z : Q(b) - Q(a), rho0, rho1)
     impulse = fill(z, n)
     smooth_elapsed = smooth_dc = component_scale = range_bound = dc_bound = null_bound = z
     carried = rho0
@@ -77,11 +76,12 @@ function _empic1d_ngp_macro_continuity(
             isequal(jump.charge_before, carried) ||
                 throw(ArgumentError("one-sided NGP macro jump has a different opening charge"))
             for i in eachindex(delta)
-                transferred = Q(jump.charge_after[i]) - Q(jump.charge_before[i])
+                a, b = jump.charge_before[i], jump.charge_after[i]
+                transferred = a == b ? z : Q(b) - Q(a)
                 transferred == jump.charge_delta[i] ||
                     throw(ArgumentError("one-sided NGP macro jump charge delta differs"))
-                jump_delta[i] += transferred
-                impulse[i] += Q(jump.impulse[i])
+                current = jump.impulse[i]
+                iszero(current) || (impulse[i] += Q(current))
             end
             carried = jump.charge_after
             component_scale += jump.continuity.scale
@@ -92,7 +92,9 @@ function _empic1d_ngp_macro_continuity(
         isequal(result.phase.charge, carried) ||
             throw(ArgumentError("one-sided NGP macro row has a different closing charge"))
     end
-    isequal(carried, rho1) && jump_delta == delta ||
+    # Neighboring receipts share exact endpoint charge. The checked jumps
+    # therefore telescope to the difference of the two macro endpoints.
+    isequal(carried, rho1) ||
         throw(ArgumentError("one-sided NGP macro endpoint charge does not telescope"))
 
     charge_hat = _empic1d_jump_spectrum(delta, g, meter)
