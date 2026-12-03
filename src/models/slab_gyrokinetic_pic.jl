@@ -220,16 +220,15 @@ A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
 enable local test-particle pitch diffusion at fixed gyrocentre position and
 local magnetic magnitude, for either geometry and field response.
 A positive `pair_collision_rate` uses cell-local, equal-weight conservative
-pair relaxation in the electrostatic slab, with an explicit Xoshiro. In a
-constant guide, `pair_collision_weighting=:weighted` allows unequal positive
-weights within a population. With a positive pair rate and an explicit
-Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies law in
-the constant-guide electrostatic slab. The indices must be distinct and each
-population must include a positive-weight marker. Their physical masses and
-positive weights may differ. This selection replaces same-population pairing
+pair relaxation in the electrostatic slab, with an explicit Xoshiro.
+`pair_collision_weighting=:weighted` allows unequal positive weights within
+a population in constant and mirror guides. With a positive pair rate and
+an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
+law in the constant-guide electrostatic slab. Choose distinct indices for
+populations that each include a positive-weight marker. Their physical masses
+and positive weights may differ. This selection replaces same-population pairing
 and is incompatible with `pair_collision_weighting=:weighted`. A static mirror
-guide exchanges perpendicular energy at fixed parallel velocities with equal
-weights within each population.
+guide exchanges perpendicular energy at fixed positions and parallel velocities.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -683,9 +682,8 @@ function SlabGyrokineticPIC(
     pair_collision_weighting in (:equal, :weighted) ||
         throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
     weighted_pair = pair_collision_weighting === :weighted
-    weighted_pair && (iszero(pair_collision_rate) || mirror !== nothing) && throw(
-        ArgumentError("weighted gyrocentre pairs require active relaxation in a constant guide"),
-    )
+    weighted_pair && iszero(pair_collision_rate) &&
+        throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
     if pair_collision_populations !== nothing
         !iszero(pair_collision_rate) && mirror === nothing || throw(
             ArgumentError(

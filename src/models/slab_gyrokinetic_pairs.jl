@@ -221,15 +221,15 @@ function _sg_weighted_pair_row(
 end
 
 # Fixed parallel velocities keep each marker's spatial symplectic term and
-# parallel B* unchanged. The two local magnetic energies have a uniform
-# conditional share under dμₐ dμᵦ at fixed positive total perpendicular energy.
-function _sg_mirror_pair_moments(::Type{T}, Ba, Bb, mua, mub, rng) where {T}
+# parallel B* unchanged. The local magnetic factors (including any unequal
+# weights) give a constant Jacobian for the uniform perpendicular-energy share.
+function _sg_mirror_pair_moments(::Type{T}, magnetic_a, magnetic_b, mua, mub, rng) where {T}
     Q = _exact_rational
-    available = Ba * Q(mua) + Bb * Q(mub)
+    available = magnetic_a * Q(mua) + magnetic_b * Q(mub)
     share = Q(rand(rng, T))
-    ma = _from_exact(T, share * available / Ba)
-    mb = _from_exact(T, (1 - share) * available / Bb)
-    isfinite(ma) && isfinite(mb) ||
+    ma = _from_exact(T, share * available / magnetic_a)
+    mb = _from_exact(T, (1 - share) * available / magnetic_b)
+    isfinite(ma) && isfinite(mb) && ma >= 0 && mb >= 0 ||
         throw(ArgumentError("relaxed mirror gyrocentre pair moment is not representable"))
     return ma, mb
 end
@@ -395,12 +395,18 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                     za, zb = row.X[3][a], row.X[3][b]
                     Ba = _sg_mirror_field(mirror, za, st.g.L[3], st.B0).B
                     Bb = za == zb ? Ba : _sg_mirror_field(mirror, zb, st.g.L[3], st.B0).B
-                    ma, mb = _sg_mirror_pair_moments(T, Ba, Bb, mua, mub, rng)
-                    da = Ba * (Q(ma) - Q(mua))
-                    db = Bb * (Q(mb) - Q(mub))
-                    energy += weight * (da + db)
+                    unequal_weights = work.weighted && population.weight[a] != population.weight[b]
+                    magnetic_a, magnetic_b, factor = if unequal_weights
+                        weight * Ba, Q(population.weight[b]) * Bb, one(_SlabPitchQ)
+                    else
+                        Ba, Bb, weight
+                    end
+                    ma, mb = _sg_mirror_pair_moments(T, magnetic_a, magnetic_b, mua, mub, rng)
+                    da = magnetic_a * (Q(ma) - Q(mua))
+                    db = magnetic_b * (Q(mb) - Q(mub))
+                    energy += factor * (da + db)
                     # Only the loss matched by a gain is a transfer.
-                    transfer += weight * (abs(da) + abs(db) - abs(da + db)) / 2
+                    transfer += factor * (abs(da) + abs(db) - abs(da + db)) / 2
                     # Equal rounded reference radii can hide different local rings.
                     radius_changed =
                         radius_changed ||

@@ -455,9 +455,9 @@ responses and both polarization discretizations. The default
 `pair_collision_weighting=:equal` requires equal positive number weights
 within each population for same-population pairs. Use
 `pair_collision_weighting=:weighted` for unequal weights within a population
-or `pair_collision_populations=(i, j)` to pair two populations in the constant
-guide. Zero-weight tracers are outside the pairing pool. The model admits one
-collision policy per run.
+in either a constant or mirror guide. `pair_collision_populations=(i, j)`
+pairs two populations in the constant guide. Zero-weight tracers are outside
+the pairing pool. The model admits one collision policy per run.
 
 ```julia
 using Random
@@ -580,25 +580,30 @@ each marker therefore stay fixed. So does its admitted `B*par` in the
 full-vector model. These statements apply to the source half at frozen
 positions. Parallel motion and the mirror force still act in the kinetic step.
 
-A mirror pair is eligible when `S=B₁*mu₁+B₂*mu₂` is positive. A uniform
-fraction `s` gives `mu₁′=s*S/B₁` and `mu₂′=(1-s)*S/B₂`. At fixed
+For positive marker weights `wᵢ`, write `Cᵢ=wᵢ*Bᵢ` and
+`S=C₁*mu₁+C₂*mu₂`. A pair is eligible when `S` is positive. A uniform
+fraction `s` gives `mu₁′=s*S/C₁` and `mu₂′=(1-s)*S/C₂`. At fixed
 parallel velocities the factors `B*parᵢ` in the guiding-centre phase
-measure are constant. Changing variables from `muᵢ` to `Bᵢ*muᵢ` adds
-the constant Jacobian `1/(B₁*B₂)`, so the share is uniform on the line
+measure are constant. Changing variables from `muᵢ` to `Cᵢ*muᵢ` adds
+the constant Jacobian `1/(C₁*C₂)`, so the share is uniform on the line
 of fixed total perpendicular energy. The exact-real update preserves
-pair kinetic energy and gives each marker an expected perpendicular
-energy `S/2`. Parallel thermalization is outside this mirror source.
+weighted pair kinetic energy and gives each marker an expected share `S/2`.
+With equal weights the common factor cancels from the moment update and
+the pair follows the original one-draw path. `pair_collision_weighting=:weighted`
+uses each marker's own factor for unequal weights. Parallel thermalization
+and cross-population pairs are outside this mirror source.
 
 The diagnostic `last_pair_collision` records
 the pair count in each half, exact signed represented kinetic and
 parallel momentum rounding, and the change in the stored field quadratic
 across both source halves. With a mirror, `parallel_rounding` is exactly
 zero and `perpendicular_energy_transfer` sums the part of one marker's
-perpendicular energy loss balanced by its partner's gain, including the
-common macro weight. The signed residual is counted separately as kinetic
-rounding. Moving the finite-radius charge from the old rings to the new
-ones can perform field work. The receipt keeps this field work separate
-from the kinetic quantities.
+weighted perpendicular energy loss balanced by its partner's gain. With
+`Δᵢ=Cᵢ*(muᵢ′-muᵢ)` computed on the stored moments, that contribution is
+`(|Δ₁|+|Δ₂|-|Δ₁+Δ₂|)/2`. The signed sum `Δ₁+Δ₂` is kinetic rounding.
+Moving the finite-radius charge from the old rings to the new ones can
+perform field work. The receipt keeps this field work separate from the
+kinetic quantities.
 
 The first half's moments feed every stage of the kinetic RK4 map. The
 last half refreshes the completed field if a represented radius changes,
@@ -780,11 +785,11 @@ collision receipt. Restore validates the pair count and receipt, rebuilds
 the radii from the saved moments and checks the detached charge and field
 against the same endpoint equations before publishing.
 
-Planar and full-vector mirror pair exchange uses schema 10 with the frozen
-parallel source policy, mirror geometry, advanced Xoshiro, and perpendicular
-transfer receipt. Restore checks that the stored parallel rounding is zero,
-rebuilds the local mirror rings, and validates the accepted phase against the
-same field equations.
+Equal-weight planar and full-vector mirror pair exchange uses schema 10 with
+the frozen parallel source policy, mirror geometry, advanced Xoshiro, and
+perpendicular transfer receipt. Restore checks that the stored parallel
+rounding is zero, rebuilds the local mirror rings, and validates the accepted
+phase against the same field equations.
 
 Weighted constant-guide pair relaxation uses schema 11. Restore requires
 the weighted policy, matching fixed per-marker weights and the original
@@ -797,6 +802,11 @@ ordered selection, fixed masses, charges and per-marker weights. The pair
 receipt bounds each half's count by the smaller positive-weight inventory.
 The detached stream and completed fields use the same validation and replay
 path as the other pair policies.
+
+Weighted mirror pair exchange uses schema 13. It binds the weighted mirror
+law, the planar or full-vector geometry and the exact stored marker weights.
+The raw and archive loaders apply the same detached stream, local-ring and
+field validation as schema 10, including exactly zero parallel rounding.
 
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
@@ -820,8 +830,9 @@ an incompatible schema or ordered pair selection.
 For mirrors, also check perpendicular sharing at unequal local magnitudes,
 exactly unchanged source-half parallel momenta and `B*par`, separate
 transfer and rounding receipts, and refresh using the actual local radii.
-Weighted mirror exchange, mirror parallel thermalization and electromagnetic
-pair relaxation remain open.
+Weighted mirror qualification also covers unequal weights and round-trip
+replay of schema 13. Cross-population mirror exchange, mirror parallel
+thermalization and electromagnetic pair relaxation remain open.
 
 The electromagnetic slab awaits actual Julia qualification on minimum
 and latest supported runtimes. The physics cases include a manufactured
