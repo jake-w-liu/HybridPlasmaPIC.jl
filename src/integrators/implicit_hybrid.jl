@@ -1178,11 +1178,14 @@ function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper{D,T}) wher
     o, z = one(T), zero(T)
     identity = (o, z, z, z, o, z, z, z, o)
     active = false
+    order = LinearIndices(hall.inverse)
     for mode in CartesianIndices(hall.inverse)
+        partner = CartesianIndex(ntuple(d -> mode[d] == 1 ? 1 : g.n[d] - mode[d] + 2, Val(D)))
+        order[partner] < order[mode] && continue
         k = ntuple(c -> c <= D ? axes_k[c][mode[c]] : zq, Val(3))
         alpha = guide[1] * k[1] + guide[2] * k[2] + guide[3] * k[3]
         if iszero(alpha)
-            hall.inverse[mode] = identity
+            hall.inverse[mode] = hall.inverse[partner] = identity
             continue
         end
         t = map(kc -> alpha * kc, k)
@@ -1206,7 +1209,8 @@ function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper{D,T}) wher
             1 + tz * tz,
         )
         coefficients = map(c -> _from_exact(T, c / denominator), numerators)
-        hall.inverse[mode] = coefficients
+        # The validated opposite wavevectors preserve t = (guide⋅k)k exactly.
+        hall.inverse[mode] = hall.inverse[partner] = coefficients
         active |= coefficients != identity
     end
     active || return I
