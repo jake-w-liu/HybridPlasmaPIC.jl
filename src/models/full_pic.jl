@@ -2714,6 +2714,8 @@ function empic1d_charge_jump(
     )
 end
 
+include("empic_ngp_localization.jl")
+
 # ---------------------------------------------------------------- dimension-parametric EM PIC
 
 

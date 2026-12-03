@@ -255,8 +255,40 @@ ordinary upward tie. Pass explicit incoming ownership after a crossing.
 leftward event ends at the upward-tie coordinate. The overload returns the
 exact ideal nodal delta separately from stored reconciled density differences.
 It currently admits at least two periodic cells, power-of-two stored spacing
-and exact `Q(L) = n Q(d)`. The supplied group call has no time-localization,
-macro-controller, or checkpoint integration.
+and exact `Q(L) = n Q(d)`.
+
+`HybridPlasmaPIC.empic1d_ngp_localize(grid, species, owners, Ex, Bz, horizon)`
+localizes events for a supplied **full-time** origin. Ex and Bz share the
+same collocated NGP spatial node. Both are sampled at the incoming owner,
+using the same time level as the smooth controller's full-time force.
+The longitudinal acceleration is the exact stored-input
+`(q/m)*(Ex[node]+vy*Bz[node])`. Retaining the owner's input label also
+handles a marker whose tied coordinate would select the opposite side
+through ordinary NGP. Only mobile rows participate.
+
+The returned plan provides `duration`, ordered `crossings` and a `phase`.
+The phase retains the exact dense motion coefficients, adjacent represented
+time bracket, certified root identities, signed position winding and
+stored-input identity and weight records. Its `positions[s].euler[p]` and
+`positions[s].heun[p]` include ideal and represented lifted endpoints.
+The Heun row also carries the exact event pin displacement and its final
+rounding defect. A certified rational root on a represented time forms a
+point bracket. Other roots use adjacent Float32 or Float64 times, with the
+lower time chosen for the smooth candidate. Rational root equality or a
+shared outward quadratic proves simultaneity. Overlapping distinct roots,
+grazing and crossings that reverse from the incoming velocity are rejected.
+A stationary tied marker keeps its owner. Localization budgets bound root
+evaluations and crossing candidates. Position pin and clock uncertainty
+have separate absolute and relative bounds.
+
+After advancing the smooth field and velocity stages to the selected
+duration, use the plan's Heun positions and call
+`empic1d_charge_jump(grid, Ex_before_jump, accepted_species, plan)`.
+The overload checks the actual identities, exact represented weights,
+planar velocities and accepted coordinates. It then checks the outgoing
+longitudinal signs and calls the grouped jump. Side ownership changes
+only in the detached output of that operation. The public full-time
+controller still needs to consume and replay these two operations.
 
 ## Planned D1 NGP event policy
 
@@ -281,9 +313,9 @@ inside the cell centered at zero keeps its owner.
 Initialize each owner from the canonical stencil. At an initialized cut, the
 upward rule chooses the upper owner and an immediate leftward departure is
 a zero-duration event before the first smooth interval. Group such departures
-and require a certified outgoing sign. A path that touches a cut and returns
-to the same cell makes no owner change. Reject an unresolved tangency or a
-repeated zero-time owner change before publication.
+and require a certified outgoing sign. A grazing trial fails admission and
+a stationary tied marker keeps its owner. Reject a repeated zero-time
+owner change before publication.
 
 Freeze the owner for both smooth force, raw-current and charge evaluations.
 Keep the Euler position predictor for the embedded position defect. If this
@@ -421,5 +453,6 @@ stored operands.
 The existing NGP controller guard remains in force. The smooth controller
 owns one finite-duration continuity row and validates its ending charge
 through ordinary shape deposition. The explicit batch operator provides a
-separate zero-time transition. The controller still needs to localize its
-events and consume and replay their one-sided ownership and impulses.
+separate zero-time transition. The controller still needs to call the
+localizer on its owned smooth state and consume and replay the resulting
+one-sided ownership and impulses.
