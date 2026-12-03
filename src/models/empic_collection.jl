@@ -210,7 +210,7 @@ function EMPIC(
         shape isa Union{CIC,TSC} ||
         throw(
             ArgumentError(
-                "coupled error control requires CIC or TSC; NGP jump control is not implemented",
+                "collection error_control requires CIC or TSC. Use PlanarNGPEMPICStepper for periodic nonrelativistic planar NGP.",
             ),
         )
     neutrality in (:require, :neutralize) ||
@@ -947,7 +947,7 @@ function EMPIC1D(
         shape isa Union{CIC,TSC} ||
         throw(
             ArgumentError(
-                "coupled error control requires CIC or TSC; NGP jump control is not implemented",
+                "collection error_control requires CIC or TSC. Use PlanarNGPEMPICStepper for periodic nonrelativistic planar NGP.",
             ),
         )
     neutrality in (:require, :neutralize) ||

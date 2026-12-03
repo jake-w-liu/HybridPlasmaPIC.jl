@@ -216,7 +216,9 @@ function _tah_material_policy(
     coefficient,
 ) where {T}
     boundary in (:reject, :specular, :thermal, :restitution) || throw(
-        ArgumentError("annular particle_boundary must be :reject, :specular, :thermal or :restitution"),
+        ArgumentError(
+            "annular particle_boundary must be :reject, :specular, :thermal or :restitution",
+        ),
     )
     thermal = if boundary === :thermal
         _tah_thermal_wall(T, temperature, seed, angular_velocity)
@@ -229,8 +231,9 @@ function _tah_material_policy(
     restitution = if boundary === :restitution
         _tah_restitution_wall(T, coefficient)
     else
-        coefficient === nothing ||
-            throw(ArgumentError("annular wall_restitution requires particle_boundary=:restitution"))
+        coefficient === nothing || throw(
+            ArgumentError("annular wall_restitution requires particle_boundary=:restitution"),
+        )
         nothing
     end
     boundary === :reject && return nothing
@@ -428,10 +431,10 @@ function _tah_material_drift!(st, stage, h, step)
     T = eltype(st.beta[1])
     old = st.material.history
     duration = Q(h)
-    phases = [Vector{ToroidalAnnulusMaterialPhase{T}}(undef, length(p.weight)) for p in stage.species]
+    phases =
+        [Vector{ToroidalAnnulusMaterialPhase{T}}(undef, length(p.weight)) for p in stage.species]
     events =
-        _tah_material_has_heat(st) ? _TAHThermalMaterialWallEvent{T}[] :
-        _TAHMaterialWallEvent{T}[]
+        _tah_material_has_heat(st) ? _TAHThermalMaterialWallEvent{T}[] : _TAHMaterialWallEvent{T}[]
     kinetic_change = zero(_CompositeQ)
     for (k, p) in enumerate(stage.species)
         mass = Q(p.m)
@@ -562,8 +565,9 @@ function _tah_material_history_valid(st, history, report, count, h)
         recent_heat = _tah_material_heat(wall)
         for side = 1:2
             elastic = isone(restitution.coefficient[side])
-            (elastic ? iszero(heat[side]) : heat[side] <= recent_heat[side] <= 0) ||
-                throw(ArgumentError("annular cumulative restitution heat differs from a passive wall"))
+            (elastic ? iszero(heat[side]) : heat[side] <= recent_heat[side] <= 0) || throw(
+                ArgumentError("annular cumulative restitution heat differs from a passive wall"),
+            )
         end
     end
     isequal(wall, report.wall) &&

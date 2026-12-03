@@ -25,7 +25,8 @@ const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 function _tah_checkpoint_schema(st)
     base = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
     _tah_restitution_enabled(st) && return base + 16
-    return base + (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
+    return base +
+           (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
            4 * _tah_rotating_thermal(st)
 end
 

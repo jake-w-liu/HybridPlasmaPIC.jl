@@ -88,6 +88,12 @@ at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
 retain schema 10.
 [Bounded Yee wall contract](YEE_TERMINAL_CAPTURE.md#passive-normal-restitution).
+Adaptive Yee thermal inflow also stages rectangular regions on PEC faces.
+The exact rectangular area drives scalar or time-profiled flux and the two
+keyed position draws map into the strict rectangle interior. The inner schema
+15 records the original bounds and replays the grouped openings. The Ohmic
+envelope retains schema 13.
+[Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
 
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
 five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).

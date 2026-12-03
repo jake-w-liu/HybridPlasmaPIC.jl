@@ -58,8 +58,7 @@ function _tah_wall_anchor_normal(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoin
     major2 = x^2 + y^2
     # The analytic wall equation supplies the exact positive major radius.
     R = (major2 + (z / kappa)^2 + R0^2 - radius^2) / (2 * R0)
-    R > 0 && R^2 == major2 ||
-        throw(ArgumentError("annular anchor differs from its physical wall"))
+    R > 0 && R^2 == major2 || throw(ArgumentError("annular anchor differs from its physical wall"))
     side = face == 1 ? 1 : -1
     normal = (side * (R - R0) * x / R, side * (R - R0) * y / R, side * z / kappa^2)
     norm2 = sum(abs2, normal)
