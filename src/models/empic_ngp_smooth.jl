@@ -306,49 +306,134 @@ function empic1d_ngp_trial(
     max_evaluations::Int = 100_000,
     max_crossings::Int = 1024,
 ) where {T<:Union{Float32,Float64}}
-    _ec_mode(T)
-    control = _ec_control(error_control, T, :ngp_planar_one_sided_v1)
+    configuration = _empic1d_ngp_configuration(
+        T, error_control, c, background_charge, neutralize, charge_atol, field_atol, jump_rtol,
+    )
     h = _validated_nonnegative_dt(T, horizon; name = "one-sided NGP smooth horizon")
-    h <= control.h_max && (iszero(horizon) || !iszero(h)) ||
+    h <= configuration.control.h_max && (iszero(horizon) || !iszero(h)) ||
         throw(ArgumentError("one-sided NGP smooth horizon exceeds its represented bounds"))
+    before = _empic1d_ngp_public_time(T, time)
+    Q = _exact_rational
+    meter = _ec_meter(configuration.control)
+    budget = _EMPIC1DNGPLocalizationBudget(max_evaluations, max_crossings)
+    result = try
+        _empic1d_ngp_attempt(
+            g, species, owners, fields, h, Q(h), before, Q(before), zero(_EMPIC1DNGPQ),
+            mobile, configuration, meter, budget,
+        )
+    catch failure
+        failure isa _EMPIC1DNGPTravelReject || rethrow()
+        throw(ArgumentError(sprint(showerror, failure)))
+    end
+    _empic1d_ngp_reserve_trial!(meter, result)
+    return merge(result, (costs = _ec_costs(meter),))
+end
+
+function _empic1d_ngp_configuration(
+    ::Type{T}, error_control, c, background, neutralize, charge_atol, field_atol, jump_rtol,
+) where {T}
+    _ec_mode(T)
+    return (
+        control = _ec_control(error_control, T, :ngp_planar_one_sided_v1),
+        c = _require_finite_positive_real("one-sided NGP light speed", c, T),
+        background = _require_finite_real("one-sided NGP background", background, T),
+        neutralize = neutralize,
+        charge_atol = charge_atol,
+        field_atol = field_atol,
+        jump_rtol = jump_rtol,
+    )
+end
+
+function _empic1d_ngp_public_time(::Type{T}, value) where {T}
+    represented = _require_finite_nonnegative_real("one-sided NGP time", value, T)
+    isfinite(value) && _stored_nonnegative(value) && (iszero(value) || !iszero(represented)) ||
+        throw(ArgumentError("one-sided NGP time must remain represented"))
+    return represented
+end
+
+function _empic1d_ngp_input_fields(g::FourierGrid{1,T}, fields) where {T}
     n = only(g.n)
     all(a -> a isa AbstractVector{T} && axes(a, 1) == Base.OneTo(n), fields) &&
         all(a -> all(isfinite, a), fields) ||
         throw(ArgumentError("one-sided NGP fields must be finite planar grid vectors"))
-    incoming =
-        NamedTuple{(:Ex, :Ey, :Bz)}(map(a -> copyto!(Vector{T}(undef, n), a), values(fields)))
+    return NamedTuple{(:Ex, :Ey, :Bz)}(
+        map(a -> copyto!(Vector{T}(undef, n), a), values(fields)),
+    )
+end
+
+function _empic1d_ngp_input_species(g::FourierGrid{1,T}, species) where {T}
     _espic_validate_collection_type(species, g)
     foreach(_check_particle_storage_axes, species)
-    speed = _require_finite_positive_real("one-sided NGP light speed", c, T)
-    before = _require_finite_nonnegative_real("one-sided NGP time", time, T)
-    isfinite(time) && _stored_nonnegative(time) && (iszero(time) || !iszero(before)) ||
-        throw(ArgumentError("one-sided NGP time must remain represented"))
-    background = _require_finite_real("one-sided NGP background", background_charge, T)
-    meter = _ec_meter(control)
-    source = _ec_copy_species(species, Val(1), T)
+    return _ec_copy_species(species, Val(1), T)
+end
+
+function _empic1d_ngp_attempt(
+    g::FourierGrid{1,T},
+    species::AbstractVector{<:ParticleSet{1,T}},
+    owners,
+    fields::NamedTuple{(:Ex,:Ey,:Bz)},
+    h::T,
+    source_gap::_EMPIC1DNGPQ,
+    before::T,
+    source_before::_EMPIC1DNGPQ,
+    elapsed_before::_EMPIC1DNGPQ,
+    mobile,
+    configuration,
+    meter::_EMPICCoupledMeter,
+    budget::_EMPIC1DNGPLocalizationBudget;
+    attempted::Union{Nothing,Ref{T}} = nothing,
+    expected_charge::Union{Nothing,AbstractVector{T}} = nothing,
+    hold::Bool = false,
+) where {T<:Union{Float32,Float64}}
+    incoming = _empic1d_ngp_input_fields(g, fields)
+    source = _empic1d_ngp_input_species(g, species)
+    control, background = configuration.control, configuration.background
     _empic1d_ngp_charge_visits!(meter, source)
-    plan = empic1d_ngp_localize(
-        g,
-        source,
-        owners,
-        incoming.Ex,
-        incoming.Bz,
-        h;
-        mobile,
-        h_min = control.h_min,
-        position_atol = control.atol.x,
-        position_rtol = control.rtol.x,
-        clock_atol = control.atol.clock,
-        clock_rtol = control.rtol.clock,
-        max_evaluations,
-        max_crossings,
-    )
-    mask = plan.phase.mobile
-    ideal = map(q -> q + _exact_rational(background), plan.phase.ideal_charge_before)
-    target = neutralize ? zero(_EMPIC1DNGPQ) : sum(ideal)
+    plan = if hold
+        iszero(h) && iszero(source_gap) ||
+            throw(ArgumentError("one-sided NGP hold requires a zero horizon"))
+        nothing
+    else
+        _empic1d_ngp_localize(
+            g,
+            source,
+            owners,
+            incoming.Ex,
+            incoming.Bz,
+            h,
+            budget;
+            mobile,
+            h_min = control.h_min,
+            position_atol = control.atol.x,
+            position_rtol = control.rtol.x,
+            clock_atol = control.atol.clock,
+            clock_rtol = control.rtol.clock,
+            source_gap,
+        )
+    end
+    ideal, nodes, mask = if plan === nothing
+        axes(mobile, 1) == Base.OneTo(length(source)) ||
+            throw(DimensionMismatch("one-sided NGP hold mobility rows differ"))
+        for (s, ps) in enumerate(source)
+            _empic1d_ngp_validate_velocities(ps, mobile[s])
+            _validated_charge_mass(ps)
+        end
+        inventory = _empic1d_ngp_inventory(source, owners, g, background)
+        inventory.charge, inventory.nodes, BitVector(mobile)
+    else
+        (
+            map(q -> q + _exact_rational(background), plan.phase.ideal_charge_before),
+            plan.phase.owners_before,
+            plan.phase.mobile,
+        )
+    end
+    target = configuration.neutralize ? zero(_EMPIC1DNGPQ) : sum(ideal)
     rho = _empic1d_ngp_materialize(T, ideal, target)
-    chart = _EMPIC1DNGPChart(plan, rho)
-    stage = _new_empic1d_state(g, 0, background, speed, NGP(), false, false, one(T), 1, nothing)
+    expected_charge === nothing || isequal(rho, expected_charge) ||
+        throw(ArgumentError("one-sided NGP step changed the carried owner charge"))
+    stage = _new_empic1d_state(
+        g, 0, background, configuration.c, NGP(), false, false, one(T), 1, nothing,
+    )
     foreach(copyto!, (stage.Ex, stage.Ey, stage.Bz), values(incoming))
     copyto!(stage.rho_n, rho)
     copyto!(stage.rho_np1, rho)
@@ -358,12 +443,16 @@ function empic1d_ngp_trial(
     initial_defect = max(initial_norm.electric, initial_norm.magnetic)
     initial_defect <= 1 || _ec_reject(:field_constraint, :origin, 0, 0, initial_defect)
 
-    dt = plan.duration
+    dt = plan === nothing ? zero(T) : plan.duration
+    attempted === nothing || (attempted[] = dt)
     elapsed = _exact_rational(dt)
+    delta = _empic1d_ngp_accepted_gap(plan, elapsed, source_gap)
     after_time = before
     trial = nothing
     accepted = source
     if !iszero(dt)
+        plan === nothing && throw(ArgumentError("one-sided NGP smooth trial requires localization"))
+        chart = _EMPIC1DNGPChart(plan, rho)
         after_time, _ = _validated_step_clock(before, 0, dt)
         after_time > before ||
             throw(ArgumentError("one-sided NGP smooth step cannot advance the represented clock"))
@@ -374,17 +463,17 @@ function empic1d_ngp_trial(
             mask,
             target,
             dt,
-            elapsed,
+            delta,
             before,
             after_time,
-            _exact_rational(before),
-            zero(elapsed),
+            source_before,
+            elapsed_before,
             control,
             meter;
             ngp = chart,
         )
     end
-    jump = if isempty(plan.crossings)
+    jump = if plan === nothing || isempty(plan.crossings)
         nothing
     else
         update = _empic1d_ngp_localized_jump(
@@ -393,10 +482,10 @@ function empic1d_ngp_trial(
             accepted,
             plan,
             background,
-            neutralize,
-            charge_atol,
-            field_atol,
-            jump_rtol,
+            configuration.neutralize,
+            configuration.charge_atol,
+            configuration.field_atol,
+            configuration.jump_rtol,
             meter,
         )
         isequal(update.charge_before, stage.rho_np1) || throw(
@@ -406,14 +495,15 @@ function empic1d_ngp_trial(
     end
     final_Ex = jump === nothing ? stage.Ex : jump.electric_after
     final_charge = jump === nothing ? stage.rho_np1 : jump.charge_after
-    final_owners = jump === nothing ? plan.phase.owners_before : jump.owners_after
+    final_owners = jump === nothing ? nodes : jump.owners_after
     phase = (
         species = accepted,
         fields = (Ex = copy(final_Ex), Ey = copy(stage.Ey), Bz = copy(stage.Bz)),
         charge = copy(final_charge),
         owners = map(copy, final_owners),
         time = after_time,
-        elapsed = elapsed,
+        source_time = source_before + delta,
+        elapsed = elapsed_before + elapsed,
     )
     work = _empic1d_ngp_composed_work(stage, accepted, trial, jump)
     result = (
@@ -425,6 +515,21 @@ function empic1d_ngp_trial(
         phase = phase,
         work = work,
     )
-    _ec_charge!(meter, :report_cells, _ec_report_cells((result, plan.crossings, plan.phase)))
-    return merge(result, (costs = _ec_costs(meter),))
+    return result
 end
+
+_empic1d_ngp_accepted_gap(::Nothing, elapsed, source_gap) = zero(elapsed)
+function _empic1d_ngp_accepted_gap(plan::_EMPIC1DNGPLocalization, elapsed, source_gap)
+    if isempty(plan.crossings) || first(plan.phase.roots).exact == source_gap
+        return source_gap
+    end
+    return elapsed
+end
+
+function _empic1d_ngp_reserve_trial!(meter, result)
+    plan = result.plan
+    retained = plan === nothing ? result : (result, plan.crossings, plan.phase)
+    return _ec_charge!(meter, :report_cells, _ec_report_cells(retained))
+end
+
+include("empic_ngp_macro.jl")

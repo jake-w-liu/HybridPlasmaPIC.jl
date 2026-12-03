@@ -49,6 +49,33 @@ struct _EMPIC1DNGPLocalization{T<:Union{Float32,Float64},P<:NamedTuple}
     end
 end
 
+struct _EMPIC1DNGPLocalizationBudget
+    evaluations::Base.RefValue{Int}
+    roots::Base.RefValue{Int}
+    max_evaluations::Int
+    max_crossings::Int
+end
+
+function _EMPIC1DNGPLocalizationBudget(max_evaluations::Int, max_crossings::Int)
+    max_evaluations > 0 && max_crossings > 0 ||
+        throw(ArgumentError("planar NGP localization budgets must be positive"))
+    return _EMPIC1DNGPLocalizationBudget(Ref(0), Ref(0), max_evaluations, max_crossings)
+end
+
+struct _EMPIC1DNGPTravelReject <: Exception
+    duration::_EMPIC1DNGPQ
+    population::Int
+    particle::Int
+end
+
+Base.showerror(io::IO, e::_EMPIC1DNGPTravelReject) = print(
+    io,
+    "planar NGP smooth travel is not uniquely lifted for population ",
+    e.population,
+    " row ",
+    e.particle,
+)
+
 function _empic1d_ngp_lifted_cell(x, node, spacing, n)
     left = floor(Int, x / spacing)
     center = node == left + 1 ? left : left + 1
@@ -224,7 +251,7 @@ function _empic1d_ngp_localized_positions(
             xE = low == x ? origin : _periodic_represented_lift(low, period)
             xH = requested == x ? origin : _periodic_represented_lift(requested, period)
             max(abs(low - x), abs(high - x), abs(xE.lifted - x), abs(xH.lifted - x)) <
-            travel_bound || throw(ArgumentError("planar NGP smooth travel is not uniquely lifted"))
+            travel_bound || throw(_EMPIC1DNGPTravelReject(H, s, p))
             incoming = nodes[s][p]
             left, right = _empic1d_ngp_node_sides(xH.wrapped, spacing, period, n)
             (incoming == left || incoming == right) ||
@@ -292,6 +319,34 @@ function empic1d_ngp_localize(
     max_evaluations::Int = 100_000,
     max_crossings::Int = 1024,
 ) where {T<:Union{Float32,Float64}}
+    budget = _EMPIC1DNGPLocalizationBudget(max_evaluations, max_crossings)
+    try
+        return _empic1d_ngp_localize(
+            g, species, owners, Ex, Bz, horizon, budget;
+            mobile, h_min, position_atol, position_rtol, clock_atol, clock_rtol,
+        )
+    catch failure
+        failure isa _EMPIC1DNGPTravelReject || rethrow()
+        throw(ArgumentError(sprint(showerror, failure)))
+    end
+end
+
+function _empic1d_ngp_localize(
+    g::FourierGrid{1,T},
+    species::AbstractVector{<:ParticleSet{1,T}},
+    owners,
+    Ex::AbstractVector{T},
+    Bz::AbstractVector{T},
+    horizon::Real,
+    budget::_EMPIC1DNGPLocalizationBudget;
+    mobile,
+    h_min,
+    position_atol,
+    position_rtol,
+    clock_atol,
+    clock_rtol,
+    source_gap::Union{Nothing,_EMPIC1DNGPQ} = nothing,
+) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() || throw(
         ArgumentError("planar NGP localization requires nearest rounding and gradual underflow"),
     )
@@ -303,8 +358,16 @@ function empic1d_ngp_localize(
     (iszero(horizon) || !iszero(h)) && (iszero(h) || h >= minimum) ||
         throw(ArgumentError("planar NGP horizon does not survive the accepted time bounds"))
     h = iszero(h) ? zero(T) : h
-    max_evaluations > 0 && max_crossings > 0 ||
-        throw(ArgumentError("planar NGP localization budgets must be positive"))
+    H = source_gap === nothing ? Q(h) : source_gap
+    Q(h) <= H || throw(ArgumentError("represented NGP horizon exceeds its exact source gap"))
+    enclosure = _from_exact(T, H)
+    isfinite(enclosure) ||
+        throw(ArgumentError("planar NGP localization horizon cannot be enclosed"))
+    if Q(enclosure) < H
+        enclosure = nextfloat(enclosure)
+        isfinite(enclosure) ||
+            throw(ArgumentError("planar NGP localization horizon cannot be enclosed"))
+    end
     axes(mobile, 1) == Base.OneTo(length(species)) ||
         throw(DimensionMismatch("planar NGP mobility rows differ from the particle inventory"))
     n, period = only(g.n), only(g.L)
@@ -320,10 +383,9 @@ function empic1d_ngp_localize(
         throw(ArgumentError("planar NGP localization relative tolerances must be below one"))
 
     inventory = _empic1d_ngp_inventory(species, owners, g, zero(T))
-    evaluations = Ref(0)
+    evaluations_before, roots_before = budget.evaluations[], budget.roots[]
     roots = _EMPIC1DNGPRoot{T}[]
     dense = Vector{Vector{_EMPIC1DNGPDense{T}}}(undef, length(species))
-    H = Q(h)
     for (s, ps) in enumerate(species)
         factor = _boris_exact_factor(_validated_boris_factor(ps))
         _empic1d_ngp_validate_velocities(ps, mobile[s])
@@ -340,7 +402,7 @@ function empic1d_ngp_localize(
             left, right = _empic1d_ngp_lifted_cell(X, node, inventory.spacing, n)
             for (cut, direction) in ((left, -1), (right, 1))
                 root = _empic1d_ngp_root(
-                    h,
+                    enclosure,
                     H,
                     cut,
                     direction,
@@ -349,12 +411,13 @@ function empic1d_ngp_localize(
                     ax,
                     s,
                     p,
-                    evaluations,
-                    max_evaluations,
+                    budget.evaluations,
+                    budget.max_evaluations,
                 )
                 root === nothing && continue
-                length(roots) < max_crossings ||
+                budget.roots[] < budget.max_crossings ||
                     throw(ArgumentError("planar NGP localization crossing budget exhausted"))
+                budget.roots[] += 1
                 push!(roots, root)
             end
         end
@@ -400,9 +463,11 @@ function empic1d_ngp_localize(
     phase = (;
         geometry = (n = g.n, L = g.L, dx = g.dx),
         horizon = h,
+        source_gap = H,
         bracket,
         roots,
-        evaluations = evaluations[],
+        evaluations = budget.evaluations[] - evaluations_before,
+        root_candidates = budget.roots[] - roots_before,
         mobile = BitVector(mobile),
         owners_before = inventory.nodes,
         ideal_charge_before = inventory.charge,

@@ -323,8 +323,46 @@ immediate event consumes no smooth duration or time advance. A trial
 failure throws with the entire input intact. Localization evaluations,
 current stages, FFT calls and retained report inventory are bounded.
 
-The one-shot operation consumes a supplied horizon. Integration into the
-persistent macro calendar, automatic retries and raw/archive replay remain open.
+The one-shot operation consumes a supplied horizon.
+
+## Detached planar NGP macro candidate
+
+`HybridPlasmaPIC.empic1d_ngp_macro(grid, species, owners, fields, dt, proposal)`
+composes those trials across a complete requested macro duration. It binds
+the incoming species, owners, mobility and full-time field values for the
+whole candidate. The imported density can be supplied as `charge_before`
+when continuing from a previous phase.
+
+The controller selects each exact source gap from the pending macro duration
+and its current interval hint. Localization searches this gap with an enclosing
+represented time. The finite smooth interval uses a represented duration at
+or below the source gap and the existing clock norm measures the difference.
+An exact event at the right boundary is processed in that interval. The
+source clock reaches the exact represented macro duration. The elapsed and
+public clocks separately retain represented durations and additions. The
+next accepted segment sees the outgoing owner labels, including when its
+particle remains on a pinned tied coordinate.
+
+The same private incoming state is reused after a typed smooth defect or
+travel rejection. The next attempt halves the exact proposal and also
+respects the rejected represented event interval. An incoming constraint
+failure, ambiguous crossing, grazing, or exhausted work budget rejects the
+whole operation. A marker cannot change owner twice at the same source time.
+Zero-time jumps do not advance either clock. A zero requested macro duration
+validates the phase without applying a pending jump.
+
+`accepted` and `rejected` retain attempt numbers, source gaps, represented
+horizons and separate actual work and localization counters. Accepted rows
+retain their complete one-shot reports and contribute to the macro's signed,
+exact energy balance. Final `phase` is detached from both the inputs and
+retained history. It contains `species`, `owners`, `fields`, `charge`, `time`,
+`source_time`, `elapsed` and the recommended `next_h`. A caller can feed these
+values into a new candidate without mutating the earlier phase. The shared
+work budgets apply across every attempt, including those that are rejected.
+
+This entry point owns the macro edge and adaptive interval hint. The
+persistent EMPIC controller still needs its nominal species calendar,
+live-state publication and raw/archive replay for this policy.
 
 ## Planned D1 NGP event policy
 
@@ -489,6 +527,6 @@ stored operands.
 The existing NGP controller guard remains in force. The smooth controller
 owns one finite-duration continuity row and validates its ending charge
 through ordinary shape deposition. The explicit batch operator provides a
-separate zero-time transition and the one-shot trial exercises both phases.
-The persistent controller still needs to schedule, publish and replay these
-owned smooth and event states through a complete macro boundary.
+separate zero-time transition, smooth trial and detached macro candidate
+provide an executable sequence. The persistent controller still needs to
+own and replay that sequence with its species calendar and live destination.
