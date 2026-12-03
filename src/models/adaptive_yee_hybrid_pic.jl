@@ -35,6 +35,10 @@ const _AYHYMHeatDiagonal = NTuple{3,_CompositeQ}
 
 struct _AYHYMHeatRegions
     coefficients::Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal}
+
+    function _AYHYMHeatRegions(coefficients::Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal})
+        return new(coefficients)
+    end
 end
 
 const _AYHYMHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}

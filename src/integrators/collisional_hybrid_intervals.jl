@@ -89,6 +89,8 @@ end
 
 _collisional_restore_intervals!(::Nothing, saved) = nothing
 function _collisional_restore_intervals!(history::_CollisionalHybridIntervals, saved)
+    saved isa NamedTuple ||
+        throw(ArgumentError("variable collisional hybrid rollback requires its opening interval history"))
     runs = saved.runs
     resize!(runs, saved.count)
     saved.tail === nothing || (runs[end] = saved.tail)

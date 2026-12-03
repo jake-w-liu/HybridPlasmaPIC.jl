@@ -1133,6 +1133,14 @@ struct _IonizationProductResidence{T}
     primary::Vector{Int}
     changes::Dict{Int,Vector{_IonizationResidenceChange}}
     samples::Vector{_IonizationResidenceSample{T}}
+
+    function _IonizationProductResidence{T}(
+        primary::Vector{Int},
+        changes::Dict{Int,Vector{_IonizationResidenceChange}},
+        samples::Vector{_IonizationResidenceSample{T}},
+    ) where {T}
+        return new{T}(primary, changes, samples)
+    end
 end
 
 struct _IonizationProductBatch{T,C,S}
