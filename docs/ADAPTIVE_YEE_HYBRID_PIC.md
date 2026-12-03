@@ -2,7 +2,7 @@
 
 `AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
 position_atol, velocity_atol, max_iterations, max_orbit_iterations,
-resistivity=nothing, electron_heat=nothing)`
+resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing)`
 owns the completed state of the
 [coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
 The domain is fully periodic. The closure uses normalized
@@ -47,12 +47,40 @@ work from the same current used by the field solve. The sum of the
 increments equals `ohmic.joule_work` exactly. Together with the magnetic
 and ion kinetic changes it closes the existing signed residual-work
 identity. Heat is passive in this Hall model. Electron pressure feedback
-and heat transport require separate closures.
+requires a separate closure.
 
 The snapshot includes `electron_heat.energy` and
 `electron_heat.deposited` in canonical leaf order, together with
 `electron_heat.previous` at the start of the latest physical step.
 The initial snapshot has zero deposits and no predecessor.
+
+## Electron heat diffusion
+
+With the heat reservoir enabled, set `electron_diffusivity` to a finite
+positive scalar in units of length squared per time. Omitting the coefficient
+or supplying zero selects Joule heating alone. The thermal law uses a fixed,
+uniform heat capacity per unit volume, so temperature is proportional to the
+leaf energy density `u_i=E_i/V_i`. A diffusion step follows the accepted Joule
+deposit and uses its resulting energy densities simultaneously.
+
+An interior face segment or periodic seam with area `A` transfers
+`h κ A (u_i - u_j) / d` from its left leaf `i` to its right leaf `j`.
+Here `d` is the sum of the two normal half-widths. At a refinement interface,
+each positive-area fine segment contributes once. The sum of the paired
+increments is exactly zero. A seam joining a leaf to itself contributes no
+exchange. This is a two-point cell-mean flux using the projected normal
+distance. Accuracy for transverse gradients across refinement interfaces
+remains to be qualified.
+
+The configured interval is accepted only when every leaf satisfies
+`h Σ_f κ A_f / d_f ≤ V_i`, summed over the faces of leaf `i`. The normalization gives a convex
+combination of the post-Joule densities, preserving their range and
+nonnegative energies. A remesh that violates this bound is rejected before
+publication. Diffusion introduces no extra source term in the field or ion
+advance. The detached `electron_diffusion` vector records the net signed
+energy transferred into each leaf. It is zero in an initialized or pending
+remesh phase. `last_physical_electron_diffusion` preserves the previous
+physical step's transfer on the original hierarchy.
 
 ## Regrid an accepted boundary
 
@@ -153,7 +181,12 @@ remesh with its physical origin. Construct a target with the same heat
 policy, for example `electron_heat=0`. Replay recomputes every local
 deposit and transfers the saved reservoir through the mesh sequence.
 It verifies both the represented energy balance and the full rebuilt
-phase before publishing.
+phase before publishing. Active diffusion uses schemas 10 and 11 for the
+prescribed- and path-density policies and schema 12 for a pending remesh.
+The restore target must have the same exact diffusivity. Replay rebuilds
+face coefficients on each historical hierarchy, recomputes the latest
+step's Joule inputs and diffusion transfer, and validates the accepted
+reservoir before replacing any part of the target.
 
 ## Qualification
 
@@ -181,3 +214,10 @@ deposit on inactive leaves. Compare a nonuniform reservoir after
 refinement and coarsening against exact overlap integrals. Exercise
 stationary state, rejected steps and remeshes, and raw and archive
 continuation and corruption rejection for schemas 7–9.
+
+For diffusion, compare exact two-leaf and mixed-level face transfers, including
+paired periodic seams and the zero exchange of self-seams. Check uniform
+heat, the positivity limit and rejected refined meshes, conservation over
+multiple steps, and raw and archive replay with altered diffusivity or
+transfer rows. Quantitative interface convergence and resource measurements
+remain open.

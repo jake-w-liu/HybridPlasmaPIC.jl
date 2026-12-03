@@ -68,12 +68,14 @@ function _ayhym_prepare_regrid(
     mesh::CartesianAMRHierarchy{3,T},
     controls,
     origin,
+    dt,
 ) where {T}
     before = context.coupling
     _ayhym_require_regrid_domain(before.mesh, mesh)
     before.mesh.refinements != mesh.refinements ||
         throw(ArgumentError("adaptive Yee hybrid transfer requires a different mesh"))
     after = AdaptiveYeeCoupling(mesh)
+    diffusion = _ayhym_heat_diffusion(after.mesh, dt, _ayhym_diffusivity(context.diffusion))
     resistivity = context.operator._resistivity
     if resistivity isa Vector{_CompositeQ}
         resistivity = _ayhym_transfer_density(resistivity, before.mesh, after.mesh)
@@ -95,7 +97,7 @@ function _ayhym_prepare_regrid(
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
     heat = _ayhym_transfer_heat(old.electron_heat, before.mesh, after.mesh)
-    phase = _ayhym_phase(old.time, old.step, solved, nothing, heat)
+    phase = _ayhym_phase(old.time, old.step, solved, nothing, heat, _ayhym_stationary_diffusion(diffusion))
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
     report = _AYHYMRegridReport(
@@ -120,7 +122,7 @@ function _ayhym_prepare_regrid(
         mesh_work = previous.mesh_work + report.mesh_work
     end
     remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work)
-    return _AdaptiveYeeHybridContext(operator, after, density, phase, remesh)
+    return _AdaptiveYeeHybridContext(operator, after, density, phase, remesh, diffusion)
 end
 
 """
@@ -147,7 +149,7 @@ function regrid!(model::AdaptiveYeeHybridPIC{T}, mesh::CartesianAMRHierarchy{3,T
             context.remesh === nothing ?
             deepcopy(_ayhym_fixed_checkpoint(context, model.dt, model._controls)) :
             context.remesh.origin
-        candidate = _ayhym_prepare_regrid(context, mesh, model._controls, origin)
+        candidate = _ayhym_prepare_regrid(context, mesh, model._controls, origin, model.dt)
         model._state[] = candidate
         return model
     finally
