@@ -187,6 +187,25 @@ struct _YeeEMOpeningLedger{T}
     last::Union{Nothing,_YeeEMOpeningTransfer{T}}
 end
 
+const _YeeEMSpecularContact = @NamedTuple{
+    population::Int,
+    slot::Int,
+    id::UInt64,
+    tag::UInt32,
+    side::Symbol,
+    elapsed::_YeeLayerQ,
+    wall_momentum::_YeeLayerQ,
+    position_rounding::_YeeLayerQ,
+}
+
+struct _YeeEMSpecularReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMSpecularContact}
+end
+
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
@@ -206,12 +225,17 @@ precision when the completed velocity is finite. Ordinary native velocity bits
 are not preserved; other stage quantities still use their existing IEEE owners.
 
 Explicitly select a fixed physical cloud width. Nearest rounding and gradual
-underflow, frozen source/provenance/storage identities, strict CFL/rest guards
-and a conservative full-speed physical-energy exit tube are required. These
-are not general nonlinear stability or accuracy certificates. Candidate drift
-endpoints must also be strictly interior. No reflection, clipping or wrapping
-is supplied. Every required candidate/diagnostic is completed before public
-publication; private scratch can change on rejection.
+underflow, frozen source/provenance/storage identities and strict CFL/rest
+guards apply to every particle policy. The default policy also uses a
+conservative full-speed physical-energy exit tube. Every required candidate
+and diagnostic is completed before public publication.
+
+With `particle_boundary=:specular`, each marker may reflect once during the
+first-kicked drift. The wall reverses only the normal drift velocity. Current
+integrates the incoming and outgoing trajectories before one full Yee field
+update. Both particle kicks still use the external half-step. Exact terminal
+contacts and second hits reject. This policy keeps all particles and free
+plate charges and requires `conductive_layer=nothing`.
 
 With `particle_boundary=:terminal_capture`, one live particle may reach a
 PEC plate exactly at the end of the represented drift. All three live currents
@@ -262,7 +286,7 @@ Read-only `Base.Experimental.Const` and atomic-only storage, including standard
 wrappers, reject during preflight. The rejection guarantee excludes OS protection
 changes, custom setter failures and concurrent mutation or stepping.
 """
-struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R}
+struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R,W}
     g::YeeGrid{1,T}
     shape::S
     background_charge::B
@@ -288,6 +312,7 @@ struct YeeElectromagneticPIC{T,S<:YeeTriangularCloud,B,P,L,C,F,I,R}
     _drift_contact::F
     _inflow::I
     _thermal_inflow::R
+    _specular::W
     max_drift_captures::Int
 end
 function YeeElectromagneticPIC(
@@ -302,7 +327,7 @@ function YeeElectromagneticPIC(
     thermal_inflow = nothing,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
-    particle_boundary in (:reject, :terminal_capture, :drift_capture, :open) ||
+    particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular) ||
         throw(ArgumentError("unsupported electromagnetic particle boundary policy"))
     capture_limit = _require_positive_intlike("max_drift_captures", max_drift_captures)
     (particle_boundary in (:drift_capture, :open) || capture_limit == 1) ||
@@ -311,13 +336,18 @@ function YeeElectromagneticPIC(
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
+    particle_boundary === :specular && conductive_layer !== nothing &&
+        throw(ArgumentError("specular electromagnetic walls require conductive_layer=nothing"))
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])
     layer = _ye_make_layer(g, conductive_layer)
     capture =
-        particle_boundary === :reject ? nothing :
+        particle_boundary in (:reject, :specular) ? nothing :
         Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing)
+    specular =
+        particle_boundary === :specular ? Ref{Union{Nothing,_YeeEMSpecularReceipt{T}}}(nothing) :
+        nothing
     inflow =
         particle_boundary === :open ? Ref{Union{Nothing,_YeeEMOpeningLedger{T}}}(nothing) : nothing
     contact = if capture_limit > 1 || inflow !== nothing
@@ -337,6 +367,7 @@ function YeeElectromagneticPIC(
         typeof(contact),
         typeof(inflow),
         typeof(thermal),
+        typeof(specular),
     }(
         g,
         shape,
@@ -363,6 +394,7 @@ function YeeElectromagneticPIC(
         contact,
         inflow,
         thermal,
+        specular,
         capture_limit,
     )
 end
@@ -504,6 +536,7 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     end
     st._drift_contact === nothing || (st._drift_contact[] = nothing)
     st._inflow === nothing || (st._inflow[] = inflow)
+    st._specular === nothing || (st._specular[] = nothing)
     st.initialized[] = true
     return st
 end
@@ -1463,6 +1496,13 @@ function _ye_validate_drift_contact(st::YeeElectromagneticPIC{T}, contact, ledge
     return nothing
 end
 
+function _ye_first_live_kick(st, fields, ps, p, factor, half)
+    E, B = _ye_gather(fields, ps.x[1][p], st.g, st.shape)
+    u = _yee_particle_half_kick(ntuple(c -> ps.v[c][p], 3), E, B, factor, half)
+    all(isfinite, u) || throw(ArgumentError("electromagnetic first kick does not round finite"))
+    return u
+end
+
 function _ye_finish_live_kick!(st, candidates, fields, factors, half)
     for (candidate, factor) in zip(candidates, factors), p in eachindex(candidate.weight)
         E, B = _ye_gather(fields, candidate.x[1][p], st.g, st.shape)
@@ -1533,6 +1573,8 @@ function _ye_drift_endpoint(::Type{T}, exact, limit) where {T}
         throw(ArgumentError("a surviving electromagnetic endpoint rounds onto a plate"))
     return stored
 end
+
+include("yee_specular_drift.jl")
 
 function _ye_drift_capture!(
     st::YeeElectromagneticPIC{T},
@@ -1901,7 +1943,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             _ye_validate_drift_contact(st, st._drift_contact[], capture_history, st.last_dt[])
         end
     end
-    if capture_enabled
+    if capture_enabled || st._specular !== nothing
         _ye_admit_rest(st, species, tau)
     else
         _ye_admit_step(st, species, tau, oldenergy)
@@ -1932,44 +1974,56 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     plan = clustered ? Tuple{_YeeLayerQ,Int,Int,Int}[] : nothing
     elapsed, tied = duration, false
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
-    for (s, (ps, candidate, factor)) in enumerate(zip(species, stage.candidates, factors)),
-        p in eachindex(ps.weight)
+    specular_contacts = if st._specular === nothing
+        for (s, (ps, candidate, factor)) in enumerate(zip(species, stage.candidates, factors)),
+            p in eachindex(ps.weight)
 
-        x = ps.x[1][p]
-        E, B = _ye_gather(before, x, g, st.shape)
-        u = _yee_particle_half_kick(ntuple(c -> ps.v[c][p], 3), E, B, factor, half)
-        all(isfinite, u) || throw(ArgumentError("electromagnetic first kick does not round finite"))
-        ideal = capture_enabled ? Q(x) + duration * Q(u[1]) : nothing
-        if drift_capture
-            if ideal <= 0 || ideal >= length_exact
-                side = ideal <= 0 ? 1 : 2
-                wall = side == 1 ? z : length_exact
-                hit = (wall - Q(x)) / Q(u[1])
-                if plan !== nothing
-                    length(plan) < st.max_drift_captures ||
-                        throw(ArgumentError("electromagnetic drift exceeds max_drift_captures"))
-                    push!(plan, (hit, s, p, side))
-                elseif capture === nothing || hit < elapsed
-                    capture, elapsed, tied = (s, p, side), hit, false
-                elseif hit == elapsed
-                    tied = true
+            x = ps.x[1][p]
+            u = _ye_first_live_kick(st, before, ps, p, factor, half)
+            ideal = capture_enabled ? Q(x) + duration * Q(u[1]) : nothing
+            if drift_capture
+                if ideal <= 0 || ideal >= length_exact
+                    side = ideal <= 0 ? 1 : 2
+                    wall = side == 1 ? z : length_exact
+                    hit = (wall - Q(x)) / Q(u[1])
+                    if plan !== nothing
+                        length(plan) < st.max_drift_captures ||
+                            throw(ArgumentError("electromagnetic drift exceeds max_drift_captures"))
+                        push!(plan, (hit, s, p, side))
+                    elseif capture === nothing || hit < elapsed
+                        capture, elapsed, tied = (s, p, side), hit, false
+                    elseif hit == elapsed
+                        tied = true
+                    end
                 end
+            elseif capture_enabled && (ideal <= 0 || ideal >= length_exact)
+                iszero(ideal) ||
+                    ideal == length_exact ||
+                    throw(ArgumentError("electromagnetic capture requires exact terminal contact"))
+                capture === nothing ||
+                    throw(ArgumentError("electromagnetic terminal contact must be unique"))
+                side = iszero(ideal) ? 1 : 2
+                capture = (s, p, side)
+                candidate.x[1][p] = side == 1 ? zero(T) : g.L[1]
+            else
+                candidate.x[1][p] = _ye_live_endpoint(x, u[1], tau, length_exact)
             end
-        elseif capture_enabled && (ideal <= 0 || ideal >= length_exact)
-            iszero(ideal) ||
-                ideal == length_exact ||
-                throw(ArgumentError("electromagnetic capture requires exact terminal contact"))
-            capture === nothing ||
-                throw(ArgumentError("electromagnetic terminal contact must be unique"))
-            side = iszero(ideal) ? 1 : 2
-            capture = (s, p, side)
-            candidate.x[1][p] = side == 1 ? zero(T) : g.L[1]
-        else
-            candidate.x[1][p] = _ye_live_endpoint(x, u[1], tau, length_exact)
+            for c = 1:3
+                candidate.v[c][p] = u[c]
+            end
         end
-        for c = 1:3
-            candidate.v[c][p] = u[c]
-        end
+        nothing
+    else
+        _ye_specular_drift!(
+            st._impulse,
+            st._charge_workspace,
+            st,
+            species,
+            stage.candidates,
+            before,
+            factors,
+            duration,
+        )
     end
     tied && throw(ArgumentError("electromagnetic drift capture requires a unique earliest hit"))
     next_stage, fields = stage, st._candidate
@@ -2016,17 +2070,19 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
                     _ye_live_endpoint(ps.x[1][p], candidate.v[1][p], tau, length_exact)
             end
         end
-        old, new = [ps.x[1] for ps in species], [ps.x[1] for ps in stage.candidates]
-        yee_longitudinal_impulse!(
-            st._impulse[1],
-            species,
-            old,
-            new,
-            g,
-            st._charge_workspace;
-            shape = st.shape,
-        )
-        _yee_transverse_impulse!(st._impulse, species, stage.candidates, g, st.shape, tau, old, new)
+        if specular_contacts === nothing
+            old, new = [ps.x[1] for ps in species], [ps.x[1] for ps in stage.candidates]
+            yee_longitudinal_impulse!(
+                st._impulse[1],
+                species,
+                old,
+                new,
+                g,
+                st._charge_workspace;
+                shape = st.shape,
+            )
+            _yee_transverse_impulse!(st._impulse, species, stage.candidates, g, st.shape, tau, old, new)
+        end
         _yee_candidate_step!(fields, before, g, tau, st.c, st._impulse)
         _ye_validate_fields(st, fields)
     end
@@ -2134,6 +2190,11 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     physical = _from_exact(T, change)
     all(isfinite, (defect, physical)) ||
         throw(ArgumentError("electromagnetic energy histories must round finite"))
+    specular_receipt = if specular_contacts === nothing
+        nothing
+    else
+        _ye_specular_snapshot(T, st.time[], before, species, specular_contacts)
+    end
     # Every required candidate, diagnostic and clock is complete before publication.
     if capture === nothing && !group_hit && transfer === nothing
         for (ps, candidate) in zip(species, stage.candidates)
@@ -2168,5 +2229,8 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     end
     drift_capture && (st._drift_contact[] = contact)
     inflow_commit === nothing || (inflow_commit.owner[] = inflow_commit.history)
+    if st._specular !== nothing && specular_receipt !== nothing
+        st._specular[] = specular_receipt
+    end
     return st
 end

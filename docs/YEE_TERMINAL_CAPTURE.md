@@ -1,4 +1,4 @@
-# Particle capture in bounded Yee electromagnetics
+# Particle boundaries in bounded Yee electromagnetics
 
 `YeeElectromagneticPIC` can retire one particle into an isolated conducting
 plate at a synchronized step boundary. It evolves both transverse
@@ -349,3 +349,55 @@ work, rollback, fresh-process continuation and resource usage still need
 runtime qualification. Profile acceptance also covers intervals crossing
 multiple knots, exact knot ends, delayed and completely inactive sources,
 mixed source order, capacity rejection and replay after the finite pulse.
+
+## Stationary specular particle walls
+
+Select `particle_boundary=:specular` on a closed 1D3V PEC grid with
+`conductive_layer=nothing`. Specular walls keep every marker in its population
+and leave the isolated free-plate charges fixed. The fixed external timestep,
+Maxwell CFL, rest bounds, and synchronized field and particle phase still
+apply.
+
+```julia
+state = YeeElectromagneticPIC(grid;
+    shape=YeeTriangularCloud(0.0625), particle_boundary=:specular)
+init!(state, particles)
+step!(state, particles, dt)
+wall = yee_electromagnetic_diagnostics(state, particles).specular_wall
+```
+
+The opening Boris half-kick sets the drift velocity `u`. Starting at `x`,
+a contact with wall coordinate `b` occurs at the exact elapsed time
+`(b - x)/uₓ`. The normal velocity changes sign at contact. The remaining
+drift travels in the opposite direction with the same transverse velocity.
+Each marker can reflect at most once in the step. A contact exactly at the
+closing time, a second contact, or a final center that rounds onto a plate
+rejects the complete step.
+
+The incoming and outgoing pieces share the exact wall position and use the
+once-rounded interior closing center for deposition. For a marker of charge
+`Q=q*w`, the longitudinal impulse on an edge is the sum of signed cumulative
+cloud differences on those pieces. The wall contributions cancel exactly,
+leaving `Q*(Aₑ(x_close) - Aₑ(x_open))`. Each transverse component integrates
+the same nodal cloud over both pieces with their own elapsed times and the
+common transverse drift velocity. All contributions to each stored current
+entry are summed before rounding. The field advances through one full
+Maxwell step, and the final Boris half-kick uses the resulting field and the
+reflected drift velocity. Contact times describe this split map.
+
+After the first accepted step, `wall.contacts` gives the latest contacts in
+population and marker order, with the particle ID and tag, side, elapsed
+time, signed normal momentum given to the wall, and signed position
+rounding `x_stored - x_ideal`. The wall receives `2*m*w*uₓ`, negative at
+the left wall and positive at the right wall for positive-weight markers.
+The stored sign change has zero kinetic-energy defect. `wall.wall_momentum`
+and `wall.wall_work` are left/right pairs, with exactly zero work at each
+stationary wall. Field source work and physical energy changes retain their
+separate diagnostics.
+
+Raw and archived specular checkpoints use schema 10. The last accepted
+step retains the opening fields, positions, and velocities. During restore
+these values reproduce both kicks, the represented current and fields, the
+closing particles, the energy histories, and the contact receipt before any
+public state changes. Resume using the same specular configuration. Schema 10
+stores only the last step's wall receipt.

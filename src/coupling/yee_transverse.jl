@@ -65,40 +65,49 @@ function _yee_transverse_impulse!(
         iszero(charge) && continue
         x, y = _exact_rational(before[p]), _exact_rational(after[p])
         factors = ntuple(c -> charge * tau * _exact_rational(motion.v[c+1][p]) / delta, 2)
-        all(iszero, factors) && continue
-        nodes = _yee_cloud_node_span(x, y, h, a, g.n[1])
-        first_node = first(nodes)
-        if x == y
-            previous = _yee_cloud_R(x - (first_node - 1) * h, a, twoa2)
-            current = _yee_cloud_R(x - first_node * h, a, twoa2)
-            for node in nodes
-                following = _yee_cloud_R(x - (node + 1) * h, a, twoa2)
-                coefficient = (previous - 2 * current + following) / h
-                for c = 1:2
-                    sums[c][node+1] += factors[c] * coefficient
-                end
-                previous, current = current, following
+        _yee_add_transverse_segment!(sums, x, y, factors, h, a, twoa2, path_denom, g.n[1])
+    end
+    return _yee_store_transverse_impulse!(out, sums, T)
+end
+
+function _yee_add_transverse_segment!(sums, x, y, factors, h, a, twoa2, path_denom, n)
+    all(iszero, factors) && return nothing
+    nodes = _yee_cloud_node_span(x, y, h, a, n)
+    first_node = first(nodes)
+    if x == y
+        previous = _yee_cloud_R(x - (first_node - 1) * h, a, twoa2)
+        current = _yee_cloud_R(x - first_node * h, a, twoa2)
+        for node in nodes
+            following = _yee_cloud_R(x - (node + 1) * h, a, twoa2)
+            coefficient = (previous - 2 * current + following) / h
+            for c = 1:2
+                sums[c][node+1] += factors[c] * coefficient
             end
-        else
-            previous_x = _yee_cloud_path_primitive(x - (first_node - 1) * h, a, path_denom)
-            current_x = _yee_cloud_path_primitive(x - first_node * h, a, path_denom)
-            previous_y = _yee_cloud_path_primitive(y - (first_node - 1) * h, a, path_denom)
-            current_y = _yee_cloud_path_primitive(y - first_node * h, a, path_denom)
-            scale = inv(y - x)
-            for node in nodes
-                following_x = _yee_cloud_path_primitive(x - (node + 1) * h, a, path_denom)
-                following_y = _yee_cloud_path_primitive(y - (node + 1) * h, a, path_denom)
-                primitive_x = (previous_x - 2 * current_x + following_x) / h
-                primitive_y = (previous_y - 2 * current_y + following_y) / h
-                coefficient = (primitive_y - primitive_x) * scale
-                for c = 1:2
-                    sums[c][node+1] += factors[c] * coefficient
-                end
-                previous_x, current_x = current_x, following_x
-                previous_y, current_y = current_y, following_y
+            previous, current = current, following
+        end
+    else
+        previous_x = _yee_cloud_path_primitive(x - (first_node - 1) * h, a, path_denom)
+        current_x = _yee_cloud_path_primitive(x - first_node * h, a, path_denom)
+        previous_y = _yee_cloud_path_primitive(y - (first_node - 1) * h, a, path_denom)
+        current_y = _yee_cloud_path_primitive(y - first_node * h, a, path_denom)
+        scale = inv(y - x)
+        for node in nodes
+            following_x = _yee_cloud_path_primitive(x - (node + 1) * h, a, path_denom)
+            following_y = _yee_cloud_path_primitive(y - (node + 1) * h, a, path_denom)
+            primitive_x = (previous_x - 2 * current_x + following_x) / h
+            primitive_y = (previous_y - 2 * current_y + following_y) / h
+            coefficient = (primitive_y - primitive_x) * scale
+            for c = 1:2
+                sums[c][node+1] += factors[c] * coefficient
             end
+            previous_x, current_x = current_x, following_x
+            previous_y, current_y = current_y, following_y
         end
     end
+    return nothing
+end
+
+function _yee_store_transverse_impulse!(out, sums, ::Type{T}) where {T}
     for c = 1:2, i in eachindex(out[c+1])
         value = _from_exact(T, sums[c][i])
         isfinite(value) || throw(ArgumentError("Yee transverse impulse does not round finite"))
