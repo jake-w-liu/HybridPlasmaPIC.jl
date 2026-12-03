@@ -15,6 +15,7 @@ end
 
 struct _SlabPairRelaxation{T,R}
     rate::T
+    weighted::Bool
     rng::Random.Xoshiro
     trial_rng::Random.Xoshiro
     mu::Vector{Vector{T}}
@@ -36,28 +37,31 @@ _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
 )
 _sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pair_report(R)
 
-function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g, mirror) where {T}
+function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g, mirror, weighted::Bool) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
     stored = _require_finite_positive_real("gyrocentre pair collision rate", rate, T)
     rng isa Random.Xoshiro ||
         throw(ArgumentError("active gyrocentre pair relaxation requires an explicit Xoshiro"))
     _validate_collisional_rng(rng)
-    for population in owners
-        first_positive = findfirst(_stored_positive, population.weight)
-        first_positive === nothing && continue
-        weight = population.weight[first_positive]
-        all(w -> iszero(w) || w == weight, population.weight) || throw(
-            ArgumentError(
-                "gyrocentre pair relaxation requires equal positive weights within each population",
-            ),
-        )
+    if !weighted
+        for population in owners
+            first_positive = findfirst(_stored_positive, population.weight)
+            first_positive === nothing && continue
+            weight = population.weight[first_positive]
+            all(w -> iszero(w) || w == weight, population.weight) || throw(
+                ArgumentError(
+                    "gyrocentre pair relaxation requires equal positive weights within each population",
+                ),
+            )
+        end
     end
     count = maximum(counts)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     report = _sg_zero_pair_report(mirror === nothing ? _SlabPairReport : _SlabMirrorPairReport)
     return _SlabPairRelaxation(
         stored,
+        weighted,
         deepcopy(rng),
         deepcopy(rng),
         [zeros(T, n) for n in counts],
@@ -87,12 +91,12 @@ function _sg_pair_sample(rng, ::Type{T}) where {T}
     end
 end
 
-function _sg_pair_parallel(::Type{T}, mean, offset, internal) where {T}
+function _sg_pair_parallel(::Type{T}, mean, target_a, target_b, max_difference_squared) where {T}
     Q = _exact_rational
-    a, b = _from_exact(T, mean + offset), _from_exact(T, mean - offset)
+    a, b = _from_exact(T, target_a), _from_exact(T, target_b)
     isfinite(a) && isfinite(b) ||
         throw(ArgumentError("relaxed gyrocentre pair velocity is not representable"))
-    if ((Q(a) - Q(b)) / 2)^2 > internal
+    if (Q(a) - Q(b))^2 > max_difference_squared
         # Both nearest stores are at most one representable step outwards.
         # Adjacent stores have no distinct inward pair. Use the rounded mean.
         lo, hi = nextfloat(min(a, b)), prevfloat(max(a, b))
@@ -107,19 +111,66 @@ function _sg_pair_parallel(::Type{T}, mean, offset, internal) where {T}
     return a, b
 end
 
+function _sg_pair_moments(::Type{T}, target_a, target_b) where {T}
+    ma, mb = _from_exact(T, target_a), _from_exact(T, target_b)
+    isfinite(ma) && isfinite(mb) && ma >= 0 && mb >= 0 ||
+        throw(ArgumentError("relaxed gyrocentre pair moment is not representable"))
+    return ma, mb
+end
+
 function _sg_pair_row(::Type{T}, va, vb, B, mass, internal, rng) where {T}
     Q = _exact_rational
     x, split = _sg_pair_sample(rng, T)
     mean = (Q(va) + Q(vb)) / 2
     offset = x * _scaled_positive_rational_root(T, internal, RoundDown)
-    a, b = _sg_pair_parallel(T, mean, offset, internal)
+    a, b = _sg_pair_parallel(T, mean, mean + offset, mean - offset, 4 * internal)
     leftover = mass * (internal - ((Q(a) - Q(b)) / 2)^2) / B
     leftover >= 0 ||
         throw(ArgumentError("gyrocentre pair exceeds its original relative kinetic energy"))
-    ma, mb = _from_exact(T, split * leftover), _from_exact(T, (1 - split) * leftover)
-    isfinite(ma) && isfinite(mb) ||
-        throw(ArgumentError("relaxed gyrocentre pair moment is not representable"))
+    ma, mb = _sg_pair_moments(T, split * leftover, (1 - split) * leftover)
     return a, b, ma, mb
+end
+
+function _sg_weighted_pair_row(
+    ::Type{T},
+    velocity_a::T,
+    velocity_b::T,
+    moment_a::T,
+    moment_b::T,
+    wa::_SlabPitchQ,
+    wb::_SlabPitchQ,
+    B::_SlabPitchQ,
+    mass::_SlabPitchQ,
+    rng::Random.Xoshiro,
+) where {T<:Union{Float32,Float64}}
+    Q = _exact_rational
+    va, vb, mua, mub = Q(velocity_a), Q(velocity_b), Q(moment_a), Q(moment_b)
+    total_weight = wa + wb
+    mean = (wa * va + wb * vb) / total_weight
+    # The centre energy is fixed by momentum. The reduced weight gives the
+    # coefficient of the squared separation in the remaining energy.
+    parallel_scale = mass * wa * wb / (2 * total_weight)
+    internal = parallel_scale * (va - vb)^2 + B * (wa * mua + wb * mub)
+    max_difference_squared = internal / parallel_scale
+    x, split = _sg_pair_sample(rng, T)
+    difference = x * _scaled_positive_rational_root(T, max_difference_squared, RoundDown)
+    a, b = _sg_pair_parallel(
+        T,
+        mean,
+        mean + wb * difference / total_weight,
+        mean - wa * difference / total_weight,
+        max_difference_squared,
+    )
+    aq, bq = Q(a), Q(b)
+    leftover = internal - parallel_scale * (aq - bq)^2
+    leftover >= 0 ||
+        throw(ArgumentError("gyrocentre pair exceeds its original relative kinetic energy"))
+    ma, mb = _sg_pair_moments(T, split * leftover / (B * wa), (1 - split) * leftover / (B * wb))
+    energy =
+        mass * (wa * (aq^2 - va^2) + wb * (bq^2 - vb^2)) / 2 +
+        B * (wa * (Q(ma) - mua) + wb * (Q(mb) - mub))
+    impulse = mass * (wa * (aq - va) + wb * (bq - vb))
+    return a, b, ma, mb, energy, impulse
 end
 
 # Fixed parallel velocities keep each marker's spatial symplectic term and
@@ -187,14 +238,31 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                 rand(rng, T) < probability || continue
                 weight = Q(population.weight[a])
                 if mirror === nothing
-                    internal = ((Q(va) - Q(vb)) / 2)^2 + B * (Q(mua) + Q(mub)) / mass
-                    na, nb, ma, mb = _sg_pair_row(T, va, vb, B, mass, internal, rng)
-                    energy +=
-                        weight * (
-                            mass * (Q(na)^2 + Q(nb)^2 - Q(va)^2 - Q(vb)^2) / 2 +
-                            B * (Q(ma) + Q(mb) - Q(mua) - Q(mub))
+                    if work.weighted && population.weight[a] != population.weight[b]
+                        na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
+                            T,
+                            va,
+                            vb,
+                            mua,
+                            mub,
+                            weight,
+                            Q(population.weight[b]),
+                            B,
+                            mass,
+                            rng,
                         )
-                    impulse += weight * mass * (Q(na) + Q(nb) - Q(va) - Q(vb))
+                        energy += de
+                        impulse += dp
+                    else
+                        internal = ((Q(va) - Q(vb)) / 2)^2 + B * (Q(mua) + Q(mub)) / mass
+                        na, nb, ma, mb = _sg_pair_row(T, va, vb, B, mass, internal, rng)
+                        energy +=
+                            weight * (
+                                mass * (Q(na)^2 + Q(nb)^2 - Q(va)^2 - Q(vb)^2) / 2 +
+                                B * (Q(ma) + Q(mb) - Q(mua) - Q(mub))
+                            )
+                        impulse += weight * mass * (Q(na) + Q(nb) - Q(va) - Q(vb))
+                    end
                     row.vpar[a], row.vpar[b] = na, nb
                 else
                     za, zb = row.X[3][a], row.X[3][b]

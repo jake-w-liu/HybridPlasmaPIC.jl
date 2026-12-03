@@ -451,9 +451,10 @@ usual field pairing diagnostic or establish a total-energy theorem.
 
 Pass a positive `pair_collision_rate` and an explicit `collision_rng::Xoshiro`
 in the electrostatic slab. The source supports both electron
-responses and both polarization discretizations. Each population must have
-equal positive number weights among its colliding markers. Other populations
-can use different weights. Zero-weight tracers are outside the pairing pool.
+responses and both polarization discretizations. The default
+`pair_collision_weighting=:equal` requires equal positive number weights
+within each population. `pair_collision_weighting=:weighted` admits unequal
+weights in the constant guide. Zero-weight tracers are outside the pairing pool.
 The model admits just one collision policy per run.
 
 ```julia
@@ -498,6 +499,35 @@ If the velocity stores would exceed the budget, the inward stores are
 used, or the rounded mean when no distinct inward pair exists. The
 moment stores use the available relative energy and must remain
 nonnegative and finite.
+
+### Unequal weights in a constant guide
+
+Add `pair_collision_weighting=:weighted` to the example to allow distinct
+positive weights in each population of the constant-guide electrostatic
+simulation. Pairs still come from one cell and one population, so both
+markers have the same physical mass `m`. With weights `w₁,w₂`, define
+`W=w₁+w₂`, the weighted centre velocity `u=(w₁*v₁+w₂*v₂)/W`, the reduced
+weight `λ=w₁*w₂/W` and the parallel difference `d=v₁-v₂`. The kinetic energy
+above the centre energy `m*W*u²/2` is
+
+`H=m*λ*d²/2+B₀*(w₁*mu₁+w₂*mu₂)`.
+
+Fixing `u` preserves the macro-pair parallel momentum `m*W*u`. The
+change from `(v₁,v₂)` to `(u,d)` has unit absolute determinant, and
+changing from magnetic moments to their weighted energies has a constant
+Jacobian. The signed difference `d′=x*sqrt(2H/(m*λ))` therefore uses the
+same density proportional to `1-x²`. The update sets
+`v₁′=u+(w₂/W)*d′` and `v₂′=u-(w₁/W)*d′`. It splits the remaining
+perpendicular energy uniformly and divides each share by its own `B₀*wᵢ`.
+The exact-real law preserves weighted parallel momentum and kinetic energy
+and gives a mean relative parallel energy of `H/5`.
+
+The stored update uses a downward-rounded scaled root and checks the
+relative budget after storing the velocities. It assigns the remaining
+energy to nonnegative moments and records the actual signed differences
+in total kinetic energy and parallel momentum using both weights. A
+pair with identical weights follows the equal-weight update and draw
+sequence. The weights themselves stay fixed.
 
 ### Mirror-guide perpendicular energy exchange
 
@@ -699,7 +729,7 @@ velocities from the detached canonical phase and applies the original
 projected Ampère row to the incoming A∥. The completed endpoint energy
 is recomputed before the incoming phase publishes.
 
-Constant-guide electrostatic pair relaxation uses schema 9. The payload
+Equal-weight constant-guide pair relaxation uses schema 9. The payload
 binds the pair law and rate, the electron response and the polarization
 discretization. It retains the advanced Xoshiro and the represented
 collision receipt. Restore validates the pair count and receipt, rebuilds
@@ -710,7 +740,12 @@ Planar and full-vector mirror pair exchange uses schema 10 with the frozen
 parallel source policy, mirror geometry, advanced Xoshiro, and perpendicular
 transfer receipt. Restore checks that the stored parallel rounding is zero,
 rebuilds the local mirror rings, and validates the accepted phase against the
-same field equations. The constant-guide law retains schema 9.
+same field equations.
+
+Weighted constant-guide pair relaxation uses schema 11. Restore requires
+the weighted policy, matching fixed per-marker weights and the original
+Julia runtime and platform. It uses the same detached stream, receipt,
+ring reconstruction and field validation as the equal-weight restart.
 
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
@@ -726,11 +761,13 @@ Pair relaxation awaits Julia qualification on the minimum and latest
 supported runtimes. Check the `H/5` parallel energy share, uneven cell
 occupancy, exact represented work and momentum receipts, finite-radius
 field refresh, rejected-step rollback and raw/archive continuation.
+For weighted pairs, check both weight orderings, large weight ratios,
+the equal-weight limit and rejection of mismatched policy or fixed weights.
 For mirrors, also check perpendicular sharing at unequal local magnitudes,
 exactly unchanged source-half parallel momenta and `B*par`, separate
 transfer and rounding receipts, and refresh using the actual local radii.
-Unequal-weight, interspecies, mirror parallel thermalization and
-electromagnetic pair relaxation remain open.
+Weighted mirror exchange, interspecies relaxation, mirror parallel
+thermalization and electromagnetic pair relaxation remain open.
 
 The electromagnetic slab awaits actual Julia qualification on minimum
 and latest supported runtimes. The physics cases include a manufactured

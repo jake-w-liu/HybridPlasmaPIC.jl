@@ -195,8 +195,9 @@ include("slab_gyrokinetic_pairs.jl")
 """
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
                       field_rtol=sqrt(eps(T)), field_atol=0,
-                      pitch_collision_rate=0, pair_collision_rate=0, collision_rng=nothing, mirror_amplitude=0,
-                      mirror_y_amplitude=0, permeability=nothing, ampere_atol=0,
+                      pitch_collision_rate=0, pair_collision_rate=0, pair_collision_weighting=:equal,
+                      collision_rng=nothing, mirror_amplitude=0, mirror_y_amplitude=0,
+                      permeability=nothing, ampere_atol=0,
                       polarization=permeability === nothing ? :reference : :local_perpendicular)
 
 Collective 3D periodic CPU full-f positive-ion gyrokinetics with equilibrium
@@ -209,8 +210,10 @@ A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
 enable local test-particle pitch diffusion at fixed gyrocentre position and
 local magnetic magnitude, for either geometry and field response.
 A positive `pair_collision_rate` uses cell-local, equal-weight conservative
-pair relaxation in the electrostatic slab, with an explicit Xoshiro. A static
-mirror guide exchanges perpendicular energy at fixed parallel velocities.
+pair relaxation in the electrostatic slab, with an explicit Xoshiro. In a
+constant guide, `pair_collision_weighting=:weighted` allows unequal positive
+weights within a population. A static mirror guide exchanges perpendicular
+energy at fixed parallel velocities with equal weights.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -507,6 +510,7 @@ function SlabGyrokineticPIC(
     field_atol = zero(T),
     pitch_collision_rate::Real = zero(T),
     pair_collision_rate::Real = zero(T),
+    pair_collision_weighting::Symbol = :equal,
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
     mirror_y_amplitude::Real = zero(T),
@@ -576,6 +580,12 @@ function SlabGyrokineticPIC(
     else
         nothing
     end
+    pair_collision_weighting in (:equal, :weighted) ||
+        throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
+    weighted_pair = pair_collision_weighting === :weighted
+    weighted_pair && (iszero(pair_collision_rate) || mirror !== nothing) && throw(
+        ArgumentError("weighted gyrocentre pairs require active relaxation in a constant guide"),
+    )
     pitch, pair = if iszero(pair_collision_rate)
         _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing
     else
@@ -583,7 +593,10 @@ function SlabGyrokineticPIC(
             throw(ArgumentError("enable a single gyrocentre collision policy"))
         permeability === nothing ||
             throw(ArgumentError("gyrocentre pair relaxation requires an electrostatic slab"))
-        nothing, _sg_pair_setup(T, pair_collision_rate, collision_rng, owners, counts, g, mirror)
+        active_pair = _sg_pair_setup(
+            T, pair_collision_rate, collision_rng, owners, counts, g, mirror, weighted_pair
+        )
+        nothing, active_pair
     end
     if permeability !== nothing
         kinetic &&
