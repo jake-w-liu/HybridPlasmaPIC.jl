@@ -87,7 +87,10 @@ rounding separately and replays the latest impacted Cartesian trajectories.
 The staged kinetic ledger accumulates exact changes from the stored
 velocities during the marker traversal. It compares that total against
 the independently admitted wall receipts. This removes two whole-species
-kinetic scans. Hosted runtime and allocation measurements are pending.
+kinetic scans. Material drift and restart replay also share the mesh's
+exact anchor budget across markers. Raw and archive writes replay the
+detached checkpoint once through the canonical writer. Hosted runtime and
+allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
 The bounded 1D3V Yee integration also stages independent passive restitution
 at each PEC plate. Schema 11 replays both drift legs, the same three current
