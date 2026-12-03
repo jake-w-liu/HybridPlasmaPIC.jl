@@ -1,12 +1,13 @@
 using HybridPlasmaPIC: TPSSurface, TPSSurfaceWaves
 include("io.jl")
+include("branch_mesh.jl")
 
 function generate_maxwell(out)
     W, Family = TPSSurfaceWaves, TPSSurface.MatchedFamily
     publish(out) do stage
         tm, ions, tensors = NamedTuple[], NamedTuple[], NamedTuple[]
         for (U, d, ka, cs, alphas) in (
-            (0.65, 0.9, (0.03, 0.045, 0.06, 0.075, 0.1, 0.12), (400.0,), (1, 0, -1)),
+            (0.65, 0.9, principal_tm_mesh(), (400.0,), (1, 0, -1)),
             (0.5, 0.75, (0.015, 0.03, 0.06, 0.1), (400.0, 500.0, 2000.0), (1, 0)),
         )
             for alpha in alphas, a in ka, s in (1, -1)
