@@ -3,7 +3,7 @@ const _YeeTensorSourceReceipt =
     NamedTuple{(:last, :cumulative),NTuple{2,NTuple{2,_YeeColdElectronQ}}}
 
 struct _YeeElectronTensor{T,R,S}
-    isotropization_rate::R
+    pressure_relaxation::R
     pressure::NTuple{6,Vector{T}}
     half::NTuple{6,Vector{T}}
     advected::NTuple{6,Vector{T}}
@@ -14,22 +14,34 @@ struct _YeeElectronTensor{T,R,S}
     source_inputs::S
 end
 
+struct _YeeTenMomentGyrotropization{T}
+    rate::T
+end
+
+struct _YeeTenMomentGyrotropicRetention
+    value::_YeeColdElectronQ
+end
+
 function _yee_ten_moment_zero_source()
     z = zero(_YeeColdElectronQ)
     return (last = (z, z), cumulative = (z, z))
 end
 
 _yee_ten_moment_relaxation_inactive(rate::Real) = _particle_stored_zero(rate)
-_yee_ten_moment_relaxation_inactive(::NamedTuple) = false
+_yee_ten_moment_relaxation_inactive(::Union{NamedTuple,_YeeTenMomentGyrotropization}) = false
 
 function _yee_ten_moment_rate(value::Real, ten_moment, ::Type{T}) where {T}
+    return _yee_ten_moment_fixed_rate("electron isotropization rate", value, ten_moment, T)
+end
+
+function _yee_ten_moment_fixed_rate(name, value::Real, ten_moment, ::Type{T}) where {T}
     isfinite(value) && _stored_nonnegative(value) ||
-        throw(ArgumentError("electron isotropization rate must be finite and nonnegative"))
+        throw(ArgumentError("$name must be finite and nonnegative"))
     _particle_stored_zero(value) && return zero(T)
-    ten_moment || throw(ArgumentError("electron isotropization requires ten_moment=true"))
-    rate = _require_finite_nonnegative_real("electron isotropization rate", value, T)
+    ten_moment || throw(ArgumentError("$name requires ten_moment=true"))
+    rate = _require_finite_nonnegative_real(name, value, T)
     !_particle_stored_zero(rate) ||
-        throw(ArgumentError("nonzero electron isotropization rate must be representable"))
+        throw(ArgumentError("nonzero $name must be representable"))
     return rate
 end
 
@@ -50,10 +62,20 @@ function _yee_ten_moment_rate(spec::NamedTuple, ten_moment, ::Type{T}) where {T}
     return (; coefficient, maximum_rate)
 end
 
+_yee_ten_moment_relaxation_setting(rate::Real) = (electron_isotropization_rate = rate,)
+_yee_ten_moment_relaxation_setting(rate::NamedTuple) = (electron_isotropization_law = rate,)
+_yee_ten_moment_relaxation_setting(law::_YeeTenMomentGyrotropization) =
+    (electron_gyrotropization_rate = law.rate,)
+
+_yee_ten_moment_source_policy(::Real) = :cayley_positive_rational_isotropization
+_yee_ten_moment_source_policy(::NamedTuple) = :cayley_density_temperature_isotropization_v1
+_yee_ten_moment_source_policy(::_YeeTenMomentGyrotropization) =
+    :cayley_positive_rational_gyrotropization_v1
+
 function _yee_ten_moment_workspace(n, rate, keep_final, ::Type{T}) where {T}
     pressure() = ntuple(_ -> zeros(T, n), Val(6))
     exact() = ntuple(_ -> Vector{_YeeColdElectronQ}(undef, n), Val(6))
-    source_inputs = if rate isa NamedTuple
+    source_inputs = if rate isa Union{NamedTuple,_YeeTenMomentGyrotropization}
         first = (
             density = zeros(T, n),
             pressure = pressure(),
@@ -184,6 +206,12 @@ function _yee_ten_moment_deviator_retention(rate::Real, duration)
     return _yee_ten_moment_relaxation(_exact_rational(rate) * duration)
 end
 
+function _yee_ten_moment_deviator_retention(law::_YeeTenMomentGyrotropization, duration)
+    return _YeeTenMomentGyrotropicRetention(
+        _yee_ten_moment_deviator_retention(law.rate, duration),
+    )
+end
+
 function _yee_ten_moment_deviator_retention(rate::NamedTuple, duration)
     bound = rate.maximum_rate
     maximum = bound === nothing ? nothing : _exact_rational(bound)
@@ -196,6 +224,8 @@ function _yee_ten_moment_deviator_retention(rate::NamedTuple, duration)
 end
 
 _yee_ten_moment_node_retention(retention::_YeeColdElectronQ, trace, density, T) = retention
+_yee_ten_moment_node_retention(law::_YeeTenMomentGyrotropicRetention, trace, density, T) =
+    law.value
 function _yee_ten_moment_node_retention(law::NamedTuple, trace, density, ::Type{T}) where {T}
     # θ = tr(P)/(3n), so the exact square of C*n/θ^(3/2) is
     # 27*C^2*n^5/tr(P)^3. The widened root avoids overflow/underflow
@@ -237,6 +267,22 @@ function _yee_ten_moment_rotate(P, B, scale)
     end
 end
 
+function _yee_ten_moment_gyrotropic_target(P, B, trace)
+    bx, by, bz = B
+    xx, yy, zz, xy, xz, yz = P
+    norm_squared = sum(abs2, B)
+    parallel =
+        (xx * bx^2 + yy * by^2 + zz * bz^2 + 2 * (xy * bx * by + xz * bx * bz + yz * by * bz)) /
+        norm_squared
+    perpendicular = (trace - parallel) / 2
+    coefficient = (parallel - perpendicular) / norm_squared
+    return map(_YEE_PRESSURE_COMPONENTS) do indices
+        row, col = indices
+        axis_part = coefficient * B[row] * B[col]
+        row == col ? perpendicular + axis_part : axis_part
+    end
+end
+
 function _yee_ten_moment_source_row!(
     dest,
     source,
@@ -250,7 +296,12 @@ function _yee_ten_moment_source_row!(
     xx, yy, zz, xy, xz, yz = map(component -> component[i], source)
     isotropic = xx == yy == zz && iszero(xy) && iszero(xz) && iszero(yz)
     no_rotation = all(iszero, B)
-    if isotropic || (no_rotation && retention isa _YeeColdElectronQ && isone(retention))
+    if isotropic || (
+        no_rotation && (
+            retention isa _YeeTenMomentGyrotropicRetention ||
+            (retention isa _YeeColdElectronQ && isone(retention))
+        )
+    )
         for c in eachindex(dest)
             dest[c][i] = source[c][i]
         end
@@ -262,6 +313,11 @@ function _yee_ten_moment_source_row!(
     retained = _yee_ten_moment_node_retention(retention, trace, density, T)
     updated = if isone(retained)
         rotated
+    elseif retention isa _YeeTenMomentGyrotropicRetention
+        # The gyrotropic projection commutes with the Cayley rotation about B.
+        target = _yee_ten_moment_gyrotropic_target(P, B, trace)
+        relaxed = 1 - retained
+        map((a, b) -> retained * a + relaxed * b, rotated, target)
     else
         # Isotropy commutes with the magnetic rotation. Keep both terms exact
         # until the shared storage step.
@@ -288,7 +344,7 @@ function _yee_ten_moment_replay_half!(
     energy = zero(_YeeColdElectronQ)
     for i in eachindex(density)
         b = _cold_node_magnetic(fields, i, _cold_previous(i, length(density)))
-        n = retention isa _YeeColdElectronQ ? nothing : _exact_rational(density[i])
+        n = retention isa NamedTuple ? _exact_rational(density[i]) : nothing
         energy += _yee_ten_moment_source_row!(dest, before, i, b, scale, retention, n, T)
     end
     return energy
@@ -353,7 +409,7 @@ function _yee_ten_moment_validate_source_inputs(
         throw(ArgumentError("ten-moment opening pressure differs from its energy history"))
 
     h, dx = _exact_rational(dt), _exact_rational(only(model.g.dx))
-    retention = _yee_ten_moment_deviator_retention(tensor.isotropization_rate, h / 2)
+    retention = _yee_ten_moment_deviator_retention(tensor.pressure_relaxation, h / 2)
     scale = (_exact_rational(model.electron_charge) / _exact_rational(model.electron_mass)) * h / 4
     replay = map(similar, first.pressure)
     after = _yee_ten_moment_replay_half!(
@@ -663,7 +719,7 @@ function _yee_fluid_validate_heat(
         _electron_fluid_sound_squared(model, density, replay, mass),
     )
     before_source = before_heat + storage
-    retention = _yee_ten_moment_deviator_retention(model._tensor.isotropization_rate, h / 2)
+    retention = _yee_ten_moment_deviator_retention(model._tensor.pressure_relaxation, h / 2)
     scale = (_exact_rational(model.electron_charge) / mass) * h / 4
     after_source =
         _yee_ten_moment_replay_half!(replay, replay, density, fields, retention, scale, T)
