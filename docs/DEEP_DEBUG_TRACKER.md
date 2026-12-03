@@ -111,6 +111,19 @@ Adaptive Hall heat now stages periodic Cartesian tensor transport on
 exact leaf overlaps. These implementations have source review.
 Their direct runtime, replay and resource gates remain open.
 [Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#constant-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
+The mixed-wall preflight reported 12 package-located checks on both
+runtimes for a possibly absent RNG captured by the axis loop. Minimum
+Julia also found an extra tuple conversion through the wall constructor.
+The repair dispatches deterministic and diffuse contacts before forming
+their axis loops and binds the normalized face pair type. Requalification
+is queued.
+[Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
+The native isothermal CIC hybrid now has a global-cell Coulomb source
+with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
+PIC adds periodic TSC with the same stencil for charge and both force
+gathers. Both additions have source review. Actual-rank and NVIDIA runtime
+and restart qualification remain open.
+[Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.

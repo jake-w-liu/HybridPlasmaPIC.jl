@@ -300,7 +300,11 @@ function _aep_checkpoint_payload(model)
                     wall_laws = deepcopy(model.wall_laws),
                     wall_seed = model.wall_seed,
                     wall_runtime = model.wall_seed === nothing ? nothing : _collisional_runtime(),
-                    wall_ledger = _aep_mixed_wall_ledger(model, (model._wall_events,), model._particles),
+                    wall_ledger = _aep_mixed_wall_ledger(
+                        model,
+                        (model._wall_events,),
+                        model._particles,
+                    ),
                 ),
             )
         elseif thermal

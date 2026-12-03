@@ -2,8 +2,8 @@
 
 `cuda_electrostatic_stepper` advances the periodic electrostatic
 Vlasov–Poisson system on one NVIDIA device. It supports D1/3V Float64
-particles, CIC scatter and gather, a uniform fixed background charge, and
-any fixed ordered combination of positive, negative or neutral mobile
+particles, matched CIC or TSC scatter and gather, a uniform fixed background
+charge, and any fixed ordered combination of positive, negative or neutral mobile
 species. The CUDA extension owns device fields, cuFFT plans and candidate
 particle storage.
 
@@ -21,7 +21,7 @@ dev(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
 electrons = ParticleSet{1,Float64}(map(dev, p.x), map(dev, p.v),
     dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m)
 st = cuda_electrostatic_stepper((N,), (L,), electrons;
-    dt=1e-3, background_charge=1.0)
+    dt=1e-3, background_charge=1.0, shape=TSC())
 init!(st)
 step!(st)
 budget = cuda_electrostatic_host_diagnostics(st)
@@ -33,7 +33,14 @@ transport. The example supplies no general stability or accuracy bound.
 
 ## Device map and periodic charge
 
-Each species deposits nonnegative number weights into its own CIC number
+The default `shape=CIC()` couples to two adjacent grid nodes.
+`shape=TSC()` uses three consecutive nodes around the nearest grid node,
+with ties to the even node in zero-based indices. All support nodes wrap
+periodically. The scatter and both electric half-kick gathers use the
+same represented stencil weights. On a two-node mesh, two support entries
+can address the same node and both contributions enter the scatter and gather.
+
+Each species deposits nonnegative number weights into its own number
 density using a device atomic scatter. The number density is divided by the
 represented cell width, multiplied by the signed species charge, and added
 to the charge grid in population order. The raw grid includes the fixed
@@ -95,22 +102,22 @@ claim of discrete total-energy conservation.
 ## Restart and qualification
 
 `save_checkpoint(path, st)` and `archive_run(path, st; rng_seed=...)` write the
-same ordinary host payload using distinct electrostatic schema 1. Saved
-state includes actual integer positions and velocities, signed species
-configuration, all provenance leaves, raw charge, electric field, represented
-Poisson multiplier and fixed step history. The archive seed records
+same ordinary host payload. CIC uses its original electrostatic schema 1
+and TSC uses schema 2. Saved state includes actual integer positions and
+velocities, signed species configuration, all provenance leaves, raw charge,
+electric field, represented Poisson multiplier and fixed step history. The archive seed records
 provenance. The model owns no RNG. Atomic summation order and FFT rounding
 can vary across GPU executions.
 
 `load_checkpoint!(st, path)` and `load_archive!(st, path)` prepare complete
 replacements on the bound device, validate and synchronize them, then
 publish without an implicit field solve or velocity adjustment. Matching
-geometry, background, timestep, species order and charge/mass are required.
+shape, geometry, background, timestep, species order and charge/mass are required.
 The saved counts can differ from the current counts. The run archive
 verifies its checksum before restoration.
 
-This source requires real NVIDIA kernel-lowering, numerical, continuation,
-failure and resource qualification. Scope ends at a single-device D1
-nonrelativistic electrostatic solver. Electromagnetic dynamics, other shapes
-and dimensions, relativistic motion, and multi-device coupling are separate
-capabilities.
+This source requires real NVIDIA qualification for kernel lowering,
+independent deposit and orbit references, even and odd grids, half-cell
+ties, wrapped and two-node support, changed-count raw and archive restart,
+failure and rollback, and resident transfer and allocation costs. Scope
+ends at a single-device D1 nonrelativistic electrostatic solver with CIC and TSC.

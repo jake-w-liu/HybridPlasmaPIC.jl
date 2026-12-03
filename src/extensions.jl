@@ -126,3 +126,6 @@ hybrid_diagnostics(args...; kwargs...) = _extension_missing(:pencilfft, :hybrid_
 
 distributed_collisional_empic(args...; kwargs...) =
     _extension_missing(:pencilfft, :distributed_collisional_empic)
+
+distributed_collisional_hybrid(args...; kwargs...) =
+    _extension_missing(:pencilfft, :distributed_collisional_hybrid)

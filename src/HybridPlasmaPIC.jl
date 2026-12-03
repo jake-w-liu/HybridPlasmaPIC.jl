@@ -591,6 +591,7 @@ export supported_extensions,
     distributed_electrostatic_pic,
     distributed_collisional_electrostatic_pic,
     distributed_collisional_empic,
+    distributed_collisional_hybrid,
     distributed_empic,
     distributed_hybrid,
     hybrid_diagnostics

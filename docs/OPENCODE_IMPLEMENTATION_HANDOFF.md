@@ -136,7 +136,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-001 · **Acceptance dependencies:** [P02](#p02), [P08](#p08), [P13](#p13).
 
-**Current state:** Actual-pencil ES/EM support [global-cell collision draw keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) and seeded replay on matching or changed pencil layouts. Runtime, broader solvers and device compositions remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Actual-pencil ES/EM support [global-cell collision draw keys](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) and seeded replay on matching or changed pencil layouts. The staged ideal isothermal CIC hybrid also uses global-cell keys and refreshes its carried force after collisions. Runtime, broader solvers and device compositions remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `ext/pencil_collisional_pic.jl`, `ext/pencil_collisional_empic.jl`, `ext/HybridPlasmaPICCUDAExt.jl`.
 
@@ -279,7 +279,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P12](#p12).
 
-**Current state:** CUDA has D1 Float64 CIC isothermal hybrid and electrostatic lifecycles. Metal has a D1 Float32 resident electrostatic solver with signed CIC, a device Gauss scan and full integer-time restart. Actual NVIDIA and Apple GPU qualification and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md).
+**Current state:** CUDA has D1 Float64 CIC isothermal hybrid and signed electrostatic PIC. The staged electrostatic TSC lifecycle uses matched scattering/gathering and schema 2. Metal has a D1 Float32 resident electrostatic solver with signed CIC, a device Gauss scan and full integer-time restart. Actual NVIDIA and Apple GPU qualification and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md).
 
 **Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_electrostatic/`, `ext/metal_electrostatic/`.
 
@@ -617,7 +617,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010/011 · **Acceptance dependencies:** [P03](#p03), [P10](#p10), [P14](#p14), [P36](#p36), [P37](#p37), [P38](#p38).
 
-**Current state:** Full broader parallel/device source systems incomplete.
+**Current state:** Staged native periodic isothermal CIC hybrid shares the global-cell scheduler and checkpoints its completed source epoch, count and carried fields in schema 10. Actual-rank qualification, source growth, more electron closures and resident device sources remain open. [Hybrid collision phase](DISTRIBUTED_COLLISIONAL_HYBRID.md).
 
 **Read/change canonical owners:** `ext/pencil_collisional_pic.jl`, `ext/cuda_hybrid/`, `src/particles/collisions.jl`.
 
