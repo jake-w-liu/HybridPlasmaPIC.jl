@@ -35,6 +35,34 @@ function _ayhym_transfer_density(policy::AdaptiveYeePathIonDensity, before, afte
     return AdaptiveYeePathIonDensity(_ayhym_transfer_density(policy.background, before, after))
 end
 
+_ayhym_transfer_heat(::Nothing, before, after) = nothing
+
+function _ayhym_transfer_heat(heat::_AYHYMElectronHeat, before, after)
+    z = zero(_CompositeQ)
+    density = map(/, heat.energy, before.volumes)
+    energy = Vector{_CompositeQ}(undef, length(after.addresses))
+    for i in eachindex(energy)
+        lo, hi = after.lower[i], after.upper[i]
+        value = volume = z
+        for j in _camr_query(before, lo, hi)
+            widths = ntuple(3) do d
+                min(hi[d], before.upper[j][d]) - max(lo[d], before.lower[j][d])
+            end
+            all(>(z), widths) ||
+                throw(ArgumentError("adaptive Yee heat cell overlap must be positive"))
+            overlap = prod(widths)
+            value += density[j] * overlap
+            volume += overlap
+        end
+        volume == after.volumes[i] ||
+            throw(ArgumentError("adaptive Yee heat remesh does not cover the destination cell"))
+        energy[i] = value
+    end
+    sum(energy; init = z) == sum(heat.energy; init = z) ||
+        throw(ArgumentError("adaptive Yee heat remesh did not conserve electron energy"))
+    return _ayhym_stationary_heat(energy)
+end
+
 function _ayhym_prepare_regrid(
     context::_AdaptiveYeeHybridContext{T},
     mesh::CartesianAMRHierarchy{3,T},
@@ -66,7 +94,8 @@ function _ayhym_prepare_regrid(
     isequal(solved.ions, old.ions) &&
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
-    phase = _ayhym_phase(old.time, old.step, solved, nothing)
+    heat = _ayhym_transfer_heat(old.electron_heat, before.mesh, after.mesh)
+    phase = _ayhym_phase(old.time, old.step, solved, nothing, heat)
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
     report = _AYHYMRegridReport(

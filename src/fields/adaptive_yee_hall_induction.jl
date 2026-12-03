@@ -345,6 +345,40 @@ function _ayhi_ohmic(operator, ampere, η::Vector{_CompositeQ})
     return (; electric, load, power)
 end
 
+function _ayhi_leaf_joule_work(
+    operator::AdaptiveYeeHallInduction,
+    current::Vector{_CompositeQ},
+    h::_CompositeQ,
+)
+    resistance = operator._resistivity
+    resistance === nothing &&
+        throw(ArgumentError("adaptive Hall leaf Joule work requires resistivity"))
+    blocks = operator._hodge.electric.blocks
+    work = Vector{_CompositeQ}(undef, length(blocks))
+    z = zero(_CompositeQ)
+    for (k, block) in enumerate(blocks)
+        η = resistance isa _CompositeQ ? resistance : resistance[k]
+        if iszero(η)
+            work[k] = z
+            continue
+        end
+        power = z
+        for (j, source) in enumerate(block.entities)
+            input = current[source]
+            iszero(input) && continue
+            row = z
+            for (i, target) in enumerate(block.entities)
+                output = current[target]
+                iszero(output) || (row += output * block.matrix[i, j])
+            end
+            power += input * row
+        end
+        power >= 0 || throw(ArgumentError("adaptive Hall leaf Joule power is negative"))
+        work[k] = h * η * power
+    end
+    return work
+end
+
 function _ayhi_ideal_induction(
     operator::AdaptiveYeeHallInduction,
     b,

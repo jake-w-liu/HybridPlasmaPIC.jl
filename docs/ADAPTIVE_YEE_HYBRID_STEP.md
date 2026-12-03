@@ -2,7 +2,7 @@
 
 `adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, nq, dt;
 edge_atol, face_atol, position_atol, velocity_atol, max_iterations,
-max_orbit_iterations)` advances a supplied ion population and magnetic
+max_orbit_iterations, leaf_joule_work=false)` advances a supplied ion population and magnetic
 flux together over one interval. It uses the fixed, fully periodic adaptive
 Yee complex with normalized unit permeability and the ideal Hall electric
 row. Supply an `AdaptiveYeeHallInduction` and an `AdaptiveYeeCoupling` built
@@ -76,7 +76,12 @@ using the same gather as the electric force. The result adds
 `ohmic.electric` and nonnegative `ohmic.joule_work` from the accepted
 midpoint. The change in magnetic plus ion kinetic energy, plus Joule
 work, equals the signed face, edge, orbit and velocity-rounding residual
-work. A zero-duration step has zero Joule work.
+work. With `leaf_joule_work=true`, the result also carries a vector
+of per-leaf work, in canonical leaf order. Entry `k` is the exact
+quadratic form `h η[k] J[k]ᵀ M₁[k] J[k]` of the accepted current and
+that leaf's Whitney Gram block. The entries are nonnegative, sum to
+`ohmic.joule_work`, and are all zero at zero duration. This option
+requires active resistivity.
 
 After a first candidate meets the tolerances, recompute the orbit solves,
 deposit, ideal Hall row and both residuals from the original state and the

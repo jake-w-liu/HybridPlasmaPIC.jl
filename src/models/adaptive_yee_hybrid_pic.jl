@@ -23,6 +23,10 @@ const _AYHYMDensity =
     @NamedTuple{ion_charge_density::Vector{_CompositeQ}, live_leaf_charge::Vector{_CompositeQ}}
 
 const _AYHYMOhmic = @NamedTuple{electric::Vector{_CompositeQ}, joule_work::_CompositeQ}
+const _AYHYMElectronHeat = NamedTuple{
+    (:energy, :deposited, :previous),
+    <:Tuple{Vector{_CompositeQ},Vector{_CompositeQ},Union{Nothing,Vector{_CompositeQ}}},
+}
 
 const _AYHYMReceipt{T} = @NamedTuple{
     dt::T,
@@ -62,6 +66,7 @@ struct _AdaptiveYeeHybridPhase{T}
     previous::Union{Nothing,_AYHYMPrevious{T}}
     density::Union{Nothing,_AYHYMDensity}
     ohmic::Union{Nothing,_AYHYMOhmic}
+    electron_heat::Union{Nothing,_AYHYMElectronHeat}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -75,6 +80,7 @@ struct _AdaptiveYeeHybridPhase{T}
         previous::Union{Nothing,_AYHYMPrevious{T}},
         density::Union{Nothing,_AYHYMDensity},
         ohmic::Union{Nothing,_AYHYMOhmic},
+        electron_heat::Union{Nothing,_AYHYMElectronHeat},
     ) where {T}
         return new{T}(
             time,
@@ -88,6 +94,7 @@ struct _AdaptiveYeeHybridPhase{T}
             previous,
             density,
             ohmic,
+            electron_heat,
         )
     end
 end
@@ -129,7 +136,8 @@ end
 """
     AdaptiveYeeHybridPIC(mesh, magnetic, ions, ion_charge_density;
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
-                         max_iterations, max_orbit_iterations, resistivity=nothing)
+                         max_iterations, max_orbit_iterations, resistivity=nothing,
+                         electron_heat=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -137,6 +145,9 @@ periodic domain. Supply a fixed charge density or an
 resistivity adds electron-ion friction and magnetic Joule loss. Advance
 via `step!(model)` at the represented interval `dt`. Read a detached
 accepted state with `adaptive_yee_hybrid_state(model)`.
+Supply `electron_heat` as a nonnegative initial energy density to
+accumulate resistive heat as exact per-leaf energy. A scalar supplies a
+uniform density, and a vector follows the canonical leaf order.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -161,7 +172,29 @@ function _ayhym_density(policy::AdaptiveYeePathIonDensity, count)
     return AdaptiveYeePathIonDensity(_ayhy_path_background(policy.background, count))
 end
 
-function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
+function _ayhym_stationary_heat(energy::Vector{_CompositeQ})
+    return (; energy, deposited = fill(zero(_CompositeQ), length(energy)), previous = nothing)
+end
+
+_ayhym_initial_heat(operator, ::Nothing) = nothing
+function _ayhym_initial_heat(operator, profile)
+    operator._resistivity === nothing &&
+        throw(ArgumentError("adaptive Yee hybrid electron heating requires resistivity"))
+    volumes = operator.topology.cell_volumes
+    density = _amv_leaf_values(profile, length(volumes), "electron heat density")
+    all(>=(zero(_CompositeQ)), density) ||
+        throw(ArgumentError("adaptive Yee hybrid electron heat density must be nonnegative"))
+    return _ayhym_stationary_heat(map(*, density, volumes))
+end
+
+function _ayhym_deposit_heat(energy::Vector{_CompositeQ}, solved)
+    deposited = get(solved, :leaf_joule_work, nothing)
+    deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
+        throw(ArgumentError("adaptive Yee hybrid accepted step lacks its leaf Joule work"))
+    return (; energy = energy + deposited, deposited, previous = energy)
+end
+
+function _ayhym_phase(time::T, step::Int, solved, previous, electron_heat = nothing) where {T}
     paths = Vector{_AYHYMPath}(undef, length(solved.orbits))
     for (i, orbit) in enumerate(solved.orbits)
         paths[i] = (;
@@ -194,6 +227,7 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
         previous,
         density,
         get(solved, :ohmic, nothing),
+        electron_heat,
     )
 end
 
@@ -210,6 +244,7 @@ function AdaptiveYeeHybridPIC(
     max_iterations::Integer,
     max_orbit_iterations::Integer,
     resistivity = nothing,
+    electron_heat = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -218,6 +253,7 @@ function AdaptiveYeeHybridPIC(
     stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
     coupling = AdaptiveYeeCoupling(mesh)
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
+    heat = _ayhym_initial_heat(operator, electron_heat)
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
     initial = adaptive_yee_hybrid_step(
         operator,
@@ -241,7 +277,7 @@ function AdaptiveYeeHybridPIC(
         max_iterations = Int(max_iterations),
         max_orbit_iterations = Int(max_orbit_iterations),
     )
-    phase = _ayhym_phase(zero(T), 0, initial, nothing)
+    phase = _ayhym_phase(zero(T), 0, initial, nothing, heat)
     context = _AdaptiveYeeHybridContext(operator, coupling, density, phase, nothing)
     return AdaptiveYeeHybridPIC{T,typeof(density)}(
         controls,
@@ -259,8 +295,10 @@ end
 
 _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
-function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt)
-    return adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, density, dt; controls...)
+function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt; heating = false)
+    return adaptive_yee_hybrid_step(
+        operator, coupling, magnetic, ions, density, dt; controls..., leaf_joule_work = heating,
+    )
 end
 
 function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
@@ -268,11 +306,16 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
     next_time > old.time || throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
     operator, coupling, density = context.operator, context.coupling, context.density
-    solved = _ayhym_solve(operator, coupling, density, controls, old.magnetic, old.ions, stored_dt)
+    heat = old.electron_heat
+    solved = _ayhym_solve(
+        operator, coupling, density, controls, old.magnetic, old.ions, stored_dt;
+        heating = heat !== nothing,
+    )
     solved.current.charge_before == old.current.charge_after ||
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
     previous = (; old.magnetic, old.ions)
-    candidate = _ayhym_phase(next_time, next_step, solved, previous)
+    candidate_heat = heat === nothing ? nothing : _ayhym_deposit_heat(heat.energy, solved)
+    candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat)
     return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing)
 end
 
@@ -296,7 +339,8 @@ function _ayhym_phase_data(s)
     state = (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
     density = s.density
     density === nothing || (state = (; state..., density...))
-    return s.ohmic === nothing ? state : (; state..., s.ohmic)
+    s.ohmic === nothing || (state = (; state..., s.ohmic))
+    return s.electron_heat === nothing ? state : (; state..., s.electron_heat)
 end
 
 """Return a detached snapshot of the accepted fields, ions, charge and signed work."""
@@ -315,7 +359,9 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
             physical_refinements = remesh.origin.configuration.refinements,
         )
         ohmic = get(remesh.origin.phase, :ohmic, nothing)
-        return deepcopy(ohmic === nothing ? pending : (; pending..., last_physical_ohmic = ohmic))
+        ohmic === nothing || (pending = (; pending..., last_physical_ohmic = ohmic))
+        heat = get(remesh.origin.phase, :electron_heat, nothing)
+        return deepcopy(heat === nothing ? pending : (; pending..., last_physical_electron_heat = heat))
     finally
         _ayhym_release(model)
     end

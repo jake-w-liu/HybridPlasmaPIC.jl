@@ -222,7 +222,9 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     return work, joule_work
 end
 
-function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterations, tolerances)
+function _ayhy_result(
+    operator, before, ions, electric, accepted, dt, h, iterations, tolerances, leaf_joule_work::Bool,
+)
     topology = operator.topology
     adaptive_yee_divergence(topology, accepted.magnetic) ==
     adaptive_yee_divergence(topology, before) ||
@@ -249,7 +251,14 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
     ohmic = accepted.ohmic
     resistive_electric =
         ohmic === nothing ? fill(zero(_CompositeQ), length(electric)) : ohmic.electric
-    return (; result..., ohmic = (; electric = resistive_electric, joule_work))
+    result = (; result..., ohmic = (; electric = resistive_electric, joule_work))
+    leaf_joule_work || return result
+    hall = accepted.hall
+    deposited = hall === nothing ? fill(zero(_CompositeQ), length(topology.addresses)) :
+                _ayhi_leaf_joule_work(operator, hall.current, h)
+    sum(deposited; init = zero(_CompositeQ)) == joule_work ||
+        throw(ArgumentError("adaptive Yee hybrid leaf Joule work differs from its field ledger"))
+    return (; result..., leaf_joule_work = deposited)
 end
 
 """
@@ -268,6 +277,7 @@ accepted orbits and deposited current, and the signed exact work receipt.
 A resistive operator uses the full electric field in Faraday and the
 electron-ion friction correction in the ion kick. Its result adds the
 resistive electric cochain and Joule work in `ohmic`.
+Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
 A zero step rematerializes the stationary charge and leaves the state
 unchanged. Inputs are read-only.
 """
@@ -284,9 +294,12 @@ function adaptive_yee_hybrid_step(
     velocity_atol::_AycScalar,
     max_iterations::Integer,
     max_orbit_iterations::Integer,
+    leaf_joule_work::Bool = false,
 ) where {T}
     _amv_mode(T)
     _ayhy_require_complex(operator, coupling)
+    leaf_joule_work && operator._resistivity === nothing &&
+        throw(ArgumentError("adaptive Yee hybrid leaf Joule work requires resistivity"))
     isfinite(dt) && dt >= 0 ||
         throw(ArgumentError("adaptive Yee hybrid step requires finite nonnegative dt"))
     stored_dt =
@@ -336,6 +349,7 @@ function adaptive_yee_hybrid_step(
             h,
             0,
             tolerances,
+            leaf_joule_work,
         )
     end
 
@@ -358,6 +372,7 @@ function adaptive_yee_hybrid_step(
                 h,
                 iteration,
                 tolerances,
+                leaf_joule_work,
             )
         end
 

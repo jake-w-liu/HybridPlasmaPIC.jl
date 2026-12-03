@@ -1,7 +1,8 @@
 # Persistent adaptive Yee hybrid PIC
 
 `AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
-position_atol, velocity_atol, max_iterations, max_orbit_iterations)`
+position_atol, velocity_atol, max_iterations, max_orbit_iterations,
+resistivity=nothing, electron_heat=nothing)`
 owns the completed state of the
 [coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
 The domain is fully periodic. The closure uses normalized
@@ -36,13 +37,35 @@ mesh precision. The model serializes operation ownership across stepping,
 regridding, inspection and checkpoint IO. An overlapping operation raises
 an error.
 
+## Electron Joule heat
+
+Set `electron_heat` to a nonnegative initial energy density and supply a
+nonzero `resistivity` profile. The heat density may be uniform or indexed
+by canonical leaf. The model multiplies it by the exact leaf volume and
+stores extensive energy. Each accepted step adds the local Whitney Joule
+work from the same current used by the field solve. The sum of the
+increments equals `ohmic.joule_work` exactly. Together with the magnetic
+and ion kinetic changes it closes the existing signed residual-work
+identity. Heat is passive in this Hall model. Electron pressure feedback
+and heat transport require separate closures.
+
+The snapshot includes `electron_heat.energy` and
+`electron_heat.deposited` in canonical leaf order, together with
+`electron_heat.previous` at the start of the latest physical step.
+The initial snapshot has zero deposits and no predecessor.
+
 ## Regrid an accepted boundary
 
 An active resistivity profile follows the same exact intensive transfer
 as prescribed charge density. Refinement inherits the parent value and
 coarsening requires equal contributing values. A pending remesh exposes
 `last_physical_ohmic` alongside the signed mesh work. Its stationary state
-has zero Joule work.
+has zero Joule work. If the electron reservoir is enabled, the remesh
+integrates each old leaf's energy density over exact positive-volume
+intersections with new leaves. Total electron energy is conserved
+through refinement and coarsening, including coarsening of uneven heat.
+`last_physical_electron_heat` retains the original deposit and its
+predecessor on `physical_refinements`.
 
 `regrid!(model, mesh)` replaces the hierarchy at the accepted clock and
 step on the same fully periodic domain, with the same base cell counts
@@ -124,8 +147,13 @@ and path-density layouts with the exact resistivity and the resistive
 cochain and Joule work. Schema 6 also retains the physical origin and
 pending remesh sequence. Restore replays the physical work and the
 transferred resistivity before publishing. A zero resistivity profile
-uses the ideal schemas 1–3. An evolved electron heat closure and
-additional boundaries remain open.
+uses the ideal schemas 1–3. With the electron reservoir, schemas 7 and 8
+store prescribed- and path-density phases. Schema 9 stores a pending
+remesh with its physical origin. Construct a target with the same heat
+policy, for example `electron_heat=0`. Replay recomputes every local
+deposit and transfers the saved reservoir through the mesh sequence.
+It verifies both the represented energy balance and the full rebuilt
+phase before publishing.
 
 ## Qualification
 
@@ -147,4 +175,9 @@ separately from normal stepping.
 Resistive qualification is pending. Check analytic uniform-mode damping,
 a two-leaf weighted Gram assembly with a zero-resistivity region, the
 paired ion and magnetic work, and raw and archive continuation and
-tamper rollback for each resistive schema.
+tamper rollback for each resistive schema. For passive heat, independently
+integrate the one- and two-leaf Whitney quadratic forms and check zero
+deposit on inactive leaves. Compare a nonuniform reservoir after
+refinement and coarsening against exact overlap integrals. Exercise
+stationary state, rejected steps and remeshes, and raw and archive
+continuation and corruption rejection for schemas 7–9.
