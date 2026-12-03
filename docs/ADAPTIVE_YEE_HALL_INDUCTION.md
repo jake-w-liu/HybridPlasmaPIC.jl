@@ -190,7 +190,8 @@ The receipt also includes `iterations`, `spatial_evaluations`,
 ## Live-ion coupling plan
 
 The coupled step must use the accepted particle paths for both the
-current and field gather. Check ion charge continuity at the two
+[current and field gather](ADAPTIVE_MAXWELL_SOURCED.md#deposit-prescribed-particle-paths).
+Check ion charge continuity at the two
 endpoints and recompute the work and nonlinear residual from those same
 paths before publication. A rejected solve must preserve the accepted
 particles, fields and clock. Restart requires the accepted phase and
