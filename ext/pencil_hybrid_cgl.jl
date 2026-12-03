@@ -1,5 +1,12 @@
 const _PencilCGLLedger = NamedTuple{
-    (:pressure_energy_change, :strain_work, :represented_stress_work, :force_work, :pressure_rate_work, :rk_defect),
+    (
+        :pressure_energy_change,
+        :strain_work,
+        :represented_stress_work,
+        :force_work,
+        :pressure_rate_work,
+        :rk_defect,
+    ),
     NTuple{6,_PencilPressureQ},
 }
 const _PencilCGLHistory = NamedTuple{
@@ -25,8 +32,14 @@ function _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.EvolvingCGLElect
     dims = size(parent(stage[1]))
     exact() = Array{_PencilPressureQ}(undef, dims)
     return _PencilCGLPressure(
-        ntuple(_ -> field(), 3), field(), stage, ntuple(_ -> pair(), 4),
-        exact(), exact(), exact(), Ref{Union{Nothing,_PencilCGLHistory}}(nothing),
+        ntuple(_ -> field(), 3),
+        field(),
+        stage,
+        ntuple(_ -> pair(), 4),
+        exact(),
+        exact(),
+        exact(),
+        Ref{Union{Nothing,_PencilCGLHistory}}(nothing),
     )
 end
 
@@ -48,8 +61,9 @@ end
 
 function _pencil_hybrid_pressure_state(::_PencilCGLPressure, pressure)
     for p in pressure
-        all(x -> isfinite(x) && x > 0, parent(p)) ||
-            throw(ArgumentError("distributed gyrotropic pressures must be finite and strictly positive"))
+        all(x -> isfinite(x) && x > 0, parent(p)) || throw(
+            ArgumentError("distributed gyrotropic pressures must be finite and strictly positive"),
+        )
     end
     return nothing
 end
@@ -67,10 +81,16 @@ function _pencil_cgl_magnetic!(B, closure, inverse = nothing)
     return nothing
 end
 
-_pencil_hybrid_pressure_magnetic(::_PencilCGLPressure, B, closure) = _pencil_cgl_magnetic!(B, closure)
+_pencil_hybrid_pressure_magnetic(::_PencilCGLPressure, B, closure) =
+    _pencil_cgl_magnetic!(B, closure)
 
 function _pencil_cgl_tensor_force!(
-    model::DistributedHybrid{T}, w, B, pressure, context; strain = false,
+    model::DistributedHybrid{T},
+    w,
+    B,
+    pressure,
+    context;
+    strain = false,
 ) where {T}
     f, g = model._candidate, model.g
     comm = g.fft.comm
@@ -81,7 +101,11 @@ function _pencil_cgl_tensor_force!(
     gradient = map(parent, f.gradp)
     compression, aligned, inverse = w.compression, w.aligned, w.inverse_B2
     represented = zero(_PencilPressureQ)
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "gyrotropic pressure and magnetic admission") do
+    HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "gyrotropic pressure and magnetic admission",
+    ) do
         _pencil_hybrid_pressure_state(w, pressure)
         _pencil_cgl_magnetic!(B, model.physics.closure, inverse)
         if strain
@@ -89,42 +113,54 @@ function _pencil_cgl_tensor_force!(
             fill!(aligned, zero(_PencilPressureQ))
         end
     end
-    for c in 1:3
+    for c = 1:3
         if strain
             SpectralOperators.gradient!(f.gradp, w.ue[c], g)
         end
-        represented += HybridPlasmaPIC._mpi_collective_stage(comm, context, "gyrotropic stress row") do
-            strain && _finite_vector_magnitude(f.gradp)
-            work = zero(_PencilPressureQ)
-            for I in eachindex(perp, parallel)
-                pc, pp = Q(perp[I]), Q(parallel[I])
-                direction = Q(magnetic[c][I]) * inverse[I]
-                for d in 1:3
-                    projector = direction * Q(magnetic[d][I])
-                    stress = HybridPlasmaPIC._gyrotropic_stress(pc, pp, projector, c == d, T)
-                    row[d][I] = stress
-                    if strain
-                        derivative = Q(gradient[d][I])
-                        c == d && (compression[I] += derivative)
-                        aligned[I] += projector * derivative
-                        work -= Q(stress) * derivative
+        represented +=
+            HybridPlasmaPIC._mpi_collective_stage(comm, context, "gyrotropic stress row") do
+                strain && _finite_vector_magnitude(f.gradp)
+                work = zero(_PencilPressureQ)
+                for I in eachindex(perp, parallel)
+                    pc, pp = Q(perp[I]), Q(parallel[I])
+                    direction = Q(magnetic[c][I]) * inverse[I]
+                    for d = 1:3
+                        projector = direction * Q(magnetic[d][I])
+                        stress = HybridPlasmaPIC._gyrotropic_stress(pc, pp, projector, c == d, T)
+                        row[d][I] = stress
+                        if strain
+                            derivative = Q(gradient[d][I])
+                            c == d && (compression[I] += derivative)
+                            aligned[I] += projector * derivative
+                            work -= Q(stress) * derivative
+                        end
                     end
                 end
+                work
             end
-            work
-        end
         SpectralOperators.divergence!(f.pforce[c], model._lapJ, g)
     end
     return represented
 end
 
 function _pencil_hybrid_prepare_pressure_force!(w::_PencilCGLPressure, model, B, context)
-    _pencil_cgl_tensor_force!(model, w, B, _pencil_hybrid_pressure_fields(w, model._candidate), context)
+    _pencil_cgl_tensor_force!(
+        model,
+        w,
+        B,
+        _pencil_hybrid_pressure_fields(w, model._candidate),
+        context,
+    )
     return nothing
 end
 
 function _pencil_cgl_pressure_rate!(
-    out, pressure, model::DistributedHybrid{T}, w, parallel::Bool, context,
+    out,
+    pressure,
+    model::DistributedHybrid{T},
+    w,
+    parallel::Bool,
+    context,
 ) where {T}
     g = model.g
     Q = HybridPlasmaPIC._exact_rational
@@ -133,7 +169,7 @@ function _pencil_cgl_pressure_rate!(
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "gyrotropic pressure flux") do
         for I in eachindex(base)
             p = Q(base[I])
-            for c in 1:3
+            for c = 1:3
                 flux[c][I] = HybridPlasmaPIC._from_exact(T, p * Q(ue[c][I]))
             end
         end
@@ -147,7 +183,9 @@ function _pencil_cgl_pressure_rate!(
         for I in eachindex(base)
             strain = parallel ? 2 * w.aligned[I] : w.compression[I] - w.aligned[I]
             value = HybridPlasmaPIC._from_exact(T, -Q(divflux[I]) - Q(base[I]) * strain)
-            isfinite(value) || throw(ArgumentError("represented distributed gyrotropic pressure rate must be finite"))
+            isfinite(value) || throw(
+                ArgumentError("represented distributed gyrotropic pressure rate must be finite"),
+            )
             rate[I] = value
             total += Q(value)
         end
@@ -156,7 +194,13 @@ function _pencil_cgl_pressure_rate!(
 end
 
 function _pencil_hybrid_coupled_rhs!(
-    w::_PencilCGLPressure, model::DistributedHybrid{T}, outB, B, outp, p, context,
+    w::_PencilCGLPressure,
+    model::DistributedHybrid{T},
+    outB,
+    B,
+    outp,
+    p,
+    context,
 ) where {T}
     f, g = model._candidate, model.g
     comm = g.fft.comm
@@ -168,7 +212,7 @@ function _pencil_hybrid_coupled_rhs!(
         _finite_vector_magnitude(f.J)
         for I in eachindex(ninv)
             inverse = Q(ninv[I])
-            for c in 1:3
+            for c = 1:3
                 ue[c][I] = HybridPlasmaPIC._from_exact(T, Q(ui[c][I]) - Q(current[c][I]) * inverse)
             end
         end
@@ -185,7 +229,7 @@ function _pencil_hybrid_coupled_rhs!(
         for I in eachindex(perp, parallel)
             pc = Q(perp[I])
             strain -= pc * w.compression[I] + (Q(parallel[I]) - pc) * w.aligned[I]
-            for c in 1:3
+            for c = 1:3
                 force += Q(ue[c][I]) * Q(pforce[c][I])
             end
         end
@@ -205,15 +249,20 @@ _pencil_stage_pressure_ledger(::_PencilCGLPressure, change, strain, represented,
     _PencilCGLLedger((change, strain, represented, force, rate, change - rate))
 
 function _pencil_check_cgl_history(history, step, energy = nothing)
-    history isa _PencilCGLHistory && isfinite(history.initial_energy) && history.initial_energy > 0 ||
+    history isa _PencilCGLHistory &&
+        isfinite(history.initial_energy) &&
+        history.initial_energy > 0 ||
         throw(ArgumentError("invalid distributed gyrotropic initial energy"))
     for ledger in (history.last, history.cumulative)
-        all(isfinite, ledger) && ledger.pressure_energy_change == ledger.pressure_rate_work + ledger.rk_defect ||
+        all(isfinite, ledger) &&
+            ledger.pressure_energy_change == ledger.pressure_rate_work + ledger.rk_defect ||
             throw(ArgumentError("invalid distributed gyrotropic work receipt"))
-        step == 0 && !all(iszero, ledger) &&
+        step == 0 &&
+            !all(iszero, ledger) &&
             throw(ArgumentError("unadvanced distributed gyrotropic history must be zero"))
     end
-    step == 1 && history.last != history.cumulative &&
+    step == 1 &&
+        history.last != history.cumulative &&
         throw(ArgumentError("first distributed gyrotropic receipt must equal cumulative history"))
     expected = history.initial_energy + history.cumulative.pressure_energy_change
     expected > 0 && (energy === nothing || energy == expected) ||
@@ -259,7 +308,11 @@ function HybridPlasmaPIC.gyrotropic_electron_diagnostics(model::DistributedHybri
         throw(ArgumentError("distributed gyrotropic diagnostics require EvolvingCGLElectrons"))
     stored = _pencil_hybrid_stored_pressure(model, model.fields)
     energy = _pencil_global_pressure_energy(model, stored, context)
-    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "gyrotropic diagnostics") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        model.g.fft.comm,
+        context,
+        "gyrotropic diagnostics",
+    ) do
         _pencil_check_cgl_history(w.history[], model.step[], energy)
         history = deepcopy(w.history[])
         last = history.last

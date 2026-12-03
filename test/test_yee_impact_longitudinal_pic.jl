@@ -416,9 +416,11 @@ end
         tracer = population(T, T[1/8], T[-1/4])
         reject = state(T, tracer; normal_restitution = (small, one(T)))
         before = snapshot(reject, tracer)
-        @test_throws ArgumentError("restituted impact velocity cannot depart the wall") (
-            step!(reject, tracer, one(T))
-        )
+        @test_throws ArgumentError("restituted impact velocity cannot depart the wall") (step!(
+            reject,
+            tracer,
+            one(T),
+        ))
         @test reject._stage[].event_candidates[1].x[1][1] == zero(T)
         @test isequal(snapshot(reject, tracer), before)
         tracer.v[1][1] = T(1 / 4)
@@ -428,7 +430,9 @@ end
     g = YeeGrid((4,), (1.0f0,))
     for e in ((0, 1), (Inf, 1), (1, NaN), (1.01, 1), (prevfloat(1.0), 1))
         @test_throws ArgumentError YeeImpactLongitudinalPIC(
-            g; shape = YeeTriangularCloud(0.125f0), normal_restitution = e,
+            g;
+            shape = YeeTriangularCloud(0.125f0),
+            normal_restitution = e,
         )
     end
 end
@@ -454,8 +458,8 @@ end
 
     # Independently recover the two first-chunk force kicks and compare the
     # represented incoming speed implied by the measured wall momentum.
-    force(field, x) = q(st.g.dx[1]) *
-        sum(q(field[i]) * O.cloud_edge(x, i - 1, 4, 1, 1 / 8) for i = 1:4)
+    force(field, x) =
+        q(st.g.dx[1]) * sum(q(field[i]) * O.cloud_edge(x, i - 1, 4, 1, 1 / 8) for i = 1:4)
     expected_half = q(v0[1]) + event_time * force(E0, x0[1]) / 2
     half = T(expected_half)
     @test O.rounded(half, expected_half)
@@ -469,10 +473,11 @@ end
     delivered = mass * (vminus^2 - vplus^2) / 2
     @test d.wall_work_transfer == (delivered, zero(O.Q)) && delivered > 0
 
-    work = q(st.g.dx[1]) / 2 * sum(
-        q(i) * (q(a) + q(b)) for (I, Ea, Eb) in ((I1, E0, E1), (I2, E1, E2)) for
-        (i, a, b) in zip(I, Ea, Eb)
-    )
+    work =
+        q(st.g.dx[1]) / 2 * sum(
+            q(i) * (q(a) + q(b)) for (I, Ea, Eb) in ((I1, E0, E1), (I2, E1, E2)) for
+            (i, a, b) in zip(I, Ea, Eb)
+        )
     δK = kinetic(ps.v[1]) - kinetic(v0)
     δU = q(st.g.dx[1]) * (sum(abs2, q.(E2)) - sum(abs2, q.(E0))) / 2
     @test O.rounded(d.last_work, work)

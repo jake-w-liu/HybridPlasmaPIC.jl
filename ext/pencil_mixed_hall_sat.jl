@@ -14,7 +14,9 @@ per face, low face first, at grid precision. All ranks supply the same
 controls. As in the raw Hall workspace, returned fields borrow private storage.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_sat_workspace(
-    op::DistributedMixedShockOperators{D,T}; targets = nothing, sat_speeds = nothing,
+    op::DistributedMixedShockOperators{D,T};
+    targets = nothing,
+    sat_speeds = nothing,
 ) where {D,T}
     context = "Distributed mixed Hall SAT workspace"
     checked_targets, speeds = _agree_configuration(op.comm, context) do
@@ -29,7 +31,14 @@ end
 
 # The serial exact sum stores +0 for either sign of zero in a row with no SAT.
 # All unmodified rows can use that identity without converting to rationals.
-function _mixed_pencil_sat_rows!(out, B, rate, op::DistributedMixedShockOperators{D,T}, targets, speeds) where {D,T}
+function _mixed_pencil_sat_rows!(
+    out,
+    B,
+    rate,
+    op::DistributedMixedShockOperators{D,T},
+    targets,
+    speeds,
+) where {D,T}
     assembled, field, raw = map(parent, out), map(parent, B), map(parent, rate)
     for c = 1:3
         map!(x -> iszero(x) ? zero(T) : x, assembled[c], raw[c])
@@ -49,7 +58,8 @@ function _mixed_pencil_sat_rows!(out, B, rate, op::DistributedMixedShockOperator
             index = CartesianIndex((ix, Tuple(I)...))
             b, r = field[c][index], raw[c][index]
             ideal, sat = HybridPlasmaPIC._open_hall_sat_row(b, targets[side][c-1], speed, H)
-            isfinite(sat) || throw(ArgumentError("distributed mixed Hall SAT rate exceeds grid range"))
+            isfinite(sat) ||
+                throw(ArgumentError("distributed mixed Hall SAT rate exceeds grid range"))
             value = HybridPlasmaPIC._open_hall_sat_assemble(r, sat)
             isfinite(value) ||
                 throw(ArgumentError("distributed mixed Hall combined SAT rate exceeds grid range"))
@@ -76,7 +86,13 @@ the exact work ledger. Return the raw Hall report, assembled rate, and signed
 SAT and assembly work. Projection and stepping belong to the caller.
 """
 function HybridPlasmaPIC.mixed_hall_rhs!(
-    out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work::DistributedMixedHallSATWorkspace;
+    out,
+    B,
+    n,
+    ui,
+    physics,
+    op::DistributedMixedShockOperators{D,T},
+    work::DistributedMixedHallSATWorkspace;
     pressure = nothing,
 ) where {D,T}
     report = _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
@@ -86,14 +102,31 @@ end
 
 function _mixed_pencil_sat_stage!(out, B, n, ui, physics, op, work; pressure)
     fields = _mixed_pencil_hall_fields!(
-        out, B, n, ui, physics, op, work.hall; pressure, extra = work.assembled,
+        out,
+        B,
+        n,
+        ui,
+        physics,
+        op,
+        work.hall;
+        pressure,
+        extra = work.assembled,
     )
     totals = _pencil_exact_sum(
-        op.comm, "Distributed mixed Hall SAT stage", "owned Hall and SAT work", "global work assembly",
-        ntuple(_ -> zero(Rational{BigInt}), 10), (a, b) -> map(+, a, b),
+        op.comm,
+        "Distributed mixed Hall SAT stage",
+        "owned Hall and SAT work",
+        "global work assembly",
+        ntuple(_ -> zero(Rational{BigInt}), 10),
+        (a, b) -> map(+, a, b),
     ) do
         lower, upper = _mixed_pencil_sat_rows!(
-            work.assembled, B, fields.rate, op, work.targets, work.speeds,
+            work.assembled,
+            B,
+            fields.rate,
+            op,
+            work.targets,
+            work.speeds,
         )
         raw = _mixed_pencil_owned_budget(B, fields.E, fields.J, fields.rate, op)
         (raw..., lower..., upper...)

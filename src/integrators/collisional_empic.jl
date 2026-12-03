@@ -314,8 +314,10 @@ function _validate_collisional_empic_history(st, time, count, full, fast)
         # Canonical event validation already ties fast to the last actual segment.
         _collisional_empic_admits_dt(st, full) && zero(fast) < fast <= full
     else
-        _collisional_empic_admits_dt(st, full) &&
-            isequal(fast, _require_resolved_dt("collisional EMPIC saved dt/n_sub", full / st.n_sub))
+        _collisional_empic_admits_dt(st, full) && isequal(
+            fast,
+            _require_resolved_dt("collisional EMPIC saved dt/n_sub", full / st.n_sub),
+        )
     end
     valid || throw(ArgumentError("collisional EMPIC history does not match its timestep policy"))
     return nothing
@@ -331,7 +333,11 @@ function _validate_collisional_empic_boundary(st::CollisionalEMPICStepper)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("collisional EMPIC source ledger does not match its field clock"))
     _validate_collisional_empic_history(
-        st, st.source_time, st.source_count, inner.last_dt[], inner.last_sub_dt[],
+        st,
+        st.source_time,
+        st.source_count,
+        inner.last_dt[],
+        inner.last_sub_dt[],
     )
     return nothing
 end
@@ -388,7 +394,8 @@ function set_empic_schedule!(
         _validate_collisional_empic_binding(st, st.species)
         st.phase === :ready && _validate_collisional_empic_boundary(st)
         st.collision_velocity_policy === :integer_endpoint &&
-            _empic_collection(st.inner).schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule} || throw(
+            _empic_collection(st.inner).schedule isa
+            Union{_EMPICSpeciesSchedule,_EMPICEventSchedule} || throw(
             ArgumentError(
                 "changing proposals requires dividing or persistent-event EMPIC with integer-endpoint collisions",
             ),
@@ -432,7 +439,11 @@ end
 function _collisional_empic_phase_kick(v::NTuple{3,T}, E, B, factor, lag::_EMPICEventQ) where {T}
     Q = _exact_rational
     exact, _ = _boris_kick_parts(
-        map(Q, v)..., map(Q, E)..., map(Q, B)..., _boris_exact_factor(factor), lag,
+        map(Q, v)...,
+        map(Q, E)...,
+        map(Q, B)...,
+        _boris_exact_factor(factor),
+        lag,
     )
     next = map(x -> _from_exact(T, x), exact)
     all(isfinite, next) ||
@@ -452,8 +463,14 @@ _collisional_empic_phase_push!(stage, ps, lag) = _empic_collection_push_gathered
 function _collisional_empic_phase_push!(stage, ps, lag::_EMPICEventQ)
     factor = _boris_exact_factor(_validated_boris_factor(ps))
     for p in eachindex(ps.weight)
-        v = _collisional_empic_gathered_kick(stage, _collisional_empic_velocity(ps, p), p, factor, lag)
-        for d in 1:3
+        v = _collisional_empic_gathered_kick(
+            stage,
+            _collisional_empic_velocity(ps, p),
+            p,
+            factor,
+            lag,
+        )
+        for d = 1:3
             ps.v[d][p] = v[d]
         end
     end
@@ -567,11 +584,12 @@ function _collisional_empic_at_integer!(
                     coefficient = half_mass * _exact_rational(ps.weight[p])
                     change = coefficient * _collisional_empic_speed2_change(a, b)
                     synchronous += change
-                    stored += iszero(lag) ? change :
-                              coefficient * _collisional_empic_speed2_change(old, next)
+                    stored +=
+                        iszero(lag) ? change :
+                        coefficient * _collisional_empic_speed2_change(old, next)
                 end
             end
-            for d in 1:3
+            for d = 1:3
                 ps.v[d][p] = next[d]
             end
         end
@@ -593,26 +611,31 @@ function _collisional_empic_field_candidate!(st, work, charges, h, initial_colli
     if schedule isa _EMPICEventSchedule
         if initial_collision
             _empic_collection_prepare!(inner, st.species)
-            initial_work = _collisional_empic_at_integer!(
-                st, work, h / 2, inner.last_sub_dt[], schedule.phase,
-            )
+            initial_work =
+                _collisional_empic_at_integer!(st, work, h / 2, inner.last_sub_dt[], schedule.phase)
         end
-        _empic_event_advance!(
-            inner, st.species, work, charges, h; prepared = initial_collision,
-        )
+        _empic_event_advance!(inner, st.species, work, charges, h; prepared = initial_collision)
         return initial_work
     end
     fast = _require_resolved_dt("collisional EMPIC step! dt/n_sub", h / st.n_sub)
     fast > zero(fast) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
     next_time, next_step = _validated_step_clock(inner.time[], inner.step[], fast, st.n_sub)
-    st.collision_velocity_policy === :integer_endpoint && next_time <= inner.time[] &&
+    st.collision_velocity_policy === :integer_endpoint &&
+        next_time <= inner.time[] &&
         throw(ArgumentError("collisional EMPIC endpoint clock must advance"))
     if initial_collision
         initial_work = _collisional_empic_two_sided_start!(st, work, h, fast)
         _empic_collection_evolve_candidate!(inner, work, charges, h, fast, next_time, next_step)
     else
         _empic_collection_advance_candidate!(
-            inner, st.species, work, charges, h, fast, next_time, next_step,
+            inner,
+            st.species,
+            work,
+            charges,
+            h,
+            fast,
+            next_time,
+            next_step,
         )
     end
     return initial_work
@@ -636,8 +659,9 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
             throw(ArgumentError("collisional EMPIC step! exceeds or disagrees with its dt policy"))
         endpoint = st.collision_velocity_policy === :integer_endpoint
         two_sided = st.split === :coulomb_field_coulomb
-        active = endpoint ? _coulomb_active(st.species, st.coulomb_log, T) :
-                 _collisional_active(st.coulomb_log)
+        active =
+            endpoint ? _coulomb_active(st.species, st.coulomb_log, T) :
+            _collisional_active(st.coulomb_log)
         active && copy!(st.candidate_rng, st.rng)
         previous_phase = st.phase
         st.phase = :inflight
@@ -646,13 +670,18 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
             work = _empic_collection(st.inner)
             schedule = work.schedule
             last_work = endpoint ? _zero_collisional_empic_work() : st.last_work
-            initial_work = _collisional_empic_field_candidate!(st, work, charges, h, active && two_sided)
+            initial_work =
+                _collisional_empic_field_candidate!(st, work, charges, h, active && two_sided)
             cumulative_work = st.cumulative_work
             if active
                 if endpoint
                     phase = schedule isa _EMPICEventSchedule ? schedule.candidate : schedule
                     last_work = _collisional_empic_at_integer!(
-                        st, work, two_sided ? h / 2 : h, work.stage.last_sub_dt[], phase,
+                        st,
+                        work,
+                        two_sided ? h / 2 : h,
+                        work.stage.last_sub_dt[],
+                        phase,
                     )
                     two_sided && (last_work = map(+, initial_work, last_work))
                     cumulative_work = map(+, cumulative_work, last_work)
@@ -698,8 +727,9 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
     try
         _validate_collisional_empic_binding(st, species)
         _validate_collisional_empic_boundary(st)
-        clock = _collisional_empic_persistent(st) ? (collision_public_time = st.source_time,) :
-                (source_time = st.source_time,)
+        clock =
+            _collisional_empic_persistent(st) ? (collision_public_time = st.source_time,) :
+            (source_time = st.source_time,)
         result = merge(
             electromagnetic_diagnostics(st.inner, st.species),
             (split_policy = st.split,),

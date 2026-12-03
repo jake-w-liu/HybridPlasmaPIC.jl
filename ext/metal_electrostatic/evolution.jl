@@ -59,7 +59,8 @@ _mes_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
 
 function _mes_scalar(value, name)
     represented = Float32(value)
-    isfinite(value) && _mes_supported(represented) &&
+    isfinite(value) &&
+        _mes_supported(represented) &&
         (_MES._particle_stored_zero(value) || !_mes_zero(represented)) ||
         throw(ArgumentError("Metal electrostatic $name must be zero or normal Float32"))
     return represented
@@ -69,14 +70,17 @@ function _mes_duration(dt, fixed = nothing)
     isfinite(dt) && _MES._stored_nonnegative(dt) ||
         throw(ArgumentError("Metal electrostatic dt must be finite and nonnegative"))
     h = _mes_scalar(dt, "dt")
-    fixed === nothing || _mes_zero(h) || isequal(h, fixed) ||
+    fixed === nothing ||
+        _mes_zero(h) ||
+        isequal(h, fixed) ||
         throw(ArgumentError("Metal electrostatic requires its fixed timestep"))
     return h
 end
 
 function _mes_half_kick(q, m, h)
-    _mes_supported(q) && _mes_supported(m) && m > 0 ||
-        throw(ArgumentError("Metal electrostatic requires normal mass and normal or zero signed charge"))
+    _mes_supported(q) && _mes_supported(m) && m > 0 || throw(
+        ArgumentError("Metal electrostatic requires normal mass and normal or zero signed charge"),
+    )
     Q = _MES._exact_rational
     kick = _MES._from_exact(Float32, Q(q) * Q(h) / (2 * Q(m)))
     _mes_supported(kick) && (_mes_zero(q) || !_mes_zero(kick)) ||
@@ -89,8 +93,7 @@ function _mes_storage_leaf(a, n, dev; owner = "Metal electrostatic")
         throw(ArgumentError("$owner requires ordinary offset-zero Metal vectors"))
     axes(a, 1) == Base.OneTo(n) ||
         throw(DimensionMismatch("$owner device leaf has incorrect shape"))
-    Metal.device(a) == dev ||
-        throw(ArgumentError("$owner arrays must reside on the bound device"))
+    Metal.device(a) == dev || throw(ArgumentError("$owner arrays must reside on the bound device"))
     return nothing
 end
 
@@ -105,8 +108,15 @@ end
 
 function _mes_owned(st)
     arrays = Any[
-        _mes_arrays(st.fields)..., _mes_arrays(st.previous)..., _mes_arrays(st.candidate)...,
-        st.last_impulse, st.candidate_impulse, st.work, st.increment, st.controls, st.flag,
+        _mes_arrays(st.fields)...,
+        _mes_arrays(st.previous)...,
+        _mes_arrays(st.candidate)...,
+        st.last_impulse,
+        st.candidate_impulse,
+        st.work,
+        st.increment,
+        st.controls,
+        st.flag,
     ]
     for (ps, previous, motion) in zip(st.species, st.previous_vx, st.motion)
         append!(arrays, _mes_binding(ps))
@@ -119,16 +129,24 @@ end
 function _mes_storage(st, species; bound = true)
     Metal.device() == st.device ||
         throw(ArgumentError("Metal electrostatic operation requires its bound task device"))
-    _MES._boris_accuracy_mode() ||
-        throw(ArgumentError("Metal electrostatic host arithmetic requires nearest rounding and gradual underflow"))
+    _MES._boris_accuracy_mode() || throw(
+        ArgumentError(
+            "Metal electrostatic host arithmetic requires nearest rounding and gradual underflow",
+        ),
+    )
     species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("Metal electrostatic requires its original ordered populations"))
-    all(length(a) == length(st.species) for a in (st.counts, st.binding, st.previous_vx, st.motion)) ||
-        throw(ArgumentError("Metal electrostatic workspace and population layouts differ"))
+    all(
+        length(a) == length(st.species) for a in (st.counts, st.binding, st.previous_vx, st.motion)
+    ) || throw(ArgumentError("Metal electrostatic workspace and population layouts differ"))
     for (i, ps) in enumerate(species)
-        ps === st.species[i] && ps isa _MESParticle &&
-            isequal((ps.q, ps.m), st.configuration.species[i]) ||
-            throw(ArgumentError("Metal electrostatic population object, order or original factors changed"))
+        ps === st.species[i] &&
+            ps isa _MESParticle &&
+            isequal((ps.q, ps.m), st.configuration.species[i]) || throw(
+            ArgumentError(
+                "Metal electrostatic population object, order or original factors changed",
+            ),
+        )
         n = length(ps.weight)
         0 <= n <= _MES_PARTICLE_LIMIT ||
             throw(ArgumentError("Metal electrostatic particle count exceeds its index range"))
@@ -143,8 +161,14 @@ function _mes_storage(st, species; bound = true)
         end
     end
     n = only(st.configuration.n)
-    for a in (_mes_arrays(st.fields)..., _mes_arrays(st.previous)...,
-              _mes_arrays(st.candidate)..., st.last_impulse, st.candidate_impulse, st.increment)
+    for a in (
+        _mes_arrays(st.fields)...,
+        _mes_arrays(st.previous)...,
+        _mes_arrays(st.candidate)...,
+        st.last_impulse,
+        st.candidate_impulse,
+        st.increment,
+    )
         _mes_storage_leaf(a, n, st.device)
     end
     _mes_storage_leaf(st.work, st.configuration.scan_cells, st.device)
@@ -196,7 +220,15 @@ end
 function _mes_validate_particles(st, species)
     L = only(st.configuration.L)
     for ps in species
-        _mes_launch!(st, _mes_validate_particles!, length(ps.weight), only(ps.x), ps.v, ps.weight, L)
+        _mes_launch!(
+            st,
+            _mes_validate_particles!,
+            length(ps.weight),
+            only(ps.x),
+            ps.v,
+            ps.weight,
+            L,
+        )
     end
     return nothing
 end
@@ -214,15 +246,20 @@ gather and the actual longitudinal trajectory impulse use the matched
 piecewise-constant shape. See `docs/METAL_ELECTROSTATIC.md`.
 """
 function _MES.metal_electrostatic_stepper(
-    n::Tuple, L::Tuple, species::AbstractVector; dt::Real, background_charge::Real = 0,
+    n::Tuple,
+    L::Tuple,
+    species::AbstractVector;
+    dt::Real,
+    background_charge::Real = 0,
 )
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float32 ||
         throw(ArgumentError("Metal electrostatic needs one integer count and Float32 length"))
     2 <= n[1] <= _MES_GRID_LIMIT ||
         throw(ArgumentError("Metal electrostatic grid exceeds its Float32 logical index range"))
     _metal_functional() || throw(ArgumentError("Metal electrostatic requires a functional device"))
-    _MES._boris_accuracy_mode() ||
-        throw(ArgumentError("Metal electrostatic requires nearest host rounding and gradual underflow"))
+    _MES._boris_accuracy_mode() || throw(
+        ArgumentError("Metal electrostatic requires nearest host rounding and gradual underflow"),
+    )
     grid = _MES.YeeGrid((Int(only(n)),), L; boundaries = (:periodic,))
     count, dx = only(grid.n), only(grid.dx)
     _mes_supported(dx / 2.0f0) && dx / 2.0f0 > 0 ||
@@ -230,9 +267,13 @@ function _MES.metal_electrostatic_stepper(
     h = _mes_duration(dt)
     !_mes_zero(h) || throw(ArgumentError("Metal electrostatic requires positive fixed dt"))
     background = _mes_scalar(background_charge, "fixed charge")
-    !isempty(species) && axes(species, 1) == Base.OneTo(length(species)) &&
-        all(ps -> ps isa _MESParticle, species) ||
-        throw(ArgumentError("Metal electrostatic requires a nonempty ordered array of private populations"))
+    !isempty(species) &&
+        axes(species, 1) == Base.OneTo(length(species)) &&
+        all(ps -> ps isa _MESParticle, species) || throw(
+        ArgumentError(
+            "Metal electrostatic requires a nonempty ordered array of private populations",
+        ),
+    )
     owners = _MESParticle[ps for ps in species]
     phases = Tuple(_mes_half_kick(ps.q, ps.m, h) for ps in owners)
     counts = Int[length(ps.weight) for ps in owners]
@@ -245,19 +286,42 @@ function _MES.metal_electrostatic_stepper(
     _mes_independent(Any[a for ps in owners for a in _mes_binding(ps)])
     padded = nextpow(2, count)
     configuration = (
-        n = grid.n, L = grid.L, dx = grid.dx, dt = h,
-        background_charge = background, scan_cells = padded,
-        species = Tuple((ps.q, ps.m) for ps in owners), half_kick = phases,
-        shape = :nodal_cic_face_top_hat, boundary = :periodic,
+        n = grid.n,
+        L = grid.L,
+        dx = grid.dx,
+        dt = h,
+        background_charge = background,
+        scan_cells = padded,
+        species = Tuple((ps.q, ps.m) for ps in owners),
+        half_kick = phases,
+        shape = :nodal_cic_face_top_hat,
+        boundary = :periodic,
         field_policy = :blelloch_periodic_closed_prefix_zero_mean,
         motion_policy = :integer_velocity_verlet,
-        source_policy = :represented_endpoint_segment_impulse, arithmetic = :native_normal_or_zero,
+        source_policy = :represented_endpoint_segment_impulse,
+        arithmetic = :native_normal_or_zero,
     )
     st = _ResidentMetalES(
-        configuration, dev, owners, counts, [_mes_binding(ps) for ps in owners],
-        _mes_fields(count), _mes_fields(count), _mes_fields(count), map(_mes_float, counts),
-        map(_mes_motion, counts), _mes_float(count), _mes_float(count), _mes_float(padded),
-        _mes_float(count), _mes_float(2), _MESFlag(UInt32[0]), false, 0.0f0, 0, 0.0f0,
+        configuration,
+        dev,
+        owners,
+        counts,
+        [_mes_binding(ps) for ps in owners],
+        _mes_fields(count),
+        _mes_fields(count),
+        _mes_fields(count),
+        map(_mes_float, counts),
+        map(_mes_motion, counts),
+        _mes_float(count),
+        _mes_float(count),
+        _mes_float(padded),
+        _mes_float(count),
+        _mes_float(2),
+        _MESFlag(UInt32[0]),
+        false,
+        0.0f0,
+        0,
+        0.0f0,
         Threads.Atomic{Bool}(false),
     )
     _mes_storage(st, owners)
@@ -273,8 +337,12 @@ _MES.metal_electrostatic_stepper(n::Tuple, L::Tuple, ps::_MESParticle; kwargs...
     _MES.metal_electrostatic_stepper(n, L, _MESParticle[ps]; kwargs...)
 
 function _mes_phase(initialized, time, step, last, dt)
-    initialized === true && time isa Float32 && step isa Int && last isa Float32 &&
-        isfinite(time) && step >= 0 ||
+    initialized === true &&
+        time isa Float32 &&
+        step isa Int &&
+        last isa Float32 &&
+        isfinite(time) &&
+        step >= 0 ||
         throw(ArgumentError("Metal electrostatic requires an initialized synchronized phase"))
     (step == 0 ? isequal(time, 0.0f0) && isequal(last, 0.0f0) : isequal(last, dt) && time >= dt) ||
         throw(ArgumentError("Metal electrostatic clock differs from its fixed timestep"))
@@ -322,9 +390,7 @@ function _mes_field_from_charge!(st, Ex, rho)
     n, dx = only(st.configuration.n), only(st.configuration.dx)
     _mes_mean!(st, rho, 1)
     padded = st.configuration.scan_cells
-    _mes_launch!(
-        st, _mes_load_prefix!, padded, st.work, st.increment, rho, st.controls, n, dx,
-    )
+    _mes_launch!(st, _mes_load_prefix!, padded, st.work, st.increment, rho, st.controls, n, dx)
     _mes_tree_up!(st)
     _mes_launch!(st, _mes_tree_root!, 1, st.work, st.controls, padded, 0)
     stride = padded ÷ 2
@@ -384,8 +450,19 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
             fill!(last_impulse, 0.0f0)
             binding = [_mes_binding(ps) for ps in species]
             Metal.synchronize()
-            (; fields, previous, candidate = st.fields, previous_vx, motion, last_impulse,
-               counts, binding, time = 0.0f0, step = 0, last_dt = 0.0f0)
+            (;
+                fields,
+                previous,
+                candidate = st.fields,
+                previous_vx,
+                motion,
+                last_impulse,
+                counts,
+                binding,
+                time = 0.0f0,
+                step = 0,
+                last_dt = 0.0f0,
+            )
         end
         return _mes_commit!(st, prepared)
     finally
@@ -393,11 +470,16 @@ function _MES.init!(st::_ResidentMetalES, species::AbstractVector = st.species)
     end
 end
 
-function _MES.step!(st::_ResidentMetalES, species::AbstractVector = st.species; dt::Real = st.configuration.dt)
+function _MES.step!(
+    st::_ResidentMetalES,
+    species::AbstractVector = st.species;
+    dt::Real = st.configuration.dt,
+)
     _mes_acquire(st)
     try
         h = _mes_duration(dt, st.configuration.dt)
-        Metal.device() == st.device || throw(ArgumentError("Metal electrostatic task device differs"))
+        Metal.device() == st.device ||
+            throw(ArgumentError("Metal electrostatic task device differs"))
         prepared = _mes_batch() do
             _mes_boundary!(st, species)
             if _mes_zero(h)
@@ -413,23 +495,60 @@ function _MES.step!(st::_ResidentMetalES, species::AbstractVector = st.species; 
             for (i, ps) in enumerate(species)
                 w = st.motion[i]
                 _mes_launch!(
-                    st, _mes_drift!, length(ps.weight), w.x, w.vx, I, only(ps.x), ps.v[1],
-                    st.fields.Ex, ps.weight, ps.q, cfg.half_kick[i], h, L, dx, n,
+                    st,
+                    _mes_drift!,
+                    length(ps.weight),
+                    w.x,
+                    w.vx,
+                    I,
+                    only(ps.x),
+                    ps.v[1],
+                    st.fields.Ex,
+                    ps.weight,
+                    ps.q,
+                    cfg.half_kick[i],
+                    h,
+                    L,
+                    dx,
+                    n,
                 )
             end
             _mes_launch!(st, _mes_validate_fields!, n, (I,))
             _mes_solve!(st, st.candidate, (w.x for w in st.motion), species)
             for (i, w) in enumerate(st.motion)
-                _mes_launch!(st, _mes_finish!, length(w.x), w.vx, w.x, st.candidate.Ex, cfg.half_kick[i], dx, n)
+                _mes_launch!(
+                    st,
+                    _mes_finish!,
+                    length(w.x),
+                    w.vx,
+                    w.x,
+                    st.candidate.Ex,
+                    cfg.half_kick[i],
+                    dx,
+                    n,
+                )
             end
             _mes_ready!(st, "drift, deposition, Gauss scan or final kick")
-            binding = [(w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag)
-                       for (ps, w) in zip(species, st.motion)]
+            binding = [
+                (w.x, w.vx, ps.v[2], ps.v[3], ps.weight, ps.id, ps.tag) for
+                (ps, w) in zip(species, st.motion)
+            ]
             previous_vx = [ps.v[1] for ps in species]
-            motion = [_MetalESMotion(only(ps.x), vx) for (ps, vx) in zip(species, st.previous_vx)]
-            (; fields = st.candidate, previous = st.fields, candidate = st.previous,
-               previous_vx, motion, last_impulse = I, counts = st.counts, binding,
-               time, step, last_dt = h)
+            motion =
+                [_MetalESMotion(only(ps.x), vx) for (ps, vx) in zip(species, st.previous_vx)]
+            (;
+                fields = st.candidate,
+                previous = st.fields,
+                candidate = st.previous,
+                previous_vx,
+                motion,
+                last_impulse = I,
+                counts = st.counts,
+                binding,
+                time,
+                step,
+                last_dt = h,
+            )
         end
         prepared === nothing && return st
         return _mes_commit!(st, prepared)
@@ -440,9 +559,7 @@ end
 
 _MES.init!(st::_ResidentMetalES, ps::_MESParticle) = _MES.init!(st, _MESParticle[ps])
 _MES.step!(st::_ResidentMetalES, dt::Real) = _MES.step!(st; dt)
-_MES.step!(st::_ResidentMetalES, species::AbstractVector, dt::Real) =
-    _MES.step!(st, species; dt)
+_MES.step!(st::_ResidentMetalES, species::AbstractVector, dt::Real) = _MES.step!(st, species; dt)
 _MES.step!(st::_ResidentMetalES, ps::_MESParticle; dt::Real = st.configuration.dt) =
     _MES.step!(st, _MESParticle[ps]; dt)
-_MES.step!(st::_ResidentMetalES, ps::_MESParticle, dt::Real) =
-    _MES.step!(st, ps; dt)
+_MES.step!(st::_ResidentMetalES, ps::_MESParticle, dt::Real) = _MES.step!(st, ps; dt)

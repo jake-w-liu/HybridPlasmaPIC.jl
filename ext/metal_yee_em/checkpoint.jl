@@ -1,6 +1,16 @@
 const _MYE_CHECKPOINT_KEYS = (
-    :integrator, :schema, :configuration, :phase, :time, :step,
-    :species, :fields, :previous, :previous_velocity, :last_impulse, :runtime,
+    :integrator,
+    :schema,
+    :configuration,
+    :phase,
+    :time,
+    :step,
+    :species,
+    :fields,
+    :previous,
+    :previous_velocity,
+    :last_impulse,
+    :runtime,
 )
 
 function _mye_validate_host_fields(f, n)
@@ -30,10 +40,12 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
         throw(ArgumentError("$_MYE_CONTEXT checkpoint requires three ordinary impulse vectors"))
     _mes_host_physical(s.last_impulse, n; owner = _MYE_CONTEXT)
     arrays = AbstractArray[
-        _mye_validate_host_fields(s.fields, n)..., _mye_validate_host_fields(s.previous, n)...,
+        _mye_validate_host_fields(s.fields, n)...,
+        _mye_validate_host_fields(s.previous, n)...,
         s.last_impulse...,
     ]
-    s.species isa Vector && s.previous_velocity isa Vector &&
+    s.species isa Vector &&
+        s.previous_velocity isa Vector &&
         length(s.species) == length(s.previous_velocity) == length(cfg.species) ||
         throw(ArgumentError("$_MYE_CONTEXT checkpoint population inventory differs"))
     for (i, p) in enumerate(s.species)
@@ -41,12 +53,15 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
         p.q isa Float32 && p.m isa Float32 && isequal((p.q, p.m), cfg.species[i]) ||
             throw(ArgumentError("$_MYE_CONTEXT saved original particle factors differ"))
         prior = s.previous_velocity[i]
-        p.x isa Tuple{Vector{Float32}} && p.v isa NTuple{3,Vector{Float32}} &&
-            p.weight isa Vector{Float32} && prior isa NTuple{3,Vector{Float32}} ||
+        p.x isa Tuple{Vector{Float32}} &&
+            p.v isa NTuple{3,Vector{Float32}} &&
+            p.weight isa Vector{Float32} &&
+            prior isa NTuple{3,Vector{Float32}} ||
             throw(ArgumentError("$_MYE_CONTEXT checkpoint requires ordinary CPU particle vectors"))
         count = length(p.weight)
-        0 <= count <= _MES_PARTICLE_LIMIT ||
-            throw(ArgumentError("$_MYE_CONTEXT checkpoint particle count exceeds the Metal index range"))
+        0 <= count <= _MES_PARTICLE_LIMIT || throw(
+            ArgumentError("$_MYE_CONTEXT checkpoint particle count exceeds the Metal index range"),
+        )
         physical = (p.x..., p.v..., p.weight, prior...)
         _mes_host_physical(physical, count; owner = _MYE_CONTEXT)
         _mes_host_vector(p.id, UInt64, count)
@@ -63,7 +78,7 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
         isequal(s.fields, s.previous) && all(a -> all(iszero, a), s.last_impulse) ||
             throw(ArgumentError("$_MYE_CONTEXT initial field history or source impulse differs"))
     end
-    for i in eachindex(arrays), j in 1:(i-1)
+    for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("$_MYE_CONTEXT checkpoint physical storage overlaps"))
     end
@@ -80,13 +95,22 @@ function _mye_snapshot_locked(st)
         version isa VersionNumber ||
             throw(ArgumentError("$_MYE_CONTEXT runtime provenance is unavailable"))
         saved = (
-            integrator = :metal_yee_em_d1, schema = 1, configuration = st.configuration,
-            phase = :synchronized_integer, time = st.time, step = st.step,
+            integrator = :metal_yee_em_d1,
+            schema = 1,
+            configuration = st.configuration,
+            phase = :synchronized_integer,
+            time = st.time,
+            step = st.step,
             species = [_mes_snapshot_particle(ps) for ps in st.species],
-            fields = _mye_download(st.fields), previous = _mye_download(st.previous),
+            fields = _mye_download(st.fields),
+            previous = _mye_download(st.previous),
             previous_velocity = [map(Array, v) for v in st.previous_velocity],
             last_impulse = map(Array, st.last_impulse),
-            runtime = (julia = string(VERSION), metal = string(version), device = string(st.device)),
+            runtime = (
+                julia = string(VERSION),
+                metal = string(version),
+                device = string(st.device),
+            ),
         )
         _MES._validate_checkpoint_state(saved, st)
         return saved
@@ -124,15 +148,16 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
         j = _mes_previous(i, n)
         impulse, Ex = Q(I[1][i]), Q(f.E[1][i])
         gauss = max(gauss, abs((Ex - Q(f.E[1][j])) / dx - Q(f.rho[i]) + mean_charge))
-        continuity = max(continuity, abs(Q(f.rho[i]) - Q(previous.rho[i]) + (impulse - Q(I[1][j])) / dx))
+        continuity =
+            max(continuity, abs(Q(f.rho[i]) - Q(previous.rho[i]) + (impulse - Q(I[1][j])) / dx))
         ampere = max(ampere, abs(Ex - Q(previous.E[1][i]) + impulse))
     end
     particles = _MES.ParticleSet{1,Float32}[
         _MES.ParticleSet{1,Float32}(p.x, p.v, p.weight, p.id, p.tag, p.q, p.m) for p in s.species
     ]
     old_particles = _MES.ParticleSet{1,Float32}[
-        _MES.ParticleSet{1,Float32}(p.x, v, p.weight, p.id, p.tag, p.q, p.m)
-        for (p, v) in zip(s.species, s.previous_velocity)
+        _MES.ParticleSet{1,Float32}(p.x, v, p.weight, p.id, p.tag, p.q, p.m) for
+        (p, v) in zip(s.species, s.previous_velocity)
     ]
     kinetic = _MES._kinetic_energy_rational(particles)
     delta_kinetic = kinetic - _MES._kinetic_energy_rational(old_particles)
@@ -147,14 +172,22 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
     old_modified = _mvm_modified_energy(old_E2, old_B2, (previous.E[2], previous.E[3]), cfg)
     work = _MES._yee_source_work_rational(previous.E, f.E, I, only(cfg.dx))
     return (
-        time = s.time, step = s.step, phase = s.phase,
-        kinetic_energy = kinetic, field_energy = field, total_energy = kinetic + field,
+        time = s.time,
+        step = s.step,
+        phase = s.phase,
+        kinetic_energy = kinetic,
+        field_energy = field,
+        total_energy = kinetic + field,
         modified_field_energy = modified,
-        represented_raw_charge = dx * n * mean_charge, unresolved_mean_charge = mean_charge,
+        represented_raw_charge = dx * n * mean_charge,
+        unresolved_mean_charge = mean_charge,
         last_raw_charge_change = dx * n * (mean_charge - previous_mean_charge),
-        projected_gauss_error = gauss, last_charge_continuity_error = continuity,
-        last_longitudinal_ampere_error = ampere, last_source_work = work,
-        last_field_change = delta_field, last_kinetic_change = delta_kinetic,
+        projected_gauss_error = gauss,
+        last_charge_continuity_error = continuity,
+        last_longitudinal_ampere_error = ampere,
+        last_source_work = work,
+        last_field_change = delta_field,
+        last_kinetic_change = delta_kinetic,
         last_field_work_residual = delta_field + work,
         last_modified_field_work_residual = modified - old_modified + work,
         last_particle_work_residual = delta_kinetic - work,
@@ -167,8 +200,13 @@ function _mye_restore_locked!(st, s)
     prepared = _mes_batch() do
         particles = _MESParticle[
             _MES.ParticleSet{1,Float32}(
-                map(_mes_upload, p.x), map(_mes_upload, p.v), _mes_upload(p.weight),
-                _mes_upload(p.id), _mes_upload(p.tag), p.q, p.m,
+                map(_mes_upload, p.x),
+                map(_mes_upload, p.v),
+                _mes_upload(p.weight),
+                _mes_upload(p.id),
+                _mes_upload(p.tag),
+                p.q,
+                p.m,
             ) for p in s.species
         ]
         motion = [_mye_motion(length(p.weight)) for p in particles]
@@ -178,7 +216,12 @@ function _mye_restore_locked!(st, s)
         n = only(st.configuration.n)
         fill!(st.flag, UInt32(0))
         _mye_validate_phase_particles!(st, particles)
-        _mes_launch!(st, _mes_validate_fields!, n, (_mye_arrays(fields)..., _mye_arrays(previous)..., impulse...))
+        _mes_launch!(
+            st,
+            _mes_validate_fields!,
+            n,
+            (_mye_arrays(fields)..., _mye_arrays(previous)..., impulse...),
+        )
         for v in previous_velocity
             _mes_launch!(st, _mes_validate_fields!, length(v[1]), v)
         end
@@ -189,8 +232,17 @@ function _mye_restore_locked!(st, s)
         end
         _mes_ready!(st, "restored synchronized phase"; owner = _MYE_CONTEXT)
         binding = _MESBinding[_mes_binding(p) for p in particles]
-        (; fields, previous, candidate = st.fields, previous_velocity, motion,
-           binding, impulse, time = s.time, step = s.step)
+        (;
+            fields,
+            previous,
+            candidate = st.fields,
+            previous_velocity,
+            motion,
+            binding,
+            impulse,
+            time = s.time,
+            step = s.step,
+        )
     end
     return _mye_publish!(st, prepared)
 end
@@ -208,8 +260,10 @@ function _MES.load_checkpoint!(st::_ResidentMetalYeeEM, path::AbstractString)
 end
 
 function _MES.archive_run(
-    path::AbstractString, st::_ResidentMetalYeeEM;
-    normalization::AbstractString = "epsilon0=1, mu0=1/c^2", kwargs...,
+    path::AbstractString,
+    st::_ResidentMetalYeeEM;
+    normalization::AbstractString = "epsilon0=1, mu0=1/c^2",
+    kwargs...,
 )
     return _mye_operation(st) do
         _MES._archive_run(path, st, _mye_snapshot_locked(st); normalization, kwargs...)

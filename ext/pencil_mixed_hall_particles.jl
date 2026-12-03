@@ -36,22 +36,33 @@ function _pencil_prepare_migrating_positions!(ps, op::DistributedMixedShockOpera
 end
 
 function _mixed_pencil_particle_layout(op::DistributedMixedShockOperators)
-    return HybridPlasmaPIC._mpi_collective_stage(op.comm, "Distributed mixed Hall particles", "layout") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        "Distributed mixed Hall particles",
+        "layout",
+    ) do
         _pencil_particle_layout(op)
     end
 end
 
 function _mixed_pencil_particle_preflight(
-    op::DistributedMixedShockOperators{D,T}, species, layout, context;
-    canonical::Bool, fields = (),
+    op::DistributedMixedShockOperators{D,T},
+    species,
+    layout,
+    context;
+    canonical::Bool,
+    fields = (),
 ) where {D,T}
     return _agree_configuration(op.comm, context) do
         layout isa _PencilPartitionLayout{D} ||
             throw(ArgumentError("particle layout does not match the mixed Hall dimension"))
         _pencil_particle_layout_storage(layout, op)
         Particle = HybridPlasmaPIC._ElectrostaticHostParticle{D,T}
-        species isa AbstractVector && all(ps -> ps isa Particle, species) ||
-            throw(ArgumentError("mixed Hall pencils require Vector-backed grid-precision particle populations"))
+        species isa AbstractVector && all(ps -> ps isa Particle, species) || throw(
+            ArgumentError(
+                "mixed Hall pencils require Vector-backed grid-precision particle populations",
+            ),
+        )
         Base.require_one_based_indexing(species)
         foreach(_pencil_pic_population, species)
         HybridPlasmaPIC._require_independent_hybrid_species(species)
@@ -66,12 +77,17 @@ function _mixed_pencil_particle_preflight(
     end
 end
 
-function _mixed_pencil_migrate_particles(op::DistributedMixedShockOperators{D,T}, species, layout) where {D,T}
+function _mixed_pencil_migrate_particles(
+    op::DistributedMixedShockOperators{D,T},
+    species,
+    layout,
+) where {D,T}
     context = "Distributed mixed Hall particle migration"
     _mixed_pencil_particle_preflight(op, species, layout, context; canonical = false)
-    staged = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "typed population references") do
-        HybridPlasmaPIC._ElectrostaticHostParticle{D,T}[ps for ps in species]
-    end
+    staged =
+        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "typed population references") do
+            HybridPlasmaPIC._ElectrostaticHostParticle{D,T}[ps for ps in species]
+        end
     return _pencil_migrate(staged, op, layout, context)
 end
 
@@ -80,7 +96,13 @@ function _mixed_pencil_gather_particles(op::DistributedMixedShockOperators, spec
     fields = (E, B)
     _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, fields)
     electric, magnetic = _pencil_gather_fields(
-        fields, species, op, layout, context, HybridPlasmaPIC.CIC(), Val(true),
+        fields,
+        species,
+        op,
+        layout,
+        context,
+        HybridPlasmaPIC.CIC(),
+        Val(true),
     )
     return (; electric, magnetic)
 end
@@ -92,50 +114,65 @@ end
     return nothing
 end
 
-function _mixed_pencil_particle_moments(op::DistributedMixedShockOperators{D,T}, species, layout) where {D,T}
+function _mixed_pencil_particle_moments(
+    op::DistributedMixedShockOperators{D,T},
+    species,
+    layout,
+) where {D,T}
     context = "Distributed mixed Hall particle moments"
     _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true)
     Node = NTuple{D,Int}
     Moments = NTuple{4,_PencilCharge}
     exact = HybridPlasmaPIC._exact_rational
-    sums, outgoing, volumes = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment preparation") do
-        # The shared volume helper assumes the canonical half/full SBP norm.
-        _mixed_pencil_storage(op)
-        geometry = HybridPlasmaPIC._open_hall_cell_volumes(op)
-        local_sums = ntuple(
-            _ -> fill!(similar(first(op.stage), _PencilCharge), zero(_PencilCharge)), Val(4),
-        )
-        owned = map(PencilArrays.global_view, local_sums)
-        packets = [Dict{Node,Moments}() for _ in layout.by_rank]
-        empty_moments = ntuple(_ -> zero(_PencilCharge), Val(4))
-        for ps in species
-            charge = exact(ps.q)
-            marker_velocity(p) = ntuple(c -> exact(ps.v[c][p]), Val(3))
-            HybridPlasmaPIC._foreach_exact_particle_contribution(
-                ps, (ps.weight,), op, HybridPlasmaPIC.CIC(), Val(:fold_x), marker_velocity,
-            ) do node, weight, velocity
-                weighted_charge = charge * weight
-                iszero(weighted_charge) && return nothing
-                values = (weighted_charge, map(v -> weighted_charge * v, velocity)...)
-                owner = _pencil_node_owner(layout, node)
-                if owner == layout.rank
-                    _mixed_pencil_add_moments!(owned, node, values)
-                else
-                    packet = packets[owner]
-                    packet[node] = map(+, get(packet, node, empty_moments), values)
+    sums, outgoing, volumes =
+        HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment preparation") do
+            # The shared volume helper assumes the canonical half/full SBP norm.
+            _mixed_pencil_storage(op)
+            geometry = HybridPlasmaPIC._open_hall_cell_volumes(op)
+            local_sums = ntuple(
+                _ -> fill!(similar(first(op.stage), _PencilCharge), zero(_PencilCharge)),
+                Val(4),
+            )
+            owned = map(PencilArrays.global_view, local_sums)
+            packets = [Dict{Node,Moments}() for _ in layout.by_rank]
+            empty_moments = ntuple(_ -> zero(_PencilCharge), Val(4))
+            for ps in species
+                charge = exact(ps.q)
+                marker_velocity(p) = ntuple(c -> exact(ps.v[c][p]), Val(3))
+                HybridPlasmaPIC._foreach_exact_particle_contribution(
+                    ps,
+                    (ps.weight,),
+                    op,
+                    HybridPlasmaPIC.CIC(),
+                    Val(:fold_x),
+                    marker_velocity,
+                ) do node, weight, velocity
+                    weighted_charge = charge * weight
+                    iszero(weighted_charge) && return nothing
+                    values = (weighted_charge, map(v -> weighted_charge * v, velocity)...)
+                    owner = _pencil_node_owner(layout, node)
+                    if owner == layout.rank
+                        _mixed_pencil_add_moments!(owned, node, values)
+                    else
+                        packet = packets[owner]
+                        packet[node] = map(+, get(packet, node, empty_moments), values)
+                    end
+                    return nothing
                 end
-                return nothing
             end
+            bytes = [
+                isempty(packet) ? UInt8[] :
+                HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
+                packet in packets
+            ]
+            return local_sums, bytes, geometry
         end
-        bytes = [
-            isempty(packet) ? UInt8[] :
-            HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
-            packet in packets
-        ]
-        return local_sums, bytes, geometry
-    end
     chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, op.comm)
-    return HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment assembly and rounding") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        context,
+        "moment assembly and rounding",
+    ) do
         owned = map(PencilArrays.global_view, sums)
         for chunk in chunks
             isempty(chunk) && continue
@@ -143,7 +180,8 @@ function _mixed_pencil_particle_moments(op::DistributedMixedShockOperators{D,T},
             for (node, values) in packet
                 _pencil_contains(layout.by_rank[layout.rank], node) ||
                     throw(ArgumentError("mixed Hall moment was delivered to a nonowner"))
-                all(isfinite, values) || throw(ArgumentError("mixed Hall moment packet is not finite"))
+                all(isfinite, values) ||
+                    throw(ArgumentError("mixed Hall moment packet is not finite"))
                 _mixed_pencil_add_moments!(owned, node, values)
             end
         end
@@ -154,7 +192,8 @@ function _mixed_pencil_particle_moments(op::DistributedMixedShockOperators{D,T},
             volume = HybridPlasmaPIC._open_hall_end_node(I[1], op.n[1]) ? face : interior
             for c in eachindex(local_fields)
                 value = HybridPlasmaPIC._from_exact(T, local_sums[c][I] / volume)
-                isfinite(value) || throw(ArgumentError("mixed Hall complete particle moment is not finite"))
+                isfinite(value) ||
+                    throw(ArgumentError("mixed Hall complete particle moment is not finite"))
                 local_fields[c][I] = value
             end
         end

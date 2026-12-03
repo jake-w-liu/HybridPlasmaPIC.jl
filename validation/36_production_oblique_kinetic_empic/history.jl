@@ -34,7 +34,7 @@ function _kempic_quiet_load(seed, ppc)
     count = ppc ÷ 2
     uniform = ntuple(_ -> (randperm(rng, count) .- 0.5) ./ count, 6)
     velocity = Matrix{Float64}(undef, 3, count)
-    for j in 1:count
+    for j = 1:count
         r = sqrt(-2log(uniform[1][j]))
         velocity[1, j] = r * cospi(2uniform[2][j])
         velocity[2, j] = r * sinpi(2uniform[2][j])
@@ -69,10 +69,10 @@ function _kempic_initialize(profile, k, polarization)
         # supplies rho=i*k*E_L at linear order. J=-u_e in these units.
         for sign in (-1, 1)
             p += 1
-            for d in 1:2
+            for d = 1:2
                 particles.x[d][p] = mod(x[d] + real(wave) * ehat[d], grid.L[d])
             end
-            for c in 1:3
+            for c = 1:3
                 particles.v[c][p] = sign * quiet.velocity[c, j] - real(wave * polarization.J[c])
             end
         end
@@ -80,13 +80,18 @@ function _kempic_initialize(profile, k, polarization)
     p == total || error("thermal load count differs from the declared particle inventory")
     for cell in CartesianIndices(grid.n)
         wave = profile.amplitude * cis(sum(d -> k[d] * (cell[d] - 1) * grid.dx[d], 1:2))
-        for c in 1:3
+        for c = 1:3
             state.E[c][cell] = real(wave * polarization.E[c])
             state.B[c][cell] = real(wave * polarization.B[c]) + (c == 2 ? _KEMPIC_GUIDE : 0)
         end
     end
     init_empic!(state, particles)
-    return (; state, particles, max_speed = quiet.max_speed, covariance_defect = quiet.covariance_defect)
+    return (;
+        state,
+        particles,
+        max_speed = quiet.max_speed,
+        covariance_defect = quiet.covariance_defect,
+    )
 end
 
 function _kempic_snapshot(state, mode, k, ehat)
@@ -113,8 +118,10 @@ function _kempic_history(path, profile, k, polarization)
     state, particles = setup.state, setup.particles
     count = round(Int, _KEMPIC_DURATION / profile.dt)
     stride = round(Int, _KEMPIC_DENSE_CADENCE / profile.dt)
-    stride > 0 && stride * profile.dt == _KEMPIC_DENSE_CADENCE &&
-        count * profile.dt == _KEMPIC_DURATION && iszero(rem(count, stride)) ||
+    stride > 0 &&
+        stride * profile.dt == _KEMPIC_DENSE_CADENCE &&
+        count * profile.dt == _KEMPIC_DURATION &&
+        iszero(rem(count, stride)) ||
         error("production timestep must land on the frozen sample clock")
     wave_cfl = profile.dt * _KEMPIC_C * sqrt(sum(h -> (pi / h)^2, state.g.dx))
     wave_cfl < 1 || error("production vacuum Maxwell sampling margin was exceeded")
@@ -122,21 +129,48 @@ function _kempic_history(path, profile, k, polarization)
     snapshots = NamedTuple[]
     # Stream the actual prefix even if a later solver step or fit fails.
     open(path, "w") do io
-        names = ("EL", "Ex", "Ey", "Ez", "B_half_x", "B_half_y", "B_half_z",
-            "Bx", "By", "Bz", "rho", "harmonic_EL")
+        names = (
+            "EL",
+            "Ex",
+            "Ey",
+            "Ez",
+            "B_half_x",
+            "B_half_y",
+            "B_half_z",
+            "Bx",
+            "By",
+            "Bz",
+            "rho",
+            "harmonic_EL",
+        )
         columns = [name * suffix for name in names for suffix in ("_real", "_imag")]
         println(io, join(("time", "B_half_time_offset", columns...), ","))
-        for step in 0:count
+        for step = 0:count
             step > 0 && step_empic!(state, particles, profile.dt)
             state.time[] == step * profile.dt && state.step[] == step ||
                 error("represented production clock differs from the frozen grid")
             iszero(rem(step, stride)) || continue
             snapshot = _kempic_snapshot(state, profile.mode, k, ehat)
             push!(snapshots, snapshot)
-            values = (snapshot.EL, snapshot.E..., snapshot.B_half..., snapshot.B...,
-                snapshot.rho, snapshot.harmonic_EL)
-            println(io, join((snapshot.t, snapshot.offset,
-                (component for z in values for component in (real(z), imag(z)))...), ","))
+            values = (
+                snapshot.EL,
+                snapshot.E...,
+                snapshot.B_half...,
+                snapshot.B...,
+                snapshot.rho,
+                snapshot.harmonic_EL,
+            )
+            println(
+                io,
+                join(
+                    (
+                        snapshot.t,
+                        snapshot.offset,
+                        (component for z in values for component in (real(z), imag(z)))...,
+                    ),
+                    ",",
+                ),
+            )
             flush(io)
         end
     end
@@ -153,7 +187,8 @@ end
 function _kempic_fit(history)
     fine = filter(s -> _KEMPIC_WINDOW[1] <= s.t <= _KEMPIC_WINDOW[2], history.snapshots)
     ratio = round(Int, _KEMPIC_COARSE_CADENCE / _KEMPIC_DENSE_CADENCE)
-    length(fine) >= 8 && first(fine).t == _KEMPIC_WINDOW[1] &&
+    length(fine) >= 8 &&
+        first(fine).t == _KEMPIC_WINDOW[1] &&
         last(fine).t == _KEMPIC_WINDOW[2] &&
         ratio * _KEMPIC_DENSE_CADENCE == _KEMPIC_COARSE_CADENCE &&
         all(i -> fine[i+1].t - fine[i].t == _KEMPIC_DENSE_CADENCE, 1:(length(fine)-1)) ||
@@ -182,7 +217,7 @@ function _kempic_heldout(fit, profile, k, polarization)
     gauss = divB = harmonic = 0.0
     for sample in fit.fine
         power += abs2(sample.EL)
-        for c in 1:3
+        for c = 1:3
             e_error += abs2(sample.E[c] - sample.EL * (ehat[c] + e_expected[c]))
             b_error += abs2(sample.B[c] - sample.EL * polarization.B[c])
         end

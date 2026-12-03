@@ -372,20 +372,17 @@ end
                 # but the first physical step must begin at its epoch origin.
                 receipt = saved_step.current.last_step_report
                 R = typeof(receipt)
-                fields = NamedTuple{fieldnames(R)}(
-                    ntuple(i -> getfield(receipt, i), fieldcount(R)),
-                )
+                fields = NamedTuple{fieldnames(R)}(ntuple(i -> getfield(receipt, i), fieldcount(R)))
                 shifted = R(values(merge(fields, (time_before = h, time_after = 2h)))...)
                 corrupt = merge(
                     saved_step,
-                    (
-                        time = 2h,
-                        current = merge(saved_step.current, (last_step_report = shifted,)),
-                    ),
+                    (time = 2h, current = merge(saved_step.current, (last_step_report = shifted,))),
                 )
-                @test_throws ArgumentError("adaptive composite last step interval is invalid") (
-                    H._restore_checkpoint_state!(st, species, corrupt)
-                )
+                @test_throws ArgumentError("adaptive composite last step interval is invalid") (H._restore_checkpoint_state!(
+                    st,
+                    species,
+                    corrupt,
+                ))
                 @test isequal(_ace_test_snapshot(st, species), stepped)
             end
             mktempdir() do dir

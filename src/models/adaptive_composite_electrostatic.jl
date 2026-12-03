@@ -187,20 +187,27 @@ function _ace_corner_configuration(mesh::CartesianAMRHierarchy{D,T}, values) whe
     count = 1 << D
     values isa NTuple{count,Real} ||
         throw(ArgumentError("adaptive composite needs one electrode voltage per box corner"))
-    for d in 1:D
+    for d = 1:D
         _camr_grounded_axis(mesh, d) && continue
         mask = 1 << (d - 1)
-        for i in 0:(count - 1)
+        for i = 0:(count-1)
             (i & mask) == 0 || continue
-            values[i+1] == values[(i | mask)+1] || throw(
-                ArgumentError("adaptive composite electrode voltage must be constant along periodic and Neumann axes"),
+            values[i+1] == values[(i|mask)+1] || throw(
+                ArgumentError(
+                    "adaptive composite electrode voltage must be constant along periodic and Neumann axes",
+                ),
             )
         end
     end
     corners = map(values) do voltage
         value = _require_finite_real("adaptive composite electrode voltage", voltage, T)
-        iszero(value) && !_particle_stored_zero(voltage) &&
-            throw(ArgumentError("a nonzero adaptive composite electrode voltage must survive conversion"))
+        iszero(value) &&
+            !_particle_stored_zero(voltage) &&
+            throw(
+                ArgumentError(
+                    "a nonzero adaptive composite electrode voltage must survive conversion",
+                ),
+            )
         iszero(value) ? zero(T) : value
     end
     all(iszero, corners) && return nothing
@@ -227,8 +234,10 @@ function _ace_neumann_face_profile(mesh, axes, face)
         mask = 1 << (j - 1)
         for i = 0:(count-1)
             iszero(i & mask) || continue
-            corners[i+1] == corners[(i | mask)+1] || throw(
-                ArgumentError("adaptive composite Neumann profile must match across periodic seams"),
+            corners[i+1] == corners[(i|mask)+1] || throw(
+                ArgumentError(
+                    "adaptive composite Neumann profile must match across periodic seams",
+                ),
             )
         end
     end
@@ -243,7 +252,8 @@ function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where
     result = ntuple(D) do d
         axes = _acq_tangential_axes(Val(D), d)
         pair = map(face -> _ace_neumann_face_profile(mesh, axes, face), input[d])
-        mesh.neumann_axes[d] || all(zero_face, pair) ||
+        mesh.neumann_axes[d] ||
+            all(zero_face, pair) ||
             throw(ArgumentError("nonzero outward displacement flux requires a Neumann axis"))
         return pair
     end
@@ -283,7 +293,7 @@ function _ace_configuration(st)
                 boundary = :homogeneous_neumann_folded_cloud_v1,
                 field = :constrained_q1_natural_faces_original_gradient_v1,
                 events = any(st.mesh.periodic_axes) ?
-                    :represented_axis_lifts_strict_nonperiodic_v1 : base.events,
+                         :represented_axis_lifts_strict_nonperiodic_v1 : base.events,
                 periodic_axes = st.mesh.periodic_axes,
                 neumann_axes = st.mesh.neumann_axes,
                 periodic_neutrality = st.periodic_neutrality,
@@ -316,8 +326,8 @@ function _ace_configuration(st)
         )
     end
     if st.neumann_flux !== nothing
-        boundary = _ace_profiled_neumann(st) ?
-            :fixed_multiaffine_neumann_folded_cloud_v1 :
+        boundary =
+            _ace_profiled_neumann(st) ? :fixed_multiaffine_neumann_folded_cloud_v1 :
             :fixed_displacement_neumann_folded_cloud_v1
         base = merge(base, (; boundary, neumann_flux = deepcopy(st.neumann_flux)))
     end
@@ -325,13 +335,15 @@ function _ace_configuration(st)
         regions = if haskey(st._configuration, :dielectric_regions)
             recorded = st._configuration.dielectric_regions
             recorded isa Vector{eltype(st._material)} &&
-                length(recorded) == length(st._material) ||
-                throw(ArgumentError("adaptive composite dielectric material region inventory changed"))
+                length(recorded) == length(st._material) || throw(
+                ArgumentError("adaptive composite dielectric material region inventory changed"),
+            )
             for (i, region) in enumerate(recorded)
                 original = get(st._material, region.first, nothing)
                 original == region.second &&
-                    (i == 1 || isless(recorded[i-1].first, region.first)) ||
-                    throw(ArgumentError("adaptive composite dielectric material regions changed"))
+                    (i == 1 || isless(recorded[i-1].first, region.first)) || throw(
+                    ArgumentError("adaptive composite dielectric material regions changed"),
+                )
             end
             recorded
         else
@@ -339,10 +351,7 @@ function _ace_configuration(st)
         end
         base = merge(
             base,
-            (
-                material = :fixed_scalar_relative_permittivity_v1,
-                dielectric_regions = regions,
-            ),
+            (material = :fixed_scalar_relative_permittivity_v1, dielectric_regions = regions),
         )
     end
     _ace_electrode_active(st) || return base
@@ -472,11 +481,14 @@ function _ace_storage(
         throw(ArgumentError("adaptive composite physical mesh binding changed"))
     isequal(st._configuration, _ace_configuration(st)) ||
         throw(ArgumentError("adaptive composite immutable configuration changed"))
-    st._state === nothing ||
-        _acq_validate(
-            st._state.operator, st.mesh, st.electrode_gradient, st.electrode_corners,
-            st._material, st.neumann_flux,
-        )
+    st._state === nothing || _acq_validate(
+        st._state.operator,
+        st.mesh,
+        st.electrode_gradient,
+        st.electrode_corners,
+        st._material,
+        st.neumann_flux,
+    )
     st.phi isa Vector{T} && length(st.phi) == length(st.mesh.free) ||
         throw(DimensionMismatch("adaptive composite public potential storage changed"))
     length(species) == length(st._factors) ||
@@ -507,8 +519,8 @@ function _ace_acquire(st)
 end
 _ace_release(st) = (Threads.atomic_xchg!(st._busy, false); nothing)
 function _ace_source(st, mesh, species)
-    outward_flux = _camr_has_gauge(mesh) ? _acq_neumann_total(mesh, st.neumann_flux) :
-                   zero(_CompositeQ)
+    outward_flux =
+        _camr_has_gauge(mesh) ? _acq_neumann_total(mesh, st.neumann_flux) : zero(_CompositeQ)
     return _acc_source(
         mesh,
         species,
@@ -590,7 +602,8 @@ function _ace_physical_values(
     _sce_q_finite(state.last_electrode_work) &&
         (state.step_report !== nothing || iszero(state.last_electrode_work)) &&
         (_ace_electrode_active(st) || iszero(state.last_electrode_work)) &&
-        state.electrode_voltage_energy == _acq_electrode_energy(state.operator, state.phi, source.total) ||
+        state.electrode_voltage_energy ==
+        _acq_electrode_energy(state.operator, state.phi, source.total) ||
         throw(ArgumentError("adaptive composite electrode energy or last work differs"))
     _acq_means(state.operator, state.mesh, state.phi)
     _acc_validate_bins(state.bins, state.species, state.mesh)
@@ -710,11 +723,7 @@ function _ace_electrode_path_work(
 end
 
 function _ace_source_work(data, u0, u1, b0, b1)
-    work = -sum(
-        i -> (u0[i] + u1[i]) * (b1[i] - b0[i]) / 2,
-        eachindex(u0);
-        init = zero(_CompositeQ),
-    )
+    work = -sum(i -> (u0[i] + u1[i]) * (b1[i] - b0[i]) / 2, eachindex(u0); init = zero(_CompositeQ))
     electrode = data.electrode
     if data.permittivity !== nothing && electrode !== nothing
         # The conductor reaction work includes the boundary/free cross
@@ -780,10 +789,7 @@ function _ace_step_report(
     epoch_interval_valid =
         report.step_before == epoch_step ? isequal(report.time_before, epoch_time) :
         report.time_before > epoch_time
-    isequal(next, time) &&
-        count == step &&
-        report.time_before < time &&
-        epoch_interval_valid ||
+    isequal(next, time) && count == step && report.time_before < time && epoch_interval_valid ||
         throw(ArgumentError("adaptive composite last step interval is invalid"))
     values = (
         report.kinetic_before,
@@ -829,11 +835,11 @@ function _ace_step_report(
     end
     if _ace_carries_transport(st)
         _pacc_transport_check(state.mesh, state.species, state.transport, report)
-        _ace_retains_work_field(st) &&
-            _ace_verify_step_work(st, state, source, prior_source)
+        _ace_retains_work_field(st) && _ace_verify_step_work(st, state, source, prior_source)
         if !_ace_dielectric_electrode(st) && _ace_electrode_active(st)
-            electrode_work == _ace_electrode_path_work(st, state) ||
-                throw(ArgumentError("adaptive composite electrode work differs from the stored path"))
+            electrode_work == _ace_electrode_path_work(st, state) || throw(
+                ArgumentError("adaptive composite electrode work differs from the stored path"),
+            )
         end
     else
         state.transport === nothing ||
@@ -858,7 +864,10 @@ function _ace_phase(st)
         last_regrid_report = st.last_regrid_report,
     )
     return _ace_with_electrode_phase(
-        st, phase, st._initial_electrode_voltage_energy, st._electrode_regrid_offset,
+        st,
+        phase,
+        st._initial_electrode_voltage_energy,
+        st._electrode_regrid_offset,
     )
 end
 
@@ -922,7 +931,8 @@ function _ace_phase_check(
     )
     initial_voltage = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
-    _sce_q_finite(initial_voltage) && _sce_q_finite(offset) &&
+    _sce_q_finite(initial_voltage) &&
+        _sce_q_finite(offset) &&
         (phase.regrid_count > 0 || iszero(offset)) ||
         throw(ArgumentError("adaptive composite initial electrode voltage energy is invalid"))
     electrode_work = _ace_electrode_cumulative(phase, state)
@@ -933,7 +943,8 @@ function _ace_phase_check(
         phase.physical_defect + phase.mesh_work ||
         throw(ArgumentError("adaptive composite cumulative energy ledger differs"))
     if iszero(n)
-        all(iszero, fields[2:5]) && iszero(electrode_work) &&
+        all(iszero, fields[2:5]) &&
+            iszero(electrode_work) &&
             state.step_report === nothing &&
             state.transport === nothing &&
             history === nothing ||
@@ -949,8 +960,11 @@ function _ace_phase_check(
     end
     if _ace_electrode_active(st) && n == 1
         last = history === nothing ? state.last_electrode_work : history.state.last_electrode_work
-        last == electrode_work ||
-            throw(ArgumentError("first adaptive composite electrode work differs from the voltage ledger"))
+        last == electrode_work || throw(
+            ArgumentError(
+                "first adaptive composite electrode work differs from the voltage ledger",
+            ),
+        )
     end
     if iszero(phase.regrid_count)
         phase.last_regrid_report === nothing &&
@@ -1004,7 +1018,8 @@ function _ace_publish!(
         phase.field_defect, phase.kick_defect, phase.trajectory_defect
     st.physical_defect, st.mesh_work, st.last_regrid_report =
         phase.physical_defect, phase.mesh_work, phase.last_regrid_report
-    st._initial_electrode_voltage_energy = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
+    st._initial_electrode_voltage_energy =
+        get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     st._electrode_regrid_offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
     st.initialized = true
     return st
@@ -1066,14 +1081,25 @@ function AdaptiveCompositeElectrostaticPIC(
         throw(ArgumentError("adaptive composite requires one finite electrode slope per axis"))
     gradient = ntuple(D) do d
         slope = electrode_gradient[d]
-        !_camr_grounded_axis(mesh, d) && !_particle_stored_zero(slope) &&
-            throw(ArgumentError("adaptive composite electrode slope must vanish on periodic and Neumann axes"))
+        !_camr_grounded_axis(mesh, d) &&
+            !_particle_stored_zero(slope) &&
+            throw(
+                ArgumentError(
+                    "adaptive composite electrode slope must vanish on periodic and Neumann axes",
+                ),
+            )
         value = _require_finite_real("adaptive composite electrode slope", slope, T)
-        iszero(value) && !_particle_stored_zero(slope) &&
-            throw(ArgumentError("a nonzero adaptive composite electrode slope must survive conversion"))
+        iszero(value) &&
+            !_particle_stored_zero(slope) &&
+            throw(
+                ArgumentError(
+                    "a nonzero adaptive composite electrode slope must survive conversion",
+                ),
+            )
         return iszero(value) ? zero(T) : value
     end
-    electrode_corners !== nothing && any(!iszero, gradient) &&
+    electrode_corners !== nothing &&
+        any(!iszero, gradient) &&
         throw(ArgumentError("choose either adaptive composite electrode slopes or corner voltages"))
     corners = _ace_corner_configuration(mesh, electrode_corners)
     flux = _ace_neumann_configuration(mesh, neumann_flux)
@@ -1087,7 +1113,11 @@ function AdaptiveCompositeElectrostaticPIC(
     _camr_has_gauge(mesh) &&
         periodic_neutrality === :require &&
         _pic_collection_charges(owned, b, species).net != _acq_neumann_total(owned, flux) &&
-        throw(ArgumentError("ungrounded composite volume charge must equal the prescribed outward flux"))
+        throw(
+            ArgumentError(
+                "ungrounded composite volume charge must equal the prescribed outward flux",
+            ),
+        )
     z = zero(_CompositeQ)
     st = AdaptiveCompositeElectrostaticPIC{D,T,typeof(clouds),typeof(b),typeof(factors)}(
         owned,
@@ -1444,7 +1474,8 @@ function _ace_regrid!(
     private = _ace_copy(old.species, Val(D), T)
     state, newsource = _ace_physical(st, owned, private; operator)
     offset = old.electrode_voltage_energy - state.electrode_voltage_energy
-    _ace_dielectric_electrode(st) || iszero(offset) ||
+    _ace_dielectric_electrode(st) ||
+        iszero(offset) ||
         throw(ArgumentError("adaptive composite regrid changed the exact electrode voltage energy"))
     before, after = _ace_inventory(old, _ace_source(st, old.mesh, old.species)),
     _ace_inventory(state, newsource)
@@ -1579,8 +1610,9 @@ function _ace_inventory_check(inventory, st::AdaptiveCompositeElectrostaticPIC{D
     if any(mesh.periodic_axes) || any(mesh.neumann_axes)
         for (sigma, charge) in zip(_acc_strata(Val(D)), inventory.strata)
             if any(d -> !_camr_grounded_axis(mesh, d) && !iszero(sigma[d]), 1:D)
-                iszero(charge) ||
-                    throw(ArgumentError("adaptive composite non-grounded axis has wall-tail charge"))
+                iszero(charge) || throw(
+                    ArgumentError("adaptive composite non-grounded axis has wall-tail charge"),
+                )
             end
         end
     end

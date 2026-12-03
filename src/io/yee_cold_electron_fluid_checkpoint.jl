@@ -1,6 +1,17 @@
 const _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS = (
-    :integrator, :schema_version, :integrator_policy, :field_phase, :config,
-    :time, :step, :last_dt, :density, :momentum, :fields, :last_impulse, :history,
+    :integrator,
+    :schema_version,
+    :integrator_policy,
+    :field_phase,
+    :config,
+    :time,
+    :step,
+    :last_dt,
+    :density,
+    :momentum,
+    :fields,
+    :last_impulse,
+    :history,
 )
 const _YEE_FLUID_ION_CHECKPOINT_FIELDS = (_YEE_COLD_ELECTRON_CHECKPOINT_FIELDS..., :ions)
 
@@ -31,10 +42,15 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
             :periodic_temperature_tensor_gradient
         end
         config = merge(config, (tensor_closure = closure,))
-        _particle_stored_zero(tensor.isotropization_rate) || (config = merge(config, (
-            electron_isotropization_rate = tensor.isotropization_rate,
-            tensor_source_policy = :cayley_positive_rational_isotropization,
-        )))
+        _particle_stored_zero(tensor.isotropization_rate) || (
+            config = merge(
+                config,
+                (
+                    electron_isotropization_rate = tensor.isotropization_rate,
+                    tensor_source_policy = :cayley_positive_rational_isotropization,
+                ),
+            )
+        )
     end
     heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
     ions = model._ions
@@ -42,8 +58,9 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
     return merge(config, (ion_cloud_width = ions.shape.half_width, species = ions.binding))
 end
 
-_yee_tensor_checkpoint_receipt(tensor) = _particle_stored_zero(tensor.isotropization_rate) ?
-    :tensor_rotation_storage : :tensor_source_storage
+_yee_tensor_checkpoint_receipt(tensor) =
+    _particle_stored_zero(tensor.isotropization_rate) ? :tensor_rotation_storage :
+    :tensor_source_storage
 
 function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
@@ -72,8 +89,9 @@ function _electron_fluid_checkpoint_policy(model)
                (4, :periodic_cloud_adiabatic_euler_ions_v4)
     end
     if model._ions !== nothing
-        tag = _barotropic_electrons(model) ? :periodic_cloud_barotropic_ions_v3 :
-              :periodic_cloud_cold_ions_v3
+        tag =
+            _barotropic_electrons(model) ? :periodic_cloud_barotropic_ions_v3 :
+            :periodic_cloud_cold_ions_v3
         return 3, tag
     end
     return _barotropic_electrons(model) ? (2, :barotropic_rusanov_boris_sourced_yee_v2) :
@@ -113,8 +131,12 @@ function _cold_checkpoint_locked(model::YeeColdElectronFluid)
     ions === nothing && return data
     return merge(
         data,
-        (ions = (species = [_checkpoint_particle_state(ps) for ps in ions.species],
-                 history = ions.history[]),),
+        (
+            ions = (
+                species = [_checkpoint_particle_state(ps) for ps in ions.species],
+                history = ions.history[],
+            ),
+        ),
     )
 end
 
@@ -128,10 +150,13 @@ function _checkpoint_state(model::YeeColdElectronFluid)
 end
 
 function _cold_validate_work(work::_YeeColdElectronWork)
-    all(isfinite, work) && work.transport_loss >= 0 ||
-        throw(ArgumentError("cold-electron checkpoint work must be finite with nonnegative transport loss"))
+    all(isfinite, work) && work.transport_loss >= 0 || throw(
+        ArgumentError(
+            "cold-electron checkpoint work must be finite with nonnegative transport loss",
+        ),
+    )
     work.kinetic_change ==
-        work.lorentz_work + work.kick_storage - work.transport_loss + work.transport_storage ||
+    work.lorentz_work + work.kick_storage - work.transport_loss + work.transport_storage ||
         throw(ArgumentError("cold-electron checkpoint kinetic work ledger does not close"))
     return nothing
 end
@@ -149,8 +174,11 @@ function _electron_fluid_validate_transport_history(history::_YeeWarmElectronHis
     isfinite(history.initial_internal) && history.initial_internal > 0 ||
         throw(ArgumentError("warm electron checkpoint internal energy must be positive"))
     if history isa _YeeAdiabaticElectronHistory
-        iszero(history.last.transport_work) && iszero(history.cumulative.transport_work) ||
-            throw(ArgumentError("periodic adiabatic electron checkpoint cannot have net ideal transport work"))
+        iszero(history.last.transport_work) && iszero(history.cumulative.transport_work) || throw(
+            ArgumentError(
+                "periodic adiabatic electron checkpoint cannot have net ideal transport work",
+            ),
+        )
     end
     return nothing
 end
@@ -161,10 +189,16 @@ _electron_fluid_check_transport_loss(::_YeeWarmElectronHistory) = true
 
 function _cold_validate_history(saved, model, fields, ion_charge, internal)
     history = saved.history
-    all(x -> isfinite(x) && x >= 0, (
-        history.initial_kinetic, history.initial_field, history.continuity_error,
-        history.gauss_error, history.longitudinal_ampere_error,
-    )) && iszero(history.initial_charge) ||
+    all(
+        x -> isfinite(x) && x >= 0,
+        (
+            history.initial_kinetic,
+            history.initial_field,
+            history.continuity_error,
+            history.gauss_error,
+            history.longitudinal_ampere_error,
+        ),
+    ) && iszero(history.initial_charge) ||
         throw(ArgumentError("invalid cold-electron checkpoint history scales"))
     _cold_validate_work(history.last)
     _cold_validate_work(history.cumulative)
@@ -179,24 +213,33 @@ function _cold_validate_history(saved, model, fields, ion_charge, internal)
     kinetic == history.initial_kinetic + history.cumulative.kinetic_change &&
         field == history.initial_field + history.cumulative.field_change &&
         charge == history.initial_charge + history.cumulative.charge_change &&
-        gauss == history.gauss_error && abs(charge) <= volume * gauss &&
+        gauss == history.gauss_error &&
+        abs(charge) <= volume * gauss &&
         abs(history.last.charge_change) <= volume * history.continuity_error &&
         _electron_fluid_check_transport_loss(history) ||
         throw(ArgumentError("cold-electron checkpoint history does not match physical state"))
 
     if iszero(saved.step)
-        all(iszero, history.last) && all(iszero, history.cumulative) &&
-            iszero(history.continuity_error) && iszero(history.longitudinal_ampere_error) &&
+        all(iszero, history.last) &&
+            all(iszero, history.cumulative) &&
+            iszero(history.continuity_error) &&
+            iszero(history.longitudinal_ampere_error) &&
             all(a -> all(iszero, a), saved.last_impulse) ||
             throw(ArgumentError("unstepped cold-electron checkpoint must have zero source history"))
         ex = similar(fields.E[1])
         primitive = Vector{_YeeColdElectronQ}(undef, length(ex))
         _cold_initial_electric!(ex, model, saved.density, primitive, ion_charge)
-        isequal(ex, fields.E[1]) ||
-            throw(ArgumentError("unstepped cold-electron checkpoint must match the periodic Gauss bootstrap"))
+        isequal(ex, fields.E[1]) || throw(
+            ArgumentError(
+                "unstepped cold-electron checkpoint must match the periodic Gauss bootstrap",
+            ),
+        )
     elseif saved.step == 1
-        history.last == history.cumulative ||
-            throw(ArgumentError("cold-electron checkpoint first-step source history must equal its total"))
+        history.last == history.cumulative || throw(
+            ArgumentError(
+                "cold-electron checkpoint first-step source history must equal its total",
+            ),
+        )
     end
     return nothing
 end
@@ -206,7 +249,8 @@ function _yee_fluid_check_saved_ions(saved, model::YeeColdElectronFluid{T}) wher
     ions === nothing && return nothing
     record = saved.ions
     _validate_checkpoint_container(record, (:species, :history))
-    keys(record) == (:species, :history) && record.species isa Vector &&
+    keys(record) == (:species, :history) &&
+        record.species isa Vector &&
         length(record.species) == length(ions.binding) ||
         throw(ArgumentError("checkpoint mobile ion inventory differs"))
     populations = [_checkpoint_species(ps, Val(1), T) for ps in record.species]
@@ -214,27 +258,37 @@ function _yee_fluid_check_saved_ions(saved, model::YeeColdElectronFluid{T}) wher
     isequal(_yee_fluid_ion_binding(populations), ions.binding) ||
         throw(ArgumentError("checkpoint mobile ion counts, charges and masses must match"))
     history = record.history
-    history isa _YeeFluidIonHistory && isfinite(history.initial_kinetic) &&
+    history isa _YeeFluidIonHistory &&
+        isfinite(history.initial_kinetic) &&
         history.initial_kinetic >= 0 ||
         throw(ArgumentError("invalid checkpoint mobile ion history"))
-    _kinetic_energy_rational(populations) == history.initial_kinetic + history.cumulative.kinetic_change ||
+    _kinetic_energy_rational(populations) ==
+    history.initial_kinetic + history.cumulative.kinetic_change ||
         throw(ArgumentError("checkpoint mobile ion energy differs from the saved history"))
-    for (work, fluid) in zip((history.last, history.cumulative), (saved.history.last, saved.history.cumulative))
-        all(isfinite, work) && work.kinetic_change == work.lorentz_work + work.kick_storage &&
-            fluid.field_source == work.ion_current_work + work.electron_current_work + work.source_roundoff_work ||
+    for (work, fluid) in
+        zip((history.last, history.cumulative), (saved.history.last, saved.history.cumulative))
+        all(isfinite, work) &&
+            work.kinetic_change == work.lorentz_work + work.kick_storage &&
+            fluid.field_source ==
+            work.ion_current_work + work.electron_current_work + work.source_roundoff_work ||
             throw(ArgumentError("checkpoint mobile ion work identity differs"))
-        saved.step == 0 && !all(iszero, work) &&
+        saved.step == 0 &&
+            !all(iszero, work) &&
             throw(ArgumentError("unstepped checkpoint mobile ion work must be zero"))
     end
-    saved.step == 1 && history.last != history.cumulative &&
+    saved.step == 1 &&
+        history.last != history.cumulative &&
         throw(ArgumentError("first mobile ion receipt must equal cumulative work"))
-    charge = _pyee_charge!(zeros(_YeeColdElectronQ, only(model.g.n)), populations, model.g, ions.shape)
+    charge =
+        _pyee_charge!(zeros(_YeeColdElectronQ, only(model.g.n)), populations, model.g, ions.shape)
     return (; populations, history, charge)
 end
 
 function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where {T}
     _cold_arithmetic(T)
-    expected = model._ions === nothing ? _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS : _YEE_FLUID_ION_CHECKPOINT_FIELDS
+    expected =
+        model._ions === nothing ? _YEE_COLD_ELECTRON_CHECKPOINT_FIELDS :
+        _YEE_FLUID_ION_CHECKPOINT_FIELDS
     _adiabatic_electrons(model) && (expected = (expected..., :internal_energy))
     tensor = model._tensor
     tensor === nothing ||
@@ -244,7 +298,8 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _validate_checkpoint_container(saved, expected)
     schema, policy = _electron_fluid_checkpoint_policy(model)
     length(keys(saved)) == length(expected) &&
-        saved.integrator === :yee_cold_electron_fluid && saved.schema_version === schema &&
+        saved.integrator === :yee_cold_electron_fluid &&
+        saved.schema_version === schema &&
         saved.integrator_policy === policy &&
         saved.field_phase === :synchronized ||
         throw(ArgumentError("unsupported cold-electron checkpoint schema or stage policy"))
@@ -260,21 +315,22 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
             throw(ArgumentError("unstepped cold-electron checkpoint must start at zero time"))
     else
         _require_finite_positive_real("checkpoint timestep", saved.last_dt, T)
-        isequal(saved.time, _fixed_step_replayed_time(saved.last_dt, saved.step)) ||
-            throw(ArgumentError("cold-electron checkpoint clock differs from its fixed-step history"))
+        isequal(saved.time, _fixed_step_replayed_time(saved.last_dt, saved.step)) || throw(
+            ArgumentError("cold-electron checkpoint clock differs from its fixed-step history"),
+        )
     end
     _validate_checkpoint_container(saved.fields, (:E, :B))
-    length(keys(saved.fields)) == 2 && saved.fields.E isa NTuple{3,Vector{T}} &&
+    length(keys(saved.fields)) == 2 &&
+        saved.fields.E isa NTuple{3,Vector{T}} &&
         saved.fields.B isa NTuple{3,Vector{T}} &&
-        saved.density isa Vector{T} && saved.momentum isa NTuple{3,Vector{T}} ||
+        saved.density isa Vector{T} &&
+        saved.momentum isa NTuple{3,Vector{T}} ||
         throw(ArgumentError("cold-electron checkpoint arrays must use the model's CPU precision"))
     fields = YeeFields{1,T}(saved.fields.E, saved.fields.B)
     _cold_fluid_data(saved.density, saved.momentum, only(model.g.n))
     _cold_fields(fields, model.g)
     _yee_validate_impulse(saved.last_impulse, model.g)
-    arrays = (
-        saved.density, saved.momentum..., fields.E..., fields.B..., saved.last_impulse...,
-    )
+    arrays = (saved.density, saved.momentum..., fields.E..., fields.B..., saved.last_impulse...)
     internal = if tensor !== nothing
         pressure = saved.pressure_tensor
         pressure isa NTuple{6,Vector{T}} ||
@@ -282,18 +338,29 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
         arrays = (arrays..., pressure...)
         receipt = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor))
         receipt isa _YeeTensorSourceReceipt && all(values -> all(isfinite, values), receipt) ||
-            throw(ArgumentError("ten-moment checkpoint source storage must use finite exact receipts"))
+            throw(
+                ArgumentError(
+                    "ten-moment checkpoint source storage must use finite exact receipts",
+                ),
+            )
         if iszero(saved.step)
-            all(values -> all(iszero, values), receipt) ||
-                throw(ArgumentError("ten-moment checkpoint initial source storage must be zero"))
+            all(values -> all(iszero, values), receipt) || throw(
+                ArgumentError("ten-moment checkpoint initial source storage must be zero"),
+            )
         elseif saved.step == 1
-            receipt.last == receipt.cumulative ||
-                throw(ArgumentError("ten-moment checkpoint first source receipt must equal cumulative storage"))
+            receipt.last == receipt.cumulative || throw(
+                ArgumentError(
+                    "ten-moment checkpoint first source receipt must equal cumulative storage",
+                ),
+            )
         end
         pressure
     elseif _adiabatic_electrons(model)
-        saved.internal_energy isa Vector{T} ||
-            throw(ArgumentError("adiabatic electron checkpoint energy must use the model's CPU precision"))
+        saved.internal_energy isa Vector{T} || throw(
+            ArgumentError(
+                "adiabatic electron checkpoint energy must use the model's CPU precision",
+            ),
+        )
         arrays = (arrays..., saved.internal_energy)
         saved.internal_energy
     else
@@ -304,7 +371,8 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     else
         record = saved.conduction
         _validate_checkpoint_container(record, (:before, :history))
-        length(keys(record)) == 2 && typeof(record.before) === typeof(work.before) &&
+        length(keys(record)) == 2 &&
+            typeof(record.before) === typeof(work.before) &&
             record.history isa _YeeElectronHeatHistory ||
             throw(ArgumentError("electron conductive checkpoint receipt policy differs"))
         arrays = (arrays..., _yee_heat_arrays(record.before)...)
@@ -313,8 +381,9 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     saved.history isa _electron_fluid_history_type(model) ||
         throw(ArgumentError("electron-fluid checkpoint history policy differs"))
     ions = _yee_fluid_check_saved_ions(saved, model)
-    leaves = ions === nothing ? () :
-             Tuple(a for ps in ions.populations for a in _yee_fluid_ion_arrays(ps))
+    leaves =
+        ions === nothing ? () :
+        Tuple(a for ps in ions.populations for a in _yee_fluid_ion_arrays(ps))
     _yee_check_independent_arrays((arrays..., leaves...))
     ion_charge = ions === nothing ? nothing : ions.charge
     _cold_validate_history(saved, model, fields, ion_charge, internal)
@@ -322,16 +391,37 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
         zero(_YeeColdElectronQ)
     elseif tensor === nothing
         _yee_fluid_validate_heat(
-            model, work, heat.before, heat.history, saved.density, internal, saved.last_dt, saved.step,
+            model,
+            work,
+            heat.before,
+            heat.history,
+            saved.density,
+            internal,
+            saved.last_dt,
+            saved.step,
         ) do _, _energy
             nothing
         end
         iszero(saved.step) ? zero(_YeeColdElectronQ) :
-            _electron_fluid_sound_squared(model, saved.density, heat.before, _exact_rational(model.electron_mass))
+        _electron_fluid_sound_squared(
+            model,
+            saved.density,
+            heat.before,
+            _exact_rational(model.electron_mass),
+        )
     else
         _yee_fluid_validate_heat(
-            nothing, model, work, heat.before, heat.history, saved.density, internal, saved.last_dt, saved.step;
-            fields, source_storage = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor)),
+            nothing,
+            model,
+            work,
+            heat.before,
+            heat.history,
+            saved.density,
+            internal,
+            saved.last_dt,
+            saved.step;
+            fields,
+            source_storage = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor)),
         )
     end
     if saved.step > 0
@@ -341,8 +431,13 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
         sound = _electron_fluid_sound_squared(model, saved.density, internal, mass)
         sound = max(sound, heat_sound)
         _electron_fluid_rest_limit(
-            saved.density, _exact_rational(saved.last_dt), dx,
-            _exact_rational(model.c), _exact_rational(model.electron_charge), mass, ion_frequency,
+            saved.density,
+            _exact_rational(saved.last_dt),
+            dx,
+            _exact_rational(model.c),
+            _exact_rational(model.electron_charge),
+            mass,
+            ion_frequency,
             sound,
         )
     end
@@ -439,7 +534,12 @@ function archive_run(
     _cold_acquire(model)
     try
         return _archive_run(
-            path, model, _cold_checkpoint_locked(model); normalization, boundary_desc, kwargs...,
+            path,
+            model,
+            _cold_checkpoint_locked(model);
+            normalization,
+            boundary_desc,
+            kwargs...,
         )
     finally
         _cold_release(model)

@@ -855,8 +855,16 @@ function collide_neutral_mcc!(
 end
 
 function _neutral_mcc_apply!(
-    receive, ps::ParticleSet{D,T}, dt::T, rate::T, vthn::T, neutral_mass::T, mp::T,
-    drift::NTuple{3,T}, rng, work,
+    receive,
+    ps::ParticleSet{D,T},
+    dt::T,
+    rate::T,
+    vthn::T,
+    neutral_mass::T,
+    mp::T,
+    drift::NTuple{3,T},
+    rng,
+    work,
 ) where {D,T}
     vx, vy, vz = ps.v
     unx, uny, unz = drift
@@ -1083,7 +1091,18 @@ function ionize_mcc!(
     rng = Random.default_rng(),
 ) where {D,T}
     return _ionize_mcc_batch!(
-        nothing, electrons, ions, dt, nσ_iz, E_iz, T_n, m_n, u_n, e_nextid, i_nextid, rng,
+        nothing,
+        electrons,
+        ions,
+        dt,
+        nσ_iz,
+        E_iz,
+        T_n,
+        m_n,
+        u_n,
+        e_nextid,
+        i_nextid,
+        rng,
     )
 end
 
@@ -1138,7 +1157,13 @@ _ionization_has_targets(batch::_IonizationStreamBatch, rate) = any(!iszero, batc
 end
 
 function _ionization_select_target!(
-    batch::_IonizationStreamBatch{T}, velocity, me, Eiz, rate, dt, rng,
+    batch::_IonizationStreamBatch{T},
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
+    rng,
 ) where {T}
     Q = _exact_rational
     v = map(Q, velocity)
@@ -1151,10 +1176,13 @@ function _ionization_select_target!(
             speed_squared = sum(abs2, map(-, v, batch.frames[j]))
             if speed_squared > batch.threshold_speed_squared
                 coefficient = _ionization_target_coefficient(
-                    batch.cross_section, batch.rates[j], speed_squared,
+                    batch.cross_section,
+                    batch.rates[j],
+                    speed_squared,
                 )
                 if coefficient !== nothing
-                    hazard = coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+                    hazard =
+                        coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
                     multiple = first_eligible != 0
                     first_eligible = multiple ? first_eligible : j
                 end
@@ -1198,7 +1226,11 @@ _ionization_event_frame(batch::_IonizationStreamBatch, k) = batch.frames[batch.t
 end
 
 function _ionization_birth_velocities(
-    batch::_IonizationStreamBatch, k, drift::NTuple{3,T}, vth, rng,
+    batch::_IonizationStreamBatch,
+    k,
+    drift::NTuple{3,T},
+    vth,
+    rng,
 ) where {T}
     v = batch.velocities[batch.targets[k]]
     return (v..., v...)
@@ -1296,9 +1328,8 @@ function _ionize_mcc_batch!(
             new_e.x[d][k] = ex[d][p]               # born at the incident position
             new_i.x[d][k] = ex[d][p]
         end
-        ev1, ev2, ev3, iv1, iv2, iv3 = _ionization_birth_velocities(
-            frame, k, (unx, uny, unz), vthn, rng,
-        )
+        ev1, ev2, ev3, iv1, iv2, iv3 =
+            _ionization_birth_velocities(frame, k, (unx, uny, unz), vthn, rng)
         (
             isfinite(ev1) &&
             isfinite(ev2) &&

@@ -63,8 +63,7 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) wher
     required = constitutive === nothing ? _AMV_CHECKPOINT_FIELDS : _AMV_CONSTITUTIVE_FIELDS
     policy = constitutive === nothing ? _AMV_CHECKPOINT_POLICY : _AMV_CONSTITUTIVE_POLICY
     _validate_checkpoint_container(saved, required)
-    keys(saved) == required ||
-        throw(ArgumentError("adaptive Maxwell checkpoint keys differ"))
+    keys(saved) == required || throw(ArgumentError("adaptive Maxwell checkpoint keys differ"))
     saved.integrator === :adaptive_maxwell_vacuum &&
         saved.schema_version === (constitutive === nothing ? 1 : 2) &&
         saved.policy === policy &&
@@ -73,8 +72,9 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) wher
         throw(ArgumentError("adaptive Maxwell checkpoint policy, phase or precision differs"))
     if constitutive !== nothing
         typeof(saved.constitutive) === typeof(constitutive) &&
-            isequal(saved.constitutive, constitutive) ||
-            throw(ArgumentError("adaptive Maxwell checkpoint leaf constitutive coefficients differ"))
+            isequal(saved.constitutive, constitutive) || throw(
+            ArgumentError("adaptive Maxwell checkpoint leaf constitutive coefficients differ"),
+        )
     end
     topology = model.topology
     for (name, expected) in (

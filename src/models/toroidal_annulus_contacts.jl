@@ -18,13 +18,9 @@ end
 function _tah_contact_polynomial(mesh, point, velocity, radius)
     (a, b, c), major2 = _tah_contact_terms(mesh, point, velocity, radius)
     scale = 4 * _exact_rational(mesh.R0)^2
-    return _tah_contact_trim!(_CompositeQ[
-        a^2 - scale * major2[1],
-        2a * b - scale * major2[2],
-        b^2 + 2a * c - scale * major2[3],
-        2b * c,
-        c^2,
-    ])
+    return _tah_contact_trim!(
+        _CompositeQ[a^2-scale*major2[1], 2a*b-scale*major2[2], b^2+2a*c-scale*major2[3], 2b*c, c^2],
+    )
 end
 
 function _tah_contact_trim!(poly)
@@ -42,7 +38,7 @@ function _tah_contact_eval(poly, t)
     return value
 end
 
-_tah_contact_derivative(poly) = _CompositeQ[(i - 1) * poly[i] for i in 2:length(poly)]
+_tah_contact_derivative(poly) = _CompositeQ[(i - 1) * poly[i] for i = 2:length(poly)]
 
 function _tah_contact_remainder(dividend, divisor)
     remainder = copy(dividend)
@@ -50,7 +46,7 @@ function _tah_contact_remainder(dividend, divisor)
         shift = length(remainder) - length(divisor)
         scale = last(remainder) / last(divisor)
         for j in eachindex(divisor)
-            remainder[shift + j] -= scale * divisor[j]
+            remainder[shift+j] -= scale * divisor[j]
         end
         _tah_contact_trim!(remainder)
     end
@@ -60,7 +56,7 @@ end
 function _tah_contact_sturm(poly)
     chain = [poly, _tah_contact_derivative(poly)]
     while true
-        remainder = _tah_contact_remainder(chain[end - 1], chain[end])
+        remainder = _tah_contact_remainder(chain[end-1], chain[end])
         isempty(remainder) && return chain
         scale = abs(last(remainder))
         for j in eachindex(remainder)
@@ -103,15 +99,18 @@ function _tah_contact_first_exit(poly, outward, duration)
         return (start, start)
     end
     chain = _tah_contact_sturm(poly)
-    brackets = Tuple{_CompositeQ,_CompositeQ,Int}[
-        (start, duration, _tah_contact_root_count(chain, start, duration)),
-    ]
+    brackets = Tuple{_CompositeQ,_CompositeQ,Int}[(
+        start,
+        duration,
+        _tah_contact_root_count(chain, start, duration),
+    ),]
     while !isempty(brackets)
         lo, hi, roots = pop!(brackets)
         iszero(roots) && continue
         if roots == 1
             _tah_contact_side(poly, lo, lo == hi ? -1 : 1) == -outward &&
-                _tah_contact_side(poly, hi, lo == hi ? 1 : -1) == outward && return (lo, hi)
+                _tah_contact_side(poly, hi, lo == hi ? 1 : -1) == outward &&
+                return (lo, hi)
             continue
         end
         mid = (lo + hi) / 2
@@ -164,7 +163,8 @@ function _tah_contact_machine_bracket(::Type{T}, poly, outward, bracket) where {
         lo, hi = bracket
         lo == hi && return bracket, (a, b)
         if (a == b || nextfloat(a) == b) &&
-           !iszero(_tah_contact_eval(poly, lo)) && !iszero(_tah_contact_eval(poly, hi))
+           !iszero(_tah_contact_eval(poly, lo)) &&
+           !iszero(_tah_contact_eval(poly, hi))
             return bracket, (a, b)
         end
         mid = (lo + hi) / 2
@@ -192,16 +192,26 @@ function _tah_annular_contact(mesh::ToroidalAnnulusGrid{T}, point, velocity, dur
     poly, outward = face == 1 ? (inner_poly, -1) : (outer_poly, 1)
     exact, stored = _tah_contact_machine_bracket(T, poly, outward, bracket)
     receipt = (;
-        face, wall = face == 1 ? :inner : :outer, outward_sign = outward,
-        exact_time = exact, time = stored,
+        face,
+        wall = face == 1 ? :inner : :outer,
+        outward_sign = outward,
+        exact_time = exact,
+        time = stored,
     )
     return receipt, poly
 end
 
-function _tah_cartesian_flight(mesh::ToroidalAnnulusGrid{T}, point, velocity, duration; exact_point = false) where {T}
+function _tah_cartesian_flight(
+    mesh::ToroidalAnnulusGrid{T},
+    point,
+    velocity,
+    duration;
+    exact_point = false,
+) where {T}
     _tah_geometry(mesh)
     Q = _exact_rational
-    p = exact_point ? map(x -> _tah_exact_cartesian_component(T, x), point) :
+    p =
+        exact_point ? map(x -> _tah_exact_cartesian_component(T, x), point) :
         map(x -> Q(_require_finite_real("annular flight position", x, T)), point)
     v = map(x -> _require_finite_real("annular flight velocity", x, T), velocity)
     h = _require_finite_real("annular flight duration", duration, T)

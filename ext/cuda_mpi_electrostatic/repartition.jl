@@ -15,28 +15,27 @@ end
 function _dcp_restart_fields!(st, fields, saved, round, quotient, remainder)
     n, owned = only(st.configuration.n), _dcp_owned(st)
     old_ranks = quotient * st.size + remainder
-    send_counts, send_offsets, receive_counts, receive_offsets = _dcp_stage(
-        st, "checkpoint field overlap preparation",
-    ) do
-        send_counts, send_offsets = zeros(Cint, st.size), zeros(Cint, st.size)
-        receive_counts, receive_offsets = zeros(Cint, st.size), zeros(Cint, st.size)
-        for rank in 0:(st.size-1)
-            i = rank + 1
-            if saved !== nothing
-                target = _dcp_bounds(n, rank, st.size)
-                send_counts[i], send_offsets[i], _ = _dcp_restart_overlap(saved.owned, target)
+    send_counts, send_offsets, receive_counts, receive_offsets =
+        _dcp_stage(st, "checkpoint field overlap preparation") do
+            send_counts, send_offsets = zeros(Cint, st.size), zeros(Cint, st.size)
+            receive_counts, receive_offsets = zeros(Cint, st.size), zeros(Cint, st.size)
+            for rank = 0:(st.size-1)
+                i = rank + 1
+                if saved !== nothing
+                    target = _dcp_bounds(n, rank, st.size)
+                    send_counts[i], send_offsets[i], _ = _dcp_restart_overlap(saved.owned, target)
+                end
+                source_rank = _dcp_restart_rank(rank, round, quotient, remainder)
+                if source_rank !== nothing
+                    source = _dcp_bounds(n, source_rank, old_ranks)
+                    receive_counts[i], _, receive_offsets[i] = _dcp_restart_overlap(source, owned)
+                end
             end
-            source_rank = _dcp_restart_rank(rank, round, quotient, remainder)
-            if source_rank !== nothing
-                source = _dcp_bounds(n, source_rank, old_ranks)
-                receive_counts[i], _, receive_offsets[i] = _dcp_restart_overlap(source, owned)
-            end
+            expected = saved === nothing ? 0 : length(saved.fields.rho)
+            sum(send_counts) == expected ||
+                throw(ArgumentError("MPI/CUDA slab checkpoint field send overlap is incomplete"))
+            return send_counts, send_offsets, receive_counts, receive_offsets
         end
-        expected = saved === nothing ? 0 : length(saved.fields.rho)
-        sum(send_counts) == expected ||
-            throw(ArgumentError("MPI/CUDA slab checkpoint field send overlap is incomplete"))
-        return send_counts, send_offsets, receive_counts, receive_offsets
-    end
     for name in (:rho, :Ex)
         source = saved === nothing ? Float64[] : getproperty(saved.fields, name)
         _DCPMPI.Alltoallv!(
@@ -53,15 +52,21 @@ function _dcp_restart_cell(x, cfg)
     s = _CH._periodic_cell_position(x, only(cfg.L), only(cfg.dx))
     base = floor(s)
     fraction = s - base
-    isfinite(s) && 0 <= base <= n && _ch_supported(fraction) && 0 <= fraction < 1 ||
-        throw(ArgumentError("MPI/CUDA slab checkpoint particle has an unsupported logical position"))
+    isfinite(s) && 0 <= base <= n && _ch_supported(fraction) && 0 <= fraction < 1 || throw(
+        ArgumentError("MPI/CUDA slab checkpoint particle has an unsupported logical position"),
+    )
     return _CH._wrapped_cell(Int(base), n)
 end
 
 function _dcp_restart_population(q, m)
     return (
-        x = (Float64[],), v = ntuple(_ -> Float64[], 3), weight = Float64[],
-        id = UInt64[], tag = UInt32[], q = q, m = m,
+        x = (Float64[],),
+        v = ntuple(_ -> Float64[], 3),
+        weight = Float64[],
+        id = UInt64[],
+        tag = UInt32[],
+        q = q,
+        m = m,
     )
 end
 
@@ -95,10 +100,20 @@ function _dcp_restart_particle_send!(st, target, saved, index)
         rank = _dcp_rank_of(cell, only(cfg.n), st.size)
         destinations[i] = Int32(rank)
         if rank == st.rank
-            _dcp_append_restart_row!(target, x[i], v1[i], v2[i], v3[i], p.weight[i], p.id[i], p.tag[i])
+            _dcp_append_restart_row!(
+                target,
+                x[i],
+                v1[i],
+                v2[i],
+                v3[i],
+                p.weight[i],
+                p.id[i],
+                p.tag[i],
+            )
         else
-            counts[rank + 1] = _CH._check_mpi_count(
-                Int(counts[rank + 1]) + _DCP_WORDS, "checkpoint particle send words",
+            counts[rank+1] = _CH._check_mpi_count(
+                Int(counts[rank+1]) + _DCP_WORDS,
+                "checkpoint particle send words",
             )
         end
     end
@@ -109,8 +124,8 @@ function _dcp_restart_particle_send!(st, target, saved, index)
         rank = Int(destinations[i])
         rank == st.rank && continue
         record = _dcp_record(x[i], v1[i], v2[i], v3[i], p.weight[i], p.id[i], p.tag[i])
-        _dcp_store_record!(words, cursors[rank + 1], record)
-        cursors[rank + 1] += _DCP_WORDS
+        _dcp_store_record!(words, cursors[rank+1], record)
+        cursors[rank+1] += _DCP_WORDS
     end
     return counts, offsets, words
 end
@@ -123,10 +138,11 @@ function _dcp_restart_particles!(st, targets, saved)
         end
         received = _dcp_exchange_routed(st, counts, offsets, words, length(target.weight))
         _dcp_stage(st, "checkpoint particle route arrival") do
-            for offset in 0:_DCP_WORDS:length(received)-1
+            for offset = 0:_DCP_WORDS:length(received)-1
                 x, v1, v2, v3, weight, id, tag = _dcp_read_record(received, offset)
-                tag <= typemax(UInt32) ||
-                    throw(ArgumentError("MPI/CUDA slab checkpoint particle tag is outside its range"))
+                tag <= typemax(UInt32) || throw(
+                    ArgumentError("MPI/CUDA slab checkpoint particle tag is outside its range"),
+                )
                 _dcp_append_restart_row!(target, x, v1, v2, v3, weight, id, UInt32(tag))
             end
         end
@@ -137,21 +153,26 @@ end
 function _dcp_restore_remapped!(st, base, manifest)
     cfg = manifest.configuration
     quotient, remainder = divrem(cfg.ranks, st.size)
-    fields, species, original_counts = _dcp_stage(st, "changed-layout checkpoint candidate allocation") do
-        _CH._boris_accuracy_mode() ||
-            throw(ArgumentError("MPI/CUDA slab checkpoint routing requires nearest host rounding and gradual underflow"))
-        n = _dcp_count(st.slab)
-        fields = (rho = Vector{Float64}(undef, n), Ex = Vector{Float64}(undef, n))
-        species = [_dcp_restart_population(q, m) for (q, m) in cfg.species]
-        return fields, species, zeros(Int64, length(species))
-    end
+    fields, species, original_counts =
+        _dcp_stage(st, "changed-layout checkpoint candidate allocation") do
+            _CH._boris_accuracy_mode() || throw(
+                ArgumentError(
+                    "MPI/CUDA slab checkpoint routing requires nearest host rounding and gradual underflow",
+                ),
+            )
+            n = _dcp_count(st.slab)
+            fields = (rho = Vector{Float64}(undef, n), Ex = Vector{Float64}(undef, n))
+            species = [_dcp_restart_population(q, m) for (q, m) in cfg.species]
+            return fields, species, zeros(Int64, length(species))
+        end
     winding = nothing
     field_count = 0
-    for round in 0:(cld(cfg.ranks, st.size)-1)
+    for round = 0:(cld(cfg.ranks, st.size)-1)
         saved = _dcp_stage(st, "changed-layout checkpoint shard validation") do
             rank = _dcp_restart_rank(st.rank, round, quotient, remainder)
             rank === nothing && return nothing
-            shard = _dcp_read_shard(base, manifest, rank, _dcp_bounds(only(cfg.n), rank, cfg.ranks))
+            shard =
+                _dcp_read_shard(base, manifest, rank, _dcp_bounds(only(cfg.n), rank, cfg.ranks))
             for (i, p) in enumerate(shard.species)
                 original_counts[i] += length(p.weight)
             end
@@ -175,8 +196,9 @@ function _dcp_restore_remapped!(st, base, manifest)
             throw(ArgumentError("MPI/CUDA slab checkpoint target field coverage is incomplete"))
         original_counts .- [length(p.weight) for p in species]
     end
-    all(iszero, _DCPMPI.Allreduce(balance, +, st.comm)) ||
-        throw(ArgumentError("MPI/CUDA slab checkpoint particle inventory changed during repartition"))
+    all(iszero, _DCPMPI.Allreduce(balance, +, st.comm)) || throw(
+        ArgumentError("MPI/CUDA slab checkpoint particle inventory changed during repartition"),
+    )
     state = (; fields, species, transfer = (0, 0), winding)
     return _dcp_restore!(st, state, manifest.phase)
 end

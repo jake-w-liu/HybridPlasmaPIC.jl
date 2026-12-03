@@ -9,12 +9,16 @@ end
 
 function _mhy_fft(n, modes)
     shift = 32 - trailing_zeros(n)
-    reverse = [(bitreverse(UInt32(j)) >> shift) + UInt32(1) for j in 0:(n-1)]
-    cosine = Float32[cospi(2 * j / n) for j in 0:(n÷2-1)]
-    sine = Float32[sinpi(2 * j / n) for j in 0:(n÷2-1)]
+    reverse = [(bitreverse(UInt32(j)) >> shift) + UInt32(1) for j = 0:(n-1)]
+    cosine = Float32[cospi(2 * j / n) for j = 0:(n÷2-1)]
+    sine = Float32[sinpi(2 * j / n) for j = 0:(n÷2-1)]
     return _MetalHybridFFT(
-        _mes_upload(reverse), _mes_upload(cosine), _mes_upload(sine), _mes_upload(modes),
-        _mvm_pair(n), _mvm_pair(n),
+        _mes_upload(reverse),
+        _mes_upload(cosine),
+        _mes_upload(sine),
+        _mes_upload(modes),
+        _mvm_pair(n),
+        _mvm_pair(n),
     )
 end
 
@@ -86,7 +90,15 @@ function _mhy_transform!(st, values, sign)
     half = 1
     while half < n
         _mes_launch!(
-            st, _mhy_fft_stage!, n ÷ 2, values, fft.cosine, fft.sine, half, n ÷ (2 * half), sign,
+            st,
+            _mhy_fft_stage!,
+            n ÷ 2,
+            values,
+            fft.cosine,
+            fft.sine,
+            half,
+            n ÷ (2 * half),
+            sign,
         )
         half *= 2
     end

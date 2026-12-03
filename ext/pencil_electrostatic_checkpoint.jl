@@ -9,7 +9,8 @@ function _pencil_es_checkpoint_config(model::DistributedElectrostaticPIC, nranks
             schema = tsc ? 2 : 1,
             model = :distributed_electrostatic_pic,
             integrator_policy = tsc ? :shared_tsc_leapfrog_v1 : :shared_cic_leapfrog_v1,
-            charge_policy = tsc ? :exact_original_tsc_route_round_once_v1 : :exact_original_cic_route_round_once_v1,
+            charge_policy = tsc ? :exact_original_tsc_route_round_once_v1 :
+                            :exact_original_cic_route_round_once_v1,
             derivative_policy = :represented_odd_nyquist_zero_poisson_v1,
             layout_policy = :matching_physical_pencil_cic_anchor_v1,
         ),
@@ -40,11 +41,7 @@ function _pencil_es_checkpoint_keys(record, required)
     return nothing
 end
 
-function _pencil_es_checkpoint_common(
-    record,
-    ::Type{T},
-    expected::NamedTuple,
-) where {T}
+function _pencil_es_checkpoint_common(record, ::Type{T}, expected::NamedTuple) where {T}
     for name in keys(expected)
         value, reference = getproperty(record, name), getproperty(expected, name)
         typeof(value) === typeof(reference) && isequal(value, reference) ||
@@ -100,7 +97,12 @@ _pencil_es_remove_generation(dir, generation, nranks) = _pencil_checkpoint_remov
 _pencil_es_rank_state(path, digest) =
     _pencil_checkpoint_rank_state(path, digest, "Pencil electrostatic")
 
-function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks; repartition = false) where {T}
+function _pencil_es_manifest(
+    path,
+    model::DistributedElectrostaticPIC{T},
+    nranks;
+    repartition = false,
+) where {T}
     envelope = HybridPlasmaPIC.Serialization.deserialize(path)
     _pencil_es_checkpoint_keys(envelope, (:schema, :model, :payload, :sha256))
     envelope.schema === 1 && envelope.model === :pencil_electrostatic_manifest ||
@@ -126,7 +128,10 @@ function _pencil_es_manifest(path, model::DistributedElectrostaticPIC{T}, nranks
             throw(ArgumentError("Pencil electrostatic saved rank count must be a positive Int"))
         source_ranks = record.nranks
         ranges = _pencil_checkpoint_source_ranges(
-            record.owned_ranges, model.g.n, source_ranks, "Pencil electrostatic",
+            record.owned_ranges,
+            model.g.n,
+            source_ranks,
+            "Pencil electrostatic",
         )
         configuration = merge(configuration, (owned_ranges = ranges, nranks = source_ranks))
     end
@@ -523,39 +528,55 @@ function _pencil_es_repartition_rank(
     owned = model._layout.by_rank[model._layout.rank]
     candidates = (model._candidate_E..., model._candidate_rho)
     targets = map(PencilArrays.global_view, candidates)
-    populations = P[
-        HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars
-    ]
+    populations = P[HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars]
     configuration = merge(
         _pencil_es_checkpoint_config(model, manifest.nranks; allow_tsc = true),
         (owned_ranges = manifest.owned_ranges,),
     )
     copied = 0
     for (s, source) in enumerate(manifest.owned_ranges)
-        overlap = ntuple(d -> max(first(owned[d]), first(source[d])):min(last(owned[d]), last(source[d])), 3)
+        overlap = ntuple(
+            d -> max(first(owned[d]), first(source[d])):min(last(owned[d]), last(source[d])),
+            3,
+        )
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[s])
         digest = manifest.rank_sha256[s]
-        state = read_rank === nothing ? _pencil_es_rank_state(path, digest) :
+        state =
+            read_rank === nothing ? _pencil_es_rank_state(path, digest) :
             read_rank(path, digest, s - 1)
         layout = _pencil_checkpoint_saved_layout(state, source, "Pencil electrostatic")
         incoming = _pencil_es_validate_rank_state(
-            state, manifest, model, s - 1, configuration, layout, source,
+            state,
+            manifest,
+            model,
+            s - 1,
+            configuration,
+            layout,
+            source,
         )
         admit_particles === nothing || admit_particles(incoming, source)
         _pencil_checkpoint_copy_intersection!(
-            targets, (state.fields.E..., state.fields.rho), overlap, source, layout.permutation,
+            targets,
+            (state.fields.E..., state.fields.rho),
+            overlap,
+            source,
+            layout.permutation,
         )
         copied += length(CartesianIndices(overlap))
         for (destination, ps) in zip(populations, incoming)
             _pencil_checkpoint_append_owned!(destination, ps, model.g, owned)
         end
     end
-    copied == length(parent(model.rho)) ||
-        throw(ArgumentError("Pencil electrostatic saved fields do not cover this destination pencil"))
+    copied == length(parent(model.rho)) || throw(
+        ArgumentError("Pencil electrostatic saved fields do not cover this destination pencil"),
+    )
     _pencil_es_species(model, populations)
     _pencil_owned_particles(populations, model.g, owned)
-    state = merge(manifest, (fields = (E = map(parent, model._candidate_E), rho = parent(model._candidate_rho)),))
+    state = merge(
+        manifest,
+        (fields = (E = map(parent, model._candidate_E), rho = parent(model._candidate_rho)),),
+    )
     return (state = state, particles = populations)
 end
 
@@ -581,7 +602,11 @@ No current-phase agreement, public resizing or late validation occurs on restore
 Shared-filesystem/exclusive-access, trusted-Serialization and MPI/fatal-resource
 exclusions match save. Runtime/restart/liveness/resource acceptance is deferred.
 """
-function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedElectrostaticPIC, dir; repartition = false)
+function HybridPlasmaPIC.load_mpi_checkpoint!(
+    model::DistributedElectrostaticPIC,
+    dir;
+    repartition = false,
+)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil electrostatic checkpoint"
@@ -596,7 +621,10 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedElectrostaticPIC
     manifest = first(
         _agree_configuration(comm, context) do
             record = _pencil_es_manifest(
-                joinpath(directory, _PENCIL_ES_MANIFEST), model, nranks; repartition,
+                joinpath(directory, _PENCIL_ES_MANIFEST),
+                model,
+                nranks;
+                repartition,
             )
             _pencil_es_generation_path(directory, record.generation)
             (record,)

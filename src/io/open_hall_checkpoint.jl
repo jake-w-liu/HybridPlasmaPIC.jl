@@ -71,7 +71,13 @@ function _open_hall_checkpoint_rng_metadata(st, s)
         conduction = get(s, :conduction_history, nothing)
         bath = get(s, :bath_history, nothing)
         for value in (
-            s.species, s.fields, s.source, s.last_report, thermal, conduction, bath,
+            s.species,
+            s.fields,
+            s.source,
+            s.last_report,
+            thermal,
+            conduction,
+            bath,
             _collisional_rng_buffers(s.rng),
         )
             _visit_checkpoint_objects(remember, value; backing)
@@ -102,7 +108,15 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     bath_history = get(s, :bath_history, nothing)
     _open_hall_validate_bath_history(_open_hall_electron_bath(st), bath_history, s.step)
     outward_heat = _open_hall_bath_outward(_open_hall_bath_last(bath_history))
-    _open_hall_phase_values(st, s.initialized, s.time, s.step, s.last_dt, s.last_report, outward_heat)
+    _open_hall_phase_values(
+        st,
+        s.initialized,
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_report,
+        outward_heat,
+    )
     s.floor_count isa Int && s.floor_count == 0 ||
         throw(ArgumentError("open Hall checkpoint requires an inactive density floor"))
 
@@ -123,7 +137,11 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     _open_hall_particles(st, populations)
     _open_hall_source_values(st, s.source, populations, s.step; report = s.last_report)
     _open_hall_validate_prescribed_heat(
-        st, _open_hall_electron_bath(st), bath_history, s.last_dt, s.source.source_elapsed,
+        st,
+        _open_hall_electron_bath(st),
+        bath_history,
+        s.last_dt,
+        s.source.source_elapsed,
     )
 
     references = _hybrid_field_state(st.fields)
@@ -167,20 +185,32 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     _open_hall_fields(st, fields)
     if st.thermal !== nothing
         _open_hall_validate_thermal_history(
-            st, s.thermal_history, fields.pe, s.step, s.last_report, s.source.cumulative,
+            st,
+            s.thermal_history,
+            fields.pe,
+            s.step,
+            s.last_report,
+            s.source.cumulative,
             bath_history,
         )
         _open_hall_complete_fields!(st, fields)
         for name in (:E, :J, :gradp, :ninv)
-            isequal(getproperty(fields, name), getproperty(s.fields, name)) ||
-                throw(ArgumentError("open Hall checkpoint $name differs from completed pressure and fields"))
+            isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
+                ArgumentError(
+                    "open Hall checkpoint $name differs from completed pressure and fields",
+                ),
+            )
         end
     end
     conduction_history = get(s, :conduction_history, nothing)
     if _open_hall_conduction(st) !== nothing
         _open_hall_validate_conduction_history(conduction_history, s.step)
     elseif conduction_history !== nothing
-        throw(ArgumentError("open Hall checkpoint without interior conduction carries diffusion history"))
+        throw(
+            ArgumentError(
+                "open Hall checkpoint without interior conduction carries diffusion history",
+            ),
+        )
     end
     _open_hall_direct_state(st, fields.B)
     return populations, fields

@@ -106,11 +106,8 @@ const _YI_CHECKPOINT_FIELDS = (
     :last_velocity_error_bound,
 )
 
-const _YI_MATERIAL_CHECKPOINT_EXTRA = (
-    :normal_restitution,
-    :cumulative_wall_heat,
-    :last_total_energy_defect,
-)
+const _YI_MATERIAL_CHECKPOINT_EXTRA =
+    (:normal_restitution, :cumulative_wall_heat, :last_total_energy_defect)
 
 function _yi_saved_wall_history(::YeeImpactLongitudinalPIC{T}, s) where {T}
     if s.schema_version === 1
@@ -137,10 +134,8 @@ function _yi_validate_checkpoint_configuration(s, st::YeeImpactLongitudinalPIC{T
     _yee_closed_validate_checkpoint_configuration(s, st)
     elastic = s.schema_version === 1
     policies = _yi_checkpoint_policies(s.schema_version)
-    all(
-        name -> getproperty(s, name) === getproperty(policies, name),
-        keys(policies),
-    ) || throw(ArgumentError("unsupported Yee impact checkpoint policy or version"))
+    all(name -> getproperty(s, name) === getproperty(policies, name), keys(policies)) ||
+        throw(ArgumentError("unsupported Yee impact checkpoint policy or version"))
     s.max_root_refinements isa Int &&
         s.max_root_refinements > 0 &&
         s.max_root_refinements === st.max_root_refinements ||
@@ -149,25 +144,23 @@ function _yi_validate_checkpoint_configuration(s, st::YeeImpactLongitudinalPIC{T
         get(s, :max_contact_clusters, nothing) === st.max_contact_clusters ||
             throw(ArgumentError("checkpoint impact cluster budget does not match destination"))
     else
-        !haskey(s, :max_contact_clusters) ||
-            throw(ArgumentError("single-cluster impact checkpoints cannot contain a cluster budget"))
+        !haskey(s, :max_contact_clusters) || throw(
+            ArgumentError("single-cluster impact checkpoints cannot contain a cluster budget"),
+        )
     end
     charge = s.wall_charge_transfer
-    charge isa NTuple{2,_YeeImpactQ} &&
-        all(x -> denominator(x) > 0 && iszero(x), charge) ||
+    charge isa NTuple{2,_YeeImpactQ} && all(x -> denominator(x) > 0 && iszero(x), charge) ||
         throw(ArgumentError("checkpoint reflecting wall charge transfers must be exact zero"))
     if elastic
         all(name -> !haskey(s, name), _YI_MATERIAL_CHECKPOINT_EXTRA) ||
             throw(ArgumentError("elastic impact checkpoints cannot contain restitution history"))
         work = s.wall_work_transfer
-        work isa NTuple{2,_YeeImpactQ} &&
-            all(x -> denominator(x) > 0 && iszero(x), work) ||
+        work isa NTuple{2,_YeeImpactQ} && all(x -> denominator(x) > 0 && iszero(x), work) ||
             throw(ArgumentError("checkpoint elastic wall work transfers must be exact zero"))
     else
         _validate_checkpoint_container(s, _YI_MATERIAL_CHECKPOINT_EXTRA)
         restitution = get(s, :normal_restitution, nothing)
-        restitution isa NTuple{2,T} &&
-            isequal(restitution, st.normal_restitution) ||
+        restitution isa NTuple{2,T} && isequal(restitution, st.normal_restitution) ||
             throw(ArgumentError("checkpoint normal restitution does not match destination"))
     end
     return nothing
@@ -176,8 +169,9 @@ end
 function _validate_checkpoint_state(s, st::YeeImpactLongitudinalPIC{T}) where {T}
     _validate_checkpoint_container(s, (:integrator, :schema_version))
     schema = _yi_checkpoint_schema(st)
-    s.integrator === :yee_impact_longitudinal_pic && s.schema_version === schema ||
-        throw(ArgumentError("Yee impact checkpoint integrator or wall schema does not match destination"))
+    s.integrator === :yee_impact_longitudinal_pic && s.schema_version === schema || throw(
+        ArgumentError("Yee impact checkpoint integrator or wall schema does not match destination"),
+    )
     _validate_checkpoint_container(s, _YI_CHECKPOINT_FIELDS)
     _yi_validate_checkpoint_configuration(s, st)
     s.initialized === true && s.phase === :ready ||

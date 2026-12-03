@@ -15,8 +15,10 @@ const _SG_CHECKPOINT_KEYS = (
 )
 const _SG_EM_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :electromagnetic)
 const _SG_EM_STATE_KEYS = (:apar, :canonical, :ampere, :energy)
-const _SG_PITCH_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
-const _SG_PAIR_CHECKPOINT_KEYS = (_SG_CHECKPOINT_KEYS..., :pair_runtime, :pair_rng, :last_pair_collision)
+const _SG_PITCH_CHECKPOINT_KEYS =
+    (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
+const _SG_PAIR_CHECKPOINT_KEYS =
+    (_SG_CHECKPOINT_KEYS..., :pair_runtime, :pair_rng, :last_pair_collision)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
@@ -97,43 +99,55 @@ function _sg_configuration(st)
         )
     end
     if _sg_kinetic_electrons(st)
-        vacuum_operator = st.polarization === nothing ? :full_k_vacuum_laplacian :
-                          :paired_periodic_vacuum_differences
-        baseline = merge(baseline, (
-            background_policy = :exact_neutral_signed_inventory,
-            coefficient_policy = :reference_mass_polarization_and_vacuum_permittivity,
-            electron_policy = :kinetic_full_f_ring_tsc,
-            normalization = :coherent_si_form_permittivity,
-            permittivity = st.permittivity,
-            vacuum_operator = vacuum_operator,
-        ))
+        vacuum_operator =
+            st.polarization === nothing ? :full_k_vacuum_laplacian :
+            :paired_periodic_vacuum_differences
+        baseline = merge(
+            baseline,
+            (
+                background_policy = :exact_neutral_signed_inventory,
+                coefficient_policy = :reference_mass_polarization_and_vacuum_permittivity,
+                electron_policy = :kinetic_full_f_ring_tsc,
+                normalization = :coherent_si_form_permittivity,
+                permittivity = st.permittivity,
+                vacuum_operator = vacuum_operator,
+            ),
+        )
     end
     em = st.electromagnetic
     if em !== nothing
-        return merge(baseline, (
-            permeability = em.permeability,
-            ampere_atol = em.atol,
-            shape = :exact_polynomial_ring_tsc,
-            normalization = :coherent_si_form_permittivity_permeability,
-            integrator_policy = :canonical_parallel_rk4_apar_endpoint_refresh,
-            magnetic_policy = :perpendicular_paired_edges_zero_plane_mean,
-            current_policy = :projected_ring_adjoint_kinetic_current,
-        ))
+        return merge(
+            baseline,
+            (
+                permeability = em.permeability,
+                ampere_atol = em.atol,
+                shape = :exact_polynomial_ring_tsc,
+                normalization = :coherent_si_form_permittivity_permeability,
+                integrator_policy = :canonical_parallel_rk4_apar_endpoint_refresh,
+                magnetic_policy = :perpendicular_paired_edges_zero_plane_mean,
+                current_policy = :projected_ring_adjoint_kinetic_current,
+            ),
+        )
     end
     if st.pair !== nothing
-        pair_policy = st.mirror === nothing ? :cell_local_same_population_microcanonical_relative_parallel :
-                      :cell_local_same_population_fixed_parallel_perpendicular_exchange
-        return merge(baseline, (
-            fixed_invariants = :particle_counts_charge_mass_fullf_weight,
-            integrator_policy = :pair_half_full_collective_rk4_pair_half_endpoint_refresh,
-            pair_policy = pair_policy,
-            pair_collision_rate = st.pair.rate,
-            pair_rng_type = Random.Xoshiro,
-        ))
+        pair_policy =
+            st.mirror === nothing ? :cell_local_same_population_microcanonical_relative_parallel :
+            :cell_local_same_population_fixed_parallel_perpendicular_exchange
+        return merge(
+            baseline,
+            (
+                fixed_invariants = :particle_counts_charge_mass_fullf_weight,
+                integrator_policy = :pair_half_full_collective_rk4_pair_half_endpoint_refresh,
+                pair_policy = pair_policy,
+                pair_collision_rate = st.pair.rate,
+                pair_rng_type = Random.Xoshiro,
+            ),
+        )
     end
     st.pitch === nothing && return baseline
-    pitch_policy = st.mirror === nothing ? :fixed_X_lorentz_test_particle_two_moments :
-                   :fixed_X_local_B_lorentz_test_particle_two_moments
+    pitch_policy =
+        st.mirror === nothing ? :fixed_X_lorentz_test_particle_two_moments :
+        :fixed_X_local_B_lorentz_test_particle_two_moments
     return merge(
         baseline,
         (
@@ -262,8 +276,11 @@ function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) 
     collision = _sg_collision(st)
     collision === nothing && return (st._radius, st._mu)
     runtime, rng, receipt = _sg_checkpoint_collision_data(s, collision)
-    isequal(runtime, _collisional_runtime()) ||
-        throw(ArgumentError("gyrokinetic collision checkpoint requires its original Julia runtime and platform"))
+    isequal(runtime, _collisional_runtime()) || throw(
+        ArgumentError(
+            "gyrokinetic collision checkpoint requires its original Julia runtime and platform",
+        ),
+    )
     rng isa Random.Xoshiro && rng !== collision.rng && rng !== collision.trial_rng ||
         throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
     _validate_collisional_rng(rng)
@@ -280,11 +297,17 @@ end
 function _sg_em_checkpoint_arrays(st, saved)
     _sg_checkpoint_keys(saved, _SG_EM_STATE_KEYS)
     T = eltype(st.phi)
-    saved.apar isa Array{T,3} && size(saved.apar) == st.g.n && all(isfinite, saved.apar) &&
-        saved.canonical isa Vector{Vector{T}} && length(saved.canonical) == length(st._counts) &&
-        all(k -> length(saved.canonical[k]) == st._counts[k] && all(isfinite, saved.canonical[k]),
-            eachindex(st._counts)) &&
-        saved.ampere isa _SlabEMReport && saved.energy isa _SlabEMEnergy ||
+    saved.apar isa Array{T,3} &&
+        size(saved.apar) == st.g.n &&
+        all(isfinite, saved.apar) &&
+        saved.canonical isa Vector{Vector{T}} &&
+        length(saved.canonical) == length(st._counts) &&
+        all(
+            k -> length(saved.canonical[k]) == st._counts[k] && all(isfinite, saved.canonical[k]),
+            eachindex(st._counts),
+        ) &&
+        saved.ampere isa _SlabEMReport &&
+        saved.energy isa _SlabEMEnergy ||
         throw(ArgumentError("gyrokinetic checkpoint electromagnetic storage or receipt differs"))
     return (saved.apar, saved.canonical, saved.canonical...)
 end
@@ -296,7 +319,8 @@ function _sg_em_checkpoint_replay!(st, s, populations)
         throw(ArgumentError("gyrokinetic checkpoint current receipt differs"))
     total = _sg_em_endpoint_energy(st, receipt)
     energy = saved.energy
-    energy.after == total && all(x -> isfinite(x) && x >= 0, energy) &&
+    energy.after == total &&
+        all(x -> isfinite(x) && x >= 0, energy) &&
         (s.step != 0 || energy.initial == energy.before == total) &&
         (s.step != 1 || energy.before == energy.initial) ||
         throw(ArgumentError("gyrokinetic checkpoint electromagnetic energy phase differs"))
@@ -307,9 +331,10 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
     active = st.pitch !== nothing
     em = st.electromagnetic
-    keys = st.pair !== nothing ? _SG_PAIR_CHECKPOINT_KEYS :
-           em !== nothing ? _SG_EM_CHECKPOINT_KEYS :
-           active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
+    keys =
+        st.pair !== nothing ? _SG_PAIR_CHECKPOINT_KEYS :
+        em !== nothing ? _SG_EM_CHECKPOINT_KEYS :
+        active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
     _sg_checkpoint_keys(s, keys)
     s.integrator === :slab_gyrokinetic_fullf &&
         s.schema === _sg_checkpoint_schema(st) &&
@@ -326,7 +351,8 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
         throw(ArgumentError("gyrokinetic checkpoint clock/receipt types differ"))
     _sg_phase(true, s.time, s.step, s.last_dt, s.last_report)
     _sg_checkpoint_report(s.last_report)
-    _sg_kinetic_electrons(st) && !iszero(s.last_report.electron_response_amplitude) &&
+    _sg_kinetic_electrons(st) &&
+        !iszero(s.last_report.electron_response_amplitude) &&
         throw(ArgumentError("kinetic gyrokinetic checkpoint cannot contain an adiabatic response"))
     s.populations isa Vector && length(s.populations) == length(st.owners) ||
         throw(ArgumentError("gyrokinetic checkpoint ordered population count differs"))
@@ -410,24 +436,37 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
         last_report = st.last_report,
     )
     if st.pair !== nothing
-        saved = merge(saved, (
-            pair_runtime = _collisional_runtime(),
-            pair_rng = deepcopy(st.pair.rng),
-            last_pair_collision = deepcopy(st.pair.report[]),
-        ))
+        saved = merge(
+            saved,
+            (
+                pair_runtime = _collisional_runtime(),
+                pair_rng = deepcopy(st.pair.rng),
+                last_pair_collision = deepcopy(st.pair.report[]),
+            ),
+        )
     elseif st.pitch !== nothing
-        saved = merge(saved, (
-            pitch_runtime = _collisional_runtime(),
-            pitch_rng = deepcopy(st.pitch.rng),
-            last_pitch_collision = deepcopy(st.pitch.report[]),
-        ))
+        saved = merge(
+            saved,
+            (
+                pitch_runtime = _collisional_runtime(),
+                pitch_rng = deepcopy(st.pitch.rng),
+                last_pitch_collision = deepcopy(st.pitch.report[]),
+            ),
+        )
     end
     em = st.electromagnetic
     if em !== nothing
-        saved = merge(saved, (electromagnetic = (
-            apar = copy(em.apar), canonical = map(copy, em.canonical),
-            ampere = deepcopy(em.report[]), energy = deepcopy(em.energy[]),
-        ),))
+        saved = merge(
+            saved,
+            (
+                electromagnetic = (
+                    apar = copy(em.apar),
+                    canonical = map(copy, em.canonical),
+                    ampere = deepcopy(em.report[]),
+                    energy = deepcopy(em.energy[]),
+                ),
+            ),
+        )
     end
     _sg_checkpoint_configuration(saved, st)
     return saved
@@ -472,7 +511,9 @@ function _restore_checkpoint_state!(
         saved.time,
         saved.step,
         saved.last_dt,
-        saved.last_report; em_report, em_energy,
+        saved.last_report;
+        em_report,
+        em_energy,
     )
 end
 
@@ -506,9 +547,10 @@ function archive_run(
     st::SlabGyrokineticPIC,
     populations::AbstractVector = st.owners;
     normalization::AbstractString = st.electromagnetic !== nothing ?
-        "coherent SI-form slab gyrokinetic (vacuum permittivity and permeability)" :
-        _sg_kinetic_electrons(st) ? "coherent SI-form slab gyrokinetic (vacuum permittivity)" :
-        "coherent SI-form slab gyrokinetic (Te energy)",
+                                    "coherent SI-form slab gyrokinetic (vacuum permittivity and permeability)" :
+                                    _sg_kinetic_electrons(st) ?
+                                    "coherent SI-form slab gyrokinetic (vacuum permittivity)" :
+                                    "coherent SI-form slab gyrokinetic (Te energy)",
     kwargs...,
 )
     _sg_acquire(st)

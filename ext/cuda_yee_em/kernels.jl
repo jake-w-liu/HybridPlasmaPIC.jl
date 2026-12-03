@@ -52,9 +52,8 @@ function _cye_boris!(status, out, v, E, B, qm, half, count)
             u = (v[1][p], v[2][p], v[3][p])
             e = (E[1][p], E[2][p], E[3][p])
             b = (B[1][p], B[2][p], B[3][p])
-            result = first(_CH._boris_kick_parts(
-                u..., e..., b..., qm, half, Val(false), _CUDARNOps(),
-            ))
+            result =
+                first(_CH._boris_kick_parts(u..., e..., b..., qm, half, Val(false), _CUDARNOps()))
             for c = 1:3
                 _ch_supported(result[c]) || _ch_flag!(status, 4, p, c)
                 out[c][p] = result[c]
@@ -105,9 +104,18 @@ end
     y_right, okyr = _cye_product(yl, average)
     z_left, okzl = _cye_product(zl, left)
     z_right, okzr = _cye_product(zl, average)
-    if !(okx && okl && okr && okyl && okyr && okzl && okzr &&
-         _ch_supported(sweep) && _ch_supported(average) &&
-         (_ch_zero(a) && _ch_zero(b) || !_ch_zero(average)))
+    if !(
+        okx &&
+        okl &&
+        okr &&
+        okyl &&
+        okyr &&
+        okzl &&
+        okzr &&
+        _ch_supported(sweep) &&
+        _ch_supported(average) &&
+        (_ch_zero(a) && _ch_zero(b) || !_ch_zero(average))
+    )
         return false
     end
     i = _CH._wrapped_cell(cell, n)
@@ -181,14 +189,28 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, coun
                 end
                 t0 = CUDA.div_rn(first_length, total)
                 t1 = CUDA.div_rn(second_length, total)
-                if !(_ch_supported(t0) && _ch_supported(t1) &&
-                     (_ch_zero(first_length) || !_ch_zero(t0)) &&
-                     (_ch_zero(second_length) || !_ch_zero(t1)))
+                if !(
+                    _ch_supported(t0) &&
+                    _ch_supported(t1) &&
+                    (_ch_zero(first_length) || !_ch_zero(t0)) &&
+                    (_ch_zero(second_length) || !_ch_zero(t1))
+                )
                     _ch_flag!(status, 5, p, 4)
                     return nothing
                 end
-                ok = _cye_trajectory_piece!(I, c0, f0, interface0, t0, amplitude, load_y, load_z, n) &&
-                     _cye_trajectory_piece!(I, c1, interface1, f1, t1, amplitude, load_y, load_z, n)
+                ok =
+                    _cye_trajectory_piece!(
+                        I,
+                        c0,
+                        f0,
+                        interface0,
+                        t0,
+                        amplitude,
+                        load_y,
+                        load_z,
+                        n,
+                    ) &&
+                    _cye_trajectory_piece!(I, c1, interface1, f1, t1, amplitude, load_y, load_z, n)
             end
             ok || _ch_flag!(status, 5, p, 5)
         end
@@ -211,8 +233,7 @@ function _cye_magnetic!(status, out, B, E, factor, n, count)
             z, okz = _cye_curl_increment(E[2][j], E[2][i], factor)
             by = CUDA.add_rn(B[2][i], y)
             bz = CUDA.sub_rn(B[3][i], z)
-            oky && okz && _ch_supported(by) && _ch_supported(bz) ||
-                _ch_flag!(status, 2, i, 2)
+            oky && okz && _ch_supported(by) && _ch_supported(bz) || _ch_flag!(status, 2, i, 2)
             out[1][i], out[2][i], out[3][i] = B[1][i], by, bz
         end
     end
@@ -231,9 +252,13 @@ function _cye_electric!(status, out, E, B, I, factor, n, count)
             ex = _ch_zero(I[1][i]) ? E[1][i] : CUDA.sub_rn(E[1][i], I[1][i])
             ey = CUDA.sub_rn(ey_vacuum, I[2][i])
             ez = CUDA.sub_rn(ez_vacuum, I[3][i])
-            oky && okz && _ch_supported(ey_vacuum) && _ch_supported(ez_vacuum) &&
-                _ch_supported(ex) && _ch_supported(ey) && _ch_supported(ez) ||
-                _ch_flag!(status, 2, i, 3)
+            oky &&
+                okz &&
+                _ch_supported(ey_vacuum) &&
+                _ch_supported(ez_vacuum) &&
+                _ch_supported(ex) &&
+                _ch_supported(ey) &&
+                _ch_supported(ez) || _ch_flag!(status, 2, i, 3)
             out[1][i], out[2][i], out[3][i] = ex, ey, ez
         end
     end

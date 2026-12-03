@@ -1,8 +1,5 @@
-const _IonizingESRecombinationEvent{T} = @NamedTuple{
-    ids::NTuple{2,UInt64},
-    electron_velocity::NTuple{3,T},
-    ion_velocity::NTuple{3,T},
-}
+const _IonizingESRecombinationEvent{T} =
+    @NamedTuple{ids::NTuple{2,UInt64}, electron_velocity::NTuple{3,T}, ion_velocity::NTuple{3,T}}
 const _IonizingESRecombinationExchange = @NamedTuple{
     events::Int,
     neutral::_IonizingESQ,
@@ -17,8 +14,14 @@ const _IonizingESRecombinationExchange = @NamedTuple{
 function _zero_es_recombination()
     z = zero(_IonizingESQ)
     return (
-        events = 0, neutral = z, removed_kinetic = z, neutral_energy = z,
-        neutral_momentum = (z, z, z), binding_release = z, radiation = z, field_work = z,
+        events = 0,
+        neutral = z,
+        removed_kinetic = z,
+        neutral_energy = z,
+        neutral_momentum = (z, z, z),
+        binding_release = z,
+        radiation = z,
+        field_work = z,
     )
 end
 
@@ -34,8 +37,11 @@ end
 
 function _ionizing_es_recombination_setup(::Type{T}, config, ionization_rng, elastic) where {T}
     config === nothing && return nothing
-    config isa NamedTuple && keys(config) == (:rate, :weight, :rng) &&
-        config.rate isa Real && config.weight isa Real && config.rng isa Random.Xoshiro ||
+    config isa NamedTuple &&
+        keys(config) == (:rate, :weight, :rng) &&
+        config.rate isa Real &&
+        config.weight isa Real &&
+        config.rng isa Random.Xoshiro ||
         throw(ArgumentError("recombination requires (rate, weight, rng) with a Xoshiro stream"))
     rate = _require_finite_positive_real("recombination rate", config.rate, T)
     weight = _require_finite_positive_real("recombination marker weight", config.weight, T)
@@ -45,7 +51,13 @@ function _ionizing_es_recombination_setup(::Type{T}, config, ionization_rng, ela
         throw(ArgumentError("recombination requires a distinct RNG starting state"))
     empty = _zero_es_recombination()
     return _IonizingESRecombination(
-        rate, weight, deepcopy(rng), deepcopy(rng), _IonizingESRecombinationEvent{T}[], empty, empty,
+        rate,
+        weight,
+        deepcopy(rng),
+        deepcopy(rng),
+        _IonizingESRecombinationEvent{T}[],
+        empty,
+        empty,
     )
 end
 
@@ -54,7 +66,8 @@ _ionizing_es_recombination_config(rec) = (rate = rec.rate, weight = rec.weight)
 function _ionizing_es_recombination_rng(rec, ionization, trial, elastic)
     _validate_collisional_rng_pair(rec.rng, rec.candidate_rng, "ionizing ES recombination")
     for rng in (rec.rng, rec.candidate_rng)
-        rng !== ionization && rng !== trial &&
+        rng !== ionization &&
+            rng !== trial &&
             (elastic === nothing || (rng !== elastic.rng && rng !== elastic.candidate_rng)) ||
             throw(ArgumentError("recombination RNG storage must be independent"))
     end
@@ -79,15 +92,21 @@ function _ionizing_es_removal_exchange(st, events, field_work)
     removed_kinetic = energy * weight
     neutral_energy *= weight
     return (
-        events = length(events), neutral, removed_kinetic, neutral_energy,
-        neutral_momentum = map(p -> p * weight, momentum), binding_release = binding,
-        radiation = binding + removed_kinetic - neutral_energy, field_work,
+        events = length(events),
+        neutral,
+        removed_kinetic,
+        neutral_energy,
+        neutral_momentum = map(p -> p * weight, momentum),
+        binding_release = binding,
+        radiation = binding + removed_kinetic - neutral_energy,
+        field_work,
     )
 end
 
 function _ionizing_es_add_removal(a, b)
     return (
-        events = Base.checked_add(a.events, b.events), neutral = a.neutral + b.neutral,
+        events = Base.checked_add(a.events, b.events),
+        neutral = a.neutral + b.neutral,
         removed_kinetic = a.removed_kinetic + b.removed_kinetic,
         neutral_energy = a.neutral_energy + b.neutral_energy,
         neutral_momentum = map(+, a.neutral_momentum, b.neutral_momentum),
@@ -102,21 +121,37 @@ function _ionizing_es_recombination_products(st)
     mass = sum(k -> _exact_rational(k[2]), st.factors) * total.neutral
     bulk = iszero(mass) ? zero(mass) : sum(abs2, total.neutral_momentum) / (2mass)
     return (
-        weight = total.neutral, mass, momentum = total.neutral_momentum,
-        energy = total.neutral_energy, thermal_energy = total.neutral_energy - bulk,
+        weight = total.neutral,
+        mass,
+        momentum = total.neutral_momentum,
+        energy = total.neutral_energy,
+        thermal_energy = total.neutral_energy - bulk,
     )
 end
 
 function _ionizing_es_removed_history(
-    st, e, i, counts, first, next, births, birth_debit, removed; full = false,
+    st,
+    e,
+    i,
+    counts,
+    first,
+    next,
+    births,
+    birth_debit,
+    removed;
+    full = false,
 )
     rec = st.recombination
     length_removed = length(removed)
-    all(>=(0), counts) && next == _ionizing_es_pairs_after(first, births) &&
+    all(>=(0), counts) &&
+        next == _ionizing_es_pairs_after(first, births) &&
         length(e.id) - counts[1] == length(i.id) - counts[2] == births - length_removed &&
         birth_debit == _exact_rational(rec.weight) * births &&
-        all(ps -> all(==(rec.weight), ps.weight), (e, i)) ||
-        throw(ArgumentError("recombination particle counts, marker weight or birth high-water mark differ"))
+        all(ps -> all(==(rec.weight), ps.weight), (e, i)) || throw(
+        ArgumentError(
+            "recombination particle counts, marker weight or birth high-water mark differ",
+        ),
+    )
 
     # Check the live ID space on every entry. The durable handoff additionally
     # checks its exact partition with IDs whose markers have been removed.
@@ -124,8 +159,11 @@ function _ionizing_es_removed_history(
     seeds = [0, 0]
     high = zero(UInt64)
     function record_id(id, population)
-        0 < id < next && !(id in seen) ||
-            throw(ArgumentError("recombination IDs must be globally unique and precede the high-water mark"))
+        0 < id < next && !(id in seen) || throw(
+            ArgumentError(
+                "recombination IDs must be globally unique and precede the high-water mark",
+            ),
+        )
         push!(seen, id)
         if id < first
             seeds[population] += 1
@@ -142,15 +180,20 @@ function _ionizing_es_removed_history(
     for event in removed
         record_id(event.ids[1], 1)
         record_id(event.ids[2], 2)
-        all(isfinite, event.electron_velocity) && all(isfinite, event.ion_velocity) ||
-            throw(ArgumentError("recombination history contains an unrepresentable incoming velocity"))
+        all(isfinite, event.electron_velocity) && all(isfinite, event.ion_velocity) || throw(
+            ArgumentError("recombination history contains an unrepresentable incoming velocity"),
+        )
     end
     Tuple(seeds) == counts && high + one(UInt64) == first ||
         throw(ArgumentError("recombination seed IDs differ from their boundary counts"))
     return nothing
 end
 
-function _ionizing_es_recombination_candidate!(st::IonizingElectrostaticPIC{D,T}, work, h) where {D,T}
+function _ionizing_es_recombination_candidate!(
+    st::IonizingElectrostaticPIC{D,T},
+    work,
+    h,
+) where {D,T}
     rec = st.recombination
     e, i = work.staged
     rng = rec.candidate_rng
@@ -184,11 +227,14 @@ function _ionizing_es_recombination_candidate!(st::IonizingElectrostaticPIC{D,T}
         bin[selected] = last(bin)
         pop!(bin)
         electron_mask[p], ion_mask[j] = true, true
-        push!(events, (
-            ids = (e.id[p], i.id[j]),
-            electron_velocity = ntuple(c -> e.v[c][p], 3),
-            ion_velocity = ntuple(c -> i.v[c][j], 3),
-        ))
+        push!(
+            events,
+            (
+                ids = (e.id[p], i.id[j]),
+                electron_velocity = ntuple(c -> e.v[c][p], 3),
+                ion_velocity = ntuple(c -> i.v[c][j], 3),
+            ),
+        )
     end
     isempty(events) && return events, _zero_es_recombination()
 

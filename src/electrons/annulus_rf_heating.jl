@@ -9,8 +9,12 @@ end
 
 function _tah_rf_geometry(mesh)
     geometry = (
-        n = mesh.n, R0 = mesh.R0, r_inner = mesh.r_inner, r_outer = mesh.r_outer,
-        tau = mesh.tau, dx = mesh.dx,
+        n = mesh.n,
+        R0 = mesh.R0,
+        r_inner = mesh.r_inner,
+        r_outer = mesh.r_outer,
+        tau = mesh.tau,
+        dx = mesh.dx,
     )
     return isone(mesh.elongation) ? geometry : merge(geometry, (; elongation = mesh.elongation))
 end
@@ -31,13 +35,15 @@ function _tah_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat) where {T}
         throw(ArgumentError("RF heating requires its original annular mesh and precision"))
     size(heat.density) == (mesh.n[1], mesh.n[2]) &&
         all(q -> _sce_q_finite(q) && q >= 0, heat.density) &&
-        _sce_q_finite(heat.electron_power) && _sce_q_finite(heat.annulus_power) &&
-        0 <= heat.annulus_power <= heat.electron_power && heat.electron_species > 0 ||
-        throw(ArgumentError("invalid annular RF power profile"))
-    actual = mesh.n[3] * sum(
-        heat.density[I] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1))
-        for I in CartesianIndices(heat.density)
-    )
+        _sce_q_finite(heat.electron_power) &&
+        _sce_q_finite(heat.annulus_power) &&
+        0 <= heat.annulus_power <= heat.electron_power &&
+        heat.electron_species > 0 || throw(ArgumentError("invalid annular RF power profile"))
+    actual =
+        mesh.n[3] * sum(
+            heat.density[I] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1)) for
+            I in CartesianIndices(heat.density)
+        )
     actual == heat.annulus_power || throw(ArgumentError("annular RF profile lost power"))
     return deepcopy(heat)
 end

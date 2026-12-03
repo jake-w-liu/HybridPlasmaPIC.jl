@@ -19,7 +19,10 @@ end
 
 function _mixed_pencil_rows_dot(x::_MixedPencilRows, y::_MixedPencilRows)
     return _pencil_exact_scalar_sum(
-        x.comm, _MIXED_PENCIL_PROJECTION, "local Krylov inner product", "global Krylov inner product",
+        x.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "local Krylov inner product",
+        "global Krylov inner product",
     ) do
         x.comm === y.comm || throw(ArgumentError("distributed Krylov vector communicators differ"))
         HybridPlasmaPIC._exact_float_dot(x.data, y.data)
@@ -98,7 +101,9 @@ function HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(
     op::DistributedMixedShockOperators{D,T},
 ) where {D,T}
     work = HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PROJECTION, "workspace allocation",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "workspace allocation",
     ) do
         _mixed_pencil_storage(op)
         rows = Int[]
@@ -110,29 +115,50 @@ function HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(
         A() = HybridPlasmaPIC.distributed_field(op)
         V() = ntuple(_ -> A(), 3)
         DistributedMixedHallProjectionWorkspace(
-            op, rows, zeros(T, full), rhs, similar(rhs), solver,
-            A(), A(), A(), A(), V(), V(), V(), V(),
+            op,
+            rows,
+            zeros(T, full),
+            rhs,
+            similar(rhs),
+            solver,
+            A(),
+            A(),
+            A(),
+            A(),
+            V(),
+            V(),
+            V(),
+            V(),
         )
     end
     retained = MPI.Allreduce(length(work.rows), MPI.SUM, op.comm)
-    retained == HybridPlasmaPIC._mixed_constraint_layout(op.n).rows ||
-        throw(ArgumentError("distributed mixed projection does not cover the global independent rows"))
+    retained == HybridPlasmaPIC._mixed_constraint_layout(op.n).rows || throw(
+        ArgumentError("distributed mixed projection does not cover the global independent rows"),
+    )
     return work
 end
 
 _mixed_pencil_projection_fields(w) = (
-    w.volume, w.face, w.divergence, w.current,
-    w.masked..., w.adjoint..., w.correction..., w.candidate...,
+    w.volume,
+    w.face,
+    w.divergence,
+    w.current,
+    w.masked...,
+    w.adjoint...,
+    w.correction...,
+    w.candidate...,
 )
 
 function _mixed_pencil_projection_storage(op, w)
     w isa DistributedMixedHallProjectionWorkspace && w.op === op ||
         throw(ArgumentError("distributed mixed projection workspace must belong to this operator"))
     full = _mixed_pencil_projection_rows!(w.rows, op, true)
-    length(w.full_rhs) == full || throw(DimensionMismatch("distributed mixed full row storage changed"))
+    length(w.full_rhs) == full ||
+        throw(DimensionMismatch("distributed mixed full row storage changed"))
     s, n = w.solver, length(w.rows)
-    s.m == n && s.n == n && !s.warm_start ||
-        throw(ArgumentError("distributed mixed projection requires a cold solver on the owned rows"))
+    s.m == n && s.n == n && !s.warm_start || throw(
+        ArgumentError("distributed mixed projection requires a cold solver on the owned rows"),
+    )
     active = (w.rhs, w.image, HybridPlasmaPIC._mixed_solver_full(s)...)
     idle = HybridPlasmaPIC._mixed_solver_empty(s)
     for v in active
@@ -144,7 +170,8 @@ function _mixed_pencil_projection_storage(op, w)
             throw(ArgumentError("distributed mixed inactive Krylov storage changed"))
     end
     stats = HybridPlasmaPIC._mixed_solver_stats(s)
-    all(isempty, stats) || throw(ArgumentError("distributed mixed projection requires empty solver history"))
+    all(isempty, stats) ||
+        throw(ArgumentError("distributed mixed projection requires empty solver history"))
     return (w.rows, w.full_rhs, map(v -> v.data, (active..., idle...))..., stats...)
 end
 
@@ -156,7 +183,11 @@ function _mixed_pencil_projection_preflight(out, inputs, op, w)
     operands = length(inputs) == 1 ? inputs[1] : (inputs[1]..., inputs[2]...)
     storage = _mixed_pencil_projection_storage(op, w)
     _mixed_pencil_preflight(
-        op, out, operands; extra = _mixed_pencil_projection_fields(w), private_storage = storage,
+        op,
+        out,
+        operands;
+        extra = _mixed_pencil_projection_fields(w),
+        private_storage = storage,
     )
     return nothing
 end
@@ -178,7 +209,9 @@ end
 function _mixed_pencil_constraints!(dst, v, op, w; full = false)
     _mixed_pencil_observe!(v, op, w)
     HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PROJECTION, "materialize constraint rows",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "materialize constraint rows",
     ) do
         cells = length(w.divergence)
         faces = cells ÷ op.n[1]
@@ -198,7 +231,9 @@ end
 
 function _mixed_pencil_adjoint!(rows, op::DistributedMixedShockOperators{D,T}, w) where {D,T}
     HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PROJECTION, "validate and scatter multipliers",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "validate and scatter multipliers",
     ) do
         HybridPlasmaPIC._mixed_finite(rows.data, "distributed mixed multipliers")
         volume, face = parent(w.volume), parent(w.face)
@@ -224,7 +259,9 @@ function _mixed_pencil_adjoint!(rows, op::DistributedMixedShockOperators{D,T}, w
     _mixed_pencil_transpose!(op.temp, w.face, op, 2)
     parent(adjoint[3]) .+= parent(op.temp)
     HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PROJECTION, "complete scaled adjoint",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "complete scaled adjoint",
     ) do
         owned = map(parent, adjoint)
         for a in owned
@@ -232,7 +269,10 @@ function _mixed_pencil_adjoint!(rows, op::DistributedMixedShockOperators{D,T}, w
             HybridPlasmaPIC._mixed_finite(a, "distributed mixed constraint transpose")
         end
         HybridPlasmaPIC._mixed_mask_qinverse!(owned, op)
-        foreach(a -> HybridPlasmaPIC._mixed_finite(a, "distributed mixed inverse-norm transpose"), owned)
+        foreach(
+            a -> HybridPlasmaPIC._mixed_finite(a, "distributed mixed inverse-norm transpose"),
+            owned,
+        )
     end
     return adjoint
 end
@@ -253,8 +293,12 @@ end
 function _mixed_pencil_projection_equations(op, w, controls)
     zero_sum = ntuple(_ -> zero(Rational{BigInt}), 4)
     maxima = _pencil_exact_sum(
-        op.comm, _MIXED_PENCIL_PROJECTION, "fresh multiplier equation", "global multiplier equation",
-        zero_sum, (a, b) -> map(max, a, b),
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "fresh multiplier equation",
+        "global multiplier equation",
+        zero_sum,
+        (a, b) -> map(max, a, b),
     ) do
         exact = HybridPlasmaPIC._exact_rational
         residual, magnitude, full_residual, full_magnitude = zero_sum
@@ -263,9 +307,12 @@ function _mixed_pencil_projection_equations(op, w, controls)
         next = 1
         for row in eachindex(w.full_rhs)
             retained = next <= length(w.rows) && row == w.rows[next]
-            value = retained ? w.image.data[next] : _mixed_pencil_constraint_value(row, op, w, cells, faces)
-            isfinite(value) ||
-                throw(ArgumentError("distributed mixed scaled full constraint image must be finite"))
+            value =
+                retained ? w.image.data[next] :
+                _mixed_pencil_constraint_value(row, op, w, cells, faces)
+            isfinite(value) || throw(
+                ArgumentError("distributed mixed scaled full constraint image must be finite"),
+            )
             source = exact(w.full_rhs[row])
             defect = abs(source - exact(value))
             full_residual = max(full_residual, defect)
@@ -284,7 +331,14 @@ function _mixed_pencil_projection_equations(op, w, controls)
     )
 end
 
-function _mixed_pencil_direct_constraints(v, op::DistributedMixedShockOperators{D,T}, w, relative, absolute, source) where {D,T}
+function _mixed_pencil_direct_constraints(
+    v,
+    op::DistributedMixedShockOperators{D,T},
+    w,
+    relative,
+    absolute,
+    source,
+) where {D,T}
     _mixed_pencil_observe!(v, op, w)
     current, normal = parent(w.current), parent(v[1])
     max_current, normal_nonzero = zero(T), zero(T)
@@ -293,20 +347,35 @@ function _mixed_pencil_direct_constraints(v, op::DistributedMixedShockOperators{
         max_current = max(max_current, abs(current[K]))
         HybridPlasmaPIC._particle_stored_zero(normal[K]) || (normal_nonzero = one(T))
     end
-    observed = MPI.Allreduce(T[maximum(abs, parent(w.divergence)), max_current, normal_nonzero], MPI.MAX, op.comm)
+    observed = MPI.Allreduce(
+        T[maximum(abs, parent(w.divergence)), max_current, normal_nonzero],
+        MPI.MAX,
+        op.comm,
+    )
     exact = HybridPlasmaPIC._exact_rational
     dx = exact(op.dx[1])
     transverse = sum(a -> sum(k -> abs(exact(imag(k))), a), op.ik)
     scales = HybridPlasmaPIC._mixed_source_scales(dx, transverse)
     return HybridPlasmaPIC._mixed_direct_constraint_report(
-        iszero(observed[3]), exact(observed[1]), exact(observed[2]), dx, scales,
-        relative, absolute, exact(source),
+        iszero(observed[3]),
+        exact(observed[1]),
+        exact(observed[2]),
+        dx,
+        scales,
+        relative,
+        absolute,
+        exact(source),
     )
 end
 
 _mixed_pencil_vector_max(v) = HybridPlasmaPIC._mixed_vector_maxabs(map(parent, v))
 
-function _mixed_pencil_project_candidate!(input, op::DistributedMixedShockOperators{D,T}, w, controls) where {D,T}
+function _mixed_pencil_project_candidate!(
+    input,
+    op::DistributedMixedShockOperators{D,T},
+    w,
+    controls,
+) where {D,T}
     fields, masked = map(parent, input), map(parent, w.masked)
     HybridPlasmaPIC._mixed_mask!(masked, fields, op)
     _mixed_pencil_constraints!(w.rhs, w.masked, op, w; full = true)
@@ -315,18 +384,27 @@ function _mixed_pencil_project_candidate!(input, op::DistributedMixedShockOperat
     # iterative branch. In particular, local dimension and elapsed wall time
     # never supply the default stopping policy for this collective solve.
     HybridPlasmaPIC.Krylov.minres_qlp!(
-        w.solver, A, w.rhs;
-        M = LinearAlgebra.I, λ = zero(T), linesearch = false, history = false,
+        w.solver,
+        A,
+        w.rhs;
+        M = LinearAlgebra.I,
+        λ = zero(T),
+        linesearch = false,
+        history = false,
         Artol = zero(T),
         rtol = HybridPlasmaPIC._from_exact(T, controls.rtol),
         atol = HybridPlasmaPIC._from_exact(T, controls.atol),
-        itmax = controls.maxiter, timemax = Inf,
+        itmax = controls.maxiter,
+        timemax = Inf,
     )
     adjoint = _mixed_pencil_adjoint!(w.solver.x, op, w)
     HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PROJECTION, "assemble represented candidate",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "assemble represented candidate",
     ) do
-        candidate, correction, beta = map(parent, w.candidate), map(parent, w.correction), map(parent, adjoint)
+        candidate, correction, beta =
+            map(parent, w.candidate), map(parent, w.correction), map(parent, adjoint)
         for c = 1:3, I in CartesianIndices(fields[c])
             face = c == 1 && (I[1] == 1 || I[1] == op.n[1])
             correction[c][I] = face ? fields[c][I] : beta[c][I]
@@ -340,8 +418,13 @@ function _mixed_pencil_project_candidate!(input, op::DistributedMixedShockOperat
     # candidate (with all original physical divergence/current rows).
     _mixed_pencil_constraints!(w.image, adjoint, op, w)
     equation, full_equation = _mixed_pencil_projection_equations(op, w, controls)
-    source = MPI.Allreduce(max(_mixed_pencil_vector_max(w.masked), _mixed_pencil_vector_max(adjoint)), MPI.MAX, op.comm)
-    constraints = _mixed_pencil_direct_constraints(w.candidate, op, w, controls.rtol, controls.atol, source)
+    source = MPI.Allreduce(
+        max(_mixed_pencil_vector_max(w.masked), _mixed_pencil_vector_max(adjoint)),
+        MPI.MAX,
+        op.comm,
+    )
+    constraints =
+        _mixed_pencil_direct_constraints(w.candidate, op, w, controls.rtol, controls.atol, source)
     stats = w.solver.stats
     return (
         equation = equation,
@@ -353,7 +436,13 @@ function _mixed_pencil_project_candidate!(input, op::DistributedMixedShockOperat
     )
 end
 
-function _mixed_pencil_projection_controls(out, inputs, op::DistributedMixedShockOperators{D,T}, w, tolerances) where {D,T}
+function _mixed_pencil_projection_controls(
+    out,
+    inputs,
+    op::DistributedMixedShockOperators{D,T},
+    w,
+    tolerances,
+) where {D,T}
     controls, _ = _agree_configuration(op.comm, _MIXED_PENCIL_PROJECTION) do
         _mixed_pencil_projection_preflight(out, inputs, op, w)
         HybridPlasmaPIC._mixed_projection_controls(T, tolerances...), length(inputs)
@@ -362,23 +451,50 @@ function _mixed_pencil_projection_controls(out, inputs, op::DistributedMixedShoc
 end
 
 function HybridPlasmaPIC.project_mixed_field!(
-    out, B, op::DistributedMixedShockOperators{D,T}, w;
-    rtol = 100eps(T), atol = zero(T), work_rtol = 100eps(T), work_atol = zero(T), maxiter = 200,
+    out,
+    B,
+    op::DistributedMixedShockOperators{D,T},
+    w;
+    rtol = 100eps(T),
+    atol = zero(T),
+    work_rtol = 100eps(T),
+    work_atol = zero(T),
+    maxiter = 200,
 ) where {D,T}
-    controls = _mixed_pencil_projection_controls(out, (B,), op, w, (rtol, atol, work_rtol, work_atol, rtol, atol, maxiter))
+    controls = _mixed_pencil_projection_controls(
+        out,
+        (B,),
+        op,
+        w,
+        (rtol, atol, work_rtol, work_atol, rtol, atol, maxiter),
+    )
     solve = _mixed_pencil_project_candidate!(B, op, w, controls)
     zeroq = zero(Rational{BigInt})
     before, after, correction, dot, defect = _pencil_exact_sum(
-        op.comm, _MIXED_PENCIL_PROJECTION, "owned field projection work", "global field projection work",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "owned field projection work",
+        "global field projection work",
         (zeroq, zeroq, zeroq, zeroq, zeroq),
         (a, b) -> (a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4], max(a[5], b[5])),
     ) do
         old, new, removed = map(parent, B), map(parent, w.candidate), map(parent, w.correction)
         dotq = HybridPlasmaPIC._mixed_qdot
-        (dotq(old, old, op), dotq(new, new, op), dotq(removed, removed, op),
-         dotq(new, removed, op), HybridPlasmaPIC._mixed_subtraction_defect(old, new, removed))
+        (
+            dotq(old, old, op),
+            dotq(new, new, op),
+            dotq(removed, removed, op),
+            dotq(new, removed, op),
+            HybridPlasmaPIC._mixed_subtraction_defect(old, new, removed),
+        )
     end
-    orthogonal = HybridPlasmaPIC._mixed_work_gate(dot, after, correction, controls.work_rtol, controls.work_atol)
+    orthogonal = HybridPlasmaPIC._mixed_work_gate(
+        dot,
+        after,
+        correction,
+        controls.work_rtol,
+        controls.work_atol,
+    )
     energy = after / 2 <= before / 2 + controls.work_atol + controls.work_rtol * before / 2
     report = (
         solve = merge(solve, (; subtraction_defect = defect)),
@@ -390,37 +506,80 @@ function HybridPlasmaPIC.project_mixed_field!(
         work_passed = orthogonal,
         energy_passed = energy,
     )
-    solve.solver_solved && solve.equation.passed && solve.constraints.passed && orthogonal && energy ||
-        throw(HybridPlasmaPIC.MixedHallProjectionError("distributed field equation/constraint/work/energy gate", report))
+    solve.solver_solved &&
+        solve.equation.passed &&
+        solve.constraints.passed &&
+        orthogonal &&
+        energy || throw(
+        HybridPlasmaPIC.MixedHallProjectionError(
+            "distributed field equation/constraint/work/energy gate",
+            report,
+        ),
+    )
     result = merge(report, (; correction = w.correction))
     _mixed_pencil_publish!(out, w.candidate, 3)
     return result
 end
 
 function HybridPlasmaPIC.project_mixed_rate!(
-    out, rate, B, op::DistributedMixedShockOperators{D,T}, w;
-    rtol = 100eps(T), atol = zero(T), state_rtol = 100eps(T), state_atol = zero(T),
-    work_rtol = 100eps(T), work_atol = zero(T), maxiter = 200,
+    out,
+    rate,
+    B,
+    op::DistributedMixedShockOperators{D,T},
+    w;
+    rtol = 100eps(T),
+    atol = zero(T),
+    state_rtol = 100eps(T),
+    state_atol = zero(T),
+    work_rtol = 100eps(T),
+    work_atol = zero(T),
+    maxiter = 200,
 ) where {D,T}
     controls = _mixed_pencil_projection_controls(
-        out, (rate, B), op, w, (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter),
+        out,
+        (rate, B),
+        op,
+        w,
+        (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter),
     )
     source = MPI.Allreduce(_mixed_pencil_vector_max(B), MPI.MAX, op.comm)
-    state = _mixed_pencil_direct_constraints(B, op, w, controls.state_rtol, controls.state_atol, source)
-    state.passed || throw(HybridPlasmaPIC.MixedHallProjectionError("distributed input B state constraint gate", state))
+    state =
+        _mixed_pencil_direct_constraints(B, op, w, controls.state_rtol, controls.state_atol, source)
+    state.passed || throw(
+        HybridPlasmaPIC.MixedHallProjectionError(
+            "distributed input B state constraint gate",
+            state,
+        ),
+    )
     solve = _mixed_pencil_project_candidate!(rate, op, w, controls)
     zeroq = zero(Rational{BigInt})
     power, state_norm, correction_norm, defect = _pencil_exact_sum(
-        op.comm, _MIXED_PENCIL_PROJECTION, "owned rate projection work", "global rate projection work",
+        op.comm,
+        _MIXED_PENCIL_PROJECTION,
+        "owned rate projection work",
+        "global rate projection work",
         (zeroq, zeroq, zeroq, zeroq),
         (a, b) -> (a[1] + b[1], a[2] + b[2], a[3] + b[3], max(a[4], b[4])),
     ) do
-        magnetic, new, old, removed = map(parent, B), map(parent, w.candidate), map(parent, rate), map(parent, w.correction)
+        magnetic, new, old, removed = map(parent, B),
+        map(parent, w.candidate),
+        map(parent, rate),
+        map(parent, w.correction)
         change, norm = HybridPlasmaPIC._mixed_actual_difference(magnetic, new, old, op)
-        (change, HybridPlasmaPIC._mixed_qdot(magnetic, magnetic, op), norm,
-         HybridPlasmaPIC._mixed_subtraction_defect(old, new, removed))
+        (
+            change,
+            HybridPlasmaPIC._mixed_qdot(magnetic, magnetic, op),
+            norm,
+            HybridPlasmaPIC._mixed_subtraction_defect(old, new, removed),
+        )
     end
-    power_ok = HybridPlasmaPIC._mixed_work_gate(power, state_norm, correction_norm, controls.work_rtol, controls.work_atol)
+    power_ok = HybridPlasmaPIC._mixed_work_gate(
+        power,
+        state_norm,
+        correction_norm,
+        controls.work_rtol,
+        controls.work_atol,
+    )
     report = (
         solve = merge(solve, (; subtraction_defect = defect)),
         state = state,
@@ -429,8 +588,12 @@ function HybridPlasmaPIC.project_mixed_rate!(
         actual_correction_norm_squared = correction_norm,
         work_passed = power_ok,
     )
-    solve.solver_solved && solve.equation.passed && solve.constraints.passed && power_ok ||
-        throw(HybridPlasmaPIC.MixedHallProjectionError("distributed rate equation/constraint/power gate", report))
+    solve.solver_solved && solve.equation.passed && solve.constraints.passed && power_ok || throw(
+        HybridPlasmaPIC.MixedHallProjectionError(
+            "distributed rate equation/constraint/power gate",
+            report,
+        ),
+    )
     result = merge(report, (; correction = w.correction))
     _mixed_pencil_publish!(out, w.candidate, 3)
     return result

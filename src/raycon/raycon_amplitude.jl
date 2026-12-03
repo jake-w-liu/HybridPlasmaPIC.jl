@@ -289,8 +289,11 @@ function integrate_ray_amplitude(
     u[7] = W0[2, 2]
     u[8] = Float64(lnE20)
     u[9] = Float64(phase0)
-    _finite_amplitude_state(u) ||
-        throw(ArgumentError("represented ray amplitude state must be finite, with -Inf admitted for zero amplitude"))
+    _finite_amplitude_state(u) || throw(
+        ArgumentError(
+            "represented ray amplitude state must be finite, with -Inf admitted for zero amplitude",
+        ),
+    )
     inkspace = false
     nmaslov = 0
 
@@ -403,11 +406,19 @@ end
 
 # A conversion branch with zero wave amplitude has logarithm -Inf. All
 # physical coordinates, focusing, phases, deposited amounts and rates are finite.
-_finite_amplitude_state(u) =
-    all(i -> isfinite(u[i]) || (i == 8 && u[i] == -Inf), eachindex(u))
+_finite_amplitude_state(u) = all(i -> isfinite(u[i]) || (i == 8 && u[i] == -Inf), eachindex(u))
 
 function _amplitude_trace(sigma, y, W, lnE2, phase, dep, inkspace, ns, nmaslov, status)
     n = length(sigma)
-    return AmplitudeTrace(sigma, reshape(y, 4, n), reshape(W, 3, n), lnE2, phase,
-                          reshape(dep, ns, n), inkspace, nmaslov, status)
+    return AmplitudeTrace(
+        sigma,
+        reshape(y, 4, n),
+        reshape(W, 3, n),
+        lnE2,
+        phase,
+        reshape(dep, ns, n),
+        inkspace,
+        nmaslov,
+        status,
+    )
 end

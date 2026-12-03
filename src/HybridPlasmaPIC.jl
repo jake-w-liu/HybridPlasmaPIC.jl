@@ -338,7 +338,8 @@ export ElectronClosure,
     FluxLimitedConductingElectrons,
     FieldAlignedFluxLimitedConductingElectrons,
     FieldAlignedSpitzerConductingElectrons,
-    FaceFluxLimitedConductingElectrons, JointFaceFluxLimitedConductingElectrons,
+    FaceFluxLimitedConductingElectrons,
+    JointFaceFluxLimitedConductingElectrons,
     face_flux_conduction_diagnostics,
     IsothermalElectrons,
     PolytropicElectrons,
@@ -450,7 +451,8 @@ export ToroidalAnnulusStageReport, ToroidalAnnulusStepReport
 export load_toroidal_annulus_cold!, load_toroidal_annulus_rotating!
 export toroidal_annulus_vacuum_flux, toroidal_annulus_diagnostics, read_toroidal_geqdsk
 export toroidal_annulus_contact, toroidal_annulus_specular_contact, toroidal_annulus_specular_drift
-export ToroidalAnnulusMaterialPhase, toroidal_annulus_material_phase, toroidal_annulus_material_stencil
+export ToroidalAnnulusMaterialPhase,
+    toroidal_annulus_material_phase, toroidal_annulus_material_stencil
 export to_logical, load_sheared_uniform!, sheared_hybrid_diagnostics
 export ToroidalGrid,
     gridsize,

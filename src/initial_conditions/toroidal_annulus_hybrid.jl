@@ -108,7 +108,10 @@ function load_toroidal_annulus_cold!(
     _tah_visit_load_points(mesh, layout) do point, _, volume
         marker += 1
         weights[marker] = _tah_round(
-            T, density_exact * volume, "annular physical number weight"; preserve_nonzero = true,
+            T,
+            density_exact * volume,
+            "annular physical number weight";
+            preserve_nonzero = true,
         )
         for d = 1:3
             positions[d][marker] = point[d]
@@ -131,8 +134,12 @@ function _tah_rotating_density(::Type{T}, reference, R0, R, scale) where {T}
     abs(exponent) <= 2048 ||
         throw(ArgumentError("annular rotation density exceeds its represented range"))
     factor = _exact_rational(exp(_from_exact(Float64, exponent / 4)))
-    density = _tah_round(T, _exact_rational(reference) * factor^4, "annular rotation density";
-                         preserve_nonzero = true)
+    density = _tah_round(
+        T,
+        _exact_rational(reference) * factor^4,
+        "annular rotation density";
+        preserve_nonzero = true,
+    )
     return density
 end
 
@@ -175,8 +182,12 @@ function load_toroidal_annulus_rotating!(
     pressure = Array{T,3}(undef, mesh.n)
     for J in CartesianIndices(mesh.R)
         density = _tah_rotating_density(T, reference, R0, Q(mesh.R[J]), density_scale)
-        value = _tah_round(T, pressure_scale * Q(density), "annular rotation electron pressure";
-                           preserve_nonzero = true)
+        value = _tah_round(
+            T,
+            pressure_scale * Q(density),
+            "annular rotation electron pressure";
+            preserve_nonzero = true,
+        )
         for k = 1:mesh.n[3]
             pressure[J[1], J[2], k] = value
         end
@@ -196,8 +207,10 @@ function load_toroidal_annulus_rotating!(
         weight_unit = Q(density) * volume / 216
         drift = map(x -> x * drift_scale * R, geo.toroidal)
         speeds = ntuple(3) do c
-            v = ntuple(k -> _tah_round(T, drift[c] + (k - 2) * thermal_exact,
-                                       "annular rotation velocity"), 3)
+            v = ntuple(
+                k -> _tah_round(T, drift[c] + (k - 2) * thermal_exact, "annular rotation velocity"),
+                3,
+            )
             v[1] < v[2] < v[3] ||
                 throw(ArgumentError("annular thermal velocities collapse after rounding"))
             return v
@@ -286,7 +299,8 @@ function _tah_equilibrium_toroidal_profile(F)
     F.values isa AbstractVector && length(F.values) == length(axis) ||
         throw(DimensionMismatch("annular equilibrium F requires one value per flux ordinate"))
     Base.require_one_based_indexing(F.values)
-    values = _CompositeQ[_tah_equilibrium_number(F.values[i], "annular equilibrium F") for i in order]
+    values =
+        _CompositeQ[_tah_equilibrium_number(F.values[i], "annular equilibrium F") for i in order]
     return (axis = axis, values = values)
 end
 
@@ -297,7 +311,8 @@ function _tah_equilibrium_F(F, psi)
 end
 
 function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
-    equilibrium isa NamedTuple && length(equilibrium) == 4 &&
+    equilibrium isa NamedTuple &&
+        length(equilibrium) == 4 &&
         all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) ||
         throw(ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F"))
     R, R_order = _tah_equilibrium_axis(equilibrium.R, "annular equilibrium R axis")
@@ -307,7 +322,9 @@ function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
     input isa AbstractMatrix && size(input) == (length(R), length(Z)) ||
         throw(DimensionMismatch("annular equilibrium psi must be a matrix indexed by R and Z"))
     Base.require_one_based_indexing(input)
-    table = _CompositeQ[_tah_equilibrium_number(input[i, j], "annular poloidal flux") for i in R_order, j in Z_order]
+    table = _CompositeQ[
+        _tah_equilibrium_number(input[i, j], "annular poloidal flux") for i in R_order, j in Z_order
+    ]
     F = _tah_equilibrium_toroidal_profile(equilibrium.F)
     Q = _exact_rational
     psi, toroidal = similar(mesh.R, _CompositeQ), similar(mesh.R, _CompositeQ)
@@ -339,8 +356,12 @@ function _tah_axisymmetric_equilibrium_flux(mesh::ToroidalAnnulusGrid{T}, equili
         power = ndigits(numerator(span); base = 2) - ndigits(denominator(span); base = 2)
         scale = _exact_binary_scale(one(_CompositeQ), power)
         normalized = map(psi) do value
-            _tah_round(T, (value - center) / scale, "annular normalized poloidal flux";
-                       preserve_nonzero = true)
+            _tah_round(
+                T,
+                (value - center) / scale,
+                "annular normalized poloidal flux";
+                preserve_nonzero = true,
+            )
         end
         op = MixedShockOperators(size(psi), (mesh.L[1], mesh.L[2]))
         mixed_gradient!(dpsi, normalized, op)
@@ -359,9 +380,11 @@ function _tah_axisymmetric_equilibrium_flux(mesh::ToroidalAnnulusGrid{T}, equili
         metric, volume = _tah_metric(mesh, CartesianIndex(i, j, 1))
         poloidal = (-gain * Q(dpsi[2][J]), gain * Q(dpsi[1][J]))
         ring = volume * toroidal[J] / (metric[3] * Q(mesh.R[J]))
-        flux = map(x -> _tah_round(T, x, "annular imported primary flux"; preserve_nonzero = true),
-                   (poloidal..., ring))
-        for c in 1:3, k in 1:mesh.n[3]
+        flux = map(
+            x -> _tah_round(T, x, "annular imported primary flux"; preserve_nonzero = true),
+            (poloidal..., ring),
+        )
+        for c = 1:3, k = 1:mesh.n[3]
             beta[c][i, j, k] = flux[c]
         end
     end

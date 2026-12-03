@@ -53,7 +53,15 @@ function _tah_drift_anchor_error(anchor, point, velocity, lo, hi)
     return map((a, b, c) -> minmax(a - b, a - c), anchor, left, right)
 end
 
-function _tah_drift_anchor(mesh::ToroidalAnnulusGrid{T}, p, v, outgoing, root, face, budget) where {T}
+function _tah_drift_anchor(
+    mesh::ToroidalAnnulusGrid{T},
+    p,
+    v,
+    outgoing,
+    root,
+    face,
+    budget,
+) where {T}
     Q = _exact_rational
     R0, kappa = Q(mesh.R0), Q(mesh.elongation)
     wall = face == 1 ? mesh.r_inner : mesh.r_outer
@@ -65,8 +73,10 @@ function _tah_drift_anchor(mesh::ToroidalAnnulusGrid{T}, p, v, outgoing, root, f
         if lo == hi
             z = zero(_CompositeQ)
             return (;
-                time = lo, point = _tah_drift_point(p, v, lo),
-                displacement = (z, z, z), error = ((z, z), (z, z), (z, z)),
+                time = lo,
+                point = _tah_drift_point(p, v, lo),
+                displacement = (z, z, z),
+                error = ((z, z), (z, z), (z, z)),
             )
         end
         mid = (lo + hi) / 2
@@ -74,7 +84,8 @@ function _tah_drift_anchor(mesh::ToroidalAnnulusGrid{T}, p, v, outgoing, root, f
         middle = _tah_drift_point(p, v, mid)
         point, normal = _tah_drift_wall_anchor(middle, major, R0, radius, kappa, bits)
         bounds = _tah_drift_anchor_error(point, p, v, lo, hi)
-        if lo > 0 && all(d -> max(abs(bounds[d][1]), abs(bounds[d][2])) <= budget[d], 1:3) &&
+        if lo > 0 &&
+           all(d -> max(abs(bounds[d][1]), abs(bounds[d][2])) <= budget[d], 1:3) &&
            root.outward * _tah_dot(normal, v) > 0 &&
            root.outward * _tah_dot(normal, outgoing) < 0
             # The represented incoming segment stops before the algebraic
@@ -158,13 +169,19 @@ function _tah_run_specular_drift(mesh::ToroidalAnnulusGrid{T}, p, v, h, max_wall
         result = _tah_annular_contact(mesh, p, v, remaining)
         if result === nothing
             return (;
-                position = _tah_drift_point(p, v, remaining), velocity = incoming, duration = h,
-                events, anchor_displacement = displacement,
-                specific_ion_impulse = map(-, impulse), specific_wall_impulse = impulse,
-                specific_wall_heat = z, specific_velocity_rounding_work = rounding,
+                position = _tah_drift_point(p, v, remaining),
+                velocity = incoming,
+                duration = h,
+                events,
+                anchor_displacement = displacement,
+                specific_ion_impulse = map(-, impulse),
+                specific_wall_impulse = impulse,
+                specific_wall_heat = z,
+                specific_velocity_rounding_work = rounding,
             )
         end
-        length(events) < max_wall_contacts || throw(ArgumentError("annular wall contact budget exhausted"))
+        length(events) < max_wall_contacts ||
+            throw(ArgumentError("annular wall contact budget exhausted"))
         reflection, root = _tah_specular_at_contact(mesh, p, v, remaining, result...)
         contact = reflection.contact
         outgoing = reflection.outgoing_velocity
@@ -172,11 +189,22 @@ function _tah_run_specular_drift(mesh::ToroidalAnnulusGrid{T}, p, v, h, max_wall
         anchor = _tah_drift_anchor(mesh, p, v, stored, root, contact.face, budget)
         elapsed = h - remaining
         arrival = map(t -> elapsed + t, root.bracket)
-        push!(events, _TAHSpecularDriftEvent(
-            contact.wall, contact.face, elapsed + anchor.time, arrival, anchor.point,
-            anchor.displacement, anchor.error, incoming, outgoing,
-            reflection.specific_wall_impulse, reflection.specific_velocity_rounding_work,
-        ))
+        push!(
+            events,
+            _TAHSpecularDriftEvent(
+                contact.wall,
+                contact.face,
+                elapsed + anchor.time,
+                arrival,
+                anchor.point,
+                anchor.displacement,
+                anchor.error,
+                incoming,
+                outgoing,
+                reflection.specific_wall_impulse,
+                reflection.specific_velocity_rounding_work,
+            ),
+        )
         impulse = map(+, impulse, reflection.specific_wall_impulse)
         displacement = map(+, displacement, anchor.displacement)
         rounding += reflection.specific_velocity_rounding_work

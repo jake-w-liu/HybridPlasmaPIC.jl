@@ -37,7 +37,14 @@ struct _AdaptiveQ1Data{M}
         neumann_load::Union{Nothing,Vector{_CompositeQ}},
     ) where {M}
         return new{M}(
-            mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity, neumann_load,
+            mesh,
+            stencils,
+            stencil_index,
+            diagonal,
+            scale,
+            electrode,
+            permittivity,
+            neumann_load,
         )
     end
 end
@@ -52,7 +59,14 @@ function _AdaptiveQ1Data(
     neumann_load::Union{Nothing,Vector{_CompositeQ}},
 ) where {M}
     return _AdaptiveQ1Data{M}(
-        mesh, stencils, stencil_index, diagonal, scale, electrode, permittivity, neumann_load,
+        mesh,
+        stencils,
+        stencil_index,
+        diagonal,
+        scale,
+        electrode,
+        permittivity,
+        neumann_load,
     )
 end
 _acq_max(a) = maximum(abs, a; init = zero(_CompositeQ))
@@ -132,8 +146,7 @@ function _acq_element(lower::NTuple{D}, upper) where {D}
     end
     return K
 end
-_acq_tangential_axes(::Val{D}, normal) where {D} =
-    ntuple(k -> k < normal ? k : k + 1, Val(D - 1))
+_acq_tangential_axes(::Val{D}, normal) where {D} = ntuple(k -> k < normal ? k : k + 1, Val(D - 1))
 
 _acq_neumann_mean(value::_CompositeQ) = value
 _acq_neumann_mean(values::NTuple{N,_CompositeQ}) where {N} = sum(values) / N
@@ -152,7 +165,9 @@ _acq_neumann_total(data::_AdaptiveQ1Data) =
 
 _acq_neumann_face_values(value::_CompositeQ, face, lengths) = value
 function _acq_neumann_face_values(
-    corners::NTuple{N,_CompositeQ}, face::_CartesianAMRFace{D}, lengths,
+    corners::NTuple{N,_CompositeQ},
+    face::_CartesianAMRFace{D},
+    lengths,
 ) where {N,D}
     axes = _acq_tangential_axes(Val(D), face.axis)
     lower = map(d -> face.lower[d] / lengths[d], axes)
@@ -249,9 +264,16 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux =
     end
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("composite free Q1 diagonal is not positive"))
-    electrode = _acq_electrode(mesh, stencils, stencil_index, gradient, corners, material !== nothing)
+    electrode =
+        _acq_electrode(mesh, stencils, stencil_index, gradient, corners, material !== nothing)
     return _AdaptiveQ1Data(
-        mesh, stencils, stencil_index, diagonal, maximum(diagonal), electrode, coefficients,
+        mesh,
+        stencils,
+        stencil_index,
+        diagonal,
+        maximum(diagonal),
+        electrode,
+        coefficients,
         _acq_neumann_load(mesh, flux),
     )
 end
@@ -311,8 +333,7 @@ function _acq_apply(mesh, stencils, stencil_index, u)
     end
     return out
 end
-_acq_apply(data::_AdaptiveQ1Data, u) =
-    _acq_apply(data.mesh, data.stencils, data.stencil_index, u)
+_acq_apply(data::_AdaptiveQ1Data, u) = _acq_apply(data.mesh, data.stencils, data.stencil_index, u)
 
 function _acq_electrode(
     mesh::CartesianAMRHierarchy{D},
@@ -377,7 +398,9 @@ function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, vacuum_ener
         all(eachindex(mesh.vertices)) do i
             point = mesh.vertices[i]
             grounded = any(
-                d -> _camr_grounded_axis(mesh, d) && (iszero(point[d]) || point[d] == lengths[d]),
+                d ->
+                    _camr_grounded_axis(mesh, d) &&
+                        (iszero(point[d]) || point[d] == lengths[d]),
                 eachindex(lengths),
             )
             !grounded || raw[i] == trace[i]
@@ -385,10 +408,10 @@ function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, vacuum_ener
     else
         raw == trace
     end
-    valid_trace ||
-        throw(ArgumentError("electrode voltage violates a composite constraint"))
+    valid_trace || throw(ArgumentError("electrode voltage violates a composite constraint"))
     reaction = _acq_apply(mesh, stencils, stencil_index, master)
-    dielectric || all(i -> iszero(reaction[i]), mesh.free) ||
+    dielectric ||
+        all(i -> iszero(reaction[i]), mesh.free) ||
         throw(ArgumentError("electrode voltage is not discrete harmonic"))
     energy = sum(i -> master[i] * reaction[i], eachindex(master)) / 2
     energy >= 0 && (dielectric || energy == vacuum_energy) ||
@@ -398,7 +421,9 @@ end
 
 _acq_same_electrode(a, b) = a === nothing && b === nothing
 _acq_same_electrode(a::_AdaptiveQ1Electrode, b::_AdaptiveQ1Electrode) =
-    a.master == b.master && a.raw == b.raw && a.reaction == b.reaction &&
+    a.master == b.master &&
+    a.raw == b.raw &&
+    a.reaction == b.reaction &&
     a.field_energy == b.field_energy
 
 _acq_electrode_pairing(e::_AdaptiveQ1Electrode, source) =
@@ -449,11 +474,9 @@ function _acq_charge_rhs(data, source)
     electrode = data.electrode
     # div(D)=rho and D=-epsilon*grad(phi) give K*phi = source - integral(D⋅n N_i).
     rhs = data.neumann_load === nothing ? source : source - data.neumann_load
-    return electrode === nothing || data.permittivity === nothing ? rhs :
-        rhs - electrode.reaction
+    return electrode === nothing || data.permittivity === nothing ? rhs : rhs - electrode.reaction
 end
-_acq_charge_norm(data, rhs) =
-    _acq_max(_camr_has_gauge(data.mesh) ? rhs : view(rhs, data.mesh.free))
+_acq_charge_norm(data, rhs) = _acq_max(_camr_has_gauge(data.mesh) ? rhs : view(rhs, data.mesh.free))
 _acq_charge_target(norm, rtol, atol) = _exact_rational(atol) + _exact_rational(rtol) * norm
 function _acq_solve(
     data::_AdaptiveQ1Data{M},
@@ -466,7 +489,8 @@ function _acq_solve(
     # origin but still admit the original residual on all masters.
     has_gauge = _camr_has_gauge(data.mesh)
     charge_rhs = _acq_charge_rhs(data, source)
-    has_gauge && !iszero(sum(charge_rhs)) &&
+    has_gauge &&
+        !iszero(sum(charge_rhs)) &&
         throw(ArgumentError("ungrounded Q1 volume charge must equal the prescribed outward flux"))
     n = length(data.diagonal)
     iterations = iszero(maxiter) ? Base.checked_mul(2, n) : maxiter
@@ -524,8 +548,13 @@ end
 function _acq_report(data, phi, source, report, rtol::T, atol::T, maxiter) where {T}
     has_gauge = _camr_has_gauge(data.mesh)
     charge_rhs = _acq_charge_rhs(data, source)
-    has_gauge && !iszero(sum(charge_rhs)) &&
-        throw(ArgumentError("ungrounded Q1 receipt volume charge must equal the prescribed outward flux"))
+    has_gauge &&
+        !iszero(sum(charge_rhs)) &&
+        throw(
+            ArgumentError(
+                "ungrounded Q1 receipt volume charge must equal the prescribed outward flux",
+            ),
+        )
     report isa AdaptiveCompositeESSolveReport{T} ||
         throw(ArgumentError("composite solve receipt type differs"))
     all_residual, free_residual = _acq_residual(data, phi, source)
@@ -556,7 +585,8 @@ function _acq_energy(data, phi)
     electrode === nothing && return self
     # For the original harmonic lift the cross term vanishes. The
     # dielectric lift requires its actual off-diagonal work.
-    cross = data.permittivity === nothing ? zero(_CompositeQ) :
+    cross =
+        data.permittivity === nothing ? zero(_CompositeQ) :
         sum(i -> u[i] * electrode.reaction[i], data.mesh.free; init = zero(_CompositeQ))
     return self + cross + electrode.field_energy
 end

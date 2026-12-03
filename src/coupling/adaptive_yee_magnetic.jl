@@ -73,7 +73,9 @@ end
 
 function _ayc_leaf_faces(topology, faces)
     incidence = Dict{Int,Vector{Pair{Int,Int}}}()
-    for (local_face, (id, sign)) in enumerate(faces), (edge, orientation) in topology.faces[id].edges
+    for (local_face, (id, sign)) in enumerate(faces),
+        (edge, orientation) in topology.faces[id].edges
+
         push!(get!(() -> Pair{Int,Int}[], incidence, edge), local_face => sign * orientation)
     end
     adjacency = [NTuple{3,Int}[] for _ in faces]
@@ -85,8 +87,12 @@ function _ayc_leaf_faces(topology, faces)
         push!(adjacency[j], (i, edge, sign_j))
     end
     foreach(sort!, adjacency)
-    return (; faces, incidence, tree = _ayc_dual_tree(adjacency),
-            reference_faces = _ayc_axis_faces(topology, faces))
+    return (;
+        faces,
+        incidence,
+        tree = _ayc_dual_tree(adjacency),
+        reference_faces = _ayc_axis_faces(topology, faces),
+    )
 end
 
 function _ayc_lift_cycle(graph, cycle)
@@ -132,7 +138,7 @@ function _ayc_magnetic_rows(topology, graph, edges, determinant, face_id, edge_i
         cycle = _ayc_triangle_cycle(edges, i, isodd(i) ? direction : -direction)
         return _ayc_lift_cycle(graph, cycle)
     end
-    return (interior..., Pair{Int,_CompositeQ}[face_id => outward])
+    return (interior..., Pair{Int,_CompositeQ}[face_id=>outward])
 end
 
 function _ayc_tet_dual_tree(tetrahedra, keys)
@@ -204,8 +210,9 @@ function _ayc_finish_magnetic!(topology, graph, tetrahedra, keys, volume)
             all(d -> normal[d] == -3 * tet.volume * gradients[i][d], 1:3) ||
                 throw(ArgumentError("adaptive Yee fan does not reproduce constant magnetic flux"))
         end
-        all(iszero, values(divergence)) ||
-            throw(ArgumentError("adaptive Yee reconstructed divergence differs from the original leaf"))
+        all(iszero, values(divergence)) || throw(
+            ArgumentError("adaptive Yee reconstructed divergence differs from the original leaf"),
+        )
     end
     return nothing
 end
@@ -250,12 +257,7 @@ function _ayc_face_flux(coupling, values::NTuple{N}, face, domain) where {N}
     a, b = mod1(axis + 1, 3), mod1(axis + 2, 3)
     lower, upper = face.lower, face.upper
     plane = lower[axis]
-    rectangle = (
-        lower,
-        Base.setindex(lower, upper[a], a),
-        upper,
-        Base.setindex(lower, upper[b], b),
-    )
+    rectangle = (lower, Base.setindex(lower, upper[a], a), upper, Base.setindex(lower, upper[b], b))
     # Prefer the positive-side trace, except at the upper box face. A
     # coplanar old interface therefore contributes from exactly one owner.
     upper_boundary = plane == domain[axis]
@@ -283,8 +285,9 @@ function _ayc_face_flux(coupling, values::NTuple{N}, face, domain) where {N}
             scale = measure / (3 * tet.volume)
             for j in eachindex(values)
                 normal = sum(
-                    i -> _ayt_incidence_sum(tet.magnetic[i], values[j]) *
-                         (plane - tet.points[i][axis]),
+                    i ->
+                        _ayt_incidence_sum(tet.magnetic[i], values[j]) *
+                        (plane - tet.points[i][axis]),
                     1:4,
                 )
                 flux[j] += scale * normal

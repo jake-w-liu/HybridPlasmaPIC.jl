@@ -8,8 +8,11 @@ function _ayt_values(values::AbstractVector, count)
     result = Vector{_CompositeQ}(undef, count)
     for i in eachindex(result)
         value = values[i]
-        value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) ||
-            throw(ArgumentError("adaptive Yee cochain requires finite integers, rationals or IEEE floats"))
+        value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) || throw(
+            ArgumentError(
+                "adaptive Yee cochain requires finite integers, rationals or IEEE floats",
+            ),
+        )
         result[i] = _exact_rational(value)
     end
     return result
@@ -103,11 +106,9 @@ function adaptive_yee_restrict(
     lengths = map(_exact_rational, g.L)
     dx = map(_exact_rational, g.dx)
     area = ntuple(d -> dx[mod1(d + 1, 3)] * dx[mod1(d + 2, 3)], 3)
-    electric = [
-        _ayt_restrict_entity(fields.E, edge, g, lengths, dx, true) for edge in topology.edges
-    ]
-    magnetic = [
-        _ayt_restrict_entity(fields.B, face, g, lengths, area, false) for face in topology.faces
-    ]
+    electric =
+        [_ayt_restrict_entity(fields.E, edge, g, lengths, dx, true) for edge in topology.edges]
+    magnetic =
+        [_ayt_restrict_entity(fields.B, face, g, lengths, area, false) for face in topology.faces]
     return (; electric, magnetic)
 end

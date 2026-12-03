@@ -78,9 +78,8 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         ArgumentError("compatible Yee checkpoint current must be finite ordinary matching arrays"),
     )
     for charge in (s.charge_n, s.charge_np1)
-        charge isa Array{Rational{BigInt},D} && size(charge) == st.g.n || throw(
-            ArgumentError("compatible Yee checkpoint charge must be matching exact-Q arrays"),
-        )
+        charge isa Array{Rational{BigInt},D} && size(charge) == st.g.n ||
+            throw(ArgumentError("compatible Yee checkpoint charge must be matching exact-Q arrays"))
         _pyee_finite(charge)
     end
     incoming = (
@@ -137,8 +136,9 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         report = _pyee_common_report(s.last_report)
         if relativistic
             kinetic = _pyee_relativistic_kinetic_bounds(st, populations)
-            kinetic == s.last_report.kinetic_after ||
-                throw(ArgumentError("saved proper momenta differ from the compatible Yee kinetic report"))
+            kinetic == s.last_report.kinetic_after || throw(
+                ArgumentError("saved proper momenta differ from the compatible Yee kinetic report"),
+            )
         end
         actual = _pyee_constraints(
             st,

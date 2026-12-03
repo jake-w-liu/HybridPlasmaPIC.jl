@@ -78,10 +78,8 @@ end
 function _ayt_layout(mesh::CartesianAMRHierarchy{3})
     lengths = map(_exact_rational, mesh.L)
     periodic = mesh.periodic_axes
-    coordinates = [
-        face for face in mesh.faces if
-        !periodic[face.axis] || (face.left != 0 && face.right != 0)
-    ]
+    coordinates =
+        [face for face in mesh.faces if !periodic[face.axis] || (face.left != 0 && face.right != 0)]
     for seam in mesh.seams
         push!(
             coordinates,

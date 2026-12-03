@@ -27,22 +27,31 @@ end
 
 _sg_zero_pair_report(::Type{_SlabPairReport}) =
     _SlabPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
-_sg_zero_pair_report(::Type{_SlabMirrorPairReport}) =
-    _SlabMirrorPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
+_sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
+    (0, 0),
+    zero(_SlabPitchQ),
+    zero(_SlabPitchQ),
+    zero(_SlabPitchQ),
+    zero(_SlabPitchQ),
+)
 _sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pair_report(R)
 
 function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g, mirror) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
     stored = _require_finite_positive_real("gyrocentre pair collision rate", rate, T)
-    rng isa Random.Xoshiro || throw(ArgumentError("active gyrocentre pair relaxation requires an explicit Xoshiro"))
+    rng isa Random.Xoshiro ||
+        throw(ArgumentError("active gyrocentre pair relaxation requires an explicit Xoshiro"))
     _validate_collisional_rng(rng)
     for population in owners
         first_positive = findfirst(_stored_positive, population.weight)
         first_positive === nothing && continue
         weight = population.weight[first_positive]
-        all(w -> iszero(w) || w == weight, population.weight) ||
-            throw(ArgumentError("gyrocentre pair relaxation requires equal positive weights within each population"))
+        all(w -> iszero(w) || w == weight, population.weight) || throw(
+            ArgumentError(
+                "gyrocentre pair relaxation requires equal positive weights within each population",
+            ),
+        )
     end
     count = maximum(counts)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
@@ -63,7 +72,8 @@ end
 function _sg_collision_law(::Type{T}, work::_SlabPairRelaxation, h) where {T}
     depth = _from_exact(T, _exact_rational(work.rate) * _exact_rational(h) / 2)
     probability = -expm1(-depth)
-    0 < probability <= 1 || throw(ArgumentError("gyrocentre pair relaxation probability is not representable"))
+    0 < probability <= 1 ||
+        throw(ArgumentError("gyrocentre pair relaxation probability is not representable"))
     return probability
 end
 
@@ -104,7 +114,8 @@ function _sg_pair_row(::Type{T}, va, vb, B, mass, internal, rng) where {T}
     offset = x * _scaled_positive_rational_root(T, internal, RoundDown)
     a, b = _sg_pair_parallel(T, mean, offset, internal)
     leftover = mass * (internal - ((Q(a) - Q(b)) / 2)^2) / B
-    leftover >= 0 || throw(ArgumentError("gyrocentre pair exceeds its original relative kinetic energy"))
+    leftover >= 0 ||
+        throw(ArgumentError("gyrocentre pair exceeds its original relative kinetic energy"))
     ma, mb = _from_exact(T, split * leftover), _from_exact(T, (1 - split) * leftover)
     isfinite(ma) && isfinite(mb) ||
         throw(ArgumentError("relaxed gyrocentre pair moment is not representable"))
@@ -163,12 +174,12 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
         while lo <= lastindex(order)
             hi = lo
             cell = work.cells[order[lo]]
-            while hi < lastindex(order) && work.cells[order[hi + 1]] == cell
+            while hi < lastindex(order) && work.cells[order[hi+1]] == cell
                 hi += 1
             end
             hi > lo && Random.shuffle!(rng, view(order, lo:hi))
-            for i in lo:2:(hi-1)
-                a, b = order[i], order[i + 1]
+            for i = lo:2:(hi-1)
+                a, b = order[i], order[i+1]
                 va, vb, mua, mub = row.vpar[a], row.vpar[b], mu[a], mu[b]
                 if iszero(mua) && iszero(mub) && (mirror !== nothing || va == vb)
                     continue
@@ -178,8 +189,11 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                 if mirror === nothing
                     internal = ((Q(va) - Q(vb)) / 2)^2 + B * (Q(mua) + Q(mub)) / mass
                     na, nb, ma, mb = _sg_pair_row(T, va, vb, B, mass, internal, rng)
-                    energy += weight * (mass * (Q(na)^2 + Q(nb)^2 - Q(va)^2 - Q(vb)^2) / 2 +
-                                         B * (Q(ma) + Q(mb) - Q(mua) - Q(mub)))
+                    energy +=
+                        weight * (
+                            mass * (Q(na)^2 + Q(nb)^2 - Q(va)^2 - Q(vb)^2) / 2 +
+                            B * (Q(ma) + Q(mb) - Q(mua) - Q(mub))
+                        )
                     impulse += weight * mass * (Q(na) + Q(nb) - Q(va) - Q(vb))
                     row.vpar[a], row.vpar[b] = na, nb
                 else
@@ -193,7 +207,8 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                     # Only the loss matched by a gain is a transfer.
                     transfer += weight * (abs(da) + abs(db) - abs(da + db)) / 2
                     # Equal rounded reference radii can hide different local rings.
-                    radius_changed = radius_changed ||
+                    radius_changed =
+                        radius_changed ||
                         _sg_mirror_pair_radius_changed(T, population, Ba, mua, ma) ||
                         _sg_mirror_pair_radius_changed(T, population, Bb, mub, mb)
                 end
@@ -211,15 +226,31 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
     return (; count, energy, impulse, transfer, radius_changed)
 end
 
-function _sg_collision_receipt(::_SlabPairRelaxation{T,_SlabPairReport}, first, second, field_change) where {T}
+function _sg_collision_receipt(
+    ::_SlabPairRelaxation{T,_SlabPairReport},
+    first,
+    second,
+    field_change,
+) where {T}
     return _SlabPairReport(
-        (first.count, second.count), first.energy + second.energy, field_change, first.impulse + second.impulse,
+        (first.count, second.count),
+        first.energy + second.energy,
+        field_change,
+        first.impulse + second.impulse,
     )
 end
 
-function _sg_collision_receipt(::_SlabPairRelaxation{T,_SlabMirrorPairReport}, first, second, field_change) where {T}
+function _sg_collision_receipt(
+    ::_SlabPairRelaxation{T,_SlabMirrorPairReport},
+    first,
+    second,
+    field_change,
+) where {T}
     return _SlabMirrorPairReport(
-        (first.count, second.count), first.energy + second.energy, field_change,
-        first.impulse + second.impulse, first.transfer + second.transfer,
+        (first.count, second.count),
+        first.energy + second.energy,
+        field_change,
+        first.impulse + second.impulse,
+        first.transfer + second.transfer,
     )
 end

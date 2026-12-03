@@ -38,9 +38,7 @@ function _pyee_tensor_stencil!(nodes, edges, x, h, n, a, twoa2)
     return nothing
 end
 
-function _pyee_charge!(
-    out::Array{_PyeeRational,D}, species, g::YeeGrid{D}, shape,
-) where {D}
+function _pyee_charge!(out::Array{_PyeeRational,D}, species, g::YeeGrid{D}, shape) where {D}
     Q = _exact_rational
     fill!(out, zero(_PyeeRational))
     h, a = map(Q, g.dx), Q(shape.half_width)
@@ -170,12 +168,18 @@ end
 # and zero-mean remainders. A cyclic prefix integrates each remainder and its
 # centered correction broadcasts over the already averaged axes.
 function _pyee_tensor_divergence!(
-    fields::NTuple{3,Array{T,D}}, scratch, target, g::YeeGrid{D}, forward, failure,
+    fields::NTuple{3,Array{T,D}},
+    scratch,
+    target,
+    g::YeeGrid{D},
+    forward,
+    failure,
 ) where {T,D}
     Q = _exact_rational
     h = map(Q, g.dx)
     volume = prod(h)
-    target === nothing || iszero(sum(target)) ||
+    target === nothing ||
+        iszero(sum(target)) ||
         throw(ArgumentError("compatible Yee tensor divergence requires a neutral source"))
     residual, primitive = scratch[1], scratch[2]
     for i in CartesianIndices(residual)

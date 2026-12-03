@@ -67,9 +67,13 @@ function _electron_cell_fields(grid, mass, velocity, energy)
         throw(DimensionMismatch("electron cell drag fields must match the grid shape"))
     for i in eachindex(mass)
         m, heat = mass[i], energy[i]
-        isfinite(m) && _stored_nonnegative(m) &&
-            isfinite(heat) && _stored_nonnegative(heat) && all(a -> isfinite(a[i]), velocity) ||
-            throw(ArgumentError("electron cell drag needs finite velocity, mass and thermal energy"))
+        isfinite(m) &&
+            _stored_nonnegative(m) &&
+            isfinite(heat) &&
+            _stored_nonnegative(heat) &&
+            all(a -> isfinite(a[i]), velocity) || throw(
+            ArgumentError("electron cell drag needs finite velocity, mass and thermal energy"),
+        )
         if iszero(m)
             iszero(heat) && all(a -> iszero(a[i]), velocity) ||
                 throw(ArgumentError("an empty electron cell must have zero velocity and heat"))
@@ -112,7 +116,9 @@ function ElectronIonCellDrag(
         throw(DimensionMismatch("electron cell drag needs one rate per ion population"))
     all(r -> r isa Real, relaxation_rates) ||
         throw(ArgumentError("electron cell drag relaxation rates must be real"))
-    rates = Tuple(_electron_drift_nonnegative("electron cell drag rate", r, T) for r in relaxation_rates)
+    rates = Tuple(
+        _electron_drift_nonnegative("electron cell drag rate", r, T) for r in relaxation_rates
+    )
     factors = Tuple((ps.q, ps.m) for ps in species)
     duration = _exact_rational(h)
     depths = map(rate -> duration * _exact_rational(rate), rates)
@@ -138,19 +144,32 @@ function ElectronIonCellDrag(
 end
 
 function _electron_cell_independent(arrays)
-    for i in eachindex(arrays), j in 1:(i-1)
-        _particle_arrays_mightalias(arrays[i], arrays[j]) &&
-            throw(ArgumentError("electron cell drag field, ledger and particle arrays must be independent"))
+    for i in eachindex(arrays), j = 1:(i-1)
+        _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
+            ArgumentError(
+                "electron cell drag field, ledger and particle arrays must be independent",
+            ),
+        )
     end
     return nothing
 end
 
 function _electron_cell_arrays(st, species)
     arrays = Any[
-        st.mass, st._mass_binding, st.velocity..., st.thermal_energy,
-        st._last.heating, st._total.heating,
-        st.grid.cbuf, st.grid.tbuf, st.grid.abuf, st.grid.sbuf,
-        st.grid.midx..., st.grid.kfull..., st.grid.kvec..., st.grid.ik...,
+        st.mass,
+        st._mass_binding,
+        st.velocity...,
+        st.thermal_energy,
+        st._last.heating,
+        st._total.heating,
+        st.grid.cbuf,
+        st.grid.tbuf,
+        st.grid.abuf,
+        st.grid.sbuf,
+        st.grid.midx...,
+        st.grid.kfull...,
+        st.grid.kvec...,
+        st.grid.ik...,
     ]
     for ps in species
         append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
@@ -185,7 +204,8 @@ end
 
 function _electron_cell_ledger_valid(ledger, count)
     ledger isa _ElectronCellDragLedger || throw(ArgumentError("invalid electron cell drag ledger"))
-    length(ledger.heating) == count && all(x -> isfinite(x) && x >= 0, ledger.heating) &&
+    length(ledger.heating) == count &&
+        all(x -> isfinite(x) && x >= 0, ledger.heating) &&
         all(isfinite, (ledger.momentum_defect..., ledger.kinetic_rounding, ledger.thermal_rounding)) ||
         throw(ArgumentError("electron cell drag ledger is nonfinite or has invalid heating"))
     return nothing
@@ -193,14 +213,18 @@ end
 
 function _electron_cell_phase(st, time, step, last, total)
     T = typeof(st.dt)
-    time isa T && isfinite(time) && step isa Int && step >= 0 &&
+    time isa T &&
+        isfinite(time) &&
+        step isa Int &&
+        step >= 0 &&
         (step == 0 ? isequal(time, zero(T)) : st.dt <= time) ||
         throw(ArgumentError("electron cell drag clock or step is inconsistent"))
     n = length(st.relaxation_rates)
     _electron_cell_ledger_valid(last, n)
     _electron_cell_ledger_valid(total, n)
-    valid_heating(i) = last.heating[i] <= total.heating[i] &&
-            (!iszero(st.relaxation_rates[i]) || iszero(total.heating[i]))
+    valid_heating(i) =
+        last.heating[i] <= total.heating[i] &&
+        (!iszero(st.relaxation_rates[i]) || iszero(total.heating[i]))
     all(valid_heating, eachindex(last.heating)) ||
         throw(ArgumentError("electron cell drag cumulative heating is inconsistent"))
     if step <= 1
@@ -275,7 +299,14 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
         old_ue = map(Q, old_velocity)
         electron_mass = Q(st.mass[cell])
         ue = _electron_drift_symmetric!(
-            means, masses, old_ue, electron_mass, active, st._full, st._half, local_heat,
+            means,
+            masses,
+            old_ue,
+            electron_mass,
+            active,
+            st._full,
+            st._half,
+            local_heat,
         )
         velocity = ntuple(3) do c
             return ue[c] == old_ue[c] ? old_velocity[c] :
@@ -289,8 +320,9 @@ function _electron_cell_prepare(st::ElectronIonCellDrag{D,T}, species) where {D,
             heat += local_heat[s]
         end
         old_thermal = st.thermal_energy[cell]
-        new_thermal = iszero(heat) ? old_thermal :
-                      _electron_drift_store(T, Q(old_thermal) + heat, "cell electron heat")
+        new_thermal =
+            iszero(heat) ? old_thermal :
+            _electron_drift_store(T, Q(old_thermal) + heat, "cell electron heat")
         if !isequal((velocity, new_thermal), (old_velocity, old_thermal))
             push!(updates, _ElectronCellUpdate(cell, velocity, new_thermal))
             for c = 1:3

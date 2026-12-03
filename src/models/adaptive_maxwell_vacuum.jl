@@ -19,10 +19,11 @@ function _amv_leaf_values(profile, count, quantity)
     values = if profile isa AbstractVector
         collect(_ayt_values(profile, count))
     else
-        profile isa Union{Integer,Rational,Float32,Float64} && isfinite(profile) ||
-            throw(
-                ArgumentError("adaptive Maxwell $(quantity) requires a finite scalar or one value per leaf"),
-            )
+        profile isa Union{Integer,Rational,Float32,Float64} && isfinite(profile) || throw(
+            ArgumentError(
+                "adaptive Maxwell $(quantity) requires a finite scalar or one value per leaf",
+            ),
+        )
         fill(_exact_rational(profile), count)
     end
     return deepcopy(values)
@@ -76,8 +77,9 @@ mutable struct AdaptiveMaxwellVacuum{T<:Union{Float32,Float64}}
         hodge = _amv_hodge(owned, epsilon, mu === nothing ? nothing : map(inv, mu))
         speed_squared = _exact_rational(speed)^2
         frequency_bound = _amv_frequency_bound(owned, hodge, speed_squared)
-        cfl = iszero(frequency_bound) ? T(Inf) :
-              _sqrt_from_exact(T, 4 / frequency_bound, Int128(0), RoundDown, false)
+        cfl =
+            iszero(frequency_bound) ? T(Inf) :
+            _sqrt_from_exact(T, 4 / frequency_bound, Int128(0), RoundDown, false)
         model = new{T}(
             owned,
             speed,
@@ -212,17 +214,22 @@ end
 
 function _amv_phase(model, time, step, dt, work)
     T = typeof(model.c)
-    time isa T && dt isa T && step isa Int &&
-        isfinite(time) && isfinite(dt) && work isa _CompositeQ && isfinite(work) ||
-        throw(ArgumentError("adaptive vacuum phase types or values differ"))
+    time isa T &&
+        dt isa T &&
+        step isa Int &&
+        isfinite(time) &&
+        isfinite(dt) &&
+        work isa _CompositeQ &&
+        isfinite(work) || throw(ArgumentError("adaptive vacuum phase types or values differ"))
     if iszero(step)
         isequal(time, zero(T)) && isequal(dt, zero(T)) && iszero(work) ||
             throw(ArgumentError("unadvanced adaptive vacuum must retain its zero clock and work"))
     else
         step > 0 && 0 < dt <= time && (step != 1 || isequal(time, dt)) ||
             throw(ArgumentError("adaptive vacuum stored clock is inconsistent"))
-        dt < maxwell_cfl(model) ||
-            throw(ArgumentError("adaptive vacuum stored duration exceeds the strict stability bound"))
+        dt < maxwell_cfl(model) || throw(
+            ArgumentError("adaptive vacuum stored duration exceeds the strict stability bound"),
+        )
     end
     return nothing
 end
@@ -230,13 +237,15 @@ end
 function _amv_duration(model::AdaptiveMaxwellVacuum{T}, dt) where {T}
     _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
     tau = _validated_nonnegative_dt(T, dt; name = "adaptive Maxwell")
-    iszero(tau) && !iszero(dt) &&
+    iszero(tau) &&
+        !iszero(dt) &&
         throw(ArgumentError("nonzero adaptive Maxwell duration rounds to zero"))
     return tau
 end
 
 function _amv_positive_clock(model, tau)
-    iszero(model.step) || isequal(tau, model.last_dt) ||
+    iszero(model.step) ||
+        isequal(tau, model.last_dt) ||
         throw(ArgumentError("adaptive Maxwell requires a fixed represented duration"))
     tau < maxwell_cfl(model) ||
         throw(ArgumentError("adaptive Maxwell duration exceeds the strict stability bound"))
@@ -255,8 +264,11 @@ function _amv_subcycle_phase(model::AdaptiveMaxwellVacuum{T}, dt, count::Int) wh
     duration = _amv_duration(model, dt)
     exact_h = _exact_rational(duration) / count
     h = _from_exact(T, exact_h)
-    h > 0 && _exact_rational(h) == exact_h ||
-        throw(ArgumentError("adaptive Maxwell duration must split into exact positive represented intervals"))
+    h > 0 && _exact_rational(h) == exact_h || throw(
+        ArgumentError(
+            "adaptive Maxwell duration must split into exact positive represented intervals",
+        ),
+    )
     return duration, h, _amv_positive_clock(model, h)
 end
 
@@ -296,10 +308,12 @@ function _amv_electric_stage(model, e, half, h, impulse, conductivity)
         ohmic[i] = free[i] ? h * ohmic[i] : zero(_CompositeQ)
     end
     change = _ayh_apply(electric, next - e)
-    all(i -> !free[i] || change[i] + ohmic[i] == load[i], eachindex(free)) ||
-        throw(ArgumentError("adaptive Maxwell Ohmic solve violates its original free Ampère equation"))
+    all(i -> !free[i] || change[i] + ohmic[i] == load[i], eachindex(free)) || throw(
+        ArgumentError("adaptive Maxwell Ohmic solve violates its original free Ampère equation"),
+    )
     work = _ayh_dot(ohmic, midpoint)
-    work >= 0 || throw(ArgumentError("adaptive Maxwell Ohmic material produced negative Joule work"))
+    work >= 0 ||
+        throw(ArgumentError("adaptive Maxwell Ohmic material produced negative Joule work"))
     external = impulse === nothing ? zero(_CompositeQ) : _ayh_dot(impulse, midpoint)
     return next, external + work, ohmic, work
 end
@@ -408,8 +422,9 @@ function _amv_check_constant_fields(model)
             ]
             q = _amv_electric_charge(model, _ayh_apply(hodge.electric, e, nothing))
             all(iszero, adaptive_yee_curl(model.topology, e)) &&
-                all(i -> !hodge.free_vertices[i] || iszero(q[i]), eachindex(q)) ||
-                throw(ArgumentError("adaptive vacuum constant E violates curl or Gauss consistency"))
+                all(i -> !hodge.free_vertices[i] || iszero(q[i]), eachindex(q)) || throw(
+                ArgumentError("adaptive vacuum constant E violates curl or Gauss consistency"),
+            )
         end
         if periodic[d]
             b = [
@@ -417,8 +432,9 @@ function _amv_check_constant_fields(model)
                 (axis, area) in zip(hodge.magnetic.directions, hodge.magnetic.measures)
             ]
             all(iszero, adaptive_yee_divergence(model.topology, b)) &&
-                all(iszero, _amv_adjoint_curl_load(model, b, nothing)) ||
-                throw(ArgumentError("adaptive vacuum constant B violates Gauss or curl consistency"))
+                all(iszero, _amv_adjoint_curl_load(model, b, nothing)) || throw(
+                ArgumentError("adaptive vacuum constant B violates Gauss or curl consistency"),
+            )
         end
     end
     return nothing

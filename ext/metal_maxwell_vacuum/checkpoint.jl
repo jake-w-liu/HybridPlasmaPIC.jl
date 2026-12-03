@@ -1,6 +1,5 @@
-const _MVM_CHECKPOINT_KEYS = (
-    :integrator, :schema, :configuration, :phase, :time, :step, :fields, :runtime,
-)
+const _MVM_CHECKPOINT_KEYS =
+    (:integrator, :schema, :configuration, :phase, :time, :step, :fields, :runtime)
 
 function _mvm_checkpoint_record(s, keys_expected; owner = _MVM_CONTEXT)
     s isa NamedTuple && keys(s) == keys_expected ||
@@ -10,7 +9,8 @@ end
 
 function _MES._validate_checkpoint_state(s, st::_ResidentMetalVacuum)
     _mvm_checkpoint_record(s, _MVM_CHECKPOINT_KEYS)
-    s.integrator === :metal_maxwell_vacuum_d1 && s.schema === 1 &&
+    s.integrator === :metal_maxwell_vacuum_d1 &&
+        s.schema === 1 &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("$_MVM_CONTEXT checkpoint family, schema or phase differs"))
     cfg = st.configuration
@@ -27,7 +27,7 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalVacuum)
         throw(ArgumentError("$_MVM_CONTEXT checkpoint requires ordinary transverse CPU vectors"))
     arrays = (s.fields.E..., s.fields.B...)
     _mes_host_physical(arrays, only(cfg.n); owner = "$_MVM_CONTEXT checkpoint")
-    for i in eachindex(arrays), j in 1:(i-1)
+    for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("$_MVM_CONTEXT checkpoint field arrays overlap"))
     end
@@ -40,11 +40,18 @@ function _mvm_snapshot_locked(st)
         version isa VersionNumber ||
             throw(ArgumentError("$_MVM_CONTEXT runtime provenance is unavailable"))
         saved = (
-            integrator = :metal_maxwell_vacuum_d1, schema = 1,
-            configuration = st.configuration, phase = :synchronized_integer,
-            time = st.time, step = st.step,
+            integrator = :metal_maxwell_vacuum_d1,
+            schema = 1,
+            configuration = st.configuration,
+            phase = :synchronized_integer,
+            time = st.time,
+            step = st.step,
             fields = (E = map(Array, st.fields.E), B = map(Array, st.fields.B)),
-            runtime = (julia = string(VERSION), metal = string(version), device = string(st.device)),
+            runtime = (
+                julia = string(VERSION),
+                metal = string(version),
+                device = string(st.device),
+            ),
         )
         _MES._validate_checkpoint_state(saved, st)
         return saved
@@ -82,9 +89,13 @@ function _MES.metal_maxwell_vacuum_host_diagnostics(st::_ResidentMetalVacuum)
     effective_c2 = Q(cfg.beta) / (2 * Q(cfg.alpha))
     modified = _mvm_modified_energy(electric_square, magnetic_square, fields.E, cfg)
     return (
-        time = s.time, step = s.step, phase = s.phase,
-        electric_energy = electric, magnetic_energy = magnetic,
-        total_energy = electric + magnetic, modified_energy = modified,
+        time = s.time,
+        step = s.step,
+        phase = s.phase,
+        electric_energy = electric,
+        magnetic_energy = magnetic,
+        total_energy = electric + magnetic,
+        modified_energy = modified,
         represented_wave_speed_squared = effective_c2,
         electric_mean = map(a -> _MES._exact_float_sum(a) / n, fields.E),
         magnetic_mean = map(a -> _MES._exact_float_sum(a) / n, fields.B),
@@ -126,8 +137,10 @@ function _MES.load_checkpoint!(st::_ResidentMetalVacuum, path::AbstractString)
 end
 
 function _MES.archive_run(
-    path::AbstractString, st::_ResidentMetalVacuum;
-    normalization::AbstractString = "epsilon0=1, mu0=1/c^2", kwargs...,
+    path::AbstractString,
+    st::_ResidentMetalVacuum;
+    normalization::AbstractString = "epsilon0=1, mu0=1/c^2",
+    kwargs...,
 )
     return _mvm_operation(st) do
         _MES._archive_run(path, st, _mvm_snapshot_locked(st); normalization, kwargs...)

@@ -88,7 +88,8 @@ HybridPlasmaPIC.Random.rand(rng::_PencilCollisionCounter, ::Type{Float64}) =
     ldexp(Float64(_pencil_collision_word!(rng) >> 11), -53)
 
 function HybridPlasmaPIC.Random.randn(
-    rng::_PencilCollisionCounter, ::Type{T},
+    rng::_PencilCollisionCounter,
+    ::Type{T},
 ) where {T<:Union{Float32,Float64}}
     u = HybridPlasmaPIC.Random.rand(rng, Float64)
     while iszero(u)
@@ -131,7 +132,9 @@ function _pencil_collision_sort_ids!(bins, ids)
         sort!(view(bins.index, first:last); by = i -> ids[i])
         for i = (first+1):last
             ids[bins.index[i-1]] != ids[bins.index[i]] || throw(
-                ArgumentError("global collision stream requires distinct particle IDs per species and cell"),
+                ArgumentError(
+                    "global collision stream requires distinct particle IDs per species and cell",
+                ),
             )
         end
     end
@@ -148,7 +151,9 @@ end
 function _pencil_collision_resolve_seed(rng, seed)
     if seed === nothing
         rng isa Union{HybridPlasmaPIC.Random.Xoshiro,HybridPlasmaPIC.Random.MersenneTwister} ||
-            throw(ArgumentError("distributed collisional PIC requires a stock rng or collision_seed"))
+            throw(
+                ArgumentError("distributed collisional PIC requires a stock rng or collision_seed"),
+            )
         HybridPlasmaPIC._validate_collisional_rng(rng)
         return nothing
     end
@@ -425,8 +430,7 @@ end
 _pencil_collision_phase_fields(st, fields) =
     st.collision_seed === nothing ? fields : (fields..., :collision_epoch)
 
-_pencil_collision_rank_rng_payload(st) =
-    st.rng === nothing ? (;) : (rng = deepcopy(st.rng),)
+_pencil_collision_rank_rng_payload(st) = st.rng === nothing ? (;) : (rng = deepcopy(st.rng),)
 
 _pencil_collision_rank_rng_fields(st) = st.rng === nothing ? () : (:rng,)
 
@@ -465,7 +469,8 @@ function _pencil_collision_rank_envelope(state, manifest, st, rank, config, phas
 end
 
 function _pencil_collision_repartition_moments(inner, species)
-    charges = HybridPlasmaPIC._pic_collection_charges(inner.g, zero(inner.background_charge), species)
+    charges =
+        HybridPlasmaPIC._pic_collection_charges(inner.g, zero(inner.background_charge), species)
     count = sum(ps -> BigInt(length(ps.weight)), species; init = BigInt(0))
     return (
         count // BigInt(1),
@@ -477,7 +482,15 @@ function _pencil_collision_repartition_moments(inner, species)
 end
 
 function _pencil_collision_repartition(
-    st, manifest, location, config, phases, inner_phases, policy, remap, validate_roles,
+    st,
+    manifest,
+    location,
+    config,
+    phases,
+    inner_phases,
+    policy,
+    remap,
+    validate_roles,
 )
     inner_manifest = merge(
         manifest.inner_config,
@@ -507,7 +520,8 @@ function _pencil_collision_repartition(
     inner = remap(st.inner, inner_manifest, location; read_rank, admit_particles)
     _pencil_collision_cell_admission(st.inner, inner.particles, owned)
     validate_roles(st, inner.particles)
-    delta = map(-, _pencil_collision_repartition_moments(st.inner, inner.particles), source_moments[])
+    delta =
+        map(-, _pencil_collision_repartition_moments(st.inner, inner.particles), source_moments[])
     return (
         inner = inner,
         rng = nothing,
@@ -521,12 +535,18 @@ end
 function _pencil_collision_check_repartition_moments(comm, delta, context)
     for local_difference in delta
         difference = _pencil_exact_scalar_sum(
-            comm, context, "repartition moment encoding", "repartition moment accumulation",
+            comm,
+            context,
+            "repartition moment encoding",
+            "repartition moment accumulation",
         ) do
             local_difference
         end
-        iszero(difference) ||
-            throw(ArgumentError("repartition changed saved particle count, charge, momentum or kinetic energy"))
+        iszero(difference) || throw(
+            ArgumentError(
+                "repartition changed saved particle count, charge, momentum or kinetic energy",
+            ),
+        )
     end
     return nothing
 end
@@ -538,8 +558,10 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
             throw(ArgumentError("Pencil collisional PIC checkpoint $name does not match"))
     end
     if st.collision_seed === nothing
-        all(key -> !haskey(record, key), (:collision_epoch, :collision_seed, :collision_order_policy)) ||
-            throw(ArgumentError("rank RNG checkpoints cannot contain global collision metadata"))
+        all(
+            key -> !haskey(record, key),
+            (:collision_epoch, :collision_seed, :collision_order_policy),
+        ) || throw(ArgumentError("rank RNG checkpoints cannot contain global collision metadata"))
     else
         record.collision_epoch isa UInt64 ||
             throw(ArgumentError("global collision checkpoint requires a UInt64 epoch"))

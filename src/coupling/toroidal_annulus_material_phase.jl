@@ -23,7 +23,8 @@ end
 
 function _tah_material_offset(mesh::ToroidalAnnulusGrid{T}, base, cross2, inner) where {T}
     Q = _exact_rational
-    compare(n, e) = _tah_compare_shaped_radius(base, cross2, inner + _exact_binary_scale(Q(n), Int(e)))
+    compare(n, e) =
+        _tah_compare_shaped_radius(base, cross2, inner + _exact_binary_scale(Q(n), Int(e)))
     lo = Int128(exponent(nextfloat(zero(T)))) - 2
     # The exact annulus width lies strictly below twice its positive store.
     hi = Int128(exponent(mesh.L[1])) + 2
@@ -49,8 +50,9 @@ function _tah_material_phase(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     cross2 = 4 * R0^2 * major2
     low = _tah_compare_shaped_radius(base, cross2, inner)
     high = _tah_compare_shaped_radius(base, cross2, outer)
-    low >= 0 && high <= 0 && major2 > 0 ||
-        throw(ArgumentError("annular material position starts outside the closed Cartesian annulus"))
+    low >= 0 && high <= 0 && major2 > 0 || throw(
+        ArgumentError("annular material position starts outside the closed Cartesian annulus"),
+    )
     if iszero(low)
         xi, wall = zero(T), :inner
     elseif iszero(high)
@@ -77,7 +79,8 @@ end
 
 function _tah_material_embed(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     xi, u, v = map(x -> _require_finite_real("annular material logical coordinate", x, T), point)
-    0 <= xi <= mesh.L[1] || throw(ArgumentError("annular material logical radius is outside its interval"))
+    0 <= xi <= mesh.L[1] ||
+        throw(ArgumentError("annular material logical radius is outside its interval"))
     Q = _exact_rational
     # An interior store is strictly below the exact width. The stored outer
     # endpoint explicitly owns the original outer radius.
@@ -99,7 +102,9 @@ directions and classify the resulting Cartesian position. `wall` records
 exact physical membership independently of the rounded logical radius.
 """
 function toroidal_annulus_material_phase(
-    mesh::ToroidalAnnulusGrid{T}, point::NTuple{3,Real}; coordinates::Symbol = :cartesian,
+    mesh::ToroidalAnnulusGrid{T},
+    point::NTuple{3,Real};
+    coordinates::Symbol = :cartesian,
 ) where {T}
     _tah_geometry(mesh)
     if coordinates === :logical
@@ -119,17 +124,15 @@ function _tah_material_cic_axis(nodes, x, period, periodic)
     if i == n && !periodic
         return (; nodes = (n - 1, n), weights = (zero(_CompositeQ), one(_CompositeQ)))
     end
-    j, upper = i == n ? (1, period) : (i + 1, nodes[i + 1])
+    j, upper = i == n ? (1, period) : (i + 1, nodes[i+1])
     lo, hi = Q(nodes[i]), Q(upper)
     lo <= Q(x) < hi || throw(ArgumentError("annular material CIC axis is unresolved"))
     f = (Q(x) - lo) / (hi - lo)
     return (; nodes = (i, j), weights = (1 - f, f))
 end
 
-_tah_material_cic(mesh, logical) = ntuple(
-    d -> _tah_material_cic_axis(mesh.op.coordinates[d], logical[d], mesh.L[d], d != 1),
-    3,
-)
+_tah_material_cic(mesh, logical) =
+    ntuple(d -> _tah_material_cic_axis(mesh.op.coordinates[d], logical[d], mesh.L[d], d != 1), 3)
 
 """
     toroidal_annulus_material_stencil(mesh, phase)
@@ -139,7 +142,10 @@ for the material phase's logical view. The physical outer node is closed
 and both angular axes wrap across their stored periodic seam. The same
 weights can be used for deposit and gather.
 """
-function toroidal_annulus_material_stencil(mesh::ToroidalAnnulusGrid{T}, phase::ToroidalAnnulusMaterialPhase{T}) where {T}
+function toroidal_annulus_material_stencil(
+    mesh::ToroidalAnnulusGrid{T},
+    phase::ToroidalAnnulusMaterialPhase{T},
+) where {T}
     _tah_geometry(mesh)
     _tah_material_validate(mesh, phase)
     return _tah_material_cic(mesh, phase.logical)

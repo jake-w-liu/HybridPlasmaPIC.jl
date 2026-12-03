@@ -118,8 +118,12 @@ function _pencil_maxwell_manifest(path, model, nranks; repartition = false)
     _pencil_maxwell_checkpoint_common(record, model, source_ranks)
     record.generation isa String || throw(ArgumentError("checkpoint generation must be a String"))
     _pencil_maxwell_generation_name(record.generation)
-    record.rank_files isa Tuple && length(record.rank_files) == source_ranks &&
-        all(r -> isequal(record.rank_files[r], HybridPlasmaPIC._mpi_checkpoint_rank_filename(r)), 1:source_ranks) ||
+    record.rank_files isa Tuple &&
+        length(record.rank_files) == source_ranks &&
+        all(
+            r -> isequal(record.rank_files[r], HybridPlasmaPIC._mpi_checkpoint_rank_filename(r)),
+            1:source_ranks,
+        ) ||
         throw(ArgumentError("Pencil Maxwell manifest requires canonical ordered rank filenames"))
     record.rank_sha256 isa Tuple && length(record.rank_sha256) == source_ranks ||
         throw(ArgumentError("Pencil Maxwell manifest requires one digest per saved rank"))
@@ -380,7 +384,8 @@ function _pencil_maxwell_saved_layout(state, n)
     state isa NamedTuple && hasproperty(state, :logical_ranges) ||
         throw(ArgumentError("Pencil Maxwell saved rank needs logical bounds"))
     ranges = state.logical_ranges
-    ranges isa NTuple{3,Tuple{Int,Int}} && ranges[1] == (1, n[1]) &&
+    ranges isa NTuple{3,Tuple{Int,Int}} &&
+        ranges[1] == (1, n[1]) &&
         all(d -> 1 <= ranges[d][1] <= ranges[d][2] <= n[d], 1:3) ||
         throw(ArgumentError("Pencil Maxwell saved logical bounds are invalid"))
     owned = map(r -> r[1]:r[2], ranges)
@@ -391,13 +396,23 @@ function _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, n
     comm = model.g.fft.comm
     source_ranks = manifest.nranks
     local_bounds = HybridPlasmaPIC._mpi_collective_stage(comm, context, "saved pencil discovery") do
-        HybridPlasmaPIC._check_mpi_count(6 * BigInt(source_ranks), "Pencil Maxwell saved logical bounds")
+        HybridPlasmaPIC._check_mpi_count(
+            6 * BigInt(source_ranks),
+            "Pencil Maxwell saved logical bounds",
+        )
         bounds = zeros(Int, 6, source_ranks)
         for source = (rank+1):nranks:source_ranks
             path = joinpath(location, manifest.rank_files[source])
             state = _pencil_maxwell_rank_state(path, manifest.rank_sha256[source])
             layout = _pencil_maxwell_saved_layout(state, model.g.n)
-            _pencil_maxwell_validate_rank_state(state, manifest, model, source - 1, source_ranks, layout)
+            _pencil_maxwell_validate_rank_state(
+                state,
+                manifest,
+                model,
+                source - 1,
+                source_ranks,
+                layout,
+            )
             for d = 1:3
                 bounds[2d-1, source], bounds[2d, source] = layout.logical_ranges[d]
             end
@@ -407,7 +422,8 @@ function _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, n
     # Exactly one rank read and supplied each column. Only metadata cross MPI.
     bounds = MPI.Allreduce(local_bounds, +, comm)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "saved pencil cover") do
-        owned = [ntuple(d -> bounds[2d-1, source]:bounds[2d, source], 3) for source = 1:source_ranks]
+        owned =
+            [ntuple(d -> bounds[2d-1, source]:bounds[2d, source], 3) for source = 1:source_ranks]
         _pencil_checkpoint_validate_cover(owned, model.g.n, "Pencil Maxwell")
     end
 end
@@ -418,14 +434,22 @@ function _pencil_maxwell_repartition_rank(model, manifest, location, source_boxe
     targets = map(PencilArrays.global_view, candidate)
     copied = 0
     for (source, box) in enumerate(source_boxes)
-        overlap = ntuple(d -> max(first(box[d]), first(owned[d])):min(last(box[d]), last(owned[d])), 3)
+        overlap =
+            ntuple(d -> max(first(box[d]), first(owned[d])):min(last(box[d]), last(owned[d])), 3)
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[source])
         state = _pencil_maxwell_rank_state(path, manifest.rank_sha256[source])
         layout = _pencil_maxwell_saved_layout(state, model.g.n)
         layout.logical_ranges == map(r -> (first(r), last(r)), box) ||
             throw(ArgumentError("Pencil Maxwell logical bounds differ from the discovered layout"))
-        _pencil_maxwell_validate_rank_state(state, manifest, model, source - 1, manifest.nranks, layout)
+        _pencil_maxwell_validate_rank_state(
+            state,
+            manifest,
+            model,
+            source - 1,
+            manifest.nranks,
+            layout,
+        )
         fields = (state.fields.E..., state.fields.B...)
         _pencil_checkpoint_copy_intersection!(targets, fields, overlap, box, layout.permutation)
         copied += length(CartesianIndices(overlap))
@@ -456,7 +480,11 @@ The global grid and vacuum wave speed must match. All ranks must agree on the
 mode. Plans and scratch retain the destination layout. The shared-filesystem,
 exclusive-access, schema, and MPI/fatal-resource limits of save apply.
 """
-function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedMaxwellVacuum, dir; repartition = false)
+function HybridPlasmaPIC.load_mpi_checkpoint!(
+    model::DistributedMaxwellVacuum,
+    dir;
+    repartition = false,
+)
     comm = model.g.fft.comm
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     context = "Pencil Maxwell checkpoint"
@@ -469,13 +497,17 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedMaxwellVacuum, d
     end)
     manifest, location = _agree_configuration(comm, context) do
         record = _pencil_maxwell_manifest(
-            joinpath(directory, _PENCIL_MAXWELL_MANIFEST), model, nranks; repartition,
+            joinpath(directory, _PENCIL_MAXWELL_MANIFEST),
+            model,
+            nranks;
+            repartition,
         )
         record, _pencil_maxwell_generation_path(directory, record.generation)
     end
-    source_boxes = repartition ? _pencil_maxwell_collect_saved_ranges(
-        model, manifest, location, rank, nranks, context,
-    ) : nothing
+    source_boxes =
+        repartition ?
+        _pencil_maxwell_collect_saved_ranges(model, manifest, location, rank, nranks, context) :
+        nothing
     saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preflight") do
         if source_boxes !== nothing
             return _pencil_maxwell_repartition_rank(model, manifest, location, source_boxes)

@@ -113,10 +113,7 @@ function _pencil_cem_binding(
     )
     rng_roots =
         values ? (st.rng, st.candidate_rng) :
-        (
-            _pencil_collision_rng_buffers(st.rng),
-            _pencil_collision_rng_buffers(st.candidate_rng),
-        )
+        (_pencil_collision_rng_buffers(st.rng), _pencil_collision_rng_buffers(st.candidate_rng))
     _pencil_collision_configuration(
         inner,
         (st.species, st.identities, st.busy, st.workspace, rng_roots),
@@ -160,7 +157,12 @@ function _pencil_cem_config(st)
 end
 
 function _pencil_cem_agreement(
-    st, species, context; ready = true, values = true, initializing = false,
+    st,
+    species,
+    context;
+    ready = true,
+    values = true,
+    initializing = false,
 )
     return _agree_configuration(st.g.fft.comm, context) do
         _pencil_cem_binding(st, species; values, counts = ready)
@@ -275,9 +277,8 @@ end
 function HybridPlasmaPIC.init!(st::DistributedCollisionalEMPIC{T}, species) where {T}
     context = "Distributed collisional EMPIC initialization"
     return _pencil_collision_operation(st, context) do
-        _, _, next_epoch = _pencil_cem_agreement(
-            st, species, context; ready = false, initializing = true,
-        )
+        _, _, next_epoch =
+            _pencil_cem_agreement(st, species, context; ready = false, initializing = true)
         initial_time, initial_count = zero(T), 0
         HybridPlasmaPIC.init_empic!(st.inner, species)
         st.source_time = initial_time

@@ -38,8 +38,9 @@ function HybridPlasmaPIC.distributed_mixed_shock_operators(n, L; comm = MPI.COMM
         n isa Tuple && length(n) in (2, 3) && all(x -> x isa Integer, n) ||
             throw(ArgumentError("distributed mixed grid requires two or three integer sizes"))
         D = length(n)
-        (L isa NTuple{D,Float32} || L isa NTuple{D,Float64}) ||
-            throw(ArgumentError("distributed mixed lengths must share grid precision and dimension"))
+        (L isa NTuple{D,Float32} || L isa NTuple{D,Float64}) || throw(
+            ArgumentError("distributed mixed lengths must share grid precision and dimension"),
+        )
         HybridPlasmaPIC._mixed_mode(eltype(L))
         nn = ntuple(d -> HybridPlasmaPIC._require_positive_intlike("n[$d]", n[d]), D)
         nn[1] >= 3 || throw(ArgumentError("distributed mixed SBP x needs at least three nodes"))
@@ -48,32 +49,32 @@ function HybridPlasmaPIC.distributed_mixed_shock_operators(n, L; comm = MPI.COMM
         nn, L
     end
     D, T = length(nn), eltype(lengths)
-    dims, dx, sbp, ik, gain, transverse_count = HybridPlasmaPIC._mpi_collective_stage(
-        comm, context, "geometry preparation",
-    ) do
-        ranks = MPI.Dims_create(MPI.Comm_size(comm), ntuple(_ -> Cint(0), D - 1))
-        dims = ntuple(i -> Int(ranks[i]), D - 1)
-        # Each topology dimension moves one position left in a transverse
-        # transpose, with unchanged global extents for these transforms.
-        all(i -> dims[i] <= min(nn[i], nn[i+1]), eachindex(dims)) ||
-            throw(ArgumentError("the process grid would have an empty mixed pencil"))
-        HybridPlasmaPIC._mixed_count(nn)
-        sbp = HybridPlasmaPIC.SBP1D(nn[1], lengths[1])
-        dx = ntuple(d -> d == 1 ? sbp.dx : lengths[d] / nn[d], D)
-        all(h -> isfinite(h) && h > zero(T), dx) ||
-            throw(ArgumentError("distributed mixed spacings must be positive and finite"))
-        dx[1] / T(2) >= floatmin(T) && isfinite(T(2) * dx[1]) && isfinite(one(T) / dx[1]) ||
-            throw(ArgumentError("invalid distributed mixed SBP coefficients"))
-        ik = ntuple(D - 1) do i
-            d = i + 1
-            values = [_mixed_pencil_ik(T, j, nn[d], lengths[d]) for j = 1:nn[d]]
-            all(isfinite, values) ||
-                throw(ArgumentError("distributed mixed Fourier coefficients must be finite"))
-            values
+    dims, dx, sbp, ik, gain, transverse_count =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "geometry preparation") do
+            ranks = MPI.Dims_create(MPI.Comm_size(comm), ntuple(_ -> Cint(0), D - 1))
+            dims = ntuple(i -> Int(ranks[i]), D - 1)
+            # Each topology dimension moves one position left in a transverse
+            # transpose, with unchanged global extents for these transforms.
+            all(i -> dims[i] <= min(nn[i], nn[i+1]), eachindex(dims)) ||
+                throw(ArgumentError("the process grid would have an empty mixed pencil"))
+            HybridPlasmaPIC._mixed_count(nn)
+            sbp = HybridPlasmaPIC.SBP1D(nn[1], lengths[1])
+            dx = ntuple(d -> d == 1 ? sbp.dx : lengths[d] / nn[d], D)
+            all(h -> isfinite(h) && h > zero(T), dx) ||
+                throw(ArgumentError("distributed mixed spacings must be positive and finite"))
+            dx[1] / T(2) >= floatmin(T) && isfinite(T(2) * dx[1]) && isfinite(one(T) / dx[1]) ||
+                throw(ArgumentError("invalid distributed mixed SBP coefficients"))
+            ik = ntuple(D - 1) do i
+                d = i + 1
+                values = [_mixed_pencil_ik(T, j, nn[d], lengths[d]) for j = 1:nn[d]]
+                all(isfinite, values) || throw(
+                    ArgumentError("distributed mixed Fourier coefficients must be finite"),
+                )
+                values
+            end
+            gain = (zero(T), map(a -> maximum(abs, a), ik)...)
+            dims, dx, sbp, ik, gain, HybridPlasmaPIC._mixed_count(Base.tail(nn))
         end
-        gain = (zero(T), map(a -> maximum(abs, a), ik)...)
-        dims, dx, sbp, ik, gain, HybridPlasmaPIC._mixed_count(Base.tail(nn))
-    end
     topology = PencilArrays.MPITopology(comm, dims)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "workspace allocation") do
         pencil = PencilArrays.Pencil(topology, nn)
@@ -86,13 +87,28 @@ function HybridPlasmaPIC.distributed_mixed_shock_operators(n, L; comm = MPI.COMM
         spectral = PencilFFTs.allocate_output(plan)
         owner = PencilArrays.pencil(physical)
         ranges = PencilArrays.range_local(owner, PencilArrays.LogicalOrder())
-        ranges[1] == 1:nn[1] && all(r -> !isempty(r), ranges) &&
-            PencilArrays.permutation(owner) isa PencilArrays.NoPermutation ||
-            throw(ArgumentError("distributed mixed physical pencils must own full x lines in natural order"))
+        ranges[1] == 1:nn[1] &&
+            all(r -> !isempty(r), ranges) &&
+            PencilArrays.permutation(owner) isa PencilArrays.NoPermutation || throw(
+            ArgumentError(
+                "distributed mixed physical pencils must own full x lines in natural order",
+            ),
+        )
         stage = ntuple(_ -> similar(physical, T), 3)
         DistributedMixedShockOperators(
-            nn, lengths, dx, sbp, ik, gain, transverse_count, comm,
-            plan, physical, spectral, stage, similar(physical, T),
+            nn,
+            lengths,
+            dx,
+            sbp,
+            ik,
+            gain,
+            transverse_count,
+            comm,
+            plan,
+            physical,
+            spectral,
+            stage,
+            similar(physical, T),
         )
     end
 end
@@ -144,8 +160,13 @@ function _mixed_pencil_preflight(op, outputs, inputs; extra = (), private_storag
     end
     HybridPlasmaPIC._mixed_noalias(
         (
-            map(parent, (outputs..., inputs..., extra..., op.stage..., op.temp, op.physical, op.spectral))...,
-            op.sbp.H, op.ik..., private_storage...,
+            map(
+                parent,
+                (outputs..., inputs..., extra..., op.stage..., op.temp, op.physical, op.spectral),
+            )...,
+            op.sbp.H,
+            op.ik...,
+            private_storage...,
         ),
         "distributed mixed call",
     )
@@ -155,7 +176,12 @@ function _mixed_pencil_preflight(op, outputs, inputs; extra = (), private_storag
     return nothing
 end
 
-function _mixed_pencil_derivative!(out, f, op::DistributedMixedShockOperators{D,T}, axis) where {D,T}
+function _mixed_pencil_derivative!(
+    out,
+    f,
+    op::DistributedMixedShockOperators{D,T},
+    axis,
+) where {D,T}
     context = "Distributed mixed derivative"
     dst, src = parent(out), parent(f)
     if axis == 1
@@ -211,7 +237,11 @@ function _mixed_pencil_curl_component!(out, v, op, channel)
     _, plus, plus_axis, minus, minus_axis = channel
     _mixed_pencil_derivative!(out, v[plus], op, plus_axis)
     _mixed_pencil_derivative!(op.temp, v[minus], op, minus_axis)
-    HybridPlasmaPIC._mpi_collective_stage(op.comm, "Distributed mixed curl", "component subtraction") do
+    HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        "Distributed mixed curl",
+        "component subtraction",
+    ) do
         a = parent(out)
         a .-= parent(op.temp)
         HybridPlasmaPIC._mixed_finite(a, "distributed mixed curl")
@@ -220,7 +250,11 @@ function _mixed_pencil_curl_component!(out, v, op, channel)
 end
 
 function HybridPlasmaPIC.mixed_gradient!(out, f, op::DistributedMixedShockOperators{D}) where {D}
-    HybridPlasmaPIC._mpi_collective_stage(op.comm, "Distributed mixed gradient", "input validation") do
+    HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        "Distributed mixed gradient",
+        "input validation",
+    ) do
         _require_mixed_components(out, D, "gradient output")
         _mixed_pencil_preflight(op, out, (f,))
     end
@@ -266,7 +300,10 @@ function _mixed_pencil_divergence!(out, v, op::DistributedMixedShockOperators{D}
 end
 
 function HybridPlasmaPIC.mixed_derivative_transpose!(
-    out, f, op::DistributedMixedShockOperators{D,T}, axis,
+    out,
+    f,
+    op::DistributedMixedShockOperators{D,T},
+    axis,
 ) where {D,T}
     context = "Distributed mixed derivative transpose"
     (d,) = _agree_configuration(op.comm, context) do
@@ -326,17 +363,26 @@ Allocate rank-local, single-caller Hall scratch tied to the exact distributed
 operator. Allocation itself is local. Fields returned by a Hall stage borrow
 this storage until the next use.
 """
-function HybridPlasmaPIC.distributed_mixed_hall_workspace(op::DistributedMixedShockOperators{D}) where {D}
+function HybridPlasmaPIC.distributed_mixed_hall_workspace(
+    op::DistributedMixedShockOperators{D},
+) where {D}
     A() = HybridPlasmaPIC.distributed_field(op)
     V() = ntuple(_ -> A(), 3)
     return DistributedMixedHallWorkspace(
-        op, A(), A(), ntuple(_ -> A(), D), V(), V(), A(), V(), Ref(0),
+        op,
+        A(),
+        A(),
+        ntuple(_ -> A(), D),
+        V(),
+        V(),
+        A(),
+        V(),
+        Ref(0),
     )
 end
 
-_mixed_pencil_hall_arrays(work) = (
-    work.pe, work.ninv, work.gradp..., work.E..., work.J..., work.zero_lapJ, work.rate...,
-)
+_mixed_pencil_hall_arrays(work) =
+    (work.pe, work.ninv, work.gradp..., work.E..., work.J..., work.zero_lapJ, work.rate...)
 
 function _mixed_pencil_owned_budget(B, E, J, rate, op)
     exact = HybridPlasmaPIC._exact_rational
@@ -372,17 +418,29 @@ end
 
 function _mixed_pencil_budget(B, E, J, rate, op)
     totals = _pencil_exact_sum(
-        op.comm, "Distributed mixed magnetic budget", "owned magnetic and face work",
-        "global work assembly", ntuple(_ -> zero(Rational{BigInt}), 4), (a, b) -> map(+, a, b),
+        op.comm,
+        "Distributed mixed magnetic budget",
+        "owned magnetic and face work",
+        "global work assembly",
+        ntuple(_ -> zero(Rational{BigInt}), 4),
+        (a, b) -> map(+, a, b),
     ) do
         _mixed_pencil_owned_budget(B, E, J, rate, op)
     end
     return _mixed_pencil_budget_report(totals...)
 end
 
-function HybridPlasmaPIC.mixed_magnetic_rate_budget(B, E, J, rate, op::DistributedMixedShockOperators)
+function HybridPlasmaPIC.mixed_magnetic_rate_budget(
+    B,
+    E,
+    J,
+    rate,
+    op::DistributedMixedShockOperators,
+)
     HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, "Distributed mixed magnetic budget", "input validation",
+        op.comm,
+        "Distributed mixed magnetic budget",
+        "input validation",
     ) do
         for v in (B, E, J, rate)
             _require_mixed_components(v, 3, "magnetic budget input")
@@ -402,7 +460,14 @@ electrons. Isothermal pressure is derived from density. This is a field
 operator. Calling it does not apply SAT, projection, or a time step.
 """
 function HybridPlasmaPIC.mixed_hall_rhs!(
-    out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work; pressure = nothing,
+    out,
+    B,
+    n,
+    ui,
+    physics,
+    op::DistributedMixedShockOperators{D,T},
+    work;
+    pressure = nothing,
 ) where {D,T}
     fields = _mixed_pencil_hall_fields!(out, B, n, ui, physics, op, work; pressure)
     budget = _mixed_pencil_budget(B, fields.E, fields.J, fields.rate, op)
@@ -412,11 +477,26 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
 end
 
 function _mixed_pencil_hall_fields!(
-    out, B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work;
-    pressure, extra = (),
+    out,
+    B,
+    n,
+    ui,
+    physics,
+    op::DistributedMixedShockOperators{D,T},
+    work;
+    pressure,
+    extra = (),
 ) where {D,T}
     fields = _mixed_pencil_hall_electric!(
-        B, n, ui, physics, op, work; pressure, rate_output = Some(out), extra,
+        B,
+        n,
+        ui,
+        physics,
+        op,
+        work;
+        pressure,
+        rate_output = Some(out),
+        extra,
     )
     _mixed_pencil_curl!(work.rate, work.E, op)
     HybridPlasmaPIC._faraday_negate!(map(parent, work.rate))
@@ -424,15 +504,23 @@ function _mixed_pencil_hall_fields!(
 end
 
 function _mixed_pencil_hall_electric!(
-    B, n, ui, physics, op::DistributedMixedShockOperators{D,T}, work;
-    pressure, rate_output = nothing, extra = (),
+    B,
+    n,
+    ui,
+    physics,
+    op::DistributedMixedShockOperators{D,T},
+    work;
+    pressure,
+    rate_output = nothing,
+    extra = (),
 ) where {D,T}
     context = "Distributed mixed Hall stage"
     controls = _agree_configuration(op.comm, context) do
         physics isa HybridPlasmaPIC.HybridModel ||
             throw(ArgumentError("distributed mixed Hall needs a HybridModel"))
-        work isa DistributedMixedHallWorkspace && work.op === op ||
-            throw(ArgumentError("distributed mixed Hall workspace must belong to this operator"))
+        work isa DistributedMixedHallWorkspace && work.op === op || throw(
+            ArgumentError("distributed mixed Hall workspace must belong to this operator"),
+        )
         for v in (B, ui)
             _require_mixed_components(v, 3, "distributed mixed vector")
         end
@@ -446,20 +534,32 @@ function _mixed_pencil_hall_electric!(
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         closure = physics.closure
         if pressure === nothing
-            closure isa HybridPlasmaPIC.IsothermalElectrons{T} ||
-                throw(ArgumentError("distributed mixed Hall requires grid-precision isothermal electrons or stored evolving pressure"))
+            closure isa HybridPlasmaPIC.IsothermalElectrons{T} || throw(
+                ArgumentError(
+                    "distributed mixed Hall requires grid-precision isothermal electrons or stored evolving pressure",
+                ),
+            )
             control = HybridPlasmaPIC._require_finite_nonnegative_real("Te", closure.Te, T)
             inputs = (B..., n, ui...)
         else
-            closure isa HybridPlasmaPIC.EvolvingElectrons{T} ||
-                throw(ArgumentError("distributed mixed Hall stored pressure requires grid-precision EvolvingElectrons"))
+            closure isa HybridPlasmaPIC.EvolvingElectrons{T} || throw(
+                ArgumentError(
+                    "distributed mixed Hall stored pressure requires grid-precision EvolvingElectrons",
+                ),
+            )
             control = closure.γ
             inputs = (B..., n, ui..., pressure)
         end
-        _mixed_pencil_preflight(op, outputs, inputs; extra = (_mixed_pencil_hall_arrays(work)..., extra...))
+        _mixed_pencil_preflight(
+            op,
+            outputs,
+            inputs;
+            extra = (_mixed_pencil_hall_arrays(work)..., extra...),
+        )
         all(x -> x >= floor, parent(n)) ||
             throw(ArgumentError("distributed mixed Hall density must be at least nfloor"))
-        pressure === nothing || all(>(zero(T)), parent(pressure)) ||
+        pressure === nothing ||
+            all(>(zero(T)), parent(pressure)) ||
             throw(ArgumentError("distributed mixed Hall stored pressure must be strictly positive"))
         floor, pressure === nothing, control, length(extra)
     end
@@ -489,10 +589,21 @@ function _mixed_pencil_hall_electric!(
         # All three inactive hyperresistive rows read the same exact zero.
         lapJ = fill!(parent(work.zero_lapJ), zero(T))
         risk = HybridPlasmaPIC._ohm_field_rows!(
-            E, map(parent, ui), map(parent, B), map(parent, work.J), (lapJ, lapJ, lapJ),
-            map(parent, work.gradp), parent(work.ninv), zero(T), zero(T),
+            E,
+            map(parent, ui),
+            map(parent, B),
+            map(parent, work.J),
+            (lapJ, lapJ, lapJ),
+            map(parent, work.gradp),
+            parent(work.ninv),
+            zero(T),
+            zero(T),
         )
-        risk && throw(ArgumentError("distributed mixed Hall original-product Faraday range recovery is unsupported"))
+        risk && throw(
+            ArgumentError(
+                "distributed mixed Hall original-product Faraday range recovery is unsupported",
+            ),
+        )
         foreach(a -> HybridPlasmaPIC._mixed_finite(a, "distributed mixed Hall electric field"), E)
     end
     return (E = work.E, J = work.J, pe = work.pe, gradp = work.gradp, ninv = work.ninv)

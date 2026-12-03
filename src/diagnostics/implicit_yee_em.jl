@@ -145,7 +145,9 @@ function _pyee_accumulate_kinetic(bounds, gamma, scaled_u2, ::Type{T}) where {T}
 end
 
 function _pyee_relativistic_kinetic_bounds(
-    st::ImplicitYeeEMPICStepper{T}, species, cached = nothing,
+    st::ImplicitYeeEMPICStepper{T},
+    species,
+    cached = nothing,
 ) where {T}
     Q = _exact_rational
     light2 = Q(st.c)^2
@@ -247,13 +249,17 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
         bound = zero(Rational{BigInt})
         for d in eachindex(st.g.n)
             positive, negative = _yee_difference_indices(i, d, st.g, false)
-            bound += w.tau * face_areas[d] * (
-                abs(Q(w.current[d][positive]) - w.exact_current[d][positive]) +
-                abs(Q(w.current[d][negative]) - w.exact_current[d][negative])
-            )
+            bound +=
+                w.tau *
+                face_areas[d] *
+                (
+                    abs(Q(w.current[d][positive]) - w.exact_current[d][positive]) +
+                    abs(Q(w.current[d][negative]) - w.exact_current[d][negative])
+                )
         end
         defect =
-            w.charge1[i] - w.charge0[i] + w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
+            w.charge1[i] - w.charge0[i] +
+            w.tau * volume * _pyee_divergence(w.current, i, st.g, false)
         abs(defect) <= w.kinematic_bound[i] + bound ||
             error("compatible Yee exact continuity bound identity failed")
         current_bound = max(current_bound, bound)
@@ -292,7 +298,10 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
     )
     if relativity !== nothing
         report = RelativisticYeeSolveReport(
-            report, relativity.before, relativity.after, relativity.error_bound,
+            report,
+            relativity.before,
+            relativity.after,
+            relativity.error_bound,
         )
     end
     _pyee_validate_report(st, report, time, step, w.h)

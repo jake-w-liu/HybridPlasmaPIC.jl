@@ -36,8 +36,11 @@ struct _TAHMaterialStepReport{T}
 end
 
 const _TAHMaterialRecord = Union{
-    ToroidalAnnulusMaterialPhase,_TAHSpecularDriftEvent,_TAHMaterialWallEvent,
-    _TAHMaterialHistory,_TAHMaterialStepReport,
+    ToroidalAnnulusMaterialPhase,
+    _TAHSpecularDriftEvent,
+    _TAHMaterialWallEvent,
+    _TAHMaterialHistory,
+    _TAHMaterialStepReport,
 }
 Base.isequal(a::_TAHMaterialRecord, b::_TAHMaterialRecord) =
     typeof(a) === typeof(b) &&
@@ -50,7 +53,8 @@ function _tah_material_zero_wall()
     return (count = (0, 0), impulse = ((z, z, z), (z, z, z)), rounding = (z, z))
 end
 
-_tah_material_rounding(history) = history === nothing ? zero(_CompositeQ) : sum(history.wall.rounding)
+_tah_material_rounding(history) =
+    history === nothing ? zero(_CompositeQ) : sum(history.wall.rounding)
 
 function _tah_material_add_wall(a, b)
     return (
@@ -62,7 +66,8 @@ end
 
 function _tah_material_policy(::Type{T}, boundary, max_wall_contacts) where {T}
     boundary === :reject && return nothing
-    boundary === :specular || throw(ArgumentError("annular particle_boundary must be :reject or :specular"))
+    boundary === :specular ||
+        throw(ArgumentError("annular particle_boundary must be :reject or :specular"))
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
     return _TAHMaterialPolicy{T}(Int(max_wall_contacts), nothing)
@@ -75,7 +80,7 @@ function _tah_material_start!(st, stage)
     for (k, p) in enumerate(stage.species), i in eachindex(p.weight)
         point = _tah_material_embed(st.mesh, ntuple(d -> p.x[d][i], 3))
         phase = _tah_material_phase(st.mesh, point)
-        for d in 1:3
+        for d = 1:3
             p.x[d][i] = phase.logical[d]
         end
         push!(phases[k], phase)
@@ -85,16 +90,19 @@ end
 
 function _tah_material_positions(st, history, species)
     if st.material === nothing
-        history === nothing || throw(ArgumentError("smooth annular phase carries material positions"))
+        history === nothing ||
+            throw(ArgumentError("smooth annular phase carries material positions"))
         return nothing
     end
     T = eltype(st.beta[1])
     history isa _TAHMaterialHistory{T} && length(history.phases) == length(species) ||
         throw(ArgumentError("annular material phase lacks its ordered Cartesian positions"))
     for (k, population) in enumerate(species)
-        isassigned(history.phases, k) || throw(ArgumentError("annular material population is unset"))
+        isassigned(history.phases, k) ||
+            throw(ArgumentError("annular material population is unset"))
         row = history.phases[k]
-        length(row) == length(population.weight) || throw(DimensionMismatch("annular material marker count differs"))
+        length(row) == length(population.weight) ||
+            throw(DimensionMismatch("annular material marker count differs"))
         for i in eachindex(row)
             isassigned(row, i) || throw(ArgumentError("annular material marker is unset"))
             phase = row[i]
@@ -123,23 +131,47 @@ function _tah_material_wall_ledger(st, events, h)
         face = event.face
         key = (k, i, event.time)
         lo, hi = event.exact_contact_time
-        face in (1, 2) && event.wall === (face == 1 ? :inner : :outer) &&
-            0 <= lo == event.time <= hi <= duration && isless(previous, key) &&
-            all(isfinite, (event.position..., event.anchor_displacement...,
-                           event.incoming_velocity..., event.outgoing_velocity...)) &&
-            all(d -> -budget[d] <= event.anchor_error[d][1] <= event.anchor_displacement[d] <=
-                     event.anchor_error[d][2] <= budget[d], 1:3) ||
-            throw(ArgumentError("annular material event phase or anchor receipt is invalid"))
+        face in (1, 2) &&
+            event.wall === (face == 1 ? :inner : :outer) &&
+            0 <= lo == event.time <= hi <= duration &&
+            isless(previous, key) &&
+            all(
+                isfinite,
+                (
+                    event.position...,
+                    event.anchor_displacement...,
+                    event.incoming_velocity...,
+                    event.outgoing_velocity...,
+                ),
+            ) &&
+            all(
+                d ->
+                    -budget[d] <=
+                    event.anchor_error[d][1] <=
+                    event.anchor_displacement[d] <=
+                    event.anchor_error[d][2] <=
+                    budget[d],
+                1:3,
+            ) || throw(ArgumentError("annular material event phase or anchor receipt is invalid"))
         vin, vout = map(Q, event.incoming_velocity), map(Q, event.outgoing_velocity)
         wall = map(-, vin, vout)
         rounding = (sum(abs2, vout) - sum(abs2, vin)) / 2
-        isequal(wall, event.specific_wall_impulse) && rounding == event.specific_velocity_rounding_work ||
+        isequal(wall, event.specific_wall_impulse) &&
+            rounding == event.specific_velocity_rounding_work ||
             throw(ArgumentError("annular material event impulse or kinetic receipt differs"))
         mw = Q(st._qm[k][2]) * Q(st._weights[k][i])
         totals = (
             count = ntuple(s -> totals.count[s] + (s == face), 2),
-            impulse = ntuple(s -> s == face ? map((a, b) -> a + mw * b, totals.impulse[s], wall) : totals.impulse[s], 2),
-            rounding = ntuple(s -> totals.rounding[s] + (s == face ? mw * rounding : zero(_CompositeQ)), 2),
+            impulse = ntuple(
+                s ->
+                    s == face ? map((a, b) -> a + mw * b, totals.impulse[s], wall) :
+                    totals.impulse[s],
+                2,
+            ),
+            rounding = ntuple(
+                s -> totals.rounding[s] + (s == face ? mw * rounding : zero(_CompositeQ)),
+                2,
+            ),
         )
         previous = key
     end
@@ -154,7 +186,7 @@ function _tah_material_replay(st, history, events, h)
         k, i = entry.population, entry.marker
         last_event = first_event
         while last_event < length(events)
-            next = events[last_event + 1]
+            next = events[last_event+1]
             (next.population, next.marker) == (k, i) || break
             last_event += 1
         end
@@ -168,8 +200,9 @@ function _tah_material_replay(st, history, events, h)
             throw(ArgumentError("annular material trace does not reproduce its Cartesian endpoint"))
         for (record, j) in zip(replayed.events, first_event:last_event)
             observed = events[j].contact
-            isequal(record, observed) ||
-                throw(ArgumentError("annular material trace differs from its physical contact replay"))
+            isequal(record, observed) || throw(
+                ArgumentError("annular material trace differs from its physical contact replay"),
+            )
         end
         first_event = last_event + 1
     end
@@ -188,7 +221,7 @@ function _tah_material_drift!(st, stage, h)
         left = st.material.max_wall_contacts - length(events)
         drift = _tah_run_specular_drift(st.mesh, old.phases[k][i].position, v, Q(h), left)
         phase = _tah_material_phase(st.mesh, drift.position)
-        for d in 1:3
+        for d = 1:3
             p.x[d][i] = phase.logical[d]
             p.v[d][i] = drift.velocity[d]
         end
@@ -206,8 +239,11 @@ end
 function _tah_material_half_time(h::T) where {T}
     Q = _exact_rational
     half = _from_exact(T, Q(h) / 2)
-    half > 0 && 2 * Q(half) == Q(h) ||
-        throw(ArgumentError("annular material source halves require exactly representable positive duration"))
+    half > 0 && 2 * Q(half) == Q(h) || throw(
+        ArgumentError(
+            "annular material source halves require exactly representable positive duration",
+        ),
+    )
     return half
 end
 
@@ -219,27 +255,55 @@ function _tah_material_report(time, count, h, before, after, stages, endpoint, e
     defect = integrate(r -> r.balance_defect)
     powers = integrate(r -> r.kinetic_power + r.magnetic_power + r.thermal_power)
     rk = sum(after) - sum(before) - sum(wall.rounding) - powers
-    return _TAHMaterialStepReport(time, count, h, before, after, stages, endpoint, events, wall, outward, controller, defect, rk)
+    return _TAHMaterialStepReport(
+        time,
+        count,
+        h,
+        before,
+        after,
+        stages,
+        endpoint,
+        events,
+        wall,
+        outward,
+        controller,
+        defect,
+        rk,
+    )
 end
 
 function _tah_step_valid(report::_TAHMaterialStepReport{T}, time, count, h) where {T}
-    isequal(report.time, time) && report.step == count && isequal(report.dt, h) &&
+    isequal(report.time, time) &&
+        report.step == count &&
+        isequal(report.dt, h) &&
         all(x -> _sce_q_finite(x) && x >= 0, (report.before..., report.after...)) ||
         throw(ArgumentError("annular material step phase or primary reservoirs differ"))
     half = _tah_material_half_time(h)
     for stages in report.stages, stage in stages
         _tah_report_valid(stage)
-        isequal(stage.dt, half) || throw(ArgumentError("annular material source stage duration differs"))
+        isequal(stage.dt, half) ||
+            throw(ArgumentError("annular material source stage duration differs"))
     end
     _tah_report_valid(report.endpoint)
-    isequal(report.endpoint.dt, h) || throw(ArgumentError("annular material endpoint duration differs"))
+    isequal(report.endpoint.dt, h) ||
+        throw(ArgumentError("annular material endpoint duration differs"))
     expected = _tah_material_report(
-        time, count, h, report.before, report.after, report.stages, report.endpoint, report.events, report.wall,
+        time,
+        count,
+        h,
+        report.before,
+        report.after,
+        report.stages,
+        report.endpoint,
+        report.events,
+        report.wall,
     )
-    all(name -> getfield(report, name) == getfield(expected, name),
-        (:outward_work, :controller_work, :stage_defect, :rk_defect)) &&
-        sum(report.after) - sum(report.before) + report.outward_work - report.controller_work - sum(report.wall.rounding) ==
-        report.stage_defect + report.rk_defect ||
+    all(
+        name -> getfield(report, name) == getfield(expected, name),
+        (:outward_work, :controller_work, :stage_defect, :rk_defect),
+    ) &&
+        sum(report.after) - sum(report.before) + report.outward_work - report.controller_work -
+        sum(report.wall.rounding) == report.stage_defect + report.rk_defect ||
         throw(ArgumentError("annular material complete-step work receipt differs"))
     return nothing
 end
@@ -254,11 +318,19 @@ function _tah_material_history_valid(st, history, report, count, h)
         return nothing
     end
     wall = _tah_material_wall_ledger(st, report.events, h)
-    isequal(wall, report.wall) && all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&
+    isequal(wall, report.wall) &&
+        all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&
         sum(BigInt, history.wall.count) <= BigInt(count) * st.material.max_wall_contacts &&
-        all(s -> history.wall.count[s] != 0 ||
-                 (all(iszero, history.wall.impulse[s]) && iszero(history.wall.rounding[s])), 1:2) &&
-        all(_sce_q_finite, (Iterators.flatten(history.wall.impulse)..., history.wall.rounding...)) &&
+        all(
+            s ->
+                history.wall.count[s] != 0 ||
+                    (all(iszero, history.wall.impulse[s]) && iszero(history.wall.rounding[s])),
+            1:2,
+        ) &&
+        all(
+            _sce_q_finite,
+            (Iterators.flatten(history.wall.impulse)..., history.wall.rounding...),
+        ) &&
         (count != 1 || isequal(history.wall, wall)) ||
         throw(ArgumentError("annular material completed wall history differs"))
     return nothing
@@ -276,19 +348,46 @@ function _tah_material_advance!(st, species, h, time, count)
     endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h)
     _tah_material_positions(st, history, w.endpoint.species)
     after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
-    report = _tah_material_report(time, count, h, before, after, (first, second), endpoint, events, wall)
+    report =
+        _tah_material_report(time, count, h, before, after, (first, second), endpoint, events, wall)
     outward = st.outward_work + report.outward_work
     controller = st.controller_work + report.controller_work
     defect = st.stage_defect + report.stage_defect
     rk = st.rk_defect + report.rk_defect
     rf_elapsed = st.rf_heating === nothing ? st.rf_elapsed : st.rf_elapsed + _exact_rational(h)
     _tah_phase(
-        st, after, true, time, count, h, st.initial_energy, outward, controller, defect, rk,
-        report, endpoint, rf_elapsed; material_history = history,
+        st,
+        after,
+        true,
+        time,
+        count,
+        h,
+        st.initial_energy,
+        outward,
+        controller,
+        defect,
+        rk,
+        report,
+        endpoint,
+        rf_elapsed;
+        material_history = history,
     )
     _tah_storage(st, species)
     return _tah_publish!(
-        st, w.endpoint, w.fields, time, count, h, st.initial_energy, outward, controller, defect, rk,
-        report, endpoint, rf_elapsed; material_history = history,
+        st,
+        w.endpoint,
+        w.fields,
+        time,
+        count,
+        h,
+        st.initial_energy,
+        outward,
+        controller,
+        defect,
+        rk,
+        report,
+        endpoint,
+        rf_elapsed;
+        material_history = history,
     )
 end

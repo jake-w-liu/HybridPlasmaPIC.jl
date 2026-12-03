@@ -3,13 +3,16 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 # Independent test-only global observation on the 4^3 lattice. Each raw
 # sample and each particle-ID column has one contributor.
 Base.@nospecializeinfer function _hybrid_repartition_bits(
-    @nospecialize(model), @nospecialize(species), comm,
+    @nospecialize(model),
+    @nospecialize(species),
+    comm,
 )
     fields = zeros(UInt64, 4, 4, 4, 18)
     particles = zeros(UInt64, 9, 64)
     if model !== nothing
         f = model.fields
-        for (c, array) in enumerate((f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv))
+        for (c, array) in
+            enumerate((f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv))
             field = PencilArrays.global_view(array)
             for I in CartesianIndices(field)
                 fields[Tuple(I)..., c] = reinterpret(UInt64, field[I])
@@ -64,7 +67,14 @@ end
         f = model.fields
         fields = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
         parents, owner = map(parent, fields), only(species)
-        phase = (model.initialized, model.primed, model.last_dt, model.time, model.step, model._floor_count)
+        phase = (
+            model.initialized,
+            model.primed,
+            model.last_dt,
+            model.time,
+            model.step,
+            model._floor_count,
+        )
         caches = (model._species_scalars, model._population_counts)
         model.time[], model.step[], model._floor_count[] = NaN, -1, 3
         fill!(model._population_counts, -1)
@@ -80,8 +90,12 @@ end
             inverse = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
             order = (2, 3, 1)
             reorder(array) = permutedims(permutedims(array, inverse), order)
-            data = map(value -> value isa Tuple ? map(reorder, value) : reorder(value), state.fields)
-            permuted = merge(state, (permutation = order, parent_size = size(data.n), fields = data))
+            data = map(
+                value -> value isa Tuple ? map(reorder, value) : reorder(value),
+                state.fields,
+            )
+            permuted =
+                merge(state, (permutation = order, parent_size = size(data.n), fields = data))
             density = copy(data.n)
             density[1] = model.nfloor / 2
             inadmissible = merge(permuted, (fields = merge(data, (n = density,)),))
@@ -102,7 +116,8 @@ end
         end
         @test caught isa (overlaps ? ArgumentError : ErrorException)
         if caught isa Exception
-            marker = overlaps ? "density must be finite and at least nfloor" : "failed on another rank"
+            marker =
+                overlaps ? "density must be finite and at least nfloor" : "failed on another rank"
             @test occursin(marker, sprint(showerror, caught))
         end
         @test isequal(_pencil_boundary(fields, species, phase, caches), before)
@@ -124,9 +139,8 @@ end
         continued = _hybrid_repartition_bits(model, species, comm)
         @test model.step[] == 2 && model.time[] == 7 / 128 && model.last_dt[] == 3 / 128
         @test continued[2][7:9, :] == expected_next[2][7:9, :]
-        for (dest, reference) in (
-            (continued[1], expected_next[1]), (continued[2][1:6, :], expected_next[2][1:6, :]),
-        )
+        for (dest, reference) in
+            ((continued[1], expected_next[1]), (continued[2][1:6, :], expected_next[2][1:6, :]))
             values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
             @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
         end

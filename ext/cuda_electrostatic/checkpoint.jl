@@ -1,11 +1,22 @@
 const _CES_PAYLOAD_KEYS = (
-    :integrator, :schema, :configuration, :poisson_multiplier, :phase, :initialized,
-    :time, :step, :last_dt, :species, :fields, :runtime,
+    :integrator,
+    :schema,
+    :configuration,
+    :poisson_multiplier,
+    :phase,
+    :initialized,
+    :time,
+    :step,
+    :last_dt,
+    :species,
+    :fields,
+    :runtime,
 )
 
 function _ces_check_multiplier(st)
     dx, expected = _ces_metadata(st.g.n, st.g.L)
-    isequal(dx, st.g.dx) && isequal(Array(st.g.ik), expected) &&
+    isequal(dx, st.g.dx) &&
+        isequal(Array(st.g.ik), expected) &&
         st.g.gain == maximum(abs ∘ imag, expected) ||
         throw(ArgumentError("CUDA electrostatic configured and resident Poisson modes disagree"))
     return expected
@@ -13,7 +24,8 @@ end
 
 function _ces_host_state(s, st)
     _ch_keys(s, _CES_PAYLOAD_KEYS)
-    s.integrator === :cuda_electrostatic_d1 && s.schema === 1 &&
+    s.integrator === :cuda_electrostatic_d1 &&
+        s.schema === 1 &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA electrostatic checkpoint family, schema or phase"))
     typeof(s.configuration) === typeof(st.configuration) &&
@@ -25,8 +37,9 @@ function _ces_host_state(s, st)
     isequal(dx, st.g.dx) && isequal(s.poisson_multiplier, expected) ||
         throw(ArgumentError("CUDA electrostatic checkpoint Poisson metadata differs"))
     _ces_phase(s.initialized, s.time, s.step, s.last_dt, st.dt)
-    isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) ||
-        throw(ArgumentError("CUDA electrostatic checkpoint time differs from its fixed step history"))
+    isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) || throw(
+        ArgumentError("CUDA electrostatic checkpoint time differs from its fixed step history"),
+    )
     _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("CUDA electrostatic checkpoint runtime provenance must be strings"))
@@ -39,16 +52,21 @@ function _ces_host_state(s, st)
     arrays = AbstractArray[fields..., s.poisson_multiplier]
     for (i, ps) in enumerate(s.species)
         _ch_keys(ps, _CH_PARTICLE_KEYS)
-        ps.q isa Float64 && ps.m isa Float64 &&
+        ps.q isa Float64 &&
+            ps.m isa Float64 &&
             isequal((ps.q, ps.m), st.configuration.species[i]) ||
             throw(ArgumentError("CUDA electrostatic checkpoint original particle factors differ"))
         ps.weight isa Vector{Float64} ||
             throw(ArgumentError("CUDA electrostatic checkpoint needs ordinary Float64 weights"))
         count = length(ps.weight)
-        0 <= count <= _CH_INDEX_LIMIT ||
-            throw(ArgumentError("CUDA electrostatic checkpoint particle count exceeds its index domain"))
-        ps.x isa Tuple{Vector{Float64}} && ps.v isa NTuple{3,Vector{Float64}} ||
-            throw(ArgumentError("CUDA electrostatic checkpoint particle coordinates have incorrect storage"))
+        0 <= count <= _CH_INDEX_LIMIT || throw(
+            ArgumentError("CUDA electrostatic checkpoint particle count exceeds its index domain"),
+        )
+        ps.x isa Tuple{Vector{Float64}} && ps.v isa NTuple{3,Vector{Float64}} || throw(
+            ArgumentError(
+                "CUDA electrostatic checkpoint particle coordinates have incorrect storage",
+            ),
+        )
         physical = (ps.x..., ps.v..., ps.weight)
         foreach(a -> _ch_host_vector(a, Float64, count), physical)
         _ch_host_vector(ps.id, UInt64, count)
@@ -97,7 +115,8 @@ Synchronize and explicitly copy the complete accepted CUDA electrostatic phase
 to detached host arrays. No field solve or velocity change occurs.
 """
 function _CH.cuda_electrostatic_host_snapshot(
-    st::_ResidentCUDAElectrostatic, species::AbstractVector = st.species,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector = st.species,
 )
     _ces_acquire(st)
     try
@@ -115,12 +134,12 @@ energy, the raw DC and even-grid Nyquist charge that the Poisson solve projects,
 and the Gauss residual of the represented electric field after that projection.
 """
 function _CH.cuda_electrostatic_host_diagnostics(
-    st::_ResidentCUDAElectrostatic, species::AbstractVector = st.species,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector = st.species,
 )
     s = _CH.cuda_electrostatic_host_snapshot(st, species)
     populations = _CH.ParticleSet{1,Float64}[
-        _CH.ParticleSet{1,Float64}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m)
-        for r in s.species
+        _CH.ParticleSet{1,Float64}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species
     ]
     Q = _CH._exact_rational
     g = _CH.FourierGrid(s.configuration.n, s.configuration.L)
@@ -128,12 +147,12 @@ function _CH.cuda_electrostatic_host_diagnostics(
     n = length(rho)
     dx = Q(only(g.dx))
     mean_charge = _CH._exact_float_sum(rho) / n
-    nyquist = iseven(n) ?
-        sum(i -> isodd(i) ? Q(rho[i]) : -Q(rho[i]), eachindex(rho)) / n : nothing
+    nyquist = iseven(n) ? sum(i -> isodd(i) ? Q(rho[i]) : -Q(rho[i]), eachindex(rho)) / n : nothing
     divergence = similar(Ex)
     _CH.gradient!((divergence,), Ex, g)
-    all(isfinite, divergence) ||
-        throw(ArgumentError("stored electrostatic field has an unrepresentable diagnostic gradient"))
+    all(isfinite, divergence) || throw(
+        ArgumentError("stored electrostatic field has an unrepresentable diagnostic gradient"),
+    )
     error = maximum(eachindex(rho)) do i
         projected = Q(rho[i]) - mean_charge
         if nyquist !== nothing
@@ -144,8 +163,12 @@ function _CH.cuda_electrostatic_host_diagnostics(
     kinetic = _CH._kinetic_energy_rational(populations)
     electric = dx * _CH._field_square_sum_exact((Ex,)) / 2
     return (
-        time = s.time, step = s.step, phase = s.phase,
-        kinetic_energy = kinetic, electric_energy = electric, total_energy = kinetic + electric,
+        time = s.time,
+        step = s.step,
+        phase = s.phase,
+        kinetic_energy = kinetic,
+        electric_energy = electric,
+        total_energy = kinetic + electric,
         integrated_grid_charge = mean_charge * n * dx,
         projected_mean_charge = mean_charge,
         projected_nyquist_charge = nyquist,
@@ -164,7 +187,10 @@ function _ces_restore!(st, species, s)
         restored = _ch_restore_particles(saved.species)
         counts = Int[length(ps.weight) for ps in restored]
         motion = map(_ces_motion, counts)
-        fields = _CUDAESFields(_ch_device_vector(saved.fields.rho), _ch_device_vector(saved.fields.Ex))
+        fields = _CUDAESFields(
+            _ch_device_vector(saved.fields.rho),
+            _ch_device_vector(saved.fields.Ex),
+        )
         arrays = Any[_ces_owned(st)..., _ces_arrays(fields)...]
         for (ps, w) in zip(restored, motion)
             append!(arrays, _ch_particle_leaves(ps))
@@ -172,16 +198,32 @@ function _ces_restore!(st, species, s)
         end
         _ch_independent(arrays)
         _ces_particle_values(st, restored)
-        _ch_launch!(st, "restored electrostatic fields", _ch_vector_values!, only(st.g.n), _ces_arrays(fields))
+        _ch_launch!(
+            st,
+            "restored electrostatic fields",
+            _ch_vector_values!,
+            only(st.g.n),
+            _ces_arrays(fields),
+        )
         binding = [_ch_binding(ps) for ps in restored]
         CUDA.synchronize(st.stream)
-        (; fields, motion, counts, binding, time = saved.time, step = saved.step, last_dt = saved.last_dt)
+        (;
+            fields,
+            motion,
+            counts,
+            binding,
+            time = saved.time,
+            step = saved.step,
+            last_dt = saved.last_dt,
+        )
     end
     return _ces_commit!(st, prepared)
 end
 
 function _CH.save_checkpoint(
-    path::AbstractString, st::_ResidentCUDAElectrostatic, species::AbstractVector = st.species,
+    path::AbstractString,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector = st.species,
 )
     _ces_acquire(st)
     try
@@ -195,7 +237,9 @@ _CH.load_checkpoint!(st::_ResidentCUDAElectrostatic, path::AbstractString) =
     _CH.load_checkpoint!(st, st.species, path)
 
 function _CH.load_checkpoint!(
-    st::_ResidentCUDAElectrostatic, species::AbstractVector, path::AbstractString,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector,
+    path::AbstractString,
 )
     _ces_acquire(st)
     try
@@ -206,8 +250,10 @@ function _CH.load_checkpoint!(
 end
 
 function _CH.archive_run(
-    path::AbstractString, st::_ResidentCUDAElectrostatic,
-    species::AbstractVector = st.species; kwargs...,
+    path::AbstractString,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector = st.species;
+    kwargs...,
 )
     _ces_acquire(st)
     try
@@ -221,7 +267,9 @@ _CH.load_archive!(st::_ResidentCUDAElectrostatic, path::AbstractString) =
     _CH.load_archive!(st, st.species, path)
 
 function _CH.load_archive!(
-    st::_ResidentCUDAElectrostatic, species::AbstractVector, path::AbstractString,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector,
+    path::AbstractString,
 )
     _ces_acquire(st)
     try

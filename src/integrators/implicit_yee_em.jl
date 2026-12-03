@@ -134,13 +134,14 @@ _pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(mo
 _pyee_is_relativistic(mode::Val) = mode isa Val{:relativistic}
 function _pyee_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
     _implicit_em_mode(T)
-    all(g.periodic) ||
-        throw(ArgumentError("compatible implicit Yee requires an all-periodic grid"))
+    all(g.periodic) || throw(ArgumentError("compatible implicit Yee requires an all-periodic grid"))
     a = _exact_rational(shape.half_width)
     for d = 1:D
         L, h = _exact_rational(g.L[d]), _exact_rational(g.dx[d])
         L == g.n[d] * h && 0 < a <= L / 2 || throw(
-            ArgumentError("compatible implicit Yee requires exact stored tiling and width <= L/2 on every axis"),
+            ArgumentError(
+                "compatible implicit Yee requires exact stored tiling and width <= L/2 on every axis",
+            ),
         )
     end
     return nothing
@@ -196,10 +197,7 @@ _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
 _pyee_dimension(g, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
-    Base.checked_mul(
-        3 + length(_pyee_magnetic_components(g)),
-        foldl(Base.checked_mul, g.n),
-    ),
+    Base.checked_mul(3 + length(_pyee_magnetic_components(g)), foldl(Base.checked_mul, g.n)),
 )
 function _pyee_work(g::YeeGrid{D,T}, species, controls, mode) where {D,T}
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
@@ -209,10 +207,12 @@ function _pyee_work(g::YeeGrid{D,T}, species, controls, mode) where {D,T}
     qfield() = ntuple(_ -> qgrid(), 3)
     qparticle() = ntuple(_ -> qvec(total), 3)
     vector() = zeros(T, dimension)
-    relativity = _pyee_is_relativistic(mode) ? _CompatibleYeeRelativisticWork(
-        Vector{NTuple{2,Rational{BigInt}}}(undef, total),
-        Vector{NTuple{2,Rational{BigInt}}}(undef, total),
-    ) : nothing
+    relativity =
+        _pyee_is_relativistic(mode) ?
+        _CompatibleYeeRelativisticWork(
+            Vector{NTuple{2,Rational{BigInt}}}(undef, total),
+            Vector{NTuple{2,Rational{BigInt}}}(undef, total),
+        ) : nothing
     return _CompatibleYeeWork(
         YeeFields(g),
         YeeFields(g),
@@ -269,7 +269,12 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     _pic_prepare_species_stages!(w.endpoint_species, species)
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     for a in (
-        w.average_velocity..., w.Ep..., w.Bp..., w.force_residual..., w.lift..., w.path_error...,
+        w.average_velocity...,
+        w.Ep...,
+        w.Bp...,
+        w.force_residual...,
+        w.lift...,
+        w.path_error...,
         _pyee_gamma_arrays(w.relativity)...,
     )
         resize!(a, total)
@@ -383,7 +388,12 @@ function _pyee_storage(st)
     all(
         a -> length(a) == total,
         (
-            w.average_velocity..., w.Ep..., w.Bp..., w.force_residual..., w.lift..., w.path_error...,
+            w.average_velocity...,
+            w.Ep...,
+            w.Bp...,
+            w.force_residual...,
+            w.lift...,
+            w.path_error...,
             _pyee_gamma_arrays(w.relativity)...,
         ),
     ) && all(
@@ -627,7 +637,7 @@ function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type
     gamma1 = _pyee_gamma_bounds(sum(abs2, u1), light2, T)
     relativity.after[index] = gamma1
     reciprocal = _pyee_reciprocal_gamma(relativity.before[index][2] + gamma1[2], T, RoundDown)
-    for c in 1:3
+    for c = 1:3
         w.average_velocity[c][index] = reciprocal * (u0[c] + u1[c])
     end
     return nothing
@@ -728,8 +738,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         i += 1
         curl = _yee_curl_exact(w.mean_B, index, c, g, false)
         exact =
-            Q(z[i]) - Q(w.old_fields.E[c][index]) -
-            tau * (light2 * curl - Q(w.current[c][index]))
+            Q(z[i]) - Q(w.old_fields.E[c][index]) - tau * (light2 * curl - Q(w.current[c][index]))
         w.exact_electric_residual[c][index] =
             Q(w.endpoint.E[c][index]) - Q(w.old_fields.E[c][index]) -
             tau * (light2 * curl - Q(w.current[c][index]))
@@ -831,7 +840,14 @@ function _pyee_condition_electric!(st, g::YeeGrid{1}, charge, failure)
 end
 function _pyee_condition_electric!(st, g::YeeGrid, charge, failure)
     w = st.work
-    return _pyee_tensor_divergence!(w.endpoint.E, w.exact_electric_residual, charge, g, false, failure)
+    return _pyee_tensor_divergence!(
+        w.endpoint.E,
+        w.exact_electric_residual,
+        charge,
+        g,
+        false,
+        failure,
+    )
 end
 _pyee_condition_magnetic!(w, g::YeeGrid{1}, failure) = nothing
 _pyee_condition_magnetic!(w, g::YeeGrid, failure) =
@@ -912,9 +928,11 @@ function ImplicitYeeEMPICStepper(
     elseif max_orbit_segments === nothing
         4096
     else
-        max_orbit_segments isa Integer && !(max_orbit_segments isa Bool) &&
-            1 <= max_orbit_segments <= div(typemax(Int), 3 * D) ||
-            throw(ArgumentError("max_orbit_segments must be a positive integer within the storage range"))
+        max_orbit_segments isa Integer &&
+            !(max_orbit_segments isa Bool) &&
+            1 <= max_orbit_segments <= div(typemax(Int), 3 * D) || throw(
+            ArgumentError("max_orbit_segments must be a positive integer within the storage range"),
+        )
         Int(max_orbit_segments)
     end
     kinematics in (:nonrelativistic, :relativistic) ||

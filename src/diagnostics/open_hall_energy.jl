@@ -21,8 +21,10 @@ end
 
 function _open_hall_energy_interval(st, f, species)
     if st.thermal !== nothing
-        energy = _kinetic_energy_rational(species) + _open_hall_magnetic(f.B, st.op) +
-                 _open_hall_electron_internal(st, f.pe)
+        energy =
+            _kinetic_energy_rational(species) +
+            _open_hall_magnetic(f.B, st.op) +
+            _open_hall_electron_internal(st, f.pe)
         return energy, energy
     end
     terms = _open_hall_electron_terms(st, f)
@@ -169,13 +171,13 @@ function open_hall_diagnostics(st::OpenHallHybrid{D,T}, species = st.owners) whe
             outward_conductive_heat = (zero(_OpenHallQ), zero(_OpenHallQ)),
             history = receipt,
             last_entropy_roundoff = receipt.last.represented_entropy - receipt.last.ideal_entropy,
-            cumulative_entropy_roundoff =
-                receipt.cumulative.represented_entropy - receipt.cumulative.ideal_entropy,
-            last_advective_spatial_defect =
-                pressure.history.last.spatial_defect - receipt.last.energy_defect - last_bath_defect,
-            cumulative_advective_spatial_defect =
-                pressure.history.cumulative.spatial_defect - receipt.cumulative.energy_defect -
-                cumulative_bath_defect,
+            cumulative_entropy_roundoff = receipt.cumulative.represented_entropy -
+                                          receipt.cumulative.ideal_entropy,
+            last_advective_spatial_defect = pressure.history.last.spatial_defect -
+                                            receipt.last.energy_defect - last_bath_defect,
+            cumulative_advective_spatial_defect = pressure.history.cumulative.spatial_defect -
+                                                  receipt.cumulative.energy_defect -
+                                                  cumulative_bath_defect,
         )
         return merge(result, (electron_pressure = merge(pressure, (conduction = conduction,)),))
     finally

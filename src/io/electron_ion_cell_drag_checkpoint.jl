@@ -1,6 +1,15 @@
 const _ELECTRON_CELL_DRAG_CHECKPOINT_FIELDS = (
-    :integrator, :schema_version, :configuration, :mass, :velocity, :thermal_energy,
-    :species, :time, :step, :last, :total,
+    :integrator,
+    :schema_version,
+    :configuration,
+    :mass,
+    :velocity,
+    :thermal_energy,
+    :species,
+    :time,
+    :step,
+    :last,
+    :total,
 )
 
 _electron_cell_configuration(st) = (
@@ -44,7 +53,8 @@ function _electron_cell_checkpoint_data(saved, st::ElectronIonCellDrag{D,T}) whe
     _electron_cell_mode(T)
     _validate_checkpoint_container(saved, _ELECTRON_CELL_DRAG_CHECKPOINT_FIELDS)
     keys(saved) == _ELECTRON_CELL_DRAG_CHECKPOINT_FIELDS &&
-        saved.integrator === :electron_ion_cell_drag && saved.schema_version === 1 ||
+        saved.integrator === :electron_ion_cell_drag &&
+        saved.schema_version === 1 ||
         throw(ArgumentError("electron cell drag checkpoint keys or schema differ"))
     expected = _electron_cell_configuration(st)
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
@@ -61,13 +71,20 @@ function _electron_cell_checkpoint_data(saved, st::ElectronIonCellDrag{D,T}) whe
     saved.species isa Vector && length(saved.species) == length(st._species_factors) ||
         throw(ArgumentError("electron cell drag checkpoint population layout differs"))
     arrays = Any[
-        saved.mass, saved.velocity..., saved.thermal_energy, saved.last.heating, saved.total.heating,
+        saved.mass,
+        saved.velocity...,
+        saved.thermal_energy,
+        saved.last.heating,
+        saved.total.heating,
     ]
     populations = _ElectrostaticHostParticle{D,T}[]
     for (record, factors) in zip(saved.species, st._species_factors)
         ps = _checkpoint_species(record, Val(D), T)
-        ps isa _ElectrostaticHostParticle{D,T} && isequal((ps.q, ps.m), factors) ||
-            throw(ArgumentError("electron cell drag checkpoint requires ordinary ion storage and fixed q/m"))
+        ps isa _ElectrostaticHostParticle{D,T} && isequal((ps.q, ps.m), factors) || throw(
+            ArgumentError(
+                "electron cell drag checkpoint requires ordinary ion storage and fixed q/m",
+            ),
+        )
         push!(populations, ps)
         append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
     end
@@ -134,7 +151,12 @@ function load_checkpoint!(st::ElectronIonCellDrag, species::AbstractVector, path
     end
 end
 
-function archive_run(path::AbstractString, st::ElectronIonCellDrag, species::AbstractVector; kwargs...)
+function archive_run(
+    path::AbstractString,
+    st::ElectronIonCellDrag,
+    species::AbstractVector;
+    kwargs...,
+)
     _electron_cell_acquire(st)
     try
         return _archive_run(path, st, _electron_cell_snapshot_locked(st, species); kwargs...)

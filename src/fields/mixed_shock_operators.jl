@@ -347,12 +347,14 @@ function _mixed_hall_electric!(
     pressure = nothing,
 ) where {D,T}
     if pressure === nothing
-        physics.closure isa IsothermalElectrons{T} ||
-            throw(ArgumentError("mixed Hall requires isothermal electrons or explicit evolving pressure"))
+        physics.closure isa IsothermalElectrons{T} || throw(
+            ArgumentError("mixed Hall requires isothermal electrons or explicit evolving pressure"),
+        )
         _require_finite_nonnegative_real("Te", physics.closure.Te, T)
     else
-        physics.closure isa EvolvingElectrons{T} ||
-            throw(ArgumentError("mixed Hall stored pressure requires grid-precision EvolvingElectrons"))
+        physics.closure isa EvolvingElectrons{T} || throw(
+            ArgumentError("mixed Hall stored pressure requires grid-precision EvolvingElectrons"),
+        )
     end
     all(_particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
         throw(ArgumentError("mixed Hall requires original η=ηH=de2=0"))

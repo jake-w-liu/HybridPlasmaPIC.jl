@@ -161,10 +161,14 @@ function _acc_source(
     outward_flux::_CompositeQ = zero(_CompositeQ),
 ) where {D}
     charge = _acc_particle_vectors(mesh, species, clouds)
-    _camr_has_gauge(mesh) &&
-        return _acc_gauged_source(
-            mesh, species, charge.particle, background, periodic_neutrality, outward_flux,
-        )
+    _camr_has_gauge(mesh) && return _acc_gauged_source(
+        mesh,
+        species,
+        charge.particle,
+        background,
+        periodic_neutrality,
+        outward_flux,
+    )
     bkg = _acc_background(mesh, background)
     tail = charge.particle - charge.inside
     all(i -> iszero(tail[i]), mesh.free) ||

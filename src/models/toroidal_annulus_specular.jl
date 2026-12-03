@@ -8,7 +8,7 @@ function _tah_specular_polynomial_product(a, b)
     (isempty(a) || isempty(b)) && return _CompositeQ[]
     result = zeros(_CompositeQ, length(a) + length(b) - 1)
     for j in eachindex(a), k in eachindex(b)
-        result[j + k - 1] += a[j] * b[k]
+        result[j+k-1] += a[j] * b[k]
     end
     return _tah_contact_trim!(result)
 end
@@ -67,14 +67,14 @@ function _tah_specular_normal(mesh, point, velocity, radius)
     Q = _exact_rational
     (a, b, c), _ = _tah_contact_terms(mesh, point, velocity, radius)
     major = _CompositeQ[a, b, c]
-    meridian = _CompositeQ[a - 2 * Q(mesh.R0)^2, b, c]
+    meridian = _CompositeQ[a-2*Q(mesh.R0)^2, b, c]
     vertical_scale = inv(Q(mesh.elongation)^2)
     # At contact A=2R0*sqrt(X²+Y²). The polynomial vector is the physical
     # radial gradient divided by 2 and scaled by A, which is strictly positive.
     return ntuple(3) do d
         factor = d == 3 ? major : meridian
         scale = d == 3 ? vertical_scale : one(_CompositeQ)
-        _tah_specular_polynomial_product(factor, _CompositeQ[scale * point[d], scale * velocity[d]])
+        _tah_specular_polynomial_product(factor, _CompositeQ[scale*point[d], scale*velocity[d]])
     end
 end
 
@@ -89,7 +89,10 @@ function _tah_specular_round(::Type{T}, root, numerator, denominator) where {T}
     magnitude = sign < 0 ? map(-, numerator) : numerator
     function compare(n, e)
         target = _exact_binary_scale(_exact_rational(n), Int(e))
-        return _tah_specular_sign(root, _tah_specular_polynomial_add(magnitude, -target, denominator))
+        return _tah_specular_sign(
+            root,
+            _tah_specular_polynomial_add(magnitude, -target, denominator),
+        )
     end
     lower = Int128(exponent(nextfloat(zero(T)))) - 2
     # The reflected component is bounded by the original Euclidean speed.
@@ -103,17 +106,26 @@ function _tah_specular_round(::Type{T}, root, numerator, denominator) where {T}
         end
     end
     result = _round_exact_comparison(T, lower, compare, sign < 0)
-    isfinite(result) || throw(ArgumentError("annular specular velocity is outside its materialized range"))
+    isfinite(result) ||
+        throw(ArgumentError("annular specular velocity is outside its materialized range"))
     return result
 end
 
-function _tah_specular_at_contact(mesh::ToroidalAnnulusGrid{T}, p, v, h, contact, polynomial) where {T}
+function _tah_specular_at_contact(
+    mesh::ToroidalAnnulusGrid{T},
+    p,
+    v,
+    h,
+    contact,
+    polynomial,
+) where {T}
     root = _TAHSpecularRoot(polynomial, contact.outward_sign, contact.exact_time)
     radius = contact.face == 1 ? mesh.r_inner : mesh.r_outer
     normal = _tah_specular_normal(mesh, p, v, radius)
     projection = _tah_specular_polynomial_dot(normal, v)
-    root.outward * _tah_specular_sign(root, projection) > 0 ||
-        throw(ArgumentError("annular specular contact requires a strictly outward incident velocity"))
+    root.outward * _tah_specular_sign(root, projection) > 0 || throw(
+        ArgumentError("annular specular contact requires a strictly outward incident velocity"),
+    )
     squares = map(n -> _tah_specular_polynomial_product(n, n), normal)
     norm2 = _tah_specular_polynomial_dot(squares, (1, 1, 1))
     norm2 = _tah_contact_remainder(norm2, root.polynomial)
@@ -128,7 +140,11 @@ function _tah_specular_at_contact(mesh::ToroidalAnnulusGrid{T}, p, v, h, contact
     end
     stored = map(_exact_rational, outgoing)
     root.outward * _tah_specular_sign(root, _tah_specular_polynomial_dot(normal, stored)) < 0 ||
-        throw(ArgumentError("annular specular outgoing velocity is not strictly inward at stored precision"))
+        throw(
+            ArgumentError(
+                "annular specular outgoing velocity is not strictly inward at stored precision",
+            ),
+        )
     impulse = map(-, stored, v)
     rounding = (sum(abs2, stored) - sum(abs2, v)) / 2
     lo, hi = contact.exact_time

@@ -35,25 +35,38 @@ function _mixed_pencil_pic_moments(op, species, layout, floor)
 end
 
 function _mixed_pencil_pic_fields(B, moments, physics, op, work, pressure)
-    hall = _mixed_pencil_hall_electric!(
-        B, moments.n, moments.ui, physics, op, work.sat.hall; pressure,
-    )
-    return HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "completed Hall fields") do
+    hall =
+        _mixed_pencil_hall_electric!(B, moments.n, moments.ui, physics, op, work.sat.hall; pressure)
+    return HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "completed Hall fields",
+    ) do
         function detached(source)
             out = HybridPlasmaPIC.distributed_field(op)
             copyto!(parent(out), parent(source))
             return out
         end
         pe = pressure === nothing ? detached(hall.pe) : pressure
-        return (B = B, E = map(detached, hall.E), J = map(detached, hall.J),
-                pe = pe, n = moments.n, ui = moments.ui)
+        return (
+            B = B,
+            E = map(detached, hall.E),
+            J = map(detached, hall.J),
+            pe = pe,
+            n = moments.n,
+            ui = moments.ui,
+        )
     end
 end
 
 function _mixed_pencil_pic_totals(species, op)
     return _pencil_exact_sum(
-        op.comm, _MIXED_PENCIL_PIC, "local ion inventory", "global ion inventory",
-        HybridPlasmaPIC._OpenHallExchange(), HybridPlasmaPIC._open_hall_exchange_add,
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "local ion inventory",
+        "global ion inventory",
+        HybridPlasmaPIC._OpenHallExchange(),
+        HybridPlasmaPIC._open_hall_exchange_add,
     ) do
         HybridPlasmaPIC._open_hall_particle_totals(species)
     end
@@ -72,31 +85,58 @@ The transverse dimensions are periodic. Supply explicit source records and a
 reservoir seed to inject ions. See `docs/DISTRIBUTED_MIXED_HALL_PIC.md`.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_pic(
-    op::DistributedMixedShockOperators{D,T}, physics::HybridPlasmaPIC.HybridModel, species, B;
-    pressure = nothing, electron_inflow_pressure = nothing,
-    targets = ((zero(T), zero(T)), (zero(T), zero(T))), sat_speeds = (zero(T), zero(T)),
-    electron_conductivity = nothing, electron_thermal_bath = nothing, electron_outward_heat_flux = nothing,
-    sources = nothing, namespaces = nothing, reservoir_seed = nothing,
-    max_births = nothing, max_particles = nothing, max_draws = nothing,
-    rtol = 100eps(T), atol = zero(T), state_rtol = 100eps(T), state_atol = zero(T),
-    work_rtol = 100eps(T), work_atol = zero(T), maxiter = 200,
+    op::DistributedMixedShockOperators{D,T},
+    physics::HybridPlasmaPIC.HybridModel,
+    species,
+    B;
+    pressure = nothing,
+    electron_inflow_pressure = nothing,
+    targets = ((zero(T), zero(T)), (zero(T), zero(T))),
+    sat_speeds = (zero(T), zero(T)),
+    electron_conductivity = nothing,
+    electron_thermal_bath = nothing,
+    electron_outward_heat_flux = nothing,
+    sources = nothing,
+    namespaces = nothing,
+    reservoir_seed = nothing,
+    max_births = nothing,
+    max_particles = nothing,
+    max_draws = nothing,
+    rtol = 100eps(T),
+    atol = zero(T),
+    state_rtol = 100eps(T),
+    state_atol = zero(T),
+    work_rtol = 100eps(T),
+    work_atol = zero(T),
+    maxiter = 200,
 ) where {D,T}
     requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
     config = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
         closure = physics.closure
         if pressure === nothing
-            closure isa HybridPlasmaPIC.IsothermalElectrons{T} && electron_inflow_pressure === nothing ||
-                throw(ArgumentError("mixed Hall PIC without stored pressure requires grid-precision isothermal electrons"))
+            closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&
+                electron_inflow_pressure === nothing || throw(
+                ArgumentError(
+                    "mixed Hall PIC without stored pressure requires grid-precision isothermal electrons",
+                ),
+            )
         else
-            closure isa HybridPlasmaPIC.EvolvingElectrons{T} && electron_inflow_pressure !== nothing ||
-                throw(ArgumentError("mixed Hall PIC with stored pressure requires evolving electrons and inflow pressure"))
+            closure isa HybridPlasmaPIC.EvolvingElectrons{T} &&
+                electron_inflow_pressure !== nothing || throw(
+                ArgumentError(
+                    "mixed Hall PIC with stored pressure requires evolving electrons and inflow pressure",
+                ),
+            )
         end
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
             throw(ArgumentError("mixed Hall PIC requires original η=ηH=de2=0"))
         _require_mixed_components(B, 3, "initial mixed Hall PIC magnetic field")
         _mixed_pencil_preflight(op, (), pressure === nothing ? B : (B..., pressure))
-        pressure === nothing || all(>(zero(T)), parent(pressure)) ||
-            throw(ArgumentError("initial mixed Hall PIC electron pressure must be strictly positive"))
+        pressure === nothing ||
+            all(>(zero(T)), parent(pressure)) ||
+            throw(
+                ArgumentError("initial mixed Hall PIC electron pressure must be strictly positive"),
+            )
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         controls = HybridPlasmaPIC._mixed_projection_controls(T, requested_settings...)
         floor, controls, closure
@@ -110,23 +150,41 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         maxiter = controls.maxiter,
     )
     settings = (
-        init_options.rtol, init_options.atol, init_options.work_rtol, init_options.work_atol,
+        init_options.rtol,
+        init_options.atol,
+        init_options.work_rtol,
+        init_options.work_atol,
         HybridPlasmaPIC._from_exact(T, controls.state_rtol),
-        HybridPlasmaPIC._from_exact(T, controls.state_atol), init_options.maxiter,
+        HybridPlasmaPIC._from_exact(T, controls.state_atol),
+        init_options.maxiter,
     )
     work = HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
-        op; targets, sat_speeds, electron_inflow_pressure, electron_conductivity,
-        electron_thermal_bath, electron_outward_heat_flux,
+        op;
+        targets,
+        sat_speeds,
+        electron_inflow_pressure,
+        electron_conductivity,
+        electron_thermal_bath,
+        electron_outward_heat_flux,
     )
     layout = _mixed_pencil_particle_layout(op)
     particles = _mixed_pencil_migrate_particles(op, species, layout)
     reservoir = _mixed_pencil_reservoir_configuration(
-        op, particles; sources, namespaces, reservoir_seed, max_births, max_particles, max_draws,
+        op,
+        particles;
+        sources,
+        namespaces,
+        reservoir_seed,
+        max_births,
+        max_particles,
+        max_draws,
     )
     reservoir_phase = _mixed_pencil_reservoir_initial(reservoir, particles, op)
     moments = _mixed_pencil_pic_moments(op, particles, layout, floor)
     B_owned, pe_owned = HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PIC, "initial field storage",
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "initial field storage",
     ) do
         owned = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
         pe = if pressure === nothing
@@ -138,18 +196,26 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         end
         return owned, pe
     end
-    HybridPlasmaPIC.project_mixed_field!(
-        B_owned, B, op, work.projection; init_options...,
-    )
+    HybridPlasmaPIC.project_mixed_field!(B_owned, B, op, work.projection; init_options...)
     fields = _mixed_pencil_pic_fields(B_owned, moments, physics, op, work, pe_owned)
     totals = _mixed_pencil_pic_totals(particles, op)
-    return HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "initial publication") do
-        snapshot = _MixedPencilPICState(zero(T), 0, fields, particles, totals, reservoir_phase, nothing)
+    return HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "initial publication",
+    ) do
+        snapshot =
+            _MixedPencilPICState(zero(T), 0, fields, particles, totals, reservoir_phase, nothing)
         _DistributedMixedHallPIC(op, physics, work, layout, settings, reservoir, Ref(snapshot))
     end
 end
 
-function _mixed_pencil_pic_drift(species::Vector{P}, gathered, h::T, op) where {D,T,P<:HybridPlasmaPIC.ParticleSet{D,T}}
+function _mixed_pencil_pic_drift(
+    species::Vector{P},
+    gathered,
+    h::T,
+    op,
+) where {D,T,P<:HybridPlasmaPIC.ParticleSet{D,T}}
     exchange = HybridPlasmaPIC._OpenHallExchange
     add = HybridPlasmaPIC._open_hall_exchange_add
     exact = HybridPlasmaPIC._exact_rational
@@ -157,7 +223,7 @@ function _mixed_pencil_pic_drift(species::Vector{P}, gathered, h::T, op) where {
     zero_q = zero(duration)
     kick_energy = kick_work = zero_q
     kick_momentum = (zero_q, zero_q, zero_q)
-    exited = [exchange() for _ in 1:(2 * length(species))]
+    exited = [exchange() for _ = 1:(2*length(species))]
     retained = P[]
     for (s, ps) in enumerate(species)
         E, B = gathered.electric[s], gathered.magnetic[s]
@@ -173,30 +239,49 @@ function _mixed_pencil_pic_drift(species::Vector{P}, gathered, h::T, op) where {
         for p in indices
             initial = ntuple(c -> ps.v[c][p], 3)
             electric, magnetic = ntuple(c -> E[c][p], 3), ntuple(c -> B[c][p], 3)
-            velocity = HybridPlasmaPIC._kick_eval(guard, initial..., electric..., magnetic..., factor, h)
-            all(isfinite, velocity) ||
-                throw(ArgumentError("mixed Hall PIC Boris velocity is outside the finite stored range"))
+            velocity =
+                HybridPlasmaPIC._kick_eval(guard, initial..., electric..., magnetic..., factor, h)
+            all(isfinite, velocity) || throw(
+                ArgumentError("mixed Hall PIC Boris velocity is outside the finite stored range"),
+            )
             before, after = map(exact, initial), map(exact, velocity)
             weight = exact(ps.weight[p])
             mass, charge = m * weight, q * weight
-            kick_energy += mass * sum((after[c] - before[c]) * (after[c] + before[c]) for c in 1:3) / 2
-            kick_work += duration * charge * sum((before[c] + after[c]) * exact(electric[c]) for c in 1:3) / 2
+            kick_energy +=
+                mass * sum((after[c] - before[c]) * (after[c] + before[c]) for c = 1:3) / 2
+            kick_work +=
+                duration * charge * sum((before[c] + after[c]) * exact(electric[c]) for c = 1:3) / 2
             kick_momentum = map(+, kick_momentum, ntuple(c -> mass * (after[c] - before[c]), 3))
             position = ntuple(d -> ps.x[d][p], Val(D))
             path = HybridPlasmaPIC._open_hall_ballistic(position, velocity, duration, op.L)
             if path.face == 0
                 keep += 1
                 HybridPlasmaPIC._open_hall_put_particle!(
-                    candidate, keep, path.position, velocity, ps.weight[p], ps.id[p], ps.tag[p],
+                    candidate,
+                    keep,
+                    path.position,
+                    velocity,
+                    ps.weight[p],
+                    ps.id[p],
+                    ps.tag[p],
                 )
             else
                 side = 2 * (s - 1) + path.face
-                event = exchange(BigInt(1), mass, charge, map(v -> mass * v, after), mass * sum(abs2, after) / 2)
+                event = exchange(
+                    BigInt(1),
+                    mass,
+                    charge,
+                    map(v -> mass * v, after),
+                    mass * sum(abs2, after) / 2,
+                )
                 exited[side] = add(exited[side], event)
             end
         end
-        push!(retained, keep == length(indices) ? candidate :
-              HybridPlasmaPIC._prepare_particle_replacement(candidate, 1:keep))
+        push!(
+            retained,
+            keep == length(indices) ? candidate :
+            HybridPlasmaPIC._prepare_particle_replacement(candidate, 1:keep),
+        )
     end
     return retained, (; kick_energy, kick_work, kick_momentum, exited)
 end
@@ -205,19 +290,37 @@ function _mixed_pencil_pic_receipt(local_transport, moved, previous, field, inje
     z = zero(Rational{BigInt})
     empty = HybridPlasmaPIC._OpenHallExchange()
     add_exchange = HybridPlasmaPIC._open_hall_exchange_add
-    start = (totals = empty, kick_energy = z, kick_work = z, kick_momentum = (z, z, z),
-             exited = fill(empty, length(local_transport.exited)))
+    start = (
+        totals = empty,
+        kick_energy = z,
+        kick_work = z,
+        kick_momentum = (z, z, z),
+        exited = fill(empty, length(local_transport.exited)),
+    )
     function add(a, b)
-        return (totals = add_exchange(a.totals, b.totals), kick_energy = a.kick_energy + b.kick_energy,
-                kick_work = a.kick_work + b.kick_work, kick_momentum = map(+, a.kick_momentum, b.kick_momentum),
-                exited = map(add_exchange, a.exited, b.exited))
+        return (
+            totals = add_exchange(a.totals, b.totals),
+            kick_energy = a.kick_energy + b.kick_energy,
+            kick_work = a.kick_work + b.kick_work,
+            kick_momentum = map(+, a.kick_momentum, b.kick_momentum),
+            exited = map(add_exchange, a.exited, b.exited),
+        )
     end
     global_transport = _pencil_exact_sum(
-        op.comm, _MIXED_PENCIL_PIC, "local ion work and exits", "global ion work and exits", start, add,
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "local ion work and exits",
+        "global ion work and exits",
+        start,
+        add,
     ) do
         merge((totals = HybridPlasmaPIC._open_hall_particle_totals(moved),), local_transport)
     end
-    return HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "completed ion ledger") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "completed ion ledger",
+    ) do
         old, new = previous.totals, global_transport.totals
         exited, born = if injection === nothing
             global_transport.exited, empty
@@ -230,22 +333,34 @@ function _mixed_pencil_pic_receipt(local_transport, moved, previous, field, inje
         exits = foldl(add_exchange, exited; init = empty)
         accounted = add_exchange(new, exits)
         supply = add_exchange(old, born)
-        accounted.count == supply.count && accounted.mass == supply.mass && accounted.charge == supply.charge &&
+        accounted.count == supply.count &&
+            accounted.mass == supply.mass &&
+            accounted.charge == supply.charge &&
             accounted.kinetic == supply.kinetic + global_transport.kick_energy &&
-            accounted.momentum == map(+, supply.momentum, global_transport.kick_momentum) ||
-            throw(ArgumentError("mixed Hall PIC ion inventory, work or exit balance does not close"))
+            accounted.momentum == map(+, supply.momentum, global_transport.kick_momentum) || throw(
+            ArgumentError("mixed Hall PIC ion inventory, work or exit balance does not close"),
+        )
         report = (
-            field = field, exits = exited, ion_before = old, ion_after = new,
-            ion_energy_change = new.kinetic - old.kinetic, ion_energy_lost = exits.kinetic,
-            kick_energy = global_transport.kick_energy, kick_work = global_transport.kick_work,
+            field = field,
+            exits = exited,
+            ion_before = old,
+            ion_after = new,
+            ion_energy_change = new.kinetic - old.kinetic,
+            ion_energy_lost = exits.kinetic,
+            kick_energy = global_transport.kick_energy,
+            kick_work = global_transport.kick_work,
             kick_momentum = global_transport.kick_momentum,
             kick_defect = global_transport.kick_energy - global_transport.kick_work,
         )
         if injection !== nothing
-            report = merge(report, (
-                born = injection.born, ion_energy_injected = born.kinetic,
-                reservoir_draws = injection.draws,
-            ))
+            report = merge(
+                report,
+                (
+                    born = injection.born,
+                    ion_energy_injected = born.kinetic,
+                    reservoir_draws = injection.draws,
+                ),
+            )
         end
         return new, report
     end
@@ -255,10 +370,12 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     op, physics, work, old = sim.op, sim.physics, sim.work, sim.state[]
     T = typeof(old.time)
     h, time, step, floor = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
-        isfinite(dt) && dt >= zero(dt) ||
-            throw(ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"))
+        isfinite(dt) && dt >= zero(dt) || throw(
+            ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"),
+        )
         h = HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = "mixed Hall PIC")
-        HybridPlasmaPIC._particle_stored_zero(dt) || !HybridPlasmaPIC._particle_stored_zero(h) ||
+        HybridPlasmaPIC._particle_stored_zero(dt) ||
+            !HybridPlasmaPIC._particle_stored_zero(h) ||
             throw(ArgumentError("mixed Hall PIC nonzero timestep disappears in grid precision"))
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         if iszero(h)
@@ -266,15 +383,20 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
         end
         HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
         time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
-        time > old.time || throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
+        time > old.time ||
+            throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
         return h, time, step, floor
     end
     iszero(h) && return sim
     reservoir = sim.reservoir
-    plan = reservoir === nothing ? nothing : _mixed_pencil_reservoir_plan(
-        reservoir, old.reservoir_phase, h, old.totals.count, op,
-    )
-    B, pe = HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "field candidate allocation") do
+    plan =
+        reservoir === nothing ? nothing :
+        _mixed_pencil_reservoir_plan(reservoir, old.reservoir_phase, h, old.totals.count, op)
+    B, pe = HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "field candidate allocation",
+    ) do
         magnetic = ntuple(_ -> HybridPlasmaPIC.distributed_field(op), 3)
         return magnetic, work.thermal === nothing ? nothing : HybridPlasmaPIC.distributed_field(op)
     end
@@ -284,11 +406,15 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     force = _mixed_pencil_hall_electric!(B, f.n, f.ui, physics, op, work.sat.hall; pressure = pe)
     gathered = _mixed_pencil_gather_particles(op, old.species, sim.layout, force.E, B)
     retained, transport = HybridPlasmaPIC._mpi_collective_stage(
-        op.comm, _MIXED_PENCIL_PIC, "Boris kick and absorbing drift",
+        op.comm,
+        _MIXED_PENCIL_PIC,
+        "Boris kick and absorbing drift",
     ) do
         _mixed_pencil_pic_drift(old.species, gathered, h, op)
     end
-    injection = plan === nothing ? nothing : _mixed_pencil_reservoir_inject(reservoir, plan, retained, h, op)
+    injection =
+        plan === nothing ? nothing :
+        _mixed_pencil_reservoir_inject(reservoir, plan, retained, h, op)
     candidate = injection === nothing ? retained : injection.particles
     moved = _mixed_pencil_migrate_particles(op, candidate, sim.layout)
     moments = _mixed_pencil_pic_moments(op, moved, sim.layout, floor)

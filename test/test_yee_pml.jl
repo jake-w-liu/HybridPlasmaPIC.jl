@@ -68,10 +68,7 @@ function corner_loss(layer, old, new)
                 nodal = electric ? c != d : c == d
                 Q(I[d] - 1) + (nodal ? 0 : 1 // 2)
             end
-            lambda = (
-                2 * (max(0, 2 - x[1]) / 2)^2,
-                6 * (max(0, 2 - x[2]) / 2)^2,
-            )
+            lambda = (2 * (max(0, 2 - x[1]) / 2)^2, 6 * (max(0, 2 - x[2]) / 2)^2)
             loss = norm * (Q(past[c][I])^2 - Q(next[c][I])^2)
             if all(iszero, lambda)
                 inactive_unchanged &= iszero(loss)
@@ -143,16 +140,23 @@ end
     g = YeeGrid((6,), (6.0,); boundaries = (:pec,))
     vacuum = MaxwellVacuum(g)
     vacuum.fields.E[1][1] = floatmax(Float64) / 2
-    layer = init!(YeeConductiveLayer(
-        vacuum; dt = 1 / 4, cells = ((2, 0),),
-        peak_rate = ((1.0, 0.0),), face_accounting = true,
-    ))
+    layer = init!(
+        YeeConductiveLayer(
+            vacuum;
+            dt = 1 / 4,
+            cells = ((2, 0),),
+            peak_rate = ((1.0, 0.0),),
+            face_accounting = true,
+        ),
+    )
     saved = deepcopy(H._checkpoint_state(layer))
     impulse = map(a -> zeros(size(a)), vacuum.fields.E)
     impulse[1][1] = -floatmax(Float64)
-    @test_throws ArgumentError("Maxwell stage produces a nonfinite field") (
-        step_maxwell!(layer, layer.dt, impulse)
-    )
+    @test_throws ArgumentError("Maxwell stage produces a nonfinite field") (step_maxwell!(
+        layer,
+        layer.dt,
+        impulse,
+    ))
     @test layer._predamped.E[1][1] < vacuum.fields.E[1][1]
     @test isequal(H._checkpoint_state(layer), saved)
     step_maxwell!(layer, layer.dt)
@@ -174,20 +178,23 @@ function return_energy(m)
     # adjacent staggered B at every interior E sample gives a fixed monitor.
     E, B = m.fields.E[2], m.fields.B[3]
     x = only(yee_coordinates(m.g, :electric, 2))
-    return m.g.dx[1] * sum(
-        (E[i] - (B[i - 1] + B[i]) / 2)^2 / 4
-        for i = 2:(length(E) - 1) if 1 / 4 <= x[i] <= 2 / 3
-    )
+    return m.g.dx[1] *
+           sum((E[i] - (B[i-1] + B[i]) / 2)^2 / 4 for i = 2:(length(E)-1) if 1 / 4 <= x[i] <= 2 / 3)
 end
 
 @testset "Normal pulse-return comparison with a PEC termination" begin
     g = YeeGrid((128,), (1.0,); boundaries = (:pec,))
     absorbed, reference = seed_pulse(g), seed_pulse(g)
     h = 1 / 256
-    layer = init!(YeeConductiveLayer(
-        absorbed; dt = h, cells = ((0, 32),), peak_rate = ((0.0, 64.0),),
-        face_accounting = true,
-    ))
+    layer = init!(
+        YeeConductiveLayer(
+            absorbed;
+            dt = h,
+            cells = ((0, 32),),
+            peak_rate = ((0.0, 64.0),),
+            face_accounting = true,
+        ),
+    )
     initial_energy = em_field_energy(reference)
     for _ = 1:288
         step_maxwell!(reference, h)

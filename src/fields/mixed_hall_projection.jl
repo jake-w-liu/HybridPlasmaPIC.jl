@@ -312,7 +312,8 @@ function _mixed_source_scales(op)
     return _mixed_source_scales(dx, transverse)
 end
 
-_mixed_source_scales(dx, transverse) = (divergence = dx * (2 / dx + transverse), current = dx * transverse)
+_mixed_source_scales(dx, transverse) =
+    (divergence = dx * (2 / dx + transverse), current = dx * transverse)
 
 _mixed_maxabs(a) = maximum(abs, a)
 _mixed_vector_maxabs(vector) = maximum(_mixed_maxabs, vector)
@@ -329,12 +330,27 @@ function _mixed_direct_constraints(vector, op, w, relative, absolute, source)
         normal_zero &= _particle_stored_zero(vector[1][K])
     end
     return _mixed_direct_constraint_report(
-        normal_zero, div, current, _exact_rational(op.dx[1]), _mixed_source_scales(op),
-        relative, absolute, source,
+        normal_zero,
+        div,
+        current,
+        _exact_rational(op.dx[1]),
+        _mixed_source_scales(op),
+        relative,
+        absolute,
+        source,
     )
 end
 
-function _mixed_direct_constraint_report(normal_zero, div, current, dx, scales, relative, absolute, source)
+function _mixed_direct_constraint_report(
+    normal_zero,
+    div,
+    current,
+    dx,
+    scales,
+    relative,
+    absolute,
+    source,
+)
     div_tolerance = absolute + relative * scales.divergence * source
     current_tolerance = absolute + relative * scales.current * source
     return (

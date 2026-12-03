@@ -23,8 +23,13 @@ _mvm_arrays(fields::_MetalVacuumFields) = (fields.E..., fields.B...)
     difference, differenced = _mes_add(plus, -minus)
     change, multiplied = _mes_mul(factor, difference)
     value, added = _mes_add(old, change)
-    resolved = _mes_supported(old) && _mes_supported(plus) && _mes_supported(minus) &&
-               differenced && multiplied && added
+    resolved =
+        _mes_supported(old) &&
+        _mes_supported(plus) &&
+        _mes_supported(minus) &&
+        differenced &&
+        multiplied &&
+        added
     return value, resolved
 end
 
@@ -73,11 +78,21 @@ function _mvm_configuration(g, dt, c)
     ratio = Q(h) / Q(only(g.dx))
     alpha = _mvm_parameter("magnetic half-kick coefficient", _MES._from_exact(Float32, ratio / 2))
     beta = _mvm_parameter("electric coefficient", _MES._from_exact(Float32, ratio * Q(speed)^2))
-    2 * Q(alpha) * Q(beta) < 1 ||
-        throw(ArgumentError("$_MVM_CONTEXT represented coefficients exceed the strict Yee stability bound"))
+    2 * Q(alpha) * Q(beta) < 1 || throw(
+        ArgumentError(
+            "$_MVM_CONTEXT represented coefficients exceed the strict Yee stability bound",
+        ),
+    )
     return (
-        n = g.n, L = g.L, dx = g.dx, dt = h, c = speed, cfl = cfl,
-        alpha = alpha, beta = beta, stencil = :periodic_transverse_yee_kdk,
+        n = g.n,
+        L = g.L,
+        dx = g.dx,
+        dt = h,
+        c = speed,
+        cfl = cfl,
+        alpha = alpha,
+        beta = beta,
+        stencil = :periodic_transverse_yee_kdk,
     )
 end
 
@@ -93,7 +108,11 @@ function _mvm_seed(seed, n, dev, label; owner = _MVM_CONTEXT)
         foreach(array -> _mes_storage_leaf(array, n, dev; owner), seed)
         foreach(copyto!, arrays, seed)
     else
-        throw(ArgumentError("$owner $label requires two ordinary CPU or private Metal Float32 vectors"))
+        throw(
+            ArgumentError(
+                "$owner $label requires two ordinary CPU or private Metal Float32 vectors",
+            ),
+        )
     end
     return arrays
 end
@@ -141,7 +160,11 @@ half-cell faces. Seeds may be ordinary CPU or private Metal Float32 pairs.
 Omitted pairs are zero. See `docs/METAL_MAXWELL_VACUUM.md`.
 """
 function _MES.metal_maxwell_vacuum(
-    g::_MES.YeeGrid{1,Float32}; dt::Real, c::Real = 1, E = nothing, B = nothing,
+    g::_MES.YeeGrid{1,Float32};
+    dt::Real,
+    c::Real = 1,
+    E = nothing,
+    B = nothing,
 )
     cfg = _mvm_configuration(g, dt, c)
     _metal_functional() || throw(ArgumentError("$_MVM_CONTEXT requires a functional Metal device"))
@@ -150,8 +173,14 @@ function _MES.metal_maxwell_vacuum(
         fields = _MetalVacuumFields(_mvm_seed(E, n, dev, "E"), _mvm_seed(B, n, dev, "B"))
         candidate = _MetalVacuumFields(_mvm_pair(n), _mvm_pair(n))
         st = _ResidentMetalVacuum(
-            cfg, dev, fields, candidate, _MESFlag(UInt32[0]),
-            0.0f0, 0, Threads.Atomic{Bool}(false),
+            cfg,
+            dev,
+            fields,
+            candidate,
+            _MESFlag(UInt32[0]),
+            0.0f0,
+            0,
+            Threads.Atomic{Bool}(false),
         )
         _mvm_storage(st)
         _mvm_validate_fields!(st, fields, "initial fields")

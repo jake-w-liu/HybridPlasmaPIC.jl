@@ -115,7 +115,7 @@ function _tah_material_deposit!(sums, p, mesh)
             index, weight = _tah_material_term(stencil, offset)
             iszero(weight) && continue
             sums[1][index...] += weight * charge
-            for d in 1:3
+            for d = 1:3
                 sums[d+1][index...] += weight * current[d]
             end
         end

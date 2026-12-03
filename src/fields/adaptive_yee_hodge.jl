@@ -25,8 +25,7 @@ struct _AdaptiveYeeHodge
     free_vertices::BitVector
 end
 
-_ayh_direction(axis, amount) =
-    ntuple(d -> d == axis ? amount : zero(_CompositeQ), 3)
+_ayh_direction(axis, amount) = ntuple(d -> d == axis ? amount : zero(_CompositeQ), 3)
 
 function _ayh_face_corners(topology, face)
     corners = Int[]
@@ -74,8 +73,7 @@ function _ayh_electric_consistency(topology, entities, weights, desired, lengths
     # Start with tensor lumping. Its discrepancy from the face trace is a
     # balanced nodal load, which can be corrected by flows on a spanning tree.
     rows = [
-        _ayh_direction(directions[id], weights[i] * lengths[id])
-        for (i, id) in enumerate(entities)
+        _ayh_direction(directions[id], weights[i] * lengths[id]) for (i, id) in enumerate(entities)
     ]
     vertices = sort!(unique!([v for id in entities for v in topology.edges[id].vertices]))
     indices = Dict(v => i for (i, v) in enumerate(vertices))
@@ -154,7 +152,8 @@ function _amv_hodge(topology, permittivity, inverse_permeability)
     edge_lengths = [edge.upper[edge.axis] - edge.lower[edge.axis] for edge in topology.edges]
     face_sizes = [map(-, face.upper, face.lower) for face in topology.faces]
     face_areas = [
-        size[mod1(d + 1, 3)] * size[mod1(d + 2, 3)] for (d, size) in zip(face_directions, face_sizes)
+        size[mod1(d + 1, 3)] * size[mod1(d + 2, 3)] for
+        (d, size) in zip(face_directions, face_sizes)
     ]
     free_edges = trues(length(edge_directions))
     free_faces = trues(length(face_directions))
@@ -162,12 +161,12 @@ function _amv_hodge(topology, permittivity, inverse_permeability)
 
     lengths = map(_exact_rational, topology.L)
     cell_sizes = [
-        ntuple(d -> lengths[d] / (BigInt(topology.nbase[d]) << address[1]), 3)
-        for address in topology.addresses
+        ntuple(d -> lengths[d] / (BigInt(topology.nbase[d]) << address[1]), 3) for
+        address in topology.addresses
     ]
     cell_centers = [
-        ntuple(d -> size[d] * (BigInt(address[2][d]) - 1) + size[d] / 2, 3)
-        for (size, address) in zip(cell_sizes, topology.addresses)
+        ntuple(d -> size[d] * (BigInt(address[2][d]) - 1) + size[d] / 2, 3) for
+        (size, address) in zip(cell_sizes, topology.addresses)
     ]
     electric_weights = [Dict{Int,_CompositeQ}() for _ in cell_sizes]
     electric_traces = [Dict{Int,_AdaptiveYeeVector}() for _ in cell_sizes]
@@ -220,7 +219,8 @@ function _amv_hodge(topology, permittivity, inverse_permeability)
         )
 
         face_ids = [id for (id, _) in faces]
-        face_weights = [cell_sizes[cell][face_directions[id]] / (2face_areas[id]) for id in face_ids]
+        face_weights =
+            [cell_sizes[cell][face_directions[id]] / (2face_areas[id]) for id in face_ids]
         face_rows = _AdaptiveYeeVector[]
         for (id, sign) in faces
             axis, point = face_directions[id], face_centers[id]
@@ -297,8 +297,9 @@ end
 _ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
 function _ayh_inverse(hodge, free, rhs, scales = hodge.scales)
-    diagonal = scales === hodge.scales ? hodge.diagonal :
-               _ayh_reference_diagonal(hodge.blocks, length(hodge.diagonal), scales)
+    diagonal =
+        scales === hodge.scales ? hodge.diagonal :
+        _ayh_reference_diagonal(hodge.blocks, length(hodge.diagonal), scales)
     if hodge.lumped
         return [free[i] ? rhs[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
     end

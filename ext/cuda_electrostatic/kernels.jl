@@ -13,7 +13,8 @@ function _ces_deposit!(status, raw, x, weight, L, dx, n, count)
         for o = 1:2
             factor = weights[o]
             value = CUDA.mul_rn(w, factor)
-            if !_ch_supported(factor) || !_ch_supported(value) ||
+            if !_ch_supported(factor) ||
+               !_ch_supported(value) ||
                _CH._deposition_product_lost(w, factor, value)
                 _ch_flag!(status, 5, p, o)
                 return nothing
@@ -29,10 +30,11 @@ function _ces_accumulate!(status, rho, raw, charge, dx, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            value, lost =
-                _CH._moment_candidate(raw[i], 1.0, dx, Val(:postscale), _CUDARNOps())
+            value, lost = _CH._moment_candidate(raw[i], 1.0, dx, Val(:postscale), _CUDARNOps())
             part = _CH._charge_moment_parts(rho[i], charge, value, _CUDARNOps())
-            if lost || !_ch_supported(value) || !_ch_supported(part.increment) ||
+            if lost ||
+               !_ch_supported(value) ||
+               !_ch_supported(part.increment) ||
                _CH._deposition_product_lost(charge, value, part.increment) ||
                !_ch_supported(part.value)
                 _ch_flag!(status, 5, i, 1)
@@ -53,7 +55,8 @@ end
         @inbounds value = field[node]
         factor = weights[o]
         product = CUDA.mul_rn(value, factor)
-        if !_ch_supported(factor) || !_ch_supported(product) ||
+        if !_ch_supported(factor) ||
+           !_ch_supported(product) ||
            _CH._deposition_product_lost(value, factor, product)
             return (0.0, false)
         end
@@ -86,7 +89,8 @@ function _ces_kick_drift!(status, xnew, vxnew, x, vx, Ex, kick, h, L, dx, n, cou
             end
             displacement = CUDA.mul_rn(h, half)
             endpoint = CUDA.add_rn(x[p], displacement)
-            if !_ch_supported(displacement) || !_ch_supported(endpoint) ||
+            if !_ch_supported(displacement) ||
+               !_ch_supported(endpoint) ||
                _CH._deposition_product_lost(h, half, displacement)
                 _ch_flag!(status, 4, p, 2)
                 return nothing
@@ -134,7 +138,8 @@ function _ces_poisson_mode!(status, out, charge, multiplier, count)
             else
                 real_part = CUDA.mul_rn(-imag(value), coefficient)
                 imaginary_part = CUDA.mul_rn(real(value), coefficient)
-                if !_ch_supported(real_part) || !_ch_supported(imaginary_part) ||
+                if !_ch_supported(real_part) ||
+                   !_ch_supported(imaginary_part) ||
                    _CH._deposition_product_lost(imag(value), coefficient, real_part) ||
                    _CH._deposition_product_lost(real(value), coefficient, imaginary_part)
                     _ch_flag!(status, 8, i, 2)

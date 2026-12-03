@@ -1,11 +1,21 @@
 # Raw quantities are ordered to match shock_perp.cxx. Both codes use n₀=B₀=v_A=m_i=q_i=1.
-const _SHOCK_RAW_COLUMNS = (
-    "n_i", "Bx", "By", "Bz", "mx", "my", "mz",
-    "Txx", "Tyy", "Tzz", "Txy", "Tyz", "Tzx", "pe",
-)
+const _SHOCK_RAW_COLUMNS =
+    ("n_i", "Bx", "By", "Bz", "mx", "my", "mz", "Txx", "Tyy", "Tzz", "Txy", "Tyz", "Tzx", "pe")
 const _SHOCK_PROFILE_COLUMNS = (
-    "n_i", "Bx", "By", "Bz", "ux_shock", "uy", "uz",
-    "Pxx", "Pyy", "Pzz", "Pxy", "Pyz", "Pzx", "pe",
+    "n_i",
+    "Bx",
+    "By",
+    "Bz",
+    "ux_shock",
+    "uy",
+    "uz",
+    "Pxx",
+    "Pyy",
+    "Pzz",
+    "Pxy",
+    "Pyz",
+    "Pzx",
+    "pe",
 )
 const _SHOCK_PROFILE_LENGTH = length(_SHOCK_RAW_COLUMNS)
 const _SHOCK_PROFILE_TIMES = 12:20
@@ -44,8 +54,7 @@ function _read_vpic_shock_history(path)
         end
         rows += 1
     end
-    rows == nx * (nsteps ÷ stride + 1) ||
-        error("Incomplete Hybrid-VPIC profile history in $path")
+    rows == nx * (nsteps ÷ stride + 1) || error("Incomplete Hybrid-VPIC profile history in $path")
     return history
 end
 
@@ -61,9 +70,8 @@ function _local_shock_profile(t, sh, ps, half_dt)
         ex = wa * sh.Ex[a] + wb * sh.Ex[b]
         ey = wa * sh.Ey[a] + wb * sh.Ey[b]
         bz = wa * sh.Bz[a] + wb * sh.Bz[b]
-        vx, vy, vz = boris_kick(
-            ps.v[1][p], ps.v[2][p], ps.v[3][p], ex, ey, 0.0, 0.0, 0.0, bz, 1.0, half_dt,
-        )
+        vx, vy, vz =
+            boris_kick(ps.v[1][p], ps.v[2][p], ps.v[3][p], ex, ey, 0.0, 0.0, 0.0, bz, 1.0, half_dt)
         moments = (1.0, vx, vy, vz, vx^2, vy^2, vz^2, vx * vy, vy * vz, vz * vx)
         w = ps.weight[p]
         for (i, shape) in ((a, wa), (b, wb))
@@ -77,7 +85,7 @@ function _local_shock_profile(t, sh, ps, half_dt)
     for i in axes(raw, 2)
         inv_volume = inv(sh.s.H[i])
         raw[1, i] *= inv_volume
-        for j in 5:13
+        for j = 5:13
             raw[j, i] *= inv_volume
         end
     end
@@ -92,8 +100,11 @@ function _shock_profile_front(profile::_ShockProfileSnapshot)
     upstream = searchsortedfirst(x, 0.92 * last(x))
     from = searchsortedfirst(x, first(x) + 10.0)
     from < upstream < length(x) || error("Insufficient interior for alignment at t=$(profile.time)")
-    level = (maximum(@view bz[from:(upstream-1)]) +
-             sum(@view bz[upstream:end]) / (length(bz) - upstream + 1)) / 2
+    level =
+        (
+            maximum(@view bz[from:(upstream-1)]) +
+            sum(@view bz[upstream:end]) / (length(bz) - upstream + 1)
+        ) / 2
     for i = (upstream-1):-1:from
         if bz[i] >= level > bz[i+1]
             return x[i] + (x[i+1] - x[i]) * (bz[i] - level) / (bz[i] - bz[i+1])
@@ -126,8 +137,7 @@ function _shock_frame_values(profile::_ShockProfileSnapshot, x, speed)
     n > 0 && pe >= 0 || error("Unphysical density or electron pressure at t=$(profile.time), x=$x")
     ux, uy, uz = mx / n, my / n, mz / n
     pxx, pyy, pzz = muladd(-mx, ux, txx), muladd(-my, uy, tyy), muladd(-mz, uz, tzz)
-    min(pxx, pyy, pzz) >= 0 ||
-        error("Negative diagonal ion pressure at t=$(profile.time), x=$x")
+    min(pxx, pyy, pzz) >= 0 || error("Negative diagonal ion pressure at t=$(profile.time), x=$x")
     pxy, pyz, pzx = muladd(-mx, uy, txy), muladd(-my, uz, tyz), muladd(-mz, ux, tzx)
     result = (n, bx, by, bz, ux - speed, uy, uz, pxx, pyy, pzz, pxy, pyz, pzx, pe)
     all(isfinite, result) || error("Nonfinite derived shock profile at t=$(profile.time), x=$x")
@@ -151,27 +161,43 @@ function _write_shock_profile_comparison(artifact_dir, id, local_history, extern
     nt = length(external)
     local_aligned = Array{Float64,3}(undef, _SHOCK_PROFILE_LENGTH, length(samples), nt)
     external_aligned = similar(local_aligned)
-    for j in 1:nt, (i, distance) in enumerate(samples)
+    for j = 1:nt, (i, distance) in enumerate(samples)
         local_aligned[:, i, j] .=
             _shock_frame_values(local_history[j], local_frame.x[j] + distance, local_frame.speed)
         external_aligned[:, i, j] .=
             _shock_frame_values(external[j], external_frame.x[j] + distance, external_frame.speed)
     end
-    raw_rows = ((s.time, s.x[i], Tuple(@view s.raw[:, i])...) for s in local_history for i in eachindex(s.x))
-    _write_csv(joinpath(artifact_dir, "${id}_local_raw_profiles.csv"), ("time_Omega_ci", "x_di", _SHOCK_RAW_COLUMNS...), raw_rows)
+    raw_rows = (
+        (s.time, s.x[i], Tuple(@view s.raw[:, i])...) for s in local_history for
+        i in eachindex(s.x)
+    )
+    _write_csv(
+        joinpath(artifact_dir, "${id}_local_raw_profiles.csv"),
+        ("time_Omega_ci", "x_di", _SHOCK_RAW_COLUMNS...),
+        raw_rows,
+    )
 
     aligned_rows = (
-        (name, frame.t[j], x, Tuple(@view aligned[:, i, j])...) for
-        (name, frame, aligned) in (("local", local_frame, local_aligned), ("hybridvpic", external_frame, external_aligned))
-        for j in 1:nt for (i, x) in enumerate(samples)
+        (name, frame.t[j], x, Tuple(@view aligned[:, i, j])...) for (name, frame, aligned) in (
+            ("local", local_frame, local_aligned),
+            ("hybridvpic", external_frame, external_aligned),
+        ) for j = 1:nt for (i, x) in enumerate(samples)
     )
-    _write_csv(joinpath(artifact_dir, "${id}_aligned_profiles.csv"),
-        ("code", "time_Omega_ci", "x_from_front_di", _SHOCK_PROFILE_COLUMNS...), aligned_rows)
+    _write_csv(
+        joinpath(artifact_dir, "${id}_aligned_profiles.csv"),
+        ("code", "time_Omega_ci", "x_from_front_di", _SHOCK_PROFILE_COLUMNS...),
+        aligned_rows,
+    )
 
-    front_rows = ((name, frame.t[j], frame.x[j], frame.speed, frame.front_rms) for
-        (name, frame) in (("local", local_frame), ("hybridvpic", external_frame)) for j in 1:nt)
-    _write_csv(joinpath(artifact_dir, "${id}_front_history.csv"),
-        ("code", "time_Omega_ci", "x_front_di", "fitted_speed_vA", "position_fit_rms_di"), front_rows)
+    front_rows = (
+        (name, frame.t[j], frame.x[j], frame.speed, frame.front_rms) for
+        (name, frame) in (("local", local_frame), ("hybridvpic", external_frame)) for j = 1:nt
+    )
+    _write_csv(
+        joinpath(artifact_dir, "${id}_front_history.csv"),
+        ("code", "time_Omega_ci", "x_front_di", "fitted_speed_vA", "position_fit_rms_di"),
+        front_rows,
+    )
 
     # Frame-paired temporal RMS discrepancy and each run's temporal sample deviation.
     summaries = Iterators.product(eachindex(samples), eachindex(_SHOCK_PROFILE_COLUMNS))
@@ -179,11 +205,22 @@ function _write_shock_profile_comparison(artifact_dir, id, local_history, extern
         la = @view local_aligned[k, i, :]
         ea = @view external_aligned[k, i, :]
         lm, em = sum(la) / nt, sum(ea) / nt
-        ls, es = sqrt(sum(y -> (y - lm)^2, la) / (nt - 1)), sqrt(sum(y -> (y - em)^2, ea) / (nt - 1))
+        ls, es =
+            sqrt(sum(y -> (y - lm)^2, la) / (nt - 1)), sqrt(sum(y -> (y - em)^2, ea) / (nt - 1))
         rms = sqrt(sum(abs2, la .- ea) / nt)
         (samples[i], _SHOCK_PROFILE_COLUMNS[k], lm, ls, em, es, rms)
     end
-    return _write_csv(joinpath(artifact_dir, "${id}_profile_summary.csv"),
-        ("x_from_front_di", "observable", "local_mean", "local_std", "hybridvpic_mean", "hybridvpic_std", "paired_rms"),
-        summary_rows)
+    return _write_csv(
+        joinpath(artifact_dir, "${id}_profile_summary.csv"),
+        (
+            "x_from_front_di",
+            "observable",
+            "local_mean",
+            "local_std",
+            "hybridvpic_mean",
+            "hybridvpic_std",
+            "paired_rms",
+        ),
+        summary_rows,
+    )
 end

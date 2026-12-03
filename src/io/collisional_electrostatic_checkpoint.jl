@@ -60,13 +60,15 @@ function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVec
 end
 
 function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) where {D,T}
-    fields = _collisional_espic_synchronous(st) ?
-             (_COLLISIONAL_ESPIC_CHECKPOINT_FIELDS..., :source_last_dt) :
-             _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS
+    fields =
+        _collisional_espic_synchronous(st) ?
+        (_COLLISIONAL_ESPIC_CHECKPOINT_FIELDS..., :source_last_dt) :
+        _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS
     _validate_checkpoint_container(s, fields)
     policy = _collisional_espic_checkpoint_policy(st)
     s.integrator === :collisional_espic &&
-        s.schema === policy.schema && s.split_policy === policy.split ||
+        s.schema === policy.schema &&
+        s.split_policy === policy.split ||
         throw(ArgumentError("unsupported collisional ES checkpoint schema or split policy"))
     s.collision_position_policy === policy.position &&
         s.collision_velocity_policy === policy.velocity ||

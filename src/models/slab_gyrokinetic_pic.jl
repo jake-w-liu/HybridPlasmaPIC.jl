@@ -86,9 +86,8 @@ struct _SlabPitchReport
     parallel_impulse::_SlabPitchQ
 end
 
-_sg_zero_pitch_report() = _SlabPitchReport(
-    (0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ),
-)
+_sg_zero_pitch_report() =
+    _SlabPitchReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
 
 struct _SlabPitchDiffusion{T}
     rate::T
@@ -147,15 +146,11 @@ struct _SlabGyroVectorMirror{T}
 end
 
 const _SlabPolarizationQ = Rational{BigInt}
-const _SlabPolarizationRow = NamedTuple{
-    (:z_gradient, :in_plane_weight, :y_stiffness),
-    NTuple{3,_SlabPolarizationQ},
-}
+const _SlabPolarizationRow =
+    NamedTuple{(:z_gradient, :in_plane_weight, :y_stiffness),NTuple{3,_SlabPolarizationQ}}
 
-const _SlabVectorPolarizationRow = NamedTuple{
-    (:xx, :xy, :xz, :yy, :yz, :zz),
-    NTuple{6,_SlabPolarizationQ},
-}
+const _SlabVectorPolarizationRow =
+    NamedTuple{(:xx, :xy, :xz, :yy, :yz, :zz),NTuple{6,_SlabPolarizationQ}}
 
 struct _SlabGyroPolarization{T,R}
     rows::Vector{R}
@@ -169,11 +164,8 @@ struct _SlabGyroPolarization{T,R}
     solver::Krylov.CgWorkspace{T,T,Vector{T}}
 end
 
-const _SlabGyroInventory = @NamedTuple{
-    charge::Rational{BigInt}
-    mass::Rational{BigInt}
-    ne0::Rational{BigInt}
-}
+const _SlabGyroInventory =
+    @NamedTuple{charge::Rational{BigInt}; mass::Rational{BigInt}; ne0::Rational{BigInt}}
 
 function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
     isfinite(rate) && rate >= 0 ||
@@ -185,7 +177,8 @@ function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
         rng === nothing || throw(ArgumentError("a collision RNG requires a positive pitch rate"))
         return nothing
     end
-    rng isa Random.Xoshiro || throw(ArgumentError("active pitch diffusion requires an explicit Xoshiro"))
+    rng isa Random.Xoshiro ||
+        throw(ArgumentError("active pitch diffusion requires an explicit Xoshiro"))
     _validate_collisional_rng(rng)
     return _SlabPitchDiffusion{T}(
         stored,
@@ -294,8 +287,9 @@ function _sg_population(p::GyrocentreSet{T}; values = true) where {T}
     N = nparticles(p)
     all(a -> length(a) == N, _sg_arrays(p)) ||
         throw(DimensionMismatch("gyrocentre component counts differ"))
-    isfinite(p.q) && !iszero(p.q) && isfinite(p.m) && p.m > 0 ||
-        throw(ArgumentError("gyrocentre charge must be finite and nonzero and mass finite and positive"))
+    isfinite(p.q) && !iszero(p.q) && isfinite(p.m) && p.m > 0 || throw(
+        ArgumentError("gyrocentre charge must be finite and nonzero and mass finite and positive"),
+    )
     if values
         all(a -> all(isfinite, a), (p.X..., p.vpar, p.mu, p.weight)) ||
             throw(ArgumentError("gyrocentre physical values must be finite"))
@@ -393,7 +387,8 @@ function _sg_geometry(st)
         else
             _stored_positive(amplitude)
         end
-        isfinite(amplitude) && active &&
+        isfinite(amplitude) &&
+            active &&
             st.mirror.wavenumber == _exact_rational(2π) / _exact_rational(st.g.L[3]) ||
             throw(ArgumentError("gyrokinetic mirror configuration changed"))
         length(st.mirror.rings) == length(st._counts) &&
@@ -533,7 +528,8 @@ function SlabGyrokineticPIC(
     charge = _require_finite_positive_real("e", e, T)
     kinetic = permittivity !== nothing
     temp, epsilon = if kinetic
-        Te === nothing || throw(ArgumentError("kinetic gyrokinetic electrons use permittivity without Te"))
+        Te === nothing ||
+            throw(ArgumentError("kinetic gyrokinetic electrons use permittivity without Te"))
         permittivity > 0 || throw(ArgumentError("permittivity must be strictly positive"))
         zero(T), _require_finite_positive_real("permittivity", permittivity, T)
     else
@@ -551,11 +547,17 @@ function SlabGyrokineticPIC(
     Q = _exact_rational
     inventory = _sg_inventory(owners, g, charge)
     if kinetic
-        inventory.mass > 0 && iszero(inventory.charge) ||
-            throw(ArgumentError("kinetic gyrocentre populations require exact neutrality and positive total mass"))
+        inventory.mass > 0 && iszero(inventory.charge) || throw(
+            ArgumentError(
+                "kinetic gyrocentre populations require exact neutrality and positive total mass",
+            ),
+        )
     else
-        all(p -> p.q > 0, owners) && inventory.charge > 0 ||
-            throw(ArgumentError("adiabatic electrons require positive-ion gyrocentres with positive full-f number"))
+        all(p -> p.q > 0, owners) && inventory.charge > 0 || throw(
+            ArgumentError(
+                "adiabatic electrons require positive-ion gyrocentres with positive full-f number",
+            ),
+        )
     end
     chi = _from_exact(T, inventory.mass / (_sg_volume(g) * Q(B)^2))
     alpha = kinetic ? zero(T) : _from_exact(T, Q(charge)^2 * inventory.ne0 / Q(temp))
@@ -585,10 +587,14 @@ function SlabGyrokineticPIC(
         nothing, _sg_pair_setup(T, pair_collision_rate, collision_rng, owners, counts, g, mirror)
     end
     if permeability !== nothing
-        kinetic && mirror === nothing && pitch === nothing && polarization === :local_perpendicular ||
-            throw(ArgumentError(
+        kinetic &&
+            mirror === nothing &&
+            pitch === nothing &&
+            polarization === :local_perpendicular || throw(
+            ArgumentError(
                 "electromagnetic slab requires kinetic electrons, a constant guide, fixed moments and paired polarization",
-            ))
+            ),
+        )
     end
     electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol)
     tensor = if polarization === :reference
@@ -612,7 +618,9 @@ function SlabGyrokineticPIC(
             all(==(1), Tuple(I)) && continue
             value = _from_exact(T, sum(_sg_mode_operators(g, I, χ, α, ε)))
             isfinite(value) && value >= floatmin(T) || throw(
-                ArgumentError("gyrokinetic non-DC field symbols must be positive finite normal values"),
+                ArgumentError(
+                    "gyrokinetic non-DC field symbols must be positive finite normal values",
+                ),
             )
             lambda[I] = value
             gain = max(gain, inv(value))
@@ -676,7 +684,8 @@ end
 function _sg_mirror_amplitude(::Type{T}, name, input) where {T}
     input >= 0 || throw(ArgumentError("$name must be nonnegative"))
     amplitude = _require_finite_nonnegative_real(name, input, T)
-    iszero(amplitude) && !iszero(input) &&
+    iszero(amplitude) &&
+        !iszero(input) &&
         throw(ArgumentError("positive $name must survive grid conversion"))
     return amplitude
 end
@@ -762,8 +771,14 @@ function _sg_mirror_field(mirror::_SlabGyroVectorMirror, z::T, length_z::T, B0::
     base = Q(B0)
     B = base * metric
     return _SlabGyroVectorField(
-        B, base^2 * metric2, B * change, direction, curl, (v * du - u * dv) / metric2,
-        (first, second), (dfirst, dsecond),
+        B,
+        base^2 * metric2,
+        B * change,
+        direction,
+        curl,
+        (v * du - u * dv) / metric2,
+        (first, second),
+        (dfirst, dsecond),
     )
 end
 
@@ -811,8 +826,7 @@ function _sg_polarization_coefficients(g, mirror, chi, alpha, epsilon)
     χ, α = Q(chi), Q(alpha)
     row_type = mirror isa _SlabGyroVectorMirror ? _SlabVectorPolarizationRow : _SlabPolarizationRow
     rows = row_type[
-        _sg_polarization_row(mirror, 2 * Q(k - 1) / g.n[3], χ, inverse_spacing)
-        for k in 1:g.n[3]
+        _sg_polarization_row(mirror, 2 * Q(k - 1) / g.n[3], χ, inverse_spacing) for k = 1:g.n[3]
     ]
     x_gradient = inverse_spacing[1]
     polarization_upper = 4χ * sum(abs2, inverse_spacing)
@@ -825,8 +839,7 @@ function _sg_polarization_coefficients(g, mirror, chi, alpha, epsilon)
     end
     # On zero-mean x-only fields, 4 sin(π/nx)^2 >= 16/nx^2. Both
     # oriented difference sets contribute the same x-only quadratic.
-    zonal_lower = 2 * minimum(row -> _sg_zonal_row(row, x_gradient), rows) *
-                  (Q(4) / g.n[1])^2
+    zonal_lower = 2 * minimum(row -> _sg_zonal_row(row, x_gradient), rows) * (Q(4) / g.n[1])^2
     # Split any zero-mean field into its x-only and P_yz parts. The squared
     # triangle bound gives ||v_zonal||² <= 2*(Qpol(v) + upper*||P_yz v||²)/zonal_lower.
     minimum_eigenvalue = min(zonal_lower / 2, α / (1 + 2 * polarization_upper / zonal_lower))
@@ -853,8 +866,21 @@ end
 function _sg_polarization_arrays(w::_SlabGyroPolarization)
     s = w.solver
     return (
-        w.rows, w.potential, w.action, w.rhs, s.Δx, s.x, s.r, s.npc_dir, s.p, s.Ap, s.z,
-        s.stats.residuals, s.stats.Aresiduals, s.stats.qvals, s.stats.Acond,
+        w.rows,
+        w.potential,
+        w.action,
+        w.rhs,
+        s.Δx,
+        s.x,
+        s.r,
+        s.npc_dir,
+        s.p,
+        s.Ap,
+        s.z,
+        s.stats.residuals,
+        s.stats.Aresiduals,
+        s.stats.qvals,
+        s.stats.Acond,
     )
 end
 
@@ -865,8 +891,10 @@ function _validate_sg_polarization(st)
         throw(ArgumentError("gyrokinetic local polarization coefficients changed"))
     s, n = w.solver, length(g.cbuf)
     size(w.potential) == size(w.action) == g.n &&
-        s.m == s.n == n && all(a -> length(a) == n, (w.rhs, s.x, s.r, s.p, s.Ap)) &&
-        all(isempty, (s.Δx, s.npc_dir, s.z)) && !s.warm_start ||
+        s.m == s.n == n &&
+        all(a -> length(a) == n, (w.rhs, s.x, s.r, s.p, s.Ap)) &&
+        all(isempty, (s.Δx, s.npc_dir, s.z)) &&
+        !s.warm_start ||
         throw(DimensionMismatch("gyrokinetic local polarization workspace layout changed"))
     return nothing
 end
@@ -897,7 +925,11 @@ function _sg_apply_local_polarization!(w::_SlabGyroPolarization, g)
         iz = CartesianIndex(i, j, mod1(k + shift, nz))
         center = values[I]
         tx, ty, tz = _sg_polarization_transfer(
-            w.rows[k], w.x_gradient, values[ix] - center, values[iy] - center, values[iz] - center,
+            w.rows[k],
+            w.x_gradient,
+            values[ix] - center,
+            values[iy] - center,
+            values[iz] - center,
         )
         out[I] -= tx + ty + tz
         out[ix] += tx
@@ -958,7 +990,8 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabPolarizationOperator{T}, x::
     mean = sum(w.potential) / length(w.potential)
     for i in eachindex(out)
         out[i] = _from_exact(T, w.action[i] / w.scale + mean)
-        isfinite(out[i]) || throw(ArgumentError("gyrokinetic local polarization action exceeds range"))
+        isfinite(out[i]) ||
+            throw(ArgumentError("gyrokinetic local polarization action exceeds range"))
     end
     return out
 end
@@ -972,7 +1005,8 @@ function _sg_local_residual!(st)
     # The exact volume-average absolute residual bounds all normalized Fourier
     # components. Check both nodal storage and the original adjoint ring rows.
     mean = _exact_float_sum(w.rho) / n
-    represented = sum(i -> abs(data.action[i] - (_exact_rational(w.rho[i]) - mean)), eachindex(w.rho)) / n
+    represented =
+        sum(i -> abs(data.action[i] - (_exact_rational(w.rho[i]) - mean)), eachindex(w.rho)) / n
     st.electromagnetic === nothing && return represented
     source = w.rho_exact
     source_mean = sum(source) / n
@@ -994,12 +1028,20 @@ function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii, moments = st._m
             parallel = _sg_parallel_Bstar(field, coefficient)
             Bstar = map(
                 (b, curl) -> field.B * b + coefficient * curl,
-                field.direction, field.curl_direction,
+                field.direction,
+                field.curl_direction,
             )
             return _SlabGyroVectorMirrorRing(X, radius, mu, field, Bstar, parallel)
         end
         return _SlabGyroMirrorRing(
-            X, radius, mu, field.B, field.derivative_B, field.bx, field.bz, field.frame_turn,
+            X,
+            radius,
+            mu,
+            field.B,
+            field.derivative_B,
+            field.bx,
+            field.bz,
+            field.frame_turn,
         )
     end
     radius = radii[k][p]
@@ -1338,8 +1380,9 @@ function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) 
         data.potential[i] = Q(w.rho[i]) - mean
     end
     magnitude = maximum(abs, data.potential) / data.scale
-    power = iszero(magnitude) ? 0 :
-            ndigits(numerator(magnitude); base = 2) - ndigits(denominator(magnitude); base = 2)
+    power =
+        iszero(magnitude) ? 0 :
+        ndigits(numerator(magnitude); base = 2) - ndigits(denominator(magnitude); base = 2)
     # Keep the largest normalized RHS component in [1/2, 2) so CG's first
     # dot product cannot mistake a small nonzero physical source for zero.
     potential_scale = _em_power_of_two(power)
@@ -1349,8 +1392,9 @@ function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) 
     end
     # The constant projector in the candidate operator only fixes the gauge.
     # The physical residual below excludes it and uses the exact original RHS.
-    tolerance = (Q(st.field_atol) + Q(st.field_rtol) * _sg_source_norm(st, source_scale)) /
-                (2 * source_scale_exact)
+    tolerance =
+        (Q(st.field_atol) + Q(st.field_rtol) * _sg_source_norm(st, source_scale)) /
+        (2 * source_scale_exact)
     atol = _from_exact(T, tolerance)
     if !isfinite(atol)
         atol = floatmax(T)
@@ -1406,13 +1450,15 @@ function _sg_field_receipt(st::SlabGyrokineticPIC{T}, source_scale, phi_scale) w
     end
     tolerance = Q(st.field_atol) + Q(st.field_rtol) * source_norm
     if residual > tolerance
-        message = data === nothing ? "gyrokinetic potential failed its fresh modal field residual" :
-                  "gyrokinetic potential failed its fresh original tensor residual"
+        message =
+            data === nothing ? "gyrokinetic potential failed its fresh modal field residual" :
+            "gyrokinetic potential failed its fresh original tensor residual"
         throw(ArgumentError(message))
     end
-    gauge = data === nothing ?
-            max(abs(Q(real(w.phihat[1]))), abs(Q(imag(w.phihat[1])))) * Q(phi_scale) / N :
-            abs(_exact_float_sum(w.phi)) / N
+    gauge =
+        data === nothing ?
+        max(abs(Q(real(w.phihat[1]))), abs(Q(imag(w.phihat[1])))) * Q(phi_scale) / N :
+        abs(_exact_float_sum(w.phi)) / N
     gauge_tolerance = Q(st.field_atol) / minimum_symbol + Q(st.field_rtol) * potential_norm
     gauge <= gauge_tolerance ||
         throw(ArgumentError("gyrokinetic potential failed its zero-mean gauge gate"))
@@ -1422,14 +1468,19 @@ function _sg_field_receipt(st::SlabGyrokineticPIC{T}, source_scale, phi_scale) w
         density_factor, response_factor = α / Q(st.e), Q(st.e) / Q(st.Te)
         for i = 1:g.n[1]
             mean_phi =
-                sum((Q(w.phi[i, j, k]) for j = 1:g.n[2], k = 1:g.n[3]); init = zero(Rational{BigInt})) /
-                (g.n[2] * g.n[3])
+                sum(
+                    (Q(w.phi[i, j, k]) for j = 1:g.n[2], k = 1:g.n[3]);
+                    init = zero(Rational{BigInt}),
+                ) / (g.n[2] * g.n[3])
             for j = 1:g.n[2], k = 1:g.n[3]
                 response = Q(w.phi[i, j, k]) - mean_phi
                 density = inventory.ne0 + density_factor * response
                 materialized = _from_exact(T, density)
-                density > 0 && isfinite(materialized) && materialized > 0 ||
-                    throw(ArgumentError("linear adiabatic electron density must remain finite and strictly positive"))
+                density > 0 && isfinite(materialized) && materialized > 0 || throw(
+                    ArgumentError(
+                        "linear adiabatic electron density must remain finite and strictly positive",
+                    ),
+                )
                 amplitude = max(amplitude, abs(response_factor * response))
             end
         end
@@ -1522,7 +1573,13 @@ function _sg_characteristic(
 end
 
 function _sg_characteristic(
-    st::SlabGyrokineticPIC{T}, ring::_SlabGyroVectorMirrorRing, k, v, gx, gy, gz,
+    st::SlabGyrokineticPIC{T},
+    ring::_SlabGyroVectorMirrorRing,
+    k,
+    v,
+    gx,
+    gy,
+    gz,
 ) where {T}
     Q = _exact_rational
     q, m = map(Q, st._qm[k])
@@ -1553,7 +1610,7 @@ function _sg_rhs!(out, st::SlabGyrokineticPIC{T}, stage, radii, moments) where {
         end
         all(isfinite, rate) ||
             throw(ArgumentError("gyrocentre characteristic rate is not representable"))
-        for d in 1:3
+        for d = 1:3
             out[k].X[d][p] = rate[d]
         end
         out[k].vpar[p] = rate[4]
@@ -1590,7 +1647,18 @@ function _sg_wrap!(stage, g)
     end
     return nothing
 end
-function _sg_publish!(st, stage, rho, phi, time, step, h, report; em_report = nothing, em_energy = nothing)
+function _sg_publish!(
+    st,
+    stage,
+    rho,
+    phi,
+    time,
+    step,
+    h,
+    report;
+    em_report = nothing,
+    em_energy = nothing,
+)
     em = st.electromagnetic
     if em !== nothing
         em_report isa _SlabEMReport && em_energy isa _SlabEMEnergy ||
@@ -1638,7 +1706,8 @@ function _sg_pitch_row(::Type{T}, v, mu, mass, B, loss, cosine) where {T}
     vperp2 = mu_scale * mu0
     speed2 = v0^2 + vperp2
     transverse2 = loss * (2 - loss) * vperp2
-    transverse = iszero(transverse2) ? zero(speed2) :
+    transverse =
+        iszero(transverse2) ? zero(speed2) :
         _scaled_positive_rational_root(T, transverse2, RoundDown)
     target = (1 - loss) * v0 + transverse * Q(cosine)
     next_v = _from_exact(T, target)
@@ -1663,7 +1732,12 @@ end
 _sg_collision_law(::Type{T}, work::_SlabPitchDiffusion, h) where {T} =
     _sg_pitch_law(T, work.rate, h)
 
-function _sg_stage_collision!(st::SlabGyrokineticPIC{T}, stage, work::_SlabPitchDiffusion, law) where {T}
+function _sg_stage_collision!(
+    st::SlabGyrokineticPIC{T},
+    stage,
+    work::_SlabPitchDiffusion,
+    law,
+) where {T}
     Q = _exact_rational
     count = 0
     radius_changed = false
@@ -1676,7 +1750,8 @@ function _sg_stage_collision!(st::SlabGyrokineticPIC{T}, stage, work::_SlabPitch
         Q(rand(work.trial_rng, T)) < law.probability || continue
         cosine = cospi(T(2) * rand(work.trial_rng, T))
         abs(cosine) <= 1 || throw(ArgumentError("pitch diffusion azimuth is not valid"))
-        field = mirror === nothing ? nothing :
+        field =
+            mirror === nothing ? nothing :
             _sg_mirror_field(mirror, stage[k].X[3][p], st.g.L[3], st.B0)
         B = field === nothing ? reference_B : field.B
         next_v, next_mu = _sg_pitch_row(T, v, mu, ps.m, B, law.loss, cosine)
@@ -1708,7 +1783,10 @@ function _sg_stage_collision!(st::SlabGyrokineticPIC{T}, stage, work::_SlabPitch
 end
 
 _sg_collision_receipt(::_SlabPitchDiffusion, first, second, field_change) = _SlabPitchReport(
-    (first.count, second.count), first.energy + second.energy, field_change, first.impulse + second.impulse,
+    (first.count, second.count),
+    first.energy + second.energy,
+    field_change,
+    first.impulse + second.impulse,
 )
 
 # Called only after marker, phase, field, history and RNG validation. Fixed
@@ -1780,7 +1858,9 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
             zero(T),
             0,
             zero(T),
-            report; em_report, em_energy,
+            report;
+            em_report,
+            em_energy,
         )
     finally
         _sg_release(st)
@@ -1825,8 +1905,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             _sg_activate_collision!(st, collision)
             first = _sg_stage_collision!(st, w.old, collision, law)
             before = if first.radius_changed
-                initial_scale = st.polarization === nothing ?
-                    _sg_fft!(w.phihat, st.phi, st.g, one(T)) : one(T)
+                initial_scale =
+                    st.polarization === nothing ? _sg_fft!(w.phihat, st.phi, st.g, one(T)) : one(T)
                 sum(_sg_field_energy(st, initial_scale, st.phi))
             else
                 zero(_SlabPitchQ)
@@ -1837,7 +1917,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         first_interval = if opening === nothing
             nothing
         else
-            work = opening.first.radius_changed ?
+            work =
+                opening.first.radius_changed ?
                 sum(_sg_field_energy(st, first_scale)) - opening.before : zero(_SlabPitchQ)
             (collision = opening.collision, law = opening.law, event = opening.first, work = work)
         end
@@ -1865,7 +1946,10 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 zero(_SlabPitchQ)
             end
             receipt = _sg_collision_receipt(
-                active, first_interval.event, second, first_interval.work + closing_work,
+                active,
+                first_interval.event,
+                second,
+                first_interval.work + closing_work,
             )
             _validate_collisional_rng(active.trial_rng)
             _sg_publish_collision!(st, active, active.trial_rng, receipt)
@@ -1877,7 +1961,18 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             _sg_em_receipt!(st, w.endpoint)
         end
         em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, false)
-        return _sg_publish!(st, w.endpoint, w.rho, w.phi, time, count, h, report; em_report, em_energy)
+        return _sg_publish!(
+            st,
+            w.endpoint,
+            w.rho,
+            w.phi,
+            time,
+            count,
+            h,
+            report;
+            em_report,
+            em_energy,
+        )
     finally
         _sg_release(st)
     end
@@ -1888,8 +1983,8 @@ function _sg_vector_kperp_squared(corners, direction)
     # The squared projection is convex in k and even under whole-vector
     # reversal. Four corners suffice for the rectangular full-k envelope.
     return maximum(
-        sum(abs2, _sg_vector_cross((sx * kx, sy * ky, kz), direction))
-        for sx in (-1, 1), sy in (-1, 1)
+        sum(abs2, _sg_vector_cross((sx * kx, sy * ky, kz), direction)) for sx in (-1, 1),
+        sy in (-1, 1)
     )
 end
 
@@ -1907,8 +2002,8 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         radius = zero(T)
         coverage_squared = zero(Rational{BigInt})
         parallel_min = nothing
-        corners = mirror === nothing ? nothing :
-                  map(axis -> maximum(x -> abs(Q(x)), axis), st.g.kfull)
+        corners =
+            mirror === nothing ? nothing : map(axis -> maximum(x -> abs(Q(x)), axis), st.g.kfull)
         for p in st.owners
             n = _exact_float_sum(p.weight)
             push!(number, n)
@@ -1944,18 +2039,23 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
         kinetic = _sg_kinetic_electrons(st)
         scale = local_tensor ? one(T) : _sg_fft!(st.work.phihat, st.phi, st.g, one(T))
         Upol, Uresponse = _sg_field_energy(st, scale, st.phi)
-        background = (local_tensor || kinetic) ?
-                     _exact_float_sum(st.rho_gc) / length(st.rho_gc) : zero(_SlabPolarizationQ)
+        background =
+            (local_tensor || kinetic) ? _exact_float_sum(st.rho_gc) / length(st.rho_gc) :
+            zero(_SlabPolarizationQ)
         pairing =
-            _sg_cell_volume(st.g) *
-            sum(
+            _sg_cell_volume(st.g) * sum(
                 ((Q(a) - background) * Q(b) for (a, b) in zip(st.rho_gc, st.phi));
                 init = zero(Rational{BigInt}),
             ) / 2
         em = st.electromagnetic
         ampere = em === nothing ? nothing : _sg_em_replay!(st, populations, em.apar, em.canonical)
-        ampere === nothing || isequal(ampere, em.report[]) ||
-            throw(ArgumentError("gyrokinetic electromagnetic endpoint differs from its Ampère receipt"))
+        ampere === nothing ||
+            isequal(ampere, em.report[]) ||
+            throw(
+                ArgumentError(
+                    "gyrokinetic electromagnetic endpoint differs from its Ampère receipt",
+                ),
+            )
         magnetic = ampere === nothing ? zero(Kpar) : ampere.magnetic_energy
         total = Kpar + Kmu + Upol + Uresponse + magnetic
         if mirror === nothing
@@ -1966,9 +2066,10 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             coverage_squared = Q(radius)^2 * k2
         end
         coverage = _sqrt_from_exact(T, coverage_squared)
-        reservoirs = map(x -> _from_exact(T, x), (
-            Kpar, Kmu, Upol, Uresponse, total, Upol + Uresponse - pairing,
-        ))
+        reservoirs = map(
+            x -> _from_exact(T, x),
+            (Kpar, Kmu, Upol, Uresponse, total, Upol + Uresponse - pairing),
+        )
         displayed_momentum = _from_exact(T, momentum)
         resolved =
             all(isfinite, (reservoirs..., displayed_momentum, radius, coverage)) &&
@@ -1998,40 +2099,55 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
             range_resolved = resolved,
         )
         if kinetic
-            diagnostics = merge(diagnostics, (
-                electron_policy = :kinetic_full_f,
-                energy = merge(diagnostics.energy, (vacuum_electric = reservoirs[4],)),
-            ))
+            diagnostics = merge(
+                diagnostics,
+                (
+                    electron_policy = :kinetic_full_f,
+                    energy = merge(diagnostics.energy, (vacuum_electric = reservoirs[4],)),
+                ),
+            )
         end
         if em !== nothing
             current_energy = em.energy[]::_SlabEMEnergy
-            current_energy.after == total ||
-                throw(ArgumentError("gyrokinetic electromagnetic endpoint energy differs from its receipt"))
-            diagnostics = merge(diagnostics, (
-                electromagnetic_policy = :constant_guide_canonical_apar,
-                last_ampere = deepcopy(em.report[]),
-                energy = merge(diagnostics.energy, (
-                    magnetic = _from_exact(T, magnetic),
-                    last_total_change = current_energy.after - current_energy.before,
-                    cumulative_total_change = current_energy.after - current_energy.initial,
-                )),
-            ))
+            current_energy.after == total || throw(
+                ArgumentError(
+                    "gyrokinetic electromagnetic endpoint energy differs from its receipt",
+                ),
+            )
+            diagnostics = merge(
+                diagnostics,
+                (
+                    electromagnetic_policy = :constant_guide_canonical_apar,
+                    last_ampere = deepcopy(em.report[]),
+                    energy = merge(
+                        diagnostics.energy,
+                        (
+                            magnetic = _from_exact(T, magnetic),
+                            last_total_change = current_energy.after - current_energy.before,
+                            cumulative_total_change = current_energy.after - current_energy.initial,
+                        ),
+                    ),
+                ),
+            )
         end
         if local_tensor
             diagnostics = merge(diagnostics, (polarization_policy = :local_perpendicular,))
         end
         if mirror isa _SlabGyroVectorMirror
-            diagnostics = merge(diagnostics, (
-                magnetic_geometry = :full_vector_periodic_mirror,
-                mirror_amplitude = mirror.amplitude,
-                mirror_y_amplitude = mirror.y_amplitude,
-                minimum_parallel_Bstar = parallel_min,
-            ))
+            diagnostics = merge(
+                diagnostics,
+                (
+                    magnetic_geometry = :full_vector_periodic_mirror,
+                    mirror_amplitude = mirror.amplitude,
+                    mirror_y_amplitude = mirror.y_amplitude,
+                    minimum_parallel_Bstar = parallel_min,
+                ),
+            )
         elseif mirror !== nothing
-            diagnostics = merge(diagnostics, (
-                magnetic_geometry = :planar_periodic_mirror,
-                mirror_amplitude = mirror.amplitude,
-            ))
+            diagnostics = merge(
+                diagnostics,
+                (magnetic_geometry = :planar_periodic_mirror, mirror_amplitude = mirror.amplitude),
+            )
         end
         if st.pair !== nothing
             return merge(diagnostics, (last_pair_collision = deepcopy(st.pair.report[]),))

@@ -34,8 +34,11 @@ const _KEMPIC_GATES = (;
 
 function _kempic_receipt(profiles)
     root = dirname(dirname(pathof(HybridPlasmaPIC)))
-    source_paths = String[joinpath(root, "Project.toml"),
-        joinpath(@__DIR__, "..", "common.jl"), joinpath(@__DIR__, "..", "mode_history.jl")]
+    source_paths = String[
+        joinpath(root, "Project.toml"),
+        joinpath(@__DIR__, "..", "common.jl"),
+        joinpath(@__DIR__, "..", "mode_history.jl"),
+    ]
     for (dir, _, files) in walkdir(joinpath(root, "src")), file in files
         endswith(file, ".jl") && push!(source_paths, joinpath(dir, file))
     end
@@ -48,8 +51,10 @@ function _kempic_receipt(profiles)
         manifest = isfile(versioned) ? versioned : joinpath(dirname(project), "Manifest.toml")
         isfile(manifest) && (environment[manifest] = bytes2hex(sha256(read(manifest))))
     end
-    format_profile(profile) = Dict(string(k) => (v isa Symbol ? string(v) : v isa Tuple ? collect(v) : v)
-        for (k, v) in pairs(profile))
+    format_profile(profile) = Dict(
+        string(k) => (v isa Symbol ? string(v) : v isa Tuple ? collect(v) : v) for
+        (k, v) in pairs(profile)
+    )
     return Dict(
         "status" => "running",
         "julia_version" => string(VERSION),
@@ -90,24 +95,55 @@ function _kempic_write_references(dir, references)
     _write_csv(
         joinpath(dir, "continuation.csv"),
         ("mode_x", "mode_y", "rule", "guide", "omega_over_omega_pe", "gamma_over_omega_pe"),
-        ((mode..., rule, row.guide, real(row.root), imag(row.root))
-            for mode in _KEMPIC_MODES for rule in (:low, :high)
-            for row in getproperty(references[mode], rule)),
+        (
+            (mode..., rule, row.guide, real(row.root), imag(row.root)) for mode in _KEMPIC_MODES for
+            rule in (:low, :high) for row in getproperty(references[mode], rule)
+        ),
     )
     return _write_csv(
         joinpath(dir, "polarizations.csv"),
-        ("mode_x", "mode_y", "direction", "quadrature_shift", "null_defect", "tail_bound",
-            "field", "component", "real", "imag"),
-        ((mode..., direction, references[mode].quadrature_shift, pole.null_defect, pole.tail,
-            field, c, real(value), imag(value))
-            for mode in _KEMPIC_MODES
-            for (direction, pole) in ((1, references[mode].forward), (-1, references[mode].backward))
-            for field in (:E, :B, :J) for (c, value) in enumerate(getproperty(pole, field))),
+        (
+            "mode_x",
+            "mode_y",
+            "direction",
+            "quadrature_shift",
+            "null_defect",
+            "tail_bound",
+            "field",
+            "component",
+            "real",
+            "imag",
+        ),
+        (
+            (
+                mode...,
+                direction,
+                references[mode].quadrature_shift,
+                pole.null_defect,
+                pole.tail,
+                field,
+                c,
+                real(value),
+                imag(value),
+            ) for mode in _KEMPIC_MODES for
+            (direction, pole) in ((1, references[mode].forward), (-1, references[mode].backward))
+            for field in (:E, :B, :J) for (c, value) in enumerate(getproperty(pole, field))
+        ),
     )
 end
 
-function _kempic_metric!(metrics, label, metric, measured, expected, error, tolerance, artifact;
-    kind = "absolute", note = "")
+function _kempic_metric!(
+    metrics,
+    label,
+    metric,
+    measured,
+    expected,
+    error,
+    tolerance,
+    artifact;
+    kind = "absolute",
+    note = "",
+)
     push!(
         metrics,
         _result(;
@@ -133,16 +169,52 @@ function _kempic_measure!(metrics, label, profile, history, fit, k, pole, path)
     f, c = fit.fine_fit, fit.coarse_fit
     wref, gref = real(pole.omega), imag(pole.omega)
     heldout = _kempic_heldout(fit, profile, k, pole)
-    _kempic_metric!(metrics, label, "frequency", f.omega, wref,
-        abs(f.omega - wref) / abs(wref), g.frequency_relative, path; kind = "relative")
-    _kempic_metric!(metrics, label, "gamma", f.gamma, gref,
-        abs(f.gamma - gref) / abs(gref), g.damping_relative, path; kind = "relative")
+    _kempic_metric!(
+        metrics,
+        label,
+        "frequency",
+        f.omega,
+        wref,
+        abs(f.omega - wref) / abs(wref),
+        g.frequency_relative,
+        path;
+        kind = "relative",
+    )
+    _kempic_metric!(
+        metrics,
+        label,
+        "gamma",
+        f.gamma,
+        gref,
+        abs(f.gamma - gref) / abs(gref),
+        g.damping_relative,
+        path;
+        kind = "relative",
+    )
     signed = Int(profile.direction * f.omega > 0 && f.gamma < 0)
     _kempic_metric!(metrics, label, "signed_damped_branch", signed, 1, 1 - signed, 0, path)
-    _kempic_metric!(metrics, label, "periods", f.periods, g.periods,
-        max(0.0, g.periods - f.periods), 0, path; kind = "minimum")
-    _kempic_metric!(metrics, label, "signal_floor", heldout.signal_floor, g.signal_floor,
-        max(0.0, g.signal_floor - heldout.signal_floor), 0, path; kind = "minimum")
+    _kempic_metric!(
+        metrics,
+        label,
+        "periods",
+        f.periods,
+        g.periods,
+        max(0.0, g.periods - f.periods),
+        0,
+        path;
+        kind = "minimum",
+    )
+    _kempic_metric!(
+        metrics,
+        label,
+        "signal_floor",
+        heldout.signal_floor,
+        g.signal_floor,
+        max(0.0, g.signal_floor - heldout.signal_floor),
+        0,
+        path;
+        kind = "minimum",
+    )
     for (name, observed, limit) in (
         ("phase_rms", f.phase_rms, g.phase_rms),
         ("logamp_rms", f.logamp_rms, g.logamp_rms),
@@ -200,16 +272,37 @@ function _kempic_uncertainty!(metrics, data, path)
     g = _KEMPIC_GATES
     for mode in _KEMPIC_MODES, direction in (-1, 1)
         label = "k$(mode[1])-$(mode[2])_sign$(direction)"
-        baseline = [get(data, (mode, direction, :baseline, seed), nothing) for seed in _KEMPIC_SEEDS]
+        baseline =
+            [get(data, (mode, direction, :baseline, seed), nothing) for seed in _KEMPIC_SEEDS]
         all_available = all(!isnothing, baseline)
         available = Int(all_available)
-        _kempic_metric!(metrics, label, "seed_ensemble_available", available, 1, 1 - available, 0, path)
+        _kempic_metric!(
+            metrics,
+            label,
+            "seed_ensemble_available",
+            available,
+            1,
+            1 - available,
+            0,
+            path,
+        )
         if all_available
-            for (field, limit) in ((:omega_over_omega_pe, g.seed_omega_span),
-                (:gamma_over_omega_pe, g.seed_gamma_span))
+            for (field, limit) in (
+                (:omega_over_omega_pe, g.seed_omega_span),
+                (:gamma_over_omega_pe, g.seed_gamma_span),
+            )
                 low, high = extrema(getproperty(row, field) for row in baseline)
-                _kempic_metric!(metrics, label, "seed_span_$(field)", high - low, 0,
-                    high - low, limit, path; note = "Range across three independent quiet-load seeds")
+                _kempic_metric!(
+                    metrics,
+                    label,
+                    "seed_span_$(field)",
+                    high - low,
+                    0,
+                    high - low,
+                    limit,
+                    path;
+                    note = "Range across three independent quiet-load seeds",
+                )
             end
         end
         for refinement in (:grid, :time, :particles, :amplitude)
@@ -219,11 +312,22 @@ function _kempic_uncertainty!(metrics, data, path)
             prefix = "$(label)_$(refinement)"
             _kempic_metric!(metrics, prefix, "paired_fit_available", pair, 1, 1 - pair, 0, path)
             isone(pair) || continue
-            for (field, limit) in ((:omega_over_omega_pe, g.refinement_omega),
-                (:gamma_over_omega_pe, g.refinement_gamma))
+            for (field, limit) in (
+                (:omega_over_omega_pe, g.refinement_omega),
+                (:gamma_over_omega_pe, g.refinement_gamma),
+            )
                 change = getproperty(trial, field) - getproperty(original, field)
-                _kempic_metric!(metrics, prefix, "paired_change_$(field)", change, 0,
-                    abs(change), limit, path; note = "Refinement minus baseline at the same seed")
+                _kempic_metric!(
+                    metrics,
+                    prefix,
+                    "paired_change_$(field)",
+                    change,
+                    0,
+                    abs(change),
+                    limit,
+                    path;
+                    note = "Refinement minus baseline at the same seed",
+                )
             end
         end
     end
@@ -232,14 +336,16 @@ end
 
 function _kempic_write_progress(dir, receipt, metrics, data, profiles)
     path = joinpath(dir, "fits.csv")
-    fits = [data[(p.mode, p.direction, p.refinement, p.seed)] for p in profiles
-        if haskey(data, (p.mode, p.direction, p.refinement, p.seed))]
+    fits = [
+        data[(p.mode, p.direction, p.refinement, p.seed)] for
+        p in profiles if haskey(data, (p.mode, p.direction, p.refinement, p.seed))
+    ]
     isempty(fits) || _write_csv(path, keys(first(fits)), fits)
     _write_summary_csv(joinpath(dir, "validation_summary.csv"), metrics)
     receipt_path = joinpath(dir, "provenance.toml")
     receipt["artifact_sha256"] = Dict(
-        basename(file) => bytes2hex(sha256(read(file))) for file in readdir(dir; join = true)
-        if isfile(file) && file != receipt_path
+        basename(file) => bytes2hex(sha256(read(file))) for
+        file in readdir(dir; join = true) if isfile(file) && file != receipt_path
     )
     return _kempic_write_receipt(receipt_path, receipt)
 end
@@ -276,7 +382,8 @@ function _kempic_case(output::AbstractString)
                 nothing
             end
             if fit !== nothing
-                row = _kempic_measure!(metrics, label, profile, history, fit, reference.k, pole, path)
+                row =
+                    _kempic_measure!(metrics, label, profile, history, fit, reference.k, pole, path)
                 data[(profile.mode, profile.direction, profile.refinement, profile.seed)] = row
             end
             push!(receipt["completed_profiles"], label)

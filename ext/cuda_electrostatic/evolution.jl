@@ -57,19 +57,22 @@ _ces_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
 
 function _ces_signed(value::Real, name)
     converted = Float64(value)
-    isfinite(value) && _ch_supported(converted) &&
+    isfinite(value) &&
+        _ch_supported(converted) &&
         (_CH._particle_stored_zero(value) || !_ch_zero(converted)) ||
         throw(ArgumentError("CUDA electrostatic $name must be zero or normal Float64"))
     return converted
 end
 
 function _ces_kick_factor(q, m, dt)
-    _ch_supported(q) && _ch_supported(m) && m > 0 ||
-        throw(ArgumentError("CUDA electrostatic requires finite normal mass and normal or zero charge"))
+    _ch_supported(q) && _ch_supported(m) && m > 0 || throw(
+        ArgumentError("CUDA electrostatic requires finite normal mass and normal or zero charge"),
+    )
     Q = _CH._exact_rational
     coefficient = _CH._from_exact(Float64, Q(q) * Q(dt) / (2 * Q(m)))
-    _ch_supported(coefficient) && (_ch_zero(q) || !_ch_zero(coefficient)) ||
-        throw(ArgumentError("CUDA electrostatic original-factor half kick does not fit its native range"))
+    _ch_supported(coefficient) && (_ch_zero(q) || !_ch_zero(coefficient)) || throw(
+        ArgumentError("CUDA electrostatic original-factor half kick does not fit its native range"),
+    )
     return coefficient
 end
 
@@ -95,7 +98,11 @@ end
 
 function _ces_configuration(g, dt, background, species, kicks)
     return (
-        n = g.n, L = g.L, dx = g.dx, gain = g.gain, dt = dt,
+        n = g.n,
+        L = g.L,
+        dx = g.dx,
+        gain = g.gain,
+        dt = dt,
         background_charge = background,
         species = Tuple((ps.q, ps.m) for ps in species),
         half_kick = Tuple(kicks),
@@ -121,7 +128,11 @@ operator projects grid DC and even-grid Nyquist modes; both remain in stored
 charge. See `docs/CUDA_ELECTROSTATIC.md` for phase and admission.
 """
 function _CH.cuda_electrostatic_stepper(
-    n::Tuple, L::Tuple, species::AbstractVector; dt::Real, background_charge::Real = 0,
+    n::Tuple,
+    L::Tuple,
+    species::AbstractVector;
+    dt::Real,
+    background_charge::Real = 0,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -161,11 +172,28 @@ function _CH.cuda_electrostatic_stepper(
                 fill!(a, 0.0)
             end
             state = _ResidentCUDAElectrostatic(
-                g, h, background, _ces_configuration(g, h, background, owners, kicks), owners, kicks,
-                counts, [_ch_binding(ps) for ps in owners], fields, candidate, map(_ces_motion, counts),
-                _ch_float(count), _ch_fourier(count),
-                CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3), ctx, dev, stream,
-                false, 0.0, 0, 0.0, Threads.Atomic{Bool}(false),
+                g,
+                h,
+                background,
+                _ces_configuration(g, h, background, owners, kicks),
+                owners,
+                kicks,
+                counts,
+                [_ch_binding(ps) for ps in owners],
+                fields,
+                candidate,
+                map(_ces_motion, counts),
+                _ch_float(count),
+                _ch_fourier(count),
+                CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),
+                ctx,
+                dev,
+                stream,
+                false,
+                0.0,
+                0,
+                0.0,
+                Threads.Atomic{Bool}(false),
             )
             _ces_storage(state, owners)
             _ces_particle_values(state, owners)
@@ -180,8 +208,13 @@ _CH.cuda_electrostatic_stepper(n::Tuple, L::Tuple, ps::_CHParticle; kwargs...) =
 
 function _ces_owned(st)
     arrays = Any[
-        _ces_arrays(st.fields)..., _ces_arrays(st.candidate)..., st.raw, st.g.ik,
-        st.fourier.input, st.fourier.accumulator, st.status,
+        _ces_arrays(st.fields)...,
+        _ces_arrays(st.candidate)...,
+        st.raw,
+        st.g.ik,
+        st.fourier.input,
+        st.fourier.accumulator,
+        st.status,
     ]
     for (ps, w) in zip(st.species, st.motion)
         append!(arrays, _ch_particle_leaves(ps))
@@ -218,14 +251,21 @@ function _ces_storage(st, species; bound = true)
     end
     n = only(st.g.n)
     for a in (
-        _ces_arrays(st.fields)..., _ces_arrays(st.candidate)..., st.raw, st.g.ik,
-        st.fourier.input, st.fourier.accumulator,
+        _ces_arrays(st.fields)...,
+        _ces_arrays(st.candidate)...,
+        st.raw,
+        st.g.ik,
+        st.fourier.input,
+        st.fourier.accumulator,
     )
         _ch_leaf(a, n, st.context, st.device)
     end
     for plan in (st.fourier.forward, st.fourier.inverse)
-        plan.ctx == st.context && plan.input_size == st.g.n && plan.output_size == st.g.n &&
-            plan.region == (1,) && plan.handle != C_NULL ||
+        plan.ctx == st.context &&
+            plan.input_size == st.g.n &&
+            plan.output_size == st.g.n &&
+            plan.region == (1,) &&
+            plan.handle != C_NULL ||
             throw(ArgumentError("CUDA electrostatic FFT plan binding changed"))
     end
     _ch_leaf(st.status, 3, st.context, st.device)
@@ -236,16 +276,26 @@ end
 function _ces_particle_values(st, species)
     for (s, ps) in enumerate(species)
         _ch_launch!(
-            st, "electrostatic population $s", _ch_particle_values!, length(ps.weight),
-            ps.x[1], ps.v, ps.weight, only(st.g.L),
+            st,
+            "electrostatic population $s",
+            _ch_particle_values!,
+            length(ps.weight),
+            ps.x[1],
+            ps.v,
+            ps.weight,
+            only(st.g.L),
         )
     end
     return nothing
 end
 
 function _ces_phase(initialized, time, step, last, dt)
-    initialized === true && time isa Float64 && step isa Int && last isa Float64 &&
-        isfinite(time) && step >= 0 ||
+    initialized === true &&
+        time isa Float64 &&
+        step isa Int &&
+        last isa Float64 &&
+        isfinite(time) &&
+        step >= 0 ||
         throw(ArgumentError("CUDA electrostatic requires an initialized synchronized phase"))
     (step == 0 ? isequal(time, 0.0) && isequal(last, 0.0) : isequal(last, dt) && time >= dt) ||
         throw(ArgumentError("CUDA electrostatic clock and fixed timestep disagree"))
@@ -256,7 +306,13 @@ function _ces_boundary(st, species)
     _ces_storage(st, species)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
     _ces_particle_values(st, species)
-    _ch_launch!(st, "electrostatic fields", _ch_vector_values!, only(st.g.n), _ces_arrays(st.fields))
+    _ch_launch!(
+        st,
+        "electrostatic fields",
+        _ch_vector_values!,
+        only(st.g.n),
+        _ces_arrays(st.fields),
+    )
     return nothing
 end
 
@@ -267,14 +323,39 @@ function _ces_solve!(st, field, positions, species)
     for (x, ps) in zip(positions, species)
         _ch_zero(ps.q) && continue
         fill!(st.raw, 0.0)
-        _ch_launch!(st, "electrostatic CIC deposit", _ces_deposit!, length(x), st.raw, x, ps.weight, L, dx, n)
-        _ch_launch!(st, "electrostatic charge assembly", _ces_accumulate!, n, field.rho, st.raw, ps.q, dx)
+        _ch_launch!(
+            st,
+            "electrostatic CIC deposit",
+            _ces_deposit!,
+            length(x),
+            st.raw,
+            x,
+            ps.weight,
+            L,
+            dx,
+            n,
+        )
+        _ch_launch!(
+            st,
+            "electrostatic charge assembly",
+            _ces_accumulate!,
+            n,
+            field.rho,
+            st.raw,
+            ps.q,
+            dx,
+        )
     end
     scale = _ch_fft_scale(st, (field.rho,))
     _ch_forward!(st, field.rho, scale)
     _ch_launch!(
-        st, "electrostatic Poisson multiplier", _ces_poisson_mode!, n,
-        st.fourier.accumulator, st.fourier.input, g.ik,
+        st,
+        "electrostatic Poisson multiplier",
+        _ces_poisson_mode!,
+        n,
+        st.fourier.accumulator,
+        st.fourier.input,
+        g.ik,
     )
     _ch_inverse_store!(st, field.Ex, scale)
     return nothing
@@ -316,11 +397,12 @@ function _CH.init!(st::_ResidentCUDAElectrostatic, species::AbstractVector = st.
     end
 end
 
-_CH.init!(st::_ResidentCUDAElectrostatic, ps::_CHParticle) =
-    _CH.init!(st, _CHParticle[ps])
+_CH.init!(st::_ResidentCUDAElectrostatic, ps::_CHParticle) = _CH.init!(st, _CHParticle[ps])
 
 function _CH.step!(
-    st::_ResidentCUDAElectrostatic, species::AbstractVector = st.species; dt::Real = st.dt,
+    st::_ResidentCUDAElectrostatic,
+    species::AbstractVector = st.species;
+    dt::Real = st.dt,
 )
     _ces_acquire(st)
     try
@@ -334,15 +416,36 @@ function _CH.step!(
             for (s, ps) in enumerate(species)
                 w = st.motion[s]
                 _ch_launch!(
-                    st, "electrostatic half kick/drift", _ces_kick_drift!, length(ps.weight),
-                    w.x, w.vx, ps.x[1], ps.v[1], st.fields.Ex, st.kicks[s], h, L, dx, n,
+                    st,
+                    "electrostatic half kick/drift",
+                    _ces_kick_drift!,
+                    length(ps.weight),
+                    w.x,
+                    w.vx,
+                    ps.x[1],
+                    ps.v[1],
+                    st.fields.Ex,
+                    st.kicks[s],
+                    h,
+                    L,
+                    dx,
+                    n,
                 )
             end
             _ces_solve!(st, st.candidate, (w.x for w in st.motion), species)
             for (s, w) in enumerate(st.motion)
                 _ch_launch!(
-                    st, "electrostatic final half kick", _ces_finish_kick!, length(w.x),
-                    w.vx, w.x, st.candidate.Ex, st.kicks[s], L, dx, n,
+                    st,
+                    "electrostatic final half kick",
+                    _ces_finish_kick!,
+                    length(w.x),
+                    w.vx,
+                    w.x,
+                    st.candidate.Ex,
+                    st.kicks[s],
+                    L,
+                    dx,
+                    n,
                 )
             end
             binding = [
@@ -366,5 +469,4 @@ _CH.step!(st::_ResidentCUDAElectrostatic, species::AbstractVector, dt::Real) =
     _CH.step!(st, species; dt)
 _CH.step!(st::_ResidentCUDAElectrostatic, ps::_CHParticle; dt::Real = st.dt) =
     _CH.step!(st, _CHParticle[ps]; dt)
-_CH.step!(st::_ResidentCUDAElectrostatic, ps::_CHParticle, dt::Real) =
-    _CH.step!(st, ps; dt)
+_CH.step!(st::_ResidentCUDAElectrostatic, ps::_CHParticle, dt::Real) = _CH.step!(st, ps; dt)

@@ -1,8 +1,14 @@
-function _face_conduction_decay(c::JointFaceFluxLimitedConductingElectrons, nmin, g::FourierGrid{D,T}) where {D,T}
+function _face_conduction_decay(
+    c::JointFaceFluxLimitedConductingElectrons,
+    nmin,
+    g::FourierGrid{D,T},
+) where {D,T}
     # At either warm endpoint m <= 2Θ and each normalized gradient is
     # bounded by 2/dx. A cell touches four half samples per active axis.
     inverse_length = sum(dx -> inv(_exact_rational(dx)), g.dx)
-    return 8 * _face_conduction_gamma_minus_one(c, T) * _exact_rational(c.κ_parallel) *
+    return 8 *
+           _face_conduction_gamma_minus_one(c, T) *
+           _exact_rational(c.κ_parallel) *
            inverse_length^2 / _exact_rational(nmin)
 end
 
@@ -21,8 +27,16 @@ function _joint_temperature_scale(temperature, reference, ::Type{T}) where {T}
 end
 
 function _joint_sample!(
-    samples, outgoing, temperature, magnetic, inverse_spacing, parallel, contrast,
-    field_scale_squared, reference, ::Type{T},
+    samples,
+    outgoing,
+    temperature,
+    magnetic,
+    inverse_spacing,
+    parallel,
+    contrast,
+    field_scale_squared,
+    reference,
+    ::Type{T},
 ) where {T}
     count = size(temperature)
     dimensions = Val(length(count))
@@ -44,7 +58,7 @@ function _joint_sample!(
             gradient = ntuple(dimensions) do d
                 other = neighbors[d]
                 iszero(weights[d]) || count[d] == 1 ? z :
-                    (2 * orientation) * (other - center) * inverse_spacing[d] / (center + other)
+                (2 * orientation) * (other - center) * inverse_spacing[d] / (center + other)
             end
             projection = iszero(anisotropy) ? z : sum(d -> field[d] * gradient[d], 1:length(count))
             for d in eachindex(sample)
@@ -59,8 +73,10 @@ function _joint_sample!(
                     hot_factor = _joint_temperature_scale(max(center, other), reference, T)
                     hot_factor * conductivity * inverse_spacing[d] * (other - center) / 2
                 else
-                    factor * orientation * weights[d] *
-                        (base * gradient[d] + anisotropy * field[d] * projection) / 2
+                    factor *
+                    orientation *
+                    weights[d] *
+                    (base * gradient[d] + anisotropy * field[d] * projection) / 2
                 end
                 sample[d][I] = flux
                 if !iszero(flux)
@@ -73,8 +89,16 @@ function _joint_sample!(
     return nothing
 end
 
-function _joint_limit_samples!(limiter, outgoing, pressure, temperature, inverse_spacing, cap_coefficient, scale,
-                               ::Type{T}) where {T}
+function _joint_limit_samples!(
+    limiter,
+    outgoing,
+    pressure,
+    temperature,
+    inverse_spacing,
+    cap_coefficient,
+    scale,
+    ::Type{T},
+) where {T}
     for I in CartesianIndices(pressure)
         demand_squared = sum(a -> abs2(a[I]), outgoing)
         if iszero(demand_squared)
@@ -122,7 +146,7 @@ function _joint_entropy_balance!(out, input, density)
     for i in eachindex(out, input, density)
         p = _face_exact(input[i])
         relative = (out[i] - p) / p
-        relative >= -1//2 || error("joint conduction exceeded its pressure budget")
+        relative >= -1 // 2 || error("joint conduction exceeded its pressure budget")
         n = _exact_rational(density[i])
         linear += n * relative
         quadratic += n * relative^2
@@ -140,8 +164,16 @@ function _joint_entropy_balance!(out, input, density)
 end
 
 function _face_conduction_euler!(
-    out, input, density, work, spacing, c::JointFaceFluxLimitedConductingElectrons,
-    magnetic, cap_coefficient, scale, ::Type{T},
+    out,
+    input,
+    density,
+    work,
+    spacing,
+    c::JointFaceFluxLimitedConductingElectrons,
+    magnetic,
+    cap_coefficient,
+    scale,
+    ::Type{T},
 ) where {T}
     Q = _exact_rational
     w = work.joint
@@ -157,11 +189,26 @@ function _face_conduction_euler!(
     z = zero(_HeatFluxQ)
     foreach(a -> fill!(a, z), w.outgoing)
     _joint_sample!(
-        w.samples, w.outgoing, temperature, magnetic, inverse_spacing, parallel,
-        parallel - Q(c.κ_perpendicular), Q(c.magnetic_scale)^2, reference, T,
+        w.samples,
+        w.outgoing,
+        temperature,
+        magnetic,
+        inverse_spacing,
+        parallel,
+        parallel - Q(c.κ_perpendicular),
+        Q(c.magnetic_scale)^2,
+        reference,
+        T,
     )
     _joint_limit_samples!(
-        w.limiter, w.outgoing, input, temperature, inverse_spacing, cap_coefficient, scale, T,
+        w.limiter,
+        w.outgoing,
+        input,
+        temperature,
+        inverse_spacing,
+        cap_coefficient,
+        scale,
+        T,
     )
     foreach(a -> fill!(a, z), w.outgoing)
     _joint_apply_samples!(out, w.samples, w.limiter, w.outgoing, inverse_spacing, scale)

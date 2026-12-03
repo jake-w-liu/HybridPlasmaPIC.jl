@@ -2,8 +2,7 @@
 @inline function _dcp_cell(x, L, dx, n)
     stencil, valid = _ch_stencil(x, L, dx, n)
     base, weights = stencil[1]
-    valid && _ch_supported(weights[2]) && 0 <= weights[2] < 1 ||
-        return (0, 0.0, false)
+    valid && _ch_supported(weights[2]) && 0 <= weights[2] < 1 || return (0, 0.0, false)
     return (_CH._wrapped_cell(base, n), weights[2], true)
 end
 
@@ -35,8 +34,15 @@ function _dcp_charge!(status, rho, x, weight, q, L, dx, n, lower, upper, count)
         density = CUDA.div_rn(charge, dx)
         left, okl = _cye_product(density, CUDA.sub_rn(1.0, fraction))
         right, okr = _cye_product(density, fraction)
-        if !(valid && lower <= cell <= upper && charged && _ch_supported(density) &&
-             (_ch_zero(charge) || !_ch_zero(density)) && okl && okr)
+        if !(
+            valid &&
+            lower <= cell <= upper &&
+            charged &&
+            _ch_supported(density) &&
+            (_ch_zero(charge) || !_ch_zero(density)) &&
+            okl &&
+            okr
+        )
             _ch_flag!(status, 5, p, 1)
             return nothing
         end
@@ -63,7 +69,7 @@ end
 
 @inline function _dcp_kick(v, field, cell, lower, kick)
     _ch_zero(kick) && return (v, true)
-    @inbounds electric = field[cell - lower + 1]
+    @inbounds electric = field[cell-lower+1]
     _ch_zero(electric) && return (v, true)
     increment, resolved = _cye_product(electric, kick)
     value = CUDA.add_rn(v, increment)
@@ -128,23 +134,32 @@ const _DCP_WORDS = 7
 
 @inline function _dcp_record(x, vx, v2, v3, weight, id, tag)
     return (
-        reinterpret(UInt64, x), reinterpret(UInt64, vx), reinterpret(UInt64, v2),
-        reinterpret(UInt64, v3), reinterpret(UInt64, weight), id, UInt64(tag),
+        reinterpret(UInt64, x),
+        reinterpret(UInt64, vx),
+        reinterpret(UInt64, v2),
+        reinterpret(UInt64, v3),
+        reinterpret(UInt64, weight),
+        id,
+        UInt64(tag),
     )
 end
 
 @inline function _dcp_store_record!(packet, offset, record)
-    @inbounds for c in 1:_DCP_WORDS
-        packet[offset + c] = record[c]
+    @inbounds for c = 1:_DCP_WORDS
+        packet[offset+c] = record[c]
     end
     return nothing
 end
 
 @inline function _dcp_read_record(packet, offset)
     @inbounds return (
-        reinterpret(Float64, packet[offset + 1]), reinterpret(Float64, packet[offset + 2]),
-        reinterpret(Float64, packet[offset + 3]), reinterpret(Float64, packet[offset + 4]),
-        reinterpret(Float64, packet[offset + 5]), packet[offset + 6], packet[offset + 7],
+        reinterpret(Float64, packet[offset+1]),
+        reinterpret(Float64, packet[offset+2]),
+        reinterpret(Float64, packet[offset+3]),
+        reinterpret(Float64, packet[offset+4]),
+        reinterpret(Float64, packet[offset+5]),
+        packet[offset+6],
+        packet[offset+7],
     )
 end
 
@@ -154,7 +169,7 @@ function _dcp_pack!(status, send, masks, scan, x, vx, v2, v3, weight, id, tag, c
         @inbounds for c = 2:3
             if !iszero(masks[c][p])
                 offset = _DCP_WORDS * (Int(scan[c][p]) - 1)
-                packet = send[c - 1]
+                packet = send[c-1]
                 record = _dcp_record(x[p], vx[p], v2[p], v3[p], weight[p], id[p], tag[p])
                 _dcp_store_record!(packet, offset, record)
             end

@@ -64,7 +64,12 @@ function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
     conduction = _conduction_storage(g, closure)
     gyrotropic = _gyrotropic_workspace(g, closure)
     return _PressureEvolutionWorkspace{
-        D,T,typeof(force),typeof(quotient),typeof(conduction),typeof(gyrotropic),
+        D,
+        T,
+        typeof(force),
+        typeof(quotient),
+        typeof(conduction),
+        typeof(gyrotropic),
     }(
         ntuple(_ -> zeros(T, g.n), 3),
         zeros(T, g.n),
@@ -181,8 +186,9 @@ function _validate_conduction_substep(st::HybridStepper{D,T}, h::T) where {D,T}
         _face_conduction_active(closure) || return nothing
         isfinite(h) && h > zero(T) ||
             throw(ArgumentError("face conduction requires a positive resolved subcycle"))
-        _exact_rational(h) * _face_conduction_decay(closure, minimum(st.fn), st.g) < 1 ||
-            throw(ArgumentError("face conduction subcycle violates the strict positive transport bound"))
+        _exact_rational(h) * _face_conduction_decay(closure, minimum(st.fn), st.g) < 1 || throw(
+            ArgumentError("face conduction subcycle violates the strict positive transport bound"),
+        )
         return nothing
     end
     # The flux-limited conductivity bound uses each actual pressure stage.
@@ -213,8 +219,7 @@ function _validate_frozen_conduction_substep(h::T, γ::T, κ, nmin, g) where {T}
 end
 
 _validate_conduction_stage(st, h, quotient, ::ElectronClosure) = nothing
-_rk_conductivity(closure::ElectronClosure, ::Type{T}) where {T} =
-    _electron_conductivity(closure, T)
+_rk_conductivity(closure::ElectronClosure, ::Type{T}) where {T} = _electron_conductivity(closure, T)
 _rk_conductivity(::_FaceFluxTransportClosure, ::Type{T}) where {T} = zero(T)
 
 function _validate_conduction_stage(

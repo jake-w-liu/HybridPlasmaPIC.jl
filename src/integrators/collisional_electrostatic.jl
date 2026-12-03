@@ -314,16 +314,18 @@ function _validate_collisional_espic_history(
     last_dt isa T && isfinite(last_dt) ||
         throw(ArgumentError("collisional ES previous interval must be finite at grid precision"))
     if count == 0
-        _particle_stored_zero(time) && _particle_stored_zero(last_dt) ||
-            throw(ArgumentError("unstepped collisional ES requires zero clock and timestep history"))
+        _particle_stored_zero(time) && _particle_stored_zero(last_dt) || throw(
+            ArgumentError("unstepped collisional ES requires zero clock and timestep history"),
+        )
     else
         zero(T) < last_dt <= time ||
             throw(ArgumentError("collisional ES clock must include its previous positive interval"))
         _require_resolved_dt("collisional ES timestep history", last_dt)
     end
     if count == 0 || _collisional_espic_synchronous(st)
-        !primed && _particle_stored_zero(inner_dt) ||
-            throw(ArgumentError("collisional ES synchronous velocities require no leapfrog history"))
+        !primed && _particle_stored_zero(inner_dt) || throw(
+            ArgumentError("collisional ES synchronous velocities require no leapfrog history"),
+        )
     else
         primed && isequal(last_dt, st.dt) && isequal(inner_dt, last_dt) ||
             throw(ArgumentError("collisional ES carried half phase requires its fixed timestep"))
@@ -446,7 +448,8 @@ function step!(
             throw(ArgumentError("collisional ES field must be finite"))
         _particle_stored_zero(h) && return st
         synchronous = _collisional_espic_synchronous(st)
-        synchronous || isequal(h, st.dt) ||
+        synchronous ||
+            isequal(h, st.dt) ||
             throw(ArgumentError("collisional ES step! requires its fixed dt"))
         next_time, next_count = _validated_step_clock(st.source_time, st.source_count, h)
         next_time > st.source_time ||

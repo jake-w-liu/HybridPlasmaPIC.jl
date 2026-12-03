@@ -14,12 +14,8 @@ const _YEE_LAYER_CHECKPOINT_FIELDS = (
     _YEE_LAYER_LEDGER_FIELDS...,
 )
 
-const _YEE_LAYER_FACE_CHECKPOINT_FIELDS = (
-    _YEE_LAYER_CHECKPOINT_FIELDS...,
-    :face_loss_policy,
-    :last_face_loss,
-    :total_face_loss,
-)
+const _YEE_LAYER_FACE_CHECKPOINT_FIELDS =
+    (_YEE_LAYER_CHECKPOINT_FIELDS..., :face_loss_policy, :last_face_loss, :total_face_loss)
 
 function _checkpoint_state(model::YeeConductiveLayer)
     _yee_layer_validate_config(model)
@@ -47,16 +43,20 @@ function _checkpoint_state(model::YeeConductiveLayer)
         total_defect = model.total_defect,
     )
     model.face_accounting || return saved
-    return merge(saved, (
-        face_loss_policy = :stored_sample_loss_by_staggered_rate_fraction,
-        last_face_loss = model.last_face_loss,
-        total_face_loss = model.total_face_loss,
-    ))
+    return merge(
+        saved,
+        (
+            face_loss_policy = :stored_sample_loss_by_staggered_rate_fraction,
+            last_face_loss = model.last_face_loss,
+            total_face_loss = model.total_face_loss,
+        ),
+    )
 end
 
 function _validate_checkpoint_state(s, model::YeeConductiveLayer{D,T}) where {D,T}
     _yee_layer_mode()
-    expected = model.face_accounting ? _YEE_LAYER_FACE_CHECKPOINT_FIELDS : _YEE_LAYER_CHECKPOINT_FIELDS
+    expected =
+        model.face_accounting ? _YEE_LAYER_FACE_CHECKPOINT_FIELDS : _YEE_LAYER_CHECKPOINT_FIELDS
     _validate_checkpoint_container(s, expected)
     length(keys(s)) == length(expected) ||
         throw(ArgumentError("conductive layer checkpoint contains unsupported fields"))

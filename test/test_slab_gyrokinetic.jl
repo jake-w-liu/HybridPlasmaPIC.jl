@@ -126,8 +126,13 @@ function fixture(::Type{T}; rate = T(2), rng = Xoshiro(314), initial_mu = T(1 / 
     fill!(p.mu, initial_mu)
     populations = [p, GyrocentreSet{T}(0)]
     st = SlabGyrokineticPIC(
-        g, populations; B0 = one(T), Te = one(T), nring = 4,
-        pitch_collision_rate = rate, collision_rng = rng,
+        g,
+        populations;
+        B0 = one(T),
+        Te = one(T),
+        nring = 4,
+        pitch_collision_rate = rate,
+        collision_rng = rng,
     )
     init!(st, populations)
     return st, populations
@@ -142,8 +147,12 @@ function snapshot(st, populations)
         markers = [deepcopy(H._sg_arrays(p)) for p in populations],
         radii = deepcopy(st._radius),
         stream = stream(st.pitch.rng),
-        ledger = (report.scattered, report.kinetic_rounding, report.field_energy_change,
-            report.parallel_impulse),
+        ledger = (
+            report.scattered,
+            report.kinetic_rounding,
+            report.field_energy_change,
+            report.parallel_impulse,
+        ),
     )
 end
 
@@ -187,13 +196,16 @@ end
             archive_run(archive, st, populations; rng_seed = 314)
             saved = H._checkpoint_state(st, populations)
             @test saved.schema === 2 && saved.populations[1].mu != before.markers[1][5]
-            bad = merge(saved, (last_pitch_collision = H._SlabPitchReport(
-                (-1, 0), zero(Q), zero(Q), zero(Q),
-            ),))
+            bad = merge(
+                saved,
+                (last_pitch_collision = H._SlabPitchReport((-1, 0), zero(Q), zero(Q), zero(Q)),),
+            )
             stable = snapshot(st, populations)
             @test_throws ArgumentError H._restore_checkpoint_state!(st, populations, bad)
             @test_throws ArgumentError H._restore_checkpoint_state!(
-                st, populations, merge(saved, (pitch_runtime = nothing,)),
+                st,
+                populations,
+                merge(saved, (pitch_runtime = nothing,)),
             )
             @test isequal(snapshot(st, populations), stable)
             rs, rp = fixture(T; rng = Xoshiro(12), initial_mu = T(1 / 8))

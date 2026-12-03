@@ -69,8 +69,11 @@ end
 function _validate_gyrotropic_model(model::HybridModel, ::Type{T}) where {T}
     T <: Union{Float32,Float64} ||
         throw(ArgumentError("evolving gyrotropic electrons require a Float32/64 grid"))
-    _boris_accuracy_mode() ||
-        throw(ArgumentError("evolving gyrotropic electrons require nearest rounding and gradual underflow"))
+    _boris_accuracy_mode() || throw(
+        ArgumentError(
+            "evolving gyrotropic electrons require nearest rounding and gradual underflow",
+        ),
+    )
     all(iszero, (model.η, model.ηH, model.de2)) ||
         throw(ArgumentError("evolving gyrotropic electrons require eta = etaH = de2 = 0"))
     _require_finite_positive_real("nfloor", model.nfloor, T)

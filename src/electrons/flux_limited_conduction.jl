@@ -140,12 +140,29 @@ function _prepare_isotropic_limited_flux!(
 end
 
 function _prepare_limited_flux!(
-    w, quotient, pe, closure::FluxLimitedConductingElectrons, B, cap_coefficient, u, T, budget,
+    w,
+    quotient,
+    pe,
+    closure::FluxLimitedConductingElectrons,
+    B,
+    cap_coefficient,
+    u,
+    T,
+    budget,
 )
     κ = _exact_rational(closure.κ)
     κ_factor = _flux_conductivity_factor(closure, κ)
     return _prepare_isotropic_limited_flux!(
-        w, quotient, pe, κ, κ_factor, cap_coefficient, _flux_spitzer(closure), u, T, budget,
+        w,
+        quotient,
+        pe,
+        κ,
+        κ_factor,
+        cap_coefficient,
+        _flux_spitzer(closure),
+        u,
+        T,
+        budget,
     )
 end
 
@@ -167,7 +184,16 @@ function _prepare_limited_flux!(
     if iszero(difference)
         κ_factor = _flux_conductivity_factor(closure, perpendicular)
         return _prepare_isotropic_limited_flux!(
-            w, quotient, pe, perpendicular, κ_factor, cap_coefficient, spitzer, u, T, budget,
+            w,
+            quotient,
+            pe,
+            perpendicular,
+            κ_factor,
+            cap_coefficient,
+            spitzer,
+            u,
+            T,
+            budget,
         )
     end
     zeroQ, oneQ = zero(Q), one(Q)
@@ -185,8 +211,7 @@ function _prepare_limited_flux!(
             resolved + projection * direction[d]
         end
         diagonal = ntuple(D) do d
-            _field_aligned_diagonal(direction[d], norm2, perpendicular, difference) *
-                w.nyquist[d][I]
+            _field_aligned_diagonal(direction[d], norm2, perpendicular, difference) * w.nyquist[d][I]
         end
         flux2 = sum(abs2, classical) + sum(abs2, diagonal)
         # Factor the positive temperature scale out of the reference tensor.
@@ -201,9 +226,8 @@ function _prepare_limited_flux!(
         transverse2 = sum(d -> classical[d]^2, (D+1):3; init = zeroQ)
         w.cap_remaining[I] = c2 - factor2 * transverse2
         if budget
-            quadratic = factor * sum(
-                d -> w.odd[d][I] * classical[d] + w.nyquist[d][I] * diagonal[d], 1:D,
-            )
+            quadratic =
+                factor * sum(d -> w.odd[d][I] * classical[d] + w.nyquist[d][I] * diagonal[d], 1:D)
             dissipation += quadratic
             entropy_target += quadratic / θ^2
             constitutive_fraction = max(constitutive_fraction, factor2 * flux2 / c2)

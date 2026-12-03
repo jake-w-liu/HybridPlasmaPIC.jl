@@ -17,9 +17,8 @@ const _IONIZING_ES_CHECKPOINT_KEYS = (
     :total,
 )
 const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_velocity)
-const _STREAM_IONIZING_ES_CHECKPOINT_KEYS = (
-    _IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work,
-)
+const _STREAM_IONIZING_ES_CHECKPOINT_KEYS =
+    (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work)
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
     :integrator,
     :schema_version,
@@ -31,22 +30,35 @@ const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
     :total_elastic,
 )
 const _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS = (
-    :integrator, :schema_version, :source_policy, :source, :configuration, :rng, :events, :last, :total,
+    :integrator,
+    :schema_version,
+    :source_policy,
+    :source,
+    :configuration,
+    :rng,
+    :events,
+    :last,
+    :total,
 )
 
 function _ionizing_es_checkpoint_policy(st)
     tabulated = st.cross_section isa _IonizingESTabulatedSection
     if st.neutral_streams !== nothing
         return tabulated ?
-               (8, :tabulated_neutral_quadrature_post_drift_backprime, _STREAM_IONIZING_ES_CHECKPOINT_KEYS) :
-               (3, :neutral_quadrature_post_drift_backprime, _STREAM_IONIZING_ES_CHECKPOINT_KEYS)
+               (
+            8,
+            :tabulated_neutral_quadrature_post_drift_backprime,
+            _STREAM_IONIZING_ES_CHECKPOINT_KEYS,
+        ) : (3, :neutral_quadrature_post_drift_backprime, _STREAM_IONIZING_ES_CHECKPOINT_KEYS)
     elseif _ionizing_es_moving(st)
         return tabulated ?
-               (7, :tabulated_moving_cold_post_drift_backprime, _MOVING_IONIZING_ES_CHECKPOINT_KEYS) :
-               (2, :moving_cold_post_drift_backprime, _MOVING_IONIZING_ES_CHECKPOINT_KEYS)
+               (
+            7,
+            :tabulated_moving_cold_post_drift_backprime,
+            _MOVING_IONIZING_ES_CHECKPOINT_KEYS,
+        ) : (2, :moving_cold_post_drift_backprime, _MOVING_IONIZING_ES_CHECKPOINT_KEYS)
     end
-    return tabulated ?
-           (6, :tabulated_cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS) :
+    return tabulated ? (6, :tabulated_cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS) :
            (1, :cold_post_drift_backprime, _IONIZING_ES_CHECKPOINT_KEYS)
 end
 
@@ -79,12 +91,15 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     )
     history = st.stream_history
     if history !== nothing
-        state = merge(state, (
-            neutral_streams = deepcopy(st.neutral_streams),
-            birth_targets = copy(history.targets),
-            last_bath_work = deepcopy(history.last_bath_work),
-            bath_work = deepcopy(history.bath_work),
-        ))
+        state = merge(
+            state,
+            (
+                neutral_streams = deepcopy(st.neutral_streams),
+                birth_targets = copy(history.targets),
+                last_bath_work = deepcopy(history.last_bath_work),
+                bath_work = deepcopy(history.bath_work),
+            ),
+        )
     elseif _ionizing_es_moving(st)
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
     end
@@ -123,10 +138,21 @@ end
 function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
     exchange isa _IonizingESExchange || throw(ArgumentError("invalid ionization receipt types"))
     x = exchange
-    all(q -> denominator(q) > 0, (
-        x.neutral, x.binding, x.kinetic_loss, x.birth_phase_energy, x.field_rounding,
-        x.recoil..., x.birth_phase_momentum...,
-    )) && x.events >= 0 && x.neutral >= 0 && x.kinetic_loss >= 0 &&
+    all(
+            q -> denominator(q) > 0,
+            (
+                x.neutral,
+                x.binding,
+                x.kinetic_loss,
+                x.birth_phase_energy,
+                x.field_rounding,
+                x.recoil...,
+                x.birth_phase_momentum...,
+            ),
+        ) &&
+        x.events >= 0 &&
+        x.neutral >= 0 &&
+        x.kinetic_loss >= 0 &&
         x.binding == _exact_rational(st.E_iz) * x.neutral ||
         throw(ArgumentError("invalid represented ionization exchange"))
     if iszero(x.events)
@@ -141,8 +167,10 @@ end
 function _ionizing_es_checkpoint_stream_history(s, st, e)
     s.birth_targets isa Vector{Int} && length(s.birth_targets) == s.total.events ||
         throw(ArgumentError("invalid ionizing ES target provenance"))
-    s.last_bath_work isa _IonizingESQ && s.bath_work isa _IonizingESQ &&
-        denominator(s.last_bath_work) > 0 && denominator(s.bath_work) > 0 &&
+    s.last_bath_work isa _IonizingESQ &&
+        s.bath_work isa _IonizingESQ &&
+        denominator(s.last_bath_work) > 0 &&
+        denominator(s.bath_work) > 0 &&
         (!iszero(s.last.events) || iszero(s.last_bath_work)) &&
         (!iszero(s.total.events) || iszero(s.bath_work)) &&
         (s.last.events != s.total.events || s.last_bath_work == s.bath_work) ||
@@ -152,7 +180,10 @@ function _ionizing_es_checkpoint_stream_history(s, st, e)
     last_targets = view(s.birth_targets, old_events+1:s.total.events)
     old_weights, last_weights = if st.recombination === nothing
         start = s.initial_counts[1]
-        (view(e.weight, start+1:start+old_events), view(e.weight, start+old_events+1:length(e.weight)))
+        (
+            view(e.weight, start+1:start+old_events),
+            view(e.weight, start+old_events+1:length(e.weight)),
+        )
     else
         weight = st.recombination.weight
         (Iterators.repeated(weight, old_events), Iterators.repeated(weight, s.last.events))
@@ -161,19 +192,26 @@ function _ionizing_es_checkpoint_stream_history(s, st, e)
     old_used = _ionizing_es_stream_debits(st, old_targets, old_weights, zeros_used)
     last_used = _ionizing_es_stream_debits(st, last_targets, last_weights, old_used)
     return _IonizingESStreamHistory(
-        copy(s.birth_targets), map(+, old_used, last_used), last_used,
-        deepcopy(s.last_bath_work), deepcopy(s.bath_work),
+        copy(s.birth_targets),
+        map(+, old_used, last_used),
+        last_used,
+        deepcopy(s.last_bath_work),
+        deepcopy(s.bath_work),
     )
 end
 
 function _validate_ionizing_es_checkpoint(
-    s, st::IonizingElectrostaticPIC{D,T}, elastic_rng, recombination = nothing,
+    s,
+    st::IonizingElectrostaticPIC{D,T},
+    elastic_rng,
+    recombination = nothing,
 ) where {D,T}
     version, policy, expected = _ionizing_es_checkpoint_policy(st)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
-        s.schema_version === version && s.source_policy === policy ||
+        s.schema_version === version &&
+        s.source_policy === policy ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
     streamed = st.stream_history !== nothing
     if streamed
@@ -199,17 +237,21 @@ function _validate_ionizing_es_checkpoint(
     end
     if streamed
         _validate_checkpoint_configuration(
-            merge(owned, (stream_history = st.stream_history,)), st.inner, (streams..., s.birth_targets),
+            merge(owned, (stream_history = st.stream_history,)),
+            st.inner,
+            (streams..., s.birth_targets),
         )
     else
         _validate_checkpoint_configuration(owned, st.inner, streams)
     end
     section = _ionizing_es_cross_section_config(st.cross_section)
-    s.initial_neutral isa _IonizingESQ && typeof(s.cross_section) === typeof(section) &&
+    s.initial_neutral isa _IonizingESQ &&
+        typeof(s.cross_section) === typeof(section) &&
         s.E_iz isa T &&
-        isequal((s.initial_neutral, s.cross_section, s.E_iz),
-                (st.initial_neutral, section, st.E_iz)) ||
-        throw(ArgumentError("ionizing ES checkpoint source configuration differs"))
+        isequal(
+            (s.initial_neutral, s.cross_section, s.E_iz),
+            (st.initial_neutral, section, st.E_iz),
+        ) || throw(ArgumentError("ionizing ES checkpoint source configuration differs"))
     _validate_checkpoint_state(s.inner, st.inner)
     s.time isa T && s.step isa Int && s.inner.initialized === true ||
         throw(ArgumentError("ionizing ES checkpoint must be an initialized completed boundary"))
@@ -221,8 +263,7 @@ function _validate_ionizing_es_checkpoint(
         s.last.kinetic_loss <= s.total.kinetic_loss &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
-    s.initial_counts isa NTuple{2,Int} &&
-        s.initial_nextid isa UInt64 && s.nextid isa UInt64 ||
+    s.initial_counts isa NTuple{2,Int} && s.initial_nextid isa UInt64 && s.nextid isa UInt64 ||
         throw(ArgumentError("ionizing ES checkpoint id metadata differs"))
     length(s.inner.species) == 2 ||
         throw(ArgumentError("ionizing ES checkpoint requires both populations"))
@@ -237,7 +278,13 @@ function _validate_ionizing_es_checkpoint(
         throw(ArgumentError("saved ionizing ES charge must be exactly neutral"))
     if recombination === nothing
         _ionizing_es_history(
-            e, i, s.initial_counts, s.initial_nextid, s.nextid, s.total.events, s.total.neutral,
+            e,
+            i,
+            s.initial_counts,
+            s.initial_nextid,
+            s.nextid,
+            s.total.events,
+            s.total.neutral,
         )
     else
         _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
@@ -249,7 +296,8 @@ function _validate_ionizing_es_checkpoint(
         (_ionizing_es_stream_bulk(st, history.last_used), _ionizing_es_stream_bulk(st, history.used))
     end
     s.last.birth_phase_energy >= -last_stock.energy &&
-        s.total.birth_phase_energy - s.last.birth_phase_energy >= last_stock.energy - total_stock.energy ||
+        s.total.birth_phase_energy - s.last.birth_phase_energy >=
+        last_stock.energy - total_stock.energy ||
         throw(ArgumentError("ionizing ES source phase energy exceeds its physical birth stock"))
     fields = (s.inner.E..., s.inner.ne)
     for (a, field) in enumerate(fields)
@@ -263,9 +311,11 @@ function _validate_ionizing_es_checkpoint(
     first_id = _ionizing_es_pairs_after(s.initial_nextid, first_birth)
     for (k, (p, q)) in enumerate(zip(last_e, last_i))
         id = first_id + 2UInt64(k - 1)
-        e.id[p] == id && i.id[q] == id + one(UInt64) &&
-            all(d -> isequal(e.x[d][p], i.x[d][q]), 1:D) ||
-            throw(ArgumentError("ionizing ES last birth pairs must retain their IDs and co-location"))
+        e.id[p] == id &&
+            i.id[q] == id + one(UInt64) &&
+            all(d -> isequal(e.x[d][p], i.x[d][q]), 1:D) || throw(
+            ArgumentError("ionizing ES last birth pairs must retain their IDs and co-location"),
+        )
     end
     _exact_float_sum(view(e.weight, last_e)) == s.last.neutral ||
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
@@ -277,11 +327,18 @@ function _validate_ionizing_es_checkpoint(
         velocity = if history === nothing
             k -> st.neutral_velocity
         else
-            k -> st.neutral_streams[history.targets[first_birth + k]].velocity
+            k -> st.neutral_streams[history.targets[first_birth+k]].velocity
         end
-        _validate_ionizing_es_birth_phase(st.inner.g, s.inner.E, s.inner.last_dt, newborns, velocity)
+        _validate_ionizing_es_birth_phase(
+            st.inner.g,
+            s.inner.E,
+            s.inner.last_dt,
+            newborns,
+            velocity,
+        )
         phase = _ionizing_es_birth_phase(newborns, last_stock)
-        phase.energy == s.last.birth_phase_energy && phase.momentum == s.last.birth_phase_momentum ||
+        phase.energy == s.last.birth_phase_energy &&
+            phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
     return history
@@ -293,11 +350,14 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     expected = _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
     version, policy = _ionizing_es_elastic_checkpoint_policy(elastic)
-    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === version &&
+    keys(s) == expected &&
+        s.integrator === :ionizing_espic &&
+        s.schema_version === version &&
         s.source_policy === policy ||
         throw(ArgumentError("unsupported ionizing ES elastic checkpoint schema or source order"))
     config = _ionizing_es_elastic_configuration(elastic)
-    typeof(s.elastic_configuration) === typeof(config) && isequal(s.elastic_configuration, config) ||
+    typeof(s.elastic_configuration) === typeof(config) &&
+        isequal(s.elastic_configuration, config) ||
         throw(ArgumentError("ionizing ES elastic reservoir configuration differs"))
     s.elastic_rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES elastic restart requires a saved Xoshiro stream"))
@@ -311,7 +371,8 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     history = _validate_ionizing_es_checkpoint(phase, st, s.elastic_rng, recombination)
     z = _zero_ionizing_es_elastic_exchange()
     removed_last = recombination === nothing ? 0 : recombination.last.events
-    previous_count = Base.checked_add(length(phase.inner.species[1].weight) - phase.last.events, removed_last)
+    previous_count =
+        Base.checked_add(length(phase.inner.species[1].weight) - phase.last.events, removed_last)
     (phase.step != 0 && previous_count > 0 || s.last_elastic == z) &&
         (phase.step != 0 && phase.initial_counts[1] > 0 || s.total_elastic == z) &&
         (phase.step != 1 || s.last_elastic == s.total_elastic) ||
@@ -325,16 +386,22 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     rec === nothing && return _validate_ionizing_es_source_checkpoint(s, st, nothing)
     expected = _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS
     _validate_checkpoint_container(s, expected)
-    keys(s) == expected && s.integrator === :ionizing_espic && s.schema_version === 9 &&
-        s.source_policy === :cell_recombination_before_ionization_post_drift ||
-        throw(ArgumentError("unsupported ionizing ES recombination checkpoint schema or source order"))
+    keys(s) == expected &&
+        s.integrator === :ionizing_espic &&
+        s.schema_version === 9 &&
+        s.source_policy === :cell_recombination_before_ionization_post_drift || throw(
+        ArgumentError("unsupported ionizing ES recombination checkpoint schema or source order"),
+    )
     config = _ionizing_es_recombination_config(rec)
-    typeof(s.configuration) === typeof(config) && isequal(s.configuration, config) &&
+    typeof(s.configuration) === typeof(config) &&
+        isequal(s.configuration, config) &&
         s.rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES recombination settings or RNG differ"))
     _validate_collisional_rng(s.rng)
     _validate_checkpoint_configuration(
-        (source = s.source, recombination = rec, species = st.species), st.inner, (s.rng, s.events),
+        (source = s.source, recombination = rec, species = st.species),
+        st.inner,
+        (s.rng, s.events),
     )
     return _validate_ionizing_es_source_checkpoint(s.source, st, s)
 end
@@ -343,7 +410,8 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     events, last, total = saved.events, saved.last, saved.total
     T = typeof(st.recombination.weight)
     events isa Vector{_IonizingESRecombinationEvent{T}} &&
-        last isa _IonizingESRecombinationExchange && total isa _IonizingESRecombinationExchange &&
+        last isa _IonizingESRecombinationExchange &&
+        total isa _IonizingESRecombinationExchange &&
         0 <= last.events <= total.events == length(events) &&
         (phase.step != 0 || iszero(total.events)) &&
         (phase.step != 1 || last == total) ||
@@ -351,10 +419,19 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     phase.last.events <= min(length(e.id), length(i.id)) ||
         throw(ArgumentError("recombination checkpoint cannot remove the same step's births"))
     _ionizing_es_removed_history(
-        st, e, i, phase.initial_counts, phase.initial_nextid, phase.nextid,
-        phase.total.events, phase.total.neutral, events; full = true,
+        st,
+        e,
+        i,
+        phase.initial_counts,
+        phase.initial_nextid,
+        phase.nextid,
+        phase.total.events,
+        phase.total.neutral,
+        events;
+        full = true,
     )
-    first_last_id = _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
+    first_last_id =
+        _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
     all(event -> all(<(first_last_id), event.ids), events) ||
         throw(ArgumentError("recombination event removed an ID allocated in the final birth batch"))
     recent = view(events, length(events)-last.events+1:length(events))
@@ -362,12 +439,18 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
         denominator(receipt.field_work) > 0 &&
             (!isempty(records) || iszero(receipt.field_work)) &&
             isequal(receipt, _ionizing_es_removal_exchange(st, records, receipt.field_work)) ||
-            throw(ArgumentError("recombination work or particle moments disagree with the removed rows"))
+            throw(
+                ArgumentError(
+                    "recombination work or particle moments disagree with the removed rows",
+                ),
+            )
     end
     if !isempty(recent)
-        energy_after = _ionizing_es_field_energy(phase.inner.E, st.inner.g) - phase.last.field_rounding
-        energy_after >= 0 && energy_after - last.field_work >= 0 ||
-            throw(ArgumentError("recombination field work is inconsistent with the final field energy"))
+        energy_after =
+            _ionizing_es_field_energy(phase.inner.E, st.inner.g) - phase.last.field_rounding
+        energy_after >= 0 && energy_after - last.field_work >= 0 || throw(
+            ArgumentError("recombination field work is inconsistent with the final field energy"),
+        )
     end
     return nothing
 end
@@ -383,7 +466,7 @@ function _validate_ionizing_es_birth_phase(
     sampled = ntuple(_ -> Vector{T}(undef, count), 3)
     velocity = ntuple(_ -> Vector{T}(undef, count), 3)
     for ps in newborns
-        for k in 1:count
+        for k = 1:count
             v = birth_velocity(k)
             for c = 1:3
                 velocity[c][k] = v[c]
@@ -426,7 +509,11 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     return st
 end
 
-function save_checkpoint(path::AbstractString, st::IonizingElectrostaticPIC, species::AbstractVector)
+function save_checkpoint(
+    path::AbstractString,
+    st::IonizingElectrostaticPIC,
+    species::AbstractVector,
+)
     _ionizing_es_acquire!(st)
     try
         return _save_checkpoint(path, st, _checkpoint_state(st, species))

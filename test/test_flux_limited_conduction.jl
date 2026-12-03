@@ -62,7 +62,8 @@ end
         @test θ == Q.(pe) ./ Q.(n)
         actual = zeros(Q, g.n)
         work = H._conduction_storage(g, c)
-        report = H._flux_limited_conduction!(actual, θ, one(Q), c, pe, nothing, work, g; budget = true)
+        report =
+            H._flux_limited_conduction!(actual, θ, one(Q), c, pe, nothing, work, g; budget = true)
         direct = reference(pe, n, g, c)
         @test norm(Float64.(actual - direct), Inf) <=
               1024eps(T) * max(norm(Float64.(direct), Inf), 1)
@@ -232,16 +233,16 @@ function tensor_reference(pe, theta, B, c, g::FourierGrid{D}; omit_transverse = 
         map(rows) do pos
             unit = BigFloat[B[j][pos] for j = 1:3]
             unit /= norm(unit)
-            tensor = BigFloat(c.κ_perpendicular) * Matrix{BigFloat}(LinearAlgebra.I, 3, 3) +
+            tensor =
+                BigFloat(c.κ_perpendicular) * Matrix{BigFloat}(LinearAlgebra.I, 3, 3) +
                 (BigFloat(c.κ_parallel) - BigFloat(c.κ_perpendicular)) * (unit * unit')
-            gradient = BigFloat[
-                d <= D ? reference_row(theta, pos, d, g, false) : 0 for d = 1:3
-            ]
+            gradient = BigFloat[d <= D ? reference_row(theta, pos, d, g, false) : 0 for d = 1:3]
             odd = tensor * gradient
-            nyquist = BigFloat[
-                tensor[d, d] * reference_row(theta, pos, d, g, true) for d = 1:D
-            ]
-            cap = BigFloat(c.α) * BigFloat(pe[pos]) * sqrt(BigFloat(theta[pos]) / BigFloat(c.electron_mass))
+            nyquist = BigFloat[tensor[d, d] * reference_row(theta, pos, d, g, true) for d = 1:D]
+            cap =
+                BigFloat(c.α) *
+                BigFloat(pe[pos]) *
+                sqrt(BigFloat(theta[pos]) / BigFloat(c.electron_mass))
             physical = omit_transverse ? odd[1:D] : odd
             scale = 1 / (1 + sqrt(sum(abs2, physical) + sum(abs2, nyquist)) / cap)
             Q.(-scale .* vcat(odd[1:D], nyquist))
@@ -249,8 +250,12 @@ function tensor_reference(pe, theta, B, c, g::FourierGrid{D}; omit_transverse = 
     end
     channels = ntuple(j -> map(v -> v[j], flux), 2D)
     return map(rows) do pos
-        sum(d -> reference_row(channels[D+d], pos, d, g, true) -
-            reference_row(channels[d], pos, d, g, false), 1:D)
+        sum(
+            d ->
+                reference_row(channels[D+d], pos, d, g, true) -
+                reference_row(channels[d], pos, d, g, false),
+            1:D,
+        )
     end
 end
 
@@ -258,7 +263,11 @@ end
     for T in (Float32, Float64)
         g = FourierGrid((4, 4), (T(4), T(4)))
         c = FieldAlignedFluxLimitedConductingElectrons{T}(
-            2; κ_parallel = 2, κ_perpendicular = 1 / 2, electron_mass = 1 / 2, alpha = 1 / 32,
+            2;
+            κ_parallel = 2,
+            κ_perpendicular = 1 / 2,
+            electron_mass = 1 / 2,
+            alpha = 1 / 32,
         )
         wave = T[2, -1, 2, -3]
         pe = map(I -> 1 + (wave[I[1]] + wave[I[2]]) / 64, CartesianIndices(g.n))
@@ -270,7 +279,8 @@ end
         )
         work = H._conduction_storage(g, c)
         actual = zeros(Q, g.n)
-        report = H._flux_limited_conduction!(actual, theta, one(Q), c, pe, B, work, g; budget = true)
+        report =
+            H._flux_limited_conduction!(actual, theta, one(Q), c, pe, B, work, g; budget = true)
         reference = tensor_reference(pe, theta, B, c, g)
         truncated = tensor_reference(pe, theta, B, c, g; omit_transverse = true)
         numerical_error = norm(Float64.(actual - reference), Inf)
@@ -284,9 +294,8 @@ end
 
         # A parallel-only tensor can have identically zero heat flux even
         # with a nonzero perpendicular temperature gradient and Nyquist.
-        parallel = FieldAlignedFluxLimitedConductingElectrons{T}(
-            2; κ_parallel = 2, electron_mass = 1 / 2,
-        )
+        parallel =
+            FieldAlignedFluxLimitedConductingElectrons{T}(2; κ_parallel = 2, electron_mass = 1 / 2)
         outofplane = (zeros(T, g.n), zeros(T, g.n), fill(T(2), g.n))
         zero_flux = zeros(Q, g.n)
         H._flux_limited_conduction!(zero_flux, theta, one(Q), parallel, pe, outofplane, work, g)
@@ -297,7 +306,10 @@ end
 @testset "Tensor pressure lifecycle, exact isotropic limit and policy 5" begin
     coeffs = (electron_mass = 1 / 2, alpha = 1 / 16)
     equal = FieldAlignedFluxLimitedConductingElectrons(
-        2; κ_parallel = 1 / 32, κ_perpendicular = 1 / 32, coeffs...,
+        2;
+        κ_parallel = 1 / 32,
+        κ_perpendicular = 1 / 32,
+        coeffs...,
     )
     iso = FluxLimitedConductingElectrons(2; kappa = 1 / 32, coeffs...)
     st, ps = fixture(equal)
@@ -311,7 +323,10 @@ end
     @test H._checkpoint_state(st, ps).conduction_policy_version === 5
 
     c = FieldAlignedFluxLimitedConductingElectrons(
-        2; κ_parallel = 1 / 4, κ_perpendicular = 1 / 16, coeffs...,
+        2;
+        κ_parallel = 1 / 4,
+        κ_perpendicular = 1 / 16,
+        coeffs...,
     )
     st, ps = fixture(c; ηH = 1 / 128)
     st.fields.B[1] .= 1
@@ -327,12 +342,16 @@ end
     saved = deepcopy(H._checkpoint_state(st, ps))
     invalid_B = ntuple(_ -> zeros(Float64, st.g.n), 3)
     stable = snapshot(st, ps)
-    @test_throws ArgumentError("unequal conductivities require nonzero magnetic direction") (
-        H._restore_checkpoint_state!(st, ps, merge(saved, (B = invalid_B,)))
-    )
+    @test_throws ArgumentError("unequal conductivities require nonzero magnetic direction") (H._restore_checkpoint_state!(
+        st,
+        ps,
+        merge(saved, (B = invalid_B,)),
+    ))
     @test isequal(snapshot(st, ps), stable)
     @test_throws ArgumentError H._restore_checkpoint_state!(
-        st, ps, merge(saved, (conduction_direction = :wrong,)),
+        st,
+        ps,
+        merge(saved, (conduction_direction = :wrong,)),
     )
     @test isequal(snapshot(st, ps), stable)
     mktempdir() do dir

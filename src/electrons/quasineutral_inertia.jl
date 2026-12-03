@@ -6,9 +6,8 @@ const _QuasineutralEnergy = @NamedTuple{
     internal::_QuasineutralQ,
 }
 
-@inline _qni_cross(a, b) = (
-    a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1],
-)
+@inline _qni_cross(a, b) =
+    (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
 function _qni_cic(x, vx, dx, count)
     coordinate = x / dx
@@ -27,8 +26,7 @@ end
     Q = _exact_rational
     velocity = ntuple(c -> Q(ps.v[c][p]), Val(3))
     i, j, a, b = _qni_cic(Q(ps.x[1][p]), velocity[1], dx, count)
-    B = (Bx, a * magnetic[1][i] + b * magnetic[1][j],
-             a * magnetic[2][i] + b * magnetic[2][j])
+    B = (Bx, a * magnetic[1][i] + b * magnetic[1][j], a * magnetic[2][i] + b * magnetic[2][j])
     return i, j, a, b, velocity, _qni_cross(velocity, B)
 end
 
@@ -40,8 +38,10 @@ function _qni_cyclic_solve(diagonal, edge, loads)
         diagonal[1] > 0 && determinant > 0 ||
             throw(ArgumentError("quasineutral two-node field matrix is not positive"))
         return map(loads) do load
-            [(diagonal[2] * load[1] - cross * load[2]) / determinant,
-             (diagonal[1] * load[2] - cross * load[1]) / determinant]
+            [
+                (diagonal[2] * load[1] - cross * load[2]) / determinant,
+                (diagonal[1] * load[2] - cross * load[1]) / determinant,
+            ]
         end
     end
 
@@ -85,7 +85,18 @@ function _qni_cyclic_solve(diagonal, edge, loads)
     end
 end
 
-function _qni_ion_moments!(density, current, flow, current_rate, diagonal, edge, species, magnetic, Bx, dx)
+function _qni_ion_moments!(
+    density,
+    current,
+    flow,
+    current_rate,
+    diagonal,
+    edge,
+    species,
+    magnetic,
+    Bx,
+    dx,
+)
     Q = _exact_rational
     count = length(density)
     inv_dx = inv(dx)
@@ -94,7 +105,8 @@ function _qni_ion_moments!(density, current, flow, current_rate, diagonal, edge,
         for p in eachindex(ps.weight)
             weight = Q(ps.weight[p])
             iszero(weight) && continue
-            i, j, a, b, v, magnetic_acceleration = _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
+            i, j, a, b, v, magnetic_acceleration =
+                _qni_marker_sample(ps, p, magnetic, Bx, dx, count)
             charge = q * weight * inv_dx
             force = charge * ratio
             density[i] += charge * a
@@ -151,13 +163,23 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
     end
     centered = map(centered_magnetic, edge_magnetic)
     _qni_ion_moments!(
-        density, current, flow, current_rate, polar_diagonal, polar_edge, species, centered, Bx, dx,
+        density,
+        current,
+        flow,
+        current_rate,
+        polar_diagonal,
+        polar_edge,
+        species,
+        centered,
+        Bx,
+        dx,
     )
     floor = Q(model.nfloor)
-    all(n -> n > 0 && n >= floor, density) ||
-        throw(ArgumentError("quasineutral inertia requires positive physical ion density at every node"))
-    Jy = [-(edge_magnetic[2][i] - edge_magnetic[2][_cold_previous(i, count)]) / dx for i in 1:count]
-    Jz = [(edge_magnetic[1][i] - edge_magnetic[1][_cold_previous(i, count)]) / dx for i in 1:count]
+    all(n -> n > 0 && n >= floor, density) || throw(
+        ArgumentError("quasineutral inertia requires positive physical ion density at every node"),
+    )
+    Jy = [-(edge_magnetic[2][i] - edge_magnetic[2][_cold_previous(i, count)]) / dx for i = 1:count]
+    Jz = [(edge_magnetic[1][i] - edge_magnetic[1][_cold_previous(i, count)]) / dx for i = 1:count]
     electron = (
         map(/, current[1], density),
         map((I, J, n) -> (I - J) / n, current[2], Jy, density),
@@ -167,7 +189,7 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
     # The electron mass flux is the instantaneous derivative of the same CIC
     # charge. Its centered momentum flux closes the kinetic-energy pairing.
     momentum_flux = map(electron) do u
-        [flow[i] * (u[i] + u[_cold_next(i, count)]) / 2 for i in 1:count]
+        [flow[i] * (u[i] + u[_cold_next(i, count)]) / 2 for i = 1:count]
     end
     pressure = if internal === nothing
         blank()
@@ -177,7 +199,7 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
     end
     loads = ntuple(_ -> blank(), Val(3))
     center_divisor = 2 * dx
-    for i in 1:count
+    for i = 1:count
         left, right = _cold_previous(i, count), _cold_next(i, count)
         u = map(a -> a[i], electron)
         B = (Bx, centered[1][i], centered[2][i])
@@ -199,35 +221,43 @@ function _qni_stage(model, species, magnetic, internal; rates, balance = false)
     E = (Ex, Ey, Ez)
     for (c, component) in enumerate(E)
         diag, band = c == 1 ? (core, edge) : (transverse_diag, transverse_edge)
-        for i in 1:count
+        for i = 1:count
             left, right = _cold_previous(i, count), _cold_next(i, count)
             diag[i] * component[i] + band[left] * component[left] + band[i] * component[right] ==
-                loads[c][i] || error("exact quasineutral electric solve did not close its original row")
+            loads[c][i] || error("exact quasineutral electric solve did not close its original row")
         end
     end
     fields = (; density, electric = E, electron_velocity = electron, dx)
     rates || return fields
     dB = (
-        [(Ez[_cold_next(i, count)] - Ez[i]) / dx for i in 1:count],
-        [-(Ey[_cold_next(i, count)] - Ey[i]) / dx for i in 1:count],
+        [(Ez[_cold_next(i, count)] - Ez[i]) / dx for i = 1:count],
+        [-(Ey[_cold_next(i, count)] - Ey[i]) / dx for i = 1:count],
     )
     de = if internal === nothing
         nothing
     else
         specific = map((e, n) -> Q(e) / n, internal, density)
-        face_flux = [flow[i] * (specific[i] + specific[_cold_next(i, count)]) / 2 for i in 1:count]
+        face_flux =
+            [flow[i] * (specific[i] + specific[_cold_next(i, count)]) / 2 for i = 1:count]
         ux = electron[1]
         [
             -(face_flux[i] - face_flux[_cold_previous(i, count)]) / dx -
-            pressure[i] * (ux[_cold_next(i, count)] - ux[_cold_previous(i, count)]) / center_divisor
-            for i in 1:count
+            pressure[i] * (ux[_cold_next(i, count)] - ux[_cold_previous(i, count)]) /
+            center_divisor for i = 1:count
         ]
     end
     ion = _qni_ion_rates(species, E, centered, Bx, dx)
     stage_rates = merge(fields, (; ion, magnetic = dB, internal = de))
     balance || return stage_rates
     energy_rate = _qni_energy_rate(
-        species, edge_magnetic, flow, current_rate, polar_diagonal, polar_edge, stage_rates, mass,
+        species,
+        edge_magnetic,
+        flow,
+        current_rate,
+        polar_diagonal,
+        polar_edge,
+        stage_rates,
+        mass,
     )
     return merge(stage_rates, (; energy_rate))
 end
@@ -249,8 +279,8 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
     for i in eachindex(flow)
         left, right = _cold_previous(i, count), _cold_next(i, count)
         density_rate = (flow[left] - flow[i]) / dx
-        curl_rate = (zero(_QuasineutralQ), (dB[2][left] - dB[2][i]) / dx,
-                    (dB[1][i] - dB[1][left]) / dx)
+        curl_rate =
+            (zero(_QuasineutralQ), (dB[2][left] - dB[2][i]) / dx, (dB[1][i] - dB[1][left]) / dx)
         u = map(a -> a[i], fields.electron_velocity)
         momentum_rate = ntuple(Val(3)) do c
             response = diagonal[i] * E[c][i] + edge[left] * E[c][left] + edge[i] * E[c][right]
@@ -260,8 +290,12 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
         magnetic_rate += magnetic[1][i] * dB[1][i] + magnetic[2][i] * dB[2][i]
     end
     internal_rate = fields.internal === nothing ? zero(_QuasineutralQ) : dx * sum(fields.internal)
-    rate = (ion = ion_rate, electron_bulk = dx * mass * electron_rate,
-            magnetic = dx * magnetic_rate, internal = internal_rate)
+    rate = (
+        ion = ion_rate,
+        electron_bulk = dx * mass * electron_rate,
+        magnetic = dx * magnetic_rate,
+        internal = internal_rate,
+    )
     iszero(sum(rate)) || error("exact quasineutral semidiscrete energy rate is unbalanced")
     return rate
 end

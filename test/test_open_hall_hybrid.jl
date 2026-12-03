@@ -154,7 +154,7 @@ end
         report = project_mixed_field!(out, input, op, MixedHallProjectionWorkspace(op))
         @test report.solve.equation.passed && report.solve.constraints.passed
         @test report.work_passed && report.energy_passed
-        @test all(maximum(abs, out[c] .- target[c]) <= 128eps(T) for c in 1:3)
+        @test all(maximum(abs, out[c] .- target[c]) <= 128eps(T) for c = 1:3)
     end
 
     # A represented Float64 divergence can break a redundant SBP sum even
@@ -185,7 +185,7 @@ end
     @test !report.solve.full_equation.passed
     # In Q norm the exact projection cannot increase the distance to the
     # known feasible field. 16b also allows for stored-sample rounding.
-    @test all(maximum(abs, out[c] .- feasible[c]) <= 16b for c in 1:3)
+    @test all(maximum(abs, out[c] .- feasible[c]) <= 16b for c = 1:3)
 end
 
 @testset "Mixed Hall uniform upstream equilibrium" begin

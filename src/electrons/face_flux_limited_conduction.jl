@@ -63,7 +63,9 @@ function _conduction_storage(g::FourierGrid{D}, closure::_FaceFluxTransportClosu
         nothing
     end
     return _FaceConductionWorkspace(
-        joint, zeros(_HeatFluxQ, g.n), zeros(_HeatFluxQ, g.n),
+        joint,
+        zeros(_HeatFluxQ, g.n),
+        zeros(_HeatFluxQ, g.n),
         zeros(_HeatFluxQ, g.n),
         Ref{Union{Nothing,_FaceConductionHistory}}(nothing),
         Ref{Union{Nothing,_FaceConductionHistory}}(nothing),
@@ -107,7 +109,14 @@ _face_exact(x::_HeatFluxQ) = x
 _face_exact(x) = _exact_rational(x)
 
 function _face_euler!(
-    out, input, density, work::_FaceConductionWorkspace{D}, spacing, κ, cap_coefficient, scale,
+    out,
+    input,
+    density,
+    work::_FaceConductionWorkspace{D},
+    spacing,
+    κ,
+    cap_coefficient,
+    scale,
     ::Type{T},
 ) where {D,T}
     temperature = work.temperature
@@ -121,7 +130,7 @@ function _face_euler!(
     # interior and periodic faces have the same endpoints but are distinct.
     peak = zero(_HeatFluxQ)
     cells = CartesianIndices(out)
-    for axis in 1:D
+    for axis = 1:D
         count = size(out, axis)
         count == 1 && continue
         dx = spacing[axis]
@@ -151,9 +160,29 @@ function _face_euler!(
     return peak
 end
 
-function _face_conduction_euler!(out, input, density, work, spacing, c::FaceFluxLimitedConductingElectrons, B,
-                                 cap_coefficient, scale, ::Type{T}) where {T}
-    return _face_euler!(out, input, density, work, spacing, _exact_rational(c.κ), cap_coefficient, scale, T)
+function _face_conduction_euler!(
+    out,
+    input,
+    density,
+    work,
+    spacing,
+    c::FaceFluxLimitedConductingElectrons,
+    B,
+    cap_coefficient,
+    scale,
+    ::Type{T},
+) where {T}
+    return _face_euler!(
+        out,
+        input,
+        density,
+        work,
+        spacing,
+        _exact_rational(c.κ),
+        cap_coefficient,
+        scale,
+        T,
+    )
 end
 
 const _FACE_LOG_TWO = _isothermal_fixed_logarithm_ratio(UInt64(1), UInt64(3))
@@ -176,16 +205,31 @@ end
 
 # Advance one actual half map with frozen midpoint density. Both SSPRK2 Euler
 # rows operate on exact local fractions; only the final pressure is stored.
-function _face_conduction_half!(st, h, c::_FaceFluxTransportClosure, g::FourierGrid{D,T}) where {D,T}
+function _face_conduction_half!(
+    st,
+    h,
+    c::_FaceFluxTransportClosure,
+    g::FourierGrid{D,T},
+) where {D,T}
     pe, n, work = st.fields.pe, st.fn, st.pressure_work.conduction
     spacing = map(_exact_rational, g.dx)
     gamma_minus_one = _face_conduction_gamma_minus_one(c, T)
     cap_coefficient = _exact_rational(c.α)^2 / _exact_rational(c.electron_mass)
     scale = _exact_rational(h) * gamma_minus_one / 2
     B = st.fields.B
-    peak_first = _face_conduction_euler!(work.first, pe, n, work, spacing, c, B, cap_coefficient, scale, T)
+    peak_first =
+        _face_conduction_euler!(work.first, pe, n, work, spacing, c, B, cap_coefficient, scale, T)
     peak_second = _face_conduction_euler!(
-        work.candidate, work.first, n, work, spacing, c, B, cap_coefficient, scale, T,
+        work.candidate,
+        work.first,
+        n,
+        work,
+        spacing,
+        c,
+        B,
+        cap_coefficient,
+        scale,
+        T,
     )
 
     candidate = st.pressure_work.ptmp
@@ -199,7 +243,8 @@ function _face_conduction_half!(st, h, c::_FaceFluxTransportClosure, g::FourierG
         value = ideal == old ? pe[i] : _from_exact(T, ideal)
         isfinite(value) && value >= zero(T) ||
             throw(ArgumentError("face-conduction pressure exceeds the storage range"))
-        old > 0 && iszero(value) &&
+        old > 0 &&
+            iszero(value) &&
             error("face conduction lost a previously positive stored pressure")
         had_cold |= iszero(old)
         has_cold |= iszero(value)
@@ -209,13 +254,20 @@ function _face_conduction_half!(st, h, c::_FaceFluxTransportClosure, g::FourierG
     end
     thermal_weight = prod(spacing) / gamma_minus_one
     finite_entropy = !had_cold && !has_cold
-    lo, hi = finite_entropy ? _represented_face_entropy(pe, candidate, n) :
-             (zero(_HeatFluxQ), zero(_HeatFluxQ))
+    lo, hi =
+        finite_entropy ? _represented_face_entropy(pe, candidate, n) :
+        (zero(_HeatFluxQ), zero(_HeatFluxQ))
     receipt = _FaceConductionReceipt(
-        thermal_weight * energy, thermal_weight * lo, thermal_weight * hi,
-        max(peak_first, peak_second), 1, Int(finite_entropy),
-        Int(finite_entropy && hi < 0), Int(finite_entropy && lo < 0 <= hi),
-        Int(had_cold && !has_cold), warmed,
+        thermal_weight * energy,
+        thermal_weight * lo,
+        thermal_weight * hi,
+        max(peak_first, peak_second),
+        1,
+        Int(finite_entropy),
+        Int(finite_entropy && hi < 0),
+        Int(finite_entropy && lo < 0 <= hi),
+        Int(had_cold && !has_cold),
+        warmed,
     )
     copyto!(pe, candidate)
     return receipt
@@ -223,22 +275,33 @@ end
 
 function _validate_face_receipt(receipt, active)
     receipt isa _FaceConductionReceipt || throw(ArgumentError("invalid face-conduction receipt"))
-    all(isfinite, (
-        receipt.storage_energy, receipt.entropy_lower, receipt.entropy_upper,
-        receipt.cap_fraction_squared,
-    )) && receipt.entropy_lower <= receipt.entropy_upper &&
+    all(
+            isfinite,
+            (
+                receipt.storage_energy,
+                receipt.entropy_lower,
+                receipt.entropy_upper,
+                receipt.cap_fraction_squared,
+            ),
+        ) &&
+        receipt.entropy_lower <= receipt.entropy_upper &&
         0 <= receipt.cap_fraction_squared < 1 ||
         throw(ArgumentError("invalid face-conduction energy, entropy or cap receipt"))
     0 <= receipt.finite_entropy_maps <= receipt.maps &&
         0 <= receipt.cold_to_positive_maps <= receipt.maps - receipt.finite_entropy_maps &&
         0 <= receipt.negative_entropy_maps <= receipt.finite_entropy_maps &&
-        0 <= receipt.unresolved_entropy_maps <= receipt.finite_entropy_maps - receipt.negative_entropy_maps &&
+        0 <=
+        receipt.unresolved_entropy_maps <=
+        receipt.finite_entropy_maps - receipt.negative_entropy_maps &&
         receipt.warmed_cells >= receipt.cold_to_positive_maps ||
         throw(ArgumentError("invalid face-conduction map or warming counts"))
-    iseven(receipt.maps) || throw(ArgumentError("face conduction must record two maps per subcycle"))
+    iseven(receipt.maps) ||
+        throw(ArgumentError("face conduction must record two maps per subcycle"))
     if !active || iszero(receipt.maps)
-        receipt.maps == 0 && receipt.warmed_cells == 0 &&
-            iszero(receipt.storage_energy) && iszero(receipt.cap_fraction_squared) ||
+        receipt.maps == 0 &&
+            receipt.warmed_cells == 0 &&
+            iszero(receipt.storage_energy) &&
+            iszero(receipt.cap_fraction_squared) ||
             throw(ArgumentError("empty face-conduction history carries nonzero work"))
     end
     if iszero(receipt.finite_entropy_maps)
@@ -268,9 +331,12 @@ function _validate_face_history(history, step, closure)
             history.last.cold_to_positive_maps <= history.cumulative.cold_to_positive_maps ||
             throw(ArgumentError("inconsistent face-conduction cumulative history"))
         if step == 1
-            all(f -> getfield(history.last, f) == getfield(history.cumulative, f),
-                fieldnames(_FaceConductionReceipt)) ||
-                throw(ArgumentError("first face-conduction receipt must equal its cumulative history"))
+            all(
+                f -> getfield(history.last, f) == getfield(history.cumulative, f),
+                fieldnames(_FaceConductionReceipt),
+            ) || throw(
+                ArgumentError("first face-conduction receipt must equal its cumulative history"),
+            )
         end
     end
     return nothing
@@ -286,7 +352,8 @@ function _face_conduction_diagnostics(receipt)
         negative_entropy_maps = receipt.negative_entropy_maps,
         unresolved_entropy_maps = receipt.unresolved_entropy_maps,
         cold_to_positive_maps = receipt.cold_to_positive_maps,
-        remaining_cold_maps = receipt.maps - receipt.finite_entropy_maps - receipt.cold_to_positive_maps,
+        remaining_cold_maps = receipt.maps - receipt.finite_entropy_maps -
+                              receipt.cold_to_positive_maps,
         warmed_cells = receipt.warmed_cells,
     )
 end

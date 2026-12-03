@@ -66,11 +66,16 @@ end
             order = (2, 3, 1)
             reorder(array) = permutedims(permutedims(array, inverse), order)
             data = (E = map(reorder, state.fields.E), B = map(reorder, state.fields.B))
-            permuted = merge(state, (permutation = order, parent_size = size(data.E[1]), fields = data))
+            permuted = merge(
+                state,
+                (permutation = order, parent_size = size(data.E[1]), fields = data),
+            )
             HybridPlasmaPIC._atomic_serialize(path, permuted)
-            hashes = Base.setindex(manifest.rank_sha256, ext._pencil_maxwell_file_digest(path), 1)
+            hashes =
+                Base.setindex(manifest.rank_sha256, ext._pencil_maxwell_file_digest(path), 1)
             HybridPlasmaPIC._atomic_serialize(
-                manifest_path, ext._pencil_maxwell_envelope(merge(manifest, (rank_sha256 = hashes,))),
+                manifest_path,
+                ext._pencil_maxwell_envelope(merge(manifest, (rank_sha256 = hashes,))),
             )
             count = filesize(path)
             open(path, "a") do file

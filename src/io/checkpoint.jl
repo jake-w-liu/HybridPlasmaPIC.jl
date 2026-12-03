@@ -297,24 +297,28 @@ function _validate_checkpoint_gyrotropic_state(s, st, ::ElectronClosure)
 end
 
 function _validate_checkpoint_gyrotropic_state(
-    s, st::HybridStepper{D,T}, closure::EvolvingCGLElectrons,
+    s,
+    st::HybridStepper{D,T},
+    closure::EvolvingCGLElectrons,
 ) where {D,T}
     _validate_checkpoint_container(s, (:parallel_pressure, :gyrotropic_policy, :gyrotropic_history))
     s.gyrotropic_policy === _GYROTROPIC_CHECKPOINT_POLICY ||
         throw(ArgumentError("unsupported gyrotropic pressure checkpoint policy"))
     s.parallel_pressure isa Array{T,D} &&
-        s.B isa NTuple{3,Array{T,D}} && s.E isa NTuple{3,Array{T,D}} ||
+        s.B isa NTuple{3,Array{T,D}} &&
+        s.E isa NTuple{3,Array{T,D}} ||
         throw(ArgumentError("checkpoint gyrotropic fields require ordinary matching Arrays"))
     foreach(a -> _validate_pressure_finite(a, "checkpoint gyrotropic electric field"), s.E)
-    populations = haskey(s, :particle_layout) ?
+    populations =
+        haskey(s, :particle_layout) ?
         map(record -> _checkpoint_species(record, Val(D), T), s.species) :
         (_checkpoint_species(s, Val(D), T),)
     if !haskey(s, :particle_layout)
         isone(only(populations).q) ||
             throw(ArgumentError("gyrotropic scalar checkpoints require unit ion charge"))
     end
-    particle_arrays = Tuple(a for ps in populations for a in
-                            (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    particle_arrays =
+        Tuple(a for ps in populations for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
     _gyrotropic_independent((s.pe, s.parallel_pressure, s.B..., s.E...), particle_arrays)
     _require_independent_hybrid_species(populations)
     for ps in populations
@@ -327,9 +331,8 @@ function _validate_checkpoint_gyrotropic_state(
 end
 
 _evolving_pressure_checkpoint_copy(s, ::ElectronClosure) = s
-_evolving_pressure_checkpoint_copy(
-    s, ::Union{EvolvingCGLElectrons,_FaceFluxTransportClosure},
-) = deepcopy(s)
+_evolving_pressure_checkpoint_copy(s, ::Union{EvolvingCGLElectrons,_FaceFluxTransportClosure}) =
+    deepcopy(s)
 
 _restore_checkpoint_gyrotropic!(st, s, ::ElectronClosure) = nothing
 function _restore_checkpoint_gyrotropic!(st::HybridStepper, s, ::EvolvingCGLElectrons)
@@ -819,12 +822,20 @@ function _validate_checkpoint_state(s, st::_HybridCheckpointStepper{D,T}) where 
     typeof(s.shape) === typeof(st.shape) ||
         throw(ArgumentError("checkpoint shape type $(typeof(s.shape)) ≠ $(typeof(st.shape))"))
     _validate_evolving_model(s.model, T)
-    if haskey(s, :conduction_temperature_law) &&
-       !(s.model.closure isa Union{FieldAlignedSpitzerConductingElectrons,JointFaceFluxLimitedConductingElectrons})
-        throw(ArgumentError("checkpoint tensor temperature law differs from the configured closure"))
+    if haskey(s, :conduction_temperature_law) && !(
+        s.model.closure isa
+        Union{FieldAlignedSpitzerConductingElectrons,JointFaceFluxLimitedConductingElectrons}
+    )
+        throw(
+            ArgumentError("checkpoint tensor temperature law differs from the configured closure"),
+        )
     end
     if haskey(s, :conduction_history) && !(s.model.closure isa _FaceFluxTransportClosure)
-        throw(ArgumentError("checkpoint face-conduction history requires the face flux-limited closure"))
+        throw(
+            ArgumentError(
+                "checkpoint face-conduction history requires the face flux-limited closure",
+            ),
+        )
     end
     if collection
         s.particle_layout === :collection ||
@@ -977,8 +988,8 @@ function _conduction_checkpoint_state(closure::JointFaceFluxLimitedConductingEle
         conduction_operator = :periodic_entropy_adjoint_field_aligned_faces,
         conduction_saturation = :joint_directional_donor_cap,
         conduction_admission = :positive_entropy_guarded_ssprk2_split,
-        conduction_temperature_law = closure.reference_temperature === nothing ?
-                                     :constant_tensor : :capped_spitzer_tensor,
+        conduction_temperature_law = closure.reference_temperature === nothing ? :constant_tensor :
+                                     :capped_spitzer_tensor,
     )
 end
 _pressure_checkpoint_state(st::HybridStepper, closure::_ScalarTransportClosure) = merge(

@@ -257,7 +257,8 @@ end
 _open_hall_bath_add(::Nothing, ::Nothing) = nothing
 function _open_hall_bath_add(a::_OpenHallBathLedger, b::_OpenHallBathLedger)
     return _OpenHallBathLedger(
-        map(+, a.inward, b.inward), map(+, a.outward, b.outward),
+        map(+, a.inward, b.inward),
+        map(+, a.outward, b.outward),
         map(+, a.represented_inward, b.represented_inward),
         a.ideal_joint_entropy + b.ideal_joint_entropy,
         a.represented_joint_entropy + b.represented_joint_entropy,
@@ -301,15 +302,23 @@ function _open_hall_bath_face(spec, ::Type{T}) where {T}
         !iszero(stored) || throw(ArgumentError("open Hall heat flux disappears at grid precision"))
         return (outward_flux = stored,)
     end
-    spec isa NamedTuple && length(spec) == 2 && haskey(spec, :coefficient) && haskey(spec, :temperature) ||
-        throw(ArgumentError("open Hall thermal face needs (coefficient, temperature) or outward_flux"))
+    spec isa NamedTuple &&
+        length(spec) == 2 &&
+        haskey(spec, :coefficient) &&
+        haskey(spec, :temperature) || throw(
+        ArgumentError("open Hall thermal face needs (coefficient, temperature) or outward_flux"),
+    )
     κ, θ = spec.coefficient, spec.temperature
-    κ isa Real && isfinite(κ) && κ >= 0 && θ isa Real && isfinite(θ) && θ > 0 ||
-        throw(ArgumentError("open Hall bath requires finite nonnegative conductance and positive temperature"))
+    κ isa Real && isfinite(κ) && κ >= 0 && θ isa Real && isfinite(θ) && θ > 0 || throw(
+        ArgumentError(
+            "open Hall bath requires finite nonnegative conductance and positive temperature",
+        ),
+    )
     coefficient = _require_finite_nonnegative_real("open Hall bath conductance", κ, T)
     temperature = _require_finite_positive_real("open Hall bath temperature", θ, T)
     iszero(κ) && return nothing
-    coefficient > 0 || throw(ArgumentError("open Hall bath conductance disappears at grid precision"))
+    coefficient > 0 ||
+        throw(ArgumentError("open Hall bath conductance disappears at grid precision"))
     return (coefficient = coefficient, temperature = temperature)
 end
 
@@ -338,7 +347,8 @@ function _open_hall_conductivity_value(::Type{T}, coefficient) where {T}
     coefficient isa Real && isfinite(coefficient) && coefficient >= 0 ||
         throw(ArgumentError("open Hall electron conductivity must be finite and nonnegative"))
     value = _require_finite_nonnegative_real("electron_conductivity", coefficient, T)
-    iszero(value) && !iszero(coefficient) &&
+    iszero(value) &&
+        !iszero(coefficient) &&
         throw(ArgumentError("open Hall electron conductivity disappears at grid precision"))
     return value
 end
@@ -349,8 +359,9 @@ function _open_hall_aligned_conductivity(spec::NamedTuple, ::Type{T}) where {T}
         throw(ArgumentError("open Hall field-aligned conduction requires $(join(names, ", "))"))
     parallel = _open_hall_conductivity_value(T, spec.parallel)
     perpendicular = _open_hall_conductivity_value(T, spec.perpendicular)
-    spec.perpendicular <= spec.parallel && perpendicular <= parallel ||
-        throw(ArgumentError("open Hall perpendicular conductivity cannot exceed its parallel value"))
+    spec.perpendicular <= spec.parallel && perpendicular <= parallel || throw(
+        ArgumentError("open Hall perpendicular conductivity cannot exceed its parallel value"),
+    )
     function positive(value, label)
         value isa Real && isfinite(value) && value > 0 ||
             throw(ArgumentError("open Hall $(label) must be finite and positive"))
@@ -366,14 +377,18 @@ function _open_hall_make_conduction(op::MixedShockOperators{D,T}, coefficient) w
     value = if coefficient isa NamedTuple
         _open_hall_aligned_conductivity(coefficient, T)
     elseif coefficient isa Tuple
-        length(coefficient) == D ||
-            throw(DimensionMismatch("open Hall electron conductivity needs one coefficient per spatial axis"))
+        length(coefficient) == D || throw(
+            DimensionMismatch(
+                "open Hall electron conductivity needs one coefficient per spatial axis",
+            ),
+        )
         map(k -> _open_hall_conductivity_value(T, k), coefficient)
     else
         _open_hall_conductivity_value(T, coefficient)
     end
-    disabled = value isa NamedTuple ? iszero(value.parallel) :
-               all(iszero, value isa Tuple ? value : (value,))
+    disabled =
+        value isa NamedTuple ? iszero(value.parallel) :
+        all(iszero, value isa Tuple ? value : (value,))
     disabled && return nothing
     return _OpenHallConduction(
         value,
@@ -393,8 +408,7 @@ _open_hall_conductive_policy(work) =
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
 
-_open_hall_conductivity_axes(::Nothing, ::Val{D}) where {D} =
-    ntuple(_ -> zero(_OpenHallQ), Val(D))
+_open_hall_conductivity_axes(::Nothing, ::Val{D}) where {D} = ntuple(_ -> zero(_OpenHallQ), Val(D))
 function _open_hall_conductivity_axes(work::_OpenHallConduction, ::Val{D}) where {D}
     coefficient = work.coefficient
     coefficient isa Tuple && return map(_exact_rational, coefficient)
@@ -429,8 +443,14 @@ _open_hall_conduction_arrays(work::_OpenHallConduction) = (work.temperature, wor
 _open_hall_thermal_arrays(::Nothing) = ()
 function _open_hall_thermal_arrays(thermal::_OpenHallThermal)
     return (
-        thermal.base, thermal.coarse, thermal.half, thermal.fine,
-        thermal.stage, thermal.rates..., thermal.flux..., thermal.divergence,
+        thermal.base,
+        thermal.coarse,
+        thermal.half,
+        thermal.fine,
+        thermal.stage,
+        thermal.rates...,
+        thermal.flux...,
+        thermal.divergence,
     )
 end
 
@@ -443,22 +463,34 @@ function _open_hall_thermal_config(thermal)
     )
     work = thermal.conduction
     if work !== nothing
-        config = merge(config, (
-            conductive_policy = _open_hall_conductive_policy(work),
-            electron_conductivity = work.coefficient,
-        ))
+        config = merge(
+            config,
+            (
+                conductive_policy = _open_hall_conductive_policy(work),
+                electron_conductivity = work.coefficient,
+            ),
+        )
     end
     bath = thermal.bath
     bath === nothing && return config
-    policy = _open_hall_has_prescribed_heat(bath) ? :mixed_prescribed_robin_sbp_face_v1 :
-             :local_robin_sbp_face_v1
+    policy =
+        _open_hall_has_prescribed_heat(bath) ? :mixed_prescribed_robin_sbp_face_v1 :
+        :local_robin_sbp_face_v1
     return merge(config, (boundary_heat_policy = policy, bath_faces = bath.faces))
 end
 
-function _open_hall_make_thermal(op::MixedShockOperators{D,T}, faces, rtol, atol, conductivity, bath_spec) where {D,T}
+function _open_hall_make_thermal(
+    op::MixedShockOperators{D,T},
+    faces,
+    rtol,
+    atol,
+    conductivity,
+    bath_spec,
+) where {D,T}
     faces isa Tuple{Real,Real} ||
         throw(ArgumentError("evolving open Hall requires a positive electron inflow pressure pair"))
-    pressures = map(value -> _require_finite_positive_real("electron inflow pressure", value, T), faces)
+    pressures =
+        map(value -> _require_finite_positive_real("electron inflow pressure", value, T), faces)
     relative = _require_finite_nonnegative_real("pressure_rtol", rtol, T)
     absolute = _require_finite_nonnegative_real("pressure_atol", atol, T)
     (iszero(rtol) || relative > 0) && (iszero(atol) || absolute > 0) ||
@@ -467,8 +499,17 @@ function _open_hall_make_thermal(op::MixedShockOperators{D,T}, faces, rtol, atol
     conduction = _open_hall_make_conduction(op, conductivity)
     bath = _open_hall_make_bath(bath_spec, T)
     return _OpenHallThermal{D,T,typeof(conduction),typeof(bath)}(
-        pressures, relative, absolute, A(), A(), A(), A(), A(),
-        ntuple(_ -> A(), 4), ntuple(_ -> A(), Val(D)), A(),
+        pressures,
+        relative,
+        absolute,
+        A(),
+        A(),
+        A(),
+        A(),
+        A(),
+        ntuple(_ -> A(), 4),
+        ntuple(_ -> A(), Val(D)),
+        A(),
         Ref{Union{Nothing,_OpenHallThermalHistory}}(nothing),
         conduction,
         bath,
@@ -725,8 +766,9 @@ function _open_hall_configuration(
         config,
         (
             report_policy = thermal.bath === nothing ? :exact_open_enthalpy_signed_work_v1 :
-                _open_hall_has_prescribed_heat(thermal.bath) ? :exact_open_enthalpy_boundary_heat_v1 :
-                :exact_open_enthalpy_robin_signed_work_v1,
+                            _open_hall_has_prescribed_heat(thermal.bath) ?
+                            :exact_open_enthalpy_boundary_heat_v1 :
+                            :exact_open_enthalpy_robin_signed_work_v1,
             electron_pressure = _open_hall_thermal_config(thermal),
         ),
     )
@@ -994,16 +1036,30 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     _open_hall_validate_bath_history(bath, bath_history, st.step[])
     _open_hall_validate_prescribed_heat(st, bath, bath_history, st.last_dt[], st.source_elapsed)
     outward_heat = _open_hall_bath_outward(_open_hall_bath_last(bath_history))
-    _open_hall_phase_values(st, true, st.time[], st.step[], st.last_dt[], st.last_report, outward_heat)
+    _open_hall_phase_values(
+        st,
+        true,
+        st.time[],
+        st.step[],
+        st.last_dt[],
+        st.last_report,
+        outward_heat,
+    )
     _open_hall_fields(st, st.fields)
     if st.thermal !== nothing
         _open_hall_validate_thermal_history(
-            st, st.thermal.history[], st.fields.pe, st.step[], st.last_report, st.cumulative,
+            st,
+            st.thermal.history[],
+            st.fields.pe,
+            st.step[],
+            st.last_report,
+            st.cumulative,
             bath_history,
         )
     end
     conduction = _open_hall_conduction(st)
-    conduction === nothing || _open_hall_validate_conduction_history(conduction.history[], st.step[])
+    conduction === nothing ||
+        _open_hall_validate_conduction_history(conduction.history[], st.step[])
     _validate_collisional_rng(st.rng)
     _open_hall_source_values(
         st,
@@ -1135,8 +1191,12 @@ function _open_hall_finite_scalars(values::Tuple)
 end
 function _open_hall_finite_scalars(
     record::Union{
-        _OpenHallExchange,_OpenHallFieldLedger,_OpenHallCumulative,OpenHallStepReport,
-        _OpenHallThermalLedger,_OpenHallThermalHistory,
+        _OpenHallExchange,
+        _OpenHallFieldLedger,
+        _OpenHallCumulative,
+        OpenHallStepReport,
+        _OpenHallThermalLedger,
+        _OpenHallThermalHistory,
     },
 )
     for i = 1:fieldcount(typeof(record))
@@ -1209,8 +1269,14 @@ function _open_hall_report(st::OpenHallHybrid{D,T}, r, time, step, h, outward_he
         ),
     )
     expected = (
-        r.energy_change[1] - r.event_energy + r.field.outward_poynting + r.electron_enthalpy[1] + outward_heat,
-        r.energy_change[2] - r.event_energy + r.field.outward_poynting + r.electron_enthalpy[2] + outward_heat,
+        r.energy_change[1] - r.event_energy +
+        r.field.outward_poynting +
+        r.electron_enthalpy[1] +
+        outward_heat,
+        r.energy_change[2] - r.event_energy +
+        r.field.outward_poynting +
+        r.electron_enthalpy[2] +
+        outward_heat,
     )
     r.energy_residual == expected || throw(
         ArgumentError("open Hall report residual differs from its signed reservoir definition"),
@@ -1568,11 +1634,17 @@ function OpenHallHybrid(
             electron_thermal_bath,
         )
     else
-        all(isnothing, (
-            pe, electron_inflow_pressure, pressure_rtol, pressure_atol,
-            electron_conductivity, electron_thermal_bath,
-        )) ||
-            throw(ArgumentError("open Hall thermal inputs require EvolvingElectrons"))
+        all(
+            isnothing,
+            (
+                pe,
+                electron_inflow_pressure,
+                pressure_rtol,
+                pressure_atol,
+                electron_conductivity,
+                electron_thermal_bath,
+            ),
+        ) || throw(ArgumentError("open Hall thermal inputs require EvolvingElectrons"))
         nothing
     end
     1 <= length(species) <= 65536 && all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) ||
@@ -1610,7 +1682,8 @@ function OpenHallHybrid(
     fields = HybridFields{D,T}(op.n)
     if pe !== nothing
         _mixed_array(pe, op, "open Hall pressure seed"; finite = true)
-        all(>(zero(T)), pe) || throw(ArgumentError("open Hall pressure seed must be strictly positive"))
+        all(>(zero(T)), pe) ||
+            throw(ArgumentError("open Hall pressure seed must be strictly positive"))
         copyto!(fields.pe, pe)
     end
     if B === nothing
@@ -1633,7 +1706,15 @@ function OpenHallHybrid(
     # than letting a later mutable scalar edit change both sides of the binding.
     configuration = deepcopy(
         _open_hall_configuration(
-            op, physics, scalars, ids, records, targets, sat_speeds, controls, thermal,
+            op,
+            physics,
+            scalars,
+            ids,
+            records,
+            targets,
+            sat_speeds,
+            controls,
+            thermal,
         ),
     )
     ns = length(owners)
@@ -1767,7 +1848,8 @@ function _open_hall_project_rate!(st, out, rate, B)
     return nothing
 end
 
-_open_hall_electron_internal(st, pressure) = _open_hall_electron_internal(st.op, st.model.closure.γ, pressure)
+_open_hall_electron_internal(st, pressure) =
+    _open_hall_electron_internal(st.op, st.model.closure.γ, pressure)
 
 function _open_hall_electron_internal(op, gamma, pressure)
     Q = _exact_rational
@@ -1779,14 +1861,21 @@ end
 
 function _open_hall_thermal_ledger_valid(ledger, bath = nothing)
     _open_hall_finite_scalars(ledger)
-    ledger.delta_energy == ledger.pressure_work - sum(ledger.outward_enthalpy) +
-        ledger.spatial_defect + ledger.rk_defect - _open_hall_bath_outward(bath) ||
+    ledger.delta_energy ==
+    ledger.pressure_work - sum(ledger.outward_enthalpy) + ledger.spatial_defect + ledger.rk_defect -
+    _open_hall_bath_outward(bath) ||
         throw(ArgumentError("open Hall thermal ledger does not balance its represented channels"))
     return nothing
 end
 
 function _open_hall_validate_thermal_history(
-    st, history, pressure, step, report, cumulative, bath_history = nothing,
+    st,
+    history,
+    pressure,
+    step,
+    report,
+    cumulative,
+    bath_history = nothing,
 )
     history isa _OpenHallThermalHistory ||
         throw(ArgumentError("evolving open Hall requires completed thermal history"))
@@ -1801,18 +1890,29 @@ function _open_hall_validate_thermal_history(
         cumulative.electron_enthalpy == (total_flux, total_flux) ||
         throw(ArgumentError("open Hall field and cumulative thermal histories are inconsistent"))
     if bath_history !== nothing
-        residual = cumulative.field.delta_magnetic + cumulative.kick_energy +
-            history.cumulative.delta_energy + cumulative.field.outward_poynting +
-            total_flux + _open_hall_bath_outward(bath_history.cumulative)
-        cumulative.energy_residual == (residual, residual) ||
-            throw(ArgumentError("open Hall cumulative energy residual disagrees with boundary heat"))
+        residual =
+            cumulative.field.delta_magnetic +
+            cumulative.kick_energy +
+            history.cumulative.delta_energy +
+            cumulative.field.outward_poynting +
+            total_flux +
+            _open_hall_bath_outward(bath_history.cumulative)
+        cumulative.energy_residual == (residual, residual) || throw(
+            ArgumentError("open Hall cumulative energy residual disagrees with boundary heat"),
+        )
     end
     if step == 0
         for ledger in (history.last, history.cumulative)
-            all(iszero, (
-                ledger.delta_energy, ledger.pressure_work, ledger.outward_enthalpy...,
-                ledger.spatial_defect, ledger.rk_defect,
-            )) || throw(ArgumentError("unadvanced open Hall thermal ledger must be zero"))
+            all(
+                iszero,
+                (
+                    ledger.delta_energy,
+                    ledger.pressure_work,
+                    ledger.outward_enthalpy...,
+                    ledger.spatial_defect,
+                    ledger.rk_defect,
+                ),
+            ) || throw(ArgumentError("unadvanced open Hall thermal ledger must be zero"))
         end
         iszero(history.error) && iszero(history.tolerance) ||
             throw(ArgumentError("unadvanced open Hall thermal controller history must be zero"))
@@ -1821,15 +1921,22 @@ function _open_hall_validate_thermal_history(
         report.electron_enthalpy == (flux, flux) ||
             throw(ArgumentError("open Hall last thermal flux differs from the accepted report"))
         if bath_history !== nothing
-            change = report.field.delta_magnetic + report.kick_energy + report.event_energy +
+            change =
+                report.field.delta_magnetic +
+                report.kick_energy +
+                report.event_energy +
                 history.last.delta_energy
-            report.energy_change == (change, change) ||
-                throw(ArgumentError("open Hall heat-source report energy differs from its physical channels"))
+            report.energy_change == (change, change) || throw(
+                ArgumentError(
+                    "open Hall heat-source report energy differs from its physical channels",
+                ),
+            )
         end
         if step == 1
             for field in fieldnames(_OpenHallThermalLedger)
-                getfield(history.last, field) == getfield(history.cumulative, field) ||
-                    throw(ArgumentError("first open Hall step must match cumulative thermal receipt"))
+                getfield(history.last, field) == getfield(history.cumulative, field) || throw(
+                    ArgumentError("first open Hall step must match cumulative thermal receipt"),
+                )
             end
         end
     end
@@ -1851,7 +1958,15 @@ end
 @inline _open_hall_advective_pressure_rate(gamma, gamma_minus_one, divergence, work) =
     -gamma * _exact_rational(divergence) + gamma_minus_one * work
 
-@inline function _open_hall_upwind_pressure(gamma, velocity, pressure, inflow, stored_flux, weight, normal)
+@inline function _open_hall_upwind_pressure(
+    gamma,
+    velocity,
+    pressure,
+    inflow,
+    stored_flux,
+    weight,
+    normal,
+)
     outward = normal * velocity
     boundary = outward * _exact_rational(outward < 0 ? inflow : pressure)
     interior = normal * _exact_rational(stored_flux)
@@ -1867,25 +1982,33 @@ function _open_hall_validate_conduction_history(history, step)
         ledger.ideal_entropy >= 0 ||
             throw(ArgumentError("open Hall ideal conductive entropy cannot be negative"))
         if iszero(ledger.ideal_entropy)
-            iszero(ledger.energy_defect) && iszero(ledger.represented_entropy) ||
-                throw(ArgumentError("zero ideal diffusion cannot produce represented conductive work"))
+            iszero(ledger.energy_defect) && iszero(ledger.represented_entropy) || throw(
+                ArgumentError("zero ideal diffusion cannot produce represented conductive work"),
+            )
         end
-        step == 0 && !all(iszero, values) &&
+        step == 0 &&
+            !all(iszero, values) &&
             throw(ArgumentError("unadvanced open Hall conductive history must be zero"))
     end
     last, total = history.last, history.cumulative
-    last.ideal_entropy <= total.ideal_entropy ||
-        throw(ArgumentError("last open Hall ideal conductive entropy exceeds the cumulative history"))
+    last.ideal_entropy <= total.ideal_entropy || throw(
+        ArgumentError("last open Hall ideal conductive entropy exceeds the cumulative history"),
+    )
     if step == 1
-        all(name -> getfield(last, name) == getfield(total, name), fieldnames(_OpenHallConductionLedger)) ||
-            throw(ArgumentError("first open Hall conductive receipt must equal its cumulative history"))
+        all(
+            name -> getfield(last, name) == getfield(total, name),
+            fieldnames(_OpenHallConductionLedger),
+        ) || throw(
+            ArgumentError("first open Hall conductive receipt must equal its cumulative history"),
+        )
     end
     return nothing
 end
 
 function _open_hall_validate_bath_history(bath, history, step)
     if bath === nothing
-        history === nothing || throw(ArgumentError("open Hall bath history requires an active face"))
+        history === nothing ||
+            throw(ArgumentError("open Hall bath history requires an active face"))
         return nothing
     end
     step isa Int && step >= 0 ||
@@ -1894,39 +2017,64 @@ function _open_hall_validate_bath_history(bath, history, step)
         throw(ArgumentError("open Hall bath requires a completed thermal boundary history"))
     for ledger in (history.last, history.cumulative)
         values = (
-            ledger.inward..., ledger.outward..., ledger.represented_inward...,
-            ledger.ideal_joint_entropy, ledger.represented_joint_entropy,
+            ledger.inward...,
+            ledger.outward...,
+            ledger.represented_inward...,
+            ledger.ideal_joint_entropy,
+            ledger.represented_joint_entropy,
         )
         _open_hall_finite_scalars(values)
-        all(>=(0), ledger.inward) && all(>=(0), ledger.outward) &&
-            ledger.ideal_joint_entropy >= 0 && ledger.represented_joint_entropy >= 0 ||
+        all(>=(0), ledger.inward) &&
+            all(>=(0), ledger.outward) &&
+            ledger.ideal_joint_entropy >= 0 &&
+            ledger.represented_joint_entropy >= 0 ||
             throw(ArgumentError("invalid open Hall boundary heat or entropy history"))
-        (_open_hall_has_robin_heat(bath) ||
-            (iszero(ledger.ideal_joint_entropy) && iszero(ledger.represented_joint_entropy))) ||
-            throw(ArgumentError("open Hall prescribed heat has no Robin entropy receipt"))
+        (
+            _open_hall_has_robin_heat(bath) ||
+            (iszero(ledger.ideal_joint_entropy) && iszero(ledger.represented_joint_entropy))
+        ) || throw(ArgumentError("open Hall prescribed heat has no Robin entropy receipt"))
         for side = 1:2
             face = bath.faces[side]
-            if face === nothing || (!_open_hall_prescribed_heat(face) && iszero(ledger.ideal_joint_entropy))
-                all(iszero, (ledger.inward[side], ledger.outward[side], ledger.represented_inward[side])) ||
-                    throw(ArgumentError("inactive or zero-jump open Hall thermal face carries heat"))
+            if face === nothing ||
+               (!_open_hall_prescribed_heat(face) && iszero(ledger.ideal_joint_entropy))
+                all(
+                    iszero,
+                    (ledger.inward[side], ledger.outward[side], ledger.represented_inward[side]),
+                ) || throw(
+                    ArgumentError("inactive or zero-jump open Hall thermal face carries heat"),
+                )
             end
         end
         if step == 0
             all(iszero, values) ||
                 throw(ArgumentError("unadvanced open Hall boundary heat history must be zero"))
         elseif iszero(ledger.ideal_joint_entropy) && !iszero(ledger.represented_joint_entropy)
-            throw(ArgumentError("open Hall heat history has represented Robin entropy without an ideal jump"))
+            throw(
+                ArgumentError(
+                    "open Hall heat history has represented Robin entropy without an ideal jump",
+                ),
+            )
         end
     end
     last, total = history.last, history.cumulative
-    all(side -> last.inward[side] <= total.inward[side] &&
-                last.outward[side] <= total.outward[side], 1:2) &&
+    all(
+            side ->
+                last.inward[side] <= total.inward[side] &&
+                    last.outward[side] <= total.outward[side],
+            1:2,
+        ) &&
         last.ideal_joint_entropy <= total.ideal_joint_entropy &&
         last.represented_joint_entropy <= total.represented_joint_entropy ||
         throw(ArgumentError("open Hall cumulative boundary heat or entropy channels decrease"))
     if step == 1
-        all(name -> getfield(last, name) == getfield(total, name), fieldnames(_OpenHallBathLedger)) ||
-            throw(ArgumentError("first open Hall boundary heat receipt must equal its cumulative history"))
+        all(
+            name -> getfield(last, name) == getfield(total, name),
+            fieldnames(_OpenHallBathLedger),
+        ) || throw(
+            ArgumentError(
+                "first open Hall boundary heat receipt must equal its cumulative history",
+            ),
+        )
     end
     return nothing
 end
@@ -1942,8 +2090,11 @@ function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed)
             outward = area * duration * Q(face.outward_flux)
             ledger.outward[side] == max(outward, 0) &&
                 ledger.inward[side] == max(-outward, 0) &&
-                ledger.represented_inward[side] * Q(face.outward_flux) <= 0 ||
-                throw(ArgumentError("open Hall prescribed heat receipt differs from its flux and elapsed time"))
+                ledger.represented_inward[side] * Q(face.outward_flux) <= 0 || throw(
+                ArgumentError(
+                    "open Hall prescribed heat receipt differs from its flux and elapsed time",
+                ),
+            )
         end
     end
     return nothing
@@ -1955,9 +2106,14 @@ function _open_hall_heat_rowsum(st::OpenHallHybrid{D}, work, bath) where {D}
     Q = _exact_rational
     normal, transverse = _open_hall_heat_loss_coefficients(op, work)
     γm1 = Q(st.model.closure.γ) - 1
-    bath_conductance = bath === nothing ? nothing :
-        map(face -> face === nothing || _open_hall_prescribed_heat(face) ? zero(_OpenHallQ) :
-                    Q(face.coefficient), bath.faces)
+    bath_conductance =
+        bath === nothing ? nothing :
+        map(
+            face ->
+                face === nothing || _open_hall_prescribed_heat(face) ? zero(_OpenHallQ) :
+                Q(face.coefficient),
+            bath.faces,
+        )
     bound = zero(_OpenHallQ)
     for I in CartesianIndices(density)
         ix = I[1]
@@ -1978,10 +2134,7 @@ function _open_hall_heat_loss_coefficients(op::MixedShockOperators{D}, work) whe
         return _open_hall_aligned_heat_loss_coefficients(op, work.coefficient.parallel)
     end
     κ = _open_hall_conductivity_axes(work, Val(D))
-    transverse = sum(
-        (2 * κ[d] / Q(op.dx[d])^2 for d = 2:D if op.n[d] > 1);
-        init = zero(_OpenHallQ),
-    )
+    transverse = sum((2 * κ[d] / Q(op.dx[d])^2 for d = 2:D if op.n[d] > 1); init = zero(_OpenHallQ))
     return κ[1] / Q(op.dx[1]), transverse
 end
 
@@ -1993,10 +2146,7 @@ function _open_hall_aligned_heat_loss_coefficients(op, parallel)
     # endpoint temperature. The normalized gradient has magnitude at
     # most 2/h. Each absolute tensor entry is bounded by κ_parallel.
     bound = 4 * Q(parallel) * sum(inverse_spacing[d] for d = 1:D if op.n[d] > 1)
-    transverse = sum(
-        (2 * inverse_spacing[d] for d = 2:D if op.n[d] > 1);
-        init = zero(_OpenHallQ),
-    )
+    transverse = sum((2 * inverse_spacing[d] for d = 2:D if op.n[d] > 1); init = zero(_OpenHallQ))
     return bound, bound * transverse
 end
 
@@ -2064,45 +2214,60 @@ end
     j = i + direction
     j = j < 1 ? n[d] : j > n[d] ? 1 : j
     J = CartesianIndex(Base.setindex(Tuple(I), j, d))
-    return (; node = J, _open_hall_entropy_edge(temperature[I], temperature[J], direction, inverse_spacing[d])...)
+    return (;
+        node = J,
+        _open_hall_entropy_edge(temperature[I], temperature[J], direction, inverse_spacing[d])...,
+    )
 end
 
 function _open_hall_aligned_coefficients(config)
     Q = _exact_rational
     parallel = Q(config.parallel)
     return (
-        parallel = parallel, difference = parallel - Q(config.perpendicular),
-        reference = Q(config.reference_temperature), magnetic_scale2 = Q(config.magnetic_scale)^2,
+        parallel = parallel,
+        difference = parallel - Q(config.perpendicular),
+        reference = Q(config.reference_temperature),
+        magnetic_scale2 = Q(config.magnetic_scale)^2,
     )
 end
 
-@inline function _open_hall_aligned_tensor(::Type{T}, temperature, fields, I, coefficients) where {T}
+@inline function _open_hall_aligned_tensor(
+    ::Type{T},
+    temperature,
+    fields,
+    I,
+    coefficients,
+) where {T}
     theta_scale = if temperature >= coefficients.reference
         one(_OpenHallQ)
     else
         ratio = temperature / coefficients.reference
         ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
     end
-    field = iszero(coefficients.difference) ? ntuple(_ -> zero(_OpenHallQ), 3) :
-            map(a -> _exact_rational(a[I]), fields)
+    field =
+        iszero(coefficients.difference) ? ntuple(_ -> zero(_OpenHallQ), 3) :
+        map(a -> _exact_rational(a[I]), fields)
     norm2 = sum(abs2, field)
-    tensor_factor = iszero(norm2) ? zero(_OpenHallQ) :
-                    coefficients.difference / (norm2 + coefficients.magnetic_scale2)
+    tensor_factor =
+        iszero(norm2) ? zero(_OpenHallQ) :
+        coefficients.difference / (norm2 + coefficients.magnetic_scale2)
     return (;
-        field, isotropic = coefficients.parallel - tensor_factor * norm2, tensor_factor, theta_scale,
+        field,
+        isotropic = coefficients.parallel - tensor_factor * norm2,
+        tensor_factor,
+        theta_scale,
     )
 end
 
 @inline function _open_hall_aligned_fluxes(edges::NTuple{D}, tensor, half_volume) where {D}
-    projection = iszero(tensor.tensor_factor) ? zero(_OpenHallQ) :
-                 sum(tensor.field[d] * edges[d].gradient for d = 1:D)
+    projection =
+        iszero(tensor.tensor_factor) ? zero(_OpenHallQ) :
+        sum(tensor.field[d] * edges[d].gradient for d = 1:D)
     measure = half_volume * tensor.theta_scale
     return ntuple(Val(D)) do d
         iszero(edges[d].weight) && return zero(_OpenHallQ)
-        measure * (
-            tensor.isotropic * edges[d].gradient +
-            tensor.tensor_factor * tensor.field[d] * projection
-        )
+        measure *
+        (tensor.isotropic * edges[d].gradient + tensor.tensor_factor * tensor.field[d] * projection)
     end
 end
 
@@ -2151,12 +2316,14 @@ end
 function _open_hall_bath_integral(powers, coefficients)
     powers[1] === nothing && return nothing
     integrate(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
-    faces(name) = ntuple(side -> sum(
-        coefficients[i] * getproperty(powers[i], name)[side] for i = 1:4
-    ), 2)
+    faces(name) =
+        ntuple(side -> sum(coefficients[i] * getproperty(powers[i], name)[side] for i = 1:4), 2)
     return _OpenHallBathLedger(
-        faces(:inward), faces(:outward), faces(:represented_inward),
-        integrate(:ideal_joint_entropy), integrate(:represented_joint_entropy),
+        faces(:inward),
+        faces(:outward),
+        faces(:represented_inward),
+        integrate(:ideal_joint_entropy),
+        integrate(:represented_joint_entropy),
     )
 end
 
@@ -2186,7 +2353,12 @@ end
 
 _open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui, B) = nothing
 function _open_hall_pressure_rate!(
-    st::OpenHallHybrid{D,T}, out::Array{T,D}, pressure, density, ui, B,
+    st::OpenHallHybrid{D,T},
+    out::Array{T,D},
+    pressure,
+    density,
+    ui,
+    B,
 ) where {D,T}
     op, w, thermal = st.op, st.work.hall, st.thermal
     Q = _exact_rational
@@ -2218,13 +2390,19 @@ function _open_hall_pressure_rate!(
         weight = Q(op.sbp.H[I[1]])
         volume = area * weight
         work = sum(_open_hall_electron_velocity(ui, w, d, I) * Q(w.gradp[d][I]) for d = 1:D)
-        rate = _open_hall_advective_pressure_rate(gamma, gamma_minus_one, thermal.divergence[I], work)
+        rate =
+            _open_hall_advective_pressure_rate(gamma, gamma_minus_one, thermal.divergence[I], work)
         if I[1] == 1 || I[1] == op.n[1]
             side, normal = I[1] == 1 ? (1, -1) : (2, 1)
             # Replace the normal stored p*u trace by the upwind reservoir trace.
             correction, flux = _open_hall_upwind_pressure(
-                gamma, _open_hall_electron_velocity(ui, w, 1, I), pressure[I],
-                thermal.faces[side], thermal.flux[1][I], weight, normal,
+                gamma,
+                _open_hall_electron_velocity(ui, w, 1, I),
+                pressure[I],
+                thermal.faces[side],
+                thermal.flux[1][I],
+                weight,
+                normal,
             )
             rate += correction
             faces = Base.setindex(faces, faces[side] + face_coefficient * flux, side)
@@ -2247,18 +2425,23 @@ function _open_hall_pressure_rate!(
             face = bath_faces[side]
             if face !== nothing
                 temperature = conduction === nothing ? nothing : conduction.temperature[I]
-                inward, affinity = _open_hall_bath_stage_power(face, pressure[I], density[I], temperature)
+                inward, affinity =
+                    _open_hall_bath_stage_power(face, pressure[I], density[I], temperature)
                 if !iszero(inward)
                     combined = _from_exact(T, rate + gamma_minus_one * inward / volume)
-                    isfinite(combined) || throw(_OpenHallRetry(:bath_rate_range, (side = side, index = I)))
+                    isfinite(combined) ||
+                        throw(_OpenHallRetry(:bath_rate_range, (side = side, index = I)))
                     transfer = volume * (Q(combined) - Q(represented)) / gamma_minus_one
                     if !iszero(affinity)
                         bath_ideal_entropy += inward * affinity
                         bath_represented_entropy += transfer * affinity
                     end
-                    bath_inward = Base.setindex(bath_inward, bath_inward[side] + max(inward, 0), side)
-                    bath_outward = Base.setindex(bath_outward, bath_outward[side] + max(-inward, 0), side)
-                    bath_represented = Base.setindex(bath_represented, bath_represented[side] + transfer, side)
+                    bath_inward =
+                        Base.setindex(bath_inward, bath_inward[side] + max(inward, 0), side)
+                    bath_outward =
+                        Base.setindex(bath_outward, bath_outward[side] + max(-inward, 0), side)
+                    bath_represented =
+                        Base.setindex(bath_represented, bath_represented[side] + transfer, side)
                     represented = combined
                 end
             end
@@ -2267,12 +2450,25 @@ function _open_hall_pressure_rate!(
         pressure_work += volume * work
         power += volume * Q(out[I]) / gamma_minus_one
     end
-    receipt = conduction === nothing ? nothing :
+    receipt =
+        conduction === nothing ? nothing :
         _OpenHallConductionLedger(conductive_power, ideal_entropy, represented_entropy)
-    bath_receipt = bath === nothing ? nothing : _OpenHallBathLedger(
-        bath_inward, bath_outward, bath_represented, bath_ideal_entropy, bath_represented_entropy,
+    bath_receipt =
+        bath === nothing ? nothing :
+        _OpenHallBathLedger(
+            bath_inward,
+            bath_outward,
+            bath_represented,
+            bath_ideal_entropy,
+            bath_represented_entropy,
+        )
+    return (
+        power = power,
+        work = pressure_work,
+        faces = faces,
+        conduction = receipt,
+        bath = bath_receipt,
     )
-    return (power = power, work = pressure_work, faces = faces, conduction = receipt, bath = bath_receipt)
 end
 
 _open_hall_pressure_affine!(::Nothing, args...) = nothing
@@ -2281,8 +2477,7 @@ function _open_hall_pressure_affine!(out::Array{T}, input, h, divisor, rates, we
     for I in CartesianIndices(out)
         values = map(k -> k[I], rates)
         value = _rk4_affine_exact(affine, input[I], values, weights)
-        isfinite(value) && value > zero(T) ||
-            throw(_OpenHallRetry(:pressure_positivity, I))
+        isfinite(value) && value > zero(T) || throw(_OpenHallRetry(:pressure_positivity, I))
         out[I] = value
     end
     return nothing
@@ -2322,7 +2517,15 @@ end
     return _from_exact(T, _exact_rational(raw) + _exact_rational(sat))
 end
 
-function _open_hall_rate!(st::OpenHallHybrid{D,T}, out, B, n, ui, pressure, pressure_rate) where {D,T}
+function _open_hall_rate!(
+    st::OpenHallHybrid{D,T},
+    out,
+    B,
+    n,
+    ui,
+    pressure,
+    pressure_rate,
+) where {D,T}
     w, op = st.work, st.op
     w.rhs_evaluations += 1
     result = mixed_hall_rhs!(w.combined, B, n, ui, st.model, op, w.hall; pressure)
@@ -2334,7 +2537,10 @@ function _open_hall_rate!(st::OpenHallHybrid{D,T}, out, B, n, ui, pressure, pres
         ix = side == 1 ? 1 : op.n[1]
         index = CartesianIndex((ix, Tuple(I)...))
         _, value = _open_hall_sat_row(
-            B[c][index], st.targets[side][c-1], st.sat_speeds[side], op.sbp.H[ix],
+            B[c][index],
+            st.targets[side][c-1],
+            st.sat_speeds[side],
+            op.sbp.H[ix],
         )
         w.sat[c][index] = value
     end
@@ -2426,10 +2632,19 @@ function _open_hall_rk4!(st, out, input, h, n, ui, pressure_out, pressure_in)
     )
     _open_hall_field_ledger_valid(ledger)
     thermal_powers = map(p -> p.thermal, powers)
-    bath = pressure_in === nothing ? nothing :
+    bath =
+        pressure_in === nothing ? nothing :
         _open_hall_bath_integral(map(p -> p.bath, thermal_powers), coefficients)
-    heat = _open_hall_thermal_integral(st, pressure_in, pressure_out, thermal_powers, coefficients, bath)
-    conduction = pressure_in === nothing ? nothing :
+    heat = _open_hall_thermal_integral(
+        st,
+        pressure_in,
+        pressure_out,
+        thermal_powers,
+        coefficients,
+        bath,
+    )
+    conduction =
+        pressure_in === nothing ? nothing :
         _open_hall_conduction_integral(map(p -> p.conduction, thermal_powers), coefficients)
     return (field = ledger, thermal = heat, conduction = conduction, bath = bath)
 end
@@ -2440,7 +2655,8 @@ function _open_hall_field_flow!(st, h)
     bath = _open_hall_electron_bath(st)
     strict_heat_bound = _open_hall_has_robin_heat(bath) || _open_hall_aligned_conduction(conduction)
     heat_rowsum = _open_hall_heat_rowsum(st, conduction, bath)
-    pressure = thermal === nothing ? (base = nothing, coarse = nothing, half = nothing, fine = nothing) :
+    pressure =
+        thermal === nothing ? (base = nothing, coarse = nothing, half = nothing, fine = nothing) :
         thermal
     w.rhs_evaluations = w.field_projections = w.rate_projections = 0
     w.worst_constraint = w.worst_equation = w.worst_work = zero(_OpenHallQ)
@@ -2473,8 +2689,26 @@ function _open_hall_field_flow!(st, h)
             trial = try
                 n, ui = st.fields.n, st.fields.ui
                 _open_hall_rk4!(st, w.coarse, w.base, delta, n, ui, pressure.coarse, pressure.base)
-                first = _open_hall_rk4!(st, w.half, w.base, half, n, ui, pressure.half, pressure.base)
-                second = _open_hall_rk4!(st, w.fine, w.half, half, n, ui, pressure.fine, pressure.half)
+                first = _open_hall_rk4!(
+                    st,
+                    w.half,
+                    w.base,
+                    half,
+                    n,
+                    ui,
+                    pressure.half,
+                    pressure.base,
+                )
+                second = _open_hall_rk4!(
+                    st,
+                    w.fine,
+                    w.half,
+                    half,
+                    n,
+                    ui,
+                    pressure.fine,
+                    pressure.half,
+                )
                 (
                     field = _open_hall_field_add(first.field, second.field),
                     thermal = _open_hall_thermal_add(first.thermal, second.thermal),
@@ -2508,8 +2742,10 @@ function _open_hall_field_flow!(st, h)
             end
             if thermal !== nothing
                 Q = _exact_rational
-                discrepancy = maximum(abs(Q(pressure.coarse[I]) - Q(pressure.fine[I]))
-                                      for I in CartesianIndices(pressure.fine))
+                discrepancy = maximum(
+                    abs(Q(pressure.coarse[I]) - Q(pressure.fine[I])) for
+                    I in CartesianIndices(pressure.fine)
+                )
                 scale = Q(max(maximum(pressure.base), maximum(pressure.fine)))
                 limit = Q(thermal.atol) + Q(thermal.rtol) * scale
                 if discrepancy >= pressure_error
@@ -2612,18 +2848,28 @@ function init!(st::OpenHallHybrid{D,T}, species = st.owners) where {D,T}
         )
         _open_hall_source_values(st, source, prepared, 0)
         bath = _open_hall_electron_bath(st)
-        bath_history = bath === nothing ? nothing :
+        bath_history =
+            bath === nothing ? nothing :
             _OpenHallBathHistory(_OpenHallBathLedger(), _OpenHallBathLedger())
         _open_hall_validate_bath_history(bath, bath_history, 0)
         history = nothing
         if st.thermal !== nothing
             energy = _open_hall_electron_internal(st, endpoint.pe)
             history = _OpenHallThermalHistory(
-                energy, _OpenHallThermalLedger(), _OpenHallThermalLedger(),
-                zero(_OpenHallQ), zero(_OpenHallQ),
+                energy,
+                _OpenHallThermalLedger(),
+                _OpenHallThermalLedger(),
+                zero(_OpenHallQ),
+                zero(_OpenHallQ),
             )
             _open_hall_validate_thermal_history(
-                st, history, endpoint.pe, 0, nothing, source.cumulative, bath_history,
+                st,
+                history,
+                endpoint.pe,
+                0,
+                nothing,
+                source.cumulative,
+                bath_history,
             )
         end
         conduction_history = nothing
@@ -2715,8 +2961,14 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             (flux, flux)
         end
         outward_heat = _open_hall_bath_outward(field.bath)
-        residual = ntuple(i -> energy_change[i] - transport.event_energy +
-                               field.ledger.outward_poynting + enthalpy[i] + outward_heat, 2)
+        residual = ntuple(
+            i ->
+                energy_change[i] - transport.event_energy +
+                field.ledger.outward_poynting +
+                enthalpy[i] +
+                outward_heat,
+            2,
+        )
         report = OpenHallStepReport(
             next_step,
             next_time,
@@ -2799,7 +3051,13 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
                 field.pressure_tolerance,
             )
             _open_hall_validate_thermal_history(
-                st, history, endpoint.pe, next_step, report, cumulative, bath_history,
+                st,
+                history,
+                endpoint.pe,
+                next_step,
+                report,
+                cumulative,
+                bath_history,
             )
         end
         conduction_history = nothing

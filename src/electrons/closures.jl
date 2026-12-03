@@ -392,10 +392,15 @@ function FieldAlignedFluxLimitedConductingElectrons(
             typeof(alpha),
         ),
     )
-    T === Float32 || T === Float64 ||
+    T === Float32 ||
+        T === Float64 ||
         throw(ArgumentError("flux-limited closure coefficients require Float32 or Float64"))
     return FieldAlignedFluxLimitedConductingElectrons{T}(
-        γ; κ_parallel, κ_perpendicular, electron_mass, alpha,
+        γ;
+        κ_parallel,
+        κ_perpendicular,
+        electron_mass,
+        alpha,
     )
 end
 
@@ -474,7 +479,8 @@ electron_pressure!(::Any, ::Any, c::_FieldAlignedFluxLimitedClosure) =
     throw(ArgumentError("$(nameof(typeof(c))) requires stored pressure; use ohms_law!"))
 
 function _electron_conductivity(c::_FieldAlignedFluxLimitedClosure, ::Type{T}) where {T}
-    T === Float32 || T === Float64 ||
+    T === Float32 ||
+        T === Float64 ||
         throw(ArgumentError("flux-limited conduction requires a Float32 or Float64 grid"))
     _flux_limited_positive("electron_mass", c.electron_mass, T)
     _flux_limited_positive("alpha", c.α, T)
@@ -570,8 +576,9 @@ struct JointFaceFluxLimitedConductingElectrons{T<:Union{Float32,Float64}} <: Ele
         field_scale = _flux_limited_positive("magnetic_scale", magnetic_scale, T)
         mass = _flux_limited_positive("electron_mass", electron_mass, T)
         α = _flux_limited_positive("alpha", alpha, T)
-        reference = reference_temperature === nothing ? nothing :
-                    _flux_limited_positive("reference_temperature", reference_temperature, T)
+        reference =
+            reference_temperature === nothing ? nothing :
+            _flux_limited_positive("reference_temperature", reference_temperature, T)
         return new{T}(gamma, parallel, perpendicular, field_scale, mass, α, reference)
     end
 end
@@ -586,18 +593,24 @@ function JointFaceFluxLimitedConductingElectrons(
     reference_temperature::Union{Nothing,Real} = nothing,
 )
     coefficients = (γ, kappa_parallel, kappa_perpendicular, magnetic_scale, electron_mass, alpha)
-    values = reference_temperature === nothing ? coefficients : (coefficients..., reference_temperature)
+    values =
+        reference_temperature === nothing ? coefficients : (coefficients..., reference_temperature)
     T = float(promote_type(map(typeof, values)...))
     T <: Union{Float32,Float64} ||
         throw(ArgumentError("face conduction coefficients require Float32 or Float64"))
     return JointFaceFluxLimitedConductingElectrons{T}(
-        γ; kappa_parallel, kappa_perpendicular, magnetic_scale, electron_mass, alpha, reference_temperature,
+        γ;
+        kappa_parallel,
+        kappa_perpendicular,
+        magnetic_scale,
+        electron_mass,
+        alpha,
+        reference_temperature,
     )
 end
 
-const _FaceFluxTransportClosure = Union{
-    FaceFluxLimitedConductingElectrons,JointFaceFluxLimitedConductingElectrons,
-}
+const _FaceFluxTransportClosure =
+    Union{FaceFluxLimitedConductingElectrons,JointFaceFluxLimitedConductingElectrons}
 closure_gamma(c::_FaceFluxTransportClosure) = c.γ
 _evolves_pressure(::_FaceFluxTransportClosure) = true
 _transports_electrons(::_FaceFluxTransportClosure) = true
@@ -615,8 +628,11 @@ function _electron_conductivity(c::FaceFluxLimitedConductingElectrons, ::Type{T}
 end
 
 function _electron_conductivity(c::JointFaceFluxLimitedConductingElectrons, ::Type{T}) where {T}
-    T <: Union{Float32,Float64} && _boris_accuracy_mode() ||
-        throw(ArgumentError("joint face conduction requires Float32 or Float64, nearest rounding and gradual underflow"))
+    T <: Union{Float32,Float64} && _boris_accuracy_mode() || throw(
+        ArgumentError(
+            "joint face conduction requires Float32 or Float64, nearest rounding and gradual underflow",
+        ),
+    )
     _flux_limited_positive("magnetic_scale", c.magnetic_scale, T)
     _flux_limited_positive("electron_mass", c.electron_mass, T)
     _flux_limited_positive("alpha", c.α, T)

@@ -63,7 +63,8 @@ function trace_rays(
     damping::Bool = true,
 )
     span = Float64(sigma_span)
-    isfinite(span) && span > 0 || throw(ArgumentError("sigma_span must be positive and finite in Float64"))
+    isfinite(span) && span > 0 ||
+        throw(ArgumentError("sigma_span must be positive and finite in Float64"))
     max_conversions >= 0 || throw(ArgumentError("max_conversions must be ≥ 0"))
     y0 = launch_ray(prob; s, theta, kr, kz, m)
 
@@ -268,11 +269,20 @@ function _amplitude_pass(
         if isempty(segs)
             # A stopped ray can have only its initial sample. Report the
             # actual stop status and an empty deposition interval.
-            push!(segs, AmplitudeTrace(
-                [σ0], reshape(copy(ya), 4, 1),
-                reshape([Wcur[1, 1], Wcur[1, 2], Wcur[2, 2]], 3, 1),
-                [lncur], [phcur], zeros(ns, 1), Bool[false], 0, status,
-            ))
+            push!(
+                segs,
+                AmplitudeTrace(
+                    [σ0],
+                    reshape(copy(ya), 4, 1),
+                    reshape([Wcur[1, 1], Wcur[1, 2], Wcur[2, 2]], 3, 1),
+                    [lncur],
+                    [phcur],
+                    zeros(ns, 1),
+                    Bool[false],
+                    0,
+                    status,
+                ),
+            )
         end
         out[i] = _join_amplitude_segments(segs, ns, status)
     end

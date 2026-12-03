@@ -1,7 +1,19 @@
 const _CYE_PAYLOAD_KEYS = (
-    :integrator, :schema, :configuration, :gauss_multiplier, :phase, :initialized,
-    :time, :step, :last_dt, :species, :fields, :previous, :previous_velocity,
-    :last_impulse, :runtime,
+    :integrator,
+    :schema,
+    :configuration,
+    :gauss_multiplier,
+    :phase,
+    :initialized,
+    :time,
+    :step,
+    :last_dt,
+    :species,
+    :fields,
+    :previous,
+    :previous_velocity,
+    :last_impulse,
+    :runtime,
 )
 
 function _cye_device_multiplier(st)
@@ -25,8 +37,9 @@ end
 
 function _cye_validate_field_receipt(s, n)
     if iszero(s.step)
-        isequal(s.fields, s.previous) && all(a -> all(iszero, a), s.last_impulse) ||
-            throw(ArgumentError("unstepped CUDA Yee EM requires matching prior fields and zero impulse"))
+        isequal(s.fields, s.previous) && all(a -> all(iszero, a), s.last_impulse) || throw(
+            ArgumentError("unstepped CUDA Yee EM requires matching prior fields and zero impulse"),
+        )
         return nothing
     end
 
@@ -47,12 +60,18 @@ function _cye_validate_field_receipt(s, n)
         x = _ch_zero(impulse[1][i]) ? old_e[1][i] : old_e[1][i] - impulse[1][i]
         y = (old_e[2][i] - electric * (centered_z - previous_z)) - impulse[2][i]
         z = (old_e[3][i] + electric * (centered_y - previous_y)) - impulse[3][i]
-        isequal((x, y, z), (new_e[1][i], new_e[2][i], new_e[3][i])) ||
-            throw(ArgumentError("CUDA Yee EM electric receipt differs from the stored impulse and prior fields"))
+        isequal((x, y, z), (new_e[1][i], new_e[2][i], new_e[3][i])) || throw(
+            ArgumentError(
+                "CUDA Yee EM electric receipt differs from the stored impulse and prior fields",
+            ),
+        )
         by = centered_y + magnetic * (new_e[3][j] - new_e[3][i])
         bz = centered_z - magnetic * (new_e[2][j] - new_e[2][i])
-        isequal((by, bz), (new_b[2][i], new_b[3][i])) ||
-            throw(ArgumentError("CUDA Yee EM magnetic receipt differs from the two stored electric phases"))
+        isequal((by, bz), (new_b[2][i], new_b[3][i])) || throw(
+            ArgumentError(
+                "CUDA Yee EM magnetic receipt differs from the two stored electric phases",
+            ),
+        )
         previous_y, previous_z = centered_y, centered_z
     end
     return nothing
@@ -62,7 +81,8 @@ function _cye_host_state(s, st)
     _ch_keys(s, _CYE_PAYLOAD_KEYS)
     s.integrator === :cuda_yee_em_d1 && s.schema === 1 && s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA Yee EM checkpoint family, schema or phase"))
-    typeof(s.configuration) === typeof(st.configuration) && isequal(s.configuration, st.configuration) ||
+    typeof(s.configuration) === typeof(st.configuration) &&
+        isequal(s.configuration, st.configuration) ||
         throw(ArgumentError("CUDA Yee EM checkpoint fixed configuration differs"))
     n = only(st.g.n)
     _ch_host_vector(s.gauss_multiplier, ComplexF64, n)
@@ -74,7 +94,8 @@ function _cye_host_state(s, st)
     _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("CUDA Yee EM checkpoint runtime provenance must be strings"))
-    s.species isa Vector && s.previous_velocity isa Vector &&
+    s.species isa Vector &&
+        s.previous_velocity isa Vector &&
         length(s.species) == length(s.previous_velocity) == length(st.species) ||
         throw(ArgumentError("CUDA Yee EM checkpoint ordered populations differ"))
     fields = _cye_host_field_arrays(s.fields, n)
@@ -96,9 +117,13 @@ function _cye_host_state(s, st)
         0 <= count <= _CH_INDEX_LIMIT ||
             throw(ArgumentError("CUDA Yee EM checkpoint particle count exceeds its index range"))
         old = s.previous_velocity[i]
-        ps.x isa Tuple{Vector{Float64}} && ps.v isa NTuple{3,Vector{Float64}} &&
-            old isa NTuple{3,Vector{Float64}} ||
-            throw(ArgumentError("CUDA Yee EM checkpoint particle coordinates require ordinary CPU vectors"))
+        ps.x isa Tuple{Vector{Float64}} &&
+            ps.v isa NTuple{3,Vector{Float64}} &&
+            old isa NTuple{3,Vector{Float64}} || throw(
+            ArgumentError(
+                "CUDA Yee EM checkpoint particle coordinates require ordinary CPU vectors",
+            ),
+        )
         physical = (ps.x..., ps.v..., ps.weight, old...)
         foreach(a -> _ch_host_vector(a, Float64, count), physical)
         _ch_host_vector(ps.id, UInt64, count)
@@ -107,7 +132,8 @@ function _cye_host_state(s, st)
         all(x -> 0 <= x < only(st.g.L), only(ps.x)) && all(>=(0), ps.weight) ||
             throw(ArgumentError("CUDA Yee EM checkpoint positions or weights are invalid"))
         if iszero(s.step)
-            isequal(ps.v, old) || throw(ArgumentError("unstepped CUDA Yee EM velocities differ from seed"))
+            isequal(ps.v, old) ||
+                throw(ArgumentError("unstepped CUDA Yee EM velocities differ from seed"))
         end
         append!(arrays, (physical..., ps.id, ps.tag))
     end
@@ -170,7 +196,10 @@ Report Gauss, represented charge continuity and longitudinal Ampère errors,
 and the exact stored particle, field, and source-work accounts from one
 explicit host snapshot. No energy constraint or projection is applied.
 """
-function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species)
+function _CH.cuda_yee_em_host_diagnostics(
+    st::_ResidentCUDAYeeEM,
+    species::AbstractVector = st.species,
+)
     s = _CH.cuda_yee_em_host_snapshot(st, species)
     Q = _CH._exact_rational
     f, previous, impulse = s.fields, s.previous, s.last_impulse
@@ -183,43 +212,53 @@ function _CH.cuda_yee_em_host_diagnostics(st::_ResidentCUDAYeeEM, species::Abstr
         current = Q(impulse[1][i])
         edge = Q(f.E[1][i])
         gauss = max(gauss, abs((edge - Q(f.E[1][j])) / dx - Q(f.rho[i]) + mean_charge))
-        continuity = max(continuity, abs(
-            Q(f.rho[i]) - Q(previous.rho[i]) + (current - Q(impulse[1][j])) / dx,
-        ))
+        continuity = max(
+            continuity,
+            abs(Q(f.rho[i]) - Q(previous.rho[i]) + (current - Q(impulse[1][j])) / dx),
+        )
         ampere = max(ampere, abs(edge - Q(previous.E[1][i]) + current))
     end
     populations = _CH.ParticleSet{1,Float64}[
-        _CH.ParticleSet{1,Float64}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m)
-        for r in s.species
+        _CH.ParticleSet{1,Float64}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species
     ]
     previous_populations = _CH.ParticleSet{1,Float64}[
-        _CH.ParticleSet{1,Float64}(r.x, old, r.weight, r.id, r.tag, r.q, r.m)
-        for (r, old) in zip(s.species, s.previous_velocity)
+        _CH.ParticleSet{1,Float64}(r.x, old, r.weight, r.id, r.tag, r.q, r.m) for
+        (r, old) in zip(s.species, s.previous_velocity)
     ]
     kinetic = _CH._kinetic_energy_rational(populations)
     delta_kinetic = kinetic - _CH._kinetic_energy_rational(previous_populations)
     coefficient = Q(s.configuration.c)^2
     field = _CH._field_energy_rational(f.E, f.B, coefficient, s.configuration.dx)
-    delta_field = field - _CH._field_energy_rational(previous.E, previous.B, coefficient, s.configuration.dx)
+    delta_field =
+        field - _CH._field_energy_rational(previous.E, previous.B, coefficient, s.configuration.dx)
     work = _CH._yee_source_work_rational(previous.E, f.E, impulse, only(s.configuration.dx))
     return (
-        time = s.time, step = s.step, phase = s.phase,
-        kinetic_energy = kinetic, field_energy = field, total_energy = kinetic + field,
+        time = s.time,
+        step = s.step,
+        phase = s.phase,
+        kinetic_energy = kinetic,
+        field_energy = field,
+        total_energy = kinetic + field,
         represented_raw_charge = dx * n * mean_charge,
         unresolved_mean_charge = mean_charge,
         last_raw_charge_change = dx * n * (mean_charge - previous_mean_charge),
-        projected_gauss_error = gauss, last_charge_continuity_error = continuity,
+        projected_gauss_error = gauss,
+        last_charge_continuity_error = continuity,
         last_longitudinal_ampere_error = ampere,
         last_source_work = work,
-        last_field_change = delta_field, last_kinetic_change = delta_kinetic,
+        last_field_change = delta_field,
+        last_kinetic_change = delta_kinetic,
         last_field_work_residual = delta_field + work,
         last_particle_work_residual = delta_kinetic - work,
         last_total_energy_change = delta_field + delta_kinetic,
     )
 end
 
-_cye_upload_fields(f) =
-    _CUDAYeeEMFields(map(_ch_device_vector, f.E), map(_ch_device_vector, f.B), _ch_device_vector(f.rho))
+_cye_upload_fields(f) = _CUDAYeeEMFields(
+    map(_ch_device_vector, f.E),
+    map(_ch_device_vector, f.B),
+    _ch_device_vector(f.rho),
+)
 
 function _cye_restore!(st, species, saved)
     prepared = _ces_scope(st) do
@@ -234,7 +273,12 @@ function _cye_restore!(st, species, saved)
         previous_velocity = [map(_ch_device_vector, v) for v in saved.previous_velocity]
         fields, previous = _cye_upload_fields(saved.fields), _cye_upload_fields(saved.previous)
         last_impulse = map(_ch_device_vector, saved.last_impulse)
-        arrays = Any[_cye_owned(st)..., _cye_arrays(fields)..., _cye_arrays(previous)..., last_impulse...]
+        arrays = Any[
+            _cye_owned(st)...,
+            _cye_arrays(fields)...,
+            _cye_arrays(previous)...,
+            last_impulse...,
+        ]
         for (ps, v, w) in zip(restored, previous_velocity, motion)
             append!(arrays, _ch_particle_leaves(ps))
             append!(arrays, v)
@@ -251,14 +295,27 @@ function _cye_restore!(st, species, saved)
         end
         binding = [_ch_binding(ps) for ps in restored]
         CUDA.synchronize(st.stream)
-        (; fields, previous, candidate = st.fields, previous_velocity, motion, last_impulse,
-           counts, binding, time = saved.time, step = saved.step, last_dt = saved.last_dt)
+        (;
+            fields,
+            previous,
+            candidate = st.fields,
+            previous_velocity,
+            motion,
+            last_impulse,
+            counts,
+            binding,
+            time = saved.time,
+            step = saved.step,
+            last_dt = saved.last_dt,
+        )
     end
     return _cye_commit!(st, prepared)
 end
 
 function _CH.save_checkpoint(
-    path::AbstractString, st::_ResidentCUDAYeeEM, species::AbstractVector = st.species,
+    path::AbstractString,
+    st::_ResidentCUDAYeeEM,
+    species::AbstractVector = st.species,
 )
     _ces_acquire(st)
     try
@@ -281,7 +338,10 @@ function _CH.load_checkpoint!(st::_ResidentCUDAYeeEM, species::AbstractVector, p
 end
 
 function _CH.archive_run(
-    path::AbstractString, st::_ResidentCUDAYeeEM, species::AbstractVector = st.species; kwargs...,
+    path::AbstractString,
+    st::_ResidentCUDAYeeEM,
+    species::AbstractVector = st.species;
+    kwargs...,
 )
     _ces_acquire(st)
     try

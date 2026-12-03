@@ -11,8 +11,9 @@ struct _GyrotropicLedger
 end
 
 _GyrotropicLedger() = _GyrotropicLedger(ntuple(_ -> zero(_GyrotropicQ), 6)...)
-_add_gyrotropic_ledgers(a::_GyrotropicLedger, b::_GyrotropicLedger) =
-    _GyrotropicLedger(ntuple(i -> getfield(a, i) + getfield(b, i), fieldcount(_GyrotropicLedger))...)
+_add_gyrotropic_ledgers(a::_GyrotropicLedger, b::_GyrotropicLedger) = _GyrotropicLedger(
+    ntuple(i -> getfield(a, i) + getfield(b, i), fieldcount(_GyrotropicLedger))...,
+)
 
 struct _GyrotropicHistory
     initial_energy::_GyrotropicQ
@@ -59,8 +60,9 @@ function gyrotropic_electron_pressures(st::HybridStepper)
 end
 
 function _validate_gyrotropic_field_storage(f, g)
-    arrays = Tuple(a for value in values(_hybrid_field_state(f)) for a in
-                   (value isa Tuple ? value : (value,)))
+    arrays = Tuple(
+        a for value in values(_hybrid_field_state(f)) for a in (value isa Tuple ? value : (value,))
+    )
     for a in arrays
         _require_grid_array(:gyrotropic_field, a, g)
     end
@@ -86,29 +88,58 @@ function _validate_gyrotropic_step_storage(st, ps, work::_GyrotropicPressureWork
     w, f, g = st.pressure_work, st.fields, st.g
     _validate_gyrotropic_field_storage(w.saved, g)
     grids = (
-        f.n, f.ui..., f.B..., f.E..., f.J..., f.gradp..., f.ninv, f.lapJ...,
-        f.pe, f.cgl_dp, f.pforce...,
-        w.saved.n, w.saved.ui..., w.saved.B..., w.saved.E..., w.saved.J...,
-        w.saved.pe, w.saved.gradp..., w.saved.ninv, w.saved.lapJ...,
-        w.saved.pforce..., w.saved.cgl_dp,
-        st.fn, st.fui..., st.Escr..., st.k1..., st.k2..., st.k3..., st.k4..., st.Btmp...,
-        w.ue..., w.divue, w.kp..., w.ptmp, work.parallel_rates..., work.parallel_stage,
-        work.inverse_B2, work.compression, work.aligned,
+        f.n,
+        f.ui...,
+        f.B...,
+        f.E...,
+        f.J...,
+        f.gradp...,
+        f.ninv,
+        f.lapJ...,
+        f.pe,
+        f.cgl_dp,
+        f.pforce...,
+        w.saved.n,
+        w.saved.ui...,
+        w.saved.B...,
+        w.saved.E...,
+        w.saved.J...,
+        w.saved.pe,
+        w.saved.gradp...,
+        w.saved.ninv,
+        w.saved.lapJ...,
+        w.saved.pforce...,
+        w.saved.cgl_dp,
+        st.fn,
+        st.fui...,
+        st.Escr...,
+        st.k1...,
+        st.k2...,
+        st.k3...,
+        st.k4...,
+        st.Btmp...,
+        w.ue...,
+        w.divue,
+        w.kp...,
+        w.ptmp,
+        work.parallel_rates...,
+        work.parallel_stage,
+        work.inverse_B2,
+        work.compression,
+        work.aligned,
     )
     for a in grids
         size(a) == g.n || throw(DimensionMismatch("gyrotropic pressure work must match its grid"))
     end
-    f.floor_count !== w.saved.floor_count && f.floor_count !== st.step &&
+    f.floor_count !== w.saved.floor_count &&
+        f.floor_count !== st.step &&
         w.saved.floor_count !== st.step ||
         throw(ArgumentError("gyrotropic floor and clock references must be independent"))
-    arrays = (
-        grids..., w.x0..., w.v0..., st.Ep..., st.Bp..., st.vpred..., st.xmid..., st.work,
-    )
-    particles = Tuple(a for p in _pressure_populations(ps) for a in
-                      (p.x..., p.v..., p.weight, p.id, p.tag))
-    others = (
-        g.cbuf, g.tbuf, g.abuf, g.sbuf, g.kfull..., g.kvec..., g.ik..., g.midx..., particles...,
-    )
+    arrays = (grids..., w.x0..., w.v0..., st.Ep..., st.Bp..., st.vpred..., st.xmid..., st.work)
+    particles =
+        Tuple(a for p in _pressure_populations(ps) for a in (p.x..., p.v..., p.weight, p.id, p.tag))
+    others =
+        (g.cbuf, g.tbuf, g.abuf, g.sbuf, g.kfull..., g.kvec..., g.ik..., g.midx..., particles...)
     _gyrotropic_independent(arrays, others)
     return nothing
 end
@@ -116,8 +147,9 @@ end
 function _validate_gyrotropic_state(perp, parallel, B, closure, g, inverse_B2 = nothing)
     for p in (perp, parallel)
         _require_grid_array(:gyrotropic_pressure, p, g)
-        all(x -> isfinite(x) && x > 0, p) ||
-            throw(ArgumentError("evolving gyrotropic pressures must be finite and strictly positive"))
+        all(x -> isfinite(x) && x > 0, p) || throw(
+            ArgumentError("evolving gyrotropic pressures must be finite and strictly positive"),
+        )
     end
     Q = _exact_rational
     limit = Q(closure.minimum_B)^2
@@ -126,8 +158,7 @@ function _validate_gyrotropic_state(perp, parallel, B, closure, g, inverse_B2 = 
     end
     for I in eachindex(perp)
         b2 = _gyrotropic_B2(B, I)
-        b2 >= limit ||
-            throw(ArgumentError("gyrotropic magnetic magnitude is below minimum_B"))
+        b2 >= limit || throw(ArgumentError("gyrotropic magnetic magnitude is below minimum_B"))
         inverse_B2 === nothing || (inverse_B2[I] = inv(b2))
     end
     return nothing
@@ -135,8 +166,11 @@ end
 
 _validate_gyrotropic_step_inputs(st, ps, ::Nothing) = nothing
 function _validate_gyrotropic_step_inputs(st, ps, ::_GyrotropicPressureWorkspace)
-    ps isa ParticleSet && !isone(ps.q) &&
-        throw(ArgumentError("gyrotropic scalar populations require q = 1; use a species collection"))
+    ps isa ParticleSet &&
+        !isone(ps.q) &&
+        throw(
+            ArgumentError("gyrotropic scalar populations require q = 1; use a species collection"),
+        )
     _require_independent_hybrid_species(_pressure_populations(ps))
     for population in _pressure_populations(ps)
         _require_particle_ordinary_stores(population, "evolving gyrotropic electrons")
@@ -158,7 +192,14 @@ end
     return value
 end
 
-function _gyrotropic_force!(f::HybridFields{D,T}, B, perp, parallel, g, inverse_B2 = nothing) where {D,T}
+function _gyrotropic_force!(
+    f::HybridFields{D,T},
+    B,
+    perp,
+    parallel,
+    g,
+    inverse_B2 = nothing,
+) where {D,T}
     Q = _exact_rational
     row = ntuple(d -> f.lapJ[d], Val(D))
     for c = 1:3
@@ -197,13 +238,22 @@ function _gyrotropic_pressure_rate!(out, pressure, w, f, g, aligned, compression
     for I in eachindex(pressure)
         strain = parallel ? 2 * aligned[I] : compression[I] - aligned[I]
         out[I] = _from_exact(T, -Q(w.divue[I]) - Q(pressure[I]) * strain)
-        isfinite(out[I]) || throw(ArgumentError("represented gyrotropic pressure rate must be finite"))
+        isfinite(out[I]) ||
+            throw(ArgumentError("represented gyrotropic pressure rate must be finite"))
         total += Q(out[I])
     end
     return volume * total
 end
 
-function _gyrotropic_stage!(st::HybridStepper{D,T}, outB, rperp, rparallel, B, perp, parallel) where {D,T}
+function _gyrotropic_stage!(
+    st::HybridStepper{D,T},
+    outB,
+    rperp,
+    rparallel,
+    B,
+    perp,
+    parallel,
+) where {D,T}
     f, g, w = st.fields, st.g, st.pressure_work
     work = w.gyrotropic
     inverse_B2 = work.inverse_B2
@@ -241,11 +291,19 @@ function _gyrotropic_stage!(st::HybridStepper{D,T}, outB, rperp, rparallel, B, p
             end
         end
     end
-    strain = -volume * sum(Q(perp[I]) * compression[I] +
-                           (Q(parallel[I]) - Q(perp[I])) * aligned[I] for I in eachindex(perp))
+    strain =
+        -volume * sum(
+            Q(perp[I]) * compression[I] + (Q(parallel[I]) - Q(perp[I])) * aligned[I] for
+            I in eachindex(perp)
+        )
     a = _gyrotropic_pressure_rate!(rperp, perp, w, f, g, aligned, compression, false, volume)
     b = _gyrotropic_pressure_rate!(rparallel, parallel, w, f, g, aligned, compression, true, volume)
-    return (strain = strain, represented = volume * represented, force = volume * force, rate = a + b / 2)
+    return (
+        strain = strain,
+        represented = volume * represented,
+        force = volume * force,
+        rate = a + b / 2,
+    )
 end
 
 function _gyrotropic_affine!(out, base, affine, rates, coefficients)
@@ -270,7 +328,13 @@ function _gyrotropic_trial_stage!(st, magnetic, h, i)
     _gyrotropic_affine!(w.ptmp, f.pe, affine, (w.kp[i-1],), (1,))
     _gyrotropic_affine!(core.parallel_stage, f.cgl_dp, affine, (core.parallel_rates[i-1],), (1,))
     return _gyrotropic_stage!(
-        st, magnetic[i], w.kp[i], core.parallel_rates[i], st.Btmp, w.ptmp, core.parallel_stage,
+        st,
+        magnetic[i],
+        w.kp[i],
+        core.parallel_rates[i],
+        st.Btmp,
+        w.ptmp,
+        core.parallel_stage,
     )
 end
 
@@ -278,9 +342,8 @@ function _rk4_gyrotropic!(st::HybridStepper, h)
     f, w = st.fields, st.pressure_work
     core = w.gyrotropic
     magnetic = (st.k1, st.k2, st.k3, st.k4)
-    first = _gyrotropic_stage!(
-        st, magnetic[1], w.kp[1], core.parallel_rates[1], f.B, f.pe, f.cgl_dp,
-    )
+    first =
+        _gyrotropic_stage!(st, magnetic[1], w.kp[1], core.parallel_rates[1], f.B, f.pe, f.cgl_dp)
     second = _gyrotropic_trial_stage!(st, magnetic, h, 2)
     third = _gyrotropic_trial_stage!(st, magnetic, h, 3)
     fourth = _gyrotropic_trial_stage!(st, magnetic, h, 4)
@@ -292,12 +355,19 @@ function _rk4_gyrotropic!(st::HybridStepper, h)
     _gyrotropic_affine!(w.ptmp, f.pe, affine, w.kp, weights)
     _gyrotropic_affine!(core.parallel_stage, f.cgl_dp, affine, core.parallel_rates, weights)
     _validate_gyrotropic_state(w.ptmp, core.parallel_stage, st.Btmp, st.model.closure, st.g)
-    delta = _gyrotropic_energy(w.ptmp, core.parallel_stage, st.g) -
-            _gyrotropic_energy(f.pe, f.cgl_dp, st.g)
-    quadrature(name) = _exact_rational(h) * sum(weights[i] * getproperty(stages[i], name) for i = 1:4) / 6
+    delta =
+        _gyrotropic_energy(w.ptmp, core.parallel_stage, st.g) -
+        _gyrotropic_energy(f.pe, f.cgl_dp, st.g)
+    quadrature(name) =
+        _exact_rational(h) * sum(weights[i] * getproperty(stages[i], name) for i = 1:4) / 6
     rate = quadrature(:rate)
     receipt = _GyrotropicLedger(
-        delta, quadrature(:strain), quadrature(:represented), quadrature(:force), rate, delta - rate,
+        delta,
+        quadrature(:strain),
+        quadrature(:represented),
+        quadrature(:force),
+        rate,
+        delta - rate,
     )
     foreach(copyto!, f.B, st.Btmp)
     copyto!(f.pe, w.ptmp)
@@ -306,8 +376,9 @@ function _rk4_gyrotropic!(st::HybridStepper, h)
 end
 
 function _validate_gyrotropic_history(history, perp, parallel, g, step)
-    history isa _GyrotropicHistory ||
-        throw(ArgumentError("initialize the evolving gyrotropic pressure before stepping or saving"))
+    history isa _GyrotropicHistory || throw(
+        ArgumentError("initialize the evolving gyrotropic pressure before stepping or saving"),
+    )
     denominator(history.initial_energy) > 0 && history.initial_energy > 0 ||
         throw(ArgumentError("invalid gyrotropic initial energy"))
     for ledger in (history.last, history.cumulative)
@@ -315,13 +386,18 @@ function _validate_gyrotropic_history(history, perp, parallel, g, step)
         all(name -> denominator(getfield(ledger, name)) > 0, fields) &&
             ledger.pressure_energy_change == ledger.pressure_rate_work + ledger.rk_defect ||
             throw(ArgumentError("invalid gyrotropic pressure work receipt"))
-        step == 0 && !all(name -> iszero(getfield(ledger, name)), fields) &&
+        step == 0 &&
+            !all(name -> iszero(getfield(ledger, name)), fields) &&
             throw(ArgumentError("unadvanced gyrotropic pressure history must be zero"))
-        step == 1 && !all(name -> getfield(history.last, name) == getfield(history.cumulative, name), fields) &&
+        step == 1 &&
+            !all(
+                name -> getfield(history.last, name) == getfield(history.cumulative, name),
+                fields,
+            ) &&
             throw(ArgumentError("first gyrotropic pressure step must match cumulative history"))
     end
     _gyrotropic_energy(perp, parallel, g) ==
-        history.initial_energy + history.cumulative.pressure_energy_change ||
+    history.initial_energy + history.cumulative.pressure_energy_change ||
         throw(ArgumentError("stored gyrotropic pressures disagree with their energy history"))
     return nothing
 end
@@ -329,7 +405,13 @@ end
 function _validate_gyrotropic_boundary(st)
     work = _gyrotropic_work(st)
     work === nothing && return nothing
-    return _validate_gyrotropic_history(work.history[], st.fields.pe, st.fields.cgl_dp, st.g, st.step[])
+    return _validate_gyrotropic_history(
+        work.history[],
+        st.fields.pe,
+        st.fields.cgl_dp,
+        st.g,
+        st.step[],
+    )
 end
 
 function _prepare_gyrotropic_initial_history(st)
@@ -343,7 +425,9 @@ _prepare_gyrotropic_step_history(st, ::Nothing, step) = nothing
 function _prepare_gyrotropic_step_history(st, receipt::_GyrotropicLedger, step)
     old = _gyrotropic_work(st).history[]
     history = _GyrotropicHistory(
-        old.initial_energy, receipt, _add_gyrotropic_ledgers(old.cumulative, receipt),
+        old.initial_energy,
+        receipt,
+        _add_gyrotropic_ledgers(old.cumulative, receipt),
     )
     _validate_gyrotropic_history(history, st.fields.pe, st.fields.cgl_dp, st.g, step)
     return history
@@ -364,13 +448,20 @@ The receipts apply to the frozen-ion magnetic substeps.
 """
 function gyrotropic_electron_diagnostics(st::HybridStepper)
     pressure = gyrotropic_electron_pressures(st)
-    _validate_gyrotropic_state(pressure.perpendicular, pressure.parallel, st.fields.B, st.model.closure, st.g)
+    _validate_gyrotropic_state(
+        pressure.perpendicular,
+        pressure.parallel,
+        st.fields.B,
+        st.model.closure,
+        st.g,
+    )
     _validate_gyrotropic_boundary(st)
     history = deepcopy(_gyrotropic_work(st).history[])
     return (
         internal_energy = _gyrotropic_energy(pressure.perpendicular, pressure.parallel, st.g),
         history = history,
-        last_stress_rounding_defect = history.last.represented_stress_work - history.last.strain_work,
+        last_stress_rounding_defect = history.last.represented_stress_work -
+                                      history.last.strain_work,
         last_force_duality_defect = history.last.force_work - history.last.represented_stress_work,
         last_pressure_spatial_defect = history.last.pressure_rate_work - history.last.strain_work,
     )

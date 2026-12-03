@@ -1,12 +1,8 @@
 const _EMPICRadiationQ = Rational{BigInt}
-const _EMPICRadiationTransfer = NamedTuple{
-    (:energy, :momentum),
-    Tuple{_EMPICRadiationQ,NTuple{3,_EMPICRadiationQ}},
-}
-const _EMPICRadiationLedger = NamedTuple{
-    (:last, :total),
-    Tuple{_EMPICRadiationTransfer,_EMPICRadiationTransfer},
-}
+const _EMPICRadiationTransfer =
+    NamedTuple{(:energy, :momentum),Tuple{_EMPICRadiationQ,NTuple{3,_EMPICRadiationQ}}}
+const _EMPICRadiationLedger =
+    NamedTuple{(:last, :total),Tuple{_EMPICRadiationTransfer,_EMPICRadiationTransfer}}
 const _EMPICRadiationPhase{T} = NamedTuple{
     (:public_before, :exact_before, :exact_after),
     Tuple{T,_EMPICRadiationQ,_EMPICRadiationQ},
@@ -18,8 +14,11 @@ _empty_empic_radiation_ledger() =
     (last = _empty_empic_radiation_transfer(), total = _empty_empic_radiation_transfer())
 _add_empic_radiation(a, b) =
     (energy = a.energy + b.energy, momentum = map(+, a.momentum, b.momentum))
-_empty_empic_radiation_phase(::Type{T}) where {T} =
-    (public_before = zero(T), exact_before = zero(_EMPICRadiationQ), exact_after = zero(_EMPICRadiationQ))
+_empty_empic_radiation_phase(::Type{T}) where {T} = (
+    public_before = zero(T),
+    exact_before = zero(_EMPICRadiationQ),
+    exact_after = zero(_EMPICRadiationQ),
+)
 
 function _validate_empic_radiation_ledger(ledger, count, active)
     ledger isa _EMPICRadiationLedger || throw(ArgumentError("invalid radiating EMPIC ledger"))
@@ -88,9 +87,11 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
         ),
     )
     work = _empic_collection(inner)
-    inner.relativistic && work.schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule} &&
-        all(work.mobile) ||
-        throw(ArgumentError("radiating EMPIC requires an all-mobile relativistic staggered collection"))
+    inner.relativistic &&
+        work.schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule} &&
+        all(work.mobile) || throw(
+        ArgumentError("radiating EMPIC requires an all-mobile relativistic staggered collection"),
+    )
     _particle_stored_zero(inner.n0) && work.neutrality === :require ||
         throw(ArgumentError("radiating EMPIC requires zero background and neutrality=:require"))
     inner.shape isa Union{NGP,CIC,TSC} ||
@@ -103,9 +104,11 @@ function _radiating_empic_coefficient(K, q, ::Type{T}) where {T}
     K isa Real && isfinite(K) && _stored_nonnegative(K) ||
         throw(ArgumentError("radiation coefficients must be finite and nonnegative"))
     value = _require_finite_nonnegative_real("radiation coefficient", K, T)
-    iszero(value) && !_particle_stored_zero(K) &&
+    iszero(value) &&
+        !_particle_stored_zero(K) &&
         throw(ArgumentError("positive radiation coefficients must survive precision conversion"))
-    iszero(q) && !iszero(value) &&
+    iszero(q) &&
+        !iszero(value) &&
         throw(ArgumentError("neutral populations require a zero radiation coefficient"))
     return value
 end
@@ -132,8 +135,9 @@ function RadiatingEMPICStepper(
     inner.step[] == 0 ||
         throw(ArgumentError("construct radiating EMPIC before advancing its inner state"))
     h = _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", dt, T))
-    fast = work.schedule isa _EMPICEventSchedule ? zero(T) :
-           _radiating_empic_fast_interval(h, inner.n_sub)
+    fast =
+        work.schedule isa _EMPICEventSchedule ? zero(T) :
+        _radiating_empic_fast_interval(h, inner.n_sub)
     length(radiation_coefficients) == length(species) ||
         throw(DimensionMismatch("radiating EMPIC needs one coefficient per population"))
     K = Tuple(
@@ -225,7 +229,8 @@ function _validate_radiating_empic_binding(
         owner, count, q, m = st.identities[i]
         ps === owner && ps === st.species[i] && nparticles(ps) == count ||
             throw(ArgumentError("radiating EMPIC population order, owners and counts are fixed"))
-        values && !isequal((ps.q, ps.m), (q, m)) &&
+        values &&
+            !isequal((ps.q, ps.m), (q, m)) &&
             throw(ArgumentError("radiating EMPIC charges and masses are fixed"))
         K = st.coefficients[i]
         K isa T || throw(ArgumentError("radiating EMPIC requires grid-precision coefficients"))
@@ -253,11 +258,26 @@ function _validate_radiating_empic_boundary(st)
         throw(ArgumentError("radiating EMPIC source and field clocks differ"))
     event = work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing
     return _validate_radiating_empic_source_phase(
-        st, st.source_phase, inner.time[], inner.step[], inner.last_dt[], inner.last_sub_dt[], event, st.ledger,
+        st,
+        st.source_phase,
+        inner.time[],
+        inner.step[],
+        inner.last_dt[],
+        inner.last_sub_dt[],
+        event,
+        st.ledger,
     )
 end
 
-function _validate_radiating_empic_variable_clock(st, phase, time::T, count, full, fast, event) where {T}
+function _validate_radiating_empic_variable_clock(
+    st,
+    phase,
+    time::T,
+    count,
+    full,
+    fast,
+    event,
+) where {T}
     phase isa _EMPICRadiationPhase{T} ||
         throw(ArgumentError("invalid variable radiating EMPIC phase"))
     if iszero(count)
@@ -267,19 +287,25 @@ function _validate_radiating_empic_variable_clock(st, phase, time::T, count, ful
     end
     before, start, finish = phase
     initial = count == 1
-    isfinite(before) && before < time &&
+    isfinite(before) &&
+        before < time &&
         (initial ? isequal(before, zero(T)) && iszero(start) : before > zero(T) && start > 0) &&
-        finish > start && ispow2(denominator(start)) && ispow2(denominator(finish)) ||
+        finish > start &&
+        ispow2(denominator(start)) &&
+        ispow2(denominator(finish)) ||
         throw(ArgumentError("variable radiating EMPIC clock cannot match its accepted macro phase"))
     if event === nothing
         isequal(fast, _radiating_empic_fast_interval(full, st.n_sub)) &&
             finish - start == st.n_sub * _exact_rational(fast) &&
-            isequal(time, _fixed_step_replayed_time(fast, st.n_sub, before)) ||
-            throw(ArgumentError("variable radiating EMPIC phase differs from its actual field intervals"))
+            isequal(time, _fixed_step_replayed_time(fast, st.n_sub, before)) || throw(
+            ArgumentError("variable radiating EMPIC phase differs from its actual field intervals"),
+        )
     else
         isequal(before, event.report.public_before) &&
-            start == event.report.start && finish == event.time ||
-            throw(ArgumentError("variable radiating EMPIC phase differs from its exact event calendar"))
+            start == event.report.start &&
+            finish == event.time || throw(
+            ArgumentError("variable radiating EMPIC phase differs from its exact event calendar"),
+        )
     end
     return nothing
 end
@@ -289,18 +315,24 @@ function _validate_radiating_empic_source_phase(st, phase, time, count, full, fa
     if st.variable_dt
         _validate_radiating_empic_variable_clock(st, phase, time, count, full, fast, event)
     else
-        phase === nothing || throw(ArgumentError("fixed radiating EMPIC has an unexpected variable clock"))
-        count == 0 || isequal(full, st.dt) ||
+        phase === nothing ||
+            throw(ArgumentError("fixed radiating EMPIC has an unexpected variable clock"))
+        count == 0 ||
+            isequal(full, st.dt) ||
             throw(ArgumentError("radiating EMPIC requires its fixed macro timestep history"))
         if event === nothing
-            count == 0 || isequal(fast, st.fast_dt) ||
+            count == 0 ||
+                isequal(fast, st.fast_dt) ||
                 throw(ArgumentError("radiating EMPIC requires its fixed field timestep history"))
         else
-            event.time == count * _exact_rational(st.dt) ||
-                throw(ArgumentError("radiating EMPIC exact event time differs from its macro count"))
+            event.time == count * _exact_rational(st.dt) || throw(
+                ArgumentError("radiating EMPIC exact event time differs from its macro count"),
+            )
         end
     end
-    if event !== nothing && count > 0 && !any(kick -> !iszero(st.coefficients[kick.species]), event.report.kicks)
+    if event !== nothing &&
+       count > 0 &&
+       !any(kick -> !iszero(st.coefficients[kick.species]), event.report.kicks)
         ledger.last == _empty_empic_radiation_transfer() ||
             throw(ArgumentError("radiating EMPIC received drag work without an active due kick"))
     end
@@ -347,8 +379,14 @@ function set_empic_schedule!(
         _empic_collection(st.inner).schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule} ||
             throw(ArgumentError("radiating EMPIC proposal changes require a scheduled collection"))
         set_empic_schedule!(
-            st.inner; n_sub = st.n_sub, species_stride, species_dt, species_adaptive, species_dt_min,
-            schedule_limits, event_budget,
+            st.inner;
+            n_sub = st.n_sub,
+            species_stride,
+            species_dt,
+            species_adaptive,
+            species_dt_min,
+            schedule_limits,
+            event_budget,
         )
         return st
     finally
@@ -397,9 +435,12 @@ function _empic_radiate_gathered!(stage::EMPIC{D,T}, ps, h, K) where {D,T}
                 throw(ArgumentError("radiating EMPIC gathered fields must be finite"))
             before = ntuple(c -> ps.v[c][p], 3)
             after = _radiation_velocity(before, _radiation_plan(constants, E, B))
-            all(c -> abs(after[c]) <= abs(before[c]) &&
-                     (iszero(after[c]) || signbit(after[c]) == signbit(before[c])), 1:3) ||
-                throw(ArgumentError("radiating EMPIC drag must reduce each velocity magnitude"))
+            all(
+                c ->
+                    abs(after[c]) <= abs(before[c]) &&
+                        (iszero(after[c]) || signbit(after[c]) == signbit(before[c])),
+                1:3,
+            ) || throw(ArgumentError("radiating EMPIC drag must reduce each velocity magnitude"))
             if !iszero(ps.weight[p]) && before != after
                 weighted_mass = mass * _exact_rational(ps.weight[p])
                 row = _empic_radiation_transfer(before, after, c2, weighted_mass)
@@ -423,7 +464,15 @@ function _radiating_empic_evolve!(st, work, charges, h; post_kick = nothing)
     fast = isequal(h, st.dt) ? st.fast_dt : _radiating_empic_fast_interval(h, st.n_sub)
     time = _fixed_step_replayed_time(fast, st.n_sub, inner.time[])
     return _empic_collection_advance_candidate!(
-        inner, st.species, work, charges, h, fast, time, count; post_kick,
+        inner,
+        st.species,
+        work,
+        charges,
+        h,
+        fast,
+        time,
+        count;
+        post_kick,
     )
 end
 
@@ -460,10 +509,12 @@ function step!(
             "radiating EMPIC step!",
             _validated_nonnegative_dt(T, dt; name = "radiating EMPIC step!"),
         )
-        iszero(h) && !iszero(dt) &&
+        iszero(h) &&
+            !iszero(dt) &&
             throw(ArgumentError("nonzero radiating EMPIC dt must survive precision conversion"))
         iszero(h) && return st
-        st.variable_dt || isequal(h, st.dt) ||
+        st.variable_dt ||
+            isequal(h, st.dt) ||
             throw(ArgumentError("radiating EMPIC requires its fixed timestep"))
         work = _empic_collection(inner)
         transfer = if all(iszero, st.coefficients)
@@ -480,7 +531,11 @@ function step!(
         phase = if st.variable_dt
             start = st.source_phase.exact_after
             elapsed = event === nothing ? st.n_sub * _exact_rational(fast) : _exact_rational(h)
-            (public_before = st.source_clock[1], exact_before = start, exact_after = start + elapsed)
+            (
+                public_before = st.source_clock[1],
+                exact_before = start,
+                exact_after = start + elapsed,
+            )
         else
             nothing
         end

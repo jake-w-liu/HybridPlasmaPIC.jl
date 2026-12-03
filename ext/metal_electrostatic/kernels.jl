@@ -1,7 +1,6 @@
 @inline _mes_bits(x::Float32) = reinterpret(UInt32, x) & 0x7fffffff
 @inline _mes_zero(x::Float32) = _mes_bits(x) == 0
-@inline _mes_supported(x::Float32) =
-    _mes_zero(x) || 0x00800000 <= _mes_bits(x) < 0x7f800000
+@inline _mes_supported(x::Float32) = _mes_zero(x) || 0x00800000 <= _mes_bits(x) < 0x7f800000
 
 @inline _mes_index() = Int(Metal.thread_position_in_grid().x)
 @inline _mes_failed(flag) = !iszero(Metal.atomic_load_explicit(pointer(flag, 1)))
@@ -47,8 +46,8 @@ function _mes_validate_particles!(flag, count, x, v, weight, L)
     i = _mes_index()
     if i <= count
         @inbounds begin
-            valid = _mes_supported(x[i]) && 0 <= x[i] < L &&
-                    _mes_supported(weight[i]) && weight[i] >= 0
+            valid =
+                _mes_supported(x[i]) && 0 <= x[i] < L && _mes_supported(weight[i]) && weight[i] >= 0
             for c = 1:3
                 valid &= _mes_supported(v[c][i])
             end
@@ -131,9 +130,7 @@ end
     return nothing
 end
 
-function _mes_drift!(
-    flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
-)
+function _mes_drift!(flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n)
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
         @inbounds begin
@@ -223,7 +220,7 @@ function _mes_tree_up!(flag, count, work, stride)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         right = 2 * stride * i
-        @inbounds value, resolved = _mes_add(work[right - stride], work[right])
+        @inbounds value, resolved = _mes_add(work[right-stride], work[right])
         resolved || _mes_mark!(flag)
         @inbounds work[right] = value
     end

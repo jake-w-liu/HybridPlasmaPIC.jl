@@ -20,8 +20,9 @@ function _pencil_ces_checkpoint_agreement(st, dir, nranks, context; repartition 
         dir isa AbstractString && !isempty(dir) ||
             throw(ArgumentError("checkpoint directory must be a nonempty string"))
         repartition isa Bool || throw(ArgumentError("checkpoint repartition must be Bool"))
-        (!repartition || st.collision_seed !== nothing) ||
-            throw(ArgumentError("collisional repartition requires the global collision_seed policy"))
+        (!repartition || st.collision_seed !== nothing) || throw(
+            ArgumentError("collisional repartition requires the global collision_seed policy"),
+        )
         (String(dir), _pencil_ces_checkpoint_config(st, nranks), repartition)
     end
 end
@@ -50,7 +51,10 @@ function _pencil_ces_manifest(path, st, nranks; repartition = false)
     )
     if repartition
         configuration = _pencil_collision_repartition_config(
-            st, configuration, record, _PENCIL_CES_POLICY.label,
+            st,
+            configuration,
+            record,
+            _PENCIL_CES_POLICY.label,
         )
     end
     _pencil_collision_checkpoint_common(record, st, configuration, eltype(st.g.L))
@@ -102,10 +106,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElec
                 state = merge(
                     common,
                     phase,
-                    (
-                        rank = rank,
-                        inner = _pencil_es_checkpoint_snapshot(st.inner, rank, nranks),
-                    ),
+                    (rank = rank, inner = _pencil_es_checkpoint_snapshot(st.inner, rank, nranks)),
                     _pencil_collision_rank_rng_payload(st),
                 )
                 state, phase
@@ -214,15 +215,16 @@ on a different supported rank count or pencil layout. Fields and particles
 are remapped directly and the saved source clock and epoch are retained.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(
-    st::DistributedCollisionalElectrostaticPIC, dir; repartition = false,
+    st::DistributedCollisionalElectrostaticPIC,
+    dir;
+    repartition = false,
 )
     context = "Pencil collisional electrostatic checkpoint"
     return _pencil_collision_operation(st, context) do
         comm = st.g.fft.comm
         rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
-        raw_dir, config, repartition = _pencil_ces_checkpoint_agreement(
-            st, dir, nranks, context; repartition,
-        )
+        raw_dir, config, repartition =
+            _pencil_ces_checkpoint_agreement(st, dir, nranks, context; repartition)
         _pencil_ces_agreement(st, st.species, context; ready = false, values = false)
         directory = first(_agree_configuration(comm, context) do
             (realpath(raw_dir),)
@@ -230,7 +232,10 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         manifest = first(
             _agree_configuration(comm, context) do
                 record = _pencil_ces_manifest(
-                    joinpath(directory, _PENCIL_CES_MANIFEST), st, nranks; repartition,
+                    joinpath(directory, _PENCIL_CES_MANIFEST),
+                    st,
+                    nranks;
+                    repartition,
                 )
                 _pencil_checkpoint_generation_path(
                     directory,
@@ -278,7 +283,8 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
             _pencil_ces_prepare_rank(detached, manifest, st, rank, nranks)
         end
         _pencil_pic_charges(st.inner, saved.inner.particles, context)
-        repartition && _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
+        repartition &&
+            _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
         # Every fixed stock buffer size and ordinary replacement is prepared;
         # no validation, allocation, resize, normalization or arithmetic follows.
         _pencil_collision_restore_rng!(st, saved.rng)

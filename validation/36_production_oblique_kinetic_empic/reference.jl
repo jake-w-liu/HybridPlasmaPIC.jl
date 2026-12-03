@@ -24,11 +24,9 @@ function _kempic_orbit_rule(k, guide, cutoff, panels, order)
         theta = -guide * t
         sine, cosine = sincos(theta)
         rotation = [cosine 0.0 sine; 0.0 1.0 0.0; -sine 0.0 cosine]
-        a = _KEMPIC_SIGMA * [
-            k[1] * t * sinc(theta / pi),
-            k[2] * t,
-            k[1] * t * (theta / 2) * sinc(theta / (2pi))^2,
-        ]
+        a =
+            _KEMPIC_SIGMA *
+            [k[1] * t * sinc(theta / pi), k[2] * t, k[1] * t * (theta / 2) * sinc(theta / (2pi))^2]
         weight = 2abs2(rule.vectors[1, j]) * scale * exp(-sum(abs2, a) / 2)
         kernel = weight * (_KEMPIC_I3 - a * transpose(a)) * transpose(rotation)
         push!(times, t)
@@ -49,7 +47,9 @@ function _kempic_maxwell(k, omega, rule)
             dC[i] += im * t * term
         end
     end
-    M = omega^2 * _KEMPIC_I3 + _KEMPIC_C^2 * (k * transpose(k) - dot(k, k) * _KEMPIC_I3) +
+    M =
+        omega^2 * _KEMPIC_I3 +
+        _KEMPIC_C^2 * (k * transpose(k) - dot(k, k) * _KEMPIC_I3) +
         im * omega * C
     dM = 2omega * _KEMPIC_I3 + im * (C + omega * dC)
     return (; C, M, dM)
@@ -80,8 +80,9 @@ function _kempic_root(k, frame, rule, seed)
         accepted = false
         for shrink = 0:8
             trial = omega - correction / (1 << shrink)
-            if 0.85 < real(trial) < 1.8 && -0.35 < imag(trial) < 0.0 &&
-                    abs(_kempic_longitudinal(k, frame, trial, rule).residual) < abs(data.residual)
+            if 0.85 < real(trial) < 1.8 &&
+               -0.35 < imag(trial) < 0.0 &&
+               abs(_kempic_longitudinal(k, frame, trial, rule).residual) < abs(data.residual)
                 omega = trial
                 accepted = true
                 break
@@ -136,5 +137,12 @@ function _kempic_reference(mode)
             error("kinetic reference failed its complete Maxwell row or tail gate")
         return (; omega, E, B, J, null_defect, tail)
     end
-    return (; k, low, high, quadrature_shift, forward = polarization(1), backward = polarization(-1))
+    return (;
+        k,
+        low,
+        high,
+        quadrature_shift,
+        forward = polarization(1),
+        backward = polarization(-1),
+    )
 end

@@ -7,9 +7,13 @@ struct _SlabEMRingRow
 end
 
 const _SlabEMReport = @NamedTuple{
-    residual::_SlabEMQ, tolerance::_SlabEMQ, gauge::_SlabEMQ,
-    gauge_tolerance::_SlabEMQ, excluded_current::_SlabEMQ,
-    magnetic_energy::_SlabEMQ, current_pairing_defect::_SlabEMQ,
+    residual::_SlabEMQ,
+    tolerance::_SlabEMQ,
+    gauge::_SlabEMQ,
+    gauge_tolerance::_SlabEMQ,
+    excluded_current::_SlabEMQ,
+    magnetic_energy::_SlabEMQ,
+    current_pairing_defect::_SlabEMQ,
 }
 
 const _SlabEMEnergy = @NamedTuple{initial::_SlabEMQ, before::_SlabEMQ, after::_SlabEMQ}
@@ -51,14 +55,16 @@ function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) whe
     mu = _require_finite_positive_real("slab permeability", permeability, T)
     tolerance = _require_finite_nonnegative_real("slab Ampère absolute tolerance", atol, T)
     (_particle_stored_zero(atol) || _stored_positive(tolerance)) &&
-        (!iszero(rtol) || !iszero(tolerance)) ||
-        throw(ArgumentError("electromagnetic slab requires a positive represented Ampère tolerance"))
+        (!iszero(rtol) || !iszero(tolerance)) || throw(
+        ArgumentError("electromagnetic slab requires a positive represented Ampère tolerance"),
+    )
     Q = _exact_rational
     dx = map((length, count) -> Q(length) / count, g.L, g.n)
     stiffness = ntuple(d -> inv(Q(mu) * dx[d]^2), 2)
     volume = prod(dx)
     skin_upper = sum(
-        p -> Q(p.q)^2 * _exact_float_sum(p.weight) / Q(p.m) / volume, owners;
+        p -> Q(p.q)^2 * _exact_float_sum(p.weight) / Q(p.m) / volume,
+        owners;
         init = zero(_SlabEMQ),
     )
     # Each nonnegative ring row has unit 1-norm, hence its squared
@@ -69,13 +75,30 @@ function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) whe
     lower = 16 * minimum(d -> stiffness[d] / g.n[d]^2, 1:2)
     count = length(g.cbuf)
     return _SlabGyroEM(
-        mu, tolerance, dx, stiffness, scale, lower, volume, zeros(T, g.n), zeros(T, g.n),
-        [zeros(T, nparticles(p)) for p in owners], [zeros(T, nparticles(p)) for p in owners],
+        mu,
+        tolerance,
+        dx,
+        stiffness,
+        scale,
+        lower,
+        volume,
+        zeros(T, g.n),
+        zeros(T, g.n),
+        [zeros(T, nparticles(p)) for p in owners],
+        [zeros(T, nparticles(p)) for p in owners],
         [zeros(_SlabEMQ, nparticles(p)) for p in owners],
-        [[_SlabEMRingRow(Int[], _SlabEMQ[], NTuple{3,_SlabEMQ}[]) for _ in p.weight] for p in owners],
-        Dict{Int,NTuple{4,_SlabEMQ}}(), zeros(_SlabEMQ, g.n), zeros(_SlabEMQ, g.n),
-        zeros(_SlabEMQ, g.n), zeros(T, count), Krylov.CgWorkspace(count, count, Vector{T}),
-        Ref{Union{Nothing,_SlabEMReport}}(nothing), Ref{Union{Nothing,_SlabEMEnergy}}(nothing),
+        [
+            [_SlabEMRingRow(Int[], _SlabEMQ[], NTuple{3,_SlabEMQ}[]) for _ in p.weight] for
+            p in owners
+        ],
+        Dict{Int,NTuple{4,_SlabEMQ}}(),
+        zeros(_SlabEMQ, g.n),
+        zeros(_SlabEMQ, g.n),
+        zeros(_SlabEMQ, g.n),
+        zeros(T, count),
+        Krylov.CgWorkspace(count, count, Vector{T}),
+        Ref{Union{Nothing,_SlabEMReport}}(nothing),
+        Ref{Union{Nothing,_SlabEMEnergy}}(nothing),
     )
 end
 
@@ -83,11 +106,31 @@ _sg_em_arrays(::Nothing) = ()
 function _sg_em_arrays(em::_SlabGyroEM)
     solver = em.solver
     arrays = Any[
-        em.apar, em.trial_apar, em.projected, em.action, em.current, em.rhs,
-        em.canonical, em.mechanical, em.mechanical_exact, em.rows,
-        em.canonical..., em.mechanical..., em.mechanical_exact..., em.rows...,
-        solver.Δx, solver.x, solver.r, solver.npc_dir, solver.p, solver.Ap, solver.z,
-        solver.stats.residuals, solver.stats.Aresiduals, solver.stats.qvals, solver.stats.Acond,
+        em.apar,
+        em.trial_apar,
+        em.projected,
+        em.action,
+        em.current,
+        em.rhs,
+        em.canonical,
+        em.mechanical,
+        em.mechanical_exact,
+        em.rows,
+        em.canonical...,
+        em.mechanical...,
+        em.mechanical_exact...,
+        em.rows...,
+        solver.Δx,
+        solver.x,
+        solver.r,
+        solver.npc_dir,
+        solver.p,
+        solver.Ap,
+        solver.z,
+        solver.stats.residuals,
+        solver.stats.Aresiduals,
+        solver.stats.qvals,
+        solver.stats.Acond,
     ]
     return arrays
 end
@@ -96,21 +139,35 @@ function _sg_em_geometry(em, st)
     n = length(st.phi)
     solver = em.solver
     all(a -> size(a) == st.g.n, (em.apar, em.trial_apar, em.projected, em.action, em.current)) &&
-        solver.m == solver.n == n && all(a -> length(a) == n, (em.rhs, solver.x, solver.r, solver.p, solver.Ap)) &&
-        all(isempty, (solver.Δx, solver.npc_dir, solver.z)) && !solver.warm_start ||
+        solver.m == solver.n == n &&
+        all(a -> length(a) == n, (em.rhs, solver.x, solver.r, solver.p, solver.Ap)) &&
+        all(isempty, (solver.Δx, solver.npc_dir, solver.z)) &&
+        !solver.warm_start ||
         throw(DimensionMismatch("gyrokinetic electromagnetic field/work geometry changed"))
-    all(c -> length(c) == length(st._counts), (em.canonical, em.mechanical, em.mechanical_exact, em.rows)) &&
-        all(k -> length(em.canonical[k]) == length(em.mechanical[k]) ==
-                 length(em.mechanical_exact[k]) == length(em.rows[k]) == st._counts[k],
-            eachindex(st._counts)) ||
-        throw(DimensionMismatch("gyrokinetic electromagnetic marker workspace changed"))
+    all(
+        c -> length(c) == length(st._counts),
+        (em.canonical, em.mechanical, em.mechanical_exact, em.rows),
+    ) && all(
+        k ->
+            length(em.canonical[k]) ==
+            length(em.mechanical[k]) ==
+            length(em.mechanical_exact[k]) ==
+            length(em.rows[k]) ==
+            st._counts[k],
+        eachindex(st._counts),
+    ) || throw(DimensionMismatch("gyrokinetic electromagnetic marker workspace changed"))
     return nothing
 end
 
 function _sg_em_boundary(em)
-    all(isfinite, em.apar) && all(values -> all(isfinite, values), em.canonical) &&
-        em.report[] isa _SlabEMReport && em.energy[] isa _SlabEMEnergy ||
-        throw(ArgumentError("gyrokinetic electromagnetic boundary requires finite fields and canonical phase"))
+    all(isfinite, em.apar) &&
+        all(values -> all(isfinite, values), em.canonical) &&
+        em.report[] isa _SlabEMReport &&
+        em.energy[] isa _SlabEMEnergy || throw(
+        ArgumentError(
+            "gyrokinetic electromagnetic boundary requires finite fields and canonical phase",
+        ),
+    )
     return nothing
 end
 
@@ -133,7 +190,7 @@ function _sg_em_ring_row!(row, accumulation, st, ring, radius)
     for phase in phases
         point = _sg_ring_point(ring, phase)
         x, y, z = map(_sg_em_axis, point, g.L, em.dx, g.n)
-        for k in 1:3, j in 1:3, i in 1:3
+        for k = 1:3, j = 1:3, i = 1:3
             xi, yj, zk = x.values[i], y.values[j], z.values[k]
             value = xi * yj * zk
             iszero(value) && continue
@@ -142,7 +199,10 @@ function _sg_em_ring_row!(row, accumulation, st, ring, radius)
                 push!(row.nodes, node)
             end
             contribution = (
-                value, x.derivative[i] * yj * zk, xi * y.derivative[j] * zk, xi * yj * z.derivative[k],
+                value,
+                x.derivative[i] * yj * zk,
+                xi * y.derivative[j] * zk,
+                xi * yj * z.derivative[k],
             )
             accumulation[node] = map(+, get(accumulation, node, zero_terms), contribution)
         end
@@ -203,10 +263,10 @@ function _sg_em_project!(out, input)
     nx, ny, nz = size(out)
     Q = _exact_rational
     maximum_mean = zero(_SlabEMQ)
-    for k in 1:nz
-        mean = sum(Q(input[i, j, k]) for j in 1:ny, i in 1:nx) / (nx * ny)
+    for k = 1:nz
+        mean = sum(Q(input[i, j, k]) for j = 1:ny, i = 1:nx) / (nx * ny)
         maximum_mean = max(maximum_mean, abs(mean))
-        for j in 1:ny, i in 1:nx
+        for j = 1:ny, i = 1:nx
             out[i, j, k] = Q(input[i, j, k]) - mean
         end
     end
@@ -233,10 +293,11 @@ function _sg_em_ampere!(em, st, skin)
     nx, ny, nz = st.g.n
     a, out = em.projected, em.action
     wx, wy = em.stiffness
-    for k in 1:nz, j in 1:ny, i in 1:nx
+    for k = 1:nz, j = 1:ny, i = 1:nx
         center = 2a[i, j, k]
-        out[i, j, k] = wx * (center - a[mod1(i - 1, nx), j, k] - a[mod1(i + 1, nx), j, k]) +
-                       wy * (center - a[i, mod1(j - 1, ny), k] - a[i, mod1(j + 1, ny), k])
+        out[i, j, k] =
+            wx * (center - a[mod1(i - 1, nx), j, k] - a[mod1(i + 1, nx), j, k]) +
+            wy * (center - a[i, mod1(j - 1, ny), k] - a[i, mod1(j + 1, ny), k])
     end
     if skin
         Q = _exact_rational
@@ -274,7 +335,8 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabEMAmpereOperator, x::Vector{
     scale = _sg_em_scale(em, A.skin)
     for i in eachindex(out, x)
         out[i] = _from_exact(T, em.action[i] / scale + Q(x[i]) - em.projected[i])
-        isfinite(out[i]) || throw(ArgumentError("gyrokinetic Ampère candidate action is not finite"))
+        isfinite(out[i]) ||
+            throw(ArgumentError("gyrokinetic Ampère candidate action is not finite"))
     end
     return out
 end
@@ -304,15 +366,21 @@ function _sg_em_solve!(st, velocity; skin)
     Q(atol) > target && (atol = prevfloat(atol))
     solver = em.solver
     Krylov.cg!(
-        solver, _SlabEMAmpereOperator(st, skin), em.rhs;
-        rtol = zero(T), atol, itmax = Base.checked_mul(2, length(em.rhs)), history = false,
+        solver,
+        _SlabEMAmpereOperator(st, skin),
+        em.rhs;
+        rtol = zero(T),
+        atol,
+        itmax = Base.checked_mul(2, length(em.rhs)),
+        history = false,
     )
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic Ampère solve failed: $(solver.stats.status)"))
     _sg_em_project!(em.projected, reshape(Krylov.solution(solver), st.g.n))
     for i in eachindex(em.trial_apar)
         em.trial_apar[i] = _from_exact(T, em.projected[i] * potential_scale)
-        isfinite(em.trial_apar[i]) || throw(ArgumentError("gyrokinetic parallel vector potential is not finite"))
+        isfinite(em.trial_apar[i]) ||
+            throw(ArgumentError("gyrokinetic parallel vector potential is not finite"))
     end
     return nothing
 end
@@ -336,17 +404,22 @@ function _sg_em_check_current!(st, velocity)
     excluded = _sg_em_current!(em, st, velocity)
     residual = maximum(i -> abs(em.action[i] - em.current[i]), eachindex(em.action))
     tolerance = Q(em.atol) + Q(st.field_rtol) * maximum(abs, em.current)
-    residual <= tolerance ||
-        throw(ArgumentError("gyrokinetic parallel vector potential failed its original kinetic Ampère row"))
+    residual <= tolerance || throw(
+        ArgumentError(
+            "gyrokinetic parallel vector potential failed its original kinetic Ampère row",
+        ),
+    )
     return residual, tolerance, excluded
 end
 
 function _sg_em_receipt!(st, stage; report = true)
     em, Q = st.electromagnetic, _exact_rational
     gauge = _sg_em_project!(em.projected, em.trial_apar)
-    gauge_tolerance = Q(em.atol) / em.minimum_eigenvalue + Q(st.field_rtol) * maximum(abs, em.projected)
-    gauge <= gauge_tolerance ||
-        throw(ArgumentError("gyrokinetic parallel vector potential failed its plane-mean gauge gate"))
+    gauge_tolerance =
+        Q(em.atol) / em.minimum_eigenvalue + Q(st.field_rtol) * maximum(abs, em.projected)
+    gauge <= gauge_tolerance || throw(
+        ArgumentError("gyrokinetic parallel vector potential failed its plane-mean gauge gate"),
+    )
     _sg_em_mechanical!(st, stage)
     _sg_em_ampere!(em, st, false)
     _sg_em_check_current!(st, em.mechanical_exact)
@@ -359,8 +432,12 @@ function _sg_em_receipt!(st, stage; report = true)
     end
     factor = em.cell_volume / 2
     return (
-        residual = residual, tolerance = tolerance, gauge = gauge, gauge_tolerance = gauge_tolerance,
-        excluded_current = excluded, magnetic_energy = factor * energy,
+        residual = residual,
+        tolerance = tolerance,
+        gauge = gauge,
+        gauge_tolerance = gauge_tolerance,
+        excluded_current = excluded,
+        magnetic_energy = factor * energy,
         current_pairing_defect = factor * (energy - pairing),
     )
 end

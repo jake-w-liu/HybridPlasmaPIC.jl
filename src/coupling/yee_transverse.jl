@@ -45,7 +45,14 @@ function _yee_transverse_impulse!(out, species, candidates, g::YeeGrid{1,T}, sha
 end
 
 function _yee_transverse_impulse!(
-    out, species, velocities, g::YeeGrid{1,T}, shape, dt, start, finish,
+    out,
+    species,
+    velocities,
+    g::YeeGrid{1,T},
+    shape,
+    dt,
+    start,
+    finish,
 ) where {T}
     h, delta = _exact_rational(g.L[1]) / g.n[1], _exact_rational(g.dx[1])
     a, tau = _exact_rational(shape.half_width), _exact_rational(dt)

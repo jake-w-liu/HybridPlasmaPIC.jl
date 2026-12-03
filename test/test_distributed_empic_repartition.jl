@@ -3,12 +3,15 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 # This reader is included by test_distributed_models_core.jl. The global
 # observation is test-only: one contributor per field sample and marker ID.
 Base.@nospecializeinfer function _empic_repartition_bits(
-    @nospecialize(model), @nospecialize(species), comm,
+    @nospecialize(model),
+    @nospecialize(species),
+    comm,
 )
     fields = zeros(UInt64, 4, 4, 4, 11)
     particles = zeros(UInt64, 9, 64)
     if model !== nothing
-        for (c, array) in enumerate((model.E..., model.B..., model.J..., model.rho_n, model.rho_np1))
+        for (c, array) in
+            enumerate((model.E..., model.B..., model.J..., model.rho_n, model.rho_np1))
             field = PencilArrays.global_view(array)
             for I in CartesianIndices(field)
                 fields[Tuple(I)..., c] = reinterpret(UInt64, field[I])
@@ -48,8 +51,12 @@ end
     function make_model(c, species)
         grid = distributed_fourier_grid(n, L; comm = c)
         return distributed_empic(
-            grid, species; grid_dc = :project, c = 1.0,
-            background_charge = -1.0, charge_rtol = 0.0,
+            grid,
+            species;
+            grid_dc = :project,
+            c = 1.0,
+            background_charge = -1.0,
+            charge_rtol = 0.0,
         )
     end
     try
@@ -88,12 +95,24 @@ end
             reorder(array) = permutedims(permutedims(array, inverse), order)
             saved = state.fields
             data = (
-                E = map(reorder, saved.E), B = map(reorder, saved.B), J = map(reorder, saved.J),
-                rho_n = reorder(saved.rho_n), rho_np1 = reorder(saved.rho_np1),
+                E = map(reorder, saved.E),
+                B = map(reorder, saved.B),
+                J = map(reorder, saved.J),
+                rho_n = reorder(saved.rho_n),
+                rho_np1 = reorder(saved.rho_np1),
             )
-            permuted = merge(state, (permutation = order, parent_size = size(data.rho_n), fields = data))
+            permuted = merge(
+                state,
+                (permutation = order, parent_size = size(data.rho_n), fields = data),
+            )
             # Valid positive sub-CFL duration, wrong phase for this manifest.
-            _empic_write_rank_fixture(path, manifest_path, manifest, merge(permuted, (last_dt = 3 / 128,)), ext)
+            _empic_write_rank_fixture(
+                path,
+                manifest_path,
+                manifest,
+                merge(permuted, (last_dt = 3 / 128,)),
+                ext,
+            )
             (path, manifest_path, manifest, permuted, ext)
         else
             nothing
@@ -145,9 +164,8 @@ end
         continued = _empic_repartition_bits(model, species, comm)
         @test model.step[] == 2 && model.time[] == 7 / 128 && model.last_dt[] == 3 / 128
         @test continued[2][7:9, :] == expected_next[2][7:9, :]
-        for (dest, reference) in (
-            (continued[1], expected_next[1]), (continued[2][1:6, :], expected_next[2][1:6, :]),
-        )
+        for (dest, reference) in
+            ((continued[1], expected_next[1]), (continued[2][1:6, :], expected_next[2][1:6, :]))
             values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
             @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
         end

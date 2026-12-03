@@ -151,10 +151,11 @@ function _yee_profile_axis_cache(g::YeeGrid{D}, cells, peaks, profile, hquarter)
     end
 end
 
-_yee_layer_zero_faces(::Val{D}) where {D} = ntuple(D) do _
-    z = zero(_YeeLayerQ)
-    (z, z)
-end
+_yee_layer_zero_faces(::Val{D}) where {D} =
+    ntuple(D) do _
+        z = zero(_YeeLayerQ)
+        (z, z)
+    end
 
 function YeeConductiveLayer(
     vacuum::MaxwellVacuum{D,T};
@@ -303,8 +304,7 @@ function _yee_layer_validate_face_loss(
     last,
     total,
 ) where {D}
-    last isa NTuple{D,NTuple{2,_YeeLayerQ}} &&
-        total isa NTuple{D,NTuple{2,_YeeLayerQ}} ||
+    last isa NTuple{D,NTuple{2,_YeeLayerQ}} && total isa NTuple{D,NTuple{2,_YeeLayerQ}} ||
         throw(ArgumentError("conductive layer face ledgers require two exact losses per axis"))
     for d = 1:D, side = 1:2
         a, b = last[d][side], total[d][side]
@@ -327,7 +327,12 @@ function _yee_layer_boundary(model::YeeConductiveLayer{D,T}) where {D,T}
     _yee_layer_validate_budget(model, energy, model.inner.time[], step, model.dt, T)
     if model.face_accounting
         _yee_layer_validate_face_loss(
-            model, step, model.last_loss, model.total_loss, model.last_face_loss, model.total_face_loss,
+            model,
+            step,
+            model.last_loss,
+            model.total_loss,
+            model.last_face_loss,
+            model.total_face_loss,
         )
     end
     return energy
@@ -376,7 +381,10 @@ function init!(model::YeeConductiveLayer{D,T}) where {D,T}
 end
 
 function _yee_layer_damp!(
-    destination, original, model::YeeConductiveLayer{D,T}, face_loss = nothing,
+    destination,
+    original,
+    model::YeeConductiveLayer{D,T},
+    face_loss = nothing,
 ) where {D,T}
     metric = if face_loss === nothing
         nothing
@@ -498,7 +506,14 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
             else
                 last_faces = ntuple(d -> (face_loss[1, d], face_loss[2, d]), D)
                 total_faces = map((a, b) -> map(+, a, b), model.total_face_loss, last_faces)
-                _yee_layer_validate_face_loss(model, next_step, loss, total_loss, last_faces, total_faces)
+                _yee_layer_validate_face_loss(
+                    model,
+                    next_step,
+                    loss,
+                    total_loss,
+                    last_faces,
+                    total_faces,
+                )
                 (last_faces, total_faces)
             end
             # All field arithmetic, exact budgets and clock calculations passed.
@@ -571,10 +586,10 @@ function absorber_diagnostics(model::YeeConductiveLayer)
                                    model.initial_energy - model.total_defect,
         )
         model.face_accounting || return diagnostics
-        return merge(diagnostics, (
-            last_face_loss = model.last_face_loss,
-            total_face_loss = model.total_face_loss,
-        ))
+        return merge(
+            diagnostics,
+            (last_face_loss = model.last_face_loss, total_face_loss = model.total_face_loss),
+        )
     finally
         model.busy[] = false
     end

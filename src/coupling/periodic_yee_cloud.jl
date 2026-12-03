@@ -37,7 +37,7 @@ function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
             # basis integral h over a period. The edge basis is a normalized
             # cell integral of the cloud density and integrates to one.
             coefficient = cycles * (nodal ? h : one(h)) / travel
-            for i in 1:g.n[1]
+            for i = 1:g.n[1]
                 f(i, coefficient)
             end
             iszero(remainder) && return nothing

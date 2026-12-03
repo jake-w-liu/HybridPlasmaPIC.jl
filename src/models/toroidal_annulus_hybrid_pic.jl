@@ -220,13 +220,16 @@ function _tah_configuration(st)
         )
     end
     if st.material !== nothing
-        config = merge(config, (
-            coordinates = :exact_cartesian_positions_logical_views_cartesian_velocities,
-            shape = :exact_complementary_annulus_material_cic,
-            time_policy = :collective_frozen_position_rk4_specular_drift_rk4,
-            material_policy = :exact_cartesian_anchored_specular_drift,
-            max_wall_contacts = st.material.max_wall_contacts,
-        ))
+        config = merge(
+            config,
+            (
+                coordinates = :exact_cartesian_positions_logical_views_cartesian_velocities,
+                shape = :exact_complementary_annulus_material_cic,
+                time_policy = :collective_frozen_position_rk4_specular_drift_rk4,
+                material_policy = :exact_cartesian_anchored_specular_drift,
+                max_wall_contacts = st.material.max_wall_contacts,
+            ),
+        )
     end
     heat = st.rf_heating
     return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
@@ -564,14 +567,18 @@ function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T) where {T}
         velocity = ntuple(c -> p.v[c][marker], 3)
         acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
         exact_velocity = map(Q, velocity)
-        geo = st.material === nothing ? _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3)) : nothing
+        geo =
+            st.material === nothing ? _tah_point_geometry(st.mesh, ntuple(c -> p.x[c][marker], 3)) :
+            nothing
         for c = 1:3
-            output.x[c][marker] = geo === nothing ? zero(T) : _tah_round(
-                T,
-                _tah_dot(geo.dual[c], exact_velocity),
-                "annular logical position rate";
-                preserve_nonzero = true,
-            )
+            output.x[c][marker] =
+                geo === nothing ? zero(T) :
+                _tah_round(
+                    T,
+                    _tah_dot(geo.dual[c], exact_velocity),
+                    "annular logical position rate";
+                    preserve_nonzero = true,
+                )
             output.v[c][marker] = acceleration[c]
         end
         kinetic += Q(p.m) * Q(p.weight[marker]) * _tah_dot(exact_velocity, map(Q, acceleration))
@@ -783,8 +790,10 @@ function _tah_phase(
     reservoirs isa NTuple{3,_CompositeQ} && all(x -> _sce_q_finite(x) && x >= 0, reservoirs) ||
         throw(ArgumentError("annular current physical reservoirs are invalid"))
     energy = sum(reservoirs)
-    (st.material === nothing ? material_history === nothing : material_history isa _TAHMaterialHistory{T}) ||
-        throw(ArgumentError("annular physical phase and material owner differ"))
+    (
+        st.material === nothing ? material_history === nothing :
+        material_history isa _TAHMaterialHistory{T}
+    ) || throw(ArgumentError("annular physical phase and material owner differ"))
     initialized === true &&
         time isa T &&
         count isa Int &&
@@ -796,7 +805,8 @@ function _tah_phase(
         h >= 0 &&
         all(_sce_q_finite, (initial, outward, controller, defect, rk)) &&
         initial >= 0 &&
-        energy - initial + outward - controller - _tah_material_rounding(material_history) == defect + rk &&
+        energy - initial + outward - controller - _tah_material_rounding(material_history) ==
+        defect + rk &&
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
     _tah_rf_phase(st, time, count, h, rf_elapsed)
@@ -810,7 +820,8 @@ function _tah_phase(
             all(iszero, (outward, controller, defect, rk)) ||
             throw(ArgumentError("unadvanced annular phase carries completed-step history"))
     else
-        report_type = st.material === nothing ? ToroidalAnnulusStepReport{T} : _TAHMaterialStepReport{T}
+        report_type =
+            st.material === nothing ? ToroidalAnnulusStepReport{T} : _TAHMaterialStepReport{T}
         time > 0 && 0 < h <= time && report isa report_type ||
             throw(ArgumentError("advanced annular phase lacks a real positive completed interval"))
         _tah_step_valid(report, time, count, h)

@@ -50,10 +50,8 @@ function _ionizing_es_stream_history(n)
     return _IonizingESStreamHistory(Int[], fill(z, n), fill(z, n), z, z)
 end
 
-const _IonizingESElasticExchange = @NamedTuple{
-    bath_energy::_IonizingESQ,
-    bath_momentum::NTuple{3,_IonizingESQ},
-}
+const _IonizingESElasticExchange =
+    @NamedTuple{bath_energy::_IonizingESQ, bath_momentum::NTuple{3,_IonizingESQ}}
 
 function _zero_ionizing_es_elastic_exchange()
     z = zero(_IonizingESQ)
@@ -85,30 +83,50 @@ end
 
 function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) where {T}
     config === nothing && return nothing
-    config isa NamedTuple && all(k -> hasproperty(config, k), (:mass, :velocity, :rng)) &&
-        config.mass isa Real && config.rng isa Random.Xoshiro ||
+    config isa NamedTuple &&
+        all(k -> hasproperty(config, k), (:mass, :velocity, :rng)) &&
+        config.mass isa Real &&
+        config.rng isa Random.Xoshiro ||
         throw(ArgumentError("elastic_neutral requires mass, velocity and a Xoshiro rng"))
     prescribed = length(config) == 4 && hasproperty(config, :nσ) && config.nσ isa Real
-    recoiling = length(config) == 6 &&
-        all(k -> hasproperty(config, k) && getproperty(config, k) isa Real,
-            (:inventory, :cross_section, :thermal_energy))
-    prescribed || recoiling ||
-        throw(ArgumentError("elastic_neutral requires nσ or inventory, cross_section and thermal_energy"))
+    recoiling =
+        length(config) == 6 && all(
+            k -> hasproperty(config, k) && getproperty(config, k) isa Real,
+            (:inventory, :cross_section, :thermal_energy),
+        )
+    prescribed ||
+        recoiling ||
+        throw(
+            ArgumentError(
+                "elastic_neutral requires nσ or inventory, cross_section and thermal_energy",
+            ),
+        )
     mass = _require_finite_positive_real("elastic neutral mass", config.mass, T)
     velocity = _ionizing_es_neutral_velocity(T, config.velocity)
     rng = config.rng
     _validate_collisional_rng(rng)
     live = ionization_rng
-    (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) ||
-        throw(ArgumentError("elastic and ionization channels require different Xoshiro starting states"))
+    (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) || throw(
+        ArgumentError("elastic and ionization channels require different Xoshiro starting states"),
+    )
     empty = _zero_ionizing_es_elastic_exchange()
     if prescribed
         nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
-        return _IonizingESElasticNeutral(nσ, mass, velocity, deepcopy(rng), deepcopy(rng), empty, empty)
+        return _IonizingESElasticNeutral(
+            nσ,
+            mass,
+            velocity,
+            deepcopy(rng),
+            deepcopy(rng),
+            empty,
+            empty,
+        )
     end
     stock = _require_finite_positive_real("elastic neutral inventory", config.inventory, T)
-    cross_section = _require_finite_positive_real("elastic neutral cross_section", config.cross_section, T)
-    thermal = _require_finite_nonnegative_real("elastic neutral thermal_energy", config.thermal_energy, T)
+    cross_section =
+        _require_finite_positive_real("elastic neutral cross_section", config.cross_section, T)
+    thermal =
+        _require_finite_nonnegative_real("elastic neutral thermal_energy", config.thermal_energy, T)
     config.thermal_energy >= 0 && (iszero(config.thermal_energy) || thermal > 0) ||
         throw(ArgumentError("positive elastic thermal energy must survive grid conversion"))
     Q = _exact_rational
@@ -116,8 +134,16 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     isfinite(rate) && rate > 0 ||
         throw(ArgumentError("elastic neutral density times cross section must be represented"))
     bath = _IonizingESRecoilNeutral(
-        rate, mass, velocity, Q(stock), cross_section, Q(thermal),
-        deepcopy(rng), deepcopy(rng), empty, empty,
+        rate,
+        mass,
+        velocity,
+        Q(stock),
+        cross_section,
+        Q(thermal),
+        deepcopy(rng),
+        deepcopy(rng),
+        empty,
+        empty,
     )
     _ionizing_es_recoil_parameters(bath, empty)
     return bath
@@ -264,19 +290,29 @@ function _ionizing_es_table_values(::Type{T}, name, values) where {T}
 end
 
 function _ionizing_es_cross_section(::Type{T}, table) where {T}
-    table isa NamedTuple && length(table) == 3 &&
-        all(key -> haskey(table, key), (:energy, :cross_section, :above_table)) ||
-        throw(ArgumentError("cross_section must be a real area or an energy, cross_section, above_table table"))
+    table isa NamedTuple &&
+        length(table) == 3 &&
+        all(key -> haskey(table, key), (:energy, :cross_section, :above_table)) || throw(
+        ArgumentError(
+            "cross_section must be a real area or an energy, cross_section, above_table table",
+        ),
+    )
     energy, areas, policy = table.energy, table.cross_section, table.above_table
-    energy isa Union{Tuple,AbstractVector} && areas isa Union{Tuple,AbstractVector} &&
-        length(energy) == length(areas) && length(energy) >= 2 ||
-        throw(ArgumentError("cross_section table requires equal energy and area sequences with at least two knots"))
+    energy isa Union{Tuple,AbstractVector} &&
+        areas isa Union{Tuple,AbstractVector} &&
+        length(energy) == length(areas) &&
+        length(energy) >= 2 || throw(
+        ArgumentError(
+            "cross_section table requires equal energy and area sequences with at least two knots",
+        ),
+    )
     (policy === :hold || policy === :zero) ||
         throw(ArgumentError("cross_section above_table must be :hold or :zero"))
     energy = _ionizing_es_table_values(T, "cross_section energy", energy)
     areas = _ionizing_es_table_values(T, "cross_section area", areas)
-    all(k -> energy[k-1] < energy[k], 2:length(energy)) ||
-        throw(ArgumentError("cross_section energy knots must be strictly increasing at grid precision"))
+    all(k -> energy[k-1] < energy[k], 2:length(energy)) || throw(
+        ArgumentError("cross_section energy knots must be strictly increasing at grid precision"),
+    )
     configuration = (energy = energy, cross_section = areas, above_table = policy)
     Q = _exact_rational
     law = (energy = map(Q, energy), cross_section = map(Q, areas), above_table = policy)
@@ -293,7 +329,8 @@ function _ionizing_es_neutral_velocity(::Type{T}, velocity) where {T}
         throw(ArgumentError("neutral velocity must have three real components"))
     return ntuple(Val(3)) do c
         v = _require_finite_real("neutral velocity", velocity[c], T)
-        iszero(v) && !iszero(velocity[c]) &&
+        iszero(v) &&
+            !iszero(velocity[c]) &&
             throw(ArgumentError("nonzero neutral velocities must survive precision conversion"))
         return iszero(v) ? zero(T) : v
     end
@@ -370,7 +407,8 @@ function IonizingElectrostaticPIC(
         throw(ArgumentError("positive ionization inputs must survive conversion"))
     drift = _ionizing_es_neutral_velocity(T, neutral_velocity)
     streams = _ionizing_es_neutral_streams(T, neutral_streams)
-    streams !== nothing && any(!iszero, drift) &&
+    streams !== nothing &&
+        any(!iszero, drift) &&
         throw(ArgumentError("use neutral_streams or neutral_velocity for the target distribution"))
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     _validate_collisional_rng(rng)
@@ -435,10 +473,16 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
     end
     elastic = st.elastic
     if elastic !== nothing
-        elastic.rng !== st.rng && elastic.rng !== st.candidate_rng &&
-            elastic.candidate_rng !== st.rng && elastic.candidate_rng !== st.candidate_rng ||
+        elastic.rng !== st.rng &&
+            elastic.rng !== st.candidate_rng &&
+            elastic.candidate_rng !== st.rng &&
+            elastic.candidate_rng !== st.candidate_rng ||
             throw(ArgumentError("elastic and ionization RNG storage must be independent"))
-        _validate_collisional_rng_pair(elastic.rng, elastic.candidate_rng, "ionizing ES elastic source")
+        _validate_collisional_rng_pair(
+            elastic.rng,
+            elastic.candidate_rng,
+            "ionizing ES elastic source",
+        )
     end
     rec = st.recombination
     rec === nothing || _ionizing_es_recombination_rng(rec, st.rng, st.candidate_rng, elastic)
@@ -452,13 +496,25 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
             throw(ArgumentError("ionizing ES requires exact total charge neutrality"))
         if rec === nothing
             _ionizing_es_history(
-                st.species[1], st.species[2], st.initial_counts, st.initial_nextid,
-                st.nextid, st.total.events, st.total.neutral,
+                st.species[1],
+                st.species[2],
+                st.initial_counts,
+                st.initial_nextid,
+                st.nextid,
+                st.total.events,
+                st.total.neutral,
             )
         else
             _ionizing_es_removed_history(
-                st, st.species[1], st.species[2], st.initial_counts, st.initial_nextid,
-                st.nextid, st.total.events, st.total.neutral, rec.events,
+                st,
+                st.species[1],
+                st.species[2],
+                st.initial_counts,
+                st.initial_nextid,
+                st.nextid,
+                st.total.events,
+                st.total.neutral,
+                rec.events,
             )
             length(rec.events) == rec.total.events && 0 <= rec.last.events <= rec.total.events ||
                 throw(ArgumentError("recombination exchanges differ from the removed-ID history"))
@@ -480,14 +536,16 @@ function _ionizing_es_history(e, i, counts, first, next, events, neutral)
     ne, ni = counts
     (ne >= 0 && ni >= 0) || throw(ArgumentError("ionizing ES initial counts must be nonnegative"))
     next == _ionizing_es_pairs_after(first, events) &&
-        length(e.id) >= ne && length(i.id) >= ni &&
+        length(e.id) >= ne &&
+        length(i.id) >= ni &&
         length(e.id) - ne == length(i.id) - ni == events ||
         throw(ArgumentError("ionizing ES counts or global id high-water mark differ"))
     initial_first = _ionizing_es_first_id(view(e.id, 1:ne), view(i.id, 1:ni))
     initial_first == first || throw(ArgumentError("ionizing ES seed id range changed"))
     for k = 1:events
         id = first + 2UInt64(k - 1)
-        e.id[ne+k] == id && i.id[ni+k] == id + one(UInt64) &&
+        e.id[ne+k] == id &&
+            i.id[ni+k] == id + one(UInt64) &&
             isequal(e.weight[ne+k], i.weight[ni+k]) ||
             throw(ArgumentError("ionizing ES birth pairs lost ids or equal macro weights"))
     end
@@ -514,11 +572,17 @@ function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
     if history !== nothing
         length(history.targets) == st.total.events &&
             length(history.used) == length(history.last_used) == length(st.neutral_streams) &&
-            sum(history.used) == st.total.neutral && sum(history.last_used) == st.last.neutral &&
+            sum(history.used) == st.total.neutral &&
+            sum(history.last_used) == st.last.neutral &&
             all(
-                j -> 0 <= history.last_used[j] <= history.used[j] <= _ionizing_es_stream_initial(st, j),
+                j ->
+                    0 <=
+                    history.last_used[j] <=
+                    history.used[j] <=
+                    _ionizing_es_stream_initial(st, j),
                 eachindex(history.used),
-            ) || throw(ArgumentError("ionizing ES neutral stream history disagrees with its inventory"))
+            ) ||
+            throw(ArgumentError("ionizing ES neutral stream history disagrees with its inventory"))
     end
     return nothing
 end
@@ -551,7 +615,13 @@ function _ionizing_es_birth_tail(ps::ParticleSet{D,T}, n) where {D,T}
     rows = n+1:length(ps.weight)
     pick(a) = view(a, rows)
     return ParticleSet{D,T}(
-        map(pick, ps.x), map(pick, ps.v), pick(ps.weight), pick(ps.id), pick(ps.tag), ps.q, ps.m,
+        map(pick, ps.x),
+        map(pick, ps.v),
+        pick(ps.weight),
+        pick(ps.id),
+        pick(ps.tag),
+        ps.q,
+        ps.m,
     )
 end
 
@@ -573,16 +643,22 @@ mutable struct _IonizingESCooling
     bath_work::Union{Nothing,_IonizingESQ}
 end
 
-function _record_ionization_cooling!(receipt::_IonizingESCooling, before, after, mass, weight, reference)
+function _record_ionization_cooling!(
+    receipt::_IonizingESCooling,
+    before,
+    after,
+    mass,
+    weight,
+    reference,
+)
     factor = _exact_rational(mass) * _exact_rational(weight)
     old, cooled = map(_exact_rational, before), map(_exact_rational, after)
     recoil = ntuple(d -> factor * (old[d] - cooled[d]), 3)
     if reference === nothing
         receipt.kinetic_loss += sum(d -> recoil[d] * (old[d] + cooled[d]), 1:3) / 2
     else
-        receipt.kinetic_loss += sum(
-            d -> recoil[d] * (old[d] + cooled[d] - 2 * reference[d]), 1:3,
-        ) / 2
+        receipt.kinetic_loss +=
+            sum(d -> recoil[d] * (old[d] + cooled[d] - 2 * reference[d]), 1:3) / 2
         bath_work = receipt.bath_work
         if bath_work !== nothing
             receipt.bath_work = bath_work + sum(d -> reference[d] * recoil[d], 1:3)
@@ -626,7 +702,10 @@ function _ionizing_es_round_shifted_root(::Type{T}, offset, square, negative_roo
     positive_offset = negative ? -offset : offset
     reflected_root = xor(negative_root, negative)
     compare(n, e) = _ionizing_es_compare_shifted_root(
-        positive_offset, square, reflected_root, _exact_binary_scale(Q(n), Int(e)),
+        positive_offset,
+        square,
+        reflected_root,
+        _exact_binary_scale(Q(n), Int(e)),
     )
     minimum_exponent = exponent(nextfloat(zero(T)))
     one_integer = BigInt(1)
@@ -727,13 +806,20 @@ function _ionizing_es_target_batch(st, rate_scale, section, remaining)
     Q = _exact_rational
     threshold_speed_squared = 2Q(st.E_iz) / Q(st.factors[1][2])
     return _IonizationStreamBatch(
-        frames, velocities, rates, threshold_speed_squared, section,
-        fill(zero(_IonizingESQ), length(velocities)), Int[],
+        frames,
+        velocities,
+        rates,
+        threshold_speed_squared,
+        section,
+        fill(zero(_IonizingESQ), length(velocities)),
+        Int[],
     )
 end
 
 function _ionizing_es_target_rates(
-    st::IonizingElectrostaticPIC{D,T}, section::Real, remaining,
+    st::IonizingElectrostaticPIC{D,T},
+    section::Real,
+    remaining,
 ) where {D,T}
     rate_scale = _exact_rational(section) / prod(_exact_rational, st.inner.g.L)
     if st.stream_history === nothing
@@ -746,7 +832,9 @@ function _ionizing_es_target_rates(
 end
 
 function _ionizing_es_target_rates(
-    st::IonizingElectrostaticPIC{D,T}, section::_IonizingESTabulatedSection, remaining,
+    st::IonizingElectrostaticPIC{D,T},
+    section::_IonizingESTabulatedSection,
+    remaining,
 ) where {D,T}
     Q = _exact_rational
     law = merge(section.law, (energy_factor = Q(st.factors[1][2]) / 2,))
@@ -782,26 +870,42 @@ function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T
     function receive(p, before, after)
         before == after && return nothing
         return _record_ionization_cooling!(
-            exchange, before, after, electrons.m, electrons.weight[p], nothing,
+            exchange,
+            before,
+            after,
+            electrons.m,
+            electrons.weight[p],
+            nothing,
         )
     end
     _resize_espic_particle_workspaces!(es, count)
     # The electrostatic collection has completed its gather and drift. Its
     # private marker vectors can now hold the elastic velocity candidate.
     _neutral_mcc_apply!(
-        receive, electrons, h, elastic.nσ, thermal, elastic.mass, electrons.m,
-        drift, elastic.candidate_rng, es.Ep,
+        receive,
+        electrons,
+        h,
+        elastic.nσ,
+        thermal,
+        elastic.mass,
+        electrons.m,
+        drift,
+        elastic.candidate_rng,
+        es.Ep,
     )
     return (bath_energy = exchange.kinetic_loss, bath_momentum = exchange.recoil)
 end
 
 function _ionizing_es_prescribed_exchange(elastic, exchange)
     drift_work = sum(c -> _exact_rational(elastic.velocity[c]) * exchange.bath_momentum[c], 1:3)
-    return merge(exchange, (
-        electron_kinetic_change = -exchange.bath_energy,
-        drift_work = drift_work,
-        bath_frame_energy = exchange.bath_energy - drift_work,
-    ))
+    return merge(
+        exchange,
+        (
+            electron_kinetic_change = -exchange.bath_energy,
+            drift_work = drift_work,
+            bath_frame_energy = exchange.bath_energy - drift_work,
+        ),
+    )
 end
 
 function _ionizing_es_elastic_diagnostics(elastic::_IonizingESElasticNeutral)
@@ -813,26 +917,33 @@ function _ionizing_es_elastic_diagnostics(elastic::_IonizingESElasticNeutral)
 end
 
 function _ionizing_es_recoil_exchange(exchange, before, after)
-    return merge(exchange, (
-        electron_kinetic_change = -exchange.bath_energy,
-        bath_bulk_change = after.bulk_energy - before.bulk_energy,
-        bath_thermal_change = after.thermal_energy - before.thermal_energy,
-    ))
+    return merge(
+        exchange,
+        (
+            electron_kinetic_change = -exchange.bath_energy,
+            bath_bulk_change = after.bulk_energy - before.bulk_energy,
+            bath_thermal_change = after.thermal_energy - before.thermal_energy,
+        ),
+    )
 end
 
 function _ionizing_es_elastic_diagnostics(elastic::_IonizingESRecoilNeutral)
     initial = _ionizing_es_recoil_state(elastic, _zero_ionizing_es_elastic_exchange())
     previous = _ionizing_es_recoil_state(
-        elastic, _ionizing_es_previous_elastic(elastic.total, elastic.last),
+        elastic,
+        _ionizing_es_previous_elastic(elastic.total, elastic.last),
     )
     actual = _ionizing_es_recoil_parameters(elastic, elastic.total)
     return (
         configuration = _ionizing_es_elastic_configuration(elastic),
-        reservoir = merge(actual.state, (
-            bulk_velocity = actual.drift,
-            thermal_speed = actual.thermal,
-            temperature_energy = 2 * actual.state.thermal_energy / (3 * elastic.inventory),
-        )),
+        reservoir = merge(
+            actual.state,
+            (
+                bulk_velocity = actual.drift,
+                thermal_speed = actual.thermal,
+                temperature_energy = 2 * actual.state.thermal_energy / (3 * elastic.inventory),
+            ),
+        ),
         last = _ionizing_es_recoil_exchange(elastic.last, previous, actual.state),
         total = _ionizing_es_recoil_exchange(elastic.total, initial, actual.state),
     )
@@ -842,8 +953,9 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     e, i = work.staged
     ne, ni = nparticles(e), nparticles(i)
     z = zero(_IonizingESQ)
-    frame = batch === nothing ?
-            (_ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing) : batch
+    frame =
+        batch === nothing ?
+        (_ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing) : batch
     history = st.stream_history
     cooling = _IonizingESCooling(z, (z, z, z), history === nothing ? nothing : z)
     # The primitive allocates ids per population. These temporary ranges remain
@@ -869,9 +981,11 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     consumed = _exact_float_sum(newborn_e.weight)
     consumed <= st.initial_neutral - st.total.neutral ||
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
-    debit = history === nothing ? nothing :
-            _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
-    stock = debit === nothing ? _ionizing_es_bulk(st, consumed) : _ionizing_es_stream_bulk(st, debit)
+    debit =
+        history === nothing ? nothing :
+        _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
+    stock =
+        debit === nothing ? _ionizing_es_bulk(st, consumed) : _ionizing_es_stream_bulk(st, debit)
     nextid = _ionizing_es_pairs_after(st.nextid, nb)
     for k = 1:nb
         id = st.nextid + 2UInt64(k - 1)
@@ -898,7 +1012,10 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
         field_rounding = field_rounding,
         recoil = cooling.recoil,
         birth_phase_momentum = phase.momentum,
-    ), nextid, debit, something(cooling.bath_work, z)
+    ),
+    nextid,
+    debit,
+    something(cooling.bath_work, z)
 end
 
 function _ionizing_es_publish_inventory!(st::IonizingElectrostaticPIC, work)
@@ -907,7 +1024,8 @@ function _ionizing_es_publish_inventory!(st::IonizingElectrostaticPIC, work)
         previous = nparticles(ps)
         growth = max(count - previous, 0)
         _validate_particle_growth(ps, growth, "ionizing ES destination")
-        count < previous && _require_particle_resize_support(ps, count, "ionizing ES inventory change")
+        count < previous &&
+            _require_particle_resize_support(ps, count, "ionizing ES inventory change")
     end
     for (ps, staged) in zip(st.species, work.staged)
         for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
@@ -935,8 +1053,10 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         es = st.inner
         zero_stock = zero(_IonizingESQ)
         remaining = st.initial_neutral - st.total.neutral
-        active = !iszero(remaining) && _ionizing_es_has_cross_section(st.cross_section) &&
-                 nparticles(st.species[1]) > 0
+        active =
+            !iszero(remaining) &&
+            _ionizing_es_has_cross_section(st.cross_section) &&
+            nparticles(st.species[1]) > 0
         history = st.stream_history
         work = _espic_collection(es)
         _espic_collection_advance_candidate!(es, st.species, work, h)
@@ -959,13 +1079,14 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             nothing
         else
             removed, recent = _ionizing_es_recombination_candidate!(st, work, h)
-            cumulative = isempty(removed) ? rec.total : _ionizing_es_add_removal(rec.total, recent)
+            cumulative =
+                isempty(removed) ? rec.total : _ionizing_es_add_removal(rec.total, recent)
             sizehint!(rec.events, cumulative.events; shrink = false)
             (removed = removed, last = recent, total = cumulative)
         end
         active = active && !isempty(work.staged[1].id)
-        rate, batch = active ?
-                      _ionizing_es_target_rates(st, st.cross_section, remaining) : (zero(T), nothing)
+        rate, batch =
+            active ? _ionizing_es_target_rates(st, st.cross_section, remaining) : (zero(T), nothing)
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
             _ionizing_es_react!(st, work, h, rate, batch)
@@ -982,7 +1103,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             sizehint!(live.targets, total.events; shrink = false)
             (used = map(+, live.used, debit), last_used = debit, targets = targets)
         end
-        if last.events > 0 || (recombination_update !== nothing && recombination_update.last.events > 0)
+        if last.events > 0 ||
+           (recombination_update !== nothing && recombination_update.last.events > 0)
             _ionizing_es_publish_inventory!(st, work)
             _espic_publish_fields!(es, work)
             es.primed[], es.last_dt[] = true, h
@@ -1035,13 +1157,23 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
         )
         elastic = st.elastic
         if elastic !== nothing
-            diagnostic = merge(diagnostic, (neutral_elastic = deepcopy(_ionizing_es_elastic_diagnostics(elastic)),))
+            diagnostic = merge(
+                diagnostic,
+                (neutral_elastic = deepcopy(_ionizing_es_elastic_diagnostics(elastic)),),
+            )
         end
         rec = st.recombination
         if rec !== nothing
-            diagnostic = merge(diagnostic, (recombination = deepcopy((
-                last = rec.last, total = rec.total, products = _ionizing_es_recombination_products(st),
-            )),))
+            diagnostic = merge(
+                diagnostic,
+                (
+                    recombination = deepcopy((
+                        last = rec.last,
+                        total = rec.total,
+                        products = _ionizing_es_recombination_products(st),
+                    )),
+                ),
+            )
         end
         history = st.stream_history
         if history !== nothing
@@ -1049,8 +1181,9 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 _ionizing_es_stream_initial(st, j) - history.used[j]
             end
             inventory = _ionizing_es_stream_bulk(st, remaining)
-            spread_energy = iszero(inventory.mass) ? zero(_IonizingESQ) :
-                            inventory.energy - sum(abs2, inventory.momentum) / (2 * inventory.mass)
+            spread_energy =
+                iszero(inventory.mass) ? zero(_IonizingESQ) :
+                inventory.energy - sum(abs2, inventory.momentum) / (2 * inventory.mass)
             stream_stock = (
                 velocity = map(row -> row.velocity, st.neutral_streams),
                 remaining_weight = remaining,

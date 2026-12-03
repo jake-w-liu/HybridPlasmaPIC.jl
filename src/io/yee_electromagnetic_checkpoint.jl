@@ -66,12 +66,14 @@ function _ye_checkpoint_boundary_policies(st)
             :isolated_dynamic_free_plates,
             :grouped_opening_birth_and_segmented_live_path_and_death,
             st._thermal_inflow === nothing ? :prescribed_opening_inflow_grouped_drift_capture :
-                :deterministic_thermal_inflow_grouped_drift_capture,
+            :deterministic_thermal_inflow_grouped_drift_capture,
         )
     end
     if st._capture === nothing
         return (
-            :isolated_left_derived_right, :original_source_path_exact_rounded, :strict_event_free,
+            :isolated_left_derived_right,
+            :original_source_path_exact_rounded,
+            :strict_event_free,
         )
     end
     if st._drift_contact === nothing
@@ -95,8 +97,9 @@ function _ye_checkpoint_boundary_policies(st)
     )
 end
 
-_ye_checkpoint_integrator_policy(st) = st._drift_contact === nothing ?
-    :synchronized_boris_kdk_yee : :synchronized_boris_segmented_drift_yee
+_ye_checkpoint_integrator_policy(st) =
+    st._drift_contact === nothing ? :synchronized_boris_kdk_yee :
+    :synchronized_boris_segmented_drift_yee
 
 function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     _yee_closed_validate_checkpoint_configuration(s, st)
@@ -131,8 +134,10 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     return nothing
 end
 
-_ye_thermal_checkpoint_configuration(thermal) =
-    merge(thermal, (policy = :floor_exact_fixed_flux_with_keyed_thermal_draws, runtime = _collisional_runtime()))
+_ye_thermal_checkpoint_configuration(thermal) = merge(
+    thermal,
+    (policy = :floor_exact_fixed_flux_with_keyed_thermal_draws, runtime = _collisional_runtime()),
+)
 
 function _ye_checkpoint_schema(st)
     st._thermal_inflow !== nothing && return 8
@@ -179,11 +184,18 @@ function _ye_validate_layer_checkpoint(s, st, fields)
     end
     _validate_checkpoint_container(s, (:layer, :layer_history))
     expected = _ye_layer_checkpoint_config(layer)
-    typeof(s.layer) === typeof(expected) && isequal(s.layer, expected) ||
-        throw(ArgumentError("checkpoint transverse layer profile or policy does not match destination"))
+    typeof(s.layer) === typeof(expected) && isequal(s.layer, expected) || throw(
+        ArgumentError("checkpoint transverse layer profile or policy does not match destination"),
+    )
     ledger = _ye_read_layer_ledger(s.layer_history)
     _ye_validate_layer_ledger(
-        st, ledger, _yee_layer_energy(fields, st), s.time, s.step, s.last_dt, s.last_work,
+        st,
+        ledger,
+        _yee_layer_energy(fields, st),
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_work,
     )
     return ledger
 end
@@ -204,8 +216,9 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
         s.max_drift_captures === st.max_drift_captures ||
             throw(ArgumentError("checkpoint electromagnetic drift capture limit differs"))
     else
-        !haskey(s, :max_drift_captures) ||
-            throw(ArgumentError("checkpoint drift capture limit requires the grouped capture policy"))
+        !haskey(s, :max_drift_captures) || throw(
+            ArgumentError("checkpoint drift capture limit requires the grouped capture policy"),
+        )
     end
     if st._drift_contact === nothing
         !haskey(s, :drift_contact) ||
@@ -217,7 +230,10 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
         !haskey(s, :capture_history) ||
             throw(ArgumentError("event-free Yee checkpoints cannot contain capture state"))
         right = _yee_closed_right_plate(
-            st.left_plate_charge, st.background_charge, st.g.L[1], populations,
+            st.left_plate_charge,
+            st.background_charge,
+            st.g.L[1],
+            populations,
         )
         s.right_plate_charge isa _YeeLayerQ && s.right_plate_charge == right ||
             throw(ArgumentError("checkpoint right plate charge is inconsistent with sources"))
@@ -225,15 +241,28 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     end
     _validate_checkpoint_container(s, (:capture_history,))
     history = s.capture_history
-    grouped = clustered ?
+    grouped =
+        clustered ?
         _ye_cluster_capture_totals(st, populations, s.drift_contact, s.last_dt, opening) : nothing
     loss = layer === nothing ? zero(_YeeLayerQ) : sum(layer.last_face_loss)
     _ye_validate_capture_ledger(
-        st, history, populations, s.right_plate_charge, s.time, s.step, s.last_dt, s.last_work,
-        s.last_physical_energy_change, loss, _yee_layer_energy(fields, st), grouped;
-        inflow, opening,
+        st,
+        history,
+        populations,
+        s.right_plate_charge,
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_work,
+        s.last_physical_energy_change,
+        loss,
+        _yee_layer_energy(fields, st),
+        grouped;
+        inflow,
+        opening,
     )
-    layer === nothing || layer.last_defect == history.last_field_defect ||
+    layer === nothing ||
+        layer.last_defect == history.last_field_defect ||
         throw(ArgumentError("checkpoint layer and capture field budgets differ"))
     if st._drift_contact !== nothing && !clustered
         _ye_validate_drift_contact(st, s.drift_contact, history, s.last_dt)
@@ -347,8 +376,13 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
     if layer !== nothing
         ledger = layer.ledger[]
         _ye_validate_layer_ledger(
-            st, ledger, _yee_layer_energy(st.fields, st), st.time[], st.step[],
-            st.last_dt[], st.last_work[],
+            st,
+            ledger,
+            _yee_layer_energy(st.fields, st),
+            st.time[],
+            st.step[],
+            st.last_dt[],
+            st.last_work[],
         )
         config = merge(
             config,
@@ -420,8 +454,8 @@ function archive_run(
     path::AbstractString,
     st::YeeElectromagneticPIC,
     species;
-    boundary_desc::AbstractString = st._inflow === nothing ?
-                                   "closed PEC" : "PEC with plasma inflow and capture",
+    boundary_desc::AbstractString = st._inflow === nothing ? "closed PEC" :
+                                    "PEC with plasma inflow and capture",
     kwargs...,
 )
     return _archive_run(

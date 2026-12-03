@@ -197,7 +197,11 @@ function _pencil_empic_species(
         if values
             _pencil_pic_population(ps)
             if model.relativistic
-                HybridPlasmaPIC._require_subluminal_velocities(ps, model.c, "distributed electromagnetic PIC")
+                HybridPlasmaPIC._require_subluminal_velocities(
+                    ps,
+                    model.c,
+                    "distributed electromagnetic PIC",
+                )
             end
         end
     end
@@ -205,13 +209,16 @@ function _pencil_empic_species(
 end
 
 function _pencil_empic_require_mover(model, allow_relativistic)
-    (!model.relativistic || allow_relativistic) ||
-        throw(ArgumentError("this distributed EMPIC composition requires nonrelativistic velocities"))
+    (!model.relativistic || allow_relativistic) || throw(
+        ArgumentError("this distributed EMPIC composition requires nonrelativistic velocities"),
+    )
     return nothing
 end
 
 function _pencil_empic_bound_config(
-    model::DistributedEMPIC{T}; allow_relativistic = false, allow_tsc = false,
+    model::DistributedEMPIC{T};
+    allow_relativistic = false,
+    allow_tsc = false,
 ) where {T}
     _pencil_empic_require_mover(model, allow_relativistic)
     _pencil_require_particle_shape(model.shape, allow_tsc)
@@ -244,7 +251,8 @@ function _pencil_empic_bound_config(
     )
     configuration = merge(configuration, _pencil_shape_configuration(model.shape))
     return model.relativistic ?
-           merge(configuration, (velocity_policy = :physical_v_supported_subluminal_v1,)) : configuration
+           merge(configuration, (velocity_policy = :physical_v_supported_subluminal_v1,)) :
+           configuration
 end
 
 function _pencil_empic_finite_fields(fields)
@@ -675,7 +683,12 @@ and reset phase/count bindings publish only after complete collective success.
 function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic initialization"
     _pencil_empic_agreement(
-        model, species, context; ready = false, allow_relativistic = true, allow_tsc = true,
+        model,
+        species,
+        context;
+        ready = false,
+        allow_relativistic = true,
+        allow_tsc = true,
     )
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "seed field validation") do
         _finite_vector_magnitude(model.E)
@@ -790,11 +803,13 @@ function _pencil_empic_advance_candidate!(
         context;
         shape = model.shape,
     )
-    electric = _pencil_gather(fields.E, staged, model.g, model._layout, context; shape = model.shape)
+    electric =
+        _pencil_gather(fields.E, staged, model.g, model._layout, context; shape = model.shape)
     _pencil_empic_curl!(model, fields.E, context)
     previous = model.primed[] ? model.last_dt[] : h
     if !model.primed[]
-        magnetic = _pencil_gather(fields.B, staged, model.g, model._layout, context; shape = model.shape)
+        magnetic =
+            _pencil_gather(fields.B, staged, model.g, model._layout, context; shape = model.shape)
         HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "leapfrog priming") do
             for (ps, Ep, Bp) in zip(staged, electric, magnetic)
                 HybridPlasmaPIC._prime_leapfrog!(
@@ -809,7 +824,9 @@ function _pencil_empic_advance_candidate!(
                 )
                 if relativistic
                     HybridPlasmaPIC._require_subluminal_velocities(
-                        ps, model.c, "distributed electromagnetic prime",
+                        ps,
+                        model.c,
+                        "distributed electromagnetic prime",
                     )
                 end
             end
@@ -819,7 +836,8 @@ function _pencil_empic_advance_candidate!(
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "magnetic centering") do
         _pencil_empic_magnetic!(model._Bc, fields.B, model._curl, previous, zero(T))
     end
-    magnetic = _pencil_gather(model._Bc, staged, model.g, model._layout, context; shape = model.shape)
+    magnetic =
+        _pencil_gather(model._Bc, staged, model.g, model._layout, context; shape = model.shape)
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -836,7 +854,9 @@ function _pencil_empic_advance_candidate!(
             )
             if relativistic
                 HybridPlasmaPIC._require_subluminal_velocities(
-                    ps, model.c, "distributed electromagnetic kick",
+                    ps,
+                    model.c,
+                    "distributed electromagnetic kick",
                 )
             end
             HybridPlasmaPIC._drift_record_mid!(ps, mid, h, model.g.L)
@@ -942,7 +962,14 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
     HybridPlasmaPIC._particle_stored_zero(h) && return model
     _pencil_pic_charges(model, species, context)
     prepared = _pencil_empic_advance_candidate!(
-        model, species, h, next_time, next_step, context; allow_relativistic = true, allow_tsc = true,
+        model,
+        species,
+        h,
+        next_time,
+        next_step,
+        context;
+        allow_relativistic = true,
+        allow_tsc = true,
     )
     binding = _pencil_empic_final(model, species, prepared, context)
     return _pencil_empic_commit!(
@@ -1089,8 +1116,8 @@ function _pencil_empic_rel_bounds(terms, bits)
         root_bits = bits
         if r < 2
             excess = r - 1
-            root_bits += 2 + ndigits(denominator(excess); base = 2) -
-                         ndigits(numerator(excess); base = 2)
+            root_bits +=
+                2 + ndigits(denominator(excess); base = 2) - ndigits(numerator(excess); base = 2)
         end
         scale = root_bits == bits ? base_scale : base_scale << (root_bits - bits)
         scaled = numerator(r) << (2 * root_bits)
@@ -1140,8 +1167,12 @@ end
 # Exact ties or difficult cancellation need the canonical square-class owner.
 # Send compressed coefficient tables to one rank only for this fallback.
 function _pencil_empic_rel_fallback(::Type{T}, terms, field, comm, context) where {T}
-    outgoing = HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic coefficient preparation") do
-        packets = [UInt8[] for _ in 1:MPI.Comm_size(comm)]
+    outgoing = HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "relativistic coefficient preparation",
+    ) do
+        packets = [UInt8[] for _ = 1:MPI.Comm_size(comm)]
         isempty(terms) || (packets[1] = HybridPlasmaPIC._serialize_mpi_payload(terms))
         packets
     end
@@ -1159,7 +1190,7 @@ function _pencil_empic_rel_fallback(::Type{T}, terms, field, comm, context) wher
         end
         result = _pencil_empic_rel_finish(T, combined, field)
         buffer[1] = result.kinetic
-        for d in 1:3
+        for d = 1:3
             buffer[d+1] = result.momentum[d]
         end
         buffer[5] = result.total
@@ -1169,11 +1200,17 @@ function _pencil_empic_rel_fallback(::Type{T}, terms, field, comm, context) wher
     return (kinetic = values[1], momentum = (values[2], values[3], values[4]), total = values[5])
 end
 
-function _pencil_empic_rel_diagnostics(model::DistributedEMPIC{T}, species, field, context) where {T}
+function _pencil_empic_rel_diagnostics(
+    model::DistributedEMPIC{T},
+    species,
+    field,
+    context,
+) where {T}
     comm = model.g.fft.comm
-    terms = HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic moment preparation") do
-        _pencil_empic_rel_terms(species, model.c)
-    end
+    terms =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic moment preparation") do
+            _pencil_empic_rel_terms(species, model.c)
+        end
     empty = _pencil_empic_zero_moments()
     add(a, b) = (map(+, a[1], b[1]), map(+, a[2], b[2]))
     # A fixed set of enclosure attempts handles ordinary narrowing. Exact
@@ -1181,18 +1218,23 @@ function _pencil_empic_rel_diagnostics(model::DistributedEMPIC{T}, species, fiel
     initial_bits = precision(T) + 16
     for bits in (initial_bits, 2 * initial_bits, 4 * initial_bits)
         lower, upper = _pencil_exact_sum(
-            comm, context, "relativistic interval preparation", "relativistic interval accumulation",
-            (empty, empty), add,
+            comm,
+            context,
+            "relativistic interval preparation",
+            "relativistic interval accumulation",
+            (empty, empty),
+            add,
         ) do
             _pencil_empic_rel_bounds(terms, bits)
         end
-        result = HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic moment rounding") do
-            convert(x) = HybridPlasmaPIC._from_exact(T, x)
-            lo = map(convert, (lower..., lower[1] + field))
-            hi = map(convert, (upper..., upper[1] + field))
-            isequal(lo, hi) || return nothing
-            (kinetic = lo[1], momentum = (lo[2], lo[3], lo[4]), total = lo[5])
-        end
+        result =
+            HybridPlasmaPIC._mpi_collective_stage(comm, context, "relativistic moment rounding") do
+                convert(x) = HybridPlasmaPIC._from_exact(T, x)
+                lo = map(convert, (lower..., lower[1] + field))
+                hi = map(convert, (upper..., upper[1] + field))
+                isequal(lo, hi) || return nothing
+                (kinetic = lo[1], momentum = (lo[2], lo[3], lo[4]), total = lo[5])
+            end
         result === nothing || return result
     end
     return _pencil_empic_rel_fallback(T, terms, field, comm, context)
@@ -1243,10 +1285,13 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
         ) do
             HybridPlasmaPIC._kinetic_energy_rational(species)
         end
-        local_momentum =
-            HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "momentum preparation") do
-                HybridPlasmaPIC._momentum_rational(species)
-            end
+        local_momentum = HybridPlasmaPIC._mpi_collective_stage(
+            model.g.fft.comm,
+            context,
+            "momentum preparation",
+        ) do
+            HybridPlasmaPIC._momentum_rational(species)
+        end
         momentum = ntuple(3) do c
             _pencil_exact_scalar_sum(
                 model.g.fft.comm,
@@ -1280,7 +1325,8 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T},
     ) do
         sum((BigInt(length(ps.weight)) for ps in species); init = BigInt(0)) // BigInt(1)
     end
-    relativistic = model.relativistic ? _pencil_empic_rel_diagnostics(model, species, field, context) : nothing
+    relativistic =
+        model.relativistic ? _pencil_empic_rel_diagnostics(model, species, field, context) : nothing
     residuals = _pencil_empic_residuals(model, context)
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,

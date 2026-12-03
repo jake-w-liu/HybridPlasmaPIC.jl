@@ -122,19 +122,20 @@ Base.@nospecializeinfer function _pencil_reject_rank_restore(
     comm,
 )
     origin = MPI.Comm_rank(comm) == MPI.Comm_size(comm) - 1
-    damage = HybridPlasmaPIC._mpi_collective_stage(comm, "rank corruption control", "damage file") do
-        origin || return nothing
-        generation = only(filter(isdir, readdir(directory; join = true)))
-        path = joinpath(
-            generation,
-            HybridPlasmaPIC._mpi_checkpoint_rank_filename(MPI.Comm_rank(comm) + 1),
-        )
-        size = filesize(path)
-        open(path, "a") do file
-            write(file, UInt8(0))
+    damage =
+        HybridPlasmaPIC._mpi_collective_stage(comm, "rank corruption control", "damage file") do
+            origin || return nothing
+            generation = only(filter(isdir, readdir(directory; join = true)))
+            path = joinpath(
+                generation,
+                HybridPlasmaPIC._mpi_checkpoint_rank_filename(MPI.Comm_rank(comm) + 1),
+            )
+            size = filesize(path)
+            open(path, "a") do file
+                write(file, UInt8(0))
+            end
+            return (path, size)
         end
-        return (path, size)
-    end
     try
         before = _pencil_boundary(fields, species, phase, caches)
         caught = try
@@ -519,7 +520,10 @@ end
             g = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm = source_comm)
             source_species = _pencil_charged_species(source_comm)
             source = distributed_electrostatic_pic(
-                g, source_species; grid_dc = :project, background_charge = -1.0,
+                g,
+                source_species;
+                grid_dc = :project,
+                background_charge = -1.0,
             )
             init_espic!(source, source_species)
             step_espic!(source, source_species, 1 / 32)
@@ -529,9 +533,8 @@ end
         expected = _pencil_global_es_snapshot(source, source_species, comm)
         g = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)
         species = [ParticleSet{3,Float64}(0; q = 1, m = 1)]
-        model = distributed_electrostatic_pic(
-            g, species; grid_dc = :project, background_charge = -1.0,
-        )
+        model =
+            distributed_electrostatic_pic(g, species; grid_dc = :project, background_charge = -1.0)
         fields = (model.E..., model.rho)
         phase = (model.initialized, model.primed, model.last_dt, model.time, model.step)
         caches = (model._species_scalars,)
@@ -560,11 +563,13 @@ end
             order = (2, 3, 1)
             reorder(array) = permutedims(permutedims(array, inverse_order), order)
             data = (E = map(reorder, state.fields.E), rho = reorder(state.fields.rho))
-            permuted = merge(state, (permutation = order, parent_size = size(data.rho), fields = data))
+            permuted =
+                merge(state, (permutation = order, parent_size = size(data.rho), fields = data))
             HybridPlasmaPIC._atomic_serialize(path, permuted)
             digests = Base.setindex(manifest.rank_sha256, ext._pencil_es_file_digest(path), 1)
             HybridPlasmaPIC._atomic_serialize(
-                manifest_path, ext._pencil_es_envelope(merge(manifest, (rank_sha256 = digests,))),
+                manifest_path,
+                ext._pencil_es_envelope(merge(manifest, (rank_sha256 = digests,))),
             )
             saved_length = filesize(path)
             open(path, "a") do file
@@ -609,9 +614,8 @@ end
         next_dest = _pencil_global_es_snapshot(model, species, comm)
         @test model.step[] == 2 && model.time[] == 7 / 128 && model.last_dt[] == 3 / 128
         @test next_dest[2][7:9, :] == next_source[2][7:9, :]
-        for (dest, reference) in (
-            (next_dest[1], next_source[1]), (next_dest[2][1:6, :], next_source[2][1:6, :]),
-        )
+        for (dest, reference) in
+            ((next_dest[1], next_source[1]), (next_dest[2][1:6, :], next_source[2][1:6, :]))
             values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
             @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
         end

@@ -57,10 +57,23 @@ function _mye_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n)
             end
             # The shared DAG's leading (qm*dt)/2 is the already rounded
             # original q*h/(4m). Doubling is exact in the admitted domain.
-            velocity = first(_MES._boris_kick_parts(
-                vx, vy, vz, E[1][i], ey, ez, Bx, B[1][i], B[2][i],
-                coefficient, 2.0f0, Val(false), _MetalYeeBorisOps(flag),
-            ))
+            velocity = first(
+                _MES._boris_kick_parts(
+                    vx,
+                    vy,
+                    vz,
+                    E[1][i],
+                    ey,
+                    ez,
+                    Bx,
+                    B[1][i],
+                    B[2][i],
+                    coefficient,
+                    2.0f0,
+                    Val(false),
+                    _MetalYeeBorisOps(flag),
+                ),
+            )
             if all(_mes_supported, velocity)
                 out[1][p], out[2][p], out[3][p] = velocity
             else

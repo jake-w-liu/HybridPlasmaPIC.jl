@@ -1,20 +1,27 @@
 function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology) where {T}
     input === nothing && return nothing
     boundary === :open || throw(ArgumentError("thermal_inflow requires particle_boundary=:open"))
-    input isa NamedTuple && haskey(input, :seed) && haskey(input, :sources) &&
+    input isa NamedTuple &&
+        haskey(input, :seed) &&
+        haskey(input, :sources) &&
         all(k -> k in (:seed, :sources, :max_births), keys(input)) ||
         throw(ArgumentError("thermal_inflow requires seed and sources, with optional max_births"))
     input.seed isa Integer || throw(ArgumentError("thermal inflow seed must be an integer"))
     seed = _nonnegative_uint64("thermal inflow seed", input.seed)
-    max_births = _require_positive_intlike("thermal inflow max_births", get(input, :max_births, 4096))
+    max_births =
+        _require_positive_intlike("thermal inflow max_births", get(input, :max_births, 4096))
     input.sources isa Union{Tuple,AbstractVector} && !isempty(input.sources) ||
         throw(ArgumentError("thermal inflow requires an ordered nonempty list of sources"))
     input.sources isa AbstractVector && Base.require_one_based_indexing(input.sources)
     sources = map(Tuple(input.sources)) do source
         required = (:population, :axis, :side, :flux, :weight, :temperature)
-        source isa NamedTuple && all(k -> haskey(source, k), required) &&
-            all(k -> k in (required..., :drift, :tag), keys(source)) ||
-            throw(ArgumentError("thermal inflow source requires population, axis, side, flux, weight and temperature"))
+        source isa NamedTuple &&
+            all(k -> haskey(source, k), required) &&
+            all(k -> k in (required..., :drift, :tag), keys(source)) || throw(
+            ArgumentError(
+                "thermal inflow source requires population, axis, side, flux, weight and temperature",
+            ),
+        )
         source.population isa Integer && 1 <= source.population <= typemax(Int) ||
             throw(ArgumentError("thermal inflow population must be a positive Int index"))
         source.axis isa Integer && 1 <= source.axis <= 3 ||
@@ -29,7 +36,10 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         weight = _require_finite_positive_real("thermal marker weight", source.weight, T)
         source.temperature isa NTuple{3,Real} ||
             throw(ArgumentError("thermal inflow requires three Cartesian thermal energies"))
-        temperature = map(x -> _require_finite_positive_real("thermal inflow temperature", x, T), source.temperature)
+        temperature = map(
+            x -> _require_finite_positive_real("thermal inflow temperature", x, T),
+            source.temperature,
+        )
         drift = get(source, :drift, (zero(T), zero(T)))
         drift isa NTuple{2,Real} ||
             throw(ArgumentError("thermal inflow drift requires two tangential velocities"))
@@ -40,8 +50,14 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         all(d -> nextfloat(zero(T)) < topology.L[d], _aep_inflow_tangents(axis)) ||
             throw(ArgumentError("thermal inflow face has no representable tangential interior"))
         return _AdaptiveYeeThermalSource{T}((
-            Int(source.population), axis, side, _exact_rational(source.flux),
-            weight, temperature, drift, UInt32(tag),
+            Int(source.population),
+            axis,
+            side,
+            _exact_rational(source.flux),
+            weight,
+            temperature,
+            drift,
+            UInt32(tag),
         ))
     end
     return _AdaptiveYeeThermalInflow{T}(seed, max_births, sources)
@@ -91,7 +107,12 @@ function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topolo
         drift = source.drift,
     )
     normal, tangent_a, tangent_b = _ye_thermal_velocity(
-        T, _combine_seed(seed, _AEP_THERMAL_VELOCITY_SEED), frame, channel, draw, mass,
+        T,
+        _combine_seed(seed, _AEP_THERMAL_VELOCITY_SEED),
+        frame,
+        channel,
+        draw,
+        mass,
     )
     velocity = ntuple(d -> d == n ? normal : d == a ? tangent_a : tangent_b, 3)
     stream = _combine_seed(_combine_seed(seed, _AEP_THERMAL_POSITION_SEED), UInt64(channel))
@@ -101,7 +122,13 @@ function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topolo
     position_a = _aep_thermal_face_position(T, rng, lengths[a])
     position_b = _aep_thermal_face_position(T, rng, lengths[b])
     position = ntuple(d -> d == n ? wall : d == a ? position_a : position_b, 3)
-    return (population = source.population, position = position, velocity = velocity, weight = source.weight, tag = source.tag)
+    return (
+        population = source.population,
+        position = position,
+        velocity = velocity,
+        weight = source.weight,
+        tag = source.tag,
+    )
 end
 
 function _aep_thermal_birth_count(schedule)
@@ -113,8 +140,10 @@ function _aep_thermal_birth_rows(model::AdaptiveYeeEMPIC{T}, species, schedule) 
     channels = Iterators.map(enumerate(zip(inflow.sources, schedule))) do (channel, entry)
         source, phase = entry
         mass = _exact_rational(species[source.population].m)
-        return (_aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology)
-                for draw in (phase.previous + 1):phase.count)
+        return (
+            _aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology) for
+            draw = (phase.previous+1):phase.count
+        )
     end
     return Iterators.flatten(channels)
 end
@@ -131,7 +160,8 @@ function _aep_trace_rows(trace, step)
 end
 
 function _aep_recent_opening_rows(emission, trace)
-    return trace === nothing ? emission.opening : Iterators.flatten(batch.rows for batch in trace.batches)
+    return trace === nothing ? emission.opening :
+           Iterators.flatten(batch.rows for batch in trace.batches)
 end
 
 function _aep_recent_emission_count(emission, trace)
@@ -140,7 +170,12 @@ function _aep_recent_emission_count(emission, trace)
 end
 
 function _aep_inflow_schedule_receipt(model, step, dt)
-    schedule = _aep_thermal_schedule(model._thermal_inflow, model.coupling.topology, step, _exact_rational(dt))
+    schedule = _aep_thermal_schedule(
+        model._thermal_inflow,
+        model.coupling.topology,
+        step,
+        _exact_rational(dt),
+    )
     return map(phase -> (; phase.count, phase.carry), schedule)
 end
 
@@ -149,21 +184,34 @@ function _aep_same_emission(a, b)
            all(name -> isequal(getfield(a, name), getfield(b, name)), fieldnames(typeof(a)))
 end
 
-function _aep_validate_thermal_openings(model::AdaptiveYeeEMPIC{T}, state, species, trace, report, step, dt; replay) where {T}
+function _aep_validate_thermal_openings(
+    model::AdaptiveYeeEMPIC{T},
+    state,
+    species,
+    trace,
+    report,
+    step,
+    dt;
+    replay,
+) where {T}
     inflow = model._thermal_inflow
     if inflow === nothing || step == 0
-        trace === nothing || throw(ArgumentError("adaptive EMPIC has thermal openings outside its active phase"))
+        trace === nothing ||
+            throw(ArgumentError("adaptive EMPIC has thermal openings outside its active phase"))
         return nothing
     end
     _aep_thermal_inflow_populations(inflow, species)
     first_step = report === nothing ? step : report.field.start_step + 1
     n = report === nothing ? 1 : report.field.substeps
-    trace isa _AdaptiveYeeOpeningTrace{T} && trace.first_step == first_step && length(trace.batches) == n &&
+    trace isa _AdaptiveYeeOpeningTrace{T} &&
+        trace.first_step == first_step &&
+        length(trace.batches) == n &&
         Base.checked_add(first_step - 1, n) == step ||
         throw(ArgumentError("adaptive EMPIC thermal openings differ from the accepted phase"))
     last_rows = last(trace.batches).rows
     state.opening_step == (isempty(last_rows) ? 0 : step) &&
-        length(state.opening) == length(last_rows) && all(pair -> _aep_same_emission(pair...), zip(state.opening, last_rows)) ||
+        length(state.opening) == length(last_rows) &&
+        all(pair -> _aep_same_emission(pair...), zip(state.opening, last_rows)) ||
         throw(ArgumentError("adaptive EMPIC last opening differs from its thermal trace"))
 
     h = _exact_rational(dt)
@@ -173,29 +221,38 @@ function _aep_validate_thermal_openings(model::AdaptiveYeeEMPIC{T}, state, speci
     for (source, phase) in zip(inflow.sources, schedule)
         s = source.population
         scheduled_counts[s] += phase.count
-        scheduled_charge[s] += phase.count * _exact_rational(source.weight) * _exact_rational(species[s].q)
+        scheduled_charge[s] +=
+            phase.count * _exact_rational(source.weight) * _exact_rational(species[s].q)
     end
     for (s, ps) in enumerate(species)
         excess_count = BigInt(state.counts[s]) - scheduled_counts[s]
         excess_charge = state.charge[s] - scheduled_charge[s]
         expected_sign = iszero(excess_count) ? zero(ps.q) : sign(ps.q)
-        excess_count >= 0 && sign(excess_charge) == expected_sign ||
-            throw(ArgumentError("adaptive EMPIC emission inventory omits its scheduled thermal inflow"))
+        excess_count >= 0 && sign(excess_charge) == expected_sign || throw(
+            ArgumentError("adaptive EMPIC emission inventory omits its scheduled thermal inflow"),
+        )
     end
     for (i, batch) in enumerate(trace.batches)
-        0 <= batch.prescribed <= length(batch.rows) && (i == 1 || batch.prescribed == 0) ||
-            throw(ArgumentError("adaptive EMPIC prescribed openings are outside their first inner phase"))
+        0 <= batch.prescribed <= length(batch.rows) && (i == 1 || batch.prescribed == 0) || throw(
+            ArgumentError("adaptive EMPIC prescribed openings are outside their first inner phase"),
+        )
         phase = _aep_thermal_schedule(inflow, model.coupling.topology, first_step + (i - 1), h)
         count = _aep_thermal_birth_count(phase)
-        count <= inflow.max_births && count == length(batch.rows) - batch.prescribed ||
-            throw(ArgumentError("adaptive EMPIC thermal birth count differs from the accepted schedule"))
+        count <= inflow.max_births && count == length(batch.rows) - batch.prescribed || throw(
+            ArgumentError("adaptive EMPIC thermal birth count differs from the accepted schedule"),
+        )
         if replay && count > 0
             draws = _aep_thermal_birth_rows(model, species, phase)
-            for (birth, saved) in zip(draws, @view(batch.rows[(batch.prescribed + 1):end]))
-                birth.population == saved.population && birth.tag == saved.tag &&
-                    isequal(birth.weight, saved.weight) && isequal(birth.position, saved.point) &&
-                    isequal(birth.velocity, saved.velocity) ||
-                    throw(ArgumentError("adaptive EMPIC thermal birth differs from its deterministic sample"))
+            for (birth, saved) in zip(draws, @view(batch.rows[(batch.prescribed+1):end]))
+                birth.population == saved.population &&
+                    birth.tag == saved.tag &&
+                    isequal(birth.weight, saved.weight) &&
+                    isequal(birth.position, saved.point) &&
+                    isequal(birth.velocity, saved.velocity) || throw(
+                    ArgumentError(
+                        "adaptive EMPIC thermal birth differs from its deterministic sample",
+                    ),
+                )
             end
         end
     end
@@ -205,9 +262,13 @@ end
 function _aep_thermal_inflow_diagnostics(model, trace, step, dt)
     inflow = model._thermal_inflow
     inflow === nothing && return nothing
-    return (schedule = _aep_inflow_schedule_receipt(model, step, dt),
-            first_step = trace === nothing ? 0 : trace.first_step,
-            openings = trace === nothing ? () : Tuple(
-                (prescribed = batch.prescribed, events = deepcopy(batch.rows)) for batch in trace.batches
-            ))
+    return (
+        schedule = _aep_inflow_schedule_receipt(model, step, dt),
+        first_step = trace === nothing ? 0 : trace.first_step,
+        openings = trace === nothing ? () :
+                   Tuple(
+            (prescribed = batch.prescribed, events = deepcopy(batch.rows)) for
+            batch in trace.batches
+        ),
+    )
 end

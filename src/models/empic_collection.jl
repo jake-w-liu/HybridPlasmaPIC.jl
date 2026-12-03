@@ -678,7 +678,8 @@ function _empic_collection_substep!(
     dt::T,
     previous::T,
     target,
-    index; post_kick = nothing,
+    index;
+    post_kick = nothing,
 ) where {D,T}
     parts = _empic_collection_begin_interval!(stage, work, target, previous)
     for (i, ps) in enumerate(work.staged)
@@ -787,15 +788,32 @@ function _empic_collection_advance_candidate!(
     dtT,
     sub_dt,
     next_time,
-    next_step; post_kick = nothing,
+    next_step;
+    post_kick = nothing,
 )
     _empic_collection_prepare_intervals!(work.schedule, work.mobile, es, dtT, sub_dt)
     _empic_collection_prepare!(es, species)
-    return _empic_collection_evolve_candidate!(es, work, charges, dtT, sub_dt, next_time, next_step; post_kick)
+    return _empic_collection_evolve_candidate!(
+        es,
+        work,
+        charges,
+        dtT,
+        sub_dt,
+        next_time,
+        next_step;
+        post_kick,
+    )
 end
 
 function _empic_collection_evolve_candidate!(
-    es, work, charges, dtT, sub_dt, next_time, next_step; post_kick = nothing,
+    es,
+    work,
+    charges,
+    dtT,
+    sub_dt,
+    next_time,
+    next_step;
+    post_kick = nothing,
 )
     stage = work.stage
     stage.step[] == 0 && _empic_collection_prime!(stage, work, sub_dt)
@@ -2397,7 +2415,8 @@ function _empic_event_advance!(
                 push!(kicks, decision)
                 _empic_event_budget(schedule, intervals, kicks)
                 _empic_collection_push_gathered!(stage, ps, decision.duration)
-                post_kick === nothing || post_kick(stage, ps, i, decision.duration, length(intervals) + 1)
+                post_kick === nothing ||
+                    post_kick(stage, ps, i, decision.duration, length(intervals) + 1)
                 H[i], a[i], b[i] = decision.selected, time, time + Q(decision.selected)
             end
         end

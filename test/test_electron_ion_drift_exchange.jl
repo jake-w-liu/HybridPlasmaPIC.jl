@@ -77,7 +77,10 @@ end
     @test_throws ArgumentError ElectronDriftReservoir(1.0, (0.0, 0.0, Inf), 0.0)
     @test_throws ArgumentError ElectronDriftReservoir(1.0, (0.0, 0.0, 0.0), -1.0)
     @test_throws ArgumentError electron_ion_drift_exchange!(
-        e, species, 0.0; relaxation_rates = (1.0, -1.0, 2.0),
+        e,
+        species,
+        0.0;
+        relaxation_rates = (1.0, -1.0, 2.0),
     )
     @test exact_totals(e, species) == after
 end
@@ -96,12 +99,8 @@ end
         first = population(T, m, (1 / 16,), ((0, 0, 0),))
         second = population(T, m, (1 / 64, 3 / 64), ((vmax, 0, 0), (-vmax, 0, 0)))
         reservoir = ElectronDriftReservoir(one(T), (vmax / 2, zero(T), zero(T)), zero(T))
-        original = (
-            deepcopy(first.v),
-            deepcopy(second.v),
-            reservoir.velocity,
-            reservoir.thermal_energy,
-        )
+        original =
+            (deepcopy(first.v), deepcopy(second.v), reservoir.velocity, reservoir.thermal_energy)
         err = try
             electron_ion_drift_exchange!(
                 reservoir,

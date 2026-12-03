@@ -1,7 +1,6 @@
 const _YEE_PRESSURE_COMPONENTS = ((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3))
-const _YeeTensorSourceReceipt = NamedTuple{
-    (:last, :cumulative),NTuple{2,NTuple{2,_YeeColdElectronQ}},
-}
+const _YeeTensorSourceReceipt =
+    NamedTuple{(:last, :cumulative),NTuple{2,NTuple{2,_YeeColdElectronQ}}}
 
 struct _YeeElectronTensor{T}
     isotropization_rate::T
@@ -23,7 +22,13 @@ function _yee_ten_moment_workspace(n, rate::T) where {T}
     pressure() = ntuple(_ -> zeros(T, n), Val(6))
     exact() = ntuple(_ -> Vector{_YeeColdElectronQ}(undef, n), Val(6))
     return _YeeElectronTensor(
-        rate, pressure(), pressure(), pressure(), pressure(), exact(), exact(),
+        rate,
+        pressure(),
+        pressure(),
+        pressure(),
+        pressure(),
+        exact(),
+        exact(),
         Ref(_yee_ten_moment_zero_source()),
     )
 end
@@ -65,7 +70,7 @@ function _yee_ten_moment_internal(g, pressure)
     all(c -> length(c) == n && all(isfinite, c), pressure) ||
         throw(ArgumentError("electron pressure tensor must use finite nodal components"))
     energy = zero(_YeeColdElectronQ)
-    for i in 1:n
+    for i = 1:n
         P = _yee_tensor_exact(pressure, i)
         _yee_tensor_positive(P, "electron pressure tensor must be strictly positive definite")
         energy += _yee_tensor_trace(P)
@@ -74,12 +79,20 @@ function _yee_ten_moment_internal(g, pressure)
 end
 
 function _electron_fluid_internal(
-    model, density, pressure::NTuple{6,Vector{T}}, ::Type{_YeeAdiabaticElectronHistory},
+    model,
+    density,
+    pressure::NTuple{6,Vector{T}},
+    ::Type{_YeeAdiabaticElectronHistory},
 ) where {T}
     return _yee_ten_moment_internal(model.g, pressure)
 end
 
-function _electron_fluid_sound_squared(model, density, pressure::NTuple{6,Vector{T}}, mass) where {T}
+function _electron_fluid_sound_squared(
+    model,
+    density,
+    pressure::NTuple{6,Vector{T}},
+    mass,
+) where {T}
     value = maximum(eachindex(density)) do i
         _exact_rational(pressure[1][i]) / (mass * _exact_rational(density[i]))
     end
@@ -87,10 +100,16 @@ function _electron_fluid_sound_squared(model, density, pressure::NTuple{6,Vector
 end
 
 function _yee_tensor_store!(dest, i, exact, message, ::Type{T}) where {T}
-    _yee_tensor_positive(exact, "ten-moment exact pressure tensor left the positive-definite domain")
+    _yee_tensor_positive(
+        exact,
+        "ten-moment exact pressure tensor left the positive-definite domain",
+    )
     native = map(x -> _cold_represent(T, x, message), exact)
     represented = map(_exact_rational, native)
-    _yee_tensor_positive(represented, "ten-moment stored pressure tensor left the positive-definite domain")
+    _yee_tensor_positive(
+        represented,
+        "ten-moment stored pressure tensor left the positive-definite domain",
+    )
     for c in eachindex(dest)
         dest[c][i] = native[c]
     end
@@ -181,14 +200,23 @@ function _yee_ten_moment_flux_row(s, w, density, i, mass)
     return (; n, p, raw, flux_p, flux_raw)
 end
 
-function _yee_ten_moment_transport!(model::YeeColdElectronFluid{T}, h, dx, mass, q, sound_squared) where {T}
+function _yee_ten_moment_transport!(
+    model::YeeColdElectronFluid{T},
+    h,
+    dx,
+    mass,
+    q,
+    sound_squared,
+) where {T}
     w, s, density = model._tensor, model._stage, model.density
     materialize = model._ions === nothing
     largest_u = maximum(eachindex(density)) do i
         abs(_exact_rational(s.half[1][i])) / (mass * _exact_rational(density[i]))
     end
     speed = largest_u + _scaled_positive_rational_root(T, sound_squared, RoundUp)
-    h * speed < dx || throw(ArgumentError("ten-moment transport requires dt*(max|u_x|+max tensor wave speed) < dx"))
+    h * speed < dx || throw(
+        ArgumentError("ten-moment transport requires dt*(max|u_x|+max tensor wave speed) < dx"),
+    )
 
     first_row = _yee_ten_moment_flux_row(s, w, density, 1, mass)
     left = first_row
@@ -214,7 +242,15 @@ function _yee_ten_moment_transport!(model::YeeColdElectronFluid{T}, h, dx, mass,
     for i in eachindex(density)
         left = _cold_previous(i, length(density))
         ideal_n, ideal_p, stored_kinetic = _electron_fluid_transport_row!(
-            s, i, _exact_rational(density[i]), h, dx, mass, q, materialize, T,
+            s,
+            i,
+            _exact_rational(density[i]),
+            h,
+            dx,
+            mass,
+            q,
+            materialize,
+            T,
         )
         ideal_mass_density = mass * ideal_n
         ideal_velocity = map(x -> x / ideal_mass_density, ideal_p)
@@ -232,10 +268,9 @@ end
 function _yee_electron_conductivity(spec::NamedTuple, ::Type{T}) where {T}
     required = (:parallel, :perpendicular, :magnetic_scale)
     all(name -> haskey(spec, name), required) &&
-        length(spec) == length(required) + haskey(spec, :reference_temperature) ||
-        throw(ArgumentError(
-            "field-aligned tensor heat needs parallel, perpendicular and magnetic_scale",
-        ))
+        length(spec) == length(required) + haskey(spec, :reference_temperature) || throw(
+        ArgumentError("field-aligned tensor heat needs parallel, perpendicular and magnetic_scale"),
+    )
     spec.parallel isa Real && spec.perpendicular isa Real ||
         throw(ArgumentError("field-aligned tensor conductivities must be real"))
     parallel = _yee_electron_conductivity(spec.parallel, T)
@@ -264,8 +299,9 @@ _yee_tensor_aligned_heat(work::_YeeElectronConduction) = work.coefficient isa Na
 function _yee_tensor_heat_parameters(conductivity::Real, _fields, density, h, dx)
     # Match the scalar Fourier energy flux at isotropy, where tr(P) = 3p.
     coefficient = 2 * h * _exact_rational(conductivity) / (3dx)
-    2 * coefficient < dx * _exact_rational(minimum(density)) ||
-        throw(ArgumentError("tensor heat requires 4*dt*electron_conductivity < 3*dx^2*min(density)"))
+    2 * coefficient < dx * _exact_rational(minimum(density)) || throw(
+        ArgumentError("tensor heat requires 4*dt*electron_conductivity < 3*dx^2*min(density)"),
+    )
     return coefficient
 end
 
@@ -275,8 +311,9 @@ function _yee_tensor_heat_parameters(spec::NamedTuple, fields, _density, h, dx)
     parallel, perpendicular = factor * Q(spec.parallel), factor * Q(spec.perpendicular)
     contrast = parallel - perpendicular
     # Bx is constant by magnetic Gauss. The transverse components occupy faces.
-    normal_scale2 = iszero(contrast) ? zero(_YeeColdElectronQ) :
-                    Q(spec.magnetic_scale)^2 + Q(first(fields.B[1]))^2
+    normal_scale2 =
+        iszero(contrast) ? zero(_YeeColdElectronQ) :
+        Q(spec.magnetic_scale)^2 + Q(first(fields.B[1]))^2
     reference = spec.reference_temperature === nothing ? nothing : Q(spec.reference_temperature)
     return (; parallel, perpendicular, contrast, normal_scale2, reference)
 end
@@ -284,15 +321,21 @@ end
 _yee_tensor_face_coefficient(coefficient::Rational, fields, i, left, right, T) = coefficient
 
 function _yee_tensor_face_coefficient(
-    parameters::NamedTuple, fields, i, left, right, ::Type{T},
+    parameters::NamedTuple,
+    fields,
+    i,
+    left,
+    right,
+    ::Type{T},
 ) where {T}
     coefficient = parameters.parallel
     if !iszero(parameters.contrast)
         Q = _exact_rational
         transverse2 = Q(fields.B[2][i])^2 + Q(fields.B[3][i])^2
-        coefficient = parameters.perpendicular +
-                      parameters.contrast * parameters.normal_scale2 /
-                      (parameters.normal_scale2 + transverse2)
+        coefficient =
+            parameters.perpendicular +
+            parameters.contrast * parameters.normal_scale2 /
+            (parameters.normal_scale2 + transverse2)
     end
     reference = parameters.reference
     if reference !== nothing
@@ -306,7 +349,15 @@ function _yee_tensor_face_coefficient(
 end
 
 function _yee_tensor_heat_map!(
-    visit, dest, before, density, conductivity, h, dx, fields, ::Type{T},
+    visit,
+    dest,
+    before,
+    density,
+    conductivity,
+    h,
+    dx,
+    fields,
+    ::Type{T},
 ) where {T}
     parameters = _yee_tensor_heat_parameters(conductivity, fields, density, h, dx)
     function row(i)
@@ -332,9 +383,8 @@ function _yee_tensor_heat_map!(
                 ArgumentError("field-aligned tensor heat exceeds its diffusion bound at node $i"),
             )
         end
-        candidate = map(
-            (p, a, b) -> p + (a - b) / dx, previous, incoming.transfer, outgoing.transfer,
-        )
+        candidate =
+            map((p, a, b) -> p + (a - b) / dx, previous, incoming.transfer, outgoing.transfer)
         if candidate == previous
             for c in eachindex(dest)
                 dest[c][i] = before[c][i]
@@ -350,8 +400,11 @@ function _yee_tensor_heat_map!(
 end
 
 function _yee_fluid_stage_heat!(
-    model::YeeColdElectronFluid{T}, work::_YeeElectronConduction{C,NTuple{6,Vector{T}}},
-    h, dx, fields,
+    model::YeeColdElectronFluid{T},
+    work::_YeeElectronConduction{C,NTuple{6,Vector{T}}},
+    h,
+    dx,
+    fields,
 ) where {T,C}
     tensor = model._tensor
     before = work.candidate_before
@@ -359,14 +412,31 @@ function _yee_fluid_stage_heat!(
     # The transport and both kinetic/current impulse inputs have finished
     # reading the first pressure stage.
     storage = _yee_tensor_heat_map!(
-        nothing, tensor.half, before, model._stage.density, work.coefficient, h, dx, fields, T,
+        nothing,
+        tensor.half,
+        before,
+        model._stage.density,
+        work.coefficient,
+        h,
+        dx,
+        fields,
+        T,
     )
     return _yee_fluid_heat_receipt(work, storage), tensor.half
 end
 
 function _yee_fluid_validate_heat(
-    visit, model::YeeColdElectronFluid{T}, work::_YeeElectronConduction{C,NTuple{6,Vector{T}}},
-    before, history, density, pressure, dt, step; fields, source_storage,
+    visit,
+    model::YeeColdElectronFluid{T},
+    work::_YeeElectronConduction{C,NTuple{6,Vector{T}}},
+    before,
+    history,
+    density,
+    pressure,
+    dt,
+    step;
+    fields,
+    source_storage,
 ) where {T,C}
     before_heat = _yee_ten_moment_internal(model.g, before)
     all(isfinite, history) ||
@@ -381,9 +451,8 @@ function _yee_fluid_validate_heat(
         throw(ArgumentError("ten-moment conductive history requires a finite positive timestep"))
     h, dx = _exact_rational(dt), _exact_rational(only(model.g.dx))
     replay = ntuple(_ -> Vector{T}(undef, length(density)), Val(6))
-    storage = _yee_tensor_heat_map!(
-        visit, replay, before, density, work.coefficient, h, dx, fields, T,
-    )
+    storage =
+        _yee_tensor_heat_map!(visit, replay, before, density, work.coefficient, h, dx, fields, T)
     storage == history.last_storage_energy &&
         (step != 1 || storage == history.cumulative_storage_energy) ||
         throw(ArgumentError("ten-moment conductive storage differs from its face update"))
@@ -406,7 +475,8 @@ function _yee_fluid_validate_heat(
 end
 
 function _yee_fluid_heat_diagnostics(
-    model::YeeColdElectronFluid{T}, work::_YeeElectronConduction{C,NTuple{6,Vector{T}}},
+    model::YeeColdElectronFluid{T},
+    work::_YeeElectronConduction{C,NTuple{6,Vector{T}}},
 ) where {T,C}
     history = work.history[]
     count = only(model.g.n)
@@ -416,12 +486,21 @@ function _yee_fluid_heat_diagnostics(
     face_conductivity = aligned ? zeros(_YeeColdElectronQ, count) : nothing
     dt = model.last_dt[]
     duration = _exact_rational(dt)
-    conductivity_scale = !aligned || iszero(duration) ? zero(_YeeColdElectronQ) :
-                         3 * _exact_rational(only(model.g.dx)) / (2duration)
+    conductivity_scale =
+        !aligned || iszero(duration) ? zero(_YeeColdElectronQ) :
+        3 * _exact_rational(only(model.g.dx)) / (2duration)
     tensor = model._tensor
     _yee_fluid_validate_heat(
-        model, work, work.before, history, model.density, tensor.pressure, dt, model.step[];
-        fields = model.fields, source_storage = tensor.source_storage[],
+        model,
+        work,
+        work.before,
+        history,
+        model.density,
+        tensor.pressure,
+        dt,
+        model.step[];
+        fields = model.fields,
+        source_storage = tensor.source_storage[],
     ) do i, transfer, coefficient
         face_energy[i] = _yee_tensor_trace(transfer) / 2
         if face_pressure !== nothing
@@ -433,8 +512,8 @@ function _yee_fluid_heat_diagnostics(
     end
     report = merge(history, (last_face_energy = face_energy, last_duration = duration))
     aligned || return report
-    return merge(report, (
-        last_face_pressure_transfer = face_pressure,
-        last_face_conductivity = face_conductivity,
-    ))
+    return merge(
+        report,
+        (last_face_pressure_transfer = face_pressure, last_face_conductivity = face_conductivity),
+    )
 end

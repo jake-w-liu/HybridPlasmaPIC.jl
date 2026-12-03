@@ -85,8 +85,11 @@ function toroidal_annulus_diagnostics(
         if !isone(mesh.elongation)
             geometry = merge(geometry, (; elongation = mesh.elongation))
         end
-        nominal = Q(mesh.elongation) * Q(mesh.tau)^2 * Q(mesh.R0) *
-                  (Q(mesh.r_outer)^2 - Q(mesh.r_inner)^2) / 2
+        nominal =
+            Q(mesh.elongation) *
+            Q(mesh.tau)^2 *
+            Q(mesh.R0) *
+            (Q(mesh.r_outer)^2 - Q(mesh.r_inner)^2) / 2
         energy = sum(reservoirs)
         result = (
             time = st.time,
@@ -111,8 +114,8 @@ function toroidal_annulus_diagnostics(
             cumulative_controller_work = deepcopy(st.controller_work),
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
-            accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work -
-                                _tah_material_rounding(material) - st.stage_defect - st.rk_defect,
+            accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work - _tah_material_rounding(material) -
+                                st.stage_defect - st.rk_defect,
             physical_volume = volume,
             represented_nominal_volume = nominal,
             quadrature_volume_defect = volume - nominal,
@@ -168,7 +171,7 @@ function toroidal_annulus_diagnostics(
             cumulative_work = work,
             cumulative_outside_energy = st.rf_elapsed * outside,
             last_stage_defect = st.last_report === nothing ? zero(_CompositeQ) :
-                st.last_report.stage_defect - last_work,
+                                st.last_report.stage_defect - last_work,
             cumulative_stage_defect = st.stage_defect - work,
         )
         return merge(result, (rf_heating = deepcopy(rf),))

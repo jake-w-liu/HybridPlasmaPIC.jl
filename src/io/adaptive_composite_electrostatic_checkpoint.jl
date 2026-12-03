@@ -13,14 +13,8 @@ const _ACE_PHASE_FIELDS = (
     :mesh_work,
     :last_regrid_report,
 )
-const _ACE_CHECKPOINT_HEADER_FIELDS = (
-    :integrator,
-    :schema_version,
-    :configuration,
-    :phase,
-    :initialized,
-    :current,
-)
+const _ACE_CHECKPOINT_HEADER_FIELDS =
+    (:integrator, :schema_version, :configuration, :phase, :initialized, :current)
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_kind(st)
     _ace_profiled_neumann(st) && return :profiled_flux_neumann_adaptive_composite_es
@@ -101,7 +95,8 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
     work_field = _ace_retains_work_field(st) ? _ace_work_field_key(st) : nothing
     work_field === nothing || (fields = (fields..., work_field))
     _ace_keys(record, fields)
-    electrode && !_sce_q_finite(record.last_electrode_work) &&
+    electrode &&
+        !_sce_q_finite(record.last_electrode_work) &&
         throw(ArgumentError("adaptive composite saved electrode work must be finite"))
     record.refinements isa Tuple &&
         record.species isa Vector &&
@@ -176,7 +171,8 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     operator = _ace_operator(st, mesh)
     source = _ace_source(st, mesh, private)
     previous =
-        _ace_retains_work_field(st) ? deepcopy(getproperty(record, _ace_work_field_key(st))) : nothing
+        _ace_retains_work_field(st) ? deepcopy(getproperty(record, _ace_work_field_key(st))) :
+        nothing
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
@@ -243,15 +239,22 @@ function _ace_checkpoint_chronology(phase, current, history)
     dt = phase.last_dt
     previous = _fixed_step_replayed_time(dt, phase.step - 1)
     next = previous + dt
-    isfinite(next) && next > previous && isequal(next, phase.time) &&
+    isfinite(next) &&
+        next > previous &&
+        isequal(next, phase.time) &&
         isequal(_fixed_step_replayed_time(dt, phase.epoch_start_step), phase.epoch_start_time) ||
         throw(ArgumentError("adaptive composite checkpoint times differ from the fixed step count"))
     receipt = history === nothing ? current.step_report : history.state.last_step_report
-    isequal(receipt.time_before, previous) ||
-        throw(ArgumentError("adaptive composite checkpoint step start differs from the fixed clock"))
+    isequal(receipt.time_before, previous) || throw(
+        ArgumentError("adaptive composite checkpoint step start differs from the fixed clock"),
+    )
     if history !== nothing
-        isequal(_fixed_step_replayed_time(dt, history.epoch_start_step), history.epoch_start_time) ||
-            throw(ArgumentError("adaptive composite retained epoch start differs from the fixed clock"))
+        isequal(
+            _fixed_step_replayed_time(dt, history.epoch_start_step),
+            history.epoch_start_time,
+        ) || throw(
+            ArgumentError("adaptive composite retained epoch start differs from the fixed clock"),
+        )
     end
     return nothing
 end
@@ -406,7 +409,7 @@ function archive_run(
     species::AbstractVector;
     boundary_desc::AbstractString = _ace_boundary_description(st),
     normalization::AbstractString = st._material === nothing ? "epsilon0=1" :
-        "epsilon0=1, fixed leaf relative permittivity",
+                                    "epsilon0=1, fixed leaf relative permittivity",
     kwargs...,
 )
     _ace_acquire(st)

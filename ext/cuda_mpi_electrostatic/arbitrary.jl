@@ -67,7 +67,7 @@ end
     end
     quotient = Int64(0)
     # A wider divisor is strictly above the maximum 106-bit product.
-    for bit in min(51, 53 - shift):-1:0
+    for bit = min(51, 53 - shift):-1:0
         d_hi, d_lo = _dcp_shift_sig(c, shift + bit)
         if _dcp_limb_ge(hi, lo, d_hi, d_lo)
             hi -= d_hi + UInt64(lo < d_lo)
@@ -120,16 +120,35 @@ end
         CUDA.add_rn(cells, fraction)
     end
     periods = CUDA.div_rn(travel, Float64(n))
-    _ch_supported(travel) && _ch_supported(periods) &&
-        (_ch_zero(travel) || !_ch_zero(periods)) || return (0.0, 0.0, false)
+    _ch_supported(travel) && _ch_supported(periods) && (_ch_zero(travel) || !_ch_zero(periods)) ||
+        return (0.0, 0.0, false)
     winding, winding_ok = _cye_product(charge, Float64(wind))
     impulse, impulse_ok = _cye_product(charge, periods)
     return winding, impulse, winding_ok && impulse_ok
 end
 
 function _dcp_general_drift!(
-    status, xnext, vxnext, masks, destinations, windings, x, vx, weight,
-    E, q, kick, h, L, dx, n, ranks, rank, lower, upper, count,
+    status,
+    xnext,
+    vxnext,
+    masks,
+    destinations,
+    windings,
+    x,
+    vx,
+    weight,
+    E,
+    q,
+    kick,
+    h,
+    L,
+    dx,
+    n,
+    ranks,
+    rank,
+    lower,
+    upper,
+    count,
 )
     p = _ch_index()
     if p <= count
@@ -146,8 +165,12 @@ function _dcp_general_drift!(
                 return nothing
             end
             wrapped, wind, resolved = _dcp_general_wrap(x[p], h, half, L)
-            if !(resolved && _ch_supported(wrapped) && 0 <= wrapped < L &&
-                 abs(wind) <= _DCP_WIND_LIMIT)
+            if !(
+                resolved &&
+                _ch_supported(wrapped) &&
+                0 <= wrapped < L &&
+                abs(wind) <= _DCP_WIND_LIMIT
+            )
                 _ch_flag!(status, 4, p, 3)
                 return nothing
             end
@@ -156,9 +179,8 @@ function _dcp_general_drift!(
                 _ch_flag!(status, 4, p, 4)
                 return nothing
             end
-            winding_charge, impulse, budget = _dcp_path_means(
-                oldbase, oldfraction, base, fraction, n, weight[p], q, wind,
-            )
+            winding_charge, impulse, budget =
+                _dcp_path_means(oldbase, oldfraction, base, fraction, n, weight[p], q, wind)
             if !budget
                 _ch_flag!(status, 4, p, 5)
                 return nothing
@@ -174,7 +196,19 @@ function _dcp_general_drift!(
 end
 
 function _dcp_pack_routed!(
-    status, send, mask, scan, destination, x, vx, v2, v3, weight, id, tag, count,
+    status,
+    send,
+    mask,
+    scan,
+    destination,
+    x,
+    vx,
+    v2,
+    v3,
+    weight,
+    id,
+    tag,
+    count,
 )
     p = _ch_index()
     if p <= count
@@ -186,7 +220,7 @@ function _dcp_pack_routed!(
             end
             record = _dcp_record(x[p], vx[p], v2[p], v3[p], weight[p], id[p], tag[p])
             _dcp_store_record!(send, offset, record)
-            send[offset + 8] = UInt64(destination[p])
+            send[offset+8] = UInt64(destination[p])
         end
     end
     return nothing
@@ -204,10 +238,29 @@ function _dcp_prepare_general!(st, h)
             end
             extra = w.arbitrary
             _ch_launch!(
-                st, "slab arbitrary periodic drift", _dcp_general_drift!, np,
-                w.x, w.vx, w.masks, extra.destination, extra.winding,
-                only(ps.x), ps.v[1], ps.weight, st.fields.Ex, ps.q, cfg.half_kick[s],
-                h, L, dx, n, st.size, st.rank, slab.lower, slab.upper,
+                st,
+                "slab arbitrary periodic drift",
+                _dcp_general_drift!,
+                np,
+                w.x,
+                w.vx,
+                w.masks,
+                extra.destination,
+                extra.winding,
+                only(ps.x),
+                ps.v[1],
+                ps.weight,
+                st.fields.Ex,
+                ps.q,
+                cfg.half_kick[s],
+                h,
+                L,
+                dx,
+                n,
+                st.size,
+                st.rank,
+                slab.lower,
+                slab.upper,
             )
             for c = 1:2
                 accumulate!(+, w.scan[c], w.masks[c])
@@ -221,9 +274,21 @@ function _dcp_prepare_general!(st, h)
             end
             packet = _CHI(undef, _DCP_ROUTED_WORDS * sent)
             _ch_launch!(
-                st, "slab destination packing", _dcp_pack_routed!, np, packet,
-                w.masks[2], w.scan[2], extra.destination, w.x, w.vx, ps.v[2], ps.v[3],
-                ps.weight, ps.id, ps.tag,
+                st,
+                "slab destination packing",
+                _dcp_pack_routed!,
+                np,
+                packet,
+                w.masks[2],
+                w.scan[2],
+                extra.destination,
+                w.x,
+                w.vx,
+                ps.v[2],
+                ps.v[3],
+                ps.weight,
+                ps.id,
+                ps.tag,
             )
             return (kept = kept, sent = sent, packets = Array(packet), winding = winding)
         end
@@ -236,7 +301,7 @@ function _dcp_routed_send(p, st)
         throw(ArgumentError("MPI/CUDA slab routed departure packet size differs"))
     counts = zeros(Cint, st.size)
     for offset = 0:_DCP_ROUTED_WORDS:nwords-1
-        target = p.packets[offset + _DCP_ROUTED_WORDS]
+        target = p.packets[offset+_DCP_ROUTED_WORDS]
         target < UInt64(st.size) && target != UInt64(st.rank) ||
             throw(ArgumentError("MPI/CUDA slab departure destination is invalid"))
         index = Int(target) + 1
@@ -246,7 +311,7 @@ function _dcp_routed_send(p, st)
     words = Vector{UInt64}(undef, count)
     cursors = Int.(offsets) .+ 1
     for offset = 0:_DCP_ROUTED_WORDS:nwords-1
-        dest = Int(p.packets[offset + _DCP_ROUTED_WORDS]) + 1
+        dest = Int(p.packets[offset+_DCP_ROUTED_WORDS]) + 1
         copyto!(words, cursors[dest], p.packets, offset + 1, _DCP_WORDS)
         cursors[dest] += _DCP_WORDS
     end
@@ -266,7 +331,7 @@ function _dcp_exchange_routed(st, send_counts, send_offsets, send, kept)
     recv_counts = _DCPMPI.Alltoall(_DCPMPI.UBuffer(send_counts, 1), st.comm)
     recv_offsets, recv = _dcp_stage(st, "rank-routed arrival allocation") do
         all(c -> c >= 0 && rem(c, _DCP_WORDS) == 0, recv_counts) &&
-            iszero(recv_counts[st.rank + 1]) ||
+            iszero(recv_counts[st.rank+1]) ||
             throw(ArgumentError("MPI/CUDA slab routed arrival word count is invalid"))
         offsets, count = _CH._mpi_byte_displacements(recv_counts)
         kept + count ÷ _DCP_WORDS <= _DCP_LIMIT ||

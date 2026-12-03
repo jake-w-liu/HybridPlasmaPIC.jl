@@ -555,8 +555,7 @@ function _camr_layout(
     end
     lengths = map(_exact_rational, L)
     grounded_axes = map((p, n) -> !(p || n), periodic_axes, neumann_axes)
-    on_grounded_face(x) =
-        any(d -> grounded_axes[d] && (iszero(x[d]) || x[d] == lengths[d]), 1:D)
+    on_grounded_face(x) = any(d -> grounded_axes[d] && (iszero(x[d]) || x[d] == lengths[d]), 1:D)
     boundary = [i for (i, raw) in enumerate(masters) if on_grounded_face(vertices[raw])]
     boundaryset = Set(boundary)
     gauge = if any(grounded_axes)
@@ -655,7 +654,11 @@ end
 _camr_has_gauge(mesh) = !iszero(mesh.gauge)
 _camr_grounded_axis(mesh, d) = !(mesh.periodic_axes[d] || mesh.neumann_axes[d])
 _camr_rebuild(mesh, refinements = mesh.refinements) = CartesianAMRHierarchy(
-    mesh.nbase, mesh.L, refinements; periodic = mesh.periodic_axes, neumann = mesh.neumann_axes,
+    mesh.nbase,
+    mesh.L,
+    refinements;
+    periodic = mesh.periodic_axes,
+    neumann = mesh.neumann_axes,
 )
 function _camr_record(mesh)
     patch(p) = (p.parent, p.level, p.cells, p.valid, p.covered, p.leaves)

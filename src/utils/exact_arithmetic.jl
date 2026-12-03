@@ -481,12 +481,16 @@ end
 # below 2^p and a binary exponent. A product of two such significands fits
 # Int128 for the supported IEEE formats. Accumulate on a common binary scale
 # and create a rational only after the exact integer reduction.
-function _exact_float_dot(x::AbstractVector{T}, y::AbstractVector{T}) where {T<:Union{Float16,Float32,Float64}}
+function _exact_float_dot(
+    x::AbstractVector{T},
+    y::AbstractVector{T},
+) where {T<:Union{Float16,Float32,Float64}}
     axes(x) == axes(y) || throw(DimensionMismatch("exact dyadic dot requires matching axes"))
     lowest, highest = typemax(Int), typemin(Int)
     for i in eachindex(x, y)
         a, b = x[i], y[i]
-        isfinite(a) && isfinite(b) || throw(ArgumentError("exact dyadic dot requires finite values"))
+        isfinite(a) && isfinite(b) ||
+            throw(ArgumentError("exact dyadic dot requires finite values"))
         (iszero(a) || iszero(b)) && continue
         power = last(frexp(Float64(a))) + last(frexp(Float64(b)))
         lowest, highest = min(lowest, power), max(highest, power)

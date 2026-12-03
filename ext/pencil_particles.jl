@@ -7,12 +7,12 @@ const _PencilPICShape = Union{HybridPlasmaPIC.CIC,HybridPlasmaPIC.TSC}
 _pencil_shape_tag(::HybridPlasmaPIC.CIC) = :cic
 _pencil_shape_tag(::HybridPlasmaPIC.TSC) = :tsc
 _pencil_shape_configuration(::HybridPlasmaPIC.CIC) = (;)
-_pencil_shape_configuration(::HybridPlasmaPIC.TSC) = (
-    shape = :tsc, shape_policy = :canonical_periodic_tensor_tsc_v1,
-)
+_pencil_shape_configuration(::HybridPlasmaPIC.TSC) =
+    (shape = :tsc, shape_policy = :canonical_periodic_tensor_tsc_v1)
 
 function _pencil_require_particle_shape(shape, allow_tsc)
-    shape isa _PencilPICShape || throw(ArgumentError("distributed PIC shape must be CIC() or TSC()"))
+    shape isa _PencilPICShape ||
+        throw(ArgumentError("distributed PIC shape must be CIC() or TSC()"))
     (allow_tsc || shape isa HybridPlasmaPIC.CIC) ||
         throw(ArgumentError("this distributed PIC composition requires CIC()"))
     return nothing
@@ -134,7 +134,11 @@ function _pencil_partition_cover(partitions, starts, n)
     return nothing
 end
 
-function _pencil_partition_coordinates(partitions, starts, owned::NTuple{D,UnitRange{Int}}) where {D}
+function _pencil_partition_coordinates(
+    partitions,
+    starts,
+    owned::NTuple{D,UnitRange{Int}},
+) where {D}
     return ntuple(Val(D)) do d
         i = searchsortedfirst(starts[d], first(owned[d]))
         i <= length(partitions[d]) && partitions[d][i] == owned[d] ||
@@ -234,10 +238,8 @@ Base.@propagate_inbounds @inline function HybridPlasmaPIC._particle_cell_positio
 end
 
 @inline _pencil_particle_stencil(shape, ps, g, p) = ntuple(
-    d -> HybridPlasmaPIC._stencil1d(
-        shape,
-        HybridPlasmaPIC._particle_cell_position(ps, g, d, p),
-    ),
+    d ->
+        HybridPlasmaPIC._stencil1d(shape, HybridPlasmaPIC._particle_cell_position(ps, g, d, p)),
     length(g.n),
 )
 @inline _pencil_stencil_node(st, offset, n, ::Val{:periodic}) =
@@ -249,7 +251,12 @@ end
 # Individual stencil nodes can belong to any rank.
 @inline function _pencil_particle_anchor(ps, g, p)
     stencil = _pencil_particle_stencil(HybridPlasmaPIC.CIC(), ps, g, p)
-    return _pencil_stencil_node(stencil, ntuple(_ -> 1, length(g.n)), g.n, _pencil_particle_boundary(g))
+    return _pencil_stencil_node(
+        stencil,
+        ntuple(_ -> 1, length(g.n)),
+        g.n,
+        _pencil_particle_boundary(g),
+    )
 end
 
 @inline _pencil_particle_owner(ps, g, layout, p) =
@@ -267,7 +274,9 @@ function _pencil_owned_particles(species, g, owned::NTuple{D,UnitRange{Int}}) wh
             ),
         )
         _pencil_contains(owned, _pencil_particle_anchor(ps, g, p)) || throw(
-            ArgumentError("particle is not on its lower-cell anchor owner; refresh the distributed field"),
+            ArgumentError(
+                "particle is not on its lower-cell anchor owner; refresh the distributed field",
+            ),
         )
     end
     return nothing
@@ -293,7 +302,8 @@ function _pencil_migrate(species::Vector{P}, g, layout, context) where {P}
                 for p in eachindex(ps.weight)
                     push!(indices[_pencil_particle_owner(ps, g, layout, p)], p)
                 end
-                local_population = HybridPlasmaPIC._prepare_particle_replacement(ps, indices[layout.rank])
+                local_population =
+                    HybridPlasmaPIC._prepare_particle_replacement(ps, indices[layout.rank])
                 push!(result, _pencil_prepare_migrating_positions!(local_population, g))
                 for rank = 1:nranks
                     rank == layout.rank && continue
@@ -329,13 +339,26 @@ function _pencil_migrate(species::Vector{P}, g, layout, context) where {P}
 end
 
 function _pencil_gather(
-    components, species, g, layout, context; shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
+    components,
+    species,
+    g,
+    layout,
+    context;
+    shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
 )
-    return only(_pencil_gather_fields((components,), species, g, layout, context, shape, Val(false)))
+    return only(
+        _pencil_gather_fields((components,), species, g, layout, context, shape, Val(false)),
+    )
 end
 
 function _pencil_gather_fields(
-    groups::NTuple{F}, species, g, layout::_PencilPartitionLayout{D}, context, shape, complete,
+    groups::NTuple{F},
+    species,
+    g,
+    layout::_PencilPartitionLayout{D},
+    context,
+    shape,
+    complete,
 ) where {F,D}
     # Use the same stencil request round trip for all field groups.
     components = Tuple(Iterators.flatten(groups))
@@ -398,7 +421,8 @@ function _pencil_gather_fields(
                 length(row.values) == length(row.nodes) ||
                 throw(ArgumentError("stencil field response does not match its request"))
             for (node, values) in zip(row.nodes, row.values)
-                all(isfinite, values) || throw(ArgumentError("stencil field response must be finite"))
+                all(isfinite, values) ||
+                    throw(ArgumentError("stencil field response must be finite"))
                 ghosts[node] = values
             end
         end
@@ -408,10 +432,15 @@ function _pencil_gather_fields(
             output = ntuple(_ -> ntuple(_ -> Vector{T}(undef, length(ps.weight)), Val(3)), Val(F))
             for p in eachindex(ps.weight)
                 stencil = _pencil_particle_stencil(shape, ps, g, p)
-                for field in 1:F
+                for field = 1:F
                     start = 3 * (field - 1)
                     values = HybridPlasmaPIC._gather_vector_stencil(
-                        stencil, g.n, stamp, T, boundary, complete,
+                        stencil,
+                        g.n,
+                        stamp,
+                        T,
+                        boundary,
+                        complete,
                     ) do node
                         if _pencil_contains(owned, node)
                             return ntuple(c -> fields[start+c][node...], Val(3))
@@ -420,7 +449,9 @@ function _pencil_gather_fields(
                         return ntuple(c -> row[start+c], Val(3))
                     end
                     all(isfinite, values) || throw(
-                        ArgumentError("distributed PIC gather exceeds the finite stored-field boundary"),
+                        ArgumentError(
+                            "distributed PIC gather exceeds the finite stored-field boundary",
+                        ),
                     )
                     for c = 1:3
                         output[field][c][p] = values[c]
@@ -446,7 +477,15 @@ function _pencil_deposit_moments!(
     shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
 )
     return _pencil_deposit_moments!(
-        (out,), species, g, layout, (background,), (component,), context; midpoints, shape,
+        (out,),
+        species,
+        g,
+        layout,
+        (background,),
+        (component,),
+        context;
+        midpoints,
+        shape,
     )
 end
 
@@ -468,55 +507,66 @@ function _pencil_deposit_moments!(
     Row = NTuple{F,_PencilCharge}
     zero_row = ntuple(_ -> zero(_PencilCharge), Val(F))
     comm = g.fft.comm
-    sums, outgoing = HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment preparation") do
-        all(c -> 0 <= c <= 3, components) ||
-            throw(ArgumentError("PIC moment component must be in 0:3"))
-        all(a -> eltype(a) === T && axes(a) == axes(first(storage)), storage) ||
-            throw(DimensionMismatch("PIC moment outputs must match precision and local axes"))
-        midpoints === nothing || length(midpoints) == length(species) ||
-            throw(ArgumentError("PIC midpoint rows must match species"))
-        exact = fill!(similar(out, Row), zero_row)
-        owned = PencilArrays.global_view(exact)
-        packets = [Dict{_PencilNode,Row}() for _ in layout.by_rank]
-        for (s, ps) in enumerate(species)
-            charge = Q(ps.q)
-            function factors(p)
-                return map(components) do c
-                    c == 0 ? charge : charge * Q(ps.v[c][p])
-                end
-            end
+    sums, outgoing =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment preparation") do
+            all(c -> 0 <= c <= 3, components) ||
+                throw(ArgumentError("PIC moment component must be in 0:3"))
+            all(a -> eltype(a) === T && axes(a) == axes(first(storage)), storage) ||
+                throw(DimensionMismatch("PIC moment outputs must match precision and local axes"))
             midpoints === nothing ||
-                HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
-            try
-                HybridPlasmaPIC._foreach_exact_particle_contribution(
-                    ps, (ps.weight,), g, shape, Val(:periodic), factors,
-                ) do node, weight, marker_factors
-                    iszero(weight) && return nothing
-                    value = map(factor -> weight * factor, marker_factors)
-                    all(iszero, value) && return nothing
-                    rank = _pencil_node_owner(layout, node)
-                    if rank == layout.rank
-                        owned[node...] = map(+, owned[node...], value)
-                    else
-                        previous = get(packets[rank], node, zero_row)
-                        packets[rank][node] = map(+, previous, value)
+                length(midpoints) == length(species) ||
+                throw(ArgumentError("PIC midpoint rows must match species"))
+            exact = fill!(similar(out, Row), zero_row)
+            owned = PencilArrays.global_view(exact)
+            packets = [Dict{_PencilNode,Row}() for _ in layout.by_rank]
+            for (s, ps) in enumerate(species)
+                charge = Q(ps.q)
+                function factors(p)
+                    return map(components) do c
+                        c == 0 ? charge : charge * Q(ps.v[c][p])
                     end
-                    return nothing
                 end
-            finally
                 midpoints === nothing ||
                     HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+                try
+                    HybridPlasmaPIC._foreach_exact_particle_contribution(
+                        ps,
+                        (ps.weight,),
+                        g,
+                        shape,
+                        Val(:periodic),
+                        factors,
+                    ) do node, weight, marker_factors
+                        iszero(weight) && return nothing
+                        value = map(factor -> weight * factor, marker_factors)
+                        all(iszero, value) && return nothing
+                        rank = _pencil_node_owner(layout, node)
+                        if rank == layout.rank
+                            owned[node...] = map(+, owned[node...], value)
+                        else
+                            previous = get(packets[rank], node, zero_row)
+                            packets[rank][node] = map(+, previous, value)
+                        end
+                        return nothing
+                    end
+                finally
+                    midpoints === nothing ||
+                        HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
+                end
             end
+            bytes = [
+                isempty(packet) ? UInt8[] :
+                HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
+                packet in packets
+            ]
+            return exact, bytes
         end
-        bytes = [
-            isempty(packet) ? UInt8[] :
-            HybridPlasmaPIC._serialize_mpi_payload(sort!(collect(packet); by = first)) for
-            packet in packets
-        ]
-        return exact, bytes
-    end
     chunks = HybridPlasmaPIC._mpi_alltoallv_bytes(outgoing, comm)
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil moment assembly and rounding") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        comm,
+        context,
+        "stencil moment assembly and rounding",
+    ) do
         owned = PencilArrays.global_view(sums)
         for chunk in chunks
             isempty(chunk) && continue
@@ -534,7 +584,8 @@ function _pencil_deposit_moments!(
             row = total[I]
             for c in eachindex(storage)
                 value = HybridPlasmaPIC._from_exact(T, offsets[c] + row[c] / volume)
-                isfinite(value) || throw(ArgumentError("complete distributed stencil moment is not finite"))
+                isfinite(value) ||
+                    throw(ArgumentError("complete distributed stencil moment is not finite"))
                 storage[c][I] = value
             end
         end

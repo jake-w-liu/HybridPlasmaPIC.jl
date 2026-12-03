@@ -82,16 +82,14 @@ function _pencil_checkpoint_validate_cover(owned, n, label)
     partitions = ntuple(d -> sort!(unique([r[d] for r in owned]); by = first), length(n))
     starts = map(axis -> map(first, axis), partitions)
     _pencil_partition_cover(partitions, starts, n)
-    prod(axis -> BigInt(length(axis)), partitions) == length(owned) &&
-        allunique(owned) ||
+    prod(axis -> BigInt(length(axis)), partitions) == length(owned) && allunique(owned) ||
         throw(ArgumentError("$label saved ranks do not form a unique Cartesian cover"))
     return owned
 end
 
 function _pencil_checkpoint_source_ranges(owned, n, nranks, label)
     D = length(n)
-    owned isa Tuple && length(owned) == nranks &&
-        all(r -> r isa NTuple{D,UnitRange{Int}}, owned) ||
+    owned isa Tuple && length(owned) == nranks && all(r -> r isa NTuple{D,UnitRange{Int}}, owned) ||
         throw(ArgumentError("$label saved rank ranges have the wrong shape or type"))
     all(r -> r[1] == 1:n[1], owned) ||
         throw(ArgumentError("$label saved input pencils must own the complete x axis"))
@@ -124,17 +122,28 @@ function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned, 
     return nothing
 end
 
-function _pencil_checkpoint_append_owned!(destination, ps::HybridPlasmaPIC.ParticleSet{3,T}, g, owned) where {T}
+function _pencil_checkpoint_append_owned!(
+    destination,
+    ps::HybridPlasmaPIC.ParticleSet{3,T},
+    g,
+    owned,
+) where {T}
     indices = findall(
-        p -> _pencil_contains(owned, _pencil_particle_anchor(ps, g, p)), eachindex(ps.weight),
+        p -> _pencil_contains(owned, _pencil_particle_anchor(ps, g, p)),
+        eachindex(ps.weight),
     )
     isempty(indices) && return nothing
     # The decoded rank owns these vectors until this append has finished.
     # Borrow selected rows while append_particles! copies them to private storage.
     selected(a) = view(a, indices)
     particles = HybridPlasmaPIC.ParticleSet{3,T}(
-        map(selected, ps.x), map(selected, ps.v), selected(ps.weight), selected(ps.id),
-        selected(ps.tag), ps.q, ps.m,
+        map(selected, ps.x),
+        map(selected, ps.v),
+        selected(ps.weight),
+        selected(ps.id),
+        selected(ps.tag),
+        ps.q,
+        ps.m,
     )
     HybridPlasmaPIC.append_particles!(destination, particles)
     return nothing

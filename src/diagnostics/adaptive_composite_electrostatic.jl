@@ -27,7 +27,8 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
             push!(jumps, face.area * (left[face.axis] - right[face.axis]))
             epsilon === nothing || push!(
                 displacement_jumps,
-                face.area * (epsilon[face.left] * left[face.axis] - epsilon[face.right] * right[face.axis]),
+                face.area *
+                (epsilon[face.left] * left[face.axis] - epsilon[face.right] * right[face.axis]),
             )
             push!(interior_faces, index)
         end
@@ -54,7 +55,8 @@ function _ace_seam_fluxes(mesh::CartesianAMRHierarchy{D}, raw, epsilon) where {D
         push!(jumps, seam.area * (left[seam.axis] - right[seam.axis]))
         epsilon === nothing || push!(
             displacement_jumps,
-            seam.area * (epsilon[seam.left] * left[seam.axis] - epsilon[seam.right] * right[seam.axis]),
+            seam.area *
+            (epsilon[seam.left] * left[seam.axis] - epsilon[seam.right] * right[seam.axis]),
         )
     end
     return (electric = jumps, displacement = displacement_jumps)
@@ -68,8 +70,8 @@ function _ace_dielectric_flux(mesh, epsilon, flux, seams, net_wall, prescribed_f
         interior_normal_displacement_jumps = flux.displacement_jumps,
         seam_normal_displacement_jumps = seams.displacement,
         neumann_outward_displacement_flux = outward[neumann],
-        displacement_flux_reaction_defect =
-            sum(outward; init = zero(_CompositeQ)) + net_wall - prescribed_flux,
+        displacement_flux_reaction_defect = sum(outward; init = zero(_CompositeQ)) + net_wall -
+                                            prescribed_flux,
     )
 end
 "Actual Q1 gradient, wrapping periodic coordinates and taking one-sided nonperiodic traces."
@@ -187,12 +189,12 @@ function _ace_diagnostics_ready(
             interior_faces = flux.interior_faces,
             outward_boundary_flux = flux.outward,
             interior_normal_flux_jumps = flux.normal_jumps,
-            physical_flux_reaction_defect = flux.total_outward + inventory.net_wall - prescribed_flux,
+            physical_flux_reaction_defect = flux.total_outward + inventory.net_wall -
+                                            prescribed_flux,
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = K + U - st.initial_energy - electrode_work -
-                                st.physical_defect - st.mesh_work,
+            accounting_defect = K + U - st.initial_energy - electrode_work - st.physical_defect - st.mesh_work,
             solve_report = state.solve_report,
             last_step_report = state.step_report,
             last_physical_step = history,
@@ -201,9 +203,11 @@ function _ace_diagnostics_ready(
     )
     electrode = state.operator.electrode
     if electrode !== nothing
-        last_work = history === nothing ? state.last_electrode_work : history.state.last_electrode_work
-        profile = st.electrode_corners === nothing ? (gradient = st.electrode_gradient,) :
-                  (corner_voltages = st.electrode_corners,)
+        last_work =
+            history === nothing ? state.last_electrode_work : history.state.last_electrode_work
+        profile =
+            st.electrode_corners === nothing ? (gradient = st.electrode_gradient,) :
+            (corner_voltages = st.electrode_corners,)
         ledger = if _ace_dielectric_electrode(st)
             (
                 dirichlet_lift_field_energy = electrode.field_energy,
@@ -222,10 +226,7 @@ function _ace_diagnostics_ready(
                 vacuum_nodal_reaction = electrode.reaction[st.mesh.boundary],
             )
         end
-        diagnostics = merge(
-            diagnostics,
-            (electrode = merge(profile, ledger),),
-        )
+        diagnostics = merge(diagnostics, (electrode = merge(profile, ledger),))
     end
     epsilon = state.operator.permittivity
     seams = _ace_seam_fluxes(st.mesh, raw, epsilon)
@@ -245,12 +246,14 @@ function _ace_diagnostics_ready(
         diagnostics = merge(diagnostics, _ace_neumann_traces(st, flux))
     end
     if epsilon !== nothing
-        dielectric = _ace_dielectric_flux(
-            st.mesh, epsilon, flux, seams, inventory.net_wall, prescribed_flux,
-        )
+        dielectric =
+            _ace_dielectric_flux(st.mesh, epsilon, flux, seams, inventory.net_wall, prescribed_flux)
         diagnostics = merge(
             diagnostics,
-            (; dielectric, physical_flux_reaction_defect = dielectric.displacement_flux_reaction_defect),
+            (;
+                dielectric,
+                physical_flux_reaction_defect = dielectric.displacement_flux_reaction_defect,
+            ),
         )
     end
     return deepcopy(diagnostics)
@@ -276,8 +279,9 @@ function _ace_neumann_traces(st, flux)
         return face.area * _acq_neumann_mean(values)
     end
     total = sum(prescribed)
-    total == _acq_neumann_total(st._state.operator) ||
-        throw(ArgumentError("adaptive composite Neumann face integrals differ from the master load"))
+    total == _acq_neumann_total(st._state.operator) || throw(
+        ArgumentError("adaptive composite Neumann face integrals differ from the master load"),
+    )
     displacement = flux.displacement_outward === nothing ? flux.outward : flux.displacement_outward
     return merge(
         traces,
@@ -315,8 +319,9 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         _acq_box_field(mesh, raw, ntuple(_ -> zero(_CompositeQ), D), map(_exact_rational, mesh.L))
     all(d -> !mesh.periodic_axes[d] || iszero(mean_field[d]), 1:D) ||
         throw(ArgumentError("periodic gradient has a nonzero original mean on a wrapped axis"))
-    mean_receipt = mesh.periodic ? (harmonic_mean_field = mean_field,) :
-                   (volume_mean_electric_field = mean_field,)
+    mean_receipt =
+        mesh.periodic ? (harmonic_mean_field = mean_field,) :
+        (volume_mean_electric_field = mean_field,)
     diagnostics = merge(
         _ace_phase(st),
         (;
@@ -353,7 +358,12 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
     end
     if epsilon !== nothing
         dielectric = _ace_dielectric_flux(
-            mesh, epsilon, interior, seams, zero(_CompositeQ), _acq_neumann_total(state.operator),
+            mesh,
+            epsilon,
+            interior,
+            seams,
+            zero(_CompositeQ),
+            _acq_neumann_total(state.operator),
         )
         diagnostics = merge(diagnostics, (; dielectric))
     end

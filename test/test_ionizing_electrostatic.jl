@@ -145,11 +145,14 @@ end
             birth_phase_energy = payload.last.birth_phase_energy + mass * (1 - old^2) / 2,
             birth_phase_momentum = payload.last.birth_phase_momentum .+ (0, mass * (1 - old), 0),
         )
-        edited = merge(payload, (last = merge(payload.last, change), total = merge(payload.total, change)))
-        open(io -> serialize(io, edited), raw, "w")
-        @test_throws ArgumentError("ionizing ES newborn velocity differs from the carried half step") (
-            load_checkpoint!(target, outgoing, raw)
+        edited = merge(
+            payload,
+            (last = merge(payload.last, change), total = merge(payload.total, change)),
         )
+        open(io -> serialize(io, edited), raw, "w")
+        @test_throws ArgumentError(
+            "ionizing ES newborn velocity differs from the carried half step",
+        ) (load_checkpoint!(target, outgoing, raw))
         @test isequal(state(target, outgoing), entry)
     end
 end

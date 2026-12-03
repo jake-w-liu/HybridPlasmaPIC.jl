@@ -1,7 +1,10 @@
 const _AntennaWorkQ = Rational{BigInt}
-const _AntennaHybridWork =
-    @NamedTuple{energy_before::_AntennaWorkQ, energy_after::_AntennaWorkQ,
-                previous::_AntennaWorkQ, total::_AntennaWorkQ}
+const _AntennaHybridWork = @NamedTuple{
+    energy_before::_AntennaWorkQ,
+    energy_after::_AntennaWorkQ,
+    previous::_AntennaWorkQ,
+    total::_AntennaWorkQ,
+}
 
 function _empty_antenna_work()
     z = zero(_AntennaWorkQ)
@@ -19,7 +22,8 @@ function _antenna_envelope_values(values, name, ::Type{T}) where {T}
     for (i, value) in enumerate(values)
         value isa Real || throw(ArgumentError("antenna envelope $name must be real"))
         converted = _require_finite_real(name, value, T)
-        !_particle_stored_zero(value) && _particle_stored_zero(converted) &&
+        !_particle_stored_zero(value) &&
+            _particle_stored_zero(converted) &&
             throw(ArgumentError("nonzero antenna envelope $name must survive grid conversion"))
         result[i] = converted
     end
@@ -29,13 +33,19 @@ end
 _antenna_linear_envelope(::Nothing, ::Type) = nothing
 
 function _antenna_linear_envelope(envelope, ::Type{T}) where {T}
-    envelope isa NamedTuple && length(envelope) == 2 &&
-        haskey(envelope, :times) && haskey(envelope, :gains) ||
+    envelope isa NamedTuple &&
+        length(envelope) == 2 &&
+        haskey(envelope, :times) &&
+        haskey(envelope, :gains) ||
         throw(ArgumentError("antenna envelope requires times and gains"))
     times, gains = envelope.times, envelope.gains
-    times isa Union{Tuple,AbstractVector} && gains isa Union{Tuple,AbstractVector} &&
-        length(times) == length(gains) >= 2 ||
-        throw(ArgumentError("antenna envelope requires equal time and gain lists with at least two knots"))
+    times isa Union{Tuple,AbstractVector} &&
+        gains isa Union{Tuple,AbstractVector} &&
+        length(times) == length(gains) >= 2 || throw(
+        ArgumentError(
+            "antenna envelope requires equal time and gain lists with at least two knots",
+        ),
+    )
     all(t -> t isa Real && t >= 0, times) ||
         throw(ArgumentError("antenna envelope times must be nonnegative"))
     times = _antenna_envelope_values(times, "times", T)
@@ -70,8 +80,11 @@ _antenna_envelope_arrays(::Nothing) = ()
 _antenna_envelope_arrays(e::_AntennaLinearEnvelope) = (e.times, e.gains, e.prefix)
 
 const _AntennaReservoirReceipt = @NamedTuple{
-    polarity_before::Int8, polarity_after::Int8, impulse::_AntennaWorkQ,
-    ideal_work::_AntennaWorkQ, bounded_rounding::Bool,
+    polarity_before::Int8,
+    polarity_after::Int8,
+    impulse::_AntennaWorkQ,
+    ideal_work::_AntennaWorkQ,
+    bounded_rounding::Bool,
 }
 
 mutable struct _AntennaReservoir{D,T}
@@ -94,12 +107,15 @@ end
 
 function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
     config === nothing && return nothing
-    config isa NamedTuple && length(config) == 2 &&
-        haskey(config, :energy) && haskey(config, :polarity) ||
+    config isa NamedTuple &&
+        length(config) == 2 &&
+        haskey(config, :energy) &&
+        haskey(config, :polarity) ||
         throw(ArgumentError("antenna reservoir requires energy and polarity"))
     energy, polarity = config.energy, config.polarity
     energy isa Union{Integer,Rational,Float16,Float32,Float64} &&
-        isfinite(energy) && _stored_nonnegative(energy) ||
+        isfinite(energy) &&
+        _stored_nonnegative(energy) ||
         throw(ArgumentError("initial antenna reservoir energy must be finite and nonnegative"))
     polarity isa Integer && (polarity == 1 || polarity == -1) ||
         throw(ArgumentError("antenna reservoir polarity must be 1 or -1"))
@@ -110,8 +126,15 @@ function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
         throw(ArgumentError("antenna reservoir requires a finite materialized curl"))
     volume = prod(_exact_rational, g.dx)
     return _AntennaReservoir(
-        _exact_rational(energy), Int8(polarity), mode, volume, volume * _field_square_sum_exact(mode),
-        map(similar, profile), map(similar, profile), nothing, nothing,
+        _exact_rational(energy),
+        Int8(polarity),
+        mode,
+        volume,
+        volume * _field_square_sum_exact(mode),
+        map(similar, profile),
+        map(similar, profile),
+        nothing,
+        nothing,
     )
 end
 
@@ -150,7 +173,13 @@ function _antenna_reservoir_field!(out, before, curl, impulse, toward_zero)
 end
 
 function _antenna_reservoir_map!(
-    out, before, reservoir::_AntennaReservoir{D,T}, factor, energy, polarity, magnetic_before,
+    out,
+    before,
+    reservoir::_AntennaReservoir{D,T},
+    factor,
+    energy,
+    polarity,
+    magnetic_before,
 ) where {D,T}
     energy >= 0 || throw(ArgumentError("antenna reservoir energy cannot be negative"))
     if iszero(factor)
@@ -160,12 +189,12 @@ function _antenna_reservoir_map!(
     end
 
     interval = _exact_rational(factor)
-    amplitude = iszero(energy) ? zero(energy) :
+    amplitude =
+        iszero(energy) ? zero(energy) :
         polarity * _scaled_positive_rational_root(T, 2 * energy, RoundDown)
     overlap = _antenna_reservoir_overlap(before, reservoir)
     norm_squared = reservoir.norm_squared
-    impulse = interval * (amplitude + interval * overlap / 2) /
-              (1 + interval^2 * norm_squared / 4)
+    impulse = interval * (amplitude + interval * overlap / 2) / (1 + interval^2 * norm_squared / 4)
     midpoint_overlap = overlap - impulse * norm_squared / 2
     amplitude_after = amplitude + interval * midpoint_overlap
     polarity_after = iszero(amplitude_after) ? polarity : (amplitude_after < 0 ? Int8(-1) : Int8(1))
@@ -173,9 +202,8 @@ function _antenna_reservoir_map!(
 
     if iszero(impulse)
         foreach(copyto!, out, before)
-        return magnetic_before, _AntennaReservoirReceipt((
-            polarity, polarity_after, impulse, ideal_work, false,
-        ))
+        return magnetic_before,
+        _AntennaReservoirReceipt((polarity, polarity_after, impulse, ideal_work, false))
     end
     _antenna_reservoir_field!(out, before, reservoir.curl, impulse, false)
     magnetic_after = reservoir.volume * _field_square_sum_exact(out) / 2
@@ -188,7 +216,8 @@ function _antenna_reservoir_map!(
     end
     magnetic_after - magnetic_before <= energy ||
         throw(ArgumentError("antenna reservoir field update exceeds its available energy"))
-    receipt = _AntennaReservoirReceipt((polarity, polarity_after, impulse, ideal_work, bounded_rounding))
+    receipt =
+        _AntennaReservoirReceipt((polarity, polarity_after, impulse, ideal_work, bounded_rounding))
     return magnetic_after, receipt
 end
 
@@ -250,7 +279,8 @@ function AntennaHybridStepper(
     inner = HybridStepper(g, model, shape, 0)
     profile = map(copy, E_ant)
     reserve = _antenna_reservoir(reservoir, profile, g)
-    active = reserve === nothing ? any(a -> any(!iszero, a), profile) : !iszero(reserve.norm_squared)
+    active =
+        reserve === nothing ? any(a -> any(!iszero, a), profile) : !iszero(reserve.norm_squared)
     return AntennaHybridStepper(
         inner,
         profile,
@@ -308,7 +338,9 @@ function _antenna_hybrid_storage(st::AntennaHybridStepper, particles)
     g = st.inner.g
     fft = (g.cbuf, g.tbuf, g.abuf, g.sbuf, g.midx..., g.kfull..., g.ik..., g.kvec...)
     private = (
-        st._profile..., st._scratch..., _antenna_envelope_arrays(st._envelope)...,
+        st._profile...,
+        st._scratch...,
+        _antenna_envelope_arrays(st._envelope)...,
         _antenna_reservoir_arrays(st._reservoir)...,
     )
     for (i, a) in enumerate(arrays), j = 1:(i-1)
@@ -359,8 +391,13 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
         foreach(copyto!, reservoir.staged_before, B)
         energy = reservoir.initial_energy - old.total
         magnetic_after, receipt = _antenna_reservoir_map!(
-            st._scratch, reservoir.staged_before, reservoir, factor, energy,
-            _antenna_reservoir_polarity(reservoir), before,
+            st._scratch,
+            reservoir.staged_before,
+            reservoir,
+            factor,
+            energy,
+            _antenna_reservoir_polarity(reservoir),
+            before,
         )
         if !iszero(receipt.impulse)
             _validate_field_aligned_direction(inner.model.closure, st._scratch, T)
@@ -394,7 +431,8 @@ function step!(
     NB::Integer = 1,
 ) where {D,T}
     h = _validated_step_dt(T, dt, NB; min_NB = 1, name = "antenna hybrid step!")
-    iszero(h) && !iszero(dt) &&
+    iszero(h) &&
+        !iszero(dt) &&
         throw(ArgumentError("nonzero antenna hybrid dt must survive conversion"))
     iszero(h) && return st
     _acquire_antenna_hybrid!(st)
@@ -414,7 +452,8 @@ function step!(
         if st._active
             st._work[] = st._pending[]
             if reservoir !== nothing
-                reservoir.before, reservoir.staged_before = reservoir.staged_before, reservoir.before
+                reservoir.before, reservoir.staged_before =
+                    reservoir.staged_before, reservoir.before
                 reservoir.last = reservoir.pending
             end
         end
@@ -455,19 +494,24 @@ function antenna_work(st::AntennaHybridStepper)
         if reservoir !== nothing
             receipt = reservoir.last
             z = zero(_AntennaWorkQ)
-            work_receipt = merge(work_receipt, (
-                reservoir_energy = reservoir.initial_energy - work.total,
-                reservoir_polarity = _antenna_reservoir_polarity(reservoir),
-                last_magnetic_impulse = receipt === nothing ? z : deepcopy(receipt.impulse),
-                last_rounding_work = receipt === nothing ? z : work_receipt.last - receipt.ideal_work,
-                bounded_rounding = receipt !== nothing && receipt.bounded_rounding,
-            ))
+            work_receipt = merge(
+                work_receipt,
+                (
+                    reservoir_energy = reservoir.initial_energy - work.total,
+                    reservoir_polarity = _antenna_reservoir_polarity(reservoir),
+                    last_magnetic_impulse = receipt === nothing ? z : deepcopy(receipt.impulse),
+                    last_rounding_work = receipt === nothing ? z :
+                                         work_receipt.last - receipt.ideal_work,
+                    bounded_rounding = receipt !== nothing && receipt.bounded_rounding,
+                ),
+            )
         end
         pulse = st._envelope
         pulse === nothing && return work_receipt
-        return merge(work_receipt, (
-            last_envelope_integral = _antenna_scale(pulse, st._source_time_before[], dt),
-        ))
+        return merge(
+            work_receipt,
+            (last_envelope_integral = _antenna_scale(pulse, st._source_time_before[], dt),),
+        )
     finally
         st._busy[] = false
     end

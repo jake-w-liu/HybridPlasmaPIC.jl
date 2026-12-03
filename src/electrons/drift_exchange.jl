@@ -35,7 +35,8 @@ function _electron_drift_nonnegative(name, value::Real, ::Type{T}) where {T}
     isfinite(value) && _stored_nonnegative(value) ||
         throw(ArgumentError("$name must be finite and nonnegative"))
     stored = _require_finite_nonnegative_real(name, value, T)
-    !_particle_stored_zero(value) && _particle_stored_zero(stored) &&
+    !_particle_stored_zero(value) &&
+        _particle_stored_zero(stored) &&
         throw(ArgumentError("nonzero $name must survive precision conversion"))
     return stored
 end
@@ -178,11 +179,7 @@ function electron_ion_drift_exchange!(
         ArgumentError("electron drift exchange requires nearest rounding and gradual underflow"),
     )
     _check_spatial_dimension(D)
-    _validate_electron_drift_reservoir(
-        electrons.mass,
-        electrons.velocity,
-        electrons.thermal_energy,
-    )
+    _validate_electron_drift_reservoir(electrons.mass, electrons.velocity, electrons.thermal_energy)
     all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) ||
         throw(ArgumentError("electron drift exchange requires Vector-backed ion storage"))
     _validate_hybrid_species(species)
@@ -240,8 +237,9 @@ function electron_ion_drift_exchange!(
         electron_velocity[c] == original_electron_velocity[c] && return electrons.velocity[c]
         return _electron_drift_store(T, electron_velocity[c], "electron velocity")
     end
-    energy = iszero(drift_heat) ? electrons.thermal_energy :
-             _electron_drift_store(T, thermal + drift_heat, "electron thermal energy")
+    energy =
+        iszero(drift_heat) ? electrons.thermal_energy :
+        _electron_drift_store(T, thermal + drift_heat, "electron thermal energy")
     prepared = map(species, ion_mean, original_ion_mean) do ps, target, old
         v = _electron_drift_ion_velocity(ps, map(-, target, old))
         return (m = ps.m, weight = ps.weight, v = v)
@@ -250,21 +248,12 @@ function electron_ion_drift_exchange!(
         return ps.v === state.v ? original : _electron_drift_ion_moments(state)
     end
 
-    before = _electron_drift_budget(
-        ion_moments,
-        original_electron_velocity,
-        electron_mass,
-        thermal,
-    )
-    after = _electron_drift_budget(
-        final_ions,
-        map(Q, velocity),
-        electron_mass,
-        Q(energy),
-    )
+    before = _electron_drift_budget(ion_moments, original_electron_velocity, electron_mass, thermal)
+    after = _electron_drift_budget(final_ions, map(Q, velocity), electron_mass, Q(energy))
     thermal_rounding = after.electron_thermal - before.electron_thermal - drift_heat
     kinetic_rounding =
-        (after.ion_kinetic - before.ion_kinetic) + (after.electron_bulk - before.electron_bulk) +
+        (after.ion_kinetic - before.ion_kinetic) +
+        (after.electron_bulk - before.electron_bulk) +
         drift_heat
     report = (
         dt = h,

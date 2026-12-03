@@ -9,8 +9,7 @@ end
 
 function _campaign_real(record, key)
     value = record[key]
-    value isa Real && !(value isa Bool) ||
-        throw(ArgumentError("campaign $key must be real"))
+    value isa Real && !(value isa Bool) || throw(ArgumentError("campaign $key must be real"))
     stored = Float64(value)
     isfinite(stored) || throw(ArgumentError("campaign $key must be finite"))
     return stored
@@ -52,7 +51,20 @@ function _campaign_cold_reference(folder, problem)
             b_real, b_imag = Float64(problem.amplitude * cosine), Float64(problem.amplitude * sine)
             # The actual endpoint sample weights follow the trapezoidal rule.
             weight = index in (0, problem.intervals) ? 0.5 : 1
-            println(io, join(("time$index", weight, b_real, problem.uncertainty, b_imag, problem.uncertainty), ','))
+            println(
+                io,
+                join(
+                    (
+                        "time$index",
+                        weight,
+                        b_real,
+                        problem.uncertainty,
+                        b_imag,
+                        problem.uncertainty,
+                    ),
+                    ',',
+                ),
+            )
         end
     end
 end
@@ -67,17 +79,39 @@ function _campaign_observation(folder, problem, path)
     subcycles = _campaign_integer(input, "subcycles", 1)
     dt = _campaign_real(input, "dt")
     steps = _parallel_wave_steps(
-        solver, problem.mode, n, dt, problem.duration, nppc, 0.0, problem.amplitude, subcycles,
+        solver,
+        problem.mode,
+        n,
+        dt,
+        problem.duration,
+        nppc,
+        0.0,
+        problem.amplitude,
+        subcycles,
     )
     stride, remainder = divrem(steps, problem.intervals)
-    stride > 0 && iszero(remainder) && stride * dt == problem.cadence ||
-        throw(ArgumentError("the run must reach every frozen sample directly with an integer step count"))
+    stride > 0 && iszero(remainder) && stride * dt == problem.cadence || throw(
+        ArgumentError("the run must reach every frozen sample directly with an integer step count"),
+    )
     setup = @timed _parallel_wave_state(
-        solver, problem.branch, problem.mode, n, nppc, 0.0, problem.amplitude; continuum_seed = true,
+        solver,
+        problem.branch,
+        problem.mode,
+        n,
+        nppc,
+        0.0,
+        problem.amplitude;
+        continuum_seed = true,
     )
     state, particles = setup.value
     evolution = @timed _sample_parallel_wave!(
-        state, particles, problem.mode, dt, steps, subcycles; sample_every = stride,
+        state,
+        particles,
+        problem.mode,
+        dt,
+        steps,
+        subcycles;
+        sample_every = stride,
     )
     history = evolution.value
     all(i -> history.times[i] == (i - 1) * problem.cadence, eachindex(history.times)) ||
@@ -102,7 +136,8 @@ function _campaign_observation(folder, problem, path)
     open(joinpath(folder, "measurement.toml"), "w") do io
         TOML.print(io, measurement; sorted = true)
     end
-    @info "Collected cold-wave observations" solver steps samples=length(history.samples) density_error=history.density_error
+    @info "Collected cold-wave observations" solver steps samples = length(history.samples) density_error =
+        history.density_error
     return nothing
 end
 

@@ -9,10 +9,7 @@ function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) w
     xi = Q(r) - Q(mesh.r_inner)
     angle = atan(_from_exact(T, vertical), _from_exact(T, radial)) / mesh.tau
     turn = _periodic_coordinate(angle, zero(T), one(T), one(T))
-    stencil = (
-        _stencil1d(CIC(), xi / Q(mesh.dx[1])),
-        _stencil1d(CIC(), Q(turn) / Q(mesh.dx[2])),
-    )
+    stencil = (_stencil1d(CIC(), xi / Q(mesh.dx[1])), _stencil1d(CIC(), Q(turn) / Q(mesh.dx[2])))
     for offset in ((1, 1), (2, 1), (1, 2), (2, 2))
         i = _stencil_node_index(stencil, size(power), offset, Val(:fold_x))
         power[i...] += amount * stencil[1][2][offset[1]] * stencil[2][2][offset[2]]
@@ -45,8 +42,10 @@ function raycon_annulus_heating(
     hasproperty(normalized_trace, :rays) && hasproperty(normalized_trace, :amplitude) ||
         throw(ArgumentError("RF heating requires normalized Raycon rays with amplitude transport"))
     rays, amplitude = normalized_trace.rays, normalized_trace.amplitude
-    rays isa AbstractVector && amplitude isa AbstractVector &&
-        !isempty(rays) && length(rays) == length(amplitude) ||
+    rays isa AbstractVector &&
+        amplitude isa AbstractVector &&
+        !isempty(rays) &&
+        length(rays) == length(amplitude) ||
         throw(ArgumentError("RF heating requires one amplitude trajectory per ray"))
     Base.require_one_based_indexing(rays, amplitude)
     Q = _exact_rational
@@ -59,16 +58,20 @@ function raycon_annulus_heating(
             transport.status in (:end_of_span, :left_domain) ||
             throw(ArgumentError("RF heating requires a complete ray and amplitude result"))
         sigma, y, dep = transport.sigma, transport.y, transport.dep
-        sigma isa Vector{Float64} && y isa Matrix{Float64} && dep isa Matrix{Float64} &&
-            !isempty(sigma) && size(y) == (4, length(sigma)) &&
+        sigma isa Vector{Float64} &&
+            y isa Matrix{Float64} &&
+            dep isa Matrix{Float64} &&
+            !isempty(sigma) &&
+            size(y) == (4, length(sigma)) &&
             size(dep) == (length(prob.acharge), length(sigma)) &&
-            all(isfinite, sigma) && all(isfinite, y) && all(isfinite, dep) &&
+            all(isfinite, sigma) &&
+            all(isfinite, y) &&
+            all(isfinite, dep) &&
             iszero(dep[electron_species, 1]) ||
             throw(ArgumentError("invalid Raycon trajectory or electron deposition history"))
         for k = 2:length(sigma)
             change = Q(dep[electron_species, k]) - Q(dep[electron_species, k-1])
-            sigma[k] >= sigma[k-1] && change >= 0 &&
-                (sigma[k] > sigma[k-1] || iszero(change)) ||
+            sigma[k] >= sigma[k-1] && change >= 0 && (sigma[k] > sigma[k-1] || iszero(change)) ||
                 throw(ArgumentError("Raycon heating requires ordered, nondecreasing absorption"))
             iszero(change) && continue
             all(j -> y[1, j] > 0, (k - 1, k)) ||
@@ -86,8 +89,13 @@ function raycon_annulus_heating(
         ring_volume = mesh.n[3] * _tah_volume(mesh, CartesianIndex(I[1], I[2], 1))
         power[I] *= scale / ring_volume
     end
-    return _AnnulusRFHeat{T}(_tah_rf_geometry(mesh), power, Int(electron_species), Q(calibrated),
-                             mapped * scale)
+    return _AnnulusRFHeat{T}(
+        _tah_rf_geometry(mesh),
+        power,
+        Int(electron_species),
+        Q(calibrated),
+        mapped * scale,
+    )
 end
 
 function raycon_annulus_heating(

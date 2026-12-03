@@ -105,15 +105,20 @@ function _acc_gauged_source(mesh, species, particle, background, neutrality, out
         throw(ArgumentError("composite neutrality must be :require or :neutralize"))
     charges = _pic_collection_charges(mesh, background, species)
     discrepancy = charges.net - outward_flux
-    neutrality === :require && !iszero(discrepancy) && throw(
-        ArgumentError("ungrounded composite volume charge must equal the prescribed outward flux"),
-    )
+    neutrality === :require &&
+        !iszero(discrepancy) &&
+        throw(
+            ArgumentError(
+                "ungrounded composite volume charge must equal the prescribed outward flux",
+            ),
+        )
     neutralizing = neutrality === :neutralize ? -discrepancy : zero(_CompositeQ)
     density = _exact_rational(background) + neutralizing / prod(_exact_rational, mesh.L)
     bkg = _acc_background(mesh, density)
     total = particle + bkg
-    sum(total) == outward_flux ||
-        throw(ArgumentError("ungrounded composite source and flux have a nonzero original null mode"))
+    sum(total) == outward_flux || throw(
+        ArgumentError("ungrounded composite source and flux have a nonzero original null mode"),
+    )
     return _GaugedCompositeSource(total, particle, bkg, density, charges.background, neutralizing)
 end
 function _pacc_transport_axis(old, half, dt, L, periodic)
@@ -122,8 +127,9 @@ function _pacc_transport_axis(old, half, dt, L, periodic)
     0 < ideal < _exact_rational(L) ||
         throw(ArgumentError("adaptive composite ideal drift touches or crosses a nonperiodic face"))
     position = _particle_coordinate(old, half, dt)
-    0 < position < L ||
-        throw(ArgumentError("adaptive composite stored drift touches or crosses a nonperiodic face"))
+    0 < position < L || throw(
+        ArgumentError("adaptive composite stored drift touches or crosses a nonperiodic face"),
+    )
     lifted = _exact_rational(position)
     return (wrapped = position, lifted = lifted, winding = zero(BigInt), defect = lifted - ideal)
 end
@@ -272,13 +278,8 @@ function _pacc_transport_check(
                 (mesh.periodic_axes[d] ? 0 <= old < mesh.L[d] : 0 < old < mesh.L[d]) &&
                 _sce_q_finite(transport.defect[s][d][p]) ||
                 throw(ArgumentError("periodic transport operands/defect are invalid"))
-            represented = _pacc_transport_axis(
-                old,
-                half,
-                report.dt,
-                mesh.L[d],
-                mesh.periodic_axes[d],
-            )
+            represented =
+                _pacc_transport_axis(old, half, report.dt, mesh.L[d], mesh.periodic_axes[d])
             isequal(represented.wrapped, ps.x[d][p]) &&
                 represented.winding == transport.winding[s][d][p] &&
                 represented.defect == transport.defect[s][d][p] || throw(

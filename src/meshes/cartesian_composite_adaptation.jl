@@ -218,14 +218,8 @@ function _aca_proposal(
             periodic_axes[d] || 1 < a[2][d] < sizes[d] || continue
             left_index = periodic_axes[d] && a[2][d] == 1 ? sizes[d] : a[2][d] - 1
             right_index = periodic_axes[d] && a[2][d] == sizes[d] ? 1 : a[2][d] + 1
-            left = (
-                a[1],
-                ntuple(j -> j == d ? left_index : a[2][j], D),
-            )
-            right = (
-                a[1],
-                ntuple(j -> j == d ? right_index : a[2][j], D),
-            )
+            left = (a[1], ntuple(j -> j == d ? left_index : a[2][j], D))
+            right = (a[1], ntuple(j -> j == d ? right_index : a[2][j], D))
             lm, rm = mean(left), mean(right)
             for c = 1:D
                 refine_flags(T[lm[c], centre[c], rm[c]], threshold)[2] && return true

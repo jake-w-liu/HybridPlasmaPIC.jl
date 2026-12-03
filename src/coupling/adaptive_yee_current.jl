@@ -21,7 +21,11 @@ struct AdaptiveYeeTrajectory
     )
         all(isfinite, start) && all(isfinite, finish) && isfinite(charge) ||
             throw(ArgumentError("adaptive Yee trajectory coordinates and charge must be finite"))
-        return new(map(_exact_rational, start), map(_exact_rational, finish), _exact_rational(charge))
+        return new(
+            map(_exact_rational, start),
+            map(_exact_rational, finish),
+            _exact_rational(charge),
+        )
     end
 end
 
@@ -61,7 +65,8 @@ function _ayc_add!(output, row, factor)
     return output
 end
 
-_ayc_row(weights) = sort!(Pair{Int,_CompositeQ}[i => q for (i, q) in weights if !iszero(q)]; by = first)
+_ayc_row(weights) =
+    sort!(Pair{Int,_CompositeQ}[i => q for (i, q) in weights if !iszero(q)]; by = first)
 function _ayc_average(ids)
     weight = inv(_CompositeQ(length(ids)))
     return Pair{Int,_CompositeQ}[i => weight for i in ids]
@@ -147,8 +152,7 @@ function _ayc_cell_radials(topology, faces, corner_ids, point, center, reference
 end
 
 _ayc_dot(a, b) = a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
-_ayc_cross(a, b) =
-    (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
+_ayc_cross(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
 function _ayc_chart(point, lower, upper, lengths, periodic)
     wrapped = _ayt_vertex(point, lengths, periodic)
@@ -174,19 +178,13 @@ function _ayc_tetrahedra(mesh, topology)
         point(id) = get!(() -> chart(topology.vertices[id]), point_cache, id)
         raw_corners = mesh.corners[cell]
         corners = [
-            vertex_index[_ayt_vertex(mesh.vertices[v], lengths, mesh.periodic_axes)]
-            for v in raw_corners
+            vertex_index[_ayt_vertex(mesh.vertices[v], lengths, mesh.periodic_axes)] for
+            v in raw_corners
         ]
         center_weights = _ayc_average(corners)
         face_cycles = _ayc_leaf_faces(topology, faces)
-        radials = _ayc_cell_radials(
-            topology,
-            faces,
-            corners,
-            point,
-            center,
-            face_cycles.reference_faces,
-        )
+        radials =
+            _ayc_cell_radials(topology, faces, corners, point, center, face_cycles.reference_faces)
         triangle_keys = NTuple{3,NTuple{3,Int}}[]
         volume = zero(_CompositeQ)
         for (id, face_sign) in faces
@@ -295,8 +293,7 @@ function adaptive_yee_gather_electric(
     edge_integrals::AbstractVector,
     point::NTuple{3,_AycScalar},
 )
-    all(isfinite, point) ||
-        throw(ArgumentError("adaptive Yee gather coordinates must be finite"))
+    all(isfinite, point) || throw(ArgumentError("adaptive Yee gather coordinates must be finite"))
     values = _ayt_values(edge_integrals, length(coupling.topology.edges))
     tet, weights = _ayc_point_tetrahedron(coupling, map(_exact_rational, point))
     return _ayc_electric(tet, weights, values)
@@ -406,12 +403,11 @@ end
 function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
     a == b && return nothing
     cuts = _ayc_seam_breaks(a, b, lengths, periodic)
-    for i in 1:length(cuts)-1
+    for i = 1:length(cuts)-1
         lo, hi = cuts[i], cuts[i+1]
         center = _ayc_lerp(a, b, (lo + hi) / 2)
         shift = ntuple(3) do d
-            return periodic[d] ? floor(BigInt, center[d] / lengths[d]) * lengths[d] :
-                   zero(_CompositeQ)
+            return periodic[d] ? floor(BigInt, center[d] / lengths[d]) * lengths[d] : zero(_CompositeQ)
         end
         x = map(-, _ayc_lerp(a, b, lo), shift)
         y = map(-, _ayc_lerp(a, b, hi), shift)
@@ -434,8 +430,9 @@ function adaptive_yee_deposit_current(
 )
     topology = coupling.topology
     count = length(topology.vertices)
-    before = stationary_charge === nothing ? fill(zero(_CompositeQ), count) :
-             collect(_ayt_values(stationary_charge, count))
+    before =
+        stationary_charge === nothing ? fill(zero(_CompositeQ), count) :
+        collect(_ayt_values(stationary_charge, count))
     after = copy(before)
     impulse = fill(zero(_CompositeQ), length(topology.edges))
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes

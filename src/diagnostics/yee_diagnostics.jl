@@ -676,8 +676,8 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     _yl_validate_bound(st, species)
     _ye_validate_fields(st, st.fields)
     layer = st._layer
-    field = layer === nothing && st._capture === nothing ?
-            nothing : _yee_layer_energy(st.fields, st)
+    field =
+        layer === nothing && st._capture === nothing ? nothing : _yee_layer_energy(st.fields, st)
     result = (
         kinetic_energy = _kinetic_energy_checked(species, T, Val(false)),
         field_energy = field === nothing ? em_field_energy(st) : _from_exact(T, field),
@@ -693,7 +693,13 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     if layer !== nothing
         ledger = layer.ledger[]
         _ye_validate_layer_ledger(
-            st, ledger, field, st.time[], st.step[], st.last_dt[], st.last_work[],
+            st,
+            ledger,
+            field,
+            st.time[],
+            st.step[],
+            st.last_dt[],
+            st.last_work[],
         )
         layer_status = (
             cells = layer.cells,
@@ -717,9 +723,20 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
     opening = _ye_validate_inflow(st, inflow, species, st.step[], st.last_dt[])
     grouped = _ye_cluster_capture_totals(st, species, flight, st.last_dt[], opening)
     _ye_validate_capture_ledger(
-        st, capture, species, st.right_plate_charge[], st.time[], st.step[], st.last_dt[],
-        st.last_work[], st.last_physical_energy_change[], loss, field, grouped;
-        inflow, opening,
+        st,
+        capture,
+        species,
+        st.right_plate_charge[],
+        st.time[],
+        st.step[],
+        st.last_dt[],
+        st.last_work[],
+        st.last_physical_energy_change[],
+        loss,
+        field,
+        grouped;
+        inflow,
+        opening,
     )
     event = capture.last_event
     last = if grouped !== nothing && flight !== nothing
@@ -792,10 +809,15 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
         cumulative_reservoir_charge = map(-, capture.total_charge, total.charge),
         cumulative_reservoir_energy = map(
             (kinetic, death, supplied, birth) -> kinetic + death - supplied + birth,
-            capture.total_kinetic, capture.total_death_work, total.kinetic, total.work,
+            capture.total_kinetic,
+            capture.total_death_work,
+            total.kinetic,
+            total.work,
         ),
         cumulative_reservoir_impulse = map(
-            (capture, birth) -> map(-, capture, birth), capture.total_impulse, total.impulse,
+            (capture, birth) -> map(-, capture, birth),
+            capture.total_impulse,
+            total.impulse,
         ),
     )
     thermal = st._thermal_inflow
@@ -803,8 +825,10 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
         schedule = _ye_thermal_schedule(thermal, st.step[], _exact_rational(st.last_dt[]))
         sources = map(thermal.sources, schedule) do source, phase
             (
-                population = source.population, side = source.side == 1 ? :left : :right,
-                cumulative_birth_count = phase.count, last_birth_count = phase.count - phase.previous,
+                population = source.population,
+                side = source.side == 1 ? :left : :right,
+                cumulative_birth_count = phase.count,
+                last_birth_count = phase.count - phase.previous,
                 pending_weight = phase.carry,
             )
         end

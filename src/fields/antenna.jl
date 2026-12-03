@@ -26,7 +26,8 @@ end
 
 @inline function _antenna_update_value(b::T, curl::T, integral::Rational{BigInt}) where {T}
     iszero(curl) && return b
-    value = _from_exact(T, _antenna_update_native(_exact_rational(b), _exact_rational(curl), integral))
+    value =
+        _from_exact(T, _antenna_update_native(_exact_rational(b), _exact_rational(curl), integral))
     isfinite(value) || throw(ArgumentError("complete antenna magnetic field is not finite in $T"))
     return value
 end

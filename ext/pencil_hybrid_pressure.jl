@@ -60,7 +60,9 @@ _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η) 
 function _pencil_hybrid_pressure_workspace(
     g,
     closure::Union{
-        HybridPlasmaPIC.EvolvingElectrons,HybridPlasmaPIC.TransportElectrons,HybridPlasmaPIC.ConductingElectrons,
+        HybridPlasmaPIC.EvolvingElectrons,
+        HybridPlasmaPIC.TransportElectrons,
+        HybridPlasmaPIC.ConductingElectrons,
     },
     η,
 )
@@ -74,16 +76,20 @@ function _pencil_hybrid_pressure_workspace(
     stage = field()
     conduction = conducting && !iszero(closure.κ) ? field() : nothing
     return _PencilHybridPressure{typeof(stage),typeof(conduction),H}(
-        ntuple(_ -> field(), 3), field(), stage, ntuple(_ -> field(), 4),
-        conduction, !iszero(η), Ref{Union{Nothing,H}}(nothing),
+        ntuple(_ -> field(), 3),
+        field(),
+        stage,
+        ntuple(_ -> field(), 4),
+        conduction,
+        !iszero(η),
+        Ref{Union{Nothing,H}}(nothing),
     )
 end
 
 _pencil_hybrid_closure_config(c::HybridPlasmaPIC.IsothermalElectrons) = (Te = c.Te,)
 _pencil_hybrid_closure_config(c::HybridPlasmaPIC.EvolvingElectrons) = (gamma = c.γ,)
-_pencil_hybrid_closure_config(c::HybridPlasmaPIC.TransportElectrons) = (
-    gamma = c.γ, closure_policy = :transport_electrons,
-)
+_pencil_hybrid_closure_config(c::HybridPlasmaPIC.TransportElectrons) =
+    (gamma = c.γ, closure_policy = :transport_electrons)
 _pencil_hybrid_closure_config(c::HybridPlasmaPIC.ConductingElectrons) = (
     gamma = c.γ,
     κ = c.κ,
@@ -139,8 +145,12 @@ function _pencil_prepare_conduction(model, p, context)
     # the smallest positive T. These extrema are identities on empty pencils.
     identity = (Q(floatmax(T)) / Q(nextfloat(zero(T))), zero(_PencilPressureQ))
     lo, hi = _pencil_exact_sum(
-        comm, context, "temperature extrema preparation", "temperature extrema accumulation",
-        identity, (a, b) -> (min(a[1], b[1]), max(a[2], b[2])),
+        comm,
+        context,
+        "temperature extrema preparation",
+        "temperature extrema accumulation",
+        identity,
+        (a, b) -> (min(a[1], b[1]), max(a[2], b[2])),
     ) do
         low, high = identity
         for I in eachindex(pressure, density)
@@ -159,18 +169,23 @@ function _pencil_prepare_conduction(model, p, context)
         for I in eachindex(normalized, pressure, density)
             centered = Q(pressure[I]) / Q(density[I]) - center
             value = HybridPlasmaPIC._from_exact(T, centered / factor)
-            isfinite(value) && (iszero(centered) || !iszero(value)) ||
-                throw(ArgumentError("distributed normalized temperature lost an original deviation"))
+            isfinite(value) && (iszero(centered) || !iszero(value)) || throw(
+                ArgumentError("distributed normalized temperature lost an original deviation"),
+            )
             normalized[I] = value
         end
         factor
     end
     SpectralOperators.laplacian!(scratch, scratch, g)
-    local_sum = HybridPlasmaPIC._mpi_collective_stage(comm, context, "local conduction projection") do
-        HybridPlasmaPIC._exact_float_sum(parent(scratch))
-    end
+    local_sum =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "local conduction projection") do
+            HybridPlasmaPIC._exact_float_sum(parent(scratch))
+        end
     sum_laplacian = _pencil_exact_scalar_sum(
-        comm, context, "conduction projection preparation", "conduction projection accumulation",
+        comm,
+        context,
+        "conduction projection preparation",
+        "conduction projection accumulation",
     ) do
         local_sum
     end
@@ -202,7 +217,11 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
     ue = map(parent, w.ue)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "electron velocity admission") do
         HybridPlasmaPIC.electron_velocity!(
-            ue, map(parent, f.ui), map(parent, f.J), parent(f.n); nfloor = model.nfloor,
+            ue,
+            map(parent, f.ui),
+            map(parent, f.J),
+            parent(f.n);
+            nfloor = model.nfloor,
         )
         _finite_vector_magnitude(w.ue)
     end
@@ -295,7 +314,10 @@ end
 
 function _pencil_global_pressure_energy(model, stored, context)
     return _pencil_exact_scalar_sum(
-        model.g.fft.comm, context, "electron internal-energy preparation", "internal-energy accumulation",
+        model.g.fft.comm,
+        context,
+        "electron internal-energy preparation",
+        "internal-energy accumulation",
     ) do
         _pencil_pressure_energy(model, stored)
     end
@@ -313,35 +335,43 @@ function _pencil_pressure_ledger(change, work, rate, heat...)
     )
     isempty(heat) && return ledger
     conduction, projection, rounding = heat[1], heat[2], heat[3]
-    ledger = merge(ledger, (
-        conduction_work = conduction,
-        conduction_projection_removed = projection,
-        pressure_rate_rounding = rounding,
-    ))
-    return transport ? merge(ledger, (
-        joule_heating = joule,
-        magnetic_joule_work = -joule,
-        induction_defect = heat[5],
-    )) : ledger
+    ledger = merge(
+        ledger,
+        (
+            conduction_work = conduction,
+            conduction_projection_removed = projection,
+            pressure_rate_rounding = rounding,
+        ),
+    )
+    return transport ?
+           merge(
+        ledger,
+        (joule_heating = joule, magnetic_joule_work = -joule, induction_defect = heat[5]),
+    ) : ledger
 end
 
 function _pencil_check_pressure_history(
-    history, step, energy = nothing;
-    history_type = _PencilPressureHistory, active = false, resistive = false,
+    history,
+    step,
+    energy = nothing;
+    history_type = _PencilPressureHistory,
+    active = false,
+    resistive = false,
 )
-    history isa history_type && isfinite(history.initial_energy) &&
-        history.initial_energy >= 0 ||
+    history isa history_type && isfinite(history.initial_energy) && history.initial_energy >= 0 ||
         throw(ArgumentError("distributed evolving pressure requires its exact thermal history"))
     transport = history_type === _PencilTransportHistory
     for ledger in (history.last, history.cumulative)
         heating = ledger.compression_work
         if transport
             heating += ledger.joule_heating
-            ledger.joule_heating >= 0 && ledger.magnetic_joule_work == -ledger.joule_heating &&
+            ledger.joule_heating >= 0 &&
+                ledger.magnetic_joule_work == -ledger.joule_heating &&
                 (resistive || (iszero(ledger.joule_heating) && iszero(ledger.induction_defect))) ||
                 throw(ArgumentError("distributed hybrid Joule work identity differs"))
         end
-        all(isfinite, ledger) && ledger.rate_work == heating + ledger.spatial_defect &&
+        all(isfinite, ledger) &&
+            ledger.rate_work == heating + ledger.spatial_defect &&
             ledger.internal_change == ledger.rate_work + ledger.rk_defect ||
             throw(ArgumentError("distributed hybrid thermal work identity differs"))
         if history_type === _PencilConductingHistory || transport
@@ -350,12 +380,15 @@ function _pencil_check_pressure_history(
                 (active || resistive || iszero(ledger.pressure_rate_rounding)) ||
                 throw(ArgumentError("distributed hybrid conduction work identity differs"))
         end
-        step == 0 && !all(iszero, ledger) &&
+        step == 0 &&
+            !all(iszero, ledger) &&
             throw(ArgumentError("unadvanced distributed thermal history must be zero"))
     end
-    step == 1 && history.last != history.cumulative &&
+    step == 1 &&
+        history.last != history.cumulative &&
         throw(ArgumentError("first distributed thermal receipt must equal the cumulative history"))
-    transport && history.cumulative.joule_heating < history.last.joule_heating &&
+    transport &&
+        history.cumulative.joule_heating < history.last.joule_heating &&
         throw(ArgumentError("distributed cumulative Joule heating is smaller than its last step"))
     expected = history.initial_energy + history.cumulative.internal_change
     expected >= 0 && (energy === nothing || energy == expected) ||
@@ -365,7 +398,9 @@ end
 
 function _pencil_check_pressure_history(w::_PencilHybridPressure, history, step, energy = nothing)
     return _pencil_check_pressure_history(
-        history, step, energy;
+        history,
+        step,
+        energy;
         history_type = _pencil_pressure_history_type(w),
         active = w.conduction !== nothing,
         resistive = w.resistive,
@@ -389,7 +424,11 @@ function _pencil_initial_pressure_history(model, context)
     w === nothing && return nothing
     stored = _pencil_hybrid_stored_pressure(model, model._candidate)
     energy = _pencil_global_pressure_energy(model, stored, context)
-    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "initial thermal phase") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        model.g.fft.comm,
+        context,
+        "initial thermal phase",
+    ) do
         z = zero(_PencilPressureQ)
         receipt = _pencil_stage_pressure_ledger(w, z, _pencil_pressure_local_work(w)...)
         history = (initial_energy = energy, last = receipt, cumulative = receipt)
@@ -403,11 +442,18 @@ function _pencil_step_pressure_history(model, local_work, step, context)
     w === nothing && return nothing
     comm = model.g.fft.comm
     sums = _pencil_exact_sum(
-        comm, context, "thermal work preparation", "thermal work accumulation",
-        ntuple(_ -> zero(_PencilPressureQ), length(local_work) + 2), (a, b) -> map(+, a, b),
+        comm,
+        context,
+        "thermal work preparation",
+        "thermal work accumulation",
+        ntuple(_ -> zero(_PencilPressureQ), length(local_work) + 2),
+        (a, b) -> map(+, a, b),
     ) do
         before = _pencil_pressure_energy(model, _pencil_hybrid_stored_pressure(model, model.fields))
-        after = _pencil_pressure_energy(model, _pencil_hybrid_stored_pressure(model, model._candidate))
+        after = _pencil_pressure_energy(
+            model,
+            _pencil_hybrid_stored_pressure(model, model._candidate),
+        )
         (before, after, local_work...)
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "completed thermal history") do
@@ -427,7 +473,11 @@ function _pencil_hybrid_electron_energy(model::DistributedHybrid{T}, mechanical,
     w === nothing && return _pencil_hybrid_free_energy(model, mechanical, context)
     stored = _pencil_hybrid_stored_pressure(model, model.fields)
     energy = _pencil_global_pressure_energy(model, stored, context)
-    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "electron energy publication") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        model.g.fft.comm,
+        context,
+        "electron energy publication",
+    ) do
         _pencil_check_pressure_history(w, w.history[], model.step[], energy)
         HybridPlasmaPIC._from_exact(T, energy), HybridPlasmaPIC._from_exact(T, mechanical + energy)
     end
@@ -437,7 +487,11 @@ function _pencil_validate_saved_pressure(model, stored, history, step, context)
     w = model._pressure
     w === nothing && return nothing
     global_energy = _pencil_global_pressure_energy(model, stored, context)
-    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "carried thermal history") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        model.g.fft.comm,
+        context,
+        "carried thermal history",
+    ) do
         _pencil_check_pressure_history(w, history, step, global_energy)
     end
 end
@@ -445,8 +499,8 @@ end
 function _pencil_conduction_decay(model, density)
     Q = HybridPlasmaPIC._exact_rational
     closure = model.physics.closure
-    return (Q(closure.γ) - 1) * Q(closure.κ) *
-           HybridPlasmaPIC._conduction_laplacian_gain(model.g) / Q(density)
+    return (Q(closure.γ) - 1) * Q(closure.κ) * HybridPlasmaPIC._conduction_laplacian_gain(model.g) /
+           Q(density)
 end
 
 _pencil_conduction_active(model) =
@@ -455,17 +509,22 @@ _pencil_conduction_active(model) =
 function _pencil_conduction_limit!(model::DistributedHybrid{T}, h, context) where {T}
     _pencil_conduction_active(model) || return nothing
     comm = model.g.fft.comm
-    local_min = HybridPlasmaPIC._mpi_collective_stage(comm, context, "conduction minimum density") do
-        minimum(parent(model._candidate.n); init = T(Inf))
-    end
+    local_min =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "conduction minimum density") do
+            minimum(parent(model._candidate.n); init = T(Inf))
+        end
     minimum_density = MPI.Allreduce(local_min, MPI.MIN, comm)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "pure conduction subcycle bound") do
-        isfinite(minimum_density) && minimum_density > 0 && isfinite(h) && h > 0 ||
-            throw(ArgumentError("distributed conduction requires finite positive density and substep"))
+        isfinite(minimum_density) && minimum_density > 0 && isfinite(h) && h > 0 || throw(
+            ArgumentError("distributed conduction requires finite positive density and substep"),
+        )
         Q = HybridPlasmaPIC._exact_rational
         limit = Q(HybridPlasmaPIC._integrator_real_axis_limit(:rk4))
-        Q(h) * _pencil_conduction_decay(model, minimum_density) < limit ||
-            throw(ArgumentError("distributed conduction substep violates the strict pure-diffusion RK4 bound"))
+        Q(h) * _pencil_conduction_decay(model, minimum_density) < limit || throw(
+            ArgumentError(
+                "distributed conduction substep violates the strict pure-diffusion RK4 bound",
+            ),
+        )
         nothing
     end
 end
@@ -480,11 +539,18 @@ end
 
 function _pencil_resistive_limit!(model, h, context)
     iszero(model.η) && return nothing
-    return HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "pure resistive subcycle bound") do
+    return HybridPlasmaPIC._mpi_collective_stage(
+        model.g.fft.comm,
+        context,
+        "pure resistive subcycle bound",
+    ) do
         Q = HybridPlasmaPIC._exact_rational
         limit = Q(HybridPlasmaPIC._integrator_real_axis_limit(:rk4))
-        Q(h) * _pencil_resistive_decay(model) < limit ||
-            throw(ArgumentError("distributed resistive substep violates the strict pure-diffusion RK4 bound"))
+        Q(h) * _pencil_resistive_decay(model) < limit || throw(
+            ArgumentError(
+                "distributed resistive substep violates the strict pure-diffusion RK4 bound",
+            ),
+        )
         nothing
     end
 end

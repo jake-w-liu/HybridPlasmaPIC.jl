@@ -58,8 +58,7 @@ function _radiation_native_constants(::Type{W}, ::Type{T}, K, dt, c) where {W,T}
     budget = W(_RADIATION_BUDGET_EPS) * W(eps(T)) / W(1.09)
     # Kdt normal keeps its relative rounding u. c² ≥ 4·floatmin/eps keeps c2lo exact and the
     # squares' underflow (absolute u·floatmin each) below u²·c² in r.
-    usable = floatmin(W) <= Kdt <= floatmax(W) &&
-             4 * floatmin(W) / eps(W) <= c2 <= floatmax(W) / 4
+    usable = floatmin(W) <= Kdt <= floatmax(W) && 4 * floatmin(W) / eps(W) <= c2 <= floatmax(W) / 4
     return (; Kdt, c2, c2lo, half_c2 = c2 / 2, invc2 = inv(c2), invc = inv(cw), budget, usable)
 end
 
@@ -218,7 +217,13 @@ function _radiation_scaled_constants(K, dt, c)
     c2 = _eft_two_product(ĉ, ĉ)
     mK, eK = frexp(Float64(K))
     md, ed = frexp(Float64(dt))
-    return (; kc, c2, invc2 = _dd_div((1.0, 0.0), c2), Kdt = _eft_two_product(mK, md), eKdt = eK + ed)
+    return (;
+        kc,
+        c2,
+        invc2 = _dd_div((1.0, 0.0), c2),
+        Kdt = _eft_two_product(mK, md),
+        eKdt = eK + ed,
+    )
 end
 
 function _radiation_scaled(E, B, constants)

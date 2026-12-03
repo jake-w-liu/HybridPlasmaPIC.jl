@@ -1,20 +1,27 @@
 function _ye_thermal_configuration(::Type{T}, input, boundary) where {T}
     input === nothing && return nothing
     boundary === :open || throw(ArgumentError("thermal_inflow requires particle_boundary=:open"))
-    input isa NamedTuple && haskey(input, :seed) && haskey(input, :sources) &&
+    input isa NamedTuple &&
+        haskey(input, :seed) &&
+        haskey(input, :sources) &&
         all(k -> k in (:seed, :sources, :max_births), keys(input)) ||
         throw(ArgumentError("thermal_inflow requires seed and sources, with optional max_births"))
     input.seed isa Integer || throw(ArgumentError("thermal inflow seed must be an integer"))
     seed = _nonnegative_uint64("thermal inflow seed", input.seed)
-    max_births = _require_positive_intlike("thermal inflow max_births", get(input, :max_births, 4096))
+    max_births =
+        _require_positive_intlike("thermal inflow max_births", get(input, :max_births, 4096))
     input.sources isa Union{Tuple,AbstractVector} && !isempty(input.sources) ||
         throw(ArgumentError("thermal inflow requires an ordered nonempty list of sources"))
     input.sources isa AbstractVector && Base.require_one_based_indexing(input.sources)
     sources = map(Tuple(input.sources)) do source
         required = (:population, :side, :flux, :weight, :temperature)
-        source isa NamedTuple && all(k -> haskey(source, k), required) &&
-            all(k -> k in (required..., :drift, :tag), keys(source)) ||
-            throw(ArgumentError("thermal inflow source requires population, side, flux, weight and temperature"))
+        source isa NamedTuple &&
+            all(k -> haskey(source, k), required) &&
+            all(k -> k in (required..., :drift, :tag), keys(source)) || throw(
+            ArgumentError(
+                "thermal inflow source requires population, side, flux, weight and temperature",
+            ),
+        )
         source.population isa Integer && 1 <= source.population <= typemax(Int) ||
             throw(ArgumentError("thermal inflow population must be a positive Int index"))
         side = source.side === :left ? 1 : source.side === :right ? 2 : 0
@@ -24,19 +31,30 @@ function _ye_thermal_configuration(::Type{T}, input, boundary) where {T}
         source.weight isa Real && isfinite(source.weight) && _stored_positive(source.weight) ||
             throw(ArgumentError("thermal marker weight must be finite and positive"))
         weight = _require_finite_positive_real("thermal marker weight", source.weight, T)
-        source.temperature isa NTuple{3,Real} && all(x -> isfinite(x) && _stored_positive(x), source.temperature) ||
-            throw(ArgumentError("thermal inflow requires three finite positive thermal energies"))
-        temperature = map(x -> _require_finite_positive_real("thermal inflow temperature", x, T), source.temperature)
+        source.temperature isa NTuple{3,Real} &&
+            all(x -> isfinite(x) && _stored_positive(x), source.temperature) || throw(
+            ArgumentError("thermal inflow requires three finite positive thermal energies"),
+        )
+        temperature = map(
+            x -> _require_finite_positive_real("thermal inflow temperature", x, T),
+            source.temperature,
+        )
         drift = get(source, :drift, (zero(T), zero(T)))
-        drift isa NTuple{2,Real} && all(isfinite, drift) ||
-            throw(ArgumentError("thermal inflow drift requires finite tangential y and z velocities"))
+        drift isa NTuple{2,Real} && all(isfinite, drift) || throw(
+            ArgumentError("thermal inflow drift requires finite tangential y and z velocities"),
+        )
         drift = map(x -> _require_finite_real("thermal inflow drift", x, T), drift)
         tag = get(source, :tag, UInt32(0))
         tag isa Integer && 0 <= tag <= typemax(UInt32) ||
             throw(ArgumentError("thermal inflow tag must fit in UInt32"))
         return (
-            population = Int(source.population), side, flux = _exact_rational(source.flux),
-            weight, temperature, drift, tag = UInt32(tag),
+            population = Int(source.population),
+            side,
+            flux = _exact_rational(source.flux),
+            weight,
+            temperature,
+            drift,
+            tag = UInt32(tag),
         )
     end
     return (; seed, max_births, sources)
@@ -94,19 +112,25 @@ function _ye_thermal_velocity(::Type{T}, seed, source, channel, draw, mass) wher
     normal = source.side == 1 ? speed : -speed
     tangent = ntuple(2) do d
         unit = Random.randn(rng, Float64)
-        magnitude = _sqrt_from_exact(T, Q(unit)^2 * temperature[d + 1] / mass)
-        isfinite(magnitude) || throw(ArgumentError("thermal inflow tangential sample is unrepresentable"))
+        magnitude = _sqrt_from_exact(T, Q(unit)^2 * temperature[d+1] / mass)
+        isfinite(magnitude) ||
+            throw(ArgumentError("thermal inflow tangential sample is unrepresentable"))
         centered = signbit(unit) ? -magnitude : magnitude
         iszero(source.drift[d]) && return centered
         velocity = _from_exact(T, Q(centered) + Q(source.drift[d]))
-        isfinite(velocity) || throw(ArgumentError("thermal inflow drifted sample is unrepresentable"))
+        isfinite(velocity) ||
+            throw(ArgumentError("thermal inflow drifted sample is unrepresentable"))
         return velocity
     end
     return (normal, tangent...)
 end
 
 function _ye_thermal_opening_rows(
-    st::YeeElectromagneticPIC{T}, schedule, species, duration, previous_id,
+    st::YeeElectromagneticPIC{T},
+    schedule,
+    species,
+    duration,
+    previous_id,
 ) where {T}
     thermal = st._thermal_inflow
     count = sum(channel -> channel.count - channel.previous, schedule)
@@ -119,11 +143,16 @@ function _ye_thermal_opening_rows(
     sizehint!(rows, Int(count))
     for (channel, (source, phase)) in enumerate(zip(thermal.sources, schedule))
         mass = _exact_rational(species[source.population].m)
-        for draw in (phase.previous + 1):phase.count
+        for draw = (phase.previous+1):phase.count
             previous_id += one(UInt64)
             velocity = _ye_thermal_velocity(T, thermal.seed, source, channel, draw, mass)
             row = _YeeEMOpeningParticle{T}(
-                source.population, source.side, previous_id, source.tag, source.weight, velocity,
+                source.population,
+                source.side,
+                previous_id,
+                source.tag,
+                source.weight,
+                velocity,
             )
             _ye_opening_endpoint(st, row, duration)
             push!(rows, row)
@@ -149,20 +178,27 @@ function _ye_validate_thermal_ledger(st, ledger, species, step, dt; replay)
         face_counts[side] += phase.count
         face_charges[side] += charge
     end
-    counts == ledger.population_counts && charges == ledger.population_charges &&
-        Tuple(face_counts) == ledger.total.count && Tuple(face_charges) == ledger.total.charge ||
+    counts == ledger.population_counts &&
+        charges == ledger.population_charges &&
+        Tuple(face_counts) == ledger.total.count &&
+        Tuple(face_charges) == ledger.total.charge ||
         throw(ArgumentError("thermal inflow inventory differs from its fixed flux schedule"))
     recent = sum(channel -> channel.count - channel.previous, schedule)
     actual = ledger.last === nothing ? 0 : length(ledger.last.particles)
-    actual == recent && actual <= thermal.max_births ||
-        throw(ArgumentError("thermal inflow latest birth count differs from its fixed flux schedule"))
+    actual == recent && actual <= thermal.max_births || throw(
+        ArgumentError("thermal inflow latest birth count differs from its fixed flux schedule"),
+    )
     replay && step > 0 && _ye_thermal_velocity_support(st, species, duration)
     if replay && actual > 0
         prior_id = ledger.last_id - UInt64(actual)
         expected = _ye_thermal_opening_rows(st, schedule, species, duration, prior_id)
         for (saved, row) in zip(ledger.last.particles, expected)
-            all(name -> isequal(getfield(saved, name), getfield(row, name)), fieldnames(typeof(row))) ||
-                throw(ArgumentError("thermal inflow opening sample differs from deterministic replay"))
+            all(
+                name -> isequal(getfield(saved, name), getfield(row, name)),
+                fieldnames(typeof(row)),
+            ) || throw(
+                ArgumentError("thermal inflow opening sample differs from deterministic replay"),
+            )
         end
     end
     return nothing

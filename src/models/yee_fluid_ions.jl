@@ -41,7 +41,12 @@ function _yee_fluid_ions(g::YeeGrid{1,T}, species, shape) where {T}
     candidate = _yee_fluid_ion_copy(live, T)
     exact() = zeros(_YeeColdElectronQ, only(g.n))
     return _YeeFluidIons(
-        shape, _yee_fluid_ion_binding(live), live, candidate, exact(), exact(),
+        shape,
+        _yee_fluid_ion_binding(live),
+        live,
+        candidate,
+        exact(),
+        exact(),
         ntuple(_ -> exact(), 3),
         Ref{Union{Nothing,_YeeFluidIonHistory}}(nothing),
     )
@@ -49,8 +54,9 @@ end
 
 function _validate_yee_fluid_ions(species, g::YeeGrid{1,T}) where {T}
     for ps in species
-        ps isa _ElectrostaticHostParticle{1,T} ||
-            throw(ArgumentError("mobile ions require grid-precision ordinary Vector particle storage"))
+        ps isa _ElectrostaticHostParticle{1,T} || throw(
+            ArgumentError("mobile ions require grid-precision ordinary Vector particle storage"),
+        )
         _check_particle_storage_axes(ps)
         _validated_charge_mass(ps)
         _stored_positive(ps.q) || throw(ArgumentError("mobile ion charge must be positive"))
@@ -73,7 +79,9 @@ _yee_fluid_ion_binding(species) =
 
 _yee_fluid_ion_storage(::Nothing, arrays) = nothing
 function _yee_fluid_ion_storage(ions::_YeeFluidIons, arrays)
-    _yee_fluid_ion_binding(ions.species) == ions.binding == _yee_fluid_ion_binding(ions.candidate) ||
+    _yee_fluid_ion_binding(ions.species) ==
+    ions.binding ==
+    _yee_fluid_ion_binding(ions.candidate) ||
         throw(ArgumentError("mobile ion population counts, charges and masses are fixed"))
     grids = (ions.before, ions.after, ions.impulse...)
     n = length(first(arrays))
@@ -135,15 +143,27 @@ function _yee_fluid_ion_force(fields, position, g, width, dx)
     return (e1, e2, e3), (b1, b2, b3)
 end
 
-function _yee_fluid_ion_kick!(dest, ps, p, fields, g, width, dx, factor, dt, charge, ::Type{T}) where {T}
+function _yee_fluid_ion_kick!(
+    dest,
+    ps,
+    p,
+    fields,
+    g,
+    width,
+    dx,
+    factor,
+    dt,
+    charge,
+    ::Type{T},
+) where {T}
     Q = _exact_rational
     x = Q(ps.x[1][p])
     v = ntuple(c -> Q(ps.v[c][p]), 3)
     e, b = _yee_fluid_ion_force(fields, x, g, width, dx)
     result = first(_boris_kick_parts(v..., e..., b..., factor, dt))
-    for c in 1:3
-        dest.v[c][p] = result[c] == v[c] ? ps.v[c][p] :
-                       _cold_represent(T, result[c], "mobile ion velocity")
+    for c = 1:3
+        dest.v[c][p] =
+            result[c] == v[c] ? ps.v[c][p] : _cold_represent(T, result[c], "mobile ion velocity")
     end
     # The Cayley magnetic rotation does zero work on its centered velocity.
     return charge * dt * sum(c -> e[c] * (v[c] + result[c]), 1:3) / 2
@@ -161,7 +181,19 @@ function _yee_fluid_ion_drift!(ions::_YeeFluidIons{T}, fields, g, h, dx) where {
         for p in eachindex(ps.weight)
             charge = Q(ps.q) * Q(ps.weight[p])
             work += _cold_sample(
-                _yee_fluid_ion_kick!(candidate, ps, p, fields, g, width, dx, factor, h / 2, charge, T),
+                _yee_fluid_ion_kick!(
+                    candidate,
+                    ps,
+                    p,
+                    fields,
+                    g,
+                    width,
+                    dx,
+                    factor,
+                    h / 2,
+                    charge,
+                    T,
+                ),
             )
             x = Q(ps.x[1][p])
             path = _periodic_represented_lift(x + h * Q(candidate.v[1][p]), only(g.L))
@@ -197,15 +229,24 @@ end
 
 function _yee_fluid_sum_impulses!(model::YeeColdElectronFluid{T}, ions, h, mass, q) where {T}
     stage = model._stage
-    for c in 1:3, i in eachindex(stage.impulse[c])
+    for c = 1:3, i in eachindex(stage.impulse[c])
         electron = _yee_fluid_electron_impulse(stage, c, i, q, h, mass)
-        stage.impulse[c][i] = _cold_represent(T, electron + ions.impulse[c][i], "combined current impulse")
+        stage.impulse[c][i] =
+            _cold_represent(T, electron + ions.impulse[c][i], "combined current impulse")
     end
     return nothing
 end
 
 function _yee_fluid_ion_finish!(
-    model::YeeColdElectronFluid{T}, ions, old_energy, first_work, total_source, h, dx, mass, q,
+    model::YeeColdElectronFluid{T},
+    ions,
+    old_energy,
+    first_work,
+    total_source,
+    h,
+    dx,
+    mass,
+    q,
 ) where {T}
     g, stage = model.g, model._stage
     Q = _exact_rational
@@ -216,13 +257,25 @@ function _yee_fluid_ion_finish!(
         for p in eachindex(ps.weight)
             charge = Q(ps.q) * Q(ps.weight[p])
             work += _cold_sample(
-                _yee_fluid_ion_kick!(ps, ps, p, stage.fields, g, width, dx, factor, h / 2, charge, T),
+                _yee_fluid_ion_kick!(
+                    ps,
+                    ps,
+                    p,
+                    stage.fields,
+                    g,
+                    width,
+                    dx,
+                    factor,
+                    h / 2,
+                    charge,
+                    T,
+                ),
             )
         end
     end
     delta = _kinetic_energy_rational(ions.candidate) - old_energy
     ion_current = electron_current = zero(_YeeColdElectronQ)
-    for c in 1:3, i in eachindex(stage.impulse[c])
+    for c = 1:3, i in eachindex(stage.impulse[c])
         mean = (Q(model.fields.E[c][i]) + Q(stage.fields.E[c][i])) / 2
         ion_current += mean * ions.impulse[c][i]
         electron_current += mean * _yee_fluid_electron_impulse(stage, c, i, q, h, mass)
@@ -230,7 +283,11 @@ function _yee_fluid_ion_finish!(
     ion_current *= dx
     electron_current *= dx
     last = _YeeFluidIonWork((
-        delta, work, delta - work, ion_current, electron_current,
+        delta,
+        work,
+        delta - work,
+        ion_current,
+        electron_current,
         total_source - ion_current - electron_current,
     ))
     old = ions.history[]
@@ -263,7 +320,8 @@ function yee_fluid_ions(model::YeeColdElectronFluid{T}) where {T}
     _cold_acquire(model)
     try
         ions = model._ions
-        ions === nothing && throw(ArgumentError("this electron fluid has no mobile ion populations"))
+        ions === nothing &&
+            throw(ArgumentError("this electron fluid has no mobile ion populations"))
         return _yee_fluid_ion_copy(ions.species, T)
     finally
         _cold_release(model)
@@ -274,16 +332,22 @@ function _yee_fluid_ion_diagnostics(base, ions)
     history = ions.history[]
     kinetic = _yee_fluid_live_ion_energy(ions)
     function combined(work, ion)
-        return merge(work, (
-            force_source_residual = work.force_source_residual + ion.lorentz_work,
-            physical_total_change = work.physical_total_change + ion.kinetic_change,
-        ))
+        return merge(
+            work,
+            (
+                force_source_residual = work.force_source_residual + ion.lorentz_work,
+                physical_total_change = work.physical_total_change + ion.kinetic_change,
+            ),
+        )
     end
-    return merge(base, (
-        ion_kinetic_energy = kinetic,
-        ion_last = deepcopy(history.last),
-        ion_cumulative = deepcopy(history.cumulative),
-        last = combined(base.last, history.last),
-        cumulative = combined(base.cumulative, history.cumulative),
-    ))
+    return merge(
+        base,
+        (
+            ion_kinetic_energy = kinetic,
+            ion_last = deepcopy(history.last),
+            ion_cumulative = deepcopy(history.cumulative),
+            last = combined(base.last, history.last),
+            cumulative = combined(base.cumulative, history.cumulative),
+        ),
+    )
 end

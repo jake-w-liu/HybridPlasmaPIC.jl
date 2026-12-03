@@ -10,8 +10,21 @@ end
 end
 
 function _mhy_push!(
-    flag, count, new_x, new_v, midpoint, x, v, fields_E, fields_B,
-    half_kick, h, L, dx, n, ::Val{prime},
+    flag,
+    count,
+    new_x,
+    new_v,
+    midpoint,
+    x,
+    v,
+    fields_E,
+    fields_B,
+    half_kick,
+    h,
+    L,
+    dx,
+    n,
+    ::Val{prime},
 ) where {prime}
     p = _mes_index()
     if p <= count && !_mes_failed(flag)
@@ -27,12 +40,14 @@ function _mhy_push!(
             velocity = (v[1][p], v[2][p], v[3][p])
             ops = _MetalYeeBorisOps(flag)
             if prime
-                velocity = first(_MES._euler_kick_parts(velocity..., E..., B..., half_kick, Val(:prime), ops))
+                velocity = first(
+                    _MES._euler_kick_parts(velocity..., E..., B..., half_kick, Val(:prime), ops),
+                )
             end
             # Setting the DAG's duration to 2 leaves the already rounded q*h/(2m).
-            velocity = first(_MES._boris_kick_parts(
-                velocity..., E..., B..., half_kick, 2.0f0, Val(false), ops,
-            ))
+            velocity = first(
+                _MES._boris_kick_parts(velocity..., E..., B..., half_kick, 2.0f0, Val(false), ops),
+            )
             shift = _MES._scalar_mul(ops, h, velocity[1])
             if !(abs(shift) < L)
                 _mes_mark!(flag)
@@ -42,8 +57,15 @@ function _mhy_push!(
             mid_actual = _MES._scalar_add(ops, position, _MES._scalar_mul(ops, 0.5f0, shift))
             finish, _, ok1 = _mes_wrap(end_actual, L)
             middle, _, ok2 = _mes_wrap(mid_actual, L)
-            if !(ok1 && ok2 && _mes_supported(finish) && _mes_supported(middle) &&
-                 0 <= finish < L && 0 <= middle < L && all(_mes_supported, velocity))
+            if !(
+                ok1 &&
+                ok2 &&
+                _mes_supported(finish) &&
+                _mes_supported(middle) &&
+                0 <= finish < L &&
+                0 <= middle < L &&
+                all(_mes_supported, velocity)
+            )
                 _mes_mark!(flag)
                 return nothing
             end
@@ -66,9 +88,16 @@ function _mhy_predict!(flag, count, out, v, x, fields_E, fields_B, half_kick, dx
             E = _mhy_gather(flag, fields_E, i, j, fraction)
             B = _mhy_gather(flag, fields_B, i, j, fraction)
             velocity = (v[1][p], v[2][p], v[3][p])
-            value = first(_MES._euler_kick_parts(
-                velocity..., E..., B..., half_kick, Val(:predict), _MetalYeeBorisOps(flag),
-            ))
+            value = first(
+                _MES._euler_kick_parts(
+                    velocity...,
+                    E...,
+                    B...,
+                    half_kick,
+                    Val(:predict),
+                    _MetalYeeBorisOps(flag),
+                ),
+            )
             all(_mes_supported, value) || _mes_mark!(flag)
             out[1][p], out[2][p], out[3][p] = value
         end
@@ -88,7 +117,7 @@ function _mhy_deposit!(flag, count, raw, x, v, weight, dx, n)
             amplitude = weight[p]
             ops = _MetalYeeBorisOps(flag)
             factors = (amplitude, ntuple(c -> _MES._scalar_mul(ops, amplitude, v[c][p]), Val(3))...)
-            for c in 1:4
+            for c = 1:4
                 left = _MES._scalar_mul(ops, factors[c], 1.0f0 - fraction)
                 right = _MES._scalar_mul(ops, factors[c], fraction)
                 _mes_scatter!(flag, raw[c], i, left)
@@ -103,7 +132,7 @@ function _mhy_accumulate!(flag, count, out, raw, q, dx)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         ops = _MetalYeeBorisOps(flag)
-        @inbounds for c in 1:4
+        @inbounds for c = 1:4
             value = _MES._scalar_div(ops, raw[c][i], dx)
             out[c][i] = _MES._charge_moment_parts(out[c][i], q, value, ops).value
         end
@@ -121,7 +150,7 @@ function _mhy_normalize!(flag, count, n, ui, nfloor)
         end
         ops = _MetalYeeBorisOps(flag)
         inverse = _MES._hybrid_density_inverse(density, Float32, ops)
-        @inbounds for c in 1:3
+        @inbounds for c = 1:3
             ui[c][i] = _MES._ion_moment_value(ui[c][i], inverse, ops)
         end
     end
@@ -153,9 +182,51 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv)
             inverse, pressure = ninv[i], gradp[i]
             z = 0.0f0
             ops = _MetalYeeBorisOps(flag)
-            ex = _MES._ohm_scalar_native(u[2], u[3], b[2], b[3], j[2], j[3], inverse, z, j[1], z, z, pressure, ops)
-            ey = _MES._ohm_scalar_native(u[3], u[1], b[3], b[1], j[3], j[1], inverse, z, j[2], z, z, nothing, ops)
-            ez = _MES._ohm_scalar_native(u[1], u[2], b[1], b[2], j[1], j[2], inverse, z, j[3], z, z, nothing, ops)
+            ex = _MES._ohm_scalar_native(
+                u[2],
+                u[3],
+                b[2],
+                b[3],
+                j[2],
+                j[3],
+                inverse,
+                z,
+                j[1],
+                z,
+                z,
+                pressure,
+                ops,
+            )
+            ey = _MES._ohm_scalar_native(
+                u[3],
+                u[1],
+                b[3],
+                b[1],
+                j[3],
+                j[1],
+                inverse,
+                z,
+                j[2],
+                z,
+                z,
+                nothing,
+                ops,
+            )
+            ez = _MES._ohm_scalar_native(
+                u[1],
+                u[2],
+                b[1],
+                b[2],
+                j[1],
+                j[2],
+                inverse,
+                z,
+                j[3],
+                z,
+                z,
+                nothing,
+                ops,
+            )
             for (c, value) in enumerate((ex, ey, ez))
                 !value.needs_completion && _mes_supported(value.value) || _mes_mark!(flag)
                 E[c][i] = value.value
@@ -176,7 +247,7 @@ function _mhy_affine!(flag, count, out, initial, rates, op)
         ops = _MetalYeeBorisOps(flag)
         @inbounds begin
             out[1][i] = initial[1][i]
-            for c in 2:3
+            for c = 2:3
                 value = _mhy_affine(ops, op, initial[c][i], map(rate -> rate[c][i], rates))
                 value.resolved && _mes_supported(value.value) || _mes_mark!(flag)
                 out[c][i] = value.value
@@ -189,8 +260,10 @@ end
 function _mhy_axial_and_density!(flag, count, Bx, n, nfloor)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
-        @inbounds valid = _mes_supported(Bx[i]) && Bx[i] == Bx[1] &&
-                          (n === nothing || (_mes_supported(n[i]) && n[i] >= nfloor))
+        @inbounds valid =
+            _mes_supported(Bx[i]) &&
+            Bx[i] == Bx[1] &&
+            (n === nothing || (_mes_supported(n[i]) && n[i] >= nfloor))
         valid || _mes_mark!(flag)
     end
     return nothing

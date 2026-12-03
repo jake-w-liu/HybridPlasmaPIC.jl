@@ -1,8 +1,20 @@
 import Serialization
 
 const _MES_PAYLOAD_KEYS = (
-    :integrator, :schema, :configuration, :phase, :initialized, :time, :step, :last_dt,
-    :species, :fields, :previous, :previous_vx, :last_impulse, :runtime,
+    :integrator,
+    :schema,
+    :configuration,
+    :phase,
+    :initialized,
+    :time,
+    :step,
+    :last_dt,
+    :species,
+    :fields,
+    :previous,
+    :previous_vx,
+    :last_impulse,
+    :runtime,
 )
 const _MES_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
@@ -13,35 +25,38 @@ function _mes_host_keys(s, expected)
 end
 
 function _mes_host_vector(a, ::Type{T}, n) where {T}
-    a isa Vector{T} && length(a) == n ||
-        throw(ArgumentError("Metal electrostatic checkpoint requires ordinary matching CPU vectors"))
+    a isa Vector{T} && length(a) == n || throw(
+        ArgumentError("Metal electrostatic checkpoint requires ordinary matching CPU vectors"),
+    )
     return nothing
 end
 
 function _mes_host_physical(arrays, n; owner = "Metal electrostatic checkpoint")
     for a in arrays
         _mes_host_vector(a, Float32, n)
-        all(_mes_supported, a) ||
-            throw(ArgumentError("$owner physical data exceed native range"))
+        all(_mes_supported, a) || throw(ArgumentError("$owner physical data exceed native range"))
     end
     return nothing
 end
 
 function _mes_host_state(s, st)
     _mes_host_keys(s, _MES_PAYLOAD_KEYS)
-    s.integrator === :metal_electrostatic_d1 && s.schema === 1 &&
+    s.integrator === :metal_electrostatic_d1 &&
+        s.schema === 1 &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported Metal electrostatic checkpoint family, schema or phase"))
     cfg = st.configuration
     typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
         throw(ArgumentError("Metal electrostatic checkpoint fixed configuration differs"))
     _mes_phase(s.initialized, s.time, s.step, s.last_dt, cfg.dt)
-    isequal(s.time, _MES._fixed_step_replayed_time(cfg.dt, s.step)) ||
-        throw(ArgumentError("Metal electrostatic checkpoint time differs from its fixed step history"))
+    isequal(s.time, _MES._fixed_step_replayed_time(cfg.dt, s.step)) || throw(
+        ArgumentError("Metal electrostatic checkpoint time differs from its fixed step history"),
+    )
     _mes_host_keys(s.runtime, (:julia, :metal, :device))
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("Metal electrostatic checkpoint requires runtime provenance strings"))
-    s.species isa Vector && s.previous_vx isa Vector &&
+    s.species isa Vector &&
+        s.previous_vx isa Vector &&
         length(s.species) == length(s.previous_vx) == length(st.species) ||
         throw(ArgumentError("Metal electrostatic checkpoint population order differs"))
 
@@ -54,12 +69,15 @@ function _mes_host_state(s, st)
         _mes_host_keys(ps, _MES_PARTICLE_KEYS)
         ps.q isa Float32 && ps.m isa Float32 && isequal((ps.q, ps.m), cfg.species[i]) ||
             throw(ArgumentError("Metal electrostatic checkpoint original particle factors differ"))
-        ps.x isa Tuple{Vector{Float32}} && ps.v isa NTuple{3,Vector{Float32}} &&
-            ps.weight isa Vector{Float32} ||
-            throw(ArgumentError("Metal electrostatic checkpoint requires ordinary CPU particle storage"))
+        ps.x isa Tuple{Vector{Float32}} &&
+            ps.v isa NTuple{3,Vector{Float32}} &&
+            ps.weight isa Vector{Float32} || throw(
+            ArgumentError("Metal electrostatic checkpoint requires ordinary CPU particle storage"),
+        )
         n = length(ps.weight)
-        0 <= n <= _MES_PARTICLE_LIMIT ||
-            throw(ArgumentError("Metal electrostatic checkpoint particle count exceeds its index range"))
+        0 <= n <= _MES_PARTICLE_LIMIT || throw(
+            ArgumentError("Metal electrostatic checkpoint particle count exceeds its index range"),
+        )
         old = s.previous_vx[i]
         physical = (ps.x..., ps.v..., ps.weight, old)
         _mes_host_physical(physical, n)
@@ -68,14 +86,18 @@ function _mes_host_state(s, st)
         all(x -> 0 <= x < only(cfg.L), only(ps.x)) && all(>=(0), ps.weight) ||
             throw(ArgumentError("Metal electrostatic checkpoint positions or weights are invalid"))
         if iszero(s.step)
-            isequal(ps.v[1], old) ||
-                throw(ArgumentError("unstepped Metal electrostatic history differs from loaded velocity"))
+            isequal(ps.v[1], old) || throw(
+                ArgumentError("unstepped Metal electrostatic history differs from loaded velocity"),
+            )
         end
         append!(arrays, (physical..., ps.id, ps.tag))
     end
     if iszero(s.step)
-        isequal(s.fields, s.previous) && all(iszero, s.last_impulse) ||
-            throw(ArgumentError("unstepped Metal electrostatic history must have identical fields and zero impulse"))
+        isequal(s.fields, s.previous) && all(iszero, s.last_impulse) || throw(
+            ArgumentError(
+                "unstepped Metal electrostatic history must have identical fields and zero impulse",
+            ),
+        )
     end
     for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
@@ -88,8 +110,13 @@ _MES._validate_checkpoint_state(s, st::_ResidentMetalES) = _mes_host_state(s, st
 
 _mes_snapshot_fields(f) = (rho = Array(f.rho), Ex = Array(f.Ex))
 _mes_snapshot_particle(ps) = (
-    x = map(Array, ps.x), v = map(Array, ps.v), weight = Array(ps.weight),
-    id = Array(ps.id), tag = Array(ps.tag), q = ps.q, m = ps.m,
+    x = map(Array, ps.x),
+    v = map(Array, ps.v),
+    weight = Array(ps.weight),
+    id = Array(ps.id),
+    tag = Array(ps.tag),
+    q = ps.q,
+    m = ps.m,
 )
 
 function _mes_snapshot_locked(st, species)
@@ -101,13 +128,24 @@ function _mes_snapshot_locked(st, species)
         version isa VersionNumber ||
             throw(ArgumentError("Metal electrostatic runtime provenance is unavailable"))
         s = (
-            integrator = :metal_electrostatic_d1, schema = 1, configuration = st.configuration,
-            phase = :synchronized_integer, initialized = st.initialized,
-            time = st.time, step = st.step, last_dt = st.last_dt,
+            integrator = :metal_electrostatic_d1,
+            schema = 1,
+            configuration = st.configuration,
+            phase = :synchronized_integer,
+            initialized = st.initialized,
+            time = st.time,
+            step = st.step,
+            last_dt = st.last_dt,
             species = [_mes_snapshot_particle(ps) for ps in species],
-            fields = _mes_snapshot_fields(st.fields), previous = _mes_snapshot_fields(st.previous),
-            previous_vx = map(Array, st.previous_vx), last_impulse = Array(st.last_impulse),
-            runtime = (julia = string(VERSION), metal = string(version), device = string(st.device)),
+            fields = _mes_snapshot_fields(st.fields),
+            previous = _mes_snapshot_fields(st.previous),
+            previous_vx = map(Array, st.previous_vx),
+            last_impulse = Array(st.last_impulse),
+            runtime = (
+                julia = string(VERSION),
+                metal = string(version),
+                device = string(st.device),
+            ),
         )
         _mes_host_state(s, st)
         s
@@ -120,7 +158,10 @@ end
 Explicitly transfer the synchronized Metal phase and accepted prior fields,
 longitudinal velocities and current impulse to detached CPU arrays.
 """
-function _MES.metal_electrostatic_host_snapshot(st::_ResidentMetalES, species::AbstractVector = st.species)
+function _MES.metal_electrostatic_host_snapshot(
+    st::_ResidentMetalES,
+    species::AbstractVector = st.species,
+)
     _mes_acquire(st)
     try
         return _mes_snapshot_locked(st, species)
@@ -136,7 +177,10 @@ Report exact stored energy, charge continuity, zero-mean electrostatic
 Ampère consistency, and separate physical and gauge-projected source work
 from one explicit host snapshot.
 """
-function _MES.metal_electrostatic_host_diagnostics(st::_ResidentMetalES, species::AbstractVector = st.species)
+function _MES.metal_electrostatic_host_diagnostics(
+    st::_ResidentMetalES,
+    species::AbstractVector = st.species,
+)
     s = _MES.metal_electrostatic_host_snapshot(st, species)
     Q = _MES._exact_rational
     f, old, I = s.fields, s.previous, s.last_impulse
@@ -161,28 +205,39 @@ function _MES.metal_electrostatic_host_diagnostics(st::_ResidentMetalES, species
     electric = dx * _MES._field_square_sum_exact((f.Ex,)) / 2
     delta_electric = electric - dx * _MES._field_square_sum_exact((old.Ex,)) / 2
     populations = _MES.ParticleSet{1,Float32}[
-        _MES.ParticleSet{1,Float32}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m)
-        for r in s.species
+        _MES.ParticleSet{1,Float32}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species
     ]
     kinetic = _MES._kinetic_energy_rational(populations)
     delta_kinetic = zero(Rational{BigInt})
     for (ps, previous) in zip(s.species, s.previous_vx)
-        delta_kinetic += Q(ps.m) * sum(
-            (Q(ps.weight[i]) * (Q(ps.v[1][i])^2 - Q(previous[i])^2) for i in eachindex(previous));
-            init = zero(Rational{BigInt}),
-        ) / 2
+        delta_kinetic +=
+            Q(ps.m) * sum(
+                (
+                    Q(ps.weight[i]) * (Q(ps.v[1][i])^2 - Q(previous[i])^2) for
+                    i in eachindex(previous)
+                );
+                init = zero(Rational{BigInt}),
+            ) / 2
     end
     return (
-        time = s.time, step = s.step, phase = s.phase,
-        kinetic_energy = kinetic, electric_energy = electric, total_energy = kinetic + electric,
-        raw_grid_charge = dx * n * rho_mean, projected_mean_charge = rho_mean,
+        time = s.time,
+        step = s.step,
+        phase = s.phase,
+        kinetic_energy = kinetic,
+        electric_energy = electric,
+        total_energy = kinetic + electric,
+        raw_grid_charge = dx * n * rho_mean,
+        projected_mean_charge = rho_mean,
         electric_mean = _MES._exact_float_sum(f.Ex) / n,
         last_raw_charge_change = dx * n * (rho_mean - previous_rho_mean),
         last_projected_mean_impulse = impulse_mean,
-        projected_gauss_error = gauss, last_charge_continuity_error = continuity,
+        projected_gauss_error = gauss,
+        last_charge_continuity_error = continuity,
         last_projected_ampere_error = ampere,
-        last_raw_source_work = raw_work, last_projected_source_work = projected_work,
-        last_electric_change = delta_electric, last_kinetic_change = delta_kinetic,
+        last_raw_source_work = raw_work,
+        last_projected_source_work = projected_work,
+        last_electric_change = delta_electric,
+        last_kinetic_change = delta_kinetic,
         last_field_work_residual = delta_electric + projected_work,
         last_particle_work_residual = delta_kinetic - raw_work,
         last_total_energy_change = delta_electric + delta_kinetic,
@@ -200,8 +255,13 @@ function _mes_restore!(st, species, saved)
     prepared = _mes_batch() do
         particles = _MESParticle[
             _MES.ParticleSet{1,Float32}(
-                map(_mes_upload, r.x), map(_mes_upload, r.v), _mes_upload(r.weight),
-                _mes_upload(r.id), _mes_upload(r.tag), r.q, r.m,
+                map(_mes_upload, r.x),
+                map(_mes_upload, r.v),
+                _mes_upload(r.weight),
+                _mes_upload(r.id),
+                _mes_upload(r.tag),
+                r.q,
+                r.m,
             ) for r in saved.species
         ]
         counts = Int[length(ps.weight) for ps in particles]
@@ -209,7 +269,12 @@ function _mes_restore!(st, species, saved)
         previous_vx = map(_mes_upload, saved.previous_vx)
         fields, previous = _mes_upload_fields(saved.fields), _mes_upload_fields(saved.previous)
         last_impulse = _mes_upload(saved.last_impulse)
-        arrays = Any[_mes_owned(st)..., _mes_arrays(fields)..., _mes_arrays(previous)..., last_impulse]
+        arrays = Any[
+            _mes_owned(st)...,
+            _mes_arrays(fields)...,
+            _mes_arrays(previous)...,
+            last_impulse,
+        ]
         for (ps, vx, w) in zip(particles, previous_vx, motion)
             append!(arrays, _mes_binding(ps))
             push!(arrays, vx)
@@ -219,7 +284,12 @@ function _mes_restore!(st, species, saved)
         fill!(st.flag, UInt32(0))
         _mes_validate_particles(st, particles)
         n = only(st.configuration.n)
-        _mes_launch!(st, _mes_validate_fields!, n, (_mes_arrays(fields)..., _mes_arrays(previous)..., last_impulse))
+        _mes_launch!(
+            st,
+            _mes_validate_fields!,
+            n,
+            (_mes_arrays(fields)..., _mes_arrays(previous)..., last_impulse),
+        )
         for vx in previous_vx
             _mes_launch!(st, _mes_validate_fields!, length(vx), (vx,))
         end
@@ -232,14 +302,27 @@ function _mes_restore!(st, species, saved)
         end
         _mes_ready!(st, "restored state")
         binding = [_mes_binding(ps) for ps in particles]
-        (; fields, previous, candidate = st.fields, previous_vx, motion, last_impulse,
-           counts, binding, time = saved.time, step = saved.step, last_dt = saved.last_dt)
+        (;
+            fields,
+            previous,
+            candidate = st.fields,
+            previous_vx,
+            motion,
+            last_impulse,
+            counts,
+            binding,
+            time = saved.time,
+            step = saved.step,
+            last_dt = saved.last_dt,
+        )
     end
     return _mes_commit!(st, prepared)
 end
 
 function _MES.save_checkpoint(
-    path::AbstractString, st::_ResidentMetalES, species::AbstractVector = st.species,
+    path::AbstractString,
+    st::_ResidentMetalES,
+    species::AbstractVector = st.species,
 )
     _mes_acquire(st)
     try
@@ -262,7 +345,10 @@ function _MES.load_checkpoint!(st::_ResidentMetalES, species::AbstractVector, pa
 end
 
 function _MES.archive_run(
-    path::AbstractString, st::_ResidentMetalES, species::AbstractVector = st.species; kwargs...,
+    path::AbstractString,
+    st::_ResidentMetalES,
+    species::AbstractVector = st.species;
+    kwargs...,
 )
     _mes_acquire(st)
     try
