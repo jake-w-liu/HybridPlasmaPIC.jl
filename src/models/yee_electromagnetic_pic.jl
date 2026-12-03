@@ -1751,8 +1751,8 @@ function _ye_cluster_drift!(
         interval > 0 && contact_time <= duration ||
             throw(ArgumentError("electromagnetic capture groups must advance within the drift"))
         finish = Vector{_YeeLayerQ}[
-            [points[j] + interval * Q(ps.v[1][j]) for j in eachindex(ps.x[1])]
-            for (ps, points) in zip(live, start)
+            [points[j] + interval * Q(ps.v[1][j]) for j in eachindex(ps.x[1])] for
+            (ps, points) in zip(live, start)
         ]
         arrivals, removed = _ye_stage_cluster(
             T,
@@ -1793,8 +1793,11 @@ function _ye_cluster_drift!(
         fields = output
         if contact_time < duration
             if fields === st._candidate
-                spare === nothing &&
-                    throw(ArgumentError("electromagnetic capture remainder requires detached field storage"))
+                spare === nothing && throw(
+                    ArgumentError(
+                        "electromagnetic capture remainder requires detached field storage",
+                    ),
+                )
                 output = spare
             else
                 output = st._candidate
