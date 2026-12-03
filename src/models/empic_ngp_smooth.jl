@@ -525,5 +525,3 @@ function _empic1d_ngp_reserve_trial!(meter, result)
     retained = plan === nothing ? result : (result, plan.crossings, plan.phase)
     return _ec_charge!(meter, :report_cells, _ec_report_cells(retained))
 end
-
-include("empic_ngp_macro.jl")
