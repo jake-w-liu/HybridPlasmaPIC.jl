@@ -384,5 +384,3 @@ function adaptive_yee_gather_magnetic(
     values = _ayt_values(face_fluxes, length(coupling.topology.faces))
     return _ayc_orbit_fields(coupling, nothing, values, path).magnetic
 end
-
-include("adaptive_yee_ion_orbit.jl")

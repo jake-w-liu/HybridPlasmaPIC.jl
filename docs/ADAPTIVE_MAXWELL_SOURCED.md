@@ -216,7 +216,7 @@ traces and stationary paths, and verify rejection of invalid endpoints.
 
 ## Prescribed periodic ion orbit
 
-`HybridPlasmaPIC.adaptive_yee_ion_orbit(coupling, electric, magnetic,
+`adaptive_yee_ion_orbit(coupling, electric, magnetic,
 position, velocity, charge, mass, dt; position_atol, velocity_atol,
 max_iterations)` advances one nonrelativistic ion in supplied fields on
 a fully periodic adaptive mesh. Supply its canonical position, velocity,
