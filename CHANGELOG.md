@@ -19,6 +19,15 @@ records scoped verification and remaining exact-revision acceptance gates.
   run and its refinement option are unchanged. A separate adaptive P2 contour
   calculation tests hidden phase turns after global trisection; its physical
   workers load the checked source of the original mesh, not the active package.
+- TPS verification now recounts the surface stability screen independently, checks
+  the coordinates used in the six surface figures, and validates measured contour
+  nodes, complete pulse histories and finite DMD profiles before reporting P2
+  results. Onset checks distinguish acoustic from other dielectric roots, require
+  the extrema measured on the selected preparation, and validate nonlinear work
+  before assigning a sign. Nonlinear restart requires a checkpoint from the same
+  run and Julia version; older checkpoints need their producing checkout. The
+  runners record Julia's active manifest and publish without replacing an existing
+  result.
 
 - Opt-in persistent `EMPIC`/`EMPIC1D` species schedules retain exact nondividing
   kick deadlines across macro steps, independently of actual field segments.

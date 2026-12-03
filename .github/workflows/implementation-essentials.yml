@@ -37,6 +37,7 @@ on:
           - open-hall-hybrid
           - format-candidate
           - source-representation
+          - tps-studies
 
 permissions:
   contents: read
@@ -88,6 +89,22 @@ jobs:
         with:
           version: ${{ matrix.julia-version }}
       - uses: julia-actions/cache@v2
+      - uses: actions/setup-python@v5
+        if: ${{ inputs.suite == 'tps-studies' }}
+        with:
+          python-version: '3.11'
+      - name: Check TPS readers and publication contracts
+        if: ${{ inputs.suite == 'tps-studies' }}
+        shell: bash
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          JULIA_NUM_THREADS: '1'
+        run: |
+          python -m pip install numpy scipy mpmath matplotlib
+          for dir in benchmark/tps_papers{,/forecast,/p2physics,/p2pulse,/prepare,/surfacewave,/trapped}; do
+            python -BO -m unittest discover -s "$dir" -p 'test_*.py' -v
+          done
       - name: Run existing essential regressions
         shell: bash
         env:
@@ -130,6 +147,9 @@ jobs:
               "rk4-affine" => ("test_rk4_original_duration.jl", "test_rk4_mixed_stability.jl", "test_transport_electrons.jl", "test_phase_helpers.jl"),
               "bounded-fields" => ("test_yee_particle_charge.jl", "test_bounded_maxwell.jl", "test_sourced_yee.jl", "test_sourced_yee_modes.jl", "test_sourced_yee_additional.jl"),
             )
+            if ENV["IMPLEMENTATION_SUITE"] == "tps-studies"
+              suites["tps-studies"] = Tuple(include(joinpath("test", "tps_study_files.jl")))
+            end
             if ENV["IMPLEMENTATION_SUITE"] == "bounded-fields"
               import JET
               println((julia = VERSION, purpose = :base_indexing_observation, acceptance = false))

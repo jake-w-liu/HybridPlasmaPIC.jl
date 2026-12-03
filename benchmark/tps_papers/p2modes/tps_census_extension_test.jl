@@ -82,5 +82,9 @@ function extension_test(dir)
 end
 
 @testset "tps_census_genuine_triadic_extension" begin
-    isempty(ARGS) ? mktempdir(extension_test) : extension_test(mkdir(only(ARGS)))
+    if !isempty(ARGS) && abspath(PROGRAM_FILE) == @__FILE__
+        extension_test(mkdir(only(ARGS)))
+    else
+        mktempdir(extension_test)
+    end
 end

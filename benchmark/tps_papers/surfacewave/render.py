@@ -6,6 +6,13 @@ import json
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from ..run_io import publish_directory
+else:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from run_io import publish_directory
+
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -216,8 +223,7 @@ def render(waves, peak, layer, requested):
                        'renderer_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                        'input_sha256': t.hashes, 'pdf_sha256': products}
             (stage/'receipt.json').write_text(json.dumps(receipt, indent=2, allow_nan=False) + '\n')
-            out.mkdir()  # Exclusively reserve even against an empty competing directory.
-            stage.replace(out)
+            publish_directory(stage, out)
         finally:
             for number in set(plt.get_fignums()) - previous_figures:
                 plt.close(number)
