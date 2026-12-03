@@ -49,7 +49,10 @@ const _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS =
 
 _ionizing_es_recombination_checkpoint_policy(::_IonizingESRecombination, ::Nothing) =
     (9, :cell_recombination_before_ionization_post_drift, _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS)
-function _ionizing_es_recombination_checkpoint_policy(rec::_IonizingESPartialRecombination, ::Nothing)
+function _ionizing_es_recombination_checkpoint_policy(
+    rec::_IonizingESPartialRecombination,
+    ::Nothing,
+)
     if rec.transport !== nothing
         return (
             11,
@@ -152,8 +155,7 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     rec = st.recombination
     rec === nothing && return state
     product_stock = st.product_stock
-    rec_version, rec_policy, _ =
-        _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
+    rec_version, rec_policy, _ = _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
     record = (
         integrator = :ionizing_espic,
         schema_version = rec_version,
@@ -351,8 +353,8 @@ function _validate_ionizing_es_checkpoint(
         _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
     end
     history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
-    feedback = product_stock === nothing ? nothing :
-               _ionizing_es_replay_products(st, s, recombination)
+    feedback =
+        product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
     last_stock, total_stock = if feedback !== nothing
         (feedback.last_stock, feedback.total_stock)
     elseif history === nothing
@@ -458,8 +460,7 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     rec = st.recombination
     rec === nothing && return _validate_ionizing_es_source_checkpoint(s, st, nothing)
     product_stock = st.product_stock
-    version, policy, expected =
-        _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
+    version, policy, expected = _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&

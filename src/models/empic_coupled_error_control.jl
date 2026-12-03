@@ -63,8 +63,20 @@ struct _EMPICCoupledPhase{T}
         radiation::_EMPICRadiationLedger,
     ) where {T}
         return new{T}(
-            time, elapsed, interval, last, next, next_h, initial_energy, field_defect,
-            particle_defect, coupling_defect, admission_control, costs, report, radiation,
+            time,
+            elapsed,
+            interval,
+            last,
+            next,
+            next_h,
+            initial_energy,
+            field_defect,
+            particle_defect,
+            coupling_defect,
+            admission_control,
+            costs,
+            report,
+            radiation,
         )
     end
 end

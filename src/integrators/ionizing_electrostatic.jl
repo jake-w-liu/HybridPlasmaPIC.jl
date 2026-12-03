@@ -1,9 +1,5 @@
 const _IonizingESQ = Rational{BigInt}
-const _IonizingESProductUse{T} = @NamedTuple{
-    product::Int,
-    before::NTuple{3,T},
-    after::NTuple{3,T},
-}
+const _IonizingESProductUse{T} = @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}}
 
 mutable struct _IonizingESProductStock{T}
     available::Vector{_IonizingESQ}
@@ -274,7 +270,15 @@ After redeposition they are back-primed into the carried velocity phase from the
 actual endpoint field, before publication. The source is a first-order split.
 """
 mutable struct IonizingElectrostaticPIC{
-    D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X,F<:Union{Nothing,_IonizingESProductStock{T}},
+    D,
+    T,
+    S<:ElectrostaticPIC{D,T},
+    P,
+    R,
+    E,
+    C,
+    X,
+    F<:Union{Nothing,_IonizingESProductStock{T}},
 }
     const inner::S
     const species::Vector{_ElectrostaticHostParticle{D,T}}
@@ -316,9 +320,7 @@ mutable struct IonizingElectrostaticPIC{
         rng::Random.Xoshiro,
         initial_counts::NTuple{2,Int},
         initial_nextid::UInt64,
-    ) where {
-        D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X,F<:Union{Nothing,_IonizingESProductStock{T}},
-    }
+    ) where {D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X,F<:Union{Nothing,_IonizingESProductStock{T}}}
         empty = _zero_ionizing_es_exchange()
         return new{D,T,S,P,R,E,C,X,F}(
             inner,
@@ -1222,7 +1224,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         product_update =
             product_stock === nothing ? nothing :
             _ionizing_es_prepare_product_update(
-                product_stock, debit, recombination_update, bath_work, total.events,
+                product_stock,
+                debit,
+                recombination_update,
+                bath_work,
+                total.events,
             )
         inventory_changed =
             last.events > 0 ||
@@ -1318,13 +1324,18 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
         history = st.stream_history
         stock = st.product_stock
         if stock !== nothing
-            return merge(diagnostic, (neutral_product_reuse = (
-                ionized_weight = st.total.neutral,
-                last_bath_work = stock.last_bath_work,
-                bath_work = stock.bath_work,
-                last_primary_lab_loss = st.last.kinetic_loss + stock.last_bath_work,
-                primary_lab_loss = st.total.kinetic_loss + stock.bath_work,
-            ),))
+            return merge(
+                diagnostic,
+                (
+                    neutral_product_reuse = (
+                        ionized_weight = st.total.neutral,
+                        last_bath_work = stock.last_bath_work,
+                        bath_work = stock.bath_work,
+                        last_primary_lab_loss = st.last.kinetic_loss + stock.last_bath_work,
+                        primary_lab_loss = st.total.kinetic_loss + stock.bath_work,
+                    ),
+                ),
+            )
         end
         if history !== nothing
             remaining = ntuple(length(st.neutral_streams)) do j

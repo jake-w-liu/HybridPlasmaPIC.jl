@@ -1,6 +1,7 @@
 function _ionizing_es_product_stock(::Type{T}, rec, neutral, drift, streams) where {T}
-    rec isa _IonizingESPartialRecombination && rec.transport !== nothing ||
-        throw(ArgumentError("neutral product reuse requires ballistic unequal-weight recombination"))
+    rec isa _IonizingESPartialRecombination && rec.transport !== nothing || throw(
+        ArgumentError("neutral product reuse requires ballistic unequal-weight recombination"),
+    )
     iszero(neutral) && all(iszero, drift) && streams === nothing ||
         throw(ArgumentError("neutral product reuse requires a product-only ionization stock"))
     q = zero(_IonizingESQ)
@@ -11,7 +12,10 @@ function _ionizing_es_product_velocity(st, event)
     Q = _exact_rational
     me, mi = map(factor -> Q(last(factor)), st.factors)
     momentum = _ionizing_es_product_momentum(
-        map(Q, event.electron_velocity), map(Q, event.ion_velocity), me, mi,
+        map(Q, event.electron_velocity),
+        map(Q, event.ion_velocity),
+        me,
+        mi,
     )
     return map(p -> p / (me + mi), momentum)
 end
@@ -40,8 +44,14 @@ function _ionizing_es_product_batch(
     end
     threshold = 2 * _exact_rational(st.E_iz) / _exact_rational(st.factors[1][2])
     return _IonizationProductBatch(
-        frames, velocities, rates, threshold, law,
-        Vector{_IonizingESQ}(undef, length(products)), Int[], products,
+        frames,
+        velocities,
+        rates,
+        threshold,
+        law,
+        Vector{_IonizingESQ}(undef, length(products)),
+        Int[],
+        products,
     )
 end
 

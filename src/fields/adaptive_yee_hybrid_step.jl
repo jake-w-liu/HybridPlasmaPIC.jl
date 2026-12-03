@@ -119,7 +119,9 @@ function _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
 end
 
 function _ayhy_accepted_ions(
-    topology, before::Vector{_AdaptiveYeeHybridIon{T}}, orbits::Vector,
+    topology,
+    before::Vector{_AdaptiveYeeHybridIon{T}},
+    orbits::Vector,
 ) where {T}
     length(before) == length(orbits) ||
         throw(DimensionMismatch("adaptive Yee hybrid orbits differ from the ion inventory"))

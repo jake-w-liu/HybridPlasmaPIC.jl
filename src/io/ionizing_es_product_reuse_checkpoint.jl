@@ -19,8 +19,9 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
     for k in eachindex(uses, births)
         j = uses[k].product
         birth = births[k]
-        1 <= j <= length(events) && events[j].step < birth.step ||
-            throw(ArgumentError("neutral product checkpoint used a product before it was available"))
+        1 <= j <= length(events) && events[j].step < birth.step || throw(
+            ArgumentError("neutral product checkpoint used a product before it was available"),
+        )
         weight = Q(birth.weight)
         weight <= available[j] ||
             throw(ArgumentError("neutral product checkpoint exceeds a product's remaining weight"))
@@ -31,10 +32,8 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         speed_squared > threshold &&
             _ionization_target_coefficient(law, scale * available[j], speed_squared) !== nothing &&
             scale > 0 &&
-            isequal(
-                row.after,
-                _ionization_primary_after(frame, row.before, me, st.E_iz, zero(T)),
-            ) || throw(ArgumentError("neutral product checkpoint target or primary cooling differs"))
+            isequal(row.after, _ionization_primary_after(frame, row.before, me, st.E_iz, zero(T))) ||
+            throw(ArgumentError("neutral product checkpoint target or primary cooling differs"))
         available[j] -= weight
         _record_ionization_cooling!(work, row.before, row.after, me, birth.weight, frame)
         bulk = _ionizing_es_bulk(st, weight, frame)

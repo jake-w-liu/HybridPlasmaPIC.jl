@@ -65,8 +65,17 @@ struct _SlabPairRelaxation{T,R}
         report::Base.RefValue{R},
     ) where {T,R}
         return new{T,R}(
-            rate, weighted, populations, rng, trial_rng, mu, radius, cells, order,
-            inverse_cell_length, report,
+            rate,
+            weighted,
+            populations,
+            rng,
+            trial_rng,
+            mu,
+            radius,
+            cells,
+            order,
+            inverse_cell_length,
+            report,
         )
     end
 end

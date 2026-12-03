@@ -93,14 +93,31 @@ function _empic1d_ngp_irrational_bracket(h::T, stop, coefficients, evaluations, 
 end
 
 function _empic1d_ngp_root(
-    h::T, H, cut, direction, x, v, acceleration, s, p, evaluations, budget,
+    h::T,
+    H,
+    cut,
+    direction,
+    x,
+    v,
+    acceleration,
+    s,
+    p,
+    evaluations,
+    budget,
 ) where {T}
     a, b, c = direction * acceleration / 2, direction * v, direction * (x - cut)
     c <= 0 || throw(ArgumentError("planar NGP origin lies outside its incoming cell"))
     coefficients = (a, b, c)
     if iszero(c) && (b > 0 || (iszero(b) && a > 0))
         return _EMPIC1DNGPRoot(
-            s, p, direction, cut, coefficients, (zero(T), zero(T)), zero(H), iszero(b),
+            s,
+            p,
+            direction,
+            cut,
+            coefficients,
+            (zero(T), zero(T)),
+            zero(H),
+            iszero(b),
         )
     end
     (iszero(H) || (a <= 0 && b <= 0)) && return nothing
@@ -109,7 +126,13 @@ function _empic1d_ngp_root(
     ending < 0 && return nothing
     if iszero(ending)
         return _EMPIC1DNGPRoot(
-            s, p, direction, cut, coefficients, _empic1d_ngp_bracket(T, stop), stop,
+            s,
+            p,
+            direction,
+            cut,
+            coefficients,
+            _empic1d_ngp_bracket(T, stop),
+            stop,
             iszero(2a * stop + b),
         )
     end
@@ -120,9 +143,10 @@ function _empic1d_ngp_root(
         radical = _empic1d_ngp_exact_sqrt(discriminant)
         radical === nothing ? nothing : (radical - b) / (2a)
     end
-    bracket = exact === nothing ?
-              _empic1d_ngp_irrational_bracket(h, stop, coefficients, evaluations, budget) :
-              _empic1d_ngp_bracket(T, exact)
+    bracket =
+        exact === nothing ?
+        _empic1d_ngp_irrational_bracket(h, stop, coefficients, evaluations, budget) :
+        _empic1d_ngp_bracket(T, exact)
     return _EMPIC1DNGPRoot(s, p, direction, cut, coefficients, bracket, exact, false)
 end
 
@@ -134,8 +158,7 @@ function _empic1d_ngp_same_time(a::_EMPIC1DNGPRoot, b::_EMPIC1DNGPRoot)
     # Rational quadratics sharing an irrational root are proportional. A
     # positive multiple preserves the selected outward root.
     pa, qa = a.coefficients, b.coefficients
-    return pa[1] * qa[1] > 0 && pa[1] * qa[2] == qa[1] * pa[2] &&
-           pa[1] * qa[3] == qa[1] * pa[3]
+    return pa[1] * qa[1] > 0 && pa[1] * qa[2] == qa[1] * pa[2] && pa[1] * qa[3] == qa[1] * pa[3]
 end
 
 function _empic1d_ngp_first_roots!(roots::Vector{_EMPIC1DNGPRoot{T}}) where {T}
@@ -143,7 +166,7 @@ function _empic1d_ngp_first_roots!(roots::Vector{_EMPIC1DNGPRoot{T}}) where {T}
     sort!(roots; by = root -> (root.bracket..., root.population, root.particle))
     first_root = first(roots)
     count = 1
-    for i in 2:length(roots)
+    for i = 2:length(roots)
         root = roots[i]
         if !_empic1d_ngp_same_time(first_root, root)
             first_root.bracket[2] <= root.bracket[1] && break
@@ -193,8 +216,7 @@ function _empic1d_ngp_localized_positions(
             xE = low == x ? origin : _periodic_represented_lift(low, period)
             xH = requested == x ? origin : _periodic_represented_lift(requested, period)
             max(abs(low - x), abs(high - x), abs(xE.lifted - x), abs(xH.lifted - x)) <
-                travel_bound ||
-                throw(ArgumentError("planar NGP smooth travel is not uniquely lifted"))
+            travel_bound || throw(ArgumentError("planar NGP smooth travel is not uniquely lifted"))
             incoming = nodes[s][p]
             left, right = _empic1d_ngp_node_sides(xH.wrapped, spacing, period, n)
             (incoming == left || incoming == right) ||
@@ -213,7 +235,8 @@ function _empic1d_ngp_localized_positions(
 end
 
 function _empic1d_ngp_validate_velocities(ps::ParticleSet{1}, mobile::Bool)
-    all(v -> all(isfinite, v), ps.v) && all(iszero, ps.v[3]) &&
+    all(v -> all(isfinite, v), ps.v) &&
+        all(iszero, ps.v[3]) &&
         (mobile || all(v -> all(iszero, v), ps.v)) || throw(
         ArgumentError("planar NGP localization needs finite planar velocities and fixed rows"),
     )
@@ -267,10 +290,8 @@ function empic1d_ngp_localize(
     Q = _exact_rational
     context = "planar NGP horizon"
     h = _require_resolved_dt(context, _validated_nonnegative_dt(T, horizon; name = context))
-    minimum = _require_resolved_dt(
-        "planar NGP h_min",
-        _require_finite_positive_real("h_min", h_min, T),
-    )
+    minimum =
+        _require_resolved_dt("planar NGP h_min", _require_finite_positive_real("h_min", h_min, T))
     (iszero(horizon) || !iszero(h)) && (iszero(h) || h >= minimum) ||
         throw(ArgumentError("planar NGP horizon does not survive the accepted time bounds"))
     h = iszero(h) ? zero(T) : h
@@ -311,7 +332,17 @@ function empic1d_ngp_localize(
             left, right = _empic1d_ngp_lifted_cell(X, node, inventory.spacing, n)
             for (cut, direction) in ((left, -1), (right, 1))
                 root = _empic1d_ngp_root(
-                    h, H, cut, direction, X, V, ax, s, p, evaluations, max_evaluations,
+                    h,
+                    H,
+                    cut,
+                    direction,
+                    X,
+                    V,
+                    ax,
+                    s,
+                    p,
+                    evaluations,
+                    max_evaluations,
                 )
                 root === nothing && continue
                 length(roots) < max_crossings ||
@@ -332,7 +363,13 @@ function empic1d_ngp_localize(
             throw(ArgumentError("planar NGP event bracket exceeds its clock bound"))
     end
     positions = _empic1d_ngp_localized_positions(
-        dense, inventory.nodes, roots, duration, inventory.spacing, n, period,
+        dense,
+        inventory.nodes,
+        roots,
+        duration,
+        inventory.spacing,
+        n,
+        period,
         pin_absolute + pin_relative * Q(period),
     )
     crossings = _EMPIC1DNGPTransition[
@@ -401,8 +438,10 @@ function empic1d_charge_jump(
         saved = phase.bindings[s]
         positions = phase.positions[s].heun
         isequal((ps.q, ps.m), (saved.q, saved.m)) &&
-            isequal(ps.weight, saved.weight) && isequal(ps.id, saved.id) &&
-            isequal(ps.tag, saved.tag) && length(positions) == nparticles(ps) &&
+            isequal(ps.weight, saved.weight) &&
+            isequal(ps.id, saved.id) &&
+            isequal(ps.tag, saved.tag) &&
+            length(positions) == nparticles(ps) &&
             all(p -> isequal(ps.x[1][p], positions[p].wrapped), eachindex(positions)) || throw(
             ArgumentError("localized planar NGP jump particles differ from the accepted endpoint"),
         )
