@@ -2335,11 +2335,8 @@ function _empic1d_jump_null(
     modes = NamedTuple[]
     for i in eachindex(ik, delta, before, after, impulse)
         current_scale = max(current_scale, _empic1d_jump_magnitude(impulse[i]))
-        field_scale = max(
-            field_scale,
-            _empic1d_jump_magnitude(before[i]),
-            _empic1d_jump_magnitude(after[i]),
-        )
+        field_scale =
+            max(field_scale, _empic1d_jump_magnitude(before[i]), _empic1d_jump_magnitude(after[i]))
         iszero(ik[i]) || continue
         change = after[i] - before[i]
         current_residual = max(current_residual, _empic1d_jump_magnitude(impulse[i]))
@@ -2357,7 +2354,11 @@ function _empic1d_jump_null(
     return (
         modes = modes,
         impulse = _empic1d_jump_admit(
-            current_residual / n, current_scale / n, atol, rtol, "null current",
+            current_residual / n,
+            current_scale / n,
+            atol,
+            rtol,
+            "null current",
         ),
         field = _empic1d_jump_admit(field_residual / n, field_scale / n, atol, rtol, "null field"),
     )
@@ -2435,7 +2436,8 @@ function _empic1d_charge_jump(
     Q = _exact_rational
     tolerances = map((charge_atol, field_atol, rtol)) do tolerance
         value = _require_finite_nonnegative_real("longitudinal jump tolerance", tolerance, T)
-        isfinite(tolerance) && _stored_nonnegative(tolerance) &&
+        isfinite(tolerance) &&
+            _stored_nonnegative(tolerance) &&
             (iszero(tolerance) || !iszero(value)) ||
             throw(ArgumentError("longitudinal jump tolerances must remain represented"))
         Q(value)
@@ -2461,9 +2463,8 @@ function _empic1d_charge_jump(
     _empic1d_inverse_current_modes!(ideal_impulse_hat, density, ik, n, one(T))
     all(isfinite, ideal_impulse_hat) ||
         throw(ArgumentError("longitudinal jump impulse spectrum cannot be stored"))
-    inverse = _empic1d_jump_transform(
-        map(_spectral_exact_complex, ideal_impulse_hat), g, true, meter,
-    )
+    inverse =
+        _empic1d_jump_transform(map(_spectral_exact_complex, ideal_impulse_hat), g, true, meter)
     realness = _empic1d_jump_admit(
         maximum(x -> abs(imag(x)), inverse),
         maximum(x -> abs(real(x)), inverse),
@@ -2472,8 +2473,7 @@ function _empic1d_charge_jump(
         "real impulse",
     )
     impulse = map(x -> _from_exact(T, real(x)), inverse)
-    all(isfinite, impulse) ||
-        throw(ArgumentError("longitudinal jump impulse cannot be stored"))
+    all(isfinite, impulse) || throw(ArgumentError("longitudinal jump impulse cannot be stored"))
     Ex1 = map(Ex0, impulse) do field, jump
         return iszero(jump) ? field : _from_exact(T, Q(field) - Q(jump))
     end
@@ -2481,14 +2481,25 @@ function _empic1d_charge_jump(
 
     spectrum(a) = _empic1d_jump_spectrum(map(Q, a), g, meter)
     I_hat, E0_hat, E1_hat = spectrum(impulse), spectrum(Ex0), spectrum(Ex1)
-    continuity = _empic1d_jump_range(
-        ik, delta_hat, I_hat, -1, charge_tol, relative, "range continuity",
-    )
+    continuity =
+        _empic1d_jump_range(ik, delta_hat, I_hat, -1, charge_tol, relative, "range continuity")
     gauss_before = _empic1d_jump_range(
-        ik, spectrum(rho0), E0_hat, 1, charge_tol, relative, "incoming electric Gauss",
+        ik,
+        spectrum(rho0),
+        E0_hat,
+        1,
+        charge_tol,
+        relative,
+        "incoming electric Gauss",
     )
     gauss_after = _empic1d_jump_range(
-        ik, spectrum(rho1), E1_hat, 1, charge_tol, relative, "outgoing electric Gauss",
+        ik,
+        spectrum(rho1),
+        E1_hat,
+        1,
+        charge_tol,
+        relative,
+        "outgoing electric Gauss",
     )
     excluded = _empic1d_jump_null(ik, delta_hat, E0_hat, E1_hat, I_hat, field_tol, relative)
 
@@ -2548,7 +2559,8 @@ function _empic1d_ngp_inventory(
     frexp(d)[1] == T(0.5) && Q(L) == n * spacing || throw(
         ArgumentError("planar NGP event transfer needs an exact power-of-two periodic spacing"),
     )
-    owners === nothing || axes(owners, 1) == axes(species, 1) ||
+    owners === nothing ||
+        axes(owners, 1) == axes(species, 1) ||
         throw(DimensionMismatch("planar NGP owner populations differ from the particle inventory"))
 
     nodes = Vector{Vector{Int}}(undef, length(species))
@@ -2559,7 +2571,8 @@ function _empic1d_ngp_inventory(
         coefficient = Q(ps.q) / spacing
         row = Vector{Int}(undef, nparticles(ps))
         supplied = owners === nothing ? nothing : owners[s]
-        supplied === nothing || axes(supplied, 1) == axes(row, 1) ||
+        supplied === nothing ||
+            axes(supplied, 1) == axes(row, 1) ||
             throw(DimensionMismatch("planar NGP owner rows differ from the particle inventory"))
         for p in eachindex(row)
             lower, upper = _empic1d_ngp_node_sides(ps.x[1][p], spacing, L, n)
@@ -2577,20 +2590,10 @@ function _empic1d_ngp_inventory(
     return (; nodes, charge, spacing)
 end
 
-const _EMPIC1DNGPTransition = @NamedTuple{
-    population::Int,
-    particle::Int,
-    id::UInt64,
-    direction::Int,
-}
-const _EMPIC1DNGPCrossing = @NamedTuple{
-    population::Int,
-    particle::Int,
-    id::UInt64,
-    direction::Int,
-    from::Int,
-    to::Int,
-}
+const _EMPIC1DNGPTransition =
+    @NamedTuple{population::Int, particle::Int, id::UInt64, direction::Int}
+const _EMPIC1DNGPCrossing =
+    @NamedTuple{population::Int, particle::Int, id::UInt64, direction::Int, from::Int, to::Int}
 
 function _empic1d_ngp_crossing!(
     desired::Vector{Vector{Int}},
@@ -2606,12 +2609,9 @@ function _empic1d_ngp_crossing!(
         ArgumentError("planar NGP crossings require a population, row, ID and signed direction"),
     )
     s, p, id, direction = record
-    checkbounds(Bool, desired, s) &&
-        checkbounds(Bool, desired[s], p) &&
-        mobile[s] ||
+    checkbounds(Bool, desired, s) && checkbounds(Bool, desired[s], p) && mobile[s] ||
         throw(ArgumentError("planar NGP crossing does not select a mobile particle"))
-    (s, p) in moved &&
-        throw(ArgumentError("planar NGP crossing repeats a particle in one event"))
+    (s, p) in moved && throw(ArgumentError("planar NGP crossing repeats a particle in one event"))
     ps = species[s]
     ps.id[p] == id || throw(ArgumentError("planar NGP crossing particle identity differs"))
     position, velocity = ps.x[1][p], ps.v[1][p]
@@ -2633,8 +2633,7 @@ end
 function _empic1d_ngp_materialize(::Type{T}, charge, target) where {T}
     correction = (sum(charge) - target) / length(charge)
     values = map(x -> _from_exact(T, x - correction), charge)
-    all(isfinite, values) ||
-        throw(ArgumentError("planar NGP event density cannot be stored"))
+    all(isfinite, values) || throw(ArgumentError("planar NGP event density cannot be stored"))
     shift = (_exact_float_sum(values) - target) / length(values)
     _empic_complete_charge_shift!(values, shift)
     all(isfinite, values) ||
@@ -2687,7 +2686,14 @@ function empic1d_charge_jump(
     events = _EMPIC1DNGPCrossing[]
     for row in crossings
         crossing = _empic1d_ngp_crossing!(
-            following, delta, moved, row, species, mobile, g, inventory.spacing,
+            following,
+            delta,
+            moved,
+            row,
+            species,
+            mobile,
+            g,
+            inventory.spacing,
         )
         push!(events, crossing)
     end
@@ -2696,9 +2702,7 @@ function empic1d_charge_jump(
     target = neutralize ? zero(Rational{BigInt}) : sum(inventory.charge)
     rho0 = _empic1d_ngp_materialize(T, inventory.charge, target)
     rho1 = _empic1d_ngp_materialize(T, inventory.charge + delta, target)
-    jump = empic1d_charge_jump(
-        g, electric_before, rho0, rho1; charge_atol, field_atol, rtol,
-    )
+    jump = empic1d_charge_jump(g, electric_before, rho0, rho1; charge_atol, field_atol, rtol)
     return merge(
         jump,
         (

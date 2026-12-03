@@ -9,8 +9,7 @@ const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density)
     if operator._resistivity !== nothing
-        return density isa AdaptiveYeePathIonDensity ?
-               (5, :periodic_resistive_path_density_v1) :
+        return density isa AdaptiveYeePathIonDensity ? (5, :periodic_resistive_path_density_v1) :
                (4, :periodic_resistive_prescribed_density_v1)
     end
     if density isa AdaptiveYeePathIonDensity
@@ -20,8 +19,8 @@ function _ayhym_checkpoint_format(operator, density)
 end
 
 function _ayhym_regrid_format(operator)
-    return operator._resistivity === nothing ?
-           (3, _AYHYM_REGRID_CHECKPOINT_POLICY) : (6, :periodic_resistive_completed_remesh_v1)
+    return operator._resistivity === nothing ? (3, _AYHYM_REGRID_CHECKPOINT_POLICY) :
+           (6, :periodic_resistive_completed_remesh_v1)
 end
 
 function _ayhym_configuration(
@@ -166,7 +165,8 @@ function _ayhym_checkpoint_validate_storage(
         ohmic isa _AYHYMOhmic &&
             length(ohmic.electric) == length(topology.edges) &&
             all(isfinite, ohmic.electric) &&
-            isfinite(ohmic.joule_work) && ohmic.joule_work >= 0 ||
+            isfinite(ohmic.joule_work) &&
+            ohmic.joule_work >= 0 ||
             throw(ArgumentError("adaptive Yee hybrid checkpoint resistive work is invalid"))
         if phase.receipt === nothing
             all(iszero, ohmic.electric) && iszero(ohmic.joule_work) ||
@@ -272,8 +272,9 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         throw(ArgumentError("adaptive Yee hybrid remesh origin has invalid density storage"))
     resistivity = get(configuration, :resistivity, nothing)
     if target.operator._resistivity !== nothing
-        resistivity isa Union{_CompositeQ,Vector{_CompositeQ}} ||
-            throw(ArgumentError("adaptive Yee hybrid remesh origin has invalid resistivity storage"))
+        resistivity isa Union{_CompositeQ,Vector{_CompositeQ}} || throw(
+            ArgumentError("adaptive Yee hybrid remesh origin has invalid resistivity storage"),
+        )
     end
     mesh = _camr_rebuild(target_mesh, configuration.refinements)
     coupling = AdaptiveYeeCoupling(mesh)

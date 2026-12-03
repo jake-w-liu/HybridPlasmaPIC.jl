@@ -69,7 +69,10 @@ end
 
 _ionizing_es_reserve_ballistic!(::Nothing, ::Nothing, events) = nothing
 
-function _ionizing_es_publish_ballistic!(transport::_IonizingESBallisticProducts, candidate::NamedTuple)
+function _ionizing_es_publish_ballistic!(
+    transport::_IonizingESBallisticProducts,
+    candidate::NamedTuple,
+)
     if candidate.extend
         transport.intervals[end] = candidate.run
     else

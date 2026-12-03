@@ -2010,10 +2010,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
         if radiation !== nothing
             transfer = _ec_radiation_work(summary)
             report = merge(report, (radiation_before = ledger.total, radiation = transfer))
-            ledger = (
-                last = transfer,
-                total = _add_empic_radiation(ledger.total, transfer),
-            )
+            ledger = (last = transfer, total = _add_empic_radiation(ledger.total, transfer))
         end
         _ec_report_cells(report) == meter.report_cells ||
             throw(ArgumentError("coupled report-cell reservation differs"))

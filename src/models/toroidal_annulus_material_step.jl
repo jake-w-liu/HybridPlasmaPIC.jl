@@ -332,10 +332,14 @@ function _tah_material_wall_ledger(st, events, h)
         totals = (
             count = Base.setindex(prior.count, prior.count[face] + 1, face),
             impulse = Base.setindex(
-                prior.impulse, map((a, b) -> a + mw * b, prior.impulse[face], wall), face,
+                prior.impulse,
+                map((a, b) -> a + mw * b, prior.impulse[face], wall),
+                face,
             ),
             rounding = Base.setindex(
-                prior.rounding, prior.rounding[face] + mw * specific_rounding, face,
+                prior.rounding,
+                prior.rounding[face] + mw * specific_rounding,
+                face,
             ),
         )
         if thermal

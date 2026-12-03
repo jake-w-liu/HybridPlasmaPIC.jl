@@ -35,10 +35,7 @@ struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
     end
 end
 
-function AdaptiveYeeHallInduction(
-    mesh::CartesianAMRHierarchy{3,T};
-    resistivity = nothing,
-) where {T}
+function AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3,T}; resistivity = nothing) where {T}
     return AdaptiveYeeHallInduction{T}(AdaptiveYeeCoupling(mesh); resistivity)
 end
 
@@ -413,7 +410,10 @@ function _ayhi_complete_induction(operator, ideal, ampere, ohmic)
     divergence_rate = adaptive_yee_divergence(operator.topology, magnetic_rate)
     magnetic_energy_rate = _ayh_dot(ampere.magnetic_dual, magnetic_rate)
     all(iszero, divergence_rate) &&
-        all(i -> operator._hodge.free_faces[i] || iszero(magnetic_rate[i]), eachindex(magnetic_rate)) &&
+        all(
+            i -> operator._hodge.free_faces[i] || iszero(magnetic_rate[i]),
+            eachindex(magnetic_rate),
+        ) &&
         _ayh_dot(ampere.current_load, ohmic.electric) == ohmic.power &&
         magnetic_energy_rate == ideal.magnetic_energy_rate - ohmic.power ||
         throw(ArgumentError("adaptive Hall induction violated its exact resistive work pairing"))

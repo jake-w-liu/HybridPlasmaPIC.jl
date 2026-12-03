@@ -199,8 +199,9 @@ function _ace_prepare_payload(
         throw(ArgumentError("adaptive composite saved potential is invalid"))
     operator = _ace_operator(st, mesh, flux)
     source = _ace_source(st, mesh, private, flux)
-    previous = _ace_retains_work_field(st, flux) ?
-               deepcopy(getproperty(record, _ace_work_field_key(flux))) : nothing
+    previous =
+        _ace_retains_work_field(st, flux) ?
+        deepcopy(getproperty(record, _ace_work_field_key(flux))) : nothing
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
@@ -304,16 +305,22 @@ function _ace_replay_neumann_transition(
         throw(ArgumentError("adaptive composite saved preceding Neumann profile is noncanonical"))
     before = transition.before
     t, n, h = before.global_time, before.global_step, before.last_dt
-    isequal(before.epoch_start_time, zero(T)) && before.epoch_start_step === 0 &&
-        t isa T && h isa T && n isa Int && isfinite(t) && isfinite(h) && n >= 0 ||
+    isequal(before.epoch_start_time, zero(T)) &&
+        before.epoch_start_step === 0 &&
+        t isa T &&
+        h isa T &&
+        n isa Int &&
+        isfinite(t) &&
+        isfinite(h) &&
+        n >= 0 ||
         throw(ArgumentError("adaptive composite saved Neumann transition clock layout differs"))
 
     if iszero(n)
-        isequal(t, zero(T)) && isequal(h, zero(T)) &&
-            before.state.last_step_report === nothing ||
+        isequal(t, zero(T)) && isequal(h, zero(T)) && before.state.last_step_report === nothing ||
             throw(ArgumentError("adaptive composite initial transition has physical history"))
     else
-        _stored_positive(h) && isequal(h, phase.last_dt) &&
+        _stored_positive(h) &&
+            isequal(h, phase.last_dt) &&
             isequal(t, _fixed_step_replayed_time(h, n)) ||
             throw(ArgumentError("adaptive composite saved Neumann clock differs from fixed replay"))
     end
@@ -361,12 +368,19 @@ end
 
 const _ACE_SERIES_FIELDS = (:count, :prefix, :latest, :regrid)
 const _ACE_SERIES_LATEST_FIELDS = (
-    :time, :step, :last_dt, :regrid_count, :before_flux, :after_flux,
-    :before, :after_phi, :after_solve_report, :report,
+    :time,
+    :step,
+    :last_dt,
+    :regrid_count,
+    :before_flux,
+    :after_flux,
+    :before,
+    :after_phi,
+    :after_solve_report,
+    :report,
 )
-const _ACE_SERIES_REGRID_FIELDS = (
-    :transition_count, :flux, :before, :after_phi, :after_solve_report,
-)
+const _ACE_SERIES_REGRID_FIELDS =
+    (:transition_count, :flux, :before, :after_phi, :after_solve_report)
 
 function _ace_saved_neumann_type(::AdaptiveCompositeElectrostaticPIC{D}, flux) where {D}
     flux isa Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}} ||
@@ -404,7 +418,8 @@ function _ace_series_arrays(series, st)
         throw(ArgumentError("adaptive composite Neumann series work prefix must be finite"))
     no_electrode_work =
         iszero(series.prefix.electrode_work) && iszero(series.prefix.electrode_reference_jump)
-    series.count isa Int && series.count > 0 &&
+    series.count isa Int &&
+        series.count > 0 &&
         (series.count != 1 || all(iszero, series.prefix)) &&
         (_ace_electrode_active(st) || no_electrode_work) ||
         throw(ArgumentError("adaptive composite Neumann series count or work prefix differs"))
@@ -423,8 +438,10 @@ function _ace_series_arrays(series, st)
             throw(ArgumentError("adaptive composite regrid profile count differs"))
         regrid_flux = _ace_saved_neumann_type(st, regrid.flux)
         if regrid.before === nothing
-            regrid.transition_count <= 1 && regrid.transition_count < series.count &&
-                regrid.after_phi === nothing && regrid.after_solve_report === nothing ||
+            regrid.transition_count <= 1 &&
+                regrid.transition_count < series.count &&
+                regrid.after_phi === nothing &&
+                regrid.after_solve_report === nothing ||
                 throw(ArgumentError("adaptive composite legacy regrid evidence differs"))
         else
             append!(arrays, _ace_series_field_arrays(st, regrid, regrid_flux))
@@ -438,7 +455,13 @@ function _ace_replay_series_field(st, witness, mesh, operator, source)
     length(phi) == length(mesh.free) && all(isfinite, phi) ||
         throw(ArgumentError("adaptive composite historical ending potential is invalid"))
     _acq_report(
-        operator, phi, source.total, witness.after_solve_report, st.rtol, st.atol, st.maxiter
+        operator,
+        phi,
+        source.total,
+        witness.after_solve_report,
+        st.rtol,
+        st.atol,
+        st.maxiter,
     )
     return phi
 end
@@ -448,11 +471,11 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     regrid === nothing && return nothing
     flux = _ace_saved_neumann(st, regrid.flux)
     r = phase.last_regrid_report
-    r isa AdaptiveCompositeESRegridReport && 0 <= r.step <= phase.step &&
+    r isa AdaptiveCompositeESRegridReport &&
+        0 <= r.step <= phase.step &&
         isequal(r.time, _fixed_step_replayed_time(phase.last_dt, r.step)) ||
         throw(ArgumentError("adaptive composite Neumann regrid differs from the fixed clock"))
-    direct_predecessor = regrid.transition_count == series.count - 1 &&
-                         r.step == series.latest.step
+    direct_predecessor = regrid.transition_count == series.count - 1 && r.step == series.latest.step
     if regrid.before === nothing
         if direct_predecessor
             source = _ace_source(st, latest_before.mesh, latest_before.species, flux)
@@ -488,7 +511,8 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
             _ace_species_equal(before.species, latest_before.species) ||
             throw(ArgumentError("adaptive composite regrid and next boundary transition differ"))
     elseif regrid.transition_count == series.count &&
-           r.step == latest.step && r.regrid - latest.regrid_count == 1
+           r.step == latest.step &&
+           r.regrid - latest.regrid_count == 1
         isequal(before.mesh.refinements, latest_before.mesh.refinements) &&
             isequal(before.phi, latest.after_phi) &&
             _ace_species_equal(before.species, latest_before.species) ||
@@ -497,7 +521,8 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     if r.step == phase.step
         _ace_species_equal(before.species, current.species) ||
             throw(ArgumentError("adaptive composite regrid replay changed particle state"))
-        regrid.transition_count == series.count && !isequal(phi, current.phi) &&
+        regrid.transition_count == series.count &&
+            !isequal(phi, current.phi) &&
             throw(ArgumentError("adaptive composite regrid replay changed its ending field"))
     end
     return nothing
@@ -525,7 +550,8 @@ function _ace_replay_neumann_series(st, current, phase, history)
     if latest.regrid_count == phase.regrid_count
         isequal(mesh.refinements, current.mesh.refinements) ||
             throw(ArgumentError("adaptive composite Neumann series changed mesh without regrid"))
-        phase.step == latest.step && !isequal(phi, current.phi) &&
+        phase.step == latest.step &&
+            !isequal(phi, current.phi) &&
             throw(ArgumentError("adaptive composite Neumann series changed its ending field"))
     end
     if phase.step == latest.step
@@ -533,7 +559,8 @@ function _ace_replay_neumann_series(st, current, phase, history)
             throw(ArgumentError("adaptive composite Neumann series replay changed particle state"))
     end
     last_regrid = phase.last_regrid_report
-    if history !== nothing && history.global_step == latest.step &&
+    if history !== nothing &&
+       history.global_step == latest.step &&
        history.transition_count == series.count - 1 &&
        (latest.regrid_count == 0 || last_regrid.step < latest.step)
         isequal(history.state.refinements, mesh.refinements) &&

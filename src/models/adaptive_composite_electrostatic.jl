@@ -901,9 +901,8 @@ function _ace_with_electrode_phase(st, phase, initial_voltage_energy, offset = z
     return merge(phase, (electrode_regrid_offset = offset,))
 end
 
-const _ACE_NEUMANN_FOLD = (
-    :neumann_work, :electrode_work, :residual_work, :electrode_reference_jump,
-)
+const _ACE_NEUMANN_FOLD =
+    (:neumann_work, :electrode_work, :residual_work, :electrode_reference_jump)
 function _ace_neumann_totals(series)
     prefix, report = series.prefix, series.latest.report
     values = map(k -> getproperty(prefix, k) + getproperty(report, k), _ACE_NEUMANN_FOLD)
@@ -1072,8 +1071,15 @@ function _ace_ready(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::Abstrac
     _ace_phase_check(st, state, st._history, _ace_phase(st); source)
     return source
 end
-function _ace_prepared(st, state, public, public_phi, history;
-    transition = nothing, series = nothing)
+function _ace_prepared(
+    st,
+    state,
+    public,
+    public_phi,
+    history;
+    transition = nothing,
+    series = nothing,
+)
     arrays = _ace_particle_arrays(public)
     push!(arrays, public_phi)
     append!(arrays, _ace_physical_arrays(state))
@@ -1564,32 +1570,33 @@ function _ace_series_regrid(st, count)
     )
 end
 
-function _ace_series_phase(
-    phase,
-    series,
-    history,
-    flux,
-    ::Type{T},
-) where {T}
+function _ace_series_phase(phase, series, history, flux, ::Type{T}) where {T}
     latest = series.latest
     t, n, h = latest.time, latest.step, latest.last_dt
-    n isa Int && t isa T && h isa T && isfinite(t) && isfinite(h) &&
-        0 <= n <= phase.epoch_start_step && 0 <= t <= phase.epoch_start_time &&
+    n isa Int &&
+        t isa T &&
+        h isa T &&
+        isfinite(t) &&
+        isfinite(h) &&
+        0 <= n <= phase.epoch_start_step &&
+        0 <= t <= phase.epoch_start_time &&
         (n == phase.epoch_start_step) == isequal(t, phase.epoch_start_time) &&
-        0 <= latest.regrid_count <= phase.regrid_count && isequal(latest.after_flux, flux) &&
-        (iszero(n) ? isequal(t, zero(T)) && isequal(h, zero(T)) :
-         _stored_positive(h) && h <= t) &&
+        0 <= latest.regrid_count <= phase.regrid_count &&
+        isequal(latest.after_flux, flux) &&
+        (iszero(n) ? isequal(t, zero(T)) && isequal(h, zero(T)) : _stored_positive(h) && h <= t) &&
         (n != phase.step || isequal(h, phase.last_dt)) ||
         throw(ArgumentError("adaptive composite Neumann series chronology differs"))
     regrid = series.regrid
     iszero(phase.regrid_count) == (regrid === nothing) ||
         throw(ArgumentError("adaptive composite Neumann series lost its regrid receipt"))
     if latest.regrid_count == phase.regrid_count
-        n == phase.epoch_start_step && isequal(t, phase.epoch_start_time) &&
+        n == phase.epoch_start_step &&
+            isequal(t, phase.epoch_start_time) &&
             (regrid === nothing || regrid.transition_count < series.count) ||
             throw(ArgumentError("adaptive composite Neumann series epoch differs"))
     else
-        regrid !== nothing && regrid.transition_count == series.count &&
+        regrid !== nothing &&
+            regrid.transition_count == series.count &&
             isequal(regrid.flux, flux) ||
             throw(ArgumentError("adaptive composite regrid lost its Neumann series epoch"))
     end
@@ -1599,7 +1606,8 @@ function _ace_series_phase(
     end
     if history !== nothing
         count = history.transition_count
-        count isa Int && 0 <= count <= series.count &&
+        count isa Int &&
+            0 <= count <= series.count &&
             (n == phase.step ? count < series.count : count == series.count) ||
             throw(ArgumentError("adaptive composite physical receipt has an invalid profile count"))
         if count == series.count
@@ -1694,7 +1702,8 @@ function _ace_regrid_report_check(
             throw(ArgumentError("adaptive composite regrid receipt has the wrong epoch"))
     else
         latest = series.latest
-        0 <= r.step <= latest.step && 0 <= r.time <= latest.time &&
+        0 <= r.step <= latest.step &&
+            0 <= r.time <= latest.time &&
             (r.step == latest.step) == isequal(r.time, latest.time) &&
             isequal(r.after_refinements, latest.before.refinements) ||
             throw(ArgumentError("adaptive composite regrid receipt precedes another mesh or clock"))

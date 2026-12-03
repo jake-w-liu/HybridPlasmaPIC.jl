@@ -77,7 +77,17 @@ struct _AdaptiveYeeHybridPhase{T}
         ohmic::Union{Nothing,_AYHYMOhmic},
     ) where {T}
         return new{T}(
-            time, step, magnetic, electric, ions, paths, current, receipt, previous, density, ohmic,
+            time,
+            step,
+            magnetic,
+            electric,
+            ions,
+            paths,
+            current,
+            receipt,
+            previous,
+            density,
+            ohmic,
         )
     end
 end
@@ -99,7 +109,10 @@ struct _AYHYMPendingRegrid{T}
     mesh_work::_CompositeQ
 
     function _AYHYMPendingRegrid(
-        origin::NamedTuple, meshes::Vector{Tuple}, last::_AYHYMRegridReport{T}, mesh_work::_CompositeQ,
+        origin::NamedTuple,
+        meshes::Vector{Tuple},
+        last::_AYHYMRegridReport{T},
+        mesh_work::_CompositeQ,
     ) where {T}
         return new{T}(origin, meshes, last, mesh_work)
     end
@@ -164,8 +177,9 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
         nothing
     else
         live_charge = get(solved, :live_leaf_charge, nothing)
-        charge_density isa Vector{_CompositeQ} && live_charge isa Vector{_CompositeQ} ||
-            throw(ArgumentError("adaptive Yee hybrid solution has invalid path density storage"))
+        charge_density isa Vector{_CompositeQ} && live_charge isa Vector{_CompositeQ} || throw(
+            ArgumentError("adaptive Yee hybrid solution has invalid path density storage"),
+        )
         (ion_charge_density = charge_density, live_leaf_charge = live_charge)
     end
     return _AdaptiveYeeHybridPhase{T}(

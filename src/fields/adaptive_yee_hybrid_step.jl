@@ -187,7 +187,8 @@ function _ayhy_work(operator, before, accepted, h)
     field_residual_work = face_residual_work + edge_residual_work
     ion.ion_electric_work == applied_ion_work == ideal_ion_work + edge_residual_work &&
         ion.kinetic_change == applied_ion_work + orbit_residual_work &&
-        magnetic_energy_change == magnetic_applied_work ==
+        magnetic_energy_change ==
+        magnetic_applied_work ==
         face_residual_work - ideal_ion_work - joule_work &&
         total_energy_change + joule_work == field_residual_work + orbit_residual_work ||
         throw(ArgumentError("adaptive Yee hybrid step violated its exact coupled work identity"))
@@ -230,7 +231,8 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
     density === nothing || (result = (; result..., density...))
     operator._resistivity === nothing && return result
     ohmic = accepted.ohmic
-    resistive_electric = ohmic === nothing ? fill(zero(_CompositeQ), length(electric)) : ohmic.electric
+    resistive_electric =
+        ohmic === nothing ? fill(zero(_CompositeQ), length(electric)) : ohmic.electric
     return (; result..., ohmic = (; electric = resistive_electric, joule_work))
 end
 
