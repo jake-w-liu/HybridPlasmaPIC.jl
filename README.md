@@ -853,7 +853,7 @@ resident isothermal hybrid uses a private Metal FFT for periodic Hall fields.
 Apple GPU qualification remains open. [Metal electrostatics](docs/METAL_ELECTROSTATIC.md) · [Metal Yee EM](docs/METAL_YEE_ELECTROMAGNETIC.md) · [Metal vacuum Maxwell](docs/METAL_MAXWELL_VACUUM.md) · [Metal hybrid](docs/METAL_HYBRID.md).
 CUDA has a single-device
 D1/3V Float64 CIC isothermal hybrid lifecycle with resident fields and particles.
-The CUDA electrostatic lifecycle advances signed CIC populations with resident
+The CUDA electrostatic lifecycle advances signed CIC or TSC populations with resident
 cuFFT solves, synchronized velocity Verlet and restart. The periodic CUDA Yee
 solver advances both electromagnetic polarizations with charge-compatible
 trajectory current and synchronized Boris kicks. NVIDIA execution and resource
