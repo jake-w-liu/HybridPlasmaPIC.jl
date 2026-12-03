@@ -339,9 +339,8 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalElectrostaticPIC{T}, sp
                 _pencil_collision_cells(st.inner),
                 st.coulomb_log,
             )
-            _pencil_collision_cell_admission(st.inner, prepared)
             _pencil_ces_roles(st, prepared)
-            active && _pencil_collision_apply!(st, prepared, h, next_step, UInt64(1))
+            _pencil_collision_apply!(st, prepared, h, next_step, UInt64(1), active)
         end
         scalars = _pencil_es_final(st.inner, species, prepared, context)
         HybridPlasmaPIC._mpi_collective_stage(
