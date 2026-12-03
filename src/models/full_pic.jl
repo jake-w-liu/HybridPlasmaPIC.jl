@@ -1923,6 +1923,7 @@ step_empic!(es::EMPIC1D{T}, e::ParticleSet{1,T}, dt::Real) where {T} =
 function _field_square_sum_exact(fields)
     result = zero(Rational{BigInt})
     for component in fields, value in component
+        iszero(value) && continue
         result += _exact_rational(value)^2
     end
     return result
@@ -1983,7 +1984,7 @@ function _field_square_sum_exact(
     # terms is at most typemax(Int)^2 (length of the tuple times the maximum
     # length of an array), so a second UInt128 limb suffices for each bin.
     # Allocate it only when a bin first overflows.
-    minexp, maxexp = 2047, 0
+    minexp, maxexp, nonzero = 2047, 0, UInt128(0)
     for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
         iszero(bits) && continue
@@ -1992,9 +1993,15 @@ function _field_square_sum_exact(
         exponent == 0 && (exponent = 1)
         minexp = min(minexp, exponent)
         maxexp = max(maxexp, exponent)
+        nonzero += one(UInt128)
     end
     minexp > maxexp && return zero(Rational{BigInt})
-    bins = zeros(UInt128, maxexp - minexp + 1)
+    span = maxexp - minexp + 1
+    # Sparse represented fields can use fewer objects in the exact scalar
+    # accumulator than in a dense table spanning many empty exponent bins.
+    nonzero < UInt128(cld(span, 8)) &&
+        return invoke(_field_square_sum_exact, Tuple{Any}, fields)
+    bins = zeros(UInt128, span)
     carries = nothing
     @inbounds for component in fields, value in component
         bits = reinterpret(UInt64, value) & 0x7fffffffffffffff
