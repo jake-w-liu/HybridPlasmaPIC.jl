@@ -1594,6 +1594,7 @@ function _save_checkpoint(
         YeePML,
         AntennaHybridStepper,
         RadiatingEMPICStepper,
+        PlanarNGPEMPICStepper,
         CollisionalHybridStepper,
         ElectronIonCellDrag,
         CollisionalEMPICStepper,

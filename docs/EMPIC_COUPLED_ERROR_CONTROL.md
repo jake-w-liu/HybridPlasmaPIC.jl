@@ -360,9 +360,56 @@ retained history. It contains `species`, `owners`, `fields`, `charge`, `time`,
 values into a new candidate without mutating the earlier phase. The shared
 work budgets apply across every attempt, including those that are rejected.
 
-This entry point owns the macro edge and adaptive interval hint. The
-persistent EMPIC controller still needs its nominal species calendar,
-live-state publication and raw/archive replay for this policy.
+This entry point owns the macro edge and adaptive interval hint.
+
+## Persistent synchronous planar NGP
+
+`HybridPlasmaPIC.PlanarNGPEMPICStepper(grid, species; error_control)` owns a
+complete synchronous planar NGP phase. Use the same
+`:ngp_planar_one_sided_v1` proposal as the one-shot and macro operations.
+Seed `state.inner.Ex`, `state.inner.Ey` and `state.inner.Bz` with the desired
+full-time fields. Call `init!(state, species)` with physical velocities and
+then `step!(state, species, dt)`. The model supplies
+`init_empic!` and `step_empic!` aliases.
+
+The persistent model uses the canonical periodic EMPIC1D collection for
+field and particle storage. Initialization projects longitudinal Gauss,
+preserves the imposed Fourier null fields, assigns upward-tie owners and
+keeps particles and magnetic fields at full time. Calls use the same
+population objects and ordinary Vector leaves. Counts and charge/mass are
+fixed at construction. The initialized weights, IDs, and tags stay fixed
+through evolution. Reinitialize after explicitly preparing new physical
+initial values. Advance through the wrapper to retain one-sided state.
+
+Each positive call constructs the whole macro privately. The wrapper checks
+the outgoing constraint within the same macro work cap before publishing
+positions, velocities, full-time Ex, Ey and Bz, the latest consumed smooth
+Jx and Jy, and both post-event charge rows. The signed zero-duration current
+has its own receipt. Node ownership and the represented, elapsed and exact
+source clocks advance with those fields. Rejected attempts and failed later
+intervals leave the prior public phase intact. FFT scratch is shared with the
+canonical grid. A zero-duration call validates the boundary and leaves it
+intact. Diagnostics report zero physical time offsets, the accepted owners,
+exact cumulative work, and actual last-macro receipts.
+
+Raw `save_checkpoint` / `load_checkpoint!` and checksummed `archive_run` /
+`load_archive!` use schema 1 with integrator `:planar_ngp_empic` and phase
+`:full_time_one_sided_ngp`. Save after initialization or an accepted macro.
+The destination requires matching ordered counts, charge/mass, fixed
+configuration and grid/operator bits. Incoming arrays may contain stale
+values because restore publishes the fully validated saved contents. The
+advanced format stores the current and preceding boundary, exact clocks,
+node owners, cumulative ledgers and the compact accepted/rejected macro
+transcript. The loader reruns the last macro from its retained predecessor
+and matches the current boundary, localization, events, retry accounting
+and work before changing the destination. The seed schema checks the
+initialized source and field phase directly. Native Fourier replay must
+agree on the destination.
+
+The persistent entry uses one common clock for all mobile populations.
+Dividing and persistent nondividing species proposals, radiation and
+relativistic intersections, and independent numerical and resource
+qualification remain open.
 
 ## Planned D1 NGP event policy
 
@@ -485,48 +532,26 @@ energy in the balance assigns the jump's uncompensated particle work to the
 coupling defect. Check the last identity on the exact rationals of the
 stored operands.
 
-### Implementation sequence and acceptance
+### Nominal scheduling and acceptance
 
-1. Add a closed D1 planar NGP domain and retain the event batch's node
-   inventory in the coupled controller. Route force gathers and charge and
-   transverse-current assembly through that inventory, including nominal
-   schedule sampling, source validation and the right-limit state used by the next interval.
-   Keep the ordinary D1 shape and prior controller domains separate.
-2. Call `empic1d_charge_jump` from the event candidate to obtain the signed
-   integrated current and its effective Fourier range receipts. Keep the
-   smooth current's sampled stages and pre-jump endpoint in the controller
-   report. Record the jump snapshots and current impulse separately. The
-   public finite-interval continuity observation must combine
-   `h*J_smooth + I` and the complete charge delta when it covers a jump,
-   while diagnostics retain the smooth and impulse contributions separately.
-3. Compose localization, one-sided integration and the grouped charge jump in
-   the existing private macro candidate. Record distinct `smooth end` and
-   `after jump` phases at the same source time. The midpoint work field in
-   the impulse receipt is the average of the two event limits. A zero-time
-   jump does not advance any clock, accepted smooth duration or species
-   deadline. Reject a failure in any later interval before publishing the
-   macro's earlier intervals or side changes.
-4. Persist the owner vector, exact event brackets and direction/order,
-   smooth receipts, jump work and side phase in a new closed raw/archive
-   schema. Validate the original graph and replay the same root ordering,
-   actual represented step, side-aware charge/current, impulse, residue and
-   work on a fresh destination before publication. At a leftward cut,
-   reconstruct the outgoing owner from the stored directed event, including
-   at a macro boundary. Changing the future controller proposal must retain
-   the completed event and its historical replay controls.
-5. Exercise independent single-event references in both directions, periodic
+1. Add nominal species calendar state to the synchronous persistent entry to
+   support dividing and nondividing proposals. The calendar must sample
+   one-sided forces, retain due deadlines and compose with localized root
+   cuts. Preserve the common full-time velocity and field phase.
+2. Extend the saved phase to carry any nominal calendar and proposal change
+   receipts, and reproduce their decisions alongside exact macro replay.
+   A common-clock checkpoint keeps its existing layout.
+3. Exercise independent single-event references in both directions, periodic
    seam transport, simultaneous cancellation, Nyquist-only charge changes,
    a start on the cut, a rejected tangency, close unordered events, and a
    late budget failure that rolls back earlier private jumps. Check both
    precisions, an empty mobile row, zero-weight crossing and fixed charge.
    Compare fresh-grid raw/archive continuation against uninterrupted
    trajectories, and confirm that the CIC/TSC phase layout and replay stay
-   compatible. Then measure local true error and effectivity on smooth and
+   compatible. Measure local true error and effectivity on smooth and
    event-bearing intervals separately.
 
-The existing NGP controller guard remains in force. The smooth controller
-owns one finite-duration continuity row and validates its ending charge
-through ordinary shape deposition. The explicit batch operator provides a
-separate zero-time transition, smooth trial and detached macro candidate
-provide an executable sequence. The persistent controller still needs to
-own and replay that sequence with its species calendar and live destination.
+The CIC/TSC controller keeps its original constructor and checkpoint
+policies. The separate planar NGP entry owns live synchronous publication and
+last-macro replay. Extending it to the nominal species calendar will require
+retaining that calendar alongside the one-sided state.

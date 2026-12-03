@@ -227,6 +227,7 @@ function _archive_run(
         YeePML,
         AntennaHybridStepper,
         RadiatingEMPICStepper,
+        PlanarNGPEMPICStepper,
         CollisionalHybridStepper,
         ElectronIonCellDrag,
         CollisionalEMPICStepper,

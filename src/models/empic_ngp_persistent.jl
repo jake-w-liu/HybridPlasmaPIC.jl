@@ -1,0 +1,477 @@
+const _PLANAR_NGP_WORK_KEYS = (
+    :work_used,
+    :work_raw_transverse,
+    :particle_work,
+    :field_defect,
+    :particle_defect,
+    :coupling_defect,
+    :total_defect,
+)
+
+"""
+    PlanarNGPEMPICStepper(g, species; error_control, kwargs...)
+
+Persistent periodic, nonrelativistic planar NGP evolution on the common
+full-time clock. Seed Ex, Ey and Bz in `state.inner` and call `init!`
+with physical velocities. The canonical EMPIC1D collection provides the
+field and particle storage. A full macro candidate retains one-sided node
+ownership, admits its smooth Euler–Heun stages and applies signed current
+impulses at the localized cuts before publication.
+
+Use the closed `:ngp_planar_one_sided_v1` error-control proposal. The
+population objects, counts, charge and mass are fixed. Initial weights,
+IDs and tags persist through each evolution. The model uses a synchronous
+common clock for all mobile populations.
+"""
+mutable struct PlanarNGPEMPICStepper{
+    T<:Union{Float32,Float64},
+    S<:EMPIC1D{T},
+    B<:Tuple,
+    F<:NamedTuple,
+    C<:NamedTuple,
+}
+    const inner::S
+    const species::Vector{_ElectrostaticHostParticle{1,T}}
+    const bindings::B
+    const fields::F
+    const configuration::C
+    const spectral_signature::String
+    const busy::Threads.Atomic{Bool}
+    state::Union{Nothing,NamedTuple}
+
+    function PlanarNGPEMPICStepper(
+        inner::S,
+        species::Vector{_ElectrostaticHostParticle{1,T}},
+        bindings::B,
+        fields::F,
+        configuration::C,
+        signature::String,
+    ) where {
+        T<:Union{Float32,Float64},S<:EMPIC1D{T},B<:Tuple,F<:NamedTuple,C<:NamedTuple,
+    }
+        return new{T,S,B,F,C}(
+            inner, species, bindings, fields, configuration, signature,
+            Threads.Atomic{Bool}(false), nothing,
+        )
+    end
+end
+
+function PlanarNGPEMPICStepper(
+    g::FourierGrid{1,T},
+    species::AbstractVector;
+    error_control,
+    mobile::AbstractVector{Bool} = trues(length(species)),
+    background_charge::Real = zero(T),
+    neutrality::Symbol = :require,
+    charge_rtol::Real = 64eps(T),
+    c::Real = T(5),
+    charge_atol::Real = zero(T),
+    field_atol::Real = zero(T),
+    jump_rtol::Real = 64eps(T),
+    max_evaluations::Int = 100_000,
+    max_crossings::Int = 1024,
+) where {T<:Union{Float32,Float64}}
+    _ec_mode(T)
+    _espic_validate_collection_type(species, g)
+    all(ps -> ps isa _ElectrostaticHostParticle{1,T}, species) ||
+        throw(ArgumentError("persistent NGP requires ordinary Vector particle storage"))
+    d, n = only(g.dx), only(g.n)
+    n >= 2 && isfinite(d) && d > zero(T) &&
+        frexp(d)[1] == T(0.5) && _exact_rational(only(g.L)) == n * _exact_rational(d) ||
+        throw(ArgumentError("persistent NGP requires exact power-of-two periodic spacing"))
+    control = _ec_control(error_control, T, :ngp_planar_one_sided_v1)
+    max_evaluations > 0 && max_crossings > 0 ||
+        throw(ArgumentError("persistent NGP localization budgets must be positive"))
+    charge_tol = _from_exact(T, _empic1d_ngp_tolerance("NGP charge atol", charge_atol, T))
+    field_tol = _from_exact(T, _empic1d_ngp_tolerance("NGP field atol", field_atol, T))
+    relative = _from_exact(T, _empic1d_ngp_tolerance("NGP impulse rtol", jump_rtol, T))
+    relative < one(T) || throw(ArgumentError("NGP impulse rtol must be below one"))
+    populations = Vector{_ElectrostaticHostParticle{1,T}}(species)
+    inner = EMPIC1D(
+        g,
+        populations;
+        mobile,
+        background_charge,
+        neutrality,
+        charge_rtol,
+        c,
+        shape = NGP(),
+    )
+    work = _empic_collection(inner)
+    configuration = (
+        control = control,
+        mobile = Tuple(work.mobile),
+        background = inner.n0,
+        neutrality = work.neutrality,
+        charge_rtol = work.charge_rtol,
+        c = inner.c,
+        charge_atol = charge_tol,
+        field_atol = field_tol,
+        jump_rtol = relative,
+        max_evaluations = max_evaluations,
+        max_crossings = max_crossings,
+    )
+    bindings = Tuple(
+        (owner = ps, leaves = _empic_event_arrays(ps), count = nparticles(ps), q = ps.q, m = ps.m)
+        for ps in populations
+    )
+    fields = _empic_physical_fields(inner)
+    field_bindings = (
+        physical = fields,
+        Bzc = inner.Bzc,
+        clocks = _planar_ngp_clock_refs(inner),
+        grid = inner.g,
+    )
+    return PlanarNGPEMPICStepper(
+        inner, populations, bindings, field_bindings, configuration, _ec_spectral_signature(g),
+    )
+end
+
+_planar_ngp_clock_refs(inner) = (inner.time, inner.step, inner.last_dt, inner.last_sub_dt)
+_planar_ngp_clock(inner) = map(r -> r[], _planar_ngp_clock_refs(inner))
+_planar_ngp_zero_work() = NamedTuple{_PLANAR_NGP_WORK_KEYS}(
+    ntuple(_ -> zero(_EMPIC1DNGPQ), length(_PLANAR_NGP_WORK_KEYS)),
+)
+_planar_ngp_zero_localization() = (evaluations = 0, root_candidates = 0)
+_planar_ngp_particle_records(species) =
+    NamedTuple[deepcopy(_checkpoint_particle_state(ps)) for ps in species]
+
+function _planar_ngp_acquire!(st::PlanarNGPEMPICStepper)
+    Threads.atomic_cas!(st.busy, false, true) &&
+        throw(ArgumentError("persistent NGP state already has an active operation"))
+    return nothing
+end
+
+function _planar_ngp_binding(st::PlanarNGPEMPICStepper{T}, species; values = true) where {T}
+    _ec_mode(T)
+    inner = st.inner
+    work = _empic_collection(inner)
+    config = st.configuration
+    _espic_validate_collection_type(species, inner.g)
+    length(species) == length(st.species) == length(st.bindings) ||
+        throw(DimensionMismatch("persistent NGP population count is fixed"))
+    inner.g === st.fields.grid && inner.shape isa NGP && !inner.relativistic && inner.n_sub == 1 &&
+        work.schedule === nothing && Tuple(work.mobile) == config.mobile &&
+        work.neutrality === config.neutrality &&
+        isequal(
+            (inner.n0, inner.c, work.charge_rtol),
+            (config.background, config.c, config.charge_rtol),
+        ) &&
+        st.spectral_signature == _ec_spectral_signature(inner.g) ||
+        throw(ArgumentError("persistent NGP collection or Fourier configuration changed"))
+    fields = _empic_physical_fields(inner)
+    all(pair -> pair[1] === pair[2], zip(fields, st.fields.physical)) &&
+        inner.Bzc === st.fields.Bzc &&
+        all(pair -> pair[1] === pair[2], zip(_planar_ngp_clock_refs(inner), st.fields.clocks)) ||
+        throw(ArgumentError("persistent NGP field and clock identities are fixed"))
+    for (i, ps) in enumerate(species)
+        binding = st.bindings[i]
+        ps === st.species[i] && ps === binding.owner && nparticles(ps) == binding.count &&
+            all(pair -> pair[1] === pair[2], zip(_empic_event_arrays(ps), binding.leaves)) ||
+            throw(ArgumentError("persistent NGP population or backing identity changed"))
+        values && !isequal((ps.q, ps.m), (binding.q, binding.m)) &&
+            throw(ArgumentError("persistent NGP charges and masses are fixed"))
+        _mightalias_particle_storage(work.mobile.chunks, ps) &&
+            throw(ArgumentError("persistent NGP mobility and particle storage must be independent"))
+    end
+    if values
+        return _empic_collection_validate_species(inner, st.species)
+    end
+    _empic_collection_validate_storage(inner, st.species)
+    return nothing
+end
+
+function _planar_ngp_ready(st, species)
+    charges = _planar_ngp_binding(st, species)
+    state = st.state
+    state === nothing &&
+        throw(ArgumentError("initialize the persistent NGP collection before use"))
+    current = state.current
+    clock = current.clock
+    published_clock = (clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
+    inner = st.inner
+    work = _empic_collection(inner)
+    work.initialized[] && length(work.owners) == length(st.species) &&
+        all(p -> p[1] === p[2], zip(work.owners, st.species)) &&
+        isequal(_planar_ngp_clock(inner), published_clock) &&
+        isequal(inner.Bz, inner.Bzc) &&
+        isequal(_empic_physical_fields(inner), current.fields) &&
+        all(
+            pair -> isequal(_checkpoint_particle_state(pair[1]), pair[2]),
+            zip(st.species, current.species),
+        ) ||
+        throw(ArgumentError("persistent NGP published state changed outside its phase owner"))
+    return charges, current
+end
+
+function _planar_ngp_publish!(st, state)
+    current = state.current
+    inner = st.inner
+    work = _empic_collection(inner)
+    # Reserve mutable owner inventory before writing any of the completed phase.
+    sizehint!(work.owners, length(st.species); shrink = false)
+    for (ps, row) in zip(st.species, current.species)
+        foreach(copyto!, ps.x, row.x)
+        foreach(copyto!, ps.v, row.v)
+        copyto!(ps.weight, row.weight)
+        copyto!(ps.id, row.id)
+        copyto!(ps.tag, row.tag)
+        ps.q, ps.m = row.q, row.m
+    end
+    _copy_checkpoint_fields!(_empic_physical_fields(inner), current.fields)
+    _ec_sync_magnetic!(inner)
+    clock = current.clock
+    inner.time[], inner.step[] = clock.time, clock.step
+    inner.last_dt[], inner.last_sub_dt[] = clock.last_dt, clock.last_sub_dt
+    empty!(work.owners)
+    append!(work.owners, st.species)
+    work.initialized[] = true
+    st.state = state
+    return st
+end
+
+function _planar_ngp_constraint!(stage, fields, control, meter)
+    constraint = _ec_constraint(stage, meter)
+    norm = _ec_observed_constraint_norm(constraint, fields, stage, stage, control)
+    max(norm.electric, norm.magnetic) <= 1 ||
+        throw(ArgumentError("persistent NGP full-time field constraint differs"))
+    return nothing
+end
+
+function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.species) where {T}
+    _planar_ngp_acquire!(st)
+    try
+        charges = _planar_ngp_binding(st, species)
+        inner = st.inner
+        g = inner.g
+        settings = st.configuration
+        source = _empic1d_ngp_input_species(g, st.species)
+        for ps in source
+            apply_periodic!(ps, (zero(T),), g.L)
+        end
+        meter = _ec_meter(settings.control)
+        _empic1d_ngp_charge_visits!(meter, source)
+        inventory = _empic1d_ngp_inventory(source, nothing, g, inner.n0)
+        target = _empic_collection_charge_target(inner, _empic_collection(inner), charges)
+        rho = _empic1d_ngp_materialize(T, inventory.charge, target)
+        stage = _ec_new_stage(inner)
+        foreach(copyto!, _empic_collection_seed_fields(stage), _empic_collection_seed_fields(inner))
+        copyto!(stage.rho_n, rho)
+        _ec_initialize_fields!(stage, meter)
+        fields = _ec_copy_fields(_empic_physical_fields(stage))
+        _planar_ngp_constraint!(stage, fields, settings.control, meter)
+        K, U = _ec_energy(stage, source)
+        z = zero(_EMPIC1DNGPQ)
+        current = (
+            species = _planar_ngp_particle_records(source),
+            fields = fields,
+            owners = inventory.nodes,
+            clock = (
+                time = zero(T), step = 0, last_dt = zero(T), last_sub_dt = zero(T),
+                source_time = z, elapsed = z, next_h = settings.control.h_max,
+            ),
+            initial_energy = K + U,
+            work = _planar_ngp_zero_work(),
+            costs = _ec_zero_costs(),
+            localization = _planar_ngp_zero_localization(),
+        )
+        return _planar_ngp_publish!(st, (current = current, previous = nothing, report = nothing))
+    finally
+        st.busy[] = false
+    end
+end
+
+function _planar_ngp_run(st, origin, species, duration)
+    settings = st.configuration
+    clock = origin.clock
+    fields = (Ex = origin.fields.Ex, Ey = origin.fields.Ey, Bz = origin.fields.Bz)
+    return empic1d_ngp_macro(
+        st.inner.g,
+        species,
+        origin.owners,
+        fields,
+        duration,
+        settings.control;
+        mobile = Bool[settings.mobile...],
+        c = settings.c,
+        time = clock.time,
+        source_time = clock.source_time,
+        elapsed = clock.elapsed,
+        next_h = clock.next_h,
+        charge_before = origin.fields.rho_np1,
+        background_charge = settings.background,
+        neutralize = settings.neutrality === :neutralize,
+        charge_atol = settings.charge_atol,
+        field_atol = settings.field_atol,
+        jump_rtol = settings.jump_rtol,
+        max_evaluations = settings.max_evaluations,
+        max_crossings = settings.max_crossings,
+    )
+end
+
+function _planar_ngp_final_current(accepted)
+    for i in length(accepted):-1:1
+        smooth = accepted[i].result.smooth
+        smooth === nothing || return smooth
+    end
+    throw(ArgumentError("positive NGP macro must carry an accepted smooth interval"))
+end
+
+function _planar_ngp_candidate(st, origin, replay)
+    phase = replay.phase
+    smooth = _planar_ngp_final_current(replay.accepted)
+    fields = (
+        Ex = copy(phase.fields.Ex),
+        Ey = copy(phase.fields.Ey),
+        Bz = copy(phase.fields.Bz),
+        Jx = copy(smooth.high.fields.Jx),
+        Jy = copy(smooth.high.fields.Jy),
+        rho_n = copy(phase.charge),
+        rho_np1 = copy(phase.charge),
+    )
+    totals = NamedTuple{_PLANAR_NGP_WORK_KEYS}(
+        map(_PLANAR_NGP_WORK_KEYS) do name
+            getproperty(origin.work, name) + getproperty(replay.work, name)
+        end,
+    )
+    control = st.configuration.control
+    meter = _ec_meter(control)
+    for name in _EC_COST_KEYS
+        _ec_charge!(meter, name, getproperty(replay.costs, name))
+    end
+    probe = _ec_new_stage(st.inner)
+    _ec_restore_fields!(probe, fields)
+    _planar_ngp_constraint!(probe, fields, control, meter)
+    costs = _ec_costs(meter)
+    end_energy = replay.work.field_after + replay.work.kinetic_after
+    end_energy - origin.initial_energy == totals.total_defect ||
+        throw(ArgumentError("persistent NGP cumulative work differs from its final energy"))
+    current = (
+        species = _planar_ngp_particle_records(phase.species),
+        fields = fields,
+        owners = map(copy, phase.owners),
+        clock = (
+            time = phase.time,
+            step = Base.checked_add(origin.clock.step, 1),
+            last_dt = replay.requested,
+            last_sub_dt = smooth.dt,
+            source_time = phase.source_time,
+            elapsed = phase.elapsed,
+            next_h = phase.next_h,
+        ),
+        initial_energy = origin.initial_energy,
+        work = totals,
+        costs = _ec_cost_add(origin.costs, costs),
+        localization = map(Base.checked_add, origin.localization, replay.localization),
+    )
+    return current, _ec_cost_sub(costs, replay.costs)
+end
+
+function _planar_ngp_report(replay, publication_costs)
+    accepted = map(replay.accepted) do row
+        result = row.result
+        smooth = result.smooth
+        jump = result.jump
+        roots = map(result.plan.phase.roots) do root
+            return (
+                population = root.population,
+                particle = root.particle,
+                direction = root.direction,
+                cut = root.cut,
+                coefficients = root.coefficients,
+                bracket = root.bracket,
+                exact = root.exact,
+            )
+        end
+        return (
+            attempt = row.attempt,
+            source = row.source,
+            gap = row.gap,
+            horizon = row.horizon,
+            duration = result.plan.duration,
+            bracket = result.plan.phase.bracket,
+            crossings = jump === nothing ? _EMPIC1DNGPCrossing[] : copy(jump.crossings),
+            roots = roots,
+            smooth = smooth === nothing ? nothing : (
+                norm = smooth.norm, continuity = smooth.continuity, work = smooth.work,
+            ),
+            jump = jump === nothing ? nothing : (
+                work = jump.work, continuity = jump.continuity, gauss = jump.gauss,
+            ),
+            source_after = result.phase.source_time,
+            public_after = result.phase.time,
+            elapsed_after = result.phase.elapsed,
+            costs = row.costs,
+            localization = row.localization,
+        )
+    end
+    return (
+        requested = replay.requested,
+        source_start = replay.source_start,
+        source_finish = replay.source_finish,
+        attempts = replay.attempts,
+        accepted = accepted,
+        rejected = deepcopy(replay.rejected),
+        work = replay.work,
+        costs = replay.costs,
+        publication_costs = publication_costs,
+        accepted_totals = replay.accepted_totals,
+        rejected_totals = replay.rejected_totals,
+        localization = replay.localization,
+    )
+end
+
+function step!(
+    st::PlanarNGPEMPICStepper{T}, species::AbstractVector, dt::Real,
+) where {T}
+    _planar_ngp_acquire!(st)
+    try
+        _, current = _planar_ngp_ready(st, species)
+        context = "persistent NGP macro duration"
+        duration = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
+        isfinite(dt) && _stored_nonnegative(dt) && (iszero(dt) || !iszero(duration)) ||
+            throw(ArgumentError("persistent NGP macro duration must remain represented"))
+        iszero(duration) && return st
+        replay = _planar_ngp_run(st, current, st.species, duration)
+        candidate, publication_costs = _planar_ngp_candidate(st, current, replay)
+        report = _planar_ngp_report(replay, publication_costs)
+        return _planar_ngp_publish!(st, (current = candidate, previous = current, report = report))
+    finally
+        st.busy[] = false
+    end
+end
+
+step!(st::PlanarNGPEMPICStepper, dt::Real) = step!(st, st.species, dt)
+init_empic!(st::PlanarNGPEMPICStepper, species::AbstractVector = st.species) = init!(st, species)
+step_empic!(st::PlanarNGPEMPICStepper, species::AbstractVector, dt::Real) = step!(st, species, dt)
+step_empic!(st::PlanarNGPEMPICStepper, dt::Real) = step!(st, dt)
+
+function electromagnetic_diagnostics(
+    st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.species,
+) where {T}
+    _planar_ngp_acquire!(st)
+    try
+        charges, current = _planar_ngp_ready(st, species)
+        inner = st.inner
+        moments = _empic_collection_moment_diagnostics(
+            inner, species, charges, _empic_collection(inner),
+        )
+        state = st.state::NamedTuple
+        return merge(
+            moments,
+            (
+                phase_policy = :full_time_one_sided_ngp,
+                velocity_time_offsets = zeros(T, length(species)),
+                magnetic_time_offset = zero(T),
+                clock = current.clock,
+                owners = deepcopy(current.owners),
+                work = deepcopy(current.work),
+                costs = current.costs,
+                localization = current.localization,
+                last_ngp_macro = deepcopy(state.report),
+            ),
+        )
+    finally
+        st.busy[] = false
+    end
+end
