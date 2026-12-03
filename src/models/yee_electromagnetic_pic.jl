@@ -204,6 +204,16 @@ struct _YeeEMSpecularReceipt{T}
     positions::Vector{Vector{T}}
     velocities::Vector{NTuple{3,Vector{T}}}
     contacts::Vector{_YeeEMSpecularContact}
+
+    function _YeeEMSpecularReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMSpecularContact},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts)
+    end
 end
 
 const _YeeEMRestitutionContact = @NamedTuple{
@@ -221,6 +231,16 @@ struct _YeeEMRestitutionReceipt{T}
     positions::Vector{Vector{T}}
     velocities::Vector{NTuple{3,Vector{T}}}
     contacts::Vector{_YeeEMRestitutionContact}
+
+    function _YeeEMRestitutionReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMRestitutionContact},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts)
+    end
 end
 
 struct _YeeEMReflectingWall{C,R}
