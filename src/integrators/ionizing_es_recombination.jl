@@ -131,43 +131,55 @@ function _ionizing_es_recombination_rng(rec, ionization, trial, elastic)
     return nothing
 end
 
-function _ionizing_es_removal_moments(st, events, weights)
+function _ionizing_es_removal_moments(
+    st,
+    events,
+    rec::Union{_IonizingESRecombination,_IonizingESPartialRecombination},
+)
     Q = _exact_rational
     me, mi = Q(st.factors[1][2]), Q(st.factors[2][2])
     energy = neutral_energy = neutral = zero(_IonizingESQ)
     momentum = ntuple(_ -> zero(_IonizingESQ), 3)
-    for (event, weight) in zip(events, weights)
+    for event in events
         ve, vi = map(Q, event.electron_velocity), map(Q, event.ion_velocity)
         particle_momentum = map((e, i) -> me * e + mi * i, ve, vi)
-        momentum = map((p, q) -> p + weight * q, momentum, particle_momentum)
-        energy += weight * (me * sum(abs2, ve) + mi * sum(abs2, vi)) / 2
-        neutral_energy += weight * sum(abs2, particle_momentum) / (2 * (me + mi))
-        neutral += weight
+        kinetic = (me * sum(abs2, ve) + mi * sum(abs2, vi)) / 2
+        product_kinetic = sum(abs2, particle_momentum) / (2 * (me + mi))
+        if rec isa _IonizingESPartialRecombination
+            weight = Q(event.debit)
+            momentum = map((p, q) -> p + weight * q, momentum, particle_momentum)
+            energy += weight * kinetic
+            neutral_energy += weight * product_kinetic
+            neutral += weight
+        else
+            momentum = map(+, momentum, particle_momentum)
+            energy += kinetic
+            neutral_energy += product_kinetic
+        end
+    end
+    if rec isa _IonizingESRecombination
+        weight = Q(rec.weight)
+        return (
+            neutral = length(events) * weight,
+            energy = energy * weight,
+            neutral_energy = neutral_energy * weight,
+            momentum = map(p -> p * weight, momentum),
+        )
     end
     return (; neutral, energy, neutral_energy, momentum)
 end
 
-_ionizing_es_removal_weights(rec::_IonizingESRecombination, events) =
-    (Iterators.repeated(one(_IonizingESQ), length(events)), _exact_rational(rec.weight))
-_ionizing_es_removal_weights(::_IonizingESPartialRecombination, events) =
-    ((_exact_rational(event.debit) for event in events), one(_IonizingESQ))
-
 function _ionizing_es_removal_exchange(st, events, field_work)
-    rec, Q = st.recombination, _exact_rational
-    weights, scale = _ionizing_es_removal_weights(rec, events)
-    moments = _ionizing_es_removal_moments(st, events, weights)
-    neutral = moments.neutral * scale
-    removed_kinetic = moments.energy * scale
-    neutral_energy = moments.neutral_energy * scale
-    binding = Q(st.E_iz) * neutral
+    moments = _ionizing_es_removal_moments(st, events, st.recombination)
+    binding = _exact_rational(st.E_iz) * moments.neutral
     return (
         events = length(events),
-        neutral,
-        removed_kinetic,
-        neutral_energy,
-        neutral_momentum = map(p -> p * scale, moments.momentum),
+        neutral = moments.neutral,
+        removed_kinetic = moments.energy,
+        neutral_energy = moments.neutral_energy,
+        neutral_momentum = moments.momentum,
         binding_release = binding,
-        radiation = binding + removed_kinetic - neutral_energy,
+        radiation = binding + moments.energy - moments.neutral_energy,
         field_work,
     )
 end
