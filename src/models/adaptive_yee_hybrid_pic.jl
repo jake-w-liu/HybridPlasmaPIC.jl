@@ -69,8 +69,14 @@ struct _AYHYMHeatSpitzer{T<:Union{Float32,Float64}}
     end
 end
 
-const _AYHYMFixedHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
-const _AYHYMHeatDiffusivity = Union{_AYHYMFixedHeatDiffusivity,_AYHYMHeatSpitzer}
+struct _AYHYMHeatTensor
+    tensor::NTuple{3,_AYHYMHeatDiagonal}
+    displacement::_CompositeQ
+end
+
+const _AYHYMFaceHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
+const _AYHYMFixedHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatTensor}
+const _AYHYMHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatSpitzer}
 
 struct _AYHYMFixedHeatStencil{D<:_AYHYMFixedHeatDiffusivity}
     diffusivity::D
@@ -118,6 +124,7 @@ _ayhym_diffusivity(::Nothing) = nothing
 _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivity
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
+_ayhym_diffusivity_record(law::_AYHYMHeatTensor) = (; law.tensor, law.displacement)
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
     parameters = (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
     return law.interpolate_face_temperature ?
@@ -259,10 +266,13 @@ axis, either uniformly or per leaf. Use a named tuple with positive
 `reference_temperature`, `reference_diffusivity` and `maximum_diffusivity`
 for bounded scalar Spitzer diffusion. Add `discretization=:face_temperature` to
 sample the law at the interpolated face temperature and allow heat into cold leaves.
+Use `(tensor=K, displacement=δ)` for an exact symmetric positive-semidefinite
+3×3 tensor projected onto periodic directional leaf overlaps.
 Diffusion also runs with zero resistivity.
 Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
-per unit face area and time. The fixed interval must satisfy the
-diffusion positivity limit on every mesh.
+per unit area and time. For tensor transport, each overlap uses its volume
+divided by the dominant-axis displacement as its projected area. The fixed
+interval must satisfy the diffusion positivity limit on every mesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -410,6 +420,9 @@ function _ayhym_heat_diffusion(
     spec::NamedTuple,
     cap,
 ) where {T}
+    if haskey(spec, :tensor) || haskey(spec, :displacement)
+        return _ayhym_tensor_heat_input(mesh, dt, spec, cap)
+    end
     required = (:reference_temperature, :reference_diffusivity, :maximum_diffusivity)
     extra = haskey(spec, :discretization)
     length(spec) == length(required) + extra && all(k -> haskey(spec, k), required) ||
@@ -446,6 +459,119 @@ function _ayhym_heat_diffusion(
     # with both leaves at the configured maximum gives its reachable bound.
     diagonal = _ayhym_heat_diagonal(law.maximum_diffusivity)
     return _ayhym_build_heat_diffusion(mesh, dt, law, diagonal, flux_cap)
+end
+
+function _ayhym_tensor_heat_input(mesh, dt, spec, cap)
+    length(spec) == 2 && haskey(spec, :tensor) && haskey(spec, :displacement) ||
+        throw(ArgumentError("adaptive Yee tensor heat requires tensor and displacement"))
+    raw = spec.tensor
+    raw isa NTuple{3,NTuple{3,_AycScalar}} && all(row -> all(isfinite, row), raw) ||
+        throw(ArgumentError("adaptive Yee electron diffusivity tensor requires three finite rows"))
+    distance = spec.displacement
+    distance isa _AycScalar && isfinite(distance) && distance > 0 ||
+        throw(ArgumentError("adaptive Yee tensor heat displacement must be finite and positive"))
+    tensor = map(row -> map(_exact_rational, row), raw)
+    all(tensor[i][j] == tensor[j][i] for i = 1:3 for j = 1:3) ||
+        throw(ArgumentError("adaptive Yee electron diffusivity tensor must be symmetric"))
+    return _ayhym_heat_diffusion(mesh, dt, _AYHYMHeatTensor(tensor, _exact_rational(distance)), cap)
+end
+
+function _ayhym_tensor_heat_directions(law::_AYHYMHeatTensor)
+    residual = _CompositeQ[law.tensor[i][j] for i = 1:3, j = 1:3]
+    directions = Tuple{_CompositeQ,_AYHYMHeatDiagonal}[]
+    for axis = 1:3
+        pivot = residual[axis, axis]
+        if iszero(pivot) && all(i -> iszero(residual[i, axis]), axis:3)
+            continue
+        end
+        pivot > 0 || throw(
+            ArgumentError("adaptive Yee electron diffusivity tensor must be positive semidefinite"),
+        )
+        direction = ntuple(Val(3)) do i
+            i < axis ? zero(_CompositeQ) : residual[i, axis] / pivot
+        end
+        # Exact LDLᵀ rank-one factors. Normalize each displacement by its
+        # largest component and compensate that scale in the diffusivity.
+        scale = maximum(abs, direction)
+        displacement = map(u -> law.displacement * u / scale, direction)
+        push!(directions, (pivot * scale^2, displacement))
+        for j = (axis+1):3, i = (axis+1):3
+            residual[i, j] -= pivot * direction[i] * direction[j]
+        end
+    end
+    return directions
+end
+
+function _ayhym_tensor_heat_overlaps!(
+    links::Vector{_AYHYMHeatLink},
+    outgoing::Vector{_CompositeQ},
+    limits::Union{Nothing,Vector{_CompositeQ}},
+    mesh,
+    periods::_AYHYMHeatDiagonal,
+    displacement::_AYHYMHeatDiagonal,
+    coefficient::_CompositeQ,
+    limit_per_volume::_CompositeQ,
+)
+    z = zero(_CompositeQ)
+    correction = map((s, period) -> s > 0 ? -period : period, displacement, periods)
+    images = CartesianIndices(map(s -> 0:Int(!iszero(s)), displacement))
+    for left in eachindex(mesh.volumes)
+        coverage = z
+        for image in images
+            shift = ntuple(d -> displacement[d] + image[d] * correction[d], Val(3))
+            lo = ntuple(d -> max(z, mesh.lower[left][d] + shift[d]), Val(3))
+            hi = ntuple(d -> min(periods[d], mesh.upper[left][d] + shift[d]), Val(3))
+            all(d -> lo[d] < hi[d], 1:3) || continue
+            for right in _camr_query(mesh, lo, hi)
+                overlap = prod(
+                    min(hi[d], mesh.upper[right][d]) - max(lo[d], mesh.lower[right][d]) for d = 1:3
+                )
+                coverage += overlap
+                left == right && continue
+                exchange = coefficient * overlap
+                push!(links, (; left, right, exchange))
+                outgoing[left] += exchange
+                outgoing[right] += exchange
+                limits === nothing || push!(limits, limit_per_volume * overlap)
+            end
+        end
+        coverage == mesh.volumes[left] ||
+            throw(ArgumentError("adaptive Yee translated heat overlaps do not cover a leaf"))
+    end
+    return nothing
+end
+
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3},
+    dt,
+    law::_AYHYMHeatTensor,
+    flux_cap,
+)
+    periods = map(_exact_rational, mesh.L)
+    0 < law.displacement <= minimum(periods) / 2 ||
+        throw(ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"))
+    directions = _ayhym_tensor_heat_directions(law)
+    isempty(directions) && return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
+    step = _exact_rational(dt)
+    scale = step / law.displacement^2
+    z = zero(_CompositeQ)
+    limit_per_volume = flux_cap === nothing ? z : step * flux_cap / law.displacement
+    limits = flux_cap === nothing ? nothing : _CompositeQ[]
+    stencil = _AYHYMFixedHeatStencil(law, _AYHYMHeatLink[])
+    outgoing = fill(z, length(mesh.volumes))
+    for (diffusivity, displacement) in directions
+        _ayhym_tensor_heat_overlaps!(
+            stencil.links,
+            outgoing,
+            limits,
+            mesh,
+            periods,
+            displacement,
+            scale * diffusivity,
+            limit_per_volume,
+        )
+    end
+    return _ayhym_finish_heat_diffusion(mesh.volumes, stencil, outgoing, flux_cap, limits)
 end
 
 _ayhym_heat_series_exchange(scale, wl, wr, left, right) = scale / (wl / left + wr / right)
@@ -507,10 +633,14 @@ function _ayhym_build_heat_diffusion(
         outgoing[l] += exchange
         outgoing[r] += exchange
     end
-    all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) || throw(
+    return _ayhym_finish_heat_diffusion(mesh.volumes, stencil, outgoing, flux_cap, maximum_transfer)
+end
+
+function _ayhym_finish_heat_diffusion(volumes, stencil, outgoing, flux_cap, maximum_transfer)
+    all(i -> outgoing[i] <= volumes[i], eachindex(outgoing)) || throw(
         ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
     )
-    return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, maximum_transfer)
+    return _AYHYMHeatDiffusion(stencil, map(inv, volumes), flux_cap, maximum_transfer)
 end
 
 _ayhym_stationary_diffusion(::Nothing) = nothing
