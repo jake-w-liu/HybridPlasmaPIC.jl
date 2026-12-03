@@ -305,7 +305,8 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     ) where {T,R}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
-        particle_boundary in (:reject, :specular, :restitution, :thermal, :mixed, :capture, :open) ||
+        particle_boundary in
+        (:reject, :specular, :restitution, :thermal, :mixed, :capture, :open) ||
             throw(ArgumentError("unsupported adaptive EMPIC particle boundary"))
         particle_boundary in (:capture, :open) &&
             all(coupling.topology.periodic_axes) &&
@@ -324,8 +325,9 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
                 coupling.topology.periodic_axes,
             )
         else
-            wall_temperature === nothing ||
-                throw(ArgumentError("adaptive EMPIC mixed wall temperatures belong to wall_laws"))
+            wall_temperature === nothing || throw(
+                ArgumentError("adaptive EMPIC mixed wall temperatures belong to wall_laws"),
+            )
             nothing, mixed_seed
         end
         velocities = _aep_wall_velocities(
@@ -951,25 +953,20 @@ function _aep_validate_contact_events(
                 x = point[d]
                 in_domain = periodic[d] ? 0 <= x < lengths[d] : 0 <= x <= lengths[d]
                 in_domain && _exact_rational(_from_exact(T, x)) == x || throw(
-                    ArgumentError(
-                        "adaptive EMPIC contact trace has no represented starting point",
-                    ),
+                    ArgumentError("adaptive EMPIC contact trace has no represented starting point"),
                 )
             end
         else
             duration > elapsed && isequal(event.incoming, velocity) || throw(
-                ArgumentError(
-                    "adaptive EMPIC contact flight lost its previous outgoing velocity",
-                ),
+                ArgumentError("adaptive EMPIC contact flight lost its previous outgoing velocity"),
             )
         end
         interval, triggering = _aep_next_contact(point, incoming, lengths, periodic, h - elapsed)
         expected_point = map((x, v) -> x + interval * v, point, incoming)
         any(!iszero, triggering) &&
             elapsed + interval == duration &&
-            event.point == expected_point || throw(
-            ArgumentError("adaptive EMPIC wall event differs from its first exact contact"),
-        )
+            event.point == expected_point ||
+            throw(ArgumentError("adaptive EMPIC wall event differs from its first exact contact"))
         sides = if mixed
             _aep_mixed_contact_faces(model, expected_point, lengths, periodic, triggering)
         else
@@ -1019,7 +1016,8 @@ function _aep_wall_receipts(model)
         return _aep_capture_receipts(model._wall_events, model._particles, capture)
     end
     _aep_thermal(model) && return _aep_thermal_receipts(model, model._wall_events, model._particles)
-    _aep_mixed(model) && return _aep_mixed_wall_receipts(model, model._wall_events, model._particles)
+    _aep_mixed(model) &&
+        return _aep_mixed_wall_receipts(model, model._wall_events, model._particles)
     impulse = fill(zero(_CompositeQ), 2, 3)
     work = zero(_CompositeQ)
     roundoff = zero(_CompositeQ)
@@ -1606,8 +1604,7 @@ end
 function _aep_draw_wall_tangent(::Type{T}, rng, temperature, mass) where {T}
     unit = Random.randn(rng, Float64)
     v = _sqrt_from_exact(T, _exact_rational(unit)^2 * temperature / mass)
-    isfinite(v) ||
-        throw(ArgumentError("adaptive EMPIC thermal wall velocity is unrepresentable"))
+    isfinite(v) || throw(ArgumentError("adaptive EMPIC thermal wall velocity is unrepresentable"))
     return signbit(unit) ? -v : v
 end
 
@@ -1726,7 +1723,10 @@ function _aep_apply_wall_contact!(
 )
     outgoing =
         _aep_mixed_wall_velocity(model, output, p, step, population, ordinal, sides, point, normal)
-    push!(events, _AdaptiveYeeMixedWallEvent(population, p, parameter, sides, point, normal, outgoing))
+    push!(
+        events,
+        _AdaptiveYeeMixedWallEvent(population, p, parameter, sides, point, normal, outgoing),
+    )
     return outgoing
 end
 
@@ -3024,7 +3024,10 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
             thermal = _aep_thermal_inflow_diagnostics(model, trace, field.step, field.last_dt)
             thermal === nothing || (wall = merge(wall, (thermal_inflow = thermal,)))
             account = merge(account, wall)
-            if _aep_restitution(model) || _aep_thermal(model) || _aep_mixed(model) || _aep_capture(model)
+            if _aep_restitution(model) ||
+               _aep_thermal(model) ||
+               _aep_mixed(model) ||
+               _aep_capture(model)
                 account = merge(
                     account,
                     (;
