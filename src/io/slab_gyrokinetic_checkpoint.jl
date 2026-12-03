@@ -534,7 +534,7 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
     return populations
 end
 
-function _sg_checkpoint_data(s, st::SlabGyrokineticPIC)
+function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     populations = _sg_checkpoint_admission(s, st)
     em, pair = st.electromagnetic, st.pair
     # Check the stored fields against the original equations.
