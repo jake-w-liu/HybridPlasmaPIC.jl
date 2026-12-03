@@ -10,6 +10,9 @@ struct AdaptiveCompositeESSolveReport{T<:Union{Float32,Float64}}
 end
 const _AcqNeumannFaceFlux = Union{_CompositeQ,NTuple{2,_CompositeQ},NTuple{4,_CompositeQ}}
 const _AcqPermittivityTensor{D} = NTuple{D,NTuple{D,_CompositeQ}}
+# Canonical composite meshes have two or three axes. Restrict tensor
+# dispatch to those shapes so it cannot intersect the diagonal tuple at D=0.
+const _AcqFullPermittivity = Union{_AcqPermittivityTensor{2},_AcqPermittivityTensor{3}}
 const _AcqMaterialRegions{D} = Union{
     Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ},
     Dict{Tuple{Int,NTuple{D,Int}},NTuple{D,_CompositeQ}},
@@ -153,8 +156,8 @@ _acq_full_tensor_material(::Dict{K,V}) where {K,V} = V <: Tuple{Vararg{Tuple}}
 @inline _acq_normal_displacement(value::_CompositeQ, field, axis) = value * field[axis]
 @inline _acq_normal_displacement(values::NTuple{D,_CompositeQ}, field, axis) where {D} =
     values[axis] * field[axis]
-@inline _acq_normal_displacement(tensor::_AcqPermittivityTensor{D}, field, axis) where {D} =
-    sum(d -> tensor[axis][d] * field[d], 1:D)
+@inline _acq_normal_displacement(tensor::_AcqFullPermittivity, field, axis) =
+    sum(d -> tensor[axis][d] * field[d], eachindex(tensor))
 
 _acq_diagonal_material(value::_CompositeQ, ::Val{D}) where {D} = ntuple(_ -> value, Val(D))
 _acq_diagonal_material(value::NTuple{D,_CompositeQ}, ::Val{D}) where {D} = value
@@ -359,15 +362,17 @@ end
 _acq_stencil_basis_cache(::Type{_CompositeQ}) = Dict{Int,Matrix{_CompositeQ}}()
 _acq_stencil_basis_cache(::Type{NTuple{D,_CompositeQ}}) where {D} =
     Dict{Int,NTuple{D,Matrix{_CompositeQ}}}()
-_acq_stencil_basis_cache(::Type{_AcqPermittivityTensor{D}}) where {D} =
-    Dict{Int,NTuple{D * (D + 1) ÷ 2,Matrix{_CompositeQ}}}()
+function _acq_stencil_basis_cache(::Type{C}) where {C<:_AcqFullPermittivity}
+    count = length(_acq_tensor_axes(Val(fieldcount(C))))
+    return Dict{Int,NTuple{count,Matrix{_CompositeQ}}}()
+end
 
 _acq_stencil_basis(lower, upper, ::_CompositeQ) = _acq_element(lower, upper)
 _acq_stencil_basis(lower, upper, ::NTuple{D,_CompositeQ}) where {D} =
     ntuple(d -> _acq_element(lower, upper, d:d), Val(D))
 
-function _acq_stencil_basis(lower, upper, ::_AcqPermittivityTensor{D}) where {D}
-    return map(_acq_tensor_axes(Val(D))) do (d, e)
+function _acq_stencil_basis(lower, upper, tensor::_AcqFullPermittivity)
+    return map(_acq_tensor_axes(Val(length(tensor)))) do (d, e)
         d == e ? _acq_element(lower, upper, d:d) : _acq_cross_element(lower, upper, d, e)
     end
 end
@@ -385,8 +390,8 @@ function _acq_weighted_stencil(
     return weighted
 end
 
-function _acq_weighted_stencil(parts, tensor::_AcqPermittivityTensor{D}) where {D}
-    weights = map(_acq_tensor_axes(Val(D))) do (d, e)
+function _acq_weighted_stencil(parts, tensor::_AcqFullPermittivity)
+    weights = map(_acq_tensor_axes(Val(length(tensor)))) do (d, e)
         tensor[d][e]
     end
     return _acq_weighted_stencil(parts, weights)
