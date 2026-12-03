@@ -496,6 +496,10 @@ records scoped verification and remaining exact-revision acceptance gates.
 
 ### Fixed
 
+- The TPS linear initial-value solver accepts one-based vectors with wide integer
+  lengths that fit its dense workspace. Volterra and beam grids reject oversized
+  FFT buffers before scanning or allocating them.
+
 - Boris native certification normalizes original quotient equality before its
   FMA residual test, preserving inexact ratios whose residual would underflow.
   The DD tier retains the original native range and arithmetic-mode requirements,

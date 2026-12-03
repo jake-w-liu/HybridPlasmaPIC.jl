@@ -10,6 +10,15 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "onset_iv", "measure
         sol = IV.volterra_field(fill(g, n), ones(n), dt)
         @test maximum(abs.(sol .- cn .^ (0:(n-1)))) < 2e-13
     end
+    # OneTo{BigInt} has a BigInt length even when its samples fit in a small FFT.
+    wide = Base.OneTo(big(65))
+    @test (@inferred IV.volterra_field(zeros(65), wide, 0.01)) == 1:65
+    # First grid fits in Int until padding the ComplexF64 buffer; the second
+    # length itself cannot fit. A NaN first sample makes a late check fail fast.
+    for samples in (typemax(Int) ÷ sizeof(ComplexF64), big(typemax(Int)) + 1)
+        huge = LinRange(NaN, NaN, samples)
+        @test_throws OverflowError IV.volterra_field(huge, huge, 0.01)
+    end
     # Independently assemble a nonconstant complex convolution by direct summation
     # across direct/FFT boundaries. No use of the marcher or residual evaluator.
     n, dt = 515, 0.03
@@ -63,9 +72,21 @@ end
     @test_throws ArgumentError IV.beam_characteristic(h, (-1e4, 0), K, dt, n)
     @test_throws ArgumentError IV.beam_characteristic(w -> -1.0, (-5.0, -1.0), K, dt, n)
     @test_throws ArgumentError IV.beam_characteristic(h, (0.0, 1e-10), K, dt, n)
+    @test_throws OverflowError IV.beam_characteristic(
+        h,
+        (-1.0, 1.0),
+        K,
+        dt,
+        2;
+        padding = typemax(Int) ÷ 2,
+    )
     s = IV.neutral_seed_field(ce, ci, b.response, 1.0, 1.1, 1836.0, K, dt)
     @test s.field[1] == 0
     @test s.defect < 2e-13
+    # Two cold stationary ambient species have identical characteristic functions.
+    cold = LinRange(1.0, 1.0, big(65))
+    neutral = IV.neutral_seed_field(cold, ones(65), zeros(65), 1.0, 1.0, 1836.0, K, dt)
+    @test iszero(neutral.field) && iszero(neutral.defect)
     s2 = IV.neutral_seed_field(ce, ci, b.response, 1.0, 1.1, 1836.0, K, dt; amplitude = 7.0e-12)
     @test s2.field ≈ 7 .* s.field rtol = 1e-12
     @test_throws DimensionMismatch IV.neutral_seed_field(
