@@ -623,7 +623,7 @@ export AdaptiveMaxwellSourced, AdaptiveYeeCurrent
 export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
 export adaptive_yee_gather_magnetic
-export AdaptiveYeeHallInduction, adaptive_yee_hall_induction
+export AdaptiveYeeHallInduction, adaptive_yee_hall_induction, adaptive_yee_hall_midpoint
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor
