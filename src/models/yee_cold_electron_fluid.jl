@@ -268,8 +268,9 @@ function YeeColdElectronFluid(
         energy_stage,
     )
     kinetic_ions = _yee_fluid_ions(g, mobile_ions, ion_shape)
-    tensor = ten_moment ?
-             _yee_ten_moment_workspace(n, isotropization_rate, conduction === nothing, T) : nothing
+    tensor =
+        ten_moment ? _yee_ten_moment_workspace(n, isotropization_rate, conduction === nothing, T) :
+        nothing
     return YeeColdElectronFluid(
         g,
         Tuple(ions),
@@ -701,7 +702,14 @@ function _cold_force!(
         if tensor_source !== nothing
             destination, previous, retention = tensor_source
             thermal += _yee_ten_moment_source_row!(
-                destination, previous, i, b, tensor_scale, retention, n, T,
+                destination,
+                previous,
+                i,
+                b,
+                tensor_scale,
+                retention,
+                n,
+                T,
             )
         end
     end
@@ -1207,8 +1215,9 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         s = model._stage
         tensor = model._tensor
         half_dt = h / 2
-        retention = tensor === nothing ? nothing :
-                    _yee_ten_moment_deviator_retention(tensor.isotropization_rate, half_dt)
+        retention =
+            tensor === nothing ? nothing :
+            _yee_ten_moment_deviator_retention(tensor.isotropization_rate, half_dt)
         first_pressure = tensor === nothing ? nothing : (tensor.half, tensor.pressure, retention)
         first_kick = _cold_force!(
             s.half,

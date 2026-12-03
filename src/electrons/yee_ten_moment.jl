@@ -35,15 +35,18 @@ end
 
 function _yee_ten_moment_rate(spec::NamedTuple, ten_moment, ::Type{T}) where {T}
     ten_moment || throw(ArgumentError("electron isotropization requires ten_moment=true"))
-    haskey(spec, :coefficient) && length(spec) == 1 + haskey(spec, :maximum_rate) ||
-        throw(ArgumentError("state-dependent isotropization needs coefficient and optional maximum_rate"))
+    haskey(spec, :coefficient) && length(spec) == 1 + haskey(spec, :maximum_rate) || throw(
+        ArgumentError("state-dependent isotropization needs coefficient and optional maximum_rate"),
+    )
     coefficient = spec.coefficient
     maximum = get(spec, :maximum_rate, nothing)
     coefficient isa Real && (maximum === nothing || maximum isa Real) ||
         throw(ArgumentError("state-dependent isotropization parameters must be real"))
-    coefficient = _require_finite_positive_real("electron isotropization coefficient", coefficient, T)
-    maximum_rate = maximum === nothing ? nothing :
-                   _require_finite_positive_real("electron isotropization maximum_rate", maximum, T)
+    coefficient =
+        _require_finite_positive_real("electron isotropization coefficient", coefficient, T)
+    maximum_rate =
+        maximum === nothing ? nothing :
+        _require_finite_positive_real("electron isotropization maximum_rate", maximum, T)
     return (; coefficient, maximum_rate)
 end
 
@@ -235,7 +238,14 @@ function _yee_ten_moment_rotate(P, B, scale)
 end
 
 function _yee_ten_moment_source_row!(
-    dest, source, i, B, scale, retention, density, ::Type{T},
+    dest,
+    source,
+    i,
+    B,
+    scale,
+    retention,
+    density,
+    ::Type{T},
 ) where {T}
     xx, yy, zz, xy, xz, yz = map(component -> component[i], source)
     isotropic = xx == yy == zz && iszero(xy) && iszero(xz) && iszero(yz)
@@ -267,7 +277,13 @@ function _yee_ten_moment_source_row!(
 end
 
 function _yee_ten_moment_replay_half!(
-    dest, before, density, fields, retention, scale, ::Type{T},
+    dest,
+    before,
+    density,
+    fields,
+    retention,
+    scale,
+    ::Type{T},
 ) where {T}
     energy = zero(_YeeColdElectronQ)
     for i in eachindex(density)
@@ -302,7 +318,15 @@ end
 _yee_ten_moment_completed_inputs(tensor, step) = iszero(step) ? nothing : tensor.source_inputs
 
 function _yee_ten_moment_validate_source_inputs(
-    model::YeeColdElectronFluid{T}, inputs, pressure, density, fields, dt, step, receipt, history,
+    model::YeeColdElectronFluid{T},
+    inputs,
+    pressure,
+    density,
+    fields,
+    dt,
+    step,
+    receipt,
+    history,
 ) where {T}
     tensor = model._tensor
     if iszero(step)
@@ -331,7 +355,13 @@ function _yee_ten_moment_validate_source_inputs(
     scale = (_exact_rational(model.electron_charge) / _exact_rational(model.electron_mass)) * h / 4
     replay = map(similar, first.pressure)
     after = _yee_ten_moment_replay_half!(
-        replay, first.pressure, first.density, (B = first.magnetic,), retention, scale, T,
+        replay,
+        first.pressure,
+        first.density,
+        (B = first.magnetic,),
+        retention,
+        scale,
+        T,
     )
     dx * after - before == receipt.last[1] ||
         throw(ArgumentError("ten-moment opening source storage differs from replay"))
@@ -633,7 +663,8 @@ function _yee_fluid_validate_heat(
     before_source = before_heat + storage
     retention = _yee_ten_moment_deviator_retention(model._tensor.isotropization_rate, h / 2)
     scale = (_exact_rational(model.electron_charge) / mass) * h / 4
-    after_source = _yee_ten_moment_replay_half!(replay, replay, density, fields, retention, scale, T)
+    after_source =
+        _yee_ten_moment_replay_half!(replay, replay, density, fields, retention, scale, T)
     isequal(replay, pressure) && dx * after_source - before_source == source_storage.last[2] ||
         throw(ArgumentError("stored pressure differs from conductive and final-source replay"))
     return sound
