@@ -5,10 +5,11 @@ fixed conforming fan of a balanced three-dimensional Cartesian hierarchy.
 `adaptive_yee_hall_induction(operator, magnetic, ion_charge_density)` evaluates
 it at a supplied magnetic state, including a caller's midpoint state. Magnetic
 values are face fluxes and electric and current values are edge integrals.
-The mesh uses periodic axes or homogeneous PEC walls.
+The mesh uses periodic axes or homogeneous PEC walls. Treat the operator's
+topology as read-only.
 
-Use the same reference normalization as `J = curl(B)) with magnetic
-permeability equal to one. The prescribed ion charge density is
+The operator uses `J = curl(B)` with normalized unit magnetic permeability.
+The prescribed ion charge density is
 `nq = Σ_s q_s n_s` in these units. It is an intensive scalar or one coefficient
 per canonical leaf. Every coefficient must be finite and strictly positive.
 The operator uses the supplied values directly. It evaluates the Hall term
@@ -78,6 +79,3 @@ tiny dense mass solve, zero free-edge domains, current-free states, uniform
 whistler response, nonuniform positive density, and refined periodic and PEC
 interfaces against a uniform-fine reconstruction. Runtime and matched-accuracy
 cost are needed before adding a coupled time advance.
-
-The spatial operator is staged as a dedicated source file. Package inclusion
-belongs after the adaptive Yee edge and magnetic coupling definitions.

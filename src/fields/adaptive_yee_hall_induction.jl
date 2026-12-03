@@ -63,6 +63,7 @@ function _ayhi_tetra_load!(
     inverse_density::_CompositeQ,
 )
     gradients = _ayc_gradients(tet)
+    local_flux = map(row -> _ayt_incidence_sum(row, magnetic), tet.magnetic)
     volume_over_density = tet.volume * inverse_density
     fill!(local_load, zero(_CompositeQ))
     for (barycentric, weight) in _AYHI_CUBATURE
@@ -80,7 +81,7 @@ function _ayhi_tetra_load!(
         point = ntuple(Val(3)) do d
             return sum(a -> barycentric[a] * tet.points[a][d], 1:4)
         end
-        hall = _ayc_cross(current, _ayc_magnetic(tet, point, magnetic))
+        hall = _ayc_cross(current, _ayc_magnetic_from_local_flux(tet, point, local_flux))
         scale = weight * volume_over_density
         for i in eachindex(local_load)
             local_load[i] += scale * _ayc_dot(basis[i], hall)

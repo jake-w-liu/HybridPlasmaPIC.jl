@@ -167,6 +167,7 @@ include("models/adaptive_maxwell_vacuum.jl")
 include("models/adaptive_maxwell_sourced.jl")
 include("coupling/adaptive_yee_current.jl")
 include("coupling/adaptive_yee_magnetic.jl")
+include("fields/adaptive_yee_hall_induction.jl")
 include("models/adaptive_yee_empic.jl")
 include("models/yee_conductive_layer.jl")
 include("models/yee_pml.jl")
@@ -622,6 +623,7 @@ export AdaptiveMaxwellSourced, AdaptiveYeeCurrent
 export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
 export adaptive_yee_gather_magnetic
+export AdaptiveYeeHallInduction, adaptive_yee_hall_induction
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor

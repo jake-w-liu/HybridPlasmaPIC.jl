@@ -219,6 +219,10 @@ end
 
 function _ayc_magnetic(tet, point, face_fluxes)
     flux = map(row -> _ayt_incidence_sum(row, face_fluxes), tet.magnetic)
+    return _ayc_magnetic_from_local_flux(tet, point, flux)
+end
+
+function _ayc_magnetic_from_local_flux(tet, point, flux)
     return ntuple(3) do d
         sum(i -> flux[i] * (point[d] - tet.points[i][d]), 1:4) / (3 * tet.volume)
     end
