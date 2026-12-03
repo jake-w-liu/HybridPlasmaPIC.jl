@@ -28,7 +28,7 @@ and the signed work `receipt`. The clock uses repeated additions in the
 mesh precision. The model serializes operation ownership across stepping,
 inspection and checkpoint IO. An overlapping operation raises an error.
 
-## Raw checkpoint and continuation
+## Checkpoint and continuation
 
 `save_checkpoint(path, model)` writes schema 1 using the package's atomic raw
 checkpoint writer. Construct a target with the same mesh precision,
@@ -49,18 +49,31 @@ magnetic divergence and work gates run again during replay. An initial
 checkpoint is verified through the canonical zero-step deposit. Save
 performs the same validation before the file is published.
 
-This format retains one transition of evidence. A continuation advances
-from the restored accepted state without a startup kick or a field
-refresh. This implementation covers raw restart on a matching fixed
-topology and prescribed closure. Archive support, evolving density,
-additional electron closures and boundaries, and regridding remain open.
+The format retains one transition of evidence. A continuation advances
+from the restored accepted state without a startup kick or a field refresh.
+
+Use `archive_run(path, model; rng_seed)` to add run provenance and the
+schema-4 archive checksum to the same schema-1 model payload. The archive
+stores exact rationals in Julia's serialized state. `load_archive(path)`
+verifies the archive and returns its provenance and saved payload.
+`load_archive!(target, path)` verifies the checksum before decoding the
+inner payload and applies the same matching configuration and latest-step
+replay as the raw reader. An archive becomes visible only after its
+complete file has been written. A failed restore preserves the target's
+accepted phase.
+
+Both restart routes require the fixed topology and prescribed closure.
+Evolving density, additional electron closures and boundaries, and
+regridding remain open.
 
 ## Qualification
 
-The phase lifecycle and raw replay have source review. Hosted validation
-should exercise initialized and completed round trips, uninterrupted
-versus restarted continuation, and a winding orbit with nonzero signed
-work. Check both mesh precisions, a detached accessor, zero-step and
-failed-step rollback, rejection of overlapping operations, and rejection
-of changed topology, density, controls, clock, paths, current, endpoints
-or work. Measure replay cost separately from normal stepping.
+The phase lifecycle and restart routes have source review. Hosted
+validation should exercise initialized and completed round trips in both
+formats, uninterrupted versus restarted continuation, and a winding
+orbit with nonzero signed work. Check both mesh precisions, a detached
+accessor, zero-step and failed-step rollback, and rejection of overlapping
+operations. Exercise archive checksum failure and rejection of changed
+topology, density, controls, clock, paths, current, endpoints or work
+even when the archive checksum is valid. Measure replay cost separately
+from normal stepping.
