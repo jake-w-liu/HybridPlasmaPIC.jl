@@ -629,8 +629,9 @@ Pass a finite positive `permeability` along with `permittivity` and an
 exactly neutral signed collection. This selects paired local polarization
 and full vacuum permittivity by default. It advances the reduced parallel
 vector potential in a constant guide `B0`. Finite-Larmor averaging is
-the default and uses fixed magnetic moments. The explicit zero-Larmor option
-admits perpendicular pair exchange. Mirror geometry, pitch diffusion and
+the default and uses fixed magnetic moments, with optional parallel exchange
+on identical represented ring rows. The explicit zero-Larmor option admits
+perpendicular pair exchange. Mirror geometry, pitch diffusion and
 reference spectral polarization are outside the electromagnetic slab. Supply vacuum permeability and
 permittivity in the same units as the rest of the model.
 
@@ -748,8 +749,65 @@ energies unchanged. The local Hamiltonian change is the signed stored
 perpendicular-energy rounding defect. It appears in
 `last_pair_collision.kinetic_rounding` and in the represented total-energy
 change. `last_mover_energy_change` subtracts it from the macro energy
-change. Full finite-Larmor exchanges that change the ring weights and both
-field equations remain open.
+change.
+
+### Finite-Larmor parallel exchange on equal ring rows
+
+With electromagnetic finite-Larmor averaging, select
+`pair_collision_law=:fixed_ring_parallel`, a positive
+`pair_collision_rate` and an explicit `collision_rng::Xoshiro`.
+Each population requires equal positive macro weights within its own
+pairing pool. Only markers with positive weight and magnetic moment
+participate. A pair shares an identical exact sparse ring gather and
+adjoint row. The comparison uses the full node and weight inventory
+after periodic folding. Each marker retains its position and moment.
+
+After the RK4 mover, group and shuffle eligible markers within each
+population by their equal rows and pair neighbors in the shuffled order.
+A pair with identical positions and moments would only relabel markers
+and is skipped. The selected pair exchanges its two stored canonical
+parallel velocities. For a pair selected for duration `h` at rate `ν`,
+the exchange probability is `(1-exp(-2νh))/2`. This is the probability
+of an odd number of Poisson exchanges, because two exchanges restore
+the opening state. The selection is independent of parallel velocity.
+`last_pair_collision.relaxed_pairs` records zero opening exchanges and
+the number of actual endpoint exchanges.
+
+The two markers have the same charge-to-mass ratio, weight and
+`G(A∥)`. Swapping their canonical velocities exchanges their exact and
+stored mechanical velocities without changing their current, weighted
+momentum or parallel energy. The charge, perpendicular energy, Ampère
+operator, projected and excluded current, and both field energies
+stay fixed during the source. The canonical endpoint still passes the
+original rounded-field and represented-current gates.
+
+Distinct gyrocentres can coincide in the represented quadrature. For a
+unit square transverse periodic box with `nring=4`, `B0=q=m=1` and
+`mu=1/8`, the radius is `1/2`. At the same z, centres
+`(1/8,1/8)` and `(5/8,5/8)` each sample periodic points
+`(5/8,1/8)` and `(1/8,5/8)` twice. They have the same row but their
+parallel velocities belong to different spatial positions.
+
+For unequal ring rows, let `M = diag(w*m)`, let `D` apply the
+charge-to-mass-scaled ring gather from the projected field space, and let
+`b(U) = Dᵀ M U / ΔV`. In exact arithmetic,
+`K = L⊥ + DᵀMD/ΔV` and `A(U)=K⁻¹ b(U)`. For a pair direction with
+entries `1/M₁` and `-1/M₂`, the exact reduced Hamiltonian along
+`U+t*d` is quadratic. Its linear coefficient is `v₁-v₂` and its
+second derivative is `dᵀMd - ΔV*b(d)ᵀK⁻¹b(d)`. The curvature is
+strictly positive because the jointly minimized kinetic and magnetic
+quadratics are positive on nonzero pair directions and retained field
+modes. The second root is the exact-real involution.
+
+The production CG rounds its normalized right-hand side, operator
+applications and retained potential. The published Hamiltonian also
+uses rounded mechanical velocities. Thus the exact-real quadratic
+cannot serve as a conservation check for unequal rounded ring rows.
+A general implementation needs a separate affine predictor, signed
+canonical, field and mechanical storage defects under a fresh production
+solve, and a reverse-bit admission check to recover a reversible stored
+map. That nonzero-response law and changes to finite-Larmor moments
+remain open.
 
 ## Diagnostics and restart
 
@@ -831,6 +889,17 @@ opening positions, magnetic moments and Xoshiro state. The loader reconstructs
 both sources from the saved opening and endpoint positions, then verifies the
 represented moments, source work and closing Xoshiro bits. It also validates
 the latest field and magnetic Hamiltonian against the post-source phase.
+Schema 17 saves the equal-ring parallel policy, rate, pre-exchange
+canonical velocities and Xoshiro state. Restore rebuilds the endpoint
+ring rows, repeats pairing and exchange with those original operands,
+checks the resulting canonical velocities and RNG, and validates the
+stored mechanical, Ampère and Hamiltonian phase. The destination must
+match the fixed magnetic moments.
+Hosted qualification should exercise the distinct-centre construction,
+exact charge, current and Hamiltonian equality, RNG rollback after a
+rejected solve, and raw and archive replay from the original canonical
+rows. Also check that unequal ring rows skip exchange while retaining
+the ordinary finite-Larmor field evolution.
 
 Equal-weight constant-guide pair relaxation uses schema 9. The payload
 binds the pair law and rate, the electron response and the polarization

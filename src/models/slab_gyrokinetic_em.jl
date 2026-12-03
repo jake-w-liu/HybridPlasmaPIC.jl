@@ -206,9 +206,8 @@ end
 function _sg_em_geometry(em, st)
     pair = st.pair
     if pair !== nothing
-        em.zero_larmor && pair.opening !== nothing || throw(
-            ArgumentError("electromagnetic pair workspace requires fixed zero-Larmor geometry"),
-        )
+        valid = em.zero_larmor ? pair.opening isa _SlabEMPairInputs : _sg_parallel_em_pairs(pair)
+        valid || throw(ArgumentError("electromagnetic pair workspace and ring policy differ"))
     end
     n = length(st.phi)
     solver = em.solver
