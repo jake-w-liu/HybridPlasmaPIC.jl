@@ -533,8 +533,14 @@ function _implicit_pic_scale(st::ImplicitEMPICStepper, i, nv)
            i <= nv + 3length(st.fields.rho_n) ? st.work.electric_scale : st.work.magnetic_scale
 end
 function _implicit_pic_set_metrics!(st::ImplicitEMPICStepper, metrics)
-    st.work.velocity_residual, st.work.electric_residual, st.work.magnetic_residual = metrics
-    return max(metrics...)
+    metrics isa Tuple{Any,Any,Any} || throw(
+        DimensionMismatch("implicit EMPIC requires particle, electric and magnetic residuals"),
+    )
+    velocity, electric, magnetic = metrics
+    st.work.velocity_residual = velocity
+    st.work.electric_residual = electric
+    st.work.magnetic_residual = magnetic
+    return max(velocity, electric, magnetic)
 end
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitEMPICStepper{D,T}}) where {D,T} = T
 function _implicit_em_mean(a::T, b::T) where {T}

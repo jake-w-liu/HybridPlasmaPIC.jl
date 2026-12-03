@@ -17,7 +17,7 @@ Local testing is optional during development. From the repository root:
 # Instantiate the package environment once
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-# Run the whole suite using the same Pkg.test() options as CI
+# Run the whole suite as CI does. Pass coverage=true to enable local coverage.
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 

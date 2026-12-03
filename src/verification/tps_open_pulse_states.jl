@@ -232,15 +232,16 @@ struct ColdMemory
         return new(core, lus, ups, state, history)
     end
 end
-function _cold_memory(c, s)
+function _cold_memory(c::K.ColdCore, s)
     block = c.d * c.nx
     ups = Vector{Matrix{ComplexF64}}[]
     lus = Vector{LU{ComplexF64,Matrix{ComplexF64},Vector{Int}}}[]
     for b in c.frequencies
         upper = Matrix{ComplexF64}[]
         fac = LU{ComplexF64,Matrix{ComplexF64},Vector{Int}}[]
+        shift = s + im * b
         for i = 1:c.n
-            a = complex(c.diagonal[i]) + (s + im * b) * I
+            a = K._cold_shifted_block(c.diagonal[i], shift)
             i > 1 && mul!(a, c.lower, upper[end], -1.0, 1.0)
             u = lu!(a)
             push!(fac, u)

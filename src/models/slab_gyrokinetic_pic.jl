@@ -84,6 +84,15 @@ struct _SlabPitchReport
     kinetic_rounding::_SlabPitchQ
     field_energy_change::_SlabPitchQ
     parallel_impulse::_SlabPitchQ
+
+    function _SlabPitchReport(
+        scattered::NTuple{2,Int},
+        kinetic_rounding::_SlabPitchQ,
+        field_energy_change::_SlabPitchQ,
+        parallel_impulse::_SlabPitchQ,
+    )
+        return new(scattered, kinetic_rounding, field_energy_change, parallel_impulse)
+    end
 end
 
 _sg_zero_pitch_report() =
@@ -275,6 +284,88 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
     last_dt::T
     last_report::Union{Nothing,SlabGyrokineticFieldReport{T}}
     const busy::Threads.Atomic{Bool}
+
+    function SlabGyrokineticPIC{T,G,C,P}(
+        g::G,
+        owners::Vector{GyrocentreSet{T}},
+        B0::T,
+        Te::T,
+        e::T,
+        permittivity::T,
+        nring::Int,
+        field_rtol::T,
+        field_atol::T,
+        chi::T,
+        alpha::T,
+        ne0_display::T,
+        _inventory::_SlabGyroInventory,
+        rho_gc::Array{T,3},
+        phi::Array{T,3},
+        _counts::Vector{Int},
+        _qm::Vector{NTuple{2,T}},
+        _mu::Vector{Vector{T}},
+        _weight::Vector{Vector{T}},
+        _radius::Vector{Vector{T}},
+        _components::Vector{Tuple},
+        _phases::Vector{NTuple{2,T}},
+        _lambda::Array{T,3},
+        _gain::T,
+        work::_SlabGyroWork{T},
+        pitch::C,
+        pair::P,
+        electromagnetic::Union{Nothing,_SlabGyroEM{T}},
+        mirror::Union{Nothing,_SlabGyroMirror{T},_SlabGyroVectorMirror{T}},
+        polarization::Union{
+            Nothing,
+            _SlabGyroPolarization{T,_SlabPolarizationRow},
+            _SlabGyroPolarization{T,_SlabVectorPolarizationRow},
+        },
+        initialized::Bool,
+        time::T,
+        step::Int,
+        last_dt::T,
+        last_report::Union{Nothing,SlabGyrokineticFieldReport{T}},
+        busy::Threads.Atomic{Bool},
+    ) where {T,G,C,P}
+        return new{T,G,C,P}(
+            g,
+            owners,
+            B0,
+            Te,
+            e,
+            permittivity,
+            nring,
+            field_rtol,
+            field_atol,
+            chi,
+            alpha,
+            ne0_display,
+            _inventory,
+            rho_gc,
+            phi,
+            _counts,
+            _qm,
+            _mu,
+            _weight,
+            _radius,
+            _components,
+            _phases,
+            _lambda,
+            _gain,
+            work,
+            pitch,
+            pair,
+            electromagnetic,
+            mirror,
+            polarization,
+            initialized,
+            time,
+            step,
+            last_dt,
+            last_report,
+            busy,
+        )
+    end
 end
 
 _sg_volume(g) = prod(_exact_rational, g.L)
@@ -642,7 +733,7 @@ function SlabGyrokineticPIC(
     else
         throw(ArgumentError("gyrokinetic polarization must be :reference or :local_perpendicular"))
     end
-    radii = [map(mu -> _sg_radius(T, p.q, p.m, B, mu), p.mu) for p in owners]
+    radii = [T[_sg_radius(T, p.q, p.m, B, mu) for mu in p.mu] for p in owners]
     phases = NTuple{2,T}[]
     for k = 0:(count-1)
         sine, cosine = sincospi(2 * (Float64(k) / Float64(count)))
@@ -1063,28 +1154,6 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabPolarizationOperator{T}, x::
     return out
 end
 
-function _sg_solve_cg!(
-    solver::Krylov.CgWorkspace{T,T,Vector{T}},
-    operator::Union{_SlabPolarizationOperator,_SlabEMAmpereOperator},
-    rhs::Vector{T},
-    atol::T,
-    maxiter::Int,
-) where {T<:Union{Float32,Float64}}
-    return Krylov.cg!(
-        solver,
-        operator,
-        rhs;
-        M = I,
-        ldiv = false,
-        radius = zero(T),
-        linesearch = false,
-        rtol = zero(T),
-        atol,
-        itmax = maxiter,
-        history = false,
-    )
-end
-
 function _sg_local_residual!(st)
     data, w, g = st.polarization, st.work, st.g
     _sg_load_local_potential!(data, w.phi)
@@ -1098,8 +1167,9 @@ function _sg_local_residual!(st)
         sum(i -> abs(data.action[i] - (_exact_rational(w.rho[i]) - mean)), eachindex(w.rho)) / n
     st.electromagnetic === nothing && return represented
     source = w.rho_exact
-    source === nothing &&
-        throw(ArgumentError("gyrokinetic electromagnetic residual requires the exact charge source"))
+    source === nothing && throw(
+        ArgumentError("gyrokinetic electromagnetic residual requires the exact charge source"),
+    )
     source_mean = sum(source) / n
     original = sum(i -> abs(data.action[i] - (source[i] - source_mean)), eachindex(source)) / n
     return max(represented, original)
@@ -1462,9 +1532,7 @@ function _sg_source_norm(st, source_scale)
     return Q(magnitude) * Q(source_scale) / length(spectrum)
 end
 
-function _sg_solve_local_polarization!(
-    st::SlabGyrokineticPIC{T}, source_scale
-) where {T<:Union{Float32,Float64}}
+function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) where {T}
     Q = _exact_rational
     data, w = st.polarization, st.work
     data === nothing &&
@@ -1498,7 +1566,15 @@ function _sg_solve_local_polarization!(
     end
     operator = _SlabPolarizationOperator(data, st.g, Q(st.alpha))
     solver = data.solver
-    _sg_solve_cg!(solver, operator, data.rhs, atol, Base.checked_mul(2, n))
+    Krylov.cg!(
+        solver,
+        operator,
+        data.rhs;
+        rtol = zero(T),
+        atol,
+        itmax = Base.checked_mul(2, n),
+        history = false,
+    )
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic local polarization solve failed: $(solver.stats.status)"))
     solution = Krylov.solution(solver)

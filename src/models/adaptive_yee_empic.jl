@@ -440,7 +440,13 @@ function _aep_validate_particles(
     return nothing
 end
 
-function _aep_charge(coupling, background, species, wall_trace, capture = nothing)
+function _aep_charge(
+    coupling::AdaptiveYeeCoupling,
+    background::Vector{_CompositeQ},
+    species,
+    wall_trace::Bool,
+    capture = nothing,
+)
     charge = _aep_background_and_capture(background, capture)
     for ps in species, p in eachindex(ps.weight)
         q = _yee_macrocharge(ps, p, Val(true))
@@ -459,8 +465,8 @@ _aep_charge(model, species) = _aep_charge(
     model._capture,
 )
 
-_aep_background_and_capture(background, ::Nothing) = copy(background)
-_aep_background_and_capture(background, capture::_AdaptiveYeeCaptureState) =
+_aep_background_and_capture(background::Vector{_CompositeQ}, ::Nothing) = copy(background)
+_aep_background_and_capture(background::Vector{_CompositeQ}, capture::_AdaptiveYeeCaptureState) =
     background + capture.charge
 
 _aep_population_charge(ps) =
@@ -2691,7 +2697,7 @@ function _aep_refinement_cap(mesh, max_leaves)
     return Int(fld(BigInt(max_leaves) - base, 7))
 end
 
-function _aep_adaptation(model, fields, hi, lo, maximum_level, margin, max_leaves)
+function _aep_adaptation(model::AdaptiveYeeEMPIC, fields, hi, lo, maximum_level, margin, max_leaves)
     coupling = model.coupling
     mesh = coupling.mesh
     maximum_level >= maximum(first, mesh.addresses) ||
@@ -2703,7 +2709,10 @@ function _aep_adaptation(model, fields, hi, lo, maximum_level, margin, max_leave
     envelopes = _aep_field_envelopes(coupling, e, b, speed)
     score(address) = _aep_oscillation(envelopes[address])
 
-    refined = Set{Tuple{Int,NTuple{3,Int}}}(mesh.refinements)
+    refined = Set{Tuple{Int,NTuple{3,Int}}}()
+    for address in mesh.refinements
+        push!(refined, address::Tuple{Int,NTuple{3,Int}})
+    end
     for address in sort!(collect(refined); rev = true)
         any(child -> child in refined, _camr_children(address)) && continue
         score(address) <= lo && delete!(refined, address)

@@ -105,6 +105,36 @@ struct _YeeEMCaptureLedger{T}
     last_field_before::_YeeLayerQ
     last_field_defect::_YeeLayerQ
     last_total_defect::_YeeLayerQ
+
+    function _YeeEMCaptureLedger{T}(
+        initial_counts::Tuple{Vararg{Int}},
+        initial_charges::Tuple{Vararg{_YeeLayerQ}},
+        total_count::NTuple{2,Int},
+        total_charge::NTuple{2,_YeeLayerQ},
+        total_impulse::NTuple{2,NTuple{3,_YeeLayerQ}},
+        total_kinetic::NTuple{2,_YeeLayerQ},
+        total_death_work::NTuple{2,_YeeLayerQ},
+        last_event::Union{Nothing,_YeeEMCaptureEvent{T}},
+        last_transport_work::_YeeLayerQ,
+        last_field_before::_YeeLayerQ,
+        last_field_defect::_YeeLayerQ,
+        last_total_defect::_YeeLayerQ,
+    ) where {T}
+        return new{T}(
+            initial_counts,
+            initial_charges,
+            total_count,
+            total_charge,
+            total_impulse,
+            total_kinetic,
+            total_death_work,
+            last_event,
+            last_transport_work,
+            last_field_before,
+            last_field_defect,
+            last_total_defect,
+        )
+    end
 end
 
 struct _YeeEMOpeningParticle{T}
@@ -136,6 +166,16 @@ struct _YeeEMOpeningAmounts
     impulse::NTuple{2,NTuple{3,_YeeLayerQ}}
     kinetic::NTuple{2,_YeeLayerQ}
     work::NTuple{2,_YeeLayerQ}
+
+    function _YeeEMOpeningAmounts(
+        count::NTuple{2,Int},
+        charge::NTuple{2,_YeeLayerQ},
+        impulse::NTuple{2,NTuple{3,_YeeLayerQ}},
+        kinetic::NTuple{2,_YeeLayerQ},
+        work::NTuple{2,_YeeLayerQ},
+    )
+        return new(count, charge, impulse, kinetic, work)
+    end
 end
 
 struct _YeeEMOpeningLedger{T}

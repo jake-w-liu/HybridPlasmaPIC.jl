@@ -140,8 +140,10 @@ end
 
 _antenna_reservoir_arrays(::Nothing) = ()
 _antenna_reservoir_arrays(r::_AntennaReservoir) = (r.curl..., r.before..., r.staged_before...)
-_antenna_reservoir_polarity(r::_AntennaReservoir) =
-    r.last === nothing ? r.initial_polarity : r.last.polarity_after
+function _antenna_reservoir_polarity(r::_AntennaReservoir)
+    last = r.last
+    return last === nothing ? r.initial_polarity : last.polarity_after
+end
 
 function _antenna_reservoir_overlap(before, reservoir)
     value = zero(_AntennaWorkQ)

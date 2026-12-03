@@ -10,8 +10,12 @@ function _tah_initial_scalar(name, value, ::Type{T}; positive = false) where {T}
     return result
 end
 
-function _tah_load_setup(p, mesh, particles_per_cell, velocity_count)
-    T = eltype(p.weight)
+function _tah_load_setup(
+    p::ParticleSet{3,T},
+    mesh::ToroidalAnnulusGrid{T},
+    particles_per_cell,
+    velocity_count::Int,
+) where {T}
     _tah_geometry(mesh)
     _tah_particle_storage(p, T)
     isfinite(p.q) && p.q > zero(T) && isfinite(p.m) && p.m > zero(T) ||

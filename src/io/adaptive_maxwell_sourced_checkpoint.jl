@@ -101,11 +101,12 @@ function _ams_validate_material_checkpoint(saved, model::AdaptiveMaxwellSourced{
     iszero(sum(before)) && (phase.step != 1 || all(iszero, before)) ||
         throw(ArgumentError("adaptive Maxwell material checkpoint preceding charge differs"))
     impulse = last_step.prescribed_impulse
+    prescribed_charge = saved.charge::Vector{_CompositeQ}
     prescribed_before = if impulse === nothing
-        saved.charge
+        prescribed_charge
     else
         _ayt_values(impulse, length(field.topology.edges))
-        saved.charge + _amv_nodal_divergence(field.topology, impulse)
+        prescribed_charge + _amv_nodal_divergence(field.topology, impulse)
     end
     candidate, after = _ams_material_candidate(
         field,
@@ -122,7 +123,7 @@ function _ams_validate_material_checkpoint(saved, model::AdaptiveMaxwellSourced{
         e,
         candidate.electric_exact,
         prescribed_before + before,
-        saved.charge + material_charge,
+        prescribed_charge + material_charge,
     )
     isequal(candidate.electric, phase.electric) &&
         isequal(candidate.magnetic, phase.magnetic) &&

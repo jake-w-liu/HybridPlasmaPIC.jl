@@ -66,6 +66,16 @@ mutable struct _IonizingESElasticNeutral{T}
     const candidate_rng::Random.Xoshiro
     last::_IonizingESElasticExchange
     total::_IonizingESElasticExchange
+
+    function _IonizingESElasticNeutral(
+        nσ::T,
+        mass::T,
+        velocity::NTuple{3,T},
+        rng::Random.Xoshiro,
+    ) where {T}
+        empty = _zero_ionizing_es_elastic_exchange()
+        return new{T}(nσ, mass, velocity, deepcopy(rng), deepcopy(rng), empty, empty)
+    end
 end
 
 mutable struct _IonizingESRecoilNeutral{T}
@@ -79,6 +89,30 @@ mutable struct _IonizingESRecoilNeutral{T}
     const candidate_rng::Random.Xoshiro
     last::_IonizingESElasticExchange
     total::_IonizingESElasticExchange
+
+    function _IonizingESRecoilNeutral(
+        nσ::T,
+        mass::T,
+        velocity::NTuple{3,T},
+        inventory::_IonizingESQ,
+        cross_section::T,
+        thermal_energy::_IonizingESQ,
+        rng::Random.Xoshiro,
+    ) where {T}
+        empty = _zero_ionizing_es_elastic_exchange()
+        return new{T}(
+            nσ,
+            mass,
+            velocity,
+            inventory,
+            cross_section,
+            thermal_energy,
+            deepcopy(rng),
+            deepcopy(rng),
+            empty,
+            empty,
+        )
+    end
 end
 
 function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) where {T}
@@ -109,18 +143,9 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) || throw(
         ArgumentError("elastic and ionization channels require different Xoshiro starting states"),
     )
-    empty = _zero_ionizing_es_elastic_exchange()
     if prescribed
         nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
-        return _IonizingESElasticNeutral(
-            nσ,
-            mass,
-            velocity,
-            deepcopy(rng),
-            deepcopy(rng),
-            empty,
-            empty,
-        )
+        return _IonizingESElasticNeutral(nσ, mass, velocity, rng)
     end
     stock = _require_finite_positive_real("elastic neutral inventory", config.inventory, T)
     cross_section =
@@ -133,19 +158,8 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     rate = _from_exact(T, Q(stock) * Q(cross_section) / prod(Q, lengths))
     isfinite(rate) && rate > 0 ||
         throw(ArgumentError("elastic neutral density times cross section must be represented"))
-    bath = _IonizingESRecoilNeutral(
-        rate,
-        mass,
-        velocity,
-        Q(stock),
-        cross_section,
-        Q(thermal),
-        deepcopy(rng),
-        deepcopy(rng),
-        empty,
-        empty,
-    )
-    _ionizing_es_recoil_parameters(bath, empty)
+    bath = _IonizingESRecoilNeutral(rate, mass, velocity, Q(stock), cross_section, Q(thermal), rng)
+    _ionizing_es_recoil_parameters(bath, bath.total)
     return bath
 end
 
@@ -1017,9 +1031,13 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     consumed = _exact_float_sum(newborn_e.weight)
     consumed <= st.initial_neutral - st.total.neutral ||
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
-    debit =
-        history === nothing ? nothing :
+    debit = if history === nothing
+        nothing
+    else
+        batch isa _IonizationStreamBatch ||
+            throw(ArgumentError("ionizing ES stream history requires a staged target batch"))
         _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
+    end
     stock =
         debit === nothing ? _ionizing_es_bulk(st, consumed) : _ionizing_es_stream_bulk(st, debit)
     nextid = _ionizing_es_pairs_after(st.nextid, nb)

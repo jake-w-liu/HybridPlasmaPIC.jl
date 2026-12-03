@@ -129,12 +129,10 @@ function cold_core(;
     basis = _legendre(z, d) .* transpose(right)
     volume = [i > j && isodd(i - j) ? 2right[i] * right[j] : 0.0 for i = 1:d, j = 1:d]
     central = [
-        (right[i] * conj(right[j]) - left[i] * conj(left[j])) / 2 - volume[i, j]
-        for i = 1:d, j = 1:d
+        (right[i] * conj(right[j]) - left[i] * conj(left[j])) / 2 - volume[i, j] for i = 1:d,
+        j = 1:d
     ]
-    penalty = [
-        (right[i] * conj(right[j]) + left[i] * conj(left[j])) / 2 for i = 1:d, j = 1:d
-    ]
+    penalty = [(right[i] * conj(right[j]) + left[i] * conj(left[j])) / 2 for i = 1:d, j = 1:d]
     off = vt * sqrt.(1:nx-1)
     velocity = SymTridiagonal(zeros(nx), off)
     ve = eigen(velocity)
@@ -146,8 +144,10 @@ function cold_core(;
     force = (triu(V) - tril(V)) / 2
     rates = closure_strength .* ((0:nx-1) ./ (nx - 1)) .^ closure_order
     common = kron(V, central) + kron(absv, penalty) + Diagonal(repeat(rates; inner = d))
-    upper = kron((V - absv) / 2, right * left')
-    lower = kron(-(V + absv) / 2, left * right')
+    upper_face = [right[i] * conj(left[j]) for i = 1:d, j = 1:d]
+    lower_face = [left[i] * conj(right[j]) for i = 1:d, j = 1:d]
+    upper = kron((V - absv) / 2, upper_face)
+    lower = kron(-(V + absv) / 2, lower_face)
     diag = Matrix{Float64}[]
     roots = Matrix{Float64}[]
     for c = 1:n
@@ -156,13 +156,19 @@ function cold_core(;
         μ = sqrt(source.core_density) .* exp.((first.(potential) .- TPSTrapped.PHI0) ./ 2)
         weighted(f) = basis' * ((quad.w .* (dx / 2) .* f) .* basis)
         push!(roots, weighted(μ))
-        push!(diag, common + kron(force, weighted(getindex.(potential, 2))))
+        force_weight = weighted(getindex.(potential, 2))
+        # The volume block is dense even when the Gram product is structured.
+        force_block =
+            force_weight isa Matrix ? force_weight : [force_weight[i, j] for i = 1:d, j = 1:d]
+        push!(diag, common + kron(force, force_block))
     end
     mirror = [Float64(parity * (-1)^(h + l)) for l = 0:degree, h = 0:nx-1][:]
     if parity != 0 # fold last upper flux across the midplane
         diag[n÷2] += upper * Diagonal(mirror)
     end
     id = Matrix{Float64}(I, nx, nx)
+    left_trace = [conj(left[j]) for _ = 1:1, j = 1:d]
+    right_trace = [conj(right[j]) for _ = 1:1, j = 1:d]
     return ColdCore(
         n,
         d,
@@ -173,13 +179,24 @@ function cold_core(;
         upper,
         roots,
         mirror,
-        kron(id, left'),
-        kron(id, right'),
+        kron(id, left_trace),
+        kron(id, right_trace),
         absv,
         rates,
         gyro.modes.values,
         gyro.vertices,
     )
+end
+
+function _cold_shifted_block(diagonal::Matrix{Float64}, shift::T) where {T<:Number}
+    size(diagonal, 1) == size(diagonal, 2) ||
+        throw(DimensionMismatch("cold diagonal block must be square"))
+    S = Base.promote_op(+, ComplexF64, T)
+    a = convert(Matrix{S}, complex(diagonal))
+    for j in axes(a, 1)
+        a[j, j] += shift
+    end
+    return a
 end
 
 # Exact block elimination, one shifted perpendicular channel at a time. Positive
@@ -188,10 +205,7 @@ function _sweep!(rhs::Vector{Matrix{ComplexF64}}, c::ColdCore, shift::ComplexF64
     k = length(rhs)
     factors = Vector{Matrix{ComplexF64}}(undef, k - 1)
     for i = 1:k
-        a = complex(c.diagonal[i])
-        for j in axes(a, 1)
-            a[j, j] += shift
-        end
+        a = _cold_shifted_block(c.diagonal[i], shift)
         if i > 1
             mul!(a, c.lower, factors[i-1], -1.0, 1.0)
             mul!(rhs[i], c.lower, rhs[i-1], -1.0, 1.0)

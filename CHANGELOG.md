@@ -728,6 +728,10 @@ records scoped verification and remaining exact-revision acceptance gates.
   lengths that fit its dense workspace. Volterra and beam grids reject oversized
   FFT buffers before scanning or allocating them.
 
+- The whistler step-count regression test now compares requested Julia heap
+  allocations and counted allocation calls, so allocator slack on identical
+  GMP requests does not masquerade as per-step work.
+
 - Boris native certification normalizes original quotient equality before its
   FMA residual test, preserving inexact ratios whose residual would underflow.
   The DD tier retains the original native range and arithmetic-mode requirements,

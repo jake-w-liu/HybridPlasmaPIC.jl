@@ -3,6 +3,15 @@ struct _SlabPairReport
     kinetic_rounding::_SlabPitchQ
     field_energy_change::_SlabPitchQ
     parallel_rounding::_SlabPitchQ
+
+    function _SlabPairReport(
+        relaxed_pairs::NTuple{2,Int},
+        kinetic_rounding::_SlabPitchQ,
+        field_energy_change::_SlabPitchQ,
+        parallel_rounding::_SlabPitchQ,
+    )
+        return new(relaxed_pairs, kinetic_rounding, field_energy_change, parallel_rounding)
+    end
 end
 
 struct _SlabMirrorPairReport
@@ -11,6 +20,22 @@ struct _SlabMirrorPairReport
     field_energy_change::_SlabPitchQ
     parallel_rounding::_SlabPitchQ
     perpendicular_energy_transfer::_SlabPitchQ
+
+    function _SlabMirrorPairReport(
+        relaxed_pairs::NTuple{2,Int},
+        kinetic_rounding::_SlabPitchQ,
+        field_energy_change::_SlabPitchQ,
+        parallel_rounding::_SlabPitchQ,
+        perpendicular_energy_transfer::_SlabPitchQ,
+    )
+        return new(
+            relaxed_pairs,
+            kinetic_rounding,
+            field_energy_change,
+            parallel_rounding,
+            perpendicular_energy_transfer,
+        )
+    end
 end
 
 struct _SlabPairRelaxation{T,R}

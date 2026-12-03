@@ -228,7 +228,11 @@ function _ams_material_phase(step, group, charge, last_step, work)
             throw(ArgumentError("adaptive Maxwell initial material phase must be empty"))
         return nothing
     end
-    last_step !== nothing && isfinite(last_step.joule_work) && last_step.joule_work >= 0 ||
+    last_step === nothing &&
+        throw(ArgumentError("adaptive Maxwell last Joule work is missing or invalid"))
+    ohmic_step = last_step::_AdaptiveOhmicStep
+    joule_work = ohmic_step.joule_work
+    isfinite(joule_work) && joule_work >= 0 ||
         throw(ArgumentError("adaptive Maxwell last Joule work is missing or invalid"))
     if group === nothing
         work === nothing ||
@@ -238,7 +242,7 @@ function _ams_material_phase(step, group, charge, last_step, work)
             !isempty(work) &&
             length(work) == group.substeps &&
             all(value -> isfinite(value) && value >= 0, work) &&
-            last(work) == last_step.joule_work ||
+            last(work) == joule_work ||
             throw(ArgumentError("adaptive Maxwell material subcycle work differs from its phase"))
     end
     return nothing
@@ -375,9 +379,19 @@ end
 
 _ams_transition(model, charge, ::Nothing) = (charge, nothing)
 
-function _ams_verify_gauss(field, old_e, exact_e, old_q, new_q)
+function _ams_verify_gauss(
+    field,
+    old_e::AbstractVector{_CompositeQ},
+    exact_e::Vector{_CompositeQ},
+    old_q,
+    new_q,
+)
     hodge = field._hodge
-    difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, exact_e - old_e))
+    edges = axes(exact_e, 1)
+    axes(old_e, 1) == edges ||
+        throw(DimensionMismatch("adaptive Maxwell electric cochain axes differ"))
+    delta = _CompositeQ[exact_e[i] - old_e[i] for i in edges]
+    difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, delta))
     all(
         i -> !hodge.free_vertices[i] || difference[i] == new_q[i] - old_q[i],
         eachindex(difference),
@@ -801,7 +815,8 @@ function _ams_regrid_charge!(next, next_coupling, model; transfer_prescribed = t
             end
         end
     end
-    !transfer_prescribed || sum(next._charge) == sum(model._charge) ||
+    !transfer_prescribed ||
+        sum(next._charge) == sum(model._charge) ||
         throw(ArgumentError("adaptive Maxwell regrid changed a free charge inventory"))
     if material === nothing
         old_material === nothing ||

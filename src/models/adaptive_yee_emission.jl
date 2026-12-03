@@ -224,6 +224,8 @@ function _aep_emit_particles!(
         if contact !== nothing
             # Opening slots follow all residents and keep their launch order
             # even when a previous newborn was captured before publication.
+            opening === nothing &&
+                throw(ArgumentError("adaptive EMPIC newborn contact requires its opening receipt"))
             slot = Base.checked_add(length(source[s].weight), opening.births[event.id].ordinal)
             impact = _AdaptiveYeeCaptureEvent(
                 s,

@@ -16,6 +16,13 @@ end
 struct _TAHMaterialHistory{T}
     phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
     wall::_TAHMaterialWallTotals
+
+    function _TAHMaterialHistory(
+        phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+        wall::_TAHMaterialWallTotals,
+    ) where {T}
+        return new{T}(phases, wall)
+    end
 end
 
 struct _TAHThermalMaterialWallEvent{T}

@@ -458,17 +458,17 @@ function _exact_float_sum(values::AbstractArray{T}) where {T<:Union{Float16,Floa
     if p + maximum_exponent - minimum_exponent + ndigits(length(values); base = 2) > 127
         return _exact_repeated_float_sum(values)
     end
+    # Every supported significand fits exactly in Float64 after scaling by 2^p.
+    significand_scale = Float64(UInt64(1) << p)
     total = zero(Int128)
     for value in values
         if !iszero(value)
             # Widening to Float64 is exact for every supported T, so frexp of
             # the widened value has the same signed fraction and exponent as
             # frexp(value). The fraction has at most p significant bits, so
-            # fraction * 2^p is an exact integer below 2^53 in Float64. The
-            # concrete Float64 calls keep JET out of the union-T frexp/ldexp
-            # builtin chain.
+            # fraction * 2^p is an exact integer below 2^53 in Float64.
             fraction, e = frexp(Float64(value))
-            significand = Int128(ldexp(fraction, p))
+            significand = Int128(fraction * significand_scale)
             total += significand << (e - minimum_exponent)
         end
     end
@@ -503,14 +503,15 @@ function _exact_float_dot(
     return _exact_binary_scale(total, lowest - 2p)
 end
 
-function _exact_float_dot_integer(x, y, precision_bits, lowest, ::Type{I}) where {I<:Integer}
+function _exact_float_dot_integer(x, y, precision_bits::Int, lowest, ::Type{I}) where {I<:Integer}
+    significand_scale = Float64(UInt64(1) << precision_bits)
     total = zero(I)
     for i in eachindex(x, y)
         a, b = x[i], y[i]
         (iszero(a) || iszero(b)) && continue
         fa, ea = frexp(Float64(a))
         fb, eb = frexp(Float64(b))
-        product = Int128(ldexp(fa, precision_bits)) * Int128(ldexp(fb, precision_bits))
+        product = Int128(fa * significand_scale) * Int128(fb * significand_scale)
         total += I(product) << (ea + eb - lowest)
     end
     return total

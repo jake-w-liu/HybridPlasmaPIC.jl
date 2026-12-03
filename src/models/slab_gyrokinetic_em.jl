@@ -405,7 +405,10 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabEMAmpereOperator, x::Vector{
 end
 
 function _sg_em_solve!(
-    em::_SlabGyroEM{T}, st, velocity; skin::Bool
+    em::_SlabGyroEM{T},
+    st,
+    velocity;
+    skin::Bool,
 ) where {T<:Union{Float32,Float64}}
     _sg_em_current!(em, st, velocity)
     source_norm = maximum(abs, em.current)
@@ -429,12 +432,14 @@ function _sg_em_solve!(
     !isfinite(atol) && (atol = floatmax(T))
     Q(atol) > target && (atol = prevfloat(atol))
     solver = em.solver
-    _sg_solve_cg!(
+    Krylov.cg!(
         solver,
         _SlabEMAmpereOperator(st, skin),
-        em.rhs,
+        em.rhs;
+        rtol = zero(T),
         atol,
-        Base.checked_mul(2, length(em.rhs)),
+        itmax = Base.checked_mul(2, length(em.rhs)),
+        history = false,
     )
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic Ampère solve failed: $(solver.stats.status)"))

@@ -628,7 +628,7 @@ end
 _pyee_proper_velocity(ps, p) = ntuple(c -> _exact_rational(ps.v[c][p]), 3)
 
 function _pyee_stage_gammas!(w, light2, ::Type{T}) where {T}
-    relativity = w.relativity
+    relativity = w.relativity::_CompatibleYeeRelativisticWork
     index = 0
     for ps in w.old_species, p in eachindex(ps.weight)
         index += 1
@@ -640,7 +640,7 @@ end
 
 function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type{T}) where {T}
     u0, u1 = _pyee_proper_velocity(old, p), _pyee_proper_velocity(endpoint, p)
-    relativity = w.relativity
+    relativity = w.relativity::_CompatibleYeeRelativisticWork
     gamma1 = _pyee_gamma_bounds(sum(abs2, u1), light2, T)
     relativity.after[index] = gamma1
     reciprocal = _pyee_reciprocal_gamma(relativity.before[index][2] + gamma1[2], T, RoundDown)

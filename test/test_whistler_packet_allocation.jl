@@ -1,5 +1,6 @@
 module TestWhistlerPacketAllocation
 using HybridPlasmaPIC, Test
+include("whistler_allocation_record.jl")
 const H = HybridPlasmaPIC
 
 bits(x::Float64) = reinterpret(UInt64, x)
@@ -122,6 +123,9 @@ end
 
 packet_bytes(n, nsteps, dt, B0, n0, L) = @allocated run_whistler(; n, nsteps, dt, B0, n0, L)
 
+packet_record(nsteps, dt, B0, n0, L) =
+    allocation_record(() -> run_whistler(; n = 4, nsteps, dt, B0, n0, L))
+
 @testset "Hardware packet allocation is independent of step count" begin
     for (B0, n0, L, dt) in (
         (1.0, 1.0, Float64(2π), 1e-6),
@@ -130,15 +134,25 @@ packet_bytes(n, nsteps, dt, B0, n0, L) = @allocated run_whistler(; n, nsteps, dt
         (floatmin(Float64), 1.0, sqrt(floatmin(Float64)), floatmax(Float64)),
         (big(1) // big(3), big(7) // big(11), Float64(2π), floatmax(Float64)),
     )
-        for _ = 1:2
-            packet_bytes(4, 1, dt, B0, n0, L)
-            packet_bytes(4, 100, dt, B0, n0, L)
+        @testset "B0=$B0, n0=$n0, L=$L, dt=$dt" begin
+            short = packet_record(1, dt, B0, n0, L)
+            long = packet_record(100, dt, B0, n0, L)
+            @test !isempty(short.records)
+            @test short == long
         end
-        # Coverage instrumentation (CI) can add a few hundred fixed bytes per call;
-        # the regression guarded here allocates per step and mode (megabytes).
-        extra = packet_bytes(4, 100, dt, B0, n0, L) - packet_bytes(4, 1, dt, B0, n0, L)
-        @test abs(extra) <= 4096
     end
+end
+
+@testset "Allocation oracle detects a growing step history" begin
+    # Inject the generic timestep that appends one frequency per step and mode.
+    # Give each call a fresh history, including the warmup and the count sample.
+    traced(steps) = allocation_record(
+        () -> run_whistler(; n = 8, nsteps = steps, dt = ObservedStep(1e-6, Float64[])),
+    )
+    requested(r) = sum(size * count for ((_, size), count) in r.records)
+    short, long = traced(1), traced(100)
+    @test long.count > short.count
+    @test requested(long) - requested(short) > 4096
 end
 
 @testset "BigInt step iteration cost is independent of mode count" begin

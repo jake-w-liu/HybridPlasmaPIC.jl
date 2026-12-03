@@ -165,6 +165,8 @@ function _ace_diagnostics_ready(
     prescribed_flux = get(inventory, :prescribed_neumann_flux, zero(_CompositeQ))
     raw = _acq_raw_potential(state.operator, state.phi)
     flux = _ace_flux(state, raw)
+    boundary = st.mesh.boundary
+    net_wall_charge = _CompositeQ[reaction[i] + source.tail[i] for i in boundary]
     history =
         state.step_report === nothing ? st._history :
         (
@@ -191,8 +193,8 @@ function _ace_diagnostics_ready(
             inventory = inventory,
             stratum_axes = Tuple(_acc_strata(Val(length(st.mesh.L)))),
             weak_gauss_residual = residual,
-            free_conductor_charge = reaction[st.mesh.boundary],
-            net_wall_charge = reaction[st.mesh.boundary] + source.tail[st.mesh.boundary],
+            free_conductor_charge = reaction[boundary],
+            net_wall_charge = net_wall_charge,
             boundary_faces = flux.boundary_faces,
             interior_faces = flux.interior_faces,
             outward_boundary_flux = flux.outward,

@@ -41,8 +41,12 @@ GitHub `main` subsequently advanced to `fb29aef`, which adds a fresh-process
 checkpoint continuation check for the coupled EMPIC controller. The local
 integration branch merges that exact commit and retains its test registration.
 The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46871174440)
-was canceled. A fresh full run for the same published commit is
+was canceled. The replacement for that revision is
 [47064420949](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064420949).
+Published `main` advanced again to `8dd40d7` with the TPS paper integration
+and the whistler allocation test. That revision passed all 29 jobs on the
+paper branch and has a separate push run on `main`.
+[Paper preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064336147) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47076677230).
 Exact-revision CI for the combined candidate remains open. SpectralOperators
 `8266c9f`, the current dependency repository's `main`, passed all five jobs
 on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
@@ -100,8 +104,11 @@ replay. Merge `918c922` checks the original physical operator in every
 adaptive contour lane. Merge `6964091` publishes each completed plan receipt
 by rename and integrates the paper's coarse-grid census record. Merge
 `67eeb9b` adopts the initial-value solver's padded FFT byte bound and wide
-sample-count controls. A separate allocation-test change at `b47c075` still
-needs review against the existing resource gates.
+sample-count controls. The merge of published `8dd40d7` includes its whistler
+allocation test and keeps the candidate's checked machine-word FFT padding.
+The test compares the complete Julia allocation requests and counted
+allocation calls across step counts, and verifies detection of injected
+per-step growth. The separate BigInt benchmarks retain their byte limits.
 CI group 2 registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
@@ -160,6 +167,12 @@ same Git metadata directory. Three more clean CI repair worktrees were
 archived after their source matched the integration tree byte for byte.
 `receipt-3c5e9eb-ci-workers.jsonl` records their paths and refs. The last scan
 found 347 registrations and zero prunable, including new implementation worktrees.
+Three further clean CI worktrees were moved into `.hpic-worktree-archive` with
+their original Git state. `relocated-7b1277d-ci-workers.jsonl` records the
+previous paths, archived paths and pinned tips.
+Nine later CI and staged implementation worktrees were archived the same
+way. Their recovery paths and original commits are in
+`relocated-ab686a0-staged-workers.jsonl`.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
@@ -185,9 +198,14 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | Formatter | The published candidate failed the package-wide JuliaFormatter check. [Formatting job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782617). | The GitHub artifact for preflight `08c5762` was applied in `75fd2b6`. The formatted source still needs exact-revision package and formatter verification. [Formatter preparation](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528489). |
 | Slab inventory declaration | Both Julia versions rejected the separator-free `@NamedTuple` inventory declaration during precompilation. GitHub reported `Expected } or ,` at `slab_gyrokinetic_pic.jl:173` for `08c5762`. [Julia 1.12](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528810/job/144097968757) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528810/job/144097969261). | The inventory keeps the same charge, mass and electron-density fields with a concrete `NamedTuple` type. Focused retests and full CI are due. |
 | December 3 GitHub preflight | Candidate tree `85d5694` matches preflight `f0ae177`. The formatter returned an empty patch, and both existing ionization suites passed. The broader check reached the tests and reported the annular scalar-duration error plus JET totals of 294 (93 package-located) on 1.12 and 262 (91 package-located) on latest stable. [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219500) · [Ionization](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219260) · [Compiler and annulus](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730). | Annular SAT, bounded Yee, open Hall, adaptive Maxwell, collision, checkpoint and solver type fixes are under exact-source review. Full CI and promotion remain due. |
-| Source handoffs awaiting integration | Full-time EMPIC radiation `370b9913`, diagonal adaptive electrostatic permittivity `0c04991e`, diffuse annular ion walls `b59a6e13`, unequal-weight recombination `08520866`, and the frozen Hall right preconditioner `214ba3ea` have separate committed source. | These handoffs are outside the frozen CI candidate. Review and qualify their physical steps, raw and archive continuation, compiler paths and resources before promotion. |
+| Source handoffs awaiting integration | The detached staging tip `643bc4b` combines full-time EMPIC radiation, diagonal adaptive electrostatic permittivity, diffuse annular ion walls, unequal-weight recombination, the frozen Hall right preconditioner, weighted gyrocentre pairs and diagonal materials for adaptive Yee Maxwell and live EMPIC. The new constant-guide pair law uses schema 11. Cartesian diagonal Yee media use exact Whitney and Raviart–Thomas material forms, nested field schema 3 and zero conductivity. | `refs/archive/hpic-staged/model-batch-20261203` pins the local source. These implementations are outside the frozen CI candidate. Their physical steps, raw and archive continuation, compiler paths and resources await qualification. |
 | Annular scalar and restore defects | The annular pressure stages reused the scalar step name for a metric tuple, and the checkpoint reader reused the name of the key function for a tuple. The first caused the preflight's `Rational{BigInt}(Tuple)` error. The compiler also identified the checkpoint call. | `543b0bb` keeps the duration scalar through SAT. `009d49e` repairs the checkpoint key comparison and narrows validated annulus and gyrokinetic source paths. The annulus and static and dynamic composite electrostatic tests then passed on both Julia versions. [Repaired-tree preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375). |
-| Compiler repair scope | The repaired tree `ab0b9ae` reduced package-located reports from 93 to 2 on Julia 1.12.7 and from 91 to 2 on 1.13.4. Whole-package reports fell from 294 to 128 and from 262 to 104. Both totals exceeded 86. [Prior compiler results](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730) · [Repaired-tree results](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375). | The next tree adds fixes at the reported clock, adaptive Maxwell, wall, restart, implicit Yee, slab, Raycon and TPS call sites while retaining the original compiler checks. Both longitudinal jobs passed before this wave. Exact-tree qualification is pending. [Longitudinal CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064370320) · [Compiler retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47069911850) · [Implicit Yee retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47069922327). |
+| Compiler repair scope | The repaired tree `ab0b9ae` reduced package-located reports from 93 to 2 on Julia 1.12.7 and from 91 to 2 on 1.13.4. Whole-package reports fell from 294 to 128 and from 262 to 104. Both totals exceeded 86. [Prior compiler results](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730) · [Repaired-tree results](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375). | The next tree added fixes at the reported clock, adaptive Maxwell, wall, restart, implicit Yee, slab, Raycon and TPS call sites. The focused longitudinal and implicit Yee runs each passed on both Julia versions. [Longitudinal CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064370320) · [Compiler retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47069911850) · [Implicit Yee CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47069922327). |
+| Remaining compiler findings | On candidate `563cb4d`, Julia 1.12.7 reported 97 findings and 1.13.4 reported 83. Each reported one package-located `length(::Nothing)` call in thermal inflow replay. Both jobs had zero runtime errors. [Julia 1.12 report](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47069911850/job/144126374292) · [Julia 1.13 report](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47069911850/job/144126374801). | The next tree narrows the thermal replay rows, capture ledger, adaptive charge and regrid inventories, antenna receipt, elastic bath, annulus loading and TPS rows. The slab solvers again call CG directly with their original settings. Existing limits remain in force. [Exact-tree compiler retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47073100929) · [Formatter preparation](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47073106127). |
+| Julia 1.12 dependency reports | Candidate `99fb97f` reached zero package-located findings on both runtimes. Julia 1.13.4 passed 277/277 checks with 78 total reports. Julia 1.12.7 reported 88 overall against the cap of 86 and passed the other 276 checks. Candidate `6f915636` retained those totals. Candidate `041e0c52` reduced the Julia 1.12.7 total to 87. Both runtimes still had zero package-located reports. [First retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47073100929) · [Second retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47076257385) · [Third retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47077847196). | Candidate `dcbb899` extends the exact binary scale to the dyadic dot, uses dense TPS exterior streaming blocks, and binds stored slab pair receipts and implicit relativistic diagnostics to their validated layouts. Full CI remains pending. [Compiler run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47079611385) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47079616668). |
+| Julia 1.12 compiler follow-up | The `dcbb899` run again passed on Julia 1.13.4 and reported 87 overall on 1.12.7. Both jobs reported zero findings in package code. The dyadic dot and relativistic diagnostic reports disappeared. The 1.12 report now includes the AMR rescaling and validated phase construction paths. [Julia 1.12](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47079611385/job/144159784630). | Candidate `f6cedd53` binds slab and annular state at their constructors, keeps native AMR rounding by precision, and narrows the source and diagnostic calculations. [Compiler retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47082006612) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47082011955). |
+| Residual and stored receipt types | For `f6cedd53`, each compiler job reported a package-located assertion in the shared implicit Yee metric setter. Julia 1.12.7 reported 88 findings overall and Julia 1.13.4 reported 79. Both jobs completed the physics regressions with zero runtime errors. [Compiler logs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47082006612). | `c498eb3` validates the metrics layout before unpacking, requires an opening receipt for adaptive electrode contact, and binds the checked composite charge vector in restart replay. `f201853` gives the sheared state constructor the same concrete field types as its owning constructor. [Compiler retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47084211694) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47084219388). |
+| Focused CI passed | On `4d01e61`, both Julia versions passed all 277 focused checks. Julia 1.12.7 had 85 compiler reports and Julia 1.13.4 had 76, with zero package-located reports on either version and the existing cap of 86. [Julia 1.12.7](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47084211694/job/144175808212) · [Julia 1.13.4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47084211694/job/144175810372). | `595e484` applies the formatter layout. Merge `43699bc` includes the published paper and whistler checks without changing the preflight's solver code. Full exact-revision CI remains the publication gate. |
 | Mixed Hall projection tolerances | Both Julia versions reported `_from_exact(::Type{T}, ::T)` at `src/fields/mixed_hall_projection.jl:441`. The nested validator captured the enclosing `r` and `a`, so later work and state validation overwrote the exact solver pair. The adaptive electrostatic checks passed on the same tree. [Open Hall failure](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369586) · [Adaptive CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369356). | `a7271b7` gives each validation call independent scalars before forming its exact pair. Both Hall jobs passed on the corrected tree. Full qualification remains open. [Hall retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47067256422). |
 | Yee peak-memory units | `benchmark/yee_peak_memory.jl` applied a Linux factor of 1,024 to `Sys.maxrss()`. Julia documents bytes on [1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/sysinfo.jl#L371-L379) and [1.13.4](https://github.com/JuliaLang/julia/blob/v1.13.4/base/sysinfo.jl#L407-L415). | Corrected in `d4939e1`. Linux readings from the old implementation were overstated by that factor. Peak differences from separate processes remain observational. |
 | Exact Yee path cost | `src/coupling/shapes.jl` previously evaluated three clipped fourth powers even off the support. On the right tail their exact combination simplifies to `t²/2 + a²/12`. `src/coupling/yee_transverse.jl` computed the path even when both transverse source factors were exactly zero. | Consolidated the exact primitive and skip the zero terms in `d4939e1`. Compare warmed allocation traffic for the same EM profiles on both Julia versions, with preserved independent path/current, seam and rollback controls. Timings and peak evidence are separate observations. |
@@ -1551,10 +1569,9 @@ excluded from this repair.
 - Starting revision: `905ea1b`; clean worktree; remote `main` matched that revision.
 - Inspected package exports, manifests, CI, contribution rules, README, tests,
   validation catalog, hybrid integrators, coupling kernels, and checkpoint paths.
-- At the initial audit, native gates used Julia 1.12.7 and 1.13.1. The latest
-  gate subsequently advanced to 1.13.2 in that campaign; current campaigns use
-  1.13.3 as recorded at the top of this tracker. CI includes the minimum
-  supported minor (1.12) and the moving latest stable version (`1`).
+- At the initial audit, native gates used Julia 1.12.7 and 1.13.1. Later
+  campaigns used 1.13.2 and 1.13.3. CI includes the minimum supported minor
+  (1.12) and the moving latest stable version (`1`).
 - Initial full suites were started in the live worktree on Julia 1.13.1 and
   1.12.7. Concurrent test/code edits mean these runs cannot prove the final
   revision; both were stopped through their own launch sessions after this was confirmed.
@@ -1782,10 +1799,11 @@ owned and excluded from current promotions.
 
 ## Verification commands
 
-- Full package/quality suite in immutable checkouts, on both Julia 1.12 and latest
-  stable: `julia +1.12 --project=. -e 'using Pkg; Pkg.test()'` and
-  `julia +1.13.3 --project=. -e 'using Pkg; Pkg.test()'`.
-  CI uses the moving `1` selector; record its actual version from each log.
+- The `HybridPlasmaPIC CI` workflow runs the package and quality suite on
+  Julia 1.12 and latest stable. For a proposed revision, dispatch it on the
+  published candidate ref with `gh workflow run HybridPlasmaPIC-CI.yml --ref
+  <candidate-branch>`. Verify the run's commit and record both actual Julia
+  versions from the job logs.
 - Coupling: `julia +1.12 --project=. test/test_deposit.jl`.
 - Kernel timing/allocation: `julia +1.12 --project=. benchmark/benchmarks.jl`.
 - Validation: `julia +1.12 --project=validation validation/run_validation.jl --quick`
