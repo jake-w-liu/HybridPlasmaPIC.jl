@@ -44,8 +44,8 @@ its CI after publication. Billing exceptions require direct evidence.
 The release target is one canonical GitHub `main` branch containing the
 accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
 includes the initial published TPS commit and the extended studies through
-`2cdc118` in local merge `6964091`. Each adaptive contour lane checks the
-physical operator and publishes its completed plan receipt by rename. Adopt subsequent paper changes from an
+`ac2dd82`. Local merge `6964091` includes the adaptive contour lane
+receipt, and `67eeb9b` incorporates the initial-value FFT workspace bound. Adopt subsequent paper changes from an
 identified committed revision and qualify the combined tree.
 Consolidate auxiliary worktrees after recording the status of their changes.
 For integrated idle checkouts, compare changes against the candidate and pin

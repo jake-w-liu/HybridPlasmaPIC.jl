@@ -82,7 +82,7 @@ passed. See the findings table for the source follow-up and pending gates.
 
 The local simulator integration includes the initial TPS source at `45db66e`
 and the later studies and follow-ups from `research/tps-studies-integration`
-through `2cdc118`. Merge `c043872`
+through `ac2dd82`. Merge `c043872`
 preserves both changelog additions and the paper verifier's checked-byte
 reads and independent fitting checks. Follow-up merge `3c98f65` adds the
 native magnetic pulse, endpoint rates, prepared forecast and force CLI.
@@ -98,7 +98,10 @@ control. Merge `d9b3da2` requires the physical scoring stages, and merge
 `730616d` adds the separate calibrated native census with independent binary
 replay. Merge `918c922` checks the original physical operator in every
 adaptive contour lane. Merge `6964091` publishes each completed plan receipt
-by rename and integrates the paper's coarse-grid census record.
+by rename and integrates the paper's coarse-grid census record. Merge
+`67eeb9b` adopts the initial-value solver's padded FFT byte bound and wide
+sample-count controls. A separate allocation-test change at `b47c075` still
+needs review against the existing resource gates.
 CI group 2 registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
@@ -180,6 +183,7 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | Formatter | The published candidate failed the package-wide JuliaFormatter check. [Formatting job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782617). | The GitHub artifact for preflight `08c5762` was applied in `75fd2b6`. The formatted source still needs exact-revision package and formatter verification. [Formatter preparation](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528489). |
 | Slab inventory declaration | Both Julia versions rejected the separator-free `@NamedTuple` inventory declaration during precompilation. GitHub reported `Expected } or ,` at `slab_gyrokinetic_pic.jl:173` for `08c5762`. [Julia 1.12](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528810/job/144097968757) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47061528810/job/144097969261). | The inventory keeps the same charge, mass and electron-density fields with a concrete `NamedTuple` type. Focused retests and full CI are due. |
 | December 3 GitHub preflight | Candidate tree `85d5694` matches preflight `f0ae177`. The formatter returned an empty patch, and both existing ionization suites passed. The broader check reached the tests and reported the annular scalar-duration error plus JET totals of 294 (93 package-located) on 1.12 and 262 (91 package-located) on latest stable. [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219500) · [Ionization](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219260) · [Compiler and annulus](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730). | Annular SAT, bounded Yee, open Hall, adaptive Maxwell, collision, checkpoint and solver type fixes are under exact-source review. Full CI and promotion remain due. |
+| Source handoffs awaiting integration | Full-time EMPIC radiation `4e46aa6`, diagonal adaptive electrostatic permittivity `2ffdf50`, and diffuse annular ion walls `4c8d1b2` have separate committed source. | These handoffs are outside the frozen CI candidate. Review and qualify their physical steps, raw and archive continuation, compiler paths and resources before promotion. |
 | Annular scalar and restore defects | The annular pressure stages reused the scalar step name for a metric tuple, and the checkpoint reader reused the name of the key function for a tuple. The first caused the preflight's `Rational{BigInt}(Tuple)` error. The compiler also identified the checkpoint call. | `543b0bb` keeps the duration scalar through SAT. `009d49e` preserves the checkpoint key comparison and narrows validated annulus and gyrokinetic source paths. [Repaired-tree preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375). |
 | Compiler repair scope | `f768863`, `aed5488`, `009d49e`, `e58de7a` and `0671132` address the reviewed report origins in the collision, implicit, adaptive, annular, gyrokinetic, Yee, Hall, checkpoint and TPS paths. [Prior raw compiler results](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219730). | The existing compiler cap of 86 and zero package-located reports remain. The [repaired-tree preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064369375) and exact full qualification are open. The earlier electron–ion suite passed on both Julia versions. [Electron–ion CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47062219257). |
 | Yee peak-memory units | `benchmark/yee_peak_memory.jl` applied a Linux factor of 1,024 to `Sys.maxrss()`. Julia documents bytes on [1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/sysinfo.jl#L371-L379) and [1.13.4](https://github.com/JuliaLang/julia/blob/v1.13.4/base/sysinfo.jl#L407-L415). | Corrected in `d4939e1`. Linux readings from the old implementation were overstated by that factor. Peak differences from separate processes remain observational. |
