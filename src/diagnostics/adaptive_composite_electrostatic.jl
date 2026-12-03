@@ -64,7 +64,7 @@ function _ace_seam_fluxes(mesh::CartesianAMRHierarchy{D}, raw, epsilon) where {D
     return (electric = jumps, displacement = displacement_jumps)
 end
 function _ace_dielectric_flux(mesh, epsilon, flux, seams, net_wall, prescribed_flux)
-    outward = flux.displacement_outward
+    outward = flux.displacement_outward::Vector{_CompositeQ}
     neumann = findall(i -> mesh.neumann_axes[mesh.faces[i].axis], flux.boundary_faces)
     return (
         relative_permittivity = epsilon,

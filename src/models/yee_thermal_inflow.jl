@@ -200,9 +200,12 @@ function _ye_validate_thermal_ledger(
     if replay && latest !== nothing && actual > 0
         prior_id = ledger.last_id - UInt64(actual)
         expected = _ye_thermal_opening_rows(st, schedule, species, duration, prior_id)
-        expected isa Vector{_YeeEMOpeningParticle{T}} && length(expected) == actual ||
+        expected === nothing &&
             throw(ArgumentError("thermal inflow opening sample count differs from replay"))
-        for (saved, row) in zip(latest.particles, expected)
+        rows = expected::Vector{_YeeEMOpeningParticle{T}}
+        length(rows) == actual ||
+            throw(ArgumentError("thermal inflow opening sample count differs from replay"))
+        for (saved, row) in zip(latest.particles, rows)
             all(
                 name -> isequal(getfield(saved, name), getfield(row, name)),
                 fieldnames(typeof(row)),

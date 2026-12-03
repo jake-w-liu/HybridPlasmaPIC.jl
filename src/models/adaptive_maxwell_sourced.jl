@@ -370,7 +370,8 @@ _ams_transition(model, charge, ::Nothing) = (charge, nothing)
 
 function _ams_verify_gauss(field, old_e, exact_e, old_q, new_q)
     hodge = field._hodge
-    difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, exact_e - old_e))
+    delta = _CompositeQ[exact_e[i] - old_e[i] for i in eachindex(exact_e, old_e)]
+    difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, delta))
     all(
         i -> !hodge.free_vertices[i] || difference[i] == new_q[i] - old_q[i],
         eachindex(difference),
