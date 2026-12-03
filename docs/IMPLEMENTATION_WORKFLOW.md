@@ -45,8 +45,10 @@ The release target is one canonical GitHub `main` branch containing the
 accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
 includes the initial published TPS commit and the extended studies through
 `ac2dd82`. Local merge `6964091` includes the adaptive contour lane
-receipt, and `67eeb9b` incorporates the initial-value FFT workspace bound. Adopt subsequent paper changes from an
-identified committed revision and qualify the combined tree.
+receipt, and `67eeb9b` incorporates the initial-value FFT workspace bound.
+Merge `43699bc` incorporates published `main` at `8dd40d7`, including its
+whistler allocation regression. Qualify the combined tree for every
+subsequent publication.
 Consolidate auxiliary worktrees after recording the status of their changes.
 For integrated idle checkouts, compare changes against the candidate and pin
 original tips before removing the directories. Verify and archive any retained
