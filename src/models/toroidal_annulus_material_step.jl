@@ -56,7 +56,10 @@ mutable struct _TAHMaterialPolicy{T}
     const max_wall_contacts::Int
     const thermal::Union{Nothing,_TAHAnnulusThermal{T}}
     history::Union{
-        Nothing,_TAHMaterialHistory{T},_TAHThermalMaterialHistory{T},_TAHRotatingMaterialHistory{T},
+        Nothing,
+        _TAHMaterialHistory{T},
+        _TAHThermalMaterialHistory{T},
+        _TAHRotatingMaterialHistory{T},
     }
 end
 
@@ -347,10 +350,7 @@ function _tah_material_wall_ledger(st, events, h)
         end
         if rotating
             prior_work = _tah_material_mechanical(prior)
-            face_work = ntuple(
-                s -> s == face ? prior_work[s] + mw * mechanical : prior_work[s],
-                2,
-            )
+            face_work = ntuple(s -> s == face ? prior_work[s] + mw * mechanical : prior_work[s], 2)
             totals = merge(totals, (; mechanical = face_work))
         end
         previous = key
@@ -460,12 +460,7 @@ function _tah_material_report(time, count, h, before, after, stages, endpoint, e
     )
 end
 
-function _tah_step_valid(
-    report::_TAHMaterialReport,
-    time,
-    count,
-    h,
-)
+function _tah_step_valid(report::_TAHMaterialReport, time, count, h)
     isequal(report.time, time) &&
         report.step == count &&
         isequal(report.dt, h) &&
@@ -504,8 +499,7 @@ end
 function _tah_material_history_valid(st, history, report, count, h)
     st.material === nothing && return nothing
     history_type = _tah_material_history_type(st, eltype(st.beta[1]))
-    history isa history_type ||
-        throw(ArgumentError("annular material history type differs"))
+    history isa history_type || throw(ArgumentError("annular material history type differs"))
     if count == 0
         isequal(history.wall, _tah_material_zero_wall(st)) ||
             throw(ArgumentError("unadvanced annular material phase carries wall work"))
@@ -521,15 +515,19 @@ function _tah_material_history_valid(st, history, report, count, h)
         all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&
         sum(BigInt, history.wall.count) <= BigInt(count) * st.material.max_wall_contacts &&
         all(
-            s -> iszero(mechanical[s]) ||
-                (rotation !== nothing && !_particle_stored_zero(rotation[s])),
+            s ->
+                iszero(mechanical[s]) ||
+                    (rotation !== nothing && !_particle_stored_zero(rotation[s])),
             1:2,
         ) &&
         all(
             s ->
-                history.wall.count[s] != 0 ||
-                    (all(iszero, history.wall.impulse[s]) &&
-                     iszero(history.wall.rounding[s]) && iszero(heat[s]) && iszero(mechanical[s])),
+                history.wall.count[s] != 0 || (
+                    all(iszero, history.wall.impulse[s]) &&
+                    iszero(history.wall.rounding[s]) &&
+                    iszero(heat[s]) &&
+                    iszero(mechanical[s])
+                ),
             1:2,
         ) &&
         all(

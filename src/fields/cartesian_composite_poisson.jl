@@ -91,8 +91,7 @@ function _acq_relative_permittivity(value)
     return deepcopy(_exact_rational(value))
 end
 
-_acq_canonical_diagonal(diagonal) =
-    all(==(first(diagonal)), diagonal) ? first(diagonal) : diagonal
+_acq_canonical_diagonal(diagonal) = all(==(first(diagonal)), diagonal) ? first(diagonal) : diagonal
 
 function _acq_tensor_component(value)
     value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) ||
@@ -112,15 +111,14 @@ _acq_tensor_axes(::Val{3}) = (_acq_tensor_axes(Val(2))..., (1, 3), (2, 3), (3, 3
 
 function _acq_canonical_tensor(tensor::_AcqPermittivityTensor{D}) where {D}
     has_cross_terms = false
-    for e in 2:D, d in 1:(e-1)
+    for e = 2:D, d = 1:(e-1)
         tensor[d][e] == tensor[e][d] ||
             throw(ArgumentError("composite permittivity tensor must be symmetric"))
         has_cross_terms |= !iszero(tensor[d][e])
     end
     # Sylvester's criterion on the original exact entries.
     leading_minor = tensor[1][1] * tensor[2][2] - tensor[1][2]^2
-    tensor[1][1] > 0 && leading_minor > 0 &&
-        (D == 2 || _acq_tensor_determinant(tensor) > 0) ||
+    tensor[1][1] > 0 && leading_minor > 0 && (D == 2 || _acq_tensor_determinant(tensor) > 0) ||
         throw(ArgumentError("composite permittivity tensor must be strictly positive definite"))
     has_cross_terms && return tensor
     return _acq_canonical_diagonal(ntuple(d -> tensor[d][d], Val(D)))
@@ -200,9 +198,7 @@ function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D
             address => _acq_diagonal_material(value, Val(D)) for (address, value) in entries
         )
     else
-        Dict{address_type,_CompositeQ}(
-            address => (value::_CompositeQ) for (address, value) in entries
-        )
+        Dict{address_type,_CompositeQ}(address => (value::_CompositeQ) for (address, value) in entries)
     end
     # Discard refinement used solely for field resolution and balance.
     # The remaining addresses describe the same material on any legal mesh.
@@ -268,7 +264,7 @@ function _acq_cross_element(lower::NTuple{D}, upper, d, e) where {D}
         sign_de = aa[d] == bb[e] ? 1 : -1
         sign_ed = aa[e] == bb[d] ? 1 : -1
         term = BigInt(sign_de + sign_ed) // 4
-        for j in 1:D
+        for j = 1:D
             (j == d || j == e) && continue
             term *= h[j] * (aa[j] == bb[j] ? 2 : 1) / 6
         end

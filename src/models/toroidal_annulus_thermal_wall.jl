@@ -35,9 +35,11 @@ function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
         map(angular_velocity) do value
             stored = _require_finite_real("annular wall angular velocity", value, T)
             stored_zero = _particle_stored_zero(stored)
-            _particle_stored_zero(value) || !stored_zero || throw(
-                ArgumentError("nonzero annular wall angular velocity disappears on conversion"),
-            )
+            _particle_stored_zero(value) ||
+                !stored_zero ||
+                throw(
+                    ArgumentError("nonzero annular wall angular velocity disappears on conversion"),
+                )
             return stored_zero ? zero(T) : stored
         end
     end
@@ -109,11 +111,8 @@ function _tah_thermal_round(::Type{T}, a, b, norm2) where {T}
     Q = _exact_rational
     sign = _tah_thermal_component_sign(a, b, norm2)
     iszero(sign) && return zero(T)
-    compare(n, e) = _tah_thermal_component_sign(
-        sign * a - _exact_binary_scale(Q(n), Int(e)),
-        sign * b,
-        norm2,
-    )
+    compare(n, e) =
+        _tah_thermal_component_sign(sign * a - _exact_binary_scale(Q(n), Int(e)), sign * b, norm2)
     return _tah_round_wall_velocity(T, compare, sign < 0, "annular thermal Cartesian velocity")
 end
 
@@ -132,9 +131,10 @@ function _tah_drift_contact(
     root = _TAHSpecularRoot(polynomial, contact.outward_sign, contact.exact_time)
     radius = contact.face == 1 ? mesh.r_inner : mesh.r_outer
     normal_at_root = _tah_specular_normal(mesh, p, v, radius)
-    root.outward * _tah_specular_sign(root, _tah_specular_polynomial_dot(normal_at_root, v)) > 0 || throw(
-        ArgumentError("annular thermal contact requires a strictly outward incident velocity"),
-    )
+    root.outward * _tah_specular_sign(root, _tah_specular_polynomial_dot(normal_at_root, v)) > 0 ||
+        throw(
+            ArgumentError("annular thermal contact requires a strictly outward incident velocity"),
+        )
     anchor = _tah_drift_anchor(mesh, p, v, nothing, root, contact.face, budget)
     normal, toroidal, tangent, norm2 = _tah_thermal_frame(mesh, anchor.point, contact.face)
     vn, (vphi, vpol), ideal = _tah_thermal_lanes(T, law, contact.face, ordinal)

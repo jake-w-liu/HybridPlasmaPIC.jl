@@ -1137,7 +1137,8 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         else
             transport = _ionizing_es_recombination_transport(rec)
             ballistic = _ionizing_es_ballistic_candidate(transport, h)
-            removed, recent = _ionizing_es_recombination_candidate!(st, rec, work, h, step, ballistic)
+            removed, recent =
+                _ionizing_es_recombination_candidate!(st, rec, work, h, step, ballistic)
             cumulative =
                 isempty(removed) ? rec.total : _ionizing_es_add_removal(rec.total, recent)
             sizehint!(rec.events, cumulative.events; shrink = false)
@@ -1163,13 +1164,14 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             sizehint!(live.targets, total.events; shrink = false)
             (used = map(+, live.used, debit), last_used = debit, targets = targets)
         end
-        inventory_changed = last.events > 0 ||
+        inventory_changed =
+            last.events > 0 ||
             (recombination_update !== nothing && recombination_update.last.events > 0)
         partial_update = if inventory_changed && rec isa _IonizingESPartialRecombination
             weights = work.staged[1].weight
             start = length(weights) - last.events
             births = _IonizingESBirthWeight{T}[
-                (step = step, weight = weights[j]) for j in start+1:length(weights)
+                (step = step, weight = weights[j]) for j = start+1:length(weights)
             ]
             sizehint!(rec.births, total.events; shrink = false)
             (; births, inventory = _ionizing_es_weight_inventory(work.staged))
@@ -1192,7 +1194,10 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             copy!(rec.rng, rec.candidate_rng)
             append!(rec.events, recombination_update.removed)
             rec.last, rec.total = recombination_update.last, recombination_update.total
-            _ionizing_es_publish_ballistic!(recombination_update.transport, recombination_update.ballistic)
+            _ionizing_es_publish_ballistic!(
+                recombination_update.transport,
+                recombination_update.ballistic,
+            )
         end
         if rec isa _IonizingESPartialRecombination && partial_update !== nothing
             append!(rec.births, partial_update.births)

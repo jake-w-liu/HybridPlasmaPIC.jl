@@ -65,11 +65,10 @@ _sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pai
 
 function _sg_pair_population_indices(selection::Tuple{Integer,Integer}, owners)
     a, b = selection
-    !(a isa Bool || b isa Bool) &&
-        1 <= a <= length(owners) &&
-        1 <= b <= length(owners) &&
-        a != b ||
-        throw(ArgumentError("gyrocentre interspecies pairs require two distinct population indices"))
+    !(a isa Bool || b isa Bool) && 1 <= a <= length(owners) && 1 <= b <= length(owners) && a != b ||
+        throw(
+            ArgumentError("gyrocentre interspecies pairs require two distinct population indices"),
+        )
     indices = (Int(a), Int(b))
     all(k -> any(_stored_positive, owners[k].weight), indices) ||
         throw(ArgumentError("both pair populations must contain a positive-weight gyrocentre"))
@@ -81,7 +80,15 @@ _sg_pair_workspace_length(counts, populations::NTuple{2,Int}) =
     Base.checked_add(counts[populations[1]], counts[populations[2]])
 
 function _sg_pair_setup(
-    ::Type{T}, rate, rng, owners, counts, g, mirror, weighted::Bool, selection
+    ::Type{T},
+    rate,
+    rng,
+    owners,
+    counts,
+    g,
+    mirror,
+    weighted::Bool,
+    selection,
 ) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
@@ -215,7 +222,8 @@ function _sg_weighted_pair_row(
     ma, mb = _sg_pair_moments(T, split * leftover / magnetic_a, (1 - split) * leftover / magnetic_b)
     energy =
         (mass_a * (aq^2 - va^2) + mass_b * (bq^2 - vb^2)) / 2 +
-        magnetic_a * (Q(ma) - mua) + magnetic_b * (Q(mb) - mub)
+        magnetic_a * (Q(ma) - mua) +
+        magnetic_b * (Q(mb) - mub)
     impulse = mass_a * (aq - va) + mass_b * (bq - vb)
     return a, b, ma, mb, energy, impulse
 end
@@ -311,10 +319,20 @@ function _sg_stage_interspecies!(
     range_a, range_b = 1:stop_a, (stop_a+1):length(work.cells)
     cells_a, cells_b = view(work.cells, range_a), view(work.cells, range_b)
     order_a = _sg_pair_cell!(
-        cells_a, view(work.order, range_a), row_a.X, pa.weight, st.g.n, work.inverse_cell_length
+        cells_a,
+        view(work.order, range_a),
+        row_a.X,
+        pa.weight,
+        st.g.n,
+        work.inverse_cell_length,
     )
     order_b = _sg_pair_cell!(
-        cells_b, view(work.order, range_b), row_b.X, pb.weight, st.g.n, work.inverse_cell_length
+        cells_b,
+        view(work.order, range_b),
+        row_b.X,
+        pb.weight,
+        st.g.n,
+        work.inverse_cell_length,
     )
 
     count = 0
@@ -343,7 +361,16 @@ function _sg_stage_interspecies!(
             wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
             next_parallel = if mirror === nothing
                 na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
-                    T, va, vb, mua, mub, mass_a * wa, mass_b * wb, B * wa, B * wb, rng
+                    T,
+                    va,
+                    vb,
+                    mua,
+                    mub,
+                    mass_a * wa,
+                    mass_b * wb,
+                    B * wa,
+                    B * wb,
+                    rng,
                 )
                 energy += de
                 impulse += dp
@@ -400,7 +427,12 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
     for (k, population) in enumerate(st.owners)
         row, mu, radius = stage[k], work.mu[k], work.radius[k]
         order = _sg_pair_cell!(
-            work.cells, work.order, row.X, population.weight, st.g.n, work.inverse_cell_length
+            work.cells,
+            work.order,
+            row.X,
+            population.weight,
+            st.g.n,
+            work.inverse_cell_length,
         )
         mass = Q(population.m)
         lo = firstindex(order)
@@ -449,7 +481,17 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                     unequal_weights = work.weighted && population.weight[a] != population.weight[b]
                     other_weight = unequal_weights ? Q(population.weight[b]) : weight
                     exchange = _sg_mirror_pair_row(
-                        T, mirror, st.B0, st.g.L[3], za, zb, mua, mub, weight, other_weight, rng
+                        T,
+                        mirror,
+                        st.B0,
+                        st.g.L[3],
+                        za,
+                        zb,
+                        mua,
+                        mub,
+                        weight,
+                        other_weight,
+                        rng,
                     )
                     ma, mb = exchange.ma, exchange.mb
                     energy += exchange.energy

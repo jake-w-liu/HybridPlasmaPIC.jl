@@ -238,18 +238,24 @@ function _tah_configuration(st)
     end
     thermal = st.material === nothing ? nothing : st.material.thermal
     if thermal !== nothing
-        config = merge(config, (
-            time_policy = :collective_frozen_position_rk4_thermal_drift_rk4,
-            material_policy = :anchored_keyed_stationary_diffuse_flux_maxwellian,
-            wall_temperature = thermal.temperature,
-            wall_seed = thermal.seed,
-            wall_runtime = _collisional_runtime(),
-        ))
+        config = merge(
+            config,
+            (
+                time_policy = :collective_frozen_position_rk4_thermal_drift_rk4,
+                material_policy = :anchored_keyed_stationary_diffuse_flux_maxwellian,
+                wall_temperature = thermal.temperature,
+                wall_seed = thermal.seed,
+                wall_runtime = _collisional_runtime(),
+            ),
+        )
         if _tah_rotating_thermal(st)
-            config = merge(config, (
-                material_policy = :anchored_keyed_rotating_diffuse_flux_maxwellian,
-                wall_angular_velocity = thermal.angular_velocity,
-            ))
+            config = merge(
+                config,
+                (
+                    material_policy = :anchored_keyed_rotating_diffuse_flux_maxwellian,
+                    wall_angular_velocity = thermal.angular_velocity,
+                ),
+            )
         end
     end
     heat = st.rf_heating
@@ -297,8 +303,7 @@ function _tah_owned_arrays(st)
         positions = st.material.history.phases
         push!(arrays, positions)
         append!(arrays, positions)
-        st.last_report isa _TAHMaterialReport &&
-            push!(arrays, st.last_report.events)
+        st.last_report isa _TAHMaterialReport && push!(arrays, st.last_report.events)
     end
     append!(arrays, st._weights)
     for p in st.owners

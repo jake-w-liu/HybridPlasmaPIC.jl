@@ -6,11 +6,13 @@ function _empic_collection_schedule_diagnostics(schedule::_EMPICCoupledSchedule,
     phase = schedule.phase
     report = phase.report
     measured = phase.field_defect + phase.particle_defect + phase.coupling_defect
-    source = schedule.radiation === nothing ? NamedTuple() : (
-        radiation = phase.radiation,
-        radiation_coefficients = schedule.radiation,
-        represented_energy_change = measured - phase.radiation.total.energy,
-    )
+    source =
+        schedule.radiation === nothing ? NamedTuple() :
+        (
+            radiation = phase.radiation,
+            radiation_coefficients = schedule.radiation,
+            represented_energy_change = measured - phase.radiation.total.energy,
+        )
     return deepcopy(
         merge(
             result,

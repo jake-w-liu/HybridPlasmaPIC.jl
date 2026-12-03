@@ -79,8 +79,11 @@ function _ayc_ion_orbit_result(
 end
 
 function _ayc_ion_state_valid(position, velocity, charge, mass)
-    return all(isfinite, position) && all(isfinite, velocity) && isfinite(charge) &&
-           isfinite(mass) && mass > 0
+    return all(isfinite, position) &&
+           all(isfinite, velocity) &&
+           isfinite(charge) &&
+           isfinite(mass) &&
+           mass > 0
 end
 
 """
@@ -121,7 +124,9 @@ function adaptive_yee_ion_orbit(
         iszero(dt) ? (signbit(dt) ? -zero(T) : zero(T)) : _from_exact(T, _exact_rational(dt))
     isfinite(stored_dt) && (iszero(dt) || !iszero(stored_dt)) ||
         throw(ArgumentError("adaptive Yee ion orbit dt is outside represented range"))
-    isfinite(position_atol) && position_atol >= 0 && isfinite(velocity_atol) &&
+    isfinite(position_atol) &&
+        position_atol >= 0 &&
+        isfinite(velocity_atol) &&
         velocity_atol >= 0 ||
         throw(ArgumentError("adaptive Yee ion orbit requires finite nonnegative tolerances"))
     1 <= max_iterations < typemax(Int) ||

@@ -94,9 +94,8 @@ function _ams_material(field::AdaptiveMaxwellVacuum{T}, conductivity) where {T}
     all(>=(zero(_CompositeQ)), values) ||
         throw(ArgumentError("adaptive Maxwell conductivity must be nonnegative"))
     all(iszero, values) && return nothing
-    _amv_fan_medium(field) && throw(
-        ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"),
-    )
+    _amv_fan_medium(field) &&
+        throw(ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"))
     charge = fill(zero(_CompositeQ), length(field.topology.vertices))
     return _AdaptiveOhmicMaterial{T}(values, charge, nothing, nothing)
 end
@@ -180,9 +179,8 @@ function _ams_storage(model)
         throw(DimensionMismatch("adaptive Maxwell nodal charge storage size differs"))
     material = model._material
     if material !== nothing
-        _amv_fan_medium(field) && throw(
-            ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"),
-        )
+        _amv_fan_medium(field) &&
+            throw(ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"))
         length(material.charge) == length(model._charge) &&
             length(material.conductivity) == length(field.topology.addresses) || throw(
             DimensionMismatch("adaptive Maxwell material storage does not match its topology"),
@@ -735,9 +733,8 @@ function _ams_transfer_profile(values::Vector{C}, matches) where {C}
     mapped = Vector{C}(undef, length(matches))
     for (i, sources) in enumerate(matches)
         value = values[first(sources)]
-        all(j -> values[j] == value, sources) || throw(
-            ArgumentError("adaptive Maxwell regrid would merge distinct material regions"),
-        )
+        all(j -> values[j] == value, sources) ||
+            throw(ArgumentError("adaptive Maxwell regrid would merge distinct material regions"))
         mapped[i] = value
     end
     return mapped
@@ -752,8 +749,8 @@ function _ams_regrid_model(model, old_mesh, new_mesh, topology)
     coefficients = (e, mu, sigma)
     mapped = if any(!isnothing, coefficients)
         matches = [
-            _camr_query(old_mesh, new_mesh.lower[i], new_mesh.upper[i])
-            for i in eachindex(new_mesh.addresses)
+            _camr_query(old_mesh, new_mesh.lower[i], new_mesh.upper[i]) for
+            i in eachindex(new_mesh.addresses)
         ]
         any(isempty, matches) &&
             throw(ArgumentError("adaptive Maxwell regrid leaf has no physical material source"))

@@ -7,9 +7,8 @@ const _AYHYMControls = @NamedTuple{
     max_orbit_iterations::Int,
 }
 
-const _AYHYMPath = @NamedTuple{
-    start::_AdaptiveYeePoint, finish::_AdaptiveYeePoint, charge::_CompositeQ,
-}
+const _AYHYMPath =
+    @NamedTuple{start::_AdaptiveYeePoint, finish::_AdaptiveYeePoint, charge::_CompositeQ}
 
 const _AYHYMCurrent = @NamedTuple{
     charge_before::Vector{_CompositeQ},
@@ -17,13 +16,11 @@ const _AYHYMCurrent = @NamedTuple{
     impulse::Vector{_CompositeQ},
 }
 
-const _AYHYMPrevious{T} = @NamedTuple{
-    magnetic::Vector{_CompositeQ}, ions::Vector{_AdaptiveYeeHybridIon{T}},
-}
+const _AYHYMPrevious{T} =
+    @NamedTuple{magnetic::Vector{_CompositeQ}, ions::Vector{_AdaptiveYeeHybridIon{T}}}
 
-const _AYHYMDensity = @NamedTuple{
-    ion_charge_density::Vector{_CompositeQ}, live_leaf_charge::Vector{_CompositeQ},
-}
+const _AYHYMDensity =
+    @NamedTuple{ion_charge_density::Vector{_CompositeQ}, live_leaf_charge::Vector{_CompositeQ}}
 
 const _AYHYMReceipt{T} = @NamedTuple{
     dt::T,
@@ -129,8 +126,7 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
             start = orbit.trajectory.start,
             finish = orbit.trajectory.finish,
             charge = orbit.trajectory.charge,
-        )
-        for orbit in solved.orbits
+        ) for orbit in solved.orbits
     ]
     deposited = solved.current
     current = (; deposited.charge_before, deposited.charge_after, deposited.impulse)
@@ -215,22 +211,13 @@ end
 _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
 function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt)
-    return adaptive_yee_hybrid_step(
-        operator,
-        coupling,
-        magnetic,
-        ions,
-        density,
-        dt;
-        controls...,
-    )
+    return adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, density, dt; controls...)
 end
 
 function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     old = context.phase
     next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
-    next_time > old.time ||
-        throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
+    next_time > old.time || throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
     operator, coupling, density = context.operator, context.coupling, context.density
     solved = _ayhym_solve(operator, coupling, density, controls, old.magnetic, old.ions, stored_dt)
     solved.current.charge_before == old.current.charge_after ||
@@ -270,8 +257,7 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
         state = (; model.dt, _ayhym_phase_data(context.phase)...)
         remesh = context.remesh
         remesh === nothing && return deepcopy(state)
-        return deepcopy((
-            ;
+        return deepcopy((;
             state...,
             remesh.mesh_work,
             last_regrid = _ayhym_regrid_report(remesh.last),

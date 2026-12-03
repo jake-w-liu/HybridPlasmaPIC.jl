@@ -378,9 +378,8 @@ function _amv_electric_stage(
         work = impulse === nothing ? zero(_CompositeQ) : _ayh_dot(impulse, e + next) / 2
         return next, work, nothing, zero(_CompositeQ)
     end
-    electric isa _AdaptiveYeeFormHodge || throw(
-        ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"),
-    )
+    electric isa _AdaptiveYeeFormHodge ||
+        throw(ArgumentError("adaptive Maxwell fan diagonal media require zero conductivity"))
     # Solve for the electric midpoint so the same constitutive current
     # closes Ampère, nodal continuity and the discrete work equation.
     half_duration = h / 2

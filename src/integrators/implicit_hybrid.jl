@@ -866,7 +866,8 @@ function ImplicitHybridStepper(
     preconditioner = :identity,
 ) where {D,T}
     _implicit_hybrid_mode(T)
-    preconditioner === :identity || preconditioner === :hall ||
+    preconditioner === :identity ||
+        preconditioner === :hall ||
         throw(ArgumentError("implicit hybrid preconditioner must be :identity or :hall"))
     _implicit_hybrid_model(model, T)
     species isa Vector{<:ParticleSet{D,T}} &&
@@ -1238,8 +1239,7 @@ function LinearAlgebra.mul!(
     length(out) == length(src) == length(st.work.z) ||
         throw(DimensionMismatch("implicit hybrid Hall inverse vector dimensions differ"))
     cells = length(hall.inverse)
-    component(c) =
-        (N.first_magnetic + (c - 1) * cells):(N.first_magnetic + c * cells - 1)
+    component(c) = (N.first_magnetic+(c-1)*cells):(N.first_magnetic+c*cells-1)
     input = ntuple(c -> reshape(view(src, component(c)), g.n), Val(3))
     magnitude = maximum(a -> maximum(abs, a), input)
     isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))

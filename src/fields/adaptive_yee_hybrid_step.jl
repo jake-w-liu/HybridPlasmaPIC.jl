@@ -1,7 +1,5 @@
-const _AdaptiveYeeHybridIon{T} = NamedTuple{
-    (:position, :velocity, :charge, :mass),
-    Tuple{NTuple{3,T},NTuple{3,T},T,T},
-}
+const _AdaptiveYeeHybridIon{T} =
+    NamedTuple{(:position, :velocity, :charge, :mass),Tuple{NTuple{3,T},NTuple{3,T},T,T}}
 
 function _ayhy_require_complex(operator, coupling)
     a, b = operator.topology, coupling.topology
@@ -15,8 +13,11 @@ function _ayhy_require_complex(operator, coupling)
         length(a.faces) == length(b.faces)
     same_complex || throw(ArgumentError("adaptive Yee hybrid step requires matching complexes"))
     for (left, right) in zip(a.faces, b.faces)
-        left.axis == right.axis && left.lower == right.lower && left.upper == right.upper &&
-            left.cells == right.cells && left.edges == right.edges ||
+        left.axis == right.axis &&
+            left.lower == right.lower &&
+            left.upper == right.upper &&
+            left.cells == right.cells &&
+            left.edges == right.edges ||
             throw(ArgumentError("adaptive Yee hybrid step requires matching oriented faces"))
     end
     return nothing
@@ -27,9 +28,8 @@ function _ayhy_ions(coupling, input, ::Type{T}) where {T}
     ions = Vector{_AdaptiveYeeHybridIon{T}}(undef, length(input))
     for i in eachindex(ions)
         ion = input[i]
-        ion isa _AdaptiveYeeHybridIon{T} || throw(
-            ArgumentError("adaptive Yee hybrid requires named mesh-precision ion records"),
-        )
+        ion isa _AdaptiveYeeHybridIon{T} ||
+            throw(ArgumentError("adaptive Yee hybrid requires named mesh-precision ion records"))
         _ayc_ion_state_valid(ion.position, ion.velocity, ion.charge, ion.mass) ||
             throw(ArgumentError("adaptive Yee hybrid ions require finite state and positive mass"))
         _camr_locate(coupling.mesh, map(_exact_rational, ion.position))
@@ -103,15 +103,11 @@ function _ayhy_accepted_ions(topology, before, orbits)
         finish = map(orbit.position, orbit.winding, lengths) do coordinate, winding, period
             return _exact_rational(coordinate) + winding * period
         end
-        path.start == map(_exact_rational, ion.position) && path.finish == finish &&
+        path.start == map(_exact_rational, ion.position) &&
+            path.finish == finish &&
             path.charge == _exact_rational(ion.charge) ||
             throw(ArgumentError("adaptive Yee hybrid path differs from its stored ion endpoints"))
-        after[i] = (;
-            orbit.position,
-            orbit.velocity,
-            ion.charge,
-            ion.mass,
-        )
+        after[i] = (; orbit.position, orbit.velocity, ion.charge, ion.mass)
     end
     return after
 end
@@ -191,7 +187,7 @@ end
 function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterations, tolerances)
     topology = operator.topology
     adaptive_yee_divergence(topology, accepted.magnetic) ==
-        adaptive_yee_divergence(topology, before) ||
+    adaptive_yee_divergence(topology, before) ||
         throw(ArgumentError("adaptive Yee hybrid step changed magnetic divergence"))
     final_ions = _ayhy_accepted_ions(topology, ions, accepted.orbits)
     current = accepted.current
@@ -202,20 +198,13 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
         iterations,
         coupled_evaluations = iszero(iterations) ? 0 : Base.checked_add(iterations, 1),
         tolerances...,
-        max_edge_residual =
-            accepted.edge_residual === nothing ? nothing : _ayhi_maxabs(accepted.edge_residual),
-        max_face_residual =
-            accepted.face_residual === nothing ? nothing : _ayhi_maxabs(accepted.face_residual),
+        max_edge_residual = accepted.edge_residual === nothing ? nothing :
+                            _ayhi_maxabs(accepted.edge_residual),
+        max_face_residual = accepted.face_residual === nothing ? nothing :
+                            _ayhi_maxabs(accepted.face_residual),
         work...,
     )
-    result = (;
-        electric,
-        accepted.magnetic,
-        ions = final_ions,
-        accepted.orbits,
-        current,
-        receipt,
-    )
+    result = (; electric, accepted.magnetic, ions = final_ions, accepted.orbits, current, receipt)
     accepted.density_result === nothing && return result
     return (; result..., accepted.density_result...)
 end
@@ -267,13 +256,8 @@ function adaptive_yee_hybrid_step(
         map(_exact_rational, tolerance_inputs)
     tolerances = (; edge_tolerance, face_tolerance, position_tolerance, velocity_tolerance)
     h = _exact_rational(stored_dt)
-    orbit_controls = (;
-        stored_dt,
-        h,
-        position_tolerance,
-        velocity_tolerance,
-        limit = Int(max_orbit_iterations),
-    )
+    orbit_controls =
+        (; stored_dt, h, position_tolerance, velocity_tolerance, limit = Int(max_orbit_iterations))
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
@@ -281,14 +265,8 @@ function adaptive_yee_hybrid_step(
     electric = zeros(T, length(operator.topology.edges))
     if iszero(h)
         exact_electric = map(_exact_rational, electric)
-        orbits, deposited = _ayhy_move_and_deposit(
-            coupling,
-            exact_electric,
-            before,
-            input,
-            density,
-            orbit_controls,
-        )
+        orbits, deposited =
+            _ayhy_move_and_deposit(coupling, exact_electric, before, input, density, orbit_controls)
         accepted = (;
             magnetic = before,
             orbits,
@@ -300,36 +278,37 @@ function adaptive_yee_hybrid_step(
             deposited.density_result,
         )
         return _ayhy_result(
-            operator, before, input, electric, accepted, stored_dt, h, 0, tolerances,
+            operator,
+            before,
+            input,
+            electric,
+            accepted,
+            stored_dt,
+            h,
+            0,
+            tolerances,
         )
     end
 
     limit = Int(max_iterations)
     proposed = similar(electric)
     for iteration = 1:limit
-        trial = _ayhy_trial(
-            operator,
-            coupling,
-            before,
-            input,
-            electric,
-            density,
-            orbit_controls,
-        )
+        trial = _ayhy_trial(operator, coupling, before, input, electric, density, orbit_controls)
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
-            accepted = _ayhy_trial(
-                operator,
-                coupling,
-                before,
-                input,
-                electric,
-                density,
-                orbit_controls,
-            )
+            accepted =
+                _ayhy_trial(operator, coupling, before, input, electric, density, orbit_controls)
             _ayhy_within_tolerances(accepted, edge_tolerance, face_tolerance) ||
                 throw(ErrorException("adaptive Yee hybrid step failed fresh residual checks"))
             return _ayhy_result(
-                operator, before, input, electric, accepted, stored_dt, h, iteration, tolerances,
+                operator,
+                before,
+                input,
+                electric,
+                accepted,
+                stored_dt,
+                h,
+                iteration,
+                tolerances,
             )
         end
 

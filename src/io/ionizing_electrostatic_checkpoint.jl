@@ -446,8 +446,9 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
         s.rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES recombination settings or RNG differ"))
     _validate_collisional_rng(s.rng)
-    records = rec isa _IonizingESPartialRecombination ?
-              (s.rng, s.events, s.seeds, s.births) : (s.rng, s.events)
+    records =
+        rec isa _IonizingESPartialRecombination ? (s.rng, s.events, s.seeds, s.births) :
+        (s.rng, s.events)
     if _ionizing_es_recombination_transport(rec) !== nothing
         records = (records..., s.transport)
     end
@@ -480,17 +481,23 @@ function _validate_ionizing_es_ballistic(
     elapsed = zero(_IonizingESQ)
     step = 0
     for run in saved.intervals
-        run.count > 0 && run.count <= phase.step - step &&
-            isfinite(run.dt) && run.dt >= 2floatmin(T) && run.dt != previous_dt ||
+        run.count > 0 &&
+            run.count <= phase.step - step &&
+            isfinite(run.dt) &&
+            run.dt >= 2floatmin(T) &&
+            run.dt != previous_dt ||
             throw(ArgumentError("ballistic product checkpoint duration run is invalid"))
         time = _fixed_step_replayed_time(run.dt, run.count, time)
         elapsed += run.count * Q(run.dt)
         step += run.count
         previous_dt = run.dt
     end
-    step == phase.step && isequal(time, phase.time) &&
-        isequal(previous_dt, phase.inner.last_dt) && elapsed == saved.elapsed ||
-        throw(ArgumentError("ballistic product checkpoint clock differs from its accepted intervals"))
+    step == phase.step &&
+        isequal(time, phase.time) &&
+        isequal(previous_dt, phase.inner.last_dt) &&
+        elapsed == saved.elapsed || throw(
+        ArgumentError("ballistic product checkpoint clock differs from its accepted intervals"),
+    )
 
     run_index = run_start = 0
     run_elapsed = zero(_IonizingESQ)
@@ -551,8 +558,9 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
         )
         first_last_id =
             _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
-        all(event -> all(<(first_last_id), event.ids), events) ||
-            throw(ArgumentError("recombination event removed an ID allocated in the final birth batch"))
+        all(event -> all(<(first_last_id), event.ids), events) || throw(
+            ArgumentError("recombination event removed an ID allocated in the final birth batch"),
+        )
     end
     recent = view(events, length(events)-last.events+1:length(events))
     for (receipt, records) in ((last, recent), (total, events))
@@ -608,8 +616,9 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     source = rec === nothing ? snapshot : snapshot.source
     elastic = st.elastic
     saved = elastic === nothing ? source : source.ionization
-    inventory = rec isa _IonizingESPartialRecombination ?
-                _ionizing_es_weight_inventory(saved.inner.species) : nothing
+    inventory =
+        rec isa _IonizingESPartialRecombination ?
+        _ionizing_es_weight_inventory(saved.inner.species) : nothing
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)

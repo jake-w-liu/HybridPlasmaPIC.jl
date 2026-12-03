@@ -90,9 +90,7 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         coupled = get(inner, :coupled_phase, nothing)
         coupled === nothing &&
             throw(ArgumentError("radiating EMPIC checkpoint requires its full-time phase"))
-        _validate_radiating_coupled_source(
-            st, coupled, phase, s.ledger, inner.step, inner.last_dt,
-        )
+        _validate_radiating_coupled_source(st, coupled, phase, s.ledger, inner.step, inner.last_dt)
     else
         event = version in (3, 5) ? inner.event_phase : nothing
         _validate_radiating_empic_source_phase(

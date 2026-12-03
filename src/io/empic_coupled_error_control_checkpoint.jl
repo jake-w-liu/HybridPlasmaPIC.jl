@@ -40,8 +40,9 @@ function _ec_checkpoint_phase_wire(phase, coefficients)
     return merge(wire, (radiation_coefficients = coefficients, radiation = phase.radiation))
 end
 function _ec_checkpoint_phase(wire, ::Type{T}, coefficients) where {T}
-    expected = coefficients === nothing ? _EC_PHASE_KEYS :
-               (_EC_PHASE_KEYS..., :radiation_coefficients, :radiation)
+    expected =
+        coefficients === nothing ? _EC_PHASE_KEYS :
+        (_EC_PHASE_KEYS..., :radiation_coefficients, :radiation)
     wire isa NamedTuple && keys(wire) == expected ||
         throw(ArgumentError("coupled saved phase has noncanonical fields"))
     radiation = if coefficients === nothing
@@ -49,7 +50,9 @@ function _ec_checkpoint_phase(wire, ::Type{T}, coefficients) where {T}
     else
         _ec_identical(wire.radiation_coefficients, coefficients) &&
             wire.radiation isa _EMPICRadiationLedger || throw(
-            ArgumentError("coupled saved radiation differs from the destination source configuration"),
+            ArgumentError(
+                "coupled saved radiation differs from the destination source configuration",
+            ),
         )
         wire.radiation
     end

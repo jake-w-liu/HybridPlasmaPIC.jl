@@ -1196,10 +1196,14 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
     _ec_mode(T)
     radiation = schedule.radiation
     if radiation !== nothing
-        es isa EMPIC && es.relativistic && all(es.collection.mobile) &&
+        es isa EMPIC &&
+            es.relativistic &&
+            all(es.collection.mobile) &&
             length(radiation) == length(es.collection.mobile) &&
             all(k -> isfinite(k) && _stored_nonnegative(k), radiation) || throw(
-            ArgumentError("coupled radiation requires a matching all-mobile relativistic collection"),
+            ArgumentError(
+                "coupled radiation requires a matching all-mobile relativistic collection",
+            ),
         )
     end
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
@@ -2170,8 +2174,9 @@ function _ec_report_check(
     r isa NamedTuple || throw(ArgumentError("coupled report is absent"))
     r = r::NamedTuple
     radiation = es.collection.schedule.radiation
-    report_keys = radiation === nothing ? _EC_REPORT_KEYS :
-                  (_EC_REPORT_KEYS..., :radiation_before, :radiation)
+    report_keys =
+        radiation === nothing ? _EC_REPORT_KEYS :
+        (_EC_REPORT_KEYS..., :radiation_before, :radiation)
     keys(r) == report_keys || throw(ArgumentError("coupled report has noncanonical fields"))
     _ec_closed(r)
     r.kind === (es isa EMPIC ? :vector : :planar) &&
@@ -2431,8 +2436,13 @@ function _ec_report_check(
                     rejected.defect,
                 )
                 failure isa _EMPICCoupledReject &&
-                    (failure.reason, failure.stage, failure.species, failure.particle, failure.defect) ==
-                    expected &&
+                    (
+                        failure.reason,
+                        failure.stage,
+                        failure.species,
+                        failure.particle,
+                        failure.defect,
+                    ) == expected &&
                     _ec_cost_sub(_ec_costs(meter), prior_cost) == rejected.costs || throw(
                     ArgumentError("coupled rejected radiation trial differs from canonical replay"),
                 )

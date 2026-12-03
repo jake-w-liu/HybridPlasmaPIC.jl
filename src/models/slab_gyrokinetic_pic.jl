@@ -683,13 +683,15 @@ function SlabGyrokineticPIC(
     pair_collision_weighting in (:equal, :weighted) ||
         throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
     weighted_pair = pair_collision_weighting === :weighted
-    weighted_pair && iszero(pair_collision_rate) &&
+    weighted_pair &&
+        iszero(pair_collision_rate) &&
         throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
     if pair_collision_populations !== nothing
         iszero(pair_collision_rate) &&
             throw(ArgumentError("interspecies gyrocentre pairs require a positive collision rate"))
-        !weighted_pair ||
-            throw(ArgumentError("interspecies and weighted same-population laws cannot be combined"))
+        !weighted_pair || throw(
+            ArgumentError("interspecies and weighted same-population laws cannot be combined"),
+        )
     end
     pitch, pair = if iszero(pair_collision_rate)
         _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing

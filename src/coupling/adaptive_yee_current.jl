@@ -367,7 +367,8 @@ function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajec
     end
     # The independent determinant contraction gives edge work per unit
     # charge. Multiplication by the macrocharge gives eᵀ * impulse.
-    electric !== nothing && _ayc_dot(map(-, b, a), electric_average[]) != line_integral[] &&
+    electric !== nothing &&
+        _ayc_dot(map(-, b, a), electric_average[]) != line_integral[] &&
         throw(ArgumentError("adaptive Yee orbit gather disagrees with deposited edge work"))
     return (;
         electric = electric === nothing ? nothing : electric_average[],
@@ -577,7 +578,14 @@ function _ayc_deposit_current(coupling, paths, stationary_charge, leaf_charge)
             _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
         else
             _ayc_lifted_residence_current!(
-                impulse, leaf_charge, coupling, a, b, q, lengths, periodic,
+                impulse,
+                leaf_charge,
+                coupling,
+                a,
+                b,
+                q,
+                lengths,
+                periodic,
             )
         end
     end

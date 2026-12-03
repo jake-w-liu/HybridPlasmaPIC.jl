@@ -273,7 +273,10 @@ function _sg_checkpoint_collision_receipt(st, ::_SlabPitchDiffusion, receipt, st
 end
 
 function _sg_checkpoint_collision_receipt(
-    st, collision::_SlabPairRelaxation{T,R}, receipt, step
+    st,
+    collision::_SlabPairRelaxation{T,R},
+    receipt,
+    step,
 ) where {T,R}
     receipt isa R ||
         throw(ArgumentError("gyrokinetic checkpoint requires its pair collision receipt"))

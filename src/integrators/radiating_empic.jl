@@ -23,8 +23,10 @@ _empty_empic_radiation_phase(::Type{T}) where {T} = (
 function _validate_empic_radiation_ledger(ledger, count, active; dyadic = true)
     ledger isa _EMPICRadiationLedger || throw(ArgumentError("invalid radiating EMPIC ledger"))
     for transfer in (ledger.last, ledger.total)
-        all(x -> dyadic ? ispow2(denominator(x)) : denominator(x) > 0,
-            (transfer.energy, transfer.momentum...)) &&
+        all(
+                x -> dyadic ? ispow2(denominator(x)) : denominator(x) > 0,
+                (transfer.energy, transfer.momentum...),
+            ) &&
             transfer.energy >= 0 &&
             (!iszero(transfer.energy) || all(iszero, transfer.momentum)) ||
             throw(ArgumentError("invalid radiating EMPIC transfer"))
@@ -128,7 +130,8 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
     work = _empic_collection(inner)
     schedule = work.schedule
     inner.relativistic &&
-        schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} &&
+        schedule isa
+        Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} &&
         all(work.mobile) ||
         throw(ArgumentError("radiating EMPIC requires an all-mobile relativistic collection"))
     _particle_stored_zero(inner.n0) && work.neutrality === :require ||
@@ -293,7 +296,12 @@ function _validate_radiating_empic_boundary(st)
         throw(ArgumentError("radiating EMPIC source and field clocks differ"))
     if work.schedule isa _EMPICCoupledSchedule
         return _validate_radiating_coupled_source(
-            st, work.schedule.phase, st.source_phase, st.ledger, inner.step[], inner.last_dt[],
+            st,
+            work.schedule.phase,
+            st.source_phase,
+            st.ledger,
+            inner.step[],
+            inner.last_dt[],
         )
     end
     event = work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing
@@ -585,7 +593,9 @@ function step!(
         iszero(h) &&
             !iszero(dt) &&
             throw(ArgumentError("nonzero radiating EMPIC dt must survive precision conversion"))
-        iszero(h) || st.variable_dt || isequal(h, st.dt) ||
+        iszero(h) ||
+            st.variable_dt ||
+            isequal(h, st.dt) ||
             throw(ArgumentError("radiating EMPIC requires its fixed timestep"))
         work = _empic_collection(inner)
         if work.schedule isa _EMPICCoupledSchedule

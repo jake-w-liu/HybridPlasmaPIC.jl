@@ -53,9 +53,9 @@ function _ayhy_deposit_density(coupling, paths, background::_AdaptiveYeePathBack
     current = _ayc_deposit_current(coupling, paths, nothing, live_leaf_charge)
     total = sum(path -> path.charge, paths; init = zero_charge)
     sum(live_leaf_charge; init = zero_charge) ==
-        sum(current.charge_before; init = zero_charge) ==
-        sum(current.charge_after; init = zero_charge) == total ||
-        throw(ArgumentError("adaptive Yee path density changed total live ion charge"))
+    sum(current.charge_before; init = zero_charge) ==
+    sum(current.charge_after; init = zero_charge) ==
+    total || throw(ArgumentError("adaptive Yee path density changed total live ion charge"))
 
     ion_charge_density = map(background.values, live_leaf_charge, volumes) do fixed, charge, volume
         return fixed + charge / volume

@@ -35,18 +35,14 @@ end
 # Normalized degree-three tetrahedral weights. The outer product of an affine
 # test field, the affine Whitney current and the affine RT field is cubic.
 const _AYHI_CUBATURE = (
-    ((1//4, 1//4, 1//4, 1//4), -4//5),
-    ((1//2, 1//6, 1//6, 1//6), 9//20),
-    ((1//6, 1//2, 1//6, 1//6), 9//20),
-    ((1//6, 1//6, 1//2, 1//6), 9//20),
-    ((1//6, 1//6, 1//6, 1//2), 9//20),
+    ((1 // 4, 1 // 4, 1 // 4, 1 // 4), -4 // 5),
+    ((1 // 2, 1 // 6, 1 // 6, 1 // 6), 9 // 20),
+    ((1 // 6, 1 // 2, 1 // 6, 1 // 6), 9 // 20),
+    ((1 // 6, 1 // 6, 1 // 2, 1 // 6), 9 // 20),
+    ((1 // 6, 1 // 6, 1 // 6, 1 // 2), 9 // 20),
 )
 
-function _ayhi_edge_solve(
-    operator::AdaptiveYeeHallInduction,
-    load::Vector{_CompositeQ},
-    quantity,
-)
+function _ayhi_edge_solve(operator::AdaptiveYeeHallInduction, load::Vector{_CompositeQ}, quantity)
     hodge = operator._hodge
     free = hodge.free_edges
     values = _ayh_inverse(hodge.electric, free, load)
@@ -133,9 +129,8 @@ function _ayhi_ion_velocity(operator, velocity)
     velocity === nothing && return nothing
     if velocity isa AbstractVector
         Base.require_one_based_indexing(velocity)
-        length(velocity) == length(operator.topology.addresses) || throw(
-            DimensionMismatch("adaptive Hall requires one ion velocity triple per leaf"),
-        )
+        length(velocity) == length(operator.topology.addresses) ||
+            throw(DimensionMismatch("adaptive Hall requires one ion velocity triple per leaf"))
         values = _AdaptiveYeeVector[_ayhi_velocity_components(value) for value in velocity]
         return all(value -> all(iszero, value), values) ? nothing : values
     end
@@ -268,11 +263,7 @@ function adaptive_yee_hall_induction(
     ion_current = _ayhi_reconstruct_ion_current(operator, rate)
     evaluation = _ayhi_induction(operator, b, inverse_density, velocity, ion_current)
     ion_current === nothing && return evaluation
-    return (;
-        evaluation...,
-        ion_current = ion_current.cochain,
-        weak_ion_current = ion_current.rate,
-    )
+    return (; evaluation..., ion_current = ion_current.cochain, weak_ion_current = ion_current.rate)
 end
 
 function _ayhi_magnetic_values(operator::AdaptiveYeeHallInduction, magnetic::AbstractVector)
@@ -370,8 +361,9 @@ function _ayhi_midpoint_result(
     magnetic_energy_before = _amv_square_sum(hodge.magnetic, before) / 2
     if iszero(dt)
         magnetic_energy_after = magnetic_energy_before
-        energy_change = residual_work = applied_magnetic_work = midpoint_hall_work =
-            max_residual = zero(_CompositeQ)
+        energy_change =
+            residual_work =
+                applied_magnetic_work = midpoint_hall_work = max_residual = zero(_CompositeQ)
         midpoint_motional_magnetic_work = midpoint_ion_mechanical_work = zero(_CompositeQ)
         spatial_evaluations = 0
     else
@@ -457,7 +449,8 @@ function adaptive_yee_hall_midpoint(
     isfinite(dt) && dt >= 0 ||
         throw(ArgumentError("adaptive Hall midpoint requires finite nonnegative dt"))
     stored_dt = _validated_nonnegative_dt(T, dt; name = "adaptive Hall midpoint")
-    iszero(dt) || !iszero(stored_dt) ||
+    iszero(dt) ||
+        !iszero(stored_dt) ||
         throw(ArgumentError("adaptive Hall midpoint nonzero dt must survive conversion"))
     isfinite(atol) && atol >= 0 && isfinite(rtol) && 0 <= rtol < 1 ||
         throw(ArgumentError("adaptive Hall midpoint requires finite atol >= 0 and 0 <= rtol < 1"))
@@ -512,9 +505,8 @@ function adaptive_yee_hall_midpoint(
         changed = false
         for i in eachindex(electric)
             value = _from_exact(T, trial.electric[i])
-            isfinite(value) || throw(
-                OverflowError("adaptive Hall midpoint electric edge $i overflows $T"),
-            )
+            isfinite(value) ||
+                throw(OverflowError("adaptive Hall midpoint electric edge $i overflows $T"))
             proposed_electric[i] = value
             changed |= value != electric[i]
         end

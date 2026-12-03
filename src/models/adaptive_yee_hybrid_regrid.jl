@@ -11,7 +11,8 @@ function _ayhym_regrid_report(report::_AYHYMRegridReport)
 end
 
 function _ayhym_require_regrid_domain(before, after)
-    before.nbase == after.nbase && isequal(before.L, after.L) &&
+    before.nbase == after.nbase &&
+        isequal(before.L, after.L) &&
         before.periodic_axes == after.periodic_axes &&
         before.neumann_axes == after.neumann_axes ||
         throw(ArgumentError("adaptive Yee hybrid regrid must preserve domain and base"))
@@ -21,9 +22,8 @@ end
 function _ayhym_transfer_density(values::Vector{_CompositeQ}, before, after)
     first_value = first(values)
     all(==(first_value), values) && return fill(first_value, length(after.addresses))
-    matches = [
-        _camr_query(before, after.lower[i], after.upper[i]) for i in eachindex(after.addresses)
-    ]
+    matches =
+        [_camr_query(before, after.lower[i], after.upper[i]) for i in eachindex(after.addresses)]
     any(isempty, matches) &&
         throw(ArgumentError("adaptive Yee hybrid regrid leaf has no physical density source"))
     return _ams_transfer_profile(values, matches)
@@ -50,7 +50,7 @@ function _ayhym_prepare_regrid(
     magnetic = map(only, _ayc_transfer_face_cochains(before, after, (old.magnetic,)))
     _ayc_verify_divergence_transfer(before, after, old.magnetic, magnetic)
     _amv_magnetic_periods(before.topology, old.magnetic) ==
-        _amv_magnetic_periods(after.topology, magnetic) ||
+    _amv_magnetic_periods(after.topology, magnetic) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed a magnetic seam flux"))
 
     # At this boundary there is no new physical trajectory or applied E.

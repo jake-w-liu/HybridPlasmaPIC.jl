@@ -79,17 +79,20 @@ function _ionizing_es_recombination_setup(
         config.rate isa Real &&
         config.rng isa Random.Xoshiro ||
         throw(ArgumentError("recombination requires a rate and an independent Xoshiro stream"))
-    ballistic = keys(config) == (:rate, :policy, :rng, :neutral_transport) &&
-                config.neutral_transport === :ballistic
-    partial = (keys(config) == (:rate, :policy, :rng) || ballistic) &&
-              config.policy === :unequal_weight
+    ballistic =
+        keys(config) == (:rate, :policy, :rng, :neutral_transport) &&
+        config.neutral_transport === :ballistic
+    partial =
+        (keys(config) == (:rate, :policy, :rng) || ballistic) && config.policy === :unequal_weight
     weight = get(config, :weight, nothing)
-    partial || (keys(config) == (:rate, :weight, :rng) && weight isa Real) || throw(
-        ArgumentError(
-            "recombination requires (rate, weight, rng) or (rate, policy=:unequal_weight, rng)" *
-            " with optional neutral_transport=:ballistic for unequal weights",
-        ),
-    )
+    partial ||
+        (keys(config) == (:rate, :weight, :rng) && weight isa Real) ||
+        throw(
+            ArgumentError(
+                "recombination requires (rate, weight, rng) or (rate, policy=:unequal_weight, rng)" *
+                " with optional neutral_transport=:ballistic for unequal weights",
+            ),
+        )
     rate = _require_finite_positive_real("recombination rate", config.rate, T)
     rng = config.rng
     _validate_collisional_rng(rng)
@@ -368,8 +371,9 @@ function _ionizing_es_partial_weights(weights::NTuple{2,T}) where {T}
     after = map(weights) do w
         residual = Q(w) - Q(debit)
         stored = _from_exact(T, residual)
-        isfinite(stored) && Q(stored) == residual ||
-            throw(ArgumentError("partial recombination residual weight must be exactly representable"))
+        isfinite(stored) && Q(stored) == residual || throw(
+            ArgumentError("partial recombination residual weight must be exactly representable"),
+        )
         return stored
     end
     return debit, after
@@ -453,10 +457,10 @@ function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialReco
         throw(ArgumentError("partial recombination receipts or birth namespace differ"))
     transport = rec.transport
     if transport !== nothing
-        length(transport.origins) == length(rec.events) &&
-            (st.step == 0 ? isempty(transport.intervals) && iszero(transport.elapsed) :
-             !isempty(transport.intervals) && transport.elapsed > 0) ||
-            throw(ArgumentError("ballistic product phase differs from recombination history"))
+        length(transport.origins) == length(rec.events) && (
+            st.step == 0 ? isempty(transport.intervals) && iszero(transport.elapsed) :
+            !isempty(transport.intervals) && transport.elapsed > 0
+        ) || throw(ArgumentError("ballistic product phase differs from recombination history"))
     end
     for (ps, inventory) in zip(st.species, rec.inventory)
         length(ps.id) == length(inventory) ||
@@ -473,7 +477,7 @@ end
 function _ionizing_es_partial_birth!(live, order, first_id, births, k)
     id = first_id + 2UInt64(k - 1)
     weight = births[k].weight
-    for s in 1:2
+    for s = 1:2
         push!(order[s], id)
         live[id] = (s, weight)
         id += one(UInt64)
@@ -513,7 +517,8 @@ function _ionizing_es_partial_history(
     birth_weight = last_weight = zero(_IonizingESQ)
     for birth in births
         max(1, birth_step) <= birth.step <= phase.step &&
-            isfinite(birth.weight) && birth.weight > 0 ||
+            isfinite(birth.weight) &&
+            birth.weight > 0 ||
             throw(ArgumentError("partial recombination birth order or represented weight differs"))
         birth_step = birth.step
         weight = Q(birth.weight)
@@ -524,16 +529,20 @@ function _ionizing_es_partial_history(
         end
     end
     birth_weight == phase.total.neutral &&
-        last_count == phase.last.events && last_weight == phase.last.neutral ||
-        throw(ArgumentError("partial recombination birth weights disagree with ionization receipts"))
+        last_count == phase.last.events &&
+        last_weight == phase.last.neutral || throw(
+        ArgumentError("partial recombination birth weights disagree with ionization receipts"),
+    )
 
     next_birth = 1
     reaction_step = 0
     used = Set{UInt64}()
     for event in events
         max(1, reaction_step) <= event.step <= phase.step &&
-            all(isfinite, event.electron_velocity) && all(isfinite, event.ion_velocity) ||
-            throw(ArgumentError("partial recombination reaction order or incoming velocity differs"))
+            all(isfinite, event.electron_velocity) &&
+            all(isfinite, event.ion_velocity) || throw(
+            ArgumentError("partial recombination reaction order or incoming velocity differs"),
+        )
         if event.step != reaction_step
             reaction_step = event.step
             empty!(used)
@@ -543,9 +552,10 @@ function _ionizing_es_partial_history(
             end
         end
         debit, after = _ionizing_es_partial_weights(event.before)
-        isequal(debit, event.debit) && isequal(after, event.after) ||
-            throw(ArgumentError("partial recombination debit disagrees with the represented residual"))
-        for s in 1:2
+        isequal(debit, event.debit) && isequal(after, event.after) || throw(
+            ArgumentError("partial recombination debit disagrees with the represented residual"),
+        )
+        for s = 1:2
             id = event.ids[s]
             row = get(live, id, nothing)
             row !== nothing && row[1] == s && isequal(row[2], event.before[s]) && !(id in used) ||
@@ -558,7 +568,7 @@ function _ionizing_es_partial_history(
             end
         end
     end
-    for k in next_birth:length(births)
+    for k = next_birth:length(births)
         _ionizing_es_partial_birth!(live, order, first_id, births, k)
     end
     for (s, ps) in enumerate((e, i))
@@ -567,8 +577,9 @@ function _ionizing_es_partial_history(
             row = get(live, id, nothing)
             row === nothing && continue
             k += 1
-            k <= length(ps.id) && ps.id[k] == id && isequal(ps.weight[k], row[2]) ||
-                throw(ArgumentError("partial recombination replay differs from saved live inventory"))
+            k <= length(ps.id) && ps.id[k] == id && isequal(ps.weight[k], row[2]) || throw(
+                ArgumentError("partial recombination replay differs from saved live inventory"),
+            )
         end
         k == length(ps.id) ||
             throw(ArgumentError("partial recombination replay has a different live count"))

@@ -50,10 +50,12 @@ function _em_lorentz_scaled_parts(
         c2 = Q(c)^2
         parallel = coefficient * sum(i -> V[i] * A[i], 1:3) / c2
         if radiation !== nothing
-            isfinite(radiation) && radiation >= 0 ||
-                throw(ArgumentError("full-time radiation coefficient must be finite and nonnegative"))
+            isfinite(radiation) && radiation >= 0 || throw(
+                ArgumentError("full-time radiation coefficient must be finite and nonnegative"),
+            )
             chi2 = iszero(radiation) ? zero(gap) : _radiation_exact_invariant(V, A, M, c2)
-            chi2 >= 0 || throw(ArgumentError("full-time exact radiation invariant must be nonnegative"))
+            chi2 >= 0 ||
+                throw(ArgumentError("full-time exact radiation invariant must be nonnegative"))
             drag = H * Q(radiation) * chi2
             # Dividing the radial momentum derivative by gamma^3 supplies the
             # same sqrt(gap) factor as the Lorentz packet's final rounding.
@@ -70,7 +72,8 @@ function _em_lorentz_scaled_parts(
         adjusted = ntuple(i -> increment[i] - parallel * V[i], 3)
         return (coefficient = adjusted, gap = gap)
     end
-    radiation === nothing || throw(ArgumentError("full-time radiation requires relativistic motion"))
+    radiation === nothing ||
+        throw(ArgumentError("full-time radiation requires relativistic motion"))
     return (coefficient = increment, gap = one(Rational{BigInt}))
 end
 

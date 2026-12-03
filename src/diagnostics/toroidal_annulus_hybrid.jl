@@ -114,8 +114,8 @@ function toroidal_annulus_diagnostics(
             cumulative_controller_work = deepcopy(st.controller_work),
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
-            accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work -
-                                _tah_material_energy(material) - st.stage_defect - st.rk_defect,
+            accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work - _tah_material_energy(material) -
+                                st.stage_defect - st.rk_defect,
             physical_volume = volume,
             represented_nominal_volume = nominal,
             quadrature_volume_defect = volume - nominal,
