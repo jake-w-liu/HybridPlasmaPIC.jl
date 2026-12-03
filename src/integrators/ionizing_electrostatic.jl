@@ -262,6 +262,49 @@ mutable struct IonizingElectrostaticPIC{D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X}
     nextid::UInt64
     last::_IonizingESExchange
     total::_IonizingESExchange
+
+    function IonizingElectrostaticPIC(
+        inner::S,
+        species::Vector{_ElectrostaticHostParticle{D,T}},
+        factors::NTuple{2,Tuple{T,T}},
+        initial_neutral::_IonizingESQ,
+        cross_section::C,
+        E_iz::T,
+        neutral_velocity::NTuple{3,T},
+        neutral_streams::P,
+        stream_history::R,
+        elastic::E,
+        recombination::X,
+        rng::Random.Xoshiro,
+        initial_counts::NTuple{2,Int},
+        initial_nextid::UInt64,
+    ) where {D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X}
+        empty = _zero_ionizing_es_exchange()
+        return new{D,T,S,P,R,E,C,X}(
+            inner,
+            species,
+            factors,
+            initial_neutral,
+            cross_section,
+            E_iz,
+            neutral_velocity,
+            neutral_streams,
+            stream_history,
+            elastic,
+            recombination,
+            deepcopy(rng),
+            deepcopy(rng),
+            Threads.Atomic{Bool}(false),
+            false,
+            zero(T),
+            0,
+            initial_counts,
+            initial_nextid,
+            initial_nextid,
+            empty,
+            empty,
+        )
+    end
 end
 
 include("ionizing_es_recombination.jl")
@@ -421,7 +464,6 @@ function IonizingElectrostaticPIC(
             throw(ArgumentError("elastic electron–neutral mass fractions must remain represented"))
     end
     firstid = _ionizing_es_first_id(populations[1].id, populations[2].id)
-    empty_exchange = _zero_ionizing_es_exchange()
     st = IonizingElectrostaticPIC(
         inner,
         populations,
@@ -434,17 +476,9 @@ function IonizingElectrostaticPIC(
         history,
         elastic,
         removal,
-        deepcopy(rng),
-        deepcopy(rng),
-        Threads.Atomic{Bool}(false),
-        false,
-        zero(T),
-        0,
+        rng,
         counts,
         firstid,
-        firstid,
-        empty_exchange,
-        empty_exchange,
     )
     _ionizing_es_validate_binding(st, species)
     return st

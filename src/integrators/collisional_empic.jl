@@ -83,6 +83,57 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     last_work::_CollisionalEMPICWork
     last_initial_work::_CollisionalEMPICWork
     cumulative_work::_CollisionalEMPICWork
+
+    # Keep both owned streams linked to one concrete RNG type.
+    @noinline function CollisionalEMPICStepper(
+        inner::S,
+        grid::G,
+        species::Vector{_ElectrostaticHostParticle{D,T}},
+        identities::Vector{Tuple{Int,T,T}},
+        c::T,
+        shape::SH,
+        charge_rtol::T,
+        dt::T,
+        n_sub::Int,
+        collision_velocity_policy::Symbol,
+        split::Symbol,
+        coulomb_log::L,
+        log_binding::L,
+        epsilon0::T,
+        weight_to_number::T,
+        u_floor::T,
+        rng::R,
+        workspace::CoulombCollisionWorkspace{T},
+    ) where {D,T,S,R,L,SH,G<:FourierGrid{D,T}}
+        return new{D,T,S,R,L,SH,G}(
+            inner,
+            grid,
+            species,
+            identities,
+            c,
+            shape,
+            charge_rtol,
+            dt,
+            n_sub,
+            collision_velocity_policy,
+            split,
+            coulomb_log,
+            log_binding,
+            epsilon0,
+            weight_to_number,
+            u_floor,
+            rng,
+            deepcopy(rng)::R,
+            workspace,
+            Threads.Atomic{Bool}(false),
+            :uninitialized,
+            zero(T),
+            0,
+            _zero_collisional_empic_work(),
+            _zero_collisional_empic_work(),
+            _zero_collisional_empic_work(),
+        )
+    end
 end
 
 function _validate_collisional_empic_mode()
@@ -178,7 +229,7 @@ function CollisionalEMPICStepper(
     _validate_collisional_rng(rng)
     _validate_checkpoint_configuration((species = species,), inner, (rng,))
     populations = Vector{_ElectrostaticHostParticle{D,T}}(species)
-    st = _collisional_empic_publish(
+    st = CollisionalEMPICStepper(
         inner,
         inner.g::FourierGrid{D,T},
         populations::Vector{_ElectrostaticHostParticle{D,T}},
@@ -197,10 +248,6 @@ function CollisionalEMPICStepper(
         uf::T,
         deepcopy(rng),
         CoulombCollisionWorkspace(populations, inner.g),
-        Threads.Atomic{Bool}(false),
-        :uninitialized,
-        zero(T),
-        0,
     )
     _validate_collisional_empic_binding(st, populations)
     return st
@@ -784,61 +831,4 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
     finally
         st.busy[] = false
     end
-end
-
-# The rng/candidate_rng pair shares field type R; taking the owned RNG as a
-# type parameter inside a non-inlined publisher keeps the two values type-
-# linked for inference where the caller-side deepcopy union would split.
-@noinline function _collisional_empic_publish(
-    inner,
-    grid,
-    populations,
-    identities,
-    c,
-    shape,
-    rtol,
-    h,
-    n_sub,
-    collision_velocity_policy,
-    split,
-    logs,
-    logs_copy,
-    epsilon,
-    number_scale,
-    uf,
-    owned_rng::R,
-    workspace,
-    atomic,
-    label,
-    zero_dt,
-    step_count,
-) where {R}
-    return CollisionalEMPICStepper(
-        inner,
-        grid,
-        populations,
-        identities,
-        c,
-        shape,
-        rtol,
-        h,
-        n_sub,
-        collision_velocity_policy,
-        split,
-        logs,
-        logs_copy,
-        epsilon,
-        number_scale,
-        uf,
-        owned_rng,
-        deepcopy(owned_rng)::R,
-        workspace,
-        atomic,
-        label,
-        zero_dt,
-        step_count,
-        _zero_collisional_empic_work(),
-        _zero_collisional_empic_work(),
-        _zero_collisional_empic_work(),
-    )
 end

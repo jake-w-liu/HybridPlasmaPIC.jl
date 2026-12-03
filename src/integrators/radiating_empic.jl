@@ -78,6 +78,41 @@ mutable struct RadiatingEMPICStepper{D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
     source_clock::Tuple{T,Int}
     source_phase::Union{Nothing,_EMPICRadiationPhase{T}}
     ledger::_EMPICRadiationLedger
+
+    function RadiatingEMPICStepper(
+        inner::S,
+        grid::G,
+        species::Vector{_ElectrostaticHostParticle{D,T}},
+        identities::I,
+        c::T,
+        shape::SH,
+        charge_rtol::T,
+        dt::T,
+        fast_dt::T,
+        n_sub::Int,
+        variable_dt::Bool,
+        coefficients::K,
+    ) where {D,T,S<:EMPIC{D,T},G,SH,K<:Tuple,I<:Tuple}
+        return new{D,T,S,G,SH,K,I}(
+            inner,
+            grid,
+            species,
+            identities,
+            c,
+            shape,
+            charge_rtol,
+            dt,
+            fast_dt,
+            n_sub,
+            variable_dt,
+            coefficients,
+            Threads.Atomic{Bool}(false),
+            false,
+            (zero(T), 0),
+            variable_dt ? _empty_empic_radiation_phase(T) : nothing,
+            _empty_empic_radiation_ledger(),
+        )
+    end
 end
 
 function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
@@ -158,11 +193,6 @@ function RadiatingEMPICStepper(
         inner.n_sub,
         variable_dt,
         K,
-        Threads.Atomic{Bool}(false),
-        false,
-        (zero(T), 0),
-        variable_dt ? _empty_empic_radiation_phase(T) : nothing,
-        _empty_empic_radiation_ledger(),
     )
     _validate_radiating_empic_binding(st, species)
     return st
