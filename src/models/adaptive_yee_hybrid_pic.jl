@@ -64,24 +64,46 @@ struct _AdaptiveYeeHybridPhase{T}
     density::Union{Nothing,_AYHYMDensity}
 end
 
+struct _AYHYMRegridReport{T}
+    time::T
+    step::Int
+    before_refinements::Tuple
+    after_refinements::Tuple
+    magnetic_energy_before::_CompositeQ
+    magnetic_energy_after::_CompositeQ
+    mesh_work::_CompositeQ
+end
+
+struct _AYHYMPendingRegrid{T}
+    origin::NamedTuple
+    meshes::Vector{Tuple}
+    last::_AYHYMRegridReport{T}
+    mesh_work::_CompositeQ
+end
+
+struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupling{T}}
+    operator::AdaptiveYeeHallInduction{T}
+    coupling::C
+    density::N
+    phase::_AdaptiveYeeHybridPhase{T}
+    remesh::Union{Nothing,_AYHYMPendingRegrid{T}}
+end
+
 """
     AdaptiveYeeHybridPIC(mesh, magnetic, ions, ion_charge_density;
                          dt, edge_atol, face_atol, position_atol, velocity_atol,
                          max_iterations, max_orbit_iterations)
 
-Own a synchronized adaptive Yee Hall and mobile-ion phase on a fixed fully
-periodic mesh. Supply a fixed charge density or an
+Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
+periodic domain. Supply a fixed charge density or an
 [`AdaptiveYeePathIonDensity`](@ref) policy. Advance via `step!(model)`
 at the represented interval `dt`. Read a detached accepted state with
 `adaptive_yee_hybrid_state(model)`.
 """
-struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},C<:AdaptiveYeeCoupling{T},N}
-    _operator::AdaptiveYeeHallInduction{T}
-    _coupling::C
-    _density::N
+struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
     dt::T
-    _phase::Base.RefValue{_AdaptiveYeeHybridPhase{T}}
+    _state::Base.RefValue{_AdaptiveYeeHybridContext{T,N}}
     _busy::Threads.Atomic{Bool}
 end
 
@@ -125,7 +147,7 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
         solved.ions,
         paths,
         current,
-        step == 0 ? nothing : solved.receipt,
+        iszero(solved.receipt.dt) ? nothing : solved.receipt,
         previous,
         density,
     )
@@ -175,8 +197,12 @@ function AdaptiveYeeHybridPIC(
         max_orbit_iterations = Int(max_orbit_iterations),
     )
     phase = _ayhym_phase(zero(T), 0, initial, nothing)
-    return AdaptiveYeeHybridPIC{T,typeof(coupling),typeof(density)}(
-        operator, coupling, density, controls, stored_dt, Ref(phase), Threads.Atomic{Bool}(false),
+    context = _AdaptiveYeeHybridContext(operator, coupling, density, phase, nothing)
+    return AdaptiveYeeHybridPIC{T,typeof(density)}(
+        controls,
+        stored_dt,
+        Ref{_AdaptiveYeeHybridContext{T,typeof(density)}}(context),
+        Threads.Atomic{Bool}(false),
     )
 end
 
@@ -188,16 +214,30 @@ end
 
 _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
-function _ayhym_solve(model, magnetic, ions, dt)
+function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt)
     return adaptive_yee_hybrid_step(
-        model._operator,
-        model._coupling,
+        operator,
+        coupling,
         magnetic,
         ions,
-        model._density,
+        density,
         dt;
-        model._controls...,
+        controls...,
     )
+end
+
+function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
+    old = context.phase
+    next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
+    next_time > old.time ||
+        throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
+    operator, coupling, density = context.operator, context.coupling, context.density
+    solved = _ayhym_solve(operator, coupling, density, controls, old.magnetic, old.ions, stored_dt)
+    solved.current.charge_before == old.current.charge_after ||
+        throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
+    previous = (; old.magnetic, old.ions)
+    candidate = _ayhym_phase(next_time, next_step, solved, previous)
+    return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing)
 end
 
 function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where {T}
@@ -208,16 +248,8 @@ function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where 
         iszero(stored_dt) && return model
         isequal(stored_dt, model.dt) ||
             throw(ArgumentError("adaptive Yee hybrid model requires its configured fixed dt"))
-        old = model._phase[]
-        next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
-        next_time > old.time ||
-            throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
-        solved = _ayhym_solve(model, old.magnetic, old.ions, stored_dt)
-        solved.current.charge_before == old.current.charge_after ||
-            throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
-        previous = (; old.magnetic, old.ions)
-        candidate = _ayhym_phase(next_time, next_step, solved, previous)
-        model._phase[] = candidate
+        candidate = _ayhym_advance(model._state[], model._controls, stored_dt)
+        model._state[] = candidate
         return model
     finally
         _ayhym_release(model)
@@ -234,8 +266,21 @@ end
 function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
     _ayhym_acquire(model)
     try
-        return deepcopy((; model.dt, _ayhym_phase_data(model._phase[])...))
+        context = model._state[]
+        state = (; model.dt, _ayhym_phase_data(context.phase)...)
+        remesh = context.remesh
+        remesh === nothing && return deepcopy(state)
+        return deepcopy((
+            ;
+            state...,
+            remesh.mesh_work,
+            last_regrid = _ayhym_regrid_report(remesh.last),
+            last_physical_receipt = remesh.origin.phase.receipt,
+            physical_refinements = remesh.origin.configuration.refinements,
+        ))
     finally
         _ayhym_release(model)
     end
 end
+
+include("adaptive_yee_hybrid_regrid.jl")

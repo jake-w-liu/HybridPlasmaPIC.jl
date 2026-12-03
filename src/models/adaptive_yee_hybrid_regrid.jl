@@ -1,0 +1,119 @@
+function _ayhym_regrid_report(report::_AYHYMRegridReport)
+    return (;
+        report.time,
+        report.step,
+        report.before_refinements,
+        report.after_refinements,
+        report.magnetic_energy_before,
+        report.magnetic_energy_after,
+        report.mesh_work,
+    )
+end
+
+function _ayhym_require_regrid_domain(before, after)
+    before.nbase == after.nbase && isequal(before.L, after.L) &&
+        before.periodic_axes == after.periodic_axes &&
+        before.neumann_axes == after.neumann_axes ||
+        throw(ArgumentError("adaptive Yee hybrid regrid must preserve domain and base"))
+    return nothing
+end
+
+function _ayhym_transfer_density(values::Vector{_CompositeQ}, before, after)
+    first_value = first(values)
+    all(==(first_value), values) && return fill(first_value, length(after.addresses))
+    matches = [
+        _camr_query(before, after.lower[i], after.upper[i]) for i in eachindex(after.addresses)
+    ]
+    any(isempty, matches) &&
+        throw(ArgumentError("adaptive Yee hybrid regrid leaf has no physical density source"))
+    return _ams_transfer_profile(values, matches)
+end
+
+function _ayhym_transfer_density(policy::AdaptiveYeePathIonDensity, before, after)
+    return AdaptiveYeePathIonDensity(_ayhym_transfer_density(policy.background, before, after))
+end
+
+function _ayhym_prepare_regrid(
+    context::_AdaptiveYeeHybridContext{T},
+    mesh::CartesianAMRHierarchy{3,T},
+    controls,
+    origin,
+) where {T}
+    before = context.coupling
+    _ayhym_require_regrid_domain(before.mesh, mesh)
+    before.mesh.refinements != mesh.refinements ||
+        throw(ArgumentError("adaptive Yee hybrid transfer requires a different mesh"))
+    after = AdaptiveYeeCoupling(mesh)
+    operator = AdaptiveYeeHallInduction{T}(after)
+    density = _ayhym_transfer_density(context.density, before.mesh, after.mesh)
+    old = context.phase
+    magnetic = map(only, _ayc_transfer_face_cochains(before, after, (old.magnetic,)))
+    _ayc_verify_divergence_transfer(before, after, old.magnetic, magnetic)
+    _amv_magnetic_periods(before.topology, old.magnetic) ==
+        _amv_magnetic_periods(after.topology, magnetic) ||
+        throw(ArgumentError("adaptive Yee hybrid regrid changed a magnetic seam flux"))
+
+    # At this boundary there is no new physical trajectory or applied E.
+    # Use the canonical zero solve to redeposit the stored ions and admit
+    # the density policy on the new mesh.
+    solved = _ayhym_solve(operator, after, density, controls, magnetic, old.ions, zero(T))
+    isequal(solved.ions, old.ions) &&
+        sum(solved.current.charge_after) == sum(old.current.charge_after) ||
+        throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
+    phase = _ayhym_phase(old.time, old.step, solved, nothing)
+    energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
+    energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
+    report = _AYHYMRegridReport(
+        old.time,
+        old.step,
+        before.mesh.refinements,
+        after.mesh.refinements,
+        energy_before,
+        energy_after,
+        energy_after - energy_before,
+    )
+    previous = context.remesh
+    if previous === nothing
+        meshes = Tuple[after.mesh.refinements]
+        mesh_work = report.mesh_work
+    else
+        energy_before == previous.last.magnetic_energy_after ||
+            throw(ArgumentError("adaptive Yee hybrid pending mesh energy differs"))
+        meshes = Tuple[previous.meshes..., after.mesh.refinements]
+        mesh_work = previous.mesh_work + report.mesh_work
+    end
+    remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work)
+    return _AdaptiveYeeHybridContext(operator, after, density, phase, remesh)
+end
+
+"""
+    regrid!(model::AdaptiveYeeHybridPIC, mesh::CartesianAMRHierarchy)
+
+Transfer the accepted magnetic cochain and redeposit the stored ions onto
+a new hierarchy with the same fully periodic base and domain. The transfer
+preserves exact integrated magnetic divergence and periodic seam flux.
+The clock does not advance. The new phase uses stationary paths, zero
+applied electric field and a separate signed magnetic mesh-work receipt.
+"""
+function regrid!(model::AdaptiveYeeHybridPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
+    _ayhym_acquire(model)
+    try
+        _amv_mode(T)
+        context = model._state[]
+        old_mesh = context.coupling.mesh
+        _ayhym_require_regrid_domain(old_mesh, mesh)
+        if old_mesh.refinements == mesh.refinements
+            _camr_validate(mesh)
+            return model
+        end
+        origin =
+            context.remesh === nothing ?
+            deepcopy(_ayhym_fixed_checkpoint(context, model.dt, model._controls)) :
+            context.remesh.origin
+        candidate = _ayhym_prepare_regrid(context, mesh, model._controls, origin)
+        model._state[] = candidate
+        return model
+    finally
+        _ayhym_release(model)
+    end
+end

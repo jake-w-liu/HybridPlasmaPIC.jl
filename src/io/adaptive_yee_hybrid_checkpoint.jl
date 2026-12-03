@@ -6,50 +6,73 @@ const _AYHYM_PATH_PHASE_FIELDS =
     (_AYHYM_COMMON_PHASE_FIELDS..., :ion_charge_density, :live_leaf_charge, :previous)
 const _AYHYM_CHECKPOINT_POLICY = :periodic_prescribed_density_latest_transition_v1
 const _AYHYM_PATH_CHECKPOINT_POLICY = :periodic_path_density_latest_transition_v1
+const _AYHYM_REGRID_CHECKPOINT_FIELDS =
+    (_AYHYM_CHECKPOINT_FIELDS..., :origin, :meshes, :mesh_work, :last_regrid)
+const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
-function _ayhym_checkpoint_format(model)
-    if model._density isa AdaptiveYeePathIonDensity
+function _ayhym_checkpoint_format(density)
+    if density isa AdaptiveYeePathIonDensity
         return (2, _AYHYM_PATH_CHECKPOINT_POLICY)
     end
     return (1, _AYHYM_CHECKPOINT_POLICY)
 end
 
-function _ayhym_configuration(model::AdaptiveYeeHybridPIC{T}) where {T}
-    topology = model._operator.topology
+function _ayhym_configuration(
+    operator::AdaptiveYeeHallInduction{T},
+    coupling,
+    density,
+    dt,
+    controls,
+) where {T}
+    topology = operator.topology
     geometry = (;
         T,
         topology.nbase,
         lengths = topology.L,
         topology.periodic_axes,
         topology.addresses,
-        refinements = model._coupling.mesh.refinements,
-        model.dt,
+        refinements = coupling.mesh.refinements,
+        dt,
     )
-    density = model._density
     if density isa AdaptiveYeePathIonDensity
-        return (;
-            geometry...,
-            background_charge_density = density.background,
-            controls = model._controls,
-        )
+        return (; geometry..., background_charge_density = density.background, controls)
     end
-    return (;
-        geometry...,
-        ion_charge_density = model._density,
-        controls = model._controls,
-    )
+    return (; geometry..., ion_charge_density = density, controls)
+end
+
+function _ayhym_configuration(context::_AdaptiveYeeHybridContext, dt, controls)
+    return _ayhym_configuration(context.operator, context.coupling, context.density, dt, controls)
 end
 
 _ayhym_checkpoint_phase(state) = (; _ayhym_phase_data(state)..., state.previous)
 
-function _ayhym_checkpoint_snapshot(model)
-    schema_version, policy = _ayhym_checkpoint_format(model)
-    return deepcopy((
+function _ayhym_fixed_checkpoint(context, dt, controls)
+    schema_version, policy = _ayhym_checkpoint_format(context.density)
+    return (
         integrator = :adaptive_yee_hybrid_pic,
         schema_version = schema_version,
         policy = policy,
-        configuration = _ayhym_configuration(model),
-        phase = _ayhym_checkpoint_phase(model._phase[]),
+        configuration = _ayhym_configuration(context, dt, controls),
+        phase = _ayhym_checkpoint_phase(context.phase),
+    )
+end
+
+function _ayhym_checkpoint_snapshot(model)
+    context = model._state[]
+    remesh = context.remesh
+    if remesh === nothing
+        return deepcopy(_ayhym_fixed_checkpoint(context, model.dt, model._controls))
+    end
+    return deepcopy((
+        integrator = :adaptive_yee_hybrid_pic,
+        schema_version = 3,
+        policy = _AYHYM_REGRID_CHECKPOINT_POLICY,
+        configuration = _ayhym_configuration(context, model.dt, model._controls),
+        phase = _ayhym_checkpoint_phase(context.phase),
+        origin = remesh.origin,
+        meshes = remesh.meshes,
+        mesh_work = remesh.mesh_work,
+        last_regrid = _ayhym_regrid_report(remesh.last),
     ))
 end
 
@@ -81,8 +104,14 @@ function _ayhym_checkpoint_density(phase, policy::AdaptiveYeePathIonDensity, top
     return nothing
 end
 
-function _ayhym_checkpoint_validate_storage(phase, model::AdaptiveYeeHybridPIC{T}) where {T}
-    density = model._density
+function _ayhym_checkpoint_validate_storage(
+    phase,
+    operator::AdaptiveYeeHallInduction{T},
+    coupling,
+    density,
+    dt;
+    remesh::Bool = false,
+) where {T}
     phase_fields =
         density isa AdaptiveYeePathIonDensity ? _AYHYM_PATH_PHASE_FIELDS : _AYHYM_PHASE_FIELDS
     _validate_checkpoint_container(phase, phase_fields)
@@ -96,21 +125,21 @@ function _ayhym_checkpoint_validate_storage(phase, model::AdaptiveYeeHybridPIC{T
         throw(ArgumentError("adaptive Yee hybrid checkpoint phase storage types differ"))
     isfinite(phase.time) && phase.time >= 0 && phase.step >= 0 ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint clock must be nonnegative and finite"))
-    if phase.step == 0
+    if phase.step == 0 || remesh
         phase.previous === nothing && phase.receipt === nothing ||
-            throw(ArgumentError("adaptive Yee hybrid initial checkpoint has step history"))
+            throw(ArgumentError("adaptive Yee hybrid stationary checkpoint has step history"))
     else
         phase.previous !== nothing && phase.receipt !== nothing ||
             throw(ArgumentError("adaptive Yee hybrid checkpoint requires its latest step history"))
-        isequal(phase.receipt.dt, model.dt) && all(isfinite, phase.receipt) ||
+        isequal(phase.receipt.dt, dt) && all(isfinite, phase.receipt) ||
             throw(ArgumentError("adaptive Yee hybrid checkpoint receipt is outside its phase"))
     end
 
-    topology = model._operator.topology
-    _ayhi_magnetic_values(model._operator, phase.magnetic)
+    topology = operator.topology
+    _ayhi_magnetic_values(operator, phase.magnetic)
     length(phase.electric) == length(topology.edges) && all(isfinite, phase.electric) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint electric cochain differs"))
-    _ayhy_ions(model._coupling, phase.ions, T)
+    _ayhy_ions(coupling, phase.ions, T)
     finite_paths = all(phase.paths) do path
         all(isfinite, path.start) && all(isfinite, path.finish) && isfinite(path.charge)
     end
@@ -118,31 +147,42 @@ function _ayhym_checkpoint_validate_storage(phase, model::AdaptiveYeeHybridPIC{T
         throw(ArgumentError("adaptive Yee hybrid checkpoint paths differ from its ion phase"))
     current = phase.current
     _ams_continuity(topology, current.charge_before, current.charge_after, current.impulse)
+    if remesh
+        all(iszero, phase.electric) && all(iszero, current.impulse) &&
+            current.charge_before == current.charge_after ||
+            throw(ArgumentError("adaptive Yee hybrid remesh checkpoint has a physical increment"))
+    end
     density isa AdaptiveYeePathIonDensity && _ayhym_checkpoint_density(phase, density, topology)
     if phase.previous !== nothing
         length(phase.previous.ions) == length(phase.ions) ||
             throw(ArgumentError("adaptive Yee hybrid checkpoint changed the ion count"))
-        _ayhi_magnetic_values(model._operator, phase.previous.magnetic)
-        _ayhy_ions(model._coupling, phase.previous.ions, T)
+        _ayhi_magnetic_values(operator, phase.previous.magnetic)
+        _ayhy_ions(coupling, phase.previous.ions, T)
     end
     return nothing
 end
 
-function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) where {T}
-    _amv_mode(T)
+function _ayhym_fixed_checkpoint_candidate(
+    saved,
+    operator::AdaptiveYeeHallInduction{T},
+    coupling,
+    density,
+    dt,
+    controls,
+) where {T}
     _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
-    schema_version, policy = _ayhym_checkpoint_format(model)
+    schema_version, policy = _ayhym_checkpoint_format(density)
     keys(saved) == _AYHYM_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
         saved.schema_version === schema_version &&
         saved.policy === policy ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint schema or policy differs"))
-    expected = _ayhym_configuration(model)
+    expected = _ayhym_configuration(operator, coupling, density, dt, controls)
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint configuration differs"))
     phase = saved.phase
-    _ayhym_checkpoint_validate_storage(phase, model)
-    isequal(phase.time, _fixed_step_replayed_time(model.dt, phase.step)) ||
+    _ayhym_checkpoint_validate_storage(phase, operator, coupling, density, dt)
+    isequal(phase.time, _fixed_step_replayed_time(dt, phase.step)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint clock differs from fixed-step replay"))
 
     # Rebuild the entire latest transition through the original coupled solve.
@@ -150,15 +190,115 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     input = phase.previous
     if input === nothing
         previous = nothing
-        solved = _ayhym_solve(model, phase.magnetic, phase.ions, zero(T))
+        solved = _ayhym_solve(
+            operator, coupling, density, controls, phase.magnetic, phase.ions, zero(T),
+        )
     else
         previous = deepcopy(input)
-        solved = _ayhym_solve(model, previous.magnetic, previous.ions, model.dt)
+        solved = _ayhym_solve(
+            operator, coupling, density, controls, previous.magnetic, previous.ions, dt,
+        )
     end
     candidate = _ayhym_phase(phase.time, phase.step, solved, previous)
     isequal(phase, _ayhym_checkpoint_phase(candidate)) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint differs from its latest step replay"))
-    return candidate
+    return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing)
+end
+
+function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, controls) where {T}
+    _validate_checkpoint_container(origin, _AYHYM_CHECKPOINT_FIELDS)
+    version, policy = _ayhym_checkpoint_format(target.density)
+    keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
+        origin.integrator === :adaptive_yee_hybrid_pic &&
+        origin.schema_version === version && origin.policy === policy ||
+        throw(ArgumentError("adaptive Yee hybrid remesh origin has a different density policy"))
+    path_density = target.density isa AdaptiveYeePathIonDensity
+    density_key = path_density ? :background_charge_density : :ion_charge_density
+    configuration = origin.configuration
+    required = (:T, :nbase, :lengths, :periodic_axes, :refinements, :dt, :controls, density_key)
+    _validate_checkpoint_container(configuration, required)
+    target_mesh = target.coupling.mesh
+    configuration.T === T && isequal(configuration.nbase, target_mesh.nbase) &&
+        isequal(configuration.lengths, target_mesh.L) &&
+        isequal(configuration.periodic_axes, target_mesh.periodic_axes) &&
+        isequal(configuration.dt, dt) && isequal(configuration.controls, controls) &&
+        configuration.refinements isa Tuple ||
+        throw(ArgumentError("adaptive Yee hybrid remesh origin configuration differs"))
+    profile = getproperty(configuration, density_key)
+    profile isa Vector{_CompositeQ} ||
+        throw(ArgumentError("adaptive Yee hybrid remesh origin has invalid density storage"))
+    mesh = _camr_rebuild(target_mesh, configuration.refinements)
+    coupling = AdaptiveYeeCoupling(mesh)
+    operator = AdaptiveYeeHallInduction{T}(coupling)
+    input = path_density ? AdaptiveYeePathIonDensity(profile) : profile
+    density = _ayhym_density(input, length(mesh.addresses))
+    return _ayhym_fixed_checkpoint_candidate(origin, operator, coupling, density, dt, controls)
+end
+
+function _ayhym_regrid_checkpoint_candidate(
+    saved,
+    target::_AdaptiveYeeHybridContext{T},
+    dt,
+    controls,
+) where {T}
+    _validate_checkpoint_container(saved, _AYHYM_REGRID_CHECKPOINT_FIELDS)
+    keys(saved) == _AYHYM_REGRID_CHECKPOINT_FIELDS &&
+        saved.integrator === :adaptive_yee_hybrid_pic &&
+        saved.schema_version === 3 &&
+        saved.policy === _AYHYM_REGRID_CHECKPOINT_POLICY &&
+        saved.meshes isa Vector{Tuple} && !isempty(saved.meshes) &&
+        saved.mesh_work isa _CompositeQ && isfinite(saved.mesh_work) ||
+        throw(ArgumentError("adaptive Yee hybrid remesh checkpoint schema or work differs"))
+    expected = _ayhym_configuration(target, dt, controls)
+    typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
+        throw(ArgumentError("adaptive Yee hybrid remesh target configuration differs"))
+    phase = saved.phase
+    _ayhym_checkpoint_validate_storage(
+        phase, target.operator, target.coupling, target.density, dt; remesh = true,
+    )
+    report_fields = fieldnames(_AYHYMRegridReport{T})
+    report = saved.last_regrid
+    _validate_checkpoint_container(report, report_fields)
+    keys(report) == report_fields && report.time isa T && report.step isa Int &&
+        isequal(report.time, phase.time) && report.step == phase.step &&
+        report.before_refinements isa Tuple && report.after_refinements isa Tuple &&
+        report.magnetic_energy_before isa _CompositeQ &&
+        report.magnetic_energy_after isa _CompositeQ && report.mesh_work isa _CompositeQ &&
+        isfinite(report.magnetic_energy_before) && isfinite(report.magnetic_energy_after) &&
+        isfinite(report.mesh_work) ||
+        throw(ArgumentError("adaptive Yee hybrid remesh checkpoint receipt differs"))
+    isequal(phase.time, _fixed_step_replayed_time(dt, phase.step)) ||
+        throw(ArgumentError("adaptive Yee hybrid remesh clock differs from fixed-step replay"))
+
+    origin = deepcopy(saved.origin)
+    replay = _ayhym_regrid_origin(origin, target, dt, controls)
+    replay.phase.step == phase.step && isequal(replay.phase.time, phase.time) ||
+        throw(ArgumentError("adaptive Yee hybrid remesh changed the physical clock"))
+    for refinements in saved.meshes
+        mesh = _camr_rebuild(replay.coupling.mesh, refinements)
+        isequal(mesh.refinements, refinements) ||
+            throw(ArgumentError("adaptive Yee hybrid remesh checkpoint mesh is not canonical"))
+        replay = _ayhym_prepare_regrid(replay, mesh, controls, origin)
+    end
+    remesh = replay.remesh
+    remesh !== nothing && remesh.mesh_work == saved.mesh_work &&
+        isequal(report, _ayhym_regrid_report(remesh.last)) &&
+        isequal(expected, _ayhym_configuration(replay, dt, controls)) &&
+        isequal(phase, _ayhym_checkpoint_phase(replay.phase)) ||
+        throw(ArgumentError("adaptive Yee hybrid remesh differs from exact transfer replay"))
+    return replay
+end
+
+function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) where {T}
+    _amv_mode(T)
+    _validate_checkpoint_container(saved, (:schema_version,))
+    context = model._state[]
+    if saved.schema_version === 3
+        return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
+    end
+    return _ayhym_fixed_checkpoint_candidate(
+        saved, context.operator, context.coupling, context.density, model.dt, model._controls,
+    )
 end
 
 function _validate_checkpoint_state(saved, model::AdaptiveYeeHybridPIC)
@@ -168,7 +308,7 @@ end
 
 function _ayhym_restore_locked!(model, saved)
     candidate = _ayhym_checkpoint_candidate(saved, model)
-    model._phase[] = candidate
+    model._state[] = candidate
     return model
 end
 

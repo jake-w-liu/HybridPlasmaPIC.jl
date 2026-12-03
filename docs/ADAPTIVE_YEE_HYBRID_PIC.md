@@ -4,7 +4,7 @@
 position_atol, velocity_atol, max_iterations, max_orbit_iterations)`
 owns the completed state of the
 [coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
-The mesh is fully periodic and remains fixed. The closure uses normalized
+The domain is fully periodic. The closure uses normalized
 unit magnetic permeability. Supply a strictly positive fixed ion charge
 density as a scalar or a vector in canonical leaf order. To recompute
 density during each coupled solve, pass
@@ -33,7 +33,36 @@ and the signed work `receipt`. With path density, the snapshot includes
 the exact `live_leaf_charge` and the `ion_charge_density` used by the
 accepted Hall solve. The clock uses repeated additions in the
 mesh precision. The model serializes operation ownership across stepping,
-inspection and checkpoint IO. An overlapping operation raises an error.
+regridding, inspection and checkpoint IO. An overlapping operation raises
+an error.
+
+## Regrid an accepted boundary
+
+`regrid!(model, mesh)` replaces the hierarchy at the accepted clock and
+step on the same fully periodic domain, with the same base cell counts
+and precision. Magnetic flux transfers by exact Raviart–Thomas
+integration, with checks of the original integrated magnetic divergence
+and periodic seam fluxes. The ions' represented positions, velocities,
+charges and masses remain unchanged. The new hierarchy receives their
+stationary nodal deposit and zero edge impulse. It uses zero applied
+electric field because there is no new physical step on this mesh.
+
+A fixed ion-density profile or a stationary path-density background
+transfers exactly as a piecewise-constant function. Refined leaves
+inherit the source values. A coarsening that would merge different
+values rejects the regrid. With path density, the stationary ion
+deposit must leave every destination leaf's total density positive.
+Supplying the same canonical hierarchy preserves the accepted phase.
+
+While a regrid is pending, the state exposes `last_regrid` with the
+signed magnetic mesh work `½ b_newᵀ M₂_new b_new - ½ b_oldᵀ M₂_old b_old`.
+`mesh_work` sums this exchange over consecutive regrids since the
+previous physical step. The transferred phase has no physical
+`receipt`. The most recent physical receipt and its original hierarchy
+remain available as `last_physical_receipt` and `physical_refinements`.
+The next accepted positive step starts on the replacement mesh and replaces this pending
+history with its own physical receipt. Neither the remesh nor a failed
+advance changes the physical clock.
 
 ## Checkpoint and continuation
 
@@ -74,8 +103,17 @@ replay as the raw reader. An archive becomes visible only after its
 complete file has been written. A failed restore preserves the target's
 accepted phase.
 
-Both restart routes require the fixed topology and matching density policy.
-Additional electron closures and boundaries, and regridding remain open.
+For a pending regrid, schema 3 stores the latest physical origin,
+its hierarchy and density policy, and the ordered replacement
+hierarchies. Construct the restore target on the final hierarchy with
+the matching density configuration. Restore verifies the physical
+origin, replays each exact transfer and stationary redeposit, and
+checks the final configuration, phase and signed mesh work before
+publishing the replacement. After a positive step on that hierarchy
+the fixed-phase schema 1 or 2 applies again. The archive uses the same
+schema-3 payload under its existing checksum.
+
+Additional electron closures and boundaries remain open.
 
 ## Qualification
 
@@ -86,7 +124,10 @@ orbit with nonzero signed work. Check both mesh precisions, a detached
 accessor, zero-step and failed-step rollback, and rejection of overlapping
 operations. Exercise archive checksum failure and rejection of changed
 topology, density, controls, clock, paths, current, endpoints or work
-even when the archive checksum is valid. For path density, include
+even when the archive checksum is valid. Compare refinement and
+coarsening against direct face and charge integrals, check signed mesh
+work across consecutive replacements, and exercise pending remesh
+restart, continuation and rejected nonconstant coarsening. For path density, include
 an empty leaf, a signed path that violates positivity, and a changed
 leaf-residence vector with the same total charge. Measure replay cost
 separately from normal stepping.

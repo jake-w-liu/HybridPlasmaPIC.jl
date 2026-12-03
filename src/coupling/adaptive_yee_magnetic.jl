@@ -330,6 +330,20 @@ end
 
 _ayc_entity_key(entity) = (entity.axis, entity.lower, entity.upper)
 
+function _ayc_transfer_face_cochains(
+    before::AdaptiveYeeCoupling,
+    after::AdaptiveYeeCoupling,
+    values::NTuple{N},
+) where {N}
+    old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))
+    domain = map(_exact_rational, before.topology.L)
+    return map(after.topology.faces) do face
+        index = get(old_faces, _ayc_entity_key(face), 0)
+        return iszero(index) ? _ayc_face_flux(before, values, face, domain) :
+               map(value -> value[index], values)
+    end
+end
+
 function _ayc_transfer_fields(
     before::AdaptiveYeeCoupling,
     after::AdaptiveYeeCoupling,
@@ -338,18 +352,12 @@ function _ayc_transfer_fields(
     curl::Vector{_CompositeQ},
 )
     old_edges = Dict(_ayc_entity_key(edge) => i for (i, edge) in enumerate(before.topology.edges))
-    old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))
-    domain = map(_exact_rational, before.topology.L)
     e = map(after.topology.edges) do edge
         index = get(old_edges, _ayc_entity_key(edge), 0)
         return iszero(index) ? _ayc_edge_integral(before, electric, edge.lower, edge.upper) :
                electric[index]
     end
-    split_flux = map(after.topology.faces) do face
-        index = get(old_faces, _ayc_entity_key(face), 0)
-        return iszero(index) ? _ayc_face_flux(before, (magnetic, curl), face, domain) :
-               (magnetic[index], curl[index])
-    end
+    split_flux = _ayc_transfer_face_cochains(before, after, (magnetic, curl))
     return e, map(first, split_flux), map(last, split_flux)
 end
 
