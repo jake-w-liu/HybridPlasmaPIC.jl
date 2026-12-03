@@ -156,8 +156,10 @@ inventory found 339 registrations and zero prunable. Two further physics
 checkouts and three CI repair checkouts were archived after their committed
 source was integrated. Their original tips and integration matches are in
 `receipt-8929d57-workers.jsonl` and `receipt-0671132-ci-workers.jsonl` under the
-same Git metadata directory. The last scan found 341 registrations
-and zero prunable, including new worktrees created during implementation.
+same Git metadata directory. Three more clean CI repair worktrees were
+archived after their source matched the integration tree byte for byte.
+`receipt-3c5e9eb-ci-workers.jsonl` records their paths and refs. The last scan
+found 347 registrations and zero prunable, including new implementation worktrees.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
