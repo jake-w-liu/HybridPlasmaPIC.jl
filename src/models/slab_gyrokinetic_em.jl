@@ -252,14 +252,14 @@ function _sg_em_axis(x, L, dx, n)
     return (nodes = ntuple(i -> _wrapped_cell(start + i - 1, n), 3), values, derivative)
 end
 
-function _sg_em_ring_row!(row, accumulation, st, ring, radius)
+function _sg_em_ring_row!(row, accumulation, st, ring)
     g, em = st.g, st.electromagnetic
     empty!(accumulation)
     empty!(row.nodes)
     linear = LinearIndices(g.n)
     zero_terms = ntuple(_ -> zero(_SlabEMQ), 4)
     # Every phase contributes the same point and derivatives for zero radius.
-    phases = iszero(radius) ? (first(st._phases),) : st._phases
+    phases = iszero(ring[2]) ? (first(st._phases),) : st._phases
     for phase in phases
         point = _sg_ring_point(ring, phase)
         x, y, z = map(_sg_em_axis, point, g.L, em.dx, g.n)
@@ -300,8 +300,7 @@ function _sg_em_deposit_charge!(st, stage, radii)
         charge_density = Q(population.q) / em.cell_volume
         for p in eachindex(population.weight)
             ring = _sg_ring(st, stage, k, p, radii)
-            radius = em.zero_larmor ? zero(st.B0) : radii[k][p]
-            row = _sg_em_ring_row!(em.rows[k][p], em.accumulator, st, ring, radius)
+            row = _sg_em_ring_row!(em.rows[k][p], em.accumulator, st, ring)
             charge = charge_density * Q(population.weight[p])
             for (i, node) in enumerate(row.nodes)
                 exact[node] += charge * row.weights[i]
