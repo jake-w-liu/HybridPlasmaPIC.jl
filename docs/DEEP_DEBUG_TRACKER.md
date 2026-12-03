@@ -98,7 +98,12 @@ restitution or thermal laws to either face. It shares the contact budget
 and keys thermal draws by the full flight order. Schemas 21–24 bind both
 laws and replay the contact sequence. Direct hosted wall-order, work and
 restart qualification remains open.
-[Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-stationary-inner-and-outer-wall-laws).
+The rotating mixed policy adds a signed speed independently to either
+thermal face. Schemas 25–28 bind the opening and cumulative axial wall
+reaction and verify its mechanical work before replay and publication.
+Stationary faces keep their passive work checks. Hosted mixed-speed and
+restart qualification remains open.
+[Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-inner-and-outer-wall-laws).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
 once and passes its admitted populations directly to preparation.
