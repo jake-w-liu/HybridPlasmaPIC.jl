@@ -32,7 +32,7 @@ function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, spec
         fill!(a, zero(_OpenHallQ))
     end
     for ps in species
-        _deposit_exact_charged_moments!(sums, ps, st.op, CIC(), Val(:fold_x))
+        _deposit_exact_charged_moments!(sums, ps, st.op, st.shape, Val(:fold_x))
     end
     nx = st.op.n[1]
     face, interior = _open_hall_cell_volumes(st.op)
@@ -86,9 +86,10 @@ function _open_hall_gather!(st::OpenHallHybrid{D,T}, ps, fields) where {D,T}
         length(a) >= n ||
             throw(DimensionMismatch("open Hall particle gather capacity was not prepared"))
     end
-    stamp = CartesianIndices(ntuple(_ -> 2, D))
+    shape = st.shape
+    stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     for p = 1:n
-        stencil = ntuple(d -> _stencil1d(CIC(), _particle_cell_position(ps, st.op, d, p)), D)
+        stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, st.op, d, p)), D)
         E = _gather_vector_stencil(stencil, st.op.n, stamp, T, Val(:fold_x), Val(true)) do idx
             ntuple(c -> fields.E[c][idx...], 3)
         end
