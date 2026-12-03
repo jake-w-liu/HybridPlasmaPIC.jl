@@ -68,13 +68,19 @@ Markdown links and anchors passed the source check.
 [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47203379131).
 [Eight-rank job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959/job/144535208641).
 [Timed-out qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Revised qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
-The later `537efb81` suite also covers the Coulomb endpoint, variable hybrid
-clock, finite pencil antenna, and the Yee tensor source. Its CI group 13
-runs the original gathered-storage tests on both Julia versions.
-[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406).
-The exact formatter and Julia 1.12 group 11 passed. That compiler run
-reported 85 findings overall and zero in package locations.
-[Minimum-Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
+GitHub and local `main` advanced to `537efb81` after all 38 qualification
+jobs passed. This revision covers the Coulomb endpoint, variable hybrid
+clock, finite pencil antenna and Yee tensor source. Its group 13 runs the
+original gathered-storage tests on both Julia versions. Minimum-Julia
+group 11 reported 85 findings overall and zero in package locations.
+The checkout passed the relative-link scan for all 1,941 Markdown links
+and anchors, and the merged qualification branch was retired.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47210293525) · [Minimum-Julia compiler job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
+
+The following candidate `7b5a6695` carries the wall, inflow, heat, vacuum
+dielectric and hosted workflow changes. The normal matrix has 41 jobs,
+including independent real-MPI and distributed FFT jobs.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -100,10 +106,17 @@ the configured maximum diffusivity. Schemas 22–24 replay the paired heat
 transfers and any pending remesh. Hosted nonlinear diffusion and resource
 qualification remain open.
 [Spitzer heat contract](ADAPTIVE_YEE_HYBRID_PIC.md#bounded-spitzer-diffusivity).
+Adaptive composite ES now stages corner-bias activation and removal at
+grounded conductors with zero fixed affine gradient. Schema 18 retains
+the initial electrode reference and uses each physical and remesh
+witness's original corner, displacement and material inputs.
+[Corner bias contract](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-corner-voltage-change).
 The published open Hall suite includes SAT damping and reservoir births
 in D2/3 and a two-dimensional width/amplitude sweep. The next source
 candidate checks the same density floor and finite momentum while storing
-the candidate moments, with the failing node in the error.
+the candidate moments, with the failing node in the error. Staged serial
+TSC uses the same folded bounded stencil for moment deposition and the
+Boris gather, with shape-bound restart schemas 8–14.
 [Published qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
 
 Before the new restitution and patch changes, preflight `f9951268` passed

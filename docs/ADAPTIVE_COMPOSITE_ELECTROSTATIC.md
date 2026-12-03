@@ -504,9 +504,11 @@ to change the active dielectric, imposed Neumann displacement and electrode
 corner values in one completed-state solve. The keyword takes the same
 uniform or per-leaf values as the dielectric setter. Omit it to retain
 the active dielectric. Explicitly pass `permittivity=1` to select vacuum.
-Pass the current Neumann or corner profile to retain that input. A changed
-corner profile requires an active corner profile at each endpoint.
-Fixed affine electrode gradients retain their original rule. A gauged
+Pass the current Neumann or corner profile to retain that input. For a
+grounded fallback, pass `nothing` as the corner profile to remove an
+active bias. The same solve can activate a corner bias and change the
+Neumann and dielectric profiles. Fixed affine gradients retain their
+constructor rule. A gauged
 box requires equal total outward displacement before and after. The
 volume source, particles and physical clock stay fixed.
 
@@ -575,11 +577,11 @@ when admission or solve fails.
 
 ### Completed-state corner voltage change
 
-Call `set_electrode_corners!(st, species, new_corners)` to change an active
-multi-affine conductor profile at a completed state, including after
-earlier updates and compatible regrids. Both corner tuples must be
-admissible active profiles. This setter leaves the Neumann profile fixed
-for its transition and accepts an identical active tuple as a no-op.
+Call `set_electrode_corners!(st, species, new_corners)` to activate or
+change a multi-affine conductor profile at a completed state. Pass
+`nothing` or an all-zero corner tuple to select the existing grounded
+conductor voltages. The setter keeps the Neumann data fixed and leaves
+an identical canonical profile unchanged.
 `set_electrostatic_boundary_profiles!(st, species, flux, corners)` changes
 both profiles in one solve at the same physical clock.
 The represented particles, mesh and physical clock stay at the accepted
@@ -591,8 +593,8 @@ pairing of the potential change with the fixed volume and Neumann load
 and the average boundary and free residuals. An isolated first corner
 change before a regrid retains schema 12 and its original payload.
 
-Composed and repeated corner changes use raw and archive schema 13.
-The `boundary_transition` diagnostic records the old and new corner and
+Composed and repeated changes between active corner profiles use raw
+and archive schema 13. The `boundary_transition` diagnostic records the old and new corner and
 Neumann profiles, their signed work, the electrode reference jump and
 the same simultaneous exchange paired with the mean Neumann load.
 The reference jump stays outside physical-step electrode work. A restore
@@ -601,6 +603,24 @@ retained physical step and latest regrid each replay with their own
 coefficients and profiles. Earlier boundary work remains in the same
 exact folded prefix. Older schemas remain readable and are extended
 using their historical profiles on subsequent changes.
+
+An activation or removal requires at least one conducting axis and a zero
+fixed affine gradient. A model constructed with a nonzero fixed affine
+gradient retains that bias when the corner argument is `nothing`. The
+constructor keeps affine bias and active corner profiles mutually exclusive.
+If a prior remesh has no original before/after field evidence, the first
+crossing rejects. Regrids with original evidence can precede or follow
+activation and removal.
+
+Raw and archive schema 18 retains both the first corner-mode crossing and
+the original voltage reference, including after the current profile is
+grounded. It uses the full reciprocal profile work ledger, so the signed
+conductor and free-row work and electrode reference jump remain distinct.
+The latest transition, retained physical step and latest regrid each use
+their own recorded corner, Neumann and material inputs. The
+`profile_transition` diagnostic exposes the crossing, and
+`electrode.cumulative_work` still reports physical-step work after removal.
+Construct a restore target with the final boundary and material profiles.
 
 Hosted qualification remains open for a mixed Neumann and corner change
 with a full dielectric tensor, a uniform vacuum voltage offset under
@@ -611,7 +631,12 @@ volume charge, change the affine potential from `x` to `2x` together
 with their resulting outward y-face profiles. The exact field energies
 are 1 and 4, and the simultaneous Neumann work cancels between the two
 y faces. Sequential updates need separate intermediate source work
-while reaching the same final field.
+while reaching the same final field. For activation and removal, also
+check a zero-source unit square in vacuum. With corner voltages
+`(0,1,0,1)`, activation contributes `1/2` of conductor work, and removal
+contributes `-1/2`. Check physical steps and regrids on both sides of a
+crossing, retention of the configuration after a mixed material and
+Neumann change, and raw/archive rejection of changed corner witnesses.
 
 ## Piecewise-constant relative permittivity
 

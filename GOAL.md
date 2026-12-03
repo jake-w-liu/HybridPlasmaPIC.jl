@@ -29,6 +29,8 @@ presence, a focused test or a green primitive does not close a package.
 4. P43's support matrix, README, guides, examples, schemas and release records
    match the accepted source.
 5. `main` is green at the final exact head, with all required jobs actually run.
+6. Local and GitHub development branches are consolidated into `main`.
+   Preserve archived source, evidence and original worktree changes.
 
 ## Verification contract
 
@@ -52,11 +54,11 @@ presence, a focused test or a green primitive does not close a package.
 ## Current progress
 
 The [audit and implementation tracker](docs/DEEP_DEBUG_TRACKER.md) records the
-current integration, workspace cleanup, and CI evidence. Published `bfb7785d`
-includes the simulator's TPS study integrations and passed all 31 GitHub jobs.
-[Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736). See the
-[implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md) for the current
-source-first and publication sequence.
+workspace cleanup and exact-revision CI. Published `537efb81` passed all 38
+qualification jobs on Julia 1.12.7 and 1.13.4. It carries the simulator's
+TPS study integrations and the subsequent collision, clock, field and
+checkpoint changes. The next staged revision has a 41-job qualification.
+[Published revision qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47210293525) · [Implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md).
 
 ## Progress snapshot at goal start
 

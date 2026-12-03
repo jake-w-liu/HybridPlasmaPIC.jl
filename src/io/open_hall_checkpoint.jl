@@ -19,7 +19,7 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
     :last_report,
 )
 
-function _open_hall_checkpoint_schema(st)
+function _open_hall_base_checkpoint_schema(st)
     st.thermal === nothing && return 1
     conduction = _open_hall_conduction(st)
     _open_hall_aligned_conduction(conduction) && return 7
@@ -29,8 +29,14 @@ function _open_hall_checkpoint_schema(st)
     return conduction === nothing ? 2 : 3
 end
 
+function _open_hall_checkpoint_schema(st)
+    schema = _open_hall_base_checkpoint_schema(st)
+    # TSC uses the corresponding thermal layouts under distinct policy IDs.
+    return st.shape isa TSC ? schema + 7 : schema
+end
+
 function _open_hall_checkpoint_fields(st)
-    schema = _open_hall_checkpoint_schema(st)
+    schema = _open_hall_base_checkpoint_schema(st)
     schema == 1 && return _OPEN_HALL_CHECKPOINT_FIELDS
     schema == 2 && return (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history)
     fields = (_OPEN_HALL_CHECKPOINT_FIELDS..., :thermal_history, :conduction_history)
@@ -300,7 +306,8 @@ Robin heat configuration and its separate accepted face history. Schema 5
 also supports prescribed face heat with elapsed-time receipts. Schema 6 binds the
 diagonal conductivity tuple and either boundary heat policy. Schema 7 binds
 the capped field-aligned conductivity configuration and the same stage
-receipts. Save initialized completed boundaries. The raw checkpoint has no
+receipts. TSC uses schemas 8–14 with the matching thermal layouts and
+fixed folded TSC deposit and gather policies. Save initialized completed boundaries. The raw checkpoint has no
 separate checksum. `archive_run` uses the existing checksummed run container.
 """
 function save_checkpoint(path::AbstractString, st::OpenHallHybrid, species::AbstractVector)

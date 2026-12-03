@@ -534,10 +534,10 @@ function _open_hall_make_thermal(
     )
 end
 
-mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H} <: AbstractModel
+mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC}} <: AbstractModel
     const op::O
     const model::M
-    const shape::CIC
+    const shape::S
     const fields::HybridFields{D,T}
     const owners::Vector{_ElectrostaticHostParticle{D,T}}
     const _species_scalars::Vector{Tuple{T,T}}
@@ -574,7 +574,7 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H} <: AbstractModel
         before::Tuple{
             O,
             M,
-            CIC,
+            S,
             HybridFields{D,T},
             Vector{_ElectrostaticHostParticle{D,T}},
             Vector{Tuple{T,T}},
@@ -608,8 +608,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H} <: AbstractModel
             H,
             Bool,
         },
-    ) where {D,T,O,M,R,C,W,K,H}
-        return new{D,T,O,M,R,C,W,K,H}(before..., rngs..., after...)
+    ) where {D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC}}
+        return new{D,T,O,M,R,C,W,K,H,S}(before..., rngs..., after...)
     end
 end
 
@@ -792,6 +792,7 @@ function _open_hall_configuration(
     targets,
     speeds,
     controls,
+    shape,
     thermal = nothing,
 )
     config = (
@@ -812,8 +813,9 @@ function _open_hall_configuration(
         controls = controls,
         phase = :synchronous_integer_lie_fields_velocity_ballistic_v1,
         rk = :exact_original_duration_rk4_v1,
-        moments = :exact_sbp_charge_weighted_cic_v1,
-        gather = :complete_original_cic_v1,
+        moments = shape isa CIC ? :exact_sbp_charge_weighted_cic_v1 :
+                  :exact_sbp_charge_weighted_tsc_fold_x_v1,
+        gather = shape isa CIC ? :complete_original_cic_v1 : :complete_original_tsc_fold_x_v1,
         drift = :complete_ballistic_first_exit_v1,
         fields = :complete_public_hybrid_v1,
         source_policy = :bounded_stock_uniform_requests_v1,
@@ -865,6 +867,7 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
         st.targets,
         st.sat_speeds,
         st.controls,
+        st.shape,
         st.thermal,
     )
     isequal(current, st._configuration) ||
@@ -1634,11 +1637,12 @@ end
 
 """
     OpenHallHybrid(op, physics, species, sources; rng, max_levels, max_births,
-        max_particles, max_draws, targets, sat_speeds, B=nothing, pe=nothing,
+        max_particles, max_draws, targets, sat_speeds, shape=CIC(), B=nothing, pe=nothing,
         electron_inflow_pressure=nothing, electron_conductivity=nothing,
         electron_thermal_bath=nothing, ...)
 
-CPU D2/3 positive-ion CIC synchronous Hall numerical reservoir model.
+CPU D2/3 positive-ion synchronous Hall numerical reservoir model. The default
+CIC and optional TSC both fold the normal stencil on the endpoint nodes.
 Isothermal electrons are the default closure. With `EvolvingElectrons`, seed
 strictly positive stored pressure and supply both electron inlet pressures.
 Each inlet is sampled only when the stage electron velocity points into the domain.
@@ -1673,6 +1677,7 @@ function OpenHallHybrid(
     namespaces = collect(0:(length(species)-1)),
     targets = ((zero(T), zero(T)), (zero(T), zero(T))),
     sat_speeds = (zero(T), zero(T)),
+    shape::ShapeFunction = CIC(),
     B = nothing,
     pe = nothing,
     electron_inflow_pressure = nothing,
@@ -1684,6 +1689,7 @@ function OpenHallHybrid(
 ) where {D,T}
     _mixed_storage(op)
     _open_hall_physics(physics, T)
+    shape isa Union{CIC,TSC} || throw(ArgumentError("open Hall particle shape must be CIC or TSC"))
     thermal = if physics.closure isa EvolvingElectrons{T}
         _open_hall_make_thermal(
             op,
@@ -1774,6 +1780,7 @@ function OpenHallHybrid(
             targets,
             sat_speeds,
             controls,
+            shape,
             thermal,
         ),
     )
@@ -1782,7 +1789,7 @@ function OpenHallHybrid(
         (
             op,
             physics,
-            CIC(),
+            shape,
             fields,
             owners::Vector{_ElectrostaticHostParticle{D,T}},
             scalars::Vector{Tuple{T,T}},

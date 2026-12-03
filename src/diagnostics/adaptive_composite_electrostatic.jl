@@ -208,9 +208,9 @@ function _ace_diagnostics_ready(
         ),
     )
     electrode = state.operator.electrode
+    last_work = history === nothing ? state.last_electrode_work :
+                get(history.state, :last_electrode_work, zero(_CompositeQ))
     if electrode !== nothing
-        last_work =
-            history === nothing ? state.last_electrode_work : history.state.last_electrode_work
         profile =
             st.electrode_corners === nothing ? (gradient = st.electrode_gradient,) :
             (corner_voltages = st.electrode_corners,)
@@ -236,6 +236,15 @@ function _ace_diagnostics_ready(
             ledger = merge(ledger, (regrid_reaction_change = phase.electrode_regrid_offset,))
         end
         diagnostics = merge(diagnostics, (electrode = merge(profile, ledger),))
+    elseif _ace_corner_series(st._boundary_series)
+        ledger = (
+            corner_voltages = nothing,
+            voltage_energy = state.electrode_voltage_energy,
+            last_work = last_work,
+            cumulative_work = electrode_work,
+            regrid_reaction_change = phase.electrode_regrid_offset,
+        )
+        diagnostics = merge(diagnostics, (electrode = ledger,))
     end
     epsilon = state.operator.permittivity
     seams = _ace_seam_fluxes(st.mesh, raw, epsilon)
@@ -326,6 +335,10 @@ function _ace_boundary_transition_observation(st)
             if _ace_vacuum_series(series)
                 marker = _ace_vacuum_transition_marker(series)
                 profile = merge(profile, (first_vacuum_transition = marker,))
+            end
+            if _ace_corner_series(series)
+                marker = _ace_corner_transition_marker(series)
+                profile = merge(profile, (first_corner_transition = marker,))
             end
             return (profile_transition = profile,)
         end

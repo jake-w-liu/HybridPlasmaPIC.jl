@@ -725,6 +725,39 @@ is a checked reference for such comparisons, not evidence this package passes.
 Measure marker/ring/field costs and time to a fixed uncertainty in transport flux.
 Reject invalid equilibrium or failed field solve before committing the population.
 
+#### Finite-Larmor electromagnetic pairs
+
+The current zero-Larmor pair keeps both canonical parallel velocities fixed
+and redistributes weighted perpendicular energy. A finite-Larmor exchange
+changes the ring operator `G` at fixed gyrocentre positions. The new rings
+change the charge row, the projected Ampère right-hand side and its skin term.
+The two field solves and the reconstructed mechanical velocities therefore
+enter the finite-Larmor collision energy constraint.
+[Electromagnetic field and pair equations](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
+
+1. Use the canonical ring and field owners to build a detached candidate for a
+   trial pair of nonnegative magnetic moments. Check the original charge,
+   polarization, Ampère and gauge rows on the proposed rings.
+2. For a candidate that also redistributes canonical parallel velocity, keep
+   the weighted pair total `w₁m₁U₁+w₂m₂U₂` fixed. With the candidate rings fixed,
+   Ampère is linear in the parallel velocities. The sum of parallel kinetic
+   and magnetic energy is a positive quadratic in the remaining pair degree
+   of freedom. Use that relation to identify feasible energy roots and verify
+   any accepted, represented root with the original field rows and total
+   Hamiltonian. Keep the field-solver tolerance and storage residual explicit.
+3. Derive the forward and reverse measure on the feasible energy surface before
+   choosing a stochastic acceptance law. Specify how infeasible proposals,
+   rejected draws and near-double roots advance or preserve the trial stream.
+   Retain original pair identities, opening fields, moments, canonical
+   velocities and RNG as needed to replay accepted and rejected calls.
+4. Accept the source against independent changed-ring charge and current
+   controls, the exact weighted canonical-momentum constraint, and the
+   Hamiltonian with electrostatic and magnetic responses active. Check the
+   zero-Larmor limit, unequal weights, inadmissible energy roots, late-solve
+   rollback, checkpoint continuation and cost per accepted pair. The
+   perpendicular exchange at fixed individual canonical velocities remains
+   available through the existing zero-Larmor policy.
+
 ### CAP-006C: adaptive plasma hierarchy
 
 The [static 1D composite family](STATIC_COMPOSITE_ELECTROSTATIC.md) supplies

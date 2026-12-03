@@ -94,16 +94,11 @@ const _ACE_PROFILE_SERIES_REGRID_FIELDS = (_ACE_MATERIAL_SERIES_REGRID_FIELDS...
 const _ACE_PROFILE_SERIES_WORK_FIELDS =
     (_ACE_MATERIAL_TRANSITION_WORK_FIELDS..., :neumann_work, :reciprocal_voltage)
 
-function _ace_saved_profile_corners(st, corners)
-    if corners === nothing
-        st.electrode_corners === nothing ||
-            throw(ArgumentError("adaptive composite profile history has a missing corner field"))
-        return nothing
+function _ace_saved_profile_corners(st, corners; fallback = false)
+    if !fallback && _ace_crosses_corner_fallback(st.electrode_corners, corners)
+        throw(ArgumentError("adaptive composite profile history has inconsistent electrode ownership"))
     end
-    st.electrode_corners !== nothing || throw(
-        ArgumentError("adaptive composite profile history has inconsistent electrode ownership"),
-    )
-    return _ace_saved_corners(st, corners)
+    return corners === nothing ? nothing : _ace_saved_corners(st, corners)
 end
 
 function _ace_saved_material_type(
@@ -117,16 +112,26 @@ function _ace_saved_material_type(
     return material
 end
 
-function _ace_material_series_arrays(series, st; composed = nothing, vacuum = nothing)
+function _ace_material_series_arrays(
+    series,
+    st;
+    composed = nothing,
+    vacuum = nothing,
+    fallback = nothing,
+)
     _validate_checkpoint_container(series, _ACE_SERIES_FIELDS)
     vacuum_history = _ace_vacuum_series(series)
+    fallback_history = _ace_corner_series(series)
+    fallback === nothing ||
+        fallback === fallback_history ||
+        throw(ArgumentError("adaptive composite corner history differs from its schema"))
     vacuum === nothing ||
         vacuum === vacuum_history ||
         throw(ArgumentError("adaptive composite vacuum history differs from its schema"))
-    _ace_keys(
-        series,
-        vacuum_history ? (_ACE_SERIES_FIELDS..., :first_vacuum_transition) : _ACE_SERIES_FIELDS,
-    )
+    fields =
+        vacuum_history ? (_ACE_SERIES_FIELDS..., :first_vacuum_transition) : _ACE_SERIES_FIELDS
+    fallback_history && (fields = (fields..., :first_corner_transition))
+    _ace_keys(series, fields)
     series.latest isa NamedTuple ||
         throw(ArgumentError("adaptive composite material series latest witness differs"))
     joint = _ace_profile_series(series)
@@ -135,6 +140,11 @@ function _ace_material_series_arrays(series, st; composed = nothing, vacuum = no
             ArgumentError("adaptive composite vacuum history requires reciprocal profile work"),
         )
         _ace_vacuum_transition_marker(series)
+    end
+    if fallback_history
+        joint && _ace_corner_fallback_supported(st) ||
+            throw(ArgumentError("adaptive composite corner history requires a grounded fallback"))
+        _ace_corner_transition_marker(series)
     end
     composed === nothing ||
         joint === composed ||
@@ -149,7 +159,7 @@ function _ace_material_series_arrays(series, st; composed = nothing, vacuum = no
         all(_sce_q_finite, series.prefix) ||
         throw(ArgumentError("adaptive composite material history count or work prefix differs"))
     (
-        _ace_electrode_active(st) ||
+        _ace_electrode_active(st) || fallback_history ||
         (iszero(series.prefix.electrode_work) && iszero(series.prefix.electrode_reference_jump))
     ) && (joint || series.prefix.electrode_work == series.prefix.electrode_reference_jump) ||
         throw(ArgumentError("adaptive composite material history electrode prefix differs"))
@@ -162,17 +172,20 @@ function _ace_material_series_arrays(series, st; composed = nothing, vacuum = no
         latest.report,
         joint ? _ACE_PROFILE_SERIES_WORK_FIELDS : _ACE_MATERIAL_TRANSITION_WORK_FIELDS,
     )
-    if joint
-        _ace_saved_profile_corners(st, latest.before_corners)
-        _ace_saved_profile_corners(st, latest.after_corners)
+    before_corners = if joint
+        _ace_saved_profile_corners(st, latest.after_corners; fallback = fallback_history)
+        _ace_saved_profile_corners(st, latest.before_corners; fallback = fallback_history)
+    else
+        st.electrode_corners
     end
     latest.regrid_count isa Int && all(_sce_q_finite, latest.report) ||
         throw(ArgumentError("adaptive composite material history work receipt differs"))
     flux = _ace_saved_neumann_type(st, latest.before_flux)
     _ace_saved_neumann_type(st, latest.after_flux)
-    material = _ace_saved_material_type(st, latest.before_material; vacuum = vacuum_history)
-    after = _ace_saved_material_type(st, latest.after_material; vacuum = vacuum_history)
-    arrays = _ace_series_field_arrays(st, latest, flux; material)
+    allow_vacuum = vacuum_history || fallback_history
+    material = _ace_saved_material_type(st, latest.before_material; vacuum = allow_vacuum)
+    after = _ace_saved_material_type(st, latest.after_material; vacuum = allow_vacuum)
+    arrays = _ace_series_field_arrays(st, latest, flux; material, corners = before_corners)
     material === nothing || push!(arrays, material)
     after === nothing || push!(arrays, after)
 
@@ -182,13 +195,17 @@ function _ace_material_series_arrays(series, st; composed = nothing, vacuum = no
             regrid,
             joint ? _ACE_PROFILE_SERIES_REGRID_FIELDS : _ACE_MATERIAL_SERIES_REGRID_FIELDS,
         )
-        joint && _ace_saved_profile_corners(st, regrid.corners)
+        corners = if joint
+            _ace_saved_profile_corners(st, regrid.corners; fallback = fallback_history)
+        else
+            st.electrode_corners
+        end
         regrid.transition_count isa Int && 1 <= regrid.transition_count <= series.count ||
             throw(ArgumentError("adaptive composite regrid material epoch differs"))
         flux = _ace_saved_neumann_type(st, regrid.flux)
-        material = _ace_saved_material_type(st, regrid.material; vacuum = vacuum_history)
+        material = _ace_saved_material_type(st, regrid.material; vacuum = allow_vacuum)
         material === nothing || push!(arrays, material)
-        append!(arrays, _ace_series_field_arrays(st, regrid, flux; material))
+        append!(arrays, _ace_series_field_arrays(st, regrid, flux; material, corners))
     end
     return arrays
 end
@@ -211,11 +228,13 @@ function _ace_replay_material_series(st, current, phase, history)
         (iszero(latest.step) || isequal(latest.last_dt, phase.last_dt)) ||
         throw(ArgumentError("adaptive composite material transition differs from the fixed clock"))
     mesh = _camr_rebuild(st.mesh, latest.before.refinements)
-    vacuum = _ace_vacuum_series(series)
+    vacuum = _ace_profile_allows_vacuum(series)
+    fallback = _ace_corner_series(series)
     material = _ace_material_from_record(mesh, latest.before_material; vacuum)
     flux = _ace_saved_neumann(st, latest.before_flux)
     corners =
-        composed ? _ace_saved_profile_corners(st, latest.before_corners) : st.electrode_corners
+        composed ? _ace_saved_profile_corners(st, latest.before_corners; fallback) :
+        st.electrode_corners
     old = _ace_prepare_payload(st, latest.before, flux; material, corners)
     if series.count == 1 && iszero(latest.step)
         reference = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
@@ -227,7 +246,8 @@ function _ace_replay_material_series(st, current, phase, history)
     after_material = _ace_material_from_record(mesh, latest.after_material; vacuum)
     after_flux = _ace_saved_neumann(st, latest.after_flux)
     after_corners =
-        composed ? _ace_saved_profile_corners(st, latest.after_corners) : st.electrode_corners
+        composed ? _ace_saved_profile_corners(st, latest.after_corners; fallback) :
+        st.electrode_corners
     operator =
         _ace_operator(st, mesh, after_flux; corners = after_corners, material = after_material)
     after, after_source = _ace_physical(st, mesh, old.species; flux = after_flux, operator)

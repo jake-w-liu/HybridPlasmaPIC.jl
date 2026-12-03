@@ -81,11 +81,7 @@ _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.diffusivity
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
-    return (;
-        law.reference_temperature,
-        law.reference_diffusivity,
-        law.maximum_diffusivity,
-    )
+    return (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
 end
 function _ayhym_diffusivity_record(regions::_AYHYMHeatRegions)
     coefficients = regions.coefficients
@@ -366,7 +362,12 @@ function _ayhym_heat_diffusion(
     return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals, flux_cap)
 end
 
-function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3,T}, dt, spec::NamedTuple, cap) where {T}
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3,T},
+    dt,
+    spec::NamedTuple,
+    cap,
+) where {T}
     required = (:reference_temperature, :reference_diffusivity, :maximum_diffusivity)
     length(spec) == length(required) && all(k -> haskey(spec, k), required) ||
         throw(ArgumentError("adaptive Yee Spitzer diffusion requires reference and maximum values"))
