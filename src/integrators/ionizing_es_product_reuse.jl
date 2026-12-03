@@ -5,21 +5,39 @@ function _ionizing_es_product_stock(
     neutral,
     drift,
     streams,
+    residence_budget,
 ) where {D,T}
+    residence = policy === :ballistic_residence
+    budget = if residence
+        residence_budget isa Integer && !(residence_budget isa Bool) &&
+            1 <= residence_budget <= typemax(Int) ÷ 2 ||
+            throw(ArgumentError("ballistic residence requires a positive bounded residence_budget"))
+        Int(residence_budget)
+    else
+        residence_budget === nothing ||
+            throw(ArgumentError("residence_budget requires ballistic residence product reuse"))
+        0
+    end
     policy === false && return nothing
-    policy === true ||
-        policy === :cell_local ||
-        throw(ArgumentError("reuse_products requires true, false or :cell_local"))
+    policy === true || policy === :cell_local || residence ||
+        throw(ArgumentError("unsupported neutral product reuse policy"))
     rec isa _IonizingESPartialRecombination && rec.transport !== nothing || throw(
         ArgumentError("neutral product reuse requires ballistic unequal-weight recombination"),
     )
     iszero(neutral) && all(iszero, drift) && streams === nothing ||
         throw(ArgumentError("neutral product reuse requires a product-only ionization stock"))
     q = zero(_IonizingESQ)
-    uses = policy === true ? _IonizingESProductUse{T}[] : _IonizingESLocalProductUse{D,T}[]
-    return _IonizingESProductStock{T,eltype(uses)}(_IonizingESQ[], uses, q, q)
+    uses = if residence
+        _IonizingESResidenceProductUse{D,T}[]
+    elseif policy === true
+        _IonizingESProductUse{T}[]
+    else
+        _IonizingESLocalProductUse{D,T}[]
+    end
+    return _IonizingESProductStock{T,eltype(uses)}(budget, _IonizingESQ[], uses, q, q)
 end
 
+_ionizing_es_residence(stock::_IonizingESProductStock) = stock.residence_budget > 0
 _ionizing_es_cell_local(::_IonizingESProductStock{T,U}) where {T,U} = U !== _IonizingESProductUse{T}
 
 function _ionizing_es_product_rate_law(st, local_stock::Bool)
@@ -45,6 +63,9 @@ function _ionizing_es_product_batch(
     electrons::ParticleSet{D,T},
     h::T,
 ) where {D,T}
+    if _ionizing_es_residence(stock)
+        return _ionizing_es_residence_open(st, stock, electrons, h)
+    end
     local_stock = _ionizing_es_cell_local(stock)
     scale, law = _ionizing_es_product_rate_law(st, local_stock)
     g = st.inner.g
@@ -135,6 +156,7 @@ function _ionizing_es_product_use(
     before,
     after,
     newborn,
+    batch,
     k,
 ) where {T}
     return (; product, before, after)
@@ -146,9 +168,23 @@ function _ionizing_es_product_use(
     before,
     after,
     newborn,
+    batch,
     k,
 ) where {D,T}
     return (; product, before, after, position = map(x -> x[k], newborn.x))
+end
+
+function _ionizing_es_product_use(
+    ::Type{_IonizingESResidenceProductUse{D,T}},
+    product, before, after, newborn, batch, k,
+) where {D,T}
+    cells = batch.cells
+    cells isa _IonizationProductResidence{T} ||
+        throw(ArgumentError("ballistic residence product use is missing its interval sample"))
+    return (
+        product = product, before = before, after = after,
+        position = map(x -> x[k], newborn.x), sample = cells.samples[k],
+    )
 end
 
 function _ionizing_es_product_debits(
@@ -174,7 +210,7 @@ function _ionizing_es_product_debits(
             throw(ArgumentError("ionization batch exceeds the remaining neutral product weight"))
         available[product] -= weight
         before, after = cooling.velocities[k]
-        uses[k] = _ionizing_es_product_use(eltype(uses), product, before, after, newborn, k)
+        uses[k] = _ionizing_es_product_use(eltype(uses), product, before, after, newborn, batch, k)
         bulk = _ionizing_es_bulk(st, weight, batch.frames[target])
         mass += bulk.mass
         energy += bulk.energy
@@ -252,3 +288,5 @@ function _ionizing_es_product_inventory(st, stock::_IonizingESProductStock)
         thermal_energy = energy - bulk_energy,
     )
 end
+
+include("ionizing_es_product_residence.jl")

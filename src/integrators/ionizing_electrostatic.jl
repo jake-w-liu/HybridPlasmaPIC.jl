@@ -3,7 +3,16 @@ const _IonizingESProductUse{T} = @NamedTuple{product::Int, before::NTuple{3,T}, 
 const _IonizingESLocalProductUse{D,T} =
     @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}, position::NTuple{D,T}}
 
+const _IonizingESResidenceProductUse{D,T} = @NamedTuple{
+    product::Int,
+    before::NTuple{3,T},
+    after::NTuple{3,T},
+    position::NTuple{D,T},
+    sample::_IonizationResidenceSample{T},
+}
+
 mutable struct _IonizingESProductStock{T,U}
+    const residence_budget::Int
     available::Vector{_IonizingESQ}
     uses::Vector{U}
     last_bath_work::_IonizingESQ
@@ -228,7 +237,7 @@ end
     IonizingElectrostaticPIC(g, species; neutral_inventory, cross_section, E_iz, rng,
                              neutral_velocity=(0,0,0), neutral_streams=nothing,
                              elastic_neutral=nothing, recombination=nothing,
-                             reuse_products=false)
+                             reuse_products=false, residence_budget=nothing)
 
 Periodic nonrelativistic electrostatic PIC with electron-impact ionization and a
 finite, spatially mixed neutral reservoir. Supply `neutral_streams` as a tuple
@@ -239,7 +248,10 @@ With `reuse_products=true` and zero external inventory, the available
 ballistic products of unequal-weight recombination supply a spatially mixed
 target distribution. Use `reuse_products=:cell_local` to sample those
 products in each primary's periodic cell at the opening of the post-drift
-ionization source. Products enter the available stock after their birth step.
+ionization source. Use `reuse_products=:ballistic_residence` with a positive
+`residence_budget` to integrate older donor trajectories over the source
+interval with the surviving primary's source position and velocity held
+fixed. Products enter the available stock after their birth step.
 An optional `elastic_neutral=(nσ, mass, velocity, rng)` configuration applies
 cold elastic electron scattering against a separate prescribed reservoir before
 ionization. Supply a named tuple and an independent `Random.Xoshiro`.
@@ -483,6 +495,7 @@ function IonizingElectrostaticPIC(
     elastic_neutral = nothing,
     recombination = nothing,
     reuse_products::Union{Bool,Symbol} = false,
+    residence_budget = nothing,
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -505,7 +518,9 @@ function IonizingElectrostaticPIC(
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
     removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic, populations)
-    product_stock = _ionizing_es_product_stock(g, reuse_products, removal, neutral, drift, streams)
+    product_stock = _ionizing_es_product_stock(
+        g, reuse_products, removal, neutral, drift, streams, residence_budget,
+    )
     counts = (nparticles(populations[1]), nparticles(populations[2]))
     if elastic isa _IonizingESRecoilNeutral
         electron_mass = factors[1][2]
@@ -1341,7 +1356,9 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
                 last_primary_lab_loss = st.last.kinetic_loss + stock.last_bath_work,
                 primary_lab_loss = st.total.kinetic_loss + stock.bath_work,
             )
-            if _ionizing_es_cell_local(stock)
+            if _ionizing_es_residence(stock)
+                reuse = merge(reuse, (policy = :ballistic_residence, residence_budget = stock.residence_budget))
+            elseif _ionizing_es_cell_local(stock)
                 reuse = merge(reuse, (policy = :cell_local,))
             end
             return merge(diagnostic, (neutral_product_reuse = reuse,))

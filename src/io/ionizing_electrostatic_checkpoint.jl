@@ -46,6 +46,8 @@ const _BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS =
     (_PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS..., :transport)
 const _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS =
     (_BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS..., :product_uses)
+const _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS =
+    (_REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS..., :residence_budget)
 
 _ionizing_es_recombination_checkpoint_policy(::_IonizingESRecombination, ::Nothing) =
     (9, :cell_recombination_before_ionization_post_drift, _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS)
@@ -70,6 +72,9 @@ function _ionizing_es_recombination_checkpoint_policy(
     ::_IonizingESPartialRecombination,
     stock::_IonizingESProductStock,
 )
+    if _ionizing_es_residence(stock)
+        return (14, :ballistic_residence_neutral_product_reuse, _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS)
+    end
     if _ionizing_es_cell_local(stock)
         return (
             13,
@@ -189,7 +194,17 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         end
     end
     if product_stock !== nothing
-        record = merge(record, (product_uses = copy(product_stock.uses),))
+        if _ionizing_es_residence(product_stock)
+            record = merge(
+                record,
+                (
+                    product_uses = map(deepcopy, product_stock.uses),
+                    residence_budget = product_stock.residence_budget,
+                ),
+            )
+        else
+            record = merge(record, (product_uses = copy(product_stock.uses),))
+        end
         _validate_checkpoint_state(record, st)
         return record
     end
@@ -489,6 +504,10 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     end
     owned = (source = s.source, recombination = rec, species = st.species)
     if product_stock !== nothing
+        if _ionizing_es_residence(product_stock)
+            s.residence_budget === product_stock.residence_budget ||
+                throw(ArgumentError("ballistic residence checkpoint segment budget differs"))
+        end
         records = (records..., s.product_uses)
         owned = (; owned..., product_stock)
     end

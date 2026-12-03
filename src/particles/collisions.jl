@@ -1125,6 +1125,23 @@ struct _IonizationProductCells
     targets::Dict{Int,Vector{Int}}
 end
 
+const _IonizationResidenceChange = @NamedTuple{
+    time::Rational{BigInt},
+    target::Int,
+    entering::Bool,
+}
+const _IonizationResidenceSample{T} = @NamedTuple{
+    clock_draw::T,
+    donor_draw::Union{Nothing,T},
+    time::Rational{BigInt},
+}
+
+struct _IonizationProductResidence{T}
+    primary::Vector{Int}
+    changes::Dict{Int,Vector{_IonizationResidenceChange}}
+    samples::Vector{_IonizationResidenceSample{T}}
+end
+
 struct _IonizationProductBatch{T,C,S}
     frames::Vector{NTuple{3,Rational{BigInt}}}
     velocities::Vector{NTuple{3,T}}
@@ -1146,7 +1163,7 @@ struct _IonizationProductBatch{T,C,S}
         targets::Vector{Int},
         products::Vector{Int},
         cells::S,
-    ) where {T,C,S<:Union{Nothing,_IonizationProductCells}}
+    ) where {T,C,S<:Union{Nothing,_IonizationProductCells,_IonizationProductResidence{T}}}
         return new{T,C,S}(
             frames,
             velocities,
@@ -1207,6 +1224,16 @@ function _ionization_target_rows(
     return get(batch.cells.targets, batch.cells.primary[p], nothing)
 end
 
+function _ionization_velocity_hazard(batch::_IonizationVelocityBatch{T}, velocity, target) where {T}
+    rate = batch.rates[target]
+    iszero(rate) && return zero(rate)
+    speed_squared = sum(abs2, map(-, velocity, batch.frames[target]))
+    speed_squared > batch.threshold_speed_squared || return zero(rate)
+    coefficient = _ionization_target_coefficient(batch.cross_section, rate, speed_squared)
+    coefficient === nothing && return zero(rate)
+    return coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+end
+
 function _ionization_select_target!(
     batch::_IonizationVelocityBatch{T},
     velocity,
@@ -1225,22 +1252,10 @@ function _ionization_select_target!(
     first_eligible = 0
     multiple = false
     for j in rows
-        hazard = zero(total)
-        if !iszero(batch.rates[j])
-            speed_squared = sum(abs2, map(-, v, batch.frames[j]))
-            if speed_squared > batch.threshold_speed_squared
-                coefficient = _ionization_target_coefficient(
-                    batch.cross_section,
-                    batch.rates[j],
-                    speed_squared,
-                )
-                if coefficient !== nothing
-                    hazard =
-                        coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
-                    multiple = first_eligible != 0
-                    first_eligible = multiple ? first_eligible : j
-                end
-            end
+        hazard = _ionization_velocity_hazard(batch, v, j)
+        if !iszero(hazard)
+            multiple = first_eligible != 0
+            first_eligible = multiple ? first_eligible : j
         end
         batch.hazards[j] = hazard
         total += hazard

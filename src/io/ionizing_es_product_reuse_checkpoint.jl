@@ -29,6 +29,30 @@ function _ionizing_es_replay_product_time(intervals, cursor, step)
     return (index = run_index, start = run_start, stop = run_stop, elapsed = run_elapsed), elapsed
 end
 
+function _ionizing_es_replay_residence_sample(
+    g, geometry, batch, row::_IonizingESResidenceProductUse{D,T},
+) where {D,T}
+    sample = row.sample
+    denominator(sample.time) > 0 && sample.time >= 0 ||
+        throw(ArgumentError("ballistic residence checkpoint event time is invalid"))
+    first_draw = true
+    function draw()
+        if first_draw
+            first_draw = false
+            return sample.clock_draw
+        end
+        sample.donor_draw isa T ||
+            throw(ArgumentError("ballistic residence checkpoint lacks its competing donor draw"))
+        return sample.donor_draw
+    end
+    cell = _ionizing_es_residence_cell(g, geometry, row.position)
+    hit = _ionizing_es_residence_event(batch, row.before, cell, draw)
+    hit !== nothing && batch.products[hit.target] == row.product &&
+        isequal(hit.sample, sample) ||
+        throw(ArgumentError("ballistic residence checkpoint hazard, time or donor differs"))
+    return nothing
+end
+
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}
     stock = st.product_stock
     uses, events, births = record.product_uses, record.events, record.births
@@ -39,6 +63,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
     available = map(event -> Q(event.debit), events)
     frames = map(event -> _ionizing_es_product_velocity(st, event), events)
     local_stock = _ionizing_es_cell_local(stock)
+    residence = _ionizing_es_residence(stock)
     scale, law = _ionizing_es_product_rate_law(st, local_stock)
     g = st.inner.g
     geometry = if local_stock
@@ -53,6 +78,9 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
     cursor = _ionizing_es_product_time_cursor()
     sampled_step = 0
     elapsed = z
+    residence_geometry = residence ? _ionizing_es_residence_geometry(g) : nothing
+    residence_batch = nothing
+    last_donor = 0
     me = st.factors[1][2]
     threshold = 2Q(st.E_iz) / Q(me)
     work = _IonizingESCooling(z, (z, z, z), z)
@@ -72,25 +100,53 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         weight <= available[j] ||
             throw(ArgumentError("neutral product checkpoint exceeds a product's remaining weight"))
         frame, row = frames[j], uses[k]
+        all(isfinite, row.before) && all(isfinite, row.after) ||
+            throw(ArgumentError("neutral product checkpoint primary velocity is nonfinite"))
         if geometry !== nothing
             if birth.step != sampled_step
                 cursor, elapsed =
                     _ionizing_es_replay_product_time(record.transport.intervals, cursor, birth.step)
                 sampled_step = birth.step
+                if residence_geometry !== nothing
+                    while last_donor < length(events) && events[last_donor+1].step < birth.step
+                        last_donor += 1
+                    end
+                    h = record.transport.intervals[cursor.index].dt
+                    residence_batch = _ionizing_es_residence_batch(
+                        st,
+                        available,
+                        events,
+                        record.transport.origins,
+                        last_donor,
+                        elapsed - Q(h),
+                        h,
+                        Int[],
+                        residence_geometry,
+                        stock.residence_budget,
+                    )
+                end
             end
-            cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
-            donor_cell = _ionizing_es_product_source_cell(
-                g,
-                record.transport.origins[j],
-                elapsed,
-                frame,
-                geometry.masses,
-                geometry.periods,
-                geometry.strides,
-            )
-            cell == donor_cell || throw(
-                ArgumentError("neutral product checkpoint donor differs from the source cell"),
-            )
+            if residence_geometry === nothing
+                cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
+                donor_cell = _ionizing_es_product_source_cell(
+                    g,
+                    record.transport.origins[j],
+                    elapsed,
+                    frame,
+                    geometry.masses,
+                    geometry.periods,
+                    geometry.strides,
+                )
+                cell == donor_cell || throw(
+                    ArgumentError("neutral product checkpoint donor differs from the source cell"),
+                )
+            else
+                residence_batch isa _IonizationProductBatch ||
+                    throw(ArgumentError("ballistic residence checkpoint lacks the opening stock"))
+                _ionizing_es_replay_residence_sample(
+                    g, residence_geometry, residence_batch, row::_IonizingESResidenceProductUse{D,T},
+                )
+            end
             if k >= first_last
                 primary = phase.inner.species[1]
                 p = length(primary.weight) - (length(births) - k)
@@ -101,8 +157,6 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                 )
             end
         end
-        all(isfinite, row.before) && all(isfinite, row.after) ||
-            throw(ArgumentError("neutral product checkpoint primary velocity is nonfinite"))
         speed_squared = sum(abs2, map(-, map(Q, row.before), frame))
         speed_squared > threshold &&
             _ionization_target_coefficient(law, scale * available[j], speed_squared) !== nothing &&

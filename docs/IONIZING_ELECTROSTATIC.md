@@ -329,12 +329,49 @@ The local mode freezes those cells, weights and relative velocities for
 the ionization batch and applies the existing constant- or tabulated-area
 hazard over the full source duration. Charged particles and ballistic
 products may cross cells and periodic seams before the sample. This
-first-order split samples the post-drift density at one time. Continuous
-residence-time hazards would require integrating the charged and neutral
-paths before the source is applied. Same-step recombination products enter
-stock after ionization, and every accepted pair debits its selected donor's
-exact weight. Local mode reports `policy=:cell_local` in
-`neutral_product_reuse`.
+first-order split samples the post-drift density at one time. Same-step
+recombination products enter stock after ionization, and every accepted
+pair debits its selected donor's exact weight. Local mode reports
+`policy=:cell_local` in `neutral_product_reuse`.
+
+### Integrate ballistic donor residence
+
+Set `reuse_products=:ballistic_residence` and a positive integer
+`residence_budget` with the same product-only, ballistic recombination
+configuration. Donor trajectories cover the exact elapsed interval from
+the opening clock to the closing clock, which adds the represented step
+duration.
+The split holds each surviving primary's post-drift position and
+pre-cooling velocity fixed in the ionization operator. This integrates the
+time-dependent donor density seen by that source sample. The charged
+push, primary cooling and birth publication retain the existing split
+phase. A jointly continuous charged-path and reaction integrator would
+need to evolve the charged trajectories and births inside the interval.
+
+The source uses exact periodic cell widths `Q(L[d])/n[d]`. Donors on a face
+enter the side they move into, and a stationary donor uses the upper
+half-open cell. Exact face times retain signed winding and join simultaneous
+crossings without zero-length intervals. A donor contributes its opening
+weight divided by the physical cell volume for the duration of its
+residence. The segment budget bounds all occupied donor intervals visited
+by a batch, including intervals in cells without a surviving primary.
+
+An exponential clock sets the first reaction threshold in each primary's
+cumulative total hazard. The source sweeps intervals in chronological
+order and samples a donor from the instantaneous hazards in the interval
+that crosses the threshold. A primary with zero exposure consumes no
+ionization draw. For example, disjoint first and second donor exposures
+`A₁` and `A₂` give reaction probabilities `1−exp(−A₁)` and
+`exp(−A₁)(1−exp(−A₂))`, respectively. Equal integrated exposure therefore
+does not erase arrival order. The existing cross-section law and
+represented square-root rate determine the speed weighting.
+
+The batch freezes the opening donor weights. Accepted pairs debit their
+chosen donors exactly, and an overdraw rolls back the attempted step
+and its random draws. Older products can enter or leave cells during
+the interval. Products formed in the same attempted step remain
+unavailable until the next accepted step. Diagnostics report
+`policy=:ballistic_residence` and the configured segment budget.
 
 ## Work, momentum and transaction
 
@@ -480,6 +517,17 @@ the retained co-located charged birth pair. Checkpoints and archives
 require a destination with the matching reuse policy. Ballistic transport
 without reuse uses schema 11.
 
+Ballistic residence uses schema 14, `:ballistic_residence_neutral_product_reuse`.
+The checkpoint binds the segment budget and retains each accepted
+primary's source position, clock draw, conditional donor draw, and exact
+time within its source interval. Replay rebuilds the interval from the
+accepted duration runs and exact donor origins. It reconstructs the
+competing hazards from the stock at that interval's opening, checks the
+recorded donor and time, and replays the exact debits, cooling and latest
+birth phase. The saved Xoshiro state resumes the next batch. The receipt
+checks accepted events and does not retain the draws of primaries that
+did not ionize. Schemas 12 and 13 keep their original payloads.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -506,6 +554,10 @@ same-cell and disjoint-cell donors, multi-cell periodic transport, varying
 accepted intervals, cell-volume scaling, unchanged RNG state for no eligible
 local target, late overdraw rollback and raw/archive continuation. Attempt
 restore with a forged incident position or a donor from the wrong cell.
+For schema 14, qualify single-donor dwell time and sequential disjoint
+hazards against independent expressions. Exercise simultaneous and
+signed periodic crossings, zero exposure, budget and overdraw rollback,
+and forged clock, donor draw or time records across raw/archive restart.
 Ballistic checks should compare newborn position and exact moments to an
 independent pair calculation, then follow the products over variable
 intervals and a periodic crossing. Exercise zero steps, a late rejected
