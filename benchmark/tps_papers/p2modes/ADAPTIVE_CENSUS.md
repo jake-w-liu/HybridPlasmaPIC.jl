@@ -88,6 +88,21 @@ values, lane identity, row order, missing/extra files, round metrics and all
 hashes are checked. Hashes protect against accidents relative to the witnessed
 bytes; they are not signatures against coordinated forgery of solver and ledgers.
 
+## Physical result on the coarse grid
+
+The count is **2 minus / 1 plus** for open EM, **2 / 2** for open ES, and
+**2 / 1** for each mirror delay. All eliminated-boundary and controlled/open
+ratio windings are zero. This is a count inside the stated rectangle only.
+The solver used the 60 original measured coordinates and evaluated 326 new
+ones. It found seven hidden column-turns during refinement. The last two
+meshes (270 and 386 points) agreed, with largest phase increments of 0.879720
+and 0.650817 radians, both below π/3. Post-solve checks matched 13 distinct
+model/parity checkpoints and the eight freshly tracked coarse modes.
+
+The **separate uniform sweep** exhausted 960 points with a 2.031559-radian
+increment. It has no certificate. Its failed resolution test and the coarser
+meshes' changing counts are part of the result, not discarded trials.
+
 ## Reproduce (integrated package)
 
 Use a new evidence directory outside Git, one Julia and BLAS thread per lane.

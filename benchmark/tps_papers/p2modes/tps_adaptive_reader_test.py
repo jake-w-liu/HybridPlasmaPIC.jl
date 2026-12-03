@@ -89,6 +89,13 @@ class AdaptiveEvidence(unittest.TestCase):
         r.write_text(orig.replace('complete = false','complete = true'));self.refused('incorrect adaptive summary')
         r.write_text(orig);shutil.copyfile(r,self.a/'adaptive-endpoint.toml');self.refused('incorrect adaptive')
 
+    def test_one_resolved_mesh_is_not_an_endpoint(self):
+        rows=self.report['rounds']; first=next(r for r in rows if r['resolved'])
+        self.assertFalse(first['complete']); p=self.a/'rounds'/f"round_{first['round']}.toml"
+        b=p.read_bytes().replace(b'complete = false',b'complete = true')
+        p.write_bytes(b);(self.a/'adaptive-endpoint.toml').write_bytes(b)
+        self.refused('incorrect adaptive summary')
+
     def test_bad_source_parameters_and_real_base_manifest(self):
         f=self.a/'model-source/tps_trapped.jl'; b=f.read_bytes();f.write_bytes(b+b'\n');self.refused('physical implementation');f.write_bytes(b)
         # Replicate *only* the immutable base in scratch, not the live full directory.
