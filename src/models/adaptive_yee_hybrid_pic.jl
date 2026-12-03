@@ -415,8 +415,13 @@ function _ayhym_heat_diffusion(
     length(spec) == length(required) + extra && all(k -> haskey(spec, k), required) ||
         throw(ArgumentError("adaptive Yee Spitzer diffusion requires reference and maximum values"))
     discretization = get(spec, :discretization, :cell_resistance)
-    discretization === :cell_resistance || discretization === :face_temperature ||
-        throw(ArgumentError("adaptive Yee Spitzer discretization must be :cell_resistance or :face_temperature"))
+    discretization === :cell_resistance ||
+        discretization === :face_temperature ||
+        throw(
+            ArgumentError(
+                "adaptive Yee Spitzer discretization must be :cell_resistance or :face_temperature",
+            ),
+        )
     values = map(required) do key
         value = getproperty(spec, key)
         value isa _AycScalar && isfinite(value) && value > 0 ||
@@ -426,7 +431,8 @@ function _ayhym_heat_diffusion(
     temperature, reference, maximum = values
     reference <= maximum ||
         throw(ArgumentError("adaptive Yee Spitzer maximum diffusivity is below its reference"))
-    law = _AYHYMHeatSpitzer{T}(temperature, reference, maximum, discretization === :face_temperature)
+    law =
+        _AYHYMHeatSpitzer{T}(temperature, reference, maximum, discretization === :face_temperature)
     return _ayhym_heat_diffusion(mesh, dt, law, cap)
 end
 
@@ -444,16 +450,23 @@ end
 
 _ayhym_heat_series_exchange(scale, wl, wr, left, right) = scale / (wl / left + wr / right)
 
-function _ayhym_build_heat_diffusion(mesh, dt, coefficient::_AYHYMHeatDiffusivity, diagonals, flux_cap)
+function _ayhym_build_heat_diffusion(
+    mesh,
+    dt,
+    coefficient::_AYHYMHeatDiffusivity,
+    diagonals,
+    flux_cap,
+)
     step = _exact_rational(dt)
     double_step = 2 * step
     maximum_transfer = flux_cap === nothing ? nothing : _CompositeQ[]
     maximum_per_area = flux_cap === nothing ? zero(_CompositeQ) : step * flux_cap
     uniform_scale =
         diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
-    stencil = coefficient isa _AYHYMHeatSpitzer ?
-              _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[]) :
-              _AYHYMFixedHeatStencil(coefficient, _AYHYMHeatLink[])
+    stencil =
+        coefficient isa _AYHYMHeatSpitzer ?
+        _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[]) :
+        _AYHYMFixedHeatStencil(coefficient, _AYHYMHeatLink[])
     links = stencil.links
     outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
     for face in Iterators.flatten((mesh.faces, mesh.seams))
@@ -553,9 +566,13 @@ function _ayhym_heat_links(stencil::_AYHYMSpitzerHeatStencil, density::Vector{_C
     law = stencil.diffusivity
     cap_squared = (law.maximum_diffusivity / law.reference_diffusivity)^2
     if law.interpolate_face_temperature
-        return (_ayhym_spitzer_temperature_link(link, density, law, cap_squared) for link in stencil.links)
+        return (
+            _ayhym_spitzer_temperature_link(link, density, law, cap_squared) for
+            link in stencil.links
+        )
     end
-    coefficients = map(temperature -> _ayhym_spitzer_diffusivity(temperature, law, cap_squared), density)
+    coefficients =
+        map(temperature -> _ayhym_spitzer_diffusivity(temperature, law, cap_squared), density)
     return (_ayhym_spitzer_heat_link(link, coefficients) for link in stencil.links)
 end
 

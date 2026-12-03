@@ -142,7 +142,8 @@ function PlanarNGPEMPICStepper(
     work = _empic_collection(inner)
     nominal = _empic1d_ngp_nominal_proposal(T, work.mobile, species_dt, event_budget)
     quantum = _empic1d_ngp_nominal_quantum(T, adaptive_nominal_quantum, control)
-    quantum === nothing || nominal !== nothing ||
+    quantum === nothing ||
+        nominal !== nothing ||
         throw(ArgumentError("adaptive_nominal_quantum requires species_dt and event_budget"))
     if nominal !== nothing
         minimum = quantum === nothing ? control.h_min : quantum
@@ -384,7 +385,13 @@ function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.specie
     end
 end
 
-function _planar_ngp_run(st::PlanarNGPEMPICStepper{T}, origin, species, duration, schedule) where {T}
+function _planar_ngp_run(
+    st::PlanarNGPEMPICStepper{T},
+    origin,
+    species,
+    duration,
+    schedule,
+) where {T}
     settings = st.configuration
     clock = origin.clock
     fields = (Ex = origin.fields.Ex, Ey = origin.fields.Ey, Bz = origin.fields.Bz)
@@ -392,12 +399,9 @@ function _planar_ngp_run(st::PlanarNGPEMPICStepper{T}, origin, species, duration
     nominal = if quantum === nothing
         schedule.proposal
     else
-        isinteger(_exact_rational(duration) / _exact_rational(quantum)) ||
-            throw(
-                ArgumentError(
-                    "adaptive NGP macro duration must be an exact multiple of its quantum",
-                ),
-            )
+        isinteger(_exact_rational(duration) / _exact_rational(quantum)) || throw(
+            ArgumentError("adaptive NGP macro duration must be an exact multiple of its quantum"),
+        )
         _empic1d_ngp_nominal_sample(schedule.proposal, settings.mobile, clock.next_h::T, quantum)
     end
     return empic1d_ngp_macro(
@@ -558,8 +562,7 @@ function _planar_ngp_historical_schedule(st::PlanarNGPEMPICStepper{T}, state) wh
     retiming === nothing && return _planar_ngp_future(settings, state)
     admitted = retiming.admission
     admitted isa NamedTuple{(:proposal, :pending)} && (
-        admitted.pending isa Tuple ||
-        (
+        admitted.pending isa Tuple || (
             !haskey(settings, :adaptive_nominal_quantum) &&
             admitted.pending === nothing &&
             _ec_identical(admitted.proposal, settings.nominal)

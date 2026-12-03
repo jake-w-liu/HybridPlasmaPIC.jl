@@ -280,9 +280,9 @@ function _tah_configuration(st)
     end
     mixed = _tah_mixed_walls(st)
     if mixed !== nothing
-        material_policy = _tah_mixed_rotating(mixed) ?
-                          :independent_rotating_annular_wall_laws :
-                          :independent_stationary_annular_wall_laws
+        material_policy =
+            _tah_mixed_rotating(mixed) ? :independent_rotating_annular_wall_laws :
+            :independent_stationary_annular_wall_laws
         config = merge(
             config,
             (

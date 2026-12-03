@@ -40,9 +40,7 @@ function _empic1d_ngp_nominal_quantum(::Type{T}, value, control) where {T}
     value === nothing && return nothing
     value isa Real || throw(ArgumentError("adaptive NGP nominal quantum must be real"))
     quantum = _require_finite_positive_real("adaptive NGP nominal quantum", value, T)
-    value == quantum &&
-        control.h_min <= quantum <= control.h_max &&
-        frexp(quantum)[1] == T(0.5) ||
+    value == quantum && control.h_min <= quantum <= control.h_max && frexp(quantum)[1] == T(0.5) ||
         throw(
             ArgumentError(
                 "adaptive NGP nominal quantum must be an exact power of two within h_min and h_max",
@@ -56,12 +54,11 @@ function _empic1d_ngp_nominal_check_lattice(clock, calendar, quantum)
     isinteger(clock.source_time / tick) &&
         isinteger(_exact_rational(clock.last_dt) / tick) &&
         all(t -> isinteger(t / tick), calendar.last) &&
-        all(t -> isinteger(t / tick), calendar.next) ||
-        throw(
-            ArgumentError(
-                "adaptive NGP macro duration and nominal deadlines must lie on their exact quantum",
-            ),
-        )
+        all(t -> isinteger(t / tick), calendar.next) || throw(
+        ArgumentError(
+            "adaptive NGP macro duration and nominal deadlines must lie on their exact quantum",
+        ),
+    )
     return nothing
 end
 

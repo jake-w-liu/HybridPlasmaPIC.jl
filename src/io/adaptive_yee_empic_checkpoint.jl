@@ -477,8 +477,12 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     profiled = _ye_profiled_thermal(inflow)
     patched = _aep_patched_thermal(inflow)
     temperature_profiled = _aep_temperature_profiled_thermal(inflow)
-    legacy_open = open && !profiled && !patched && !temperature_profiled &&
-                  saved.schema_version === (inflow === nothing ? 9 : 10)
+    legacy_open =
+        open &&
+        !profiled &&
+        !patched &&
+        !temperature_profiled &&
+        saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
         temperature_profiled ? 16 :
         patched ? 15 :

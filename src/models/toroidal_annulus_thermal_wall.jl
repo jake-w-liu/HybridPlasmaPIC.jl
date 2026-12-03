@@ -47,11 +47,7 @@ function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
             throw(ArgumentError("annular wall_angular_velocity requires (inner, outer)"))
         map(value -> _tah_thermal_angular_velocity(T, value), angular_velocity)
     end
-    return _TAHAnnulusThermal(
-        temperatures,
-        _tah_thermal_seed(seed),
-        rotation,
-    )
+    return _TAHAnnulusThermal(temperatures, _tah_thermal_seed(seed), rotation)
 end
 
 function _tah_wall_anchor_normal(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)

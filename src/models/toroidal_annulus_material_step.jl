@@ -322,7 +322,8 @@ function _tah_mixed_wall_face(::Type{T}, face) where {T}
         omega = face.angular_velocity
         omega isa Real || throw(ArgumentError("annular wall angular velocity must be real"))
         stored = _tah_thermal_angular_velocity(T, omega)
-        return _particle_stored_zero(stored) ? thermal : merge(thermal, (angular_velocity = stored,))
+        return _particle_stored_zero(stored) ? thermal :
+               merge(thermal, (angular_velocity = stored,))
     end
     throw(ArgumentError("annular wall face requires only the parameters of its selected law"))
 end
@@ -359,9 +360,8 @@ function _tah_material_policy(
     mixed = if boundary === :mixed
         _tah_mixed_wall_policy(T, wall_laws)
     else
-        wall_laws === nothing || throw(
-            ArgumentError("annular wall_laws requires particle_boundary=:mixed"),
-        )
+        wall_laws === nothing ||
+            throw(ArgumentError("annular wall_laws requires particle_boundary=:mixed"))
         nothing
     end
     restitution = if boundary === :restitution
@@ -460,7 +460,14 @@ function _tah_drift_contact(
     return _tah_drift_contact(mesh, p, v, h, result, budget, nothing, ordinal)
 end
 
-function _tah_material_flight(st, p::_ElectrostaticHostParticle{3,T}, mass::_CompositeQ, k, i, step) where {T}
+function _tah_material_flight(
+    st,
+    p::_ElectrostaticHostParticle{3,T},
+    mass::_CompositeQ,
+    k,
+    i,
+    step,
+) where {T}
     material = st.material
     material === nothing && return nothing
     restitution = material.restitution
@@ -651,7 +658,15 @@ function _tah_material_drift!(st, stage, h, step)
             v = map(Q, opening)
             left = st.material.max_wall_contacts - length(events)
             law = _tah_material_flight(st, p, mass, k, i, step)
-            drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, duration, left, law, budget)
+            drift = _tah_run_wall_drift(
+                st.mesh,
+                old.phases[k][i].position,
+                v,
+                duration,
+                left,
+                law,
+                budget,
+            )
             phase = _tah_material_phase(st.mesh, drift.position)
             # Compare the actual stored velocities independently of the event
             # ledger. Unchanged velocities contribute exactly zero.
@@ -808,8 +823,9 @@ function _tah_mixed_rotation_history_valid(
             throw(ArgumentError("annular cumulative axial reaction or mechanical work differs"))
     end
     isequal(_tah_material_add_wall(opening, receipt.wall), history.wall) &&
-        isequal(map(+, history.opening_axial_impulse, axial), history.axial_impulse) ||
-        throw(ArgumentError("annular latest contacts do not close the cumulative mixed wall ledger"))
+        isequal(map(+, history.opening_axial_impulse, axial), history.axial_impulse) || throw(
+        ArgumentError("annular latest contacts do not close the cumulative mixed wall ledger"),
+    )
     return nothing
 end
 
@@ -844,9 +860,8 @@ function _tah_material_history_valid(st, history, report, count, h)
             coefficient = _tah_wall_face_coefficient(restitution, material_face, side)
             material_face !== :specular && coefficient === nothing && continue
             elastic = material_face === :specular || isone(coefficient)
-            (elastic ? iszero(heat[side]) : heat[side] <= recent_heat[side] <= 0) || throw(
-                ArgumentError("annular cumulative stationary heat differs from its face law"),
-            )
+            (elastic ? iszero(heat[side]) : heat[side] <= recent_heat[side] <= 0) ||
+                throw(ArgumentError("annular cumulative stationary heat differs from its face law"))
         end
     end
     isequal(wall, report.wall) &&

@@ -70,7 +70,11 @@ end
 function _aep_thermal_temperature(::Type{T}, profile::NamedTuple) where {T}
     length(profile) == 2 && haskey(profile, :times) && haskey(profile, :values) ||
         throw(ArgumentError("thermal inflow temperature profile requires times and values"))
-    times = _ye_thermal_profile_values(profile.times, "times"; label = "thermal inflow temperature profile")
+    times = _ye_thermal_profile_values(
+        profile.times,
+        "times";
+        label = "thermal inflow temperature profile",
+    )
     input = profile.values
     input isa Union{Tuple,AbstractVector} && length(input) == length(times) >= 2 ||
         throw(ArgumentError("thermal inflow temperature profile requires matching knots"))
@@ -79,8 +83,9 @@ function _aep_thermal_temperature(::Type{T}, profile::NamedTuple) where {T}
         throw(ArgumentError("thermal inflow temperature times must strictly increase"))
     values = Vector{NTuple{3,T}}(undef, length(times))
     for (i, item) in enumerate(input)
-        item isa NTuple{3,Real} ||
-            throw(ArgumentError("thermal inflow temperature knots require three Cartesian energies"))
+        item isa NTuple{3,Real} || throw(
+            ArgumentError("thermal inflow temperature knots require three Cartesian energies"),
+        )
         values[i] = _aep_thermal_temperature(T, item)
     end
     return _AdaptiveYeeThermalTemperature(times, values)
@@ -188,7 +193,16 @@ function _aep_thermal_patch_position(::Type{T}, rng, origin, width, interior) wh
     return clamp(point, first(interior), last(interior))
 end
 
-function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topology, temperature) where {T}
+function _aep_thermal_birth(
+    ::Type{T},
+    seed,
+    source,
+    channel,
+    draw,
+    mass,
+    topology,
+    temperature,
+) where {T}
     n = source.axis
     a, b = _aep_inflow_tangents(n)
     frame = (
@@ -244,7 +258,13 @@ function _aep_thermal_birth_count(schedule)
     return sum(phase -> phase.count - phase.previous, schedule; init = BigInt(0))
 end
 
-function _aep_thermal_birth_rows(model::AdaptiveYeeEMPIC{T}, species, schedule, step, h::_CompositeQ) where {T}
+function _aep_thermal_birth_rows(
+    model::AdaptiveYeeEMPIC{T},
+    species,
+    schedule,
+    step,
+    h::_CompositeQ,
+) where {T}
     inflow, topology = model._thermal_inflow, model.coupling.topology
     opening, _ = _ye_thermal_opening_window(step, h)
     channels = Iterators.map(enumerate(zip(inflow.sources, schedule))) do (channel, entry)
@@ -253,8 +273,7 @@ function _aep_thermal_birth_rows(model::AdaptiveYeeEMPIC{T}, species, schedule, 
         mass = _exact_rational(species[source.population].m)
         temperature = _aep_temperature_at_opening(source.temperature, opening)
         return (
-            _aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology, temperature) for
-            draw = (phase.previous+1):phase.count
+            _aep_thermal_birth(T, inflow.seed, source, channel, draw, mass, topology, temperature) for draw = (phase.previous+1):phase.count
         )
     end
     return Iterators.flatten(channels)
@@ -286,7 +305,8 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
     h = _exact_rational(dt)
     schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, h)
     temperature_profiled = _aep_temperature_profiled_thermal(inflow)
-    if opening_phase && (temperature_profiled || _ye_profiled_thermal(inflow) || _aep_patched_thermal(inflow))
+    if opening_phase &&
+       (temperature_profiled || _ye_profiled_thermal(inflow) || _aep_patched_thermal(inflow))
         opening, closing = _ye_thermal_opening_window(step, h)
         receipt = (
             step = step,
