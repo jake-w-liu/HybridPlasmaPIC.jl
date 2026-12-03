@@ -284,6 +284,8 @@ function _ayhym_heat_regions(mesh::CartesianAMRHierarchy{3}, profile::AbstractVe
     all(diagonal -> all(iszero, diagonal), values(regions)) && return nothing
     # Keep the coarsest equivalent partition across compatible hierarchies.
     for parent in Iterators.reverse(mesh.refinements)
+        parent isa _AYHYMHeatAddress ||
+            throw(ArgumentError("adaptive Yee heat mesh has an invalid refinement address"))
         children = _camr_children(parent)
         diagonal = get(regions, first(children), nothing)
         diagonal === nothing && continue
