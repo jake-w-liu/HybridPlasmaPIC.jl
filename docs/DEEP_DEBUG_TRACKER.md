@@ -78,10 +78,17 @@ The checkout passed the relative-link scan for all 1,941 Markdown links
 and anchors, and the merged qualification branch was retired.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47210293525) · [Minimum-Julia compiler job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
 
-The following candidate `7b5a6695` carries the wall, inflow, heat, vacuum
-dielectric and hosted workflow changes. The normal matrix has 41 jobs,
-including independent real-MPI and distributed FFT jobs.
-[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718).
+Candidate `7b5a6695` carries the wall, inflow, heat, vacuum dielectric
+and hosted workflow changes. The normal matrix has 41 jobs, including
+independent real-MPI and distributed FFT jobs. Minimum Julia reported
+88 whole-package JET findings against the existing maximum of 86. This
+candidate cannot be promoted. The eight-rank MPI smoke passed.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718) · [Minimum-Julia compiler gate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718/job/144622979411).
+The repaired source preflight passed all 286 existing assertions on
+Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
+with zero package-located reports on each runtime. The repaired batch
+requires normal full qualification before publication.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -104,10 +111,24 @@ reaction and verify its mechanical work before replay and publication.
 Stationary faces keep their passive work checks. Hosted mixed-speed and
 restart qualification remains open.
 [Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-inner-and-outer-wall-laws).
+The staged thermal report constructor accepts the exact typed stage,
+contact and two-face ledger produced by the model. The minimum-Julia
+compiler trace reached an unconstrained tuple conversion through the
+previous implicit constructor. The serialized report fields stay the same.
+[Minimum-Julia trace](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47218315352/job/144653571110).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
-once and passes its admitted populations directly to preparation.
+once and passes its admitted populations directly to preparation. The
+sheared checkpoint publishes the endpoint already loaded for field replay,
+reusing its copied coordinates, velocities and flux.
 [Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
+Finite-Larmor electromagnetic pairs stage a parallel exchange on identical
+represented ring rows. The selected distinct markers keep their positions
+and moments and exchange canonical velocities. Schema 17 retains the
+pre-source canonical rows and RNG for deterministic replay. The fixed-ring
+step reuses admitted radii and moments. Unequal-ring responses and direct
+hosted validation remain open.
+[Fixed-ring parallel exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
 The next compiler pass on Julia 1.12.7 and 1.13.4 reported two package
 findings after the typed stencil repair. The slab checkpoint now binds
 its storage precision for the Fourier potential replay. The adaptive
@@ -216,13 +237,15 @@ The milestone checklist has 23 legacy checks, one complete milestone and 55
 open milestones. Checked or complete rows account for 24 of 79 (30.4%).
 [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md#model-family-rows) · [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md).
 
-Source implementation and source review continue alongside GitHub
-qualification of the integration candidate. The release check uses an exact
-revision on Julia 1.12 and latest stable. New tests stay scoped to any missing
-regression evidence. The prior published results remain available. The published candidate `48af2c9` finished
-with 26/31 full-CI jobs passing. Groups 5 and 11 failed on both Julia versions
-and the formatter check failed. Both focused adaptive electrostatic jobs
-passed. See the findings table for the source follow-up and pending gates.
+During implementation, source review and the existing GitHub suite run
+alongside each other. Release qualification uses the exact revision on
+Julia 1.12 and latest stable. New regression tests follow the implementation
+phase.
+
+The earlier `48af2c9` run passed 26 of 31 jobs. Groups 5 and 11 failed on
+both Julia versions, and formatting failed. Both focused adaptive
+electrostatic jobs passed. The findings table records the corresponding
+repairs and their qualification.
 [Working procedure](IMPLEMENTATION_WORKFLOW.md) · [Full run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751) · [Focused run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822638605).
 
 The local simulator integration includes the initial TPS source at `45db66e`

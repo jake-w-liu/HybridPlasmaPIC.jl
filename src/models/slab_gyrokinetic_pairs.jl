@@ -44,6 +44,18 @@ struct _SlabEMPairInputs{T}
     rng::Random.Xoshiro
 end
 
+struct _SlabEMParallelPairInputs{T}
+    canonical::Vector{Vector{T}}
+    rng::Random.Xoshiro
+
+    function _SlabEMParallelPairInputs(
+        canonical::Vector{Vector{T}},
+        rng::Random.Xoshiro,
+    ) where {T}
+        return new{T}(canonical, rng)
+    end
+end
+
 struct _SlabPairRelaxation{T,R,W}
     rate::T
     weighted::Bool
@@ -89,6 +101,9 @@ struct _SlabPairRelaxation{T,R,W}
     end
 end
 
+_sg_parallel_em_pairs(::Nothing) = false
+_sg_parallel_em_pairs(pair::_SlabPairRelaxation) = pair.opening isa _SlabEMParallelPairInputs
+
 _sg_zero_pair_report(::Type{_SlabPairReport}) =
     _SlabPairReport((0, 0), zero(_SlabPitchQ), zero(_SlabPitchQ), zero(_SlabPitchQ))
 _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
@@ -127,6 +142,7 @@ function _sg_pair_setup(
     weighted::Bool,
     selection,
     fixed_canonical::Bool,
+    parallel_exchange::Bool,
 ) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
@@ -151,13 +167,17 @@ function _sg_pair_setup(
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     perpendicular = mirror !== nothing || fixed_canonical
     report = _sg_zero_pair_report(perpendicular ? _SlabMirrorPairReport : _SlabPairReport)
-    opening =
-        fixed_canonical ?
+    opening = if parallel_exchange
+        _SlabEMParallelPairInputs([zeros(T, n) for n in counts], deepcopy(rng))
+    elseif fixed_canonical
         _SlabEMPairInputs(
             [ntuple(_ -> zeros(T, n), 3) for n in counts],
             [zeros(T, n) for n in counts],
             deepcopy(rng),
-        ) : nothing
+        )
+    else
+        nothing
+    end
     return _SlabPairRelaxation(
         stored,
         weighted,
@@ -175,11 +195,58 @@ function _sg_pair_setup(
 end
 
 function _sg_collision_law(::Type{T}, work::_SlabPairRelaxation, h) where {T}
-    depth = _from_exact(T, _exact_rational(work.rate) * _exact_rational(h) / 2)
-    probability = -expm1(-depth)
+    rate_time = _exact_rational(work.rate) * _exact_rational(h)
+    probability = if _sg_parallel_em_pairs(work)
+        # Successive exchanges are an involution. The pair changes exactly
+        # when a rate-time Poisson count is odd.
+        -expm1(-_from_exact(T, 2rate_time)) / 2
+    else
+        -expm1(-_from_exact(T, rate_time / 2))
+    end
     0 < probability <= 1 ||
         throw(ArgumentError("gyrocentre pair relaxation probability is not representable"))
     return probability
+end
+
+function _sg_parallel_ring_pairs!(st, stage, work::_SlabPairRelaxation{T}, probability::T) where {T}
+    em = st.electromagnetic
+    em === nothing && throw(ArgumentError("fixed-ring exchange requires electromagnetic rows"))
+    rng, count = work.trial_rng, 0
+    for (k, population) in enumerate(st.owners)
+        state, moments = stage[k], st._mu[k]
+        groups = Vector{Vector{Int}}()
+        by_ring = Dict{Vector{Tuple{Int,_SlabEMQ}},Int}()
+        for p in eachindex(population.weight)
+            population.weight[p] > 0 && moments[p] > 0 || continue
+            row = em.rows[k][p]
+            # Ring insertion order depends on the gyrocentre. The complete
+            # exact sparse adjoint weights define equality of the coupling.
+            key = sort!(collect(zip(row.nodes, row.weights)); by = first)
+            group = get!(by_ring, key) do
+                push!(groups, Int[])
+                length(groups)
+            end
+            push!(groups[group], p)
+        end
+        for members in groups
+            length(members) >= 2 || continue
+            Random.shuffle!(rng, members)
+            for i = 1:2:(length(members)-1)
+                a, b = members[i], members[i+1]
+                # Coincident, otherwise equal phase rows would only relabel markers.
+                if moments[a] == moments[b] && all(x -> x[a] == x[b], state.X)
+                    continue
+                end
+                rand(rng, T) < probability || continue
+                va, vb = state.vpar[a], state.vpar[b]
+                isequal(va, vb) && continue
+                state.vpar[a], state.vpar[b] = vb, va
+                count = Base.checked_add(count, 1)
+            end
+        end
+    end
+    z = zero(_SlabPitchQ)
+    return _SlabPairReport((0, count), z, z, z)
 end
 
 # Conditioning dv₁ dv₂ dμ₁ dμ₂ on the two pair invariants leaves a
@@ -614,6 +681,17 @@ function _sg_em_pair_source_arrays(opening)
         append!(arrays, X)
     end
     return arrays
+end
+
+_sg_em_pair_source_arrays(opening::_SlabEMParallelPairInputs) =
+    Any[opening.canonical, opening.canonical...]
+
+function _sg_em_parallel_publish_opening!(opening::_SlabEMParallelPairInputs, canonical, rng)
+    for k in eachindex(opening.canonical)
+        copyto!(opening.canonical[k], canonical[k])
+    end
+    copy!(opening.rng, rng)
+    return nothing
 end
 
 function _sg_em_pair_publish_opening!(opening::_SlabEMPairInputs, positions, moments, rng)

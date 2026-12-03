@@ -583,8 +583,9 @@ function _ace_regrid_witness_arrays(witness, st)
         witness.transition_count === 0 &&
         isequal(flux, st.neumann_flux) &&
         isequal(corners, st.electrode_corners) &&
-        isequal(material, get(st._configuration, :dielectric_regions, nothing)) ||
-        throw(ArgumentError("adaptive composite original remesh profiles differ from their static phase"))
+        isequal(material, get(st._configuration, :dielectric_regions, nothing)) || throw(
+        ArgumentError("adaptive composite original remesh profiles differ from their static phase"),
+    )
     arrays = _ace_series_field_arrays(st, witness, flux; corners, material = st._material)
     material === nothing || push!(arrays, material)
     return arrays
@@ -602,8 +603,11 @@ function _ace_regrid_witness_phase(witness, state, phase)
     if report.step == phase.step
         isequal(witness.after_phi, state.phi) &&
             _ace_material_same_solve(witness.after_solve_report, state.solve_report) &&
-            _ace_species_equal(witness.before.species, state.species) ||
-            throw(ArgumentError("adaptive composite original remesh endpoint differs from the current state"))
+            _ace_species_equal(witness.before.species, state.species) || throw(
+            ArgumentError(
+                "adaptive composite original remesh endpoint differs from the current state",
+            ),
+        )
     end
     return nothing
 end
@@ -726,8 +730,9 @@ function _ace_replay_regrid_fields(st, phase, regrid, r, flux, corners, material
         ending_voltage = _acq_electrode_energy(operator, phi, source_after.total)
         offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
         phase.mesh_work == r.mesh_work &&
-            offset == before.electrode_voltage_energy - ending_voltage ||
-            throw(ArgumentError("adaptive composite first remesh differs from its signed mesh ledger"))
+            offset == before.electrode_voltage_energy - ending_voltage || throw(
+            ArgumentError("adaptive composite first remesh differs from its signed mesh ledger"),
+        )
         if iszero(r.step)
             initial_voltage = get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
             phase.initial_energy == _ace_energy(before) &&

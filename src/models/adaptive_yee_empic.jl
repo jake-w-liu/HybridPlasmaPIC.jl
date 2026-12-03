@@ -102,12 +102,28 @@ const _AdaptiveYeeInflowFlux = Union{_CompositeQ,_YeeLinearThermalFlux}
 const _AdaptiveYeeInflowTemperature{T} = Union{NTuple{3,T},_AdaptiveYeeThermalTemperature{T}}
 const _AdaptiveYeeThermalSource{T} = NamedTuple{
     _AEP_THERMAL_SOURCE_KEYS,
-    <:Tuple{Int,Int,Int,_AdaptiveYeeInflowFlux,T,_AdaptiveYeeInflowTemperature{T},NTuple{2,T},UInt32},
+    <:Tuple{
+        Int,
+        Int,
+        Int,
+        _AdaptiveYeeInflowFlux,
+        T,
+        _AdaptiveYeeInflowTemperature{T},
+        NTuple{2,T},
+        UInt32,
+    },
 }
 const _AdaptiveYeePatchedThermalSource{T} = NamedTuple{
     (_AEP_THERMAL_SOURCE_KEYS..., :patch),
     <:Tuple{
-        Int,Int,Int,_AdaptiveYeeInflowFlux,T,_AdaptiveYeeInflowTemperature{T},NTuple{2,T},UInt32,
+        Int,
+        Int,
+        Int,
+        _AdaptiveYeeInflowFlux,
+        T,
+        _AdaptiveYeeInflowTemperature{T},
+        NTuple{2,T},
+        UInt32,
         _AdaptiveYeeThermalPatch{T},
     },
 }

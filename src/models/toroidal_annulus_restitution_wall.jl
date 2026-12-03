@@ -6,9 +6,8 @@ function _tah_restitution_coefficient(::Type{T}, value) where {T}
     value isa Real && isfinite(value) && _stored_positive(value) && value <= 1 ||
         throw(ArgumentError("annular restitution coefficients must lie in (0, 1]"))
     stored = _require_finite_positive_real("annular wall restitution", value, T)
-    (isone(value) || !isone(stored)) || throw(
-        ArgumentError("annular restitution loses its nonunit value at mesh precision"),
-    )
+    (isone(value) || !isone(stored)) ||
+        throw(ArgumentError("annular restitution loses its nonunit value at mesh precision"))
     return stored
 end
 

@@ -21,10 +21,12 @@ const _SG_PAIR_CHECKPOINT_KEYS =
     (_SG_CHECKPOINT_KEYS..., :pair_runtime, :pair_rng, :last_pair_collision)
 const _SG_EM_PAIR_CHECKPOINT_KEYS = (_SG_PAIR_CHECKPOINT_KEYS..., :electromagnetic, :pair_opening)
 const _SG_EM_PAIR_OPENING_KEYS = (:X, :mu, :rng)
+const _SG_EM_PARALLEL_PAIR_OPENING_KEYS = (:canonical, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
     em = st.electromagnetic
+    _sg_parallel_em_pairs(st.pair) && return 17
     if em !== nothing && em.zero_larmor
         return st.pair === nothing ? 15 : 16
     end
@@ -140,9 +142,20 @@ function _sg_configuration(st)
                 current_policy = :projected_ring_adjoint_kinetic_current,
             ),
         )
+        pair = st.pair
+        if pair !== nothing && _sg_parallel_em_pairs(pair)
+            return merge(
+                configuration,
+                (
+                    integrator_policy = :canonical_rk4_fixed_ring_parallel_endpoint_exchange,
+                    pair_policy = :equal_weight_finite_larmor_exact_ring_parallel_exchange,
+                    pair_collision_rate = pair.rate,
+                    pair_rng_type = Random.Xoshiro,
+                ),
+            )
+        end
         em.zero_larmor || return configuration
         configuration = merge(configuration, (electromagnetic_gyroaverage = :zero_larmor,))
-        pair = st.pair
         pair === nothing && return configuration
         return merge(
             configuration,
@@ -219,7 +232,10 @@ function _sg_checkpoint_population(s, st::SlabGyrokineticPIC{T}, k) where {T}
     _sg_population(p)
     nparticles(p) == st._counts[k] &&
         isequal((p.q, p.m), st._qm[k]) &&
-        (_sg_collision(st) !== nothing || isequal(p.mu, st._mu[k])) &&
+        (
+            (_sg_collision(st) !== nothing && !_sg_parallel_em_pairs(st.pair)) ||
+            isequal(p.mu, st._mu[k])
+        ) &&
         isequal(p.weight, st._weight[k]) ||
         throw(ArgumentError("gyrokinetic checkpoint fixed population inventory/mu differs"))
     for d = 1:3, x in p.X[d]
@@ -315,7 +331,10 @@ function _sg_checkpoint_collision_receipt(
         (step != 0 || all(iszero, receipt.relaxed_pairs)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
     ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_rounding)
-    if collision.opening !== nothing
+    if _sg_parallel_em_pairs(collision)
+        iszero(first(receipt.relaxed_pairs)) && all(iszero, ledger) ||
+            throw(ArgumentError("fixed-ring parallel pair checkpoint has nonzero source work"))
+    elseif collision.opening !== nothing
         iszero(receipt.field_energy_change) ||
             throw(ArgumentError("zero-Larmor pair checkpoint cannot contain source field work"))
     end
@@ -343,6 +362,7 @@ function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) 
         throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
     _validate_collisional_rng(rng)
     _sg_checkpoint_collision_receipt(st, collision, receipt, s.step)
+    _sg_parallel_em_pairs(st.pair) && return (st._radius, st._mu)
     for (k, pop) in enumerate(populations)
         copyto!(collision.mu[k], pop.mu)
         for i in eachindex(pop.mu)
@@ -392,6 +412,24 @@ function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where
             throw(ArgumentError("initial electromagnetic pair state has opening operands"))
         return ()
     end
+    opening = pair.opening
+    if opening isa _SlabEMParallelPairInputs
+        _sg_checkpoint_keys(saved, _SG_EM_PARALLEL_PAIR_OPENING_KEYS)
+        saved.canonical isa Vector{Vector{T}} &&
+            length(saved.canonical) == length(st._counts) &&
+            all(
+                k -> length(saved.canonical[k]) == st._counts[k] && all(isfinite, saved.canonical[k]),
+                eachindex(st._counts),
+            ) &&
+            saved.rng isa Random.Xoshiro ||
+            throw(
+                ArgumentError("fixed-ring parallel pair checkpoint lacks its canonical source rows"),
+            )
+        _validate_collisional_rng_pair(saved.rng, opening.rng, "fixed-ring pair restart")
+        _validate_collisional_rng_pair(saved.rng, pair.rng, "fixed-ring pair restart")
+        _validate_collisional_rng_pair(saved.rng, pair.trial_rng, "fixed-ring pair restart")
+        return Any[saved.canonical, saved.canonical...]
+    end
     _sg_checkpoint_keys(saved, _SG_EM_PAIR_OPENING_KEYS)
     saved.X isa Vector{NTuple{3,Vector{T}}} &&
         saved.mu isa Vector{Vector{T}} &&
@@ -399,7 +437,6 @@ function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where
         saved.rng isa Random.Xoshiro || throw(
         ArgumentError("electromagnetic pair opening requires typed coordinates, moments and RNG"),
     )
-    opening = pair.opening
     opening isa _SlabEMPairInputs ||
         throw(ArgumentError("missing electromagnetic pair opening storage"))
     _validate_collisional_rng_pair(saved.rng, opening.rng, "electromagnetic pair restart")
@@ -420,6 +457,32 @@ function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where
         end
     end
     return _sg_em_pair_source_arrays(saved)
+end
+
+function _sg_em_parallel_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) where {T}
+    iszero(s.step) && return nothing
+    opening = s.pair_opening
+    _validate_collisional_rng_pair(opening.rng, s.pair_rng, "fixed-ring pair endpoints")
+    copy!(pair.trial_rng, opening.rng)
+    stage = st.work.old
+    _sg_copy!(stage, populations)
+    for k in eachindex(stage)
+        copyto!(stage[k].vpar, opening.canonical[k])
+    end
+    probability = _sg_collision_law(T, pair, s.last_dt)
+    expected = _sg_parallel_ring_pairs!(st, stage, pair, probability)
+    receipt = s.last_pair_collision
+    all(k -> isequal(stage[k].vpar, s.electromagnetic.canonical[k]), eachindex(stage)) &&
+        all(
+            k -> isequal(getfield(expected, k), getfield(receipt, k)),
+            fieldnames(typeof(expected)),
+        ) &&
+        all(
+            k -> isequal(getfield(pair.trial_rng, k), getfield(s.pair_rng, k)),
+            fieldnames(Random.Xoshiro),
+        ) ||
+        throw(ArgumentError("fixed-ring pair canonical endpoints or RNG differ from replay"))
+    return nothing
 end
 
 function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) where {T}
@@ -539,11 +602,14 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     em, pair = st.electromagnetic, st.pair
     # Check the stored fields against the original equations.
     radii, moments = _sg_checkpoint_ring_inputs!(st, s, populations)
-    if pair !== nothing && pair.opening !== nothing
+    if pair !== nothing && pair.opening isa _SlabEMPairInputs
         _sg_em_pair_replay!(st, pair, s, populations)
     end
     _sg_copy!(st.work.endpoint, populations)
     _sg_deposit!(st, st.work.endpoint, radii, moments)
+    if pair !== nothing && _sg_parallel_em_pairs(pair)
+        _sg_em_parallel_pair_replay!(st, pair, s, populations)
+    end
     isequal(st.work.rho, s.rho_gc) || throw(
         ArgumentError("gyrokinetic saved density differs from its full-f populations/quadrature"),
     )
@@ -622,9 +688,13 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
     pair = st.pair
     if pair !== nothing && pair.opening !== nothing
         opening = pair.opening
-        operands =
-            iszero(st.step) ? nothing :
+        operands = if iszero(st.step)
+            nothing
+        elseif opening isa _SlabEMParallelPairInputs
+            (canonical = map(copy, opening.canonical), rng = deepcopy(opening.rng))
+        else
             (X = deepcopy(opening.X), mu = deepcopy(opening.mu), rng = deepcopy(opening.rng))
+        end
         saved = merge(saved, (pair_opening = operands,))
     end
     _sg_checkpoint_configuration(saved, st)
@@ -642,7 +712,7 @@ function _restore_checkpoint_state!(
     incoming = _sg_checkpoint_data(saved, st)
     em = st.electromagnetic
     if em === nothing
-        _sg_copy!(st.work.endpoint, incoming)
+        # Electrostatic field replay leaves the admitted endpoint intact.
         em_report = em_energy = nothing
     else
         # The second detached validation already loaded the canonical stage
@@ -656,7 +726,12 @@ function _restore_checkpoint_state!(
         _, rng, receipt = _sg_checkpoint_collision_data(saved, collision)
         if collision isa _SlabPairRelaxation && collision.opening !== nothing && saved.step > 0
             opening = saved.pair_opening
-            _sg_em_pair_publish_opening!(collision.opening, opening.X, opening.mu, opening.rng)
+            target = collision.opening
+            if target isa _SlabEMParallelPairInputs
+                _sg_em_parallel_publish_opening!(target, opening.canonical, opening.rng)
+            else
+                _sg_em_pair_publish_opening!(target, opening.X, opening.mu, opening.rng)
+            end
         end
         _sg_publish_collision!(st, collision, rng, receipt)
     end

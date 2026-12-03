@@ -203,8 +203,8 @@ function _restore_checkpoint_state!(st::ShearedPeriodicHybridPIC, species::Abstr
     # Check the incoming graph before detachment can hide storage overlap.
     _sh_checkpoint_admission(incoming, st)
     saved = deepcopy(incoming)
+    # Field replay leaves the admitted endpoint coordinates and flux intact.
     populations = _sh_checkpoint_data(saved, st)
-    _sh_copy!(st.work.endpoint, populations, saved.beta)
     return _sh_publish!(
         st,
         st.work.endpoint,
