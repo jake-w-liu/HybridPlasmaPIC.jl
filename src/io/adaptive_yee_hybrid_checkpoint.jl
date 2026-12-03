@@ -9,6 +9,11 @@ const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
     diffusivity = _ayhym_diffusivity(diffusion)
+    if diffusivity isa _AYHYMHeatTensor
+        return density isa AdaptiveYeePathIonDensity ?
+               (29, :periodic_tensor_electron_diffusion_path_density_v1) :
+               (28, :periodic_tensor_electron_diffusion_prescribed_density_v1)
+    end
     if diffusivity isa _AYHYMHeatSpitzer
         if diffusivity.interpolate_face_temperature
             return density isa AdaptiveYeePathIonDensity ?
@@ -55,6 +60,9 @@ end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion)
     diffusivity = _ayhym_diffusivity(diffusion)
+    if diffusivity isa _AYHYMHeatTensor
+        return (30, :periodic_tensor_electron_diffusion_completed_remesh_v1)
+    end
     if diffusivity isa _AYHYMHeatSpitzer
         return diffusivity.interpolate_face_temperature ?
                (27, :periodic_spitzer_face_temperature_completed_remesh_v1) :
@@ -103,7 +111,10 @@ function _ayhym_configuration(
     resistivity === nothing || (configuration = (; configuration..., resistivity))
     if diffusion !== nothing
         diffusivity = _ayhym_diffusivity(diffusion)
-        policy = if diffusivity isa _AYHYMHeatSpitzer
+        policy = if diffusivity isa _AYHYMHeatTensor
+            resistivity === nothing ? :leaf_tensor_diffusion_v1 :
+            :leaf_joule_work_and_tensor_diffusion_v1
+        elseif diffusivity isa _AYHYMHeatSpitzer
             resistivity === nothing ? :leaf_spitzer_diffusion_v1 :
             :leaf_joule_work_and_spitzer_diffusion_v1
         else

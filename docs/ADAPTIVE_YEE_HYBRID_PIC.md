@@ -173,6 +173,41 @@ prescribed and path-derived ion density. Schema 27 replays a completed
 remesh with the same policy and positivity check. Cold-front convergence,
 including at refinement interfaces, still needs independent qualification.
 
+### Constant tensor transport
+
+Use a symmetric positive-semidefinite Cartesian tensor and a physical
+displacement `δ` no larger than half the shortest period.
+
+```julia
+electron_diffusivity = (
+    tensor = ((1, 1, 0), (1, 1, 0), (0, 0, 0)),
+    displacement = 1,
+)
+```
+
+An exact LDLᵀ factorization expresses the tensor as
+`K = Σ a_s u_s u_sᵀ`, with `a_s > 0` and `max(abs, u_s) = 1`.
+For each direction the method translates the source leaf by `δ*u_s`
+on the periodic mesh. An intersection of volume `V` with a destination
+leaf provides one symmetric exchange weight `dt*a_s*V/δ²`. Its heat
+transfer is that weight times the difference between the two original
+post-Joule heat densities. Each signed transfer appears with opposite
+signs in the two leaves. With a cap, the projected area used for this
+link is `V/δ`. A zero tensor selects the ordinary nondiffusive policy.
+
+Every leaf must have total incident weights no larger than its volume.
+This gives a convex density update, including for initially cold leaves.
+Total heat and uniform density are preserved exactly. On a uniform
+grid aligned with the shift, the unlimited update is a centered second
+difference along each direction. On a refined mesh the shifts are
+projected onto piecewise-constant leaf averages. Check joint mesh and
+displacement refinement to assess convergence to local tensor diffusion.
+The tensor is fixed in the Cartesian frame.
+
+Schemas 28 and 29 bind the tensor and displacement with prescribed and
+path-derived density. Schema 30 replays the translated overlap stencil
+and positivity admission on each historical hierarchy in a pending regrid.
+
 ### Face heat-flux cap
 
 Set `electron_heat_flux_cap=F` to a finite positive energy per unit face
@@ -294,7 +329,7 @@ schemas 10 and 11 for the two density policies and schema 12 for a pending
 remesh. Regional and ideal diffusion use the schemas described above.
 The restore target must have the same exact diffusivity and heat-flux cap,
 if configured. Replay rebuilds
-face coefficients on each historical hierarchy, recomputes the latest
+the diffusion stencil on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted
 reservoir before replacing any part of the target.
 
@@ -344,3 +379,12 @@ Each of the two common faces transfers `1/4` without a cap or `1/8` with
 cap `1/2`. Check both directions, an unequal-width interface, conservation,
 raw and archive replay in schemas 25–27, and altered discretization rejection.
 Quantitative interface convergence and resource measurements remain open.
+
+For the displayed rank-one tensor on a periodic `2×2×2` grid of unit
+cells with `dt=1/4`, one hot leaf of density 1 shares heat with its
+diagonal neighbor in the same z plane. The two translated overlaps
+deliver total heat `1/2`, or `1/4` with cap `1/2`. Check reversed
+gradients, full-rank and rank-deficient tensors, indefinite input
+rejection, periodic coarse/fine overlap coverage, tensor and cap
+checkpoint rejection, and exact raw/archive continuation before and
+after a remesh. Hosted runtime and complete-call cost remain open.
