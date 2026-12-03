@@ -141,9 +141,6 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     return nothing
 end
 
-_ye_thermal_checkpoint_flux(flux::_YeeLayerQ) = flux
-_ye_thermal_checkpoint_flux(flux::_YeeLinearThermalFlux) = (times = flux.times, values = flux.values)
-
 function _ye_thermal_checkpoint_configuration(thermal)
     if _ye_profiled_thermal(thermal)
         sources = map(

@@ -85,3 +85,6 @@ function _ye_thermal_channel_schedule(
                floor(BigInt, _ye_thermal_supplied_weight(flux, opening, area) / weight)
     return (; count, previous, carry = supplied - count * weight)
 end
+
+_ye_thermal_checkpoint_flux(flux::_YeeThermalQ) = flux
+_ye_thermal_checkpoint_flux(flux::_YeeLinearThermalFlux) = (times = flux.times, values = flux.values)
