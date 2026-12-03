@@ -16,7 +16,8 @@ const _ACE_PHASE_FIELDS = (
 const _ACE_CHECKPOINT_HEADER_FIELDS =
     (:integrator, :schema_version, :configuration, :phase, :initialized, :current)
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
-function _ace_checkpoint_kind(st)
+function _ace_checkpoint_kind(st, transitioned = st._neumann_transition !== nothing)
+    transitioned && return :neumann_transition_adaptive_composite_es
     _acq_full_tensor_material(st._material) && return :tensor_dielectric_adaptive_composite_es
     _acq_orthotropic_material(st._material) && return :orthotropic_dielectric_adaptive_composite_es
     _ace_profiled_neumann(st) && return :profiled_flux_neumann_adaptive_composite_es
@@ -29,7 +30,8 @@ function _ace_checkpoint_kind(st)
     any(st.mesh.periodic_axes) && return :mixed_adaptive_composite_es
     return :adaptive_composite_es
 end
-function _ace_checkpoint_version(st)
+function _ace_checkpoint_version(st, transitioned = st._neumann_transition !== nothing)
+    transitioned && return 10
     _acq_full_tensor_material(st._material) && return 9
     _acq_orthotropic_material(st._material) && return 8
     _ace_profiled_neumann(st) && return 7
@@ -39,10 +41,13 @@ function _ace_checkpoint_version(st)
     any(st.mesh.neumann_axes) && return 3
     return _ace_electrode_active(st) ? 2 : 1
 end
-function _ace_checkpoint_phase_fields(st)
-    _ace_electrode_active(st) || return _ACE_PHASE_FIELDS
-    fields = (_ACE_PHASE_FIELDS..., :initial_electrode_voltage_energy)
-    return _ace_dielectric_electrode(st) ? (fields..., :electrode_regrid_offset) : fields
+function _ace_checkpoint_phase_fields(st, transitioned = st._neumann_transition !== nothing)
+    fields = _ACE_PHASE_FIELDS
+    if _ace_electrode_active(st)
+        fields = (fields..., :initial_electrode_voltage_energy)
+        _ace_dielectric_electrode(st) && (fields = (fields..., :electrode_regrid_offset))
+    end
+    return transitioned ? (fields..., :neumann_transition) : fields
 end
 const _ACE_HISTORY_FIELDS =
     (:epoch_start_time, :epoch_start_step, :global_time, :global_step, :last_dt, :state)
@@ -63,7 +68,7 @@ function _ace_particle_record(ps)
         m = ps.m,
     )
 end
-_ace_work_field_key(st) = _ace_profiled_neumann(st) ? :prior_work_phi : :prior_electrode_phi
+_ace_work_field_key(flux) = _ace_profiled_neumann(flux) ? :prior_work_phi : :prior_electrode_phi
 function _ace_physical_payload(state, st)
     core = (
         refinements = state.mesh.refinements,
@@ -82,7 +87,7 @@ function _ace_physical_payload(state, st)
         core = merge(core, (last_electrode_work = deepcopy(state.last_electrode_work),))
     end
     if _ace_retains_work_field(st)
-        key, previous = _ace_work_field_key(st), state.prior_work_phi
+        key, previous = _ace_work_field_key(st.neumann_flux), state.prior_work_phi
         entry = NamedTuple{(key,)}((previous === nothing ? nothing : copy(previous),))
         core = merge(core, entry)
     end
@@ -90,13 +95,17 @@ function _ace_physical_payload(state, st)
 end
 # Structural role inventory deliberately ignores numerical values: old destination
 # particles/fields/phase may be stale when a valid incoming record replaces them.
-function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T}) where {D,T}
+function _ace_payload_arrays(
+    record,
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    flux = st.neumann_flux,
+) where {D,T}
     fields = _ACE_PHYSICAL_FIELDS
     _camr_has_gauge(st.mesh) && (fields = (fields..., :background_density))
-    _ace_carries_transport(st) && (fields = (fields..., :transport))
+    _ace_carries_transport(st, flux) && (fields = (fields..., :transport))
     electrode = _ace_electrode_active(st)
     electrode && (fields = (fields..., :last_electrode_work))
-    work_field = _ace_retains_work_field(st) ? _ace_work_field_key(st) : nothing
+    work_field = _ace_retains_work_field(st, flux) ? _ace_work_field_key(flux) : nothing
     work_field === nothing || (fields = (fields..., work_field))
     _ace_keys(record, fields)
     electrode &&
@@ -145,7 +154,7 @@ function _ace_payload_arrays(record, st::AdaptiveCompositeElectrostaticPIC{D,T})
         record.background_density isa _CompositeQ ||
             throw(ArgumentError("gauged physical background density requires original Q"))
     end
-    if _ace_carries_transport(st) && record.transport !== nothing
+    if _ace_carries_transport(st, flux) && record.transport !== nothing
         record.transport isa _PeriodicCompositeTransport{D,T} ||
             throw(ArgumentError("adaptive composite saved transport type differs"))
         append!(arrays, _pacc_transport_arrays(record.transport))
@@ -156,8 +165,12 @@ function _ace_history_arrays(history, st)
     _ace_keys(history, _ACE_HISTORY_FIELDS)
     return _ace_payload_arrays(history.state, st)
 end
-function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record) where {D,T}
-    _ace_independent(_ace_payload_arrays(record, st))
+function _ace_prepare_payload(
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    record,
+    flux = st.neumann_flux,
+) where {D,T}
+    _ace_independent(_ace_payload_arrays(record, st, flux))
     all(a -> a isa Tuple{Int,NTuple{D,Int}}, record.refinements) ||
         throw(ArgumentError("adaptive composite saved cell addresses require canonical Int tuples"))
     mesh = _camr_rebuild(st.mesh, record.refinements)
@@ -172,11 +185,10 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
     phi = copy(record.phi)
     length(phi) == length(mesh.free) && all(isfinite, phi) ||
         throw(ArgumentError("adaptive composite saved potential is invalid"))
-    operator = _ace_operator(st, mesh)
-    source = _ace_source(st, mesh, private)
-    previous =
-        _ace_retains_work_field(st) ? deepcopy(getproperty(record, _ace_work_field_key(st))) :
-        nothing
+    operator = _ace_operator(st, mesh, flux)
+    source = _ace_source(st, mesh, private, flux)
+    previous = _ace_retains_work_field(st, flux) ?
+               deepcopy(getproperty(record, _ace_work_field_key(flux))) : nothing
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
         operator,
@@ -185,14 +197,14 @@ function _ace_prepare_payload(st::AdaptiveCompositeElectrostaticPIC{D,T}, record
         _acc_bins(private, mesh),
         deepcopy(record.last_solve_report),
         deepcopy(record.last_step_report),
-        _ace_carries_transport(st) ? deepcopy(record.transport) : nothing,
+        _ace_carries_transport(st, flux) ? deepcopy(record.transport) : nothing,
         _camr_has_gauge(st.mesh) ? deepcopy(record.background_density) : nothing,
         _acq_electrode_energy(operator, phi, source.total),
         _ace_electrode_active(st) ? deepcopy(record.last_electrode_work) : zero(_CompositeQ),
         previous,
     )
     _ace_independent(_ace_physical_arrays(state))
-    _ace_physical_values(st, state, source)
+    _ace_physical_values(st, state, source; flux)
     return state
 end
 function _ace_validate_history(
@@ -238,6 +250,101 @@ function _ace_validate_history(
     return nothing
 end
 
+const _ACE_TRANSITION_FIELDS = (:before_flux, :before, :after_phi, :after_solve_report, :report)
+const _ACE_TRANSITION_WORK_FIELDS = (
+    :field_before,
+    :field_after,
+    :neumann_work,
+    :electrode_work,
+    :residual_work,
+    :electrode_reference_jump,
+)
+
+function _ace_transition_arrays(transition, st::AdaptiveCompositeElectrostaticPIC{D,T}) where {D,T}
+    _ace_keys(transition, _ACE_TRANSITION_FIELDS)
+    flux = transition.before_flux
+    flux isa Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}} ||
+        throw(ArgumentError("adaptive composite saved preceding Neumann profile type differs"))
+    before = transition.before
+    _ace_keys(before, _ACE_HISTORY_FIELDS)
+    arrays = _ace_payload_arrays(before.state, st, flux)
+    transition.after_phi isa Vector{T} &&
+        transition.after_solve_report isa AdaptiveCompositeESSolveReport{T} ||
+        throw(ArgumentError("adaptive composite Neumann ending field layout differs"))
+    _ace_keys(transition.report, _ACE_TRANSITION_WORK_FIELDS)
+    all(_sce_q_finite, transition.report) ||
+        throw(ArgumentError("adaptive composite Neumann transition work must be finite"))
+    push!(arrays, transition.after_phi)
+    return arrays
+end
+
+function _ace_replay_neumann_transition(
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    current,
+    phase,
+) where {D,T}
+    transition = phase.neumann_transition
+    old_flux = transition.before_flux
+    canonical = _ace_neumann_configuration(st.mesh, old_flux)
+    typeof(canonical) === typeof(old_flux) && isequal(canonical, old_flux) ||
+        throw(ArgumentError("adaptive composite saved preceding Neumann profile is noncanonical"))
+    before = transition.before
+    t, n, h = before.global_time, before.global_step, before.last_dt
+    isequal(before.epoch_start_time, zero(T)) && before.epoch_start_step === 0 &&
+        t isa T && h isa T && n isa Int && isfinite(t) && isfinite(h) && n >= 0 ||
+        throw(ArgumentError("adaptive composite saved Neumann transition clock layout differs"))
+
+    if iszero(n)
+        isequal(t, zero(T)) && isequal(h, zero(T)) &&
+            before.state.last_step_report === nothing ||
+            throw(ArgumentError("adaptive composite initial transition has physical history"))
+    else
+        _stored_positive(h) && isequal(h, phase.last_dt) &&
+            isequal(t, _fixed_step_replayed_time(h, n)) ||
+            throw(ArgumentError("adaptive composite saved Neumann clock differs from fixed replay"))
+    end
+    before_state = _ace_prepare_payload(st, before.state, old_flux)
+    if iszero(n)
+        before_state.transport === nothing ||
+            throw(ArgumentError("adaptive composite initial Neumann transition contains transport"))
+    else
+        _ace_step_report(st, before_state, t, n, h, zero(T), 0; flux = old_flux)
+        isequal(before_state.step_report.time_before, _fixed_step_replayed_time(h, n - 1)) ||
+            throw(ArgumentError("adaptive composite saved pre-transition step starts off clock"))
+    end
+    mesh = before_state.mesh
+    operator = _ace_neumann_change(st, mesh, old_flux, st.neumann_flux)
+    source = _ace_source(st, mesh, before_state.species)
+    after_phi = transition.after_phi
+    length(after_phi) == length(mesh.free) && all(isfinite, after_phi) ||
+        throw(ArgumentError("adaptive composite saved Neumann ending potential is invalid"))
+    _acq_report(
+        operator,
+        after_phi,
+        source.total,
+        transition.after_solve_report,
+        st.rtol,
+        st.atol,
+        st.maxiter,
+    )
+    report = _ace_neumann_work(before_state, operator, after_phi, source)
+    isequal(report, transition.report) ||
+        throw(ArgumentError("adaptive composite saved Neumann work differs from exact replay"))
+    if iszero(phase.regrid_count)
+        isequal(current.mesh.refinements, mesh.refinements) ||
+            throw(ArgumentError("adaptive composite Neumann topology changed without a regrid"))
+        if phase.step == n
+            isequal(current.phi, after_phi) ||
+                throw(ArgumentError("current Neumann potential differs from replay"))
+        end
+    end
+    if phase.step == n
+        _ace_species_equal(before_state.species, current.species) ||
+            throw(ArgumentError("adaptive composite Neumann transition changed the particle state"))
+    end
+    return nothing
+end
+
 function _ace_checkpoint_chronology(phase, current, history)
     iszero(phase.step) && return nothing
     dt = phase.last_dt
@@ -248,8 +355,9 @@ function _ace_checkpoint_chronology(phase, current, history)
         isequal(next, phase.time) &&
         isequal(_fixed_step_replayed_time(dt, phase.epoch_start_step), phase.epoch_start_time) ||
         throw(ArgumentError("adaptive composite checkpoint times differ from the fixed step count"))
-    receipt = history === nothing ? current.step_report : history.state.last_step_report
-    isequal(receipt.time_before, previous) || throw(
+    retained = _ace_retained_history(phase, history)
+    receipt = retained === nothing ? current.step_report : retained.state.last_step_report
+    receipt !== nothing && isequal(receipt.time_before, previous) || throw(
         ArgumentError("adaptive composite checkpoint step start differs from the fixed clock"),
     )
     if history !== nothing
@@ -264,11 +372,12 @@ function _ace_checkpoint_chronology(phase, current, history)
 end
 
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
-    phase_fields = _ace_checkpoint_phase_fields(st)
+    transitioned = saved isa NamedTuple && haskey(saved, :neumann_transition)
+    phase_fields = _ace_checkpoint_phase_fields(st, transitioned)
     fields = (_ACE_CHECKPOINT_HEADER_FIELDS..., phase_fields..., :history)
     _ace_keys(saved, fields)
-    saved.integrator === _ace_checkpoint_kind(st) &&
-        saved.schema_version === _ace_checkpoint_version(st) &&
+    saved.integrator === _ace_checkpoint_kind(st, transitioned) &&
+        saved.schema_version === _ace_checkpoint_version(st, transitioned) &&
         saved.phase === :synchronous_integer &&
         saved.initialized === true &&
         typeof(saved.configuration) === typeof(st._configuration) &&
@@ -279,6 +388,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     )
     incoming = _ace_payload_arrays(saved.current, st)
     saved.history === nothing || append!(incoming, _ace_history_arrays(saved.history, st))
+    transitioned && append!(incoming, _ace_transition_arrays(saved.neumann_transition, st))
     st._material === nothing || push!(incoming, saved.configuration.dielectric_regions)
     _ace_independent(incoming)
     live_arrays = _ace_live_arrays(st, st._owners)
@@ -291,6 +401,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     end
     current = _ace_prepare_payload(st, saved.current)
     phase = NamedTuple{phase_fields}(Tuple(getproperty(saved, name) for name in phase_fields))
+    transitioned && _ace_replay_neumann_transition(st, current, phase)
     _ace_phase_check(st, current, saved.history, phase)
     _ace_checkpoint_chronology(phase, current, saved.history)
     return current, phase
@@ -345,7 +456,8 @@ function _ace_restore_locked!(
         typeof(destination) === typeof(replacement) ||
             throw(ArgumentError("adaptive composite restore particle replacement type differs"))
     end
-    _ace_prepared(st, current, prepared, public_phi, history)
+    transition = get(phase, :neumann_transition, nothing)
+    _ace_prepared(st, current, prepared, public_phi, history; transition)
     for (destination, replacement) in zip(species, prepared)
         _publish_particle_replacement!(destination, replacement)
         destination.q, destination.m = replacement.q, replacement.m
@@ -391,6 +503,9 @@ function load_checkpoint!(
 end
 function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     mesh = st.mesh
+    if st._neumann_transition !== nothing
+        return "outward Neumann displacement $(st.neumann_flux) after one completed-state change"
+    end
     if st.neumann_flux !== nothing
         return "fixed outward Neumann displacement $(st.neumann_flux), periodic axes $(mesh.periodic_axes), fixed voltage $(_ace_electrode_active(st))"
     end

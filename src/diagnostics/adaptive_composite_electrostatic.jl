@@ -167,21 +167,13 @@ function _ace_diagnostics_ready(
     flux = _ace_flux(state, raw)
     boundary = st.mesh.boundary
     net_wall_charge = _CompositeQ[reaction[i] + source.tail[i] for i in boundary]
-    history =
-        state.step_report === nothing ? st._history :
-        (
-            epoch_start_time = st.epoch_start_time,
-            epoch_start_step = st.epoch_start_step,
-            global_time = st.time,
-            global_step = st.step,
-            last_dt = st.last_dt,
-            state = _ace_physical_payload(state, st),
-        )
-    K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     phase = _ace_phase(st)
+    history = state.step_report === nothing ? _ace_retained_history(phase, st._history) :
+              _ace_physical_history(st, state)
+    K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     electrode_work = _ace_electrode_cumulative(phase, state)
     diagnostics = merge(
-        phase,
+        _ace_phase(st; include_transition = false),
         (
             mesh = st.mesh,
             phi = st.phi,
@@ -204,7 +196,10 @@ function _ace_diagnostics_ready(
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = K + U - st.initial_energy - electrode_work - st.physical_defect - st.mesh_work,
+            accounting_defect = _ace_without_neumann_exchange(
+                K + U - st.initial_energy - electrode_work - st.physical_defect - st.mesh_work,
+                phase,
+            ),
             solve_report = state.solve_report,
             last_step_report = state.step_report,
             last_physical_step = history,
@@ -266,7 +261,19 @@ function _ace_diagnostics_ready(
             ),
         )
     end
-    return deepcopy(diagnostics)
+    return deepcopy(merge(diagnostics, _ace_neumann_transition_observation(st)))
+end
+
+function _ace_neumann_transition_observation(st)
+    transition = st._neumann_transition
+    transition === nothing && return (;)
+    return (neumann_transition = (;
+        time = transition.before.global_time,
+        step = transition.before.global_step,
+        before_flux = transition.before_flux,
+        after_flux = st.neumann_flux,
+        transition.report...,
+    ),)
 end
 
 function _ace_neumann_traces(st, flux)
@@ -314,16 +321,9 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
     interior = _ace_flux(state, raw)
     epsilon = state.operator.permittivity
     seams = _ace_seam_fluxes(mesh, raw, epsilon)
-    history =
-        state.step_report === nothing ? st._history :
-        (
-            epoch_start_time = st.epoch_start_time,
-            epoch_start_step = st.epoch_start_step,
-            global_time = st.time,
-            global_step = st.step,
-            last_dt = st.last_dt,
-            state = _ace_physical_payload(state, st),
-        )
+    phase = _ace_phase(st)
+    history = state.step_report === nothing ? _ace_retained_history(phase, st._history) :
+              _ace_physical_history(st, state)
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     mean_field =
         _acq_box_field(mesh, raw, ntuple(_ -> zero(_CompositeQ), D), map(_exact_rational, mesh.L))
@@ -333,7 +333,7 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         mesh.periodic ? (harmonic_mean_field = mean_field,) :
         (volume_mean_electric_field = mean_field,)
     diagnostics = merge(
-        _ace_phase(st),
+        _ace_phase(st; include_transition = false),
         (;
             boundary = :periodic,
             mesh = mesh,
@@ -355,7 +355,10 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+            accounting_defect = _ace_without_neumann_exchange(
+                K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+                phase,
+            ),
             solve_report = state.solve_report,
             last_step_report = state.step_report,
             transport = state.transport,
@@ -377,5 +380,5 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         )
         diagnostics = merge(diagnostics, (; dielectric))
     end
-    return deepcopy(diagnostics)
+    return deepcopy(merge(diagnostics, _ace_neumann_transition_observation(st)))
 end
