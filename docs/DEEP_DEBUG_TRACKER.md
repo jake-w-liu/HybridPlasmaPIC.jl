@@ -114,6 +114,12 @@ keyed position draws map into the strict rectangle interior. The inner schema
 15 records the original bounds and replays the grouped openings. The Ohmic
 envelope retains schema 13.
 [Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+Adaptive source schema 16 stages piecewise-linear Cartesian temperature
+on that same launch path. Metered source count and carry still come from
+the independent flux law. The opening samples the represented knot data
+with exact times and replays the existing keyed velocities and positions.
+Direct mixed-flux, temperature, patch and grouped replay qualification
+remains open.
 A subsequent adaptive Hall candidate evaluates capped scalar Spitzer
 diffusivity from post-Joule electron heat. Its fixed timestep bound uses
 the configured maximum diffusivity. Schemas 22–24 replay the paired heat

@@ -516,6 +516,16 @@ patch, including when an interval touches a PEC edge or periodic seam.
 Explicit bounds for the whole face use the original full-face path.
 
 The Cartesian `temperature` components are positive thermal energies.
+Use a fixed triple or a piecewise-linear profile such as
+`temperature=(times=(0, 1), values=((1, 2, 2), (2, 3, 4)))`.
+A profile requires at least two finite, nonnegative, strictly increasing
+knots and one positive Cartesian temperature triple per knot. The knot
+times are exact and the temperatures at the knots are stored in grid
+precision. A launch interpolates those values exactly at its inner
+opening time `(k-1)*h`. Before the first knot and after the last knot it
+uses the corresponding endpoint triple. Every birth in that source and
+opening uses the same triple. The source's flux still controls its quota.
+
 The inward normal speed follows the flux-weighted half-Maxwellian.
 Tangential speeds follow centered Gaussian components shifted by optional
 `drift` in increasing tangential-axis order. The default drift is zero
@@ -638,8 +648,12 @@ and uses the same opening-window receipt for scalar and profiled sources.
 Restore reconstructs the area and interior rounding from those bounds and
 replays the original keyed positions and velocities. A reservoir that uses
 only full-face sources keeps schema 12 for scalar flux or 14 for profiled
-flux, including explicit full-face bounds. Active conductivity keeps the
-schema 13 envelope around the particle and source state. Regridding
+flux, including explicit full-face bounds. A source with profiled
+`temperature` uses schema 16, including when its flux is profiled or its
+position is restricted to a patch. The schema binds the thermal knots
+and verifies the latest evaluated temperatures and every retained keyed
+birth. Active conductivity keeps the schema 13 envelope around the
+particle and source state. Regridding
 preserves the source clock, patch geometry, birth ordinals and keyed
 samples and redeposits the net collector charge on the new mesh.
 
@@ -649,7 +663,9 @@ mixed-axis capture and work, tangential drift and Galilean heat transfer,
 grouped retry, capture across refinement, and raw and archive continuation
 remains open. Thermal inflow also needs independent face-position and
 velocity statistics, grouped/single history comparisons, opposing and
-adjacent opening contacts, tied receivers, periodic wraps, late rejection
+adjacent opening contacts, tied receivers, periodic wraps, exact temperature at
+knots and interval openings, held endpoints, rejection of changed thermal
+profiles on restart, and late rejection
 and restart qualification. Restricted patches also need independent
 area/count and position checks with mixed source types, a periodic tangent,
 a narrow representable interval, regrid, and changed-bound rejection.

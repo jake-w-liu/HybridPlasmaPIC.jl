@@ -178,7 +178,9 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 **Current state:** Vacuum conductivity and ADE PML exist. Bounded 1D3V charged Yee composes a transverse layer with terminal capture or a drift policy for one or several exact arrival groups. Prescribed both-face inflow uses the inverse stationary capture row, advances newborns through all live intervals and retains monotone IDs and signed reservoir work in schema 7. The thermal policy uses a fixed exact flux schedule, keyed inward Rayleigh and tangential Gaussian draws, and schema-8 inventory and sample replay. Runtime, broader inflow laws, reflection and general plasma exits remain open. [Kinetic inflow](YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow). [Charged layer](YEE_TRANSVERSE_CONDUCTIVE_PIC.md) · [Capture](YEE_TERMINAL_CAPTURE.md).
 
 The adaptive PEC collector schedules area-weighted thermal births at every
-inner interval and preserves draws and carry in schema 12.
+inner interval and preserves draws and carry in schema 12. Schema 14 binds
+piecewise-linear flux, schema 15 binds a rectangular face patch, and staged
+schema 16 evaluates piecewise-linear temperature at the original opening.
 [Adaptive inflow](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
 
 **Read/change canonical owners:** `src/models/yee_pml.jl`, `src/models/yee_conductive_layer.jl`, `src/models/yee_electromagnetic_pic.jl`, `src/models/adaptive_yee_emission.jl`, `src/models/adaptive_yee_emission_thermal.jl`, `src/io/yee_pml_checkpoint.jl`, `src/io/yee_electromagnetic_checkpoint.jl`, `src/io/adaptive_yee_empic_checkpoint.jl`.
