@@ -281,6 +281,27 @@ function _ace_boundary_transition_observation(st)
     series = st._neumann_series
     if series !== nothing
         latest, regrid = series.latest, series.regrid
+        if _ace_composed_series(series)
+            regrid_profile = if regrid === nothing
+                nothing
+            else
+                (transition_count = regrid.transition_count, flux = regrid.flux, corners = regrid.corners)
+            end
+            return (
+                boundary_transition = (;
+                    time = latest.time,
+                    step = latest.step,
+                    latest.before_flux,
+                    latest.after_flux,
+                    latest.before_corners,
+                    latest.after_corners,
+                    latest.report...,
+                    count = series.count,
+                    cumulative = _ace_neumann_totals(series),
+                    last_regrid_profile = regrid_profile,
+                ),
+            )
+        end
         return (
             neumann_transition = (;
                 time = latest.time,

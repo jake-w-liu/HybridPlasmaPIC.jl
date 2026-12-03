@@ -340,8 +340,10 @@ cumulative signed work, the change count, and the profile of the last
 regrid. Transition exchange stays separate from physical-step and mesh work.
 
 An invalid profile, gauge incompatibility or failed solve preserves the old
-state and does not advance the change count. New changes use raw and archive
-schema 11 of `:neumann_series_adaptive_composite_es`. Restore into a target
+state and does not advance the change count. Neumann-only changes use raw and
+archive schema 11 of `:neumann_series_adaptive_composite_es`. Changes
+composed with corner-voltage updates use the boundary series described
+below. Restore into a target
 configured with the final profile and matching domain, solver and material.
 The retained latest transition replays both original Gauss fields, its work
 and the represented clock. The latest regrid performed in a series retains
@@ -427,25 +429,42 @@ Independent runtime, range, scientific and resource qualification are open.
 ### Completed-state corner voltage change
 
 Call `set_electrode_corners!(st, species, new_corners)` to change an active
-multi-affine conductor profile once before the first regrid. Both corner
-tuples must be admissible active profiles. The Neumann profile stays fixed
-through that run. The setter admits the new field and work before publishing
-the corner tuple, and accepts an identical active tuple as a no-op.
+multi-affine conductor profile at a completed state, including after
+earlier updates and compatible regrids. Both corner tuples must be
+admissible active profiles. This setter leaves the Neumann profile fixed
+for its transition and accepts an identical active tuple as a no-op.
+`set_electrostatic_boundary_profiles!(st, species, flux, corners)` changes
+both profiles in one solve at the same physical clock.
 The represented particles, mesh and physical clock stay at the accepted
 boundary. Ordinary physical steps and compatible regrids can follow.
 
 The `electrode_transition` diagnostic separates the conductor and free-row
 work from the electrode reference jump. It also checks the alternative
 pairing of the potential change with the fixed volume and Neumann load
-and the average boundary and free residuals. Raw and archive schema 12
-retain the old profile and physical receipt and the new field and work.
-A restore target uses the final corner tuple. The replay verifies the
-prior step against its own original voltage.
+and the average boundary and free residuals. An isolated first corner
+change before a regrid retains schema 12 and its original payload.
 
-Hosted qualification remains open for an affine voltage change with a
-full dielectric tensor, a uniform vacuum voltage offset under fixed
-nonzero charge, late-solve rollback, and raw and archive continuation
-before and after a regrid.
+Composed and repeated corner changes use raw and archive schema 13.
+The `boundary_transition` diagnostic records the old and new corner and
+Neumann profiles, their signed work, the electrode reference jump and
+the same simultaneous exchange paired with the mean Neumann load.
+The reference jump stays outside physical-step electrode work. A restore
+target uses both final profiles. The latest transition, the most recent
+retained physical step and latest regrid each replay with their own
+coefficients and profiles. Earlier boundary work remains in the same
+exact folded prefix. Older schemas remain readable and are extended
+using their historical profiles on subsequent changes.
+
+Hosted qualification remains open for a mixed Neumann and corner change
+with a full dielectric tensor, a uniform vacuum voltage offset under
+fixed nonzero charge, late-solve rollback and raw and archive continuation
+with interleaved steps and regrids. Include a unit square with
+`ε=[2 1; 1 3]`, x-side conductors and y-side Neumann faces. At zero
+volume charge, change the affine potential from `x` to `2x` together
+with their resulting outward y-face profiles. The exact field energies
+are 1 and 4, and the simultaneous Neumann work cancels between the two
+y faces. Sequential updates need separate intermediate source work
+while reaching the same final field.
 
 ## Piecewise-constant relative permittivity
 

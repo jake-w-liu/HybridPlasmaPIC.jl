@@ -626,7 +626,7 @@ export CartesianAMRHierarchy,
     AdaptiveCompositeESRegridReport,
     composite_electric_field
 export composite_electrostatic_diagnostics, patch_electric_field, set_neumann_flux!
-export set_electrode_corners!
+export set_electrode_corners!, set_electrostatic_boundary_profiles!
 export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export AdaptiveMaxwellVacuum, adaptive_maxwell_diagnostics

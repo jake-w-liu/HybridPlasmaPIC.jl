@@ -961,6 +961,7 @@ function _ace_phase_check(
     source = nothing,
     prior_source = nothing,
     flux = st.neumann_flux,
+    corners = st.electrode_corners,
 ) where {D,T}
     t, n, h = phase.time, phase.step, phase.last_dt
     et, en = phase.epoch_start_time, phase.epoch_start_step
@@ -1009,7 +1010,7 @@ function _ace_phase_check(
     transition = _ace_single_boundary_transition(phase)
     transition_step = transition === nothing ? 0 : transition.before.global_step
     if series !== nothing
-        _ace_series_phase(phase, series, history, flux, T)
+        _ace_series_phase(phase, series, history, flux, corners, T)
     elseif transition !== nothing
         0 <= transition_step <= en &&
             (transition_step != en || isequal(transition.before.global_time, et)) ||
@@ -1500,17 +1501,21 @@ function _ace_physical_history(st, state)
     )
 end
 
-function _ace_neumann_change(st, mesh, before, after)
+function _ace_neumann_change(st, mesh, before, after; corners = st.electrode_corners)
     any(mesh.neumann_axes) && !isequal(before, after) ||
         throw(ArgumentError("adaptive composite transition requires a changed Neumann profile"))
     if _camr_has_gauge(mesh)
         _acq_neumann_total(mesh, before) == _acq_neumann_total(mesh, after) ||
             throw(ArgumentError("gauged Neumann transition changed total outward displacement"))
     end
-    return _ace_operator(st, mesh, after)
+    return _ace_operator(st, mesh, after; corners)
 end
 
-function _ace_boundary_work(old, new_operator, new_phi, source; voltage = false)
+function _ace_boundary_work(
+    old, new_operator, new_phi, source;
+    voltage::Bool = false,
+    composed::Bool = false,
+)
     mesh = old.mesh
     before, after = old.operator, new_operator
     u0 = _acq_master_potential(mesh, old.phi)
@@ -1543,62 +1548,92 @@ function _ace_boundary_work(old, new_operator, new_phi, source; voltage = false)
         residual_work,
         electrode_reference_jump,
     )
-    voltage || return exchange
-    isequal(n0, n1) && iszero(neumann_work) ||
-        throw(ArgumentError("adaptive composite voltage change altered its Neumann load"))
+    voltage || composed || return exchange
+    if voltage
+        isequal(n0, n1) && iszero(neumann_work) ||
+            throw(ArgumentError("adaptive composite voltage change altered its Neumann load"))
+    end
     source_potential_pairing = sum(eachindex(u0); init = z) do i
-        flux = n0 === nothing ? z : n0[i]
-        (u1[i] - u0[i]) * (source.total[i] - flux)
+        previous = n0 === nothing ? z : n0[i]
+        next = n1 === nothing ? z : n1[i]
+        (u1[i] - u0[i]) * (source.total[i] - (previous + next) / 2)
     end
     voltage_pairing = sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.boundary; init = z)
     residual_pairing = sum(i -> (u1[i] - u0[i]) * (r1[i] + r0[i]) / 2, mesh.free; init = z)
     field_after - field_before == source_potential_pairing + voltage_pairing + residual_pairing ||
-        throw(ArgumentError("adaptive composite reciprocal voltage pairing does not close"))
+        throw(ArgumentError("adaptive composite reciprocal boundary pairing does not close"))
     return (; exchange..., source_potential_pairing, voltage_pairing, residual_pairing)
 end
 
-_ace_neumann_count(st) =
-    st._neumann_series === nothing ? Int(st._neumann_transition !== nothing) :
-    st._neumann_series.count
+_ace_composed_series(::Nothing) = false
+_ace_composed_series(series) = haskey(series.latest, :before_corners)
 
-function _ace_series_history(st, old, count)
+function _ace_legacy_boundary(st)
+    voltage = st._electrode_transition
+    return voltage === nothing ? st._neumann_transition : voltage
+end
+
+function _ace_boundary_count(st)
+    series = st._neumann_series
+    return series === nothing ? Int(_ace_legacy_boundary(st) !== nothing) : series.count
+end
+
+function _ace_series_history(
+    st, old, count; composed::Bool = _ace_composed_series(st._neumann_series),
+)
     history = old.step_report === nothing ? st._history : _ace_physical_history(st, old)
-    if history !== nothing
-        haskey(history, :neumann_flux) && return history
-        profile = (neumann_flux = deepcopy(st.neumann_flux), transition_count = count)
-        return merge(history, profile)
+    flux, corners = st.neumann_flux, st.electrode_corners
+    if history === nothing
+        legacy = _ace_legacy_boundary(st)
+        legacy !== nothing && 0 < st.step == legacy.before.global_step || return nothing
+        history = legacy.before
+        count = 0
+        flux = get(legacy, :before_flux, flux)
+        corners = get(legacy, :before_corners, corners)
     end
-    legacy = st._neumann_transition
-    if legacy !== nothing && 0 < st.step == legacy.before.global_step
-        profile = (neumann_flux = deepcopy(legacy.before_flux), transition_count = 0)
-        return merge(legacy.before, profile)
+    if !haskey(history, :neumann_flux)
+        profile = (neumann_flux = deepcopy(flux), transition_count = count)
+        history = merge(history, profile)
     end
-    return nothing
+    if composed && !haskey(history, :electrode_corners)
+        history = merge(history, (electrode_corners = corners,))
+    end
+    return history
 end
 
 function _ace_series_prefix(st)
     st._neumann_series === nothing || return _ace_neumann_totals(st._neumann_series)
-    legacy = st._neumann_transition
+    legacy = _ace_legacy_boundary(st)
     values = map(_ACE_NEUMANN_FOLD) do key
         legacy === nothing ? zero(_CompositeQ) : getproperty(legacy.report, key)
     end
     return NamedTuple{_ACE_NEUMANN_FOLD}(values)
 end
 
-function _ace_series_regrid(st, count)
-    st._neumann_series === nothing || return st._neumann_series.regrid
-    iszero(st.regrid_count) && return nothing
-    # The older checkpoint layouts stored the receipt without either field.
-    return (
-        transition_count = count,
-        flux = deepcopy(st.neumann_flux),
-        before = nothing,
-        after_phi = nothing,
-        after_solve_report = nothing,
-    )
+function _ace_series_regrid(st, count, composed)
+    series = st._neumann_series
+    regrid = if series !== nothing
+        series.regrid
+    elseif iszero(st.regrid_count)
+        nothing
+    else
+        # Older schemas stored the receipt without either field.
+        (
+            transition_count = count,
+            flux = deepcopy(st.neumann_flux),
+            before = nothing,
+            after_phi = nothing,
+            after_solve_report = nothing,
+        )
+    end
+    if composed && regrid !== nothing && !haskey(regrid, :corners)
+        return merge(regrid, (corners = st.electrode_corners,))
+    end
+    return regrid
 end
 
-function _ace_series_phase(phase, series, history, flux, ::Type{T}) where {T}
+function _ace_series_phase(phase, series, history, flux, corners, ::Type{T}) where {T}
+    composed = _ace_composed_series(series)
     latest = series.latest
     t, n, h = latest.time, latest.step, latest.last_dt
     n isa Int &&
@@ -1611,6 +1646,7 @@ function _ace_series_phase(phase, series, history, flux, ::Type{T}) where {T}
         (n == phase.epoch_start_step) == isequal(t, phase.epoch_start_time) &&
         0 <= latest.regrid_count <= phase.regrid_count &&
         isequal(latest.after_flux, flux) &&
+        (!composed || isequal(latest.after_corners, corners)) &&
         (iszero(n) ? isequal(t, zero(T)) && isequal(h, zero(T)) : _stored_positive(h) && h <= t) &&
         (n != phase.step || isequal(h, phase.last_dt)) ||
         throw(ArgumentError("adaptive composite Neumann series chronology differs"))
@@ -1625,12 +1661,14 @@ function _ace_series_phase(phase, series, history, flux, ::Type{T}) where {T}
     else
         regrid !== nothing &&
             regrid.transition_count == series.count &&
-            isequal(regrid.flux, flux) ||
+            isequal(regrid.flux, flux) &&
+            (!composed || isequal(regrid.corners, corners)) ||
             throw(ArgumentError("adaptive composite regrid lost its Neumann series epoch"))
     end
     if regrid !== nothing && regrid.transition_count == series.count - 1
-        isequal(regrid.flux, latest.before_flux) ||
-            throw(ArgumentError("regrid profile differs from its Neumann epoch"))
+        isequal(regrid.flux, latest.before_flux) &&
+            (!composed || isequal(regrid.corners, latest.before_corners)) ||
+            throw(ArgumentError("regrid profile differs from its boundary epoch"))
     end
     if history !== nothing
         count = history.transition_count
@@ -1639,11 +1677,13 @@ function _ace_series_phase(phase, series, history, flux, ::Type{T}) where {T}
             (n == phase.step ? count < series.count : count == series.count) ||
             throw(ArgumentError("adaptive composite physical receipt has an invalid profile count"))
         if count == series.count
-            isequal(history.neumann_flux, flux) ||
-                throw(ArgumentError("physical receipt has the wrong active Neumann profile"))
+            isequal(history.neumann_flux, flux) &&
+                (!composed || isequal(history.electrode_corners, corners)) ||
+                throw(ArgumentError("physical receipt has the wrong active boundary profile"))
         elseif count == series.count - 1
-            isequal(history.neumann_flux, latest.before_flux) ||
-                throw(ArgumentError("physical receipt differs from preceding Neumann profile"))
+            isequal(history.neumann_flux, latest.before_flux) &&
+                (!composed || isequal(history.electrode_corners, latest.before_corners)) ||
+                throw(ArgumentError("physical receipt differs from preceding boundary profile"))
         end
     end
     return nothing
@@ -1669,58 +1709,77 @@ function set_neumann_flux!(
         oldsource = _ace_ready(st, species)
         profile = _ace_neumann_configuration(st.mesh, flux)
         isequal(profile, st.neumann_flux) && return st
-        st._electrode_transition === nothing || throw(
-            ArgumentError("adaptive composite Neumann changes require a fixed electrode profile"),
-        )
-        count = _ace_neumann_count(st)
-        next_count = Base.checked_add(count, 1)
-        old = st._state
-        operator = _ace_neumann_change(st, st.mesh, st.neumann_flux, profile)
-        private = _ace_copy(old.species, Val(D), T)
-        state, source = _ace_physical(st, st.mesh, private; flux = profile, operator)
-        source.total == oldsource.total ||
-            throw(ArgumentError("adaptive composite Neumann change altered the volume source"))
-        latest = (
-            time = st.time,
-            step = st.step,
-            last_dt = st.last_dt,
-            regrid_count = st.regrid_count,
-            before_flux = deepcopy(st.neumann_flux),
-            after_flux = deepcopy(profile),
-            before = _ace_physical_payload(old, st; step_receipt = false),
-            after_phi = copy(state.phi),
-            after_solve_report = deepcopy(state.solve_report),
-            report = _ace_boundary_work(old, operator, state.phi, source),
-        )
-        series = (
-            count = next_count,
-            prefix = _ace_series_prefix(st),
-            latest = latest,
-            regrid = _ace_series_regrid(st, count),
-        )
-        history = _ace_series_history(st, old, count)
-        phase = merge(
-            _ace_phase(st; include_transition = false),
-            (epoch_start_time = st.time, epoch_start_step = st.step, neumann_series = series),
-        )
-        phi = copy(state.phi)
-        configuration = _ace_configuration(st, profile)
-        _ace_physical_values(st, state, source; flux = profile)
-        _ace_phase_check(st, state, history, phase; source, flux = profile)
-        _ace_prepared(st, state, species, phi, history; series)
-        st.neumann_flux, st._configuration = profile, configuration
-        return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
+        return _ace_set_boundary_series!(st, species, oldsource, profile, st.electrode_corners)
     finally
         _ace_release(st)
     end
 end
 
+function _ace_set_boundary_series!(
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    species,
+    oldsource,
+    flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
+    corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
+) where {D,T}
+    count = _ace_boundary_count(st)
+    composed = st._electrode_transition !== nothing ||
+               _ace_composed_series(st._neumann_series) ||
+               !isequal(corners, st.electrode_corners)
+    next_count = Base.checked_add(count, 1)
+    old = st._state
+    old isa _AdaptiveCompositePhysical{D,T} ||
+        throw(ArgumentError("call init! before changing adaptive composite boundary profiles"))
+    operator = if isequal(flux, st.neumann_flux)
+        _ace_operator(st, st.mesh, flux; corners)
+    else
+        _ace_neumann_change(st, st.mesh, st.neumann_flux, flux; corners)
+    end
+    private = _ace_copy(old.species, Val(D), T)
+    state, source = _ace_physical(st, st.mesh, private; flux, operator)
+    source.total == oldsource.total ||
+        throw(ArgumentError("adaptive composite boundary change altered the volume source"))
+    latest = (
+        time = st.time,
+        step = st.step,
+        last_dt = st.last_dt,
+        regrid_count = st.regrid_count,
+        before_flux = deepcopy(st.neumann_flux),
+        after_flux = deepcopy(flux),
+        before = _ace_physical_payload(old, st; step_receipt = false),
+        after_phi = copy(state.phi),
+        after_solve_report = deepcopy(state.solve_report),
+        report = _ace_boundary_work(old, operator, state.phi, source; composed),
+    )
+    if composed
+        latest = merge(latest, (before_corners = st.electrode_corners, after_corners = corners))
+    end
+    series = (
+        count = next_count,
+        prefix = _ace_series_prefix(st),
+        latest = latest,
+        regrid = _ace_series_regrid(st, count, composed),
+    )
+    history = _ace_series_history(st, old, count; composed)
+    phase = merge(
+        _ace_phase(st; include_transition = false),
+        (epoch_start_time = st.time, epoch_start_step = st.step, neumann_series = series),
+    )
+    phi = copy(state.phi)
+    configuration = _ace_configuration(st, flux; corners)
+    _ace_physical_values(st, state, source; flux)
+    _ace_phase_check(st, state, history, phase; source, flux, corners)
+    _ace_prepared(st, state, species, phi, history; series)
+    st.neumann_flux, st.electrode_corners, st._configuration = flux, corners, configuration
+    return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
+end
+
 """
     set_electrode_corners!(st::AdaptiveCompositeElectrostaticPIC, species, corners)
 
-Change an active multi-affine conductor profile once at a completed state
-before the first regrid. Both the old and new corner tuples must represent
-active conductor profiles. Keep the particles, physical time and Neumann
+Change an active multi-affine conductor profile at a completed state,
+including after a previous boundary change or regrid. Both the old and new
+corner tuples must represent active conductor profiles. Keep the particles, physical time and Neumann
 condition fixed. The new field records the signed conductor and residual
 exchange. Reapplying the same canonical profile leaves the phase intact.
 """
@@ -1738,11 +1797,9 @@ function set_electrode_corners!(
             ArgumentError("adaptive composite voltage change needs two active corner profiles"),
         )
         isequal(profile, previous) && return st
-        iszero(st.regrid_count) &&
-            st._electrode_transition === nothing &&
-            st._neumann_transition === nothing &&
-            st._neumann_series === nothing ||
-            throw(ArgumentError("adaptive composite permits one voltage change before regridding"))
+        if !iszero(st.regrid_count) || _ace_boundary_count(st) != 0
+            return _ace_set_boundary_series!(st, species, oldsource, st.neumann_flux, profile)
+        end
         old = st._state
         operator = _ace_operator(st, st.mesh; corners = profile)
         private = _ace_copy(old.species, Val(D), T)
@@ -1771,6 +1828,32 @@ function set_electrode_corners!(
         _ace_prepared(st, state, species, phi, nothing; voltage)
         st.electrode_corners, st._configuration = profile, configuration
         return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, nothing, phase)
+    finally
+        _ace_release(st)
+    end
+end
+
+"""
+    set_electrostatic_boundary_profiles!(st, species, flux, corners)
+
+Change the outward Neumann and conductor corner profiles in one completed-state
+transition. The profiles follow the initialization and individual setter
+rules. A single solve at fixed particle positions records both exchanges.
+"""
+function set_electrostatic_boundary_profiles!(
+    st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector, flux, corners,
+)
+    _ace_acquire(st)
+    try
+        oldsource = _ace_ready(st, species)
+        next_flux = _ace_neumann_configuration(st.mesh, flux)
+        next_corners = _ace_corner_configuration(st.mesh, corners)
+        same_flux = isequal(next_flux, st.neumann_flux)
+        same_corners = isequal(next_corners, st.electrode_corners)
+        same_flux && same_corners && return st
+        same_corners || (st.electrode_corners !== nothing && next_corners !== nothing) ||
+            throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
+        return _ace_set_boundary_series!(st, species, oldsource, next_flux, next_corners)
     finally
         _ace_release(st)
     end
@@ -1940,6 +2023,9 @@ function _ace_regrid!(
             after_phi = copy(state.phi),
             after_solve_report = deepcopy(state.solve_report),
         )
+        if _ace_composed_series(series)
+            witness = merge(witness, (corners = st.electrode_corners,))
+        end
         series = merge(series, (; regrid = witness))
         phase = merge(phase, (; neumann_series = series))
     end
