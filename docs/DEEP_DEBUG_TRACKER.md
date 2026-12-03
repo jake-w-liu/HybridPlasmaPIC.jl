@@ -92,6 +92,10 @@ exact anchor budget across markers. Raw and archive writes replay the
 detached checkpoint once through the canonical writer. Hosted runtime and
 allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+Mapped shear and gyrokinetic restore still admit the original storage
+graphs before detachment. The detached payload now runs the field replay
+once and passes its admitted populations directly to preparation.
+[Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
 The bounded 1D3V Yee integration also stages independent passive restitution
 at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
