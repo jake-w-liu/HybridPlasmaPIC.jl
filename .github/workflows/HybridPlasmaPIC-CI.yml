@@ -62,26 +62,29 @@ jobs:
         with:
           version: '1.12'
       - uses: julia-actions/cache@v2
-      - name: Run real MPI regression smoke test
-        # Eight ranks reached 20 minutes with passing checkpoint/moment tests;
-        # leave a bounded window for the complete collection regression suite.
+      - name: Instantiate MPI smoke environment
+        id: mpi-smoke-setup
+        timeout-minutes: 20
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      - name: Run real MPI core regressions
         timeout-minutes: ${{ matrix.ranks == 8 && 40 || 20 }}
         env:
           MPI_RANKS: ${{ matrix.ranks }}
+          JULIA_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
         run: |
           set -euo pipefail
-          julia --project=. -e '
-            using Pkg
-            Pkg.instantiate()
-            import MPI
-            mpiexec = MPI.mpiexec()
-            mpiexec === nothing && error("MPI launcher unavailable")
-            n = parse(Int, get(ENV, "MPI_RANKS", "2"))
-            n in (2, 4, 8) || error("Unsupported MPI rank matrix size: $n")
-            cmd = `$mpiexec -n $n $(Base.julia_cmd()) --project=$(pwd()) test/test_mpi_multirank.jl`
-            @info "running MPI smoke" ranks=n cmd=string(cmd)
-            run(cmd)' > mpi-smoke.log 2>&1
-          cat mpi-smoke.log
+          julia --project=. tools/ci_mpi_smoke.jl core 2>&1 | tee mpi-smoke.log
+      - name: Run real MPI evolving-pressure regressions
+        if: ${{ !cancelled() && steps.mpi-smoke-setup.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          MPI_RANKS: ${{ matrix.ranks }}
+          JULIA_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          julia --project=. tools/ci_mpi_smoke.jl pressure 2>&1 | tee mpi-smoke-pressure.log
       - name: Prepare distributed FFT environment
         id: distributed-fft-setup
         timeout-minutes: ${{ matrix.ranks == 8 && 30 || 20 }}
@@ -119,6 +122,7 @@ jobs:
           name: mpi-smoke-log-${{ matrix.ranks }}-ranks
           path: |
             mpi-smoke.log
+            mpi-smoke-pressure.log
             distributed-fft-setup.log
             distributed-fft-core.log
             distributed-fft-metadata.log
