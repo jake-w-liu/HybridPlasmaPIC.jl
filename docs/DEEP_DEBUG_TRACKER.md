@@ -147,6 +147,13 @@ at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
 retain schema 10.
 [Bounded Yee wall contract](YEE_TERMINAL_CAPTURE.md#passive-normal-restitution).
+Staged schema 12 lifts the one-contact limit for closed bounded Yee when
+explicitly requested. It replays exact drift legs and their three current
+components. Passive contacts use exact intermediate velocities and an
+independent represented loss check at the sole final normal-velocity store.
+Direct three-hit, mixed-coefficient, rollback and restart qualification
+remains open.
+[Multiple Yee wall contacts](YEE_TERMINAL_CAPTURE.md#bounded-multiple-wall-contacts).
 Adaptive Yee thermal inflow also stages rectangular regions on PEC faces.
 The exact rectangular area drives scalar or time-profiled flux and the two
 keyed position draws map into the strict rectangle interior. The inner schema

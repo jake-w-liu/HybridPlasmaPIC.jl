@@ -11,11 +11,11 @@ end
 
 function _ye_record_reflection!(
     contacts::Vector{_YeeEMMultiReflectionContact},
-    contact,
-    mass,
-    incoming,
-    ideal,
-    outgoing,
+    contact::_YeeEMSpecularContact,
+    mass::_YeeLayerQ,
+    incoming::_YeeLayerQ,
+    ideal::_YeeLayerQ,
+    outgoing::Union{Nothing,_YeeLayerQ},
 )
     wall_heat = mass * (incoming^2 - ideal^2) / 2
     rounding = outgoing === nothing ? zero(ideal) : mass * (outgoing^2 - ideal^2) / 2
@@ -226,7 +226,8 @@ function _ye_specular_drift!(
     finish = [ps.x[1] for ps in candidates]
     yee_longitudinal_impulse!(out[1], species, start, finish, st.g, workspace; shape = st.shape)
     _yee_store_transverse_impulse!(out, transverse, T)
-    return legs === nothing ? contacts : (; contacts, legs)
+    legs === nothing && return contacts
+    return (contacts = contacts::Vector{_YeeEMMultiReflectionContact}, legs = legs)
 end
 
 function _ye_specular_snapshot(
@@ -234,7 +235,11 @@ function _ye_specular_snapshot(
     time::T,
     fields,
     species,
-    contacts,
+    contacts::Union{
+        Vector{_YeeEMSpecularContact},
+        Vector{_YeeEMRestitutionContact},
+        _YeeEMMultiReflectionTrace,
+    },
 ) where {C,R,T}
     opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
     positions = Vector{T}[collect(ps.x[1]) for ps in species]

@@ -263,6 +263,11 @@ const _YeeEMReflectionLeg = @NamedTuple{
     normal::_YeeLayerQ,
 }
 
+const _YeeEMMultiReflectionTrace = @NamedTuple{
+    contacts::Vector{_YeeEMMultiReflectionContact},
+    legs::Vector{_YeeEMReflectionLeg},
+}
+
 struct _YeeEMMultiReflectionReceipt{T}
     time::T
     fields::YeeFields{1,T}

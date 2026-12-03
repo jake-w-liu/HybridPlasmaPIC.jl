@@ -110,7 +110,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P00](#p00).
 
-**Current state:** The November parser and compiler blockers were repaired. Published December revision `bfb7785d` passed all 31 GitHub jobs, and new staged changes continue through exact-revision qualification. [Current CI evidence](DEEP_DEBUG_TRACKER.md#current-progress).
+**Current state:** The November parser and compiler blockers were repaired. Published revision `537efb81` passed all 38 qualification jobs, and new staged changes continue through exact-revision qualification. [Current CI evidence](DEEP_DEBUG_TRACKER.md#current-progress).
 
 **Read/change canonical owners:** `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/implementation-essentials.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`.
 
@@ -370,7 +370,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around specular or staged stationary and rotating diffuse thermal contacts. Schemas 5–16 retain particle phase and wall receipts. Hosted verification, coupled equilibria, solid axis, changing wall geometry, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
+**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around stationary specular, passive restitution or diffuse thermal contacts. Each diffuse face may rotate independently. Schemas 5–28 retain particle phase and wall receipts. Hosted verification, coupled equilibria, solid axis, changing wall geometry, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 
