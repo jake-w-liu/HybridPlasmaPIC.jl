@@ -5,12 +5,20 @@ using FFTW: fft!, plan_fft!, plan_ifft!
 
 _positive(x) = isfinite(x) && x > 0
 
-function _fft_padding(n::Int)
-    n > 0 || throw(ArgumentError("FFT sample count must be positive"))
-    word_bits = 8sizeof(Int)
-    bits = word_bits - leading_zeros(n - 1)
-    bits < word_bits - 1 || throw(ArgumentError("FFT length exceeds the Int range"))
-    return 1 << bits
+# Admit the padded ComplexF64 byte count before scanning or allocating data.
+const _FFT_ELEMENT_LIMIT = typemax(Int) ÷ sizeof(ComplexF64)
+const _FFT_PADDING_LIMIT = 1 << (8sizeof(Int) - leading_zeros(_FFT_ELEMENT_LIMIT) - 1)
+
+function _fft_sample_count(samples::Integer)
+    samples > 0 || throw(ArgumentError("FFT sample count must be positive"))
+    samples <= _FFT_PADDING_LIMIT ||
+        throw(OverflowError("padded ComplexF64 FFT workspace exceeds Int byte range"))
+    return Int(samples)
+end
+
+function _fft_padding(samples::Integer)
+    n = _fft_sample_count(samples)
+    return 1 << (8sizeof(Int) - leading_zeros(n - 1))
 end
 
 function _grid(K::Float64, dt::Float64, n::Int)
@@ -128,9 +136,10 @@ there is no exponential ansatz, frequency input or periodic time wraparound.
 """
 function volterra_field(kernel::AbstractVector, free::AbstractVector, dt::Float64)
     Base.require_one_based_indexing(kernel, free)
-    n = Int(length(free))
-    length(kernel) == n > 0 && _positive(dt) ||
+    samples = length(free)
+    length(kernel) == samples > 0 && _positive(dt) ||
         throw(ArgumentError("kernel and forcing must share a nonempty grid with finite dt > 0"))
+    n = _fft_sample_count(samples)
     top = _fft_padding(n)
     all(isfinite, kernel) && all(isfinite, free) || throw(ArgumentError("nonfinite Volterra data"))
     coeff = ComplexF64.(dt .* kernel)
@@ -189,7 +198,7 @@ end
 
 """Linear field seeded by equal absolute electron and ion density Fourier coefficients, without an initial beam perturbation."""
 function neutral_seed_field(electron, ion, beam, ne, ni, mass_ratio, K, dt; amplitude = 1e-12)
-    n = length(electron)
+    n = _fft_sample_count(length(electron))
     _grid(K, dt, n)
     n == length(ion) == length(beam) || throw(DimensionMismatch("characteristic grids differ"))
     all(_positive, (ne, ni, mass_ratio)) && isfinite(amplitude) && !iszero(amplitude) || throw(
