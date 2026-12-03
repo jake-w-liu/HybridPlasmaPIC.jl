@@ -497,6 +497,10 @@ passive law. Restore rebuilds the original opening state, replays the
 ordered legs, checks the complete contact and wall-energy receipts and
 all three stored current rows, and verifies both kicks, the completed
 field and the energy histories. A limit of one retains schema 10 or 11.
-Hosted qualification should include an elastic left-right-left path,
-unequal restitution with an elastic closing contact, opening and
-closing ties, budget exhaustion and tampered-leg rejection on restart.
+For a three-hit drift check, use unit length, duration `1/8`, opening
+position `1/4` and first-kicked normal velocity `-24`. Elastic contacts
+occur at `1/96`, `5/96` and `9/96`, in left/right/left order. The closing
+position is `3/4` before the final kick. Independently integrate each
+transverse leg and compare the longitudinal endpoint impulse. Also qualify
+unequal restitution with an elastic closing contact, opening and closing
+ties, budget exhaustion and tampered-leg rejection on restart.
