@@ -1084,8 +1084,9 @@ function _ace_phase_check(
     transition = _ace_single_boundary_transition(phase)
     witness = get(phase, :regrid_witness, nothing)
     if witness !== nothing
-        series === nothing && transition === nothing && phase.regrid_count > 0 ||
-            throw(ArgumentError("adaptive composite standalone remesh witness has an incompatible phase"))
+        series === nothing && transition === nothing && phase.regrid_count > 0 || throw(
+            ArgumentError("adaptive composite standalone remesh witness has an incompatible phase"),
+        )
     end
     material = get(phase, :material_transition, nothing)
     if material !== nothing
@@ -2226,14 +2227,8 @@ function _ace_regrid!(
         series = merge(series, (; regrid = witness))
         phase = _ace_with_series(phase, series)
     elseif _ace_legacy_boundary(st) === nothing && _ace_corner_fallback_supported(st)
-        regrid_witness = _ace_regrid_witness(
-            st,
-            old,
-            state,
-            0;
-            retain_material = true,
-            retain_corners = true,
-        )
+        regrid_witness =
+            _ace_regrid_witness(st, old, state, 0; retain_material = true, retain_corners = true)
         phase = merge(phase, (; regrid_witness))
     end
     phi = copy(state.phi)

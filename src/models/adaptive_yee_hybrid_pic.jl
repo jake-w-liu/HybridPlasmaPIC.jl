@@ -421,16 +421,23 @@ end
 
 _ayhym_heat_series_exchange(scale, wl, wr, left, right) = scale / (wl / left + wr / right)
 
-function _ayhym_build_heat_diffusion(mesh, dt, coefficient::_AYHYMHeatDiffusivity, diagonals, flux_cap)
+function _ayhym_build_heat_diffusion(
+    mesh,
+    dt,
+    coefficient::_AYHYMHeatDiffusivity,
+    diagonals,
+    flux_cap,
+)
     step = _exact_rational(dt)
     double_step = 2 * step
     maximum_transfer = flux_cap === nothing ? nothing : _CompositeQ[]
     maximum_per_area = flux_cap === nothing ? zero(_CompositeQ) : step * flux_cap
     uniform_scale =
         diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
-    stencil = coefficient isa _AYHYMHeatSpitzer ?
-              _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[]) :
-              _AYHYMFixedHeatStencil(coefficient, _AYHYMHeatLink[])
+    stencil =
+        coefficient isa _AYHYMHeatSpitzer ?
+        _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[]) :
+        _AYHYMFixedHeatStencil(coefficient, _AYHYMHeatLink[])
     links = stencil.links
     outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
     for face in Iterators.flatten((mesh.faces, mesh.seams))

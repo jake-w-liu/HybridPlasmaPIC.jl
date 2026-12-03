@@ -455,7 +455,15 @@ function _tah_material_drift!(st, stage, h, step)
             v = map(Q, opening)
             left = st.material.max_wall_contacts - length(events)
             law = _tah_material_flight(st, p, k, i, step)
-            drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, duration, left, law, budget)
+            drift = _tah_run_wall_drift(
+                st.mesh,
+                old.phases[k][i].position,
+                v,
+                duration,
+                left,
+                law,
+                budget,
+            )
             phase = _tah_material_phase(st.mesh, drift.position)
             # Compare the actual stored velocities independently of the event
             # ledger. Unchanged velocities contribute exactly zero.
