@@ -184,15 +184,18 @@ function _ye_validate_thermal_ledger(st, ledger, species, step, dt; replay)
         Tuple(face_charges) == ledger.total.charge ||
         throw(ArgumentError("thermal inflow inventory differs from its fixed flux schedule"))
     recent = sum(channel -> channel.count - channel.previous, schedule)
-    actual = ledger.last === nothing ? 0 : length(ledger.last.particles)
+    latest = ledger.last
+    actual = latest === nothing ? 0 : length(latest.particles)
     actual == recent && actual <= thermal.max_births || throw(
         ArgumentError("thermal inflow latest birth count differs from its fixed flux schedule"),
     )
     replay && step > 0 && _ye_thermal_velocity_support(st, species, duration)
-    if replay && actual > 0
+    if replay && latest !== nothing && actual > 0
         prior_id = ledger.last_id - UInt64(actual)
         expected = _ye_thermal_opening_rows(st, schedule, species, duration, prior_id)
-        for (saved, row) in zip(ledger.last.particles, expected)
+        expected !== nothing && length(expected) == actual ||
+            throw(ArgumentError("thermal inflow opening sample count differs from replay"))
+        for (saved, row) in zip(latest.particles, expected)
             all(
                 name -> isequal(getfield(saved, name), getfield(row, name)),
                 fieldnames(typeof(row)),

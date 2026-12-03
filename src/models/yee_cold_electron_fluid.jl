@@ -543,24 +543,34 @@ function _cold_live_energies(model, history, ion_charge = nothing)
     return kinetic, field, charge, internal
 end
 
+function _electron_fluid_internal_receipt(receipt)
+    value = get(receipt, :internal, nothing)
+    value isa _YeeColdElectronQ ||
+        throw(ArgumentError("electron-fluid energy receipt lacks its internal energy"))
+    return value
+end
+
 function _electron_fluid_initial_history(model, candidate, ion_charge)
     z = zero(_YeeColdElectronQ)
     kinetic = _cold_total_kinetic(model, model.density, model.momentum)
     field = _cold_total_field(model, candidate)
     gauss_error = _cold_gauss_error(model, model.density, candidate.E[1], ion_charge)
     history_type = _electron_fluid_history_type(model)
-    if history_type !== _YeeColdElectronHistory
-        internal = _electron_fluid_internal(
-            model,
-            model.density,
-            _electron_fluid_pressure_state(model),
-            history_type,
-        )
-        work = _YeeBarotropicElectronWork(ntuple(_ -> z, 9))
-        return history_type(kinetic, internal, field, z, work, work, z, gauss_error, z)
+    if history_type === _YeeColdElectronHistory
+        work = _YeeColdElectronWork(ntuple(_ -> z, 8))
+        return _YeeColdElectronHistory(kinetic, field, z, work, work, z, gauss_error, z)
     end
-    work = _YeeColdElectronWork(ntuple(_ -> z, 8))
-    return _YeeColdElectronHistory(kinetic, field, z, work, work, z, gauss_error, z)
+    internal = _electron_fluid_internal(
+        model,
+        model.density,
+        _electron_fluid_pressure_state(model),
+        history_type,
+    )
+    work = _YeeBarotropicElectronWork(ntuple(_ -> z, 9))
+    if history_type === _YeeAdiabaticElectronHistory
+        return _YeeAdiabaticElectronHistory(kinetic, internal, field, z, work, work, z, gauss_error, z)
+    end
+    return _YeeBarotropicElectronHistory(kinetic, internal, field, z, work, work, z, gauss_error, z)
 end
 
 function _cold_initial_electric!(
@@ -615,7 +625,11 @@ function init!(model::YeeColdElectronFluid{T}) where {T}
         history = _electron_fluid_initial_history(model, candidate, ion_charge)
         ion_history = _yee_fluid_initial_ion_history(ions)
         conduction = model._conduction
-        heat_history = conduction === nothing ? nothing : _yee_electron_initial_heat_history()
+        heat = if conduction === nothing
+            nothing
+        else
+            (; owner = conduction, history = _yee_electron_initial_heat_history())
+        end
         tensor = model._tensor
         source_storage = tensor === nothing ? nothing : _yee_ten_moment_zero_source()
         copyto!(model.fields.E[1], candidate.E[1])
@@ -627,10 +641,10 @@ function init!(model::YeeColdElectronFluid{T}) where {T}
         model.last_dt[] = zero(T)
         model._history[] = history
         _yee_fluid_publish_ions!(ions, ion_history, nothing)
-        conduction === nothing || _yee_fluid_publish_heat!(
-            conduction,
+        heat === nothing || _yee_fluid_publish_heat!(
+            heat.owner,
             _electron_fluid_pressure_state(model),
-            heat_history,
+            heat.history,
         )
         tensor === nothing || (tensor.source_storage[] = source_storage)
         return model
@@ -1242,17 +1256,19 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         advected_pressure = tensor === nothing ? s.internal_energy : tensor.advected
         outgoing_sound = _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
         conduction = model._conduction
-        heat_history = nothing
-        if conduction !== nothing
+        heat = if conduction === nothing
+            nothing
+        else
             heat_history, advected_pressure =
                 _yee_fluid_stage_heat!(model, conduction, h, dx, s.fields)
             transport = merge(
                 transport,
-                (internal = transport.internal + heat_history.last_storage_energy,),
+                (internal = _electron_fluid_internal_receipt(transport) + heat_history.last_storage_energy,),
             )
             conducted_sound =
                 _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)
             outgoing_sound = max(outgoing_sound, conducted_sound)
+            (; owner = conduction, history = heat_history::_YeeElectronHeatHistory)
         end
         _electron_fluid_rest_limit(s.density, h, dx, c, q, mass, ion_frequency, outgoing_sound)
         second_pressure =
@@ -1274,8 +1290,14 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         if tensor !== nothing
             final_sound = _electron_fluid_sound_squared(model, s.density, tensor.candidate, mass)
             _electron_fluid_rest_limit(s.density, h, dx, c, q, mass, ion_frequency, final_sound)
-            tensor_energy = (first = first_kick.internal, final = final_kick.internal)
-            last = (first_kick.internal - old_internal, final_kick.internal - transport.internal)
+            tensor_energy = (
+                first = _electron_fluid_internal_receipt(first_kick),
+                final = _electron_fluid_internal_receipt(final_kick),
+            )
+            last = (
+                tensor_energy.first - old_internal,
+                tensor_energy.final - _electron_fluid_internal_receipt(transport),
+            )
             tensor_storage = sum(last)
             source_storage = (; last, cumulative = map(+, tensor.source_storage[].cumulative, last))
         end
@@ -1333,8 +1355,8 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         model.last_dt[] = dtT
         model._history[] = history
         _yee_fluid_publish_ions!(ions, ion_history, ions === nothing ? nothing : ions.candidate)
-        conduction === nothing ||
-            _yee_fluid_publish_heat!(conduction, conduction.candidate_before, heat_history)
+        heat === nothing ||
+            _yee_fluid_publish_heat!(heat.owner, heat.owner.candidate_before, heat.history)
         return model
     finally
         _cold_release(model)

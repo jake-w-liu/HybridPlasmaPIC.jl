@@ -435,13 +435,15 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     right = _yee_closed_right_plate(st.left_plate_charge, st.background_charge, st.g.L[1], species)
     _yl_initialize_fields!(st, species)
     layer = st._layer
-    capture = nothing
-    if layer !== nothing || st._capture !== nothing
+    capture_store = st._capture
+    energy = if layer === nothing && capture_store === nothing
+        zero(_YeeLayerQ)
+    else
         electric = (st._candidate.E[1], st.fields.E[2], st.fields.E[3])
-        energy = _field_energy_rational(electric, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
-        layer === nothing || (ledger = _ye_empty_layer_ledger(energy))
-        st._capture === nothing || (capture = _ye_initial_capture_ledger(T, species, energy))
+        _field_energy_rational(electric, st.fields.B, _exact_rational(st.c)^2, st.g.dx)
     end
+    ledger = layer === nothing ? nothing : _ye_empty_layer_ledger(energy)
+    capture = capture_store === nothing ? nothing : _ye_initial_capture_ledger(T, species, energy)
     inflow = st._inflow === nothing ? nothing : _ye_initial_inflow(T, species)
     copyto!(st.fields.E[1], st._candidate.E[1])
     for a in st.last_impulse
@@ -452,8 +454,12 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     st.time[], st.step[], st.last_dt[] = zero(T), 0, zero(T)
     st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
         zero(T), zero(T), zero(T)
-    layer === nothing || (layer.ledger[] = ledger)
-    st._capture === nothing || (st._capture[] = capture)
+    if layer !== nothing && ledger !== nothing
+        layer.ledger[] = ledger
+    end
+    if capture_store !== nothing && capture !== nothing
+        capture_store[] = capture
+    end
     st._drift_contact === nothing || (st._drift_contact[] = nothing)
     st._inflow === nothing || (st._inflow[] = inflow)
     st.initialized[] = true
@@ -1152,7 +1158,7 @@ function _ye_validate_capture_ledger(
     event = ledger.last_event
     _ye_clustered_capture(st) == (grouped !== nothing) ||
         throw(ArgumentError("electromagnetic grouped capture policy differs from its history"))
-    if grouped !== nothing
+    receipt, received = if grouped !== nothing
         event === nothing || throw(
             ArgumentError("electromagnetic grouped capture cannot contain a single-event ledger"),
         )
@@ -1163,7 +1169,7 @@ function _ye_validate_capture_ledger(
                 "electromagnetic grouped capture disagrees with completed steps or live work",
             ),
         )
-        received = sum(grouped.kinetic) + sum(grouped.work)
+        (nothing, sum(grouped.kinetic) + sum(grouped.work))
     elseif event !== nothing
         1 <= event.population <= length(species) && event.side in (1, 2) ||
             throw(ArgumentError("electromagnetic terminal event population or plate is invalid"))
@@ -1178,13 +1184,13 @@ function _ye_validate_capture_ledger(
             all(isfinite, (event.death_work, event.death_field_defect, event.death_row_residual)) &&
             event.death_row_residual >= 0 ||
             throw(ArgumentError("electromagnetic terminal event source or work is invalid"))
-        receipt = _ye_capture_physics(event)
-        kinetic = receipt.kinetic
-        received = kinetic + event.death_work
-        received >= 0 && ledger.total_count[event.side] > 0 ||
+        physics = _ye_capture_physics(event)
+        wall_energy = physics.kinetic + event.death_work
+        wall_energy >= 0 && ledger.total_count[event.side] > 0 ||
             throw(ArgumentError("electromagnetic terminal event is not passive"))
+        (physics, wall_energy)
     else
-        kinetic = received = zero(_YeeLayerQ)
+        (nothing, zero(_YeeLayerQ))
     end
     for side = 1:2
         impulse, total_kinetic, death_work =
@@ -1218,7 +1224,8 @@ function _ye_validate_capture_ledger(
                     ),
                 )
             end
-        elseif event !== nothing && event.side == side
+        elseif receipt !== nothing && event !== nothing && event.side == side
+            kinetic = receipt.kinetic
             kinetic <= total_kinetic && received <= total_received ||
                 throw(ArgumentError("terminal event exceeds its cumulative wall receipts"))
             if ledger.total_count[side] == 1
@@ -1776,18 +1783,17 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     _yl_validate_populations(st, species)
     _yl_validate_bound(st, species)
     _ye_validate_fields(st, st.fields)
-    layer, capture_enabled = st._layer, st._capture !== nothing
+    layer, capture_store = st._layer, st._capture
+    capture_state =
+        capture_store === nothing ? nothing : (owner = capture_store, history = capture_store[])
+    capture_enabled = capture_state !== nothing
     drift_capture = st._drift_contact !== nothing
     clustered = _ye_clustered_capture(st)
     z = zero(_YeeLayerQ)
-    if layer === nothing && !capture_enabled
-        oldenergy = _ye_physical_energy(st, species, st.fields)
-    else
-        oldfield = _yee_layer_energy(st.fields, st)
-        oldenergy = _kinetic_energy_rational(species) + oldfield
-    end
-    if layer === nothing
-        before, previous_loss = st.fields, z
+    oldfield = _yee_layer_energy(st.fields, st)
+    oldenergy = _kinetic_energy_rational(species) + oldfield
+    layer_start = if layer === nothing
+        nothing
     else
         previous = layer.ledger[]
         _ye_validate_layer_ledger(
@@ -1799,11 +1805,14 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             st.last_dt[],
             st.last_work[],
         )
-        before, previous_loss = layer.before, sum(previous.last_face_loss)
+        (; owner = layer, previous)
     end
-    inflow_history = _ye_inflow_history(st)
-    if capture_enabled
-        capture_history = st._capture[]
+    before = layer_start === nothing ? st.fields : layer_start.owner.before
+    previous_loss = layer_start === nothing ? z : sum(layer_start.previous.last_face_loss)
+    inflow_store = st._inflow
+    inflow_history = inflow_store === nothing ? nothing : inflow_store[]
+    if capture_state !== nothing
+        capture_history = capture_state.history
         opening_before = _ye_validate_inflow(st, inflow_history, species, st.step[], st.last_dt[])
         grouped_before = if clustered
             _ye_cluster_capture_totals(st, species, st._drift_contact[], st.last_dt[], opening_before)
@@ -1835,9 +1844,12 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     else
         _ye_admit_step(st, species, tau, oldenergy)
     end
-    if layer !== nothing
+    layer_step = if layer_start === nothing
+        nothing
+    else
         damping = _ye_layer_damping(st, tau)
         first_loss = _ye_layer_damp!(before, st.fields, st, damping)
+        (; layer_start..., damping, first_loss)
     end
     oldkinetic = _kinetic_energy_checked(species, T, Val(false))
     stage, g = st._stage[], st.g
@@ -1871,7 +1883,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
                 side = ideal <= 0 ? 1 : 2
                 wall = side == 1 ? z : length_exact
                 hit = (wall - Q(x)) / Q(u[1])
-                if clustered
+                if plan !== nothing
                     length(plan) < st.max_drift_captures ||
                         throw(ArgumentError("electromagnetic drift exceeds max_drift_captures"))
                     push!(plan, (hit, s, p, side))
@@ -1901,8 +1913,9 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     next_stage, fields = stage, st._candidate
     event, outgoing, contact = nothing, nothing, nothing
     transfer, opening, grouped_transport = nothing, nothing, z
-    group_hit = clustered && !isempty(plan)
+    group_hit = plan !== nothing && !isempty(plan)
     if group_hit || opening_rows !== nothing
+        plan === nothing && throw(ArgumentError("electromagnetic opening requires grouped drift"))
         sort!(plan)
         captured = Set((s, p) for (_, s, p, _) in plan)
         opening_rows === nothing && _ye_exclude_exit(st, species, tau, oldenergy, captured)
@@ -1957,7 +1970,8 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     end
     _ye_finish_live_kick!(st, next_stage.candidates, fields, factors, half)
 
-    if layer === nothing && !capture_enabled
+    layer_commit = capture_commit = inflow_commit = nothing
+    if layer_step === nothing && capture_state === nothing
         work = yee_source_work(before.E, fields.E, st._impulse, g)
         change = _ye_physical_energy(st, next_stage.candidates, fields) - oldenergy
     else
@@ -1967,16 +1981,18 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             grouped_transport
         elseif contact === nothing
             _yee_source_work_rational(before.E, fields.E, st._impulse, g.dx[1])
-        elseif clustered
+        elseif contact isa _YeeEMDriftContact
+            sum(contact.live_work)
+        elseif contact isa _YeeEMClusterFlight && grouped !== nothing
             grouped.transport
         else
-            sum(contact.live_work)
+            throw(ArgumentError("electromagnetic drift contact lacks its matching receipt"))
         end
-        losses = if layer === nothing
+        losses = if layer_step === nothing
             (z, z)
         else
-            final_loss = _ye_layer_damp!(fields, fields, st, damping)
-            map(+, first_loss, final_loss)
+            final_loss = _ye_layer_damp!(fields, fields, st, layer_step.damping)
+            map(+, layer_step.first_loss, final_loss)
         end
         if capture !== nothing && contact === nothing
             next_stage, event, outgoing = _ye_stage_capture!(st, species, stage, capture)
@@ -1995,7 +2011,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
         newfield = _yee_layer_energy(fields, st)
         work = _from_exact(T, exact_work)
         change = _kinetic_energy_rational(next_stage.candidates) + newfield - oldenergy
-        if capture_enabled
+        if capture_state !== nothing
             loss = sum(losses)
             next_inflow_history =
                 inflow_history === nothing ? nothing :
@@ -2003,7 +2019,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             checked_opening =
                 _ye_validate_inflow(st, next_inflow_history, next_stage.candidates, next_step, tau)
             next_capture_history = _ye_next_capture_ledger(
-                capture_history,
+                capture_state.history,
                 event,
                 outgoing,
                 transport,
@@ -2032,10 +2048,18 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             if drift_capture && !clustered
                 _ye_validate_drift_contact(st, contact, next_capture_history, tau)
             end
+            capture_commit = (; owner = capture_state.owner, history = next_capture_history, right)
+            if inflow_store !== nothing
+                next_inflow_history isa _YeeEMOpeningLedger{T} ||
+                    throw(ArgumentError("electromagnetic opening ledger is absent"))
+                inflow_commit = (; owner = inflow_store, history = next_inflow_history)
+            end
         end
-        if layer !== nothing
-            next_ledger = _ye_next_layer_ledger(previous, losses, exact_work, oldfield, newfield)
+        if layer_step !== nothing
+            next_ledger =
+                _ye_next_layer_ledger(layer_step.previous, losses, exact_work, oldfield, newfield)
             _ye_validate_layer_ledger(st, next_ledger, newfield, next_time, next_step, tau, work)
+            layer_commit = (; owner = layer_step.owner, history = next_ledger)
         end
     end
     newkinetic = kinetic_energy(next_stage.candidates)
@@ -2075,12 +2099,12 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     st.time[], st.step[], st.last_dt[] = next_time, next_step, tau
     st.last_work[], st.last_modified_energy_defect[], st.last_physical_energy_change[] =
         work, defect, physical
-    layer === nothing || (layer.ledger[] = next_ledger)
-    if capture_enabled
-        st._capture[] = next_capture_history
-        st.right_plate_charge[] = right
+    layer_commit === nothing || (layer_commit.owner.ledger[] = layer_commit.history)
+    if capture_commit !== nothing
+        capture_commit.owner[] = capture_commit.history
+        st.right_plate_charge[] = capture_commit.right
     end
     drift_capture && (st._drift_contact[] = contact)
-    st._inflow === nothing || (st._inflow[] = next_inflow_history)
+    inflow_commit === nothing || (inflow_commit.owner[] = inflow_commit.history)
     return st
 end

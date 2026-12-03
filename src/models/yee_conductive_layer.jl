@@ -280,7 +280,7 @@ function _yee_layer_validate_budget(s, energy, time, step, dt::T, ::Type{T}) whe
         throw(ArgumentError("conductive layer losses and initial energy must be nonnegative"))
     if step == 0
         _particle_stored_zero(time) &&
-            all(name -> iszero(getproperty(s, name)), _YEE_LAYER_LEDGER_FIELDS[2:end]) ||
+            all(name -> iszero(getproperty(s, name)::_YeeLayerQ), _YEE_LAYER_LEDGER_FIELDS[2:end]) ||
             throw(ArgumentError("unadvanced layer clock and loss/work/defect ledgers must be zero"))
     else
         time > zero(T) && dt <= time || throw(ArgumentError("advanced layer time must be positive"))

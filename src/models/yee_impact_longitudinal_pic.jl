@@ -152,6 +152,86 @@ struct YeeImpactLongitudinalPIC{T,S<:YeeTriangularCloud,B,P}
     _impulse::NTuple{3,Vector{T}}
     _charge_workspace::YeeChargeWorkspace{T}
     _stage::Base.RefValue{_YeeImpactStage{T}}
+
+    function YeeImpactLongitudinalPIC{T,S,B,P}(
+        g::YeeGrid{1,T},
+        shape::S,
+        background_charge::B,
+        left_plate_charge::P,
+        max_root_refinements::Int,
+        max_contact_clusters::Int,
+        normal_restitution::NTuple{2,T},
+        fields::YeeFields{1,T},
+        time::Base.RefValue{T},
+        step::Base.RefValue{Int},
+        initialized::Base.RefValue{Bool},
+        last_dt::Base.RefValue{T},
+        right_plate_charge::Base.RefValue{_YeeImpactQ},
+        last_impulse::NTuple{3,Vector{T}},
+        last_work::Base.RefValue{T},
+        last_energy_defect::Base.RefValue{T},
+        last_physical_energy_change::Base.RefValue{T},
+        last_wall_count::NTuple{2,Base.RefValue{Int}},
+        cumulative_wall_count::NTuple{2,Base.RefValue{Int}},
+        last_wall_impulse::NTuple{2,Base.RefValue{_YeeImpactQ}},
+        cumulative_wall_impulse::NTuple{2,Base.RefValue{_YeeImpactQ}},
+        last_wall_heat::NTuple{2,Base.RefValue{_YeeImpactQ}},
+        cumulative_wall_heat::NTuple{2,Base.RefValue{_YeeImpactQ}},
+        last_total_energy_defect::Base.RefValue{T},
+        last_electric_impulse::Base.RefValue{_YeeImpactQ},
+        last_max_snap::Base.RefValue{_YeeImpactQ},
+        last_snap_energy_bound::Base.RefValue{_YeeImpactQ},
+        last_predictor_time_error::Base.RefValue{_YeeImpactQ},
+        last_physical_time_error::Base.RefValue{_YeeImpactQ},
+        last_source_invariant_error::Base.RefValue{_YeeImpactQ},
+        last_position_error_bound::Base.RefValue{_YeeImpactQ},
+        last_velocity_error_bound::Base.RefValue{_YeeImpactQ},
+        _candidate::YeeFields{1,T},
+        _event_fields::YeeFields{1,T},
+        _impulse::NTuple{3,Vector{T}},
+        _charge_workspace::YeeChargeWorkspace{T},
+        _stage::Base.RefValue{_YeeImpactStage{T}},
+    ) where {T,S<:YeeTriangularCloud,B,P}
+        return new{T,S,B,P}(
+            g,
+            shape,
+            background_charge,
+            left_plate_charge,
+            max_root_refinements,
+            max_contact_clusters,
+            normal_restitution,
+            fields,
+            time,
+            step,
+            initialized,
+            last_dt,
+            right_plate_charge,
+            last_impulse,
+            last_work,
+            last_energy_defect,
+            last_physical_energy_change,
+            last_wall_count,
+            cumulative_wall_count,
+            last_wall_impulse,
+            cumulative_wall_impulse,
+            last_wall_heat,
+            cumulative_wall_heat,
+            last_total_energy_defect,
+            last_electric_impulse,
+            last_max_snap,
+            last_snap_energy_bound,
+            last_predictor_time_error,
+            last_physical_time_error,
+            last_source_invariant_error,
+            last_position_error_bound,
+            last_velocity_error_bound,
+            _candidate,
+            _event_fields,
+            _impulse,
+            _charge_workspace,
+            _stage,
+        )
+    end
 end
 
 function _yi_make_stage(populations, sources, ::Type{T}, n::Int) where {T}
@@ -1150,7 +1230,7 @@ function _yi_contact_summary(summary, cluster, geom, physical_time_error)
     )
 end
 
-function _yi_repeated_chunks!(st, geom, cluster, work, electric, receipt, summary)
+function _yi_repeated_chunks!(st::YeeImpactLongitudinalPIC, geom, cluster, work, electric, receipt, summary)
     stage = st._stage[]
     source, oldfields = stage.event_candidates, st._event_fields
     destination, newfields = stage.candidates, st._candidate

@@ -387,7 +387,7 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _yee_check_independent_arrays((arrays..., leaves...))
     ion_charge = ions === nothing ? nothing : ions.charge
     _cold_validate_history(saved, model, fields, ion_charge, internal)
-    heat_sound = if heat === nothing
+    heat_sound = if work === nothing
         zero(_YeeColdElectronQ)
     elseif tensor === nothing
         _yee_fluid_validate_heat(

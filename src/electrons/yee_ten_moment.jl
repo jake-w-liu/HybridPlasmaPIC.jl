@@ -240,7 +240,7 @@ function _yee_ten_moment_transport!(
 
     kinetic = internal = zero(_YeeColdElectronQ)
     for i in eachindex(density)
-        left = _cold_previous(i, length(density))
+        previous_index = _cold_previous(i, length(density))
         ideal_n, ideal_p, stored_kinetic = _electron_fluid_transport_row!(
             s,
             i,
@@ -256,7 +256,7 @@ function _yee_ten_moment_transport!(
         ideal_velocity = map(x -> x / ideal_mass_density, ideal_p)
         P = ntuple(Val(6)) do c
             a, b = _YEE_PRESSURE_COMPONENTS[c]
-            raw = w.raw[c][i] - (w.flux[c][i] - w.flux[c][left]) / dx
+            raw = w.raw[c][i] - (w.flux[c][i] - w.flux[c][previous_index]) / dx
             raw - ideal_p[a] * ideal_velocity[b]
         end
         internal += _yee_tensor_store!(w.advected, i, P, "transported pressure tensor", T)
