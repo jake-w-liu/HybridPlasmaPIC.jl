@@ -29,8 +29,15 @@ const _AYHYMElectronHeat = NamedTuple{
 }
 
 const _AYHYMHeatLink = @NamedTuple{left::Int,right::Int,exchange::_CompositeQ}
-const _AYHYMHeatDiffusivity = Union{_CompositeQ,NTuple{3,_CompositeQ}}
 const _AYHYMHeatDiffusivityInput = Union{_AycScalar,NTuple{3,_AycScalar}}
+const _AYHYMHeatAddress = Tuple{Int,NTuple{3,Int}}
+const _AYHYMHeatDiagonal = NTuple{3,_CompositeQ}
+
+struct _AYHYMHeatRegions
+    coefficients::Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal}
+end
+
+const _AYHYMHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
 
 struct _AYHYMHeatDiffusion
     diffusivity::_AYHYMHeatDiffusivity
@@ -40,6 +47,12 @@ end
 
 _ayhym_diffusivity(::Nothing) = nothing
 _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.diffusivity
+
+_ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
+function _ayhym_diffusivity_record(regions::_AYHYMHeatRegions)
+    coefficients = regions.coefficients
+    return sort!(collect(coefficients); by = first)
+end
 
 const _AYHYMReceipt{T} = @NamedTuple{
     dt::T,
@@ -167,7 +180,7 @@ accumulate resistive heat as exact per-leaf energy. A scalar supplies a
 uniform density, and a vector follows the canonical leaf order.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
-axis. The fixed interval must satisfy the positivity limit on every mesh.
+axis, either uniformly or per leaf. The fixed interval must satisfy the positivity limit on every mesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -221,18 +234,60 @@ end
 
 _ayhym_heat_diffusion(mesh, dt, ::Nothing) = nothing
 
+_ayhym_heat_diagonal(value::_CompositeQ) = ntuple(_ -> value, Val(3))
+_ayhym_heat_diagonal(value::_AYHYMHeatDiagonal) = value
+
+function _ayhym_heat_regions(mesh::CartesianAMRHierarchy{3}, profile::AbstractVector)
+    Base.require_one_based_indexing(profile)
+    length(profile) == length(mesh.addresses) ||
+        throw(DimensionMismatch("adaptive Yee electron diffusivity requires one value per leaf"))
+    regions = Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal}()
+    for (address, entry) in zip(mesh.addresses, profile)
+        entry isa _AYHYMHeatDiffusivityInput ||
+            throw(ArgumentError("adaptive Yee leaf diffusivity requires a scalar or a Cartesian triple"))
+        regions[address] = _ayhym_heat_diagonal(_ayhym_diffusion_coefficient(entry))
+    end
+    all(diagonal -> all(iszero, diagonal), values(regions)) && return nothing
+    # Keep the coarsest equivalent partition across compatible hierarchies.
+    for parent in Iterators.reverse(mesh.refinements)
+        children = _camr_children(parent)
+        diagonal = get(regions, first(children), nothing)
+        diagonal === nothing && continue
+        all(child -> get(regions, child, nothing) == diagonal, children) || continue
+        for child in children
+            delete!(regions, child)
+        end
+        regions[parent] = diagonal
+    end
+    return _AYHYMHeatRegions(regions)
+end
+
 function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3}, dt, diffusivity::_AYHYMHeatDiffusivityInput,
 )
     coefficient = _ayhym_diffusion_coefficient(diffusivity)
-    step = _exact_rational(dt)
-    scale = if coefficient isa _CompositeQ
-        iszero(coefficient) && return nothing
-        value = step * coefficient
-        (value, value, value)
-    else
-        map(d -> step * d, coefficient)
+    coefficient isa _CompositeQ && iszero(coefficient) && return nothing
+    return _ayhym_build_heat_diffusion(mesh, dt, coefficient, _ayhym_heat_diagonal(coefficient))
+end
+
+function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, profile::AbstractVector)
+    return _ayhym_heat_diffusion(mesh, dt, _ayhym_heat_regions(mesh, profile))
+end
+
+function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, regions::_AYHYMHeatRegions)
+    diagonals = Vector{_AYHYMHeatDiagonal}(undef, length(mesh.addresses))
+    for (index, address) in enumerate(mesh.addresses)
+        diagonal = _acq_material_value(regions.coefficients, address)
+        diagonal === nothing &&
+            throw(ArgumentError("adaptive Yee heat remesh must preserve diffusivity interfaces"))
+        diagonals[index] = diagonal
     end
+    return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals)
+end
+
+function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals)
+    double_step = 2 * _exact_rational(dt)
+    uniform_scale = diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
     links = _AYHYMHeatLink[]
     outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
     for face in Iterators.flatten((mesh.faces, mesh.seams))
@@ -240,10 +295,18 @@ function _ayhym_heat_diffusion(
         # Physical boundary records are paired by the separate seam inventory.
         (iszero(l) || iszero(r) || l == r) && continue
         d = face.axis
-        iszero(scale[d]) && continue
-        distance = (mesh.upper[l][d] - mesh.lower[l][d] +
-                    mesh.upper[r][d] - mesh.lower[r][d]) / 2
-        exchange = scale[d] * face.area / distance
+        wleft = mesh.upper[l][d] - mesh.lower[l][d]
+        wright = mesh.upper[r][d] - mesh.lower[r][d]
+        exchange = if uniform_scale !== nothing
+            scale = uniform_scale[d]
+            iszero(scale) && continue
+            scale * face.area / (wleft + wright)
+        else
+            left, right = diagonals[l][d], diagonals[r][d]
+            (iszero(left) || iszero(right)) && continue
+            # The two half-cell thermal resistances are in series.
+            double_step * face.area / (wleft / left + wright / right)
+        end
         push!(links, (left = l, right = r, exchange = exchange))
         outgoing[l] += exchange
         outgoing[r] += exchange
@@ -337,7 +400,7 @@ function AdaptiveYeeHybridPIC(
     max_orbit_iterations::Integer,
     resistivity = nothing,
     electron_heat = nothing,
-    electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput} = nothing,
+    electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput,AbstractVector} = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||

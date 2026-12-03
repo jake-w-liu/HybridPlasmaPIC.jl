@@ -85,6 +85,30 @@ energy transferred into each leaf. It is zero in an initialized or pending
 remesh phase. `last_physical_electron_diffusion` preserves the previous
 physical step's transfer on the original hierarchy.
 
+### Fixed regional diffusivity
+
+A vector supplies one scalar or three directional diffusivities per leaf in
+canonical order. The coefficients are fixed in space. A face normal to an axis
+uses the two half-cell thermal resistances `w_left / (2 κ_left)` and
+`w_right / (2 κ_right)` for that axis. The face transmits `h A` divided by
+their sum. Either zero coefficient insulates the face, and a wholly insulating
+vector disables diffusion. The positivity bound uses these actual face weights.
+
+The model combines equal sibling profiles at their common parent. Refinement
+inherits the enclosing region's coefficients. Coarsening requires each new
+leaf to fit in one canonical region. Regional raw and archive schemas 13 and
+14 retain the canonical coefficients and replay the latest transfer. Schema
+15 also replays the pending remesh sequence. Construct the restore target on
+the saved mesh with equivalent per-leaf coefficients. The canonical regions
+match even when the original mesh has a different refinement.
+
+For two unit cubes on a periodic x axis with coefficients `(1,0,0)` and
+`(4,0,0)`, interval `1/4`, initial energies `(1,0)`, and zero Joule work,
+the two x faces each transfer `2/5`. The final energies are `(1/5,4/5)`.
+The same setup with either normal coefficient zero leaves the initial
+energies intact. Hosted qualification of these controls and remesh replay
+remains open.
+
 ## Regrid an accepted boundary
 
 An active resistivity profile follows the same exact intensive transfer

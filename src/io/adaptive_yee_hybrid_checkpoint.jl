@@ -8,6 +8,11 @@ const _AYHYM_REGRID_CHECKPOINT_FIELDS =
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
+    if _ayhym_diffusivity(diffusion) isa _AYHYMHeatRegions
+        return density isa AdaptiveYeePathIonDensity ?
+               (14, :periodic_regional_electron_diffusion_path_density_v1) :
+               (13, :periodic_regional_electron_diffusion_prescribed_density_v1)
+    end
     if diffusion !== nothing
         return density isa AdaptiveYeePathIonDensity ?
                (11, :periodic_electron_diffusion_path_density_v1) :
@@ -29,6 +34,9 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
 end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion)
+    if _ayhym_diffusivity(diffusion) isa _AYHYMHeatRegions
+        return (15, :periodic_regional_electron_diffusion_completed_remesh_v1)
+    end
     diffusion === nothing || return (12, :periodic_electron_diffusion_completed_remesh_v1)
     heating && return (9, :periodic_joule_heat_completed_remesh_v1)
     return operator._resistivity === nothing ? (3, _AYHYM_REGRID_CHECKPOINT_POLICY) :
@@ -65,7 +73,7 @@ function _ayhym_configuration(
         return (;
             configuration...,
             electron_heat_policy = :leaf_joule_work_and_diffusion_v1,
-            electron_diffusivity = diffusion.diffusivity,
+            electron_diffusivity = _ayhym_diffusivity_record(diffusion.diffusivity),
         )
     end
     return heating ? (; configuration..., electron_heat_policy = :leaf_joule_work_v1) : configuration
@@ -457,7 +465,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
     schema = saved.schema_version
-    if schema === 3 || schema === 6 || schema === 9 || schema === 12
+    if schema === 3 || schema === 6 || schema === 9 || schema === 12 || schema === 15
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(
