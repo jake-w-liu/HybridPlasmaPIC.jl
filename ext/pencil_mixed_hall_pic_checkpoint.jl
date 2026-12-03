@@ -47,8 +47,10 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     species = sim.state[].species
     foreach(HybridPlasmaPIC._validated_boris_factor, species)
     aligned = thermal !== nothing && closure.conductivity isa NamedTuple
+    tsc = sim.shape isa HybridPlasmaPIC.TSC
+    offset = tsc ? 4 : 0
     base = (
-        schema = aligned ? 3 : 1,
+        schema = offset + (aligned ? 3 : 1),
         model = :pencil_mixed_hall_pic,
         phase_policy = aligned ?
                        :projected_integer_fields_spitzer_heat_absorbing_boris_then_drift :
@@ -57,11 +59,14 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         physics = (; closure, floor, targets, speeds, controls),
         species = Tuple((ps.q, ps.m) for ps in species),
     )
+    if tsc
+        base = merge(base, (shape = :tsc, shape_policy = :canonical_mixed_folded_x_tensor_tsc_v1))
+    end
     sim.reservoir === nothing && return base
     return merge(
         base,
         (
-            schema = aligned ? 4 : 2,
+            schema = offset + (aligned ? 4 : 2),
             phase_policy = aligned ?
                            :projected_integer_fields_spitzer_heat_reservoir_boris_then_drift :
                            :projected_integer_fields_reservoir_boris_then_drift,
@@ -976,7 +981,7 @@ end
 """
     load_mpi_checkpoint!(sim::_DistributedMixedHallPIC, dir; repartition=false) -> sim
 
-Restore into an existing simulation with matching physics and controls.
+Restore into an existing simulation with matching particle shape, physics and controls.
 By default the physical pencils must also match. With `repartition=true`,
 redistribute field intersections and particle records to a different rank
 count or physical layout. The stored fields, exact phase and report retain
@@ -1007,7 +1012,13 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
             _mixed_pic_checkpoint_restore_repartitioned(sim, manifest, location)
         end
     _mixed_pic_checkpoint_validate_B(B, sim, configuration.physics.controls)
-    moments = _mixed_pencil_pic_moments(op, particles, sim.layout, configuration.physics.floor)
+    moments = _mixed_pencil_pic_moments(
+        op,
+        particles,
+        sim.layout,
+        configuration.physics.floor;
+        shape = sim.shape,
+    )
     fields = _mixed_pencil_pic_fields(B, moments, sim.physics, op, sim.work, pe)
     prepared =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "restore publication preflight") do

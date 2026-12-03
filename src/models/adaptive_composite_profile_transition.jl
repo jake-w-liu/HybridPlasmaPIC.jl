@@ -75,7 +75,7 @@ function _ace_profile_admission(st)
         _ace_series_totals(existing)
     values = map(k -> get(folded, k, zero(_CompositeQ)), _ACE_PROFILE_FOLD)
     prefix = NamedTuple{_ACE_PROFILE_FOLD}(values)
-    regrid = existing === nothing ? nothing : existing.regrid
+    regrid = existing === nothing ? st._regrid_witness : existing.regrid
     if !iszero(st.regrid_count)
         regrid isa NamedTuple && regrid.before !== nothing || throw(
             ArgumentError(
@@ -116,8 +116,9 @@ function _ace_set_profile_series!(
     crossing_corners = _ace_crosses_corner_fallback(st.electrode_corners, corners)
     corner_history = _ace_corner_series(previous_series)
     if crossing_corners
-        _ace_corner_fallback_supported(st) ||
-            throw(ArgumentError("adaptive composite corner activation requires a grounded fallback"))
+        _ace_corner_fallback_supported(st) || throw(
+            ArgumentError("adaptive composite corner activation requires a grounded fallback"),
+        )
     end
     vacuum_history ||
         crossing_vacuum ||

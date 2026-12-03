@@ -234,7 +234,7 @@ function _validate_checkpoint_state(saved, st::ToroidalAnnulusHybridPIC)
     return nothing
 end
 
-function _tah_checkpoint_state_locked(st::ToroidalAnnulusHybridPIC, species)
+function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
     _tah_ready(st, species)
     # One complete detach also separates the BigInt children of exact reports
     # and ledgers. No captured mutable leaf remains a live simulation reference.
@@ -264,9 +264,7 @@ function _tah_checkpoint_state_locked(st::ToroidalAnnulusHybridPIC, species)
     )
     rf && (state = merge(state, (rf_elapsed = st.rf_elapsed,)))
     st.material === nothing || (state = merge(state, (material_history = st.material.history,)))
-    saved = deepcopy(state)
-    _tah_validate_checkpoint_locked(saved, st)
-    return saved
+    return deepcopy(state)
 end
 
 function _tah_restore_checkpoint_locked!(st::ToroidalAnnulusHybridPIC, species, incoming)
@@ -298,7 +296,9 @@ end
 function _checkpoint_state(st::ToroidalAnnulusHybridPIC, species::AbstractVector = st.owners)
     _tah_acquire(st)
     try
-        return _tah_checkpoint_state_locked(st, species)
+        saved = _tah_checkpoint_snapshot_locked(st, species)
+        _validate_checkpoint_state(saved, st)
+        return saved
     finally
         _tah_release(st)
     end
@@ -323,7 +323,7 @@ function save_checkpoint(
 )
     _tah_acquire(st)
     try
-        return _save_checkpoint(path, st, _tah_checkpoint_state_locked(st, species))
+        return _save_checkpoint(path, st, _tah_checkpoint_snapshot_locked(st, species))
     finally
         _tah_release(st)
     end
@@ -368,7 +368,7 @@ function archive_run(
         return _archive_run(
             path,
             st,
-            _tah_checkpoint_state_locked(st, species);
+            _tah_checkpoint_snapshot_locked(st, species);
             rng_seed,
             normalization,
             boundary_desc,

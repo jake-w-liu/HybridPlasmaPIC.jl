@@ -87,8 +87,15 @@ rounding separately and replays the latest impacted Cartesian trajectories.
 The staged kinetic ledger accumulates exact changes from the stored
 velocities during the marker traversal. It compares that total against
 the independently admitted wall receipts. This removes two whole-species
-kinetic scans. Hosted runtime and allocation measurements are pending.
+kinetic scans. Material drift and restart replay also share the mesh's
+exact anchor budget across markers. Raw and archive writes replay the
+detached checkpoint once through the canonical writer. Hosted runtime and
+allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+Mapped shear and gyrokinetic restore still admit the original storage
+graphs before detachment. The detached payload now runs the field replay
+once and passes its admitted populations directly to preparation.
+[Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
 The bounded 1D3V Yee integration also stages independent passive restitution
 at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
@@ -109,14 +116,19 @@ qualification remain open.
 Adaptive composite ES now stages corner-bias activation and removal at
 grounded conductors with zero fixed affine gradient. Schema 18 retains
 the initial electrode reference and uses each physical and remesh
-witness's original corner, displacement and material inputs.
+witness's original corner, displacement and material inputs. Schema 19
+captures those inputs during an ordinary regrid, before the first profile
+update. The raw and archive writers replay the detached payload once.
 [Corner bias contract](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-corner-voltage-change).
 The published open Hall suite includes SAT damping and reservoir births
 in D2/3 and a two-dimensional width/amplitude sweep. The next source
 candidate checks the same density floor and finite momentum while storing
 the candidate moments, with the failing node in the error. Staged serial
 TSC uses the same folded bounded stencil for moment deposition and the
-Boris gather, with shape-bound restart schemas 8–14.
+Boris gather, with shape-bound restart schemas 8–14. Staged native-pencil
+TSC routes the same folded nodes to their owners, with matching or changed
+MPI layout restart in schemas 5–8. Actual-rank verification remains open.
+[Distributed mixed Hall ions](DISTRIBUTED_MIXED_HALL_PIC.md).
 [Published qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
 
 Before the new restitution and patch changes, preflight `f9951268` passed
@@ -126,6 +138,15 @@ package-located compiler findings on either runtime. The integrated TPS
 studies also passed 4,396 assertions per runtime. New material and patch
 oracles remain open.
 [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47204334392) · [Bounded Yee](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47204333967) · [TPS studies](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47204999043).
+
+The later source preflight `5d912faa` failed the compiler gate on each
+Julia runtime. On Julia 1.12.7, JET reported 91 findings overall and three
+in package code. The raw diagnostics identify independent coefficient and
+link types in the adaptive heat loop and broad implicit vector conversions
+in the Yee wall receipt constructor. The staged repairs bind coefficients
+to their stencil, and build checkpoint receipts from the exact field,
+position, velocity and contact types. Both compiler limits remain in effect.
+[Minimum-Julia failure](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47212530969/job/144633432247) · [Latest-Julia failure](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47212530969/job/144633432864).
 
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
 five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).

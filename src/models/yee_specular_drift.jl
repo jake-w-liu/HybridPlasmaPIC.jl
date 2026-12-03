@@ -151,15 +151,18 @@ function _ye_specular_snapshot(
     time::T,
     fields,
     species,
-    contacts,
+    contacts::Union{Vector{_YeeEMSpecularContact},Vector{_YeeEMRestitutionContact}},
 ) where {C,R,T}
-    return R(
-        time,
-        YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B)),
-        Vector{T}[collect(ps.x[1]) for ps in species],
-        NTuple{3,Vector{T}}[map(collect, ps.v) for ps in species],
-        contacts,
-    )
+    opening = YeeFields{1,T}(map(copy, fields.E), map(copy, fields.B))
+    positions = Vector{T}[collect(ps.x[1]) for ps in species]
+    velocities = NTuple{3,Vector{T}}[map(collect, ps.v) for ps in species]
+    receipt = if contacts isa Vector{_YeeEMSpecularContact}
+        _YeeEMSpecularReceipt{T}(time, opening, positions, velocities, contacts)
+    else
+        _YeeEMRestitutionReceipt{T}(time, opening, positions, velocities, contacts)
+    end
+    receipt isa R || throw(ArgumentError("Yee electromagnetic wall contact receipt differs from its policy"))
+    return receipt
 end
 
 function _ye_specular_wall_status(receipt::_YeeEMSpecularReceipt)

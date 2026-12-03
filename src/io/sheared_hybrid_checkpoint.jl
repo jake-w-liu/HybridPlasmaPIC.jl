@@ -93,7 +93,7 @@ function _sh_relative_block(saved, prepared, rtol)
         throw(ArgumentError("saved sheared derived field failed its relative refresh gate"))
     return nothing
 end
-function _validate_checkpoint_state(s, st::ShearedPeriodicHybridPIC{T}) where {T}
+function _sh_checkpoint_admission(s, st::ShearedPeriodicHybridPIC{T}) where {T}
     _sh_bind(st, st.owners; values = false)
     _sh_checkpoint_keys(s, _SH_CHECKPOINT_KEYS)
     s.integrator === :sheared_periodic_hybrid &&
@@ -141,8 +141,12 @@ function _validate_checkpoint_state(s, st::ShearedPeriodicHybridPIC{T}) where {T
         )
     end
     _sh_checkpoint_configuration(s, st)
-    # Original graphs precede detach and scratch mutation. Refresh calculations
-    # validate the incoming phase; they never replace its stored physical fields.
+    return populations
+end
+
+function _sh_checkpoint_data(s, st::ShearedPeriodicHybridPIC)
+    populations = _sh_checkpoint_admission(s, st)
+    # Refresh calculations validate the stored physical fields.
     _sh_copy!(st.work.endpoint, populations, s.beta)
     _sh_prepare!(st, st.work.endpoint)
     isequal(s.fields.n, st.work.fields.n) && isequal(s.fields.Ji, st.work.fields.Ji) ||
@@ -155,6 +159,10 @@ function _validate_checkpoint_state(s, st::ShearedPeriodicHybridPIC{T}) where {T
             st.refresh_rtol,
         )
     end
+    return populations
+end
+function _validate_checkpoint_state(s, st::ShearedPeriodicHybridPIC)
+    _sh_checkpoint_data(s, st)
     return nothing
 end
 function _checkpoint_state(st::ShearedPeriodicHybridPIC, species::AbstractVector)
@@ -192,10 +200,10 @@ function _checkpoint_state(st::ShearedPeriodicHybridPIC, species::AbstractVector
 end
 function _restore_checkpoint_state!(st::ShearedPeriodicHybridPIC, species::AbstractVector, incoming)
     _sh_bind(st, species; values = false)
-    _validate_checkpoint_state(incoming, st)
+    # Check the incoming graph before detachment can hide storage overlap.
+    _sh_checkpoint_admission(incoming, st)
     saved = deepcopy(incoming)
-    _validate_checkpoint_state(saved, st)
-    populations = [_sh_checkpoint_population(p, st, k) for (k, p) in enumerate(saved.species)]
+    populations = _sh_checkpoint_data(saved, st)
     _sh_copy!(st.work.endpoint, populations, saved.beta)
     return _sh_publish!(
         st,

@@ -36,7 +36,6 @@ const _AYHYMSpitzerHeatLink = @NamedTuple{
     left_width::_CompositeQ,
     right_width::_CompositeQ,
 }
-const _AYHYMHeatLinks = Union{Vector{_AYHYMHeatLink},Vector{_AYHYMSpitzerHeatLink}}
 const _AYHYMHeatDiffusivityInput = Union{_AycScalar,NTuple{3,_AycScalar}}
 const _AYHYMHeatAddress = Tuple{Int,NTuple{3,Int}}
 const _AYHYMHeatDiagonal = NTuple{3,_CompositeQ}
@@ -58,26 +57,50 @@ end
 const _AYHYMFixedHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
 const _AYHYMHeatDiffusivity = Union{_AYHYMFixedHeatDiffusivity,_AYHYMHeatSpitzer}
 
-struct _AYHYMHeatDiffusion{D<:_AYHYMHeatDiffusivity,L<:_AYHYMHeatLinks}
+struct _AYHYMFixedHeatStencil{D<:_AYHYMFixedHeatDiffusivity}
     diffusivity::D
-    links::L
+    links::Vector{_AYHYMHeatLink}
+
+    function _AYHYMFixedHeatStencil(
+        diffusivity::D,
+        links::Vector{_AYHYMHeatLink},
+    ) where {D<:_AYHYMFixedHeatDiffusivity}
+        return new{D}(diffusivity, links)
+    end
+end
+
+struct _AYHYMSpitzerHeatStencil{T<:Union{Float32,Float64}}
+    diffusivity::_AYHYMHeatSpitzer{T}
+    links::Vector{_AYHYMSpitzerHeatLink}
+
+    function _AYHYMSpitzerHeatStencil(
+        diffusivity::_AYHYMHeatSpitzer{T},
+        links::Vector{_AYHYMSpitzerHeatLink},
+    ) where {T}
+        return new{T}(diffusivity, links)
+    end
+end
+
+const _AYHYMHeatStencil = Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil}
+
+struct _AYHYMHeatDiffusion{S<:_AYHYMHeatStencil}
+    stencil::S
     inverse_volume::Vector{_CompositeQ}
     flux_cap::Union{Nothing,_CompositeQ}
     maximum_transfer::Union{Nothing,Vector{_CompositeQ}}
 
     function _AYHYMHeatDiffusion(
-        diffusivity::D,
-        links::L,
+        stencil::S,
         inverse_volume::Vector{_CompositeQ},
         flux_cap::Union{Nothing,_CompositeQ},
         maximum_transfer::Union{Nothing,Vector{_CompositeQ}},
-    ) where {D<:_AYHYMHeatDiffusivity,L<:_AYHYMHeatLinks}
-        return new{D,L}(diffusivity, links, inverse_volume, flux_cap, maximum_transfer)
+    ) where {S<:_AYHYMHeatStencil}
+        return new{S}(stencil, inverse_volume, flux_cap, maximum_transfer)
     end
 end
 
 _ayhym_diffusivity(::Nothing) = nothing
-_ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.diffusivity
+_ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivity
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
@@ -284,7 +307,7 @@ end
 
 _ayhym_rebuild_heat_diffusion(mesh, dt, ::Nothing) = nothing
 function _ayhym_rebuild_heat_diffusion(mesh, dt, diffusion::_AYHYMHeatDiffusion)
-    return _ayhym_heat_diffusion(mesh, dt, diffusion.diffusivity, diffusion.flux_cap)
+    return _ayhym_heat_diffusion(mesh, dt, _ayhym_diffusivity(diffusion), diffusion.flux_cap)
 end
 
 _ayhym_heat_diagonal(value::_CompositeQ) = ntuple(_ -> value, Val(3))
@@ -398,14 +421,17 @@ end
 
 _ayhym_heat_series_exchange(scale, wl, wr, left, right) = scale / (wl / left + wr / right)
 
-function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals, flux_cap)
+function _ayhym_build_heat_diffusion(mesh, dt, coefficient::_AYHYMHeatDiffusivity, diagonals, flux_cap)
     step = _exact_rational(dt)
     double_step = 2 * step
     maximum_transfer = flux_cap === nothing ? nothing : _CompositeQ[]
     maximum_per_area = flux_cap === nothing ? zero(_CompositeQ) : step * flux_cap
     uniform_scale =
         diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
-    links = coefficient isa _AYHYMHeatSpitzer ? _AYHYMSpitzerHeatLink[] : _AYHYMHeatLink[]
+    stencil = coefficient isa _AYHYMHeatSpitzer ?
+              _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[]) :
+              _AYHYMFixedHeatStencil(coefficient, _AYHYMHeatLink[])
+    links = stencil.links
     outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
     for face in Iterators.flatten((mesh.faces, mesh.seams))
         l, r = face.left, face.right
@@ -447,20 +473,12 @@ function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals, flux_cap)
     all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) || throw(
         ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
     )
-    return _AYHYMHeatDiffusion(
-        coefficient,
-        links,
-        map(inv, mesh.volumes),
-        flux_cap,
-        maximum_transfer,
-    )
+    return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, maximum_transfer)
 end
 
 _ayhym_stationary_diffusion(::Nothing) = nothing
 _ayhym_stationary_diffusion(diffusion::_AYHYMHeatDiffusion) =
     fill(zero(_CompositeQ), length(diffusion.inverse_volume))
-
-_ayhym_heat_cell_diffusivity(density, ::_AYHYMFixedHeatDiffusivity) = nothing
 
 function _ayhym_heat_cell_diffusivity(density, law::_AYHYMHeatSpitzer{T}) where {T}
     kref, kmax = law.reference_diffusivity, law.maximum_diffusivity
@@ -475,23 +493,32 @@ function _ayhym_heat_cell_diffusivity(density, law::_AYHYMHeatSpitzer{T}) where 
     end
 end
 
-_ayhym_heat_exchange(link::_AYHYMHeatLink, ::Nothing) = link.exchange
+function _ayhym_spitzer_heat_link(link::_AYHYMSpitzerHeatLink, coefficients::Vector{_CompositeQ})
+    l, r = link.left, link.right
+    left, right = coefficients[l], coefficients[r]
+    exchange = if iszero(left) || iszero(right)
+        zero(_CompositeQ)
+    else
+        _ayhym_heat_series_exchange(link.scale, link.left_width, link.right_width, left, right)
+    end
+    return (left = l, right = r, exchange = exchange)
+end
 
-function _ayhym_heat_exchange(link::_AYHYMSpitzerHeatLink, coefficients)
-    left, right = coefficients[link.left], coefficients[link.right]
-    (iszero(left) || iszero(right)) && return zero(_CompositeQ)
-    return _ayhym_heat_series_exchange(link.scale, link.left_width, link.right_width, left, right)
+_ayhym_heat_links(stencil::_AYHYMFixedHeatStencil, density) = stencil.links
+
+function _ayhym_heat_links(stencil::_AYHYMSpitzerHeatStencil, density)
+    coefficients = _ayhym_heat_cell_diffusivity(density, stencil.diffusivity)
+    return (_ayhym_spitzer_heat_link(link, coefficients) for link in stencil.links)
 end
 
 function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeatDiffusion)
     density = map(*, energy, diffusion.inverse_volume)
-    coefficients = _ayhym_heat_cell_diffusivity(density, diffusion.diffusivity)
     z = zero(_CompositeQ)
     transfer = fill(z, length(energy))
     limits = diffusion.maximum_transfer
-    for (i, link) in enumerate(diffusion.links)
+    for (i, link) in enumerate(_ayhym_heat_links(diffusion.stencil, density))
         l, r = link.left, link.right
-        amount = _ayhym_heat_exchange(link, coefficients) * (density[l] - density[r])
+        amount = link.exchange * (density[l] - density[r])
         if limits !== nothing
             limit = limits[i]
             # One signed transfer applies to both sides of each face segment.

@@ -396,7 +396,10 @@ function _tah_material_wall_ledger(st, events, h)
 end
 
 function _tah_material_replay(st, history, events, h, step, species)
+    isempty(events) && return nothing
     Q = _exact_rational
+    duration = Q(h)
+    budget = _tah_drift_anchor_budget(st.mesh)
     first_event = 1
     while first_event <= length(events)
         entry = events[first_event]
@@ -412,7 +415,15 @@ function _tah_material_replay(st, history, events, h, step, species)
         ray = map(-, contact.position, contact.anchor_displacement)
         start = _tah_drift_point(ray, v, -contact.time)
         law = _tah_material_flight(st, species[k], k, i, step)
-        replayed = _tah_run_wall_drift(st.mesh, start, v, Q(h), last_event - first_event + 1, law)
+        replayed = _tah_run_wall_drift(
+            st.mesh,
+            start,
+            v,
+            duration,
+            last_event - first_event + 1,
+            law,
+            budget,
+        )
         length(replayed.events) == last_event - first_event + 1 &&
             isequal(replayed.position, history.phases[k][i].position) ||
             throw(ArgumentError("annular material trace does not reproduce its Cartesian endpoint"))
@@ -431,6 +442,7 @@ function _tah_material_drift!(st, stage, h, step)
     T = eltype(st.beta[1])
     old = st.material.history
     duration = Q(h)
+    budget = _tah_drift_anchor_budget(st.mesh)
     phases =
         [Vector{ToroidalAnnulusMaterialPhase{T}}(undef, length(p.weight)) for p in stage.species]
     events =
@@ -443,7 +455,7 @@ function _tah_material_drift!(st, stage, h, step)
             v = map(Q, opening)
             left = st.material.max_wall_contacts - length(events)
             law = _tah_material_flight(st, p, k, i, step)
-            drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, duration, left, law)
+            drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, duration, left, law, budget)
             phase = _tah_material_phase(st.mesh, drift.position)
             # Compare the actual stored velocities independently of the event
             # ledger. Unchanged velocities contribute exactly zero.

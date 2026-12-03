@@ -208,8 +208,9 @@ function _ace_diagnostics_ready(
         ),
     )
     electrode = state.operator.electrode
-    last_work = history === nothing ? state.last_electrode_work :
-                get(history.state, :last_electrode_work, zero(_CompositeQ))
+    last_work =
+        history === nothing ? state.last_electrode_work :
+        get(history.state, :last_electrode_work, zero(_CompositeQ))
     if electrode !== nothing
         profile =
             st.electrode_corners === nothing ? (gradient = st.electrode_gradient,) :

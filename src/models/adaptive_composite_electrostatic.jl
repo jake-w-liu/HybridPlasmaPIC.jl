@@ -89,6 +89,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     _configuration::NamedTuple
     _state::Union{Nothing,_AdaptiveCompositePhysical{D,T}}
     _history::Union{Nothing,NamedTuple}
+    _regrid_witness::Union{Nothing,NamedTuple}
     _neumann_transition::Union{Nothing,NamedTuple}
     _boundary_series::Union{Nothing,NamedTuple}
     _electrode_transition::Union{Nothing,NamedTuple}
@@ -175,6 +176,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
             nothing,
             nothing,
             nothing,
+            nothing,
             _owners,
             _components,
             _counts,
@@ -190,8 +192,12 @@ _ace_profiled_neumann(flux) =
     flux !== nothing && any(pair -> any(face -> face isa Tuple, pair), flux)
 _ace_profiled_neumann(st::AdaptiveCompositeElectrostaticPIC) =
     _ace_profiled_neumann(st.neumann_flux)
-_ace_retains_work_field(st, flux = st.neumann_flux, material = st._material, corners = st.electrode_corners) =
-    _ace_dielectric_electrode(st, material, corners) || _ace_profiled_neumann(flux)
+_ace_retains_work_field(
+    st,
+    flux = st.neumann_flux,
+    material = st._material,
+    corners = st.electrode_corners,
+) = _ace_dielectric_electrode(st, material, corners) || _ace_profiled_neumann(flux)
 _ace_carries_transport(st, flux = st.neumann_flux, corners = st.electrode_corners) =
     any(st.mesh.periodic_axes) || _ace_electrode_active(st, corners) || _ace_profiled_neumann(flux)
 
@@ -490,6 +496,8 @@ function _ace_live_arrays(st, species)
         _ace_operator_arrays!(arrays, st._state.operator)
     end
     st._history === nothing || append!(arrays, _ace_history_arrays(st._history, st))
+    witness = st._regrid_witness
+    witness === nothing || append!(arrays, _ace_regrid_witness_arrays(witness, st))
     transition = st._neumann_transition
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series = st._boundary_series
@@ -926,7 +934,9 @@ function _ace_phase(st; include_transition::Bool = true)
     series = st._boundary_series
     series === nothing || return _ace_with_series(phase, series)
     transition = st._neumann_transition
-    return transition === nothing ? phase : merge(phase, (; neumann_transition = transition))
+    transition === nothing || return merge(phase, (; neumann_transition = transition))
+    witness = st._regrid_witness
+    return witness === nothing ? phase : merge(phase, (; regrid_witness = witness))
 end
 
 function _ace_with_electrode_phase(
@@ -1072,6 +1082,11 @@ function _ace_phase_check(
         throw(ArgumentError("adaptive composite initial electrode voltage energy is invalid"))
     series = _ace_series(phase)
     transition = _ace_single_boundary_transition(phase)
+    witness = get(phase, :regrid_witness, nothing)
+    if witness !== nothing
+        series === nothing && transition === nothing && phase.regrid_count > 0 ||
+            throw(ArgumentError("adaptive composite standalone remesh witness has an incompatible phase"))
+    end
     material = get(phase, :material_transition, nothing)
     if material !== nothing
         iszero(phase.regrid_count) &&
@@ -1124,8 +1139,9 @@ function _ace_phase_check(
     end
     if (_ace_electrode_active(st, corners) || _ace_corner_series(series)) && n == 1
         retained = _ace_retained_history(phase, history)
-        last = retained === nothing ? state.last_electrode_work :
-               get(retained.state, :last_electrode_work, zero(_CompositeQ))
+        last =
+            retained === nothing ? state.last_electrode_work :
+            get(retained.state, :last_electrode_work, zero(_CompositeQ))
         last == electrode_work || throw(
             ArgumentError(
                 "first adaptive composite electrode work differs from the voltage ledger",
@@ -1144,6 +1160,7 @@ function _ace_phase_check(
             throw(ArgumentError("unregridded adaptive composite has mesh accounting/origin"))
     else
         _ace_regrid_report_check(st, state, phase, flux)
+        witness === nothing || _ace_regrid_witness_phase(witness, state, phase)
     end
     return nothing
 end
@@ -1169,6 +1186,7 @@ function _ace_prepared(
     history;
     transition = nothing,
     series = nothing,
+    regrid_witness = nothing,
     voltage = nothing,
     material_transition = nothing,
 )
@@ -1186,6 +1204,7 @@ function _ace_prepared(
     )
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
+    regrid_witness === nothing || append!(arrays, _ace_regrid_witness_arrays(regrid_witness, st))
     voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))
     material_transition === nothing ||
         append!(arrays, _ace_material_transition_arrays(material_transition, st))
@@ -1214,6 +1233,7 @@ function _ace_publish!(
     st._initial_electrode_voltage_energy =
         get(phase, :initial_electrode_voltage_energy, zero(_CompositeQ))
     st._electrode_regrid_offset = get(phase, :electrode_regrid_offset, zero(_CompositeQ))
+    st._regrid_witness = get(phase, :regrid_witness, nothing)
     st._neumann_transition = get(phase, :neumann_transition, nothing)
     st._boundary_series = _ace_series(phase)
     st._electrode_transition = get(phase, :electrode_transition, nothing)
@@ -1707,8 +1727,13 @@ end
 
 function _ace_series_regrid(st, count, composed)
     series = st._boundary_series
+    witness = st._regrid_witness
     regrid = if series !== nothing
         series.regrid
+    elseif witness !== nothing
+        fields = composed ? _ACE_BOUNDARY_SERIES_REGRID_FIELDS : _ACE_SERIES_REGRID_FIELDS
+        values = map(k -> getproperty(witness, k), fields)
+        NamedTuple{fields}(values)
     elseif iszero(st.regrid_count)
         nothing
     else
@@ -2027,7 +2052,11 @@ function _ace_regrid_report_check(
         witness = series.regrid
         witness isa NamedTuple ||
             throw(ArgumentError("adaptive composite material regrid lacks its original profile"))
-        _ace_material_from_record(before, witness.material; vacuum = _ace_profile_allows_vacuum(series))
+        _ace_material_from_record(
+            before,
+            witness.material;
+            vacuum = _ace_profile_allows_vacuum(series),
+        )
     else
         _acq_material_coefficients(before, st._material)
     end
@@ -2088,6 +2117,24 @@ function _ace_regrid_report_check(
     end
     return nothing
 end
+
+function _ace_regrid_witness(st, before, after, count; retain_material, retain_corners)
+    witness = (
+        transition_count = count,
+        flux = deepcopy(st.neumann_flux),
+        before = _ace_physical_payload(before, st; step_receipt = false),
+        after_phi = copy(after.phi),
+        after_solve_report = deepcopy(after.solve_report),
+    )
+    if retain_material
+        witness = merge(
+            witness,
+            (material = deepcopy(get(st._configuration, :dielectric_regions, nothing)),),
+        )
+    end
+    return retain_corners ? merge(witness, (corners = st.electrode_corners,)) : witness
+end
+
 function _ace_regrid!(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     species,
@@ -2166,30 +2213,33 @@ function _ace_regrid!(
     if _ace_dielectric_electrode(st)
         phase = merge(phase, (electrode_regrid_offset = phase.electrode_regrid_offset + offset,))
     end
+    regrid_witness = nothing
     if series !== nothing
-        witness = (
-            transition_count = series.count,
-            flux = deepcopy(st.neumann_flux),
-            before = _ace_physical_payload(old, st; step_receipt = false),
-            after_phi = copy(state.phi),
-            after_solve_report = deepcopy(state.solve_report),
+        witness = _ace_regrid_witness(
+            st,
+            old,
+            state,
+            series.count;
+            retain_material = _ace_material_series(series),
+            retain_corners = _ace_composed_series(series),
         )
-        if _ace_material_series(series)
-            witness = merge(
-                witness,
-                (material = deepcopy(get(st._configuration, :dielectric_regions, nothing)),),
-            )
-        end
-        if _ace_composed_series(series)
-            witness = merge(witness, (corners = st.electrode_corners,))
-        end
         series = merge(series, (; regrid = witness))
         phase = _ace_with_series(phase, series)
+    elseif _ace_legacy_boundary(st) === nothing && _ace_corner_fallback_supported(st)
+        regrid_witness = _ace_regrid_witness(
+            st,
+            old,
+            state,
+            0;
+            retain_material = true,
+            retain_corners = true,
+        )
+        phase = merge(phase, (; regrid_witness))
     end
     phi = copy(state.phi)
     _ace_physical_values(st, state, newsource)
     _ace_phase_check(st, state, history, phase)
-    _ace_prepared(st, state, species, phi, history; series)
+    _ace_prepared(st, state, species, phi, history; series, regrid_witness)
     return _ace_publish!(st, state, phi, st._owners, st._components, st._counts, history, phase)
 end
 function regrid!(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector, mesh)
