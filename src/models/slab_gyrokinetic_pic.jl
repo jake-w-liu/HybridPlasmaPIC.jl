@@ -737,12 +737,11 @@ function SlabGyrokineticPIC(
             permeability !== nothing &&
             !zero_larmor &&
             !weighted_pair &&
-            pair_collision_populations === nothing ||
-            throw(
-                ArgumentError(
-                    "fixed-ring parallel exchange requires finite-Larmor electromagnetic equal-weight same-population pairs",
-                ),
-            )
+            pair_collision_populations === nothing || throw(
+            ArgumentError(
+                "fixed-ring parallel exchange requires finite-Larmor electromagnetic equal-weight same-population pairs",
+            ),
+        )
     end
     weighted_pair &&
         iszero(pair_collision_rate) &&

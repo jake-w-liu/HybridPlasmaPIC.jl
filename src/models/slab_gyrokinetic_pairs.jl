@@ -48,10 +48,7 @@ struct _SlabEMParallelPairInputs{T}
     canonical::Vector{Vector{T}}
     rng::Random.Xoshiro
 
-    function _SlabEMParallelPairInputs(
-        canonical::Vector{Vector{T}},
-        rng::Random.Xoshiro,
-    ) where {T}
+    function _SlabEMParallelPairInputs(canonical::Vector{Vector{T}}, rng::Random.Xoshiro) where {T}
         return new{T}(canonical, rng)
     end
 end
