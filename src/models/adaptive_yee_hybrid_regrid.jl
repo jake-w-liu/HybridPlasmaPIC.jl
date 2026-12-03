@@ -79,7 +79,8 @@ function _ayhym_prepare_regrid(
     else
         energy_before == previous.last.magnetic_energy_after ||
             throw(ArgumentError("adaptive Yee hybrid pending mesh energy differs"))
-        meshes = Tuple[previous.meshes..., after.mesh.refinements]
+        meshes = copy(previous.meshes)
+        push!(meshes, after.mesh.refinements)
         mesh_work = previous.mesh_work + report.mesh_work
     end
     remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work)

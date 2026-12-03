@@ -300,7 +300,7 @@ function _ayc_face_flux(coupling, values::NTuple{N}, face, domain) where {N}
     end
     area == _ayc_face_area(face) ||
         throw(ArgumentError("adaptive Yee transfer does not cover its face exactly once"))
-    return Tuple(flux)
+    return ntuple(i -> flux[i], Val(N))
 end
 
 # RT0 has constant divergence in each tetrahedron. The magnetic fan gives
