@@ -632,7 +632,8 @@ function _ace_physical_values(
             throw(ArgumentError("grounded composite has gauged background state"))
     end
     prior = state.prior_work_phi
-    if _ace_retains_work_field(st, flux, state.operator.permittivity) && state.step_report !== nothing
+    if _ace_retains_work_field(st, flux, state.operator.permittivity) &&
+       state.step_report !== nothing
         prior isa Vector{T} && length(prior) == length(state.phi) && all(isfinite, prior) ||
             throw(ArgumentError("adaptive composite prior work field is invalid"))
     else
@@ -926,7 +927,11 @@ function _ace_phase(st; include_transition::Bool = true)
 end
 
 function _ace_with_electrode_phase(
-    st, phase, initial_voltage_energy, offset = zero(_CompositeQ); vacuum_history = false,
+    st,
+    phase,
+    initial_voltage_energy,
+    offset = zero(_CompositeQ);
+    vacuum_history = false,
 )
     _ace_electrode_active(st) || return phase
     phase = merge(phase, (initial_electrode_voltage_energy = initial_voltage_energy,))
@@ -1162,10 +1167,8 @@ function _ace_prepared(
     arrays = _ace_particle_arrays(public)
     push!(arrays, public_phi)
     append!(arrays, _ace_physical_arrays(state))
-    history === nothing || append!(
-        arrays,
-        _ace_history_arrays(history, st; vacuum = _ace_vacuum_series(series)),
-    )
+    history === nothing ||
+        append!(arrays, _ace_history_arrays(history, st; vacuum = _ace_vacuum_series(series)))
     transition === nothing || append!(arrays, _ace_transition_arrays(transition, st))
     series === nothing || append!(arrays, _ace_series_arrays(series, st))
     voltage === nothing || append!(arrays, _ace_electrode_transition_arrays(voltage, st))

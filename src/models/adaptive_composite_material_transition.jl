@@ -10,8 +10,12 @@ function _ace_material_work(before, after, source; composed::Bool = false)
         (e0 !== nothing && e1 !== nothing && e0.master == e1.master)
     same_load = isequal(K0.neumann_load, K1.neumann_load)
     same_material = isequal(K0.permittivity, K1.permittivity)
-    isolated = K0.permittivity !== nothing && K1.permittivity !== nothing &&
-               !same_material && same_load && same_voltage
+    isolated =
+        K0.permittivity !== nothing &&
+        K1.permittivity !== nothing &&
+        !same_material &&
+        same_load &&
+        same_voltage
     after.mesh === mesh && (composed || isolated) || throw(
         ArgumentError("adaptive composite dielectric exchange has incompatible original operands"),
     )
@@ -252,7 +256,8 @@ function set_dielectric_permittivity!(
         material = _acq_material_regions(st.mesh, permittivity)
         isequal(material, st._material) && return st
         retained = _ace_has_material_history(st)
-        if st._material === nothing || material === nothing ||
+        if st._material === nothing ||
+           material === nothing ||
            _ace_profile_series(st._boundary_series) ||
            (!retained && !iszero(_ace_boundary_count(st)))
             return _ace_set_profile_series!(

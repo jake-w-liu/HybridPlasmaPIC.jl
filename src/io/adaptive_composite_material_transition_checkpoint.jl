@@ -107,7 +107,9 @@ function _ace_saved_profile_corners(st, corners)
 end
 
 function _ace_saved_material_type(
-    ::AdaptiveCompositeElectrostaticPIC{D}, material; vacuum = false,
+    ::AdaptiveCompositeElectrostaticPIC{D},
+    material;
+    vacuum = false,
 ) where {D}
     material === nothing && vacuum && return nothing
     material isa _AceMaterialRecord{D} ||
@@ -118,14 +120,20 @@ end
 function _ace_material_series_arrays(series, st; composed = nothing, vacuum = nothing)
     _validate_checkpoint_container(series, _ACE_SERIES_FIELDS)
     vacuum_history = _ace_vacuum_series(series)
-    vacuum === nothing || vacuum === vacuum_history ||
+    vacuum === nothing ||
+        vacuum === vacuum_history ||
         throw(ArgumentError("adaptive composite vacuum history differs from its schema"))
-    _ace_keys(series, vacuum_history ? (_ACE_SERIES_FIELDS..., :first_vacuum_transition) : _ACE_SERIES_FIELDS)
+    _ace_keys(
+        series,
+        vacuum_history ? (_ACE_SERIES_FIELDS..., :first_vacuum_transition) : _ACE_SERIES_FIELDS,
+    )
     series.latest isa NamedTuple ||
         throw(ArgumentError("adaptive composite material series latest witness differs"))
     joint = _ace_profile_series(series)
     if vacuum_history
-        joint || throw(ArgumentError("adaptive composite vacuum history requires reciprocal profile work"))
+        joint || throw(
+            ArgumentError("adaptive composite vacuum history requires reciprocal profile work"),
+        )
         _ace_vacuum_transition_marker(series)
     end
     composed === nothing ||
@@ -220,7 +228,8 @@ function _ace_replay_material_series(st, current, phase, history)
     after_flux = _ace_saved_neumann(st, latest.after_flux)
     after_corners =
         composed ? _ace_saved_profile_corners(st, latest.after_corners) : st.electrode_corners
-    operator = _ace_operator(st, mesh, after_flux; corners = after_corners, material = after_material)
+    operator =
+        _ace_operator(st, mesh, after_flux; corners = after_corners, material = after_material)
     after, after_source = _ace_physical(st, mesh, old.species; flux = after_flux, operator)
     after_source.total == source.total &&
         isequal(after.phi, latest.after_phi) &&

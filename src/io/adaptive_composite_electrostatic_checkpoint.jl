@@ -27,7 +27,8 @@ function _ace_checkpoint_boundary(st)
     return st._neumann_transition === nothing ? :static : :single
 end
 function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
-    mode === :vacuum_profile_series && return :vacuum_dielectric_profile_series_adaptive_composite_es
+    mode === :vacuum_profile_series &&
+        return :vacuum_dielectric_profile_series_adaptive_composite_es
     mode === :profile_series && return :coupled_profile_series_adaptive_composite_es
     mode === :material_series && return :dielectric_series_adaptive_composite_es
     mode === :material && return :dielectric_transition_adaptive_composite_es
@@ -217,8 +218,8 @@ function _ace_history_arrays(history, st; vacuum = _ace_vacuum_series(st._bounda
         end
     end
     flux = profiled ? _ace_saved_neumann_type(st, history.neumann_flux) : st.neumann_flux
-    material = historical_material ?
-               _ace_saved_material_type(st, history.material; vacuum) : st._material
+    material =
+        historical_material ? _ace_saved_material_type(st, history.material; vacuum) : st._material
     arrays = _ace_payload_arrays(history.state, st, flux; material)
     historical_material && material !== nothing && push!(arrays, material)
     return arrays
