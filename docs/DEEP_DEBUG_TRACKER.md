@@ -159,6 +159,10 @@ independent represented loss check at the sole final normal-velocity store.
 Direct three-hit, mixed-coefficient, rollback and restart qualification
 remains open.
 [Multiple Yee wall contacts](YEE_TERMINAL_CAPTURE.md#bounded-multiple-wall-contacts).
+The existing bounded Yee suite passed 107,309 assertions on each of
+Julia 1.12.7 and 1.13.4 for the staged reflection revision. The new
+multi-contact oracle and raw/archive cases remain open.
+[Existing Yee regressions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47224743072).
 Adaptive Yee thermal inflow also stages rectangular regions on PEC faces.
 The exact rectangular area drives scalar or time-profiled flux and the two
 keyed position draws map into the strict rectangle interior. The inner schema
