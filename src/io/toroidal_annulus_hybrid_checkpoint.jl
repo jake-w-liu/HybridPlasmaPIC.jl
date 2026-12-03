@@ -115,8 +115,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     _tah_storage(st, st.owners; values = false)
     rf = st.rf_heating !== nothing
     material = st.material !== nothing
-    keys = rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS
-    _tah_checkpoint_keys(saved, material ? (keys..., :material_history) : keys)
+    phase_keys = rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS
+    _tah_checkpoint_keys(saved, material ? (phase_keys..., :material_history) : phase_keys)
     saved.integrator === :toroidal_annulus_hybrid &&
         saved.schema === _tah_checkpoint_schema(st) &&
         saved.phase === :synchronous_integer &&

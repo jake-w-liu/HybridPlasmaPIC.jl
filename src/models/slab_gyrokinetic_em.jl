@@ -40,9 +40,45 @@ struct _SlabGyroEM{T}
     solver::Krylov.CgWorkspace{T,T,Vector{T}}
     report::Base.RefValue{Union{Nothing,_SlabEMReport}}
     energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}}
+
+    function _SlabGyroEM(
+        permeability::T,
+        atol::T,
+        dx::NTuple{3,_SlabEMQ},
+        stiffness::NTuple{2,_SlabEMQ},
+        operator_scale::_SlabEMQ,
+        minimum_eigenvalue::_SlabEMQ,
+        cell_volume::_SlabEMQ,
+        apar::Array{T,3},
+        trial_apar::Array{T,3},
+        canonical::Vector{Vector{T}},
+        mechanical::Vector{Vector{T}},
+        mechanical_exact::Vector{Vector{_SlabEMQ}},
+        rows::Vector{Vector{_SlabEMRingRow}},
+        accumulator::Dict{Int,NTuple{4,_SlabEMQ}},
+        projected::Array{_SlabEMQ,3},
+        action::Array{_SlabEMQ,3},
+        current::Array{_SlabEMQ,3},
+        rhs::Vector{T},
+        solver::Krylov.CgWorkspace{T,T,Vector{T}},
+        report::Base.RefValue{Union{Nothing,_SlabEMReport}},
+        energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}},
+    ) where {T}
+        return new{T}(
+            permeability, atol, dx, stiffness, operator_scale, minimum_eigenvalue, cell_volume,
+            apar, trial_apar, canonical, mechanical, mechanical_exact, rows, accumulator,
+            projected, action, current, rhs, solver, report, energy,
+        )
+    end
 end
 
-function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) where {T}
+function _sg_em_setup(
+    g::FourierGrid{3,T},
+    owners::Vector{GyrocentreSet{T}},
+    permeability::Union{Nothing,Real},
+    atol::Real,
+    rtol::T,
+) where {T<:Union{Float32,Float64}}
     isfinite(atol) && _stored_nonnegative(atol) ||
         throw(ArgumentError("Ampère absolute tolerance must be finite and nonnegative"))
     if permeability === nothing
@@ -52,8 +88,8 @@ function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) whe
     end
     isfinite(permeability) && _stored_positive(permeability) ||
         throw(ArgumentError("electromagnetic slab permeability must be finite and positive"))
-    mu = _require_finite_positive_real("slab permeability", permeability, T)
-    tolerance = _require_finite_nonnegative_real("slab Ampère absolute tolerance", atol, T)
+    mu = _require_finite_positive_real("slab permeability", permeability, T)::T
+    tolerance = _require_finite_nonnegative_real("slab Ampère absolute tolerance", atol, T)::T
     (_particle_stored_zero(atol) || _stored_positive(tolerance)) &&
         (!iszero(rtol) || !iszero(tolerance)) || throw(
         ArgumentError("electromagnetic slab requires a positive represented Ampère tolerance"),
@@ -74,6 +110,7 @@ function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) whe
     # direction has 4 sin(π/n)^2 ≥ 16/n².
     lower = 16 * minimum(d -> stiffness[d] / g.n[d]^2, 1:2)
     count = length(g.cbuf)
+    solver = Krylov.CgWorkspace(count, count, Vector{T})::Krylov.CgWorkspace{T,T,Vector{T}}
     return _SlabGyroEM(
         mu,
         tolerance,
@@ -84,10 +121,10 @@ function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) whe
         volume,
         zeros(T, g.n),
         zeros(T, g.n),
-        [zeros(T, nparticles(p)) for p in owners],
-        [zeros(T, nparticles(p)) for p in owners],
-        [zeros(_SlabEMQ, nparticles(p)) for p in owners],
-        [
+        Vector{T}[zeros(T, nparticles(p)) for p in owners],
+        Vector{T}[zeros(T, nparticles(p)) for p in owners],
+        Vector{_SlabEMQ}[zeros(_SlabEMQ, nparticles(p)) for p in owners],
+        Vector{_SlabEMRingRow}[
             [_SlabEMRingRow(Int[], _SlabEMQ[], NTuple{3,_SlabEMQ}[]) for _ in p.weight] for
             p in owners
         ],
@@ -96,7 +133,7 @@ function _sg_em_setup(g::FourierGrid{3,T}, owners, permeability, atol, rtol) whe
         zeros(_SlabEMQ, g.n),
         zeros(_SlabEMQ, g.n),
         zeros(T, count),
-        Krylov.CgWorkspace(count, count, Vector{T}),
+        solver,
         Ref{Union{Nothing,_SlabEMReport}}(nothing),
         Ref{Union{Nothing,_SlabEMEnergy}}(nothing),
     )

@@ -367,7 +367,10 @@ function _tah_axisymmetric_equilibrium_flux(mesh::ToroidalAnnulusGrid{T}, equili
         mixed_gradient!(dpsi, normalized, op)
         for i in axes(psi, 1)
             # A constant flux row has only its zeroth Fourier mode.
-            all(==(psi[i, 1]), view(psi, i, :)) && fill!(view(dpsi[2], i, :), zero(T))
+            all(j -> psi[i, j] == psi[i, 1], axes(psi, 2)) || continue
+            for j in axes(psi, 2)
+                dpsi[2][i, j] = zero(T)
+            end
         end
     end
 

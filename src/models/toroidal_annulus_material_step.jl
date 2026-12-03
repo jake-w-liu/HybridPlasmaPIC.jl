@@ -160,16 +160,17 @@ function _tah_material_wall_ledger(st, events, h)
             rounding == event.specific_velocity_rounding_work ||
             throw(ArgumentError("annular material event impulse or kinetic receipt differs"))
         mw = Q(st._qm[k][2]) * Q(st._weights[k][i])
+        prior = totals
         totals = (
-            count = ntuple(s -> totals.count[s] + (s == face), 2),
+            count = ntuple(s -> prior.count[s] + (s == face), 2),
             impulse = ntuple(
                 s ->
-                    s == face ? map((a, b) -> a + mw * b, totals.impulse[s], wall) :
-                    totals.impulse[s],
+                    s == face ? map((a, b) -> a + mw * b, prior.impulse[s], wall) :
+                    prior.impulse[s],
                 2,
             ),
             rounding = ntuple(
-                s -> totals.rounding[s] + (s == face ? mw * rounding : zero(_CompositeQ)),
+                s -> prior.rounding[s] + (s == face ? mw * rounding : zero(_CompositeQ)),
                 2,
             ),
         )
@@ -317,6 +318,8 @@ function _tah_material_history_valid(st, history, report, count, h)
             throw(ArgumentError("unadvanced annular material phase carries wall work"))
         return nothing
     end
+    report isa _TAHMaterialStepReport ||
+        throw(ArgumentError("annular material history requires its material step report"))
     wall = _tah_material_wall_ledger(st, report.events, h)
     isequal(wall, report.wall) &&
         all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&

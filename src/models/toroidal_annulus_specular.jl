@@ -113,9 +113,9 @@ end
 
 function _tah_specular_at_contact(
     mesh::ToroidalAnnulusGrid{T},
-    p,
-    v,
-    h,
+    p::NTuple{3,_CompositeQ},
+    v::NTuple{3,_CompositeQ},
+    h::_CompositeQ,
     contact,
     polynomial,
 ) where {T}
@@ -127,8 +127,7 @@ function _tah_specular_at_contact(
         ArgumentError("annular specular contact requires a strictly outward incident velocity"),
     )
     squares = map(n -> _tah_specular_polynomial_product(n, n), normal)
-    norm2 = _tah_specular_polynomial_dot(squares, (1, 1, 1))
-    norm2 = _tah_contact_remainder(norm2, root.polynomial)
+    norm2 = _tah_contact_remainder(_tah_specular_polynomial_dot(squares, (1, 1, 1)), root.polynomial)
     _tah_specular_sign(root, norm2) > 0 ||
         throw(ArgumentError("annular specular contact has a singular physical normal"))
     outgoing = ntuple(3) do d

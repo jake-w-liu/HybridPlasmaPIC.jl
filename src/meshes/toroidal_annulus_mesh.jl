@@ -20,6 +20,27 @@ struct ToroidalAnnulusGrid{T,O}
     sv::Vector{T}
     cv::Vector{T}
     _directions::Union{Nothing,_TahAngularDirections}
+
+    function ToroidalAnnulusGrid(
+        op::O,
+        n::NTuple{3,Int},
+        L::NTuple{3,T},
+        dx::NTuple{3,T},
+        R0::T,
+        r_inner::T,
+        r_outer::T,
+        elongation::T,
+        tau::T,
+        r::Vector{T},
+        R::Matrix{T},
+        su::Vector{T},
+        cu::Vector{T},
+        sv::Vector{T},
+        cv::Vector{T},
+        directions::Union{Nothing,_TahAngularDirections},
+    ) where {T,O}
+        return new{T,O}(op, n, L, dx, R0, r_inner, r_outer, elongation, tau, r, R, su, cu, sv, cv, directions)
+    end
 end
 
 function _tah_round(::Type{T}, value, context; preserve_nonzero = false) where {T}

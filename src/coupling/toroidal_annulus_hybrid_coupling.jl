@@ -131,8 +131,8 @@ function _tah_material_gather(mesh::ToroidalAnnulusGrid{T}, fields, p, marker) w
     for offset in CartesianIndices((2, 2, 2))
         index, weight = _tah_material_term(stencil, offset)
         iszero(weight) && continue
-        electric = ntuple(d -> electric[d] + weight * Q(fields.E[d][index...]), 3)
-        magnetic = ntuple(d -> magnetic[d] + weight * Q(fields.B[d][index...]), 3)
+        electric = map((value, field) -> value + weight * Q(field[index...]), electric, fields.E)
+        magnetic = map((value, field) -> value + weight * Q(field[index...]), magnetic, fields.B)
     end
     E = map(x -> _tah_round(T, x, "annular material gathered electric field"), electric)
     B = map(x -> _tah_round(T, x, "annular material gathered magnetic field"), magnetic)

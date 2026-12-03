@@ -5,14 +5,18 @@ function _geqdsk_dimensions(header)
     if isascii(header) && width >= 60 && (width == 60 || isempty(strip(SubString(header, 61))))
         nr = tryparse(Int, strip(SubString(header, 53, 56)))
         nz = tryparse(Int, strip(SubString(header, 57, 60)))
-        nr !== nothing && nz !== nothing && return nr, nz
+        if nr !== nothing && nz !== nothing
+            return nr::Int, nz::Int
+        end
     end
     fields = split(header)
     length(fields) >= 2 || throw(ArgumentError("G-EQDSK header needs R and Z sample counts"))
     nr, nz = tryparse(Int, fields[end-1]), tryparse(Int, fields[end])
-    nr !== nothing && nz !== nothing ||
+    nr === nothing &&
         throw(ArgumentError("G-EQDSK header needs integer R and Z sample counts"))
-    return nr, nz
+    nz === nothing &&
+        throw(ArgumentError("G-EQDSK header needs integer R and Z sample counts"))
+    return nr::Int, nz::Int
 end
 
 function _geqdsk_number(token)
@@ -26,7 +30,8 @@ function _geqdsk_number(token)
         normalized = string(compact[1], 'e', compact[2])
         value = tryparse(Float64, normalized)
     end
-    value !== nothing && isfinite(value) || return nothing
+    value === nothing && return nothing
+    isfinite(value) || return nothing
     if iszero(value)
         mantissa = first(split(normalized, r"[eE]"; limit = 2))
         any(c -> '1' <= c <= '9', mantissa) && return nothing
@@ -117,9 +122,9 @@ function read_toroidal_geqdsk(
         throw(ArgumentError("G-EQDSK poloidal and toroidal signs must be ±1"))
     f_exterior in (:strict, :edge_constant) ||
         throw(ArgumentError("G-EQDSK f_exterior must be :strict or :edge_constant"))
-    z_origin isa Real ||
-        z_origin === :magnetic_axis ||
+    if z_origin isa Symbol && z_origin !== :magnetic_axis
         throw(ArgumentError("G-EQDSK z_origin must be a finite height or :magnetic_axis"))
+    end
     eof(io) && throw(ArgumentError("empty G-EQDSK input"))
     nr, nz = _geqdsk_dimensions(readline(io))
     nr >= 2 && nz >= 2 ||
@@ -132,8 +137,8 @@ function read_toroidal_geqdsk(
         throw(ArgumentError("G-EQDSK needs positive box widths and a nonnegative minimum radius"))
     _, magnetic_axis_z, axis_flux, boundary_flux = header[6:9]
     origin =
-        z_origin === :magnetic_axis ? magnetic_axis_z :
-        _require_finite_real("G-EQDSK vertical origin", z_origin, Float64)
+        z_origin isa Real ? _require_finite_real("G-EQDSK vertical origin", z_origin, Float64) :
+        magnetic_axis_z
     Q = _exact_rational
     factor = flux_units === :per_radian ? Q(poloidal_sign) : Q(poloidal_sign) / Q(2π)
     start, stop = Q(axis_flux) * factor, Q(boundary_flux) * factor

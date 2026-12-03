@@ -15,7 +15,8 @@ struct _TAHSpecularDriftEvent{T}
     specific_velocity_rounding_work::_CompositeQ
 end
 
-_tah_drift_point(point, velocity, time) = map((x, u) -> x + time * u, point, velocity)
+_tah_drift_point(point::_TAHDriftPoint, velocity::_TAHDriftPoint, time::_CompositeQ) =
+    map((x, u) -> x + time * u, point, velocity)
 
 function _tah_drift_dyadic(value, bits)
     scale = BigInt(1) << bits
@@ -55,12 +56,12 @@ end
 
 function _tah_drift_anchor(
     mesh::ToroidalAnnulusGrid{T},
-    p,
-    v,
-    outgoing,
-    root,
-    face,
-    budget,
+    p::_TAHDriftPoint,
+    v::_TAHDriftPoint,
+    outgoing::_TAHDriftPoint,
+    root::_TAHSpecularRoot,
+    face::Int,
+    budget::_TAHDriftPoint,
 ) where {T}
     Q = _exact_rational
     R0, kappa = Q(mesh.R0), Q(mesh.elongation)
@@ -154,7 +155,13 @@ function _tah_drift_anchor_budget(mesh::ToroidalAnnulusGrid{T}) where {T}
     return map(x -> _exact_binary_scale(x, -precision(T)), (xy, xy, vertical))
 end
 
-function _tah_run_specular_drift(mesh::ToroidalAnnulusGrid{T}, p, v, h, max_wall_contacts) where {T}
+function _tah_run_specular_drift(
+    mesh::ToroidalAnnulusGrid{T},
+    p::_TAHDriftPoint,
+    v::_TAHDriftPoint,
+    h::_CompositeQ,
+    max_wall_contacts::Integer,
+) where {T}
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
     Q = _exact_rational
@@ -191,7 +198,7 @@ function _tah_run_specular_drift(mesh::ToroidalAnnulusGrid{T}, p, v, h, max_wall
         arrival = map(t -> elapsed + t, root.bracket)
         push!(
             events,
-            _TAHSpecularDriftEvent(
+            _TAHSpecularDriftEvent{T}(
                 contact.wall,
                 contact.face,
                 elapsed + anchor.time,

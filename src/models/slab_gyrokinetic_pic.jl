@@ -791,7 +791,7 @@ function _sg_parallel_Bstar(field::_SlabGyroVectorField, coefficient)
     return parallel
 end
 
-function _sg_polarization_row(mirror, phase, χ, inverse_spacing)
+function _sg_polarization_row(mirror::Union{Nothing,_SlabGyroMirror}, phase, χ, inverse_spacing)
     u = mirror === nothing ? zero(_SlabPolarizationQ) : first(_sg_mirror_tilt(mirror, phase))
     metric2 = 1 + u^2
     return (
@@ -819,14 +819,25 @@ end
 _sg_zonal_row(row::_SlabPolarizationRow, dx) = row.in_plane_weight * dx^2
 _sg_zonal_row(row::_SlabVectorPolarizationRow, dx) = row.xx
 
+function _sg_polarization_rows(mirror::Union{Nothing,_SlabGyroMirror}, nz, χ, inverse_spacing)
+    Q = _exact_rational
+    return _SlabPolarizationRow[
+        _sg_polarization_row(mirror, 2 * Q(k - 1) / nz, χ, inverse_spacing) for k = 1:nz
+    ]
+end
+
+function _sg_polarization_rows(mirror::_SlabGyroVectorMirror, nz, χ, inverse_spacing)
+    Q = _exact_rational
+    return _SlabVectorPolarizationRow[
+        _sg_polarization_row(mirror, 2 * Q(k - 1) / nz, χ, inverse_spacing) for k = 1:nz
+    ]
+end
+
 function _sg_polarization_coefficients(g, mirror, chi, alpha, epsilon)
     Q = _exact_rational
     inverse_spacing = map(x -> inv(Q(x)), g.dx)
     χ, α = Q(chi), Q(alpha)
-    row_type = mirror isa _SlabGyroVectorMirror ? _SlabVectorPolarizationRow : _SlabPolarizationRow
-    rows = row_type[
-        _sg_polarization_row(mirror, 2 * Q(k - 1) / g.n[3], χ, inverse_spacing) for k = 1:g.n[3]
-    ]
+    rows = _sg_polarization_rows(mirror, g.n[3], χ, inverse_spacing)
     x_gradient = inverse_spacing[1]
     polarization_upper = 4χ * sum(abs2, inverse_spacing)
     vacuum = map(d -> Q(epsilon) * d^2, inverse_spacing)
@@ -845,11 +856,29 @@ function _sg_polarization_coefficients(g, mirror, chi, alpha, epsilon)
     return rows, x_gradient, vacuum, polarization_upper + α, minimum_eigenvalue
 end
 
-function _sg_polarization_storage(g::FourierGrid{3,T}, mirror, chi, alpha, epsilon) where {T}
+function _sg_polarization_storage(
+    g::FourierGrid{3,T},
+    mirror::Union{Nothing,_SlabGyroMirror,_SlabGyroVectorMirror},
+    chi::T,
+    alpha::T,
+    epsilon::T,
+) where {T<:Union{Float32,Float64}}
     rows, x_gradient, vacuum, scale, minimum_eigenvalue =
         _sg_polarization_coefficients(g, mirror, chi, alpha, epsilon)
+    return _sg_make_polarization(g, rows, x_gradient, vacuum, scale, minimum_eigenvalue)
+end
+
+function _sg_make_polarization(
+    g::FourierGrid{3,T},
+    rows::Vector{R},
+    x_gradient::_SlabPolarizationQ,
+    vacuum::NTuple{3,_SlabPolarizationQ},
+    scale::_SlabPolarizationQ,
+    minimum_eigenvalue::_SlabPolarizationQ,
+) where {T<:Union{Float32,Float64},R}
     n = length(g.cbuf)
-    return _SlabGyroPolarization(
+    solver = Krylov.CgWorkspace(n, n, Vector{T})::Krylov.CgWorkspace{T,T,Vector{T}}
+    return _SlabGyroPolarization{T,R}(
         rows,
         x_gradient,
         vacuum,
@@ -858,7 +887,7 @@ function _sg_polarization_storage(g::FourierGrid{3,T}, mirror, chi, alpha, epsil
         zeros(_SlabPolarizationQ, g.n),
         zeros(_SlabPolarizationQ, g.n),
         zeros(T, n),
-        Krylov.CgWorkspace(n, n, Vector{T}),
+        solver,
     )
 end
 
@@ -1021,7 +1050,7 @@ function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii, moments = st._m
         q, m = st._qm[k]
         mu = moments[k][p]
         radius = _sg_radius(T, q, m, field.B, mu)
-        if mirror isa _SlabGyroVectorMirror
+        if field isa _SlabGyroVectorField
             Q = _exact_rational
             coefficient = Q(m) * Q(stage[k].vpar[p]) / Q(q)
             parallel = _sg_parallel_Bstar(field, coefficient)
@@ -1119,7 +1148,7 @@ function _sg_deposit_exact!(st::SlabGyrokineticPIC{T}, stage, radii, moments, re
         end
     end
     divisor = st.nring * _sg_cell_volume(g)
-    for i in eachindex(out, sums)
+    for i in 1:length(out)
         out[i] = _from_exact(T, sums[i] / divisor)
         isfinite(out[i]) || throw(ArgumentError("gyroaveraged charge density is not representable"))
     end
@@ -1778,7 +1807,7 @@ function _sg_stage_collision!(
         work.radius[k][p] = radius
         count = Base.checked_add(count, 1)
     end
-    return (count = count, energy = energy, impulse = impulse, radius_changed = radius_changed)
+    return (; count, energy, impulse, transfer = zero(_SlabPitchQ), radius_changed)
 end
 
 _sg_collision_receipt(::_SlabPitchDiffusion, first, second, field_change) = _SlabPitchReport(
