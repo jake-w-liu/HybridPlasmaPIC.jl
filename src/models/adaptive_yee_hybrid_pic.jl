@@ -29,9 +29,11 @@ const _AYHYMElectronHeat = NamedTuple{
 }
 
 const _AYHYMHeatLink = @NamedTuple{left::Int,right::Int,exchange::_CompositeQ}
+const _AYHYMHeatDiffusivity = Union{_CompositeQ,NTuple{3,_CompositeQ}}
+const _AYHYMHeatDiffusivityInput = Union{_AycScalar,NTuple{3,_AycScalar}}
 
 struct _AYHYMHeatDiffusion
-    diffusivity::_CompositeQ
+    diffusivity::_AYHYMHeatDiffusivity
     links::Vector{_AYHYMHeatLink}
     inverse_volume::Vector{_CompositeQ}
 end
@@ -162,9 +164,10 @@ via `step!(model)` at the represented interval `dt`. Read a detached
 accepted state with `adaptive_yee_hybrid_state(model)`.
 Supply `electron_heat` as a nonnegative initial energy density to
 accumulate resistive heat as exact per-leaf energy. A scalar supplies a
-uniform density, and a vector follows the canonical leaf order. A positive
+uniform density, and a vector follows the canonical leaf order.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
-deposition. The fixed interval must satisfy the positivity limit on every mesh.
+deposition. Supply a nonnegative scalar or one coefficient per Cartesian
+axis. The fixed interval must satisfy the positivity limit on every mesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -204,14 +207,32 @@ function _ayhym_initial_heat(operator, profile)
     return _ayhym_stationary_heat(map(*, density, volumes))
 end
 
+function _ayhym_diffusion_coefficient(value::_AycScalar)
+    isfinite(value) && value >= 0 ||
+        throw(ArgumentError("adaptive Yee electron diffusivity must be finite and nonnegative"))
+    return _exact_rational(value)
+end
+
+function _ayhym_diffusion_coefficient(values::NTuple{3,_AycScalar})
+    axes = map(_ayhym_diffusion_coefficient, values)
+    isotropic = first(axes)
+    return all(==(isotropic), axes) ? isotropic : axes
+end
+
 _ayhym_heat_diffusion(mesh, dt, ::Nothing) = nothing
 
-function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, diffusivity::_AycScalar)
-    isfinite(diffusivity) && diffusivity >= 0 ||
-        throw(ArgumentError("adaptive Yee electron diffusivity must be finite and nonnegative"))
-    iszero(diffusivity) && return nothing
-    coefficient = _exact_rational(diffusivity)
-    scale = _exact_rational(dt) * coefficient
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3}, dt, diffusivity::_AYHYMHeatDiffusivityInput,
+)
+    coefficient = _ayhym_diffusion_coefficient(diffusivity)
+    step = _exact_rational(dt)
+    scale = if coefficient isa _CompositeQ
+        iszero(coefficient) && return nothing
+        value = step * coefficient
+        (value, value, value)
+    else
+        map(d -> step * d, coefficient)
+    end
     links = _AYHYMHeatLink[]
     outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
     for face in Iterators.flatten((mesh.faces, mesh.seams))
@@ -219,9 +240,10 @@ function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, diffusivity::
         # Physical boundary records are paired by the separate seam inventory.
         (iszero(l) || iszero(r) || l == r) && continue
         d = face.axis
+        iszero(scale[d]) && continue
         distance = (mesh.upper[l][d] - mesh.lower[l][d] +
                     mesh.upper[r][d] - mesh.lower[r][d]) / 2
-        exchange = scale * face.area / distance
+        exchange = scale[d] * face.area / distance
         push!(links, (left = l, right = r, exchange = exchange))
         outgoing[l] += exchange
         outgoing[r] += exchange
@@ -315,7 +337,7 @@ function AdaptiveYeeHybridPIC(
     max_orbit_iterations::Integer,
     resistivity = nothing,
     electron_heat = nothing,
-    electron_diffusivity::Union{Nothing,_AycScalar} = nothing,
+    electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput} = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||

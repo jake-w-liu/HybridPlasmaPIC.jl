@@ -56,16 +56,19 @@ The initial snapshot has zero deposits and no predecessor.
 
 ## Electron heat diffusion
 
-With the heat reservoir enabled, set `electron_diffusivity` to a finite
-positive scalar in units of length squared per time. Omitting the coefficient
-or supplying zero selects Joule heating alone. The thermal law uses a fixed,
+With the heat reservoir enabled, set `electron_diffusivity` in units of
+length squared per time. Supply a finite nonnegative scalar for isotropic
+diffusion or a tuple in Cartesian axis order for fixed diagonal diffusion.
+Equal entries select the scalar policy. Omission or all-zero coefficients
+select Joule heating alone. The thermal law uses a fixed,
 uniform heat capacity per unit volume, so temperature is proportional to the
 leaf energy density `u_i=E_i/V_i`. A diffusion step follows the accepted Joule
 deposit and uses its resulting energy densities simultaneously.
 
 An interior face segment or periodic seam with area `A` transfers
-`h κ A (u_i - u_j) / d` from its left leaf `i` to its right leaf `j`.
-Here `d` is the sum of the two normal half-widths. At a refinement interface,
+`h κₐ A (u_i - u_j) / d` from its left leaf `i` to its right leaf `j`.
+Here `a` is the face normal axis and `d` is the sum of the two normal
+half-widths. An axis with zero coefficient has zero transfer. At a refinement interface,
 each positive-area fine segment contributes once. The sum of the paired
 increments is exactly zero. A seam joining a leaf to itself contributes no
 exchange. This is a two-point cell-mean flux using the projected normal
@@ -73,7 +76,7 @@ distance. Accuracy for transverse gradients across refinement interfaces
 remains to be qualified.
 
 The configured interval is accepted only when every leaf satisfies
-`h Σ_f κ A_f / d_f ≤ V_i`, summed over the faces of leaf `i`. The normalization gives a convex
+`h Σ_f κ_axis(f) A_f / d_f ≤ V_i`, summed over the faces of leaf `i`. The normalization gives a convex
 combination of the post-Joule densities, preserving their range and
 nonnegative energies. A remesh that violates this bound is rejected before
 publication. Diffusion introduces no extra source term in the field or ion
@@ -216,8 +219,9 @@ stationary state, rejected steps and remeshes, and raw and archive
 continuation and corruption rejection for schemas 7–9.
 
 For diffusion, compare exact two-leaf and mixed-level face transfers, including
-paired periodic seams and the zero exchange of self-seams. Check uniform
-heat, the positivity limit and rejected refined meshes, conservation over
+paired periodic seams, the zero exchange of self-seams and a zero
+directional coefficient. Check equal entries against the scalar policy,
+uniform heat, the positivity limit and rejected refined meshes, conservation over
 multiple steps, and raw and archive replay with altered diffusivity or
 transfer rows. Quantitative interface convergence and resource measurements
 remain open.
