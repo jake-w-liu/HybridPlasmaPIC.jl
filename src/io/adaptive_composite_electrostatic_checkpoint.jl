@@ -17,6 +17,7 @@ const _ACE_CHECKPOINT_HEADER_FIELDS =
     (:integrator, :schema_version, :configuration, :phase, :initialized, :current)
 const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, :last_step_report)
 function _ace_checkpoint_kind(st)
+    _acq_orthotropic_material(st._material) && return :orthotropic_dielectric_adaptive_composite_es
     _ace_profiled_neumann(st) && return :profiled_flux_neumann_adaptive_composite_es
     st.neumann_flux === nothing || return :flux_neumann_adaptive_composite_es
     st._material === nothing || return :dielectric_adaptive_composite_es
@@ -28,6 +29,7 @@ function _ace_checkpoint_kind(st)
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st)
+    _acq_orthotropic_material(st._material) && return 8
     _ace_profiled_neumann(st) && return 7
     st.neumann_flux === nothing || return 6
     st._material === nothing || return 5

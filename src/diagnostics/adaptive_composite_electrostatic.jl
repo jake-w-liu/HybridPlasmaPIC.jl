@@ -8,30 +8,35 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
     displacement_jumps = epsilon === nothing ? nothing : _CompositeQ[]
     boundary_faces, interior_faces = Int[], Int[]
     for (index, face) in enumerate(mesh.faces)
-        mesh.periodic_axes[face.axis] && (iszero(face.left) || iszero(face.right)) && continue
+        axis = face.axis
+        mesh.periodic_axes[axis] && (iszero(face.left) || iszero(face.right)) && continue
         x = ntuple(d -> (face.lower[d] + face.upper[d]) / 2, D)
         if iszero(face.left)
             E = _acq_field(mesh, raw, face.right, x)
-            integral = -face.area * E[face.axis]
+            integral = -face.area * E[axis]
             push!(exterior, integral)
-            epsilon === nothing ||
-                push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.right] * integral)
+            epsilon === nothing || push!(
+                displacement_outward::Vector{_CompositeQ},
+                _acq_normal_permittivity(epsilon[face.right], axis) * integral,
+            )
             push!(boundary_faces, index)
         elseif iszero(face.right)
             E = _acq_field(mesh, raw, face.left, x)
-            integral = face.area * E[face.axis]
+            integral = face.area * E[axis]
             push!(exterior, integral)
-            epsilon === nothing ||
-                push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.left] * integral)
+            epsilon === nothing || push!(
+                displacement_outward::Vector{_CompositeQ},
+                _acq_normal_permittivity(epsilon[face.left], axis) * integral,
+            )
             push!(boundary_faces, index)
         else
             left, right = _acq_field(mesh, raw, face.left, x), _acq_field(mesh, raw, face.right, x)
-            push!(jumps, face.area * (left[face.axis] - right[face.axis]))
-            epsilon === nothing || push!(
-                displacement_jumps::Vector{_CompositeQ},
-                face.area *
-                (epsilon[face.left] * left[face.axis] - epsilon[face.right] * right[face.axis]),
-            )
+            push!(jumps, face.area * (left[axis] - right[axis]))
+            if epsilon !== nothing
+                dl = _acq_normal_permittivity(epsilon[face.left], axis) * left[axis]
+                dr = _acq_normal_permittivity(epsilon[face.right], axis) * right[axis]
+                push!(displacement_jumps::Vector{_CompositeQ}, face.area * (dl - dr))
+            end
             push!(interior_faces, index)
         end
     end
@@ -51,20 +56,21 @@ function _ace_seam_fluxes(mesh::CartesianAMRHierarchy{D}, raw, epsilon) where {D
     isempty(mesh.seams) && return (electric = jumps, displacement = displacement_jumps)
     lengths = map(_exact_rational, mesh.L)
     for seam in mesh.seams
+        axis = seam.axis
         x = ntuple(d -> (seam.lower[d] + seam.upper[d]) / 2, D)
         y = ntuple(d -> x[d] - seam.shift[d] * lengths[d], D)
         left, right = _acq_field(mesh, raw, seam.left, x), _acq_field(mesh, raw, seam.right, y)
-        push!(jumps, seam.area * (left[seam.axis] - right[seam.axis]))
-        epsilon === nothing || push!(
-            displacement_jumps::Vector{_CompositeQ},
-            seam.area *
-            (epsilon[seam.left] * left[seam.axis] - epsilon[seam.right] * right[seam.axis]),
-        )
+        push!(jumps, seam.area * (left[axis] - right[axis]))
+        if epsilon !== nothing
+            dl = _acq_normal_permittivity(epsilon[seam.left], axis) * left[axis]
+            dr = _acq_normal_permittivity(epsilon[seam.right], axis) * right[axis]
+            push!(displacement_jumps::Vector{_CompositeQ}, seam.area * (dl - dr))
+        end
     end
     return (electric = jumps, displacement = displacement_jumps)
 end
 function _ace_dielectric_flux(mesh, epsilon, flux, seams, net_wall, prescribed_flux)
-    outward = flux.displacement_outward
+    outward = flux.displacement_outward::Vector{_CompositeQ}
     neumann = findall(i -> mesh.neumann_axes[mesh.faces[i].axis], flux.boundary_faces)
     return (
         relative_permittivity = epsilon,

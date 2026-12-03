@@ -9,6 +9,16 @@ struct AdaptiveCompositeESSolveReport{T<:Union{Float32,Float64}}
     scale::_CompositeQ
 end
 const _AcqNeumannFaceFlux = Union{_CompositeQ,NTuple{2,_CompositeQ},NTuple{4,_CompositeQ}}
+const _AcqMaterialRegions{D} = Union{
+    Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ},
+    Dict{Tuple{Int,NTuple{D,Int}},NTuple{D,_CompositeQ}},
+}
+const _AcqMaterialCoefficients = Union{
+    Nothing,
+    Vector{_CompositeQ},
+    Vector{NTuple{2,_CompositeQ}},
+    Vector{NTuple{3,_CompositeQ}},
+}
 
 struct _AdaptiveQ1Electrode
     master::Vector{_CompositeQ}
@@ -16,27 +26,27 @@ struct _AdaptiveQ1Electrode
     reaction::Vector{_CompositeQ}
     field_energy::_CompositeQ
 end
-struct _AdaptiveQ1Data{M}
+struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
     mesh::M
     stencils::Vector{Matrix{_CompositeQ}}
     stencil_index::Vector{Int}
     diagonal::Vector{_CompositeQ}
     scale::_CompositeQ
     electrode::Union{Nothing,_AdaptiveQ1Electrode}
-    permittivity::Union{Nothing,Vector{_CompositeQ}}
+    permittivity::C
     neumann_load::Union{Nothing,Vector{_CompositeQ}}
 
-    function _AdaptiveQ1Data{M}(
+    function _AdaptiveQ1Data{M,C}(
         mesh::M,
         stencils::Vector{Matrix{_CompositeQ}},
         stencil_index::Vector{Int},
         diagonal::Vector{_CompositeQ},
         scale::_CompositeQ,
         electrode::Union{Nothing,_AdaptiveQ1Electrode},
-        permittivity::Union{Nothing,Vector{_CompositeQ}},
+        permittivity::C,
         neumann_load::Union{Nothing,Vector{_CompositeQ}},
-    ) where {M}
-        return new{M}(
+    ) where {M,C<:_AcqMaterialCoefficients}
+        return new{M,C}(
             mesh,
             stencils,
             stencil_index,
@@ -55,10 +65,10 @@ function _AdaptiveQ1Data(
     diagonal::Vector{_CompositeQ},
     scale::_CompositeQ,
     electrode::Union{Nothing,_AdaptiveQ1Electrode},
-    permittivity::Union{Nothing,Vector{_CompositeQ}},
+    permittivity::C,
     neumann_load::Union{Nothing,Vector{_CompositeQ}},
-) where {M}
-    return _AdaptiveQ1Data{M}(
+) where {M,C<:_AcqMaterialCoefficients}
+    return _AdaptiveQ1Data{M,C}(
         mesh,
         stencils,
         stencil_index,
@@ -77,12 +87,31 @@ function _acq_relative_permittivity(value)
     return deepcopy(_exact_rational(value))
 end
 
+function _acq_material_entry(value, ::Val{D}) where {D}
+    value isa Tuple || return _acq_relative_permittivity(value)
+    value isa NTuple{D,Real} || throw(
+        ArgumentError("composite diagonal permittivity requires one component per spatial axis"),
+    )
+    diagonal = map(_acq_relative_permittivity, value)
+    return all(==(first(diagonal)), diagonal) ? first(diagonal) : diagonal
+end
+
+_acq_orthotropic_material(::Nothing) = false
+_acq_orthotropic_material(::Dict{K,V}) where {K,V} = V <: Tuple
+
+@inline _acq_normal_permittivity(value::_CompositeQ, axis) = value
+@inline _acq_normal_permittivity(values::NTuple{D,_CompositeQ}, axis) where {D} = values[axis]
+
+_acq_diagonal_material(value::_CompositeQ, ::Val{D}) where {D} = ntuple(_ -> value, Val(D))
+_acq_diagonal_material(value::NTuple{D,_CompositeQ}, ::Val{D}) where {D} = value
+
 function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D}
     profile === nothing && return nothing
-    regions = Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}()
+    address_type = Tuple{Int,NTuple{D,Int}}
     if !(profile isa AbstractVector)
-        value = _acq_relative_permittivity(profile)
-        isone(value) && return nothing
+        value = _acq_material_entry(profile, Val(D))
+        value isa _CompositeQ && isone(value) && return nothing
+        regions = Dict{address_type,typeof(value)}()
         for base in CartesianIndices(mesh.nbase)
             regions[(0, Tuple(base))] = value
         end
@@ -91,10 +120,21 @@ function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D
     Base.require_one_based_indexing(profile)
     length(profile) == length(mesh.addresses) ||
         throw(DimensionMismatch("composite permittivity requires one value per leaf"))
-    for (k, address) in enumerate(mesh.addresses)
-        regions[address] = _acq_relative_permittivity(profile[k])
+    diagonal_type = NTuple{D,_CompositeQ}
+    coefficients = Union{_CompositeQ,diagonal_type}[
+        _acq_material_entry(profile[k], Val(D)) for k in eachindex(mesh.addresses)
+    ]
+    all(value -> value isa _CompositeQ && isone(value), coefficients) && return nothing
+    entries = zip(mesh.addresses, coefficients)
+    regions = if any(value -> value isa diagonal_type, coefficients)
+        Dict{address_type,diagonal_type}(
+            address => _acq_diagonal_material(value, Val(D)) for (address, value) in entries
+        )
+    else
+        Dict{address_type,_CompositeQ}(
+            address => (value::_CompositeQ) for (address, value) in entries
+        )
     end
-    all(isone, values(regions)) && return nothing
     # Discard refinement used solely for field resolution and balance.
     # The remaining addresses describe the same material on any legal mesh.
     for i in reverse(eachindex(mesh.refinements))
@@ -119,22 +159,24 @@ function _acq_material_value(regions, address)
 end
 
 _acq_material_coefficients(mesh, ::Nothing) = nothing
-function _acq_material_coefficients(mesh, regions)
-    return map(mesh.addresses) do address
+function _acq_material_coefficients(mesh, regions::Dict{K,V}) where {K,V}
+    coefficients = Vector{V}(undef, length(mesh.addresses))
+    for (i, address) in enumerate(mesh.addresses)
         value = _acq_material_value(regions, address)
         value === nothing &&
             throw(ArgumentError("composite leaf would merge distinct dielectric regions"))
-        value
+        coefficients[i] = value
     end
+    return coefficients
 end
 
-function _acq_element(lower::NTuple{D}, upper) where {D}
+function _acq_element(lower::NTuple{D}, upper, directions = 1:D) where {D}
     bits = _camr_bits(Val(D))
     h = ntuple(d -> upper[d] - lower[d], D)
     K = Matrix{_CompositeQ}(undef, length(bits), length(bits))
     for (a, aa) in enumerate(bits), (b, bb) in enumerate(bits)
         value = zero(_CompositeQ)
-        for d = 1:D
+        for d in directions
             term = ((iszero(aa[d]) ? -1 : 1) * (iszero(bb[d]) ? -1 : 1)) / h[d]
             for j = 1:D
                 j == d && continue
@@ -229,25 +271,52 @@ function _acq_neumann_load(mesh::CartesianAMRHierarchy{D}, flux) where {D}
         throw(ArgumentError("composite Q1 Neumann trace lost its exact boundary integral"))
     return load
 end
-function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux = nothing)
-    coefficients = _acq_material_coefficients(mesh, material)
-    # Cells at one level share a geometric stencil. Scaled stencils are
-    # shared by all leaves having the same level and material.
-    by_level = Dict{Int,Matrix{_CompositeQ}}()
-    by_material = Dict{Tuple{Int,_CompositeQ},Int}()
+_acq_stencil_basis_cache(::Type{_CompositeQ}) = Dict{Int,Matrix{_CompositeQ}}()
+_acq_stencil_basis_cache(::Type{NTuple{D,_CompositeQ}}) where {D} =
+    Dict{Int,NTuple{D,Matrix{_CompositeQ}}}()
+
+_acq_stencil_basis(lower, upper, ::_CompositeQ) = _acq_element(lower, upper)
+_acq_stencil_basis(lower, upper, ::NTuple{D,_CompositeQ}) where {D} =
+    ntuple(d -> _acq_element(lower, upper, d:d), Val(D))
+
+_acq_weighted_stencil(element::Matrix{_CompositeQ}, coefficient::_CompositeQ) =
+    isone(coefficient) ? element : coefficient * element
+function _acq_weighted_stencil(
+    parts::NTuple{D,Matrix{_CompositeQ}},
+    coefficient::NTuple{D,_CompositeQ},
+) where {D}
+    weighted = similar(first(parts))
+    for i in eachindex(weighted)
+        weighted[i] = sum(d -> coefficient[d] * parts[d][i], 1:D)
+    end
+    return weighted
+end
+
+function _acq_stencils(mesh, coefficients)
+    # Cache the scalar geometric stencil or its directional blocks by level
+    # and reuse one weighted stencil per level and material.
+    coefficient_type = coefficients === nothing ? _CompositeQ : eltype(coefficients)
+    by_level = _acq_stencil_basis_cache(coefficient_type)
+    by_material = Dict{Tuple{Int,coefficient_type},Int}()
     stencils = Matrix{_CompositeQ}[]
     stencil_index = Vector{Int}(undef, length(mesh.addresses))
     unit = one(_CompositeQ)
     for (k, (level, _)) in enumerate(mesh.addresses)
         coefficient = coefficients === nothing ? unit : coefficients[k]
         stencil_index[k] = get!(by_material, (level, coefficient)) do
-            element = get!(by_level, level) do
-                _acq_element(mesh.lower[k], mesh.upper[k])
+            basis = get!(by_level, level) do
+                _acq_stencil_basis(mesh.lower[k], mesh.upper[k], coefficient)
             end
-            push!(stencils, isone(coefficient) ? element : coefficient * element)
+            push!(stencils, _acq_weighted_stencil(basis, coefficient))
             length(stencils)
         end
     end
+    return stencils, stencil_index
+end
+
+function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux = nothing)
+    coefficients = _acq_material_coefficients(mesh, material)
+    stencils, stencil_index = _acq_stencils(mesh, coefficients)
     diagonal = fill(zero(_CompositeQ), length(mesh.free))
     for k in eachindex(stencil_index)
         stencil = stencils[stencil_index[k]]

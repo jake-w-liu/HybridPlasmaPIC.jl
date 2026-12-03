@@ -82,7 +82,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
     const electrode_gradient::NTuple{D,T}
     const electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}}
     const neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}}
-    const _material::Union{Nothing,Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}}
+    const _material::Union{Nothing,_AcqMaterialRegions{D}}
     _initial_electrode_voltage_energy::_CompositeQ
     _electrode_regrid_offset::_CompositeQ
     _factors::F
@@ -122,7 +122,7 @@ mutable struct AdaptiveCompositeElectrostaticPIC{D,T<:Union{Float32,Float64},S,B
         electrode_gradient::NTuple{D,T},
         electrode_corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
         neumann_flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
-        _material::Union{Nothing,Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ}},
+        _material::Union{Nothing,_AcqMaterialRegions{D}},
         _initial_electrode_voltage_energy::_CompositeQ,
         _electrode_regrid_offset::_CompositeQ,
         _factors::F,
@@ -349,10 +349,10 @@ function _ace_configuration(st)
         else
             sort!(collect(st._material); by = first)
         end
-        base = merge(
-            base,
-            (material = :fixed_scalar_relative_permittivity_v1, dielectric_regions = regions),
-        )
+        material =
+            _acq_orthotropic_material(st._material) ?
+            :fixed_axis_diagonal_relative_permittivity_v1 : :fixed_scalar_relative_permittivity_v1
+        base = merge(base, (; material, dielectric_regions = regions))
     end
     _ace_electrode_active(st) || return base
     st.electrode_corners === nothing || return merge(
@@ -1032,8 +1032,10 @@ Coupled 2D3V/3D3V PIC with fixed tensor clouds and per-axis grounded, periodic
 or Neumann adaptive Q1 fields. Pass `neumann_flux` as one (lower, upper) pair
 per axis. Each Neumann face accepts a constant outward displacement density
 or a tuple of its corner densities in tangential-axis order, first axis fastest.
-A positive relative `permittivity` scalar or vector in leaf address order
-sets the dielectric in the weighted Poisson operator. Regrids preserve the original physical material regions.
+Set `permittivity` to a positive finite scalar, a tuple of positive
+Cartesian diagonal components, or a vector of either in initial leaf address
+order. The weighted Poisson operator uses the diagonal in the fixed mesh axes.
+Regrids preserve the original physical material regions.
 The optional `electrode_gradient` sets the
 constant gradient of an affine Dirichlet voltage on the conducting faces.
 Alternatively, `electrode_corners` sets the fixed corner voltages of a
