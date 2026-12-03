@@ -538,7 +538,8 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   particle–field evolution. Use a bulk drift or a finite velocity distribution
   with independently depleting streams, and a constant or tabulated ionization
   cross section. Opt-in product reuse ionizes the finite stock from
-  previous ballistic recombination events. The optional `elastic_neutral` channel
+  previous ballistic recombination events through a homogeneous distribution
+  or a periodic cell-local source sample. The optional `elastic_neutral` channel
   adds a separate prescribed or recoiling reservoir with signed energy and
   momentum exchange before ionization. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
 - `electron_ion_drift_exchange!` applies homogeneous ion drag with recoil
