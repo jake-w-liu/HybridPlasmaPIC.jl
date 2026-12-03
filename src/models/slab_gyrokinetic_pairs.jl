@@ -16,6 +16,7 @@ end
 struct _SlabPairRelaxation{T,R}
     rate::T
     weighted::Bool
+    populations::Union{Nothing,NTuple{2,Int}}
     rng::Random.Xoshiro
     trial_rng::Random.Xoshiro
     mu::Vector{Vector{T}}
@@ -37,14 +38,34 @@ _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
 )
 _sg_zero_collision_report(::_SlabPairRelaxation{T,R}) where {T,R} = _sg_zero_pair_report(R)
 
-function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g, mirror, weighted::Bool) where {T}
+function _sg_pair_population_indices(selection::Tuple{Integer,Integer}, owners)
+    a, b = selection
+    !(a isa Bool || b isa Bool) &&
+        1 <= a <= length(owners) &&
+        1 <= b <= length(owners) &&
+        a != b ||
+        throw(ArgumentError("gyrocentre interspecies pairs require two distinct population indices"))
+    indices = (Int(a), Int(b))
+    all(k -> any(_stored_positive, owners[k].weight), indices) ||
+        throw(ArgumentError("both pair populations must contain a positive-weight gyrocentre"))
+    return indices
+end
+
+_sg_pair_workspace_length(counts, ::Nothing) = maximum(counts)
+_sg_pair_workspace_length(counts, populations::NTuple{2,Int}) =
+    Base.checked_add(counts[populations[1]], counts[populations[2]])
+
+function _sg_pair_setup(
+    ::Type{T}, rate, rng, owners, counts, g, mirror, weighted::Bool, selection
+) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
     stored = _require_finite_positive_real("gyrocentre pair collision rate", rate, T)
     rng isa Random.Xoshiro ||
         throw(ArgumentError("active gyrocentre pair relaxation requires an explicit Xoshiro"))
     _validate_collisional_rng(rng)
-    if !weighted
+    populations = selection === nothing ? nothing : _sg_pair_population_indices(selection, owners)
+    if !weighted && populations === nothing
         for population in owners
             first_positive = findfirst(_stored_positive, population.weight)
             first_positive === nothing && continue
@@ -56,12 +77,13 @@ function _sg_pair_setup(::Type{T}, rate, rng, owners, counts, g, mirror, weighte
             )
         end
     end
-    count = maximum(counts)
+    count = _sg_pair_workspace_length(counts, populations)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     report = _sg_zero_pair_report(mirror === nothing ? _SlabPairReport : _SlabMirrorPairReport)
     return _SlabPairRelaxation(
         stored,
         weighted,
+        populations,
         deepcopy(rng),
         deepcopy(rng),
         [zeros(T, n) for n in counts],
@@ -137,39 +159,39 @@ function _sg_weighted_pair_row(
     velocity_b::T,
     moment_a::T,
     moment_b::T,
-    wa::_SlabPitchQ,
-    wb::_SlabPitchQ,
-    B::_SlabPitchQ,
-    mass::_SlabPitchQ,
+    mass_a::_SlabPitchQ,
+    mass_b::_SlabPitchQ,
+    magnetic_a::_SlabPitchQ,
+    magnetic_b::_SlabPitchQ,
     rng::Random.Xoshiro,
 ) where {T<:Union{Float32,Float64}}
     Q = _exact_rational
     va, vb, mua, mub = Q(velocity_a), Q(velocity_b), Q(moment_a), Q(moment_b)
-    total_weight = wa + wb
-    mean = (wa * va + wb * vb) / total_weight
-    # The centre energy is fixed by momentum. The reduced weight gives the
-    # coefficient of the squared separation in the remaining energy.
-    parallel_scale = mass * wa * wb / (2 * total_weight)
-    internal = parallel_scale * (va - vb)^2 + B * (wa * mua + wb * mub)
+    total_mass = mass_a + mass_b
+    mean = (mass_a * va + mass_b * vb) / total_mass
+    # The centre energy is fixed by momentum. The reduced macro mass gives
+    # the coefficient of half the squared separation in the remaining energy.
+    parallel_scale = mass_a * mass_b / (2 * total_mass)
+    internal = parallel_scale * (va - vb)^2 + magnetic_a * mua + magnetic_b * mub
     max_difference_squared = internal / parallel_scale
     x, split = _sg_pair_sample(rng, T)
     difference = x * _scaled_positive_rational_root(T, max_difference_squared, RoundDown)
     a, b = _sg_pair_parallel(
         T,
         mean,
-        mean + wb * difference / total_weight,
-        mean - wa * difference / total_weight,
+        mean + mass_b * difference / total_mass,
+        mean - mass_a * difference / total_mass,
         max_difference_squared,
     )
     aq, bq = Q(a), Q(b)
     leftover = internal - parallel_scale * (aq - bq)^2
     leftover >= 0 ||
         throw(ArgumentError("gyrocentre pair exceeds its original relative kinetic energy"))
-    ma, mb = _sg_pair_moments(T, split * leftover / (B * wa), (1 - split) * leftover / (B * wb))
+    ma, mb = _sg_pair_moments(T, split * leftover / magnetic_a, (1 - split) * leftover / magnetic_b)
     energy =
-        mass * (wa * (aq^2 - va^2) + wb * (bq^2 - vb^2)) / 2 +
-        B * (wa * (Q(ma) - mua) + wb * (Q(mb) - mub))
-    impulse = mass * (wa * (aq - va) + wb * (bq - vb))
+        (mass_a * (aq^2 - va^2) + mass_b * (bq^2 - vb^2)) / 2 +
+        magnetic_a * (Q(ma) - mua) + magnetic_b * (Q(mb) - mub)
+    impulse = mass_a * (aq - va) + mass_b * (bq - vb)
     return a, b, ma, mb, energy, impulse
 end
 
@@ -193,23 +215,103 @@ function _sg_mirror_pair_radius_changed(::Type{T}, population, B, old_mu, new_mu
     return !isequal(_sg_radius(T, q, m, B, old_mu), _sg_radius(T, q, m, B, new_mu))
 end
 
-function _sg_pair_cell!(work, positions, weights, n)
+function _sg_pair_cell!(cells, order, positions, weights, n, inverse_cell_length)
     Q = _exact_rational
     linear = LinearIndices(n)
     used = 0
     for p in eachindex(weights)
         iszero(weights[p]) && continue
-        node = ntuple(d -> floor(Int, Q(positions[d][p]) * work.inverse_cell_length[d]) + 1, 3)
-        work.cells[p] = linear[node...]
+        node = ntuple(d -> floor(Int, Q(positions[d][p]) * inverse_cell_length[d]) + 1, 3)
+        cells[p] = linear[node...]
         used += 1
-        work.order[used] = p
+        order[used] = p
     end
-    active = view(work.order, 1:used)
-    sort!(active; by = p -> (work.cells[p], p))
+    active = view(order, 1:used)
+    sort!(active; by = p -> (cells[p], p))
     return active
 end
 
+function _sg_pair_cell_end(cells, order, lo, cell)
+    hi = lo
+    while hi < lastindex(order) && cells[order[hi+1]] == cell
+        hi += 1
+    end
+    return hi
+end
+
+function _sg_stage_interspecies!(
+    st,
+    stage::Vector{_SlabGyroStage{T}},
+    work::_SlabPairRelaxation{T},
+    populations::NTuple{2,Int},
+    probability,
+) where {T}
+    Q = _exact_rational
+    B = Q(st.B0)
+    ka, kb = populations
+    pa, pb = st.owners[ka], st.owners[kb]
+    row_a, row_b = stage[ka], stage[kb]
+    mu_a, mu_b = work.mu[ka], work.mu[kb]
+    radius_a, radius_b = work.radius[ka], work.radius[kb]
+    mass_a, mass_b = Q(pa.m), Q(pb.m)
+    # Each slice uses that population's local marker indices, even when the
+    # other population has a marker with the same index.
+    stop_a = length(pa.weight)
+    range_a, range_b = 1:stop_a, (stop_a+1):length(work.cells)
+    cells_a, cells_b = view(work.cells, range_a), view(work.cells, range_b)
+    order_a = _sg_pair_cell!(
+        cells_a, view(work.order, range_a), row_a.X, pa.weight, st.g.n, work.inverse_cell_length
+    )
+    order_b = _sg_pair_cell!(
+        cells_b, view(work.order, range_b), row_b.X, pb.weight, st.g.n, work.inverse_cell_length
+    )
+
+    count = 0
+    radius_changed = false
+    energy = impulse = zero(_SlabPitchQ)
+    rng = work.trial_rng
+    lo_a, lo_b = firstindex(order_a), firstindex(order_b)
+    while lo_a <= lastindex(order_a) && lo_b <= lastindex(order_b)
+        cell_a, cell_b = cells_a[order_a[lo_a]], cells_b[order_b[lo_b]]
+        if cell_a < cell_b
+            lo_a = _sg_pair_cell_end(cells_a, order_a, lo_a, cell_a) + 1
+            continue
+        elseif cell_b < cell_a
+            lo_b = _sg_pair_cell_end(cells_b, order_b, lo_b, cell_b) + 1
+            continue
+        end
+        hi_a = _sg_pair_cell_end(cells_a, order_a, lo_a, cell_a)
+        hi_b = _sg_pair_cell_end(cells_b, order_b, lo_b, cell_b)
+        group_a, group_b = view(order_a, lo_a:hi_a), view(order_b, lo_b:hi_b)
+        hi_a > lo_a && Random.shuffle!(rng, group_a)
+        hi_b > lo_b && Random.shuffle!(rng, group_b)
+        for (a, b) in zip(group_a, group_b)
+            va, vb, mua, mub = row_a.vpar[a], row_b.vpar[b], mu_a[a], mu_b[b]
+            iszero(mua) && iszero(mub) && va == vb && continue
+            rand(rng, T) < probability || continue
+            wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
+            na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
+                T, va, vb, mua, mub, mass_a * wa, mass_b * wb, B * wa, B * wb, rng
+            )
+            ra = _sg_radius(T, pa.q, pa.m, st.B0, ma)
+            rb = _sg_radius(T, pb.q, pb.m, st.B0, mb)
+            radius_changed |= !isequal(ra, radius_a[a]) || !isequal(rb, radius_b[b])
+            row_a.vpar[a], row_b.vpar[b] = na, nb
+            mu_a[a], mu_b[b], radius_a[a], radius_b[b] = ma, mb, ra, rb
+            energy += de
+            impulse += dp
+            count = Base.checked_add(count, 1)
+        end
+        lo_a, lo_b = hi_a + 1, hi_b + 1
+    end
+    return (; count, energy, impulse, transfer = zero(_SlabPitchQ), radius_changed)
+end
+
 function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probability) where {T}
+    populations = work.populations
+    if populations !== nothing
+        return _sg_stage_interspecies!(st, stage, work, populations, probability)
+    end
     Q = _exact_rational
     B = Q(st.B0)
     mirror = st.mirror
@@ -219,15 +321,14 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
     rng = work.trial_rng
     for (k, population) in enumerate(st.owners)
         row, mu, radius = stage[k], work.mu[k], work.radius[k]
-        order = _sg_pair_cell!(work, row.X, population.weight, st.g.n)
+        order = _sg_pair_cell!(
+            work.cells, work.order, row.X, population.weight, st.g.n, work.inverse_cell_length
+        )
         mass = Q(population.m)
         lo = firstindex(order)
         while lo <= lastindex(order)
-            hi = lo
             cell = work.cells[order[lo]]
-            while hi < lastindex(order) && work.cells[order[hi+1]] == cell
-                hi += 1
-            end
+            hi = _sg_pair_cell_end(work.cells, order, lo, cell)
             hi > lo && Random.shuffle!(rng, view(order, lo:hi))
             for i = lo:2:(hi-1)
                 a, b = order[i], order[i+1]
@@ -239,16 +340,17 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                 weight = Q(population.weight[a])
                 if mirror === nothing
                     if work.weighted && population.weight[a] != population.weight[b]
+                        other_weight = Q(population.weight[b])
                         na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
                             T,
                             va,
                             vb,
                             mua,
                             mub,
-                            weight,
-                            Q(population.weight[b]),
-                            B,
-                            mass,
+                            mass * weight,
+                            mass * other_weight,
+                            B * weight,
+                            B * other_weight,
                             rng,
                         )
                         energy += de

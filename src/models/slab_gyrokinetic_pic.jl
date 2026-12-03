@@ -196,7 +196,8 @@ include("slab_gyrokinetic_pairs.jl")
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
                       field_rtol=sqrt(eps(T)), field_atol=0,
                       pitch_collision_rate=0, pair_collision_rate=0, pair_collision_weighting=:equal,
-                      collision_rng=nothing, mirror_amplitude=0, mirror_y_amplitude=0,
+                      pair_collision_populations=nothing, collision_rng=nothing,
+                      mirror_amplitude=0, mirror_y_amplitude=0,
                       permeability=nothing, ampere_atol=0,
                       polarization=permeability === nothing ? :reference : :local_perpendicular)
 
@@ -212,8 +213,14 @@ local magnetic magnitude, for either geometry and field response.
 A positive `pair_collision_rate` uses cell-local, equal-weight conservative
 pair relaxation in the electrostatic slab, with an explicit Xoshiro. In a
 constant guide, `pair_collision_weighting=:weighted` allows unequal positive
-weights within a population. A static mirror guide exchanges perpendicular
-energy at fixed parallel velocities with equal weights.
+weights within a population. With a positive pair rate and an explicit
+Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies law in
+the constant-guide electrostatic slab. The indices must be distinct and each
+population must include a positive-weight marker. Their physical masses and
+positive weights may differ. This selection replaces same-population pairing
+and is incompatible with `pair_collision_weighting=:weighted`. A static mirror
+guide exchanges perpendicular energy at fixed parallel velocities with equal
+weights within each population.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -436,7 +443,8 @@ function _sg_geometry(st)
         end
     end
     if st.pair !== nothing
-        length(st.pair.cells) == length(st.pair.order) == maximum(st._counts) ||
+        pair_count = _sg_pair_workspace_length(st._counts, st.pair.populations)
+        length(st.pair.cells) == length(st.pair.order) == pair_count ||
             throw(DimensionMismatch("gyrokinetic pair grouping workspace geometry changed"))
     end
     return nothing
@@ -511,6 +519,7 @@ function SlabGyrokineticPIC(
     pitch_collision_rate::Real = zero(T),
     pair_collision_rate::Real = zero(T),
     pair_collision_weighting::Symbol = :equal,
+    pair_collision_populations::Union{Nothing,Tuple{Integer,Integer}} = nothing,
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
     mirror_y_amplitude::Real = zero(T),
@@ -586,6 +595,15 @@ function SlabGyrokineticPIC(
     weighted_pair && (iszero(pair_collision_rate) || mirror !== nothing) && throw(
         ArgumentError("weighted gyrocentre pairs require active relaxation in a constant guide"),
     )
+    if pair_collision_populations !== nothing
+        !iszero(pair_collision_rate) && mirror === nothing || throw(
+            ArgumentError(
+                "interspecies gyrocentre pairs require active relaxation in a constant guide",
+            ),
+        )
+        !weighted_pair ||
+            throw(ArgumentError("interspecies and weighted same-population laws cannot be combined"))
+    end
     pitch, pair = if iszero(pair_collision_rate)
         _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing
     else
@@ -594,7 +612,15 @@ function SlabGyrokineticPIC(
         permeability === nothing ||
             throw(ArgumentError("gyrocentre pair relaxation requires an electrostatic slab"))
         active_pair = _sg_pair_setup(
-            T, pair_collision_rate, collision_rng, owners, counts, g, mirror, weighted_pair
+            T,
+            pair_collision_rate,
+            collision_rng,
+            owners,
+            counts,
+            g,
+            mirror,
+            weighted_pair,
+            pair_collision_populations,
         )
         nothing, active_pair
     end

@@ -453,9 +453,11 @@ Pass a positive `pair_collision_rate` and an explicit `collision_rng::Xoshiro`
 in the electrostatic slab. The source supports both electron
 responses and both polarization discretizations. The default
 `pair_collision_weighting=:equal` requires equal positive number weights
-within each population. `pair_collision_weighting=:weighted` admits unequal
-weights in the constant guide. Zero-weight tracers are outside the pairing pool.
-The model admits just one collision policy per run.
+within each population for same-population pairs. Use
+`pair_collision_weighting=:weighted` for unequal weights within a population
+or `pair_collision_populations=(i, j)` to pair two populations in the constant
+guide. Zero-weight tracers are outside the pairing pool. The model admits one
+collision policy per run.
 
 ```julia
 using Random
@@ -465,10 +467,10 @@ simulation = SlabGyrokineticPIC(
 )
 ```
 
-At each half-step the source groups positive-weight gyrocentres by the
-containing periodic mesh cell and their ordered population. It shuffles
-each cell's markers and pairs neighbors in the shuffled order. An unpaired
-marker keeps its velocity and moment. An eligible pair relaxes with
+For same-population pairs, the source groups positive-weight gyrocentres by
+the containing periodic mesh cell and their population at each half-step. It
+shuffles each cell's markers and pairs neighbors in the shuffled order. An
+unpaired marker keeps its velocity and moment. An eligible pair relaxes with
 probability `1-exp(-pair_collision_rate*dt/2)`. The two
 half-steps choose pairs independently using the evolving stream. Positions,
 number weights and particle identities are fixed during either source half.
@@ -529,6 +531,45 @@ in total kinetic energy and parallel momentum using both weights. A
 pair with identical weights follows the equal-weight update and draw
 sequence. The weights themselves stay fixed.
 
+### Interspecies pairs in a constant guide
+
+Add `pair_collision_populations=(1, 2)` to the example to enable pairs between
+the first two populations. The indices are ordered, distinct and one-based.
+Each selected population must contain at least one positive-weight marker.
+They may have different physical masses and arbitrary positive marker weights.
+This option selects interspecies pairs in place of all same-population pairs.
+Leave `pair_collision_weighting` at its default `:equal`, which applies to
+same-population pairs only. The explicit `:weighted` option selects a different
+law and is rejected in combination. Interspecies pairing requires a positive
+pair rate, an explicit Xoshiro, and a constant-guide electrostatic simulation.
+
+At each source half, the operator sorts the two positive-weight marker lists
+into the same periodic cells used by same-population pairing. In each common
+cell it shuffles the two lists independently with separate draws from the
+staged Xoshiro, then pairs their entries in order up to the lower occupancy.
+Each marker is used at most once in that half. Surplus markers and markers
+outside common cells retain their source-half velocities and moments. An
+empty intersection of occupied cells is a valid no-event half and consumes
+no draws. In all cases, particle positions, weights, and identities stay fixed
+during the source.
+
+Define the macro masses `Mᵢ=mᵢ*wᵢ`, perpendicular factors `Cᵢ=B₀*wᵢ`,
+centre velocity `u=(M₁*v₁+M₂*v₂)/(M₁+M₂)`, reduced mass
+`λ=M₁*M₂/(M₁+M₂)` and difference `d=v₁-v₂`. The relative kinetic energy is
+
+`H=λ*d²/2+C₁*mu₁+C₂*mu₂`,
+
+and the full kinetic energy is `H+(M₁+M₂)*u²/2`. The coordinate changes to
+`(u,d)` and `(C₁*mu₁,C₂*mu₂)` have constant Jacobians. At fixed `u` and `H`,
+the signed difference `d′=x*sqrt(2H/λ)` therefore uses density proportional
+to `1-x²`. The velocities are `u+M₂*d′/(M₁+M₂)` and `u-M₁*d′/(M₁+M₂)`.
+Uniformly splitting the remaining energy and dividing by each `Cᵢ` gives
+the two nonnegative moments. The exact-real source conserves each population's
+number weight, total parallel momentum, and total kinetic energy at fixed
+positions. Each stored radius uses that marker's own physical mass and charge.
+The shared pair receipt measures the weighted kinetic and parallel momentum
+rounding and the field work across the two source halves.
+
 ### Mirror-guide perpendicular energy exchange
 
 The planar and full-vector mirror guides use each marker's local field
@@ -563,9 +604,12 @@ The first half's moments feed every stage of the kinetic RK4 map. The
 last half refreshes the completed field if a represented radius changes,
 using the same deposition and field solver as the normal endpoint. Loss
 of range or failure of the field solve leaves the accepted markers,
-fields, clock, receipt and RNG unchanged. A new initialization resets
-the receipt and preserves the live RNG. A zero-step call consumes no
-random draws.
+fields, clock, receipt and RNG unchanged. Stage fields, cell grouping,
+trial velocities, collision moments, radii and trial RNG are scratch and may
+have been written before rejection. A retry reloads the accepted particle
+phase, moments, radii and live RNG, rebuilds the active cell groups, and
+recomputes each staged field. A new initialization resets the receipt and
+preserves the live RNG. A zero-step call consumes no random draws.
 
 ## Electromagnetic slab with kinetic electrons
 
@@ -747,6 +791,13 @@ the weighted policy, matching fixed per-marker weights and the original
 Julia runtime and platform. It uses the same detached stream, receipt,
 ring reconstruction and field validation as the equal-weight restart.
 
+Interspecies relaxation uses schema 12, which binds the ordered population
+indices and the interspecies law. The raw and archive loaders require the same
+ordered selection, fixed masses, charges and per-marker weights. The pair
+receipt bounds each half's count by the smaller positive-weight inventory.
+The detached stream and completed fields use the same validation and replay
+path as the other pair policies.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
 preserves the active stream. `load_archive!(simulation, species, "run.bin")`
@@ -763,11 +814,14 @@ occupancy, exact represented work and momentum receipts, finite-radius
 field refresh, rejected-step rollback and raw/archive continuation.
 For weighted pairs, check both weight orderings, large weight ratios,
 the equal-weight limit and rejection of mismatched policy or fixed weights.
+For interspecies pairs, also check unequal physical masses, disjoint and
+uneven cell occupancy, either selected population ordering, and rejection of
+an incompatible schema or ordered pair selection.
 For mirrors, also check perpendicular sharing at unequal local magnitudes,
 exactly unchanged source-half parallel momenta and `B*par`, separate
 transfer and rounding receipts, and refresh using the actual local radii.
-Weighted mirror exchange, interspecies relaxation, mirror parallel
-thermalization and electromagnetic pair relaxation remain open.
+Weighted mirror exchange, mirror parallel thermalization and electromagnetic
+pair relaxation remain open.
 
 The electromagnetic slab awaits actual Julia qualification on minimum
 and latest supported runtimes. The physics cases include a manufactured

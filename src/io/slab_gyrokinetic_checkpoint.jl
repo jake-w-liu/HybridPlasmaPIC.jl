@@ -23,6 +23,7 @@ const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
     if st.pair !== nothing
+        st.pair.populations === nothing || return 12
         st.pair.weighted && return 11
         return st.mirror === nothing ? 9 : 10
     end
@@ -131,14 +132,17 @@ function _sg_configuration(st)
         )
     end
     if st.pair !== nothing
-        pair_policy = if st.pair.weighted
+        populations = st.pair.populations
+        pair_policy = if populations !== nothing
+            :cell_local_two_population_weighted_microcanonical_relative_parallel
+        elseif st.pair.weighted
             :cell_local_same_population_weighted_microcanonical_relative_parallel
         elseif st.mirror === nothing
             :cell_local_same_population_microcanonical_relative_parallel
         else
             :cell_local_same_population_fixed_parallel_perpendicular_exchange
         end
-        return merge(
+        configuration = merge(
             baseline,
             (
                 fixed_invariants = :particle_counts_charge_mass_fullf_weight,
@@ -148,6 +152,8 @@ function _sg_configuration(st)
                 pair_rng_type = Random.Xoshiro,
             ),
         )
+        populations === nothing && return configuration
+        return merge(configuration, (pair_populations = populations,))
     end
     st.pitch === nothing && return baseline
     pitch_policy =
@@ -258,10 +264,18 @@ function _sg_checkpoint_collision_receipt(st, ::_SlabPitchDiffusion, receipt, st
     return nothing
 end
 
-function _sg_checkpoint_collision_receipt(st, ::_SlabPairRelaxation{T,R}, receipt, step) where {T,R}
+function _sg_checkpoint_collision_receipt(
+    st, collision::_SlabPairRelaxation{T,R}, receipt, step
+) where {T,R}
     receipt isa R ||
         throw(ArgumentError("gyrokinetic checkpoint requires its pair collision receipt"))
-    bound = sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
+    populations = collision.populations
+    bound = if populations === nothing
+        sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
+    else
+        a, b = populations
+        min(count(!iszero, st._weight[a]), count(!iszero, st._weight[b]))
+    end
     all(n -> 0 <= n <= bound, receipt.relaxed_pairs) &&
         (step != 0 || all(iszero, receipt.relaxed_pairs)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
