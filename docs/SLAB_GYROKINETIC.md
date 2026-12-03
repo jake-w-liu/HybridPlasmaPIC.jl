@@ -359,9 +359,9 @@ also includes both species' parallel and magnetic-moment energies and the
 polarization quadratic. Finite vacuum permittivity is part of the model.
 Small values can make purely parallel modes stiff for explicit RK4. The
 kinetic electron ordering, timestep and spatial/velocity resolution require
-problem-specific validation. The parallel-vector-potential option is
-described below. A constrained quasineutral kinetic limit and interspecies
-collisions remain open.
+problem-specific validation. The parallel-vector-potential option and
+constant-guide interspecies relaxation are described below. A constrained
+quasineutral kinetic limit remains open.
 
 ## Optional local Lorentz pitch diffusion
 
@@ -475,8 +475,8 @@ probability `1-exp(-pair_collision_rate*dt/2)`. The two
 half-steps choose pairs independently using the evolving stream. Positions,
 number weights and particle identities are fixed during either source half.
 This is a constant-rate model for long-wavelength gyrophase-averaged
-relaxation. Interspecies recoil, gyrocentre displacement and physical
-velocity-dependent cross sections require separate operators.
+relaxation. Gyrocentre displacement and velocity-dependent cross sections
+require separate operators.
 
 ### Constant-guide parallel and perpendicular relaxation
 
