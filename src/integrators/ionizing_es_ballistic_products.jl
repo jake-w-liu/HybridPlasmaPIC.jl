@@ -127,7 +127,9 @@ function _ionizing_es_ballistic_snapshot(st, transport::_IonizingESBallisticProd
     strides = _particle_cell_strides(g)
     mass_e, mass_i = map(pair -> Q(last(pair)), st.factors)
     mass = mass_e + mass_i
-    particles = map(st.recombination.events, transport.origins) do event, origin
+    stock = st.product_stock
+    particles = map(eachindex(transport.origins)) do j
+        event, origin = st.recombination.events[j], transport.origins[j]
         charts_e, charts_i = _ionizing_es_product_charts(g, origin, strides)
         momentum = _ionizing_es_product_momentum(
             map(Q, event.electron_velocity),
@@ -146,7 +148,7 @@ function _ionizing_es_ballistic_snapshot(st, transport::_IonizingESBallisticProd
             event.ids,
             birth_step = event.step,
             birth_elapsed = origin.elapsed,
-            weight = Q(event.debit),
+            weight = stock === nothing ? Q(event.debit) : stock.available[j],
             position,
             velocity,
         )

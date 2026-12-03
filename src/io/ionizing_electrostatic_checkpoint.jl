@@ -44,10 +44,12 @@ const _PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS =
     (_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS..., :seeds, :births)
 const _BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS =
     (_PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS..., :transport)
+const _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS =
+    (_BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS..., :product_uses)
 
-_ionizing_es_recombination_checkpoint_policy(::_IonizingESRecombination) =
+_ionizing_es_recombination_checkpoint_policy(::_IonizingESRecombination, ::Nothing) =
     (9, :cell_recombination_before_ionization_post_drift, _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS)
-function _ionizing_es_recombination_checkpoint_policy(rec::_IonizingESPartialRecombination)
+function _ionizing_es_recombination_checkpoint_policy(rec::_IonizingESPartialRecombination, ::Nothing)
     if rec.transport !== nothing
         return (
             11,
@@ -61,6 +63,14 @@ function _ionizing_es_recombination_checkpoint_policy(rec::_IonizingESPartialRec
         _PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS,
     )
 end
+function _ionizing_es_recombination_checkpoint_policy(
+    ::_IonizingESPartialRecombination,
+    ::_IonizingESProductStock,
+)
+    return (12, :ballistic_neutral_product_reuse, _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS)
+end
+
+include("ionizing_es_product_reuse_checkpoint.jl")
 
 function _ionizing_es_checkpoint_policy(st)
     tabulated = st.cross_section isa _IonizingESTabulatedSection
@@ -141,7 +151,9 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     end
     rec = st.recombination
     rec === nothing && return state
-    rec_version, rec_policy, _ = _ionizing_es_recombination_checkpoint_policy(rec)
+    product_stock = st.product_stock
+    rec_version, rec_policy, _ =
+        _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
     record = (
         integrator = :ionizing_espic,
         schema_version = rec_version,
@@ -166,6 +178,11 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
             )
             record = merge(record, (transport = phase,))
         end
+    end
+    if product_stock !== nothing
+        record = merge(record, (product_uses = copy(product_stock.uses),))
+        _validate_checkpoint_state(record, st)
+        return record
     end
     _validate_ionizing_es_removed_checkpoint(st, ionization, st.species[1], st.species[2], record)
     return record
@@ -300,8 +317,10 @@ function _validate_ionizing_es_checkpoint(
     _validate_ionizing_es_clock(s.time, s.step, s.inner.primed, s.inner.last_dt)
     _validate_ionizing_es_exchange(s.last, st)
     _validate_ionizing_es_exchange(s.total, st)
+    product_stock = st.product_stock
     s.last.events <= s.total.events &&
-        s.last.neutral <= s.total.neutral <= st.initial_neutral &&
+        s.last.neutral <= s.total.neutral &&
+        (product_stock !== nothing || s.total.neutral <= st.initial_neutral) &&
         s.last.kinetic_loss <= s.total.kinetic_loss &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
@@ -332,7 +351,11 @@ function _validate_ionizing_es_checkpoint(
         _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
     end
     history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
-    last_stock, total_stock = if history === nothing
+    feedback = product_stock === nothing ? nothing :
+               _ionizing_es_replay_products(st, s, recombination)
+    last_stock, total_stock = if feedback !== nothing
+        (feedback.last_stock, feedback.total_stock)
+    elseif history === nothing
         (_ionizing_es_bulk(st, s.last.neutral), _ionizing_es_bulk(st, s.total.neutral))
     else
         (_ionizing_es_stream_bulk(st, history.last_used), _ionizing_es_stream_bulk(st, history.used))
@@ -366,7 +389,9 @@ function _validate_ionizing_es_checkpoint(
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
         )
-        velocity = if history === nothing
+        velocity = if feedback !== nothing
+            k -> feedback.velocities[k]
+        elseif history === nothing
             k -> st.neutral_velocity
         else
             k -> st.neutral_streams[history.targets[first_birth+k]].velocity
@@ -383,7 +408,7 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
-    return history
+    return feedback === nothing ? history : feedback
 end
 
 function _validate_ionizing_es_source_checkpoint(s, st, recombination)
@@ -432,7 +457,9 @@ end
 function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     rec = st.recombination
     rec === nothing && return _validate_ionizing_es_source_checkpoint(s, st, nothing)
-    version, policy, expected = _ionizing_es_recombination_checkpoint_policy(rec)
+    product_stock = st.product_stock
+    version, policy, expected =
+        _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
@@ -452,11 +479,12 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     if _ionizing_es_recombination_transport(rec) !== nothing
         records = (records..., s.transport)
     end
-    _validate_checkpoint_configuration(
-        (source = s.source, recombination = rec, species = st.species),
-        st.inner,
-        records,
-    )
+    owned = (source = s.source, recombination = rec, species = st.species)
+    if product_stock !== nothing
+        records = (records..., s.product_uses)
+        owned = (; owned..., product_stock)
+    end
+    _validate_checkpoint_configuration(owned, st.inner, records)
     return _validate_ionizing_es_source_checkpoint(s.source, st, s)
 end
 
@@ -627,7 +655,15 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
-    st.stream_history = history
+    product_stock = st.product_stock
+    if product_stock === nothing
+        st.stream_history = history
+    else
+        product_stock.available = history.available
+        product_stock.uses = snapshot.product_uses
+        product_stock.last_bath_work = history.last_bath_work
+        product_stock.bath_work = history.bath_work
+    end
     if elastic !== nothing
         copy!(elastic.rng, source.elastic_rng)
         elastic.last, elastic.total = source.last_elastic, source.total_elastic

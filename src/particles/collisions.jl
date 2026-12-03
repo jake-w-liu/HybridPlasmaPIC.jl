@@ -1120,6 +1120,19 @@ struct _IonizationStreamBatch{T,N,C}
     targets::Vector{Int}
 end
 
+struct _IonizationProductBatch{T,C}
+    frames::Vector{NTuple{3,Rational{BigInt}}}
+    velocities::Vector{NTuple{3,T}}
+    rates::Vector{Rational{BigInt}}
+    threshold_speed_squared::Rational{BigInt}
+    cross_section::C
+    hazards::Vector{Rational{BigInt}}
+    targets::Vector{Int}
+    products::Vector{Int}
+end
+
+const _IonizationVelocityBatch{T} = Union{_IonizationStreamBatch{T},_IonizationProductBatch{T}}
+
 function _ionization_cross_section_at(table, energy)
     knots, areas = table.energy, table.cross_section
     energy < first(knots) && return zero(energy)
@@ -1149,7 +1162,7 @@ function _ionization_target_coefficient(table::NamedTuple, density, speed_square
 end
 
 _ionization_has_targets(frame, rate) = !iszero(rate)
-_ionization_has_targets(batch::_IonizationStreamBatch, rate) = any(!iszero, batch.rates)
+_ionization_has_targets(batch::_IonizationVelocityBatch, rate) = any(!iszero, batch.rates)
 
 @inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng)
     probability = _ionization_candidate_probability(frame, velocity, me, Eiz, rate, dt)
@@ -1157,7 +1170,7 @@ _ionization_has_targets(batch::_IonizationStreamBatch, rate) = any(!iszero, batc
 end
 
 function _ionization_select_target!(
-    batch::_IonizationStreamBatch{T},
+    batch::_IonizationVelocityBatch{T},
     velocity,
     me,
     Eiz,
@@ -1211,7 +1224,7 @@ function _ionization_select_target!(
 end
 
 _ionization_event_frame(frame, k) = frame
-_ionization_event_frame(batch::_IonizationStreamBatch, k) = batch.frames[batch.targets[k]]
+_ionization_event_frame(batch::_IonizationVelocityBatch, k) = batch.frames[batch.targets[k]]
 
 @inline function _ionization_birth_velocities(frame, k, drift::NTuple{3,T}, vth, rng) where {T}
     # The legacy owner consumes six normal draws, including at zero thermal speed.
@@ -1226,7 +1239,7 @@ _ionization_event_frame(batch::_IonizationStreamBatch, k) = batch.frames[batch.t
 end
 
 function _ionization_birth_velocities(
-    batch::_IonizationStreamBatch,
+    batch::_IonizationVelocityBatch,
     k,
     drift::NTuple{3,T},
     vth,

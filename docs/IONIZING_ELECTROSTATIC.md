@@ -289,8 +289,29 @@ steps leave both the clock and product phase intact.
 `electrostatic_diagnostics(st, species).recombination.products.transport`
 returns the exact elapsed time and detached particle rows with source IDs,
 birth step and elapsed time, weight, wrapped position and velocity. This
-transport follows the separate product stock. The ionization reservoir
-and elastic bath keep their configured populations.
+transport follows the product stock. The elastic bath keeps its own population.
+
+### Reuse ballistic products for ionization
+
+Set `reuse_products=true` on the ionizing model with the ballistic
+recombination configuration above and `neutral_inventory=0`. The neutral
+target distribution uses the available exact product weights and
+center-of-mass velocities, mixed uniformly over the periodic volume.
+The ballistic trajectories remain available for diagnostics. Both
+constant and tabulated cross sections use the existing relative-energy
+threshold and weighted hazard. A product becomes eligible on the next
+accepted step and can supply several charged pairs until its weight is
+exhausted. An overdraw rejects the attempted step, including its RNG states.
+
+The selected product supplies the exact mass, momentum and kinetic energy
+of the birth stock. The two charged markers use the represented target
+velocity and the usual carried-phase priming. The signed birth-phase
+receipt includes their materialization. The prescribed target frame
+receives primary recoil and its paired work. The remaining weight in
+`recombination.products` and in each transport row reflects successful
+debits, while `recombination.total` records cumulative production.
+`neutral_product_reuse` reports cumulative ionization weight and the
+latest and cumulative frame work.
 
 ## Work, momentum and transaction
 
@@ -421,6 +442,13 @@ count, replayed public clock and exact elapsed time before checking that
 each product belongs to its reaction step, source IDs and common cell.
 The existing charged history, moments and RNG checks also apply.
 
+Product reuse uses schema 12, `:ballistic_neutral_product_reuse`.
+Each charged birth records its target ordinal and the represented primary
+velocities before and after cooling. Restore replays the finite stock from
+recombination production and these debits. It checks target availability,
+the cooling and recoil receipts, and the latest charged birth phase.
+Legacy ballistic runs continue to use schema 11.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -430,7 +458,7 @@ schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
 Continuous Maxwellian ionization targets, a recoiling ionization bath,
-differential secondary spectra, neutral-product reuse, electromagnetic
+differential secondary spectra, local neutral target sampling, electromagnetic
 current, multirate integration, accelerators and MPI remain open.
 Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and
@@ -440,6 +468,9 @@ depletion statistics, charged-pair and neutral momentum/energy controls,
 late birth failure and raw/archive continuation on the supported runtimes.
 The unequal-weight path also needs cases for residual reuse, unrepresentable
 debit rollback and mixed elastic and target-stream continuation.
+Product reuse needs hosted checks for multiple debits from one product,
+next-step activation, exact momentum and work, overdraw rollback and
+schema-12 continuation and corruption rejection.
 Ballistic checks should compare newborn position and exact moments to an
 independent pair calculation, then follow the products over variable
 intervals and a periodic crossing. Exercise zero steps, a late rejected
