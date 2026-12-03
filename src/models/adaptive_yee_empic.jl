@@ -84,11 +84,10 @@ struct _AdaptiveYeeThermalPatch{T}
     area::_CompositeQ
 end
 
-const _AEP_THERMAL_SOURCE_KEYS = (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag)
-const _AdaptiveYeeThermalSource{T,F} = NamedTuple{
-    _AEP_THERMAL_SOURCE_KEYS,
-    Tuple{Int,Int,Int,F,T,NTuple{3,T},NTuple{2,T},UInt32},
-}
+const _AEP_THERMAL_SOURCE_KEYS =
+    (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag)
+const _AdaptiveYeeThermalSource{T,F} =
+    NamedTuple{_AEP_THERMAL_SOURCE_KEYS,Tuple{Int,Int,Int,F,T,NTuple{3,T},NTuple{2,T},UInt32}}
 const _AdaptiveYeePatchedThermalSource{T,F} = NamedTuple{
     (_AEP_THERMAL_SOURCE_KEYS..., :patch),
     Tuple{Int,Int,Int,F,T,NTuple{3,T},NTuple{2,T},UInt32,_AdaptiveYeeThermalPatch{T}},

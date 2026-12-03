@@ -1,12 +1,19 @@
 # CI reliability and current Julia compatibility
 
-Retained allocation investigation (2026-10-27): `a7fb3c8` [run 40393658443](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40393658443) fails the unchanged BigInt packet allocation gate on both Julia versions. All MPI and formatting jobs pass; no billing block was observed. The [focused Ubuntu diagnosis](WHISTLER_ALLOCATION_CI_DIAGNOSIS.md) retains the original tests, coverage and allocation limit. All eight local packet-only observations and both local original-prefix runs pass, so the CI cause remains unresolved. This manual diagnostic supplements the unchanged six-job acceptance workflow. The later bounded-counter optimization is pushed; its acceptance and subsequent run states belong to the [audit tracker](DEEP_DEBUG_TRACKER.md).
+Retained allocation investigation (2026-10-27): `a7fb3c8` [run 40393658443](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40393658443) fails the unchanged BigInt packet allocation gate on both Julia versions. All MPI and formatting jobs pass; no billing block was observed. The [focused Ubuntu diagnosis](WHISTLER_ALLOCATION_CI_DIAGNOSIS.md) retains the original tests, coverage and allocation limit. All eight local packet-only observations and both local original-prefix runs pass, so the CI cause remains unresolved. That manual diagnostic supplemented the six-job workflow in use on October 27. The later bounded-counter optimization is pushed; its acceptance and subsequent run states belong to the [audit tracker](DEEP_DEBUG_TRACKER.md).
 
 
 GitHub CI must pass for each pushed change. Billing blocks are reported only
 when supported by the run's diagnostics; they do not excuse code failures.
 
 Current exact-revision status is maintained in the [audit tracker](DEEP_DEBUG_TRACKER.md).
+
+## Hosted cache permissions
+
+Hosted Julia workflows keep the repository's read-only token. A successful
+source check logged HTTP 403 during post-job cache deletion. Set
+`delete-old-caches: 'false'` for those workflows, retaining cache restore and
+successful-job save. [Hosted job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47206166000/job/144610814845) · [Cache action documentation](https://github.com/julia-actions/cache/tree/v3#cache-retention).
 
 ## Manual implementation essentials
 

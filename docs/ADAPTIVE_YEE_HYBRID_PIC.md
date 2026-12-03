@@ -116,6 +116,44 @@ The same setup with either normal coefficient zero leaves the initial
 energies intact. Hosted qualification of these controls and remesh replay
 remains open.
 
+### Bounded Spitzer diffusivity
+
+Pass a named tuple as `electron_diffusivity` to use a single scalar
+Spitzer law on every leaf.
+
+```julia
+diffusivity = (
+    reference_temperature = 1,
+    reference_diffusivity = 1//8,
+    maximum_diffusivity = 1//2,
+)
+```
+
+The three values must be finite and positive, and the maximum must be
+at least the reference diffusivity. Temperature uses the fixed-capacity
+normalization `θ=E/V`, so supply the reference temperature in those same
+units. Both diffusivities have units of length squared per time.
+The law evaluates `κ=min(κ_max, κ_ref*(θ/θ_ref)^(5/2))` on each leaf
+after the accepted Joule deposit. Below the cap it uses a downward-rounded
+mesh-precision mantissa for the power factor with an exact rational scale.
+At zero temperature the coefficient is zero, so a face adjoining a cold
+leaf is insulating until that leaf warms through Joule deposition.
+
+The face uses the two half-cell resistances of the fixed regional law with
+these freshly evaluated scalar coefficients. All face transfers use the
+same post-Joule snapshot, including at refinement interfaces and periodic
+seams. The fixed positivity bound uses `κ_max` on both halves of each
+face. Lower actual diffusivity and the optional face flux cap only reduce
+those weights. The paired transfers preserve the post-Joule energy sum
+and keep leaf densities within their post-Joule range.
+
+Schemas 22 and 23 bind this law for prescribed and path-derived ion density.
+They retain the original heat input and replay the Joule deposit and
+nonlinear transfer. Schema 24 replays the physical origin and remesh
+sequence. Each remesh transfers heat by exact overlap and rebuilds the
+fixed positivity bound from the same maximum diffusivity. These schemas
+also accept the existing face flux cap.
+
 ### Face heat-flux cap
 
 Set `electron_heat_flux_cap=F` to a finite positive energy per unit face
@@ -128,9 +166,10 @@ positivity condition still applies to the unbounded face weights.
 For two unit cubes on a periodic x axis with diffusivity `(1,0,0)`,
 interval `1/4`, initial heat `(1,0)`, zero Joule work and cap `1/2`,
 each x face transfers `1/8`. The final energies are `(3/4,1/4)`.
-Refinement recomputes each segment's cap from its area. Schemas 19 and 20
-bind the cap for prescribed and path-derived density. Schema 21 also
-rebuilds the historical meshes and replays the latest physical transfer.
+Refinement recomputes each segment's cap from its area. For fixed
+diffusivity, schemas 19 and 20 bind the cap for prescribed and path-derived
+density. Schema 21 also rebuilds the historical meshes and replays the
+latest physical transfer.
 
 ## Regrid an accepted boundary
 
@@ -275,4 +314,9 @@ multiple steps, and raw and archive replay with altered diffusivity or
 transfer rows. For capped diffusion, check both signs of a gradient, the
 exact cap and the uncapped branch, segment-area scaling, unchanged uniform
 heat, and continuation and altered-cap rejection for schemas 19–21.
+For Spitzer diffusion, check the reference and saturated regimes, the
+insulating cold limit, a post-Joule coefficient change, and an independent
+two-leaf series-resistance transfer with and without the face flux cap.
+Check rejection from the maximum-based bound on the original and refined
+meshes, and replay and altered-law rejection for schemas 22–24.
 Quantitative interface convergence and resource measurements remain open.

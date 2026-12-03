@@ -23,6 +23,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Observe fixed candidates
         shell: bash
         run: |
