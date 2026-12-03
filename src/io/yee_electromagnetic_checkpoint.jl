@@ -61,6 +61,13 @@ const _YE_CHECKPOINT_FIELDS = (
 )
 
 function _ye_checkpoint_boundary_policies(st)
+    if st._specular !== nothing
+        return (
+            :isolated_left_derived_right,
+            :signed_reflected_cloud_path_exact_rounded,
+            :stationary_specular_single_contact_per_marker,
+        )
+    end
     if st._inflow !== nothing
         thermal = st._thermal_inflow
         event = if thermal === nothing
@@ -196,6 +203,7 @@ function _ye_validate_thermal_checkpoint_opening(s, thermal)
 end
 
 function _ye_checkpoint_schema(st)
+    st._specular !== nothing && return 10
     _ye_profiled_thermal(st._thermal_inflow) && return 9
     st._thermal_inflow !== nothing && return 8
     st._inflow !== nothing && return 7
@@ -328,6 +336,95 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     return nothing
 end
 
+function _ye_validate_specular_checkpoint(
+    s,
+    st::YeeElectromagneticPIC{T},
+    populations,
+    fields,
+) where {T}
+    if st._specular === nothing
+        !haskey(s, :specular_history) ||
+            throw(ArgumentError("checkpoint specular history requires the specular wall policy"))
+        return nothing
+    end
+    _validate_checkpoint_container(s, (:specular_history,))
+    receipt = s.specular_history
+    if s.step == 0
+        receipt === nothing ||
+            throw(ArgumentError("unadvanced specular electromagnetic checkpoint has a drift history"))
+        return nothing
+    end
+    receipt isa _YeeEMSpecularReceipt{T} ||
+        throw(ArgumentError("advanced specular electromagnetic checkpoint requires its opening state"))
+    time = _fixed_step_replayed_time(s.last_dt, s.step - 1)
+    next_time, _ = _validated_step_clock(time, s.step - 1, s.last_dt)
+    isequal(receipt.time, time) && isequal(next_time, s.time) && next_time > time ||
+        throw(ArgumentError("checkpoint specular drift clock differs from its fixed schedule"))
+    _ye_validate_fields(st, receipt.fields)
+    length(receipt.positions) == length(receipt.velocities) == length(populations) ||
+        throw(ArgumentError("checkpoint specular opening population counts differ"))
+
+    opening_arrays = Any[receipt.fields.E..., receipt.fields.B...]
+    append!(opening_arrays, receipt.positions)
+    for velocity in receipt.velocities
+        append!(opening_arrays, velocity)
+    end
+    _yee_check_independent_arrays((opening_arrays..., fields.E..., fields.B..., s.last_impulse...))
+    for ps in populations, a in opening_arrays
+        _mightalias_particle_storage(a, ps) &&
+            throw(ArgumentError("checkpoint specular opening arrays alias closing particles"))
+    end
+    opening = ParticleSet{1,T}[]
+    for (ps, x, v) in zip(populations, receipt.positions, receipt.velocities)
+        push!(opening, ParticleSet{1,T}((x,), v, ps.weight, ps.id, ps.tag, ps.q, ps.m))
+    end
+    _yl_validate_populations(st, opening)
+    _ye_admit_rest(st, opening, s.last_dt)
+    candidates = _ElectrostaticHostParticle{1,T}[]
+    _pic_prepare_species_stages!(candidates, opening)
+    closing = YeeFields(st.g)
+    impulse = map(a -> similar(a), closing.E)
+    factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in opening]
+    duration = _exact_rational(s.last_dt)
+    contacts = _ye_specular_drift!(
+        impulse,
+        YeeChargeWorkspace(st.g),
+        st,
+        opening,
+        candidates,
+        receipt.fields,
+        factors,
+        duration,
+    )
+    isequal(contacts, receipt.contacts) && isequal(impulse, s.last_impulse) ||
+        throw(ArgumentError("checkpoint specular wall contacts or current differ on replay"))
+    _yee_candidate_step!(closing, receipt.fields, st.g, s.last_dt, st.c, impulse)
+    isequal(closing.E, fields.E) && isequal(closing.B, fields.B) ||
+        throw(ArgumentError("checkpoint specular Yee fields differ on replay"))
+    _ye_finish_live_kick!(st, candidates, closing, factors, duration / 2)
+    for (candidate, ps) in zip(candidates, populations)
+        isequal(candidate.x, ps.x) && isequal(candidate.v, ps.v) ||
+            throw(ArgumentError("checkpoint specular closing particles differ on replay"))
+    end
+
+    work = yee_source_work(receipt.fields.E, closing.E, impulse, st.g)
+    oldkinetic = _kinetic_energy_checked(opening, T, Val(false))
+    newkinetic = kinetic_energy(candidates)
+    all(isfinite, (oldkinetic, newkinetic, work)) ||
+        throw(ArgumentError("checkpoint specular work/kinetic diagnostics must round finite"))
+    Q = _exact_rational
+    defect = _from_exact(T, Q(newkinetic) - Q(oldkinetic) - Q(work))
+    physical = _from_exact(
+        T,
+        _ye_physical_energy(st, candidates, closing) -
+        _ye_physical_energy(st, opening, receipt.fields),
+    )
+    expected = (s.last_work, s.last_modified_energy_defect, s.last_physical_energy_change)
+    isequal((work, defect, physical), expected) ||
+        throw(ArgumentError("checkpoint specular energy histories differ on replay"))
+    return nothing
+end
+
 function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _validate_checkpoint_container(s, (:integrator, :schema_version))
     s.integrator === :yee_electromagnetic_pic && s.schema_version === _ye_checkpoint_schema(st) ||
@@ -363,6 +460,7 @@ function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _ye_validate_fields(st, fields)
     layer = _ye_validate_layer_checkpoint(s, st, fields)
     _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
+    _ye_validate_specular_checkpoint(s, st, populations, fields)
     return nothing
 end
 
@@ -474,6 +572,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end
+    if st._specular !== nothing
+        config = merge(config, (specular_history = deepcopy(st._specular[]),))
+    end
     return config
 end
 
@@ -482,11 +583,16 @@ _checkpoint_state(st::YeeElectromagneticPIC, ps::ParticleSet) =
 _checkpoint_state(st::YeeElectromagneticPIC, species::AbstractVector) =
     _ye_checkpoint_state(st, species, :collection)
 
-function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
+function _ye_restore_checkpoint!(st::YeeElectromagneticPIC{T}, species, s, layout) where {T}
     _ye_capture_vectors(st, _yl_species(species))
     populations, saved, stage = _yee_closed_checkpoint_restore_data(st, species, s, layout)
     layer = st._layer
     ledger = layer === nothing ? nothing : _ye_read_layer_ledger(saved.layer_history)
+    specular = if st._specular === nothing
+        nothing
+    else
+        saved.specular_history::Union{Nothing,_YeeEMSpecularReceipt{T}}
+    end
     _yee_closed_restore_checkpoint_values!(st, populations, saved, stage)
     st.last_modified_energy_defect[] = saved.last_modified_energy_defect
     st.last_physical_energy_change[] = saved.last_physical_energy_change
@@ -494,6 +600,7 @@ function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
     st._capture === nothing || (st._capture[] = saved.capture_history)
     st._drift_contact === nothing || (st._drift_contact[] = saved.drift_contact)
     st._inflow === nothing || (st._inflow[] = saved.inflow_history)
+    st._specular === nothing || (st._specular[] = specular)
     return st
 end
 
@@ -519,7 +626,9 @@ function archive_run(
     path::AbstractString,
     st::YeeElectromagneticPIC,
     species;
-    boundary_desc::AbstractString = st._inflow === nothing ? "closed PEC" :
+    boundary_desc::AbstractString = st._specular !== nothing ?
+                                    "closed PEC with stationary specular particle walls" :
+                                    st._inflow === nothing ? "closed PEC" :
                                     "PEC with plasma inflow and capture",
     kwargs...,
 )

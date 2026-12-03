@@ -667,6 +667,8 @@ incoming rows, group field transfer receipts and a live work bracket for
 every interval, including any final remainder. For the open particle policy,
 `open_boundary` reports the opening source and the signed charge, energy and
 momentum received by each reservoir after capture and supply.
+The specular wall policy reports the last exact contact times, signed normal
+momentum transferred to each plate, and position rounding in `specular_wall`.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -715,6 +717,11 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
         )
         loss = sum(ledger.last_face_loss)
         result = merge(result, (conductive_layer = layer_status,))
+    end
+    if st._specular !== nothing
+        receipt = st._specular[]
+        wall = receipt === nothing ? nothing : _ye_specular_wall_status(receipt)
+        return merge(result, (specular_wall = wall,))
     end
     st._capture === nothing && return result
     capture = st._capture[]

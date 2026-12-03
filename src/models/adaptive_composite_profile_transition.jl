@@ -1,9 +1,10 @@
-const _AceVacuumTransitionMarker = @NamedTuple{count::Int,vacuum_after::Bool}
+const _AceVacuumTransitionMarker = @NamedTuple{count::Int, vacuum_after::Bool}
 
 function _ace_vacuum_transition_marker(series)
     marker = series.first_vacuum_transition
     marker isa _AceVacuumTransitionMarker &&
-        series.count isa Int && 1 <= marker.count <= series.count ||
+        series.count isa Int &&
+        1 <= marker.count <= series.count ||
         throw(ArgumentError("adaptive composite first vacuum transition differs from its epoch"))
     return marker
 end
@@ -11,8 +12,9 @@ end
 function _ace_vacuum_material_phase(marker, material, count)
     if count <= marker.count
         expected_vacuum = count == marker.count ? marker.vacuum_after : !marker.vacuum_after
-        (material === nothing) == expected_vacuum ||
-            throw(ArgumentError("adaptive composite vacuum witness differs from the first crossing"))
+        (material === nothing) == expected_vacuum || throw(
+            ArgumentError("adaptive composite vacuum witness differs from the first crossing"),
+        )
     end
     return nothing
 end
@@ -27,7 +29,11 @@ function _ace_profile_history(st, old, count)
     witness = merge(
         history,
         (
-            material = get(history, :material, get(st._configuration, :dielectric_regions, nothing)),
+            material = get(
+                history,
+                :material,
+                get(st._configuration, :dielectric_regions, nothing),
+            ),
             electrode_corners = get(history, :electrode_corners, st.electrode_corners),
         ),
     )
@@ -55,7 +61,11 @@ function _ace_profile_admission(st)
         witness = merge(
             regrid,
             (
-                material = get(regrid, :material, get(st._configuration, :dielectric_regions, nothing)),
+                material = get(
+                    regrid,
+                    :material,
+                    get(st._configuration, :dielectric_regions, nothing),
+                ),
                 corners = get(regrid, :corners, st.electrode_corners),
             ),
         )
@@ -79,8 +89,14 @@ function _ace_set_profile_series!(
     previous_series = st._boundary_series
     crossing_vacuum = (st._material === nothing) != (material === nothing)
     vacuum_history = _ace_vacuum_series(previous_series)
-    vacuum_history || crossing_vacuum || st._material !== nothing ||
-        throw(ArgumentError("adaptive composite coupled material history requires a dielectric exchange"))
+    vacuum_history ||
+        crossing_vacuum ||
+        st._material !== nothing ||
+        throw(
+            ArgumentError(
+                "adaptive composite coupled material history requires a dielectric exchange",
+            ),
+        )
     (
         isequal(corners, st.electrode_corners) ||
         (corners !== nothing && st.electrode_corners !== nothing)
@@ -117,7 +133,10 @@ function _ace_set_profile_series!(
     )
     series = (; count = next_count, prefix, latest, regrid)
     if vacuum_history
-        series = merge(series, (first_vacuum_transition = _ace_vacuum_transition_marker(previous_series),))
+        series = merge(
+            series,
+            (first_vacuum_transition = _ace_vacuum_transition_marker(previous_series),),
+        )
     elseif crossing_vacuum
         marker = (count = next_count, vacuum_after = material === nothing)
         series = merge(series, (first_vacuum_transition = marker,))

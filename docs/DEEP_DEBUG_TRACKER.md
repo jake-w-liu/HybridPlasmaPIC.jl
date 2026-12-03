@@ -55,11 +55,17 @@ suite passed all 31 jobs. [Candidate CI](https://github.com/jake-w-liu/HybridPla
 GitHub `main` at `bfb7785d` includes the follow-up TPS merge.
 Its push-triggered suite passed all 31 jobs, including the eight-rank MPI
 model lifecycle. [TPS main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736).
-The newer qualification fixed four dielectric dispatch ambiguities found by Aqua.
-Its eight-rank MPI smoke step reached the 40-minute limit. The subsequent
-`e7c3436d` candidate partitions the MPI smoke phases. Its eight-rank job
-passed the core and pressure smoke suites and the core and metadata FFT
-suites. Final full-matrix acceptance remains open.
+The next candidate fixed four dielectric dispatch ambiguities found by Aqua.
+Its first eight-rank smoke step reached the 40-minute limit. The exact-job
+retry succeeded, completing all 34 checks at `1b71d9e5`. GitHub and local
+`main` were fast-forwarded to that exact revision.
+[Accepted candidate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47202630986).
+The subsequent `e7c3436d` candidate partitions the MPI smoke phases. Its
+eight-rank job passed the core and pressure smoke suites and the core and
+metadata FFT suites. All 36 qualification jobs passed, and GitHub and
+local `main` were fast-forwarded to that exact revision. Its 1,934 relative
+Markdown links and anchors passed the source check.
+[Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47203379131).
 [Eight-rank job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959/job/144535208641).
 [Timed-out qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Revised qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
 The later `537efb81` suite also covers the Coulomb endpoint, variable hybrid
@@ -300,8 +306,11 @@ untracked local files and 23 with ignored files. These archived worktrees
 retain that content. Three superseded qualification refs were retired with
 their exact trees under `refs/archive/hpic-retired-ci/`. The completed dielectric and residence
 preflight branches were also archived after all five workflows passed.
-The continuing qualification and historical branches remain recorded for
-final retirement.
+After the two accepted December 4 main promotions, the published
+qualification refs and both integrated historical goal branches were retired.
+Their original commits, recovery refs and checked runs are in
+`workspace-cleanup/retired-published-qualification-20261204.jsonl`. The
+active qualification and source-preflight refs remain until their jobs finish.
 
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
@@ -358,7 +367,8 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Limited adaptive electron heat flux | Staged `858fec52` caps the signed transfer at each periodic face or refinement segment in proportion to the represented interval and area. Each face shares one exact transfer, and the underlying convexity bound is preserved. Schemas 19–21 bind and replay the cap across raw and archived restarts. [Adaptive model](ADAPTIVE_YEE_HYBRID_PIC.md#face-heat-flux-cap). | Direct cap, polarity, remesh, corruption rollback and resource acceptance remain open. |
 | Zero-Larmor electromagnetic slab pair exchange | Staged `4f24b66b` fixes the TSC rows at the gyrocentre and exchanges weighted perpendicular energy at fixed canonical parallel momentum. Schema 16 replays the two original collision halves from opening coordinates, moments and Xoshiro state plus the accepted closing coordinates. [Slab model](SLAB_GYROKINETIC.md#zero-larmor-perpendicular-pair-exchange). | The existing slab regression suite passed 102/102 on each Julia version at preflight `e56eb591`. Independent point-row, unequal-weight, late-failure, continuation and resource acceptance remain open. [Slab regressions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196638744). |
 | Profiled bounded Yee thermal inflow | Staged `e334b1de` integrates an exact finite piecewise-linear source profile to determine each opening cohort. Scalar and profiled channels use the existing keyed velocities and plate and live-path work. Schema 9 binds the original knots and replays the exact cohort. [Inflow guide](YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow). | Independent quota, knot, capacity rollback, restart and physical source checks remain open. |
-| Profiled adaptive thermal inflow | Staged `a9094dd2` shares the exact Yee flux integral and multiplies by the physical collector face area. Schema 14 binds the profile and checks the latest inner opening window. The existing retained inner trace supplies the source draw operands, including inside the schema-13 Ohmic wrapper. [Adaptive collector](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow). | Mixed profiles, nonunit face area, grouped rollback and raw/archive continuation after regrids remain unverified. |
+| Profiled adaptive thermal inflow | Staged `a9094dd2` shares the exact Yee flux integral and multiplies by the physical collector face area. Schema 14 binds the profile and checks the latest inner opening window. The existing retained inner trace supplies the source draw operands, including inside the schema-13 Ohmic wrapper. [Adaptive collector](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow). | Preflight `f2f9f6b6` passed 286/286 existing checks on both Julia versions with 84/75 JET reports overall and zero package-located findings. Mixed profiles, nonunit face area, grouped rollback and raw/archive continuation after regrids remain unverified. [Source check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47200002366). |
+| Stationary specular bounded Yee walls | Staged `e5d2dfe9` admits one strict drift contact per marker, deposits the paired segments in the original transverse stencil and telescopes the longitudinal impulse. Schema 10 replays the opening state through the closing fields and particles. [Specular wall model](YEE_TERMINAL_CAPTURE.md#stationary-specular-particle-walls). | Independent current, zero wall work, rejection rollback and raw/archive continuation remain due. |
 | Pencil Coulomb ownership pass | Staged `d70d985a` checks ownership during the canonical bin lookup for each positive-weight marker in an active source. The inactive route checks ownership directly. The local index, source draws and accepted records retain their existing policies. [Ownership contract](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#cell-ownership-and-particle-order). | Source review followed both ES and EM wrappers and the canonical binner. Actual MPI execution and complete-call resource measurements remain open. |
 | Time-ordered ballistic donor residence | Schema 14 integrates exact periodic donor crossing intervals and competing hazards from the opening finite stock with a fixed post-drift primary sample. It retains accepted draws, event time, donor and exact debit through raw and archive replay. | The existing ionization suite passed 1,561/1,561 checks on both Julia versions with the residence code present. Direct ordered-hazard statistics, zero exposure, budget rollback and restart remain open. [Hosted ionization](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47188180805) · [Residence policy](IONIZING_ELECTROSTATIC.md#integrate-ballistic-donor-residence). |
 | Adaptive electron heat diffusion | The staged periodic operator integrates paired projected-normal face fluxes after Joule deposition with uniform or regional diagonal diffusivity and admits each hierarchy under an exact positivity bound. The face weights use harmonic half-cell resistances. With zero resistivity the passive reservoir diffuses with zero Joule deposits. Schemas 10–18 replay signed leaf exchange and remesh phases. | Source reviewed. Independent face and seam integrals, transverse-gradient convergence, regrid and restart rollback, and resource measurements remain open. [Thermal diffusion](ADAPTIVE_YEE_HYBRID_PIC.md#electron-heat-diffusion). |
