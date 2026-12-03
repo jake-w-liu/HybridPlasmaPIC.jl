@@ -10,7 +10,7 @@ const _PENCIL_CES_PHASE = (_PENCIL_ES_CHECKPOINT_PHASE..., :phase, :source_time,
 
 _pencil_ces_checkpoint_config(st, nranks) = _pencil_collision_checkpoint_config(
     st,
-    _pencil_es_checkpoint_config(st.inner, nranks),
+    _pencil_es_checkpoint_config(st.inner, nranks; allow_tsc = true),
     :distributed_collisional_espic,
 )
 
@@ -82,7 +82,8 @@ end
 Collectively publish one checksummed generation containing complete E/rho,
 ordered rank-owned particles and the completed clock and half phase. The
 generation also records the stock rank RNG or the global collision seed and
-epoch. Use an initialized boundary and matching fixed configuration.
+epoch. The nested physical record binds the chosen CIC or TSC shape.
+Use an initialized boundary and matching fixed configuration.
 Shared filesystem/exclusive access and trusted Serialization are required. Earlier
 failures preserve the prior manifest; superseded cleanup can report a usable new
 checkpoint. Use a new directory when publishing after a changed-layout restore.
@@ -174,7 +175,7 @@ function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
     _pencil_es_checkpoint_keys(
         state.inner,
         (
-            keys(_pencil_es_checkpoint_config(st.inner, nranks))...,
+            keys(config.inner_config)...,
             _PENCIL_ES_CHECKPOINT_PHASE...,
             :rank,
             keys(_pencil_es_checkpoint_layout(st.inner))...,

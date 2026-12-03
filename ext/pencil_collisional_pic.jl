@@ -7,7 +7,8 @@ function _pencil_collision_cells(inner)
     return count
 end
 
-# Only this geometry seam differs from serial collisions. No global bins exist.
+# The field mover owns particles by their lower-cell anchor for either shape.
+# This independent serial floor and rank check admits only complete collision cells.
 _pencil_collision_owned(inner) = inner._layout.by_rank[inner._layout.rank]
 
 function _pencil_collision_cell(inner, ps, p, owned = _pencil_collision_owned(inner))
