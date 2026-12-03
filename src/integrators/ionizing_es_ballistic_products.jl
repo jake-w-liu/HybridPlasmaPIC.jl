@@ -1,0 +1,134 @@
+const _IonizingESProductBirth{D,T} = @NamedTuple{
+    ids::NTuple{2,UInt64},
+    cell::Int,
+    electron_position::NTuple{D,T},
+    ion_position::NTuple{D,T},
+    elapsed::_IonizingESQ,
+}
+const _IonizingESBallisticRun{T} = @NamedTuple{dt::T, count::Int}
+
+mutable struct _IonizingESBallisticProducts{D,T}
+    elapsed::_IonizingESQ
+    intervals::Vector{_IonizingESBallisticRun{T}}
+    origins::Vector{_IonizingESProductBirth{D,T}}
+end
+
+function _ionizing_es_ballistic_products(::Val{D}, ::Type{T}) where {D,T}
+    return _IonizingESBallisticProducts{D,T}(
+        zero(_IonizingESQ),
+        _IonizingESBallisticRun{T}[],
+        _IonizingESProductBirth{D,T}[],
+    )
+end
+
+function _ionizing_es_ballistic_candidate(
+    transport::_IonizingESBallisticProducts{D,T},
+    h::T,
+) where {D,T}
+    intervals = transport.intervals
+    extend = !isempty(intervals) && isequal(last(intervals).dt, h)
+    count = extend ? Base.checked_add(last(intervals).count, 1) : 1
+    return (;
+        elapsed = transport.elapsed + _exact_rational(h),
+        run = (; dt = h, count),
+        extend,
+        origins = _IonizingESProductBirth{D,T}[],
+    )
+end
+
+_ionizing_es_ballistic_candidate(::Nothing, h) = nothing
+
+function _ionizing_es_record_product!(candidate, ids, e, i, p, j, cell)
+    push!(
+        candidate.origins,
+        (;
+            ids,
+            cell,
+            electron_position = map(x -> x[p], e.x),
+            ion_position = map(x -> x[j], i.x),
+            candidate.elapsed,
+        ),
+    )
+    return nothing
+end
+
+_ionizing_es_record_product!(::Nothing, ids, e, i, p, j, cell) = nothing
+
+function _ionizing_es_reserve_ballistic!(transport, candidate, events)
+    length(candidate.origins) == events - length(transport.origins) ||
+        throw(ArgumentError("ballistic product candidates disagree with recombination events"))
+    sizehint!(transport.origins, events; shrink = false)
+    if !candidate.extend
+        count = Base.checked_add(length(transport.intervals), 1)
+        sizehint!(transport.intervals, count; shrink = false)
+    end
+    return nothing
+end
+
+_ionizing_es_reserve_ballistic!(::Nothing, ::Nothing, events) = nothing
+
+function _ionizing_es_publish_ballistic!(transport, candidate)
+    if candidate.extend
+        transport.intervals[end] = candidate.run
+    else
+        push!(transport.intervals, candidate.run)
+    end
+    append!(transport.origins, candidate.origins)
+    transport.elapsed = candidate.elapsed
+    return nothing
+end
+
+_ionizing_es_publish_ballistic!(::Nothing, ::Nothing) = nothing
+
+function _ionizing_es_product_chart(x, period, dx, n)
+    isfinite(x) && 0 <= x < period ||
+        throw(ArgumentError("recombination product origin is outside the periodic box"))
+    cell = floor(Int, _periodic_cell_position(x, period, dx))
+    represented = _exact_rational(x)
+    # A division that rounds to n assigns this right-side edge to cell zero.
+    # Use its neighboring image so the center of mass does not bisect the box.
+    return cell < n ? (cell, represented) : (0, represented - _exact_rational(period))
+end
+
+function _ionizing_es_product_charts(g, origin, strides)
+    e = map(_ionizing_es_product_chart, origin.electron_position, g.L, g.dx, g.n)
+    i = map(_ionizing_es_product_chart, origin.ion_position, g.L, g.dx, g.n)
+    cells = map(first, e)
+    cells == map(first, i) && 1 + sum(map(*, cells, strides)) == origin.cell ||
+        throw(ArgumentError("recombination product parents must share their recorded cell"))
+    return e, i
+end
+
+function _ionizing_es_ballistic_snapshot(st, transport::_IonizingESBallisticProducts{D}) where {D}
+    Q = _exact_rational
+    g = st.inner.g
+    periods = map(Q, g.L)
+    strides = _particle_cell_strides(g)
+    mass_e, mass_i = map(pair -> Q(last(pair)), st.factors)
+    mass = mass_e + mass_i
+    particles = map(st.recombination.events, transport.origins) do event, origin
+        charts_e, charts_i = _ionizing_es_product_charts(g, origin, strides)
+        momentum = _ionizing_es_product_momentum(
+            map(Q, event.electron_velocity),
+            map(Q, event.ion_velocity),
+            mass_e,
+            mass_i,
+        )
+        velocity = map(p -> p / mass, momentum)
+        age = transport.elapsed - origin.elapsed
+        position = ntuple(Val(D)) do d
+            x = (mass_e * last(charts_e[d]) + mass_i * last(charts_i[d])) / mass
+            L = periods[d]
+            return _periodic_coordinate(x + age * velocity[d], zero(L), L, L)
+        end
+        return (;
+            event.ids,
+            birth_step = event.step,
+            birth_elapsed = origin.elapsed,
+            weight = Q(event.debit),
+            position,
+            velocity,
+        )
+    end
+    return (; transport.elapsed, particles)
+end

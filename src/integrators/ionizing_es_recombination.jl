@@ -47,10 +47,13 @@ const _IonizingESPartialRecombinationEvent{T} = @NamedTuple{
 const _IonizingESBirthWeight{T} = @NamedTuple{step::Int, weight::T}
 const _IonizingESWeightInventory{T} = NTuple{2,Vector{Pair{UInt64,T}}}
 
-mutable struct _IonizingESPartialRecombination{T}
+include("ionizing_es_ballistic_products.jl")
+
+mutable struct _IonizingESPartialRecombination{T,P}
     const rate::T
     const rng::Random.Xoshiro
     const candidate_rng::Random.Xoshiro
+    const transport::P
     events::Vector{_IonizingESPartialRecombinationEvent{T}}
     births::Vector{_IonizingESBirthWeight{T}}
     seeds::_IonizingESWeightInventory{T}
@@ -76,11 +79,15 @@ function _ionizing_es_recombination_setup(
         config.rate isa Real &&
         config.rng isa Random.Xoshiro ||
         throw(ArgumentError("recombination requires a rate and an independent Xoshiro stream"))
-    partial = keys(config) == (:rate, :policy, :rng) && config.policy === :unequal_weight
+    ballistic = keys(config) == (:rate, :policy, :rng, :neutral_transport) &&
+                config.neutral_transport === :ballistic
+    partial = (keys(config) == (:rate, :policy, :rng) || ballistic) &&
+              config.policy === :unequal_weight
     weight = get(config, :weight, nothing)
     partial || (keys(config) == (:rate, :weight, :rng) && weight isa Real) || throw(
         ArgumentError(
-            "recombination requires (rate, weight, rng) or (rate, policy=:unequal_weight, rng)",
+            "recombination requires (rate, weight, rng) or (rate, policy=:unequal_weight, rng)" *
+            " with optional neutral_transport=:ballistic for unequal weights",
         ),
     )
     rate = _require_finite_positive_real("recombination rate", config.rate, T)
@@ -91,10 +98,16 @@ function _ionizing_es_recombination_setup(
     empty = _zero_es_recombination()
     if partial
         seeds = _ionizing_es_weight_inventory(species)
+        transport = if ballistic
+            _ionizing_es_ballistic_products(Val(length(first(species).x)), T)
+        else
+            nothing
+        end
         return _IonizingESPartialRecombination(
             rate,
             deepcopy(rng),
             deepcopy(rng),
+            transport,
             _IonizingESPartialRecombinationEvent{T}[],
             _IonizingESBirthWeight{T}[],
             seeds,
@@ -117,8 +130,16 @@ end
 
 _ionizing_es_recombination_config(rec::_IonizingESRecombination) =
     (rate = rec.rate, weight = rec.weight)
-_ionizing_es_recombination_config(rec::_IonizingESPartialRecombination) =
-    (rate = rec.rate, policy = :unequal_weight)
+function _ionizing_es_recombination_config(rec::_IonizingESPartialRecombination)
+    config = (rate = rec.rate, policy = :unequal_weight)
+    rec.transport === nothing && return config
+    return (; config..., neutral_transport = :ballistic)
+end
+
+_ionizing_es_recombination_transport(rec::_IonizingESPartialRecombination) = rec.transport
+_ionizing_es_recombination_transport(::_IonizingESRecombination) = nothing
+
+_ionizing_es_product_momentum(ve, vi, me, mi) = map((e, i) -> me * e + mi * i, ve, vi)
 
 function _ionizing_es_recombination_rng(rec, ionization, trial, elastic)
     _validate_collisional_rng_pair(rec.rng, rec.candidate_rng, "ionizing ES recombination")
@@ -142,7 +163,7 @@ function _ionizing_es_removal_moments(
     momentum = ntuple(_ -> zero(_IonizingESQ), 3)
     for event in events
         ve, vi = map(Q, event.electron_velocity), map(Q, event.ion_velocity)
-        particle_momentum = map((e, i) -> me * e + mi * i, ve, vi)
+        particle_momentum = _ionizing_es_product_momentum(ve, vi, me, mi)
         kinetic = (me * sum(abs2, ve) + mi * sum(abs2, vi)) / 2
         product_kinetic = sum(abs2, particle_momentum) / (2 * (me + mi))
         if rec isa _IonizingESPartialRecombination
@@ -201,13 +222,16 @@ function _ionizing_es_recombination_products(st)
     total = st.recombination.total
     mass = sum(k -> _exact_rational(k[2]), st.factors) * total.neutral
     bulk = iszero(mass) ? zero(mass) : sum(abs2, total.neutral_momentum) / (2mass)
-    return (
+    stock = (
         weight = total.neutral,
         mass,
         momentum = total.neutral_momentum,
         energy = total.neutral_energy,
         thermal_energy = total.neutral_energy - bulk,
     )
+    transport = _ionizing_es_recombination_transport(st.recombination)
+    transport === nothing && return stock
+    return (; stock..., transport = _ionizing_es_ballistic_snapshot(st, transport))
 end
 
 function _ionizing_es_removed_history(
@@ -276,6 +300,7 @@ function _ionizing_es_recombination_candidate!(
     work,
     h,
     ::Int,
+    ::Nothing,
 ) where {D,T}
     e, i = work.staged
     rng = rec.candidate_rng
@@ -367,6 +392,7 @@ function _ionizing_es_recombination_candidate!(
     work,
     h,
     step::Int,
+    transport,
 ) where {D,T}
     e, i = work.staged
     rng = rec.candidate_rng
@@ -400,11 +426,12 @@ function _ionizing_es_recombination_candidate!(
         pop!(bin)
         before = (weight, i.weight[j])
         debit, after = _ionizing_es_partial_weights(before)
+        ids = (e.id[p], i.id[j])
         push!(
             events,
             (;
                 step,
-                ids = (e.id[p], i.id[j]),
+                ids,
                 before,
                 debit,
                 after,
@@ -412,6 +439,7 @@ function _ionizing_es_recombination_candidate!(
                 ion_velocity = ntuple(c -> i.v[c][j], 3),
             ),
         )
+        _ionizing_es_record_product!(transport, ids, e, i, p, j, cell)
         e.weight[p], i.weight[j] = after
         electron_mask[p], ion_mask[j] = map(iszero, after)
     end
@@ -423,6 +451,13 @@ function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialReco
         st.nextid == _ionizing_es_pairs_after(st.initial_nextid, st.total.events) &&
         0 <= rec.last.events <= rec.total.events == length(rec.events) ||
         throw(ArgumentError("partial recombination receipts or birth namespace differ"))
+    transport = rec.transport
+    if transport !== nothing
+        length(transport.origins) == length(rec.events) &&
+            (st.step == 0 ? isempty(transport.intervals) && iszero(transport.elapsed) :
+             !isempty(transport.intervals) && transport.elapsed > 0) ||
+            throw(ArgumentError("ballistic product phase differs from recombination history"))
+    end
     for (ps, inventory) in zip(st.species, rec.inventory)
         length(ps.id) == length(inventory) ||
             throw(ArgumentError("partial recombination live count changed"))

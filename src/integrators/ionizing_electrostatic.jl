@@ -234,6 +234,9 @@ Supply `recombination=(rate, weight, rng)` for cell-local neutral formation
 after elastic scattering and before ionization. Both populations must have
 the specified common macro weight. The source owns a separate Xoshiro stream,
 records neutral momentum and energy, and accounts for the radiated energy.
+With `recombination=(rate, policy=:unequal_weight, rng, neutral_transport=:ballistic)`,
+the solver also retains exact periodic positions and velocities of the produced
+neutral markers.
 Weights count particles in the solver's normalized units. The two ordered `Vector`-backed
 populations have opposite charges and initially globally distinct positive ids.
 `cross_section` is a nonnegative constant area or a table
@@ -1132,11 +1135,14 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         recombination_update = if rec === nothing
             nothing
         else
-            removed, recent = _ionizing_es_recombination_candidate!(st, rec, work, h, step)
+            transport = _ionizing_es_recombination_transport(rec)
+            ballistic = _ionizing_es_ballistic_candidate(transport, h)
+            removed, recent = _ionizing_es_recombination_candidate!(st, rec, work, h, step, ballistic)
             cumulative =
                 isempty(removed) ? rec.total : _ionizing_es_add_removal(rec.total, recent)
             sizehint!(rec.events, cumulative.events; shrink = false)
-            (removed = removed, last = recent, total = cumulative)
+            _ionizing_es_reserve_ballistic!(transport, ballistic, cumulative.events)
+            (; removed, last = recent, total = cumulative, transport, ballistic)
         end
         active = active && !isempty(work.staged[1].id)
         rate, batch =
@@ -1186,6 +1192,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             copy!(rec.rng, rec.candidate_rng)
             append!(rec.events, recombination_update.removed)
             rec.last, rec.total = recombination_update.last, recombination_update.total
+            _ionizing_es_publish_ballistic!(recombination_update.transport, recombination_update.ballistic)
         end
         if rec isa _IonizingESPartialRecombination && partial_update !== nothing
             append!(rec.births, partial_update.births)

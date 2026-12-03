@@ -259,6 +259,39 @@ radiation, binding energy, elastic work and the later birth-phase work.
 `recombination.products` reports the neutral stock. An invalid later birth
 batch rolls back the complete charged step, removals and all source streams.
 
+### Ballistic neutral products
+
+To retain periodic neutral-product trajectories, opt in with
+
+```julia
+recombination = (
+    rate = 0.3, policy = :unequal_weight, rng = Xoshiro(27),
+    neutral_transport = :ballistic,
+)
+```
+
+At a successful recombination, use the two charged positions after their drift
+and before their weights change. The newborn starts at their mass-weighted
+center in the image of their common collision cell. Its Cartesian velocity
+is `(m_e*v_e + m_i*v_i)/(m_e+m_i)` using the same incoming carried velocities
+as the neutral stock receipt. The newborn weight is the accepted debit `W`.
+The exact kinetic energy and momentum thus recover the recorded neutral
+moments without an additional rounding term.
+
+The newborn appears at the end of the accepted interval. Older products
+move freely on the periodic box and wrap at the domain faces. The phase
+uses the exact sum of accepted represented intervals, while the public
+time uses the solver's rounded clock. Positions are evaluated from the
+birth phase and current age. The solver groups consecutive equal
+timesteps and retains one origin row per product. Zero steps and rejected
+steps leave both the clock and product phase intact.
+
+`electrostatic_diagnostics(st, species).recombination.products.transport`
+returns the exact elapsed time and detached particle rows with source IDs,
+birth step and elapsed time, weight, wrapped position and velocity. This
+transport follows the separate product stock. The ionization reservoir
+and elastic bath keep their configured populations.
+
 ## Work, momentum and transaction
 
 `last_ionization` and `total_ionization` preserve the event count and exact
@@ -379,6 +412,15 @@ pair was available before the step's births and that the ordered surviving
 IDs and weights match the saved state. Original birth weights also recover
 each target stream's cumulative debit after a newborn has reacted.
 
+Ballistic products use schema 11,
+`:cell_partial_recombination_with_ballistic_products`. It saves the two
+incoming positions and the exact birth time for each event, and the
+coalesced represented timestep runs. Raw and archive restore require a
+target with the same ballistic policy. The loader checks the accepted step
+count, replayed public clock and exact elapsed time before checking that
+each product belongs to its reaction step, source IDs and common cell.
+The existing charged history, moments and RNG checks also apply.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -388,10 +430,9 @@ schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
 Continuous Maxwellian ionization targets, a recoiling ionization bath,
-differential secondary spectra, neutral-product
-transport and reuse, electromagnetic current, multirate integration,
-accelerators and MPI remain
-open. Independent runtime checks include relative thresholds, table
+differential secondary spectra, neutral-product reuse, electromagnetic
+current, multirate integration, accelerators and MPI remain open.
+Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and
 warm elastic work, inventory exhaustion rollback, repeat continuation and
 raw/archive restart. Recombination still needs independent cell-rate and
@@ -399,3 +440,9 @@ depletion statistics, charged-pair and neutral momentum/energy controls,
 late birth failure and raw/archive continuation on the supported runtimes.
 The unequal-weight path also needs cases for residual reuse, unrepresentable
 debit rollback and mixed elastic and target-stream continuation.
+Ballistic checks should compare newborn position and exact moments to an
+independent pair calculation, then follow the products over variable
+intervals and a periodic crossing. Exercise zero steps, a late rejected
+ionization, same-step births, raw and archive continuation, and rejection
+of altered duration runs, origins or source IDs on both supported Julia
+channels.
