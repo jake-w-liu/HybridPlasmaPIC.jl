@@ -7,6 +7,7 @@ function _ayhy_require_complex(operator, coupling)
     a, b = operator.topology, coupling.topology
     all(a.periodic_axes) ||
         throw(ArgumentError("adaptive Yee hybrid step requires all axes to be periodic"))
+    a === b && return nothing
     same_complex =
         _ams_same_topology(a, b) &&
         a.cell_volumes == b.cell_volumes &&

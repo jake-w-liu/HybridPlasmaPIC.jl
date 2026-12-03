@@ -1586,6 +1586,7 @@ function _save_checkpoint(
         MaxwellVacuum,
         AdaptiveMaxwellVacuum,
         AdaptiveMaxwellSourced,
+        AdaptiveYeeHybridPIC,
         AdaptiveYeeEMPIC,
         YeeColdElectronFluid,
         QuasineutralInertialHybrid,

@@ -132,7 +132,7 @@ function AdaptiveYeeHybridPIC(
     stored_dt = _ayhym_duration(T, dt)
     stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
     coupling = AdaptiveYeeCoupling(mesh)
-    operator = AdaptiveYeeHallInduction(mesh)
+    operator = AdaptiveYeeHallInduction{T}(coupling)
     density = _amv_leaf_values(
         ion_charge_density,
         length(operator.topology.addresses),

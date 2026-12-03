@@ -11,8 +11,7 @@ struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
     _hodge::_AdaptiveYeeHodge{_AdaptiveYeeFanForm}
     _tetrahedra::Vector{Vector{_AycTetrahedron}}
 
-    function AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3,T}) where {T}
-        coupling = AdaptiveYeeCoupling(mesh)
+    function AdaptiveYeeHallInduction{T}(coupling::AdaptiveYeeCoupling{T}) where {T}
         topology = coupling.topology
         tetrahedra = coupling.tetrahedra
         geometry = _amv_hodge(topology, nothing, nothing)
@@ -27,6 +26,10 @@ struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
         )
         return new{T}(topology, hodge, tetrahedra)
     end
+end
+
+function AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3,T}) where {T}
+    return AdaptiveYeeHallInduction{T}(AdaptiveYeeCoupling(mesh))
 end
 
 # Normalized degree-three tetrahedral weights. The outer product of an affine

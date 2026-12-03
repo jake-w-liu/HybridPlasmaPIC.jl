@@ -170,6 +170,7 @@ include("coupling/adaptive_yee_magnetic.jl")
 include("coupling/adaptive_yee_ion_orbit.jl")
 include("fields/adaptive_yee_hall_induction.jl")
 include("fields/adaptive_yee_hybrid_step.jl")
+include("models/adaptive_yee_hybrid_pic.jl")
 include("models/adaptive_yee_empic.jl")
 include("models/yee_conductive_layer.jl")
 include("models/yee_pml.jl")
@@ -251,6 +252,7 @@ include("io/yee_cold_electron_fluid_checkpoint.jl")
 include("io/quasineutral_inertial_hybrid_checkpoint.jl")
 include("io/adaptive_maxwell_vacuum_checkpoint.jl")
 include("io/adaptive_maxwell_sourced_checkpoint.jl")
+include("io/adaptive_yee_hybrid_checkpoint.jl")
 include("io/adaptive_yee_empic_checkpoint.jl")
 include("io/yee_conductive_layer_checkpoint.jl")
 include("io/yee_pml_checkpoint.jl")
@@ -627,6 +629,7 @@ export AdaptiveYeeCoupling,
 export adaptive_yee_gather_magnetic, adaptive_yee_ion_orbit
 export AdaptiveYeeHallInduction, adaptive_yee_hall_induction, adaptive_yee_hall_midpoint
 export adaptive_yee_hybrid_step
+export AdaptiveYeeHybridPIC, adaptive_yee_hybrid_state
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor
