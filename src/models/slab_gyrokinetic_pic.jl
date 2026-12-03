@@ -164,8 +164,7 @@ struct _SlabGyroPolarization{T,R}
     solver::Krylov.CgWorkspace{T,T,Vector{T}}
 end
 
-const _SlabGyroInventory =
-    @NamedTuple{charge::Rational{BigInt}; mass::Rational{BigInt}; ne0::Rational{BigInt}}
+const _SlabGyroInventory = NamedTuple{(:charge, :mass, :ne0),NTuple{3,Rational{BigInt}}}
 
 function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
     isfinite(rate) && rate >= 0 ||
