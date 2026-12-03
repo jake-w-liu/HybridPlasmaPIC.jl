@@ -75,6 +75,12 @@ runs the original gathered-storage tests on both Julia versions.
 The exact formatter and Julia 1.12 group 11 passed. That compiler run
 reported 85 findings overall and zero in package locations.
 [Minimum-Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
+The following integration stages passive inner and outer annulus restitution
+with schemas 17–20. The wall records ideal normal kinetic loss and velocity
+rounding separately and replays the latest impacted Cartesian trajectories.
+Existing annulus checks and exact-revision hosted acceptance are pending.
+[Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
+
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
 five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
 
