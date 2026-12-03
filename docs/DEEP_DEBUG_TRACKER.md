@@ -104,6 +104,11 @@ reaction and verify its mechanical work before replay and publication.
 Stationary faces keep their passive work checks. Hosted mixed-speed and
 restart qualification remains open.
 [Mixed annulus walls](TOROIDAL_ANNULUS_HYBRID.md#independent-inner-and-outer-wall-laws).
+The staged thermal report constructor accepts the exact typed stage,
+contact and two-face ledger produced by the model. The minimum-Julia
+compiler trace reached an unconstrained tuple conversion through the
+previous implicit constructor. The serialized report fields stay the same.
+[Minimum-Julia trace](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47218315352/job/144653571110).
 Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
 once and passes its admitted populations directly to preparation.

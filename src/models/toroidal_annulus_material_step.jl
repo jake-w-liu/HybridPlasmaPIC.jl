@@ -138,6 +138,38 @@ struct _TAHThermalMaterialStepReport{T}
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
+
+    function _TAHThermalMaterialStepReport(
+        time::T,
+        step::Int,
+        dt::T,
+        before::NTuple{3,_CompositeQ},
+        after::NTuple{3,_CompositeQ},
+        stages::NTuple{2,NTuple{4,ToroidalAnnulusStageReport{T}}},
+        endpoint::ToroidalAnnulusStageReport{T},
+        events::Vector{_TAHThermalMaterialWallEvent{T}},
+        wall::_TAHThermalWallTotals,
+        outward_work::_CompositeQ,
+        controller_work::_CompositeQ,
+        stage_defect::_CompositeQ,
+        rk_defect::_CompositeQ,
+    ) where {T}
+        return new{T}(
+            time,
+            step,
+            dt,
+            before,
+            after,
+            stages,
+            endpoint,
+            events,
+            wall,
+            outward_work,
+            controller_work,
+            stage_defect,
+            rk_defect,
+        )
+    end
 end
 
 struct _TAHMaterialStepReport{T}
