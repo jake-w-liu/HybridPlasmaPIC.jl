@@ -1,5 +1,6 @@
 module TestLinearCNRange
-using HybridPlasmaPIC, Profile, Random, Test
+using HybridPlasmaPIC, Random, Test
+include("whistler_allocation_record.jl")
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 dyadic(e) = e >= 0 ? (big(1) << e) // big(1) : big(1) // (big(1) << -e)
@@ -122,17 +123,6 @@ end
 scalar_bytes(a, b) = @allocated cn_multiplier(a, b)
 legacy_scalar(a, b) = (1 - im * a * b / 2) / (1 + im * a * b / 2)
 legacy_scalar_bytes(a, b) = @allocated legacy_scalar(a, b)
-# Julia counts a malloc-backed buffer by its usable size (malloc_usable_size on
-# Linux), which glibc can round differently for identical calls. A packet owns
-# such buffers, so compare its requested allocations and allocation count.
-function allocation_record(f)
-    f()
-    Profile.Allocs.clear()
-    Profile.Allocs.@profile sample_rate = 1 f()
-    records = sort!([(string(a.type), a.size) for a in Profile.Allocs.fetch().allocs])
-    Profile.Allocs.clear()
-    return (; records, count = @allocations f())
-end
 packet_record(n, B0, n0, L) =
     allocation_record(() -> run_whistler(; n, B0, n0, L, nsteps = 1, dt = 1e-6))
 frequency_bytes(n, L, c) = @allocated H._whistler_omega(n, L, c)
