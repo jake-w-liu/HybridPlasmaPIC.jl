@@ -1,6 +1,6 @@
 # Plasma simulation audit and implementation tracker
 
-Updated 2026-12-03 (Asia/Taipei). The full simulator goal is active and incomplete.
+Updated 2026-12-04 (Asia/Taipei). The full simulator goal is active and incomplete.
 
 The goal covers correctness, measured optimization and the complete CAP-001–011
 implementation backlog. Source implementation, executable acceptance, physical
@@ -53,7 +53,8 @@ the 8-rank smoke, FFT and model lifecycle steps. The exact commit was
 fast-forwarded to `main` on December 3, and its separate push-triggered
 suite passed all 31 jobs. [Candidate CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47100669425) · [Main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47119927786).
 The implementation checkout includes the follow-up TPS merge `bfb7785d`.
-Its push-triggered suite was still running when the checkout was reconciled.
+Its push-triggered suite had passed 26 of 31 jobs at the December 4 check,
+with five jobs running and zero failures.
 [TPS main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736).
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
 five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
@@ -184,8 +185,20 @@ Eight clean completed source worktrees were removed after matching their
 production changes to the staging history and pinning their original
 commits. The recovery receipts are `receipt-da2b3dd-persistent-hybrid.jsonl`
 and `receipt-2b90783-source-workers.jsonl` in the shared Git metadata.
-The released simulator and accepted paper source will share `main`. Retire
-auxiliary branches after their accepted contents reach `main` and its CI passes.
+### Workspace consolidation
+
+The December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
+Of these, 198 had tracked changes, 16 had untracked files only, 41 had
+ignored files only and 117 were clean. The top level also contains
+23 linked SpectralOperators worktrees, its primary checkout and separate
+repositories and evidence directories. The HybridPlasmaPIC primary had
+two tracked changes and five untracked files, including prior radiation
+work, as well as ignored validation artifacts. It is still behind GitHub
+`main`. Two idle clean worktrees already in verified revision `03f3d29`
+were removed. Their original tips and paths are recorded in
+`receipt-03f3d29-green-worktrees-20261204.jsonl` under the shared Git
+metadata. The final layout and green-main branch checks are tracked in
+the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 
 | Surface | Fresh audit entry points and obligations | Coverage at this snapshot |
 | --- | --- | --- |
@@ -214,7 +227,10 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | Cross-population mirror collisions | Staged `85f1640` adds weighted fixed-parallel perpendicular energy exchange between two gyrocentre populations in planar or full-vector mirrors. It uses the original local magnetic field and ring work at each marker. Schema 14 binds the ordered populations and reuses detached RNG and collision restore. | Source review traced the positive-weight disjoint pairing, transfer, field refresh and checkpoint dispatch. Hosted weighted-invariant, continuation, rejected-step rollback and resource checks remain open. [Pair source](SLAB_GYROKINETIC.md#interspecies-pairs). |
 | Rotating toroidal thermal walls | Staged `01ba2f8` adds independently configured azimuthal rotation at the inner and outer thermal walls. The Cartesian contact path checks wall-frame heat and rounding, and the ledger derives mechanical work from the axial wall impulse. Schemas 13–16 bind the rotation and replay the latest contacts. | Source review traced sample generation, per-face work, state publication and restart dispatch. Hosted analytic angular-work, zero-speed reproduction, corruption rejection and continuation checks remain open. [Thermal walls](TOROIDAL_ANNULUS_HYBRID.md#diffuse-thermal-ion-walls). |
 | Full tensor adaptive electrostatic materials | Staged `2f7b1d5` admits exact symmetric positive-definite tensors and adds both mixed Q1 derivative orientations to the material stencil. It uses the original solve and work paths, evaluates the complete normal displacement, and stores canonical regions in schema 9. | Source review traced unequal-width integration, material regrid admission and checkpoint dispatch. Hosted mixed quadrature, affine transverse flux, electrode work, incompatible remesh rejection and restart remain open. [Dielectric regions](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity). |
-| Completed adaptive Neumann profile change | Staged `8a92bdfa` adds one completed-state change before the first regrid. It solves the same volume source on the same mesh, accounts for signed flux, conductor and residual work, and replays the original profile and field in schema 10. | Source review traced the public setter, no-op and gauge guards, physical and remesh histories, and raw/archive replay. Hosted manufactured potential, exact work, failure rollback and continuation remain open. [Adaptive ES](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-neumann-profile-change). |
+| Completed adaptive Neumann profile changes | Staged `f43b1294` adds repeated changes between physical steps and compatible regrids. Schema 11 retains the latest transition, each retained historical receipt's original profile and the exact prior work totals. Schema 10 remains readable. | The existing adaptive ES suite passed on both Julia versions before the repeated-update integration. Direct manufactured potential, signed work, adjacent replay, corruption rollback and continuation remain open. [Adaptive ES](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-neumann-profile-change) · [Earlier hosted checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47156704875). |
+| Staged compiler follow-up | The compiler preflight on `b73598b` had eight package-located reports per Julia runtime and 112 overall on Julia 1.12.7 and 99 on Julia 1.13.4. Both runs completed the runtime assertions with zero errors. | `b5186754` narrows the reported radiation, wall, recombination and Whitney form dispatch. `fd76933b` binds the adaptive Hall storage to the types returned by the canonical operators. Existing compiler limits apply to the retest. [Compiler findings](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47156704637) · [Retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47159852189). |
+| Planar charge jump and NGP ownership | `bcc73fab` and `8987b11a` implement a zero-duration longitudinal current impulse from represented charge snapshots and composed batches of certified directed NGP crossings. `b6e9a9de` exports `empic1d_charge_jump`. The result includes outgoing owners, range-mode continuity and Gauss, and exact signed work. | Controller localization, smooth/event composition, continuation, and independent hosted jump checks remain open. [Operator](EMPIC_COUPLED_ERROR_CONTROL.md#d1-longitudinal-charge-jump-operator). |
+| Resistive adaptive Hall and live ions | `fd76933b` weights the exact Whitney mass by fixed scalar or per-leaf resistivity. Faraday and ion friction use paired cochains, and the work ledger records nonnegative Joule work. The persistent model transfers the profile conservatively and replays it in schemas 4–6. | Independent damping and weighted Gram checks, restarted continuation, rollback and resource measurements remain open. [Induction](ADAPTIVE_YEE_HALL_INDUCTION.md#resistivity) · [Persistent model](ADAPTIVE_YEE_HYBRID_PIC.md#checkpoint-and-continuation). |
 | CI critical path | The local staged workflow runs the existing physical-pencil tests in separate jobs on both Julia versions, keeping all 2-, 4- and 8-rank smoke tests. In the previous 8-rank job, the model suite ran for 32m40s after the FFT metadata step. | The frozen release retains its 31-job workflow. The staged workflow requires a hosted 34-job run with all six model combinations; compare queue and runtime evidence afterward. [Workflow scope](CI_RELIABILITY_PLAN.md#independent-physical-pencil-jobs). |
 | Persistent adaptive Yee hybrid PIC | The staged [persistent model](ADAPTIVE_YEE_HYBRID_PIC.md) owns one accepted phase on a fixed periodic mesh with prescribed or path-derived positive density. In the path policy, exact leaf residence and nodal charge come from the same trajectory traversal. Raw schemas 1–2 and the archive check the configuration, clock, path deposit and work by replaying the latest canonical transition. One compatible topology and fan serve both induction and orbit coupling. | Source review traced the constructor, solver and checkpoint dispatch. Hosted Float32/64 continuation, rejected restore, winding and signed work, concurrency and cost remain open. Additional closures and geometry remain open. |
 | Completed adaptive Hall regrids | Staged `8ab0248` transfers exact magnetic face cochains and preserves divergence and periodic fluxes. It redeposits the unchanged ions and publishes signed mesh work with the replacement hierarchy at the same clock. Schema 3 replays the preceding physical phase and consecutive remeshes. | Hosted refinement and coarsening oracles, positivity and failure rollback, corruption and raw/archive continuation remain open. [Hybrid regrids](ADAPTIVE_YEE_HYBRID_PIC.md#regrid-an-accepted-boundary). |
