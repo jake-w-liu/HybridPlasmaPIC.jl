@@ -204,7 +204,9 @@ function _ace_material_series_arrays(
         else
             st.electrode_corners
         end
-        regrid.transition_count isa Int && 0 <= regrid.transition_count <= series.count ||
+        minimum_count = joint ? 0 : 1
+        regrid.transition_count isa Int &&
+            minimum_count <= regrid.transition_count <= series.count ||
             throw(ArgumentError("adaptive composite regrid material epoch differs"))
         flux = _ace_saved_neumann_type(st, regrid.flux)
         material = _ace_saved_material_type(st, regrid.material; vacuum = allow_vacuum)
