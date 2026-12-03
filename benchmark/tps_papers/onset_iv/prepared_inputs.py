@@ -57,7 +57,16 @@ def observations(root):
             start_digest = done['histogram_sha256'][start_file]
             require(isinstance(start_digest, str) and len(start_digest) == 64 and
                     all(c in '0123456789abcdef' for c in start_digest), f'{label}: invalid cutoff digest')
-            start_hashes.append(start_digest)
+            # Identical longitudinal observations do not establish identical
+            # transverse markers, ledger or RNG. Both branches must start at
+            # the same full preparation checkpoint, bound by each run/receipt.
+            parent = run['prepared_from']
+            cutoff = done['checkpoint_sha256'][start_file.removesuffix('.toml')]
+            require(parent['origin'] in ('bound_preparation_v2', 'historical_v1_independently_pinned_checkpoint')
+                    and isinstance(cutoff, str) and len(cutoff) == 64
+                    and all(c in '0123456789abcdef' for c in cutoff)
+                    and parent['checkpoint_sha256'] == cutoff, f'{label}: inconsistent cutoff checkpoint')
+            start_hashes.append((start_digest, cutoff))
             h = record(path/'histograms'/end_file, done['histogram_sha256'][end_file])
             require(h['schema'] == 'tps_prepare_observer_v1' and h['t'] == t and
                     h['nref'] == run['nref'], f'{label}: wrong observer schema, time or marker count')
@@ -69,7 +78,7 @@ def observations(root):
                 data[sp+'_parallel_mean'] = v['mean']
                 data[sp+'_parallel_variance'] = v['variance']
             states[label] = data
-        require(start_hashes[0] == start_hashes[1], f'seed {seed}: different cutoff observations')
+        require(start_hashes[0] == start_hashes[1], f'seed {seed}: different cutoff observations or checkpoints')
     return report, hashes, states
 
 

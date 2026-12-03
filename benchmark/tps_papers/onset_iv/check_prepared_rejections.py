@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Reject swapped, corrupt and incomplete prepared inputs on temporary copies of a primary-only stage."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 
 from prepared_inputs import observations
 
@@ -13,7 +15,7 @@ def check(primary):
     _, hashes, _ = observations(primary)
     messages = {}
     for case in ('missing_completion', 'v1_completion', 'wrong_seed', 'wrong_driver',
-                 'wrong_mode', 'changed_histogram', 'swapped_complete_and_histogram'):
+                 'wrong_mode', 'changed_histogram', 'swapped_complete_and_histogram', 'unpaired_cutoff'):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for f in hashes:
@@ -33,6 +35,17 @@ def check(primary):
                 shutil.copyfile(branch.parent/'reset/run.toml', branch/'run.toml')
             elif case == 'changed_histogram':
                 p = branch/hist; p.write_bytes(p.read_bytes()+b'\n')
+            elif case == 'unpaired_cutoff':
+                # Keep each receipt internally bound and both *longitudinal*
+                # cutoff observations identical, but change the full 3V/RNG fork.
+                run = branch/'run.toml'; done = branch/'complete.toml'
+                digest = lambda b: hashlib.sha256(b).hexdigest()
+                original = run.read_bytes()
+                cutoff = tomllib.loads(original.decode())['prepared_from']['checkpoint_sha256']
+                foreign = tomllib.loads((root/'seed746/history/run.toml').read_text())['prepared_from']['checkpoint_sha256']
+                run.write_bytes(original.replace(cutoff.encode(), foreign.encode()))
+                done.write_text(done.read_text().replace(cutoff, foreign)
+                                .replace(digest(original), digest(run.read_bytes())))
             elif case == 'swapped_complete_and_histogram':
                 for key in [Path('complete.toml'),hist]:
                     a,b = branch/key, branch.parent/'reset'/key
