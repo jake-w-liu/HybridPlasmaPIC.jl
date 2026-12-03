@@ -2520,6 +2520,196 @@ function _empic1d_charge_jump(
     )
 end
 
+function _empic1d_ngp_node_sides(x::T, spacing, period::T, n::Int) where {T}
+    isfinite(x) && zero(T) <= x < period ||
+        throw(ArgumentError("planar NGP event positions must lie in the periodic half-open box"))
+    coordinate = _exact_rational(x) / spacing
+    left = floor(Int, coordinate)
+    fraction = 2 * (coordinate - left)
+    lower, upper = left + 1, mod(left + 1, n) + 1
+    fraction == 1 && return lower, upper
+    owner = fraction < 1 ? lower : upper
+    return owner, owner
+end
+
+function _empic1d_ngp_inventory(
+    species::AbstractVector{<:ParticleSet{1,T}},
+    owners::Union{Nothing,AbstractVector{<:AbstractVector{Int}}},
+    grid::FourierGrid{1,T},
+    background::T,
+) where {T}
+    _espic_validate_collection_type(species, grid)
+    n = only(grid.n)
+    d, L = only(grid.dx), only(grid.L)
+    n >= 2 && isfinite(d) && d > zero(T) && isfinite(L) && L > zero(T) ||
+        throw(ArgumentError("planar NGP event transfer needs at least two finite periodic cells"))
+    Q = _exact_rational
+    spacing = Q(d)
+    frexp(d)[1] == T(0.5) && Q(L) == n * spacing || throw(
+        ArgumentError("planar NGP event transfer needs an exact power-of-two periodic spacing"),
+    )
+    owners === nothing || axes(owners, 1) == axes(species, 1) ||
+        throw(DimensionMismatch("planar NGP owner populations differ from the particle inventory"))
+
+    nodes = Vector{Vector{Int}}(undef, length(species))
+    charge = fill(Q(background), n)
+    for (s, ps) in enumerate(species)
+        _check_particle_storage_axes(ps)
+        isfinite(ps.q) || throw(ArgumentError("planar NGP event charges must be finite"))
+        coefficient = Q(ps.q) / spacing
+        row = Vector{Int}(undef, nparticles(ps))
+        supplied = owners === nothing ? nothing : owners[s]
+        supplied === nothing || axes(supplied, 1) == axes(row, 1) ||
+            throw(DimensionMismatch("planar NGP owner rows differ from the particle inventory"))
+        for p in eachindex(row)
+            lower, upper = _empic1d_ngp_node_sides(ps.x[1][p], spacing, L, n)
+            owner = supplied === nothing ? upper : supplied[p]
+            (owner == lower || owner == upper) ||
+                throw(ArgumentError("planar NGP owner does not touch its represented position"))
+            weight = ps.weight[p]
+            isfinite(weight) && _stored_nonnegative(weight) ||
+                throw(ArgumentError("planar NGP event weights must be finite and nonnegative"))
+            row[p] = owner
+            charge[owner] += coefficient * Q(weight)
+        end
+        nodes[s] = row
+    end
+    return (; nodes, charge, spacing)
+end
+
+const _EMPIC1DNGPTransition = @NamedTuple{
+    population::Int,
+    particle::Int,
+    id::UInt64,
+    direction::Int,
+}
+const _EMPIC1DNGPCrossing = @NamedTuple{
+    population::Int,
+    particle::Int,
+    id::UInt64,
+    direction::Int,
+    from::Int,
+    to::Int,
+}
+
+function _empic1d_ngp_crossing!(
+    desired::Vector{Vector{Int}},
+    delta::Vector{Rational{BigInt}},
+    moved::Set{Tuple{Int,Int}},
+    record,
+    species::AbstractVector{<:ParticleSet{1,T}},
+    mobile::AbstractVector{Bool},
+    grid::FourierGrid{1,T},
+    spacing::Rational{BigInt},
+) where {T}
+    record isa _EMPIC1DNGPTransition && record.direction in (-1, 1) || throw(
+        ArgumentError("planar NGP crossings require a population, row, ID and signed direction"),
+    )
+    s, p, id, direction = record
+    checkbounds(Bool, desired, s) &&
+        checkbounds(Bool, desired[s], p) &&
+        mobile[s] ||
+        throw(ArgumentError("planar NGP crossing does not select a mobile particle"))
+    (s, p) in moved &&
+        throw(ArgumentError("planar NGP crossing repeats a particle in one event"))
+    ps = species[s]
+    ps.id[p] == id || throw(ArgumentError("planar NGP crossing particle identity differs"))
+    position, velocity = ps.x[1][p], ps.v[1][p]
+    left, right = _empic1d_ngp_node_sides(position, spacing, only(grid.L), only(grid.n))
+    left != right && isfinite(velocity) && direction * velocity > 0 ||
+        throw(ArgumentError("planar NGP crossing requires an exact cut and outgoing velocity"))
+    from, to = direction == 1 ? (left, right) : (right, left)
+    desired[s][p] == from ||
+        throw(ArgumentError("planar NGP crossing direction disagrees with the incoming owner"))
+
+    weight = _exact_rational(ps.q) * _exact_rational(ps.weight[p]) / spacing
+    delta[from] -= weight
+    delta[to] += weight
+    desired[s][p] = to
+    push!(moved, (s, p))
+    return (population = s, particle = p, id = id, direction = direction, from = from, to = to)
+end
+
+function _empic1d_ngp_materialize(::Type{T}, charge, target) where {T}
+    correction = (sum(charge) - target) / length(charge)
+    values = map(x -> _from_exact(T, x - correction), charge)
+    all(isfinite, values) ||
+        throw(ArgumentError("planar NGP event density cannot be stored"))
+    shift = (_exact_float_sum(values) - target) / length(values)
+    _empic_complete_charge_shift!(values, shift)
+    all(isfinite, values) ||
+        throw(ArgumentError("planar NGP reconciled event density cannot be stored"))
+    return values
+end
+
+"""
+    empic1d_charge_jump(grid, electric_before, species, owners, crossings;
+                        mobile=trues(length(species)), background_charge=0,
+                        neutralize=false, charge_atol=0, field_atol=0, rtol=64eps(T))
+
+Apply a supplied group of planar NGP node transitions to a zero-duration
+candidate. Each crossing is `(population, particle, id, direction)` in that
+field order, with one-based rows, the stored UInt64 ID and direction ±1.
+Crossing positions must be exactly on a representable half-node cut, with
+a nonzero outgoing longitudinal velocity and the certified incoming side.
+The operation does not locate crossing times or change any particle data.
+
+Pass the incoming nested one-based node owners from the preceding phase.
+Supply `nothing` only to initialize owners by ordinary NGP's upward ties.
+Retain `owners_after` for the next phase, including negative crossings whose
+pinned coordinate still has an upward ordinary tie. The exact nodal
+`ideal_charge_delta` is separate from the represented field jump's density
+delta. Both snapshots use the same charge target. With `neutralize=true`
+they use a zero total, otherwise they include the prescribed background.
+"""
+function empic1d_charge_jump(
+    g::FourierGrid{1,T},
+    electric_before::AbstractVector{T},
+    species::AbstractVector{<:ParticleSet{1,T}},
+    owners::Union{Nothing,AbstractVector{<:AbstractVector{Int}}},
+    crossings::AbstractVector;
+    mobile::AbstractVector{Bool} = trues(length(species)),
+    background_charge::Real = zero(T),
+    neutralize::Bool = false,
+    charge_atol::Real = zero(T),
+    field_atol::Real = zero(T),
+    rtol::Real = 64eps(T),
+) where {T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() ||
+        throw(ArgumentError("planar NGP events require nearest rounding and gradual underflow"))
+    axes(mobile, 1) == Base.OneTo(length(species)) ||
+        throw(DimensionMismatch("planar NGP mobility rows differ from the particle inventory"))
+    background = _require_finite_real("planar NGP event background", background_charge, T)
+    inventory = _empic1d_ngp_inventory(species, owners, g, background)
+    following = map(copy, inventory.nodes)
+    delta = fill(zero(Rational{BigInt}), only(g.n))
+    moved = Set{Tuple{Int,Int}}()
+    events = _EMPIC1DNGPCrossing[]
+    for row in crossings
+        crossing = _empic1d_ngp_crossing!(
+            following, delta, moved, row, species, mobile, g, inventory.spacing,
+        )
+        push!(events, crossing)
+    end
+    sort!(events; by = row -> (row.population, row.particle))
+    iszero(sum(delta)) || error("planar NGP event changed ideal total charge")
+    target = neutralize ? zero(Rational{BigInt}) : sum(inventory.charge)
+    rho0 = _empic1d_ngp_materialize(T, inventory.charge, target)
+    rho1 = _empic1d_ngp_materialize(T, inventory.charge + delta, target)
+    jump = empic1d_charge_jump(
+        g, electric_before, rho0, rho1; charge_atol, field_atol, rtol,
+    )
+    return merge(
+        jump,
+        (
+            owners_before = inventory.nodes,
+            owners_after = following,
+            crossings = events,
+            ideal_charge_delta = delta,
+        ),
+    )
+end
+
 # ---------------------------------------------------------------- dimension-parametric EM PIC
 
 

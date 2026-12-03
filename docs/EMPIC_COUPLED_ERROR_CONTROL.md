@@ -240,8 +240,23 @@ path admits finite representable modal and output inventories. Invalid
 charge balance, incoming Gauss, output continuity, or unrepresentable
 arithmetic rejects the candidate before publication.
 
-The call is available for an explicit supplied charge transfer. NGP side
-ownership, event localization and restart integration remain open.
+An overload accepts `(grid, Ex_before, species, owners, crossings)`.
+It derives the two density snapshots from the actual marker weights and
+one-sided NGP nodes. A crossing row specifies the population index, particle
+row, stored UInt64 ID and direction `±1`. The event must select a mobile marker
+at its exact represented half-node cut with outgoing longitudinal velocity.
+A group may include both directions. Repeated event rows for a marker are
+rejected before publication. The returned event rows are ordered by
+population and particle and retain both nodes.
+
+Pass `nothing` as the initial owner inventory to initialize from the
+ordinary upward tie. Pass explicit incoming ownership after a crossing.
+`owners_after` selects the outgoing node for subsequent physics even when a
+leftward event ends at the upward-tie coordinate. The overload returns the
+exact ideal nodal delta separately from stored reconciled density differences.
+It currently admits at least two periodic cells, power-of-two stored spacing
+and exact `Q(L) = n Q(d)`. The supplied group call has no time-localization,
+macro-controller, or checkpoint integration.
 
 ## Planned D1 NGP event policy
 
@@ -366,10 +381,10 @@ stored operands.
 
 ### Implementation sequence and acceptance
 
-1. Add a closed D1 planar NGP domain and an event-owned node inventory to the
-   coupled controller. Route force gathers and charge and transverse-current
-   assembly through that inventory, including nominal schedule sampling,
-   source validation and the right-limit state used by the next interval.
+1. Add a closed D1 planar NGP domain and retain the event batch's node
+   inventory in the coupled controller. Route force gathers and charge and
+   transverse-current assembly through that inventory, including nominal
+   schedule sampling, source validation and the right-limit state used by the next interval.
    Keep the ordinary D1 shape and prior controller domains separate.
 2. Call `empic1d_charge_jump` from the event candidate to obtain the signed
    integrated current and its effective Fourier range receipts. Keep the
@@ -403,8 +418,8 @@ stored operands.
    compatible. Then measure local true error and effectivity on smooth and
    event-bearing intervals separately.
 
-The existing NGP constructor guard remains in force. The present smooth
-controller owns one finite-duration continuity row and validates its
-ending charge through ordinary shape deposition. The separate zero-time
-operator and one-sided owner in this plan are required before the new
-domain can publish a valid state.
+The existing NGP controller guard remains in force. The smooth controller
+owns one finite-duration continuity row and validates its ending charge
+through ordinary shape deposition. The explicit batch operator provides a
+separate zero-time transition. The controller still needs to localize its
+events and consume and replay their one-sided ownership and impulses.
