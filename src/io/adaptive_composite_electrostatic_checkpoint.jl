@@ -20,12 +20,14 @@ function _ace_checkpoint_boundary(st)
     st._material_transition === nothing || return :material
     st._electrode_transition === nothing || return :voltage
     series = st._boundary_series
+    _ace_vacuum_series(series) && return :vacuum_profile_series
     _ace_profile_series(series) && return :profile_series
     _ace_material_series(series) && return :material_series
     series === nothing || return _ace_composed_series(series) ? :boundary_series : :series
     return st._neumann_transition === nothing ? :static : :single
 end
 function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
+    mode === :vacuum_profile_series && return :vacuum_dielectric_profile_series_adaptive_composite_es
     mode === :profile_series && return :coupled_profile_series_adaptive_composite_es
     mode === :material_series && return :dielectric_series_adaptive_composite_es
     mode === :material && return :dielectric_transition_adaptive_composite_es
@@ -46,6 +48,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
+    mode === :vacuum_profile_series && return 17
     mode === :profile_series && return 16
     mode === :material_series && return 15
     mode === :material && return 14
@@ -66,9 +69,11 @@ function _ace_checkpoint_phase_fields(st, mode = _ace_checkpoint_boundary(st))
     fields = _ACE_PHASE_FIELDS
     if _ace_electrode_active(st)
         fields = (fields..., :initial_electrode_voltage_energy)
-        _ace_dielectric_electrode(st) && (fields = (fields..., :electrode_regrid_offset))
+        if _ace_dielectric_electrode(st) || mode === :vacuum_profile_series
+            fields = (fields..., :electrode_regrid_offset)
+        end
     end
-    mode === :profile_series && return (fields..., :profile_series)
+    mode in (:profile_series, :vacuum_profile_series) && return (fields..., :profile_series)
     mode === :material_series && return (fields..., :material_series)
     mode === :material && return (fields..., :material_transition)
     mode === :voltage && return (fields..., :electrode_transition)
@@ -117,7 +122,7 @@ function _ace_physical_payload(state, st; step_receipt::Bool = true)
         work = step_receipt ? deepcopy(state.last_electrode_work) : zero(_CompositeQ)
         core = merge(core, (; last_electrode_work = work))
     end
-    if _ace_retains_work_field(st)
+    if _ace_retains_work_field(st, st.neumann_flux, state.operator.permittivity)
         key = _ace_work_field_key(st.neumann_flux)
         previous = step_receipt ? state.prior_work_phi : nothing
         entry = NamedTuple{(key,)}((previous === nothing ? nothing : copy(previous),))
@@ -130,14 +135,15 @@ end
 function _ace_payload_arrays(
     record,
     st::AdaptiveCompositeElectrostaticPIC{D,T},
-    flux = st.neumann_flux,
+    flux = st.neumann_flux;
+    material = st._material,
 ) where {D,T}
     fields = _ACE_PHYSICAL_FIELDS
     _camr_has_gauge(st.mesh) && (fields = (fields..., :background_density))
     _ace_carries_transport(st, flux) && (fields = (fields..., :transport))
     electrode = _ace_electrode_active(st)
     electrode && (fields = (fields..., :last_electrode_work))
-    work_field = _ace_retains_work_field(st, flux) ? _ace_work_field_key(flux) : nothing
+    work_field = _ace_retains_work_field(st, flux, material) ? _ace_work_field_key(flux) : nothing
     work_field === nothing || (fields = (fields..., work_field))
     _ace_keys(record, fields)
     electrode &&
@@ -193,7 +199,7 @@ function _ace_payload_arrays(
     end
     return arrays
 end
-function _ace_history_arrays(history, st)
+function _ace_history_arrays(history, st; vacuum = _ace_vacuum_series(st._boundary_series))
     profiled = history isa NamedTuple && haskey(history, :neumann_flux)
     composed = profiled && haskey(history, :electrode_corners)
     historical_material = profiled && haskey(history, :material)
@@ -211,8 +217,10 @@ function _ace_history_arrays(history, st)
         end
     end
     flux = profiled ? _ace_saved_neumann_type(st, history.neumann_flux) : st.neumann_flux
-    arrays = _ace_payload_arrays(history.state, st, flux)
-    historical_material && push!(arrays, _ace_saved_material_type(st, history.material))
+    material = historical_material ?
+               _ace_saved_material_type(st, history.material; vacuum) : st._material
+    arrays = _ace_payload_arrays(history.state, st, flux; material)
+    historical_material && material !== nothing && push!(arrays, material)
     return arrays
 end
 function _ace_prepare_payload(
@@ -222,7 +230,7 @@ function _ace_prepare_payload(
     corners = st.electrode_corners,
     material = st._material,
 ) where {D,T}
-    _ace_independent(_ace_payload_arrays(record, st, flux))
+    _ace_independent(_ace_payload_arrays(record, st, flux; material))
     all(a -> a isa Tuple{Int,NTuple{D,Int}}, record.refinements) ||
         throw(ArgumentError("adaptive composite saved cell addresses require canonical Int tuples"))
     mesh = _camr_rebuild(st.mesh, record.refinements)
@@ -240,7 +248,7 @@ function _ace_prepare_payload(
     operator = _ace_operator(st, mesh, flux; corners, material)
     source = _ace_source(st, mesh, private, flux)
     previous =
-        _ace_retains_work_field(st, flux) ?
+        _ace_retains_work_field(st, flux, material) ?
         deepcopy(getproperty(record, _ace_work_field_key(flux))) : nothing
     state = _AdaptiveCompositePhysical{D,T}(
         mesh,
@@ -269,7 +277,8 @@ function _ace_validate_history(
 ) where {D,T}
     history isa NamedTuple ||
         throw(ArgumentError("adaptive composite empty epoch lost its preceding physical payload"))
-    _ace_history_arrays(history, st)
+    vacuum = _ace_vacuum_series(_ace_series(phase))
+    _ace_history_arrays(history, st; vacuum)
     et, en, t, n, h = history.epoch_start_time,
     history.epoch_start_step,
     history.global_time,
@@ -302,7 +311,7 @@ function _ace_validate_history(
     end
     material = if haskey(history, :material)
         mesh = _camr_rebuild(st.mesh, history.state.refinements)
-        _ace_material_from_record(mesh, history.material)
+        _ace_material_from_record(mesh, history.material; vacuum)
     else
         st._material
     end
@@ -532,9 +541,10 @@ end
 function _ace_series_field_arrays(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     witness,
-    flux,
+    flux;
+    material = st._material,
 ) where {D,T}
-    arrays = _ace_payload_arrays(witness.before, st, flux)
+    arrays = _ace_payload_arrays(witness.before, st, flux; material)
     witness.before.last_step_report === nothing &&
         get(witness.before, :transport, nothing) === nothing &&
         witness.after_phi isa Vector{T} &&
@@ -545,7 +555,7 @@ function _ace_series_field_arrays(
 end
 
 function _ace_series_arrays(series, st; composed = nothing)
-    _ace_keys(series, _ACE_SERIES_FIELDS)
+    _validate_checkpoint_container(series, _ACE_SERIES_FIELDS)
     latest = series.latest
     latest isa NamedTuple ||
         throw(ArgumentError("adaptive composite boundary series latest witness differs"))
@@ -554,6 +564,7 @@ function _ace_series_arrays(series, st; composed = nothing)
             throw(ArgumentError("adaptive composite legacy boundary schema has material history"))
         return _ace_material_series_arrays(series, st)
     end
+    _ace_keys(series, _ACE_SERIES_FIELDS)
     actual_composed = _ace_composed_series(series)
     composed === nothing ||
         composed == actual_composed ||
@@ -650,7 +661,7 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
 
     material = if _ace_material_series(series)
         old_mesh = _camr_rebuild(st.mesh, r.before_refinements)
-        _ace_material_from_record(old_mesh, regrid.material)
+        _ace_material_from_record(old_mesh, regrid.material; vacuum = _ace_vacuum_series(series))
     else
         st._material
     end
@@ -793,7 +804,7 @@ end
 
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     mode = if saved isa NamedTuple && haskey(saved, :profile_series)
-        :profile_series
+        get(saved, :schema_version, nothing) === 17 ? :vacuum_profile_series : :profile_series
     elseif saved isa NamedTuple && haskey(saved, :material_series)
         :material_series
     elseif saved isa NamedTuple && haskey(saved, :material_transition)
@@ -822,10 +833,11 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     )
     incoming = _ace_payload_arrays(saved.current, st)
     series_mode = mode in (:series, :boundary_series)
-    material_series = mode in (:material_series, :profile_series)
-    composed = mode in (:boundary_series, :profile_series)
+    vacuum = mode === :vacuum_profile_series
+    material_series = mode in (:material_series, :profile_series, :vacuum_profile_series)
+    composed = mode in (:boundary_series, :profile_series, :vacuum_profile_series)
     if saved.history !== nothing
-        append!(incoming, _ace_history_arrays(saved.history, st))
+        append!(incoming, _ace_history_arrays(saved.history, st; vacuum))
         (series_mode || material_series) == haskey(saved.history, :neumann_flux) &&
             composed == haskey(saved.history, :electrode_corners) &&
             material_series == haskey(saved.history, :material) ||
@@ -834,7 +846,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     if series_mode
         append!(incoming, _ace_series_arrays(saved.neumann_series, st; composed))
     elseif material_series
-        append!(incoming, _ace_material_series_arrays(_ace_series(saved), st; composed))
+        append!(incoming, _ace_material_series_arrays(_ace_series(saved), st; composed, vacuum))
     elseif mode === :single
         append!(incoming, _ace_transition_arrays(saved.neumann_transition, st))
     elseif mode === :voltage
@@ -1012,10 +1024,10 @@ function archive_run(
     st::AdaptiveCompositeElectrostaticPIC,
     species::AbstractVector;
     boundary_desc::AbstractString = _ace_boundary_description(st),
-    normalization::AbstractString = st._material === nothing ? "epsilon0=1" :
-                                    !_ace_has_material_history(st) ?
-                                    "epsilon0=1, fixed leaf relative permittivity" :
-                                    "epsilon0=1, completed-state dielectric transition",
+    normalization::AbstractString = _ace_has_material_history(st) ?
+                                    "epsilon0=1, completed-state dielectric transition" :
+                                    st._material === nothing ? "epsilon0=1" :
+                                    "epsilon0=1, fixed leaf relative permittivity",
     kwargs...,
 )
     _ace_acquire(st)

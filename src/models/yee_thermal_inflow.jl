@@ -73,7 +73,8 @@ function _ye_thermal_schedule(thermal, step, duration)
 end
 
 _ye_thermal_ever_emits(flux::_YeeLayerQ, weight) = true
-_ye_thermal_ever_emits(flux::_YeeLinearThermalFlux, weight) = last(flux.prefix) >= _exact_rational(weight)
+_ye_thermal_ever_emits(flux::_YeeLinearThermalFlux, weight) =
+    last(flux.prefix) >= _exact_rational(weight)
 
 function _ye_thermal_normal(::Type{T}, u, temperature, mass) where {T}
     speed = _sqrt_from_exact(T, _exact_rational(-2 * log(u)) * temperature / mass)
@@ -190,9 +191,8 @@ function _ye_validate_thermal_ledger(
     recent = sum(channel -> channel.count - channel.previous, schedule)
     latest = ledger.last
     actual = latest === nothing ? 0 : length(latest.particles)
-    actual == recent && actual <= thermal.max_births || throw(
-        ArgumentError("thermal inflow latest birth count differs from its source schedule"),
-    )
+    actual == recent && actual <= thermal.max_births ||
+        throw(ArgumentError("thermal inflow latest birth count differs from its source schedule"))
     replay && step > 0 && _ye_thermal_velocity_support(st, species, duration)
     if replay && latest !== nothing && actual > 0
         prior_id = ledger.last_id - UInt64(actual)

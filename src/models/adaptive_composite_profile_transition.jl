@@ -1,3 +1,22 @@
+const _AceVacuumTransitionMarker = @NamedTuple{count::Int,vacuum_after::Bool}
+
+function _ace_vacuum_transition_marker(series)
+    marker = series.first_vacuum_transition
+    marker isa _AceVacuumTransitionMarker &&
+        series.count isa Int && 1 <= marker.count <= series.count ||
+        throw(ArgumentError("adaptive composite first vacuum transition differs from its epoch"))
+    return marker
+end
+
+function _ace_vacuum_material_phase(marker, material, count)
+    if count <= marker.count
+        expected_vacuum = count == marker.count ? marker.vacuum_after : !marker.vacuum_after
+        (material === nothing) == expected_vacuum ||
+            throw(ArgumentError("adaptive composite vacuum witness differs from the first crossing"))
+    end
+    return nothing
+end
+
 function _ace_profile_history(st, old, count)
     history = if _ace_has_material_history(st)
         _ace_material_history(st, old, count)
@@ -8,7 +27,7 @@ function _ace_profile_history(st, old, count)
     witness = merge(
         history,
         (
-            material = get(history, :material, st._configuration.dielectric_regions),
+            material = get(history, :material, get(st._configuration, :dielectric_regions, nothing)),
             electrode_corners = get(history, :electrode_corners, st.electrode_corners),
         ),
     )
@@ -36,7 +55,7 @@ function _ace_profile_admission(st)
         witness = merge(
             regrid,
             (
-                material = get(regrid, :material, st._configuration.dielectric_regions),
+                material = get(regrid, :material, get(st._configuration, :dielectric_regions, nothing)),
                 corners = get(regrid, :corners, st.electrode_corners),
             ),
         )
@@ -57,9 +76,11 @@ function _ace_set_profile_series!(
     flux,
     corners,
 ) where {D,T}
-    st._material !== nothing && material !== nothing || throw(
-        ArgumentError("adaptive composite coupled profiles require active dielectric material"),
-    )
+    previous_series = st._boundary_series
+    crossing_vacuum = (st._material === nothing) != (material === nothing)
+    vacuum_history = _ace_vacuum_series(previous_series)
+    vacuum_history || crossing_vacuum || st._material !== nothing ||
+        throw(ArgumentError("adaptive composite coupled material history requires a dielectric exchange"))
     (
         isequal(corners, st.electrode_corners) ||
         (corners !== nothing && st.electrode_corners !== nothing)
@@ -89,15 +110,33 @@ function _ace_set_profile_series!(
         after_phi = copy(state.phi),
         after_solve_report = deepcopy(state.solve_report),
         report = _ace_material_work(old, state, source; composed = true),
-        before_material = deepcopy(st._configuration.dielectric_regions),
-        after_material = deepcopy(configuration.dielectric_regions),
+        before_material = deepcopy(get(st._configuration, :dielectric_regions, nothing)),
+        after_material = deepcopy(get(configuration, :dielectric_regions, nothing)),
         before_corners = st.electrode_corners,
         after_corners = corners,
     )
     series = (; count = next_count, prefix, latest, regrid)
+    if vacuum_history
+        series = merge(series, (first_vacuum_transition = _ace_vacuum_transition_marker(previous_series),))
+    elseif crossing_vacuum
+        marker = (count = next_count, vacuum_after = material === nothing)
+        series = merge(series, (first_vacuum_transition = marker,))
+    end
     history = _ace_profile_history(st, old, count)
+    phase = _ace_phase(st; include_transition = false)
+    if _ace_vacuum_series(series)
+        # The original vacuum reference and the dielectric conductor reaction
+        # are distinct. Keep the remesh part of their signed ledger across both.
+        phase = _ace_with_electrode_phase(
+            st,
+            phase,
+            st._initial_electrode_voltage_energy,
+            st._electrode_regrid_offset;
+            vacuum_history = true,
+        )
+    end
     phase = merge(
-        _ace_phase(st; include_transition = false),
+        phase,
         (epoch_start_time = st.time, epoch_start_step = st.step, profile_series = series),
     )
     phi = copy(state.phi)
@@ -110,7 +149,7 @@ function _ace_set_profile_series!(
         source,
         flux,
         corners,
-        material_regions = configuration.dielectric_regions,
+        material_regions = get(configuration, :dielectric_regions, nothing),
     )
     _ace_prepared(st, state, species, phi, history; series)
     st._material, st.neumann_flux, st.electrode_corners, st._configuration =

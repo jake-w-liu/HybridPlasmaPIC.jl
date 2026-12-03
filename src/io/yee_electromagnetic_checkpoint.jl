@@ -158,7 +158,10 @@ function _ye_thermal_checkpoint_configuration(thermal)
     end
     return merge(
         thermal,
-        (policy = :floor_exact_fixed_flux_with_keyed_thermal_draws, runtime = _collisional_runtime()),
+        (
+            policy = :floor_exact_fixed_flux_with_keyed_thermal_draws,
+            runtime = _collisional_runtime(),
+        ),
     )
 end
 
@@ -179,10 +182,15 @@ function _ye_validate_thermal_checkpoint_opening(s, thermal)
         _validate_checkpoint_container(s, (:thermal_opening_schedule,))
         expected = _ye_thermal_checkpoint_opening(thermal, s.step, s.last_dt)
         typeof(s.thermal_opening_schedule) === typeof(expected) &&
-            isequal(s.thermal_opening_schedule, expected) ||
-            throw(ArgumentError("checkpoint thermal opening schedule differs from its exact flux integral"))
+            isequal(s.thermal_opening_schedule, expected) || throw(
+            ArgumentError(
+                "checkpoint thermal opening schedule differs from its exact flux integral",
+            ),
+        )
     elseif haskey(s, :thermal_opening_schedule)
-        throw(ArgumentError("checkpoint thermal opening schedule requires a profiled thermal source"))
+        throw(
+            ArgumentError("checkpoint thermal opening schedule requires a profiled thermal source"),
+        )
     end
     return nothing
 end
@@ -456,7 +464,8 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         if st._thermal_inflow !== nothing
             thermal = st._thermal_inflow
             config = merge(
-                config, (thermal_inflow = deepcopy(_ye_thermal_checkpoint_configuration(thermal)),),
+                config,
+                (thermal_inflow = deepcopy(_ye_thermal_checkpoint_configuration(thermal)),),
             )
             if _ye_profiled_thermal(thermal)
                 opening = _ye_thermal_checkpoint_opening(thermal, st.step[], st.last_dt[])

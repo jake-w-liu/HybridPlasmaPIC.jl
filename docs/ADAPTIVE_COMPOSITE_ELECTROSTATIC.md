@@ -431,9 +431,10 @@ Independent runtime, range, scientific and resource qualification are open.
 Use `set_dielectric_permittivity!(state, species, permittivity)`
 at a completed state to change the active relative permittivity. The argument
 uses the constructor's uniform or per-leaf scalar, diagonal or symmetric
-positive definite tensor representation. Both profiles must be active. A
-uniform unit scalar uses the vacuum policy. An identical canonical profile
-leaves the state intact.
+positive definite tensor representation. A uniform unit scalar selects the
+canonical vacuum operator. You can move between that operator and an active
+dielectric in either direction. An identical canonical profile leaves the
+state intact.
 
 The transition recomputes Gauss on the current hierarchy. The particle
 coordinates, velocities, weights and IDs, physical clock, imposed conductor
@@ -484,7 +485,8 @@ replays the two original Gauss solves for the latest material transition and
 the latest regrid, and checks the original physical-step witness before
 publishing. Diagnostics report the latest exchange, the folded totals and the
 material at the last regrid. Static material profiles and older boundary
-schemas retain their formats.
+schemas retain their formats. A vacuum crossing uses the reciprocal coupled
+profile history even when only the material changes.
 
 Hosted qualification remains open for fixed-charge dielectric scaling,
 fixed-voltage conductor work, mixed boundary tensor coefficients, late
@@ -501,9 +503,9 @@ Call `set_electrostatic_boundary_profiles!(state, species, flux, corners; permit
 to change the active dielectric, imposed Neumann displacement and electrode
 corner values in one completed-state solve. The keyword takes the same
 uniform or per-leaf values as the dielectric setter. Omit it to retain
-the active dielectric. Pass the current Neumann or corner profile to
-retain that input. Both dielectric profiles must be active, and a
-changed corner profile requires an active corner profile at each endpoint.
+the active dielectric. Explicitly pass `permittivity=1` to select vacuum.
+Pass the current Neumann or corner profile to retain that input. A changed
+corner profile requires an active corner profile at each endpoint.
 Fixed affine electrode gradients retain their original rule. A gauged
 box requires equal total outward displacement before and after. The
 volume source, particles and physical clock stay fixed.
@@ -522,8 +524,9 @@ denoting the arithmetic mean, both original-operand identities hold.
 The `profile_transition` diagnostic separates Neumann work, conductor
 and free-row work, material work `−C`, and the reciprocal contributions.
 The change in endpoint electrode references is removed from the
-physical-step electrode ledger. A voltage change can make that
-reference jump differ from the conductor work.
+physical-step electrode ledger. A voltage change or a crossing between the
+vacuum voltage reference and the dielectric reaction reference can make
+that jump differ from conductor work.
 
 Raw and archive schema 16, `:coupled_profile_series_adaptive_composite_es`,
 stores original material, Neumann and corner data on the latest
@@ -535,6 +538,31 @@ setters use the same chronology once histories are combined. Existing
 boundary-only or material-only records keep their formats unless a
 coupled history is opened. Promotion after an older remesh requires
 recorded fields on both sides of the latest remesh.
+
+Schema 17, `:vacuum_dielectric_profile_series_adaptive_composite_es`,
+records histories that have crossed between vacuum and dielectric. It
+stores vacuum operands as `nothing` and uses the original unit operator
+and vacuum electrode lift. Active operands keep their canonical region
+maps. The first crossing's count and direction stay in the ledger even
+after later active-to-active changes. Read it from
+`profile_transition.first_vacuum_transition`. The electrode diagnostic
+retains `regrid_reaction_change` at vacuum endpoints in this history.
+Raw and archive restore check the marker against the retained epochs
+and replay the same full Q1 pairings.
+The target must use the final material and boundary profiles, including
+vacuum when appropriate. Physical-step and remesh work keep their
+original conventions at each retained epoch.
+
+Schema 17 still needs qualification in both crossing directions at fixed
+charge or fixed voltage, a joint change with Neumann and corner profiles,
+physical steps and compatible regrids between changes, and raw/archive
+rejection of a mismatched crossing marker, missing remesh fields or an
+incompatible region merge. A unit square with `u=x`, periodic transverse
+sides and uniform permittivity changing from 1 to 2 has exact increments
+`ΔU=1/2`, conductor work `1`, material work `−1/2`, and zero free-row
+work. The reverse crossing flips the signs. Check the independent
+electrode reference and an earlier dielectric remesh offset after returning
+to vacuum.
 
 Qualify a simultaneous change on a unit square with `u₀=x`, `u₁=2x`,
 x-side conductors, signed y-side fluxes `(+1,−1)` and `(+2,−2)`, and
