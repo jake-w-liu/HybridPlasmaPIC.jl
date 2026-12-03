@@ -88,6 +88,31 @@ jobs:
         run: |
           set -euo pipefail
           julia --project=. tools/ci_mpi_smoke.jl pressure 2>&1 | tee mpi-smoke-pressure.log
+      - name: Upload mpi-smoke log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mpi-smoke-log-${{ matrix.ranks }}-ranks
+          path: |
+            mpi-smoke.log
+            mpi-smoke-pressure.log
+          if-no-files-found: warn
+
+  distributed-fft:
+    name: Distributed FFT regressions (${{ matrix.ranks }}-rank)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ranks: [2, 4, 8]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
       - name: Prepare distributed FFT environment
         id: distributed-fft-setup
         timeout-minutes: ${{ matrix.ranks == 8 && 30 || 20 }}
@@ -118,14 +143,12 @@ jobs:
           julia --project=. tools/ci_distributed_fft.jl metadata \
             "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
             2>&1 | tee distributed-fft-metadata.log
-      - name: Upload mpi-smoke log
+      - name: Upload distributed FFT logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mpi-smoke-log-${{ matrix.ranks }}-ranks
+          name: distributed-fft-log-${{ matrix.ranks }}-ranks
           path: |
-            mpi-smoke.log
-            mpi-smoke-pressure.log
             distributed-fft-setup.log
             distributed-fft-core.log
             distributed-fft-metadata.log

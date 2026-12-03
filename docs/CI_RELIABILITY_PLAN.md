@@ -25,9 +25,9 @@ include/load errors may still stop later files. Dependency and test failures
 propagate through bash pipefail.
 
 This provides focused remote feedback without running Julia on the development
-machine or adding another test implementation. It supplements the unchanged
-six-job per-revision package/compiler/formatter/MPI workflow. Focused success is
-not full CI, compiler, hardware or performance acceptance.
+machine or adding another test implementation. It supplements the full per-revision package, compiler, formatting and MPI
+workflow. Focused successes cover the listed cases. Full CI and hardware and
+performance acceptance have their own gates.
 
 The broad EM choice includes the existing legacy wave suites. At the
 [checkpoint-routing revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41280753354),
@@ -40,10 +40,12 @@ Full automatic CI continues to include all package tests.
 
 ## Analyzer compatibility
 
-The package permits JET 0.13 alongside the earlier declared series. The
+At the historical bounded-field compatibility checkpoint, the package
+permitted JET 0.13 alongside the earlier declared series. The
 [upstream v0.13.1 contract](https://github.com/aviatesk/JET.jl/blob/v0.13.1/README.md#julia-compatibility-and-versioning)
-supports full analysis on Julia 1.12, 1.13 and 1.14. Import and analysis failures
-remain failures, and the package ceiling of 30 reports is unchanged.
+supports full analysis on Julia 1.12, 1.13 and 1.14. Import and analysis failures remained failures, with a ceiling of 30
+package reports at that checkpoint. Current group 11 uses the budget in
+[`test_jet.jl`](../test/test_jet.jl).
 
 The [ec20 bounded-field run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41284321526)
 with JET 0.12.3 passes 106,078 assertions on Julia 1.12.7. Julia 1.13.3 passes
@@ -77,13 +79,13 @@ evolving-pressure steps passed in 32m49s and 5m12s, respectively.
 
 The default [aggregate driver](../test/test_distributed_fft.jl) includes the
 [core tests](../test/test_distributed_fft_core.jl) followed by the unchanged
-[metadata tests](../test/test_distributed_metadata_alias.jl). CI prepares one
-environment per MPI job and runs the collections in separate MPI processes
-through the private [launcher](../tools/ci_distributed_fft.jl). Both phases use
+[metadata tests](../test/test_distributed_metadata_alias.jl). The distributed FFT jobs run alongside the MPI smoke and physical-pencil
+model jobs. Each FFT job prepares its own environment and runs both
+collections in separate MPI processes through the private [launcher](../tools/ci_distributed_fft.jl). Both phases use
 the same Project/Manifest, the existing 2/4/8-rank matrix and 30-minute rank-8 /
 20-minute rank-2/4 step bounds. Setup has the same bounded window.
 
-Setup, core and metadata logs are uploaded on failure. Metadata may run after a
+Each FFT job uploads its setup, core and metadata logs when available. Metadata may run after a
 core failure; the failed core step keeps the job red. Plain `run(command)`
 propagates nonzero exits and signal termination. This partition does not
 establish a cause for earlier deadlines or a measured runtime improvement.
