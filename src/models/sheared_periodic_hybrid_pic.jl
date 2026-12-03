@@ -75,6 +75,52 @@ mutable struct ShearedPeriodicHybridPIC{T,G,M,F}
     last_dt::T
     last_report::Union{Nothing,ShearedHybridFieldReport{T}}
     busy::Bool
+
+    function ShearedPeriodicHybridPIC{T,G,M,F}(
+        g::G,
+        mesh::M,
+        closure::IsothermalElectrons{T},
+        owners::Vector{_ElectrostaticHostParticle{3,T}},
+        beta::NTuple{3,Array{T,3}},
+        fields::F,
+        div_rtol::T,
+        div_atol::T,
+        refresh_rtol::T,
+        _counts::Vector{Int},
+        _qm::Vector{NTuple{2,T}},
+        _weights::Vector{Vector{T}},
+        _components::Vector{Tuple},
+        work::_ShearedWork{T,F},
+        initialized::Bool,
+        time::T,
+        step::Int,
+        last_dt::T,
+        last_report::Union{Nothing,ShearedHybridFieldReport{T}},
+        busy::Bool,
+    ) where {T,G,M,F}
+        return new{T,G,M,F}(
+            g,
+            mesh,
+            closure,
+            owners,
+            beta,
+            fields,
+            div_rtol,
+            div_atol,
+            refresh_rtol,
+            _counts,
+            _qm,
+            _weights,
+            _components,
+            work,
+            initialized,
+            time,
+            step,
+            last_dt,
+            last_report,
+            busy,
+        )
+    end
 end
 
 function _sh_clone(p::ParticleSet{3,T}) where {T}
