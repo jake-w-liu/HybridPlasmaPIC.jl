@@ -23,12 +23,13 @@ jobs:
         julia-version: ['1.12', '1'] # Minimum supported minor and latest stable.
         group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
         with:
+          save-always: 'false'
           # Groups of one Julia version share one cache key to bound depot cache use.
           cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};julia=${{ matrix.julia-version }}"
           include-matrix: 'false'
@@ -43,7 +44,7 @@ jobs:
             Pkg.test()' 2>&1 | tee test-log.txt
       - name: Upload test log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-log-julia-${{ matrix.julia-version }}-group-${{ matrix.group }}
           path: test-log.txt
@@ -57,11 +58,13 @@ jobs:
       matrix:
         ranks: [2, 4, 8]
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.12'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
       - name: Instantiate MPI smoke environment
         id: mpi-smoke-setup
         timeout-minutes: 20
@@ -117,7 +120,7 @@ jobs:
             2>&1 | tee distributed-fft-metadata.log
       - name: Upload mpi-smoke log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mpi-smoke-log-${{ matrix.ranks }}-ranks
           path: |
@@ -146,11 +149,13 @@ jobs:
     env:
       MPI_RANKS: ${{ matrix.ranks }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
       - name: Prepare physical-pencil environment
         timeout-minutes: ${{ (matrix.julia-version == '1' || matrix.ranks == 8) && 30 || 20 }}
         shell: bash
@@ -169,7 +174,7 @@ jobs:
             2>&1 | tee distributed-models.log
       - name: Retain physical-pencil output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: distributed-models-${{ matrix.artifact-channel }}-${{ matrix.ranks }}-ranks-${{ github.sha }}
           path: |
@@ -192,11 +197,13 @@ jobs:
       CUDA_TEST_VERSION: ${{ matrix.cuda-version }}
       CUDA_TEST_ENV_NAME: hpic-cuda-host-env
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
       - name: Prepare CUDA extension environment
         timeout-minutes: 30
         shell: bash
@@ -221,7 +228,7 @@ jobs:
             2>&1 | tee cuda-host.log
       - name: Retain host extension output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cuda-host-${{ matrix.julia-version }}-${{ github.sha }}
           path: |
@@ -233,11 +240,13 @@ jobs:
     name: Formatting check (JuliaFormatter)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with:
           version: '1.12'
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
       - name: Check formatting
         run: |
           julia -e '
@@ -252,7 +261,7 @@ jobs:
         run: git diff --output=formatter.patch
       - name: Upload formatting changes
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: formatter-patch-${{ github.sha }}
           path: formatter.patch

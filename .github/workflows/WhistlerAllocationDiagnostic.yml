@@ -21,15 +21,17 @@ jobs:
           - name: current
             sha: 0f7853659e611774af010fcb4f068d255bbe3510
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           ref: ${{ matrix.revision.sha }}
           path: comparison-source
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
       - name: Instantiate declared test environment
         run: julia --startup-file=no .github/diagnostics/setup_whistler.jl "$GITHUB_WORKSPACE/comparison-source" "$RUNNER_TEMP/whistler-env"
       - name: Original prefix, raw samples and full allocation traces
@@ -52,7 +54,7 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/whistler-evidence/diagnostic.log"
       - name: Preserve all diagnostic evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: whistler-${{ matrix.revision.name }}-${{ matrix.julia-version }}
           path: ${{ runner.temp }}/whistler-evidence
