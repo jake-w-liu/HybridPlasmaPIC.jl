@@ -1,3 +1,17 @@
+const _IonizingESProductMoments = @NamedTuple{
+    mass::_IonizingESQ,
+    energy::_IonizingESQ,
+    momentum::NTuple{3,_IonizingESQ},
+}
+const _IonizingESProductReplay{T} = @NamedTuple{
+    available::Vector{_IonizingESQ},
+    velocities::Vector{NTuple{3,T}},
+    last_stock::_IonizingESProductMoments,
+    total_stock::_IonizingESProductMoments,
+    last_bath_work::_IonizingESQ,
+    bath_work::_IonizingESQ,
+}
+
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}
     uses, events, births = record.product_uses, record.events, record.births
     uses isa Vector{_IonizingESProductUse{T}} && length(uses) == length(births) ||

@@ -39,6 +39,14 @@ struct _EMPIC1DNGPLocalization{T<:Union{Float32,Float64},P<:NamedTuple}
     duration::T
     crossings::Vector{_EMPIC1DNGPTransition}
     phase::P
+
+    function _EMPIC1DNGPLocalization(
+        duration::T,
+        crossings::Vector{_EMPIC1DNGPTransition},
+        phase::P,
+    ) where {T<:Union{Float32,Float64},P<:NamedTuple}
+        return new{T,P}(duration, crossings, phase)
+    end
 end
 
 function _empic1d_ngp_lifted_cell(x, node, spacing, n)

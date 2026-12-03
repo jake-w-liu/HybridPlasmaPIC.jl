@@ -886,8 +886,12 @@ function _aep_validate_thermal_events(
 end
 
 function _aep_wall_receipts(model)
-    _aep_capture(model) &&
-        return _aep_capture_receipts(model._wall_events, model._particles, model._capture)
+    if _aep_capture(model)
+        capture = model._capture
+        capture === nothing &&
+            throw(ArgumentError("adaptive EMPIC capture diagnostics lack the collector inventory"))
+        return _aep_capture_receipts(model._wall_events, model._particles, capture)
+    end
     _aep_thermal(model) && return _aep_thermal_receipts(model, model._wall_events, model._particles)
     impulse = fill(zero(_CompositeQ), 2, 3)
     work = zero(_CompositeQ)
@@ -1357,7 +1361,7 @@ function _aep_validate_capture_history(
     return nothing
 end
 
-function _aep_capture_receipts(events, particles, capture)
+function _aep_capture_receipts(events, particles, capture::_AdaptiveYeeCaptureState)
     amounts = _aep_capture_step_amounts(events, particles)
     faces = amounts.faces
     energy = sum(a -> a.energy, faces)

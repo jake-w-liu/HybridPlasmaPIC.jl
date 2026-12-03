@@ -1221,15 +1221,18 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             sizehint!(live.targets, total.events; shrink = false)
             (used = map(+, live.used, debit), last_used = debit, targets = targets)
         end
-        product_update =
-            product_stock === nothing ? nothing :
+        product_update = if product_stock === nothing
+            nothing
+        else
+            recombination_update === nothing &&
+                throw(ArgumentError("neutral product reuse lost its recombination candidate"))
+            recent = recombination_update.removed
+            recent isa Vector{_IonizingESPartialRecombinationEvent{T}} ||
+                throw(ArgumentError("neutral product reuse requires partial-weight production"))
             _ionizing_es_prepare_product_update(
-                product_stock,
-                debit,
-                recombination_update,
-                bath_work,
-                total.events,
+                product_stock, debit, recent, bath_work, total.events,
             )
+        end
         inventory_changed =
             last.events > 0 ||
             (recombination_update !== nothing && recombination_update.last.events > 0)

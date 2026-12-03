@@ -104,15 +104,12 @@ function _ionizing_es_product_debits(
 end
 
 function _ionizing_es_prepare_product_update(
-    stock::_IonizingESProductStock,
+    stock::_IonizingESProductStock{T},
     debit,
-    recombination,
+    recent::Vector{_IonizingESPartialRecombinationEvent{T}},
     bath_work,
     births,
-)
-    recombination === nothing &&
-        throw(ArgumentError("neutral product reuse lost its recombination candidate"))
-    recent = recombination.removed
+) where {T}
     available = if debit === nothing
         isempty(recent) ? stock.available : copy(stock.available)
     else

@@ -1129,6 +1129,22 @@ struct _IonizationProductBatch{T,C}
     hazards::Vector{Rational{BigInt}}
     targets::Vector{Int}
     products::Vector{Int}
+
+    function _IonizationProductBatch(
+        frames::Vector{NTuple{3,Rational{BigInt}}},
+        velocities::Vector{NTuple{3,T}},
+        rates::Vector{Rational{BigInt}},
+        threshold_speed_squared::Rational{BigInt},
+        cross_section::C,
+        hazards::Vector{Rational{BigInt}},
+        targets::Vector{Int},
+        products::Vector{Int},
+    ) where {T,C}
+        return new{T,C}(
+            frames, velocities, rates, threshold_speed_squared, cross_section, hazards,
+            targets, products,
+        )
+    end
 end
 
 const _IonizationVelocityBatch{T} = Union{_IonizationStreamBatch{T},_IonizationProductBatch{T}}

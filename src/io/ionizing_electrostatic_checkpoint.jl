@@ -637,7 +637,9 @@ function _validate_ionizing_es_birth_phase(
     return nothing
 end
 
-function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::AbstractVector, s)
+function _restore_checkpoint_state!(
+    st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, s,
+) where {D,T}
     _ionizing_es_validate_binding(st, species; values = false)
     history = _validate_checkpoint_state(s, st)
     snapshot = deepcopy(s)
@@ -648,6 +650,15 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     inventory =
         rec isa _IonizingESPartialRecombination ?
         _ionizing_es_weight_inventory(saved.inner.species) : nothing
+    product_stock = st.product_stock
+    product_phase = if product_stock === nothing
+        nothing
+    else
+        history isa _IonizingESProductReplay{T} &&
+            snapshot.product_uses isa Vector{_IonizingESProductUse{T}} ||
+            throw(ArgumentError("invalid detached neutral product checkpoint phase"))
+        (; product_stock, history, uses = snapshot.product_uses)
+    end
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -656,14 +667,14 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
-    product_stock = st.product_stock
-    if product_stock === nothing
+    if product_phase === nothing
         st.stream_history = history
     else
-        product_stock.available = history.available
-        product_stock.uses = snapshot.product_uses
-        product_stock.last_bath_work = history.last_bath_work
-        product_stock.bath_work = history.bath_work
+        stock, feedback = product_phase.product_stock, product_phase.history
+        stock.available = feedback.available
+        stock.uses = product_phase.uses
+        stock.last_bath_work = feedback.last_bath_work
+        stock.bath_work = feedback.bath_work
     end
     if elastic !== nothing
         copy!(elastic.rng, source.elastic_rng)
