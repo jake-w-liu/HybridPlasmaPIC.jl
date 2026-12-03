@@ -429,12 +429,14 @@ function _sg_em_solve!(
     !isfinite(atol) && (atol = floatmax(T))
     Q(atol) > target && (atol = prevfloat(atol))
     solver = em.solver
-    _sg_solve_cg!(
+    Krylov.cg!(
         solver,
         _SlabEMAmpereOperator(st, skin),
-        em.rhs,
+        em.rhs;
+        rtol = zero(T),
         atol,
-        Base.checked_mul(2, length(em.rhs)),
+        itmax = Base.checked_mul(2, length(em.rhs)),
+        history = false,
     )
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic Ampère solve failed: $(solver.stats.status)"))

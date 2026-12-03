@@ -1024,28 +1024,6 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabPolarizationOperator{T}, x::
     return out
 end
 
-function _sg_solve_cg!(
-    solver::Krylov.CgWorkspace{T,T,Vector{T}},
-    operator::Union{_SlabPolarizationOperator,_SlabEMAmpereOperator},
-    rhs::Vector{T},
-    atol::T,
-    maxiter::Int,
-) where {T<:Union{Float32,Float64}}
-    return Krylov.cg!(
-        solver,
-        operator,
-        rhs;
-        M = I,
-        ldiv = false,
-        radius = zero(T),
-        linesearch = false,
-        rtol = zero(T),
-        atol,
-        itmax = maxiter,
-        history = false,
-    )
-end
-
 function _sg_local_residual!(st)
     data, w, g = st.polarization, st.work, st.g
     _sg_load_local_potential!(data, w.phi)
@@ -1459,7 +1437,15 @@ function _sg_solve_local_polarization!(
     end
     operator = _SlabPolarizationOperator(data, st.g, Q(st.alpha))
     solver = data.solver
-    _sg_solve_cg!(solver, operator, data.rhs, atol, Base.checked_mul(2, n))
+    Krylov.cg!(
+        solver,
+        operator,
+        data.rhs;
+        rtol = zero(T),
+        atol,
+        itmax = Base.checked_mul(2, n),
+        history = false,
+    )
     solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
         throw(ArgumentError("gyrokinetic local polarization solve failed: $(solver.stats.status)"))
     solution = Krylov.solution(solver)
