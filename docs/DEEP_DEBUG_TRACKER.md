@@ -89,6 +89,13 @@ Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
 with zero package-located reports on each runtime. The repaired batch
 requires normal full qualification before publication.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
+The subsequent source snapshot `3f24e646` passed all 286 existing
+preflight assertions on each runtime, with 85 and 76 total JET findings
+and zero package-located findings. It includes the rotating mixed walls,
+cold-leaf conduction, sampled NGP calendar and temperature schedule.
+The direct physics, restart and performance campaigns for these new
+paths remain open.
+[Source preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804241) · [Hosted formatting](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804187).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -357,7 +364,10 @@ were removed after matching their changed file bytes to the published
 history and pinning their original tips and unique reflog commits.
 The receipt is
 `workspace-cleanup/retired-exact-integrated-archived-workers-20261204.jsonl`
-in the primary Git directory.
+in the primary Git directory. A subsequent pass retired three clean
+compiler and planar NGP worktrees whose last patches match staged history.
+The original tips remain pinned. That pass is recorded in
+`workspace-cleanup/retired-dec04-patch-integrated-model-workers.jsonl`.
 
 The original December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
 Of these, 198 had tracked changes, 16 had untracked files only, 41 had
