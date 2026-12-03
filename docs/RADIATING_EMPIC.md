@@ -6,8 +6,9 @@ relativistic spectral EMPIC particle and field update. It supports periodic
 underflow and NGP, CIC or TSC. It uses a generic `EMPIC` collection with all
 populations mobile, zero background charge, `neutrality=:require` and ordinary
 particle vectors. A macro interval can use several field intervals, dividing
-species strides or the staggered persistent event policy. The wrapper owns
-the inner state and particles exclusively while advancing them.
+species strides, staggered persistent events, or a full-time projected
+Euler–Heun controller. The wrapper owns the inner state and particles
+exclusively while advancing them.
 
 ```julia
 inner = EMPIC(grid, species; background_charge=0, neutrality=:require,
@@ -23,10 +24,11 @@ Supply one finite nonnegative coefficient per population in the units of
 [`apply_radiation_reaction!`](RADIATION_REACTION_PLAN.md). Each `K` multiplies
 the invariant formed from the actual gathered `E + v × B` and `v ⋅ E`.
 Any species-dependent charge and mass factors for the chosen normalization
-belong in `K`. Neutral populations require `K = 0`. The source uses the
-canonical reduced frozen-rate drag with exponential momentum decay.
+belong in `K`. Neutral populations require `K = 0`.
+Staggered policies use the canonical reduced frozen-rate drag with exponential
+momentum decay.
 
-## Time levels and current
+## Time levels and current for staggered policies
 
 Initialize with physical velocities, positions and seed fields at `t = 0`.
 At an established step, gather `Eⁿ` and centered `Bⁿ` at `xⁿ`. The Lorentz
@@ -78,7 +80,52 @@ The drag does not change charge, marker weight or provenance. With every
 ledger stays zero. A zero timestep validates the ready state without moving
 or accounting anything.
 
-## Mechanical accounting
+## Full-time projected Euler–Heun
+
+Construct the inner `EMPIC` with a persistent nominal calendar and a closed
+`error_control` configuration. The full-time controller admits CIC or TSC.
+
+```julia
+inner = EMPIC(grid, species; background_charge=0, neutrality=:require,
+    relativistic=true, c, species_dt, event_budget, error_control)
+state = RadiatingEMPICStepper(inner, species;
+    dt, radiation_coefficients=(K_e, K_i), variable_dt=true)
+init!(state, species)
+step!(state, species, dt)
+```
+
+Let `r = 1 - |v|²/c²`. The reduced radial momentum derivative per unit
+particle mass is `-K χ² v/r`. The radial derivative of `p = v/sqrt(r)`
+gives the velocity derivative `-K χ² sqrt(r) v`. Both force evaluations
+add this term to the exact Lorentz increment before rounding the complete
+velocity. They use the gathered fields and represented velocity from the
+origin and projected Euler states, respectively. The drag participates in
+the Euler/Heun position, velocity and field comparison that accepts or halves
+an interval. The controller deposits actual stage velocities, including
+the Euler velocity with drag, and projects the currents against represented
+branches. Both particle velocity and magnetic field are synchronized.
+
+For each stage of represented duration `h`, the external momentum receipt
+per marker is `h * m*w * K χ² * v/r`. The energy receipt contracts the same
+momentum derivative with that stage's velocity, giving
+`h * m*w * K χ² * |v|²/r`. The accepted Heun receipt averages the two
+stage contributions and sums over markers and accepted intervals. These
+are exact rational receipts of the quadrature. They are separate from
+electric particle work and from the measured kinetic energy change.
+The field, particle and coupling defects sum to represented total energy
+change plus the radiation sink. Rejected trials add no sink and retain
+their replayable reason, location and work counters. `radiation_ledger`
+returns signed momentum and nonnegative energy for the latest macro
+interval and all accepted intervals.
+
+`set_empic_schedule!(state; error_control=...)` changes future controller
+proposals. The historical controller, actual represented inner durations,
+and configured radiation coefficients determine replay. The exact source
+clock follows the controller's requested interval boundaries. The
+controller separately reports represented elapsed time and the public time
+built from its actual accepted intervals.
+
+## Mechanical accounting for staggered drag
 
 For each marker let `v₀` and `v₁` be the represented velocities immediately
 before and after the drag operation, with `sᵢ = |vᵢ|²` and
@@ -146,5 +193,15 @@ clock to the nested event report. Both policies expose these clocks as
 contribute to the retained exact clock, with the latest macro phase available
 for replay. Fixed and variable restores require the matching constructor policy.
 Variable-interval radiation also needs independent source-current refinement
-and restart cases with mixed intervals. The full-time Euler–Heun controller
-requires a separately derived radiation phase.
+and restart cases with mixed intervals.
+
+Full-time radiation uses schema 6 for fixed or variable macro intervals.
+It binds the source mode and coefficients to the wrapped full-time phase.
+Restore replays accepted field and particle stages and their work receipts,
+and rechecks rejected trials with the same radiation force. The saved
+radiation ledger, accepted error controller, and full-time particle and
+field sources must agree before publication. Ordinary full-time EMPIC
+checkpoints and staggered radiation schemas 1–5 retain their layouts.
+Runtime qualification includes zero-source equivalence, radiation-current
+coupling, signed momentum and energy quadrature, halving and late rollback,
+and fixed and variable restart with pending nominal deadlines.

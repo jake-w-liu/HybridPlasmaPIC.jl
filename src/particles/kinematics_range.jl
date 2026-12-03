@@ -24,7 +24,8 @@ function _em_lorentz_scaled_parts(
     factor,
     H::Rational{BigInt},
     c::T,
-    ::Val{rel},
+    ::Val{rel};
+    radiation = nothing,
 ) where {T<:Union{Float32,Float64},rel}
     all(isfinite, (v..., E..., B..., _boris_factor_operands(factor)..., c)) &&
         c > 0 &&
@@ -46,10 +47,30 @@ function _em_lorentz_scaled_parts(
     if rel
         gap = _exact_lorentz_gap(v..., c)
         gap > 0 || throw(ArgumentError("full-time Lorentz input has a nonpositive exact gap"))
-        parallel = coefficient * sum(i -> V[i] * A[i], 1:3) / Q(c)^2
+        c2 = Q(c)^2
+        parallel = coefficient * sum(i -> V[i] * A[i], 1:3) / c2
+        if radiation !== nothing
+            isfinite(radiation) && radiation >= 0 ||
+                throw(ArgumentError("full-time radiation coefficient must be finite and nonnegative"))
+            chi2 = iszero(radiation) ? zero(gap) : _radiation_exact_invariant(V, A, M, c2)
+            chi2 >= 0 || throw(ArgumentError("full-time exact radiation invariant must be nonnegative"))
+            drag = H * Q(radiation) * chi2
+            # Dividing the radial momentum derivative by gamma^3 supplies the
+            # same sqrt(gap) factor as the Lorentz packet's final rounding.
+            adjusted = ntuple(i -> increment[i] - (parallel + drag) * V[i], 3)
+            momentum_scale = drag / gap
+            return (
+                packet = (coefficient = adjusted, gap = gap),
+                transfer = (
+                    energy = momentum_scale * sum(abs2, V),
+                    momentum = map(v -> momentum_scale * v, V),
+                ),
+            )
+        end
         adjusted = ntuple(i -> increment[i] - parallel * V[i], 3)
         return (coefficient = adjusted, gap = gap)
     end
+    radiation === nothing || throw(ArgumentError("full-time radiation requires relativistic motion"))
     return (coefficient = increment, gap = one(Rational{BigInt}))
 end
 

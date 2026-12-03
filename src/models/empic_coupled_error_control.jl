@@ -44,6 +44,7 @@ struct _EMPICCoupledPhase{T}
     admission_control::NamedTuple
     costs::NamedTuple
     report::Union{Nothing,NamedTuple}
+    radiation::_EMPICRadiationLedger
 end
 mutable struct _EMPICCoupledSchedule{T}
     proposal::NamedTuple
@@ -53,6 +54,7 @@ mutable struct _EMPICCoupledSchedule{T}
     shadow::Any
     candidate_shadow::Any
     signature::Union{Nothing,String}
+    radiation::Union{Nothing,Tuple{Vararg{T}}}
     busy::Threads.Atomic{Bool}
 end
 mutable struct _EMPICCoupledMeter
@@ -215,6 +217,7 @@ function _ec_zero_phase(
         control,
         costs,
         nothing,
+        _empty_empic_radiation_ledger(),
     )
 end
 function _empic_coupled_schedule(
@@ -243,6 +246,7 @@ function _empic_coupled_schedule(
         closed,
         phase,
         _ec_zero_phase(T, length(mobile), closed),
+        nothing,
         nothing,
         nothing,
         nothing,
@@ -406,7 +410,7 @@ function _ec_correct!(stage::EMPIC1D, raw, h, meter, which)
     all(a -> all(isfinite, a), (stage.Jx, stage.Jy)) || _ec_reject(:nonfinite_current, which)
     return nothing
 end
-function _ec_force!(stage, species, mobile, H, meter)
+function _ec_force!(stage, species, mobile, H, meter, radiation = nothing)
     rows = Union{Nothing,NamedTuple}[]
     for (i, ps) in enumerate(species)
         if !mobile[i]
@@ -426,18 +430,55 @@ function _ec_force!(stage, species, mobile, H, meter)
         end
         all(a -> all(isfinite, a), (E..., B...)) || _ec_reject(:nonfinite_gather, :force, i)
         factor = _validated_boris_factor(ps)
-        increments = NamedTuple[
-            _em_lorentz_scaled_parts(
+        coefficient = radiation === nothing ? nothing : radiation[i]
+        if coefficient === nothing || iszero(coefficient)
+            increments = NamedTuple[
+                _em_lorentz_scaled_parts(
+                    ntuple(c -> ps.v[c][p], 3),
+                    ntuple(c -> E[c][p], 3),
+                    ntuple(c -> B[c][p], 3),
+                    factor,
+                    H,
+                    stage.c,
+                    Val(stage.relativistic),
+                ) for p in eachindex(ps.weight)
+            ]
+            row = (E = E, B = B, increments = increments)
+            if radiation !== nothing
+                row = merge(row, (radiation = _empty_empic_radiation_transfer(),))
+            end
+            push!(rows, row)
+            continue
+        end
+
+        increments = Vector{NamedTuple}(undef, nparticles(ps))
+        transfer = _empty_empic_radiation_transfer()
+        mass = _exact_rational(ps.m)
+        for p in eachindex(ps.weight)
+            packet = _em_lorentz_scaled_parts(
                 ntuple(c -> ps.v[c][p], 3),
                 ntuple(c -> E[c][p], 3),
                 ntuple(c -> B[c][p], 3),
                 factor,
                 H,
                 stage.c,
-                Val(stage.relativistic),
-            ) for p in eachindex(ps.weight)
-        ]
-        push!(rows, (E = E, B = B, increments = increments))
+                Val(true);
+                radiation = coefficient,
+            )
+            increments[p] = packet.packet
+            if !iszero(ps.weight[p])
+                weight = mass * _exact_rational(ps.weight[p])
+                loss = packet.transfer
+                transfer = _add_empic_radiation(
+                    transfer,
+                    (
+                        energy = weight * loss.energy,
+                        momentum = map(value -> weight * value, loss.momentum),
+                    ),
+                )
+            end
+        end
+        push!(rows, (E = E, B = B, increments = increments, radiation = transfer))
     end
     return rows
 end
@@ -787,6 +828,13 @@ function _ec_stage_power(species, forces, mobile)
     end
     return result
 end
+function _ec_interval_radiation(forces0, forces1)
+    transfer = _empty_empic_radiation_transfer()
+    for forces in (forces0, forces1), row in forces
+        row === nothing || (transfer = _add_empic_radiation(transfer, row.radiation))
+    end
+    return (energy = transfer.energy / 2, momentum = map(p -> p / 2, transfer.momentum))
+end
 function _ec_interval_work(
     stage::Union{EMPIC,EMPIC1D},
     origin_species,
@@ -798,6 +846,7 @@ function _ec_interval_work(
     raw,
     h,
     mobile,
+    radiation,
 )
     H = _exact_rational(h)
     volume = prod(_exact_rational, stage.g.dx)
@@ -863,8 +912,14 @@ function _ec_interval_work(
         _exact_rational(stage.c)^2,
         stage.g.dx,
     )
+    loss = radiation === nothing ? nothing : _ec_interval_radiation(forces0, forces1)
+    delta_energy = U1 - U0 + K1 - K0
     df, dp, dc = U1 - U0 + used, K1 - K0 - particle, particle - used
-    return (
+    if loss !== nothing
+        dp += loss.energy
+        delta_energy += loss.energy
+    end
+    work = (
         work_used = used,
         work_raw = stage isa EMPIC ? rawwork : nothing,
         work_raw_transverse = stage isa EMPIC1D ? rawwork : nothing,
@@ -876,8 +931,9 @@ function _ec_interval_work(
         field_defect = df,
         particle_defect = dp,
         coupling_defect = dc,
-        total_defect = U1 - U0 + K1 - K0,
+        total_defect = delta_energy,
     )
+    return loss === nothing ? work : merge(work, (radiation = loss,))
 end
 function _ec_pair!(
     stage::Union{EMPIC,EMPIC1D},
@@ -892,7 +948,8 @@ function _ec_pair!(
     source,
     elapsed,
     control,
-    meter::Union{Nothing,_EMPICCoupledMeter},
+    meter::Union{Nothing,_EMPICCoupledMeter};
+    radiation = nothing,
 )
     meter === nothing && throw(ArgumentError("coupled pair requires an active work meter"))
     meter = meter::_EMPICCoupledMeter
@@ -906,7 +963,7 @@ function _ec_pair!(
     _ec_source!(rho0, stage, origin_species, target, meter)
     isequal(rho0, origin_fields.rho_np1) ||
         throw(ArgumentError("coupled origin charge differs from its committed source"))
-    force0 = _ec_force!(stage, origin_species, mobile, H, meter)
+    force0 = _ec_force!(stage, origin_species, mobile, H, meter, radiation)
     raw0 = _ec_current!(stage, origin_species, mobile, meter)
     derivatives0 = _ec_derivatives!(stage, meter)
     low = _ec_new_stage(stage)
@@ -936,7 +993,7 @@ function _ec_pair!(
     max(cl.electric, cl.magnetic) <= 1 ||
         _ec_reject(:field_constraint, :low, 0, 0, max(cl.electric, cl.magnetic))
     continuity_low = _ec_continuity(low, h, meter)
-    force1 = _ec_force!(low, low_species, mobile, H, meter)
+    force1 = _ec_force!(low, low_species, mobile, H, meter, radiation)
     raw1 = _ec_current!(low, low_species, mobile, meter)
     derivatives1 = _ec_derivatives!(low, meter)
     # Gathering/current scratch cannot replace the low branch's consumed current.
@@ -1035,6 +1092,7 @@ function _ec_pair!(
         rawhigh,
         h,
         mobile,
+        radiation,
     )
     interval = (
         dt = h,
@@ -1136,6 +1194,14 @@ end
 _empic_collection_schedule_axes(::_EMPICCoupledSchedule, array, count) = nothing
 function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule{T}) where {T}
     _ec_mode(T)
+    radiation = schedule.radiation
+    if radiation !== nothing
+        es isa EMPIC && es.relativistic && all(es.collection.mobile) &&
+            length(radiation) == length(es.collection.mobile) &&
+            all(k -> isfinite(k) && _stored_nonnegative(k), radiation) || throw(
+            ArgumentError("coupled radiation requires a matching all-mobile relativistic collection"),
+        )
+    end
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
         throw(ArgumentError("coupled control representation changed"))
@@ -1176,7 +1242,7 @@ function _ec_configuration(
     relativistic = es.relativistic,
     signature = es.collection.schedule.signature,
 )
-    return merge(
+    configuration = merge(
         _empic_event_configuration(es; c, relativistic),
         (
             n_sub = n_sub,
@@ -1191,6 +1257,29 @@ function _ec_configuration(
             signature = signature,
         ),
     )
+    radiation = es.collection.schedule.radiation
+    return radiation === nothing ? configuration : merge(configuration, (radiation = radiation,))
+end
+function _ec_bind_radiation!(es, coefficients)
+    schedule = es.collection.schedule
+    _ec_acquire(schedule)
+    try
+        schedule.radiation === nothing && es.step[] == 0 ||
+            throw(ArgumentError("full-time radiation must bind before advancing the controller"))
+        if es.collection.initialized[]
+            _ec_shadow_matches(es, schedule)
+        end
+        shadow = schedule.shadow
+        if shadow !== nothing
+            configuration = merge(shadow.configuration, (radiation = coefficients,))
+            shadow = merge(shadow, (configuration = configuration,))
+        end
+        schedule.radiation = coefficients
+        schedule.shadow = shadow
+        return nothing
+    finally
+        _ec_release(schedule)
+    end
 end
 function _ec_shadow(es, populations, fields, bindings, clock; kwargs...)
     return _empic_event_shadow_values(
@@ -1255,6 +1344,9 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
         _stored_positive(phase.next_h) || throw(ArgumentError("coupled phase exact scalars differ"))
     _require_resolved_dt("coupled next interval", phase.next_h)
     _ec_costs_check(phase.costs)
+    radiation = es.collection.schedule.radiation
+    active = radiation !== nothing && any(!iszero, radiation)
+    _validate_empic_radiation_ledger(phase.radiation, step, active; dyadic = false)
     _ec_identical(phase.admission_control, _ec_control(phase.admission_control, T)) ||
         throw(ArgumentError("coupled historical admission control differs"))
     count = length(es.collection.mobile)
@@ -1309,6 +1401,14 @@ function _ec_validate_phase(
 )
     before = _ec_costs(meter)
     _ec_phase_scalar_check(es, phase, length(species), initialized, clock)
+    coefficients = es.collection.schedule.radiation
+    if coefficients !== nothing
+        length(coefficients) == length(species) ||
+            throw(DimensionMismatch("coupled radiation population rows differ"))
+        for (ps, K) in zip(species, coefficients)
+            _radiating_empic_coefficient(K, ps.q, eltype(es.rho_n))
+        end
+    end
     if initialized
         if iszero(clock[2])
             currents = _ec_phase_currents(fields)
@@ -1322,8 +1422,11 @@ function _ec_validate_phase(
         probe = _ec_new_stage(es)
         _ec_restore_fields!(probe, fields)
         K, U = _ec_energy(probe, species)
-        K + U - phase.initial_energy ==
-        phase.field_defect + phase.particle_defect + phase.coupling_defect ||
+        energy_change = K + U - phase.initial_energy
+        if coefficients !== nothing
+            energy_change += phase.radiation.total.energy
+        end
+        energy_change == phase.field_defect + phase.particle_defect + phase.coupling_defect ||
             throw(ArgumentError("coupled cumulative measured-energy ledger differs"))
         charges = _pic_collection_charges(es.g, es.n0, species)
         target = _empic_collection_charge_target(es, es.collection, charges)
@@ -1480,6 +1583,7 @@ function _empic_coupled_init!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector)
             phase.admission_control,
             _ec_costs(meter),
             nothing,
+            phase.radiation,
         )
         shadow = _ec_shadow(
             es,
@@ -1546,6 +1650,7 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
             phase.admission_control,
             phase.costs,
             deepcopy(phase.report),
+            phase.radiation,
         )
         shadow =
             es.collection.initialized[] ?
@@ -1680,11 +1785,11 @@ function _ec_nominal_decision!(
     choice = _empic_event_interval_choice(stage, proposal, ps, i, previous, bootstrap)
     return merge((species = i, time = time, previous = previous, bootstrap = bootstrap), choice)
 end
-function _ec_sum_work(intervals, kind)
+function _ec_sum_work(intervals, kind, radiation)
     first_work = first(intervals).work
     last_work = last(intervals).work
     total(name) = sum(i -> getproperty(i.work, name), intervals; init = zero(_EMPICCoupledQ))
-    return (
+    work = (
         work_used = total(:work_used),
         work_raw = kind === :vector ? total(:work_raw) : nothing,
         work_raw_transverse = kind === :planar ? total(:work_raw_transverse) : nothing,
@@ -1698,6 +1803,12 @@ function _ec_sum_work(intervals, kind)
         coupling_defect = total(:coupling_defect),
         total_defect = total(:total_defect),
     )
+    radiation === nothing && return work
+    transfer = _empty_empic_radiation_transfer()
+    for interval in intervals
+        transfer = _add_empic_radiation(transfer, interval.work.radiation)
+    end
+    return merge(work, (radiation = transfer,))
 end
 function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector, dt::Real)
     work = es.collection
@@ -1716,6 +1827,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
         charges = _ec_ready(es, species, meter)
         _particle_stored_zero(duration) && return es
         original = schedule.phase
+        radiation = schedule.radiation
         control = schedule.control
         proposal = schedule.proposal
         admission_costs = _ec_costs(meter)
@@ -1789,7 +1901,8 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
                         source,
                         elapsed,
                         control,
-                        meter,
+                        meter;
+                        radiation,
                     )
                 catch failure
                     failure isa _EMPICCoupledReject || rethrow()
@@ -1832,7 +1945,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
         stage.step[], stage.last_dt[], stage.last_sub_dt[] = count, duration, last(intervals).dt
         _ec_sync_magnetic!(stage)
         kind = es isa EMPIC ? :vector : :planar
-        summary = _ec_sum_work(intervals, kind)
+        summary = _ec_sum_work(intervals, kind, radiation)
         report = (
             kind = kind,
             control = control,
@@ -1879,6 +1992,14 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             clock_defect = _exact_rational(clock_value) - _exact_rational(es.time[]) -
                            _exact_rational(duration),
         )
+        ledger = original.radiation
+        if radiation !== nothing
+            report = merge(report, (radiation_before = ledger.total, radiation = summary.radiation))
+            ledger = (
+                last = summary.radiation,
+                total = _add_empic_radiation(ledger.total, summary.radiation),
+            )
+        end
         _ec_report_cells(report) == meter.report_cells ||
             throw(ArgumentError("coupled report-cell reservation differs"))
         phase = _EMPICCoupledPhase{T}(
@@ -1895,6 +2016,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             control,
             report.cost_after,
             report,
+            ledger,
         )
         verification = _ec_validate_phase(
             es,
@@ -1928,6 +2050,7 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
             control,
             report.cost_after,
             report,
+            ledger,
         )
         _ec_report_check(
             es,
@@ -2046,7 +2169,10 @@ function _ec_report_check(
     D = length(es.g.n)
     r isa NamedTuple || throw(ArgumentError("coupled report is absent"))
     r = r::NamedTuple
-    keys(r) == _EC_REPORT_KEYS || throw(ArgumentError("coupled report has noncanonical fields"))
+    radiation = es.collection.schedule.radiation
+    report_keys = radiation === nothing ? _EC_REPORT_KEYS :
+                  (_EC_REPORT_KEYS..., :radiation_before, :radiation)
+    keys(r) == report_keys || throw(ArgumentError("coupled report has noncanonical fields"))
     _ec_closed(r)
     r.kind === (es isa EMPIC ? :vector : :planar) &&
         _ec_identical(r.control, _ec_control(r.control, T)) &&
@@ -2230,6 +2356,12 @@ function _ec_report_check(
             r.n_sub,
         )
         delta = min(_exact_rational(hint), edge - source)
+        target = if replay
+            charges = _pic_collection_charges(es.g, es.n0, before)
+            _empic_collection_charge_target(es, es.collection, charges)
+        else
+            nothing
+        end
         while rcursor <= length(r.rejections) && r.rejections[rcursor].source == source
             rejected = r.rejections[rcursor]
             keys(rejected) == (
@@ -2266,6 +2398,45 @@ function _ec_report_check(
             rejected.reason === :travel &&
                 !(rejected.defect !== nothing && rejected.defect >= 1) &&
                 throw(ArgumentError("coupled travel rejection has no failed travel ratio"))
+            if replay && radiation !== nothing
+                next_clock, _ = _validated_step_clock(clock_value, r.step_before, rejected.dt)
+                prior_cost = _ec_costs(meter)
+                failure = try
+                    _ec_pair!(
+                        probe,
+                        before,
+                        interval.origin.fields,
+                        es.collection.mobile,
+                        target,
+                        rejected.dt,
+                        delta,
+                        clock_value,
+                        next_clock,
+                        source,
+                        elapsed,
+                        r.control,
+                        meter;
+                        radiation,
+                    )
+                    nothing
+                catch error
+                    error isa _EMPICCoupledReject || rethrow()
+                    error
+                end
+                expected = (
+                    rejected.reason,
+                    rejected.stage,
+                    rejected.species,
+                    rejected.particle,
+                    rejected.defect,
+                )
+                failure isa _EMPICCoupledReject &&
+                    (failure.reason, failure.stage, failure.species, failure.particle, failure.defect) ==
+                    expected &&
+                    _ec_cost_sub(_ec_costs(meter), prior_cost) == rejected.costs || throw(
+                    ArgumentError("coupled rejected radiation trial differs from canonical replay"),
+                )
+            end
             trial_cost = _ec_cost_add(trial_cost, rejected.costs)
             delta /= 2
             rcursor += 1
@@ -2292,8 +2463,6 @@ function _ec_report_check(
         interval.costs.trials == 1 && interval.costs.report_cells == 0 ||
             throw(ArgumentError("coupled accepted-trial work counters differ"))
         if replay
-            charges = _pic_collection_charges(es.g, es.n0, before)
-            target = _empic_collection_charge_target(es, es.collection, charges)
             fresh = try
                 _, packet = _ec_pair!(
                     probe,
@@ -2308,7 +2477,8 @@ function _ec_report_check(
                     source,
                     elapsed,
                     r.control,
-                    meter,
+                    meter;
+                    radiation,
                 )
                 packet
             catch failure
@@ -2357,15 +2527,31 @@ function _ec_report_check(
             "coupled operation counters omit actual admission/verification/trial/decision work",
         ),
     )
-    summary = _ec_sum_work(r.intervals, r.kind)
+    summary = _ec_sum_work(r.intervals, r.kind, radiation)
     for name in keys(summary)
         isequal(getproperty(r, name), getproperty(summary, name)) ||
             throw(ArgumentError("coupled accepted work aggregate differs"))
     end
+    prior_loss = zero(_EMPICCoupledQ)
+    if radiation !== nothing
+        previous = r.radiation_before
+        previous isa _EMPICRadiationTransfer &&
+            phase.radiation.last == summary.radiation &&
+            phase.radiation.total == _add_empic_radiation(previous, summary.radiation) ||
+            throw(ArgumentError("coupled cumulative radiation receipt differs"))
+        _validate_empic_radiation_ledger(
+            (last = previous, total = previous),
+            r.step_before,
+            any(!iszero, radiation);
+            dyadic = false,
+        )
+        prior_loss = previous.energy
+    end
     r.defects_before isa NamedTuple &&
         keys(r.defects_before) == (:field, :particle, :coupling) &&
         all(_ec_q, values(r.defects_before)) &&
-        r.field_before + r.kinetic_before - r.initial_energy == sum(values(r.defects_before)) &&
+        r.field_before + r.kinetic_before - r.initial_energy + prior_loss ==
+        sum(values(r.defects_before)) &&
         r.total_defect == r.field_defect + r.particle_defect + r.coupling_defect &&
         phase.field_defect == r.defects_before.field + r.field_defect &&
         phase.particle_defect == r.defects_before.particle + r.particle_defect &&

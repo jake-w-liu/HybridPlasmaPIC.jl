@@ -10,9 +10,12 @@ const _RADIATING_EMPIC_CHECKPOINT_FIELDS = (
 )
 const _VARIABLE_RADIATING_EMPIC_CHECKPOINT_FIELDS =
     (_RADIATING_EMPIC_CHECKPOINT_FIELDS..., :source_phase)
+const _COUPLED_RADIATING_EMPIC_CHECKPOINT_FIELDS =
+    (_RADIATING_EMPIC_CHECKPOINT_FIELDS..., :variable_dt, :source_phase)
 
 function _radiating_empic_schema(st)
     schedule = _empic_collection(st.inner).schedule
+    schedule isa _EMPICCoupledSchedule && return 6
     st.variable_dt && return schedule isa _EMPICEventSchedule ? 5 : 4
     schedule isa _EMPICEventSchedule && return 3
     return st.n_sub == 1 && schedule === nothing ? 1 : 2
@@ -23,6 +26,7 @@ const _RADIATING_EMPIC_SOURCE_POLICIES = (
     :post_persistent_kick_pre_drift,
     :variable_post_due_lorentz_pre_drift,
     :variable_post_persistent_kick_pre_drift,
+    :full_time_projected_euler_heun_radiation,
 )
 
 function _checkpoint_state(st::RadiatingEMPICStepper, species::AbstractVector)
@@ -39,15 +43,22 @@ function _checkpoint_state(st::RadiatingEMPICStepper, species::AbstractVector)
         source_clock = st.source_clock,
         ledger = st.ledger,
     )
+    if version == 6
+        return merge(state, (variable_dt = st.variable_dt, source_phase = st.source_phase))
+    end
     return st.variable_dt ? merge(state, (source_phase = st.source_phase,)) : state
 end
 
 function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,T}
-    fields =
-        st.variable_dt ? _VARIABLE_RADIATING_EMPIC_CHECKPOINT_FIELDS :
-        _RADIATING_EMPIC_CHECKPOINT_FIELDS
-    _validate_checkpoint_container(s, fields)
     version = _radiating_empic_schema(st)
+    fields = if version == 6
+        _COUPLED_RADIATING_EMPIC_CHECKPOINT_FIELDS
+    elseif st.variable_dt
+        _VARIABLE_RADIATING_EMPIC_CHECKPOINT_FIELDS
+    else
+        _RADIATING_EMPIC_CHECKPOINT_FIELDS
+    end
+    _validate_checkpoint_container(s, fields)
     keys(s) == fields &&
         s.integrator === :radiating_empic &&
         s.schema_version === version &&
@@ -72,25 +83,36 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
         throw(ArgumentError("radiating EMPIC checkpoint requires its matching relativistic model"))
     s.source_clock isa Tuple{T,Int} && isequal(s.source_clock, (inner.time, inner.step)) ||
         throw(ArgumentError("radiating EMPIC checkpoint source and field clocks differ"))
-    event = version in (3, 5) ? inner.event_phase : nothing
     phase = get(s, :source_phase, nothing)
-    _validate_radiating_empic_source_phase(
-        st,
-        phase,
-        inner.time,
-        inner.step,
-        inner.last_dt,
-        inner.last_sub_dt,
-        event,
-        s.ledger,
-    )
-    if !st.variable_dt && event === nothing
-        intervals = Base.checked_mul(inner.step, st.n_sub)
-        isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) || throw(
-            ArgumentError(
-                "radiating EMPIC checkpoint time differs from the fixed field interval count",
-            ),
+    if version == 6
+        get(s, :variable_dt, nothing) === st.variable_dt ||
+            throw(ArgumentError("radiating EMPIC full-time duration policy differs"))
+        coupled = get(inner, :coupled_phase, nothing)
+        coupled === nothing &&
+            throw(ArgumentError("radiating EMPIC checkpoint requires its full-time phase"))
+        _validate_radiating_coupled_source(
+            st, coupled, phase, s.ledger, inner.step, inner.last_dt,
         )
+    else
+        event = version in (3, 5) ? inner.event_phase : nothing
+        _validate_radiating_empic_source_phase(
+            st,
+            phase,
+            inner.time,
+            inner.step,
+            inner.last_dt,
+            inner.last_sub_dt,
+            event,
+            s.ledger,
+        )
+        if !st.variable_dt && event === nothing
+            intervals = Base.checked_mul(inner.step, st.n_sub)
+            isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) || throw(
+                ArgumentError(
+                    "radiating EMPIC checkpoint time differs from the fixed field interval count",
+                ),
+            )
+        end
     end
     length(inner.species) == length(st.identities) ||
         throw(DimensionMismatch("radiating EMPIC checkpoint population count differs"))

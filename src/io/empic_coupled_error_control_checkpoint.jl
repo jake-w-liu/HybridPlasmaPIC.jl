@@ -34,11 +34,25 @@ function _ec_checkpoint_schedule(st)
         throw(ArgumentError("construct a coupled full-time checkpoint destination"))
     return schedule
 end
-_ec_checkpoint_phase_wire(phase) =
-    NamedTuple{_EC_PHASE_KEYS}(Tuple(getfield(phase, k) for k in _EC_PHASE_KEYS))
-function _ec_checkpoint_phase(wire, ::Type{T}) where {T}
-    wire isa NamedTuple && keys(wire) == _EC_PHASE_KEYS ||
+function _ec_checkpoint_phase_wire(phase, coefficients)
+    wire = NamedTuple{_EC_PHASE_KEYS}(Tuple(getfield(phase, k) for k in _EC_PHASE_KEYS))
+    coefficients === nothing && return wire
+    return merge(wire, (radiation_coefficients = coefficients, radiation = phase.radiation))
+end
+function _ec_checkpoint_phase(wire, ::Type{T}, coefficients) where {T}
+    expected = coefficients === nothing ? _EC_PHASE_KEYS :
+               (_EC_PHASE_KEYS..., :radiation_coefficients, :radiation)
+    wire isa NamedTuple && keys(wire) == expected ||
         throw(ArgumentError("coupled saved phase has noncanonical fields"))
+    radiation = if coefficients === nothing
+        _empty_empic_radiation_ledger()
+    else
+        _ec_identical(wire.radiation_coefficients, coefficients) &&
+            wire.radiation isa _EMPICRadiationLedger || throw(
+            ArgumentError("coupled saved radiation differs from the destination source configuration"),
+        )
+        wire.radiation
+    end
     all(
             _ec_q,
             (
@@ -60,9 +74,9 @@ function _ec_checkpoint_phase(wire, ::Type{T}) where {T}
         throw(ArgumentError("coupled saved historical admission control is not canonical"))
     _ec_costs_check(wire.costs)
     _ec_closed(wire)
-    return _EMPICCoupledPhase{T}(Tuple(getproperty(wire, k) for k in _EC_PHASE_KEYS)...)
+    return _EMPICCoupledPhase{T}(Tuple(getproperty(wire, k) for k in _EC_PHASE_KEYS)..., radiation)
 end
-function _ec_checkpoint_context(st, g, s, populations)
+function _ec_checkpoint_context(st, g, s, populations, coefficients)
     p = s.coupled_proposal
     Model = st isa EMPIC ? EMPIC : EMPIC1D
     context = Model(
@@ -83,6 +97,7 @@ function _ec_checkpoint_context(st, g, s, populations)
         event_budget = p.budget,
         error_control = s.coupled_control,
     )
+    context.collection.schedule.radiation = coefficients
     _ec_restore_fields!(context, s.fields)
     _ec_sync_magnetic!(context)
     context.time[], context.step[] = s.time, s.step
@@ -92,7 +107,7 @@ end
 # This helper is called only while the destination owner is held. It validates
 # the ORIGINAL graph before any constructor/copy can hide repeated roles.
 function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothing) where {D,T}
-    _ec_checkpoint_schedule(st)
+    schedule = _ec_checkpoint_schedule(st)
     _ec_mode(T)
     g === st.g || throw(ArgumentError("coupled checkpoint must use its destination grid"))
     _normalize_empic_coupled_checkpoint(s)
@@ -144,13 +159,13 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
         throw(ArgumentError("coupled saved nominal proposal is not canonical"))
     s.n_sub isa Int && 1 <= s.n_sub <= proposal.budget ||
         throw(ArgumentError("coupled saved base/event budget differs"))
-    phase = _ec_checkpoint_phase(s.coupled_phase, T)
+    phase = _ec_checkpoint_phase(s.coupled_phase, T, schedule.radiation)
     s.spectral_signature isa String && s.spectral_signature == _ec_spectral_signature(g) ||
         throw(ArgumentError("coupled saved spectral operator signature differs"))
     populations = _validate_empic_collection_checkpoint_envelope(s, st, g, 4)
     # The constructor only allocates/adopts saved scalar policy; no init/solve/
     # projection is invoked. Incoming primaries are copied verbatim to context.
-    context = _ec_checkpoint_context(st, g, s, populations)
+    context = _ec_checkpoint_context(st, g, s, populations, schedule.radiation)
     populations = _ec_snapshot_check(context, (species = s.species, fields = s.fields))
     context.collection.schedule.phase = phase
     context.collection.initialized[] = s.initialized
@@ -208,7 +223,7 @@ function _empic_coupled_checkpoint_state_locked(st, species)
     D = length(st.g.n)
     _empic_collection_validate_storage(st, species)
     fields = _empic_event_fields(st)
-    wire = _ec_checkpoint_phase_wire(schedule.phase)
+    wire = _ec_checkpoint_phase_wire(schedule.phase, schedule.radiation)
     # Inspect actual flags (including packed chunks), public views and every
     # private phase/report role before the common builder copies any leaves.
     _ec_independent(
@@ -299,8 +314,8 @@ function _restore_empic_coupled_checkpoint_locked!(st, species, s, g::FourierGri
     arrays = vcat(
         _ec_role_arrays((
             proposal,
-            _ec_checkpoint_phase_wire(phase),
-            _ec_checkpoint_phase_wire(candidate),
+            _ec_checkpoint_phase_wire(phase, schedule.radiation),
+            _ec_checkpoint_phase_wire(candidate, schedule.radiation),
         )),
         _empic_event_shadow_arrays(shadow),
     )
