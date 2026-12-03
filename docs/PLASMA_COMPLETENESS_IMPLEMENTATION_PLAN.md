@@ -763,10 +763,11 @@ Adaptive 3D Yee Maxwell and EMPIC now have source for synchronized global
 substeps and regrids preserving linear and Ohmic material regions. Staged
 [persistent adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md) uses
 the committed ion paths for current and Hall induction on a fixed periodic
-hierarchy with prescribed or exact path-derived density. It can replay
-its latest transition from a raw checkpoint or checksummed archive.
-Hosted continuation, interface and refinement oracles, hybrid regrids,
-local time stepping and backend performance remain open.
+domain with prescribed or exact path-derived density. Exact completed-
+state regrids preserve magnetic divergence and flux. Checkpoint schemas
+1–3 replay the latest step or mesh sequence. Hosted continuation,
+interface and refinement oracles, local time stepping and backend
+performance remain open.
 
 - [ ] Add an owned hierarchy of patches, valid/ghost regions, refinement ratios,
   tagging/regridding and covered-cell accounting. Existing `AMRGrid` only stores
