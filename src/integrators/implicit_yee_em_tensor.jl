@@ -108,7 +108,7 @@ function _pyee_tensor_samples(f, knots, x::NTuple{D}, travel, h, a, limit) where
     return nothing
 end
 
-function _pyee_couple!(
+function _pyee_couple_tensor!(
     w::_CompatibleYeeWork{T,D},
     species,
     g::YeeGrid{D,T},

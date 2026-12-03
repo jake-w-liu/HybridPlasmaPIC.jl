@@ -704,7 +704,11 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         w.mean_E[c][index] = (Q(w.old_fields.E[c][index]) + Q(w.endpoint.E[c][index])) / 2
         w.mean_B[c][index] = (Q(w.old_fields.B[c][index]) + Q(w.endpoint.B[c][index])) / 2
     end
-    _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+    if g isa YeeGrid{1}
+        _pyee_couple!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+    else
+        _pyee_couple_tensor!(w, w.old_species, g, st.shape, st.max_orbit_segments)
+    end
     for c = 1:3, index in eachindex(w.current[c])
         value = _from_exact(T, w.exact_current[c][index])
         isfinite(value) || throw(_CompatibleYeeTrialError(:current_range))
