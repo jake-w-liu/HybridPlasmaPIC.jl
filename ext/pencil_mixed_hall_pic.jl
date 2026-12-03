@@ -10,7 +10,7 @@ struct _MixedPencilPICState{T,F,P,R}
     report::Union{Nothing,NamedTuple}
 end
 
-struct _DistributedMixedHallPIC{O,M,W,L,C,R,S} <: HybridPlasmaPIC.AbstractModel
+struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape} <: HybridPlasmaPIC.AbstractModel
     op::O
     physics::M
     work::W
@@ -18,10 +18,11 @@ struct _DistributedMixedHallPIC{O,M,W,L,C,R,S} <: HybridPlasmaPIC.AbstractModel
     settings::C
     reservoir::R
     state::Base.RefValue{S}
+    shape::A
 end
 
-function _mixed_pencil_pic_moments(op, species, layout, floor)
-    moments = _mixed_pencil_particle_moments(op, species, layout)
+function _mixed_pencil_pic_moments(op, species, layout, floor; shape = HybridPlasmaPIC.CIC())
+    moments = _mixed_pencil_particle_moments(op, species, layout; shape)
     HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "complete ion moments") do
         density = parent(moments.n)
         all(x -> x >= floor, density) ||
@@ -73,13 +74,15 @@ function _mixed_pencil_pic_totals(species, op)
 end
 
 """
-    distributed_mixed_hall_pic(op, physics, species, B; pressure=nothing,
+    distributed_mixed_hall_pic(op, physics, species, B; shape=CIC(), pressure=nothing,
                                electron_inflow_pressure=nothing, sources=nothing, ...)
 
-Initialize a rank-owned D2/D3 Hall PIC state. Ion seeds are detached and routed
-to their physical pencils. The initial magnetic field is projected, and ion
-moments and Ohm fields are set from the synchronized particles. Supply stored
-pressure and inflow pressures for evolving electrons. The two x faces absorb
+Initialize a rank-owned D2/D3 Hall PIC state. Use the same `CIC()` or `TSC()`
+shape on each rank. It folds at physical x endpoints and wraps transversely.
+Ion seeds are detached and routed to their lower-cell owners. The initial
+magnetic field is projected, and ion moments and Ohm fields are set from
+the synchronized particles. Supply stored pressure and inflow pressures for
+evolving electrons. The two x faces absorb
 outgoing particle centers and have independent magnetic and thermal conditions.
 The transverse dimensions are periodic. Supply explicit source records and a
 reservoir seed to inject ions. See `docs/DISTRIBUTED_MIXED_HALL_PIC.md`.
@@ -89,6 +92,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     physics::HybridPlasmaPIC.HybridModel,
     species,
     B;
+    shape = HybridPlasmaPIC.CIC(),
     pressure = nothing,
     electron_inflow_pressure = nothing,
     targets = ((zero(T), zero(T)), (zero(T), zero(T))),
@@ -112,6 +116,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
 ) where {D,T}
     requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol, maxiter)
     config = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+        _pencil_require_particle_shape(shape, true)
         closure = physics.closure
         if pressure === nothing
             closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&
@@ -139,7 +144,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             )
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         controls = HybridPlasmaPIC._mixed_projection_controls(T, requested_settings...)
-        floor, controls, closure
+        floor, controls, closure, _pencil_shape_tag(shape)
     end
     floor, controls = config[1], config[2]
     init_options = (
@@ -180,7 +185,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         max_draws,
     )
     reservoir_phase = _mixed_pencil_reservoir_initial(reservoir, particles, op)
-    moments = _mixed_pencil_pic_moments(op, particles, layout, floor)
+    moments = _mixed_pencil_pic_moments(op, particles, layout, floor; shape)
     B_owned, pe_owned = HybridPlasmaPIC._mpi_collective_stage(
         op.comm,
         _MIXED_PENCIL_PIC,
@@ -206,7 +211,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     ) do
         snapshot =
             _MixedPencilPICState(zero(T), 0, fields, particles, totals, reservoir_phase, nothing)
-        _DistributedMixedHallPIC(op, physics, work, layout, settings, reservoir, Ref(snapshot))
+        _DistributedMixedHallPIC(op, physics, work, layout, settings, reservoir, Ref(snapshot), shape)
     end
 end
 
@@ -369,7 +374,7 @@ end
 function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     op, physics, work, old = sim.op, sim.physics, sim.work, sim.state[]
     T = typeof(old.time)
-    h, time, step, floor = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+    h, time, step, floor, shape = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
         isfinite(dt) && dt >= zero(dt) || throw(
             ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"),
         )
@@ -379,13 +384,13 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
             throw(ArgumentError("mixed Hall PIC nonzero timestep disappears in grid precision"))
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
         if iszero(h)
-            return h, old.time, old.step, floor
+            return h, old.time, old.step, floor, sim.shape
         end
         HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
         time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
         time > old.time ||
             throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
-        return h, time, step, floor
+        return h, time, step, floor, sim.shape
     end
     iszero(h) && return sim
     reservoir = sim.reservoir
@@ -404,7 +409,7 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     pressure = pe === nothing ? nothing : (out = pe, input = f.pe)
     field = _mixed_pencil_advance!(B, f.B, f.n, f.ui, physics, op, work, h, sim.settings, pressure)
     force = _mixed_pencil_hall_electric!(B, f.n, f.ui, physics, op, work.sat.hall; pressure = pe)
-    gathered = _mixed_pencil_gather_particles(op, old.species, sim.layout, force.E, B)
+    gathered = _mixed_pencil_gather_particles(op, old.species, sim.layout, force.E, B; shape)
     retained, transport = HybridPlasmaPIC._mpi_collective_stage(
         op.comm,
         _MIXED_PENCIL_PIC,
@@ -417,7 +422,7 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
         _mixed_pencil_reservoir_inject(reservoir, plan, retained, h, op)
     candidate = injection === nothing ? retained : injection.particles
     moved = _mixed_pencil_migrate_particles(op, candidate, sim.layout)
-    moments = _mixed_pencil_pic_moments(op, moved, sim.layout, floor)
+    moments = _mixed_pencil_pic_moments(op, moved, sim.layout, floor; shape)
     fields = _mixed_pencil_pic_fields(B, moments, physics, op, work, pe)
     totals, report = _mixed_pencil_pic_receipt(transport, moved, old, field, injection, op)
     reservoir_phase = plan === nothing ? nothing : plan.phase

@@ -1,5 +1,5 @@
 # Mixed Hall particle storage uses the same rank table and byte transport as
-# periodic pencil PIC, with the serial mixed CIC boundary and SBP cell volumes.
+# periodic pencil PIC, with the serial folded-x boundary and SBP cell volumes.
 _pencil_particle_comm(op::DistributedMixedShockOperators) = op.comm
 _pencil_particle_boundary(::DistributedMixedShockOperators) = Val(:fold_x)
 
@@ -52,6 +52,7 @@ function _mixed_pencil_particle_preflight(
     context;
     canonical::Bool,
     fields = (),
+    shape = HybridPlasmaPIC.CIC(),
 ) where {D,T}
     return _agree_configuration(op.comm, context) do
         layout isa _PencilPartitionLayout{D} ||
@@ -73,7 +74,10 @@ function _mixed_pencil_particle_preflight(
             end
             _mixed_pencil_preflight(op, (), Tuple(Iterators.flatten(fields)))
         end
-        return Tuple((ps.q, ps.m) for ps in species)
+        factors = Tuple((ps.q, ps.m) for ps in species)
+        canonical || return factors
+        _pencil_require_particle_shape(shape, true)
+        return factors, _pencil_shape_tag(shape)
     end
 end
 
@@ -91,17 +95,24 @@ function _mixed_pencil_migrate_particles(
     return _pencil_migrate(staged, op, layout, context)
 end
 
-function _mixed_pencil_gather_particles(op::DistributedMixedShockOperators, species, layout, E, B)
+function _mixed_pencil_gather_particles(
+    op::DistributedMixedShockOperators,
+    species,
+    layout,
+    E,
+    B;
+    shape = HybridPlasmaPIC.CIC(),
+)
     context = "Distributed mixed Hall particle gather"
     fields = (E, B)
-    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, fields)
+    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, fields, shape)
     electric, magnetic = _pencil_gather_fields(
         fields,
         species,
         op,
         layout,
         context,
-        HybridPlasmaPIC.CIC(),
+        shape,
         Val(true),
     )
     return (; electric, magnetic)
@@ -117,10 +128,11 @@ end
 function _mixed_pencil_particle_moments(
     op::DistributedMixedShockOperators{D,T},
     species,
-    layout,
+    layout;
+    shape = HybridPlasmaPIC.CIC(),
 ) where {D,T}
     context = "Distributed mixed Hall particle moments"
-    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true)
+    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, shape)
     Node = NTuple{D,Int}
     Moments = NTuple{4,_PencilCharge}
     exact = HybridPlasmaPIC._exact_rational
@@ -143,7 +155,7 @@ function _mixed_pencil_particle_moments(
                     ps,
                     (ps.weight,),
                     op,
-                    HybridPlasmaPIC.CIC(),
+                    shape,
                     Val(:fold_x),
                     marker_velocity,
                 ) do node, weight, velocity

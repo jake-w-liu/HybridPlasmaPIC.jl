@@ -26,14 +26,18 @@ op = distributed_mixed_shock_operators((9, 8), (1.0, 1.0))
 B = ntuple(_ -> distributed_field(op), 3)
 fill!(parent(B[3]), 0.25)
 physics = HybridModel(IsothermalElectrons(0.1); nfloor = 1e-6)
-sim = distributed_mixed_hall_pic(op, physics, local_ions, B)
+sim = distributed_mixed_hall_pic(op, physics, local_ions, B; shape=TSC())
 step!(sim, 1e-4)
 state = mixed_hall_pic_state(sim)
 ```
 
 The constructor detaches the seed particles, routes them to their owners,
 projects the initial magnetic field, and recovers the ion moments and the
-Ohm fields. Use `EvolvingElectrons` with an independent positive `pressure`
+Ohm fields. Use `shape=CIC()` (default) or `shape=TSC()` consistently
+on every rank. The shape governs each field gather and ion moment deposit.
+Both shapes retain lower-cell ownership, fold the stencil onto the two
+physical x endpoints, and wrap across the transverse seams.
+Use `EvolvingElectrons` with an independent positive `pressure`
 pencil and a pair of `electron_inflow_pressure` values to evolve electron
 pressure. The magnetic `targets` and `sat_speeds`, interior
 `electron_conductivity`, and boundary `electron_thermal_bath` use the
@@ -85,8 +89,8 @@ A birth that reaches a face before the endpoint also contributes to
 
 Call `save_mpi_checkpoint(dir, sim)` and `load_mpi_checkpoint!(sim, dir)`
 collectively on the simulation's communicator. The destination simulation must
-match the saved grid precision, geometry, electron closure, projection
-and boundary controls, and ordered species charge and mass values. Its
+match the saved particle shape, grid precision, geometry, electron closure,
+projection and boundary controls, and ordered species charge and mass values. Its
 prior time, fields and local particle counts can differ.
 
 The default restore requires matching physical pencils. Use
@@ -104,13 +108,14 @@ The checkpoint stores the accepted magnetic field, evolved pressure
 when configured, owned particle records, clock, and exact last field,
 thermal, and ion work and exit report. It also stores the exact global
 ion inventory. A synchronized step-zero state has no last report.
-Schemas 1 and 2 retain the existing thermal policies with absorption and
-injection, respectively. With capped field-aligned electron conduction,
-schemas 3 and 4 also bind the aligned coefficients and preserve the exact
-conductive and boundary heat receipts. The workspace uses neighboring
-planes from the destination pencil geometry.
+CIC uses schemas 1–4. Schemas 1 and 2 cover absorption and injection,
+respectively. Schemas 3 and 4 also bind the capped field-aligned
+coefficients and preserve the exact conductive and boundary heat receipts.
+TSC uses schemas 5–8 in the same order and binds the folded-x stencil
+policy. Same-layout and repartitioned restore use the same manifest and
+rank checksums.
 [Aligned thermal law](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
-Both injection schemas store the reservoir configuration, exact elapsed
+Injection records store the reservoir configuration, exact elapsed
 source time, carry and IDs. Continuation uses the bound Xoshiro runtime.
 The reader recomputes the
 last birth counts from exact elapsed face flux, verifies global ID
@@ -134,6 +139,7 @@ should cover independent
 one-rank/serial comparisons, unequal-width and corner migration, exit at
 the endpoint, invariant birth samples across rank layouts, exact particle
 and thermal ledgers, an oblique aligned-heat front across an unequal
-pencil boundary, checkpoint continuation on the same or changed
-layout with each checkpoint policy and closure, rejection of corrupted or
-mismatched checkpoints, late collective rollback and complete-call cost.
+pencil boundary, TSC gathers and moments at both x endpoints and across
+transverse owner boundaries, checkpoint continuation on the same or changed
+layout with each shape and closure, rejection of corrupted or mismatched
+checkpoints, late collective rollback and complete-call cost.
