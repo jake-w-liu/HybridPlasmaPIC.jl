@@ -127,7 +127,9 @@ function adaptive_evaluate_lane(K, root, out, lane, model_factory)
             println("point lane=$lane round=$round tick=$t z=$z elapsed=$dt")
             flush(stdout)
         end
-        write(joinpath(out, "done_$round.sha256"), bytes2hex(sha256(buf)) * "\n")
+        done = joinpath(out, "done_$round.sha256")
+        write(done * ".partial", bytes2hex(sha256(buf)) * "\n")
+        mv(done * ".partial", done)
     end
     error("too many coordinator rounds")
 end
