@@ -150,6 +150,24 @@ The receipt also includes `iterations`, `spatial_evaluations`,
 `max_residual` and the exact `tolerance`. Coupled ion motion requires its
 own deposition, force and work pairing.
 
+## Live-ion coupling plan
+
+The next spatial interface takes a path-deposited ion edge current
+`j_i` and reconstructs `J_i` with the same lifted Whitney basis as
+the total current. Use `E = ((J − J_i) × B)/nq` and require a positive
+charge density on every active leaf. The paired quadrature must give
+`∫J·E = ∫J_i·E`, since `(J − J_i)·E = 0` pointwise. This identity
+is the acceptance control for equal and opposite magnetic and ion work.
+
+The coupled step must use the accepted particle paths for both the
+current and field gather. Check ion charge continuity at the two
+endpoints and recompute the work and nonlinear residual from those same
+paths before publication. A rejected solve must preserve the accepted
+particles, fields and clock. Restart requires the accepted phase and
+all closure and topology data. Validate the uniform reduction,
+coarse/fine crossings, empty-leaf rejection and checkpoint continuation
+before adding regridding or other boundary and electron closures.
+
 ## Qualification
 
 Source review covers the exact mass and cubature derivation, free-edge and PEC
