@@ -46,6 +46,7 @@ function _empic1d_ngp_macro_continuity(
     ik = only(g.ik)
     iszero(first(ik)) ||
         throw(ArgumentError("one-sided NGP macro requires a derivative with zero DC"))
+    _ec_charge!(meter, :report_cells, Base.checked_mul(2, n))
     z = zero(_EMPIC1DNGPQ)
     delta = map((a, b) -> Q(b) - Q(a), rho0, rho1)
     jump_delta = fill(z, n)
@@ -89,7 +90,6 @@ function _empic1d_ngp_macro_continuity(
     isequal(carried, rho1) && jump_delta == delta ||
         throw(ArgumentError("one-sided NGP macro endpoint charge does not telescope"))
 
-    _ec_charge!(meter, :report_cells, Base.checked_mul(2, n))
     charge_hat = _empic1d_jump_spectrum(delta, g, meter)
     impulse_hat = _empic1d_jump_spectrum(impulse, g, meter)
     observed = _empic1d_ngp_macro_range(ik, charge_hat, impulse_hat)

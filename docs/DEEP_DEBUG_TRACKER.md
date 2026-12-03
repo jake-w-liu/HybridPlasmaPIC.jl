@@ -263,12 +263,17 @@ paper scratch branch names, preserving original tips, reflogs and
 worktree status. Three redundant clean source workers were removed
 after pinning their exact trees. The only locally named branch is now
 `main`. Unique historical work remains recoverable for reconciliation.
-The original checkout still holds its local changes. The receipts are
+The active original checkout still holds its local changes. The exact
+tracked and untracked files are pinned by the local recovery ref
+`refs/archive/hpic-primary-working-state-20261204`. The receipts are
 `retired-compiler-and-diagnostic-preflights-20261204.jsonl`,
 `archived-historical-local-branch-names-20261204.jsonl`,
 `archived-paper-scratch-branch-names-20261204.jsonl` and
 `removed-staged-source-worktrees-20261204.jsonl` under the primary
-Git directory's `workspace-cleanup/`.
+Git directory's `workspace-cleanup/`. The old CUDA hybrid integration
+branch was retired after matching production and checkpoint source and
+checking the factory's updated scalar-indexing policy. Its receipt is
+`retired-resident-cuda-branch-20261204.json`.
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 [Paper integration CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736).
@@ -307,6 +312,7 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Planar charge jump and NGP ownership | `bcc73fab` and `8987b11a` implement the zero-duration longitudinal current impulse. `401e7ec3` exports the localizer. `ad9942ba` and `feda3c37` compose the one-sided Euler–Heun and jump phases, including the physical mean current, exact work and metered localization and state receipts. | Whole-macro scheduling, checkpoint continuation and direct hosted physics and resource checks remain open. [Smooth candidate](EMPIC_COUPLED_ERROR_CONTROL.md#one-sided-smooth-ngp-candidate). |
 | Detached planar NGP macro | `87e38074` and `557cb7a0` add a whole-boundary candidate with a shared meter for retries and exact source and represented clocks. It carries outgoing ownership through ordered smooth intervals and jump groups and checks work and resource totals. | The persistent common-clock and nominal-deadline models now consume this macro. Direct event, deadline and resource qualification remain open. [Planar controller guide](EMPIC_COUPLED_ERROR_CONTROL.md). |
 | Persistent planar NGP | The synchronous periodic D1 model uses full-time particle and field storage. It validates the outgoing phase against the shared work cap before publishing and replays the latest macro from its predecessor in raw and archive schema 1. Schema 2 replays fixed exact species deadlines and decision receipts. Schema 3 retains future proposal changes and reconstructs the last macro using its historical admission and pending deadlines. | Source reviewed. Sampled adaptive cadence, source intersections, restart across FFT plans, independent event and deadline oracles and resource measurements remain open. [Persistent NGP](EMPIC_COUPLED_ERROR_CONTROL.md#persistent-synchronous-planar-ngp). |
+| Planar macro continuity | The optional live diagnostic replays the accepted macro under its historical schedule and verifies the full charge change against every represented smooth and jump impulse. It observes the original Fourier range and reports the DC and Nyquist components separately. | Source reviewed. Independent endpoint sums, alternating and cancelling jumps, replay and observational budget rollback remain open. [Continuity observation](EMPIC_COUPLED_ERROR_CONTROL.md#observe-the-complete-macro-continuity). |
 | Planar macro load order | The first macro preflight failed to load on both Julia versions because it loaded the rejection method before the coupled controller defined its exception type. [Hosted logs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47169823068). | The module now loads the macro after the coupled controller and before the persistent models. Hosted requalification is pending. |
 | Planar calendar inference and heat-row arithmetic | After the load-order fix, the Julia 1.12.7 preflight passed 284 of 286 assertions, including all nine Aqua checks. JET reported 88 total and one package-located finding at the nominal budget call. [Compiler log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47176484077/job/144503644897). | The following candidate binds the proposal and decision rows before budget checks and uses typed elementwise heat addition. The zero package-finding requirement and cap of 86 remain in force. |
 | Julia 1.12 compiler cap | Preflight `866c4c58` passed on latest Julia with 79 overall JET reports. Julia 1.12.7 reported 88 overall against the existing maximum of 86. Both runtimes had zero package-located findings. The existing ionization regressions passed on both runtimes. | `86814227` binds the reported planar and reaction code to its actual array and replay types. [Measured compiler checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47164025867) · [Ionization checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47164036739) · [Follow-up compiler run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47166337127). |
