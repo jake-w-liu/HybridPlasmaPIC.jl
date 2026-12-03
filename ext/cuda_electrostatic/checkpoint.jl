@@ -13,6 +13,9 @@ const _CES_PAYLOAD_KEYS = (
     :runtime,
 )
 
+_ces_schema(::_CH.CIC) = 1
+_ces_schema(::_CH.TSC) = 2
+
 function _ces_check_multiplier(st)
     dx, expected = _ces_metadata(st.g.n, st.g.L)
     isequal(dx, st.g.dx) &&
@@ -25,7 +28,7 @@ end
 function _ces_host_state(s, st)
     _ch_keys(s, _CES_PAYLOAD_KEYS)
     s.integrator === :cuda_electrostatic_d1 &&
-        s.schema === 1 &&
+        s.schema === _ces_schema(st.shape) &&
         s.phase === :synchronized_integer ||
         throw(ArgumentError("unsupported CUDA electrostatic checkpoint family, schema or phase"))
     typeof(s.configuration) === typeof(st.configuration) &&
@@ -91,7 +94,7 @@ function _ces_snapshot_locked(st, species)
         multiplier = _ces_check_multiplier(st)
         saved = (
             integrator = :cuda_electrostatic_d1,
-            schema = 1,
+            schema = _ces_schema(st.shape),
             configuration = st.configuration,
             poisson_multiplier = multiplier,
             phase = :synchronized_integer,

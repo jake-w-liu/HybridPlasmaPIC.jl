@@ -1,16 +1,34 @@
-# Use the same device CIC geometry and separate RNE scalar operations as the
-# resident hybrid. Vlasov–Poisson needs number only, without velocity moments.
-function _ces_deposit!(status, raw, x, weight, L, dx, n, count)
+# Share the native CIC stencil and the canonical scalar TSC basis. Both
+# electrostatic gathers and the number scatter traverse this same support.
+@inline function _ces_stencil(::_CH.CIC, x, L, dx, n)
+    stencil, valid = _ch_stencil(x, L, dx, n)
+    return stencil[1], valid
+end
+
+@inline function _ces_stencil(::_CH.TSC, x, L, dx, n)
+    s = _CH._periodic_cell_position(x, L, dx)
+    lower = floor(s)
+    invalid = (0, (0.0, 0.0, 0.0))
+    isfinite(s) && 0 <= lower <= n || return (invalid, false)
+    base = unsafe_trunc(Int, lower)
+    fraction = CUDA.sub_rn(s, lower)
+    # Match CPU TSC's nearest-even center without rounding s+0.5 into a tie.
+    center = (fraction > 0.5 || (fraction == 0.5 && isodd(base))) ? base + 1 : base
+    center <= n || return (invalid, false)
+    return (center - 1, _CH._tsc_weights(s, center, _CUDARNOps())), true
+end
+
+function _ces_deposit!(status, raw, x, weight, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds stencil, valid = _ch_stencil(x[p], L, dx, n)
+        @inbounds stencil, valid = _ces_stencil(shape, x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing
         end
         @inbounds w = weight[p]
-        base, weights = stencil[1]
-        for o = 1:2
+        base, weights = stencil
+        for o in eachindex(weights)
             factor = weights[o]
             value = CUDA.mul_rn(w, factor)
             if !_ch_supported(factor) ||
@@ -45,12 +63,12 @@ function _ces_accumulate!(status, rho, raw, charge, dx, count)
     return nothing
 end
 
-@inline function _ces_gather(field, x, L, dx, n)
-    stencil, valid = _ch_stencil(x, L, dx, n)
+@inline function _ces_gather(field, x, L, dx, n, shape)
+    stencil, valid = _ces_stencil(shape, x, L, dx, n)
     valid || return (0.0, false)
-    base, weights = stencil[1]
+    base, weights = stencil
     result = 0.0
-    for o = 1:2
+    for o in eachindex(weights)
         node = _CH._wrapped_cell(base + o - 1, n)
         @inbounds value = field[node]
         factor = weights[o]
@@ -61,13 +79,14 @@ end
             return (0.0, false)
         end
         result = CUDA.add_rn(result, product)
+        _ch_supported(result) || return (0.0, false)
     end
-    return (result, _ch_supported(result))
+    return (result, true)
 end
 
-@inline function _ces_velocity(v, Ex, x, kick, L, dx, n)
+@inline function _ces_velocity(v, Ex, x, kick, L, dx, n, shape)
     _ch_zero(kick) && return (v, true)
-    electric, valid = _ces_gather(Ex, x, L, dx, n)
+    electric, valid = _ces_gather(Ex, x, L, dx, n, shape)
     valid || return (0.0, false)
     _ch_zero(electric) && return (v, true)
     delta = CUDA.mul_rn(kick, electric)
@@ -78,11 +97,11 @@ end
     return (value, _ch_supported(value))
 end
 
-function _ces_kick_drift!(status, xnew, vxnew, x, vx, Ex, kick, h, L, dx, n, count)
+function _ces_kick_drift!(status, xnew, vxnew, x, vx, Ex, kick, h, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            half, valid = _ces_velocity(vx[p], Ex, x[p], kick, L, dx, n)
+            half, valid = _ces_velocity(vx[p], Ex, x[p], kick, L, dx, n, shape)
             if !valid
                 _ch_flag!(status, 4, p, 1)
                 return nothing
@@ -106,11 +125,11 @@ function _ces_kick_drift!(status, xnew, vxnew, x, vx, Ex, kick, h, L, dx, n, cou
     return nothing
 end
 
-function _ces_finish_kick!(status, vx, x, Ex, kick, L, dx, n, count)
+function _ces_finish_kick!(status, vx, x, Ex, kick, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            value, valid = _ces_velocity(vx[p], Ex, x[p], kick, L, dx, n)
+            value, valid = _ces_velocity(vx[p], Ex, x[p], kick, L, dx, n, shape)
             if !valid
                 _ch_flag!(status, 4, p, 1)
                 return nothing
