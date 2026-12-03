@@ -106,6 +106,11 @@ the configured maximum diffusivity. Schemas 22–24 replay the paired heat
 transfers and any pending remesh. Hosted nonlinear diffusion and resource
 qualification remain open.
 [Spitzer heat contract](ADAPTIVE_YEE_HYBRID_PIC.md#bounded-spitzer-diffusivity).
+Adaptive composite ES now stages corner-bias activation and removal at
+grounded conductors with zero fixed affine gradient. Schema 18 retains
+the initial electrode reference and uses each physical and remesh
+witness's original corner, displacement and material inputs.
+[Corner bias contract](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#completed-state-corner-voltage-change).
 The published open Hall suite includes SAT damping and reservoir births
 in D2/3 and a two-dimensional width/amplitude sweep. The next source
 candidate checks the same density floor and finite momentum while storing
