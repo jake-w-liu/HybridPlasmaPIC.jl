@@ -1,6 +1,6 @@
 using Test
 
-# HPIC_TEST_GROUP selects one suite group ("1".."11"); unset/"all" runs every group in order.
+# HPIC_TEST_GROUP selects one suite group ("1".."12"); unset/"all" runs every group in order.
 # Groups are contiguous slices rebalanced from measured CI timings; a handful of
 # unmeasured tail files were estimated at 5 min each when choosing boundaries.
 const HPIC_TEST_GROUPS = [
@@ -52,43 +52,6 @@ const HPIC_TEST_GROUPS = [
         include("tps_study_files.jl")...,
         "test_parallel_wave_history.jl",
         "test_oblique_hall_history.jl",
-        "test_migration.jl",
-        "test_migration_storage.jl",
-        "test_migration_storage_mpi.jl",
-        "test_periodic_migration.jl",
-        "test_periodic_migration_mpi.jl",
-        "test_particle_growth.jl",
-        "test_ionization_growth_alias.jl",
-        "test_pencil_decomposition.jl",
-        "test_rank_classification.jl",
-        "test_distributed_fft.jl",
-        "test_deposit.jl",
-        "test_ngp_boundaries.jl",
-        "test_moment_storage.jl",
-        "test_moment_normalization.jl",
-        "test_empic_charge_combination.jl",
-        "test_empic_charge_conservation.jl",
-        "test_empic_nyquist_range.jl",
-        "test_empic_legacy_current_mode.jl",
-        "test_empic_current_combination.jl",
-        "test_hybrid.jl",
-        "test_ohm_scalar_range.jl",
-        "test_original_ideal_faraday_range.jl",
-        "test_evolving_pressure.jl",
-        "test_evolving_pressure_accuracy.jl",
-        "test_evolving_pressure_energy.jl",
-        "test_evolving_pressure_io.jl",
-        "test_transport_electrons.jl",
-        "test_transport_electrons_io.jl",
-        "test_electron_conduction.jl",
-        "test_field_aligned_conduction.jl",
-        "test_flux_limited_conduction.jl",
-        "test_transport_hyperresistivity.jl",
-        "test_transport_hyperresistive_range.jl",
-        "test_transport_source_range.jl",
-        "test_scalar_pressure_range.jl",
-        "transport_hyperresistivity/edge_modes.jl",
-        "test_cgl.jl",
     ],
     [
         "test_cgl_energy_range.jl",
@@ -235,12 +198,54 @@ const HPIC_TEST_GROUPS = [
         "test_jet.jl",
         "test_quality.jl",
     ],
+    [
+        "test_migration.jl",
+        "test_migration_storage.jl",
+        "test_migration_storage_mpi.jl",
+        "test_periodic_migration.jl",
+        "test_periodic_migration_mpi.jl",
+        "test_particle_growth.jl",
+        "test_ionization_growth_alias.jl",
+        "test_pencil_decomposition.jl",
+        "test_rank_classification.jl",
+        "test_distributed_fft.jl",
+        "test_deposit.jl",
+        "test_ngp_boundaries.jl",
+        "test_moment_storage.jl",
+        "test_moment_normalization.jl",
+        "test_empic_charge_combination.jl",
+        "test_empic_charge_conservation.jl",
+        "test_empic_nyquist_range.jl",
+        "test_empic_legacy_current_mode.jl",
+        "test_empic_current_combination.jl",
+        "test_hybrid.jl",
+        "test_ohm_scalar_range.jl",
+        "test_original_ideal_faraday_range.jl",
+        "test_evolving_pressure.jl",
+        "test_evolving_pressure_accuracy.jl",
+        "test_evolving_pressure_energy.jl",
+        "test_evolving_pressure_io.jl",
+        "test_transport_electrons.jl",
+        "test_transport_electrons_io.jl",
+        "test_electron_conduction.jl",
+        "test_field_aligned_conduction.jl",
+        "test_flux_limited_conduction.jl",
+        "test_transport_hyperresistivity.jl",
+        "test_transport_hyperresistive_range.jl",
+        "test_transport_source_range.jl",
+        "test_scalar_pressure_range.jl",
+        "transport_hyperresistivity/edge_modes.jl",
+        "test_cgl.jl",
+    ],
 ]
+# Preserve the unsharded include order when running all tests.
+const HPIC_TEST_ORDER = (1, 2, 12, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+@assert sort!(collect(HPIC_TEST_ORDER)) == eachindex(HPIC_TEST_GROUPS)
 @assert allunique(vcat(HPIC_TEST_GROUPS...))
 
 function _hpic_selected_groups()
     selected = get(ENV, "HPIC_TEST_GROUP", "all")
-    selected == "all" && return eachindex(HPIC_TEST_GROUPS)
+    selected == "all" && return HPIC_TEST_ORDER
     group = tryparse(Int, selected)
     group !== nothing && 1 <= group <= length(HPIC_TEST_GROUPS) && return (group,)
     error(
