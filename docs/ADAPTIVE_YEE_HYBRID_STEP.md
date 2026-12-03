@@ -102,7 +102,7 @@ an unsuccessful inner orbit solve, nonfinite storage, stagnation above
 tolerance or iteration exhaustion rejects the call. The caller's state
 stays untouched.
 
-For repeated evolution and raw restart, use the
+For repeated evolution and checkpoint or archive restart, use the
 [persistent adaptive Yee hybrid model](ADAPTIVE_YEE_HYBRID_PIC.md).
 
 ## Qualification

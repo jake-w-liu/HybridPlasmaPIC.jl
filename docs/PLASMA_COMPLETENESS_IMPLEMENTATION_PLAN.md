@@ -764,9 +764,9 @@ substeps and regrids preserving linear and Ohmic material regions. Staged
 [persistent adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md) uses
 the committed ion paths for current and Hall induction on a fixed periodic
 hierarchy with prescribed density, and can replay its latest transition
-from a raw checkpoint. Hosted continuation, interface and refinement oracles,
-evolving-density hybrid regrids, local time stepping and backend performance
-remain to be qualified or implemented within their respective model scopes.
+from a raw checkpoint or checksummed archive. Hosted continuation,
+interface and refinement oracles, evolving-density hybrid regrids, local
+time stepping and backend performance remain open.
 
 - [ ] Add an owned hierarchy of patches, valid/ghost regions, refinement ratios,
   tagging/regridding and covered-cell accounting. Existing `AMRGrid` only stores
