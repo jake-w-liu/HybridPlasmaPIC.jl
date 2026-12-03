@@ -503,8 +503,18 @@ exactly. Flux is linear between consecutive knots and zero outside them.
 A source's total supplied weight freezes at the last knot, even if its
 final flux is positive. Scalar and profiled sources can share a reservoir.
 
-The two tangential coordinates sample the full chosen face uniformly on
-the keyed midpoint grid and round into the represented face interior.
+The two tangential coordinates sample the full chosen face by default.
+A source can set `patch=((a_lo,a_hi),(b_lo,b_hi))`, where `a` and `b`
+are the two Cartesian tangent axes in increasing order. For example,
+`patch=((1//4,3//4),(0,1))` on the lower x face of a unit box limits
+launches to a strip in y and the full width in z. Each interval must be
+finite, strictly ordered, enclosed by its tangential domain, and contain
+at least one strictly interior coordinate at grid precision. Integer,
+rational, Float32 and Float64 bounds are interpreted exactly. The two
+keyed midpoint draws scale to the source intervals and round inside the
+patch, including when an interval touches a PEC edge or periodic seam.
+Explicit bounds for the whole face use the original full-face path.
+
 The Cartesian `temperature` components are positive thermal energies.
 The inward normal speed follows the flux-weighted half-Maxwellian.
 Tangential speeds follow centered Gaussian components shifted by optional
@@ -514,9 +524,10 @@ refinements, Julia task scheduling or the number of prescribed births.
 
 Let `F(t)` be the exact flux integral from time zero to `t` and let `h`
 be the fixed represented inner duration. The cumulative count per source
-at inner step `k` is `floor(face_area * F(k*h) / weight)`. The full face
-area is the exact product of the two tangential domain lengths. For a
-scalar flux, the formula reduces to `floor(k*h*face_area*flux/weight)`.
+at inner step `k` is `floor(source_area * F(k*h) / weight)`. The area is
+the exact product of the two interval widths, or of the tangential domain
+lengths for a full-face source. For a scalar flux, the formula reduces to
+`floor(k*h*source_area*flux/weight)`.
 The difference from the preceding cumulative count launches as one cohort
 at the inner opening. Knots inside that interval affect its quota without
 creating additional event times. The fractional marker weight remains as
@@ -622,11 +633,15 @@ with their interior opening rules. Schema 14 binds profiled flux knots
 and retains the exact latest inner opening window, both cumulative counts
 and carry for each source. Restore recomputes that schedule and replays
 the opening trace for every inner interval of the latest accepted call.
-Active conductivity keeps the schema 13 envelope around the schema 14
-particle and source state. Scalar-only inflow keeps schema 12 in either
-configuration. Regridding preserves the source clock, physical face area,
-birth ordinals and face samples and redeposits the net collector charge
-on the new mesh.
+Schema 15 records the exact physical bounds of any restricted source patch
+and uses the same opening-window receipt for scalar and profiled sources.
+Restore reconstructs the area and interior rounding from those bounds and
+replays the original keyed positions and velocities. A reservoir that uses
+only full-face sources keeps schema 12 for scalar flux or 14 for profiled
+flux, including explicit full-face bounds. Active conductivity keeps the
+schema 13 envelope around the particle and source state. Regridding
+preserves the source clock, patch geometry, birth ordinals and keyed
+samples and redeposits the net collector charge on the new mesh.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
@@ -635,8 +650,11 @@ grouped retry, capture across refinement, and raw and archive continuation
 remains open. Thermal inflow also needs independent face-position and
 velocity statistics, grouped/single history comparisons, opposing and
 adjacent opening contacts, tied receivers, periodic wraps, late rejection
-and restart qualification. Profiled inflow also needs nonunit-area
-integration controls, multi-knot and terminal-knot steps, mixed profiles
+and restart qualification. Restricted patches also need independent
+area/count and position checks with mixed source types, a periodic tangent,
+a narrow representable interval, regrid, and changed-bound rejection.
+Profiled inflow also needs nonunit-area integration controls, multi-knot
+and terminal-knot steps, mixed profiles
 and scalars, late grouped capacity rejection, and continuation through
 regrid with and without active conductivity. Moving PEC geometry,
 state-dependent emission laws, local time-level stepping, relativistic pushing, and accelerator and

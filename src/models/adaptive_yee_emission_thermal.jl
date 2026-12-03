@@ -17,7 +17,7 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         required = (:population, :axis, :side, :flux, :weight, :temperature)
         source isa NamedTuple &&
             all(k -> haskey(source, k), required) &&
-            all(k -> k in (required..., :drift, :tag), keys(source)) || throw(
+            all(k -> k in (required..., :drift, :tag, :patch), keys(source)) || throw(
             ArgumentError(
                 "thermal inflow source requires population, axis, side, flux, weight and temperature",
             ),
@@ -46,9 +46,12 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
         tag = get(source, :tag, UInt32(0))
         tag isa Integer && 0 <= tag <= typemax(UInt32) ||
             throw(ArgumentError("thermal inflow tag must fit in UInt32"))
-        all(d -> nextfloat(zero(T)) < topology.L[d], _aep_inflow_tangents(axis)) ||
+        a, b = _aep_inflow_tangents(axis)
+        lengths = (topology.L[a], topology.L[b])
+        all(length -> nextfloat(zero(T)) < length, lengths) ||
             throw(ArgumentError("thermal inflow face has no representable tangential interior"))
-        return _AdaptiveYeeThermalSource{T,typeof(flux)}((
+        patch = _aep_thermal_patch(T, get(source, :patch, nothing), lengths)
+        row = _AdaptiveYeeThermalSource{T,typeof(flux)}((
             Int(source.population),
             axis,
             side,
@@ -58,11 +61,46 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
             drift,
             UInt32(tag),
         ))
+        return patch === nothing ? row : merge(row, (; patch))
     end
     return _AdaptiveYeeThermalInflow{T}(seed, max_births, sources)
 end
 
 _aep_inflow_tangents(axis) = axis == 1 ? (2, 3) : axis == 2 ? (1, 3) : (1, 2)
+
+_aep_patched_thermal(::Nothing) = false
+_aep_patched_thermal(inflow) = any(source -> haskey(source, :patch), inflow.sources)
+
+_aep_thermal_patch(::Type{T}, ::Nothing, lengths) where {T} = nothing
+function _aep_thermal_patch(::Type{T}, patch, lengths) where {T}
+    patch isa NTuple{2,NTuple{2,_AycScalar}} ||
+        throw(ArgumentError("thermal inflow patch requires ((a_lo,a_hi),(b_lo,b_hi))"))
+    Q = _exact_rational
+    limits = map(Q, lengths)
+    bounds = map(patch, limits) do interval, limit
+        all(isfinite, interval) ||
+            throw(ArgumentError("thermal inflow patch bounds must be finite"))
+        lo, hi = map(Q, interval)
+        0 <= lo < hi <= limit ||
+            throw(ArgumentError("thermal inflow patch bounds must be strictly ordered within the face"))
+        return (lo, hi)
+    end
+    full_face = map(limit -> (zero(limit), limit), limits)
+    bounds == full_face && return nothing
+    # Nearest rounding either supplies the first allowed coordinate itself or
+    # leaves exactly one adjacent IEEE value to reach the strict interior.
+    interior = map(bounds) do (lo, hi)
+        nearest_lo = _from_exact(T, lo)
+        nearest_hi = _from_exact(T, hi)
+        lo_stored = Q(nearest_lo) > lo ? nearest_lo : nextfloat(nearest_lo)
+        hi_stored = Q(nearest_hi) < hi ? nearest_hi : prevfloat(nearest_hi)
+        Q(lo_stored) <= Q(hi_stored) ||
+            throw(ArgumentError("thermal inflow patch has no strictly interior grid coordinate"))
+        return (lo_stored, hi_stored)
+    end
+    widths = map(interval -> interval[2] - interval[1], bounds)
+    return _AdaptiveYeeThermalPatch{T}(bounds, widths, interior, widths[1] * widths[2])
+end
 
 _aep_thermal_inflow_populations(::Nothing, species) = nothing
 function _aep_thermal_inflow_populations(inflow, species)
@@ -74,9 +112,14 @@ end
 function _aep_thermal_schedule(inflow, topology, step, h)
     lengths = map(_exact_rational, topology.L)
     return map(inflow.sources) do source
-        a, b = _aep_inflow_tangents(source.axis)
         weight = _exact_rational(source.weight)
-        area = lengths[a] * lengths[b]
+        patch = get(source, :patch, nothing)
+        area = if patch === nothing
+            a, b = _aep_inflow_tangents(source.axis)
+            lengths[a] * lengths[b]
+        else
+            patch.area
+        end
         _ye_thermal_channel_schedule(source.flux, weight, step, h, area)
     end
 end
@@ -86,12 +129,20 @@ end
 const _AEP_THERMAL_VELOCITY_SEED = 0x6165705f76656c31
 const _AEP_THERMAL_POSITION_SEED = 0x6165705f706f7331
 
+_aep_thermal_position_uniform(rng) = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
+
 function _aep_thermal_face_position(::Type{T}, rng, length) where {T}
-    u = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
+    u = _aep_thermal_position_uniform(rng)
     point = _from_exact(T, _exact_rational(u) * _exact_rational(length))
     # Interior rounding keeps a full-face sample on its chosen face even
     # when the closest grid value would lie on a tangent wall or seam.
     return clamp(point, nextfloat(zero(T)), prevfloat(length))
+end
+
+function _aep_thermal_patch_position(::Type{T}, rng, origin, width, interior) where {T}
+    u = _aep_thermal_position_uniform(rng)
+    point = _from_exact(T, origin + _exact_rational(u) * width)
+    return clamp(point, first(interior), last(interior))
 end
 
 function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topology) where {T}
@@ -115,8 +166,18 @@ function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topolo
     rng = Random.Xoshiro(_combine_seed(stream, UInt64(draw)))
     lengths = topology.L
     wall = source.side == 1 ? zero(T) : lengths[n]
-    position_a = _aep_thermal_face_position(T, rng, lengths[a])
-    position_b = _aep_thermal_face_position(T, rng, lengths[b])
+    patch = get(source, :patch, nothing)
+    position_a, position_b = if patch === nothing
+        (
+            _aep_thermal_face_position(T, rng, lengths[a]),
+            _aep_thermal_face_position(T, rng, lengths[b]),
+        )
+    else
+        (
+            _aep_thermal_patch_position(T, rng, patch.bounds[1][1], patch.widths[1], patch.interior[1]),
+            _aep_thermal_patch_position(T, rng, patch.bounds[2][1], patch.widths[2], patch.interior[2]),
+        )
+    end
     position = ntuple(d -> d == n ? wall : d == a ? position_a : position_b, 3)
     return (
         population = source.population,
@@ -169,7 +230,7 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
     inflow = model._thermal_inflow
     h = _exact_rational(dt)
     schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, h)
-    if opening_phase && _ye_profiled_thermal(inflow)
+    if opening_phase && (_ye_profiled_thermal(inflow) || _aep_patched_thermal(inflow))
         opening, closing = _ye_thermal_opening_window(step, h)
         return (
             step = step,

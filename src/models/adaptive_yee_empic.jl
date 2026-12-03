@@ -77,13 +77,27 @@ struct _AdaptiveYeeEmissionState{T<:Union{Float32,Float64}}
     opening::Vector{_AdaptiveYeeEmissionEvent{T}}
 end
 
+struct _AdaptiveYeeThermalPatch{T}
+    bounds::NTuple{2,NTuple{2,_CompositeQ}}
+    widths::NTuple{2,_CompositeQ}
+    interior::NTuple{2,NTuple{2,T}}
+    area::_CompositeQ
+end
+
+const _AEP_THERMAL_SOURCE_KEYS = (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag)
 const _AdaptiveYeeThermalSource{T,F} = NamedTuple{
-    (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag),
+    _AEP_THERMAL_SOURCE_KEYS,
     Tuple{Int,Int,Int,F,T,NTuple{3,T},NTuple{2,T},UInt32},
+}
+const _AdaptiveYeePatchedThermalSource{T,F} = NamedTuple{
+    (_AEP_THERMAL_SOURCE_KEYS..., :patch),
+    Tuple{Int,Int,Int,F,T,NTuple{3,T},NTuple{2,T},UInt32,_AdaptiveYeeThermalPatch{T}},
 }
 const _AdaptiveYeeThermalChannel{T} = Union{
     _AdaptiveYeeThermalSource{T,_CompositeQ},
     _AdaptiveYeeThermalSource{T,_YeeLinearThermalFlux},
+    _AdaptiveYeePatchedThermalSource{T,_CompositeQ},
+    _AdaptiveYeePatchedThermalSource{T,_YeeLinearThermalFlux},
 }
 
 struct _AdaptiveYeeThermalInflow{T}
@@ -173,7 +187,9 @@ and retains its signed charge on the collector surface.
 The open policy accepts prescribed emissions and optional thermal inflow
 from the collector. Each thermal flux is constant or a piecewise-linear
 profile `flux=(times=..., values=...)` that is zero outside its knots.
-The exact supplied count launches as one cohort at each inner opening.
+Set `patch=((a_lo,a_hi),(b_lo,b_hi))` on a source to restrict it to a
+rectangle in ascending Cartesian tangential-axis order. The exact supplied
+count uses the source area and launches as one cohort at each inner opening.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 """

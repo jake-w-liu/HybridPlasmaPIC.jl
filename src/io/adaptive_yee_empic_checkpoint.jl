@@ -43,26 +43,40 @@ const _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_thermal_inflow_contact_v12
 const _AEP_PROFILED_THERMAL_INFLOW_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_profiled_thermal_inflow_contact_v14
+const _AEP_PATCHED_THERMAL_INFLOW_MOVER_POLICY =
+    :synchronized_boris_whitney_rt0_patched_thermal_inflow_contact_v15
 
 function _aep_inflow_checkpoint_configuration(inflow)
     profiled = _ye_profiled_thermal(inflow)
-    sources = if profiled
-        map(source -> merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),)), inflow.sources)
+    patched = _aep_patched_thermal(inflow)
+    sources = if profiled || patched
+        map(inflow.sources) do source
+            saved = merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),))
+            patch = get(source, :patch, nothing)
+            return patch === nothing ? saved : merge(saved, (patch = patch.bounds,))
+        end
     else
         inflow.sources
+    end
+    policy = if patched
+        :exact_rectangular_patch_flux_keyed_inner_openings_v1
+    elseif profiled
+        :exact_face_piecewise_linear_flux_keyed_inner_openings_v1
+    else
+        :exact_face_weight_flux_keyed_inner_openings_v1
     end
     return (
         seed = inflow.seed,
         max_births = inflow.max_births,
         sources = deepcopy(sources),
-        policy = profiled ? :exact_face_piecewise_linear_flux_keyed_inner_openings_v1 :
-                 :exact_face_weight_flux_keyed_inner_openings_v1,
+        policy = policy,
         runtime = _collisional_runtime(),
     )
 end
 
 function _aep_checkpoint_mover(model; legacy_open = false)
     inflow = model._thermal_inflow
+    _aep_patched_thermal(inflow) && return _AEP_PATCHED_THERMAL_INFLOW_MOVER_POLICY
     _ye_profiled_thermal(inflow) && return _AEP_PROFILED_THERMAL_INFLOW_MOVER_POLICY
     return inflow !== nothing ?
            (
@@ -194,6 +208,7 @@ function _aep_checkpoint_payload(model)
         field.magnetic,
     )
     version =
+        _aep_patched_thermal(inflow) ? 15 :
         _ye_profiled_thermal(inflow) ? 14 :
         inflow !== nothing ? 12 :
         open ? 11 :
@@ -447,8 +462,11 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     mesh_receipt = dynamic || restitution || legacy_group || extended_wall
     inflow = model._thermal_inflow
     profiled = _ye_profiled_thermal(inflow)
-    legacy_open = open && !profiled && saved.schema_version === (inflow === nothing ? 9 : 10)
+    patched = _aep_patched_thermal(inflow)
+    legacy_open =
+        open && !profiled && !patched && saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
+        patched ? 15 :
         profiled ? 14 :
         inflow !== nothing ? (legacy_open ? 10 : 12) :
         open ? (legacy_open ? 9 : 11) :
