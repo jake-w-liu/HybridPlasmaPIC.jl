@@ -97,7 +97,14 @@ function _ayhym_prepare_regrid(
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
     heat = _ayhym_transfer_heat(old.electron_heat, before.mesh, after.mesh)
-    phase = _ayhym_phase(old.time, old.step, solved, nothing, heat, _ayhym_stationary_diffusion(diffusion))
+    phase = _ayhym_phase(
+        old.time,
+        old.step,
+        solved,
+        nothing,
+        heat,
+        _ayhym_stationary_diffusion(diffusion),
+    )
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
     report = _AYHYMRegridReport(

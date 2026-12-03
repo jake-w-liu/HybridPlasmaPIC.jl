@@ -5,13 +5,17 @@ function _ace_material_work(before, after, source; composed::Bool = false)
     mesh = before.mesh
     K0, K1 = before.operator, after.operator
     e0, e1 = K0.electrode, K1.electrode
-    same_voltage = (e0 === nothing && e1 === nothing) ||
+    same_voltage =
+        (e0 === nothing && e1 === nothing) ||
         (e0 !== nothing && e1 !== nothing && e0.master == e1.master)
     same_load = isequal(K0.neumann_load, K1.neumann_load)
     same_material = isequal(K0.permittivity, K1.permittivity)
-    after.mesh === mesh && K0.permittivity !== nothing && K1.permittivity !== nothing &&
-        (composed || (!same_material && same_load && same_voltage)) ||
-        throw(ArgumentError("adaptive composite dielectric exchange has incompatible original operands"))
+    after.mesh === mesh &&
+        K0.permittivity !== nothing &&
+        K1.permittivity !== nothing &&
+        (composed || (!same_material && same_load && same_voltage)) || throw(
+        ArgumentError("adaptive composite dielectric exchange has incompatible original operands"),
+    )
     u0 = _acq_master_potential(mesh, before.phi)
     u1 = _acq_master_potential(mesh, after.phi)
     e0 === nothing || map!(+, u0, u0, e0.master)
@@ -29,14 +33,16 @@ function _ace_material_work(before, after, source; composed::Bool = false)
         a01 = _acq_apply(K0, u1)
         a10 = _acq_apply(K1, u0)
         c0, c1 = _ace_material_pair(u0, a01), _ace_material_pair(u0, a11)
-        c0 == _ace_material_pair(u1, a00) && c1 == _ace_material_pair(u1, a10) ||
-            throw(ArgumentError("adaptive composite material exchange lost reciprocal Q1 pairing"))
+        c0 == _ace_material_pair(u1, a00) && c1 == _ace_material_pair(u1, a10) || throw(
+            ArgumentError("adaptive composite material exchange lost reciprocal Q1 pairing"),
+        )
         (c1 - c0) / 2
     end
     field_before, field_after = _acq_energy(K0, before.phi), _acq_energy(K1, after.phi)
     field_before == _ace_material_pair(u0, a00) / 2 &&
-        field_after == _ace_material_pair(u1, a11) / 2 ||
-        throw(ArgumentError("adaptive composite material energy differs from the full Q1 potential"))
+        field_after == _ace_material_pair(u1, a11) / 2 || throw(
+        ArgumentError("adaptive composite material energy differs from the full Q1 potential"),
+    )
 
     n0, n1 = K0.neumann_load, K1.neumann_load
     f0 = n0 === nothing ? source.total : source.total - n0
@@ -55,13 +61,16 @@ function _ace_material_work(before, after, source; composed::Bool = false)
     # Symmetry gives ΔU = mean(u)ᵀ(Δr - ΔN) - C and
     # ΔU = Δuᵀ(b - mean(N) + mean(r)) + C for C = u₀ᵀ(K₁ - K₀)u₁/2.
     field_change = field_after - field_before
-    field_change == neumann_work + material_work + electrode_work + residual_work ==
-        source_pairing + reciprocal_voltage + reciprocal_residual + cross ||
-        throw(ArgumentError("adaptive composite dielectric work does not close in both Q1 pairings"))
+    field_change ==
+    neumann_work + material_work + electrode_work + residual_work ==
+    source_pairing + reciprocal_voltage + reciprocal_residual + cross || throw(
+        ArgumentError("adaptive composite dielectric work does not close in both Q1 pairings"),
+    )
 
     electrode_reference_jump = before.electrode_voltage_energy - after.electrode_voltage_energy
-    (composed || electrode_reference_jump == electrode_work) ||
-        throw(ArgumentError("adaptive composite dielectric exchange has a different electrode reference"))
+    (composed || electrode_reference_jump == electrode_work) || throw(
+        ArgumentError("adaptive composite dielectric exchange has a different electrode reference"),
+    )
     exchange = (;
         field_before,
         field_after,
@@ -83,7 +92,8 @@ const _AceMaterialRecord{D} = Union{
 }
 
 function _ace_material_from_record(mesh::CartesianAMRHierarchy{D}, record) where {D}
-    record isa _AceMaterialRecord{D} && !isempty(record) &&
+    record isa _AceMaterialRecord{D} &&
+        !isempty(record) &&
         all(i -> isassigned(record, i), eachindex(record)) ||
         throw(ArgumentError("adaptive composite historical material region layout differs"))
     regions = Dict(record)
@@ -110,8 +120,11 @@ function _ace_material_history(st, old, count)
     legacy = st._material_transition
     legacy !== nothing && 0 < st.step == legacy.before.global_step || return nothing
     regions = _acq_material_regions(old.mesh, legacy.before_permittivity)
-    regions !== nothing ||
-        throw(ArgumentError("adaptive composite historical physical step requires the preceding dielectric"))
+    regions !== nothing || throw(
+        ArgumentError(
+            "adaptive composite historical physical step requires the preceding dielectric",
+        ),
+    )
     return merge(
         deepcopy(legacy.before),
         (
@@ -123,7 +136,14 @@ function _ace_material_history(st, old, count)
 end
 
 function _ace_material_latest(
-    st, before, after_phi, after_solve, report, before_material, after_material, clock,
+    st,
+    before,
+    after_phi,
+    after_solve,
+    report,
+    before_material,
+    after_material,
+    clock,
 )
     return (
         time = clock.time,
@@ -143,21 +163,31 @@ end
 
 function _ace_promote_material(st)
     legacy = st._material_transition
-    legacy isa NamedTuple ||
-        throw(ArgumentError("adaptive composite material promotion requires an isolated transition"))
+    legacy isa NamedTuple || throw(
+        ArgumentError("adaptive composite material promotion requires an isolated transition"),
+    )
     before = legacy.before
     mesh = _camr_rebuild(st.mesh, before.state.refinements)
     old_material = _acq_material_regions(mesh, legacy.before_permittivity)
-    old_material !== nothing ||
-        throw(ArgumentError("adaptive composite material promotion requires the preceding dielectric"))
+    old_material !== nothing || throw(
+        ArgumentError("adaptive composite material promotion requires the preceding dielectric"),
+    )
     old = _ace_prepare_payload(st, before.state; material = old_material)
     clock = (
-        time = before.global_time, step = before.global_step,
-        last_dt = before.last_dt, regrid_count = 0,
+        time = before.global_time,
+        step = before.global_step,
+        last_dt = before.last_dt,
+        regrid_count = 0,
     )
     latest = _ace_material_latest(
-        st, old, legacy.after_phi, legacy.after_solve_report, legacy.report,
-        sort!(collect(old_material); by = first), st._configuration.dielectric_regions, clock,
+        st,
+        old,
+        legacy.after_phi,
+        legacy.after_solve_report,
+        legacy.report,
+        sort!(collect(old_material); by = first),
+        st._configuration.dielectric_regions,
+        clock,
     )
     prefix = NamedTuple{_ACE_MATERIAL_FOLD}(map(_ -> zero(_CompositeQ), _ACE_MATERIAL_FOLD))
     return (count = 1, prefix = prefix, latest = latest, regrid = nothing)
@@ -167,14 +197,15 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
     latest = series.latest
     composed = _ace_profile_series(series)
     changed_material = !isequal(latest.before_material, active_material)
-    changed_boundary = composed &&
-        (!isequal(latest.before_flux, flux) || !isequal(latest.before_corners, corners))
+    changed_boundary =
+        composed && (!isequal(latest.before_flux, flux) || !isequal(latest.before_corners, corners))
     isequal(latest.after_material, active_material) && (changed_material || changed_boundary) ||
         throw(ArgumentError("adaptive composite material series has different active profiles"))
     for witness in (history, series.regrid)
         witness === nothing && continue
         count = witness.transition_count
-        count isa Int && 0 <= count <= series.count &&
+        count isa Int &&
+            0 <= count <= series.count &&
             (count != series.count || isequal(witness.material, active_material)) &&
             (count != series.count - 1 || isequal(witness.material, latest.before_material)) ||
             throw(ArgumentError("adaptive composite historical material differs from its epoch"))
@@ -183,8 +214,9 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
         regrid = series.regrid
         isequal(latest.before_flux, flux) &&
             (regrid === nothing || isequal(regrid.flux, flux)) &&
-            (history === nothing || isequal(history.neumann_flux, flux)) ||
-            throw(ArgumentError("adaptive composite material history has a different Neumann profile"))
+            (history === nothing || isequal(history.neumann_flux, flux)) || throw(
+            ArgumentError("adaptive composite material history has a different Neumann profile"),
+        )
     end
     return nothing
 end
@@ -211,17 +243,31 @@ function set_dielectric_permittivity!(
     try
         oldsource = _ace_ready(st, species)
         material = _acq_material_regions(st.mesh, permittivity)
-        st._material !== nothing && material !== nothing ||
-            throw(ArgumentError("adaptive composite material change needs two active dielectric profiles"))
+        st._material !== nothing && material !== nothing || throw(
+            ArgumentError(
+                "adaptive composite material change needs two active dielectric profiles",
+            ),
+        )
         isequal(material, st._material) && return st
         retained = _ace_has_material_history(st)
-        if _ace_profile_series(st._boundary_series) || (!retained && !iszero(_ace_boundary_count(st)))
+        if _ace_profile_series(st._boundary_series) ||
+           (!retained && !iszero(_ace_boundary_count(st)))
             return _ace_set_profile_series!(
-                st, species, oldsource, material, st.neumann_flux, st.electrode_corners,
+                st,
+                species,
+                oldsource,
+                material,
+                st.neumann_flux,
+                st.electrode_corners,
             )
         end
-        retained || iszero(st.regrid_count) ||
-            throw(ArgumentError("adaptive composite material history requires the original remesh field evidence"))
+        retained ||
+            iszero(st.regrid_count) ||
+            throw(
+                ArgumentError(
+                    "adaptive composite material history requires the original remesh field evidence",
+                ),
+            )
 
         old = st._state::_AdaptiveCompositePhysical{D,T}
         operator = _ace_operator(st, st.mesh; material)
@@ -243,16 +289,30 @@ function set_dielectric_permittivity!(
             prefix = if previous !== nothing
                 _ace_series_totals(previous)
             else
-                legacy isa NamedTuple ||
-                    throw(ArgumentError("adaptive composite material prefix lacks its preceding transition"))
+                legacy isa NamedTuple || throw(
+                    ArgumentError(
+                        "adaptive composite material prefix lacks its preceding transition",
+                    ),
+                )
                 NamedTuple{_ACE_MATERIAL_FOLD}(
                     map(k -> getproperty(legacy.report, k), _ACE_MATERIAL_FOLD),
                 )
             end
-            clock = (time = st.time, step = st.step, last_dt = st.last_dt, regrid_count = st.regrid_count)
+            clock = (
+                time = st.time,
+                step = st.step,
+                last_dt = st.last_dt,
+                regrid_count = st.regrid_count,
+            )
             latest = _ace_material_latest(
-                st, old, state.phi, state.solve_report, report,
-                st._configuration.dielectric_regions, configuration.dielectric_regions, clock,
+                st,
+                old,
+                state.phi,
+                state.solve_report,
+                report,
+                st._configuration.dielectric_regions,
+                configuration.dielectric_regions,
+                clock,
             )
             regrid = previous === nothing ? nothing : previous.regrid
             series = (; count = Base.checked_add(count, 1), prefix, latest, regrid)
@@ -272,7 +332,12 @@ function set_dielectric_permittivity!(
         phi = copy(state.phi)
         _ace_physical_values(st, state, source)
         _ace_phase_check(
-            st, state, history, phase; source, material_regions = configuration.dielectric_regions,
+            st,
+            state,
+            history,
+            phase;
+            source,
+            material_regions = configuration.dielectric_regions,
         )
         _ace_prepared(st, state, species, phi, history; material_transition = transition, series)
         st._material, st._configuration = material, configuration

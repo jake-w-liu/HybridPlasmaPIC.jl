@@ -272,8 +272,10 @@ function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where
 end
 
 function _ace_configuration(
-    st, flux = st.neumann_flux;
-    corners = st.electrode_corners, permittivity_regions = st._material,
+    st,
+    flux = st.neumann_flux;
+    corners = st.electrode_corners,
+    permittivity_regions = st._material,
 )
     st.periodic_neutrality in (:require, :neutralize) &&
         (_camr_has_gauge(st.mesh) || st.periodic_neutrality === :require) ||
@@ -559,7 +561,11 @@ function _ace_source(st, mesh, species, flux = st.neumann_flux)
     )
 end
 function _ace_operator(
-    st, mesh, flux = st.neumann_flux; corners = st.electrode_corners, material = st._material,
+    st,
+    mesh,
+    flux = st.neumann_flux;
+    corners = st.electrode_corners,
+    material = st._material,
 )
     return _acq_data(mesh, st.electrode_gradient, corners, material, flux)
 end
@@ -941,7 +947,8 @@ end
 
 function _ace_series_totals(series)
     prefix, report = series.prefix, series.latest.report
-    fields = _ace_profile_series(series) ? _ACE_PROFILE_FOLD :
+    fields =
+        _ace_profile_series(series) ? _ACE_PROFILE_FOLD :
         _ace_material_series(series) ? _ACE_MATERIAL_FOLD : _ACE_NEUMANN_FOLD
     values = map(k -> getproperty(prefix, k) + getproperty(report, k), fields)
     return NamedTuple{fields}(values)
@@ -975,7 +982,8 @@ function _ace_without_boundary_exchange(energy, phase)
         z = zero(_CompositeQ)
         material_work = get(totals, :material_work, z)
         neumann_work = get(totals, :neumann_work, z)
-        return energy - (material_work + neumann_work + totals.electrode_work + totals.residual_work)
+        return energy -
+               (material_work + neumann_work + totals.electrode_work + totals.residual_work)
     end
     transition = _ace_single_boundary_transition(phase)
     transition === nothing && return energy
@@ -1047,9 +1055,15 @@ function _ace_phase_check(
     transition = _ace_single_boundary_transition(phase)
     material = get(phase, :material_transition, nothing)
     if material !== nothing
-        iszero(phase.regrid_count) && series === nothing && history === nothing &&
-            !haskey(phase, :neumann_transition) && !haskey(phase, :electrode_transition) ||
-            throw(ArgumentError("adaptive composite material transition requires a fixed mesh and boundary profiles"))
+        iszero(phase.regrid_count) &&
+            series === nothing &&
+            history === nothing &&
+            !haskey(phase, :neumann_transition) &&
+            !haskey(phase, :electrode_transition) || throw(
+            ArgumentError(
+                "adaptive composite material transition requires a fixed mesh and boundary profiles",
+            ),
+        )
     end
     transition_step = transition === nothing ? 0 : transition.before.global_step
     if series !== nothing
@@ -1686,7 +1700,13 @@ function _ace_series_regrid(st, count, composed)
 end
 
 function _ace_series_phase(
-    phase, series, history, flux, corners, material_regions, ::Type{T},
+    phase,
+    series,
+    history,
+    flux,
+    corners,
+    material_regions,
+    ::Type{T},
 ) where {T}
     composed = _ace_composed_series(series)
     latest = series.latest
@@ -1861,7 +1881,12 @@ function set_electrode_corners!(
         isequal(profile, previous) && return st
         if _ace_has_material_history(st)
             return _ace_set_profile_series!(
-                st, species, oldsource, st._material, st.neumann_flux, profile,
+                st,
+                species,
+                oldsource,
+                st._material,
+                st.neumann_flux,
+                profile,
             )
         end
         if !iszero(st.regrid_count) || _ace_boundary_count(st) != 0
@@ -1922,10 +1947,14 @@ function set_electrostatic_boundary_profiles!(
         next_corners = _ace_corner_configuration(st.mesh, corners)
         same_flux = isequal(next_flux, st.neumann_flux)
         same_corners = isequal(next_corners, st.electrode_corners)
-        material = permittivity === nothing ?
-            st._material : _acq_material_regions(st.mesh, permittivity)
+        material =
+            permittivity === nothing ? st._material : _acq_material_regions(st.mesh, permittivity)
         if permittivity !== nothing && (st._material === nothing || material === nothing)
-            throw(ArgumentError("adaptive composite material change needs two active dielectric profiles"))
+            throw(
+                ArgumentError(
+                    "adaptive composite material change needs two active dielectric profiles",
+                ),
+            )
         end
         same_material = isequal(material, st._material)
         same_flux && same_corners && same_material && return st
@@ -1935,7 +1964,14 @@ function set_electrostatic_boundary_profiles!(
                 ArgumentError("adaptive composite voltage change needs two active corner profiles"),
             )
         if !same_material || _ace_has_material_history(st)
-            return _ace_set_profile_series!(st, species, oldsource, material, next_flux, next_corners)
+            return _ace_set_profile_series!(
+                st,
+                species,
+                oldsource,
+                material,
+                next_flux,
+                next_corners,
+            )
         end
         return _ace_set_boundary_series!(st, species, oldsource, next_flux, next_corners)
     finally

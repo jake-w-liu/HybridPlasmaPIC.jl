@@ -398,8 +398,12 @@ function _ace_replay_electrode_transition(st, current, phase)
 end
 
 function _ace_prepare_transition_before(
-    st::AdaptiveCompositeElectrostaticPIC{D,T}, phase, before, old_flux;
-    corners = st.electrode_corners, material = st._material,
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    phase,
+    before,
+    old_flux;
+    corners = st.electrode_corners,
+    material = st._material,
 ) where {D,T}
     t, n, h = before.global_time, before.global_step, before.last_dt
     isequal(before.epoch_start_time, zero(T)) &&
@@ -659,8 +663,20 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     source_after = _ace_source(st, mesh, before.species, flux)
     phi = _ace_replay_series_field(st, regrid, mesh, operator, source_after)
     if _ace_material_series(series)
-        _ace_material_check_original_solve(st, before.operator, before.phi, before.solve_report, source_before)
-        _ace_material_check_original_solve(st, operator, phi, regrid.after_solve_report, source_after)
+        _ace_material_check_original_solve(
+            st,
+            before.operator,
+            before.phi,
+            before.solve_report,
+            source_before,
+        )
+        _ace_material_check_original_solve(
+            st,
+            operator,
+            phi,
+            regrid.after_solve_report,
+            source_after,
+        )
     end
     ending = (; mesh, operator, phi)
     kinetic = _kinetic_energy_rational(before.species)
@@ -818,9 +834,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     if series_mode
         append!(incoming, _ace_series_arrays(saved.neumann_series, st; composed))
     elseif material_series
-        append!(
-            incoming, _ace_material_series_arrays(_ace_series(saved), st; composed),
-        )
+        append!(incoming, _ace_material_series_arrays(_ace_series(saved), st; composed))
     elseif mode === :single
         append!(incoming, _ace_transition_arrays(saved.neumann_transition, st))
     elseif mode === :voltage
@@ -904,7 +918,15 @@ function _ace_restore_locked!(
     voltage = get(phase, :electrode_transition, nothing)
     material_transition = get(phase, :material_transition, nothing)
     _ace_prepared(
-        st, current, prepared, public_phi, history; transition, series, voltage, material_transition,
+        st,
+        current,
+        prepared,
+        public_phi,
+        history;
+        transition,
+        series,
+        voltage,
+        material_transition,
     )
     for (destination, replacement) in zip(species, prepared)
         _publish_particle_replacement!(destination, replacement)

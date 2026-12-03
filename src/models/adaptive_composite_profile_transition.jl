@@ -18,15 +18,21 @@ end
 
 function _ace_profile_admission(st)
     existing = st._boundary_series
-    legacy = st._material_transition === nothing ? _ace_legacy_boundary(st) : st._material_transition
+    legacy =
+        st._material_transition === nothing ? _ace_legacy_boundary(st) : st._material_transition
     count = existing === nothing ? Int(legacy !== nothing) : existing.count
-    folded = existing === nothing ? (legacy === nothing ? (;) : legacy.report) : _ace_series_totals(existing)
+    folded =
+        existing === nothing ? (legacy === nothing ? (;) : legacy.report) :
+        _ace_series_totals(existing)
     values = map(k -> get(folded, k, zero(_CompositeQ)), _ACE_PROFILE_FOLD)
     prefix = NamedTuple{_ACE_PROFILE_FOLD}(values)
     regrid = existing === nothing ? nothing : existing.regrid
     if !iszero(st.regrid_count)
-        regrid isa NamedTuple && regrid.before !== nothing ||
-            throw(ArgumentError("adaptive composite profile history requires the original remesh field evidence"))
+        regrid isa NamedTuple && regrid.before !== nothing || throw(
+            ArgumentError(
+                "adaptive composite profile history requires the original remesh field evidence",
+            ),
+        )
         witness = merge(
             regrid,
             (
@@ -44,13 +50,20 @@ function _ace_profile_admission(st)
 end
 
 function _ace_set_profile_series!(
-    st::AdaptiveCompositeElectrostaticPIC{D,T}, species, oldsource, material, flux, corners,
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    species,
+    oldsource,
+    material,
+    flux,
+    corners,
 ) where {D,T}
-    st._material !== nothing && material !== nothing ||
-        throw(ArgumentError("adaptive composite coupled profiles require active dielectric material"))
-    (isequal(corners, st.electrode_corners) ||
-     (corners !== nothing && st.electrode_corners !== nothing)) ||
-        throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
+    st._material !== nothing && material !== nothing || throw(
+        ArgumentError("adaptive composite coupled profiles require active dielectric material"),
+    )
+    (
+        isequal(corners, st.electrode_corners) ||
+        (corners !== nothing && st.electrode_corners !== nothing)
+    ) || throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
     if _camr_has_gauge(st.mesh)
         _acq_neumann_total(st.mesh, flux) == _acq_neumann_total(st.mesh, st.neumann_flux) ||
             throw(ArgumentError("gauged profile change must preserve total outward displacement"))
@@ -90,7 +103,13 @@ function _ace_set_profile_series!(
     phi = copy(state.phi)
     _ace_physical_values(st, state, source; flux)
     _ace_phase_check(
-        st, state, history, phase; source, flux, corners,
+        st,
+        state,
+        history,
+        phase;
+        source,
+        flux,
+        corners,
         material_regions = configuration.dielectric_regions,
     )
     _ace_prepared(st, state, species, phi, history; series)

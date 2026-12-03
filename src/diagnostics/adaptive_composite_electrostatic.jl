@@ -269,8 +269,9 @@ function _ace_boundary_transition_observation(st)
     material = st._material_transition
     if material !== nothing
         state = st._state
-        state === nothing &&
-            throw(ArgumentError("adaptive composite material transition requires a completed state"))
+        state === nothing && throw(
+            ArgumentError("adaptive composite material transition requires a completed state"),
+        )
         return (
             material_transition = (;
                 time = material.before.global_time,
@@ -297,12 +298,14 @@ function _ace_boundary_transition_observation(st)
     if series !== nothing
         latest, regrid = series.latest, series.regrid
         if _ace_profile_series(series)
-            regrid_profile = regrid === nothing ? nothing : (
-                transition_count = regrid.transition_count,
-                flux = regrid.flux,
-                corners = regrid.corners,
-                material = regrid.material,
-            )
+            regrid_profile =
+                regrid === nothing ? nothing :
+                (
+                    transition_count = regrid.transition_count,
+                    flux = regrid.flux,
+                    corners = regrid.corners,
+                    material = regrid.material,
+                )
             return (
                 profile_transition = (;
                     time = latest.time,
@@ -321,10 +324,9 @@ function _ace_boundary_transition_observation(st)
             )
         end
         if _ace_material_series(series)
-            last_regrid = regrid === nothing ? nothing : (
-                transition_count = regrid.transition_count,
-                material = regrid.material,
-            )
+            last_regrid =
+                regrid === nothing ? nothing :
+                (transition_count = regrid.transition_count, material = regrid.material)
             return (
                 material_transition = (;
                     time = latest.time,
