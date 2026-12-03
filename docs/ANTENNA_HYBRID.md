@@ -149,6 +149,23 @@ A zero curl yields an inactive source. Positive steps require an advancing
 represented clock. The ordinary hybrid stability guidance applies to the
 hybrid stages.
 
+### Supply power to the finite reservoir
+
+Set `reservoir_power=P` with a finite reservoir to supply a constant
+nonnegative energy per unit source time. Before the midpoint source,
+the reservoir receives exactly `P*(t_after-t_before)` on the represented
+source clock. The midpoint then exchanges magnetic work from that
+replenished energy, retaining the original signed coupling envelope and
+polarity rule. The supply changes neither the field directly nor the
+previously accepted ion phase. A zero-curl antenna may accumulate supply
+while the field source stays inactive.
+
+`last_reservoir_supply` and `cumulative_reservoir_supply` report the exact
+external input. `reservoir_change` is cumulative supply minus cumulative
+magnetic work. Adding the initial energy gives the available reservoir
+energy. A failed step leaves the accepted source clock and supply intact.
+Omitted or zero power keeps the original diagnostics and restart formats.
+
 ## Persistence
 
 `save_checkpoint(path, st, ions)` and `archive_run(path, st, ions; rng_seed=...)`
@@ -171,9 +188,17 @@ represented curl, and the last accepted pre-source field and midpoint receipt
 when active. A timed reservoir also stores its prescribed envelope. Restore
 replays the last magnetic source operation in scratch storage, checks its
 endpoint against the saved field, and restores the accepted phase and ledger.
+Positive supply uses schemas 7 and 8 for the same closure families. Restore
+binds the exact power and reconstructs the replenishment from the validated
+source clock before replaying the midpoint. The old reservoir schemas remain
+available with zero power.
 The archive uses the checksummed container and records `rng_seed` as provenance.
 
 Independent runtime checks of energy transfer, source refinement, late step
 rollback and raw/archive continuation remain open for the finite reservoir.
+Supply qualification should check a dormant zero-curl model, an initially
+empty active reservoir, variable represented time increments, signed envelope
+work, a late failed step, and raw and archive continuation with changed-power
+rejection.
 Direct RF particle forcing, Raycon coupling, radiation, non-scalar closures
 and device backends remain separate capabilities.

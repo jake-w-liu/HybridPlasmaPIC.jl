@@ -90,6 +90,7 @@ const _AntennaReservoirReceipt = @NamedTuple{
 mutable struct _AntennaReservoir{D,T}
     const initial_energy::_AntennaWorkQ
     const initial_polarity::Int8
+    const supply_power::_AntennaWorkQ
     const curl::NTuple{3,Array{T,D}}
     const volume::_AntennaWorkQ
     const norm_squared::_AntennaWorkQ
@@ -105,6 +106,14 @@ function _antenna_reservoir_check_arithmetic(::Type{T}) where {T}
     return nothing
 end
 
+function _antenna_reservoir_quantity(value, name)
+    value isa Union{Integer,Rational,Float16,Float32,Float64} &&
+        isfinite(value) &&
+        _stored_nonnegative(value) ||
+        throw(ArgumentError("$name must be finite and nonnegative"))
+    return _exact_rational(value)
+end
+
 function _antenna_reservoir_configuration(config, ::Type{T}) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
@@ -112,20 +121,22 @@ function _antenna_reservoir_configuration(config, ::Type{T}) where {T}
         haskey(config, :energy) &&
         haskey(config, :polarity) ||
         throw(ArgumentError("antenna reservoir requires energy and polarity"))
-    energy, polarity = config.energy, config.polarity
-    energy isa Union{Integer,Rational,Float16,Float32,Float64} &&
-        isfinite(energy) &&
-        _stored_nonnegative(energy) ||
-        throw(ArgumentError("initial antenna reservoir energy must be finite and nonnegative"))
+    energy = _antenna_reservoir_quantity(config.energy, "initial antenna reservoir energy")
+    polarity = config.polarity
     polarity isa Integer && (polarity == 1 || polarity == -1) ||
         throw(ArgumentError("antenna reservoir polarity must be 1 or -1"))
     _antenna_reservoir_check_arithmetic(T)
-    return (energy = _exact_rational(energy), polarity = Int8(polarity))
+    return (energy = energy, polarity = Int8(polarity))
 end
 
-function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
+function _antenna_reservoir(config, profile, g::FourierGrid{D,T}, power) where {D,T}
+    supply = power === nothing ? zero(_AntennaWorkQ) :
+             _antenna_reservoir_quantity(power, "antenna reservoir power")
     initial = _antenna_reservoir_configuration(config, T)
-    initial === nothing && return nothing
+    if initial === nothing
+        iszero(supply) || throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
+        return nothing
+    end
     mode = map(similar, profile)
     curl!(mode, profile, g)
     all(component -> all(isfinite, component), mode) ||
@@ -134,6 +145,7 @@ function _antenna_reservoir(config, profile, g::FourierGrid{D,T}) where {D,T}
     return _AntennaReservoir(
         initial.energy,
         initial.polarity,
+        supply,
         mode,
         volume,
         volume * _field_square_sum_exact(mode),
@@ -146,6 +158,11 @@ end
 
 _antenna_reservoir_arrays(::Nothing) = ()
 _antenna_reservoir_arrays(r::_AntennaReservoir) = (r.curl..., r.before..., r.staged_before...)
+
+function _antenna_reservoir_supplied(r::_AntennaReservoir, time)
+    power = r.supply_power
+    return iszero(power) ? power : power * _exact_rational(time)
+end
 function _antenna_reservoir_polarity(r::_AntennaReservoir)
     last = r.last
     return last === nothing ? r.initial_polarity : last.polarity_after
@@ -242,7 +259,8 @@ function _antenna_reservoir_map!(
 end
 
 """
-    AntennaHybridStepper(g, model, E_ant; shape=CIC(), envelope=nothing, reservoir=nothing)
+    AntennaHybridStepper(g, model, E_ant; shape=CIC(), envelope=nothing,
+                         reservoir=nothing, reservoir_power=nothing)
 
 Drive a periodic `HybridStepper` with a fixed spatial electric antenna profile.
 The profile is an owned copy of three finite grid arrays. Supports CPU Float32
@@ -262,7 +280,9 @@ that source operation, in normalized hybrid units. Set
 `reservoir=(energy=..., polarity=1)` for a finite, reciprocal magnetic source.
 Its signed amplitude couples to the magnetic mode through implicit midpoint,
 and the represented field work debits its nonnegative energy. The optional
-envelope then sets the signed coupling interval. See [`antenna_work`](@ref).
+envelope then sets the signed coupling interval. Optional nonnegative
+`reservoir_power` supplies energy at the start of each source operation using
+the represented source interval. See [`antenna_work`](@ref).
 """
 struct AntennaHybridStepper{D,T,S<:HybridStepper{D,T}}
     inner::S
@@ -285,6 +305,7 @@ function AntennaHybridStepper(
     shape::ShapeFunction = CIC(),
     envelope = nothing,
     reservoir = nothing,
+    reservoir_power = nothing,
 ) where {D,T}
     T in (Float32, Float64) || throw(ArgumentError("antenna hybrid requires Float32 or Float64"))
     model.closure isa Union{EvolvingElectrons,_ScalarTransportClosure} ||
@@ -298,7 +319,7 @@ function AntennaHybridStepper(
     pulse = _antenna_linear_envelope(envelope, T)
     inner = HybridStepper(g, model, shape, 0)
     profile = map(copy, E_ant)
-    reserve = _antenna_reservoir(reservoir, profile, g)
+    reserve = _antenna_reservoir(reservoir, profile, g, reservoir_power)
     active =
         reserve === nothing ? any(a -> any(!iszero, a), profile) : !iszero(reserve.norm_squared)
     return AntennaHybridStepper(
@@ -405,11 +426,17 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
     B = inner.fields.B
     old = st._work[]::_AntennaHybridWork
     before = _antenna_magnetic_energy(B, inner.g)
-    factor = _antenna_scale(st._envelope, st._source_clock[][1], dt)
+    opening_time = st._source_clock[][1]
+    factor = _antenna_scale(st._envelope, opening_time, dt)
     reservoir = st._reservoir
     after = if reservoir !== nothing
         foreach(copyto!, reservoir.staged_before, B)
         energy = reservoir.initial_energy - old.total
+        if !iszero(reservoir.supply_power)
+            opening = energy + _antenna_reservoir_supplied(reservoir, opening_time)
+            opening >= 0 || throw(ArgumentError("antenna reservoir opening energy cannot be negative"))
+            energy += _antenna_reservoir_supplied(reservoir, opening_time + dt)
+        end
         magnetic_after, receipt = _antenna_reservoir_map!(
             st._scratch,
             reservoir.staged_before,
@@ -514,10 +541,11 @@ function antenna_work(st::AntennaHybridStepper)
         if reservoir !== nothing
             receipt = reservoir.last
             z = zero(_AntennaWorkQ)
+            supplied = _antenna_reservoir_supplied(reservoir, time)
             work_receipt = merge(
                 work_receipt,
                 (
-                    reservoir_energy = reservoir.initial_energy - work.total,
+                    reservoir_energy = reservoir.initial_energy + supplied - work.total,
                     reservoir_polarity = _antenna_reservoir_polarity(reservoir),
                     last_magnetic_impulse = receipt === nothing ? z : deepcopy(receipt.impulse),
                     last_rounding_work = receipt === nothing ? z :
@@ -525,6 +553,17 @@ function antenna_work(st::AntennaHybridStepper)
                     bounded_rounding = receipt !== nothing && receipt.bounded_rounding,
                 ),
             )
+            if !iszero(reservoir.supply_power)
+                last_supply = supplied - _antenna_reservoir_supplied(reservoir, st._source_time_before[])
+                work_receipt = merge(
+                    work_receipt,
+                    (
+                        reservoir_change = supplied - work.total,
+                        last_reservoir_supply = last_supply,
+                        cumulative_reservoir_supply = supplied,
+                    ),
+                )
+            end
         end
         pulse = st._envelope
         pulse === nothing && return work_receipt

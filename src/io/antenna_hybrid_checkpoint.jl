@@ -16,13 +16,14 @@ const _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS =
 _antenna_envelope_record(e::_AntennaLinearEnvelope) = (times = e.times, gains = e.gains)
 
 function _antenna_reservoir_record(r::_AntennaReservoir)
-    return (
+    record = (
         initial_energy = r.initial_energy,
         initial_polarity = r.initial_polarity,
         curl = r.curl,
         before = r.last === nothing ? nothing : r.before,
         last = r.last,
     )
+    return iszero(r.supply_power) ? record : (; record..., supply_power = r.supply_power)
 end
 
 function _antenna_checkpoint_keys(st::AntennaHybridStepper)
@@ -37,7 +38,13 @@ function _antenna_checkpoint_keys(st::AntennaHybridStepper)
 end
 
 function _antenna_checkpoint_policy(st::AntennaHybridStepper)
-    if st._reservoir !== nothing
+    reservoir = st._reservoir
+    if reservoir !== nothing
+        if !iszero(reservoir.supply_power)
+            return _antenna_hybrid_transport(st) ?
+                   (8, :post_transport_field_powered_reservoir_midpoint) :
+                   (7, :post_field_powered_reservoir_midpoint)
+        end
         return _antenna_hybrid_transport(st) ?
                (6, :post_transport_field_reciprocal_reservoir_midpoint) :
                (5, :post_field_reciprocal_reservoir_midpoint)
@@ -84,7 +91,9 @@ function _validate_antenna_reservoir_checkpoint(
     reservoir::_AntennaReservoir{D,T},
 ) where {D,T}
     record = s.reservoir
-    expected = (:initial_energy, :initial_polarity, :curl, :before, :last)
+    powered = !iszero(reservoir.supply_power)
+    base = (:initial_energy, :initial_polarity, :curl, :before, :last)
+    expected = powered ? (base..., :supply_power) : base
     _validate_checkpoint_container(record, expected)
     keys(record) == expected &&
         record.initial_energy isa _AntennaWorkQ &&
@@ -94,8 +103,15 @@ function _validate_antenna_reservoir_checkpoint(
         isequal(record.curl, reservoir.curl) ||
         throw(ArgumentError("antenna checkpoint reservoir configuration or stored curl differs"))
 
-    energy = reservoir.initial_energy - s.work.previous
-    energy >= 0 && reservoir.initial_energy >= s.work.total ||
+    if powered
+        record.supply_power isa _AntennaWorkQ && record.supply_power == reservoir.supply_power ||
+            throw(ArgumentError("antenna checkpoint reservoir supply power differs"))
+    end
+    opening_supply = _antenna_reservoir_supplied(reservoir, s.source_time_before)
+    closing_supply = _antenna_reservoir_supplied(reservoir, first(s.source_clock))
+    opening = reservoir.initial_energy + opening_supply - s.work.previous
+    energy = reservoir.initial_energy + closing_supply - s.work.previous
+    opening >= 0 && energy >= 0 && reservoir.initial_energy + closing_supply >= s.work.total ||
         throw(ArgumentError("antenna checkpoint reservoir energy is negative"))
     if s.inner.step == 0 || !st._active
         record.before === nothing && record.last === nothing ||
