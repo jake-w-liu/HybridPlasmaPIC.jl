@@ -191,10 +191,10 @@ function _tah_run_wall_drift(
     h::_CompositeQ,
     max_wall_contacts::Integer,
     law,
+    budget::_TAHDriftPoint = _tah_drift_anchor_budget(mesh),
 ) where {T}
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
-    budget = _tah_drift_anchor_budget(mesh)
     incoming = map(x -> _from_exact(T, x), v)
     remaining = h
     events = _tah_drift_events(T, law)
