@@ -40,18 +40,31 @@ struct WaveState
     E::Vector{ComplexF64}
     vb::Vector{Float64}
     gb::Matrix{ComplexF64}    # weighted beam modes; no extra velocity spacing
-    function WaveState(ss::Vector{Population}, k0, frame, E, vb, gb)
+    function WaveState(populations::AbstractVector{Population}, k0, frame, E, vb, gb)
+        ss = if populations isa Vector{Population}
+            populations
+        else
+            indices = axes(populations, 1)
+            selected = Vector{Population}(undef, Int(length(indices)))
+            for (j, i) in enumerate(indices)
+                selected[j] = populations[i]
+            end
+            selected
+        end
+        harmonics = Int(length(E))
+        for s in ss
+            size(s.g, 2) == harmonics || throw(ArgumentError("inconsistent population harmonics"))
+        end
         !isempty(ss) &&
             !isempty(E) &&
-            size(gb) == (length(vb), length(E)) &&
-            all(s -> size(s.g, 2) == length(E), ss) &&
+            size(gb) == (length(vb), harmonics) &&
             isfinite(k0) &&
             k0 > 0 &&
             isfinite(frame) &&
             all(isfinite, E) &&
             all(isfinite, vb) &&
             all(isfinite, gb) || throw(ArgumentError("invalid modes/beam"))
-        return new(ss, k0, frame, copy(E), copy(vb), copy(gb))
+        return new(ss::Vector{Population}, k0, frame, copy(E), copy(vb), copy(gb))
     end
 end
 

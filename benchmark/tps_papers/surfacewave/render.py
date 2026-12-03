@@ -6,6 +6,13 @@ import json
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from ..run_io import publish_directory
+else:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from run_io import publish_directory
+
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -54,6 +61,30 @@ def increasing(x):
     return x
 
 
+def coordinates(x, expected, name):
+    # Compare every prescribed plotting abscissa, allowing only roundoff in
+    # Julia/Python grid construction (including subtraction of t0 for lag).
+    expected = np.asarray(expected)
+    increasing(x)
+    require(x.shape == expected.shape and np.allclose(x, expected, rtol=0,
+            atol=8*np.finfo(float).eps*np.max(np.abs(expected))), f'wrong {name} coordinates')
+    return x
+
+
+def growing_branch(g, angle):
+    z = series(g, None, angle=angle)
+    # The final plotted point is a *solved* marginal between adjacent mesh
+    # points. The count is an output; don't pin it to a saved root count.
+    upper = {60: .0014, 75: .0026, 90: .0035}[angle]
+    mesh = np.r_[np.geomspace(2.5e-6, 2.5e-5, 25), np.linspace(2.5e-5, upper, 161)[1:]]
+    n = len(z)-1
+    require(2 <= n < len(mesh) and not np.any(z['marginal'][:-1]) and z['marginal'][-1] == 1,
+            'missing growing mesh or solved marginal endpoint')
+    coordinates(z['K'][:-1], mesh[:n], 'growing branch K')
+    require(z['K'][-2] < z['K'][-1] < mesh[n], 'marginal K outside solved bracket')
+    return z
+
+
 def new_panels(n, titles, xlabels, ylabels):
     fig, axes = plt.subplots(1, n, figsize=(3.7*n, 3.4), layout='constrained')
     for label, ax, title, x, y in zip('abc'[:n], axes, titles, xlabels, ylabels, strict=True):
@@ -66,7 +97,7 @@ def figures(t):
     w = lambda f, *a: t.load('waves/' + f, *a)
     p = lambda f, *a: w('panels/' + f, *a)
     m = w('equilibrium/marginals', 401)
-    v = increasing(m['v'])
+    v = coordinates(m['v'], np.linspace(-3.5, 3.5, 401), 'velocity')
     delta = t.load('waves/equilibrium/joint_difference', matrix=True)
     require(delta.shape == (len(v), len(v)), 'joint distribution grid does not match marginals')
     red, blue, gray = '#ad4935', '#245b83', '#60666b'
@@ -89,14 +120,15 @@ def figures(t):
     f, ax = new_panels(3, ['Surface splitting', 'Oblique bulk splitting', 'Moment hierarchy'],
                        ['$|k|v_0/\\omega_p$', '$Kv_0/\\omega_p$', 'Highest matched degree'],
                        ['Splitting magnitude / $\\omega_p$', '$|\\Delta\\omega_r|/\\omega_p$', 'Surface coefficient'])
+    coordinates(es['k'], np.geomspace(.001, .15, 60), 'surface k')
     for key, lab, color in [('r', '$|\\Delta\\omega_r|$', blue), ('gamma', '$|\\Delta\\Gamma|$', red)]:
-        ax[0].loglog(increasing(es['k']), abs(es['split_'+key]), color=color, label=lab)
+        ax[0].loglog(es['k'], abs(es['split_'+key]), color=color, label=lab)
         ax[0].loglog(es['k'], abs(es['asymptote_'+key]), '--', color=color,
                      label='$k^2$ asymptotes' if key == 'r' else None)
-    ax[1].loglog(increasing(bulk['K']), abs(bulk['splitting']), label='45°')
+    ax[1].loglog(coordinates(bulk['K'], np.geomspace(.008, .12, 36), 'oblique K'), abs(bulk['splitting']), label='45°')
     ax[1].loglog(bulk['K'], abs(bulk['asymptote']), '--', label='$K^5$ asymptote')
     require((h['damping'] > 0).all(), 'nonpositive damping coefficient on logarithmic axis')
-    ax[2].semilogy(increasing(h['degree']), h['magnitude'], 'o-', label='$|A_1|$')
+    ax[2].semilogy(coordinates(h['degree'], np.arange(4, 17, 2), 'moment degree'), h['magnitude'], 'o-', label='$|A_1|$')
     ax[2].semilogy(h['degree'], h['damping'], 's-', label=r'$\mathrm{Im}\,A_1$')
     ax[2].set_xticks(h['degree'])
     yield 'fig2_hierarchy', f
@@ -108,13 +140,13 @@ def figures(t):
                        [r'$-\mathrm{Im}\,r$', 'Normalized amplitude', '$\\Gamma_+/\\Gamma_-$'])
     for a, s, lab, color in [(1, 1, '$+k$', red), (1, -1, '$-k$', blue), (0, 1, 'Control', gray)]:
         z = series(sp, 1200, alpha=a, k=.1*s)
-        ax[0].plot(increasing(z['omega']), z['loss'], color=color, ls='-' if a else '--', label=lab)
+        ax[0].plot(coordinates(z['omega'], np.linspace(.66, .95, 1200), 'frequency'), z['loss'], color=color, ls='-' if a else '--', label=lab)
         z = series(signal, 2401, alpha=a, sign=s); mark = series(sy, 7, alpha=a, sign=s)
-        ax[1].semilogy(increasing(z['lag']), z['amplitude'], color=color, label=lab)
-        ax[1].semilogy(increasing(mark['lag']), mark['amplitude'], 'o', ms=3, mfc='white', color=color,
+        ax[1].semilogy(coordinates(z['lag'], np.linspace(0, 120, 2401), 'signal lag'), z['amplitude'], color=color, label=lab)
+        ax[1].semilogy(coordinates(mark['lag'], np.arange(0, 121, 20), 'symbol lag'), mark['amplitude'], 'o', ms=3, mfc='white', color=color,
                        label='Pole decay' if lab == '$+k$' else None)
     ax[2].plot(es['k'], es['es_ratio'], label='Electrostatic')
-    ax[2].plot(increasing(tm['k']), tm['tm_ratio'], 'o', mfc='white', label='Maxwell')
+    ax[2].plot(coordinates(tm['k'], [.03, .045, .06, .075, .1, .12], 'Maxwell k'), tm['tm_ratio'], 'o', mfc='white', label='Maxwell')
     ax[2].axhline(1, ls='--', color=gray, label='Reciprocity')
     yield 'fig3_response', f
 
@@ -122,10 +154,10 @@ def figures(t):
     f, ax = new_panels(2, ['Correlation at fixed marginals', 'Normal-temperature spread'],
                        ['Correlation amplitude $\\alpha$', 'Spread $d$'],
                        ['$10^3\\,\\Delta\\Gamma/\\omega_p$', '$\\Gamma_+/\\Gamma_-$'])
-    ax[0].plot(increasing(a['alpha']), a['times_1000'], 'o-', ms=3)
+    ax[0].plot(coordinates(a['alpha'], np.linspace(-1, 1, 21), 'correlation'), a['times_1000'], 'o-', ms=3)
     for u in (.25, .5, .65, .7):
         z = series(spread, 19, U=u)
-        ax[1].plot(increasing(z['d']), z['ratio'], label=f'$U={u:g}$')
+        ax[1].plot(coordinates(z['d'], np.linspace(.05, .95, 19), 'spread'), z['ratio'], label=f'$U={u:g}$')
     z = series(spread, 1, U=.65, d=.9)
     ax[1].plot(z['d'], z['ratio'], 'o', mfc='white', color=blue, label='Principal state')
     yield 'fig4_parameters', f
@@ -135,12 +167,16 @@ def figures(t):
     f, ax = new_panels(2, ['Detected bulk branches', 'Surface decay and bulk growth'],
                        ['$Kv_0/\\omega_p$', '$t\\omega_p$'], ['$10^4\\gamma/\\omega_p$', 'Amplitude / initial'])
     for angle in (60, 75, 90):
-        z = series(g, None, angle=angle)
-        require(not np.any(z['marginal'][:-1]) and z['marginal'][-1] == 1, 'missing solved marginal endpoint')
-        ax[0].semilogx(increasing(z['K']), z['times_10000'], label=f'{angle}°')
+        z = growing_branch(g, angle)
+        ax[0].semilogx(z['K'], z['times_10000'], label=f'{angle}°')
+    [r] = peak
+    require(r['left_K'] <= r['peak_K'] <= r['right_K'] and
+            r['left_angle'] <= r['angle'] <= r['right_angle'] and
+            r['peak_growth'] >= r['sampled_growth'] > 0, 'invalid local peak bracket')
+    coordinates(time['t'], np.linspace(0, 220, 401), 'timescale')
     ax[0].plot(peak['peak_K'], 1e4*peak['peak_growth'], 'o', mfc='white', color=red, label='Fastest detected')
     for k, lab, color in [('plus', '$+k$', red), ('minus', '$-k$', blue), ('bulk', 'Bulk', gray)]:
-        ax[1].semilogy(increasing(time['t']), time[k], color=color, label=lab)
+        ax[1].semilogy(time['t'], time[k], color=color, label=lab)
     yield 'fig5_timescales', f
 
     prof = t.load('layer/profile', 2801); z = t.load('layer/fig6', 13)
@@ -152,6 +188,8 @@ def figures(t):
     f, ax = new_panels(3, ['Equilibrium layer', 'Damping by direction', 'Mesh refinement'],
                        ['$x/\\ell$', '$\\ell\\omega_p/v_0$', '$\\ell\\omega_p/v_0$'],
                        ['Normalized density or particle flux', '$\\Gamma/\\omega_p$', '$\\Gamma_+/\\Gamma_-$'])
+    coordinates(prof['x_over_ell'], np.linspace(-4, 10, 2801), 'layer profile')
+    coordinates(ref['ell'], [0., .1, .2, .3, .5, .7, 1.], 'layer width')
     sample = prof[slice(200, 2201, 4)]
     for k, lab, color in [('density', '$n_e/n_0$', blue), ('current', '$j_y/(n_0v_0)$', red)]:
         ax[0].plot(increasing(sample['x_over_ell']), sample[k], color=color, label=lab)
@@ -185,8 +223,7 @@ def render(waves, peak, layer, requested):
                        'renderer_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                        'input_sha256': t.hashes, 'pdf_sha256': products}
             (stage/'receipt.json').write_text(json.dumps(receipt, indent=2, allow_nan=False) + '\n')
-            out.mkdir()  # Exclusively reserve even against an empty competing directory.
-            stage.replace(out)
+            publish_directory(stage, out)
         finally:
             for number in set(plt.get_fignums()) - previous_figures:
                 plt.close(number)

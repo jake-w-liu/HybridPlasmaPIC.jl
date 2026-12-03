@@ -37,7 +37,20 @@ function write_toml(path, d)
     end
     mv(path * ".new", path; force = true)
 end
-function snapshot(out, c, step, now, status, tot, modes, exposure, maxerr, code_sha, last_field)
+function snapshot(
+    out,
+    c,
+    step,
+    now,
+    status,
+    tot,
+    modes,
+    exposure,
+    maxerr,
+    code_sha,
+    run_sha,
+    last_field,
+)
     # One local rolling full state, written atomically; comparison consumes
     # non-executable numerical arrays, not Serialization or inferred endpoints.
     path = joinpath(out, "checkpoint.jls")
@@ -53,6 +66,8 @@ function snapshot(out, c, step, now, status, tot, modes, exposure, maxerr, code_
             exposure,
             maxerr,
             code_sha,
+            run_sha,
+            status,
             input_sha = c.input_sha,
             last_field,
             history_sha,
@@ -93,6 +108,24 @@ function restore_history!(path, step, digest)
         mv(path * ".new", path; force = true)
     end
 end
+# Several physical controls share identical decoded inputs and solver code.
+# Bind the serialized state to the run that actually selected the case, not
+# just the case label at the destination. Read only trusted local checkpoints.
+function resumable_checkpoint(out, case, code_sha, input_sha)
+    cp = deserialize(joinpath(out, "checkpoint.jls"))
+    (cp.code_sha, cp.input_sha) == (code_sha, input_sha) || error("checkpoint provenance mismatch")
+    bytes = read(joinpath(out, "run.toml"))
+    hasproperty(cp, :run_sha) && cp.run_sha == bytes2hex(sha256(bytes)) ||
+        error("checkpoint belongs to a different or unbound run")
+    cfg = TOML.parse(String(bytes))
+    (cfg["case"], cfg["code_sha256"], cfg["input_sha256"], cfg["julia_version"]) ==
+    (case, code_sha, input_sha, string(VERSION)) || error("wrong checkpoint run configuration")
+    # status.toml can lag after a crash between atomic renames. An inadmissible
+    # state must not be resumed merely because the old status was running.
+    cp.status in ("running", "step_limit") || error("not a resumable checkpoint")
+    return cp
+end
+
 function run_case(input, out, case; max_steps = 0, resume = false, expected_input_sha = nothing)
     # Atomically exclude a second writer, including concurrent resume of a
     # running checkpoint. Never reclaim another process's lock or signal it.
@@ -143,10 +176,8 @@ function run_owned_case(
     maxerr = zeros(3)
     initial = NL.energy(m)
     if resume
-        cp = deserialize(joinpath(out, "checkpoint.jls")) # own trusted local evidence ONLY
-        (cp.code_sha, cp.input_sha) == (code_sha, c.input_sha) ||
-            error("checkpoint provenance mismatch")
-        TOML.parsefile(joinpath(out, "run.toml"))["case"] == case || error("wrong checkpoint case")
+        cp = resumable_checkpoint(out, case, code_sha, c.input_sha)
+        run_sha = cp.run_sha
         st = TOML.parsefile(joinpath(out, "status.toml"))
         st["status"] in ("running", "step_limit") && cp.now < c.stop ||
             error("not a resumable result")
@@ -189,6 +220,7 @@ function run_owned_case(
                 "cfl" => c.cfl,
             ),
         )
+        run_sha = bytes2hex(open(sha256, joinpath(out, "run.toml")))
     end
     w = NL.workspace(m)
     factors = NL.factors(m, c.dt)
@@ -245,6 +277,7 @@ function run_owned_case(
                                 exposure,
                                 maxerr,
                                 code_sha,
+                                run_sha,
                                 last_field,
                             )
                             rethrow()
@@ -328,6 +361,7 @@ function run_owned_case(
                             exposure,
                             maxerr,
                             code_sha,
+                            run_sha,
                             last_field,
                         )
                     end

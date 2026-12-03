@@ -63,7 +63,12 @@ function network_power(net::XReturn, R::AbstractMatrix, λ, source_out::Abstract
     γ = real(λ)
     transit = iszero(γ) ? net.delay : -expm1(-2γ * net.delay) / (2γ)
     stored = abs2(dot(collect(net.x), view(mirror_in, 1:2))) * transit
-    source_flux = sum(abs2, source_out) - sum(abs2, source_in)
+    # Measure incident power in at least the port precision. Squaring a narrow
+    # or integer sample first can report a loss even for a transparent network.
+    incident_power = sum(source_out) do a
+        abs2(convert(promote_type(real(eltype(t)), typeof(a)), a))
+    end
+    source_flux = incident_power - sum(abs2, source_in)
     medium_flux = sum(abs2, medium_out) - sum(abs2, medium_in)
     defect = source_flux - medium_flux - 2γ * stored
     return (; source_in, medium_out, medium_in, source_flux, medium_flux, stored, defect)

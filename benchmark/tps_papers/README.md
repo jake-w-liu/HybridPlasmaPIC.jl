@@ -8,11 +8,11 @@ Run `reproduce.py` from the package root, using an instantiated Julia project an
 python3 benchmark/tps_papers/reproduce.py "$PAPERS" "$NEW_OUTPUT_DIR" --refine
 ```
 
-With or without `--refine`, this produces the [specular electrostatic poles](surface/README.md), [trapped-source equilibrium (Fig. 1)](trapped/README.md), [frozen dielectric poles](onset/README.md) and [linear field histories](onset_iv/README.md). `--refine` adds independent time-step and beam-velocity-spacing checks. Only four observed histograms and the driver metadata are passed to the onset generators; the surface and trapped generators take no paper inputs. All generators finish before reference comparison. The CSV subdirectories, `checks/` reports and `tps-paper-data/1` receipt are the same with the studies CLI installed.
+With or without `--refine`, this produces the [specular electrostatic poles](surface/README.md), [trapped-source equilibrium (Fig. 1)](trapped/README.md), [frozen dielectric poles](onset/README.md) and [linear field histories](onset_iv/README.md). `--refine` adds independent time-step and beam-velocity-spacing checks. Only four observed histograms and the driver metadata are passed to the onset generators; the surface and trapped generators take no paper inputs. All generators finish before reference comparison. The default runner writes CSV subdirectories, `checks/` reports and a `tps-paper-data/1` receipt. Both runners record the manifest selected by `--julia`, including a minor-version-specific manifest when present. They check its identity again before publishing.
 
 ## Extended studies: select the calculation
 
-On POSIX, use Python 3.11+ (also install mpmath for `surfacewave` and Matplotlib for the `p2-pulse` figure). `--study` **replaces** the default run; repeat it to combine studies in a single serial run. Use `--help` to see the studies supported by this checkout. No full census, particle preparation or nonlinear endpoint is run implicitly by the default command.
+On Linux or macOS, use Python 3.11+ (also install mpmath for `surfacewave` and Matplotlib for the `p2-pulse` figure). `--study` **replaces** the default run; repeat it to combine studies in a single serial run. Use `--help` to see the studies supported by this checkout. No full census, particle preparation or nonlinear endpoint is run implicitly by the default command.
 
 ```sh
 # Surface paper: specular Figs. 1–5 and smooth-layer Fig. 6
@@ -62,7 +62,7 @@ The extended runner uses one Julia/BLAS/OpenMP thread per process and executes o
 
 Keep the output outside both `PAPERS` and the checkout. Progress on stderr identifies a private sibling `.NAME.partial-…`. It retains stdout/stderr in `logs/`, primary projections in `primary/` when needed, and a JSON receipt in `receipts/` for each attempted stage. Generation takes place before scoring. A nonzero exit stops the run; inspect the named logs and choose a new path for another attempt. Neither an individual stage receipt nor an incomplete staging directory is a published result.
 
-After **every selected** check passes, the runner hashes the artifacts, reserves the new destination without overwriting even an empty directory, then publishes the entire tree by rename. Read `receipt.json` (`tps-studies/1`) for selected scopes, runtime, source and stage identities; read each scorer's stdout for measured agreements **and discrepancies**. To recheck stored bytes from the output directory, run `shasum -a 256 -c artifacts.sha256`. Passing a numerical check is not a claim to reproduce unselected studies, every manuscript observable, or a device experiment.
+After **every selected** check passes, the runner hashes the artifacts and publishes the finished directory with one exclusive rename. A name collision leaves even an empty destination untouched. The runner checks for filesystem support before starting the calculations. Read `receipt.json` (`tps-studies/1`) for selected scopes, runtime, source and stage identities; read each scorer's stdout for measured agreements **and discrepancies**. To recheck stored bytes from the output directory, run `shasum -a 256 -c artifacts.sha256`. Passing a numerical check is not a claim to reproduce unselected studies, every manuscript observable, or a device experiment.
 
 To test the orchestration without running the physics campaigns:
 

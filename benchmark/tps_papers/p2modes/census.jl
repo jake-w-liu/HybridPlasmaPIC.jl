@@ -74,6 +74,8 @@ function contour_nodes(k)
     ]
 end
 
+include("census_measurements.jl")
+
 function count_contour(observe, output; maxlevel = 4)
     isempty(readdir(output)) || error("refusing to overwrite an existing census")
     witness = joinpath(output, "node-sha256.tsv")
@@ -84,7 +86,7 @@ function count_contour(observe, output; maxlevel = 4)
         nodes = contour_nodes(2^level)
         for z in nodes
             haskey(cache, z) && continue
-            row = observe(z)
+            row = census_measurement(observe(z))
             cache[z] = row
             # Preserve every raw point, including on a failed convergence gate.
             bytes = sprint(
@@ -95,30 +97,10 @@ function count_contour(observe, output; maxlevel = 4)
             write(joinpath(output, "node_$(length(cache)).toml"), bytes)
             open(io -> println(io, length(cache), '\t', digest), witness, "a")
         end
-        integers = Dict{String,Int}()
-        step = 0.0
-        for label in ("em", "es", "mirror", "delayed"), sec in ("boundary", "-1", "1")
-            sig = [cis(cache[z][label][sec]["phase"]) for z in nodes]
-            arc = angle.(circshift(sig, -1) .* conj.(sig))
-            turns = sum(arc) / (2π)
-            abs(turns - round(turns)) < 1e-9 || error("noninteger determinant winding")
-            integers[label*":"*sec] = round(Int, turns)
-            step = max(step, maximum(abs, arc))
-        end
-        pass =
-            level >= 2 &&
-            integers == previous &&
-            step < π / 3 &&
-            all(integers[k*":boundary"] == 0 for k in ("em", "es", "mirror", "delayed"))
-        report = Dict(
-            "integers" => integers,
-            "complete" => pass,
-            "samples" => length(nodes),
-            "maximum_phase_increment" => step,
-        )
+        report = census_level([cache[z] for z in nodes], level, previous)
         open(io -> TOML.print(io, report), joinpath(output, "level_$level.toml"), "w")
-        pass && return report
-        previous = integers
+        report["complete"] && return report
+        previous = report["integers"]
     end
     error("census did not meet nested grid and phase-resolution requirements")
 end
@@ -132,7 +114,7 @@ function census_main(K, args)
     observe = census_evaluator(K, input)
     if kind == "corner"
         z = first(contour_nodes(1))
-        data = observe(z)
+        data = census_measurement(observe(z))
         open(
             io -> TOML.print(
                 io,

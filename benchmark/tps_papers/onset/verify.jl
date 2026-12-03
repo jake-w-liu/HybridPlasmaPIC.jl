@@ -16,6 +16,9 @@ function pole_table(text; archived = false)
         length(fields) == (archived ? 6 : 9) || error("malformed pole record")
         k, re, imz, omega, rate = parse.(Float64, fields[2:6])
         k > 0 && all(isfinite, (k, re, imz, omega, rate)) || error("invalid pole")
+        # A small dielectric residual also certifies Langmuir roots, which are
+        # not the tracked ion-acoustic branch in either table.
+        TPSOnset.on_branch(complex(re, imz)) || error("pole outside the acoustic phase window")
         isapprox(k * re, omega; rtol = 1e-13) && isapprox(k * imz, rate; rtol = 1e-13) ||
             error("saved rate or frequency inconsistent with phase")
         if !archived

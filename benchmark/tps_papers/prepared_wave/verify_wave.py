@@ -399,6 +399,7 @@ def verify(root, bound, pair, pair_sha, mode, run, wave_sha, force_sha, products
     )
     require(
         q["work_resolved"] == resolved
+        and st["work_difference"] == end["work"] - end["refwork"] - end["extra"]
         and q["resolution_floor"] == floor
         and q["additional_work"] == st["additional_work"] == end["extra"]
         and q["last_additional_Ehat"] == end["additional_Ehat"]

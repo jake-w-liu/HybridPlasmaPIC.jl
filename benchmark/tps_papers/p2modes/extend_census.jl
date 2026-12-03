@@ -75,45 +75,63 @@ function end_snapshot(source, out)
     n = count(f -> occursin(r"^node_[1-9]\d*\.toml$", f), readdir(source))
     n in (240, 480, 960) || error("a finished three-level or finer uniform inventory is required")
     lv = trailing_zeros(n ÷ 60)
-    last = TOML.parsefile(joinpath(source, "level_$lv.toml"))
     has = isfile(joinpath(source, "complete.toml"))
-    # No pivot from a still-running prefix. A genuine producer endpoint that
-    # lacks ratio resolution or an exhausted uniform budget is required.
-    (
-        has ? (last["complete"] && TOML.parsefile(joinpath(source, "complete.toml")) == last) :
-        (n == 960 && !last["complete"])
-    ) || error("uniform source has not finished")
+    has || n == 960 || error("uniform source has not finished")
     proof = joinpath(source, "node-sha256.tsv")
     isfile(proof) || (proof = source * ".node-sha256.tsv")
-    hashes = readlines(proof)
+    proof_bytes = read(proof)
+    hashes = readlines(IOBuffer(proof_bytes))
     length(hashes) == n || error("missing complete producer byte witness")
-    mkdir(out)
-    dst = mkdir(joinpath(out, "uniform"))
     data = Dict{Int,Any}()
-    order = Int[]
+    captured = Dict{String,Vector{UInt8}}()
+    previous = Dict{String,Int}()
+    i = 0
     for lev = 0:lv
         ns = 60 << lev
-        append!(order, [j * (n ÷ ns) * END_Q for j = 0:ns-1 if lev == 0 || isodd(j)])
-        cp(joinpath(source, "level_$lev.toml"), joinpath(dst, "level_$lev.toml"))
+        ticks = (0:ns-1) .* ((n ÷ ns) * END_Q)
+        for (j, t) in enumerate(ticks)
+            lev != 0 && isodd(j) && continue # inherited from the coarser mesh
+            i += 1
+            file = "node_$i.toml"
+            bytes = read(joinpath(source, file))
+            hashes[i] == "$i\t$(bytes2hex(sha256(bytes)))" || error("source byte mismatch: $file")
+            d = TOML.parse(String(copy(bytes)))
+            abs(complex(d["lambda"]...) - end_coordinate(t, n)) < 1e-15 ||
+                error("misordered uniform node")
+            data[t] = census_measurement(d["determinants"])
+            captured[file] = bytes
+        end
+        expected = census_level([data[t] for t in ticks], lev, previous)
+        expected["complete"] == (has && lev == lv) || error("not the actual uniform stopping level")
+        receipts = has && lev == lv ? ("level_$lev.toml", "complete.toml") : ("level_$lev.toml",)
+        for file in receipts
+            bytes = read(joinpath(source, file))
+            d = TOML.parse(String(copy(bytes)))
+            check_census_level(d, expected, file)
+            captured[file] = bytes
+        end
+        previous = expected["integers"]
     end
-    for (i, t) in enumerate(order)
-        file = "node_$i.toml"
-        bytes = read(joinpath(source, file))
-        hashes[i] == "$i\t$(bytes2hex(sha256(bytes)))" || error("source byte mismatch: $file")
-        d = TOML.parse(String(copy(bytes)))
-        abs(complex(d["lambda"]...) - end_coordinate(t, n)) < 1e-15 ||
-            error("misordered uniform node")
-        data[t] = d["determinants"]
-        write(joinpath(dst, file), bytes)
-    end
-    cp(proof, joinpath(dst, "node-sha256.tsv"))
-    has && cp(joinpath(source, "complete.toml"), joinpath(dst, "complete.toml"))
     if has
         r = end_round(sort(collect(keys(data))), data)
         previous = end_round(collect(0:2END_Q:(n-1)*END_Q), data)
         (!r.resolved || r.integers != previous.integers) ||
             error("original native count already meets independent phase/ratio gates")
     end
+    # Only publish validated bytes, and never reread a mutable source after checking it.
+    inventory = Set(keys(captured))
+    proof == joinpath(source, "node-sha256.tsv") && push!(inventory, "node-sha256.tsv")
+    !islink(source) &&
+        !islink(proof) &&
+        Set(readdir(source)) == inventory &&
+        all(f -> !islink(joinpath(source, f)), inventory) ||
+        error("unexpected uniform source inventory")
+    mkdir(out)
+    dst = mkdir(joinpath(out, "uniform"))
+    for (file, bytes) in captured
+        write(joinpath(dst, file), bytes)
+    end
+    write(joinpath(dst, "node-sha256.tsv"), proof_bytes)
     return n, data
 end
 
@@ -152,7 +170,7 @@ function extend_contour(observe, src, out)
                 !haskey(data, t) && (t * 960) % N != 0 ||
                     error("duplicate or reserved uniform abscissa")
                 z = end_coordinate(t, n)
-                row = observe(z)
+                row = census_measurement(observe(z))
                 data[t] = row
                 serial = length(data) - n
                 bytes = sprint(

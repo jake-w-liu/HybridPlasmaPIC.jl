@@ -10,6 +10,19 @@ from scipy.optimize import linear_sum_assignment
 from check_band import read_run
 
 
+def profile_overlap(path, independent):
+    if path.stat().st_size!=16*independent.size:
+        raise ValueError('incorrect DMD profile byte count')
+    profile=np.frombuffer(path.read_bytes(),dtype='<c16')
+    a,b=np.linalg.norm(profile),np.linalg.norm(independent)
+    if not (np.isfinite(a) and np.isfinite(b) and a>0 and b>0):
+        raise ValueError('nonfinite or zero DMD profile')
+    overlap=abs(np.vdot(profile/a,independent/b))
+    if not np.isfinite(overlap):
+        raise ValueError('nonfinite DMD profile overlap')
+    return overlap
+
+
 def check(run, extracted):
     m,fields,_=read_run(run,extracted)
     with (extracted/'modes.csv').open() as stream: rows=list(csv.DictReader(stream))
@@ -26,13 +39,14 @@ def check(run, extracted):
         amp=np.abs(b)*np.linalg.norm(phi,axis=0)*np.exp(obs.real*(t[-1]-t[0]))
         ix=[j for j in np.argsort(-amp) if mapped[j].imag>0][:8]
         expect=[q for q in rows if int(q['parity'])==p and float(q['t0'])==t[0] and int(q['requested'])==40]
-        if not len(expect)==len(ix)>0:raise ValueError('candidate count disagrees')
+        if not (len(expect)==len(ix)>0 and [int(q['order']) for q in expect]==list(range(1,len(ix)+1)) and
+                all(float(q['t1'])==t[-1] and int(q['rank'])==r for q in expect)):raise ValueError('candidate count disagrees')
         native=np.array([complex(float(q['gamma']),float(q['omega'])) for q in expect]);mine=mapped[ix]
         ja,jb=linear_sum_assignment(abs(native[:,None]-mine[None,:]))
         overlaps=[];different=[]
         for a,c in zip(ja,jb):
-            f=np.fromfile(extracted/expect[a]['profile'],dtype='<c16'); h=phi[:,ix[c]]
-            overlaps.append(abs(np.vdot(f,h))/np.linalg.norm(f)/np.linalg.norm(h));different.append(abs(native[a]-mine[c]))
+            overlaps.append(profile_overlap(extracted/expect[a]['profile'],phi[:,ix[c]]))
+            different.append(abs(native[a]-mine[c]))
         print(f'p={p} n={len(ix)} rank={r} largest |delta lambda|={max(different):.9g} minimum common profile overlap={min(overlaps):.12g}',flush=True)
         if not max(different)<2e-6 or not min(overlaps)>0.99999:raise ValueError('principal DMD candidates are not reproducible at this resolution')
 

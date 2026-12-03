@@ -5,6 +5,7 @@ import hashlib
 from pathlib import Path
 import sys
 import numpy as np
+from probe_io import read_probe
 
 SOURCES = {
     'physics/localized_trapped_equilibrium.py': '18cafd32ec000e1d3dc446710cff1356e9bb44d295665d32d811e100afc3d021',
@@ -34,7 +35,7 @@ def verify(root, data):
     cfg = CoreParameters(n=n, degree=p, length=32., ky=.35, omega_c=1.5,
                          log_density_infinity=np.log(e.localized_cold_center_density)-110.)
     def read(name, rows):
-        a = np.fromfile(data / (name+'.c128'), dtype='<c16').reshape((rows,2),order='F')
+        a = read_probe(data / (name+'.c128'), '<c16', (rows,2))
         if not np.isfinite(a).all():
             raise ValueError(f'nonfinite data: {name}')
         return a

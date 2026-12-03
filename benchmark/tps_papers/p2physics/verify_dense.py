@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import numpy as np
+from probe_io import read_probe
 from orbit_setup import GRIDS, production_setup
 
 
@@ -9,7 +10,7 @@ def verify(root,data,grid):
     with production_setup(root,grid) as (tr,pa):
         m=tr.size
         for name,model in [('trapped',tr),('passing',pa)]:
-            a=np.fromfile(data/(name+'.c128'),dtype='<c16').reshape((3*m,5*m),order='F')
+            a=read_probe(data/(name+'.c128'),'<c16',(3*m,5*m))
             b=model.kinetic(.031+.807j)
             if not np.isfinite(a).all() or not np.isfinite(b).all():
                 raise ValueError(f'nonfinite {name} matrix')

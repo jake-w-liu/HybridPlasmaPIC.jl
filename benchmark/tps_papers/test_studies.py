@@ -1,5 +1,6 @@
 """Orchestration tests, not substitutes for a lane's numerical comparisons."""
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import os
@@ -7,10 +8,12 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 import reproduce
+import run_io
 import studies
 
 
@@ -223,6 +226,74 @@ class Plans(unittest.TestCase):
         self.assertEqual({j.args[-2:] for j in sweeps}, {(200, s+d) for s in (744000, 746000) for d in (150, 250)})
 
 
+class RunIdentity(unittest.TestCase):
+    def test_julia_selects_the_receipted_manifest(self):
+        exe = os.environ.get('TPS_TEST_JULIA', 'julia')
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp); (t/'Project.toml').write_text('[deps]\n')
+            jl = [exe, '--startup-file=no', '--history-file=no', '--project=' + str(t)]
+            env = {**os.environ, **run_io.THREADS}
+            minor = subprocess.check_output([*jl, '-e', 'print(VERSION.major, ".", VERSION.minor)'], env=env, text=True)
+            generic = t/'Manifest.toml'; specific = t/f'Manifest-v{minor}.toml'
+            envbytes = 'manifest_format = "2.0"\n'
+            specific.write_text(envbytes + '# selected\n')
+            generic.write_text(envbytes + '# other\n')
+            for expected in (specific, specific, generic):
+                version, path, digest = run_io.julia_environment(jl, env)
+                self.assertIn(minor, version); self.assertEqual(path, expected)
+                self.assertEqual(digest, studies.sha(expected))
+                if generic.exists() and specific.exists():
+                    generic.unlink()
+                elif specific.exists():
+                    specific.unlink(); generic.write_text(envbytes)
+            generic.unlink()
+            with self.assertRaisesRegex(FileNotFoundError, 'instantiate'):
+                run_io.julia_environment(jl, env)
+
+    def test_manifest_drift_prevents_a_study_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            t = Path(tmp).resolve(); papers = t/'papers'; (papers/studies.ARCHIVES[0]).mkdir(parents=True)
+            manifests = [('julia', t/'M.toml', 'a'*64), ('julia', t/'M.toml', 'b'*64)]
+            with patch.object(studies, 'plan', return_value=(set(), [])), \
+                    patch.object(studies, 'julia_environment', side_effect=manifests):
+                with self.assertRaisesRegex(RuntimeError, 'changed during'):
+                    studies.run_studies(papers, t/'out', sys.executable, ['layer'])
+            self.assertFalse((t/'out').exists())
+            work, = t.glob('.out.partial-*')
+            self.assertFalse((work/'receipt.json').exists())
+
+    def test_competing_publishers_keep_one_whole_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp); out = t/'out'; start = threading.Barrier(2)
+            def attempt(n):
+                work = t/n; work.mkdir(); (work/'content').write_text(n); start.wait(timeout=10)
+                try:
+                    studies.publish(work, out, {'tree': n})
+                except FileExistsError:
+                    return None
+                return n
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                winner, = [w for w in pool.map(attempt, ('a', 'b')) if w is not None]
+            self.assertEqual((out/'content').read_text(), winner)
+            self.assertEqual(json.loads((out/'receipt.json').read_bytes()), {'tree': winner})
+            loser = t/('a' if winner == 'b' else 'b'); self.assertEqual(list(loser.iterdir()), [loser/'content'])
+
+    def test_directory_failure_and_unsupported_os_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp); work = t/'work'; work.mkdir(); (t/'target').mkdir()
+            link = t/'new'; link.symlink_to(t/'target', target_is_directory=True)
+            with self.assertRaises(OSError):
+                run_io.publish_directory(work, link)
+            self.assertTrue(link.is_symlink()); self.assertTrue(work.is_dir()); self.assertEqual(list((t/'target').iterdir()), [])
+            link.unlink()
+            with patch.object(run_io.sys, 'platform', 'other-posix'), self.assertRaisesRegex(OSError, 'exclusive'):
+                run_io.publish_directory(work, link)
+            self.assertFalse(link.exists()); self.assertTrue(work.is_dir())
+            with patch.object(studies, 'publish_directory', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                studies.publish(work, link, {})
+            self.assertEqual(list(work.iterdir()), []); self.assertFalse(link.exists())
+
+
 class CommandLine(unittest.TestCase):
     def test_module_entrypoint_with_sibling_imports(self):
         env = {**os.environ, **studies.THREADS, 'PYTHONDONTWRITEBYTECODE': '1'}
@@ -289,11 +360,12 @@ class CommandLine(unittest.TestCase):
             future = 'onset/s744_tau_0160.12500.npz'
             (compact/future).write_text('held-out')
             exe = t/'probe'
+            manifest = t/'Manifest-v1.12.toml'; manifest.write_text('# stage argument probe\n')
             exe.write_text(f'''#!{sys.executable}
 import json, os, pathlib, sys
 P = pathlib.Path
-if sys.argv[1:] == ['--version']:
-    print('stage argument probe'); sys.exit()
+if '-e' in sys.argv:
+    print('stage argument probe' + chr(0) + {str(manifest)!r}, end=''); sys.exit()
 entry, inp, out = sys.argv[-3:]
 if P(entry).name == 'generate.jl':
     p = P(inp)
@@ -359,6 +431,13 @@ print('scoring rejected the held-out file', file=sys.stderr); sys.exit(23)
             studies.execute(project, t, [], {}, pins)
             self.assertEqual((t/'logs/project.out').read_text().strip(), bound)
             self.assertNotEqual(bound, studies.sha(t/marker))
+
+    def test_receipt_failure_never_reserves_the_final_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp); work = t/'partial'; work.mkdir()
+            with self.assertRaises(ValueError):
+                studies.publish(work, t/'final', {'nonfinite': float('nan')})
+            self.assertFalse((t/'final').exists()); self.assertFalse((work/'receipt.json').exists())
 
     def test_no_replace_on_late_collision(self):
         with tempfile.TemporaryDirectory() as tmp:

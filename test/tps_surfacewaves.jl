@@ -57,6 +57,19 @@ end
     @test_throws ArgumentError W.longitudinal_pole(f, 0, 0)
 end
 
+@testset "tps_surfacewaves: finite pulse series product" begin
+    W = TPSSurfaceWaves
+    for n in (1, 5, 8)
+        a = ComplexF64[complex(i, n - i) for i = 1:n]
+        b = reverse(a)
+        exact = [sum(a[j] * b[i+1-j] for j = 1:i) for i = 1:n]
+        @test W._series_product(a, b) ≈ exact
+    end
+    @test_throws DimensionMismatch W._series_product(ComplexF64[1, 2], ComplexF64[3])
+    @test_throws DimensionMismatch W._series_product(ComplexF64[1], ComplexF64[2, 3])
+    @test_throws ArgumentError W._series_product(ComplexF64[], ComplexF64[])
+end
+
 @testset "tps_surfacewaves: causal convolution against direct trapezoidal stepping" begin
     E, W = TPSSurface, TPSSurfaceWaves
     f = E.MatchedFamily(p = 3, alpha = -0.4)

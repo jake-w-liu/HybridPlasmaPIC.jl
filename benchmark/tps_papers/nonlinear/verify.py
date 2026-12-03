@@ -33,6 +33,23 @@ def table(path):
     return data
 
 
+def check_case_config(conf, c):
+    check(conf['schema'] == 'tps-nonlinear-radau-v1' and conf['velocity_nodes'] == c['nodes_per_species']
+          and conf['harmonics'] == c['harmonics'] and conf['dtmax'] == c['maximum_plasma_time_step']
+          and conf['cfl'] == c['advection_fraction'] and conf['start'] == 160.1125
+          and conf['corner'] == 160.15 and conf['stop'] == 160.155
+          and np.isclose(conf['initial_wave_energy'], c['initial_electric_energy'], rtol=1e-13, atol=0),
+          'physical case configuration mismatch')
+
+
+def check_ledger(h, status, energy_limit):
+    for name, limit in [('energy_error', energy_limit), ('current_error', 2e-12), ('gauss_error', 2e-12)]:
+        check(np.max(np.abs(h[name])) <= status['max_'+name] < limit, 'invalid ledger maximum: '+name)
+    last = h[-1]
+    check(status['additional_work'] == last['extra'] and
+          status['work_difference'] == last['work']-last['refwork']-last['extra'], 'inconsistent work ledger')
+
+
 def verify(root, input_dir, run, panels):
     conf = tomllib.loads((run/'run.toml').read_text()); status = tomllib.loads((run/'status.toml').read_text())
     h = table(run/'history.tsv'); case = conf['case']; N,H = conf['velocity_nodes'],conf['harmonics']
@@ -40,13 +57,13 @@ def verify(root, input_dir, run, panels):
           conf['code_sha256'] == status['code_sha256'], 'inconsistent provenance')
     matrix = json.loads(checked(root/'exploration_next/quasilinear/fast744_fixed_work_comparison.json', MATRIX))
     c = matrix['cases'][CASES.index(case)]; raw = json.loads(checked(root/c['output'], c['raw_sha256']))
-    check(c['nodes_per_species'] == N and c['harmonics'] == H and conf['schema'] == 'tps-nonlinear-radau-v1', 'resolution/schema mismatch')
-    check(status['status'] == raw['status'] == 'completed' and status['tau'] == h['tau'][-1] == 160.155 and
+    check_case_config(conf, c)
+    check(status['status'] == raw['status'] == 'completed' and status['endpoint'] == status['tau'] == h['tau'][-1] == 160.155 and
           conf['start'] == 160.1125 and 160.15 in h['tau'] and status['step'] == h['step'][-1] == raw['steps'],
           'incomplete/non-matching discretization')
     gaps = np.diff(h['step']); check(h['step'][0]==1 and (gaps>0).all() and max(gaps)<=25 and (np.diff(h['tau'])>0).all(), 'incomplete trajectory')
-    check(status['max_energy_error']<5e-12 and status['max_current_error']<2e-12 and status['max_gauss_error']<2e-12 and
-          min(h['min_e'].min(),h['min_i'].min())>=-2e-12, 'ledger or realizability failed')
+    check_ledger(h, status, 5e-12)
+    check(min(h['min_e'].min(),h['min_i'].min())>=-2e-12, 'realizability failed')
     z=np.load(io.BytesIO(checked(root/'kinetic_transition/compact_inputs/phase_space/inputs.npz', BUNDLE)),allow_pickle=False)
     key='half_seed' if case=='half_amplitude' else case
     zget=lambda k:z[f'{key}__{k}']

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from check import inputs, require
+from check import inputs, require, np
 import verify_covariance
 import verify_maxwell
 import verify_panels
@@ -18,16 +18,17 @@ def main(root, paper):
         return [lines[0], ",".join(cells), *lines[2:]]
 
     # No production file is written: all unchanged siblings are read-only
-    # symlinks; the sole changed table is created as a regular file in scratch.
-    def reject(stage, file, change, check, expected_type, text):
-        with TemporaryDirectory(dir=root.parent) as tmp:
+    # symlinks; changed tables are regular files only in scratch.
+    def reject(stage, file, change, check, expected_type, text, companions=None):
+        with TemporaryDirectory() as tmp:
             dest = Path(tmp)
+            changes = {file: change, **(companions or {})}
             for f in (root / stage).glob("*.csv"):
-                if f.name != file:
+                if f.name not in changes:
                     (dest / f.name).symlink_to(f.resolve())
-                elif change is not None:
+                elif changes[f.name] is not None:
                     (dest / f.name).write_text(
-                        "\n".join(change(f.read_text().splitlines())) + "\n"
+                        "\n".join(changes[f.name](f.read_text().splitlines())) + "\n"
                     )
             try:
                 check(dest)
@@ -77,6 +78,30 @@ def main(root, paper):
         ValueError,
         "count vs solved zeros",
     )
+
+    # A false negative can be self-consistent: lose a non-archive root in
+    # both the determinant count and the solved table. The old archive+join
+    # gate accepted this. Keep both mutations at the same real grid point.
+    k = np.geomspace(.01 / 400, 3 / 400, 29)[21]
+
+    def lose(lines, broad):
+        names = lines[0].split(",")
+        out = [lines[0]]
+        matched = 0
+        for line in lines[1:]:
+            cells = line.split(",")
+            if float(cells[names.index("angle")]) == 67.5 and abs(float(cells[names.index("K")]) - k) < 1e-15:
+                matched += 1
+                if not broad:
+                    continue
+                cells[names.index("hybrid")] = "0"
+            out.append(",".join(cells))
+        require(matched == 1, "missing negative-control coordinate")
+        return out
+
+    reject("stability", "detected.csv", lambda ls: lose(ls, False),
+           lambda dest: verify_stability.main(dest, paper), ValueError, "independent broad winding",
+           companions={"broad.csv": lambda ls: lose(ls, True)})
 
 
 if __name__ == "__main__":

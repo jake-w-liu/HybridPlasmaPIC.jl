@@ -33,7 +33,8 @@ end
 
 function _series_product(a::Vector{ComplexF64}, b::Vector{ComplexF64})
     n = length(a)
-    n == length(b) > 0 || throw(DimensionMismatch("causal series must have equal positive lengths"))
+    n == length(b) || throw(DimensionMismatch("pulse series must have equal lengths"))
+    n > 0 || throw(ArgumentError("empty pulse series"))
     count = _fft_padding(Base.checked_add(n, n - 1))
     u, v = zeros(ComplexF64, count), zeros(ComplexF64, count)
     copyto!(u, 1, a, 1, n)

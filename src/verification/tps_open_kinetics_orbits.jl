@@ -116,8 +116,8 @@ struct OrbitModel
     function OrbitModel(
         n,
         ds,
-        phase,
-        src,
+        phase::PhaseRule,
+        src::TPSTrapped.Source,
         trapped::Vector{OrbitLegs},
         passing::Vector{OrbitLegs},
         velocities,

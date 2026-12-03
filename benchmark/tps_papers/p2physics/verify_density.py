@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import sys
 import numpy as np
+from probe_io import read_probe
 from numpy.polynomial.legendre import leggauss, legvander
 from scipy.special import erfcx
 from orbit_setup import GRIDS
@@ -22,7 +23,7 @@ def verify(root, data, grid):
     eq=equilibrium()
     n,p,*_=GRIDS[grid]; m=n*(p+1); dx=32/n
     pops=('beam','plateau','passing','trapped')
-    rho={pop:np.fromfile(data/f'density_{pop}.f64',dtype='<f8').reshape(m) for pop in pops}
+    rho={pop:read_probe(data/f'density_{pop}.f64','<f8',(m,)) for pop in pops}
     for name,values in rho.items():
         if not np.isfinite(values).all() or values[::p+1].sum()<=0:
             raise ValueError(f'bad represented density {name}')

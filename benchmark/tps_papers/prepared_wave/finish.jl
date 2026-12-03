@@ -5,6 +5,7 @@ include("receipts.jl")
 include("../nonlinear/load.jl")
 include("../nonlinear/panels.jl")
 include("../nonlinear/conditional_integrals.jl")
+include("../nonlinear/work_resolution.jl")
 function wave_records(run, wave_sha, pair, pair_sha, raw, mode)
     c = wdoc(joinpath(run, "complete.toml"), wave_sha)
     (c["schema"], c["mode"], c["particle_seed"], c["pair_sha256"], c["input_sha256"]) ==
@@ -105,10 +106,13 @@ function finish_run(bound, pairdir, pair_sha, mode, run, wave_sha, force_sha, ou
     integrals = conditional_integrals(c, a)
     sel = only(r for r in integrals if r["h"] == 0.0025)
     lines = readlines(joinpath(run, "history.tsv"))
-    row = Dict(zip(split(lines[1], '\t'), parse.(Float64, split(lines[end], '\t'))))
+    cols = split(lines[1], '\t')
+    row = Dict(zip(cols, parse.(Float64, split(lines[end], '\t'))))
     row["tau"] == c.stop && row["extra"] == st["additional_work"] || error("incomplete history")
-    floor = max(1e-12, st["max_energy_error"], abs(row["work"] - row["refwork"] - row["extra"]))
-    resolved = abs(row["extra"]) > 100floor
+    err_col = only(findall(==("energy_error"), cols))
+    sampled_peak = maximum(l -> abs(parse(Float64, split(l, '\t')[err_col])), @view lines[2:end])
+    (; floor, resolved) =
+        work_resolution(st, row["work"], row["refwork"], row["extra"], sampled_peak)
     report = Dict{String,Any}(
         "schema" => "tps-prepared-wave-work-v1",
         "mode" => mode,

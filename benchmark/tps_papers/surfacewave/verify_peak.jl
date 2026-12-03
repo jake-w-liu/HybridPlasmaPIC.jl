@@ -1,6 +1,41 @@
 using HybridPlasmaPIC: TPSSurface, TPSSurfaceWaves
 using LinearAlgebra: eigen, norm, opnorm
 include("io.jl")
+include("branch_mesh.jl")
+
+# This is a standalone consumer. Do not select a maximum from a truncated
+# catalog, or use a duplicate/missing broad coordinate to bracket the peak.
+function check_screen(broad, roots, peaks)
+    mesh = broad_mesh()
+    length(broad) == length(mesh.angles) * length(mesh.K) &&
+        !isempty(roots) &&
+        sort([r.angle for r in peaks]) == [60, 75, 90] || error("incomplete root screen")
+    counted = Set{Tuple{Float64,Float64,Int}}()
+    for a in mesh.angles
+        band = sort(filter(r -> r.angle == a, broad); by = r -> r.K)
+        length(band) == length(mesh.K) &&
+            all(isapprox(r.K, k; rtol = 16eps()) for (r, k) in zip(band, mesh.K)) ||
+            error("wrong or missing broad coordinate at angle $a")
+        for r in band
+            0 <= r.maxstep <= 0.11 && r.samples > 2 && min(r.min_hybrid, r.min_ordinary) > 0 ||
+                error("unresolved broad contour at angle $a, K=$(r.K)")
+            for (mode, w) in enumerate((r.ordinary, r.hybrid))
+                n = round(Int, w)
+                n in (0, 1) && abs(w - n) < 1e-8 || error("unresolved winding: $w")
+                n == 1 && push!(counted, (a, r.K, mode))
+            end
+        end
+    end
+    for r in roots
+        key = (r.angle, r.K, r.mode)
+        key in counted || error("uncounted or duplicate root: $key")
+        abs(r.omega_r) < 2r.K && 1e-8 < r.growth < 1.5r.K && 0 <= r.residual < 3.1e-13 ||
+            error("unresolved growing root: $key")
+        delete!(counted, key)
+    end
+    isempty(counted) || error("missing counted roots: $counted")
+    return nothing
+end
 
 # Local K-angle refinement, initialized at the fastest *computed* broad root.
 # This independently checks whether refining only the three plotted branches
@@ -53,8 +88,7 @@ function check_local_peak(root, out)
     broad = numeric_rows(joinpath(root, "broad.csv"))
     roots = numeric_rows(joinpath(root, "detected.csv"))
     peaks = numeric_rows(joinpath(root, "extrema.csv"))
-    length(broad) == 13 * 29 && !isempty(roots) && length(peaks) == 3 ||
-        error("incomplete root screen")
+    check_screen(broad, roots, peaks)
     p = refine_local_peak(TPSSurface.MatchedFamily(), broad, roots)
     plotted = argmax(r -> r.peak_growth, peaks)
     p.peak_growth >= p.sampled_growth &&

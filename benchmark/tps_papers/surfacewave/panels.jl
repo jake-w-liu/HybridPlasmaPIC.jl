@@ -3,6 +3,27 @@
 include("io.jl")
 include("branch_mesh.jl")
 
+# The pole markers are an ordinal stride of the base 0.05 grid, and the
+# normalization is a measured sample on that grid, not an interpolated value.
+function base_trace(pulse, alpha, sign)
+    trace = filter(r -> r.alpha == alpha && r.sign == sign, pulse)
+    expected = range(0.0; step = 0.05, length = 4401)
+    length(trace) == length(expected) && all(r.t == t for (r, t) in zip(trace, expected)) ||
+        error("wrong, missing or unordered base pulse time for α=$alpha, sign=$sign")
+    return trace
+end
+
+# Both directions must describe the same principal equilibrium. Joining only
+# on U silently substitutes a different normal-temperature spread.
+function maxwell_ratios(ret)
+    selected = filter(r -> (r.U, r.d, r.alpha, r.c) == (0.65, 0.9, 1, 400), ret)
+    ks = principal_tm_mesh()
+    sort(getproperty.(selected, :k)) == [-reverse(collect(ks)); collect(ks)] ||
+        error("incomplete signed principal Maxwell coordinates")
+    rate = Dict(r.k => r.gamma for r in selected)
+    return [(; k, tm_ratio = rate[k] / rate[-k]) for k in ks]
+end
+
 function panels(root, out)
     readat(group, name) = numeric_rows(joinpath(root, group, name * ".csv"))
     hierarchy = readat("equilibrium", "hierarchy")
@@ -25,7 +46,7 @@ function panels(root, out)
         all(r -> r.angle in (60, 75, 90), branches) &&
         length(extrema) == 3 || error("incomplete primary data")
     publish(out) do stage
-        surf, vol, ratio, alpha_scan, spread, decay, markers, growth = [NamedTuple[] for _ = 1:8]
+        surf, vol, alpha_scan, spread, decay, markers, growth = [NamedTuple[] for _ = 1:7]
         for p in filter(r -> r.k > 0, dispersion)
             k = p.k
             m = only(r for r in dispersion if r.k == -k)
@@ -45,10 +66,7 @@ function panels(root, out)
             m = only(r for r in bulk if r.K == p.K && r.angle == 45 && r.sign == -1)
             push!(vol, (; p.K, splitting = p.omega_r - m.omega_r, asymptote = p.leading_splitting))
         end
-        for p in filter(r -> r.U == 0.65 && r.alpha == 1 && r.c == 400 && r.k > 0, ret)
-            m = only(r for r in ret if r.U == p.U && r.alpha == 1 && r.c == p.c && r.k == -p.k)
-            push!(ratio, (; p.k, tm_ratio = p.gamma / m.gamma))
-        end
+        ratio = maxwell_ratios(ret)
         for p in filter(r -> r.k > 0, controls)
             m = only(
                 r for r in controls if r.series == p.series &&
@@ -71,7 +89,7 @@ function panels(root, out)
             end
         end
         for (alpha, sign) in ((1, 1), (1, -1), (0, 1))
-            trace = filter(r -> r.alpha == alpha && r.sign == sign, pulse)
+            trace = base_trace(pulse, alpha, sign)
             r0 = only(r for r in trace if r.t == 80)
             scale = hypot(r0.signal_r, r0.signal_i)
             pole = only(

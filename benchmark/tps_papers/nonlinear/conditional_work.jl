@@ -3,14 +3,18 @@
 # this nonlinear solver. Re-integrate with Julia's newly computed imposed current.
 include("load.jl")
 include("conditional_integrals.jl")
+include("work_resolution.jl")
 function conditional_work(root, input, run, out)
     !ispath(out) || error("choose a new comparison report")
     cfg = TOML.parsefile(joinpath(run, "run.toml"))
     st = TOML.parsefile(joinpath(run, "status.toml"))
-    cfg["case"] == "reference" && st["status"] == "completed" && st["tau"] == cfg["stop"] ||
+    cfg["case"] == "reference" &&
+        st["status"] == "completed" &&
+        cfg["code_sha256"] == st["code_sha256"] &&
+        st["tau"] == st["endpoint"] == cfg["stop"] == 160.155 ||
         error("requires completed reference")
     c = load_case(input, "reference")
-    c.input_sha == st["input_sha256"] || error("wrong primary input")
+    c.input_sha == st["input_sha256"] == cfg["input_sha256"] || error("wrong primary input")
     python = get(ENV, "PYTHON", "python3")
     bridge = joinpath(@__DIR__, "conditional_inputs.py")
     a = TOML.parse(read(`$python -B $bridge $root`, String))
@@ -18,10 +22,19 @@ function conditional_work(root, input, run, out)
     header = split(data[1], '\t')
     row = parse.(Float64, split(data[end], '\t'))
     lastval(k) = row[only(findall(==(k), header))]
-    lastval("tau") == c.stop || error("incomplete history")
+    lastval("tau") == c.stop && lastval("step") == st["step"] && all(isfinite, row) ||
+        error("incomplete history")
+    err_col = only(findall(==("energy_error"), header))
+    sampled_peak = maximum(l -> abs(parse(Float64, split(l, '\t')[err_col])), @view data[2:end])
+    (; floor, resolved) =
+        work_resolution(st, lastval("work"), lastval("refwork"), lastval("extra"), sampled_peak)
+    resolved || error("reference below work resolution")
     integrals = conditional_integrals(c, a)
     sel = only(filter(r -> r["h"] == 0.0025, integrals))
     total = sel["total"]
+    abs(total) > floor &&
+        abs(total + lastval("refwork")) > floor &&
+        !iszero(sel["endpoint_field"]) || error("unresolved conditional denominator")
     open(out, "w") do io
         TOML.print(
             io,
