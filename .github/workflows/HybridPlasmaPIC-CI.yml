@@ -30,6 +30,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
           # Groups of one Julia version share one cache key to bound depot cache use.
           cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};julia=${{ matrix.julia-version }}"
           include-matrix: 'false'
@@ -65,6 +66,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Instantiate MPI smoke environment
         id: mpi-smoke-setup
         timeout-minutes: 20
@@ -113,6 +115,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Prepare distributed FFT environment
         id: distributed-fft-setup
         timeout-minutes: ${{ matrix.ranks == 8 && 30 || 20 }}
@@ -179,6 +182,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Prepare physical-pencil environment
         timeout-minutes: ${{ (matrix.julia-version == '1' || matrix.ranks == 8) && 30 || 20 }}
         shell: bash
@@ -227,6 +231,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Prepare CUDA extension environment
         timeout-minutes: 30
         shell: bash
@@ -270,6 +275,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Check formatting
         run: |
           julia -e '

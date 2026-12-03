@@ -61,6 +61,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Prepare formatting with the required CI formatter
         shell: bash
         run: |
@@ -98,6 +99,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - uses: actions/setup-python@v7
         if: ${{ inputs.suite == 'tps-studies' }}
         with:

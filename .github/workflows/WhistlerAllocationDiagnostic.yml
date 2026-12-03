@@ -32,6 +32,7 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
+          delete-old-caches: 'false'
       - name: Instantiate declared test environment
         run: julia --startup-file=no .github/diagnostics/setup_whistler.jl "$GITHUB_WORKSPACE/comparison-source" "$RUNNER_TEMP/whistler-env"
       - name: Original prefix, raw samples and full allocation traces
