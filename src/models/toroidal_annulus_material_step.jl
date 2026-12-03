@@ -69,6 +69,7 @@ end
 mutable struct _TAHMaterialPolicy{T}
     const max_wall_contacts::Int
     const thermal::Union{Nothing,_TAHAnnulusThermal{T}}
+    const restitution::Union{Nothing,_TAHAnnulusRestitution{T}}
     history::Union{
         Nothing,
         _TAHMaterialHistory{T},
@@ -148,6 +149,9 @@ Base.hash(report::_TAHMaterialRecord, seed::UInt) =
     hash((typeof(report), ntuple(i -> getfield(report, i), fieldcount(typeof(report)))), seed)
 
 _tah_thermal_enabled(st) = st.material !== nothing && st.material.thermal !== nothing
+_tah_restitution(st) = st.material === nothing ? nothing : st.material.restitution
+_tah_restitution_enabled(st) = _tah_restitution(st) !== nothing
+_tah_material_has_heat(st) = _tah_thermal_enabled(st) || _tah_restitution_enabled(st)
 
 function _tah_thermal_rotation(st)
     thermal = st.material === nothing ? nothing : st.material.thermal
@@ -161,21 +165,21 @@ end
 
 function _tah_material_history_type(st, ::Type{T}) where {T}
     _tah_rotating_thermal(st) && return _TAHRotatingMaterialHistory{T}
-    return _tah_thermal_enabled(st) ? _TAHThermalMaterialHistory{T} : _TAHMaterialHistory{T}
+    return _tah_material_has_heat(st) ? _TAHThermalMaterialHistory{T} : _TAHMaterialHistory{T}
 end
 
 function _tah_material_report_type(st, ::Type{T}) where {T}
     st.material === nothing && return ToroidalAnnulusStepReport{T}
     _tah_rotating_thermal(st) && return _TAHRotatingMaterialStepReport{T}
-    return _tah_thermal_enabled(st) ? _TAHThermalMaterialStepReport{T} : _TAHMaterialStepReport{T}
+    return _tah_material_has_heat(st) ? _TAHThermalMaterialStepReport{T} : _TAHMaterialStepReport{T}
 end
 
 function _tah_material_zero_wall(st)
     z = zero(_CompositeQ)
     wall = (count = (0, 0), impulse = ((z, z, z), (z, z, z)), rounding = (z, z))
-    _tah_thermal_enabled(st) || return wall
-    thermal = merge(wall, (; heat = (z, z)))
-    return _tah_rotating_thermal(st) ? merge(thermal, (; mechanical = (z, z))) : thermal
+    _tah_material_has_heat(st) || return wall
+    with_heat = merge(wall, (; heat = (z, z)))
+    return _tah_rotating_thermal(st) ? merge(with_heat, (; mechanical = (z, z))) : with_heat
 end
 
 _tah_material_heat(::_TAHMaterialWallTotals) = (zero(_CompositeQ), zero(_CompositeQ))
@@ -197,9 +201,9 @@ function _tah_material_add_wall(a, b)
         rounding = map(+, a.rounding, b.rounding),
     )
     haskey(a, :heat) || return wall
-    thermal = merge(wall, (; heat = map(+, a.heat, b.heat)))
-    haskey(a, :mechanical) || return thermal
-    return merge(thermal, (; mechanical = map(+, a.mechanical, b.mechanical)))
+    with_heat = merge(wall, (; heat = map(+, a.heat, b.heat)))
+    haskey(a, :mechanical) || return with_heat
+    return merge(with_heat, (; mechanical = map(+, a.mechanical, b.mechanical)))
 end
 
 function _tah_material_policy(
@@ -209,9 +213,11 @@ function _tah_material_policy(
     temperature,
     seed,
     angular_velocity,
+    coefficient,
 ) where {T}
-    boundary in (:reject, :specular, :thermal) ||
-        throw(ArgumentError("annular particle_boundary must be :reject, :specular or :thermal"))
+    boundary in (:reject, :specular, :thermal, :restitution) || throw(
+        ArgumentError("annular particle_boundary must be :reject, :specular, :thermal or :restitution"),
+    )
     thermal = if boundary === :thermal
         _tah_thermal_wall(T, temperature, seed, angular_velocity)
     else
@@ -220,10 +226,17 @@ function _tah_material_policy(
         )
         nothing
     end
+    restitution = if boundary === :restitution
+        _tah_restitution_wall(T, coefficient)
+    else
+        coefficient === nothing ||
+            throw(ArgumentError("annular wall_restitution requires particle_boundary=:restitution"))
+        nothing
+    end
     boundary === :reject && return nothing
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
-    return _TAHMaterialPolicy{T}(Int(max_wall_contacts), thermal, nothing)
+    return _TAHMaterialPolicy{T}(Int(max_wall_contacts), thermal, restitution, nothing)
 end
 
 function _tah_material_start!(st, stage)
@@ -278,6 +291,8 @@ _tah_material_event(k, i, event::_TAHThermalDriftEvent) =
 function _tah_material_flight(st, p, k, i, step)
     material = st.material
     material === nothing && return nothing
+    restitution = material.restitution
+    restitution === nothing || return restitution
     thermal = material.thermal
     thermal === nothing && return nothing
     return _TAHThermalFlight(thermal, _exact_rational(p.m), step, k, i, p.id[i])
@@ -288,8 +303,9 @@ function _tah_material_wall_ledger(st, events, h)
     duration = Q(h)
     previous = (0, 0, -one(_CompositeQ))
     rotation = _tah_thermal_rotation(st)
-    thermal = rotation !== nothing
-    rotating = thermal && any(!_particle_stored_zero, rotation)
+    restitution = _tah_restitution(st)
+    has_heat = rotation !== nothing || restitution !== nothing
+    rotating = rotation !== nothing && any(!_particle_stored_zero, rotation)
     totals = _tah_material_zero_wall(st)
     budget = _tah_drift_anchor_budget(st.mesh)
     length(events) <= st.material.max_wall_contacts ||
@@ -328,7 +344,12 @@ function _tah_material_wall_ledger(st, events, h)
         vin, vout = map(Q, event.incoming_velocity), map(Q, event.outgoing_velocity)
         wall = map(-, vin, vout)
         heat = _tah_event_heat(entry)
-        isfinite(heat) || throw(ArgumentError("annular thermal contact heat is nonfinite"))
+        isfinite(heat) || throw(ArgumentError("annular material contact heat is nonfinite"))
+        if restitution !== nothing
+            elastic = isone(restitution.coefficient[face])
+            (elastic ? iszero(heat) : heat < 0) ||
+                throw(ArgumentError("annular restitution heat must match a passive wall"))
+        end
         specific_mechanical = if rotation !== nothing && !_particle_stored_zero(rotation[face])
             x, y, _ = event.position
             wall_angular_impulse = x * wall[2] - y * wall[1]
@@ -356,7 +377,7 @@ function _tah_material_wall_ledger(st, events, h)
                 face,
             ),
         )
-        if thermal
+        if has_heat
             prior_heat = _tah_material_heat(prior)
             face_heat = Base.setindex(prior_heat, prior_heat[face] + mw * heat, face)
             totals = merge(totals, (; heat = face_heat))
@@ -407,8 +428,9 @@ function _tah_material_drift!(st, stage, h, step)
     T = eltype(st.beta[1])
     old = st.material.history
     phases = [ToroidalAnnulusMaterialPhase{T}[] for _ in stage.species]
-    thermal = _tah_thermal_enabled(st)
-    events = thermal ? _TAHThermalMaterialWallEvent{T}[] : _TAHMaterialWallEvent{T}[]
+    events =
+        _tah_material_has_heat(st) ? _TAHThermalMaterialWallEvent{T}[] :
+        _TAHMaterialWallEvent{T}[]
     before = _kinetic_energy_rational(stage.species)
     for (k, p) in enumerate(stage.species), i in eachindex(p.weight)
         v = ntuple(d -> Q(p.v[d][i]), 3)
@@ -524,6 +546,15 @@ function _tah_material_history_valid(st, history, report, count, h)
     heat = _tah_material_heat(history.wall)
     mechanical = _tah_material_mechanical(history.wall)
     rotation = _tah_thermal_rotation(st)
+    restitution = _tah_restitution(st)
+    if restitution !== nothing
+        recent_heat = _tah_material_heat(wall)
+        for side = 1:2
+            elastic = isone(restitution.coefficient[side])
+            (elastic ? iszero(heat[side]) : heat[side] <= recent_heat[side] <= 0) ||
+                throw(ArgumentError("annular cumulative restitution heat differs from a passive wall"))
+        end
+    end
     isequal(wall, report.wall) &&
         all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&
         sum(BigInt, history.wall.count) <= BigInt(count) * st.material.max_wall_contacts &&

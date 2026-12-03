@@ -22,11 +22,12 @@ const _TAH_CHECKPOINT_KEYS = (
 const _TAH_RF_CHECKPOINT_KEYS = (_TAH_CHECKPOINT_KEYS..., :rf_elapsed)
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
-_tah_checkpoint_schema(st) =
-    (isone(st.mesh.elongation) ? 1 : 3) +
-    (st.rf_heating !== nothing) +
-    (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
-    4 * _tah_rotating_thermal(st)
+function _tah_checkpoint_schema(st)
+    base = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
+    _tah_restitution_enabled(st) && return base + 16
+    return base + (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
+           4 * _tah_rotating_thermal(st)
+end
 
 function _tah_checkpoint_keys(saved, expected)
     saved isa NamedTuple && keys(saved) == expected ||
@@ -354,6 +355,8 @@ function archive_run(
         "equipotential contacts; incoming pressure reservoirs; rotating diffuse thermal ions"
     elseif _tah_thermal_enabled(st)
         "equipotential contacts; incoming electron-pressure reservoirs; diffuse thermal ions"
+    elseif _tah_restitution_enabled(st)
+        "equipotential contacts; incoming pressure reservoirs; stationary ion restitution"
     else
         "equipotential contacts; incoming electron-pressure reservoirs; stationary specular ions"
     end,

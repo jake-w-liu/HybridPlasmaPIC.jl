@@ -50,7 +50,7 @@ function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
     )
 end
 
-function _tah_thermal_frame(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)
+function _tah_wall_anchor_normal(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)
     Q = _exact_rational
     x, y, z = point
     R0, kappa = Q(mesh.R0), Q(mesh.elongation)
@@ -59,13 +59,19 @@ function _tah_thermal_frame(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, fa
     # The analytic wall equation supplies the exact positive major radius.
     R = (major2 + (z / kappa)^2 + R0^2 - radius^2) / (2 * R0)
     R > 0 && R^2 == major2 ||
-        throw(ArgumentError("annular thermal anchor differs from its physical wall"))
+        throw(ArgumentError("annular anchor differs from its physical wall"))
     side = face == 1 ? 1 : -1
     normal = (side * (R - R0) * x / R, side * (R - R0) * y / R, side * z / kappa^2)
+    norm2 = sum(abs2, normal)
+    norm2 > 0 || throw(ArgumentError("annular wall anchor normal is singular"))
+    return normal, norm2, R
+end
+
+function _tah_thermal_frame(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)
+    normal, norm2, R = _tah_wall_anchor_normal(mesh, point, face)
+    x, y, _ = point
     toroidal = (-y / R, x / R, zero(_CompositeQ))
     tangent = _tah_cross(toroidal, normal)
-    norm2 = sum(abs2, normal)
-    norm2 > 0 || throw(ArgumentError("annular thermal wall normal is singular"))
     return normal, toroidal, tangent, norm2
 end
 

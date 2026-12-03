@@ -350,12 +350,14 @@ function _ye_validate_specular_checkpoint(
     _validate_checkpoint_container(s, (:specular_history,))
     receipt = s.specular_history
     if s.step == 0
-        receipt === nothing ||
-            throw(ArgumentError("unadvanced specular electromagnetic checkpoint has a drift history"))
+        receipt === nothing || throw(
+            ArgumentError("unadvanced specular electromagnetic checkpoint has a drift history"),
+        )
         return nothing
     end
-    receipt isa _YeeEMSpecularReceipt{T} ||
-        throw(ArgumentError("advanced specular electromagnetic checkpoint requires its opening state"))
+    receipt isa _YeeEMSpecularReceipt{T} || throw(
+        ArgumentError("advanced specular electromagnetic checkpoint requires its opening state"),
+    )
     time = _fixed_step_replayed_time(s.last_dt, s.step - 1)
     next_time, _ = _validated_step_clock(time, s.step - 1, s.last_dt)
     isequal(receipt.time, time) && isequal(next_time, s.time) && next_time > time ||

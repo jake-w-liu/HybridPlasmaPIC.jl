@@ -8,8 +8,8 @@ fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
 The implemented geometry has a hollow inner boundary, stationary electrical
-contacts, stationary specular ion walls and diffuse thermal ion walls with
-optional azimuthal rotation.
+contacts, stationary elastic or normal restitution ion walls, and diffuse
+thermal ion walls with optional azimuthal rotation.
 Solid-axis topology, closed electron thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
@@ -520,6 +520,48 @@ source quadratures and the ordered recent contact trace. A rejected
 source, contact or endpoint leaves the accepted Cartesian and logical
 phase and all work receipts unchanged.
 
+### Stationary normal restitution ion walls
+
+Set `particle_boundary=:restitution` and supply the independent inner and outer
+normal restitution coefficients in `wall_restitution`.
+
+```julia
+state = ToroidalAnnulusHybridPIC(mesh, species;
+    particle_boundary=:restitution, wall_restitution=(0.8, 0.6))
+init!(state)
+step!(state, species, dt)
+wall = toroidal_annulus_diagnostics(state).material
+```
+
+Each coefficient uses mesh precision and must lie in `(0, 1]`. Choose one
+for an elastic face. That face uses the original specular contact map,
+including its outgoing velocity and contact phase. Zero restitution would
+leave the ideal velocity tangent to the wall, and the drift requires strict
+inward release. A nonunit value that would become one at mesh precision also
+rejects. Restitution uses a stationary wall and takes no thermal settings.
+
+The material drift and both frozen-position collective RK4 source halves keep
+the existing Cartesian-to-metric coupling. For a dissipative face, the law
+acts on the exact inward normal `n` at the represented on-wall anchor.
+The ideal outgoing velocity is `v - (1+e)*(v⋅n)/|n|²*n`. This leaves ideal
+tangential velocity unchanged, reverses and scales the normal component by
+`e`, and changes ideal ion kinetic energy per unit mass by
+`-(1-e²)*(v⋅n)²/(2*|n|²)`. The incoming velocity must be strictly outward
+and the stored outgoing velocity strictly inward at both the anchor and the
+algebraic crossing. Outward grazing and a rounded velocity that fails this
+admission reject the step. The contact retains the original arrival
+enclosure and signed anchor displacement. For an irrational crossing the
+ideal loss uses the rational anchor's physical normal.
+
+The signed ion heat in `last_wall.heat` and `cumulative_wall.heat` is
+nonpositive. Each stationary wall receives the opposite amount.
+`material.wall_heat` gives the total received by both walls. The work
+ledger scales each specific change by marker mass times weight and records
+the remaining stored kinetic change separately in `rounding`. Wall
+mechanical work is zero. The stored wall impulse is the reaction to the
+represented velocity change, and markers retain their identity, charge
+and weight.
+
 ### Diffuse thermal ion walls
 
 Set `particle_boundary=:thermal`, `wall_temperature=(T_inner,T_outer)`
@@ -643,9 +685,13 @@ from the saved completed step and incoming particle IDs before
 publication. A nonzero wall speed uses schemas 13 through 16, binding
 both represented angular velocities and per-face mechanical work.
 Restore checks the latest work against the represented angular
-impulses and replays the rotated events. The smooth, specular and
-stationary thermal payloads retain their original keys and report types.
-Private FFT plans and warm scratch are rebuilt, not serialized.
+impulses and replays the rotated events. Restitution uses schemas 17
+through 20 in the same geometry and RF order. They bind both represented
+coefficients and replay the latest impacted trajectories from their original
+incoming rays and velocities, including exact anchor geometry, ideal
+wall heating, velocity rounding and Cartesian endpoint.
+The smooth, specular and thermal payloads retain their original keys and
+report types. Private FFT plans and warm scratch are rebuilt for restore.
 
 Restore checks original incoming aliases before detachment, exact fixed
 configuration, fresh source/divergence/boundary receipts and the controller-aware
@@ -719,6 +765,11 @@ frozen revision, in both admitted precisions:
   impulse, and exact lab-frame work closure. Verify the explicit zero
   tuple against the stationary state, and restore with altered speed or
   mechanical receipts to exercise rejection and rollback.
+- Stationary restitution with unequal coefficients, a coefficient-one face,
+  curved and elongated anchors, exact normal/tangential decomposition,
+  separate heat and rounding, and outward grazing or stored non-inward
+  rejection. Check rollback on exhaustion of the shared contact budget and
+  raw/archive continuation with rejected coefficient and receipt changes.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
@@ -738,6 +789,7 @@ Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annul
 [material phase and CIC handoff](../src/coupling/toroidal_annulus_material_phase.jl),
 [coupled material step](../src/models/toroidal_annulus_material_step.jl),
 [diffuse thermal wall law](../src/models/toroidal_annulus_thermal_wall.jl),
+[normal restitution law](../src/models/toroidal_annulus_restitution_wall.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and
