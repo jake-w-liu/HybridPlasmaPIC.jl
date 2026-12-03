@@ -94,8 +94,7 @@ function _aep_inflow_profile(
         throw(ArgumentError("$label times must strictly increase"))
     values = Vector{NTuple{N,T}}(undef, length(times))
     for (i, item) in enumerate(input)
-        item isa NTuple{N,Real} ||
-            throw(ArgumentError("$label knots require $N real components"))
+        item isa NTuple{N,Real} || throw(ArgumentError("$label knots require $N real components"))
         values[i] = convert_values(T, item)
     end
     return _AdaptiveYeeInflowProfile(times, values)
@@ -205,16 +204,7 @@ function _aep_thermal_patch_position(::Type{T}, rng, origin, width, interior) wh
     return clamp(point, first(interior), last(interior))
 end
 
-function _aep_thermal_birth(
-    ::Type{T},
-    seed,
-    source,
-    channel,
-    draw,
-    mass,
-    topology,
-    frame,
-) where {T}
+function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topology, frame) where {T}
     n = source.axis
     a, b = _aep_inflow_tangents(n)
     normal, tangent_a, tangent_b = _ye_thermal_velocity(
@@ -322,7 +312,9 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
     temperature_profiled = _aep_temperature_profiled_thermal(inflow)
     drift_profiled = _aep_drift_profiled_thermal(inflow)
     if opening_phase && (
-        temperature_profiled || drift_profiled || _ye_profiled_thermal(inflow) ||
+        temperature_profiled ||
+        drift_profiled ||
+        _ye_profiled_thermal(inflow) ||
         _aep_patched_thermal(inflow)
     )
         opening, closing = _ye_thermal_opening_window(step, h)
@@ -334,7 +326,8 @@ function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
             channels = schedule,
         )
         if temperature_profiled
-            temperatures = map(source -> _aep_at_opening(source.temperature, opening), inflow.sources)
+            temperatures =
+                map(source -> _aep_at_opening(source.temperature, opening), inflow.sources)
             receipt = (; receipt..., temperatures)
         end
         if drift_profiled
