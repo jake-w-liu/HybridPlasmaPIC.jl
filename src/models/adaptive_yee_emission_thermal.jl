@@ -31,8 +31,7 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
             throw(ArgumentError("thermal inflow requires a PEC face on the source axis"))
         side = source.side === :lower ? 1 : source.side === :upper ? 2 : 0
         side != 0 || throw(ArgumentError("thermal inflow side must be :lower or :upper"))
-        source.flux isa _YeeThermalFlux && isfinite(source.flux) && _stored_positive(source.flux) ||
-            throw(ArgumentError("thermal face weight flux must be finite and positive"))
+        flux = _ye_thermal_flux(source.flux)
         weight = _require_finite_positive_real("thermal marker weight", source.weight, T)
         source.temperature isa NTuple{3,Real} ||
             throw(ArgumentError("thermal inflow requires three Cartesian thermal energies"))
@@ -49,11 +48,11 @@ function _aep_thermal_inflow_configuration(::Type{T}, input, boundary, topology)
             throw(ArgumentError("thermal inflow tag must fit in UInt32"))
         all(d -> nextfloat(zero(T)) < topology.L[d], _aep_inflow_tangents(axis)) ||
             throw(ArgumentError("thermal inflow face has no representable tangential interior"))
-        return _AdaptiveYeeThermalSource{T}((
+        return _AdaptiveYeeThermalSource{T,typeof(flux)}((
             Int(source.population),
             axis,
             side,
-            _exact_rational(source.flux),
+            flux,
             weight,
             temperature,
             drift,
@@ -77,11 +76,8 @@ function _aep_thermal_schedule(inflow, topology, step, h)
     return map(inflow.sources) do source
         a, b = _aep_inflow_tangents(source.axis)
         weight = _exact_rational(source.weight)
-        per_step = h * lengths[a] * lengths[b] * source.flux / weight
-        requested = step * per_step
-        count = floor(BigInt, requested)
-        previous = step == 0 ? BigInt(0) : floor(BigInt, requested - per_step)
-        (; count, previous, carry = (requested - count) * weight)
+        area = lengths[a] * lengths[b]
+        _ye_thermal_channel_schedule(source.flux, weight, step, h, area)
     end
 end
 
@@ -169,13 +165,20 @@ function _aep_recent_emission_count(emission, trace)
            sum(batch -> BigInt(length(batch.rows)), trace.batches; init = BigInt(0))
 end
 
-function _aep_inflow_schedule_receipt(model, step, dt)
-    schedule = _aep_thermal_schedule(
-        model._thermal_inflow,
-        model.coupling.topology,
-        step,
-        _exact_rational(dt),
-    )
+function _aep_inflow_schedule_receipt(model, step, dt; opening_phase = false)
+    inflow = model._thermal_inflow
+    h = _exact_rational(dt)
+    schedule = _aep_thermal_schedule(inflow, model.coupling.topology, step, h)
+    if opening_phase && _ye_profiled_thermal(inflow)
+        opening, closing = _ye_thermal_opening_window(step, h)
+        return (
+            step = step,
+            phase = :opening,
+            opening_time = opening,
+            closing_time = closing,
+            channels = schedule,
+        )
+    end
     return map(phase -> (; phase.count, phase.carry), schedule)
 end
 

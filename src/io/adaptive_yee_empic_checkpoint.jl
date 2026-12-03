@@ -41,24 +41,41 @@ const _AEP_THERMAL_INFLOW_MOVER_POLICY = :synchronized_boris_whitney_rt0_thermal
 const _AEP_OPEN_CONTACT_MOVER_POLICY = :synchronized_boris_whitney_rt0_opening_contact_v11
 const _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY =
     :synchronized_boris_whitney_rt0_thermal_inflow_contact_v12
+const _AEP_PROFILED_THERMAL_INFLOW_MOVER_POLICY =
+    :synchronized_boris_whitney_rt0_profiled_thermal_inflow_contact_v14
 
-_aep_inflow_checkpoint_configuration(inflow) = (
-    seed = inflow.seed,
-    max_births = inflow.max_births,
-    sources = deepcopy(inflow.sources),
-    policy = :exact_face_weight_flux_keyed_inner_openings_v1,
-    runtime = _collisional_runtime(),
-)
+function _aep_inflow_checkpoint_configuration(inflow)
+    profiled = _ye_profiled_thermal(inflow)
+    sources = if profiled
+        map(
+            source -> merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),)),
+            inflow.sources,
+        )
+    else
+        inflow.sources
+    end
+    return (
+        seed = inflow.seed,
+        max_births = inflow.max_births,
+        sources = deepcopy(sources),
+        policy = profiled ? :exact_face_piecewise_linear_flux_keyed_inner_openings_v1 :
+                 :exact_face_weight_flux_keyed_inner_openings_v1,
+        runtime = _collisional_runtime(),
+    )
+end
 
-_aep_checkpoint_mover(model; legacy_open = false) =
-    model._thermal_inflow !== nothing ?
-    (legacy_open ? _AEP_THERMAL_INFLOW_MOVER_POLICY : _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY) :
-    _aep_open(model) ? (legacy_open ? _AEP_OPEN_MOVER_POLICY : _AEP_OPEN_CONTACT_MOVER_POLICY) :
-    _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
-    _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
-    _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
-    _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
-    (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
+function _aep_checkpoint_mover(model; legacy_open = false)
+    inflow = model._thermal_inflow
+    _ye_profiled_thermal(inflow) && return _AEP_PROFILED_THERMAL_INFLOW_MOVER_POLICY
+    return inflow !== nothing ?
+           (legacy_open ? _AEP_THERMAL_INFLOW_MOVER_POLICY : _AEP_THERMAL_INFLOW_CONTACT_MOVER_POLICY) :
+           _aep_open(model) ? (legacy_open ? _AEP_OPEN_MOVER_POLICY : _AEP_OPEN_CONTACT_MOVER_POLICY) :
+           _aep_capture(model) ? _AEP_CAPTURE_MOVER_POLICY :
+           _aep_drifting_wall(model) ? _AEP_DRIFTING_WALL_MOVER_POLICY :
+           _aep_thermal(model) ? _AEP_THERMAL_MOVER_POLICY :
+           _aep_restitution(model) ? _AEP_RESTITUTION_MOVER_POLICY :
+           (_aep_specular(model) ? _AEP_SPECULAR_MOVER_POLICY : _AEP_MOVER_POLICY)
+end
 
 function _aep_checkpoint_subcycle(
     model,
@@ -177,6 +194,7 @@ function _aep_checkpoint_payload(model)
         field.magnetic,
     )
     version =
+        _ye_profiled_thermal(inflow) ? 14 :
         inflow !== nothing ? 12 :
         open ? 11 :
         drifting_wall ? 8 :
@@ -253,7 +271,8 @@ function _aep_checkpoint_payload(model)
                         thermal_schedule = _aep_inflow_schedule_receipt(
                             model,
                             field.step,
-                            field.last_dt,
+                            field.last_dt;
+                            opening_phase = true,
                         ),
                     ),
                 )
@@ -427,8 +446,10 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     legacy_group = !extended_wall && saved.schema_version === 5
     mesh_receipt = dynamic || restitution || legacy_group || extended_wall
     inflow = model._thermal_inflow
-    legacy_open = open && saved.schema_version === (inflow === nothing ? 9 : 10)
+    profiled = _ye_profiled_thermal(inflow)
+    legacy_open = open && !profiled && saved.schema_version === (inflow === nothing ? 9 : 10)
     version =
+        profiled ? 14 :
         inflow !== nothing ? (legacy_open ? 10 : 12) :
         open ? (legacy_open ? 9 : 11) :
         drifting_wall ? 8 :
@@ -558,7 +579,7 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         (field.step == 0 ? trace === nothing : trace isa _AdaptiveYeeOpeningTrace{T}) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal opening phase differs"))
         _aep_thermal_inflow_populations(inflow, particles)
-        schedule = _aep_inflow_schedule_receipt(model, field.step, field.last_dt)
+        schedule = _aep_inflow_schedule_receipt(model, field.step, field.last_dt; opening_phase = true)
         typeof(saved.thermal_schedule) === typeof(schedule) &&
             isequal(saved.thermal_schedule, schedule) ||
             throw(ArgumentError("adaptive EMPIC checkpoint thermal count or carry differs"))
