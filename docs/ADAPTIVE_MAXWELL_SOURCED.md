@@ -125,12 +125,13 @@ and replays the recorded mesh changes before publication. A successful
 physical step releases that replay chain and retains the cumulative mesh
 work and latest regrid report.
 
-Adaptive EMPIC also uses the permittivity and permeability Hodge with
-live particles and material-preserving regrids. Conductivity in that
-coupled model remains open. Automatic refinement for this prescribed
-source path, per-leaf timesteps, and independent interface, damping,
-mesh continuation and resource qualification also remain open.
-[Fixed material coefficients in EMPIC](ADAPTIVE_YEE_EMPIC.md#fixed-permittivity-and-permeability).
+Adaptive EMPIC also uses the permittivity, permeability and Ohmic
+conductivity Hodge with live particles. Its schema 13 replays the midpoint
+Joule update and any subsequent material-preserving regrids. Automatic
+refinement for this prescribed source path, per-leaf timesteps, and
+independent interface, damping, mesh continuation and resource
+qualification remain open.
+[Ohmic material in EMPIC](ADAPTIVE_YEE_EMPIC.md#ohmic-material).
 
 ## Deposit prescribed particle paths
 

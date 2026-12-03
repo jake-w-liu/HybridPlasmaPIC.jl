@@ -94,7 +94,8 @@ records scoped verification and remaining exact-revision acceptance gates.
   impulses and kinetic rounding at the exact physical normal.
   `toroidal_annulus_specular_drift` follows the remaining Cartesian flight
   through successive stationary contacts using certified rational wall anchors.
-  [Annular drift](docs/TOROIDAL_ANNULUS_HYBRID.md#complete-stationary-specular-cartesian-drift).
+  A synchronized Cartesian phase supplies exact complementary CIC weights
+  for the rounded mesh view. [Annular drift](docs/TOROIDAL_ANNULUS_HYBRID.md#complete-stationary-specular-cartesian-drift).
 - `OpenHallHybrid` supports evolving scalar electron pressure with upwind
   electron-inlet enthalpy, exact thermal accounting and schema-2 restart.
   [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md).
@@ -151,7 +152,8 @@ records scoped verification and remaining exact-revision acceptance gates.
 - `AdaptiveYeeEMPIC` advances owned particles and fields on the fixed adaptive
   Yee topology with Whitney electric and compatible magnetic gathers,
   charge-conserving trajectory currents and synchronized restart. Fixed
-  per-leaf permittivity and permeability survive material-preserving regrids.
+  permittivity, permeability and Ohmic conductivity survive regrids.
+  Schema 13 retains separate particle and material charge and Joule work.
   [Adaptive Yee EMPIC](docs/ADAPTIVE_YEE_EMPIC.md).
 - Adaptive Yee EMPIC supports repeated and simultaneous specular PEC contacts.
   The reflected paths supply current, and schema 2 retains the wall history.

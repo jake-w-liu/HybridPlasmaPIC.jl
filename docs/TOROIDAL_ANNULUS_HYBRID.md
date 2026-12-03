@@ -458,7 +458,7 @@ path and receipts independently of the field and checkpoint state.
 
 ### Material phase and CIC handoff
 
-`HybridPlasmaPIC.toroidal_annulus_material_phase(mesh, X)` keeps the exact
+`toroidal_annulus_material_phase(mesh, X)` keeps the exact
 Cartesian `position` and derives its mesh-precision `logical` view.
 Use `coordinates=:logical` to lift initial logical coordinates into the
 exact physical annulus. That lift gives the radial endpoints their original
@@ -482,7 +482,7 @@ prepared from the exact endpoint. A zero-duration drift retains the same
 Cartesian value. Passing `result.phase` into the next step preserves the
 material path without lifting the rounded view back to Cartesian space.
 
-`HybridPlasmaPIC.toroidal_annulus_material_stencil(mesh, phase)` returns
+`toroidal_annulus_material_stencil(mesh, phase)` returns
 one-based node pairs and exact complementary CIC weights for each axis.
 It uses the actual stored mesh nodes and the periodic angular seam. The
 three-dimensional product weights sum to one exactly. Applying the same

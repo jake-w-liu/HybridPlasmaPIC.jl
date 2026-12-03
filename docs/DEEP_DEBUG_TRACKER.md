@@ -78,7 +78,7 @@ passed. See the findings table for the source follow-up and pending gates.
 
 The local simulator integration includes the initial TPS source at `45db66e`
 and the later studies and follow-ups from `research/tps-studies-integration`
-through `8164690`. Merge `c043872`
+through `2cdc118`. Merge `c043872`
 preserves both changelog additions and the paper verifier's checked-byte
 reads and independent fitting checks. Follow-up merge `3c98f65` adds the
 native magnetic pulse, endpoint rates, prepared forecast and force CLI.
@@ -93,15 +93,17 @@ Merge `602f3ba` adds the independent supplied-work table control and merge
 control. Merge `d9b3da2` requires the physical scoring stages, and merge
 `730616d` adds the separate calibrated native census with independent binary
 replay. Merge `918c922` checks the original physical operator in every
-adaptive contour lane. CI group 2 registers four initial and twelve extended
-TPS source tests. All
+adaptive contour lane. Merge `6964091` publishes each completed plan receipt
+by rename and integrates the paper's coarse-grid census record.
+CI group 2 registers four initial and twelve extended TPS source tests. All
 34 files in the pulse checker’s two external source manifests matched
 their expected SHA-256 digests in the local priority-two archive. CI on
 the merged simulator tree, full study review and independent archive
 reproduction remain open. The
 separate paper data repositories under `PLASMA` remain available to the
-independent workflow. The published initial paper CI was queued when checked
-on December 2.
+independent workflow. The initial paper run at `45db66e` passed 28/29 jobs.
+Its only failure was the Julia 1.12 whole-package compiler count of 87 against
+the cap of 86. Package-located reports were zero.
 [Paper benchmarks](../benchmark/tps_papers/README.md) · [Paper CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46856057335).
 
 The initial workspace cleanup removed 102 clean idle auxiliary checkouts
@@ -138,7 +140,12 @@ and archived both adaptive inflow worktrees, the fixed-displacement
 electrostatic worktree and the annular contact worktree. Their refs and
 matching integration commits are recorded in
 `hpic-worktree-cleanup/receipt-d372e89-workers.jsonl`. The latest inventory
-counted 332 registrations and zero prunable.
+counted 332 registrations and zero prunable before new worktrees were added.
+On December 3, four clean worker checkouts with byte-identical integrated
+source were archived and removed, including both adaptive media checkouts,
+profiled Neumann and anchored annular drift. The receipt is
+`hpic-worktree-cleanup/receipt-6964091-workers.jsonl`. The post-removal
+inventory found 339 registrations and zero prunable.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
@@ -149,7 +156,7 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | CAP-003 / CAP-004 MPI and devices | Actual pencil distributions, owned/ghost/transport/restart, CUDA/Metal residency, range and real hardware resources. | Baseline real MPI at 2/4/8 ranks, two-rank physical models and both CUDA host jobs passed. Reviewed CUDA count/binding admission and distributed checkpoint preparation. The native CUDA slab advances and routes actual migrants between ranks, with bounded multiwrap winding. Changed-rank restart streams each old shard through one reader and remaps its exact field and particle values. Small exact pencil receipts use a bounded variable-length gather with the original rank-order fold. The mixed Hall Krylov dot accumulates the same represented products as integers on a common dyadic scale before the global sum. Metal source implements private-device 1D transverse vacuum Yee and charged nonrelativistic D1/3V Yee EM, with raw/archive restart. MPI latency, device runtime and resources, and multi-node evidence remain open. [MPI/CUDA electrostatics](CUDA_MPI_ELECTROSTATIC.md) · [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md) |
 | CAP-005 implicit solvers | True residuals, midpoint amplification, budgets, rejection/retry, schema and full-call resource targets. | Reviewed one independent spatial Hall-wave amplification case. Nonlinear timestep advice, further coupled regimes and resource acceptance remain open. |
 | CAP-006 geometry, gyrokinetics and AMR | Annulus and map metrics, weighted adjoints, equilibrium and phase control, FLR and composite regridding. | The full-vector slab guide field advances gyrocentres and differentiates their finite-radius rings. The separate constant-guide kinetic electromagnetic policy uses the exact ring adjoint and paired perpendicular Ampère operator. Adaptive composite ES adds fixed corner voltages via an exact multi-affine Q1 lift and schema-4 restart. Fixed dielectric regions add weighted Gauss and electrode reaction work with schema 5. Sourced Yee Maxwell transfers piecewise-constant linear and Ohmic media across completed-state regrids. Independent execution and resource acceptance, toroidal axis, material-coupled particles and adaptive hybrid remain open. [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons) · [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state) |
-| P20, P23 and P24 source integrations | Follow repeated stationary wall events, integrate a nonconstant Neumann profile on the actual Q1 leaves, and preserve the fixed Maxwell material regions through live-particle regrids. | Candidate `3700331` adds complete standalone annular drift with exact rational wall anchors. Candidate `b5f7051` adds profiled Neumann loads and schema-7 work replay. Candidate `3da416f` couples fixed lossless regions to the adaptive Whitney PIC solver. Runtime and independent physical acceptance remain open for these changes. |
+| P20, P23 and P24 source integrations | Follow repeated stationary wall events, integrate a nonconstant Neumann profile on the actual Q1 leaves, and preserve the fixed Maxwell material regions through live-particle regrids. | Candidate `3700331` adds complete standalone annular drift with exact rational wall anchors. Candidate `b5f7051` adds profiled Neumann loads and schema-7 work replay. Candidate `3da416f` couples fixed lossless regions to the adaptive Whitney PIC solver. Candidate `c065725` adds live-particle Ohmic current, separate Joule work and schema-13 physical and remesh replay. Candidate `bcb146d` binds annular material drift and its CIC mesh view to the exact Cartesian phase. Runtime and independent physical acceptance remain open for these changes. |
 | CAP-007 scientific validation | Independent wave and nonlinear profile datasets, refinement, uncertainty and accuracy-matched comparisons. | Case 28 source records both codes’ time-resolved perpendicular-shock fields and ion moments, aligns the fronts and reports density, magnetic field, flow and pressure. The published paper generators also supply surface, trapped equilibrium and frozen ion-acoustic comparators. Case 28's pinned build and run, matched models, paper archive regeneration, independent time histories and refinement remain open. [Case 28](../validation/28_hybridvpic_perp_shock/README.md) · [Paper benchmarks](../benchmark/tps_papers/README.md) |
 | CAP-008 species and time control | Legacy versus scheduled/full-time phase, continuity, actual branch forces and controller/restore state. | Found shared field ordering, controller verification receipts and planar initialization defects. Candidate fixes are integrated. Controller portability, effectivity, NGP, resource and composition gates remain open. |
 | CAP-009 full-Hall open shocks | Mixed projection, divergence/current and work, SAT/reservoir/birth, reflectivity and timestep ranges. | Native MPI stages account for projected Hall induction, independent boundary heat and capped field-aligned conduction. Live ions migrate transversely and leave at x faces. Optional inflow uses exact carried face flux and rank-independent birth samples on a fixed runtime. Same- or changed-layout checkpoints retain accepted fields, exact work and reservoir phase and validate them before publication. Actual MPI continuation, hardware and full shock comparisons remain open. [Mixed Hall MPI](DISTRIBUTED_MIXED_HALL_OPERATORS.md) · [Live ions](DISTRIBUTED_MIXED_HALL_PIC.md) |
@@ -160,6 +167,7 @@ auxiliary branches after their accepted contents reach `main` and its CI passes.
 | --- | --- | --- |
 | Group 5 ionization and drift | Both runtimes hit the required `name` keyword at `src/integrators/ionizing_electrostatic.jl:361` on the published candidate, before either the particle or RNG phase could advance. Drift hit an undefined `ion_mass`. [Julia 1.13.4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782613) · [Julia 1.12.7](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782764). | The ionization step now supplies its existing context to the validator. The integrated `a88e0a9` uses the weighted species mass; the later split computes and binds the electron endpoint before rounding. The existing group 5 checks are pending at the exact new revision. |
 | Group 11 compiler reports | JET reported 12 package-located findings on each runtime, plus a concrete elastic Yee restore warning for a missing material heat field. Whole-package totals were 99 on Julia 1.12.7 and 89 on 1.13.4. [Julia 1.13.4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782412) · [Julia 1.12.7](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782465). | Drift no longer reassigns the value captured by its rounding closure. Slab collisions carry the first event, law and original field work into the second event. Yee checkpoint restore admits the legacy zero wall heat and type-checks the material wall fields before publication. Exact-head JET remains pending under the existing gates. |
+| TPS initial-value FFT sizing | The initial paper run's Julia 1.12 compiler log had one extra diagnostic relative to the green baseline. The stack reached `Unsigned(::BigInt)` through `nextpow` in `tps_linear_iv.jl:143`. [Paper job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46856057335/job/143372784306) · [Green baseline job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951/job/143180052806). | `ec567a6` binds sample counts and padding to checked machine-word dimensions before allocation, for both the Volterra and beam transforms. Exact-head compiler and response checks remain open. |
 | Formatter | The published candidate failed the package-wide JuliaFormatter check. [Formatting job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751/job/143259782617). | The formatter artifact and whole-package job remain due in the remote verification pass. |
 | Yee peak-memory units | `benchmark/yee_peak_memory.jl` applied a Linux factor of 1,024 to `Sys.maxrss()`. Julia documents bytes on [1.12.7](https://github.com/JuliaLang/julia/blob/v1.12.7/base/sysinfo.jl#L371-L379) and [1.13.4](https://github.com/JuliaLang/julia/blob/v1.13.4/base/sysinfo.jl#L407-L415). | Corrected in `d4939e1`. Linux readings from the old implementation were overstated by that factor. Peak differences from separate processes remain observational. |
 | Exact Yee path cost | `src/coupling/shapes.jl` previously evaluated three clipped fourth powers even off the support. On the right tail their exact combination simplifies to `t²/2 + a²/12`. `src/coupling/yee_transverse.jl` computed the path even when both transverse source factors were exactly zero. | Consolidated the exact primitive and skip the zero terms in `d4939e1`. Compare warmed allocation traffic for the same EM profiles on both Julia versions, with preserved independent path/current, seam and rollback controls. Timings and peak evidence are separate observations. |
