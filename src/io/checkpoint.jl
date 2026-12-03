@@ -1019,7 +1019,8 @@ function _restore_transport_checkpoint_force!(st::HybridStepper, s, ::_ScalarTra
     return nothing
 end
 
-function _restore_face_checkpoint_history!(st, s)
+_restore_face_checkpoint_history!(::CAMCLStepper, s) = nothing
+function _restore_face_checkpoint_history!(st::HybridStepper, s)
     st.model.closure isa _FaceFluxTransportClosure || return nothing
     _publish_hybrid_thermal_history!(st, s.conduction_history)
     return nothing

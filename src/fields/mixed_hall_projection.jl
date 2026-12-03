@@ -199,8 +199,10 @@ function _mixed_projection_controls(
     function pair(name, relative, absolute)
         relative_value = _require_finite_nonnegative_real(name * "_rtol", relative, T)
         absolute_value = _require_finite_nonnegative_real(name * "_atol", absolute, T)
-        relative_value < one(T) || throw(ArgumentError("$name relative tolerance must be below one"))
-        relative_value > zero(T) || absolute_value > zero(T) ||
+        relative_value < one(T) ||
+            throw(ArgumentError("$name relative tolerance must be below one"))
+        relative_value > zero(T) ||
+            absolute_value > zero(T) ||
             throw(ArgumentError("$name needs a positive tolerance"))
         return (_exact_rational(relative_value), _exact_rational(absolute_value))
     end
@@ -430,11 +432,21 @@ function _mixed_subtraction_defect(input, candidate, beta)
     return defect
 end
 
+const _MixedHallProjectionControls = @NamedTuple{
+    rtol::Rational{BigInt},
+    atol::Rational{BigInt},
+    work_rtol::Rational{BigInt},
+    work_atol::Rational{BigInt},
+    state_rtol::Rational{BigInt},
+    state_atol::Rational{BigInt},
+    maxiter::Int,
+}
+
 function _mixed_project_candidate!(
-    input,
+    input::NTuple{3,Array{T,D}},
     op::MixedShockOperators{D,T},
     w::MixedHallProjectionWorkspace{D,T},
-    controls,
+    controls::_MixedHallProjectionControls,
 ) where {D,T}
     _mixed_mask!(w.masked, input, op)
     _mixed_constraints!(w.rhs, w.masked, op, w)

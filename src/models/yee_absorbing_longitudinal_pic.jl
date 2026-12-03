@@ -92,85 +92,86 @@ struct YeeAbsorbingLongitudinalPIC{T,S<:YeeTriangularCloud,B,P}
     _initial_charges::Base.RefValue{Vector{_YeeImpactQ}}
     _binding::Base.RefValue{_YeeLongitudinalStage{T}}
     _death_fields::YeeFields{1,T}
+
+    function YeeAbsorbingLongitudinalPIC(
+        g::YeeGrid{1,T};
+        shape::YeeTriangularCloud,
+        background_charge = zero(T),
+        left_plate_charge = zero(T),
+        max_root_refinements = precision(T),
+    ) where {T}
+        g.periodic[1] && throw(ArgumentError("absorbing longitudinal PIC requires closed PEC"))
+        cap = _require_positive_intlike("max_root_refinements", max_root_refinements)
+        b = _yl_source_scalar("background_charge", background_charge, T)
+        sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
+        fields = YeeFields(g)
+        impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
+        qref() = Ref(zero(_YeeImpactQ))
+        qpair() = ntuple(_ -> qref(), 2)
+        empty = ParticleSet{1,T}[]
+        prepared = _ya_make_stages(empty, empty, T, g.n[1])
+        stage, binding = prepared.transport, prepared.binding
+        right = _yee_closed_right_plate(sigma, b, g.L[1], empty)
+        return new{T,typeof(shape),typeof(b),typeof(sigma)}(
+            g, # g
+            shape, # shape
+            b, # background_charge
+            sigma, # left_plate_charge
+            cap, # max_root_refinements
+            fields, # fields
+            Ref(zero(T)), # time
+            Ref(0), # step
+            Ref(false), # initialized
+            Ref(zero(T)), # last_dt
+            Ref(right), # right_plate_charge
+            impulse(), # last_impulse
+            Ref(zero(T)), # last_work
+            Ref(zero(T)), # last_energy_defect
+            Ref(zero(T)), # last_physical_energy_change
+            ntuple(_ -> Ref(0), 2), # last_wall_count
+            ntuple(_ -> Ref(0), 2), # cumulative_wall_count
+            qpair(), # last_wall_impulse
+            qpair(), # cumulative_wall_impulse
+            qref(), # last_electric_impulse
+            qref(), # last_max_snap
+            qref(), # last_snap_energy_bound
+            qref(), # last_predictor_time_error
+            qref(), # last_physical_time_error
+            qref(), # last_source_invariant_error
+            qref(), # last_position_error_bound
+            qref(), # last_velocity_error_bound
+            YeeFields(g), # _candidate
+            YeeFields(g), # _event_fields
+            impulse(), # _impulse
+            YeeChargeWorkspace(g), # _charge_workspace
+            Ref(stage), # _stage
+            Ref(_exact_rational(sigma)), # free_left_plate_charge
+            Ref(right), # initial_right_plate_charge
+            qpair(), # last_wall_charge
+            qpair(), # cumulative_wall_charge
+            qpair(), # last_wall_kinetic
+            qpair(), # cumulative_wall_kinetic
+            qpair(), # last_wall_work
+            qpair(), # cumulative_wall_work
+            qpair(), # last_wall_energy
+            qpair(), # cumulative_wall_energy
+            qref(), # last_transport_work
+            qref(), # last_passivity_error
+            qref(), # last_field_energy_defect
+            Ref(zero(T)), # last_total_energy_defect
+            Ref{Union{Nothing,_YeeCaptureRecord{T}}}(nothing), # last_capture
+            Ref(Int[]), # _initial_counts
+            Ref(_YeeImpactQ[]), # _initial_charges
+            Ref(binding), # _binding
+            YeeFields(g), # _death_fields
+        )
+    end
 end
 
 function _ya_make_stages(populations, sources, ::Type{T}, n::Int) where {T}
     return _YeeAbsorptionStages{T}(
         _yi_make_stage(populations, sources, T, n),
         _yl_make_stage(populations, sources, T),
-    )
-end
-function YeeAbsorbingLongitudinalPIC(
-    g::YeeGrid{1,T};
-    shape::YeeTriangularCloud,
-    background_charge = zero(T),
-    left_plate_charge = zero(T),
-    max_root_refinements = precision(T),
-) where {T}
-    g.periodic[1] && throw(ArgumentError("absorbing longitudinal PIC requires closed PEC"))
-    cap = _require_positive_intlike("max_root_refinements", max_root_refinements)
-    b = _yl_source_scalar("background_charge", background_charge, T)
-    sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
-    fields = YeeFields(g)
-    impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
-    qref() = Ref(zero(_YeeImpactQ))
-    qpair() = ntuple(_ -> qref(), 2)
-    empty = ParticleSet{1,T}[]
-    prepared = _ya_make_stages(empty, empty, T, g.n[1])
-    stage, binding = prepared.transport, prepared.binding
-    right = _yee_closed_right_plate(sigma, b, g.L[1], empty)
-    return YeeAbsorbingLongitudinalPIC{T,typeof(shape),typeof(b),typeof(sigma)}(
-        g, # g
-        shape, # shape
-        b, # background_charge
-        sigma, # left_plate_charge
-        cap, # max_root_refinements
-        fields, # fields
-        Ref(zero(T)), # time
-        Ref(0), # step
-        Ref(false), # initialized
-        Ref(zero(T)), # last_dt
-        Ref(right), # right_plate_charge
-        impulse(), # last_impulse
-        Ref(zero(T)), # last_work
-        Ref(zero(T)), # last_energy_defect
-        Ref(zero(T)), # last_physical_energy_change
-        ntuple(_ -> Ref(0), 2), # last_wall_count
-        ntuple(_ -> Ref(0), 2), # cumulative_wall_count
-        qpair(), # last_wall_impulse
-        qpair(), # cumulative_wall_impulse
-        qref(), # last_electric_impulse
-        qref(), # last_max_snap
-        qref(), # last_snap_energy_bound
-        qref(), # last_predictor_time_error
-        qref(), # last_physical_time_error
-        qref(), # last_source_invariant_error
-        qref(), # last_position_error_bound
-        qref(), # last_velocity_error_bound
-        YeeFields(g), # _candidate
-        YeeFields(g), # _event_fields
-        impulse(), # _impulse
-        YeeChargeWorkspace(g), # _charge_workspace
-        Ref(stage), # _stage
-        Ref(_exact_rational(sigma)), # free_left_plate_charge
-        Ref(right), # initial_right_plate_charge
-        qpair(), # last_wall_charge
-        qpair(), # cumulative_wall_charge
-        qpair(), # last_wall_kinetic
-        qpair(), # cumulative_wall_kinetic
-        qpair(), # last_wall_work
-        qpair(), # cumulative_wall_work
-        qpair(), # last_wall_energy
-        qpair(), # cumulative_wall_energy
-        qref(), # last_transport_work
-        qref(), # last_passivity_error
-        qref(), # last_field_energy_defect
-        Ref(zero(T)), # last_total_energy_defect
-        Ref{Union{Nothing,_YeeCaptureRecord{T}}}(nothing), # last_capture
-        Ref(Int[]), # _initial_counts
-        Ref(_YeeImpactQ[]), # _initial_charges
-        Ref(binding), # _binding
-        YeeFields(g), # _death_fields
     )
 end
 YeeAbsorbingLongitudinalPIC(g::YeeGrid; kwargs...) =

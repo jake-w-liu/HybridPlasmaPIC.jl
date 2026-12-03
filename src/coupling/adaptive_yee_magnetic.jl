@@ -22,7 +22,7 @@ function _ayc_rotation_moment(topology, point, chain)
             moment[d] += weight * area[d] / 2
         end
     end
-    return Tuple(moment)
+    return (moment[1], moment[2], moment[3])
 end
 
 function _ayc_match_rotation!(chain, topology, point, from, to, reference_faces)
@@ -30,12 +30,12 @@ function _ayc_match_rotation!(chain, topology, point, from, to, reference_faces)
     defect = map(-, target, _ayc_rotation_moment(topology, point, chain))
     # Adding a closed physical face cycle changes only its oriented area
     # moment. It leaves the nodal boundary of the virtual edge untouched.
-    remaining = collect(defect)
+    remaining = defect
     for face in reference_faces
         axis = face.axis
         correction = defect[axis] / _ayc_face_area(face)
         _ayc_add!(chain, face.edges, correction)
-        remaining[axis] = zero(_CompositeQ)
+        remaining = Base.setindex(remaining, zero(_CompositeQ), axis)
     end
     all(iszero, remaining) ||
         throw(ArgumentError("adaptive Yee rotation moment has an unsupported normal component"))

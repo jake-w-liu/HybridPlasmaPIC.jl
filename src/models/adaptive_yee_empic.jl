@@ -137,6 +137,8 @@ end
 struct _AdaptiveYeeOhmicRemesh
     physical::NamedTuple
     meshes::Vector{Tuple}
+
+    _AdaptiveYeeOhmicRemesh(physical::NamedTuple, meshes::Vector{Tuple}) = new(physical, meshes)
 end
 
 """
@@ -1024,7 +1026,9 @@ function _aep_specular_drift!(
     periodic,
     remaining,
 ) where {T}
-    displacement = map(v -> _exact_rational(v) * h, velocity)
+    wall_events = events::Vector{_AdaptiveYeeWallEvent{T}}
+    reflected = velocity::NTuple{3,T}
+    displacement = map(v -> _exact_rational(v) * h, reflected)
     schedule, used = _aep_wall_schedule(point, displacement, lengths, periodic, remaining)
     function position(parameter)
         return ntuple(3) do d
@@ -1036,7 +1040,6 @@ function _aep_specular_drift!(
     finish = _aep_reflected_endpoint!(model, output, p, exact, lengths, periodic)
 
     start = point
-    reflected = velocity
     for (parameter, sides) in schedule
         contact = isone(parameter) ? finish : position(parameter)
         if !iszero(charge)
@@ -1051,7 +1054,7 @@ function _aep_specular_drift!(
             )
         end
         incoming = map((side, value) -> iszero(side) ? zero(T) : value, sides, reflected)
-        push!(events, _AdaptiveYeeWallEvent(population, p, parameter, sides, incoming))
+        push!(wall_events, _AdaptiveYeeWallEvent{T}(population, p, parameter, sides, incoming))
         reflected = map((side, value) -> iszero(side) ? value : -value, sides, reflected)
         start = contact
     end
@@ -2654,7 +2657,7 @@ function _aep_leaf_envelope(tetrahedra, e, b, speed)
     return envelope::_AepEnvelope
 end
 
-function _aep_field_envelopes(coupling, e, b, speed)
+function _aep_field_envelopes(coupling::AdaptiveYeeCoupling, e, b, speed)
     mesh = coupling.mesh
     leaf_ranges = [_aep_leaf_envelope(tets, e, b, speed) for tets in coupling.tetrahedra]
     neighbors = copy(leaf_ranges)
@@ -2670,7 +2673,8 @@ function _aep_field_envelopes(coupling, e, b, speed)
     for i in eachindex(mesh.addresses, neighbors)
         envelopes[mesh.addresses[i]] = neighbors[i]
     end
-    for address in sort!(collect(mesh.refinements); rev = true)
+    for refinement in sort!(collect(mesh.refinements); rev = true)
+        address = refinement::Tuple{Int,NTuple{3,Int}}
         children = _camr_children(address)
         envelopes[address] = reduce(_aep_envelope_union, (envelopes[child] for child in children))
     end

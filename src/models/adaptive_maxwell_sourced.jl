@@ -389,7 +389,9 @@ function _ams_material_candidate(field, conductivity, charge_before, h, e, b, im
     ohmic = candidate.ohmic
     ohmic isa Vector{_CompositeQ} ||
         throw(ArgumentError("adaptive Maxwell conductivity requires a staged Ohmic impulse"))
-    charge = charge_before - _amv_nodal_divergence(field.topology, ohmic)
+    divergence = _amv_nodal_divergence(field.topology, ohmic)
+    charge =
+        _CompositeQ[charge_before[i] - divergence[i] for i in eachindex(charge_before, divergence)]
     # Oriented incidence moves charge between endpoints. An initially
     # neutral material therefore remains neutral even against a PEC wall.
     sum(charge) == sum(charge_before) ||
@@ -402,8 +404,8 @@ function _ams_field_candidate(
     h,
     e,
     b,
-    before,
-    after,
+    before::Vector{_CompositeQ},
+    after::Vector{_CompositeQ},
     impulse,
     material_charge,
     clock;
@@ -811,9 +813,14 @@ function _ams_regrid_charge!(next, next_coupling, model; transfer_prescribed = t
             end
         end
     end
-    (!transfer_prescribed || sum(next._charge) == sum(model._charge)) &&
-        (material === nothing || sum(material) == sum(old_material)) ||
+    !transfer_prescribed || sum(next._charge) == sum(model._charge) ||
         throw(ArgumentError("adaptive Maxwell regrid changed a free charge inventory"))
+    if material === nothing
+        old_material === nothing ||
+            throw(ArgumentError("adaptive Maxwell regrid dropped its material charge"))
+    elseif old_material === nothing || sum(material) != sum(old_material)
+        throw(ArgumentError("adaptive Maxwell regrid changed its material charge inventory"))
+    end
     return nothing
 end
 

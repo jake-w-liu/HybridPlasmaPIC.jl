@@ -186,10 +186,10 @@ function _validate_coulomb_logs(value, count::Int, ::Type{T}) where {T}
     return nothing
 end
 
-_bin_coulomb_particles!(w::_CoulombCellWork, ps, g, strides) =
+_bin_coulomb_particles!(w::_CoulombCellWork, ps::ParticleSet, g, strides) =
     _bin_coulomb_particles!(w, ps, p -> _particle_linear_cell(ps, g, p, strides))
 
-function _bin_coulomb_particles!(w::_CoulombCellWork, ps, cell_index)
+function _bin_coulomb_particles!(w::_CoulombCellWork, ps::ParticleSet, cell_index)
     n = nparticles(ps)
     for array in w.velocity
         length(array) == n || resize!(array, n)

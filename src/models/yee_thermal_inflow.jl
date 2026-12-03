@@ -161,7 +161,14 @@ function _ye_thermal_opening_rows(
     return rows
 end
 
-function _ye_validate_thermal_ledger(st, ledger, species, step, dt; replay)
+function _ye_validate_thermal_ledger(
+    st::YeeElectromagneticPIC{T},
+    ledger,
+    species,
+    step,
+    dt;
+    replay,
+) where {T}
     thermal = st._thermal_inflow
     thermal === nothing && return nothing
     _ye_thermal_populations(thermal, species)
@@ -193,7 +200,7 @@ function _ye_validate_thermal_ledger(st, ledger, species, step, dt; replay)
     if replay && latest !== nothing && actual > 0
         prior_id = ledger.last_id - UInt64(actual)
         expected = _ye_thermal_opening_rows(st, schedule, species, duration, prior_id)
-        expected !== nothing && length(expected) == actual ||
+        expected isa Vector{_YeeEMOpeningParticle{T}} && length(expected) == actual ||
             throw(ArgumentError("thermal inflow opening sample count differs from replay"))
         for (saved, row) in zip(latest.particles, expected)
             all(

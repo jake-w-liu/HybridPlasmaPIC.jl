@@ -4,7 +4,8 @@ abstract type AbstractIntegrator end
 # Preflight the clock before any particle, field, or workspace mutation. EM
 # clocks historically add each fast substep separately; retain that arithmetic
 # so ordinary restart histories are unchanged, including their rounding.
-function _validated_step_clock(time::T, step::Int, dt::T, substeps::Int = 1) where {T}
+function _validated_step_clock(time::T, step::Int, dt, substeps::Int = 1) where {T}
+    dt isa T || throw(ArgumentError("simulation duration must use the clock's precision"))
     isfinite(time) && time >= zero(T) ||
         throw(ArgumentError("simulation time must be finite and nonnegative"))
     0 <= step < typemax(Int) ||
@@ -23,19 +24,20 @@ end
 # nearest rounding and gradual underflow. Callers validate the starting phase.
 _fixed_step_replayed_time(dt::Float32, steps::Int) = _fixed_step_replayed_time(dt, steps, 0.0f0)
 _fixed_step_replayed_time(dt::Float64, steps::Int) = _fixed_step_replayed_time(dt, steps, 0.0)
+_fixed_clock_bits(time::Float32) = reinterpret(UInt32, time)
+_fixed_clock_bits(time::Float64) = reinterpret(UInt64, time)
 
 function _fixed_step_replayed_time(dt::T, steps::Int, time::T) where {T<:Union{Float32,Float64}}
-    UIntT = T === Float32 ? UInt32 : UInt64
     fraction_bits = precision(T) - 1
     while steps > 0
-        previous = reinterpret(UIntT, time)
+        previous = _fixed_clock_bits(time)
         next = time + dt
         isfinite(next) && next > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
         time = next
         steps -= 1
         steps == 0 && break
-        bits = reinterpret(UIntT, time)
+        bits = _fixed_clock_bits(time)
         band = bits >> fraction_bits
         (previous >> fraction_bits) == band || continue
 
@@ -46,12 +48,12 @@ function _fixed_step_replayed_time(dt::T, steps::Int, time::T) where {T<:Union{F
         probe = time + dt
         isfinite(probe) && probe > time ||
             throw(ArgumentError("fixed timestep clock cannot reach the saved step"))
-        probe_bits = reinterpret(UIntT, probe)
+        probe_bits = _fixed_clock_bits(probe)
         (probe_bits >> fraction_bits) == band || continue
         increment = probe_bits - bits
-        last_in_band = ((band + one(UIntT)) << fraction_bits) - one(UIntT)
+        last_in_band = ((band + one(band)) << fraction_bits) - one(band)
         jump = min(UInt64(steps), UInt64((last_in_band - bits) ÷ increment))
-        time = reinterpret(T, bits + UIntT(jump) * increment)
+        time = _ieee_from_bits(bits + oftype(bits, jump) * increment)
         steps -= Int(jump)
     end
     return time
