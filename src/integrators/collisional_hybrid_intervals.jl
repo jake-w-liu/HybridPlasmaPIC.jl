@@ -33,27 +33,25 @@ function _collisional_interval_mode()
 end
 
 function _collisional_interval_record(
-    opening::T,
-    closing::T,
-    step,
-    previous::T,
-    dt::T,
-    source,
-) where {T}
+    ::Type{T}, opening, closing, step, previous, dt, source,
+) where {T<:Union{Float32,Float64}}
+    start_time, end_time = opening::T, closing::T
+    previous_dt, step_dt = previous::T, dt::T
+    step_index, source_opening = step::Int, source::_CollisionalHybridQ
     Q = _exact_rational
-    finish = source + Q(dt)
+    finish = source_opening + Q(step_dt)
     return _CollisionalHybridInterval{T}((
-        step,
-        opening,
-        closing,
-        previous,
-        dt,
-        source,
+        step_index,
+        start_time,
+        end_time,
+        previous_dt,
+        step_dt,
+        source_opening,
         finish,
-        source - Q(previous) / 2,
-        source + Q(dt) / 2,
-        step == 1 ? dt / 2 : zero(T),
-        step == 1 ? dt : previous / 2 + dt / 2,
+        source_opening - Q(previous_dt) / 2,
+        source_opening + Q(step_dt) / 2,
+        step_index == 1 ? step_dt / 2 : zero(T),
+        step_index == 1 ? step_dt : previous_dt / 2 + step_dt / 2,
     ))
 end
 
@@ -69,7 +67,7 @@ function _collisional_interval_candidate(
     closing > opening ||
         throw(ArgumentError("variable collisional hybrid public time cannot advance"))
     record =
-        _collisional_interval_record(opening, closing, step, inner.last_dt[], dt, history.elapsed)
+        _collisional_interval_record(T, opening, closing, step, inner.last_dt[], dt, history.elapsed)
     runs = history.runs
     extend = !isempty(runs) && isequal(last(runs).dt, dt)
     count = extend ? Base.checked_add(last(runs).count, 1) : 1
@@ -161,6 +159,7 @@ function _validate_collisional_variable_boundary(
         isequal(
             record,
             _collisional_interval_record(
+                T,
                 record.opening,
                 time,
                 step,

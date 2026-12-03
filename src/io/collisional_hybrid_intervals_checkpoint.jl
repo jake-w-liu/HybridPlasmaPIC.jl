@@ -29,8 +29,10 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
         saved.source_elapsed isa _CollisionalHybridQ &&
         denominator(saved.source_elapsed) > 0 ||
         throw(ArgumentError("variable collisional checkpoint interval layout differs"))
-    if iszero(saved.source_count)
-        isempty(runs) &&
+    admitted_runs = runs::Vector{_CollisionalHybridRun{T}}
+    saved_steps = saved.source_count::Int
+    if iszero(saved_steps)
+        isempty(admitted_runs) &&
             iszero(saved.source_elapsed) &&
             saved.last_source_interval === nothing &&
             isequal(saved.source_time, zero(T)) &&
@@ -43,21 +45,21 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
     time = previous = zero(T)
     count = 0
     latest = nothing
-    for (i, run) in enumerate(runs)
+    for (i, run) in enumerate(admitted_runs)
         h = run.dt
-        0 < run.count <= saved.source_count - count &&
+        0 < run.count <= saved_steps - count &&
             isfinite(h) &&
             h >= 2floatmin(T) &&
             !isequal(h, previous) ||
             throw(ArgumentError("variable collisional checkpoint interval run is invalid"))
         represented = _exact_rational(h)
         count += run.count
-        if i == lastindex(runs)
+        if i == lastindex(admitted_runs)
             opening = _fixed_step_replayed_time(h, run.count - 1, time)
             closing = _fixed_step_replayed_time(h, 1, opening)
             incoming = run.count > 1 ? h : previous
             source = elapsed + (run.count - 1) * represented
-            latest = _collisional_interval_record(opening, closing, count, incoming, h, source)
+            latest = _collisional_interval_record(T, opening, closing, count, incoming, h, source)
             time = closing
         else
             time = _fixed_step_replayed_time(h, run.count, time)
@@ -65,7 +67,7 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
         elapsed += run.count * represented
         previous = h
     end
-    count == saved.source_count &&
+    count == saved_steps &&
         isequal(time, saved.source_time) &&
         isequal(previous, saved.inner.last_dt) &&
         elapsed == saved.source_elapsed &&

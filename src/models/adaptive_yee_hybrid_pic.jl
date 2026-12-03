@@ -43,6 +43,14 @@ struct _AYHYMHeatDiffusion
     diffusivity::_AYHYMHeatDiffusivity
     links::Vector{_AYHYMHeatLink}
     inverse_volume::Vector{_CompositeQ}
+
+    function _AYHYMHeatDiffusion(
+        diffusivity::_AYHYMHeatDiffusivity,
+        links::Vector{_AYHYMHeatLink},
+        inverse_volume::Vector{_CompositeQ},
+    )
+        return new(diffusivity, links, inverse_volume)
+    end
 end
 
 _ayhym_diffusivity(::Nothing) = nothing
