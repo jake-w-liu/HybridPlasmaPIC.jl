@@ -44,8 +44,8 @@ The dedicated [main run 46871174440](https://github.com/jake-w-liu/HybridPlasmaP
 was canceled. The replacement for that revision is
 [47064420949](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064420949).
 Published `main` advanced again to `8dd40d7` with the TPS paper integration
-and the whistler allocation test. That revision passed all 29 jobs on the
-paper branch and has a separate push run on `main`.
+and the whistler allocation test. That revision passed all 29 jobs on both
+the paper branch and the separate `main` push.
 [Paper preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064336147) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47076677230).
 Exact-revision CI for the combined candidate remains open. SpectralOperators
 `8266c9f`, the current dependency repository's `main`, passed all five jobs
