@@ -21,10 +21,10 @@ change and its evidence. [Current audit](DEEP_DEBUG_TRACKER.md#current-progress)
 2. Assign independent sizeable slices under the plan's parallel-lane table. Freeze equations, interfaces, aliases, publication, phase and persistence first. Propose shared-owner hunks instead of editing another writer's file.
 3. Collision/source and transport paths overlap; controller/calendar and parser/current owners overlap; implicit/explicit EM and boundary operators overlap. Serialize those owners or transfer a frozen complete result explicitly.
 4. Require a full patch/file handoff with source base/hash, complete caller review, schema, source checks and explicit pending gates. The lead reads the complete final result, reconciles current source and preserves canonical physical policies.
-5. During the implementation pass, review equations and each complete source
-   path and commit the changes in the shared workspace. Design and execute
-   verification after the implementation sweep. Keep executable, scientific
-   and resource gates open until their evidence is available.
+5. Review the equations and each complete source path before committing. Run the
+   existing GitHub checks on the frozen candidate. Design additional scientific
+   and resource checks as their models are completed, and record acceptance once
+   the corresponding evidence is available.
 
 ## Shared-machine and publication rules
 

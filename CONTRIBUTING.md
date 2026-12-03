@@ -17,7 +17,7 @@ Local testing is optional during development. From the repository root:
 # Instantiate the package environment once
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-# Run the whole suite (CI also enables coverage)
+# Run the whole suite using the same Pkg.test() options as CI
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
@@ -47,11 +47,10 @@ analysis fails the corresponding test gate.
 
 - `test/test_quality.jl` runs `Aqua.test_all` — no method ambiguities, no
   piracy, no stale or under-constrained dependencies, no undefined exports.
-- `test/test_jet.jl` runs `JET.report_package`, prints every finding and gates
-  the total against `JET_REPORT_CEILING` in that file. Reports may originate in
-  this package or dependencies. Inspect new findings and use concrete-call
-  analysis and execution to distinguish runtime defects from inference limits;
-  a count below the ceiling does not establish that every finding is harmless.
+- `test/test_jet.jl` runs `JET.report_package` and prints every finding. It
+  requires zero package-located reports and caps the full count at the measured
+  `JET_TOTAL_BASELINE`. Use concrete-call analysis and execution to distinguish
+  runtime defects from inference limits when reviewing new reports.
 
 ## Formatting
 
