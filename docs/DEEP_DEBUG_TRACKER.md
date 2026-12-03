@@ -136,6 +136,11 @@ pre-source canonical rows and RNG for deterministic replay. The fixed-ring
 step reuses admitted radii and moments. Unequal-ring responses and direct
 hosted validation remain open.
 [Fixed-ring parallel exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
+The fixed-ring preflight found a broad checkpoint dispatch and three
+Base conversion reports from an untyped ring lookup. The source now
+binds the pair replay and ring lookup to their concrete checkpoint, row
+and stage inputs. The existing compiler gates still apply.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47223205758/job/144670602179) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47223205758/job/144670602827).
 The next compiler pass on Julia 1.12.7 and 1.13.4 reported two package
 findings after the typed stencil repair. The slab checkpoint now binds
 its storage precision for the Fourier potential replay. The adaptive

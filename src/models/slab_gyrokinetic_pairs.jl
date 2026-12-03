@@ -205,12 +205,17 @@ function _sg_collision_law(::Type{T}, work::_SlabPairRelaxation, h) where {T}
     return probability
 end
 
-function _sg_parallel_ring_pairs!(st, stage, work::_SlabPairRelaxation{T}, probability::T) where {T}
-    em = st.electromagnetic
-    em === nothing && throw(ArgumentError("fixed-ring exchange requires electromagnetic rows"))
-    rng, count = work.trial_rng, 0
-    for (k, population) in enumerate(st.owners)
-        state, moments = stage[k], st._mu[k]
+function _sg_parallel_ring_pairs!(
+    em::_SlabGyroEM{T},
+    owners::Vector{GyrocentreSet{T}},
+    magnetic_moments::Vector{Vector{T}},
+    stage::Vector{_SlabGyroStage{T}},
+    rng::Random.Xoshiro,
+    probability::T,
+) where {T}
+    count = 0
+    for (k, population) in enumerate(owners)
+        state, moments = stage[k], magnetic_moments[k]
         groups = Vector{Vector{Int}}()
         by_ring = Dict{Vector{Tuple{Int,_SlabEMQ}},Int}()
         for p in eachindex(population.weight)

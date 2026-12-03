@@ -2200,7 +2200,14 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 copyto!(w.old[k].vpar, w.endpoint[k].vpar)
             end
             probability = _sg_collision_law(T, active, h)
-            receipt = _sg_parallel_ring_pairs!(st, w.endpoint, active, probability)
+            receipt = _sg_parallel_ring_pairs!(
+                em::_SlabGyroEM{T},
+                st.owners,
+                st._mu,
+                w.endpoint,
+                active.trial_rng,
+                probability,
+            )
             _validate_collisional_rng(active.trial_rng)
             receipt
         elseif first_interval === nothing
