@@ -401,3 +401,54 @@ these values reproduce both kicks, the represented current and fields, the
 closing particles, the energy histories, and the contact receipt before any
 public state changes. Resume using the same specular configuration. Schema 10
 stores only the last step's wall receipt.
+
+### Passive normal restitution
+
+With `particle_boundary=:specular`, provide
+`normal_restitution=(left, right)` to set independent coefficients for the
+plates.
+
+```julia
+state = YeeElectromagneticPIC(grid;
+    shape=YeeTriangularCloud(0.0625), particle_boundary=:specular,
+    normal_restitution=(0.75, 1))
+init!(state, particles)
+step!(state, particles, dt)
+wall = yee_electromagnetic_diagnostics(state, particles).specular_wall
+```
+
+The coefficients use grid precision and lie in `(0, 1]`. One uses the
+elastic sign flip on that face. Zero is excluded because the continued
+drift requires strictly inward motion. A nonunit input must remain
+distinct from one after conversion. An outgoing speed that rounds to
+zero, a contact exactly at closing time, a second wall hit, or a final
+center that rounds onto a plate rejects the whole step. The same closed
+PEC and no-layer configuration applies as for elastic reflection.
+
+For the first-kicked normal velocity `u` and the selected coefficient
+`e`, the exact departure velocity is `u_ideal = -e*u`. The outgoing leg
+uses this velocity until the closing position rounds. The transverse rows
+integrate both legs with their actual durations and the same tangential
+velocity. The longitudinal row retains the exact signed end-to-end
+cloud difference. The final Boris half-kick uses the rounded departure
+velocity `u_stored` and the completed Yee fields.
+
+For marker mass times weight `M`, ideal wall heat is
+`M*(u² - u_ideal²)/2`. Signed velocity-rounding work on the ions is
+`M*(u_stored² - u_ideal²)/2`. Their difference is the represented wall
+energy transfer, which is nonnegative. `wall.wall_heat`,
+`wall.velocity_rounding_work`, and `wall.wall_energy_transfer` report
+these quantities as left/right pairs. Each contact entry includes the
+three normal velocities and its exact energy receipt, and `entry.contact`
+carries the marker, phase, position rounding and signed represented
+wall momentum `M*(u - u_stored)`. Stationary wall mechanical work stays
+zero. The field work in `last_work` continues to describe the represented
+Yee current. `last_modified_energy_defect` and
+`last_physical_energy_change` observe the stored state change, including
+the effect of restitution.
+
+A pair with a nonunit coefficient uses raw and archive schema 11. Restore
+matches both represented coefficients and recomputes the contact receipts,
+currents, final fields, and closing particles from the original opening
+fields, positions and velocities. An omitted coefficient pair or `(1, 1)`
+uses the original elastic schema 10.
