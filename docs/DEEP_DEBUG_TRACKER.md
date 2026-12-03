@@ -58,7 +58,8 @@ model lifecycle. [TPS main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/
 The next candidate fixed four dielectric dispatch ambiguities found by Aqua.
 Its first eight-rank smoke step reached the 40-minute limit. The exact-job
 retry succeeded, completing all 34 checks at `1b71d9e5`. GitHub and local
-`main` were fast-forwarded to that exact revision.
+`main` were fast-forwarded to that exact revision. Its separate main push
+also passed all 34 jobs.
 [Accepted candidate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47202630986).
 The subsequent `e7c3436d` candidate partitions the MPI smoke phases. Its
 eight-rank job passed the core and pressure smoke suites and the core and
