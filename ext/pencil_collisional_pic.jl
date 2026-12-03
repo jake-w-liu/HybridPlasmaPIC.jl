@@ -11,20 +11,30 @@ end
 # This independent serial floor and rank check admits only complete collision cells.
 _pencil_collision_owned(inner) = inner._layout.by_rank[inner._layout.rank]
 
-function _pencil_collision_cell(inner, ps, p, owned = _pencil_collision_owned(inner))
-    g = inner.g
-    index =
-        HybridPlasmaPIC._particle_linear_cell(ps, g, p, HybridPlasmaPIC._particle_cell_strides(g.n))
-    cell = CartesianIndices(g.n)[index]
+function _pencil_collision_geometry(g, owned)
+    return (;
+        g,
+        owned,
+        strides = HybridPlasmaPIC._particle_cell_strides(g.n),
+        global_cells = CartesianIndices(g.n),
+        local_cells = LinearIndices(map(length, owned)),
+    )
+end
+
+function _pencil_collision_cell(geometry, ps, p)
+    (; g, owned, strides, global_cells, local_cells) = geometry
+    index = HybridPlasmaPIC._particle_linear_cell(ps, g, p, strides)
+    cell = global_cells[index]
     _pencil_contains(owned, Tuple(cell)) ||
         throw(ArgumentError("canonical collision cell is not owned by the migrated PIC rank"))
     local_cell = ntuple(d -> cell[d] - first(owned[d]) + 1, 3)
-    return LinearIndices(map(length, owned))[local_cell...]
+    return local_cells[local_cell...]
 end
 
 function _pencil_collision_cell_admission(inner, species, owned = _pencil_collision_owned(inner))
+    geometry = _pencil_collision_geometry(inner.g, owned)
     for ps in species, p in eachindex(ps.weight)
-        iszero(ps.weight[p]) || _pencil_collision_cell(inner, ps, p, owned)
+        iszero(ps.weight[p]) || _pencil_collision_cell(geometry, ps, p)
     end
     return nothing
 end
@@ -186,7 +196,11 @@ function _pencil_collision_commit_rng!(st, active)
     return nothing
 end
 
-function _pencil_collision_apply!(st, species, dt, next_step, family)
+function _pencil_collision_apply!(st, species, dt, next_step, family, active::Bool)
+    active || return _pencil_collision_cell_admission(st.inner, species)
+    # The canonical binning loop locates each positive-weight marker
+    # before the first draw. Reuse that lookup for ownership admission.
+    geometry = _pencil_collision_geometry(st.g, _pencil_collision_owned(st.inner))
     policy = _pencil_collision_scheduler(st, next_step, family)
     HybridPlasmaPIC._collide_coulomb_prepared!(
         species,
@@ -198,7 +212,7 @@ function _pencil_collision_apply!(st, species, dt, next_step, family)
         st.coulomb_log,
         st.candidate_rng,
         st.workspace,
-        (ps, p) -> _pencil_collision_cell(st.inner, ps, p),
+        (ps, p) -> _pencil_collision_cell(geometry, ps, p),
         policy,
     )
     st.rng === nothing || HybridPlasmaPIC._validate_collisional_rng(st.candidate_rng)

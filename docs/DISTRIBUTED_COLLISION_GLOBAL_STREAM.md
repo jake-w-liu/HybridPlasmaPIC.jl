@@ -30,8 +30,9 @@ indices using `assign_global_particle_ids!` when the same population can be
 distributed in several layouts. Use the same ordered species and global
 geometry. At the new positions, every positive-weight particle must be on
 the rank that owns its canonical periodic collision floor cell. The local
-bin owner checks that condition after PIC migration. Zero-weight records
-stay outside the bins.
+bin owner checks that condition after PIC migration, during the first
+binning pass before any draws. With all channels disabled, a separate
+ownership check still runs. Zero-weight records stay outside the bins.
 
 At the start of each collision step, a cell's private index list is sorted
 by UInt64 particle ID within each species. Duplicate positive-weight IDs
