@@ -1570,6 +1570,13 @@ function save_checkpoint(
     return _save_checkpoint(path, st, _checkpoint_state(st, electrons, ions))
 end
 
+function _validate_checkpoint_state(
+    saved,
+    st::Union{MetalMaxwellVacuum,MetalYeeEMStepper,MetalHybridStepper},
+)
+    throw(ArgumentError("checkpoint validation requires a resident Metal implementation"))
+end
+
 function _save_checkpoint(
     path::AbstractString,
     st::Union{

@@ -21,11 +21,10 @@ end
 
 # Reproduce a run of equal, strictly advancing represented intervals under
 # nearest rounding and gradual underflow. Callers validate the starting phase.
-function _fixed_step_replayed_time(
-    dt::T,
-    steps::Int,
-    time::T = zero(T),
-) where {T<:Union{Float32,Float64}}
+_fixed_step_replayed_time(dt::Float32, steps::Int) = _fixed_step_replayed_time(dt, steps, 0.0f0)
+_fixed_step_replayed_time(dt::Float64, steps::Int) = _fixed_step_replayed_time(dt, steps, 0.0)
+
+function _fixed_step_replayed_time(dt::T, steps::Int, time::T) where {T<:Union{Float32,Float64}}
     UIntT = T === Float32 ? UInt32 : UInt64
     fraction_bits = precision(T) - 1
     while steps > 0

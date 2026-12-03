@@ -120,11 +120,12 @@ function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
     index = 0
     for ps in species, p in eachindex(ps.weight)
         index += 1
+        row = index
         x = ntuple(d -> Q(ps.x[d][p]), Val(D))
-        travel = ntuple(d -> w.lift[d][index] - x[d], Val(D))
+        travel = ntuple(d -> w.lift[d][row] - x[d], Val(D))
         charge = Q(ps.q) * Q(ps.weight[p])
-        flux = ntuple(c -> charge * w.average_velocity[c][index] / volume, 3)
-        path_bound = ntuple(d -> abs(charge * w.path_error[d][index]) / h[d], Val(D))
+        flux = ntuple(c -> charge * w.average_velocity[c][row] / volume, 3)
+        path_bound = ntuple(d -> abs(charge * w.path_error[d][row]) / h[d], Val(D))
         _pyee_tensor_samples(knots, x, travel, h, a, limit) do position, weight
             for d = 1:D
                 _pyee_tensor_stencil!(nodes[d], edges[d], position[d], h[d], g.n[d], a, twoa2)
@@ -138,9 +139,9 @@ function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
                     i = CartesianIndex(map(first, terms))
                     coefficient = weight * prod(last, terms)
                     w.exact_current[c][i] += flux[c] * coefficient
-                    w.Ep[c][index] += w.mean_E[c][i] * coefficient
+                    w.Ep[c][row] += w.mean_E[c][i] * coefficient
                     if magnetic_component != 0
-                        w.Bp[magnetic_component][index] +=
+                        w.Bp[magnetic_component][row] +=
                             w.mean_B[magnetic_component][i] * coefficient
                     end
                     if !iszero(bound_scale)
@@ -156,7 +157,7 @@ function _pyee_couple!(w, species, g::YeeGrid{D}, shape, limit) where {D}
                 magnetic = ntuple(d -> _yee_node(false, c, d) ? nodes[d] : edges[d], Val(D))
                 for terms in Iterators.product(magnetic...)
                     i = CartesianIndex(map(first, terms))
-                    w.Bp[c][index] += w.mean_B[c][i] * weight * prod(last, terms)
+                    w.Bp[c][row] += w.mean_B[c][i] * weight * prod(last, terms)
                 end
             end
         end

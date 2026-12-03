@@ -429,14 +429,26 @@ function _collisional_empic_scatter!(st, staged, h)
     )
 end
 
-function _collisional_empic_phase_kick(v, E, B, factor, lag)
+function _collisional_empic_phase_kick(
+    v::NTuple{3,T},
+    E::NTuple{3,T},
+    B::NTuple{3,T},
+    factor,
+    lag::T,
+) where {T<:Union{Float32,Float64}}
     next = _boris_kick_checked(v..., E..., B..., factor, lag)
     all(isfinite, next) ||
         throw(ArgumentError("collisional EMPIC velocity phase map exceeds numeric range"))
     return next
 end
 
-function _collisional_empic_phase_kick(v::NTuple{3,T}, E, B, factor, lag::_EMPICEventQ) where {T}
+function _collisional_empic_phase_kick(
+    v::NTuple{3,T},
+    E::NTuple{3,T},
+    B::NTuple{3,T},
+    factor,
+    lag::_EMPICEventQ,
+) where {T<:Union{Float32,Float64}}
     Q = _exact_rational
     exact, _ = _boris_kick_parts(
         map(Q, v)...,
@@ -453,14 +465,24 @@ end
 
 @inline _collisional_empic_velocity(ps, p) = ntuple(d -> ps.v[d][p], Val(3))
 
-function _collisional_empic_gathered_kick(stage, v, p, factor, lag)
+function _collisional_empic_gathered_kick(
+    stage::EMPIC{D,T},
+    v::NTuple{3,T},
+    p,
+    factor,
+    lag,
+) where {D,T<:Union{Float32,Float64}}
     E = ntuple(d -> stage.Ep[d][p], Val(3))
     B = ntuple(d -> stage.Bp[d][p], Val(3))
     return _collisional_empic_phase_kick(v, E, B, factor, lag)
 end
 
 _collisional_empic_phase_push!(stage, ps, lag) = _empic_collection_push_gathered!(stage, ps, lag)
-function _collisional_empic_phase_push!(stage, ps, lag::_EMPICEventQ)
+function _collisional_empic_phase_push!(
+    stage::EMPIC{D,T},
+    ps::ParticleSet{D,T},
+    lag::_EMPICEventQ,
+) where {D,T<:Union{Float32,Float64}}
     factor = _boris_exact_factor(_validated_boris_factor(ps))
     for p in eachindex(ps.weight)
         v = _collisional_empic_gathered_kick(
@@ -487,7 +509,11 @@ function _collisional_empic_speed2_change(before, after)
     return change
 end
 
-function _collisional_empic_gather_endpoint!(stage, ps, centered)
+function _collisional_empic_gather_endpoint!(
+    stage::EMPIC{D,T},
+    ps::ParticleSet{D,T},
+    centered,
+) where {D,T}
     _ensure_empic_electron_buffers!(stage, nparticles(ps))
     gather_vector!(stage.Ep, stage.E, ps, stage.g, stage.shape)
     gather_vector!(stage.Bp, centered, ps, stage.g, stage.shape)

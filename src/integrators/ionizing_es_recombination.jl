@@ -158,7 +158,7 @@ function _ionizing_es_removed_history(
     seen = Set{UInt64}()
     seeds = [0, 0]
     high = zero(UInt64)
-    function record_id(id, population)
+    function record_id(id, population, highest_seed)
         0 < id < next && !(id in seen) || throw(
             ArgumentError(
                 "recombination IDs must be globally unique and precede the high-water mark",
@@ -167,19 +167,19 @@ function _ionizing_es_removed_history(
         push!(seen, id)
         if id < first
             seeds[population] += 1
-            high = max(high, id)
+            return max(highest_seed, id)
         elseif (population == 1) == isodd(id - first)
             throw(ArgumentError("recombination birth ID belongs to the other population"))
         end
-        return nothing
+        return highest_seed
     end
     for (population, ps) in enumerate((e, i)), id in ps.id
-        record_id(id, population)
+        high = record_id(id, population, high)
     end
     full || return nothing
     for event in removed
-        record_id(event.ids[1], 1)
-        record_id(event.ids[2], 2)
+        high = record_id(event.ids[1], 1, high)
+        high = record_id(event.ids[2], 2, high)
         all(isfinite, event.electron_velocity) && all(isfinite, event.ion_velocity) || throw(
             ArgumentError("recombination history contains an unrepresentable incoming velocity"),
         )

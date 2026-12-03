@@ -137,7 +137,7 @@ function _project_leg!(u0, ux, cell, j, width, a, b, x, dxdu, speed, n, q, iq, s
     ux[:, :, j] = weighted * ((q.w .* dxdu) .* basis)
 end
 
-function _trapped_legs(src, n, ds, dt, edges, left, right, h, weight, q, zbig, iq)
+function _trapped_legs(src, n, ds, dt::Integer, edges, left, right, h, weight, q, zbig, iq)
     bounds = vcat(left, filter(x -> left + 1e-12 < x < right - 1e-12, edges), right)
     ns = length(bounds) - 1
     width = zeros(2ns)

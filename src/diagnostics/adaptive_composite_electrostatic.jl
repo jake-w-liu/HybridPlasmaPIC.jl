@@ -14,19 +14,19 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
             E = _acq_field(mesh, raw, face.right, x)
             integral = -face.area * E[face.axis]
             push!(exterior, integral)
-            epsilon === nothing || push!(displacement_outward, epsilon[face.right] * integral)
+            epsilon === nothing || push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.right] * integral)
             push!(boundary_faces, index)
         elseif iszero(face.right)
             E = _acq_field(mesh, raw, face.left, x)
             integral = face.area * E[face.axis]
             push!(exterior, integral)
-            epsilon === nothing || push!(displacement_outward, epsilon[face.left] * integral)
+            epsilon === nothing || push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.left] * integral)
             push!(boundary_faces, index)
         else
             left, right = _acq_field(mesh, raw, face.left, x), _acq_field(mesh, raw, face.right, x)
             push!(jumps, face.area * (left[face.axis] - right[face.axis]))
             epsilon === nothing || push!(
-                displacement_jumps,
+                displacement_jumps::Vector{_CompositeQ},
                 face.area *
                 (epsilon[face.left] * left[face.axis] - epsilon[face.right] * right[face.axis]),
             )
@@ -54,7 +54,7 @@ function _ace_seam_fluxes(mesh::CartesianAMRHierarchy{D}, raw, epsilon) where {D
         left, right = _acq_field(mesh, raw, seam.left, x), _acq_field(mesh, raw, seam.right, y)
         push!(jumps, seam.area * (left[seam.axis] - right[seam.axis]))
         epsilon === nothing || push!(
-            displacement_jumps,
+            displacement_jumps::Vector{_CompositeQ},
             seam.area *
             (epsilon[seam.left] * left[seam.axis] - epsilon[seam.right] * right[seam.axis]),
         )
