@@ -78,7 +78,10 @@ reported 85 findings overall and zero in package locations.
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
-Existing annulus checks and exact-revision hosted acceptance are pending.
+The staged kinetic ledger accumulates exact changes from the stored
+velocities during the marker traversal. It compares that total against
+the independently admitted wall receipts. This removes two whole-species
+kinetic scans. Hosted runtime and allocation measurements are pending.
 [Annulus wall contract](TOROIDAL_ANNULUS_HYBRID.md#stationary-normal-restitution-ion-walls).
 
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
@@ -213,9 +216,17 @@ and `receipt-2b90783-source-workers.jsonl` in the shared Git metadata.
 
 ### Workspace consolidation
 
-The December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
+The four primary project checkouts are clean and have only local `main`.
+The workspace root also contains the audit evidence and reference directories.
+The separate linked paper worktree was relocated intact into
+`.research-worktree-archive/`. The relocation is recorded in
+`workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
+HybridPlasmaPIC's temporary GitHub branches carry the pending candidate
+and source qualification.
+
+The original December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
 Of these, 198 had tracked changes, 16 had untracked files only, 41 had
-ignored files only and 117 were clean. The top level also contains
+ignored files only and 117 were clean. The top level also contained
 23 linked SpectralOperators worktrees, its primary checkout and separate
 repositories and evidence directories. The HybridPlasmaPIC primary had
 two tracked changes and five untracked files, including prior radiation
