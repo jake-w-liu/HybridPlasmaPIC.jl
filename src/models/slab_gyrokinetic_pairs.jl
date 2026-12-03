@@ -213,10 +213,11 @@ function _sg_parallel_ring_pairs!(st, stage, work::_SlabPairRelaxation{T}, proba
     em === nothing && throw(ArgumentError("fixed-ring exchange requires electromagnetic rows"))
     rng, count = work.trial_rng, 0
     for (k, population) in enumerate(st.owners)
+        state, moments = stage[k], st._mu[k]
         groups = Vector{Vector{Int}}()
         by_ring = Dict{Vector{Tuple{Int,_SlabEMQ}},Int}()
         for p in eachindex(population.weight)
-            population.weight[p] > 0 && work.mu[k][p] > 0 || continue
+            population.weight[p] > 0 && moments[p] > 0 || continue
             row = em.rows[k][p]
             # Ring insertion order depends on the gyrocentre. The complete
             # exact sparse adjoint weights define equality of the coupling.
@@ -227,7 +228,6 @@ function _sg_parallel_ring_pairs!(st, stage, work::_SlabPairRelaxation{T}, proba
             end
             push!(groups[group], p)
         end
-        state, moments = stage[k], work.mu[k]
         for members in groups
             length(members) >= 2 || continue
             Random.shuffle!(rng, members)

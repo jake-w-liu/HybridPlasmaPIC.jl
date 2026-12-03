@@ -115,6 +115,13 @@ once and passes its admitted populations directly to preparation. The
 sheared checkpoint publishes the endpoint already loaded for field replay,
 reusing its copied coordinates, velocities and flux.
 [Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
+Finite-Larmor electromagnetic pairs stage a parallel exchange on identical
+represented ring rows. The selected distinct markers keep their positions
+and moments and exchange canonical velocities. Schema 17 retains the
+pre-source canonical rows and RNG for deterministic replay. The fixed-ring
+step reuses admitted radii and moments. Unequal-ring responses and direct
+hosted validation remain open.
+[Fixed-ring parallel exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
 The next compiler pass on Julia 1.12.7 and 1.13.4 reported two package
 findings after the typed stencil repair. The slab checkpoint now binds
 its storage precision for the Fourier potential replay. The adaptive

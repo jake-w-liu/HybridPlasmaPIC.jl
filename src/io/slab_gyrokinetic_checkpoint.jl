@@ -362,6 +362,7 @@ function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) 
         throw(ArgumentError("gyrokinetic checkpoint requires a detached Xoshiro stream"))
     _validate_collisional_rng(rng)
     _sg_checkpoint_collision_receipt(st, collision, receipt, s.step)
+    _sg_parallel_em_pairs(st.pair) && return (st._radius, st._mu)
     for (k, pop) in enumerate(populations)
         copyto!(collision.mu[k], pop.mu)
         for i in eachindex(pop.mu)
@@ -711,7 +712,7 @@ function _restore_checkpoint_state!(
     incoming = _sg_checkpoint_data(saved, st)
     em = st.electromagnetic
     if em === nothing
-        _sg_copy!(st.work.endpoint, incoming)
+        # Electrostatic field replay leaves the admitted endpoint intact.
         em_report = em_energy = nothing
     else
         # The second detached validation already loaded the canonical stage

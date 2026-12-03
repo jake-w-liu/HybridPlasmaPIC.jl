@@ -2047,10 +2047,12 @@ _sg_collision_receipt(::_SlabPitchDiffusion, first, second, field_change) = _Sla
 # Called only after marker, phase, field, history and RNG validation. Fixed
 # vector lengths and Xoshiro-to-Xoshiro copies leave no preparation here.
 function _sg_publish_collision!(st, collision, rng, report)
-    for k in eachindex(st.owners)
-        copyto!(st.owners[k].mu, collision.mu[k])
-        copyto!(st._mu[k], collision.mu[k])
-        copyto!(st._radius[k], collision.radius[k])
+    if !_sg_parallel_em_pairs(st.pair)
+        for k in eachindex(st.owners)
+            copyto!(st.owners[k].mu, collision.mu[k])
+            copyto!(st._mu[k], collision.mu[k])
+            copyto!(st._radius[k], collision.radius[k])
+        end
     end
     copy!(collision.rng, rng)
     collision.report[] = report
@@ -2194,7 +2196,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             active = st.pair
             active isa _SlabPairRelaxation ||
                 throw(ArgumentError("fixed-ring parallel exchange lacks its pair workspace"))
-            _sg_activate_collision!(st, active)
+            copy!(active.trial_rng, active.rng)
             for k in eachindex(w.old)
                 copyto!(w.old[k].vpar, w.endpoint[k].vpar)
             end
