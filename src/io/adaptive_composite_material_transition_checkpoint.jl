@@ -106,17 +106,28 @@ function _ace_saved_profile_corners(st, corners)
     return _ace_saved_corners(st, corners)
 end
 
-function _ace_saved_material_type(::AdaptiveCompositeElectrostaticPIC{D}, material) where {D}
+function _ace_saved_material_type(
+    ::AdaptiveCompositeElectrostaticPIC{D}, material; vacuum = false,
+) where {D}
+    material === nothing && vacuum && return nothing
     material isa _AceMaterialRecord{D} ||
         throw(ArgumentError("adaptive composite saved material region layout differs"))
     return material
 end
 
-function _ace_material_series_arrays(series, st; composed = nothing)
-    _ace_keys(series, _ACE_SERIES_FIELDS)
+function _ace_material_series_arrays(series, st; composed = nothing, vacuum = nothing)
+    _validate_checkpoint_container(series, _ACE_SERIES_FIELDS)
+    vacuum_history = _ace_vacuum_series(series)
+    vacuum === nothing || vacuum === vacuum_history ||
+        throw(ArgumentError("adaptive composite vacuum history differs from its schema"))
+    _ace_keys(series, vacuum_history ? (_ACE_SERIES_FIELDS..., :first_vacuum_transition) : _ACE_SERIES_FIELDS)
     series.latest isa NamedTuple ||
         throw(ArgumentError("adaptive composite material series latest witness differs"))
     joint = _ace_profile_series(series)
+    if vacuum_history
+        joint || throw(ArgumentError("adaptive composite vacuum history requires reciprocal profile work"))
+        _ace_vacuum_transition_marker(series)
+    end
     composed === nothing ||
         joint === composed ||
         throw(ArgumentError("adaptive composite material profile format differs from its schema"))
@@ -151,12 +162,11 @@ function _ace_material_series_arrays(series, st; composed = nothing)
         throw(ArgumentError("adaptive composite material history work receipt differs"))
     flux = _ace_saved_neumann_type(st, latest.before_flux)
     _ace_saved_neumann_type(st, latest.after_flux)
-    arrays = _ace_series_field_arrays(st, latest, flux)
-    push!(
-        arrays,
-        _ace_saved_material_type(st, latest.before_material),
-        _ace_saved_material_type(st, latest.after_material),
-    )
+    material = _ace_saved_material_type(st, latest.before_material; vacuum = vacuum_history)
+    after = _ace_saved_material_type(st, latest.after_material; vacuum = vacuum_history)
+    arrays = _ace_series_field_arrays(st, latest, flux; material)
+    material === nothing || push!(arrays, material)
+    after === nothing || push!(arrays, after)
 
     regrid = series.regrid
     if regrid !== nothing
@@ -168,8 +178,9 @@ function _ace_material_series_arrays(series, st; composed = nothing)
         regrid.transition_count isa Int && 1 <= regrid.transition_count <= series.count ||
             throw(ArgumentError("adaptive composite regrid material epoch differs"))
         flux = _ace_saved_neumann_type(st, regrid.flux)
-        push!(arrays, _ace_saved_material_type(st, regrid.material))
-        append!(arrays, _ace_series_field_arrays(st, regrid, flux))
+        material = _ace_saved_material_type(st, regrid.material; vacuum = vacuum_history)
+        material === nothing || push!(arrays, material)
+        append!(arrays, _ace_series_field_arrays(st, regrid, flux; material))
     end
     return arrays
 end
@@ -192,7 +203,8 @@ function _ace_replay_material_series(st, current, phase, history)
         (iszero(latest.step) || isequal(latest.last_dt, phase.last_dt)) ||
         throw(ArgumentError("adaptive composite material transition differs from the fixed clock"))
     mesh = _camr_rebuild(st.mesh, latest.before.refinements)
-    material = _ace_material_from_record(mesh, latest.before_material)
+    vacuum = _ace_vacuum_series(series)
+    material = _ace_material_from_record(mesh, latest.before_material; vacuum)
     flux = _ace_saved_neumann(st, latest.before_flux)
     corners =
         composed ? _ace_saved_profile_corners(st, latest.before_corners) : st.electrode_corners
@@ -204,7 +216,12 @@ function _ace_replay_material_series(st, current, phase, history)
     end
     source = _ace_source(st, old.mesh, old.species, flux)
     _ace_material_check_original_solve(st, old.operator, old.phi, old.solve_report, source)
-    after, after_source = _ace_physical(st, old.mesh, old.species)
+    after_material = _ace_material_from_record(mesh, latest.after_material; vacuum)
+    after_flux = _ace_saved_neumann(st, latest.after_flux)
+    after_corners =
+        composed ? _ace_saved_profile_corners(st, latest.after_corners) : st.electrode_corners
+    operator = _ace_operator(st, mesh, after_flux; corners = after_corners, material = after_material)
+    after, after_source = _ace_physical(st, mesh, old.species; flux = after_flux, operator)
     after_source.total == source.total &&
         isequal(after.phi, latest.after_phi) &&
         _ace_material_same_solve(after.solve_report, latest.after_solve_report) &&

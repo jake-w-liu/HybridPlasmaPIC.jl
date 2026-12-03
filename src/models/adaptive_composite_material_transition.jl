@@ -10,10 +10,9 @@ function _ace_material_work(before, after, source; composed::Bool = false)
         (e0 !== nothing && e1 !== nothing && e0.master == e1.master)
     same_load = isequal(K0.neumann_load, K1.neumann_load)
     same_material = isequal(K0.permittivity, K1.permittivity)
-    after.mesh === mesh &&
-        K0.permittivity !== nothing &&
-        K1.permittivity !== nothing &&
-        (composed || (!same_material && same_load && same_voltage)) || throw(
+    isolated = K0.permittivity !== nothing && K1.permittivity !== nothing &&
+               !same_material && same_load && same_voltage
+    after.mesh === mesh && (composed || isolated) || throw(
         ArgumentError("adaptive composite dielectric exchange has incompatible original operands"),
     )
     u0 = _acq_master_potential(mesh, before.phi)
@@ -91,7 +90,8 @@ const _AceMaterialRecord{D} = Union{
     Vector{Pair{Tuple{Int,NTuple{D,Int}},_AcqPermittivityTensor{D}}},
 }
 
-function _ace_material_from_record(mesh::CartesianAMRHierarchy{D}, record) where {D}
+function _ace_material_from_record(mesh::CartesianAMRHierarchy{D}, record; vacuum = false) where {D}
+    record === nothing && vacuum && return nothing
     record isa _AceMaterialRecord{D} &&
         !isempty(record) &&
         all(i -> isassigned(record, i), eachindex(record)) ||
@@ -113,7 +113,7 @@ function _ace_material_history(st, old, count)
         (
             neumann_flux = deepcopy(st.neumann_flux),
             transition_count = count,
-            material = deepcopy(st._configuration.dielectric_regions),
+            material = deepcopy(get(st._configuration, :dielectric_regions, nothing)),
         ),
     )
     st._history === nothing || return deepcopy(st._history)
@@ -197,6 +197,11 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
     latest = series.latest
     composed = _ace_profile_series(series)
     changed_material = !isequal(latest.before_material, active_material)
+    marker = _ace_vacuum_series(series) ? _ace_vacuum_transition_marker(series) : nothing
+    if marker !== nothing
+        _ace_vacuum_material_phase(marker, latest.before_material, series.count - 1)
+        _ace_vacuum_material_phase(marker, latest.after_material, series.count)
+    end
     changed_boundary =
         composed && (!isequal(latest.before_flux, flux) || !isequal(latest.before_corners, corners))
     isequal(latest.after_material, active_material) && (changed_material || changed_boundary) ||
@@ -209,6 +214,7 @@ function _ace_material_series_phase(series, history, flux, corners, active_mater
             (count != series.count || isequal(witness.material, active_material)) &&
             (count != series.count - 1 || isequal(witness.material, latest.before_material)) ||
             throw(ArgumentError("adaptive composite historical material differs from its epoch"))
+        marker === nothing || _ace_vacuum_material_phase(marker, witness.material, count)
     end
     if !composed
         regrid = series.regrid
@@ -226,7 +232,8 @@ end
 
 Change the active scalar, diagonal or symmetric positive definite dielectric
 profile at a completed state. Supply a uniform coefficient or one coefficient
-per leaf, using the constructor's format. An identical active profile is a
+per leaf, using the constructor's format. Unit relative permittivity
+selects the canonical vacuum operator. An identical profile is a
 no-op. The transition holds the particles, physical clock and imposed boundary
 profiles fixed and records signed material, conductor and residual work
 from the original Q1 fields. Start before a regrid or boundary change to
@@ -243,14 +250,10 @@ function set_dielectric_permittivity!(
     try
         oldsource = _ace_ready(st, species)
         material = _acq_material_regions(st.mesh, permittivity)
-        st._material !== nothing && material !== nothing || throw(
-            ArgumentError(
-                "adaptive composite material change needs two active dielectric profiles",
-            ),
-        )
         isequal(material, st._material) && return st
         retained = _ace_has_material_history(st)
-        if _ace_profile_series(st._boundary_series) ||
+        if st._material === nothing || material === nothing ||
+           _ace_profile_series(st._boundary_series) ||
            (!retained && !iszero(_ace_boundary_count(st)))
             return _ace_set_profile_series!(
                 st,
