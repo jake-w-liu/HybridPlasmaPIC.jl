@@ -85,7 +85,7 @@ Each evidence row stores:
 - Pass/fail/pending per gate, raw artifact URL plus checksum, reviewer disposition and unresolved limitations. Record code/source review separately from executable/science/resource acceptance.
 - For each CI failure: exact job, first actual failing operation and raw error; checked source owner, fix, affected callers and rerun. Causal statements require this evidence. Unmeasured explanations are labeled hypothesis with the decisive test.
 
-Re-fetch actual latest stable Julia when work starts and at final release; the matrix's `1` selector must resolve to it and logs must show the actual version. The previously observed 1.12.7/1.13.3 versions are evidence snapshots, not a permanent definition of latest. Verify dependency compat/registration on the resolved environments, not just Project text.
+Re-fetch actual latest stable Julia when work starts and at final release; the matrix's `1` selector must resolve to it and logs must show the actual version. The current December runs resolve Julia 1.12.7 and 1.13.4. Record the resolved versions for each release. Verify dependency compat/registration on the resolved environments, not just Project text.
 
 <a id="packages"></a>
 ## Detailed work packages
@@ -97,7 +97,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** none (startup).
 
-**Current state:** Handoff prepared; operator startup and dirty-primary review remain. **Operator status:** open; owner not assigned.
+**Current state:** The frozen handoff was verified against the original source and artifact hashes. The current audit and implementation use isolated checkouts. The primary's local files are archived for reconciliation.
 
 **Read/change canonical owners:** `Project.toml`, `docs/DEEP_DEBUG_TRACKER.md`.
 
@@ -110,11 +110,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P00](#p00).
 
-**Current state:** VERIFIED package-load ParseError remains at two EMPIC ternaries; new 91/99-report JET failures need complete disposition; prior repairs are not current-head acceptance. **Operator status:** open; owner not assigned.
+**Current state:** The November parser and compiler blockers were repaired. Published December revision `bfb7785d` passed all 31 GitHub jobs, and new staged changes continue through exact-revision qualification. [Current CI evidence](DEEP_DEBUG_TRACKER.md#current-progress).
 
 **Read/change canonical owners:** `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/implementation-essentials.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`.
 
-**Deliver:** First repair both invalid symbol-valued ternaries at src/models/empic_collection.jl:1430/1854 and reconcile the frozen controller. Then triage every actual failed job, including new 91/99-report JET trees, formatter artifacts, focused prerequisites and real MPI failures. Preserve all numerical/compiler/resource gates.
+**Deliver:** Preserve the repaired EMPIC collection and coupled controller phase contracts. Triage actual failed jobs from raw logs, including compiler trees, formatter findings, focused prerequisites and real MPI failures. Keep every numerical, compiler and resource gate.
 
 **Close only when:** Every failure has raw-log/source disposition; actual minimum/latest Julia, focused/neighbors/Aqua/concrete and whole-tree JET plus all required exact-head jobs pass. Actual billing evidence is the only CI exception; unexecuted science/hardware stays open.
 
@@ -123,7 +123,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-001 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** CPU pairing/scattering exists; broader cost/range campaign open. **Operator status:** open; owner not assigned.
+**Current state:** Serial BGK, local Coulomb, MCC and ionization have scoped conservation and reproducibility evidence. Broader range, statistics and full-operation resource campaigns remain open.
 
 **Read/change canonical owners:** `src/particles/coulomb_local.jl`, `src/particles/collisions.jl`, `src/particles/coulomb_scattering.jl`.
 
@@ -149,7 +149,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Bounded vacuum and restricted particle maps exist. **Operator status:** open; owner not assigned.
+**Current state:** Bounded vacuum and coupled Yee particle maps have scoped numerical acceptance. Full range, source composition, continuation and whole-step resource evidence remain open.
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`.
 
@@ -211,7 +211,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Periodic operators exist; broader layout/conditioning scope open. **Operator status:** open; owner not assigned.
+**Current state:** Periodic physical-pencil operators have 2/4/8-rank checks for native FFT and metadata. Broader layout, ownership, conditioning and resource qualification remain open.
 
 **Read/change canonical owners:** `src/parallel/pencil_decomposition.jl`, `ext/pencil_fourier.jl`, `ext/pencil_particles.jl`.
 
@@ -250,7 +250,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P09](#p09), [P10](#p10).
 
-**Current state:** Changed layout/rank and real multi-node closure open. **Operator status:** open; owner not assigned.
+**Current state:** Vacuum, charged ES/EM and admitted hybrid checkpoints can resume on changed pencil layouts. Expanded sources, real multi-node scaling and whole-operation storage qualification remain open.
 
 **Read/change canonical owners:** `ext/pencil_checkpoint.jl`, `ext/pencil_particles.jl`, `src/parallel/pencil_decomposition.jl`.
 
@@ -263,7 +263,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** CUDA/Metal primitives exist; actual device/range gates open. **Operator status:** open; owner not assigned.
+**Current state:** The Metal primitive ledger records actual Apple M5 controls. Hosted CUDA admission checks import and validate the extension. Further actual-device, range and resource gates remain open.
 
 **Read/change canonical owners:** `ext/HybridPlasmaPICCUDAExt.jl`, `ext/HybridPlasmaPICMetalExt.jl`.
 
@@ -315,7 +315,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Residual-controlled sources exist; advice/preconditioning/cost gates open. **Operator status:** open; owner not assigned.
+**Current state:** Residual-controlled solves and state-dependent timestep advice are implemented for admitted implicit families. Wider preconditioning, convergence and whole-call cost remain open.
 
 **Read/change canonical owners:** `src/integrators/implicit_pic_nonlinear.jl`, `src/integrators/gmres_storage.jl`, `src/initial_conditions/shock_cn.jl`, `src/integrators/timestep_bounds.jl`.
 
@@ -328,7 +328,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P16](#p16).
 
-**Current state:** Isothermal and evolving-pressure joint source exists. **Operator status:** open; owner not assigned.
+**Current state:** The joint isothermal and evolving-pressure solver passed the scoped Hall-wave amplification checks. Nonlinear order, broader geometry and whole-call resource qualification remain open.
 
 **Read/change canonical owners:** `src/integrators/implicit_hybrid.jl`, `src/electrons/energy_equation.jl`, `src/io/implicit_hybrid_checkpoint.jl`.
 
@@ -354,7 +354,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Genuine shear/annulus coupled source exists. **Operator status:** open; owner not assigned.
+**Current state:** The coupled periodic shear and toroidal-annulus maps have scoped evolution and restart evidence. Mapped-wave convergence, physical boundary behavior and full resource qualification remain open.
 
 **Read/change canonical owners:** `src/models/sheared_periodic_hybrid_pic.jl`, `src/models/toroidal_annulus_hybrid_pic.jl`, `src/fields/toroidal_annulus_hybrid_operators.jl`.
 
@@ -380,7 +380,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Full-f constant-B slab family exists; method/science/cost gates open. **Operator status:** open; owner not assigned.
+**Current state:** Full-f constant-B slab family exists; method/science/cost gates open.
 
 **Read/change canonical owners:** `src/models/slab_gyrokinetic_pic.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`.
 
@@ -458,7 +458,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-007 · **Acceptance dependencies:** [P04](#p04), [P09](#p09), [P19](#p19), [P21](#p21), [P23](#p23), [P35](#p35).
 
-**Current state:** Broad matched independent campaigns remain open. **Operator status:** open; owner not assigned.
+**Current state:** Broad matched independent campaigns remain open.
 
 **Read/change canonical owners:** `validation/`, `src/verification/instability_sweep.jl`, `validation/32_magnetic_reconnection/run.jl`.
 
@@ -484,7 +484,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Ordinary/dividing/persistent collection source exists. **Operator status:** open; owner not assigned.
+**Current state:** Ordinary/dividing/persistent collection source exists.
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/io/empic_collection_checkpoint.jl`.
 
@@ -523,7 +523,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** D2/3 CIC isothermal numerical-reservoir source exists. **Operator status:** open; owner not assigned.
+**Current state:** D2/3 mixed Hall coupling uses actual SBP face operators, a projected Hall rate and live reservoir particles. The projection solves in an independent constraint basis and checks all physical rows. Operator and uniform upstream controls have scoped evidence. Nonlinear SAT, reflection, wave and restart qualification remain open.
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/fields/mixed_shock_operators.jl`, `src/diagnostics/open_hall_energy.jl`.
 
@@ -562,7 +562,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010/011 · **Acceptance dependencies:** [P01](#p01), [P02](#p02).
 
-**Current state:** Serial/pencil wrappers, NGP/CIC/TSC thermal and CGL source exist. **Operator status:** open; owner not assigned.
+**Current state:** Serial/pencil wrappers, NGP/CIC/TSC thermal and CGL source exist.
 
 **Read/change canonical owners:** `src/integrators/collisional_hybrid.jl`, `src/electrons/thermal_exchange.jl`, `src/io/collisional_checkpoint.jl`, `src/electrons/field_aligned_conduction.jl`.
 
@@ -614,7 +614,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010/011 · **Acceptance dependencies:** [P03](#p03), [P10](#p10), [P14](#p14), [P36](#p36), [P37](#p37), [P38](#p38).
 
-**Current state:** Full broader parallel/device source systems incomplete. **Operator status:** open; owner not assigned.
+**Current state:** Full broader parallel/device source systems incomplete.
 
 **Read/change canonical owners:** `ext/pencil_collisional_pic.jl`, `ext/cuda_hybrid/`, `src/particles/collisions.jl`.
 
@@ -682,7 +682,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P01](#p01), [P02](#p02), [P03](#p03), [P04](#p04), [P05](#p05), [P06](#p06), [P07](#p07), [P08](#p08), [P09](#p09), [P10](#p10), [P11](#p11), [P12](#p12), [P13](#p13), [P14](#p14), [P15](#p15), [P16](#p16), [P17](#p17), [P18](#p18), [P19](#p19), [P20](#p20), [P21](#p21), [P22](#p22), [P23](#p23), [P24](#p24), [P25](#p25), [P26](#p26), [P27](#p27), [P28](#p28), [P29](#p29), [P30](#p30), [P31](#p31), [P32](#p32), [P33](#p33), [P34](#p34), [P35](#p35), [P36](#p36), [P37](#p37), [P38](#p38), [P39](#p39), [P40](#p40), [P41](#p41).
 
-**Current state:** Final independent audit/resources remain open. **Operator status:** open; owner not assigned.
+**Current state:** Final independent audit/resources remain open.
 
 **Read/change canonical owners:** `src/`, `ext/`, `test/`, `docs/DEEP_DEBUG_TRACKER.md`.
 
@@ -695,7 +695,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P42](#p42).
 
-**Current state:** Project-wide acceptance remains incomplete. **Operator status:** open; owner not assigned.
+**Current state:** Project-wide acceptance remains incomplete.
 
 **Read/change canonical owners:** `README.md`, `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md`, `.github/workflows/HybridPlasmaPIC-CI.yml`.
 
