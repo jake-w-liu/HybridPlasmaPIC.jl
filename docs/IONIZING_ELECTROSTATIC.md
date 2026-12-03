@@ -55,6 +55,49 @@ stepper does not split macro weights or silently reduce the requested batch.
 Zero stock, zero cross section or an empty electron population skips rate
 conversion, the sampler and its draws.
 
+### Finite-mass impact recoil
+
+For a single cold target with scalar cross section, set
+`impact_recoil=(neutral_mass=5.0, electron_fraction=0.4)` for the example
+electron and ion masses 1 and 4. The target can have a fixed nonzero
+`neutral_velocity`. Its represented mass must equal `m_e + m_i` exactly,
+and the represented energy fraction must lie strictly between zero and one.
+This option excludes target quadrature, elastic scattering, recombination
+and product reuse.
+
+At the opening of the source batch, write `w = v-U` for the carried
+incident electron velocity relative to the target. The incoming reduced
+mass is `μ = m_e*m_n/(m_e+m_n)`. A primary is eligible if the exact
+original represented operands give `μ*|w|²/2 > E_iz`. The event probability
+still uses the represented opening density, scalar cross section, relative
+speed and accepted interval. Each accepted event consumes the original
+macro weight and creates a colocated equal-weight pair.
+
+For the outgoing system, the first Jacobi mode is the primary minus
+secondary velocity. Its reduced mass is `m_e/2`. The second is the
+electron pair's mean velocity minus the ion velocity, with reduced mass
+`2*m_e*m_i/(2*m_e+m_i)`. The first receives `electron_fraction` of
+`μ*|w|²/2 - E_iz` and the second receives the rest. Two independent triples
+of Gaussian draws set the directions after normalization. The ideal
+assembly at the incoming center-of-mass velocity conserves momentum and
+uses exactly the binding energy. This is a prescribed energy partition,
+with no calibrated differential ionization spectrum.
+
+The source rounds the two relative modes and then rounds each complete
+lab-frame velocity from the represented modes and exact center of mass.
+Nonfinite outcomes or a mode lost in the represented lab velocities
+reject the candidate. `impact_recoil.last` and `.total` in the diagnostics
+report the complete kinetic energy and momentum before and after the
+reaction, the neutral debit, binding, both relative-mode energy rounding
+terms and lab-frame energy and momentum rounding. The represented
+kinetic change plus binding equals the sum of the three signed energy
+rounding terms. Newborn field back-priming work is relative to the actual
+post-scattering physical birth velocities and has its own receipt. The
+primary-only `kinetic_loss` and `recoil` fields still refer to the primary's
+measured change. The finite-mass event allocates momentum to the three
+outgoing particles, with no compensating work attributed to a prescribed
+background bath.
+
 ### Finite neutral velocity distribution
 
 For spatially mixed targets with velocity dispersion, supply a finite tuple
@@ -389,8 +432,8 @@ the stock debit equals the physical newborn momentum and bulk kinetic
 energy at `U`. The signed `bath_work = U⋅recoil` is distinct from that debit.
 The represented primary lab-frame loss is `kinetic_loss + bath_work`, by the
 Galilean kinetic-energy identity. It can be negative in a moving bath.
-Tracking bath acceleration or finite-mass recoil heating requires a different
-reaction model.
+The finite-mass option allocates recoil to the event's three outgoing
+particles. The remaining neutral stock stays at its prescribed drift.
 
 In velocity-quadrature mode the `neutral_stream_stock` diagnostic reports each
 remaining weight, the remaining mass, momentum and lab-frame energy, and the
@@ -528,6 +571,15 @@ birth phase. The saved Xoshiro state resumes the next batch. The receipt
 checks accepted events and does not retain the draws of primaries that
 did not ionize. Schemas 12 and 13 keep their original payloads.
 
+Finite-mass recoil uses schema 15, `:finite_mass_jacobi_impact_post_drift`.
+Both raw and archive restore bind the original mass, partition and target
+velocity and retain the latest primary IDs, incoming velocities and
+Jacobi direction operands. The loader checks their ordered identities
+and exact weights, recomputes the reaction, checks the primary and both
+back-primed newborn velocities, and validates the accumulated energy
+identities. Older batches retain aggregate energy and momentum receipts.
+The restored live Xoshiro resumes the next source batch.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -536,8 +588,9 @@ directly for births. Both elastic policies keep their original outer
 schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
-Continuous Maxwellian ionization targets, a recoiling ionization bath,
-differential secondary spectra, local neutral target sampling, electromagnetic
+Continuous Maxwellian ionization targets, evolution of the remaining
+ionization bath, calibrated differential secondary spectra,
+local neutral target sampling, electromagnetic
 current, multirate integration, accelerators and MPI remain open.
 Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and

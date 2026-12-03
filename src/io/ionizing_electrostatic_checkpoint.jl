@@ -17,6 +17,8 @@ const _IONIZING_ES_CHECKPOINT_KEYS = (
     :total,
 )
 const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_velocity)
+include("ionizing_es_impact_recoil_checkpoint.jl")
+
 const _STREAM_IONIZING_ES_CHECKPOINT_KEYS =
     (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work)
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
@@ -92,6 +94,9 @@ end
 include("ionizing_es_product_reuse_checkpoint.jl")
 
 function _ionizing_es_checkpoint_policy(st)
+    if st.impact_recoil !== nothing
+        return (15, :finite_mass_jacobi_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
+    end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
     if st.neutral_streams !== nothing
         return tabulated ?
@@ -140,7 +145,16 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         total = st.total,
     )
     history = st.stream_history
-    if history !== nothing
+    impact = st.impact_recoil
+    if impact !== nothing
+        state = merge(state, (
+            neutral_velocity = st.neutral_velocity,
+            impact_configuration = _ionizing_es_impact_config(impact),
+            impact_witnesses = deepcopy(impact.witnesses),
+            last_impact = deepcopy(impact.last),
+            total_impact = deepcopy(impact.total),
+        ))
+    elseif history !== nothing
         state = merge(
             state,
             (
@@ -233,7 +247,7 @@ function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
         ) &&
         x.events >= 0 &&
         x.neutral >= 0 &&
-        x.kinetic_loss >= 0 &&
+        (st.impact_recoil !== nothing || x.kinetic_loss >= 0) &&
         x.binding == _exact_rational(st.E_iz) * x.neutral ||
         throw(ArgumentError("invalid represented ionization exchange"))
     if iszero(x.events)
@@ -301,11 +315,12 @@ function _validate_ionizing_es_checkpoint(
         s.source_policy === policy ||
         throw(ArgumentError("unsupported ionizing ES checkpoint schema or birth phase"))
     streamed = st.stream_history !== nothing
+    impact = st.impact_recoil
     if streamed
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
             isequal(s.neutral_streams, st.neutral_streams) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity quadrature differs"))
-    elseif _ionizing_es_moving(st)
+    elseif impact !== nothing || _ionizing_es_moving(st)
         s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
     end
@@ -349,7 +364,7 @@ function _validate_ionizing_es_checkpoint(
     s.last.events <= s.total.events &&
         s.last.neutral <= s.total.neutral &&
         (product_stock !== nothing || s.total.neutral <= st.initial_neutral) &&
-        s.last.kinetic_loss <= s.total.kinetic_loss &&
+        (impact !== nothing || s.last.kinetic_loss <= s.total.kinetic_loss) &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
     s.initial_counts isa NTuple{2,Int} && s.initial_nextid isa UInt64 && s.nextid isa UInt64 ||
@@ -388,10 +403,12 @@ function _validate_ionizing_es_checkpoint(
     else
         (_ionizing_es_stream_bulk(st, history.last_used), _ionizing_es_stream_bulk(st, history.used))
     end
-    s.last.birth_phase_energy >= -last_stock.energy &&
-        s.total.birth_phase_energy - s.last.birth_phase_energy >=
-        last_stock.energy - total_stock.energy ||
-        throw(ArgumentError("ionizing ES source phase energy exceeds its physical birth stock"))
+    if impact === nothing
+        s.last.birth_phase_energy >= -last_stock.energy &&
+            s.total.birth_phase_energy - s.last.birth_phase_energy >=
+            last_stock.energy - total_stock.energy ||
+            throw(ArgumentError("ionizing ES source phase energy exceeds its physical birth stock"))
+    end
     fields = (s.inner.E..., s.inner.ne)
     for (a, field) in enumerate(fields)
         field isa Array{T,D} || throw(ArgumentError("ionizing ES requires ordinary saved fields"))
@@ -412,17 +429,21 @@ function _validate_ionizing_es_checkpoint(
     end
     _exact_float_sum(view(e.weight, last_e)) == s.last.neutral ||
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
+    replay = impact === nothing ? nothing :
+             _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i)
     if s.last.events > 0
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
         )
-        velocity = if feedback !== nothing
-            k -> feedback.velocities[k]
+        velocity = if replay !== nothing
+            (pop, k) -> pop == 1 ? replay.outcomes[k].secondary : replay.outcomes[k].ion
+        elseif feedback !== nothing
+            (_, k) -> feedback.velocities[k]
         elseif history === nothing
-            k -> st.neutral_velocity
+            (_, k) -> st.neutral_velocity
         else
-            k -> st.neutral_streams[history.targets[first_birth+k]].velocity
+            (_, k) -> st.neutral_streams[history.targets[first_birth+k]].velocity
         end
         _validate_ionizing_es_birth_phase(
             st.inner.g,
@@ -431,7 +452,7 @@ function _validate_ionizing_es_checkpoint(
             newborns,
             velocity,
         )
-        phase = _ionizing_es_birth_phase(newborns, last_stock)
+        phase = _ionizing_es_birth_phase(newborns, replay === nothing ? last_stock : replay.reference)
         phase.energy == s.last.birth_phase_energy &&
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
@@ -641,9 +662,9 @@ function _validate_ionizing_es_birth_phase(
     count = nparticles(first(newborns))
     sampled = ntuple(_ -> Vector{T}(undef, count), 3)
     velocity = ntuple(_ -> Vector{T}(undef, count), 3)
-    for ps in newborns
+    for (pop, ps) in enumerate(newborns)
         for k = 1:count
-            v = birth_velocity(k)
+            v = birth_velocity(pop, k)
             for c = 1:3
                 velocity[c][k] = v[c]
             end
@@ -680,6 +701,16 @@ function _restore_checkpoint_state!(
             throw(ArgumentError("invalid detached neutral product checkpoint phase"))
         (; product_stock, history, uses = snapshot.product_uses)
     end
+    impact = st.impact_recoil
+    impact_phase = if impact === nothing
+        nothing
+    else
+        (
+            witnesses = saved.impact_witnesses::Vector{_IonizingESImpactWitness{T}},
+            last = saved.last_impact::_IonizingESImpactExchange,
+            total = saved.total_impact::_IonizingESImpactExchange,
+        )
+    end
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -688,6 +719,10 @@ function _restore_checkpoint_state!(
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
+    if impact !== nothing && impact_phase !== nothing
+        impact.witnesses = impact_phase.witnesses
+        impact.last, impact.total = impact_phase.last, impact_phase.total
+    end
     if product_phase === nothing
         st.stream_history = history
     else
