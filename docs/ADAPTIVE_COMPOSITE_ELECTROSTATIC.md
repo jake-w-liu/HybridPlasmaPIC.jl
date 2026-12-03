@@ -428,7 +428,7 @@ Independent runtime, range, scientific and resource qualification are open.
 
 ### Completed-state dielectric change
 
-Use `HybridPlasmaPIC.set_dielectric_permittivity!(state, species, permittivity)`
+Use `set_dielectric_permittivity!(state, species, permittivity)`
 at a completed state to change the active relative permittivity. The argument
 uses the constructor's uniform or per-leaf scalar, diagonal or symmetric
 positive definite tensor representation. Both profiles must be active. A

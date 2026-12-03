@@ -925,7 +925,9 @@ function archive_run(
     species::AbstractVector;
     boundary_desc::AbstractString = _ace_boundary_description(st),
     normalization::AbstractString = st._material === nothing ? "epsilon0=1" :
-                                    "epsilon0=1, fixed leaf relative permittivity",
+                                    st._material_transition === nothing ?
+                                    "epsilon0=1, fixed leaf relative permittivity" :
+                                    "epsilon0=1, completed-state dielectric transition",
     kwargs...,
 )
     _ace_acquire(st)
