@@ -1,0 +1,139 @@
+struct _TAHAnnulusThermal{T}
+    temperature::NTuple{2,T}
+    seed::UInt64
+end
+
+struct _TAHThermalFlight{T}
+    wall::_TAHAnnulusThermal{T}
+    mass::_CompositeQ
+    step::Int
+    population::Int
+    marker::Int
+    id::UInt64
+end
+
+struct _TAHThermalDriftEvent{T}
+    contact::_TAHSpecularDriftEvent{T}
+    specific_ion_heat::_CompositeQ
+end
+
+_tah_drift_events(::Type{T}, ::_TAHThermalFlight{T}) where {T} = _TAHThermalDriftEvent{T}[]
+_tah_drift_event(event, heat, ::_TAHThermalFlight) = _TAHThermalDriftEvent(event, heat)
+
+function _tah_thermal_wall(::Type{T}, profile, seed) where {T}
+    profile isa Tuple{Real,Real} ||
+        throw(ArgumentError("annular wall_temperature requires (inner, outer)"))
+    seed isa Integer || throw(ArgumentError("annular thermal walls require an integer wall_seed"))
+    temperatures =
+        map(x -> _require_finite_positive_real("annular wall temperature", x, T), profile)
+    return _TAHAnnulusThermal(temperatures, _nonnegative_uint64("annular wall seed", seed))
+end
+
+function _tah_thermal_frame(mesh::ToroidalAnnulusGrid, point::_TAHDriftPoint, face::Int)
+    Q = _exact_rational
+    x, y, z = point
+    R0, kappa = Q(mesh.R0), Q(mesh.elongation)
+    radius = Q(face == 1 ? mesh.r_inner : mesh.r_outer)
+    major2 = x^2 + y^2
+    # The analytic wall equation supplies the exact positive major radius.
+    R = (major2 + (z / kappa)^2 + R0^2 - radius^2) / (2 * R0)
+    R > 0 && R^2 == major2 ||
+        throw(ArgumentError("annular thermal anchor differs from its physical wall"))
+    side = face == 1 ? 1 : -1
+    normal = (side * (R - R0) * x / R, side * (R - R0) * y / R, side * z / kappa^2)
+    toroidal = (-y / R, x / R, zero(_CompositeQ))
+    tangent = _tah_cross(toroidal, normal)
+    norm2 = sum(abs2, normal)
+    norm2 > 0 || throw(ArgumentError("annular thermal wall normal is singular"))
+    return normal, toroidal, tangent, norm2
+end
+
+function _tah_thermal_lanes(::Type{T}, law::_TAHThermalFlight{T}, face::Int, ordinal::Int) where {T}
+    Q = _exact_rational
+    seed = _combine_seed(law.wall.seed, 0x7461685f74686572)
+    for key in (
+        UInt64(law.step),
+        UInt64(law.population),
+        UInt64(law.marker),
+        law.id,
+        UInt64(ordinal),
+        UInt64(face),
+    )
+        seed = _combine_seed(seed, key)
+    end
+    rng = Random.Xoshiro(seed)
+    variance = Q(law.wall.temperature[face]) / law.mass
+    # Match the open 52-bit midpoint convention of the planar thermal source.
+    u = (Float64(rand(rng, UInt64) >> 12) + 0.5) * 0x1p-52
+    flux_square = Q(-2 * log(u))
+    units = (Random.randn(rng, Float64), Random.randn(rng, Float64))
+    normal = _sqrt_from_exact(T, variance * flux_square)
+    tangent = map(units) do x
+        _sqrt_from_exact(T, variance * Q(x)^2, Int128(0), RoundNearest, signbit(x))
+    end
+    isfinite(normal) && _stored_positive(normal) && all(isfinite, tangent) ||
+        throw(ArgumentError("annular thermal local sample is outside its materialized range"))
+    ideal = variance * (flux_square + sum(x -> Q(x)^2, units)) / 2
+    return Q(normal), map(Q, tangent), ideal
+end
+
+# The sign of a + b/sqrt(norm2) needs a square comparison only for opposed signs.
+function _tah_thermal_component_sign(a, b, norm2)
+    x, y = cmp(a, 0), cmp(b, 0)
+    iszero(x) && return y
+    (iszero(y) || x == y) && return x
+    return x * cmp(a^2 * norm2, b^2)
+end
+
+function _tah_thermal_round(::Type{T}, a, b, norm2) where {T}
+    iszero(b) && return _tah_round(T, a, "annular thermal Cartesian velocity")
+    Q = _exact_rational
+    sign = _tah_thermal_component_sign(a, b, norm2)
+    iszero(sign) && return zero(T)
+    compare(n, e) = _tah_thermal_component_sign(
+        sign * a - _exact_binary_scale(Q(n), Int(e)),
+        sign * b,
+        norm2,
+    )
+    return _tah_round_wall_velocity(T, compare, sign < 0, "annular thermal Cartesian velocity")
+end
+
+function _tah_drift_contact(
+    mesh::ToroidalAnnulusGrid{T},
+    p::_TAHDriftPoint,
+    v::_TAHDriftPoint,
+    _h::_CompositeQ,
+    result,
+    budget::_TAHDriftPoint,
+    law::_TAHThermalFlight{T},
+    ordinal::Int,
+) where {T}
+    Q = _exact_rational
+    contact, polynomial = result
+    root = _TAHSpecularRoot(polynomial, contact.outward_sign, contact.exact_time)
+    radius = contact.face == 1 ? mesh.r_inner : mesh.r_outer
+    normal_at_root = _tah_specular_normal(mesh, p, v, radius)
+    root.outward * _tah_specular_sign(root, _tah_specular_polynomial_dot(normal_at_root, v)) > 0 || throw(
+        ArgumentError("annular thermal contact requires a strictly outward incident velocity"),
+    )
+    anchor = _tah_drift_anchor(mesh, p, v, nothing, root, contact.face, budget)
+    normal, toroidal, tangent, norm2 = _tah_thermal_frame(mesh, anchor.point, contact.face)
+    vn, (vphi, vpol), ideal = _tah_thermal_lanes(T, law, contact.face, ordinal)
+    outgoing = ntuple(3) do d
+        _tah_thermal_round(T, vphi * toroidal[d], vn * normal[d] + vpol * tangent[d], norm2)
+    end
+    stored = map(Q, outgoing)
+    _tah_dot(normal, v) < 0 && _tah_dot(normal, stored) > 0 ||
+        throw(ArgumentError("annular thermal stored velocity does not enter its physical anchor"))
+    # The outgoing sign check may narrow its own root. Preserve the flight's
+    # actual lower-bound time and enclosure in the already admitted receipt.
+    direction = _TAHSpecularRoot(root.polynomial, root.outward, root.bracket)
+    outward_sign =
+        _tah_specular_sign(direction, _tah_specular_polynomial_dot(normal_at_root, stored))
+    direction.outward * outward_sign < 0 || throw(
+        ArgumentError("annular thermal stored velocity does not enter at the algebraic contact"),
+    )
+    heat = ideal - sum(abs2, v) / 2
+    rounding = sum(abs2, stored) / 2 - ideal
+    return (; anchor, root, outgoing, stored, impulse = map(-, v, stored), rounding, heat)
+end

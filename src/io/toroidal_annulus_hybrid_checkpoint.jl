@@ -25,7 +25,7 @@ const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 _tah_checkpoint_schema(st) =
     (isone(st.mesh.elongation) ? 1 : 3) +
     (st.rf_heating !== nothing) +
-    4 * (st.material !== nothing)
+    (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing))
 
 function _tah_checkpoint_keys(saved, expected)
     saved isa NamedTuple && keys(saved) == expected ||
@@ -126,7 +126,7 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         isequal(saved.configuration, st._configuration) || throw(
         ArgumentError("annular checkpoint fixed geometry/source/closure/boundary policy differs"),
     )
-    report_type = material ? _TAHMaterialStepReport{T} : ToroidalAnnulusStepReport{T}
+    report_type = _tah_material_report_type(st, T)
     saved.time isa T &&
         saved.step isa Int &&
         saved.last_dt isa T &&
@@ -142,7 +142,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
                 saved.rk_defect,
             ),
         ) || throw(ArgumentError("annular checkpoint phase/receipt/exact-ledger types differ"))
-    (!material || saved.material_history isa _TAHMaterialHistory{T}) ||
+    history_type = _tah_material_history_type(st, T)
+    (!material || saved.material_history isa history_type) ||
         throw(ArgumentError("annular checkpoint material phase differs"))
     saved.species isa Vector &&
         length(saved.species) == length(st.owners) &&
@@ -206,7 +207,14 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         material_history = get(saved, :material_history, nothing),
     )
     if st.material !== nothing && saved.last_report !== nothing
-        _tah_material_replay(st, saved.material_history, saved.last_report.events, saved.last_dt)
+        _tah_material_replay(
+            st,
+            saved.material_history,
+            saved.last_report.events,
+            saved.last_dt,
+            saved.step,
+            populations,
+        )
     end
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
@@ -339,9 +347,13 @@ function archive_run(
     species::AbstractVector = st.owners;
     rng_seed::Integer = 0,
     normalization::AbstractString = "Omega_ci; toroidal annulus logical x, Cartesian v; e=mu0=1",
-    boundary_desc::AbstractString = st.material === nothing ?
-                                    "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions" :
-                                    "equipotential contacts; incoming electron-pressure reservoirs; stationary specular ions",
+    boundary_desc::AbstractString = if st.material === nothing
+        "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions"
+    elseif _tah_thermal_enabled(st)
+        "equipotential contacts; incoming electron-pressure reservoirs; diffuse thermal ions"
+    else
+        "equipotential contacts; incoming electron-pressure reservoirs; stationary specular ions"
+    end,
     kwargs...,
 )
     _tah_acquire(st)
