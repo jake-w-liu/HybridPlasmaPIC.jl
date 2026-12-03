@@ -60,11 +60,25 @@ const _AYHYMHeatDiffusivity = Union{_AYHYMFixedHeatDiffusivity,_AYHYMHeatSpitzer
 struct _AYHYMFixedHeatStencil{D<:_AYHYMFixedHeatDiffusivity}
     diffusivity::D
     links::Vector{_AYHYMHeatLink}
+
+    function _AYHYMFixedHeatStencil(
+        diffusivity::D,
+        links::Vector{_AYHYMHeatLink},
+    ) where {D<:_AYHYMFixedHeatDiffusivity}
+        return new{D}(diffusivity, links)
+    end
 end
 
 struct _AYHYMSpitzerHeatStencil{T<:Union{Float32,Float64}}
     diffusivity::_AYHYMHeatSpitzer{T}
     links::Vector{_AYHYMSpitzerHeatLink}
+
+    function _AYHYMSpitzerHeatStencil(
+        diffusivity::_AYHYMHeatSpitzer{T},
+        links::Vector{_AYHYMSpitzerHeatLink},
+    ) where {T}
+        return new{T}(diffusivity, links)
+    end
 end
 
 const _AYHYMHeatStencil = Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil}
@@ -479,7 +493,7 @@ function _ayhym_heat_cell_diffusivity(density, law::_AYHYMHeatSpitzer{T}) where 
     end
 end
 
-function _ayhym_spitzer_heat_link(link::_AYHYMSpitzerHeatLink, coefficients)
+function _ayhym_spitzer_heat_link(link::_AYHYMSpitzerHeatLink, coefficients::Vector{_CompositeQ})
     l, r = link.left, link.right
     left, right = coefficients[l], coefficients[r]
     exchange = if iszero(left) || iszero(right)
