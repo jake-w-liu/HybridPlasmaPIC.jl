@@ -533,8 +533,9 @@ function _implicit_pic_scale(st::ImplicitEMPICStepper, i, nv)
            i <= nv + 3length(st.fields.rho_n) ? st.work.electric_scale : st.work.magnetic_scale
 end
 function _implicit_pic_set_metrics!(st::ImplicitEMPICStepper, metrics)
-    metrics isa Tuple{Any,Any,Any} ||
-        throw(DimensionMismatch("implicit EMPIC requires particle, electric and magnetic residuals"))
+    metrics isa Tuple{Any,Any,Any} || throw(
+        DimensionMismatch("implicit EMPIC requires particle, electric and magnetic residuals"),
+    )
     velocity, electric, magnetic = metrics
     st.work.velocity_residual = velocity
     st.work.electric_residual = electric
