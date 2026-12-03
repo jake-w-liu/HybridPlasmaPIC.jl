@@ -40,11 +40,11 @@ an error.
 
 ## Electron Joule heat
 
-Set `electron_heat` to a nonnegative initial energy density and supply a
-nonzero `resistivity` profile. The heat density may be uniform or indexed
-by canonical leaf. The model multiplies it by the exact leaf volume and
-stores extensive energy. Each accepted step adds the local Whitney Joule
-work from the same current used by the field solve. The sum of the
+Set `electron_heat` to a nonnegative initial energy density and enable
+resistivity or diffusion. The heat density may be uniform or indexed by
+canonical leaf. The model multiplies it by the exact leaf volume and stores
+extensive energy. If resistivity is active, each accepted step adds the local
+Whitney Joule work from the same current used by the field solve. The sum of the
 increments equals `ohmic.joule_work` exactly. Together with the magnetic
 and ion kinetic changes it closes the existing signed residual-work
 identity. Heat is passive in this Hall model. Electron pressure feedback

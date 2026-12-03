@@ -206,11 +206,60 @@ struct _YeeEMSpecularReceipt{T}
     contacts::Vector{_YeeEMSpecularContact}
 end
 
+const _YeeEMRestitutionContact = @NamedTuple{
+    contact::_YeeEMSpecularContact,
+    incoming_normal::_YeeLayerQ,
+    ideal_outgoing_normal::_YeeLayerQ,
+    stored_outgoing_normal::_YeeLayerQ,
+    wall_heat::_YeeLayerQ,
+    velocity_rounding_work::_YeeLayerQ,
+}
+
+struct _YeeEMRestitutionReceipt{T}
+    time::T
+    fields::YeeFields{1,T}
+    positions::Vector{Vector{T}}
+    velocities::Vector{NTuple{3,Vector{T}}}
+    contacts::Vector{_YeeEMRestitutionContact}
+end
+
+struct _YeeEMReflectingWall{C,R}
+    coefficients::C
+    history::Base.RefValue{Union{Nothing,R}}
+end
+
+function _YeeEMReflectingWall(coefficients, ::Type{R}) where {R}
+    return _YeeEMReflectingWall{typeof(coefficients),R}(
+        coefficients,
+        Ref{Union{Nothing,R}}(nothing),
+    )
+end
+
+function _ye_reflecting_configuration(::Type{T}, boundary, normal_restitution) where {T}
+    if boundary !== :specular
+        normal_restitution === nothing ||
+            throw(ArgumentError("normal_restitution requires particle_boundary=:specular"))
+        return nothing
+    end
+    if normal_restitution !== nothing
+        coefficients = _yi_restitution_values(normal_restitution, T)
+        all(isone, coefficients) ||
+            return _YeeEMReflectingWall(coefficients, _YeeEMRestitutionReceipt{T})
+    end
+    return _YeeEMReflectingWall(nothing, _YeeEMSpecularReceipt{T})
+end
+
+function _ye_restitution_coefficients(st)
+    wall = st._specular
+    return wall === nothing ? nothing : wall.coefficients
+end
+
 """
     YeeElectromagneticPIC(g; shape::YeeTriangularCloud, c=1,
                          background_charge=zero(T), left_plate_charge=zero(T),
                          conductive_layer=nothing, particle_boundary=:reject,
-                         max_drift_captures=1, thermal_inflow=nothing)
+                         max_drift_captures=1, thermal_inflow=nothing,
+                         normal_restitution=nothing)
 
 Synchronized fixed-step nonrelativistic CPU Float32/64 1D3V electromagnetic cloud
 PIC on a closed PEC grid. All x/v/E/B are at integer time. Set admissible
@@ -235,7 +284,10 @@ first-kicked drift. The wall reverses only the normal drift velocity. Current
 integrates the incoming and outgoing trajectories before one full Yee field
 update. Both particle kicks still use the external half-step. Exact terminal
 contacts and second hits reject. This policy keeps all particles and free
-plate charges and requires `conductive_layer=nothing`.
+plate charges and requires `conductive_layer=nothing`. Supply
+`normal_restitution=(left, right)` with coefficients in `(0, 1]` for a
+passive wall on either side. The outgoing drift uses the exact contracted
+normal speed and materializes it once before the final kick.
 
 With `particle_boundary=:terminal_capture`, one live particle may reach a
 PEC plate exactly at the end of the represented drift. All three live currents
@@ -325,6 +377,7 @@ function YeeElectromagneticPIC(
     particle_boundary::Symbol = :reject,
     max_drift_captures = 1,
     thermal_inflow = nothing,
+    normal_restitution = nothing,
 ) where {T}
     g.periodic[1] && throw(ArgumentError("electromagnetic cloud PIC requires closed PEC"))
     particle_boundary in (:reject, :terminal_capture, :drift_capture, :open, :specular) ||
@@ -339,6 +392,7 @@ function YeeElectromagneticPIC(
     particle_boundary === :specular &&
         conductive_layer !== nothing &&
         throw(ArgumentError("specular electromagnetic walls require conductive_layer=nothing"))
+    specular = _ye_reflecting_configuration(T, particle_boundary, normal_restitution)
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
     stage = _YeeLongitudinalStage{T}(ParticleSet{1,T}[], Tuple[], _ElectrostaticHostParticle{1,T}[])
@@ -346,9 +400,6 @@ function YeeElectromagneticPIC(
     capture =
         particle_boundary in (:reject, :specular) ? nothing :
         Ref{Union{Nothing,_YeeEMCaptureLedger{T}}}(nothing)
-    specular =
-        particle_boundary === :specular ? Ref{Union{Nothing,_YeeEMSpecularReceipt{T}}}(nothing) :
-        nothing
     inflow =
         particle_boundary === :open ? Ref{Union{Nothing,_YeeEMOpeningLedger{T}}}(nothing) : nothing
     contact = if capture_limit > 1 || inflow !== nothing
@@ -537,7 +588,7 @@ function init!(st::YeeElectromagneticPIC{T}, particles) where {T}
     end
     st._drift_contact === nothing || (st._drift_contact[] = nothing)
     st._inflow === nothing || (st._inflow[] = inflow)
-    st._specular === nothing || (st._specular[] = nothing)
+    st._specular === nothing || (st._specular.history[] = nothing)
     st.initialized[] = true
     return st
 end
@@ -2201,10 +2252,11 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     physical = _from_exact(T, change)
     all(isfinite, (defect, physical)) ||
         throw(ArgumentError("electromagnetic energy histories must round finite"))
-    specular_receipt = if specular_contacts === nothing
-        nothing
+    wall = st._specular
+    specular_receipt = if wall !== nothing && specular_contacts !== nothing
+        _ye_specular_snapshot(wall, st.time[], before, species, specular_contacts)
     else
-        _ye_specular_snapshot(T, st.time[], before, species, specular_contacts)
+        nothing
     end
     # Every required candidate, diagnostic and clock is complete before publication.
     if capture === nothing && !group_hit && transfer === nothing
@@ -2240,8 +2292,8 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     end
     drift_capture && (st._drift_contact[] = contact)
     inflow_commit === nothing || (inflow_commit.owner[] = inflow_commit.history)
-    if st._specular !== nothing && specular_receipt !== nothing
-        st._specular[] = specular_receipt
+    if wall !== nothing && specular_receipt !== nothing
+        wall.history[] = specular_receipt
     end
     return st
 end

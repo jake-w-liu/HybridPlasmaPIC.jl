@@ -62,11 +62,12 @@ const _YE_CHECKPOINT_FIELDS = (
 
 function _ye_checkpoint_boundary_policies(st)
     if st._specular !== nothing
-        return (
-            :isolated_left_derived_right,
-            :signed_reflected_cloud_path_exact_rounded,
-            :stationary_specular_single_contact_per_marker,
-        )
+        event = if _ye_restitution_coefficients(st) === nothing
+            :stationary_specular_single_contact_per_marker
+        else
+            :stationary_passive_restitution_single_contact_per_marker
+        end
+        return (:isolated_left_derived_right, :signed_reflected_cloud_path_exact_rounded, event)
     end
     if st._inflow !== nothing
         thermal = st._thermal_inflow
@@ -136,6 +137,16 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
         name -> getproperty(s, name) === _YE_CHECKPOINT_POLICY_VERSION,
         _YE_CHECKPOINT_POLICY_FIELDS,
     ) || throw(ArgumentError("unsupported Yee electromagnetic checkpoint policy version"))
+    restitution = _ye_restitution_coefficients(st)
+    if restitution === nothing
+        !haskey(s, :normal_restitution) ||
+            throw(ArgumentError("checkpoint normal restitution requires the passive wall policy"))
+    else
+        _validate_checkpoint_container(s, (:normal_restitution,))
+        typeof(s.normal_restitution) === typeof(restitution) &&
+            isequal(s.normal_restitution, restitution) ||
+            throw(ArgumentError("checkpoint normal restitution coefficients differ"))
+    end
     if st._thermal_inflow === nothing
         !haskey(s, :thermal_inflow) ||
             throw(ArgumentError("checkpoint thermal inflow requires a thermal reservoir"))
@@ -203,6 +214,7 @@ function _ye_validate_thermal_checkpoint_opening(s, thermal)
 end
 
 function _ye_checkpoint_schema(st)
+    _ye_restitution_coefficients(st) !== nothing && return 11
     st._specular !== nothing && return 10
     _ye_profiled_thermal(st._thermal_inflow) && return 9
     st._thermal_inflow !== nothing && return 8
@@ -336,17 +348,19 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     return nothing
 end
 
+function _ye_validate_specular_checkpoint(s, st, populations, fields, ::Nothing)
+    !haskey(s, :specular_history) ||
+        throw(ArgumentError("checkpoint specular history requires the specular wall policy"))
+    return nothing
+end
+
 function _ye_validate_specular_checkpoint(
     s,
     st::YeeElectromagneticPIC{T},
     populations,
     fields,
-) where {T}
-    if st._specular === nothing
-        !haskey(s, :specular_history) ||
-            throw(ArgumentError("checkpoint specular history requires the specular wall policy"))
-        return nothing
-    end
+    ::_YeeEMReflectingWall{C,R},
+) where {T,C,R}
     _validate_checkpoint_container(s, (:specular_history,))
     receipt = s.specular_history
     if s.step == 0
@@ -355,7 +369,7 @@ function _ye_validate_specular_checkpoint(
         )
         return nothing
     end
-    receipt isa _YeeEMSpecularReceipt{T} || throw(
+    receipt isa R || throw(
         ArgumentError("advanced specular electromagnetic checkpoint requires its opening state"),
     )
     time = _fixed_step_replayed_time(s.last_dt, s.step - 1)
@@ -462,7 +476,7 @@ function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _ye_validate_fields(st, fields)
     layer = _ye_validate_layer_checkpoint(s, st, fields)
     _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
-    _ye_validate_specular_checkpoint(s, st, populations, fields)
+    _ye_validate_specular_checkpoint(s, st, populations, fields, st._specular)
     return nothing
 end
 
@@ -575,7 +589,9 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end
     if st._specular !== nothing
-        config = merge(config, (specular_history = deepcopy(st._specular[]),))
+        config = merge(config, (specular_history = deepcopy(st._specular.history[]),))
+        restitution = _ye_restitution_coefficients(st)
+        restitution === nothing || (config = merge(config, (normal_restitution = restitution,)))
     end
     return config
 end
@@ -585,16 +601,18 @@ _checkpoint_state(st::YeeElectromagneticPIC, ps::ParticleSet) =
 _checkpoint_state(st::YeeElectromagneticPIC, species::AbstractVector) =
     _ye_checkpoint_state(st, species, :collection)
 
-function _ye_restore_checkpoint!(st::YeeElectromagneticPIC{T}, species, s, layout) where {T}
+_ye_saved_specular_history(s, ::Nothing) = nothing
+function _ye_saved_specular_history(s, ::_YeeEMReflectingWall{C,R}) where {C,R}
+    return s.specular_history::Union{Nothing,R}
+end
+
+function _ye_restore_checkpoint!(st::YeeElectromagneticPIC, species, s, layout)
     _ye_capture_vectors(st, _yl_species(species))
     populations, saved, stage = _yee_closed_checkpoint_restore_data(st, species, s, layout)
     layer = st._layer
     ledger = layer === nothing ? nothing : _ye_read_layer_ledger(saved.layer_history)
-    specular = if st._specular === nothing
-        nothing
-    else
-        saved.specular_history::Union{Nothing,_YeeEMSpecularReceipt{T}}
-    end
+    wall = st._specular
+    specular = _ye_saved_specular_history(saved, wall)
     _yee_closed_restore_checkpoint_values!(st, populations, saved, stage)
     st.last_modified_energy_defect[] = saved.last_modified_energy_defect
     st.last_physical_energy_change[] = saved.last_physical_energy_change
@@ -602,7 +620,7 @@ function _ye_restore_checkpoint!(st::YeeElectromagneticPIC{T}, species, s, layou
     st._capture === nothing || (st._capture[] = saved.capture_history)
     st._drift_contact === nothing || (st._drift_contact[] = saved.drift_contact)
     st._inflow === nothing || (st._inflow[] = saved.inflow_history)
-    st._specular === nothing || (st._specular[] = specular)
+    wall === nothing || (wall.history[] = specular)
     return st
 end
 
@@ -628,10 +646,15 @@ function archive_run(
     path::AbstractString,
     st::YeeElectromagneticPIC,
     species;
-    boundary_desc::AbstractString = st._specular !== nothing ?
-                                    "closed PEC with stationary specular particle walls" :
-                                    st._inflow === nothing ? "closed PEC" :
-                                    "PEC with plasma inflow and capture",
+    boundary_desc::AbstractString = if _ye_restitution_coefficients(st) !== nothing
+        "closed PEC with stationary passive restitution"
+    elseif st._specular !== nothing
+        "closed PEC with stationary specular particle walls"
+    elseif st._inflow !== nothing
+        "PEC with plasma inflow and capture"
+    else
+        "closed PEC"
+    end,
     kwargs...,
 )
     return _archive_run(

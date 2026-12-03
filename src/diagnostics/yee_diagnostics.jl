@@ -669,6 +669,8 @@ every interval, including any final remainder. For the open particle policy,
 momentum received by each reservoir after capture and supply.
 The specular wall policy reports the last exact contact times, signed normal
 momentum transferred to each plate, and position rounding in `specular_wall`.
+Passive normal restitution also reports ideal heat gained by each wall,
+signed velocity-rounding work on the ions, and represented wall energy transfer.
 """
 function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles) where {T}
     species = _yl_species(particles)
@@ -719,7 +721,7 @@ function yee_electromagnetic_diagnostics(st::YeeElectromagneticPIC{T}, particles
         result = merge(result, (conductive_layer = layer_status,))
     end
     if st._specular !== nothing
-        receipt = st._specular[]
+        receipt = st._specular.history[]
         wall = receipt === nothing ? nothing : _ye_specular_wall_status(receipt)
         return merge(result, (specular_wall = wall,))
     end
