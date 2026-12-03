@@ -1,0 +1,224 @@
+const _AYHYMControls = @NamedTuple{
+    edge_atol::_CompositeQ,
+    face_atol::_CompositeQ,
+    position_atol::_CompositeQ,
+    velocity_atol::_CompositeQ,
+    max_iterations::Int,
+    max_orbit_iterations::Int,
+}
+
+const _AYHYMPath = @NamedTuple{
+    start::_AdaptiveYeePoint, finish::_AdaptiveYeePoint, charge::_CompositeQ,
+}
+
+const _AYHYMCurrent = @NamedTuple{
+    charge_before::Vector{_CompositeQ},
+    charge_after::Vector{_CompositeQ},
+    impulse::Vector{_CompositeQ},
+}
+
+const _AYHYMPrevious{T} = @NamedTuple{
+    magnetic::Vector{_CompositeQ}, ions::Vector{_AdaptiveYeeHybridIon{T}},
+}
+
+const _AYHYMReceipt{T} = @NamedTuple{
+    dt::T,
+    iterations::Int,
+    coupled_evaluations::Int,
+    edge_tolerance::_CompositeQ,
+    face_tolerance::_CompositeQ,
+    position_tolerance::_CompositeQ,
+    velocity_tolerance::_CompositeQ,
+    max_edge_residual::_CompositeQ,
+    max_face_residual::_CompositeQ,
+    magnetic_energy_before::_CompositeQ,
+    magnetic_energy_after::_CompositeQ,
+    magnetic_energy_change::_CompositeQ,
+    magnetic_applied_work::_CompositeQ,
+    kinetic_before::_CompositeQ,
+    kinetic_after::_CompositeQ,
+    kinetic_change::_CompositeQ,
+    ion_electric_work::_CompositeQ,
+    velocity_residual_work::_CompositeQ,
+    drift_residual_work::_CompositeQ,
+    ideal_ion_work::_CompositeQ,
+    face_residual_work::_CompositeQ,
+    edge_residual_work::_CompositeQ,
+    total_energy_change::_CompositeQ,
+}
+
+struct _AdaptiveYeeHybridPhase{T}
+    time::T
+    step::Int
+    magnetic::Vector{_CompositeQ}
+    electric::Vector{T}
+    ions::Vector{_AdaptiveYeeHybridIon{T}}
+    paths::Vector{_AYHYMPath}
+    current::_AYHYMCurrent
+    receipt::Union{Nothing,_AYHYMReceipt{T}}
+    previous::Union{Nothing,_AYHYMPrevious{T}}
+end
+
+"""
+    AdaptiveYeeHybridPIC(mesh, magnetic, ions, ion_charge_density;
+                         dt, edge_atol, face_atol, position_atol, velocity_atol,
+                         max_iterations, max_orbit_iterations)
+
+Own a synchronized adaptive Yee Hall and mobile-ion phase on a fixed fully
+periodic mesh. Prescribed ion charge density and all solve controls remain
+fixed. Advance via `step!(model)` at the represented interval `dt`. Read a
+detached accepted state with `adaptive_yee_hybrid_state(model)`.
+"""
+struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},C<:AdaptiveYeeCoupling{T}}
+    _operator::AdaptiveYeeHallInduction{T}
+    _coupling::C
+    _density::Vector{_CompositeQ}
+    _controls::_AYHYMControls
+    dt::T
+    _phase::Base.RefValue{_AdaptiveYeeHybridPhase{T}}
+    _busy::Threads.Atomic{Bool}
+end
+
+function _ayhym_duration(::Type{T}, dt::_AycScalar) where {T}
+    isfinite(dt) && dt >= 0 ||
+        throw(ArgumentError("adaptive Yee hybrid model requires finite nonnegative dt"))
+    iszero(dt) && return zero(T)
+    stored = _from_exact(T, _exact_rational(dt))
+    isfinite(stored) && stored > 0 ||
+        throw(ArgumentError("adaptive Yee hybrid model dt is outside represented range"))
+    return stored
+end
+
+function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
+    paths = _AYHYMPath[
+        (;
+            start = orbit.trajectory.start,
+            finish = orbit.trajectory.finish,
+            charge = orbit.trajectory.charge,
+        )
+        for orbit in solved.orbits
+    ]
+    deposited = solved.current
+    current = (; deposited.charge_before, deposited.charge_after, deposited.impulse)
+    return _AdaptiveYeeHybridPhase{T}(
+        time,
+        step,
+        solved.magnetic,
+        solved.electric,
+        solved.ions,
+        paths,
+        current,
+        step == 0 ? nothing : solved.receipt,
+        previous,
+    )
+end
+
+function AdaptiveYeeHybridPIC(
+    mesh::CartesianAMRHierarchy{3,T},
+    magnetic::AbstractVector,
+    ions::AbstractVector,
+    ion_charge_density;
+    dt::_AycScalar,
+    edge_atol::_AycScalar,
+    face_atol::_AycScalar,
+    position_atol::_AycScalar,
+    velocity_atol::_AycScalar,
+    max_iterations::Integer,
+    max_orbit_iterations::Integer,
+) where {T}
+    _amv_mode(T)
+    all(mesh.periodic_axes) ||
+        throw(ArgumentError("adaptive Yee hybrid model requires all axes to be periodic"))
+    stored_dt = _ayhym_duration(T, dt)
+    stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
+    coupling = AdaptiveYeeCoupling(mesh)
+    operator = AdaptiveYeeHallInduction(mesh)
+    density = _amv_leaf_values(
+        ion_charge_density,
+        length(operator.topology.addresses),
+        "ion charge density",
+    )
+    initial = adaptive_yee_hybrid_step(
+        operator,
+        coupling,
+        magnetic,
+        ions,
+        density,
+        zero(T);
+        edge_atol,
+        face_atol,
+        position_atol,
+        velocity_atol,
+        max_iterations,
+        max_orbit_iterations,
+    )
+    controls = (;
+        edge_atol = _exact_rational(edge_atol),
+        face_atol = _exact_rational(face_atol),
+        position_atol = _exact_rational(position_atol),
+        velocity_atol = _exact_rational(velocity_atol),
+        max_iterations = Int(max_iterations),
+        max_orbit_iterations = Int(max_orbit_iterations),
+    )
+    phase = _ayhym_phase(zero(T), 0, initial, nothing)
+    return AdaptiveYeeHybridPIC{T,typeof(coupling)}(
+        operator, coupling, density, controls, stored_dt, Ref(phase), Threads.Atomic{Bool}(false),
+    )
+end
+
+function _ayhym_acquire(model)
+    Threads.atomic_cas!(model._busy, false, true) == false ||
+        throw(ArgumentError("adaptive Yee hybrid model already has an active operation"))
+    return nothing
+end
+
+_ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
+
+function _ayhym_solve(model, magnetic, ions, dt)
+    return adaptive_yee_hybrid_step(
+        model._operator,
+        model._coupling,
+        magnetic,
+        ions,
+        model._density,
+        dt;
+        model._controls...,
+    )
+end
+
+function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where {T}
+    _ayhym_acquire(model)
+    try
+        _amv_mode(T)
+        stored_dt = _ayhym_duration(T, dt)
+        iszero(stored_dt) && return model
+        isequal(stored_dt, model.dt) ||
+            throw(ArgumentError("adaptive Yee hybrid model requires its configured fixed dt"))
+        old = model._phase[]
+        next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
+        next_time > old.time ||
+            throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
+        solved = _ayhym_solve(model, old.magnetic, old.ions, stored_dt)
+        solved.current.charge_before == old.current.charge_after ||
+            throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
+        previous = (; old.magnetic, old.ions)
+        candidate = _ayhym_phase(next_time, next_step, solved, previous)
+        model._phase[] = candidate
+        return model
+    finally
+        _ayhym_release(model)
+    end
+end
+
+_ayhym_phase_data(s) =
+    (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
+
+"""Return a detached snapshot of the accepted fields, ions, charge and signed work."""
+function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
+    _ayhym_acquire(model)
+    try
+        return deepcopy((; model.dt, _ayhym_phase_data(model._phase[])...))
+    finally
+        _ayhym_release(model)
+    end
+end
