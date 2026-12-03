@@ -146,8 +146,10 @@ function cold_core(;
     force = (triu(V) - tril(V)) / 2
     rates = closure_strength .* ((0:nx-1) ./ (nx - 1)) .^ closure_order
     common = kron(V, central) + kron(absv, penalty) + Diagonal(repeat(rates; inner = d))
-    upper = kron((V - absv) / 2, right * left')
-    lower = kron(-(V + absv) / 2, left * right')
+    upper_face = [right[i] * conj(left[j]) for i = 1:d, j = 1:d]
+    lower_face = [left[i] * conj(right[j]) for i = 1:d, j = 1:d]
+    upper = kron((V - absv) / 2, upper_face)
+    lower = kron(-(V + absv) / 2, lower_face)
     diag = Matrix{Float64}[]
     roots = Matrix{Float64}[]
     for c = 1:n
@@ -182,16 +184,24 @@ function cold_core(;
     )
 end
 
+function _cold_shifted_block(diagonal::Matrix{Float64}, shift::T) where {T<:Number}
+    size(diagonal, 1) == size(diagonal, 2) ||
+        throw(DimensionMismatch("cold diagonal block must be square"))
+    S = Base.promote_op(+, ComplexF64, T)
+    a = convert(Matrix{S}, complex(diagonal))
+    for j in axes(a, 1)
+        a[j, j] += shift
+    end
+    return a
+end
+
 # Exact block elimination, one shifted perpendicular channel at a time. Positive
 # Hermitian part for Re λ>0 makes every leading principal block nonsingular.
 function _sweep!(rhs::Vector{Matrix{ComplexF64}}, c::ColdCore, shift::ComplexF64)
     k = length(rhs)
     factors = Vector{Matrix{ComplexF64}}(undef, k - 1)
     for i = 1:k
-        a = complex(c.diagonal[i])
-        for j in axes(a, 1)
-            a[j, j] += shift
-        end
+        a = _cold_shifted_block(c.diagonal[i], shift)
         if i > 1
             mul!(a, c.lower, factors[i-1], -1.0, 1.0)
             mul!(rhs[i], c.lower, rhs[i-1], -1.0, 1.0)
