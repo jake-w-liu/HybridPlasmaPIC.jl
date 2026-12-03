@@ -85,6 +85,12 @@ energy transferred into each leaf. It is zero in an initialized or pending
 remesh phase. `last_physical_electron_diffusion` preserves the previous
 physical step's transfer on the original hierarchy.
 
+Diffusion also runs with zero or omitted resistivity. In that mode all leaf
+Joule deposits are zero, and the field and particle advance uses the ideal
+Hall operator. Raw and archive schemas 16 and 17 replay the passive heat
+transfer with prescribed or path-derived ion density. Schema 18 replays
+the remesh phase. These schemas accept uniform or regional diffusivity.
+
 ### Fixed regional diffusivity
 
 A vector supplies one scalar or three directional diffusivities per leaf in
@@ -96,9 +102,9 @@ vector disables diffusion. The positivity bound uses these actual face weights.
 
 The model combines equal sibling profiles at their common parent. Refinement
 inherits the enclosing region's coefficients. Coarsening requires each new
-leaf to fit in one canonical region. Regional raw and archive schemas 13 and
-14 retain the canonical coefficients and replay the latest transfer. Schema
-15 also replays the pending remesh sequence. Construct the restore target on
+leaf to fit in one canonical region. With nonzero resistivity, raw and archive
+schemas 13 and 14 retain the regional coefficients and replay the latest
+transfer. Schema 15 also replays the pending remesh sequence. Construct the restore target on
 the saved mesh with equivalent per-leaf coefficients. The canonical regions
 match even when the original mesh has a different refinement.
 
@@ -201,15 +207,16 @@ With nonzero resistivity, schemas 4 and 5 retain the prescribed-density
 and path-density layouts with the exact resistivity and the resistive
 cochain and Joule work. Schema 6 also retains the physical origin and
 pending remesh sequence. Restore replays the physical work and the
-transferred resistivity before publishing. A zero resistivity profile
-uses the ideal schemas 1–3. With the electron reservoir, schemas 7 and 8
+transferred resistivity before publishing. Ideal runs without a heat
+reservoir use schemas 1–3. With the electron reservoir, schemas 7 and 8
 store prescribed- and path-density phases. Schema 9 stores a pending
 remesh with its physical origin. Construct a target with the same heat
 policy, for example `electron_heat=0`. Replay recomputes every local
 deposit and transfers the saved reservoir through the mesh sequence.
 It verifies both the represented energy balance and the full rebuilt
-phase before publishing. Active diffusion uses schemas 10 and 11 for the
-prescribed- and path-density policies and schema 12 for a pending remesh.
+phase before publishing. With nonzero resistivity, uniform diffusion uses
+schemas 10 and 11 for the two density policies and schema 12 for a pending
+remesh. Regional and ideal diffusion use the schemas described above.
 The restore target must have the same exact diffusivity. Replay rebuilds
 face coefficients on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted

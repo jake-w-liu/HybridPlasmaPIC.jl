@@ -8,6 +8,11 @@ const _AYHYM_REGRID_CHECKPOINT_FIELDS =
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
+    if diffusion !== nothing && operator._resistivity === nothing
+        return density isa AdaptiveYeePathIonDensity ?
+               (17, :periodic_passive_electron_diffusion_path_density_v1) :
+               (16, :periodic_passive_electron_diffusion_prescribed_density_v1)
+    end
     if _ayhym_diffusivity(diffusion) isa _AYHYMHeatRegions
         return density isa AdaptiveYeePathIonDensity ?
                (14, :periodic_regional_electron_diffusion_path_density_v1) :
@@ -34,6 +39,9 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
 end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion)
+    if diffusion !== nothing && operator._resistivity === nothing
+        return (18, :periodic_passive_electron_diffusion_completed_remesh_v1)
+    end
     if _ayhym_diffusivity(diffusion) isa _AYHYMHeatRegions
         return (15, :periodic_regional_electron_diffusion_completed_remesh_v1)
     end
@@ -70,9 +78,10 @@ function _ayhym_configuration(
     resistivity = operator._resistivity
     resistivity === nothing || (configuration = (; configuration..., resistivity))
     if diffusion !== nothing
+        policy = resistivity === nothing ? :leaf_diffusion_v1 : :leaf_joule_work_and_diffusion_v1
         return (;
             configuration...,
-            electron_heat_policy = :leaf_joule_work_and_diffusion_v1,
+            electron_heat_policy = policy,
             electron_diffusivity = _ayhym_diffusivity_record(diffusion.diffusivity),
         )
     end
@@ -197,8 +206,8 @@ function _ayhym_checkpoint_validate_storage(
         fields = (fields..., :ion_charge_density, :live_leaf_charge)
     end
     resistive = operator._resistivity !== nothing
-    heating && !resistive &&
-        throw(ArgumentError("adaptive Yee checkpoint electron heating requires resistivity"))
+    heating && !resistive && diffusion === nothing &&
+        throw(ArgumentError("adaptive Yee checkpoint electron heat requires resistivity or diffusion"))
     resistive && (fields = (fields..., :ohmic))
     heating && (fields = (fields..., :electron_heat))
     if diffusion !== nothing
@@ -235,6 +244,7 @@ function _ayhym_checkpoint_validate_storage(
     _ayhi_magnetic_values(operator, phase.magnetic)
     length(phase.electric) == length(topology.edges) && all(isfinite, phase.electric) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint electric cochain differs"))
+    joule_work = zero(_CompositeQ)
     if resistive
         ohmic = phase.ohmic
         ohmic isa _AYHYMOhmic &&
@@ -247,6 +257,9 @@ function _ayhym_checkpoint_validate_storage(
             all(iszero, ohmic.electric) && iszero(ohmic.joule_work) ||
                 throw(ArgumentError("adaptive Yee hybrid stationary phase has resistive work"))
         end
+        joule_work = ohmic.joule_work
+    end
+    if heating
         leaves = length(topology.addresses)
         transfer = if diffusion === nothing
             nothing
@@ -257,8 +270,8 @@ function _ayhym_checkpoint_validate_storage(
                 throw(ArgumentError("adaptive Yee checkpoint contains invalid electron diffusion"))
             row
         end
-        heating && _ayhym_checkpoint_heat(
-            phase.electron_heat, leaves, ohmic.joule_work, phase.receipt === nothing, transfer,
+        _ayhym_checkpoint_heat(
+            phase.electron_heat, leaves, joule_work, phase.receipt === nothing, transfer,
         )
     end
     _ayhy_ions(coupling, phase.ions, T)
@@ -336,7 +349,8 @@ function _ayhym_fixed_checkpoint_candidate(
         )
         if heat !== nothing
             energy = heat.previous::Vector{_CompositeQ}
-            electron_heat, transfer = _ayhym_deposit_heat(copy(energy), solved, diffusion)
+            resistive = operator._resistivity !== nothing
+            electron_heat, transfer = _ayhym_advance_heat(copy(energy), solved, diffusion, resistive)
         end
     end
     candidate = _ayhym_phase(phase.time, phase.step, solved, previous, electron_heat, transfer)
@@ -465,7 +479,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
     schema = saved.schema_version
-    if schema === 3 || schema === 6 || schema === 9 || schema === 12 || schema === 15
+    if schema isa Int && schema in (3, 6, 9, 12, 15, 18)
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(

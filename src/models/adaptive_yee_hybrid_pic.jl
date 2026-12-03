@@ -180,7 +180,8 @@ accumulate resistive heat as exact per-leaf energy. A scalar supplies a
 uniform density, and a vector follows the canonical leaf order.
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
-axis, either uniformly or per leaf. The fixed interval must satisfy the positivity limit on every mesh.
+axis, either uniformly or per leaf. Diffusion also runs with zero resistivity.
+The fixed interval must satisfy the positivity limit on every mesh.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -211,8 +212,6 @@ end
 
 _ayhym_initial_heat(operator, ::Nothing) = nothing
 function _ayhym_initial_heat(operator, profile)
-    operator._resistivity === nothing &&
-        throw(ArgumentError("adaptive Yee hybrid electron heating requires resistivity"))
     volumes = operator.topology.cell_volumes
     density = _amv_leaf_values(profile, length(volumes), "electron heat density")
     all(>=(zero(_CompositeQ)), density) ||
@@ -336,12 +335,16 @@ function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeat
     return transfer
 end
 
-function _ayhym_deposit_heat(energy::Vector{_CompositeQ}, solved, diffusion)
-    deposited = get(solved, :leaf_joule_work, nothing)
-    deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
-        throw(ArgumentError("adaptive Yee hybrid accepted step lacks its leaf Joule work"))
-    accepted = deposited::Vector{_CompositeQ}
-    updated = map(+, energy, accepted)
+function _ayhym_advance_heat(energy::Vector{_CompositeQ}, solved, diffusion, resistive::Bool)
+    accepted, updated = if resistive
+        deposited = get(solved, :leaf_joule_work, nothing)
+        deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
+            throw(ArgumentError("adaptive Yee hybrid accepted step lacks its leaf Joule work"))
+        joule = deposited::Vector{_CompositeQ}
+        joule, map(+, energy, joule)
+    else
+        fill(zero(_CompositeQ), length(energy)), copy(energy)
+    end
     transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
@@ -413,6 +416,8 @@ function AdaptiveYeeHybridPIC(
     diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity)
     diffusion !== nothing && heat === nothing &&
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
+    heat !== nothing && diffusion === nothing && operator._resistivity === nothing &&
+        throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
     initial = adaptive_yee_hybrid_step(
         operator,
@@ -455,8 +460,9 @@ end
 _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
 function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt; heating = false)
+    leaf_joule_work = heating && operator._resistivity !== nothing
     return adaptive_yee_hybrid_step(
-        operator, coupling, magnetic, ions, density, dt; controls..., leaf_joule_work = heating,
+        operator, coupling, magnetic, ions, density, dt; controls..., leaf_joule_work,
     )
 end
 
@@ -474,8 +480,10 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
     previous = (; old.magnetic, old.ions)
     diffusion = context.diffusion
+    resistive = operator._resistivity !== nothing
     candidate_heat, transfer =
-        heat === nothing ? (nothing, nothing) : _ayhym_deposit_heat(heat.energy, solved, diffusion)
+        heat === nothing ? (nothing, nothing) :
+        _ayhym_advance_heat(heat.energy, solved, diffusion, resistive)
     candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
     return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing, diffusion)
 end
