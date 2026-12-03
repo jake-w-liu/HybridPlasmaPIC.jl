@@ -31,9 +31,12 @@ function _series_inverse(a::Vector{ComplexF64})
     return b
 end
 
-function _series_product(a, b)
+function _series_product(a::Vector{ComplexF64}, b::Vector{ComplexF64})
     n = length(a)
-    u, v = zeros(ComplexF64, nextpow(2, 2n - 1)), zeros(ComplexF64, nextpow(2, 2n - 1))
+    n == length(b) || throw(DimensionMismatch("pulse series must have equal lengths"))
+    n > 0 || throw(ArgumentError("empty pulse series"))
+    nfft = nextpow(2, Base.checked_add(n, n - 1))
+    u, v = zeros(ComplexF64, nfft), zeros(ComplexF64, nfft)
     copyto!(u, 1, a, 1, n)
     copyto!(v, 1, b, 1, n)
     fft!(u)

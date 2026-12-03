@@ -69,6 +69,16 @@ end
         @test dot(D, c) ≈ 3x^2 atol = 5e-14
         @test dot(DD, c) ≈ 6x atol = 2e-13
     end
+    # Apply the assembled collocation rows
+    # to the same analytic cubic; the vacuum rows are not Poisson rows.
+    k = 0.13
+    B, P = L._collocation(b, k)
+    target = @. 6 * b.x - k^2 * b.x^3
+    target[1] = 3b.x[1]^2 - k * b.x[1]^3
+    target[end] = 3b.x[end]^2 + k * b.x[end]^3
+    @test size(B) == size(P) == (length(c), length(c))
+    @test B * c ≈ b.x .^ 3 atol = 5e-14
+    @test P * c ≈ target atol = 3e-12 rtol = 0
     @test_throws ArgumentError L._splines([0, 0, 1])
     @test_throws DomainError L._basis(b, -3)
 end
