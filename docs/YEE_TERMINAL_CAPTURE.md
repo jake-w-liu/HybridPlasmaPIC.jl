@@ -273,7 +273,7 @@ The legacy schemas retain their existing boundary contracts.
 
 ## Kinetic thermal inflow
 
-An open solver can supply its own opening rows from a fixed kinetic
+An open solver can supply its own opening rows from a prescribed kinetic
 reservoir. Pass `thermal_inflow` when constructing the solver and call
 `step!(state, particles, dt)` without a prescribed `inflow` keyword.
 
@@ -295,24 +295,39 @@ init!(state, particles)
 step!(state, particles, dt)
 ```
 
-Each source supplies positive particle weight per unit time. Its
-`temperature` specifies Cartesian thermal energies. Optional `drift`
-sets the tangential y and z means, and `tag` defaults to zero. At
-completed step `k`, the expected cumulative count is
-`floor(k * dt * flux / weight)` using the exact represented fixed step,
-weight and original flux. The difference from step `k-1` sets the new
-birth count. The exact remainder stays below one marker weight per
-source. `max_births` caps the total births in one step and defaults to
-4,096. `open_boundary.thermal_sources` reports realized cumulative
-counts, latest counts and pending weight.
+Each source supplies particle weight per unit time. Its `temperature`
+specifies Cartesian thermal energies. Optional `drift` sets the tangential
+y and z means, and `tag` defaults to zero. A scalar flux is strictly positive
+and constant. For a time-dependent source, set
+`flux=(times=(0, 1//4, 3//4), values=(0, 1//2, 0))`. The time and value
+lists have at least two entries each. Times are nonnegative and strictly
+increasing. Values are finite and nonnegative. Integer, rational,
+Float32 and Float64 knots retain their exact values. The flux is linear
+between consecutive knots and zero before the first and after the last.
+The integral reaches its final value at the last knot even when the last
+flux value is positive. Scalar and profiled sources can share a reservoir.
+
+Let `F(t)` denote the integral of one source's flux from time zero to `t`.
+At completed step `k`, its cumulative count is
+`floor(F(k * dt) / weight)`. The computation uses the exact represented
+fixed step and marker weight and integrates the original knots. It uses the
+step index to define time. For scalar flux this is the same count as
+`floor(k * dt * flux / weight)`. The difference between the cumulative
+counts at the two step boundaries supplies a single cohort at the step
+opening. A quota that crosses a knot within the interval contributes to that
+cohort. Individual marker births have no event time inside the interval.
+Each source's exact remainder stays below one marker weight.
+`max_births` caps the total births in one step and defaults to 4,096.
+`open_boundary.thermal_sources` reports cumulative and latest realized
+counts and pending weight.
 
 The inward normal speed has the flux-weighted Rayleigh law with scale
 `sqrt(temperature[1]/mass)`. Tangential components use independent
 Gaussians with the corresponding thermal scales and prescribed means.
 Their deterministic streams are keyed by the source order and its
-cumulative emission ordinal. The initial step requires that the
-extreme normal samples on the open uniform grid both produce valid
-rounded interior endpoints during a full flight. A range or capacity
+cumulative emission ordinal. On the initial step, every source capable of
+emitting a whole marker must have valid rounded interior endpoints for both
+extreme normal samples on the open uniform grid during a full flight. A range or capacity
 failure leaves the source counts and all accepted physical fields
 and particles unchanged.
 
@@ -321,7 +336,16 @@ current, final kick and signed plate and reservoir budgets. Schema 8
 binds source order, flux, weights, temperatures, drift, tags, seed, birth
 limit and RNG runtime. It verifies the analytically scheduled species
 and face inventories, redraws the latest thermal velocities, and then
-restores the same field and particle phase as prescribed inflow. Actual
-sampling statistics, cold and hot admission limits, independently
-checked work, rollback, fresh-process continuation and resource usage
-remain open.
+restores the same field and particle phase as prescribed inflow. If any
+source is profiled, schema 9 binds its exact knots and zero exterior
+extension. It also retains the latest opening cohort's exact clock interval,
+per-source cumulative counts at both ends and pending weight. Before raw
+or archive restore, the loader recomputes that schedule and verifies the
+ordinary opening rows and deterministic draws. Scalar-only reservoirs keep
+schema 8.
+
+Sampling statistics, cold and hot admission limits, independently checked
+work, rollback, fresh-process continuation and resource usage still need
+runtime qualification. Profile acceptance also covers intervals crossing
+multiple knots, exact knot ends, delayed and completely inactive sources,
+mixed source order, capacity rejection and replay after the finite pulse.

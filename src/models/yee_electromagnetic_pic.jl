@@ -234,8 +234,10 @@ prescribed `(population, side, weight, velocity, tag)` rows. Each row gives
 an inward 3D drift velocity at the opening of the step. Both plates can
 supply charge, and incumbent arrivals still use grouped drift capture.
 The closing endpoint of every newborn must lie strictly inside the domain.
-An optional `thermal_inflow` configures a fixed flux and flux-weighted
-thermal emission at these same openings. The reservoir supplies the rows
+An optional `thermal_inflow` configures a fixed flux or an exact
+piecewise-linear flux profile for each source, with flux-weighted thermal
+emission at these same openings. Assign `flux=(times=..., values=...)` for
+a profile that is zero outside its knots. The reservoir supplies the rows
 internally and advances only when the physical step is accepted.
 
 `last_modified_energy_defect` is rounded-diagnostic DeltaK minus field source

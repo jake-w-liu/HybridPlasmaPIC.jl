@@ -62,11 +62,18 @@ const _YE_CHECKPOINT_FIELDS = (
 
 function _ye_checkpoint_boundary_policies(st)
     if st._inflow !== nothing
+        thermal = st._thermal_inflow
+        event = if thermal === nothing
+            :prescribed_opening_inflow_grouped_drift_capture
+        elseif _ye_profiled_thermal(thermal)
+            :profiled_thermal_inflow_grouped_drift_capture
+        else
+            :deterministic_thermal_inflow_grouped_drift_capture
+        end
         return (
             :isolated_dynamic_free_plates,
             :grouped_opening_birth_and_segmented_live_path_and_death,
-            st._thermal_inflow === nothing ? :prescribed_opening_inflow_grouped_drift_capture :
-            :deterministic_thermal_inflow_grouped_drift_capture,
+            event,
         )
     end
     if st._capture === nothing
@@ -134,12 +141,57 @@ function _ye_validate_checkpoint_configuration(s, st::YeeElectromagneticPIC)
     return nothing
 end
 
-_ye_thermal_checkpoint_configuration(thermal) = merge(
-    thermal,
-    (policy = :floor_exact_fixed_flux_with_keyed_thermal_draws, runtime = _collisional_runtime()),
-)
+_ye_thermal_checkpoint_flux(flux::_YeeLayerQ) = flux
+_ye_thermal_checkpoint_flux(flux::_YeeLinearThermalFlux) = (times = flux.times, values = flux.values)
+
+function _ye_thermal_checkpoint_configuration(thermal)
+    if _ye_profiled_thermal(thermal)
+        sources = map(
+            source -> merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),)),
+            thermal.sources,
+        )
+        return merge(
+            thermal,
+            (
+                sources = sources,
+                policy = :floor_exact_piecewise_linear_zero_exterior_flux_with_keyed_thermal_draws,
+                runtime = _collisional_runtime(),
+            ),
+        )
+    end
+    return merge(
+        thermal,
+        (policy = :floor_exact_fixed_flux_with_keyed_thermal_draws, runtime = _collisional_runtime()),
+    )
+end
+
+function _ye_thermal_checkpoint_opening(thermal, step, dt)
+    duration = _exact_rational(dt)
+    opening, closing = _ye_thermal_opening_window(step, duration)
+    return (
+        step = step,
+        phase = :opening,
+        opening_time = opening,
+        closing_time = closing,
+        channels = _ye_thermal_schedule(thermal, step, duration),
+    )
+end
+
+function _ye_validate_thermal_checkpoint_opening(s, thermal)
+    if _ye_profiled_thermal(thermal)
+        _validate_checkpoint_container(s, (:thermal_opening_schedule,))
+        expected = _ye_thermal_checkpoint_opening(thermal, s.step, s.last_dt)
+        typeof(s.thermal_opening_schedule) === typeof(expected) &&
+            isequal(s.thermal_opening_schedule, expected) ||
+            throw(ArgumentError("checkpoint thermal opening schedule differs from its exact flux integral"))
+    elseif haskey(s, :thermal_opening_schedule)
+        throw(ArgumentError("checkpoint thermal opening schedule requires a profiled thermal source"))
+    end
+    return nothing
+end
 
 function _ye_checkpoint_schema(st)
+    _ye_profiled_thermal(st._thermal_inflow) && return 9
     st._thermal_inflow !== nothing && return 8
     st._inflow !== nothing && return 7
     st._capture === nothing && return st._layer === nothing ? 2 : 3
@@ -209,6 +261,7 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
         _validate_checkpoint_container(s, (:inflow_history,))
         s.inflow_history
     end
+    _ye_validate_thermal_checkpoint_opening(s, st._thermal_inflow)
     opening = _ye_validate_inflow(st, inflow, populations, s.step, s.last_dt; thermal_replay = true)
     clustered = _ye_clustered_capture(st)
     if clustered
@@ -404,8 +457,14 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
             config = merge(config, (; inflow_history = deepcopy(st._inflow[])))
         end
         if st._thermal_inflow !== nothing
-            thermal = deepcopy(_ye_thermal_checkpoint_configuration(st._thermal_inflow))
-            config = merge(config, (thermal_inflow = thermal,))
+            thermal = st._thermal_inflow
+            config = merge(
+                config, (thermal_inflow = deepcopy(_ye_thermal_checkpoint_configuration(thermal)),),
+            )
+            if _ye_profiled_thermal(thermal)
+                opening = _ye_thermal_checkpoint_opening(thermal, st.step[], st.last_dt[])
+                config = merge(config, (thermal_opening_schedule = opening,))
+            end
         end
         _ye_validate_capture_checkpoint(config, st, populations, ledger, st.fields)
     end
