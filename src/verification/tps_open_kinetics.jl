@@ -159,8 +159,7 @@ function cold_core(;
         force_weight = weighted(getindex.(potential, 2))
         # The volume block is dense even when the Gram product is structured.
         force_block =
-            force_weight isa Matrix ? force_weight :
-            [force_weight[i, j] for i = 1:d, j = 1:d]
+            force_weight isa Matrix ? force_weight : [force_weight[i, j] for i = 1:d, j = 1:d]
         push!(diag, common + kron(force, force_block))
     end
     mirror = [Float64(parity * (-1)^(h + l)) for l = 0:degree, h = 0:nx-1][:]
