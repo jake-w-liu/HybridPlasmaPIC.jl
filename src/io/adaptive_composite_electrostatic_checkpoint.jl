@@ -367,8 +367,12 @@ function _ace_replay_electrode_transition(st, current, phase)
 end
 
 function _ace_prepare_transition_before(
-    st::AdaptiveCompositeElectrostaticPIC{D,T}, phase, before, old_flux;
-    corners = st.electrode_corners, material = st._material,
+    st::AdaptiveCompositeElectrostaticPIC{D,T},
+    phase,
+    before,
+    old_flux;
+    corners = st.electrode_corners,
+    material = st._material,
 ) where {D,T}
     t, n, h = before.global_time, before.global_step, before.last_dt
     isequal(before.epoch_start_time, zero(T)) &&
@@ -844,7 +848,15 @@ function _ace_restore_locked!(
     voltage = get(phase, :electrode_transition, nothing)
     material_transition = get(phase, :material_transition, nothing)
     _ace_prepared(
-        st, current, prepared, public_phi, history; transition, series, voltage, material_transition,
+        st,
+        current,
+        prepared,
+        public_phi,
+        history;
+        transition,
+        series,
+        voltage,
+        material_transition,
     )
     for (destination, replacement) in zip(species, prepared)
         _publish_particle_replacement!(destination, replacement)

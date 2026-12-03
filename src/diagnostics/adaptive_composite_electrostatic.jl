@@ -269,8 +269,9 @@ function _ace_boundary_transition_observation(st)
     material = st._material_transition
     if material !== nothing
         state = st._state
-        state === nothing &&
-            throw(ArgumentError("adaptive composite material transition requires a completed state"))
+        state === nothing && throw(
+            ArgumentError("adaptive composite material transition requires a completed state"),
+        )
         return (
             material_transition = (;
                 time = material.before.global_time,

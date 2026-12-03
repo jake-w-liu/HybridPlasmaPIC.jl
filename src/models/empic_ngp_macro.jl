@@ -42,8 +42,12 @@ end
 function _empic1d_ngp_retry(failure::_EMPICCoupledReject, attempted)
     failure.stage === :origin && return nothing
     failure.reason in (
-        :embedded_defect, :field_constraint, :nonfinite_velocity, :nonfinite_field,
-        :travel, :ambiguous_position,
+        :embedded_defect,
+        :field_constraint,
+        :nonfinite_velocity,
+        :nonfinite_field,
+        :travel,
+        :ambiguous_position,
     ) || return nothing
     iszero(attempted) && return nothing
     return (
@@ -58,11 +62,7 @@ end
 
 _empic1d_ngp_retry(failure, attempted) = nothing
 
-function _empic1d_ngp_macro_record!(
-    changed::Set{Tuple{Int,Int,UInt64}},
-    result,
-    source_before,
-)
+function _empic1d_ngp_macro_record!(changed::Set{Tuple{Int,Int,UInt64}}, result, source_before)
     source_after = result.phase.source_time
     source_after >= source_before ||
         throw(ArgumentError("one-sided NGP macro source clock moved backward"))
@@ -133,7 +133,7 @@ function empic1d_ngp_macro(
     g::FourierGrid{1,T},
     species::AbstractVector{<:ParticleSet{1,T}},
     owners::Union{Nothing,AbstractVector{<:AbstractVector{Int}}},
-    fields::NamedTuple{(:Ex,:Ey,:Bz)},
+    fields::NamedTuple{(:Ex, :Ey, :Bz)},
     dt::Real,
     error_control;
     mobile::AbstractVector{Bool} = trues(length(species)),
@@ -155,7 +155,14 @@ function empic1d_ngp_macro(
     pending::Union{Nothing,Tuple} = nothing,
 ) where {T<:Union{Float32,Float64}}
     configuration = _empic1d_ngp_configuration(
-        T, error_control, c, background_charge, neutralize, charge_atol, field_atol, jump_rtol,
+        T,
+        error_control,
+        c,
+        background_charge,
+        neutralize,
+        charge_atol,
+        field_atol,
+        jump_rtol,
     )
     control = configuration.control
     Q = _exact_rational
@@ -185,9 +192,8 @@ function empic1d_ngp_macro(
     axes(mobile, 1) == Base.OneTo(length(species)) ||
         throw(DimensionMismatch("one-sided NGP macro mobility rows differ"))
     mask = BitVector(mobile)
-    nominal_state, decisions = _empic1d_ngp_nominal_prepare(
-        T, nominal, calendar, mask, start, control.h_min, pending,
-    )
+    nominal_state, decisions =
+        _empic1d_ngp_nominal_prepare(T, nominal, calendar, mask, start, control.h_min, pending)
     # A retimed transcript retains one pending interval and one proposal
     # interval per row, plus the proposal's event budget.
     schedule_cells = if pending === nothing
@@ -201,8 +207,19 @@ function empic1d_ngp_macro(
     rejected = NamedTuple[]
     if iszero(duration)
         result = _empic1d_ngp_attempt(
-            g, species, owners, fields, duration, zero(start), before, start,
-            elapsed_start, mask, configuration, meter, budget;
+            g,
+            species,
+            owners,
+            fields,
+            duration,
+            zero(start),
+            before,
+            start,
+            elapsed_start,
+            mask,
+            configuration,
+            meter,
+            budget;
             expected_charge = charge_before,
             hold = true,
         )
@@ -248,7 +265,16 @@ function empic1d_ngp_macro(
     )
     count = 0
     gap = _empic1d_ngp_nominal_gap!(
-        nominal_state, nominal, decisions, accepted, mask, start, start, finish, hint, meter,
+        nominal_state,
+        nominal,
+        decisions,
+        accepted,
+        mask,
+        start,
+        start,
+        finish,
+        hint,
+        meter,
     )
     attempted = Ref(zero(T))
     while origin.source_time < finish
@@ -287,7 +313,8 @@ function empic1d_ngp_macro(
             nothing, rejection
         end
         localization = _empic1d_ngp_localization_delta(
-            _empic1d_ngp_localization_cost(budget), before_localization,
+            _empic1d_ngp_localization_cost(budget),
+            before_localization,
         )
         if failure !== nothing
             _ec_charge!(meter, :report_cells, 1)
@@ -331,8 +358,16 @@ function empic1d_ngp_macro(
         end
         if origin.source_time < finish
             gap = _empic1d_ngp_nominal_gap!(
-                nominal_state, nominal, decisions, accepted, mask, start, origin.source_time,
-                finish, hint, meter,
+                nominal_state,
+                nominal,
+                decisions,
+                accepted,
+                mask,
+                start,
+                origin.source_time,
+                finish,
+                hint,
+                meter,
             )
         end
     end
@@ -344,7 +379,13 @@ function empic1d_ngp_macro(
     pending_after = _empic1d_ngp_nominal_pending(T, pending, decisions)
     if nominal_state !== nothing
         _empic1d_ngp_nominal_validate(
-            T, nominal_state, nominal, mask, finish, control.h_min; pending = pending_after,
+            T,
+            nominal_state,
+            nominal,
+            mask,
+            finish,
+            control.h_min;
+            pending = pending_after,
         )
         final = merge(final, (calendar = nominal_state,))
     end
@@ -354,9 +395,13 @@ function empic1d_ngp_macro(
     accepted_totals = _empic1d_ngp_attempt_totals(accepted)
     rejected_totals = _empic1d_ngp_attempt_totals(rejected)
     trial_costs = _ec_cost_add(accepted_totals.costs, rejected_totals.costs)
-    expected_costs = (; trial_costs..., report_cells = Base.checked_add(
-        trial_costs.report_cells, Base.checked_add(final_cells, decision_cells),
-    ))
+    expected_costs = (;
+        trial_costs...,
+        report_cells = Base.checked_add(
+            trial_costs.report_cells,
+            Base.checked_add(final_cells, decision_cells),
+        ),
+    )
     localization = _empic1d_ngp_localization_cost(budget)
     expected_localization = map(+, accepted_totals.localization, rejected_totals.localization)
     _ec_costs(meter) == expected_costs && localization == expected_localization ||

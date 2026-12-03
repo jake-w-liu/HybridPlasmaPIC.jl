@@ -272,8 +272,10 @@ function _ace_neumann_configuration(mesh::CartesianAMRHierarchy{D}, input) where
 end
 
 function _ace_configuration(
-    st, flux = st.neumann_flux;
-    corners = st.electrode_corners, permittivity_regions = st._material,
+    st,
+    flux = st.neumann_flux;
+    corners = st.electrode_corners,
+    permittivity_regions = st._material,
 )
     st.periodic_neutrality in (:require, :neutralize) &&
         (_camr_has_gauge(st.mesh) || st.periodic_neutrality === :require) ||
@@ -559,7 +561,11 @@ function _ace_source(st, mesh, species, flux = st.neumann_flux)
     )
 end
 function _ace_operator(
-    st, mesh, flux = st.neumann_flux; corners = st.electrode_corners, material = st._material,
+    st,
+    mesh,
+    flux = st.neumann_flux;
+    corners = st.electrode_corners,
+    material = st._material,
 )
     return _acq_data(mesh, st.electrode_gradient, corners, material, flux)
 end
@@ -1027,9 +1033,15 @@ function _ace_phase_check(
     transition = _ace_single_boundary_transition(phase)
     material = get(phase, :material_transition, nothing)
     if material !== nothing
-        iszero(phase.regrid_count) && series === nothing && history === nothing &&
-            !haskey(phase, :neumann_transition) && !haskey(phase, :electrode_transition) ||
-            throw(ArgumentError("adaptive composite material transition requires a fixed mesh and boundary profiles"))
+        iszero(phase.regrid_count) &&
+            series === nothing &&
+            history === nothing &&
+            !haskey(phase, :neumann_transition) &&
+            !haskey(phase, :electrode_transition) || throw(
+            ArgumentError(
+                "adaptive composite material transition requires a fixed mesh and boundary profiles",
+            ),
+        )
     end
     transition_step = transition === nothing ? 0 : transition.before.global_step
     if series !== nothing
@@ -1755,8 +1767,9 @@ function _ace_set_boundary_series!(
     flux::Union{Nothing,NTuple{D,NTuple{2,_AcqNeumannFaceFlux}}},
     corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
 ) where {D,T}
-    st._material_transition === nothing ||
-        throw(ArgumentError("adaptive composite material transition requires fixed boundary profiles"))
+    st._material_transition === nothing || throw(
+        ArgumentError("adaptive composite material transition requires fixed boundary profiles"),
+    )
     count = _ace_boundary_count(st)
     composed =
         st._electrode_transition !== nothing ||
@@ -1833,8 +1846,11 @@ function set_electrode_corners!(
             ArgumentError("adaptive composite voltage change needs two active corner profiles"),
         )
         isequal(profile, previous) && return st
-        st._material_transition === nothing ||
-            throw(ArgumentError("adaptive composite material transition requires fixed boundary profiles"))
+        st._material_transition === nothing || throw(
+            ArgumentError(
+                "adaptive composite material transition requires fixed boundary profiles",
+            ),
+        )
         if !iszero(st.regrid_count) || _ace_boundary_count(st) != 0
             return _ace_set_boundary_series!(st, species, oldsource, st.neumann_flux, profile)
         end

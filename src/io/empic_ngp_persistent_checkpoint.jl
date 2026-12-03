@@ -1,13 +1,16 @@
 const _PLANAR_NGP_CHECKPOINT_KEYS = (
-    :integrator, :schema_version, :phase_policy, :geometry, :spectral_signature,
-    :configuration, :state,
+    :integrator,
+    :schema_version,
+    :phase_policy,
+    :geometry,
+    :spectral_signature,
+    :configuration,
+    :state,
 )
-const _PLANAR_NGP_BOUNDARY_KEYS = (
-    :species, :fields, :owners, :clock, :initial_energy, :work, :costs, :localization,
-)
-const _PLANAR_NGP_CLOCK_KEYS = (
-    :time, :step, :last_dt, :last_sub_dt, :source_time, :elapsed, :next_h,
-)
+const _PLANAR_NGP_BOUNDARY_KEYS =
+    (:species, :fields, :owners, :clock, :initial_energy, :work, :costs, :localization)
+const _PLANAR_NGP_CLOCK_KEYS =
+    (:time, :step, :last_dt, :last_sub_dt, :source_time, :elapsed, :next_h)
 const _PlanarNGPLocalizationCosts = @NamedTuple{evaluations::Int, root_candidates::Int}
 
 function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
@@ -26,34 +29,43 @@ function _checkpoint_state(st::PlanarNGPEMPICStepper, species::AbstractVector)
     )
 end
 
-function _planar_ngp_validate_boundary(
-    st::PlanarNGPEMPICStepper{T}, boundary, schedule,
-) where {T}
+function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary, schedule) where {T}
     settings = st.configuration
     nominal = schedule.proposal
-    boundary_keys = nominal === nothing ? _PLANAR_NGP_BOUNDARY_KEYS :
-        (_PLANAR_NGP_BOUNDARY_KEYS..., :calendar)
-    boundary isa NamedTuple && keys(boundary) == boundary_keys &&
-        boundary.fields isa NamedTuple ||
+    boundary_keys =
+        nominal === nothing ? _PLANAR_NGP_BOUNDARY_KEYS : (_PLANAR_NGP_BOUNDARY_KEYS..., :calendar)
+    boundary isa NamedTuple && keys(boundary) == boundary_keys && boundary.fields isa NamedTuple ||
         throw(ArgumentError("persistent NGP checkpoint boundary layout differs"))
     clock = boundary.clock
-    clock isa NamedTuple && keys(clock) == _PLANAR_NGP_CLOCK_KEYS &&
-        clock.time isa T && clock.step isa Int && clock.last_dt isa T &&
-        clock.last_sub_dt isa T && clock.next_h isa T &&
+    clock isa NamedTuple &&
+        keys(clock) == _PLANAR_NGP_CLOCK_KEYS &&
+        clock.time isa T &&
+        clock.step isa Int &&
+        clock.last_dt isa T &&
+        clock.last_sub_dt isa T &&
+        clock.next_h isa T &&
         settings.control.h_min <= clock.next_h <= settings.control.h_max &&
-        _ec_q(clock.source_time) && _ec_q(clock.elapsed) &&
-        clock.source_time >= 0 && clock.elapsed >= 0 ||
-        throw(ArgumentError("persistent NGP checkpoint clock layout differs"))
+        _ec_q(clock.source_time) &&
+        _ec_q(clock.elapsed) &&
+        clock.source_time >= 0 &&
+        clock.elapsed >= 0 || throw(ArgumentError("persistent NGP checkpoint clock layout differs"))
     if nominal !== nothing
         _empic1d_ngp_nominal_validate(
-            T, boundary.calendar, nominal, settings.mobile, clock.source_time,
-            settings.control.h_min; pending = schedule.pending,
+            T,
+            boundary.calendar,
+            nominal,
+            settings.mobile,
+            clock.source_time,
+            settings.control.h_min;
+            pending = schedule.pending,
         )
     end
     _validate_empic_clock_phase(clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
-    boundary.work isa NamedTuple && keys(boundary.work) == _PLANAR_NGP_WORK_KEYS &&
+    boundary.work isa NamedTuple &&
+        keys(boundary.work) == _PLANAR_NGP_WORK_KEYS &&
         all(_ec_q, values(boundary.work)) &&
-        _ec_q(boundary.initial_energy) && boundary.initial_energy >= 0 ||
+        _ec_q(boundary.initial_energy) &&
+        boundary.initial_energy >= 0 ||
         throw(ArgumentError("persistent NGP checkpoint work layout differs"))
     _ec_costs_check(boundary.costs)
     boundary.localization isa _PlanarNGPLocalizationCosts &&
@@ -75,7 +87,8 @@ function _planar_ngp_validate_boundary(
     target = _empic_collection_charge_target(inner, _empic_collection(inner), charges)
     rho = _empic1d_ngp_materialize(T, inventory.charge, target)
     fields = boundary.fields
-    isequal(fields.rho_n, rho) && isequal(fields.rho_np1, rho) &&
+    isequal(fields.rho_n, rho) &&
+        isequal(fields.rho_np1, rho) &&
         all(j -> isequal(j, first(fields.Jx)), fields.Jx) ||
         throw(ArgumentError("persistent NGP checkpoint range charge or mean current differs"))
     stage = _ec_new_stage(inner)
@@ -91,7 +104,8 @@ function _planar_ngp_validate_boundary(
         isequal(initial_owners, boundary.owners) &&
             all(iszero, (clock.time, clock.source_time, clock.elapsed)) &&
             isequal(clock.next_h, settings.control.h_max) &&
-            all(iszero, fields.Jx) && all(iszero, fields.Jy) &&
+            all(iszero, fields.Jx) &&
+            all(iszero, fields.Jy) &&
             boundary.work == _planar_ngp_zero_work() &&
             boundary.costs == _ec_zero_costs() &&
             boundary.localization == _planar_ngp_zero_localization() ||
@@ -107,19 +121,19 @@ function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
     _validate_checkpoint_container(s, _PLANAR_NGP_CHECKPOINT_KEYS)
     g = st.inner.g
     state, settings = s.state, st.configuration
-    state isa NamedTuple ||
-        throw(ArgumentError("persistent NGP checkpoint phase layout differs"))
+    state isa NamedTuple || throw(ArgumentError("persistent NGP checkpoint phase layout differs"))
     version, policy = _planar_ngp_schema(settings, state)
     keys(s) == _PLANAR_NGP_CHECKPOINT_KEYS &&
-        s.integrator === :planar_ngp_empic && s.schema_version === version &&
+        s.integrator === :planar_ngp_empic &&
+        s.schema_version === version &&
         s.phase_policy === policy &&
         isequal(s.geometry, (n = g.n, L = g.L, dx = g.dx)) &&
         isequal(s.spectral_signature, st.spectral_signature) &&
         s.spectral_signature == _ec_spectral_signature(g) &&
         _ec_identical(s.configuration, settings) ||
         throw(ArgumentError("persistent NGP checkpoint schema, grid or configuration differs"))
-    state_keys = version == 3 ?
-        (:current, :previous, :report, :retiming) : (:current, :previous, :report)
+    state_keys =
+        version == 3 ? (:current, :previous, :report, :retiming) : (:current, :previous, :report)
     keys(state) == state_keys ||
         throw(ArgumentError("persistent NGP checkpoint phase layout differs"))
     _ec_closed(s)
@@ -127,16 +141,20 @@ function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
     _empic_event_checkpoint_graph(s)
     retiming = get(state, :retiming, nothing)
     if version == 3
-        retiming isa NamedTuple{(:future,:pending,:admission)} && retiming.pending isa Tuple ||
+        retiming isa NamedTuple{(:future, :pending, :admission)} && retiming.pending isa Tuple ||
             throw(ArgumentError("persistent NGP retimed checkpoint witnesses differ"))
         _empic1d_ngp_nominal_check_proposal(
-            T, retiming.future, settings.mobile, settings.control.h_min,
+            T,
+            retiming.future,
+            settings.mobile,
+            settings.control.h_min,
         )
     end
     future = _planar_ngp_future(settings, state)
     _planar_ngp_validate_boundary(st, state.current, future)
     if iszero(state.current.clock.step)
-        state.previous === nothing && state.report === nothing &&
+        state.previous === nothing &&
+            state.report === nothing &&
             (retiming === nothing || retiming.admission === nothing) ||
             throw(ArgumentError("persistent NGP seed checkpoint has unexpected macro history"))
         return nothing
@@ -173,11 +191,7 @@ function save_checkpoint(
     end
 end
 
-function load_checkpoint!(
-    st::PlanarNGPEMPICStepper,
-    species::AbstractVector,
-    path::AbstractString,
-)
+function load_checkpoint!(st::PlanarNGPEMPICStepper, species::AbstractVector, path::AbstractString)
     _planar_ngp_acquire!(st)
     try
         return _restore_planar_ngp_checkpoint!(st, species, deserialize(path))
@@ -212,5 +226,4 @@ function load_archive!(st::PlanarNGPEMPICStepper, species::AbstractVector, path:
     end
 end
 
-load_archive!(st::PlanarNGPEMPICStepper, path::AbstractString) =
-    load_archive!(st, st.species, path)
+load_archive!(st::PlanarNGPEMPICStepper, path::AbstractString) = load_archive!(st, st.species, path)

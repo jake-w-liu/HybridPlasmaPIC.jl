@@ -28,7 +28,7 @@ const _AYHYMElectronHeat = NamedTuple{
     <:Tuple{Vector{_CompositeQ},Vector{_CompositeQ},Union{Nothing,Vector{_CompositeQ}}},
 }
 
-const _AYHYMHeatLink = @NamedTuple{left::Int,right::Int,exchange::_CompositeQ}
+const _AYHYMHeatLink = @NamedTuple{left::Int, right::Int, exchange::_CompositeQ}
 
 struct _AYHYMHeatDiffusion
     diffusivity::_CompositeQ
@@ -219,15 +219,15 @@ function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, diffusivity::
         # Physical boundary records are paired by the separate seam inventory.
         (iszero(l) || iszero(r) || l == r) && continue
         d = face.axis
-        distance = (mesh.upper[l][d] - mesh.lower[l][d] +
-                    mesh.upper[r][d] - mesh.lower[r][d]) / 2
+        distance = (mesh.upper[l][d] - mesh.lower[l][d] + mesh.upper[r][d] - mesh.lower[r][d]) / 2
         exchange = scale * face.area / distance
         push!(links, (left = l, right = r, exchange = exchange))
         outgoing[l] += exchange
         outgoing[r] += exchange
     end
-    all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) ||
-        throw(ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"))
+    all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) || throw(
+        ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
+    )
     return _AYHYMHeatDiffusion(coefficient, links, map(inv, mesh.volumes))
 end
 
@@ -262,7 +262,12 @@ function _ayhym_deposit_heat(energy::Vector{_CompositeQ}, solved, diffusion)
 end
 
 function _ayhym_phase(
-    time::T, step::Int, solved, previous, electron_heat = nothing, electron_diffusion = nothing,
+    time::T,
+    step::Int,
+    solved,
+    previous,
+    electron_heat = nothing,
+    electron_diffusion = nothing,
 ) where {T}
     paths = Vector{_AYHYMPath}(undef, length(solved.orbits))
     for (i, orbit) in enumerate(solved.orbits)
@@ -326,7 +331,8 @@ function AdaptiveYeeHybridPIC(
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     heat = _ayhym_initial_heat(operator, electron_heat)
     diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity)
-    diffusion !== nothing && heat === nothing &&
+    diffusion !== nothing &&
+        heat === nothing &&
         throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
     initial = adaptive_yee_hybrid_step(
@@ -371,7 +377,14 @@ _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
 function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt; heating = false)
     return adaptive_yee_hybrid_step(
-        operator, coupling, magnetic, ions, density, dt; controls..., leaf_joule_work = heating,
+        operator,
+        coupling,
+        magnetic,
+        ions,
+        density,
+        dt;
+        controls...,
+        leaf_joule_work = heating,
     )
 end
 
@@ -382,7 +395,13 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     operator, coupling, density = context.operator, context.coupling, context.density
     heat = old.electron_heat
     solved = _ayhym_solve(
-        operator, coupling, density, controls, old.magnetic, old.ions, stored_dt;
+        operator,
+        coupling,
+        density,
+        controls,
+        old.magnetic,
+        old.ions,
+        stored_dt;
         heating = heat !== nothing,
     )
     solved.current.charge_before == old.current.charge_after ||
@@ -441,7 +460,8 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
         heat === nothing || (pending = (; pending..., last_physical_electron_heat = heat))
         transfer = get(remesh.origin.phase, :electron_diffusion, nothing)
         return deepcopy(
-            transfer === nothing ? pending : (; pending..., last_physical_electron_diffusion = transfer),
+            transfer === nothing ? pending :
+            (; pending..., last_physical_electron_diffusion = transfer),
         )
     finally
         _ayhym_release(model)

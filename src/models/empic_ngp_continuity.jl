@@ -39,7 +39,11 @@ function _empic1d_ngp_macro_fft_closure(g, accepted, charge, impulse, meter)
 end
 
 function _empic1d_ngp_macro_continuity(
-    g::FourierGrid{1,T}, rho0::Vector{T}, rho1::Vector{T}, accepted, meter,
+    g::FourierGrid{1,T},
+    rho0::Vector{T},
+    rho1::Vector{T},
+    accepted,
+    meter,
 ) where {T}
     Q = _exact_rational
     n = only(g.n)
@@ -61,7 +65,8 @@ function _empic1d_ngp_macro_continuity(
             Jx = first(fields.Jx)
             isequal(smooth.origin.fields.rho_n, carried) &&
                 isequal(smooth.origin.fields.rho_np1, carried) &&
-                isequal(fields.rho_n, carried) && isequal(fields.rho_np1, carried) &&
+                isequal(fields.rho_n, carried) &&
+                isequal(fields.rho_np1, carried) &&
                 all(j -> isequal(j, Jx), fields.Jx) ||
                 throw(ArgumentError("one-sided NGP smooth macro charge or current differs"))
             h = Q(smooth.dt)
@@ -108,7 +113,7 @@ function _empic1d_ngp_macro_continuity(
     dc_leak = real(impulse_hat[1]) / n
     abs(dc_charge) <= dc_bound && abs(dc_leak) <= null_bound ||
         throw(ArgumentError("one-sided NGP macro DC charge or jump leakage exceeds its bounds"))
-    nyquist = if iseven(n) && iszero(ik[n ÷ 2 + 1])
+    nyquist = if iseven(n) && iszero(ik[n÷2+1])
         k = n ÷ 2 + 1
         leak = real(impulse_hat[k]) / n
         abs(leak) <= null_bound ||

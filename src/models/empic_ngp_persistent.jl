@@ -20,9 +20,8 @@ end
 
 function _planar_ngp_future(settings, state)
     retiming = get(state, :retiming, nothing)
-    return retiming === nothing ?
-        (proposal = get(settings, :nominal, nothing), pending = nothing) :
-        (proposal = retiming.future, pending = retiming.pending)
+    return retiming === nothing ? (proposal = get(settings, :nominal, nothing), pending = nothing) :
+           (proposal = retiming.future, pending = retiming.pending)
 end
 
 function _planar_ngp_fixed_pending(::Type{T}, settings, clock) where {T}
@@ -70,12 +69,16 @@ mutable struct PlanarNGPEMPICStepper{
         fields::F,
         configuration::C,
         signature::String,
-    ) where {
-        T<:Union{Float32,Float64},S<:EMPIC1D{T},B<:Tuple,F<:NamedTuple,C<:NamedTuple,
-    }
+    ) where {T<:Union{Float32,Float64},S<:EMPIC1D{T},B<:Tuple,F<:NamedTuple,C<:NamedTuple}
         return new{T,S,B,F,C}(
-            inner, species, bindings, fields, configuration, signature,
-            Threads.Atomic{Bool}(false), nothing,
+            inner,
+            species,
+            bindings,
+            fields,
+            configuration,
+            signature,
+            Threads.Atomic{Bool}(false),
+            nothing,
         )
     end
 end
@@ -102,8 +105,11 @@ function PlanarNGPEMPICStepper(
     all(ps -> ps isa _ElectrostaticHostParticle{1,T}, species) ||
         throw(ArgumentError("persistent NGP requires ordinary Vector particle storage"))
     d, n = only(g.dx), only(g.n)
-    n >= 2 && isfinite(d) && d > zero(T) &&
-        frexp(d)[1] == T(0.5) && _exact_rational(only(g.L)) == n * _exact_rational(d) ||
+    n >= 2 &&
+        isfinite(d) &&
+        d > zero(T) &&
+        frexp(d)[1] == T(0.5) &&
+        _exact_rational(only(g.L)) == n * _exact_rational(d) ||
         throw(ArgumentError("persistent NGP requires exact power-of-two periodic spacing"))
     control = _ec_control(error_control, T, :ngp_planar_one_sided_v1)
     max_evaluations > 0 && max_crossings > 0 ||
@@ -145,18 +151,18 @@ function PlanarNGPEMPICStepper(
         configuration = merge(configuration, (nominal = nominal,))
     end
     bindings = Tuple(
-        (owner = ps, leaves = _empic_event_arrays(ps), count = nparticles(ps), q = ps.q, m = ps.m)
-        for ps in populations
+        (owner = ps, leaves = _empic_event_arrays(ps), count = nparticles(ps), q = ps.q, m = ps.m) for ps in populations
     )
     fields = _empic_physical_fields(inner)
-    field_bindings = (
-        physical = fields,
-        Bzc = inner.Bzc,
-        clocks = _planar_ngp_clock_refs(inner),
-        grid = inner.g,
-    )
+    field_bindings =
+        (physical = fields, Bzc = inner.Bzc, clocks = _planar_ngp_clock_refs(inner), grid = inner.g)
     return PlanarNGPEMPICStepper(
-        inner, populations, bindings, field_bindings, configuration, _ec_spectral_signature(g),
+        inner,
+        populations,
+        bindings,
+        field_bindings,
+        configuration,
+        _ec_spectral_signature(g),
     )
 end
 
@@ -183,8 +189,12 @@ function _planar_ngp_binding(st::PlanarNGPEMPICStepper{T}, species; values = tru
     _espic_validate_collection_type(species, inner.g)
     length(species) == length(st.species) == length(st.bindings) ||
         throw(DimensionMismatch("persistent NGP population count is fixed"))
-    inner.g === st.fields.grid && inner.shape isa NGP && !inner.relativistic && inner.n_sub == 1 &&
-        work.schedule === nothing && Tuple(work.mobile) == config.mobile &&
+    inner.g === st.fields.grid &&
+        inner.shape isa NGP &&
+        !inner.relativistic &&
+        inner.n_sub == 1 &&
+        work.schedule === nothing &&
+        Tuple(work.mobile) == config.mobile &&
         work.neutrality === config.neutrality &&
         isequal(
             (inner.n0, inner.c, work.charge_rtol),
@@ -199,10 +209,13 @@ function _planar_ngp_binding(st::PlanarNGPEMPICStepper{T}, species; values = tru
         throw(ArgumentError("persistent NGP field and clock identities are fixed"))
     for (i, ps) in enumerate(species)
         binding = st.bindings[i]
-        ps === st.species[i] && ps === binding.owner && nparticles(ps) == binding.count &&
+        ps === st.species[i] &&
+            ps === binding.owner &&
+            nparticles(ps) == binding.count &&
             all(pair -> pair[1] === pair[2], zip(_empic_event_arrays(ps), binding.leaves)) ||
             throw(ArgumentError("persistent NGP population or backing identity changed"))
-        values && !isequal((ps.q, ps.m), (binding.q, binding.m)) &&
+        values &&
+            !isequal((ps.q, ps.m), (binding.q, binding.m)) &&
             throw(ArgumentError("persistent NGP charges and masses are fixed"))
         _mightalias_particle_storage(work.mobile.chunks, ps) &&
             throw(ArgumentError("persistent NGP mobility and particle storage must be independent"))
@@ -217,22 +230,27 @@ end
 function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
     charges = _planar_ngp_binding(st, species)
     state = st.state
-    state === nothing &&
-        throw(ArgumentError("initialize the persistent NGP collection before use"))
+    state === nothing && throw(ArgumentError("initialize the persistent NGP collection before use"))
     current = state.current
     clock = current.clock
     settings = st.configuration
     future = _planar_ngp_future(settings, state)
     if future.proposal !== nothing
         _empic1d_ngp_nominal_validate(
-            T, current.calendar, future.proposal, settings.mobile, clock.source_time,
-            settings.control.h_min; pending = future.pending,
+            T,
+            current.calendar,
+            future.proposal,
+            settings.mobile,
+            clock.source_time,
+            settings.control.h_min;
+            pending = future.pending,
         )
     end
     published_clock = (clock.time, clock.step, clock.last_dt, clock.last_sub_dt)
     inner = st.inner
     work = _empic_collection(inner)
-    work.initialized[] && length(work.owners) == length(st.species) &&
+    work.initialized[] &&
+        length(work.owners) == length(st.species) &&
         all(p -> p[1] === p[2], zip(work.owners, st.species)) &&
         isequal(_planar_ngp_clock(inner), published_clock) &&
         isequal(inner.Bz, inner.Bzc) &&
@@ -240,8 +258,7 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
         all(
             pair -> isequal(_checkpoint_particle_state(pair[1]), pair[2]),
             zip(st.species, current.species),
-        ) ||
-        throw(ArgumentError("persistent NGP published state changed outside its phase owner"))
+        ) || throw(ArgumentError("persistent NGP published state changed outside its phase owner"))
     return charges, current
 end
 
@@ -311,8 +328,13 @@ function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.specie
             fields = fields,
             owners = inventory.nodes,
             clock = (
-                time = zero(T), step = 0, last_dt = zero(T), last_sub_dt = zero(T),
-                source_time = z, elapsed = z, next_h = settings.control.h_max,
+                time = zero(T),
+                step = 0,
+                last_dt = zero(T),
+                last_sub_dt = zero(T),
+                source_time = z,
+                elapsed = z,
+                next_h = settings.control.h_max,
             ),
             initial_energy = K + U,
             work = _planar_ngp_zero_work(),
@@ -361,7 +383,7 @@ function _planar_ngp_run(st, origin, species, duration, schedule)
 end
 
 function _planar_ngp_final_current(accepted)
-    for i in length(accepted):-1:1
+    for i = length(accepted):-1:1
         smooth = accepted[i].result.smooth
         smooth === nothing || return smooth
     end
@@ -446,12 +468,10 @@ function _planar_ngp_report(replay, publication_costs)
             bracket = result.plan.phase.bracket,
             crossings = jump === nothing ? _EMPIC1DNGPCrossing[] : copy(jump.crossings),
             roots = roots,
-            smooth = smooth === nothing ? nothing : (
-                norm = smooth.norm, continuity = smooth.continuity, work = smooth.work,
-            ),
-            jump = jump === nothing ? nothing : (
-                work = jump.work, continuity = jump.continuity, gauss = jump.gauss,
-            ),
+            smooth = smooth === nothing ? nothing :
+                     (norm = smooth.norm, continuity = smooth.continuity, work = smooth.work),
+            jump = jump === nothing ? nothing :
+                   (work = jump.work, continuity = jump.continuity, gauss = jump.gauss),
             source_after = result.phase.source_time,
             public_after = result.phase.time,
             elapsed_after = result.phase.elapsed,
@@ -487,18 +507,24 @@ function _planar_ngp_historical_schedule(st::PlanarNGPEMPICStepper{T}, state) wh
     retiming = get(state, :retiming, nothing)
     retiming === nothing && return _planar_ngp_future(settings, state)
     admitted = retiming.admission
-    admitted isa NamedTuple{(:proposal,:pending)} &&
-        (admitted.pending isa Tuple ||
-         (admitted.pending === nothing && _ec_identical(admitted.proposal, settings.nominal))) ||
-        throw(ArgumentError("persistent NGP replay lacks its historical nominal proposal"))
+    admitted isa NamedTuple{(:proposal, :pending)} && (
+        admitted.pending isa Tuple ||
+        (admitted.pending === nothing && _ec_identical(admitted.proposal, settings.nominal))
+    ) || throw(ArgumentError("persistent NGP replay lacks its historical nominal proposal"))
     _empic1d_ngp_nominal_check_proposal(
-        T, admitted.proposal, settings.mobile, settings.control.h_min,
+        T,
+        admitted.proposal,
+        settings.mobile,
+        settings.control.h_min,
     )
     return admitted
 end
 
 function _planar_ngp_replay_completed(
-    st::PlanarNGPEMPICStepper{T}, state, particles, admission,
+    st::PlanarNGPEMPICStepper{T},
+    state,
+    particles,
+    admission,
 ) where {T}
     previous, report = state.previous, state.report
     report isa NamedTuple ||
@@ -513,7 +539,8 @@ function _planar_ngp_replay_completed(
         throw(ArgumentError("persistent NGP state differs from exact macro replay"))
     retiming = get(state, :retiming, nothing)
     if retiming !== nothing
-        pending = admission.pending === nothing ?
+        pending =
+            admission.pending === nothing ?
             _planar_ngp_fixed_pending(T, st.configuration, candidate.clock) : replay.pending
         _ec_identical(pending, retiming.pending) ||
             throw(ArgumentError("persistent NGP pending intervals differ from exact macro replay"))
@@ -540,16 +567,18 @@ function _planar_ngp_observe_continuity(st, state, current)
     previous isa NamedTuple ||
         throw(ArgumentError("persistent NGP continuity needs the preceding macro boundary"))
     admission = _planar_ngp_historical_schedule(st, state)
-    particles = _ec_snapshot_check(
-        st.inner, (species = previous.species, fields = previous.fields),
-    )
+    particles = _ec_snapshot_check(st.inner, (species = previous.species, fields = previous.fields))
     replay, publication = _planar_ngp_replay_completed(st, state, particles, admission)
     replay_costs = _ec_cost_add(replay.costs, publication)
     for key in _EC_COST_KEYS
         _ec_charge!(meter, key, getproperty(replay_costs, key))
     end
     receipt = _empic1d_ngp_macro_continuity(
-        st.inner.g, previous.fields.rho_np1, rho, replay.accepted, meter,
+        st.inner.g,
+        previous.fields.rho_np1,
+        rho,
+        replay.accepted,
+        meter,
     )
     receipt.elapsed == current.clock.elapsed - previous.clock.elapsed ||
         throw(ArgumentError("persistent NGP continuity elapsed duration differs from its macro"))
@@ -576,7 +605,9 @@ Nyquist observations, and observation and replay costs along with the
 relative residual.
 """
 function charge_conservation_residual(
-    st::PlanarNGPEMPICStepper{T}, dt::Union{Nothing,Real} = nothing; details::Bool = false,
+    st::PlanarNGPEMPICStepper{T},
+    dt::Union{Nothing,Real} = nothing;
+    details::Bool = false,
 ) where {T}
     _planar_ngp_acquire!(st)
     try
@@ -594,9 +625,7 @@ function charge_conservation_residual(
     end
 end
 
-function step!(
-    st::PlanarNGPEMPICStepper{T}, species::AbstractVector, dt::Real,
-) where {T}
+function step!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector, dt::Real) where {T}
     _planar_ngp_acquire!(st)
     try
         _, current = _planar_ngp_ready(st, species)
@@ -633,14 +662,17 @@ completed phase. Construct with a nominal schedule before calling this
 method.
 """
 function set_empic1d_schedule!(
-    st::PlanarNGPEMPICStepper{T}; species_dt = nothing, event_budget = nothing,
+    st::PlanarNGPEMPICStepper{T};
+    species_dt = nothing,
+    event_budget = nothing,
 ) where {T}
     _planar_ngp_acquire!(st)
     try
         _, current = _planar_ngp_ready(st, st.species)
         settings = st.configuration
-        haskey(settings, :nominal) ||
-            throw(ArgumentError("construct persistent NGP with species_dt before updating its schedule"))
+        haskey(settings, :nominal) || throw(
+            ArgumentError("construct persistent NGP with species_dt before updating its schedule"),
+        )
         state = st.state::NamedTuple
         old = _planar_ngp_future(settings, state)
         intervals = species_dt === nothing ? collect(old.proposal.interval) : species_dt
@@ -676,9 +708,8 @@ function electromagnetic_diagnostics(
     try
         charges, current = _planar_ngp_ready(st, species)
         inner = st.inner
-        moments = _empic_collection_moment_diagnostics(
-            inner, species, charges, _empic_collection(inner),
-        )
+        moments =
+            _empic_collection_moment_diagnostics(inner, species, charges, _empic_collection(inner))
         state = st.state::NamedTuple
         _, policy = _planar_ngp_schema(st.configuration, state)
         result = merge(
