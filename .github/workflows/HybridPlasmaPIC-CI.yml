@@ -112,16 +112,6 @@ jobs:
           julia --project=. tools/ci_distributed_fft.jl metadata \
             "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
             2>&1 | tee distributed-fft-metadata.log
-      - name: Run physical-pencil model lifecycles
-        if: ${{ !cancelled() && steps.distributed-fft-setup.outcome == 'success' }}
-        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 30 }}
-        env:
-          MPI_RANKS: ${{ matrix.ranks }}
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl models \
-            "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-models.log
       - name: Upload mpi-smoke log
         if: always()
         uses: actions/upload-artifact@v4
@@ -132,26 +122,33 @@ jobs:
             distributed-fft-setup.log
             distributed-fft-core.log
             distributed-fft-metadata.log
-            distributed-models.log
           if-no-files-found: warn
 
-  distributed-models-latest:
-    name: Physical-pencil models (latest Julia, ${{ matrix.ranks }}-rank)
+  distributed-models:
+    name: Physical-pencil models (${{ matrix.julia-label }}, ${{ matrix.ranks }}-rank)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        julia-version: ['1.12', '1']
         ranks: [2, 4, 8]
+        include:
+          - julia-version: '1.12'
+            julia-label: Julia 1.12
+            artifact-channel: minimum
+          - julia-version: '1'
+            julia-label: latest Julia
+            artifact-channel: latest
     env:
       MPI_RANKS: ${{ matrix.ranks }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
-          version: '1'
+          version: ${{ matrix.julia-version }}
       - uses: julia-actions/cache@v2
       - name: Prepare physical-pencil environment
-        timeout-minutes: 30
+        timeout-minutes: ${{ (matrix.julia-version == '1' || matrix.ranks == 8) && 30 || 20 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -170,7 +167,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: distributed-models-latest-${{ matrix.ranks }}-ranks-${{ github.sha }}
+          name: distributed-models-${{ matrix.artifact-channel }}-${{ matrix.ranks }}-ranks-${{ github.sha }}
           path: |
             distributed-models-setup.log
             distributed-models.log

@@ -968,3 +968,25 @@ main were rechecked at `0da4e09c320091d31207f051883f08923bf68888` after completi
 Logs and hashes are retained in `/tmp/hybrid-ci-0da4e09-20261020`; full report
 comparisons are in `/tmp/hybrid-ci-0da4e09-report-review-20261020/summary.json`.
 No failed or pending job is counted as green and no billing exception is used.
+
+## Independent physical-pencil jobs
+
+The completed [8-rank baseline job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47085566517/job/144180569071)
+ran the Julia 1.12.7 physical-pencil model suite from 11:30:47 to 12:03:27 UTC
+on December 3, after the MPI smoke, FFT core and metadata regressions.
+The model launch uses its own Julia subprocess and reads its prepared
+project and manifest. Its inputs come from
+[`tools/ci_distributed_fft.jl`](../tools/ci_distributed_fft.jl).
+
+The staged workflow starts those same 2-, 4- and 8-rank model calls in
+the existing standalone models matrix with both supported Julia channels.
+The smoke, FFT core and metadata calls stay in the minimum-Julia MPI
+jobs. Each models job prepares its own environment and retains the
+original rank timeout, separate setup and run logs, and failing exit code.
+
+Before promotion, verify 34 successful jobs at the exact candidate SHA,
+including six physical-pencil jobs, the three original smoke/core/metadata
+jobs, 22 package groups, both CUDA host jobs and formatting. Confirm the
+new minimum jobs run the same model test file and retain their outputs.
+Compare hosted queue and execution timestamps against the baseline before
+crediting a shorter CI cycle.
