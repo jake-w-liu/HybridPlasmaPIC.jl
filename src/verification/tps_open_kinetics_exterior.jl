@@ -156,7 +156,8 @@ function scattering(e::Exterior, λ, face::Symbol)
     ci = _characteristics(e, -normal)
     out = co * stable
     inc = ci * stable
-    R = inc / out
+    # The outgoing block is square by the stable-subspace count, not a least-squares fit.
+    R = copy((lu(out') \ inc')')
     rel = norm(R * out - inc) / max(norm(inc), eps())
     invres = norm(A * stable - stable * view(S.T, 1:h, 1:h)) / norm(A)
     isfinite(rel) && isfinite(invres) && max(rel, invres) < 1e-9 ||

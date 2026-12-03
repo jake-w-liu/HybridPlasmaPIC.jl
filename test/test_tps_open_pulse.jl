@@ -100,6 +100,8 @@ end
         @test norm(P.fold(b.field, b.mesh.nt, b.d, -p)) < 2e-22 * norm(b.field)
     end
     @test_throws ArgumentError P.pulse_model(; phase_subdivisions = 0)
+    @test_throws ArgumentError P.pulse_model(; dt = nextfloat(0.0))
+    @test_throws ArgumentError P.pulse_model(; dt = big"1e500")
 end
 
 @testset "Unseeded temporal mode extraction" begin

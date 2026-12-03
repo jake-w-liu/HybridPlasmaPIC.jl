@@ -112,6 +112,33 @@ struct OrbitModel
     beta::Vector{Float64}
     vectors::Matrix{ComplexF64}
     vertices::Matrix{ComplexF64}
+    function OrbitModel(
+        n,
+        ds,
+        phase::PhaseRule,
+        src::TPSTrapped.Source,
+        trapped::Vector{OrbitLegs},
+        passing::Vector{OrbitLegs},
+        velocities,
+        weights,
+        beta,
+        vectors,
+        vertices,
+    )
+        return new(
+            n,
+            ds,
+            phase,
+            src,
+            trapped,
+            passing,
+            velocities,
+            weights,
+            beta,
+            vectors,
+            vertices,
+        )
+    end
 end
 
 function _orbit_model(n, ds, dt, source, tr, pa, v, w, perp)

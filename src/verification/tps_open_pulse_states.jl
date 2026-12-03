@@ -90,15 +90,31 @@ struct OrbitMemory
     state::Array{ComplexF64,3}
     history::Array{ComplexF64,3}
     force::Array{ComplexF64,3}
+    function OrbitMemory(
+        geo::K.OrbitLegs,
+        drive::Matrix{ComplexF64},
+        vertex,
+        kernels::Vector{LegKernel},
+        mass,
+        invmass,
+        state,
+        history,
+        force,
+    )
+        return new(geo, drive, vertex, kernels, mass, invmass, state, history, force)
+    end
 end
-function _orbit_memory(g, o, f, df, s, sig, h)
+function _orbit_memory(g::K.OrbitModel, o::K.OrbitLegs, f, df, s, sig, h)
     o = _split(o, h)
     d = g.phase.d
     ns = length(o.width)
     mass = transpose(o.width) ./ (2 .* (0:d-1) .+ 1)
     damping = [c == 0 ? 0.0 : sig[c] for c in o.cell]
     kernels = [_kernel(g.phase, o, s + im * b, damping) for b in g.beta]
-    drive = hcat([collect(K._force_vertices(v, f, df)) for v in eachcol(g.vertices)]...)
+    drive = Matrix{ComplexF64}(undef, 5, size(g.vertices, 2))
+    for (j, v) in enumerate(eachcol(g.vertices))
+        drive[:, j] .= K._force_vertices(v, f, df)
+    end
     st = zeros(ComplexF64, d, ns, length(kernels))
     return OrbitMemory(
         o,
@@ -201,8 +217,17 @@ struct ColdMemory
     ups::Vector{Vector{Matrix{ComplexF64}}}
     state::Array{ComplexF64,3}
     history::Array{ComplexF64,3}
+    function ColdMemory(
+        core::K.ColdCore,
+        lus::Vector{Vector{LU{ComplexF64,Matrix{ComplexF64},Vector{Int}}}},
+        ups::Vector{Vector{Matrix{ComplexF64}}},
+        state,
+        history,
+    )
+        return new(core, lus, ups, state, history)
+    end
 end
-function _cold_memory(c, s)
+function _cold_memory(c::K.ColdCore, s::Float64)
     block = c.d * c.nx
     ups = Vector{Matrix{ComplexF64}}[]
     lus = Vector{LU{ComplexF64,Matrix{ComplexF64},Vector{Int}}}[]

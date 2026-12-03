@@ -17,11 +17,12 @@ struct XReturn
             throw(ArgumentError("expected a unitary two-photon basis"))
         isfinite(reflection) && abs(reflection) <= 1 && isfinite(delay) && delay >= 0 ||
             throw(ArgumentError("expected passive real mirror and nonnegative delay"))
-        return new(Tuple(normalize(ComplexF64.(basis[:, 2]))), reflection, delay)
+        x = normalize(ComplexF64.(basis[:, 2]))
+        return new((x[1], x[2]), reflection, delay)
     end
 end
 
-function _factors(net::XReturn, λ, n)
+function _factors(net::XReturn, λ, n::Int)
     isfinite(λ) && real(λ) >= 0 || throw(ArgumentError("invalid Laplace frequency"))
     n >= 2 || throw(DimensionMismatch("missing photon ports"))
     p = zeros(ComplexF64, n, n)
@@ -43,18 +44,23 @@ end
 
 """Trace both sides of the lossless network in power coordinates, not an escape rate."""
 function network_power(net::XReturn, R::AbstractMatrix, λ, source_out::AbstractVector)
-    n = length(source_out)
+    n = Int(length(source_out))::Int
     n == size(R, 1) == size(R, 2) || throw(DimensionMismatch("incompatible ports"))
-    all(isfinite, R) && all(isfinite, source_out) || throw(ArgumentError("nonfinite port"))
+    bare = convert(Matrix{ComplexF64}, R)
+    outgoing =
+        source_out isa Vector{ComplexF64} ? source_out :
+        ComplexF64[source_out[i] for i in axes(source_out, 1)]
+    all(isfinite, bare) && all(isfinite, outgoing) || throw(ArgumentError("nonfinite port"))
     r, t, delay = _factors(net, λ, n)
-    medium_out = (I + r * R) \ (t * source_out)
-    medium_in = R * medium_out
-    mirror_in = r * source_out + t * medium_in
+    medium_out = t * outgoing
+    ldiv!(lu(I + r * bare), medium_out)
+    medium_in = bare * medium_out
+    mirror_in = r * outgoing + t * medium_in
     source_in = delay * mirror_in
     γ = real(λ)
     transit = iszero(γ) ? net.delay : -expm1(-2γ * net.delay) / (2γ)
     stored = abs2(dot(collect(net.x), view(mirror_in, 1:2))) * transit
-    source_flux = sum(abs2, source_out) - sum(abs2, source_in)
+    source_flux = sum(abs2, outgoing) - sum(abs2, source_in)
     medium_flux = sum(abs2, medium_out) - sum(abs2, medium_in)
     defect = source_flux - medium_flux - 2γ * stored
     return (; source_in, medium_out, medium_in, source_flux, medium_flux, stored, defect)

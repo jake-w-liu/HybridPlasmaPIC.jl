@@ -2,7 +2,7 @@
 Refines all resolved ion-density minima on the Table I spatial-feature grid;
 this numerical gate does not assert a continuum positivity theorem.
 """
-function audit_open_source(src = TPSTrapped.reference_source())
+function audit_open_source(src::TPSTrapped.Source = TPSTrapped.reference_source())
     # 401 points resolve the narrowest profile scale (wc/8) by at least eight
     # samples and the corrugation wavelength by at least sixteen samples.
     grid = range(-16.0, 16.0; length = 401)
@@ -83,7 +83,7 @@ function _bracket(f, a, b, steps)
     return (a + b) / 2
 end
 
-function _mesh(src, n, sub)
+function _mesh(src::TPSTrapped.Source, n::Int, sub::Int)
     edges = collect(range(-16.0, 16.0; length = n * sub + 1))
     # The Table I even profile has both the broad well and narrow, oscillatory
     # internal extrema. Split support and energy at every critical point.
@@ -137,7 +137,20 @@ function _project_leg!(u0, ux, cell, j, width, a, b, x, dxdu, speed, n, q, iq, s
     ux[:, :, j] = weighted * ((q.w .* dxdu) .* basis)
 end
 
-function _trapped_legs(src, n, ds, dt, edges, left, right, h, weight, q, zbig, iq)
+function _trapped_legs(
+    src::TPSTrapped.Source,
+    n::Int,
+    ds::Int,
+    dt::Int,
+    edges::Vector{BigFloat},
+    left::BigFloat,
+    right::BigFloat,
+    h::BigFloat,
+    weight::BigFloat,
+    q::LegendreRule,
+    zbig::Vector{BigFloat},
+    iq::Matrix{Float64},
+)
     bounds = vcat(left, filter(x -> left + 1e-12 < x < right - 1e-12, edges), right)
     ns = length(bounds) - 1
     width = zeros(2ns)
@@ -286,12 +299,12 @@ function orbit_model(;
     degree::Int = 7,
     orbit_degree::Int = 7,
     energy_order::Int = 12,
-    energy_panel_width = 3.0,
+    energy_panel_width::Real = 3.0,
     orbit_subcells::Int = 2,
     geometry_order::Int = 32,
     exterior_nx::Int = 24,
     perpendicular_degree::Int = 2,
-    source = TPSTrapped.reference_source(),
+    source::TPSTrapped.Source = TPSTrapped.reference_source(),
 )
     n >= 1 &&
         degree >= 0 &&

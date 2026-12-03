@@ -6,14 +6,16 @@ using SHA: sha256
 using ..TPSTrapped: TPSTrapped
 using ..TPSOnset: LegendreRule
 
-function _causal(λ)
-    s = ComplexF64(λ)
+function _causal(λ::Number)
+    s = ComplexF64(λ)::ComplexF64
     isfinite(s) && real(s) > 0 || throw(ArgumentError("finite Re(λ)>0 required"))
     return s
 end
 
 # Orthonormal probabilists' Hermites (ny,nz), total degree then increasing ny.
-function _gyro(degree, vt, Ω, ky)
+function _gyro(degree::Int, vt::Real, Ω::Real, ky::Real)
+    vt, Ω, ky = Float64(vt)::Float64, Float64(Ω)::Float64, Float64(ky)::Float64
+    all(isfinite, (vt, Ω, ky)) || throw(ArgumentError("unrepresentable gyro parameters"))
     degree >= 1 || throw(ArgumentError("perpendicular basis must retain both currents"))
     basis = [(y, k - y) for k = 0:degree for y = 0:k]
     idx = Dict(b => j for (j, b) in enumerate(basis))
@@ -52,6 +54,41 @@ struct ColdCore
     rates::Vector{Float64}
     frequencies::Vector{Float64}
     vertices::Matrix{ComplexF64}
+    function ColdCore(
+        n,
+        d,
+        nx,
+        parity,
+        diagonal::Vector{Matrix{Float64}},
+        lower,
+        upper,
+        densityroot::Vector{Matrix{Float64}},
+        mirror,
+        left,
+        right,
+        absv,
+        rates,
+        frequencies,
+        vertices,
+    )
+        return new(
+            n,
+            d,
+            nx,
+            parity,
+            diagonal,
+            lower,
+            upper,
+            densityroot,
+            mirror,
+            left,
+            right,
+            absv,
+            rates,
+            frequencies,
+            vertices,
+        )
+    end
 end
 
 """
@@ -71,9 +108,10 @@ function cold_core(;
     closure_strength = 2.0,
     closure_order::Int = 8,
     parity::Int = 0,
-    source = TPSTrapped.reference_source(),
+    source::TPSTrapped.Source = TPSTrapped.reference_source(),
 )
-    n >= 1 && degree >= 0 && isfinite(length) && length > 0 && nx >= 2 && iseven(nx) ||
+    span = Float64(length)::Float64
+    n >= 1 && degree >= 0 && isfinite(span) && span > 0 && nx >= 2 && iseven(nx) ||
         throw(ArgumentError("invalid DG mesh or parallel Hermite order"))
     isfinite(omega_c) &&
         isfinite(ky) &&
@@ -83,7 +121,7 @@ function cold_core(;
     parity in (-1, 0, 1) && (parity == 0 || iseven(n)) ||
         throw(ArgumentError("invalid reflection sector/mesh"))
     vt = TPSTrapped.VT
-    dx = length / n
+    dx = span / n
     d = degree + 1
     gyro = _gyro(perpendicular_degree, vt, omega_c, ky)
     quad = LegendreRule(max(16, 2degree + 8))
@@ -110,7 +148,7 @@ function cold_core(;
     diag = Matrix{Float64}[]
     roots = Matrix{Float64}[]
     for c = 1:n
-        x = -length / 2 .+ ((c - 0.5) .+ z ./ 2) .* dx
+        x = -span / 2 .+ ((c - 0.5) .+ z ./ 2) .* dx
         potential = TPSTrapped.potential.(Ref(source), x)
         μ = sqrt(source.core_density) .* exp.((first.(potential) .- TPSTrapped.PHI0) ./ 2)
         weighted(f) = basis' * ((quad.w .* (dx / 2) .* f) .* basis)
@@ -143,7 +181,7 @@ end
 
 # Exact block elimination, one shifted perpendicular channel at a time. Positive
 # Hermitian part for Re λ>0 makes every leading principal block nonsingular.
-function _sweep!(rhs, c::ColdCore, shift)
+function _sweep!(rhs::Vector{Matrix{ComplexF64}}, c::ColdCore, shift::ComplexF64)
     k = length(rhs)
     factors = Vector{Matrix{ComplexF64}}(undef, k - 1)
     for i = 1:k
@@ -174,8 +212,8 @@ function cold_action(c::ColdCore, λ, F::AbstractVecOrMat; diagnostics = false)
     m = n * d
     size(F, 1) in (3m, 5m) && size(F, 2) > 0 && all(isfinite, F) ||
         throw(ArgumentError("invalid DG field"))
-    E = reshape(complex(F), size(F, 1), :)
-    nr = size(E, 2)
+    nr = Int(size(F, 2))::Int
+    E = reshape(complex(F), Int(size(F, 1))::Int, nr)
     current = zeros(ComplexF64, 3m, nr)
     norm2 = zeros(nr)
     upwind = zeros(nr)

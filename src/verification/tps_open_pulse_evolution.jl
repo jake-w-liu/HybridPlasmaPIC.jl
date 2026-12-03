@@ -61,22 +61,23 @@ function pulse_model(;
     phase_subdivisions::Int = 4,
     energetic::Bool = true,
     parity::Int = 0,
-    dt = 0.5,
+    dt::Real = 0.5,
     lead = 60.0,
     buffer = 24.0,
     ramp = 32.0,
     damping = 0.5,
 )
+    dt = Float64(dt)::Float64
+    s = 2 / dt
     maxwell_degree >= degree >= 0 &&
         0 < phase_subdivisions &&
-        isfinite(dt) &&
-        dt > 0 &&
+        isfinite(s) &&
+        s > 0 &&
         parity in (-1, 0, 1) || throw(ArgumentError("invalid field, time or phase configuration"))
     mesh = lead_mesh(n; lead, buffer, ramp, damping)
     src = pulse_source(energetic)
     d = maxwell_degree + 1
     dk = degree + 1
-    s = 2 / dt
     srcg = K.orbit_model(;
         n,
         degree,

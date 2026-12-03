@@ -37,6 +37,9 @@ using Test
     @test_throws ArgumentError M.XReturn(ucopy, 0, -1)
     @test_throws ArgumentError M.reflection(direct, physical, NaN)
     @test_throws DimensionMismatch M.network_power(direct, physical, 0.02im, [1, 2])
+    ports = 1.0:7.0
+    @test M.network_power(delayed, physical, 0.02im, ports) ==
+          M.network_power(delayed, physical, 0.02im, ComplexF64.(ports))
 end
 
 @testset "tps_current_parity" begin
