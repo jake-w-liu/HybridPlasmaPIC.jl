@@ -1999,8 +1999,7 @@ function _field_square_sum_exact(
     span = maxexp - minexp + 1
     # Sparse represented fields can use fewer objects in the exact scalar
     # accumulator than in a dense table spanning many empty exponent bins.
-    nonzero < UInt128(cld(span, 8)) &&
-        return invoke(_field_square_sum_exact, Tuple{Any}, fields)
+    nonzero < UInt128(cld(span, 8)) && return invoke(_field_square_sum_exact, Tuple{Any}, fields)
     bins = zeros(UInt128, span)
     carries = nothing
     @inbounds for component in fields, value in component

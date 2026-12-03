@@ -301,7 +301,14 @@ function empic1d_ngp_trial(
     max_crossings::Int = 1024,
 ) where {T<:Union{Float32,Float64}}
     configuration = _empic1d_ngp_configuration(
-        T, error_control, c, background_charge, neutralize, charge_atol, field_atol, jump_rtol,
+        T,
+        error_control,
+        c,
+        background_charge,
+        neutralize,
+        charge_atol,
+        field_atol,
+        jump_rtol,
     )
     h = _validated_nonnegative_dt(T, horizon; name = "one-sided NGP smooth horizon")
     h <= configuration.control.h_max && (iszero(horizon) || !iszero(h)) ||
@@ -312,8 +319,19 @@ function empic1d_ngp_trial(
     budget = _EMPIC1DNGPLocalizationBudget(max_evaluations, max_crossings)
     result = try
         _empic1d_ngp_attempt(
-            g, species, owners, fields, h, Q(h), before, Q(before), zero(_EMPIC1DNGPQ),
-            mobile, configuration, meter, budget,
+            g,
+            species,
+            owners,
+            fields,
+            h,
+            Q(h),
+            before,
+            Q(before),
+            zero(_EMPIC1DNGPQ),
+            mobile,
+            configuration,
+            meter,
+            budget,
         )
     catch failure
         failure isa _EMPIC1DNGPTravelReject || rethrow()
@@ -324,7 +342,14 @@ function empic1d_ngp_trial(
 end
 
 function _empic1d_ngp_configuration(
-    ::Type{T}, error_control, c, background, neutralize, charge_atol, field_atol, jump_rtol,
+    ::Type{T},
+    error_control,
+    c,
+    background,
+    neutralize,
+    charge_atol,
+    field_atol,
+    jump_rtol,
 ) where {T}
     _ec_mode(T)
     return (
@@ -350,9 +375,7 @@ function _empic1d_ngp_input_fields(g::FourierGrid{1,T}, fields) where {T}
     all(a -> a isa AbstractVector{T} && axes(a, 1) == Base.OneTo(n), fields) &&
         all(a -> all(isfinite, a), fields) ||
         throw(ArgumentError("one-sided NGP fields must be finite planar grid vectors"))
-    return NamedTuple{(:Ex, :Ey, :Bz)}(
-        map(a -> copyto!(Vector{T}(undef, n), a), values(fields)),
-    )
+    return NamedTuple{(:Ex, :Ey, :Bz)}(map(a -> copyto!(Vector{T}(undef, n), a), values(fields)))
 end
 
 function _empic1d_ngp_input_species(g::FourierGrid{1,T}, species) where {T}
@@ -365,7 +388,7 @@ function _empic1d_ngp_attempt(
     g::FourierGrid{1,T},
     species::AbstractVector{<:ParticleSet{1,T}},
     owners,
-    fields::NamedTuple{(:Ex,:Ey,:Bz)},
+    fields::NamedTuple{(:Ex, :Ey, :Bz)},
     h::T,
     source_gap::_EMPIC1DNGPQ,
     before::T,
@@ -423,10 +446,20 @@ function _empic1d_ngp_attempt(
     end
     target = configuration.neutralize ? zero(_EMPIC1DNGPQ) : sum(ideal)
     rho = _empic1d_ngp_materialize(T, ideal, target)
-    expected_charge === nothing || isequal(rho, expected_charge) ||
+    expected_charge === nothing ||
+        isequal(rho, expected_charge) ||
         throw(ArgumentError("one-sided NGP step changed the carried owner charge"))
     stage = _new_empic1d_state(
-        g, 0, background, configuration.c, NGP(), false, false, one(T), 1, nothing,
+        g,
+        0,
+        background,
+        configuration.c,
+        NGP(),
+        false,
+        false,
+        one(T),
+        1,
+        nothing,
     )
     foreach(copyto!, (stage.Ex, stage.Ey, stage.Bz), values(incoming))
     copyto!(stage.rho_n, rho)

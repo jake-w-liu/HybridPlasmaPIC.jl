@@ -539,9 +539,8 @@ function _validate_ionizing_es_ballistic(
     g = st.inner.g
     strides = _particle_cell_strides(g)
     for (event, origin) in zip(events, saved.origins)
-        cursor, elapsed_at_birth = _ionizing_es_replay_product_time(
-            saved.intervals, cursor, event.step,
-        )
+        cursor, elapsed_at_birth =
+            _ionizing_es_replay_product_time(saved.intervals, cursor, event.step)
         origin.ids == event.ids && origin.elapsed == elapsed_at_birth ||
             throw(ArgumentError("ballistic product checkpoint birth does not match its reaction"))
         _ionizing_es_product_charts(g, origin, strides)

@@ -1,8 +1,14 @@
 function _ionizing_es_product_stock(
-    g::FourierGrid{D,T}, policy, rec, neutral, drift, streams,
+    g::FourierGrid{D,T},
+    policy,
+    rec,
+    neutral,
+    drift,
+    streams,
 ) where {D,T}
     policy === false && return nothing
-    policy === true || policy === :cell_local ||
+    policy === true ||
+        policy === :cell_local ||
         throw(ArgumentError("reuse_products requires true, false or :cell_local"))
     rec isa _IonizingESPartialRecombination && rec.transport !== nothing || throw(
         ArgumentError("neutral product reuse requires ballistic unequal-weight recombination"),
@@ -14,8 +20,7 @@ function _ionizing_es_product_stock(
     return _IonizingESProductStock{T,eltype(uses)}(_IonizingESQ[], uses, q, q)
 end
 
-_ionizing_es_cell_local(::_IonizingESProductStock{T,U}) where {T,U} =
-    U !== _IonizingESProductUse{T}
+_ionizing_es_cell_local(::_IonizingESProductStock{T,U}) where {T,U} = U !== _IonizingESProductUse{T}
 
 function _ionizing_es_product_rate_law(st, local_stock::Bool)
     scale, law = _ionizing_es_target_law(st, st.cross_section)
@@ -125,13 +130,23 @@ function _record_ionization_cooling!(
 end
 
 function _ionizing_es_product_use(
-    ::Type{_IonizingESProductUse{T}}, product, before, after, newborn, k,
+    ::Type{_IonizingESProductUse{T}},
+    product,
+    before,
+    after,
+    newborn,
+    k,
 ) where {T}
     return (; product, before, after)
 end
 
 function _ionizing_es_product_use(
-    ::Type{_IonizingESLocalProductUse{D,T}}, product, before, after, newborn, k,
+    ::Type{_IonizingESLocalProductUse{D,T}},
+    product,
+    before,
+    after,
+    newborn,
+    k,
 ) where {D,T}
     return (; product, before, after, position = map(x -> x[k], newborn.x))
 end

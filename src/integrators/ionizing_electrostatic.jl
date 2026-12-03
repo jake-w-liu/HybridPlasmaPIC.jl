@@ -1,11 +1,7 @@
 const _IonizingESQ = Rational{BigInt}
 const _IonizingESProductUse{T} = @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}}
-const _IonizingESLocalProductUse{D,T} = @NamedTuple{
-    product::Int,
-    before::NTuple{3,T},
-    after::NTuple{3,T},
-    position::NTuple{D,T},
-}
+const _IonizingESLocalProductUse{D,T} =
+    @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}, position::NTuple{D,T}}
 
 mutable struct _IonizingESProductStock{T,U}
     available::Vector{_IonizingESQ}

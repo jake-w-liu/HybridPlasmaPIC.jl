@@ -125,7 +125,13 @@ function _ionizing_es_product_charts(g, origin, strides)
 end
 
 function _ionizing_es_product_position(
-    g::FourierGrid{D}, origin, elapsed, velocity, masses, periods, strides,
+    g::FourierGrid{D},
+    origin,
+    elapsed,
+    velocity,
+    masses,
+    periods,
+    strides,
 ) where {D}
     charts_e, charts_i = _ionizing_es_product_charts(g, origin, strides)
     mass_e, mass_i = masses
@@ -149,7 +155,13 @@ function _ionizing_es_product_cell(g::FourierGrid{D}, position, strides) where {
 end
 
 function _ionizing_es_product_source_cell(
-    g::FourierGrid{D,T}, origin, elapsed, velocity, masses, periods, strides,
+    g::FourierGrid{D,T},
+    origin,
+    elapsed,
+    velocity,
+    masses,
+    periods,
+    strides,
 ) where {D,T}
     position = _ionizing_es_product_position(g, origin, elapsed, velocity, masses, periods, strides)
     represented = map(position, g.L) do x, L
@@ -169,7 +181,13 @@ function _ionizing_es_ballistic_snapshot(st, transport::_IonizingESBallisticProd
         event, origin = st.recombination.events[j], transport.origins[j]
         velocity = _ionizing_es_product_velocity(st, event)
         position = _ionizing_es_product_position(
-            g, origin, transport.elapsed, velocity, masses, periods, strides,
+            g,
+            origin,
+            transport.elapsed,
+            velocity,
+            masses,
+            periods,
+            strides,
         )
         return (;
             event.ids,

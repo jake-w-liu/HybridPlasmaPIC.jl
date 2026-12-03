@@ -285,7 +285,11 @@ function _ace_boundary_transition_observation(st)
             regrid_profile = if regrid === nothing
                 nothing
             else
-                (transition_count = regrid.transition_count, flux = regrid.flux, corners = regrid.corners)
+                (
+                    transition_count = regrid.transition_count,
+                    flux = regrid.flux,
+                    corners = regrid.corners,
+                )
             end
             return (
                 boundary_transition = (;

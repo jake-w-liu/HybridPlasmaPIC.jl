@@ -326,8 +326,19 @@ function empic1d_ngp_localize(
     budget = _EMPIC1DNGPLocalizationBudget(max_evaluations, max_crossings)
     try
         return _empic1d_ngp_localize(
-            g, species, owners, Ex, Bz, horizon, budget;
-            mobile, h_min, position_atol, position_rtol, clock_atol, clock_rtol,
+            g,
+            species,
+            owners,
+            Ex,
+            Bz,
+            horizon,
+            budget;
+            mobile,
+            h_min,
+            position_atol,
+            position_rtol,
+            clock_atol,
+            clock_rtol,
         )
     catch failure
         failure isa _EMPIC1DNGPTravelReject || rethrow()

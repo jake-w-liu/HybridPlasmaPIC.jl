@@ -11,8 +11,7 @@ const _IonizingESProductReplay{T} = @NamedTuple{
 
 # Both chronological product creation and product consumption use this cursor
 # over the already validated coalesced duration runs.
-_ionizing_es_product_time_cursor() =
-    (index = 0, start = 0, stop = 0, elapsed = zero(_IonizingESQ))
+_ionizing_es_product_time_cursor() = (index = 0, start = 0, stop = 0, elapsed = zero(_IonizingESQ))
 
 function _ionizing_es_replay_product_time(intervals, cursor, step)
     run_index, run_start, run_stop, run_elapsed = cursor
@@ -75,9 +74,8 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         frame, row = frames[j], uses[k]
         if geometry !== nothing
             if birth.step != sampled_step
-                cursor, elapsed = _ionizing_es_replay_product_time(
-                    record.transport.intervals, cursor, birth.step,
-                )
+                cursor, elapsed =
+                    _ionizing_es_replay_product_time(record.transport.intervals, cursor, birth.step)
                 sampled_step = birth.step
             end
             cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
@@ -90,13 +88,17 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                 geometry.periods,
                 geometry.strides,
             )
-            cell == donor_cell ||
-                throw(ArgumentError("neutral product checkpoint donor differs from the source cell"))
+            cell == donor_cell || throw(
+                ArgumentError("neutral product checkpoint donor differs from the source cell"),
+            )
             if k >= first_last
                 primary = phase.inner.species[1]
                 p = length(primary.weight) - (length(births) - k)
-                isequal(row.position, map(x -> x[p], primary.x)) ||
-                    throw(ArgumentError("neutral product checkpoint source position differs from the birth"))
+                isequal(row.position, map(x -> x[p], primary.x)) || throw(
+                    ArgumentError(
+                        "neutral product checkpoint source position differs from the birth",
+                    ),
+                )
             end
         end
         all(isfinite, row.before) && all(isfinite, row.after) ||

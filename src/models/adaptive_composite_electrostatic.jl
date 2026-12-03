@@ -1512,7 +1512,10 @@ function _ace_neumann_change(st, mesh, before, after; corners = st.electrode_cor
 end
 
 function _ace_boundary_work(
-    old, new_operator, new_phi, source;
+    old,
+    new_operator,
+    new_phi,
+    source;
     voltage::Bool = false,
     composed::Bool = false,
 )
@@ -1579,7 +1582,10 @@ function _ace_boundary_count(st)
 end
 
 function _ace_series_history(
-    st, old, count; composed::Bool = _ace_composed_series(st._neumann_series),
+    st,
+    old,
+    count;
+    composed::Bool = _ace_composed_series(st._neumann_series),
 )
     history = old.step_report === nothing ? st._history : _ace_physical_history(st, old)
     flux, corners = st.neumann_flux, st.electrode_corners
@@ -1723,9 +1729,10 @@ function _ace_set_boundary_series!(
     corners::Union{Nothing,NTuple{4,T},NTuple{8,T}},
 ) where {D,T}
     count = _ace_boundary_count(st)
-    composed = st._electrode_transition !== nothing ||
-               _ace_composed_series(st._neumann_series) ||
-               !isequal(corners, st.electrode_corners)
+    composed =
+        st._electrode_transition !== nothing ||
+        _ace_composed_series(st._neumann_series) ||
+        !isequal(corners, st.electrode_corners)
     next_count = Base.checked_add(count, 1)
     old = st._state
     old isa _AdaptiveCompositePhysical{D,T} ||
@@ -1841,7 +1848,10 @@ transition. The profiles follow the initialization and individual setter
 rules. A single solve at fixed particle positions records both exchanges.
 """
 function set_electrostatic_boundary_profiles!(
-    st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector, flux, corners,
+    st::AdaptiveCompositeElectrostaticPIC,
+    species::AbstractVector,
+    flux,
+    corners,
 )
     _ace_acquire(st)
     try
@@ -1851,8 +1861,11 @@ function set_electrostatic_boundary_profiles!(
         same_flux = isequal(next_flux, st.neumann_flux)
         same_corners = isequal(next_corners, st.electrode_corners)
         same_flux && same_corners && return st
-        same_corners || (st.electrode_corners !== nothing && next_corners !== nothing) ||
-            throw(ArgumentError("adaptive composite voltage change needs two active corner profiles"))
+        same_corners ||
+            (st.electrode_corners !== nothing && next_corners !== nothing) ||
+            throw(
+                ArgumentError("adaptive composite voltage change needs two active corner profiles"),
+            )
         return _ace_set_boundary_series!(st, species, oldsource, next_flux, next_corners)
     finally
         _ace_release(st)

@@ -223,7 +223,16 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
 end
 
 function _ayhy_result(
-    operator, before, ions, electric, accepted, dt, h, iterations, tolerances, leaf_joule_work::Bool,
+    operator,
+    before,
+    ions,
+    electric,
+    accepted,
+    dt,
+    h,
+    iterations,
+    tolerances,
+    leaf_joule_work::Bool,
 )
     topology = operator.topology
     adaptive_yee_divergence(topology, accepted.magnetic) ==
@@ -254,8 +263,9 @@ function _ayhy_result(
     result = (; result..., ohmic = (; electric = resistive_electric, joule_work))
     leaf_joule_work || return result
     hall = accepted.hall
-    deposited = hall === nothing ? fill(zero(_CompositeQ), length(topology.addresses)) :
-                _ayhi_leaf_joule_work(operator, hall.current, h)
+    deposited =
+        hall === nothing ? fill(zero(_CompositeQ), length(topology.addresses)) :
+        _ayhi_leaf_joule_work(operator, hall.current, h)
     sum(deposited; init = zero(_CompositeQ)) == joule_work ||
         throw(ArgumentError("adaptive Yee hybrid leaf Joule work differs from its field ledger"))
     return (; result..., leaf_joule_work = deposited)
@@ -298,7 +308,8 @@ function adaptive_yee_hybrid_step(
 ) where {T}
     _amv_mode(T)
     _ayhy_require_complex(operator, coupling)
-    leaf_joule_work && operator._resistivity === nothing &&
+    leaf_joule_work &&
+        operator._resistivity === nothing &&
         throw(ArgumentError("adaptive Yee hybrid leaf Joule work requires resistivity"))
     isfinite(dt) && dt >= 0 ||
         throw(ArgumentError("adaptive Yee hybrid step requires finite nonnegative dt"))

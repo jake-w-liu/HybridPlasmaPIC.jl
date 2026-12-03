@@ -182,8 +182,9 @@ end
 function _ace_history_arrays(history, st)
     profiled = history isa NamedTuple && haskey(history, :neumann_flux)
     composed = profiled && haskey(history, :electrode_corners)
-    fields = composed ? _ACE_BOUNDARY_HISTORY_FIELDS :
-             profiled ? _ACE_PROFILED_HISTORY_FIELDS : _ACE_HISTORY_FIELDS
+    fields =
+        composed ? _ACE_BOUNDARY_HISTORY_FIELDS :
+        profiled ? _ACE_PROFILED_HISTORY_FIELDS : _ACE_HISTORY_FIELDS
     _ace_keys(history, fields)
     composed && _ace_saved_corner_type(st, history.electrode_corners)
     flux = profiled ? _ace_saved_neumann_type(st, history.neumann_flux) : st.neumann_flux
@@ -501,7 +502,8 @@ function _ace_series_arrays(series, st; composed = nothing)
     latest isa NamedTuple ||
         throw(ArgumentError("adaptive composite boundary series latest witness differs"))
     actual_composed = _ace_composed_series(series)
-    composed === nothing || composed == actual_composed ||
+    composed === nothing ||
+        composed == actual_composed ||
         throw(ArgumentError("adaptive composite boundary series evidence differs from its schema"))
     _ace_keys(series.prefix, _ACE_NEUMANN_FOLD)
     all(_sce_q_finite, series.prefix) ||
@@ -529,7 +531,10 @@ function _ace_series_arrays(series, st; composed = nothing)
     arrays = _ace_series_field_arrays(st, latest, old_flux)
     regrid = series.regrid
     if regrid !== nothing
-        _ace_keys(regrid, actual_composed ? _ACE_BOUNDARY_SERIES_REGRID_FIELDS : _ACE_SERIES_REGRID_FIELDS)
+        _ace_keys(
+            regrid,
+            actual_composed ? _ACE_BOUNDARY_SERIES_REGRID_FIELDS : _ACE_SERIES_REGRID_FIELDS,
+        )
         actual_composed && _ace_saved_corner_type(st, regrid.corners)
         regrid.transition_count isa Int && 0 <= regrid.transition_count <= series.count ||
             throw(ArgumentError("adaptive composite regrid profile count differs"))
@@ -567,8 +572,8 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
     regrid = series.regrid
     regrid === nothing && return nothing
     flux = _ace_saved_neumann(st, regrid.flux)
-    corners = _ace_composed_series(series) ? _ace_saved_corners(st, regrid.corners) :
-              st.electrode_corners
+    corners =
+        _ace_composed_series(series) ? _ace_saved_corners(st, regrid.corners) : st.electrode_corners
     r = phase.last_regrid_report
     r isa AdaptiveCompositeESRegridReport &&
         0 <= r.step <= phase.step &&
