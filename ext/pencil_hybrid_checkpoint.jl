@@ -265,7 +265,8 @@ function _pencil_hybrid_checkpoint_arrays(fields)
     base = _pencil_hybrid_field_arrays(fields)
     hasproperty(fields, :antenna_curl) || return base
     with_curl = (base..., fields.antenna_curl...)
-    return hasproperty(fields, :antenna_before) ? (with_curl..., fields.antenna_before...) : with_curl
+    return hasproperty(fields, :antenna_before) ? (with_curl..., fields.antenna_before...) :
+           with_curl
 end
 
 function _pencil_hybrid_saved_antenna_operands(source, fields)
@@ -545,8 +546,9 @@ function _pencil_hybrid_validate_rank_state(
     if source !== nothing
         _pencil_antenna_check_curl(source, state.fields.antenna_curl)
         if source.reservoir !== nothing
-            all(a -> all(isfinite, a), state.fields.antenna_before) ||
-                throw(ArgumentError("saved antenna reservoir requires finite pre-source magnetic fields"))
+            all(a -> all(isfinite, a), state.fields.antenna_before) || throw(
+                ArgumentError("saved antenna reservoir requires finite pre-source magnetic fields"),
+            )
         end
     end
     state.species isa Vector && length(state.species) == length(model.owners) || throw(
@@ -654,10 +656,8 @@ function _pencil_hybrid_repartition_rank(
         reservoir = source_model.reservoir
         if reservoir !== nothing
             fields = (fields..., reservoir.staged_before...)
-            antenna_operands = (
-                curl = map(parent, model._lapJ),
-                before = map(parent, reservoir.staged_before),
-            )
+            antenna_operands =
+                (curl = map(parent, model._lapJ), before = map(parent, reservoir.staged_before))
         end
     end
     targets = map(PencilArrays.global_view, fields)

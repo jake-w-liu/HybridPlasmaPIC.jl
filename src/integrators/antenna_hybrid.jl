@@ -180,7 +180,14 @@ function _antenna_reservoir_field!(out, before, curl, impulse, toward_zero)
     return nothing
 end
 
-function _antenna_reservoir_midpoint(::Type{T}, interval, energy, polarity, overlap, norm_squared) where {T}
+function _antenna_reservoir_midpoint(
+    ::Type{T},
+    interval,
+    energy,
+    polarity,
+    overlap,
+    norm_squared,
+) where {T}
     amplitude =
         iszero(energy) ? zero(energy) :
         polarity * _scaled_positive_rational_root(T, 2 * energy, RoundDown)
@@ -210,9 +217,8 @@ function _antenna_reservoir_map!(
 
     interval = _exact_rational(factor)
     overlap = _antenna_reservoir_overlap(before, reservoir)
-    impulse, polarity_after, ideal_work = _antenna_reservoir_midpoint(
-        T, interval, energy, polarity, overlap, reservoir.norm_squared,
-    )
+    impulse, polarity_after, ideal_work =
+        _antenna_reservoir_midpoint(T, interval, energy, polarity, overlap, reservoir.norm_squared)
 
     if iszero(impulse)
         foreach(copyto!, out, before)

@@ -24,12 +24,22 @@ _collisional_variable_intervals(::Type{T}) where {T} =
     _CollisionalHybridIntervals{T}(_CollisionalHybridRun{T}[], zero(_CollisionalHybridQ), nothing)
 
 function _collisional_interval_mode()
-    _boris_accuracy_mode() ||
-        throw(ArgumentError("variable collisional hybrid clocks require nearest rounding and gradual underflow"))
+    _boris_accuracy_mode() || throw(
+        ArgumentError(
+            "variable collisional hybrid clocks require nearest rounding and gradual underflow",
+        ),
+    )
     return nothing
 end
 
-function _collisional_interval_record(opening::T, closing::T, step, previous::T, dt::T, source) where {T}
+function _collisional_interval_record(
+    opening::T,
+    closing::T,
+    step,
+    previous::T,
+    dt::T,
+    source,
+) where {T}
     Q = _exact_rational
     finish = source + Q(dt)
     return _CollisionalHybridInterval{T}((
@@ -48,12 +58,18 @@ function _collisional_interval_record(opening::T, closing::T, step, previous::T,
 end
 
 _collisional_interval_candidate(::Nothing, inner, dt, clock) = nothing
-function _collisional_interval_candidate(history::_CollisionalHybridIntervals{T}, inner, dt::T, clock) where {T}
+function _collisional_interval_candidate(
+    history::_CollisionalHybridIntervals{T},
+    inner,
+    dt::T,
+    clock,
+) where {T}
     closing, step = clock
     opening = inner.time[]
     closing > opening ||
         throw(ArgumentError("variable collisional hybrid public time cannot advance"))
-    record = _collisional_interval_record(opening, closing, step, inner.last_dt[], dt, history.elapsed)
+    record =
+        _collisional_interval_record(opening, closing, step, inner.last_dt[], dt, history.elapsed)
     runs = history.runs
     extend = !isempty(runs) && isequal(last(runs).dt, dt)
     count = extend ? Base.checked_add(last(runs).count, 1) : 1
@@ -89,7 +105,8 @@ function _collisional_reset_intervals!(history::_CollisionalHybridIntervals, emp
 end
 
 _collisional_empty_intervals(::Nothing) = nothing
-_collisional_empty_intervals(::_CollisionalHybridIntervals{T}) where {T} = _CollisionalHybridRun{T}[]
+_collisional_empty_intervals(::_CollisionalHybridIntervals{T}) where {T} =
+    _CollisionalHybridRun{T}[]
 
 _collisional_publish_interval!(::Nothing, candidate) = nothing
 function _collisional_publish_interval!(history::_CollisionalHybridIntervals, candidate)
@@ -102,29 +119,55 @@ function _collisional_publish_interval!(history::_CollisionalHybridIntervals, ca
     return nothing
 end
 
-function _validate_collisional_variable_boundary(history::_CollisionalHybridIntervals{T}, clock) where {T}
+function _validate_collisional_variable_boundary(
+    history::_CollisionalHybridIntervals{T},
+    clock,
+) where {T}
     time, step, dt = clock
     _validate_hybrid_clock_phase(time, step, dt)
     record = history.last
     if step == 0
         iszero(time) && iszero(history.elapsed) && record === nothing && isempty(history.runs) ||
-            throw(ArgumentError("unadvanced variable collisional hybrid clock has interval history"))
+            throw(
+                ArgumentError("unadvanced variable collisional hybrid clock has interval history"),
+            )
         return nothing
     end
-    record isa _CollisionalHybridInterval{T} && !isempty(history.runs) &&
-        denominator(history.elapsed) > 0 && denominator(record.source_opening) > 0 &&
-        record.step == step && isequal(record.closing, time) &&
-        isequal(record.dt, dt) && isequal(last(history.runs).dt, dt) &&
-        0 < last(history.runs).count <= step && record.source_closing == history.elapsed ||
+    record isa _CollisionalHybridInterval{T} &&
+        !isempty(history.runs) &&
+        denominator(history.elapsed) > 0 &&
+        denominator(record.source_opening) > 0 &&
+        record.step == step &&
+        isequal(record.closing, time) &&
+        isequal(record.dt, dt) &&
+        isequal(last(history.runs).dt, dt) &&
+        0 < last(history.runs).count <= step &&
+        record.source_closing == history.elapsed ||
         throw(ArgumentError("variable collisional hybrid boundary differs from its last interval"))
-    previous = last(history.runs).count > 1 ? dt :
+    previous =
+        last(history.runs).count > 1 ? dt :
         (length(history.runs) > 1 ? history.runs[end-1].dt : zero(T))
-    record.opening < time && isequal(record.opening + dt, time) &&
-        ((step == 1 && iszero(record.opening) && iszero(record.source_opening) && iszero(previous)) ||
-         (step > 1 && previous > zero(T) && record.source_opening >= _exact_rational(previous))) &&
+    record.opening < time &&
+        isequal(record.opening + dt, time) &&
+        (
+            (
+                step == 1 &&
+                iszero(record.opening) &&
+                iszero(record.source_opening) &&
+                iszero(previous)
+            ) ||
+            (step > 1 && previous > zero(T) && record.source_opening >= _exact_rational(previous))
+        ) &&
         isequal(
             record,
-            _collisional_interval_record(record.opening, time, step, previous, dt, record.source_opening),
+            _collisional_interval_record(
+                record.opening,
+                time,
+                step,
+                previous,
+                dt,
+                record.source_opening,
+            ),
         ) || throw(ArgumentError("variable collisional hybrid source or midpoint phase differs"))
     return nothing
 end

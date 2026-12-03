@@ -1,9 +1,5 @@
-const _COLLISIONAL_VARIABLE_FIELDS = (
-    :source_interval_policy,
-    :source_runs,
-    :source_elapsed,
-    :last_source_interval,
-)
+const _COLLISIONAL_VARIABLE_FIELDS =
+    (:source_interval_policy, :source_runs, :source_elapsed, :last_source_interval)
 const _COLLISIONAL_VARIABLE_POLICY = :field_interval_post_field_midpoint_lie_v1
 
 _collisional_variable_checkpoint(base, ::Nothing) = base
@@ -34,8 +30,11 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
         denominator(saved.source_elapsed) > 0 ||
         throw(ArgumentError("variable collisional checkpoint interval layout differs"))
     if iszero(saved.source_count)
-        isempty(runs) && iszero(saved.source_elapsed) && saved.last_source_interval === nothing &&
-            isequal(saved.source_time, zero(T)) && isequal(saved.inner.last_dt, zero(T)) ||
+        isempty(runs) &&
+            iszero(saved.source_elapsed) &&
+            saved.last_source_interval === nothing &&
+            isequal(saved.source_time, zero(T)) &&
+            isequal(saved.inner.last_dt, zero(T)) ||
             throw(ArgumentError("unadvanced variable collisional checkpoint has interval history"))
         return nothing
     end
@@ -46,7 +45,9 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
     latest = nothing
     for (i, run) in enumerate(runs)
         h = run.dt
-        0 < run.count <= saved.source_count - count && isfinite(h) && h >= 2floatmin(T) &&
+        0 < run.count <= saved.source_count - count &&
+            isfinite(h) &&
+            h >= 2floatmin(T) &&
             !isequal(h, previous) ||
             throw(ArgumentError("variable collisional checkpoint interval run is invalid"))
         represented = _exact_rational(h)
@@ -64,15 +65,23 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
         elapsed += run.count * represented
         previous = h
     end
-    count == saved.source_count && isequal(time, saved.source_time) &&
-        isequal(previous, saved.inner.last_dt) && elapsed == saved.source_elapsed &&
+    count == saved.source_count &&
+        isequal(time, saved.source_time) &&
+        isequal(previous, saved.inner.last_dt) &&
+        elapsed == saved.source_elapsed &&
         saved.last_source_interval isa _CollisionalHybridInterval{T} &&
-        isequal(latest, saved.last_source_interval) ||
-        throw(ArgumentError("variable collisional checkpoint source or midpoint clock differs from replay"))
+        isequal(latest, saved.last_source_interval) || throw(
+        ArgumentError(
+            "variable collisional checkpoint source or midpoint clock differs from replay",
+        ),
+    )
     return nothing
 end
 
-function _validate_collisional_variable_checkpoint(saved, st::CollisionalHybridStepper{D,T}) where {D,T}
+function _validate_collisional_variable_checkpoint(
+    saved,
+    st::CollisionalHybridStepper{D,T},
+) where {D,T}
     inner_schema, base_fields = if st.model.closure isa CGLElectrons
         4, _COLLISIONAL_CGL_CHECKPOINT_FIELDS
     elseif st.electron_ion !== nothing
@@ -81,8 +90,9 @@ function _validate_collisional_variable_checkpoint(saved, st::CollisionalHybridS
         1, _COLLISIONAL_CHECKPOINT_FIELDS
     end
     _electron_ion_record(saved, (base_fields..., _COLLISIONAL_VARIABLE_FIELDS...))
-    saved.schema === 5 && saved.source_interval_policy === _COLLISIONAL_VARIABLE_POLICY ||
-        throw(ArgumentError("variable collisional hybrid requires its declared schema and source split"))
+    saved.schema === 5 && saved.source_interval_policy === _COLLISIONAL_VARIABLE_POLICY || throw(
+        ArgumentError("variable collisional hybrid requires its declared schema and source split"),
+    )
     base = NamedTuple{base_fields}(map(key -> getproperty(saved, key), base_fields))
     _validate_collisional_checkpoint_base(merge(base, (schema = inner_schema,)), st)
     _validate_collisional_interval_replay(saved, T)

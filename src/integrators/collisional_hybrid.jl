@@ -441,7 +441,10 @@ function _validate_collisional_boundary(st::CollisionalHybridStepper)
             isequal(inner.last_dt[], st.dt) && st.dt <= st.source_time
         ) || throw(ArgumentError("collisional timestep history does not match its fixed dt"))
     else
-        _validate_collisional_variable_boundary(st.intervals, (inner.time[], inner.step[], inner.last_dt[]))
+        _validate_collisional_variable_boundary(
+            st.intervals,
+            (inner.time[], inner.step[], inner.last_dt[]),
+        )
     end
     _validate_electron_ion_clock(st)
     return nothing
@@ -463,8 +466,11 @@ function collisional_hybrid_phase(st::CollisionalHybridStepper, species::Abstrac
         _validate_collisional_binding(st, species)
         _validate_collisional_boundary(st)
         history = st.intervals
-        history === nothing &&
-            throw(ArgumentError("collisional hybrid interval diagnostics require variable_intervals=true"))
+        history === nothing && throw(
+            ArgumentError(
+                "collisional hybrid interval diagnostics require variable_intervals=true",
+            ),
+        )
         return deepcopy(history.last)
     finally
         st.busy[] = false
@@ -601,7 +607,8 @@ function step!(
 end
 
 function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
-    st.intervals !== nothing || isequal(h, st.dt) ||
+    st.intervals !== nothing ||
+        isequal(h, st.dt) ||
         throw(ArgumentError("collisional step! requires its fixed dt"))
     _validate_collisional_binding(st, species)
     _validate_collisional_boundary(st)
@@ -625,8 +632,9 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
         time, count = inner.time[], inner.step[]
         if candidate !== nothing
             phase = candidate.record
-            isequal((time, count, inner.last_dt[]), (phase.closing, phase.step, phase.dt)) ||
-                throw(ArgumentError("completed hybrid clock differs from its accepted source interval"))
+            isequal((time, count, inner.last_dt[]), (phase.closing, phase.step, phase.dt)) || throw(
+                ArgumentError("completed hybrid clock differs from its accepted source interval"),
+            )
         end
         report = _collisional_thermal_endpoint(st, time, count, h)
         _collisional_publish_interval!(st.intervals, candidate)
@@ -738,10 +746,13 @@ function _collisional_thermal_endpoint(st::CollisionalHybridStepper, time, count
     config === nothing && return nothing
     if _electron_ion_active(config)
         work = st.thermal_work
-        work === nothing && throw(ArgumentError("active electron-ion exchange lacks pending storage"))
+        work === nothing &&
+            throw(ArgumentError("active electron-ion exchange lacks pending storage"))
         report = work.pending
-        report !== nothing && isequal(report.time, time) &&
-            report.step == count && isequal(report.dt, h) ||
+        report !== nothing &&
+            isequal(report.time, time) &&
+            report.step == count &&
+            isequal(report.dt, h) ||
             throw(ArgumentError("electron-ion source did not prepare its completed report"))
         return report
     end
