@@ -1,7 +1,29 @@
 # Disjoint persistent Julia evaluators for the independent base-level experiment.
 # The coordinator selects only coordinates; every response is a fresh native
 # physical determinant, never an interpolant, reference pole or fitted count.
-include("census.jl")
+using LinearAlgebra, SHA, TOML
+
+# Execute the same model bytes as the inherited first mesh, not whichever
+# HybridPlasmaPIC happens to be active. Verify before any include (including
+# nested includes) and load a private copy of the bytes that were hashed.
+function load_contour_model(experiment)
+    src = joinpath(experiment, "model-source")
+    pins = TOML.parsefile(joinpath(@__DIR__, "adaptive-source.toml"))["source_sha256"]
+    isdir(src) && !islink(src) && Set(readdir(src)) == Set(keys(pins)) ||
+        error("incomplete or unexpected physical model inventory")
+    return mktempdir() do temp
+        for (name, digest) in pins
+            path = joinpath(src, name)
+            isfile(path) && !islink(path) || error("not a regular physical source: $name")
+            bytes = read(path)
+            bytes2hex(sha256(bytes)) == digest || error("different physical implementation: $name")
+            write(joinpath(temp, name), bytes)
+        end
+        boot = joinpath(temp, "adaptive_physics.jl")
+        cp(joinpath(@__DIR__, "adaptive_physics.jl"), boot)
+        return Base.include(Module(), boot)
+    end
+end
 const ADAPT_Q = 3^9
 function adaptive_coordinate(t)
     n = 6ADAPT_Q
@@ -37,7 +59,7 @@ function adaptive_bytes(t, z, logs)
     return b
 end
 
-function adaptive_lane_main(K, args; model_factory = census_evaluator)
+function adaptive_lane_main(K, args; model_factory)
     length(args) == 2 || error("usage: adaptive_lane.jl EXPERIMENT_DIR 1|2")
     root = abspath(args[1])
     lane = parse(Int, args[2])
@@ -110,7 +132,17 @@ function adaptive_evaluate_lane(K, root, out, lane, model_factory)
     error("too many coordinator rounds")
 end
 
+function physical_lane(physics, args)
+    return adaptive_lane_main(
+        physics.TPSOpenKinetics,
+        args;
+        model_factory = physics.census_evaluator,
+    )
+end
+
 if abspath(PROGRAM_FILE) == @__FILE__
-    using HybridPlasmaPIC: TPSOpenKinetics
-    adaptive_lane_main(TPSOpenKinetics, ARGS)
+    length(ARGS) == 2 || error("usage: adaptive_lane.jl EXPERIMENT_DIR 1|2")
+    # The verified modules were just included. Cross the world-age boundary
+    # once at launch, never from within the physical evaluation loop.
+    Base.invokelatest(physical_lane, load_contour_model(ARGS[1]), ARGS)
 end

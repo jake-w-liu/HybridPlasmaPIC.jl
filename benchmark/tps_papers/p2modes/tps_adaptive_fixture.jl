@@ -1,4 +1,5 @@
 # Analytic-only cross-language binary fixture. Never a release certificate.
+include("census.jl") # analytic base writer only; never the physical lane's model
 include("adaptive_lane.jl")
 using Test
 function calibrated_fixture(z)

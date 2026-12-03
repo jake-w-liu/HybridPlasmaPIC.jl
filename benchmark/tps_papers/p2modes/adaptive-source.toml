@@ -1,0 +1,17 @@
+# Physical implementation of the original 60-node P2 contour. The two benchmark
+# entries bind functions; the other entries bind complete Julia module sources.
+base_physics_commit = "1192845c8a94e04ba40389be974c9e2087ffd639"
+kinetics_commit = "cfae6c6cc123181b11cf9690ca1001f47f5cfd40"
+
+[source_sha256]
+"tps_open_modes.jl" = "395ba1ff3f915dd2a6776187df0f144b016a1d77709f8f33bcf7c8d163aa2637"
+"tps_open_modes_green.jl" = "daf8c3c5f67a700af88b08391a06fc61358b21d5f6cdee13de46b3460771b322"
+"tps_onset.jl" = "5b997b4b83c409095a03ff94e9fded90c64f656219444ec44a12d2d43b0f4d43"
+"tps_trapped.jl" = "6d8662fc065dfb881ec88c11221f7cc2d29ade2db86d5f0ddac20e47abe13d9b"
+"tps_open_kinetics.jl" = "6eb54071159b2e0c55591d8f5a56f711dd014df3503043ebf9257c66428ae2a3"
+"tps_open_kinetics_exterior.jl" = "0087982278bbe96b36026a1926144fa713d7f7b7b1afd54efb9dac86d4fcdad5"
+"tps_open_kinetics_geometry.jl" = "2b059cb675f3cab4329c8fc79e7916721f451d580ddaf4b1039894f2f92fba4a"
+"tps_open_kinetics_matrix.jl" = "0483fb66fbbe7b8fcb85f80f5fe89bc1742e598693d0030e2b5e8a3bf907c504"
+"tps_open_kinetics_orbits.jl" = "06cab0a55c05574b6b727c19f7ec4b469611cdaf944644aef27d5b2099a89825"
+"census.jl" = "b0bf2c6e8aab112337027c80e0ae4282eff31ddede1a425e0fb0c9a76ece6cff"
+"native.jl" = "d0651fca301a01337031ad86fc7cf0782b3fa38e64f9fded83e8344d365f0528"

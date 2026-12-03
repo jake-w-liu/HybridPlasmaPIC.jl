@@ -94,14 +94,15 @@ Use a new evidence directory outside Git, one Julia and BLAS thread per lane.
 `UNIFORM` is an original native dyadic **producer with a finished 60-node level**;
 it may still be running. `FROZEN` is the prescribed output of `network_input.py`.
 `ADAPT` must not exist and must be outside `UNIFORM`; `CERT` must be a new file
-outside all inputs. `P=benchmark/tps_papers/p2modes`.
+outside all inputs. `P=benchmark/tps_papers/p2modes`. Run from a package Git
+checkout containing both original physical model revisions in `adaptive-source.toml`.
 
 ```bash
 export JULIA_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 JULIA_PKG_OFFLINE=true
 export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 J=(julia --heap-size-hint=1150M --startup-file=no --compiled-modules=existing --project=.)
 "$PY" -B "$P/freeze_adaptive_base.py" "$UNIFORM" "$FROZEN" "$ADAPT"
-"$PY" -B "$P/adaptive_provenance.py" "$ADAPT"
+"$PY" -B "$P/adaptive_provenance.py" "$ADAPT" --git-model .
 # The two numerical workers have disjoint ownership. The coordinator only reads
 # their results and writes plans. Do not restart workers on a live experiment.
 "${J[@]}" "$P/adaptive_lane.jl" "$ADAPT" 1 > "$ADAPT.lane1.log" 2>&1 & lane1=$!
@@ -112,12 +113,14 @@ wait "$lane1"; wait "$lane2"
   --uniform-source "$UNIFORM" --native-modes "$NATIVE_MODES" --output "$CERT"
 ```
 
-For the isolated worktree, point the provenance `--kinetics` option to the
-source-only directory from the committed sibling (see [README](README.md));
-load that module and call `adaptive_lane_main(K,ARGS)` like the existing
-`census_main` stage. To move an old witness separately, pass `--source-witness`
-to both seed and verifier. The provenance utility's `--driver` can select an
-immutable copy of the generator source. No command writes into `UNIFORM`.
+`--git-model .` reads only the pinned module blobs from local Git, without a
+checkout or network request. If those commits are unavailable, pass `--modules`
+and `--kinetics` pointing to exact source exports instead. `--driver` can select
+the original directory containing the two benchmark function fragments. The
+physical lane rechecks all 11 source hashes and runs those bytes in a private
+Julia module; it does not substitute the currently installed package. To move
+an old witness separately, pass `--source-witness` to the freezer and verifier.
+None of these commands writes into `UNIFORM`.
 
 Success: exit 0, `schema=p2modes.calibrated-baselevel-census.v1`,
 `native_method=native_level0_global_then_adaptive_trisection`,
