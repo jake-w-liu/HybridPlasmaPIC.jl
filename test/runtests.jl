@@ -1,6 +1,6 @@
 using Test
 
-# HPIC_TEST_GROUP selects one suite group ("1".."12"); unset/"all" runs every group in order.
+# HPIC_TEST_GROUP selects one suite group ("1".."13"); unset/"all" runs every group in order.
 # Groups are contiguous slices rebalanced from measured CI timings; a handful of
 # unmeasured tail files were estimated at 5 min each when choosing boundaries.
 const HPIC_TEST_GROUPS = [
@@ -32,8 +32,6 @@ const HPIC_TEST_GROUPS = [
         "test_operators.jl",
         "test_spectral_extra.jl",
         "test_particles.jl",
-        "test_gathered_midpoint_storage.jl",
-        "test_gathered_field_storage.jl",
     ],
     [
         "test_particle_kinematics_range.jl",
@@ -237,9 +235,10 @@ const HPIC_TEST_GROUPS = [
         "transport_hyperresistivity/edge_modes.jl",
         "test_cgl.jl",
     ],
+    ["test_gathered_midpoint_storage.jl", "test_gathered_field_storage.jl"],
 ]
 # Preserve the unsharded include order when running all tests.
-const HPIC_TEST_ORDER = (1, 2, 12, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+const HPIC_TEST_ORDER = (1, 13, 2, 12, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 @assert sort!(collect(HPIC_TEST_ORDER)) == eachindex(HPIC_TEST_GROUPS)
 @assert allunique(vcat(HPIC_TEST_GROUPS...))
 

@@ -44,10 +44,14 @@ its CI after publication. Billing exceptions require direct evidence.
 The historical group 2 recorded 2,815 and 2,848 seconds of file-level tests
 on the minimum and latest Julia runtimes. The next release splits that
 inventory through the oblique Hall history between groups 2 and 12.
-All registered files and the unsharded test order are preserved. The two
-Julia matrices now produce 36 full-workflow jobs. Actual hosted durations
-are recorded after qualification.
+The historical group 1 spent 2,134 seconds on the gathered storage pair on
+minimum Julia and 1,709 seconds on latest. Its remaining files spent 1,101
+and 1,128 seconds. Group 13 runs the pair together because the field suite
+uses the midpoint fixture. These two splits preserve the complete unsharded
+file order and give a 38-job full-workflow matrix. Actual post-split hosted
+durations remain to be measured.
 [Minimum Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364538) · [Latest Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363880).
+[Minimum Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364491) · [Latest Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637).
 
 The release target is one local branch and one GitHub branch, both named
 `main`, containing the accepted simulator and
