@@ -1120,7 +1120,12 @@ struct _IonizationStreamBatch{T,N,C}
     targets::Vector{Int}
 end
 
-struct _IonizationProductBatch{T,C}
+struct _IonizationProductCells
+    primary::Vector{Int}
+    targets::Dict{Int,Vector{Int}}
+end
+
+struct _IonizationProductBatch{T,C,S}
     frames::Vector{NTuple{3,Rational{BigInt}}}
     velocities::Vector{NTuple{3,T}}
     rates::Vector{Rational{BigInt}}
@@ -1129,6 +1134,7 @@ struct _IonizationProductBatch{T,C}
     hazards::Vector{Rational{BigInt}}
     targets::Vector{Int}
     products::Vector{Int}
+    cells::S
 
     function _IonizationProductBatch(
         frames::Vector{NTuple{3,Rational{BigInt}}},
@@ -1139,8 +1145,9 @@ struct _IonizationProductBatch{T,C}
         hazards::Vector{Rational{BigInt}},
         targets::Vector{Int},
         products::Vector{Int},
-    ) where {T,C}
-        return new{T,C}(
+        cells::S,
+    ) where {T,C,S<:Union{Nothing,_IonizationProductCells}}
+        return new{T,C,S}(
             frames,
             velocities,
             rates,
@@ -1149,6 +1156,7 @@ struct _IonizationProductBatch{T,C}
             hazards,
             targets,
             products,
+            cells,
         )
     end
 end
@@ -1186,9 +1194,17 @@ end
 _ionization_has_targets(frame, rate) = !iszero(rate)
 _ionization_has_targets(batch::_IonizationVelocityBatch, rate) = any(!iszero, batch.rates)
 
-@inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng)
+@inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng, p)
     probability = _ionization_candidate_probability(frame, velocity, me, Eiz, rate, dt)
     return probability !== nothing && rand(rng, typeof(dt)) < probability
+end
+
+_ionization_target_rows(batch::_IonizationVelocityBatch, p) = eachindex(batch.hazards)
+function _ionization_target_rows(
+    batch::_IonizationProductBatch{T,C,_IonizationProductCells},
+    p,
+) where {T,C}
+    return get(batch.cells.targets, batch.cells.primary[p], nothing)
 end
 
 function _ionization_select_target!(
@@ -1199,13 +1215,16 @@ function _ionization_select_target!(
     rate,
     dt,
     rng,
+    p,
 ) where {T}
+    rows = _ionization_target_rows(batch, p)
+    rows === nothing && return false
     Q = _exact_rational
     v = map(Q, velocity)
     total = zero(Rational{BigInt})
     first_eligible = 0
     multiple = false
-    for j in eachindex(batch.hazards)
+    for j in rows
         hazard = zero(total)
         if !iszero(batch.rates[j])
             speed_squared = sum(abs2, map(-, v, batch.frames[j]))
@@ -1233,7 +1252,7 @@ function _ionization_select_target!(
     if multiple
         draw = Q(rand(rng, T)) * total
         cumulative = zero(total)
-        for j in eachindex(batch.hazards)
+        for j in rows
             cumulative += batch.hazards[j]
             if draw < cumulative
                 target = j
@@ -1319,7 +1338,7 @@ function _ionize_mcc_batch!(
     born = Int[]                                   # incident electrons that ionized
     @inbounds for p = 1:Ne
         velocity = (evx[p], evy[p], evz[p])
-        _ionization_select_target!(frame, velocity, me, Eiz, nσT, dtT, rng) || continue
+        _ionization_select_target!(frame, velocity, me, Eiz, nσT, dtT, rng, p) || continue
         push!(born, p)
     end
     nb = length(born)

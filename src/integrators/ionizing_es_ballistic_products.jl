@@ -101,10 +101,14 @@ end
 
 _ionizing_es_publish_ballistic!(::Nothing) = nothing
 
-function _ionizing_es_product_chart(x, period, dx, n)
+function _ionizing_es_product_axis_cell(x, period, dx)
     isfinite(x) && 0 <= x < period ||
-        throw(ArgumentError("recombination product origin is outside the periodic box"))
-    cell = floor(Int, _periodic_cell_position(x, period, dx))
+        throw(ArgumentError("neutral product source position is outside the periodic box"))
+    return floor(Int, _periodic_cell_position(x, period, dx))
+end
+
+function _ionizing_es_product_chart(x, period, dx, n)
+    cell = _ionizing_es_product_axis_cell(x, period, dx)
     represented = _exact_rational(x)
     # A division that rounds to n assigns this right-side edge to cell zero.
     # Use its neighboring image so the center of mass does not bisect the box.
@@ -120,30 +124,53 @@ function _ionizing_es_product_charts(g, origin, strides)
     return e, i
 end
 
-function _ionizing_es_ballistic_snapshot(st, transport::_IonizingESBallisticProducts{D}) where {D}
+function _ionizing_es_product_position(
+    g::FourierGrid{D}, origin, elapsed, velocity, masses, periods, strides,
+) where {D}
+    charts_e, charts_i = _ionizing_es_product_charts(g, origin, strides)
+    mass_e, mass_i = masses
+    mass = mass_e + mass_i
+    age = elapsed - origin.elapsed
+    age >= 0 || throw(ArgumentError("neutral product source precedes its birth"))
+    return ntuple(Val(D)) do d
+        x = (mass_e * last(charts_e[d]) + mass_i * last(charts_i[d])) / mass
+        L = periods[d]
+        return _periodic_coordinate(x + age * velocity[d], zero(L), L, L)
+    end
+end
+
+function _ionizing_es_product_cell(g::FourierGrid{D}, position, strides) where {D}
+    index = 1
+    for d = 1:D
+        c = _ionizing_es_product_axis_cell(position[d], g.L[d], g.dx[d])
+        index += (c < g.n[d] ? c : 0) * strides[d]
+    end
+    return index
+end
+
+function _ionizing_es_product_source_cell(
+    g::FourierGrid{D,T}, origin, elapsed, velocity, masses, periods, strides,
+) where {D,T}
+    position = _ionizing_es_product_position(g, origin, elapsed, velocity, masses, periods, strides)
+    represented = map(position, g.L) do x, L
+        return _periodic_coordinate(_from_exact(T, x), zero(T), L, L)
+    end
+    return _ionizing_es_product_cell(g, represented, strides)
+end
+
+function _ionizing_es_ballistic_snapshot(st, transport::_IonizingESBallisticProducts)
     Q = _exact_rational
     g = st.inner.g
     periods = map(Q, g.L)
     strides = _particle_cell_strides(g)
-    mass_e, mass_i = map(pair -> Q(last(pair)), st.factors)
-    mass = mass_e + mass_i
+    masses = map(pair -> Q(last(pair)), st.factors)
     stock = st.product_stock
     particles = map(eachindex(transport.origins)) do j
         event, origin = st.recombination.events[j], transport.origins[j]
-        charts_e, charts_i = _ionizing_es_product_charts(g, origin, strides)
-        momentum = _ionizing_es_product_momentum(
-            map(Q, event.electron_velocity),
-            map(Q, event.ion_velocity),
-            mass_e,
-            mass_i,
+        velocity = _ionizing_es_product_velocity(st, event)
+        position = _ionizing_es_product_position(
+            g, origin, transport.elapsed, velocity, masses, periods, strides,
         )
-        velocity = map(p -> p / mass, momentum)
-        age = transport.elapsed - origin.elapsed
-        position = ntuple(Val(D)) do d
-            x = (mass_e * last(charts_e[d]) + mass_i * last(charts_i[d])) / mass
-            L = periods[d]
-            return _periodic_coordinate(x + age * velocity[d], zero(L), L, L)
-        end
         return (;
             event.ids,
             birth_step = event.step,

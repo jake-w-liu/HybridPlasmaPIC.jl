@@ -1,9 +1,15 @@
 const _IonizingESQ = Rational{BigInt}
 const _IonizingESProductUse{T} = @NamedTuple{product::Int, before::NTuple{3,T}, after::NTuple{3,T}}
+const _IonizingESLocalProductUse{D,T} = @NamedTuple{
+    product::Int,
+    before::NTuple{3,T},
+    after::NTuple{3,T},
+    position::NTuple{D,T},
+}
 
-mutable struct _IonizingESProductStock{T}
+mutable struct _IonizingESProductStock{T,U}
     available::Vector{_IonizingESQ}
-    uses::Vector{_IonizingESProductUse{T}}
+    uses::Vector{U}
     last_bath_work::_IonizingESQ
     bath_work::_IonizingESQ
 end
@@ -235,7 +241,9 @@ with independently depleting streams. Fractions are normalized to the total
 inventory. Without streams, use the single cold bulk velocity.
 With `reuse_products=true` and zero external inventory, the available
 ballistic products of unequal-weight recombination supply a spatially mixed
-target distribution. Products enter the available stock after their birth step.
+target distribution. Use `reuse_products=:cell_local` to sample those
+products in each primary's periodic cell at the opening of the post-drift
+ionization source. Products enter the available stock after their birth step.
 An optional `elastic_neutral=(nσ, mass, velocity, rng)` configuration applies
 cold elastic electron scattering against a separate prescribed reservoir before
 ionization. Supply a named tuple and an independent `Random.Xoshiro`.
@@ -478,7 +486,7 @@ function IonizingElectrostaticPIC(
     neutral_streams = nothing,
     elastic_neutral = nothing,
     recombination = nothing,
-    reuse_products::Bool = false,
+    reuse_products::Union{Bool,Symbol} = false,
 ) where {D,T}
     _validate_collisional_espic_mode()
     _ionizing_es_population_types(species, g)
@@ -501,8 +509,7 @@ function IonizingElectrostaticPIC(
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
     removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic, populations)
-    product_stock =
-        reuse_products ? _ionizing_es_product_stock(T, removal, neutral, drift, streams) : nothing
+    product_stock = _ionizing_es_product_stock(g, reuse_products, removal, neutral, drift, streams)
     counts = (nparticles(populations[1]), nparticles(populations[2]))
     if elastic isa _IonizingESRecoilNeutral
         electron_mass = factors[1][2]
@@ -1085,7 +1092,7 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     consumed <= _ionizing_es_remaining_neutral(st, st.product_stock) ||
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
     debit, stock = if batch isa _IonizationProductBatch
-        _ionizing_es_product_debits(st, batch, newborn_e.weight, receipt::_IonizingESProductCooling)
+        _ionizing_es_product_debits(st, batch, newborn_e, receipt::_IonizingESProductCooling)
     elseif history === nothing
         nothing, _ionizing_es_bulk(st, consumed)
     else
@@ -1203,7 +1210,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         elseif product_stock === nothing
             _ionizing_es_target_rates(st, st.cross_section, remaining)
         else
-            zero(T), _ionizing_es_product_batch(st, product_stock)
+            zero(T), _ionizing_es_product_batch(st, product_stock, work.staged[1], h)
         end
         last, next, debit, bath_work = if active
             copy!(st.candidate_rng, st.rng)
@@ -1331,18 +1338,17 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
         history = st.stream_history
         stock = st.product_stock
         if stock !== nothing
-            return merge(
-                diagnostic,
-                (
-                    neutral_product_reuse = (
-                        ionized_weight = st.total.neutral,
-                        last_bath_work = stock.last_bath_work,
-                        bath_work = stock.bath_work,
-                        last_primary_lab_loss = st.last.kinetic_loss + stock.last_bath_work,
-                        primary_lab_loss = st.total.kinetic_loss + stock.bath_work,
-                    ),
-                ),
+            reuse = (
+                ionized_weight = st.total.neutral,
+                last_bath_work = stock.last_bath_work,
+                bath_work = stock.bath_work,
+                last_primary_lab_loss = st.last.kinetic_loss + stock.last_bath_work,
+                primary_lab_loss = st.total.kinetic_loss + stock.bath_work,
             )
+            if _ionizing_es_cell_local(stock)
+                reuse = merge(reuse, (policy = :cell_local,))
+            end
+            return merge(diagnostic, (neutral_product_reuse = reuse,))
         end
         if history !== nothing
             remaining = ntuple(length(st.neutral_streams)) do j

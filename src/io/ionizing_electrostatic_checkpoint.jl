@@ -68,8 +68,15 @@ function _ionizing_es_recombination_checkpoint_policy(
 end
 function _ionizing_es_recombination_checkpoint_policy(
     ::_IonizingESPartialRecombination,
-    ::_IonizingESProductStock,
+    stock::_IonizingESProductStock,
 )
+    if _ionizing_es_cell_local(stock)
+        return (
+            13,
+            :cell_local_ballistic_neutral_product_reuse,
+            _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
     return (12, :ballistic_neutral_product_reuse, _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS)
 end
 
@@ -528,23 +535,13 @@ function _validate_ionizing_es_ballistic(
         ArgumentError("ballistic product checkpoint clock differs from its accepted intervals"),
     )
 
-    run_index = run_start = 0
-    run_elapsed = zero(_IonizingESQ)
-    run_stop = 0
+    cursor = _ionizing_es_product_time_cursor()
     g = st.inner.g
     strides = _particle_cell_strides(g)
     for (event, origin) in zip(events, saved.origins)
-        while event.step > run_stop
-            if run_index != 0
-                run = saved.intervals[run_index]
-                run_elapsed += run.count * Q(run.dt)
-            end
-            run_index += 1
-            run_start = run_stop
-            run_stop += saved.intervals[run_index].count
-        end
-        duration = Q(saved.intervals[run_index].dt)
-        elapsed_at_birth = run_elapsed + (event.step - run_start) * duration
+        cursor, elapsed_at_birth = _ionizing_es_replay_product_time(
+            saved.intervals, cursor, event.step,
+        )
         origin.ids == event.ids && origin.elapsed == elapsed_at_birth ||
             throw(ArgumentError("ballistic product checkpoint birth does not match its reaction"))
         _ionizing_es_product_charts(g, origin, strides)
@@ -657,7 +654,7 @@ function _restore_checkpoint_state!(
         nothing
     else
         history isa _IonizingESProductReplay{T} &&
-            snapshot.product_uses isa Vector{_IonizingESProductUse{T}} ||
+            snapshot.product_uses isa typeof(product_stock.uses) ||
             throw(ArgumentError("invalid detached neutral product checkpoint phase"))
         (; product_stock, history, uses = snapshot.product_uses)
     end

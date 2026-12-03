@@ -313,6 +313,29 @@ debits, while `recombination.total` records cumulative production.
 `neutral_product_reuse` reports cumulative ionization weight and the
 latest and cumulative frame work.
 
+Use `reuse_products=:cell_local` with the same product-only stock and
+ballistic recombination configuration to resolve neutral density on the
+periodic mesh. The local source opens after the charged drift, elastic
+scatter and recombination. Its primaries are the surviving staged electrons.
+Older products propagate to that same exact elapsed time and enter the
+canonical periodic cell of their represented position. Their center-of-mass
+trajectory uses the exact stored parent positions, masses and velocities.
+The cell containing a primary also contains each product eligible to
+supply its birth pair. Product weight divided by the exact box volume per
+cell determines its density. A cell without an available donor contributes
+zero hazard and consumes no ionization draw for that primary.
+
+The local mode freezes those cells, weights and relative velocities for
+the ionization batch and applies the existing constant- or tabulated-area
+hazard over the full source duration. Charged particles and ballistic
+products may cross cells and periodic seams before the sample. This
+first-order split samples the post-drift density at one time. Continuous
+residence-time hazards would require integrating the charged and neutral
+paths before the source is applied. Same-step recombination products enter
+stock after ionization, and every accepted pair debits its selected donor's
+exact weight. Local mode reports `policy=:cell_local` in
+`neutral_product_reuse`.
+
 ## Work, momentum and transaction
 
 `last_ionization` and `total_ionization` preserve the event count and exact
@@ -447,7 +470,15 @@ Each charged birth records its target ordinal and the represented primary
 velocities before and after cooling. Restore replays the finite stock from
 recombination production and these debits. It checks target availability,
 the cooling and recoil receipts, and the latest charged birth phase.
-Legacy ballistic runs continue to use schema 11.
+Cell-local product reuse uses schema 13,
+`:cell_local_ballistic_neutral_product_reuse`. Each source record also
+retains the represented incident position used for cell admission. From
+the accepted interval runs and the donor's original operands, restore
+recomputes its source-time position and verifies the periodic cell for
+each debit. For the latest step, the incident position must also match
+the retained co-located charged birth pair. Checkpoints and archives
+require a destination with the matching reuse policy. Ballistic transport
+without reuse uses schema 11.
 
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
@@ -470,7 +501,11 @@ The unequal-weight path also needs cases for residual reuse, unrepresentable
 debit rollback and mixed elastic and target-stream continuation.
 Product reuse needs hosted checks for multiple debits from one product,
 next-step activation, exact momentum and work, overdraw rollback and
-schema-12 continuation and corruption rejection.
+schema-12 continuation and corruption rejection. Qualify schema 13 with
+same-cell and disjoint-cell donors, multi-cell periodic transport, varying
+accepted intervals, cell-volume scaling, unchanged RNG state for no eligible
+local target, late overdraw rollback and raw/archive continuation. Attempt
+restore with a forged incident position or a donor from the wrong cell.
 Ballistic checks should compare newborn position and exact moments to an
 independent pair calculation, then follow the products over variable
 intervals and a periodic crossing. Exercise zero steps, a late rejected

@@ -9,15 +9,51 @@ const _IonizingESProductReplay{T} = @NamedTuple{
     bath_work::_IonizingESQ,
 }
 
+# Both chronological product creation and product consumption use this cursor
+# over the already validated coalesced duration runs.
+_ionizing_es_product_time_cursor() =
+    (index = 0, start = 0, stop = 0, elapsed = zero(_IonizingESQ))
+
+function _ionizing_es_replay_product_time(intervals, cursor, step)
+    run_index, run_start, run_stop, run_elapsed = cursor
+    Q = _exact_rational
+    while step > run_stop
+        if run_index != 0
+            run = intervals[run_index]
+            run_elapsed += run.count * Q(run.dt)
+        end
+        run_index += 1
+        run_start = run_stop
+        run_stop += intervals[run_index].count
+    end
+    elapsed = run_elapsed + (step - run_start) * Q(intervals[run_index].dt)
+    return (index = run_index, start = run_start, stop = run_stop, elapsed = run_elapsed), elapsed
+end
+
 function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, record) where {D,T}
+    stock = st.product_stock
     uses, events, births = record.product_uses, record.events, record.births
-    uses isa Vector{_IonizingESProductUse{T}} && length(uses) == length(births) ||
+    uses isa typeof(stock.uses) && length(uses) == length(births) ||
         throw(ArgumentError("neutral product checkpoint source rows differ from charged births"))
     Q = _exact_rational
     z = zero(_IonizingESQ)
     available = map(event -> Q(event.debit), events)
     frames = map(event -> _ionizing_es_product_velocity(st, event), events)
-    scale, law = _ionizing_es_target_law(st, st.cross_section)
+    local_stock = _ionizing_es_cell_local(stock)
+    scale, law = _ionizing_es_product_rate_law(st, local_stock)
+    g = st.inner.g
+    geometry = if local_stock
+        (
+            masses = map(pair -> Q(last(pair)), st.factors),
+            periods = map(Q, g.L),
+            strides = _particle_cell_strides(g),
+        )
+    else
+        nothing
+    end
+    cursor = _ionizing_es_product_time_cursor()
+    sampled_step = 0
+    elapsed = z
     me = st.factors[1][2]
     threshold = 2Q(st.E_iz) / Q(me)
     work = _IonizingESCooling(z, (z, z, z), z)
@@ -37,6 +73,32 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
         weight <= available[j] ||
             throw(ArgumentError("neutral product checkpoint exceeds a product's remaining weight"))
         frame, row = frames[j], uses[k]
+        if geometry !== nothing
+            if birth.step != sampled_step
+                cursor, elapsed = _ionizing_es_replay_product_time(
+                    record.transport.intervals, cursor, birth.step,
+                )
+                sampled_step = birth.step
+            end
+            cell = _ionizing_es_product_cell(g, row.position, geometry.strides)
+            donor_cell = _ionizing_es_product_source_cell(
+                g,
+                record.transport.origins[j],
+                elapsed,
+                frame,
+                geometry.masses,
+                geometry.periods,
+                geometry.strides,
+            )
+            cell == donor_cell ||
+                throw(ArgumentError("neutral product checkpoint donor differs from the source cell"))
+            if k >= first_last
+                primary = phase.inner.species[1]
+                p = length(primary.weight) - (length(births) - k)
+                isequal(row.position, map(x -> x[p], primary.x)) ||
+                    throw(ArgumentError("neutral product checkpoint source position differs from the birth"))
+            end
+        end
         all(isfinite, row.before) && all(isfinite, row.after) ||
             throw(ArgumentError("neutral product checkpoint primary velocity is nonfinite"))
         speed_squared = sum(abs2, map(-, map(Q, row.before), frame))

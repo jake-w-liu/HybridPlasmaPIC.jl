@@ -1,11 +1,25 @@
-function _ionizing_es_product_stock(::Type{T}, rec, neutral, drift, streams) where {T}
+function _ionizing_es_product_stock(
+    g::FourierGrid{D,T}, policy, rec, neutral, drift, streams,
+) where {D,T}
+    policy === false && return nothing
+    policy === true || policy === :cell_local ||
+        throw(ArgumentError("reuse_products requires true, false or :cell_local"))
     rec isa _IonizingESPartialRecombination && rec.transport !== nothing || throw(
         ArgumentError("neutral product reuse requires ballistic unequal-weight recombination"),
     )
     iszero(neutral) && all(iszero, drift) && streams === nothing ||
         throw(ArgumentError("neutral product reuse requires a product-only ionization stock"))
     q = zero(_IonizingESQ)
-    return _IonizingESProductStock(_IonizingESQ[], _IonizingESProductUse{T}[], q, q)
+    uses = policy === true ? _IonizingESProductUse{T}[] : _IonizingESLocalProductUse{D,T}[]
+    return _IonizingESProductStock{T,eltype(uses)}(_IonizingESQ[], uses, q, q)
+end
+
+_ionizing_es_cell_local(::_IonizingESProductStock{T,U}) where {T,U} =
+    U !== _IonizingESProductUse{T}
+
+function _ionizing_es_product_rate_law(st, local_stock::Bool)
+    scale, law = _ionizing_es_target_law(st, st.cross_section)
+    return (local_stock ? scale * prod(st.inner.g.n) : scale), law
 end
 
 function _ionizing_es_product_velocity(st, event)
@@ -23,9 +37,32 @@ end
 function _ionizing_es_product_batch(
     st::IonizingElectrostaticPIC{D,T},
     stock::_IonizingESProductStock{T},
+    electrons::ParticleSet{D,T},
+    h::T,
 ) where {D,T}
-    scale, law = _ionizing_es_target_law(st, st.cross_section)
-    events = st.recombination.events
+    local_stock = _ionizing_es_cell_local(stock)
+    scale, law = _ionizing_es_product_rate_law(st, local_stock)
+    g = st.inner.g
+    rec = st.recombination
+    events = rec.events
+    # The source opens after the staged charged drift, elastic scatter and
+    # recombination. Advance older donor coordinates to the same sample time.
+    local_phase = if local_stock
+        transport = rec.transport
+        transport isa _IonizingESBallisticProducts{D,T} ||
+            throw(ArgumentError("cell-local neutral product reuse requires ballistic phase"))
+        Q = _exact_rational
+        (
+            origins = transport.origins,
+            elapsed = transport.elapsed + Q(h),
+            masses = map(pair -> Q(last(pair)), st.factors),
+            periods = map(Q, g.L),
+            strides = _particle_cell_strides(g),
+            cells = _IonizationProductCells(cell_index(electrons, g), Dict{Int,Vector{Int}}()),
+        )
+    else
+        nothing
+    end
     frames = NTuple{3,_IonizingESQ}[]
     velocities = NTuple{3,T}[]
     rates = _IonizingESQ[]
@@ -41,6 +78,19 @@ function _ionizing_es_product_batch(
         push!(velocities, velocity)
         push!(rates, scale * available)
         push!(products, j)
+        if local_phase !== nothing
+            phase = local_phase
+            cell = _ionizing_es_product_source_cell(
+                g,
+                phase.origins[j],
+                phase.elapsed,
+                frame,
+                phase.masses,
+                phase.periods,
+                phase.strides,
+            )
+            push!(get!(() -> Int[], phase.cells.targets, cell), length(products))
+        end
     end
     threshold = 2 * _exact_rational(st.E_iz) / _exact_rational(st.factors[1][2])
     return _IonizationProductBatch(
@@ -52,6 +102,7 @@ function _ionizing_es_product_batch(
         Vector{_IonizingESQ}(undef, length(products)),
         Int[],
         products,
+        local_phase === nothing ? nothing : local_phase.cells,
     )
 end
 
@@ -73,16 +124,30 @@ function _record_ionization_cooling!(
     return nothing
 end
 
+function _ionizing_es_product_use(
+    ::Type{_IonizingESProductUse{T}}, product, before, after, newborn, k,
+) where {T}
+    return (; product, before, after)
+end
+
+function _ionizing_es_product_use(
+    ::Type{_IonizingESLocalProductUse{D,T}}, product, before, after, newborn, k,
+) where {D,T}
+    return (; product, before, after, position = map(x -> x[k], newborn.x))
+end
+
 function _ionizing_es_product_debits(
     st,
     batch::_IonizationProductBatch{T},
-    weights,
+    newborn,
     cooling::_IonizingESProductCooling{T},
 ) where {T}
+    weights = newborn.weight
     length(batch.targets) == length(weights) == length(cooling.velocities) ||
         throw(ArgumentError("neutral product reuse requires one source row per birth pair"))
-    available = copy(st.product_stock.available)
-    uses = Vector{_IonizingESProductUse{T}}(undef, length(weights))
+    product_stock = st.product_stock
+    available = copy(product_stock.available)
+    uses = similar(product_stock.uses, length(weights))
     zero_q = zero(_IonizingESQ)
     mass = energy = zero_q
     momentum = (zero_q, zero_q, zero_q)
@@ -94,7 +159,7 @@ function _ionizing_es_product_debits(
             throw(ArgumentError("ionization batch exceeds the remaining neutral product weight"))
         available[product] -= weight
         before, after = cooling.velocities[k]
-        uses[k] = (; product, before, after)
+        uses[k] = _ionizing_es_product_use(eltype(uses), product, before, after, newborn, k)
         bulk = _ionizing_es_bulk(st, weight, batch.frames[target])
         mass += bulk.mass
         energy += bulk.energy
