@@ -40,6 +40,16 @@ const _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS = (
     :last,
     :total,
 )
+const _PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS =
+    (_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS..., :seeds, :births)
+
+_ionizing_es_recombination_checkpoint_policy(::_IonizingESRecombination) =
+    (9, :cell_recombination_before_ionization_post_drift, _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS)
+_ionizing_es_recombination_checkpoint_policy(::_IonizingESPartialRecombination) = (
+    10,
+    :cell_partial_recombination_before_ionization_post_drift,
+    _PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS,
+)
 
 function _ionizing_es_checkpoint_policy(st)
     tabulated = st.cross_section isa _IonizingESTabulatedSection
@@ -120,10 +130,11 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     end
     rec = st.recombination
     rec === nothing && return state
+    rec_version, rec_policy, _ = _ionizing_es_recombination_checkpoint_policy(rec)
     record = (
         integrator = :ionizing_espic,
-        schema_version = 9,
-        source_policy = :cell_recombination_before_ionization_post_drift,
+        schema_version = rec_version,
+        source_policy = rec_policy,
         source = state,
         configuration = _ionizing_es_recombination_config(rec),
         rng = deepcopy(rec.rng),
@@ -131,6 +142,9 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         last = deepcopy(rec.last),
         total = deepcopy(rec.total),
     )
+    if rec isa _IonizingESPartialRecombination
+        record = merge(record, (seeds = map(copy, rec.seeds), births = copy(rec.births)))
+    end
     _validate_ionizing_es_removed_checkpoint(st, ionization, st.species[1], st.species[2], record)
     return record
 end
@@ -164,7 +178,7 @@ function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
     return nothing
 end
 
-function _ionizing_es_checkpoint_stream_history(s, st, e)
+function _ionizing_es_checkpoint_stream_history(s, st, e, recombination)
     s.birth_targets isa Vector{Int} && length(s.birth_targets) == s.total.events ||
         throw(ArgumentError("invalid ionizing ES target provenance"))
     s.last_bath_work isa _IonizingESQ &&
@@ -183,6 +197,12 @@ function _ionizing_es_checkpoint_stream_history(s, st, e)
         (
             view(e.weight, start+1:start+old_events),
             view(e.weight, start+old_events+1:length(e.weight)),
+        )
+    elseif st.recombination isa _IonizingESPartialRecombination
+        births = recombination.births
+        (
+            (record.weight for record in view(births, 1:old_events)),
+            (record.weight for record in view(births, old_events+1:length(births))),
         )
     else
         weight = st.recombination.weight
@@ -289,7 +309,7 @@ function _validate_ionizing_es_checkpoint(
     else
         _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
     end
-    history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e) : nothing
+    history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
     last_stock, total_stock = if history === nothing
         (_ionizing_es_bulk(st, s.last.neutral), _ionizing_es_bulk(st, s.total.neutral))
     else
@@ -370,7 +390,13 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     phase = s.ionization
     history = _validate_ionizing_es_checkpoint(phase, st, s.elastic_rng, recombination)
     z = _zero_ionizing_es_elastic_exchange()
-    removed_last = recombination === nothing ? 0 : recombination.last.events
+    removed_last = if recombination === nothing
+        0
+    elseif st.recombination isa _IonizingESPartialRecombination
+        count(event -> event.step == phase.step && iszero(event.after[1]), recombination.events)
+    else
+        recombination.last.events
+    end
     previous_count =
         Base.checked_add(length(phase.inner.species[1].weight) - phase.last.events, removed_last)
     (phase.step != 0 && previous_count > 0 || s.last_elastic == z) &&
@@ -384,12 +410,12 @@ end
 function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     rec = st.recombination
     rec === nothing && return _validate_ionizing_es_source_checkpoint(s, st, nothing)
-    expected = _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS
+    version, policy, expected = _ionizing_es_recombination_checkpoint_policy(rec)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
-        s.schema_version === 9 &&
-        s.source_policy === :cell_recombination_before_ionization_post_drift || throw(
+        s.schema_version === version &&
+        s.source_policy === policy || throw(
         ArgumentError("unsupported ionizing ES recombination checkpoint schema or source order"),
     )
     config = _ionizing_es_recombination_config(rec)
@@ -398,18 +424,20 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
         s.rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES recombination settings or RNG differ"))
     _validate_collisional_rng(s.rng)
+    records = rec isa _IonizingESPartialRecombination ?
+              (s.rng, s.events, s.seeds, s.births) : (s.rng, s.events)
     _validate_checkpoint_configuration(
         (source = s.source, recombination = rec, species = st.species),
         st.inner,
-        (s.rng, s.events),
+        records,
     )
     return _validate_ionizing_es_source_checkpoint(s.source, st, s)
 end
 
 function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     events, last, total = saved.events, saved.last, saved.total
-    T = typeof(st.recombination.weight)
-    events isa Vector{_IonizingESRecombinationEvent{T}} &&
+    rec = st.recombination
+    events isa typeof(rec.events) &&
         last isa _IonizingESRecombinationExchange &&
         total isa _IonizingESRecombinationExchange &&
         0 <= last.events <= total.events == length(events) &&
@@ -418,22 +446,30 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
         throw(ArgumentError("recombination checkpoint phase does not match its history"))
     phase.last.events <= min(length(e.id), length(i.id)) ||
         throw(ArgumentError("recombination checkpoint cannot remove the same step's births"))
-    _ionizing_es_removed_history(
-        st,
-        e,
-        i,
-        phase.initial_counts,
-        phase.initial_nextid,
-        phase.nextid,
-        phase.total.events,
-        phase.total.neutral,
-        events;
-        full = true,
-    )
-    first_last_id =
-        _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
-    all(event -> all(<(first_last_id), event.ids), events) ||
-        throw(ArgumentError("recombination event removed an ID allocated in the final birth batch"))
+    if rec isa _IonizingESPartialRecombination
+        saved.seeds isa typeof(rec.seeds) && saved.births isa typeof(rec.births) ||
+            throw(ArgumentError("partial recombination checkpoint weight provenance differs"))
+        _ionizing_es_partial_history(phase, e, i, saved.seeds, saved.births, events)
+        count(event -> event.step == phase.step, events) == last.events ||
+            throw(ArgumentError("partial recombination last receipt differs from its event steps"))
+    else
+        _ionizing_es_removed_history(
+            st,
+            e,
+            i,
+            phase.initial_counts,
+            phase.initial_nextid,
+            phase.nextid,
+            phase.total.events,
+            phase.total.neutral,
+            events;
+            full = true,
+        )
+        first_last_id =
+            _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
+        all(event -> all(<(first_last_id), event.ids), events) ||
+            throw(ArgumentError("recombination event removed an ID allocated in the final birth batch"))
+    end
     recent = view(events, length(events)-last.events+1:length(events))
     for (receipt, records) in ((last, recent), (total, events))
         denominator(receipt.field_work) > 0 &&
@@ -488,6 +524,8 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     source = rec === nothing ? snapshot : snapshot.source
     elastic = st.elastic
     saved = elastic === nothing ? source : source.ionization
+    inventory = rec isa _IonizingESPartialRecombination ?
+                _ionizing_es_weight_inventory(saved.inner.species) : nothing
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -504,6 +542,9 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     if rec !== nothing
         copy!(rec.rng, snapshot.rng)
         rec.events, rec.last, rec.total = snapshot.events, snapshot.last, snapshot.total
+    end
+    if rec isa _IonizingESPartialRecombination
+        rec.seeds, rec.births, rec.inventory = snapshot.seeds, snapshot.births, inventory
     end
     st.initialized = true
     return st

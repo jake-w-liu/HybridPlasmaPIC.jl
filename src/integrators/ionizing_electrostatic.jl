@@ -456,7 +456,7 @@ function IonizingElectrostaticPIC(
     history = streams === nothing ? nothing : _ionizing_es_stream_history(length(streams))
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
-    removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic)
+    removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic, populations)
     counts = (nparticles(populations[1]), nparticles(populations[2]))
     if elastic isa _IonizingESRecoilNeutral
         electron_mass = factors[1][2]
@@ -538,6 +538,8 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
                 st.total.events,
                 st.total.neutral,
             )
+        elseif rec isa _IonizingESPartialRecombination
+            _ionizing_es_validate_partial_inventory(st, rec)
         else
             _ionizing_es_removed_history(
                 st,
@@ -1112,7 +1114,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         recombination_update = if rec === nothing
             nothing
         else
-            removed, recent = _ionizing_es_recombination_candidate!(st, work, h)
+            removed, recent = _ionizing_es_recombination_candidate!(st, rec, work, h, step)
             cumulative =
                 isempty(removed) ? rec.total : _ionizing_es_add_removal(rec.total, recent)
             sizehint!(rec.events, cumulative.events; shrink = false)
@@ -1137,8 +1139,20 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             sizehint!(live.targets, total.events; shrink = false)
             (used = map(+, live.used, debit), last_used = debit, targets = targets)
         end
-        if last.events > 0 ||
-           (recombination_update !== nothing && recombination_update.last.events > 0)
+        inventory_changed = last.events > 0 ||
+            (recombination_update !== nothing && recombination_update.last.events > 0)
+        partial_update = if inventory_changed && rec isa _IonizingESPartialRecombination
+            weights = work.staged[1].weight
+            start = length(weights) - last.events
+            births = _IonizingESBirthWeight{T}[
+                (step = step, weight = weights[j]) for j in start+1:length(weights)
+            ]
+            sizehint!(rec.births, total.events; shrink = false)
+            (; births, inventory = _ionizing_es_weight_inventory(work.staged))
+        else
+            nothing
+        end
+        if inventory_changed
             _ionizing_es_publish_inventory!(st, work)
             _espic_publish_fields!(es, work)
             es.primed[], es.last_dt[] = true, h
@@ -1154,6 +1168,10 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             copy!(rec.rng, rec.candidate_rng)
             append!(rec.events, recombination_update.removed)
             rec.last, rec.total = recombination_update.last, recombination_update.total
+        end
+        if rec isa _IonizingESPartialRecombination && partial_update !== nothing
+            append!(rec.births, partial_update.births)
+            rec.inventory = partial_update.inventory
         end
         if history !== nothing
             if stream_update === nothing

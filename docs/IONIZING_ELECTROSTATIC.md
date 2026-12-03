@@ -222,7 +222,22 @@ This cell-local first-order reaction treats each entire marker as one packet
 of charge. Each ion participates at most once per step. Empty cells consume no
 draws. IDs stay reserved after removal.
 
-Using the incoming carried velocities, a pair with common weight `W` puts
+For variable marker weights, set
+`recombination = (rate = 0.3, policy = :unequal_weight, rng = Xoshiro(27))`.
+For an electron of weight `w_e` and an available ion of weight `w_i` in
+the same cell, the pair hazard is `rate * max(w_e, w_i) / cell_volume`.
+The electron's acceptance probability uses the sum of these hazards, and an
+accepted event selects one ion in proportion to its pair hazard using a
+64-bit uniform quantile. Each sign loses exactly `W = min(w_e, w_i)`, so
+the first-order expected physical consumption is proportional to
+`rate * w_e * w_i / cell_volume`. As in the common-weight mode, the solver
+uses a finite-step matching in stored electron order. A participating
+marker can react again in subsequent steps if it retains positive weight.
+A zero residual retires the ID. A positive residual keeps the original ID,
+position and carried velocity. If either exact residual cannot be stored in
+the grid's floating-point precision, the full staged step is rejected.
+
+Using the incoming carried velocities, a pair consuming weight `W` puts
 `W*(m_e*v_e + m_i*v_i)` into the neutral product stock. Its kinetic energy is
 the matching center-of-mass kinetic energy for mass `W*(m_e+m_i)`. The
 relative kinetic energy and `W*E_iz` go to radiation. This nonrelativistic
@@ -235,9 +250,9 @@ The produced neutrals accumulate in a separate product stock. The prescribed
 ionization targets and the optional elastic bath retain their own populations
 and parameters.
 
-The removing pair has exactly zero net charge. Its two positions can differ
-within the same cell, so the stored charge and electric field are redeposited
-and solved after deletion. `recombination.last.field_work` measures the signed
+The paired debit has exactly zero net charge. The two positions can differ
+within the same cell, so the solver redeposits charge and refreshes the
+electric field after applying the debit. `recombination.last.field_work` measures the signed
 represented electric-energy change from that refresh, separately from emitted
 radiation, binding energy, elastic work and the later birth-phase work.
 `recombination.total` accumulates the removal receipts and
@@ -356,6 +371,14 @@ radiative receipts, and checks the final field-work phase. The most recent
 births remain in the canonical phase and are back-primed for validation in
 the same manner as in schemas 1–8.
 
+The unequal-weight policy uses schema 10,
+`:cell_partial_recombination_before_ionization_post_drift`. Raw and archive
+restore replay the initial IDs and weights, ordered birth steps and original
+weights, and per-reaction IDs and weight debits. The replay checks that each
+pair was available before the step's births and that the ordered surviving
+IDs and weights match the saved state. Original birth weights also recover
+each target stream's cumulative debit after a newborn has reacted.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -365,7 +388,7 @@ schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
 Continuous Maxwellian ionization targets, a recoiling ionization bath,
-differential secondary spectra, unequal-weight recombination, neutral-product
+differential secondary spectra, neutral-product
 transport and reuse, electromagnetic current, multirate integration,
 accelerators and MPI remain
 open. Independent runtime checks include relative thresholds, table
@@ -374,3 +397,5 @@ warm elastic work, inventory exhaustion rollback, repeat continuation and
 raw/archive restart. Recombination still needs independent cell-rate and
 depletion statistics, charged-pair and neutral momentum/energy controls,
 late birth failure and raw/archive continuation on the supported runtimes.
+The unequal-weight path also needs cases for residual reuse, unrepresentable
+debit rollback and mixed elastic and target-stream continuation.

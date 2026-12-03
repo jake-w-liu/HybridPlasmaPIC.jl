@@ -35,21 +35,75 @@ mutable struct _IonizingESRecombination{T}
     total::_IonizingESRecombinationExchange
 end
 
-function _ionizing_es_recombination_setup(::Type{T}, config, ionization_rng, elastic) where {T}
+const _IonizingESPartialRecombinationEvent{T} = @NamedTuple{
+    step::Int,
+    ids::NTuple{2,UInt64},
+    before::NTuple{2,T},
+    debit::T,
+    after::NTuple{2,T},
+    electron_velocity::NTuple{3,T},
+    ion_velocity::NTuple{3,T},
+}
+const _IonizingESBirthWeight{T} = @NamedTuple{step::Int, weight::T}
+const _IonizingESWeightInventory{T} = NTuple{2,Vector{Pair{UInt64,T}}}
+
+mutable struct _IonizingESPartialRecombination{T}
+    const rate::T
+    const rng::Random.Xoshiro
+    const candidate_rng::Random.Xoshiro
+    events::Vector{_IonizingESPartialRecombinationEvent{T}}
+    births::Vector{_IonizingESBirthWeight{T}}
+    seeds::_IonizingESWeightInventory{T}
+    inventory::_IonizingESWeightInventory{T}
+    last::_IonizingESRecombinationExchange
+    total::_IonizingESRecombinationExchange
+end
+
+_ionizing_es_weight_inventory(species) =
+    ntuple(s -> map((id, weight) -> id => weight, species[s].id, species[s].weight), 2)
+
+function _ionizing_es_recombination_setup(
+    ::Type{T},
+    config,
+    ionization_rng,
+    elastic,
+    species,
+) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
-        keys(config) == (:rate, :weight, :rng) &&
+        haskey(config, :rate) &&
+        haskey(config, :rng) &&
         config.rate isa Real &&
-        config.weight isa Real &&
         config.rng isa Random.Xoshiro ||
-        throw(ArgumentError("recombination requires (rate, weight, rng) with a Xoshiro stream"))
+        throw(ArgumentError("recombination requires a rate and an independent Xoshiro stream"))
+    partial = keys(config) == (:rate, :policy, :rng) && config.policy === :unequal_weight
+    weight = get(config, :weight, nothing)
+    partial || (keys(config) == (:rate, :weight, :rng) && weight isa Real) || throw(
+        ArgumentError(
+            "recombination requires (rate, weight, rng) or (rate, policy=:unequal_weight, rng)",
+        ),
+    )
     rate = _require_finite_positive_real("recombination rate", config.rate, T)
-    weight = _require_finite_positive_real("recombination marker weight", config.weight, T)
     rng = config.rng
     _validate_collisional_rng(rng)
     !isequal(rng, ionization_rng) && (elastic === nothing || !isequal(rng, elastic.rng)) ||
         throw(ArgumentError("recombination requires a distinct RNG starting state"))
     empty = _zero_es_recombination()
+    if partial
+        seeds = _ionizing_es_weight_inventory(species)
+        return _IonizingESPartialRecombination(
+            rate,
+            deepcopy(rng),
+            deepcopy(rng),
+            _IonizingESPartialRecombinationEvent{T}[],
+            _IonizingESBirthWeight{T}[],
+            seeds,
+            map(copy, seeds),
+            empty,
+            empty,
+        )
+    end
+    weight = _require_finite_positive_real("recombination marker weight", weight, T)
     return _IonizingESRecombination(
         rate,
         weight,
@@ -61,7 +115,10 @@ function _ionizing_es_recombination_setup(::Type{T}, config, ionization_rng, ela
     )
 end
 
-_ionizing_es_recombination_config(rec) = (rate = rec.rate, weight = rec.weight)
+_ionizing_es_recombination_config(rec::_IonizingESRecombination) =
+    (rate = rec.rate, weight = rec.weight)
+_ionizing_es_recombination_config(rec::_IonizingESPartialRecombination) =
+    (rate = rec.rate, policy = :unequal_weight)
 
 function _ionizing_es_recombination_rng(rec, ionization, trial, elastic)
     _validate_collisional_rng_pair(rec.rng, rec.candidate_rng, "ionizing ES recombination")
@@ -74,29 +131,41 @@ function _ionizing_es_recombination_rng(rec, ionization, trial, elastic)
     return nothing
 end
 
-function _ionizing_es_removal_exchange(st, events, field_work)
+function _ionizing_es_removal_moments(st, events, weights)
     Q = _exact_rational
-    weight = Q(st.recombination.weight)
     me, mi = Q(st.factors[1][2]), Q(st.factors[2][2])
-    energy = neutral_energy = zero(_IonizingESQ)
+    energy = neutral_energy = neutral = zero(_IonizingESQ)
     momentum = ntuple(_ -> zero(_IonizingESQ), 3)
-    for event in events
+    for (event, weight) in zip(events, weights)
         ve, vi = map(Q, event.electron_velocity), map(Q, event.ion_velocity)
         particle_momentum = map((e, i) -> me * e + mi * i, ve, vi)
-        momentum = map(+, momentum, particle_momentum)
-        energy += (me * sum(abs2, ve) + mi * sum(abs2, vi)) / 2
-        neutral_energy += sum(abs2, particle_momentum) / (2 * (me + mi))
+        momentum = map((p, q) -> p + weight * q, momentum, particle_momentum)
+        energy += weight * (me * sum(abs2, ve) + mi * sum(abs2, vi)) / 2
+        neutral_energy += weight * sum(abs2, particle_momentum) / (2 * (me + mi))
+        neutral += weight
     end
-    neutral = length(events) * weight
+    return (; neutral, energy, neutral_energy, momentum)
+end
+
+_ionizing_es_removal_weights(rec::_IonizingESRecombination, events) =
+    (Iterators.repeated(one(_IonizingESQ), length(events)), _exact_rational(rec.weight))
+_ionizing_es_removal_weights(::_IonizingESPartialRecombination, events) =
+    ((_exact_rational(event.debit) for event in events), one(_IonizingESQ))
+
+function _ionizing_es_removal_exchange(st, events, field_work)
+    rec, Q = st.recombination, _exact_rational
+    weights, scale = _ionizing_es_removal_weights(rec, events)
+    moments = _ionizing_es_removal_moments(st, events, weights)
+    neutral = moments.neutral * scale
+    removed_kinetic = moments.energy * scale
+    neutral_energy = moments.neutral_energy * scale
     binding = Q(st.E_iz) * neutral
-    removed_kinetic = energy * weight
-    neutral_energy *= weight
     return (
         events = length(events),
         neutral,
         removed_kinetic,
         neutral_energy,
-        neutral_momentum = map(p -> p * weight, momentum),
+        neutral_momentum = map(p -> p * scale, moments.momentum),
         binding_release = binding,
         radiation = binding + removed_kinetic - neutral_energy,
         field_work,
@@ -191,10 +260,11 @@ end
 
 function _ionizing_es_recombination_candidate!(
     st::IonizingElectrostaticPIC{D,T},
+    rec::_IonizingESRecombination{T},
     work,
     h,
+    ::Int,
 ) where {D,T}
-    rec = st.recombination
     e, i = work.staged
     rng = rec.candidate_rng
     copy!(rng, rec.rng)
@@ -236,10 +306,14 @@ function _ionizing_es_recombination_candidate!(
             ),
         )
     end
-    isempty(events) && return events, _zero_es_recombination()
+    return _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion_mask)
+end
 
+function _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion_mask)
+    isempty(events) && return events, _zero_es_recombination()
+    g = st.inner.g
     old_energy = _ionizing_es_field_energy(work.E, g)
-    for (ps, mask) in ((e, electron_mask), (i, ion_mask))
+    for (ps, mask) in zip(work.staged, (electron_mask, ion_mask))
         for component in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
             deleteat!(component, mask)
         end
@@ -247,4 +321,210 @@ function _ionizing_es_recombination_candidate!(
     _espic_collection_fields!(st.inner, work.staged)
     field_work = _ionizing_es_field_energy(work.E, g) - old_energy
     return events, _ionizing_es_removal_exchange(st, events, field_work)
+end
+
+function _ionizing_es_partial_weights(weights::NTuple{2,T}) where {T}
+    all(w -> isfinite(w) && w > 0, weights) ||
+        throw(ArgumentError("partial recombination needs finite positive incoming weights"))
+    debit = min(weights...)
+    Q = _exact_rational
+    after = map(weights) do w
+        residual = Q(w) - Q(debit)
+        stored = _from_exact(T, residual)
+        isfinite(stored) && Q(stored) == residual ||
+            throw(ArgumentError("partial recombination residual weight must be exactly representable"))
+        return stored
+    end
+    return debit, after
+end
+
+function _ionizing_es_partial_partner(rng, bin, ions, weight, total)
+    length(bin) == 1 && return 1
+    # A fixed 64-bit uniform quantile on the exact cumulative hazard.
+    ticket = BigInt(rand(rng, UInt64)) * total / (BigInt(1) << 64)
+    for (k, j) in enumerate(bin)
+        ticket -= _exact_rational(max(weight, ions.weight[j]))
+        ticket < 0 && return k
+    end
+    error("partial recombination partner quantile left its hazard interval")
+end
+
+function _ionizing_es_recombination_candidate!(
+    st::IonizingElectrostaticPIC{D,T},
+    rec::_IonizingESPartialRecombination{T},
+    work,
+    h,
+    step::Int,
+) where {D,T}
+    e, i = work.staged
+    rng = rec.candidate_rng
+    copy!(rng, rec.rng)
+    events = _IonizingESPartialRecombinationEvent{T}[]
+    (isempty(e.id) || isempty(i.id)) && return events, _zero_es_recombination()
+
+    g = st.inner.g
+    strides = _particle_cell_strides(g)
+    occupied = Dict{Int,Vector{Int}}()
+    for j in eachindex(i.id)
+        cell = _particle_linear_cell(i, g, j, strides)
+        push!(get!(() -> Int[], occupied, cell), j)
+    end
+    Q = _exact_rational
+    depth = Q(h) * Q(rec.rate) * length(g.cbuf) / prod(Q, g.L)
+    electron_mask, ion_mask = falses(length(e.id)), falses(length(i.id))
+    for p in eachindex(e.id)
+        cell = _particle_linear_cell(e, g, p, strides)
+        bin = get(occupied, cell, nothing)
+        (bin === nothing || isempty(bin)) && continue
+        weight = e.weight[p]
+        # Multiplying this pair hazard by its minimum-weight debit gives
+        # the physical first-order mass-action product of the two weights.
+        total = sum(j -> Q(max(weight, i.weight[j])), bin)
+        probability = -expm1(-_from_exact(T, depth * total))
+        !iszero(probability) && rand(rng, T) < probability || continue
+        selected = _ionizing_es_partial_partner(rng, bin, i, weight, total)
+        j = bin[selected]
+        bin[selected] = last(bin)
+        pop!(bin)
+        before = (weight, i.weight[j])
+        debit, after = _ionizing_es_partial_weights(before)
+        push!(
+            events,
+            (;
+                step,
+                ids = (e.id[p], i.id[j]),
+                before,
+                debit,
+                after,
+                electron_velocity = ntuple(c -> e.v[c][p], 3),
+                ion_velocity = ntuple(c -> i.v[c][j], 3),
+            ),
+        )
+        e.weight[p], i.weight[j] = after
+        electron_mask[p], ion_mask[j] = map(iszero, after)
+    end
+    return _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion_mask)
+end
+
+function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialRecombination)
+    length(rec.births) == st.total.events &&
+        st.nextid == _ionizing_es_pairs_after(st.initial_nextid, st.total.events) &&
+        0 <= rec.last.events <= rec.total.events == length(rec.events) ||
+        throw(ArgumentError("partial recombination receipts or birth namespace differ"))
+    for (ps, inventory) in zip(st.species, rec.inventory)
+        length(ps.id) == length(inventory) ||
+            throw(ArgumentError("partial recombination live count changed"))
+        for k in eachindex(ps.id)
+            row = inventory[k]
+            ps.id[k] == row.first && isequal(ps.weight[k], row.second) ||
+                throw(ArgumentError("partial recombination live IDs or weights changed"))
+        end
+    end
+    return nothing
+end
+
+function _ionizing_es_partial_birth!(live, order, first_id, births, k)
+    id = first_id + 2UInt64(k - 1)
+    weight = births[k].weight
+    for s in 1:2
+        push!(order[s], id)
+        live[id] = (s, weight)
+        id += one(UInt64)
+    end
+    return nothing
+end
+
+function _ionizing_es_partial_history(
+    phase,
+    e,
+    i,
+    seeds::_IonizingESWeightInventory{T},
+    births,
+    events,
+) where {T}
+    first_id = phase.initial_nextid
+    map(length, seeds) == phase.initial_counts &&
+        first_id == _ionizing_es_first_id(map(first, seeds[1]), map(first, seeds[2])) &&
+        length(births) == phase.total.events &&
+        phase.nextid == _ionizing_es_pairs_after(first_id, phase.total.events) ||
+        throw(ArgumentError("partial recombination seed and birth namespace differs"))
+    Q = _exact_rational
+    order = (UInt64[], UInt64[])
+    live = Dict{UInt64,Tuple{Int,T}}()
+    seed_charge = zero(_IonizingESQ)
+    for (s, population) in enumerate(seeds), (id, weight) in population
+        isfinite(weight) && weight > 0 ||
+            throw(ArgumentError("partial recombination seed weights must be finite and positive"))
+        push!(order[s], id)
+        live[id] = (s, weight)
+        seed_charge += s == 1 ? -Q(weight) : Q(weight)
+    end
+    iszero(seed_charge) ||
+        throw(ArgumentError("partial recombination seed charge is not exactly neutral"))
+
+    birth_step = last_count = 0
+    birth_weight = last_weight = zero(_IonizingESQ)
+    for birth in births
+        max(1, birth_step) <= birth.step <= phase.step &&
+            isfinite(birth.weight) && birth.weight > 0 ||
+            throw(ArgumentError("partial recombination birth order or represented weight differs"))
+        birth_step = birth.step
+        weight = Q(birth.weight)
+        birth_weight += weight
+        if birth_step == phase.step
+            last_count += 1
+            last_weight += weight
+        end
+    end
+    birth_weight == phase.total.neutral &&
+        last_count == phase.last.events && last_weight == phase.last.neutral ||
+        throw(ArgumentError("partial recombination birth weights disagree with ionization receipts"))
+
+    next_birth = 1
+    reaction_step = 0
+    used = Set{UInt64}()
+    for event in events
+        max(1, reaction_step) <= event.step <= phase.step &&
+            all(isfinite, event.electron_velocity) && all(isfinite, event.ion_velocity) ||
+            throw(ArgumentError("partial recombination reaction order or incoming velocity differs"))
+        if event.step != reaction_step
+            reaction_step = event.step
+            empty!(used)
+            while next_birth <= length(births) && births[next_birth].step < reaction_step
+                _ionizing_es_partial_birth!(live, order, first_id, births, next_birth)
+                next_birth += 1
+            end
+        end
+        debit, after = _ionizing_es_partial_weights(event.before)
+        isequal(debit, event.debit) && isequal(after, event.after) ||
+            throw(ArgumentError("partial recombination debit disagrees with the represented residual"))
+        for s in 1:2
+            id = event.ids[s]
+            row = get(live, id, nothing)
+            row !== nothing && row[1] == s && isequal(row[2], event.before[s]) && !(id in used) ||
+                throw(ArgumentError("partial recombination reaction needs two live available IDs"))
+            push!(used, id)
+            if iszero(after[s])
+                delete!(live, id)
+            else
+                live[id] = (s, after[s])
+            end
+        end
+    end
+    for k in next_birth:length(births)
+        _ionizing_es_partial_birth!(live, order, first_id, births, k)
+    end
+    for (s, ps) in enumerate((e, i))
+        k = 0
+        for id in order[s]
+            row = get(live, id, nothing)
+            row === nothing && continue
+            k += 1
+            k <= length(ps.id) && ps.id[k] == id && isequal(ps.weight[k], row[2]) ||
+                throw(ArgumentError("partial recombination replay differs from saved live inventory"))
+        end
+        k == length(ps.id) ||
+            throw(ArgumentError("partial recombination replay has a different live count"))
+    end
+    return nothing
 end
