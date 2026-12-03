@@ -94,6 +94,12 @@ keyed position draws map into the strict rectangle interior. The inner schema
 15 records the original bounds and replays the grouped openings. The Ohmic
 envelope retains schema 13.
 [Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
+A subsequent adaptive Hall candidate evaluates capped scalar Spitzer
+diffusivity from post-Joule electron heat. Its fixed timestep bound uses
+the configured maximum diffusivity. Schemas 22–24 replay the paired heat
+transfers and any pending remesh. Hosted nonlinear diffusion and resource
+qualification remain open.
+[Spitzer heat contract](ADAPTIVE_YEE_HYBRID_PIC.md#bounded-spitzer-diffusivity).
 
 Before the new restitution and patch changes, preflight `f9951268` passed
 286 existing source checks and 107,309 existing bounded Yee assertions
