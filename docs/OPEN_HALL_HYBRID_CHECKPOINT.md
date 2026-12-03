@@ -1,6 +1,6 @@
 # OpenHallHybrid checkpoint and archive
 
-The CPU D2/3 `OpenHallHybrid` numerical reservoir uses schema 1 for isothermal
+With CIC, the CPU D2/3 `OpenHallHybrid` numerical reservoir uses schema 1 for isothermal
 states, schema 2 for nonconducting evolving pressure and schema 3 for
 conducting pressure with insulated x faces. These pressure schemas store the electron inlet policy,
 pressure controller and exact thermal histories. Schema 3 also binds the
@@ -9,6 +9,10 @@ exact conductive receipt. Schema 4 is for an active
 [Robin electron bath](OPEN_HALL_THERMAL_BATH.md) and stores its fixed face
 configuration and accepted heat history. Schema 5 covers any prescribed heat
 face and checks its heat against the last interval and exact cumulative clock.
+Schemas 6 and 7 bind the fixed-axis and capped field-aligned conductivity
+policies. TSC uses schemas 8–14 with the same seven thermal layouts and
+folded TSC moment and gather tags. Construct the restore target with the
+saved shape and thermal policy.
 Restore checks positive loaded pressure, the represented thermal balance
 and the active heat histories before publication. Runtime,
 stochastic continuation, compiler and resource acceptance remain open.
@@ -42,7 +46,7 @@ owner; a rejected save leaves the previous published file intact.
 
 The payload saves all of the following:
 
-- Exact fixed geometry, physics, namespace/charge/mass bindings, CIC/SBP/derivative,
+- Exact fixed geometry, physics, namespace/charge/mass bindings, shape/SBP/derivative,
   SAT/source/gather/moment/phase/report policies, all controller/resource limits
   and converted tolerances.
 - Complete ordered particles: positions, all three synchronous velocities,

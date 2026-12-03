@@ -1,7 +1,7 @@
 # Synchronous open Hall hybrid
 
 `OpenHallHybrid` is a distinct CPU Float32/Float64 D2/3 numerical reservoir
-model with mobile positive ions, CIC, massless electrons, open x faces and
+model with mobile positive ions, CIC or TSC, massless electrons, open x faces and
 periodic transverse axes. The original isothermal closure and an opt-in
 evolving scalar pressure closure are available. Pressure supports scalar,
 fixed-axis or capped field-aligned interior conduction and independent Robin
@@ -30,6 +30,14 @@ Construct actual `MixedShockOperators(n,L)`, grid-precision
 `HybridModel(IsothermalElectrons(Te); η=0, ηH=0, de2=0)` parameters with original
 `η=ηH=de2=0`, and ordinary Vector-backed `ParticleSet` populations.
 Pass `sources[s]=(left,right)` using same-precision `OpenHallReservoir` records.
+The default `shape=CIC()` retains the original stencil. Set `shape=TSC()`
+to use three touched nodes per axis. Both moments and the Boris gather use
+the same represented tensor-product stencil. Normal weights beyond the
+first or last node accumulate on that endpoint. For example, a TSC marker
+at normal grid coordinate zero gives normal weights 7/8 and 1/8 to the
+first two nodes. Transverse indices wrap periodically. The center still
+exits at the first physical x crossing. The choice of shape is fixed for
+the lifetime of the model and bound in raw and archive restart.
 Each source binds density, inward normal drift/spread, two tangential
 drifts/spreads, positive macro weight and UInt32 tag. `targets` binds two
 constant tangential B targets; `sat_speeds` binds nonnegative face coefficients.
@@ -69,7 +77,7 @@ constraint checks; it does not certify newly mutated fields.
    evolving closure advances pressure in those same stages with an electron
    enthalpy inlet and outflow.
 2. Complete E from the accepted B and those same frozen moments. Gather the
-   complete original CIC coefficients at old positions and apply the existing
+   complete original shape coefficients at old positions and apply the existing
    original-q,m Boris velocity map for the whole converted duration.
 3. Transport with fixed post-kick velocity, absorbing the first x exit and
    wrapping transverse displacement by one complete rational mod. Create
@@ -86,8 +94,8 @@ Stable retained-old order precedes newborns, which use species/left/right/birth
 order. Birth and exit both count for through-flight particles and consume their
 reserved IDs. The last legal index is permitted; exhausted IDs are not reused.
 
-For node g, charge and charge-weighted momentum use the exact represented CIC
-stencil divided by actual `H[ix]*prod(dx_transverse)`, then the existing represented
+For node g, charge and charge-weighted momentum use the represented shape
+stencil with exact accumulation, divided by actual `H[ix]*prod(dx_transverse)`, then the existing represented
 ion normalization. Require finite n/momentum/ui and `n>=nfloor`; there is no
 clipping. Gather uses the same unrounded per-axis coefficients. Their unrounded
 weighted-transpose relation does not imply exact native work, continuity or

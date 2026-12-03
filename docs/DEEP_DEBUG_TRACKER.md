@@ -109,7 +109,9 @@ qualification remain open.
 The published open Hall suite includes SAT damping and reservoir births
 in D2/3 and a two-dimensional width/amplitude sweep. The next source
 candidate checks the same density floor and finite momentum while storing
-the candidate moments, with the failing node in the error.
+the candidate moments, with the failing node in the error. Staged serial
+TSC uses the same folded bounded stencil for moment deposition and the
+Boris gather, with shape-bound restart schemas 8–14.
 [Published qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
 
 Before the new restitution and patch changes, preflight `f9951268` passed
