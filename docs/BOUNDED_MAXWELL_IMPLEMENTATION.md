@@ -92,7 +92,7 @@ This derivation uses the standard Yee staggered method; see the primary
 
 ## Numerical contract (normwise)
 
-The code follows the [normwise standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard-user-decision-2026-10-26).
+The code follows the [normwise standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard).
 
 - **Stages.** Each stage is the native stencil
   `new = old + (κ_j Δ_j − κ_k Δ_k)` with multipliers `κ_d = −dt/(2dx_d)`
