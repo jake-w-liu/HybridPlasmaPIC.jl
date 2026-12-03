@@ -41,13 +41,7 @@ end
 _ec_trial_current!(stage, species, mobile, meter, ::Nothing) =
     _ec_current!(stage, species, mobile, meter)
 
-function _ec_trial_current!(
-    stage,
-    species,
-    mobile,
-    meter,
-    chart::_EMPIC1DNGPChart{T},
-) where {T}
+function _ec_trial_current!(stage, species, mobile, meter, chart::_EMPIC1DNGPChart{T}) where {T}
     stage = _empic1d_ngp_stage(stage, chart)
     Q = _exact_rational
     _ec_charge!(meter, :deposits, Base.checked_mul(2, _ec_count_particles(species, mobile)))
