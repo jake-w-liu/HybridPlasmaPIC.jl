@@ -59,7 +59,9 @@ function _ayhy_move_and_deposit(
     return orbits, _ayhy_deposit_density(coupling, paths, density)
 end
 
-function _ayhy_trial(operator, coupling, before, ions, electric, density, controls)
+function _ayhy_trial(
+    operator, coupling, before::Vector{_CompositeQ}, ions, electric, density, controls,
+)
     topology = operator.topology
     h = controls.h
     exact_electric = map(_exact_rational, electric)
@@ -110,10 +112,14 @@ function _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
            _ayhi_maxabs(trial.face_residual) <= face_tolerance
 end
 
-function _ayhy_accepted_ions(topology, before::Vector{_AdaptiveYeeHybridIon{T}}, orbits) where {T}
+function _ayhy_accepted_ions(
+    topology, before::Vector{_AdaptiveYeeHybridIon{T}}, orbits::Vector,
+) where {T}
+    length(before) == length(orbits) ||
+        throw(DimensionMismatch("adaptive Yee hybrid orbits differ from the ion inventory"))
     after = Vector{_AdaptiveYeeHybridIon{T}}(undef, length(before))
     lengths = map(_exact_rational, topology.L)
-    for i in eachindex(before, orbits)
+    for i in eachindex(before)
         ion, orbit = before[i], orbits[i]
         path = orbit.trajectory
         finish = map(orbit.position, orbit.winding, lengths) do coordinate, winding, period

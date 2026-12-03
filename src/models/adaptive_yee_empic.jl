@@ -1141,7 +1141,7 @@ function _aep_add_capture_faces!(faces, sides, amount)
     return nothing
 end
 
-function _aep_stage_capture(capture)
+function _aep_stage_capture(capture::_AdaptiveYeeCaptureState)
     # Exact rows and initial inventory are read-only. Only the collections
     # that receive new impacts must be detached for an attempted step.
     return _AdaptiveYeeCaptureState(
@@ -1707,6 +1707,8 @@ function _aep_begin_particles!(
             kicked = _aep_kick(coupling, e, b, point, velocity, factor, half, wall_trace)
             charge = _yee_macrocharge(old, p, Val(true))
             if removed !== nothing
+                capture === nothing &&
+                    throw(ArgumentError("adaptive EMPIC capture lost its collector inventory"))
                 velocity_q = map(_exact_rational, kicked)
                 interval, sides = _aep_next_contact(point, velocity_q, exact_lengths, periodic, h)
                 finish = map((a, u) -> a + interval * u, point, velocity_q)
@@ -1821,6 +1823,8 @@ function _aep_begin_particles!(
         end
     end
     if !isempty(rows)
+        capture === nothing &&
+            throw(ArgumentError("adaptive EMPIC emission requires its collector inventory"))
         capture === model._capture && (capture = _aep_stage_capture(capture))
         # The launch shape and its opposite collector debit cancel at opening.
         # Only the newborn's actual drift contributes an edge current.

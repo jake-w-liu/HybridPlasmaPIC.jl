@@ -12,7 +12,7 @@ _empty_empic_radiation_transfer() =
     (energy = zero(_EMPICRadiationQ), momentum = ntuple(_ -> zero(_EMPICRadiationQ), 3))
 _empty_empic_radiation_ledger() =
     (last = _empty_empic_radiation_transfer(), total = _empty_empic_radiation_transfer())
-_add_empic_radiation(a, b) =
+_add_empic_radiation(a::_EMPICRadiationTransfer, b::_EMPICRadiationTransfer) =
     (energy = a.energy + b.energy, momentum = map(+, a.momentum, b.momentum))
 _empty_empic_radiation_phase(::Type{T}) where {T} = (
     public_before = zero(T),

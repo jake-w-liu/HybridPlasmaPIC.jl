@@ -469,7 +469,7 @@ function _ec_force!(stage, species, mobile, H, meter, radiation = nothing)
             loss = get(packet, :transfer, nothing)
             increment isa NamedTuple && loss isa _EMPICRadiationTransfer ||
                 throw(ArgumentError("coupled radiating force lacks its momentum and work packet"))
-            increments[p] = increment
+            increments[p] = increment::NamedTuple
             if !iszero(ps.weight[p])
                 weight = mass * _exact_rational(ps.weight[p])
                 transfer = _add_empic_radiation(
@@ -834,7 +834,7 @@ end
 function _ec_interval_radiation(forces0, forces1)
     transfer = _empty_empic_radiation_transfer()
     for forces in (forces0, forces1), row in forces
-        row === nothing || (transfer = _add_empic_radiation(transfer, row.radiation))
+        row === nothing || (transfer = _add_empic_radiation(transfer, _ec_radiation_work(row)))
     end
     return (energy = transfer.energy / 2, momentum = map(p -> p / 2, transfer.momentum))
 end

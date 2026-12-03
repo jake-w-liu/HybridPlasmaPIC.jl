@@ -13,6 +13,24 @@ mutable struct _IonizingESBallisticProducts{D,T}
     origins::Vector{_IonizingESProductBirth{D,T}}
 end
 
+struct _IonizingESBallisticStage{D,T}
+    transport::_IonizingESBallisticProducts{D,T}
+    elapsed::_IonizingESQ
+    run::_IonizingESBallisticRun{T}
+    extend::Bool
+    origins::Vector{_IonizingESProductBirth{D,T}}
+
+    function _IonizingESBallisticStage(
+        transport::_IonizingESBallisticProducts{D,T},
+        elapsed::_IonizingESQ,
+        run::_IonizingESBallisticRun{T},
+        extend::Bool,
+        origins::Vector{_IonizingESProductBirth{D,T}},
+    ) where {D,T}
+        return new{D,T}(transport, elapsed, run, extend, origins)
+    end
+end
+
 function _ionizing_es_ballistic_products(::Val{D}, ::Type{T}) where {D,T}
     return _IonizingESBallisticProducts{D,T}(
         zero(_IonizingESQ),
@@ -28,17 +46,18 @@ function _ionizing_es_ballistic_candidate(
     intervals = transport.intervals
     extend = !isempty(intervals) && isequal(last(intervals).dt, h)
     count = extend ? Base.checked_add(last(intervals).count, 1) : 1
-    return (;
-        elapsed = transport.elapsed + _exact_rational(h),
-        run = (; dt = h, count),
+    return _IonizingESBallisticStage(
+        transport,
+        transport.elapsed + _exact_rational(h),
+        (; dt = h, count),
         extend,
-        origins = _IonizingESProductBirth{D,T}[],
+        _IonizingESProductBirth{D,T}[],
     )
 end
 
 _ionizing_es_ballistic_candidate(::Nothing, h) = nothing
 
-function _ionizing_es_record_product!(candidate, ids, e, i, p, j, cell)
+function _ionizing_es_record_product!(candidate::_IonizingESBallisticStage, ids, e, i, p, j, cell)
     push!(
         candidate.origins,
         (;
@@ -54,9 +73,8 @@ end
 
 _ionizing_es_record_product!(::Nothing, ids, e, i, p, j, cell) = nothing
 
-function _ionizing_es_reserve_ballistic!(transport::_IonizingESBallisticProducts, candidate, events)
-    candidate isa NamedTuple ||
-        throw(ArgumentError("ballistic products require their staged transport candidate"))
+function _ionizing_es_reserve_ballistic!(candidate::_IonizingESBallisticStage, events::Int)
+    transport = candidate.transport
     length(candidate.origins) == events - length(transport.origins) ||
         throw(ArgumentError("ballistic product candidates disagree with recombination events"))
     sizehint!(transport.origins, events; shrink = false)
@@ -67,12 +85,10 @@ function _ionizing_es_reserve_ballistic!(transport::_IonizingESBallisticProducts
     return nothing
 end
 
-_ionizing_es_reserve_ballistic!(::Nothing, ::Nothing, events) = nothing
+_ionizing_es_reserve_ballistic!(::Nothing, events::Int) = nothing
 
-function _ionizing_es_publish_ballistic!(
-    transport::_IonizingESBallisticProducts,
-    candidate::NamedTuple,
-)
+function _ionizing_es_publish_ballistic!(candidate::_IonizingESBallisticStage)
+    transport = candidate.transport
     if candidate.extend
         transport.intervals[end] = candidate.run
     else
@@ -83,7 +99,7 @@ function _ionizing_es_publish_ballistic!(
     return nothing
 end
 
-_ionizing_es_publish_ballistic!(::Nothing, ::Nothing) = nothing
+_ionizing_es_publish_ballistic!(::Nothing) = nothing
 
 function _ionizing_es_product_chart(x, period, dx, n)
     isfinite(x) && 0 <= x < period ||

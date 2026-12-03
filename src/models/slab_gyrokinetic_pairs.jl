@@ -50,6 +50,25 @@ struct _SlabPairRelaxation{T,R}
     order::Vector{Int}
     inverse_cell_length::NTuple{3,_SlabPitchQ}
     report::Base.RefValue{R}
+
+    function _SlabPairRelaxation(
+        rate::T,
+        weighted::Bool,
+        populations::Union{Nothing,NTuple{2,Int}},
+        rng::Random.Xoshiro,
+        trial_rng::Random.Xoshiro,
+        mu::Vector{Vector{T}},
+        radius::Vector{Vector{T}},
+        cells::Vector{Int},
+        order::Vector{Int},
+        inverse_cell_length::NTuple{3,_SlabPitchQ},
+        report::Base.RefValue{R},
+    ) where {T,R}
+        return new{T,R}(
+            rate, weighted, populations, rng, trial_rng, mu, radius, cells, order,
+            inverse_cell_length, report,
+        )
+    end
 end
 
 _sg_zero_pair_report(::Type{_SlabPairReport}) =

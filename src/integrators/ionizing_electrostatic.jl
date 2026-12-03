@@ -1139,11 +1139,11 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             ballistic = _ionizing_es_ballistic_candidate(transport, h)
             removed, recent =
                 _ionizing_es_recombination_candidate!(st, rec, work, h, step, ballistic)
-            cumulative =
+            removal_total =
                 isempty(removed) ? rec.total : _ionizing_es_add_removal(rec.total, recent)
-            sizehint!(rec.events, cumulative.events; shrink = false)
-            _ionizing_es_reserve_ballistic!(transport, ballistic, cumulative.events)
-            (; removed, last = recent, total = cumulative, transport, ballistic)
+            sizehint!(rec.events, removal_total.events; shrink = false)
+            _ionizing_es_reserve_ballistic!(ballistic, removal_total.events)
+            (; removed, last = recent, total = removal_total, ballistic)
         end
         active = active && !isempty(work.staged[1].id)
         rate, batch =
@@ -1194,10 +1194,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             copy!(rec.rng, rec.candidate_rng)
             append!(rec.events, recombination_update.removed)
             rec.last, rec.total = recombination_update.last, recombination_update.total
-            _ionizing_es_publish_ballistic!(
-                recombination_update.transport,
-                recombination_update.ballistic,
-            )
+            _ionizing_es_publish_ballistic!(recombination_update.ballistic)
         end
         if rec isa _IonizingESPartialRecombination && partial_update !== nothing
             append!(rec.births, partial_update.births)

@@ -19,15 +19,13 @@ function _ayhym_require_regrid_domain(before, after)
     return nothing
 end
 
-_ayhym_transfer_density(value::_CompositeQ, before, after) = value
-
 function _ayhym_transfer_density(values::Vector{_CompositeQ}, before, after)
     first_value = first(values)
     all(==(first_value), values) && return fill(first_value, length(after.addresses))
     matches =
         [_camr_query(before, after.lower[i], after.upper[i]) for i in eachindex(after.addresses)]
     any(isempty, matches) &&
-        throw(ArgumentError("adaptive Yee hybrid regrid leaf has no physical density source"))
+        throw(ArgumentError("adaptive Yee hybrid regrid leaf has no overlapping source leaf"))
     return _ams_transfer_profile(values, matches)
 end
 
