@@ -95,7 +95,9 @@ records scoped verification and remaining exact-revision acceptance gates.
   `toroidal_annulus_specular_drift` follows the remaining Cartesian flight
   through successive stationary contacts using certified rational wall anchors.
   A synchronized Cartesian phase supplies exact complementary CIC weights
-  for the rounded mesh view. [Annular drift](docs/TOROIDAL_ANNULUS_HYBRID.md#complete-stationary-specular-cartesian-drift).
+  for the rounded mesh view. The coupled annulus also supports stationary
+  specular walls between two collective source halves, with checkpoint replay
+  in schemas 5–8. [Annular drift](docs/TOROIDAL_ANNULUS_HYBRID.md#complete-stationary-specular-cartesian-drift).
 - `OpenHallHybrid` supports evolving scalar electron pressure with upwind
   electron-inlet enthalpy, exact thermal accounting and schema-2 restart.
   [Evolving pressure](docs/OPEN_HALL_EVOLVING_PRESSURE.md).
