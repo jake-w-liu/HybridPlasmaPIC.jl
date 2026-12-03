@@ -34,12 +34,12 @@ Keep all numerical assertions, compiler caps/filters, the 34-entry compiler ledg
 
 Use the existing remote `Implementation essentials` workflow for focused suites. `suite=format-candidate` prepares an exact formatter artifact for changed Julia files; review/apply its hunks only after the affected writer has handed off. Preparation success does not accept input formatting or physics. Re-run real full-CI formatting and complete exact-head checks afterward.
 
-The current source-only pass defers new test dispatches. Keep new commits local
-during this pass because every push starts the existing CI workflow. Earlier
-jobs can finish. In the verification pass, publish the candidate and require
-exact-revision CI before promotion to main. Record the checked SHA, runtime,
-dependencies and applicable acceptance evidence. Read back main and its CI
-after publication. Billing exceptions require direct evidence.
+GitHub qualification is active. Prepare the formatter patch against the
+frozen candidate tree and read the existing regressions before promoting the
+combined source. Run the complete workflow against the exact proposed main
+commit, and promote only after all jobs succeed. Record the checked SHA,
+runtime, dependencies and applicable acceptance evidence. Read back main and
+its CI after publication. Billing exceptions require direct evidence.
 
 The release target is one canonical GitHub `main` branch containing the
 accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)

@@ -432,7 +432,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-007 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Reference infrastructure and parallel/oblique fluid histories exist. **Operator status:** open; owner not assigned.
+**Current state:** Reference infrastructure and parallel/oblique fluid histories exist. Case 36 adds an oblique thermal 2D3V EMPIC observer with 28 profiles, a finite-c Maxwellian orbit reference and fits from frozen raw complex field windows. Its campaign and matched external references remain open. [Case 36](../validation/36_production_oblique_kinetic_empic/README.md).
 
 **Read/change canonical owners:** `validation/mode_history.jl`, `validation/27_nhds_dispersion_comparison/run.jl`, `validation/34_production_parallel_dispersion/run.jl`, `validation/35_production_oblique_hall/run.jl`.
 
