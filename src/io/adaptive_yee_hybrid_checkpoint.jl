@@ -8,7 +8,13 @@ const _AYHYM_REGRID_CHECKPOINT_FIELDS =
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
 
 function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
-    if _ayhym_diffusivity(diffusion) isa _AYHYMHeatSpitzer
+    diffusivity = _ayhym_diffusivity(diffusion)
+    if diffusivity isa _AYHYMHeatSpitzer
+        if diffusivity.interpolate_face_temperature
+            return density isa AdaptiveYeePathIonDensity ?
+                   (26, :periodic_spitzer_face_temperature_path_density_v1) :
+                   (25, :periodic_spitzer_face_temperature_prescribed_density_v1)
+        end
         return density isa AdaptiveYeePathIonDensity ?
                (23, :periodic_spitzer_electron_diffusion_path_density_v1) :
                (22, :periodic_spitzer_electron_diffusion_prescribed_density_v1)
@@ -23,7 +29,7 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
                (17, :periodic_passive_electron_diffusion_path_density_v1) :
                (16, :periodic_passive_electron_diffusion_prescribed_density_v1)
     end
-    if _ayhym_diffusivity(diffusion) isa _AYHYMHeatRegions
+    if diffusivity isa _AYHYMHeatRegions
         return density isa AdaptiveYeePathIonDensity ?
                (14, :periodic_regional_electron_diffusion_path_density_v1) :
                (13, :periodic_regional_electron_diffusion_prescribed_density_v1)
@@ -48,8 +54,11 @@ function _ayhym_checkpoint_format(operator, density, heating::Bool, diffusion)
 end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion)
-    if _ayhym_diffusivity(diffusion) isa _AYHYMHeatSpitzer
-        return (24, :periodic_spitzer_electron_diffusion_completed_remesh_v1)
+    diffusivity = _ayhym_diffusivity(diffusion)
+    if diffusivity isa _AYHYMHeatSpitzer
+        return diffusivity.interpolate_face_temperature ?
+               (27, :periodic_spitzer_face_temperature_completed_remesh_v1) :
+               (24, :periodic_spitzer_electron_diffusion_completed_remesh_v1)
     end
     if diffusion !== nothing && diffusion.flux_cap !== nothing
         return (21, :periodic_limited_electron_diffusion_completed_remesh_v1)
@@ -57,7 +66,7 @@ function _ayhym_regrid_format(operator, heating::Bool, diffusion)
     if diffusion !== nothing && operator._resistivity === nothing
         return (18, :periodic_passive_electron_diffusion_completed_remesh_v1)
     end
-    if _ayhym_diffusivity(diffusion) isa _AYHYMHeatRegions
+    if diffusivity isa _AYHYMHeatRegions
         return (15, :periodic_regional_electron_diffusion_completed_remesh_v1)
     end
     diffusion === nothing || return (12, :periodic_electron_diffusion_completed_remesh_v1)
@@ -531,8 +540,9 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _amv_mode(T)
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
-    schema = saved.schema_version
-    if schema isa Int && schema in (3, 6, 9, 12, 15, 18, 21)
+    heating = context.phase.electron_heat !== nothing
+    regrid_schema, _ = _ayhym_regrid_format(context.operator, heating, context.diffusion)
+    if saved.schema_version === regrid_schema
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(
@@ -542,7 +552,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         context.density,
         model.dt,
         model._controls;
-        heating = context.phase.electron_heat !== nothing,
+        heating,
         diffusion = context.diffusion,
     )
 end

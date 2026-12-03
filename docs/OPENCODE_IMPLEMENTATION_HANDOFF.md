@@ -497,7 +497,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P29](#p29).
 
-**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. The staged synchronous planar NGP model combines one-sided smooth intervals and certified crossing groups through a full macro and replays its latest transition in a separate checkpoint and archive. Nominal species deadlines partition the synchronous solve. A future cadence or budget change keeps existing pending deadlines and replays the previous solve against its admission policy. Sampled adaptive cadence, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. The staged synchronous planar NGP model combines one-sided smooth intervals and certified crossing groups through a full macro and replays its latest transition in a separate checkpoint and archive. Nominal species deadlines partition the synchronous solve. A future cadence or budget change keeps existing pending deadlines and replays the previous solve against its admission policy. Staged schema 4 derives due intervals from the previous macro’s accepted recommendation on an exact quantum and replays the original caps and decisions. Direct sampled-cadence qualification, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/models/empic_ngp_persistent.jl`, `src/io/empic_collection_checkpoint.jl`, `src/io/empic_ngp_persistent_checkpoint.jl`.
 
@@ -627,7 +627,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-011 · **Acceptance dependencies:** [P01](#p01), [P35](#p35).
 
-**Current state:** The limited scalar and field-aligned sources cover constant and Spitzer conductivities. The standalone periodic 1D–3D hybrid source advances mixed cold and warm cells with conservative hot-donor caps on Cartesian faces. Restart uses policy 7 in 1D and policy 8 in 2D/3D. Policy 9 adds a field-aligned tensor with a joint donor cap on periodic faces, cold-pair transfers and a finite-step ideal entropy bound. Tensor and cold-front runtime qualification, nonperiodic boundaries and backends remain open. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
+**Current state:** The limited scalar and field-aligned sources cover constant and Spitzer conductivities. The standalone periodic 1D–3D hybrid source advances mixed cold and warm cells with conservative hot-donor caps on Cartesian faces. Restart uses policy 7 in 1D and policy 8 in 2D/3D. Policy 9 adds a field-aligned tensor with a joint donor cap on periodic faces, cold-pair transfers and a finite-step ideal entropy bound. Adaptive Yee adds bounded post-Joule Spitzer transport. Its optional face-temperature policy admits heat into cold leaves while preserving the exact paired ledger and exposes schemas 25–27. Tensor and cold-front runtime qualification, nonperiodic boundaries and backends remain open. [Spectral source](FLUX_LIMITED_ELECTRON_CONDUCTION.md) · [Face source](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md).
 
 **Read/change canonical owners:** `src/electrons/closures.jl`, `src/electrons/energy_equation.jl`, `src/electrons/flux_limited_conduction.jl`, `src/electrons/field_aligned_conduction.jl`, `src/electrons/face_flux_limited_conduction.jl`.
 
@@ -699,7 +699,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Read/change canonical owners:** `README.md`, `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md`, `.github/workflows/HybridPlasmaPIC-CI.yml`.
 
-**Deliver:** Close all79 milestones and all required model/geometry/closure/species/source/precision/integrator/backend/restart rows, update examples/guides/schema/migrations and publish accepted main/release metadata.
+**Deliver:** Close all 79 milestones and all required model/geometry/closure/species/source/precision/integrator/backend/restart rows, update examples/guides/schema/migrations and publish accepted main/release metadata.
 
 **Close only when:** Every applicable G1-G10 gate has exact-head evidence; no required open/unknown/blocked row, no unsupported silent fallback; full required main CI green or evidenced billing-only exception, real hardware/science/resources separately complete and all docs match final behavior.
 

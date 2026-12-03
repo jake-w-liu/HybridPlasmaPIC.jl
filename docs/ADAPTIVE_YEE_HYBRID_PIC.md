@@ -133,14 +133,14 @@ The three values must be finite and positive, and the maximum must be
 at least the reference diffusivity. Temperature uses the fixed-capacity
 normalization `θ=E/V`, so supply the reference temperature in those same
 units. Both diffusivities have units of length squared per time.
-The law evaluates `κ=min(κ_max, κ_ref*(θ/θ_ref)^(5/2))` on each leaf
-after the accepted Joule deposit. Below the cap it uses a downward-rounded
-mesh-precision mantissa for the power factor with an exact rational scale.
-At zero temperature the coefficient is zero, so a face adjoining a cold
-leaf is insulating until that leaf warms through Joule deposition.
+The law evaluates `κ=min(κ_max, κ_ref*(θ/θ_ref)^(5/2))` after the accepted
+Joule deposit. Below the cap it uses a downward-rounded mesh-precision
+mantissa for the power factor with an exact rational scale.
 
-The face uses the two half-cell resistances of the fixed regional law with
-these freshly evaluated scalar coefficients. All face transfers use the
+The default `discretization=:cell_resistance` evaluates the law on each
+leaf and combines the two half-cell resistances. At zero temperature the
+coefficient is zero. A face adjoining a cold leaf is insulating until
+Joule deposition or a remesh adds heat to the leaf. All face transfers use the
 same post-Joule snapshot, including at refinement interfaces and periodic
 seams. The fixed positivity bound uses `κ_max` on both halves of each
 face. Lower actual diffusivity and the optional face flux cap only reduce
@@ -153,6 +153,25 @@ nonlinear transfer. Schema 24 replays the physical origin and remesh
 sequence. Each remesh transfers heat by exact overlap and rebuilds the
 fixed positivity bound from the same maximum diffusivity. These schemas
 also accept the existing face flux cap.
+
+#### Cold leaves with interpolated face temperature
+
+Add `discretization=:face_temperature` to the Spitzer tuple to allow heat
+flow into initially cold leaves. Write `w_l,w_r` for the left and right
+cell widths normal to a face segment. Interpolation between the two cell
+centers gives `θ_f=(w_r θ_l+w_l θ_r)/(w_l+w_r)`. A single scalar
+coefficient `κ(θ_f)` then supplies the transfer
+`2h A κ(θ_f)(θ_l-θ_r)/(w_l+w_r)`. Both temperatures and the diffusivity
+come from the same post-Joule state. The optional face cap still applies.
+
+With a hot and cold neighbor the face temperature is positive, so the
+face carries heat toward the cold cell. Since `0 ≤ κ(θ_f) ≤ κ_max`, the
+same bound on total outgoing weights gives a convex update of each leaf
+temperature. Opposite signed increments on the common face give exact
+conservation of total heat. Schemas 25 and 26 replay this policy for
+prescribed and path-derived ion density. Schema 27 replays a completed
+remesh with the same policy and positivity check. Cold-front convergence,
+including at refinement interfaces, still needs independent qualification.
 
 ### Face heat-flux cap
 
@@ -319,4 +338,9 @@ insulating cold limit, a post-Joule coefficient change, and an independent
 two-leaf series-resistance transfer with and without the face flux cap.
 Check rejection from the maximum-based bound on the original and refined
 meshes, and replay and altered-law rejection for schemas 22–24.
+For interpolated face temperature, compare two unit-volume periodic leaves
+with `(θ_l,θ_r)=(1,0)`, `h=1/4`, `θ_ref=1/2`, and `κ_ref=κ_max=1`.
+Each of the two common faces transfers `1/4` without a cap or `1/8` with
+cap `1/2`. Check both directions, an unequal-width interface, conservation,
+raw and archive replay in schemas 25–27, and altered discretization rejection.
 Quantitative interface convergence and resource measurements remain open.
