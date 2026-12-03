@@ -388,15 +388,17 @@ end
 function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where {T}
     saved = s.pair_opening
     if iszero(s.step)
-        saved === nothing || throw(ArgumentError("initial electromagnetic pair state has opening operands"))
+        saved === nothing ||
+            throw(ArgumentError("initial electromagnetic pair state has opening operands"))
         return ()
     end
     _sg_checkpoint_keys(saved, _SG_EM_PAIR_OPENING_KEYS)
     saved.X isa Vector{NTuple{3,Vector{T}}} &&
         saved.mu isa Vector{Vector{T}} &&
         length(saved.X) == length(saved.mu) == length(st._counts) &&
-        saved.rng isa Random.Xoshiro ||
-        throw(ArgumentError("electromagnetic pair opening requires typed coordinates, moments and RNG"))
+        saved.rng isa Random.Xoshiro || throw(
+        ArgumentError("electromagnetic pair opening requires typed coordinates, moments and RNG"),
+    )
     opening = pair.opening
     opening isa _SlabEMPairInputs ||
         throw(ArgumentError("missing electromagnetic pair opening storage"))
@@ -405,12 +407,16 @@ function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where
     _validate_collisional_rng_pair(saved.rng, pair.trial_rng, "electromagnetic pair restart")
     for k in eachindex(st._counts)
         count = st._counts[k]
-        length(saved.mu[k]) == count && all(a -> length(a) == count, saved.X[k]) &&
+        length(saved.mu[k]) == count &&
+            all(a -> length(a) == count, saved.X[k]) &&
             all(mu -> isfinite(mu) && mu >= 0, saved.mu[k]) ||
             throw(ArgumentError("electromagnetic pair opening moments or marker counts differ"))
         for d = 1:3
-            all(x -> isfinite(x) && 0 <= x < st.g.L[d], saved.X[k][d]) ||
-                throw(ArgumentError("electromagnetic pair opening position is outside the periodic chart"))
+            all(x -> isfinite(x) && 0 <= x < st.g.L[d], saved.X[k][d]) || throw(
+                ArgumentError(
+                    "electromagnetic pair opening position is outside the periodic chart",
+                ),
+            )
         end
     end
     return _sg_em_pair_source_arrays(saved)
@@ -440,9 +446,16 @@ function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) wh
     expected = _sg_collision_receipt(pair, first, second, zero(_SlabPitchQ))
     receipt = s.last_pair_collision
     all(k -> isequal(pair.mu[k], populations[k].mu), eachindex(populations)) &&
-        all(k -> isequal(getfield(expected, k), getfield(receipt, k)), fieldnames(typeof(expected))) &&
-        all(k -> isequal(getfield(pair.trial_rng, k), getfield(s.pair_rng, k)), fieldnames(Random.Xoshiro)) ||
-        throw(ArgumentError("electromagnetic pair endpoint moments, work or RNG differ from replay"))
+        all(
+            k -> isequal(getfield(expected, k), getfield(receipt, k)),
+            fieldnames(typeof(expected)),
+        ) &&
+        all(
+            k -> isequal(getfield(pair.trial_rng, k), getfield(s.pair_rng, k)),
+            fieldnames(Random.Xoshiro),
+        ) || throw(
+        ArgumentError("electromagnetic pair endpoint moments, work or RNG differ from replay"),
+    )
     return nothing
 end
 
@@ -600,8 +613,9 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
     pair = st.pair
     if pair !== nothing && pair.opening !== nothing
         opening = pair.opening
-        operands = iszero(st.step) ? nothing :
-                   (X = deepcopy(opening.X), mu = deepcopy(opening.mu), rng = deepcopy(opening.rng))
+        operands =
+            iszero(st.step) ? nothing :
+            (X = deepcopy(opening.X), mu = deepcopy(opening.mu), rng = deepcopy(opening.rng))
         saved = merge(saved, (pair_opening = operands,))
     end
     _sg_checkpoint_configuration(saved, st)
