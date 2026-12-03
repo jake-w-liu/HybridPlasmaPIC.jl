@@ -494,7 +494,15 @@ step!(model, dt)
 ```
 
 Each source uses a nonperiodic axis and side `:lower` or `:upper`.
-`flux` is marker weight per unit physical face area per unit time.
+`flux` is marker weight per unit physical face area per unit time. Use a
+positive scalar flux or set
+`flux=(times=(0, 1//4, 3//4), values=(0, 1//8, 0))`. A profile uses at least
+two nonnegative, strictly increasing times and matching nonnegative flux
+values. The model retains integer, rational, Float32 and Float64 knots
+exactly. Flux is linear between consecutive knots and zero outside them.
+A source's total supplied weight freezes at the last knot, even if its
+final flux is positive. Scalar and profiled sources can share a reservoir.
+
 The two tangential coordinates sample the full chosen face uniformly on
 the keyed midpoint grid and round into the represented face interior.
 The Cartesian `temperature` components are positive thermal energies.
@@ -504,12 +512,16 @@ Tangential speeds follow centered Gaussian components shifted by optional
 and the default tag is zero. No accepted draw depends on the current mesh
 refinements, Julia task scheduling or the number of prescribed births.
 
-The cumulative count per source at synchronized inner step `k` is
-`floor(k * h * face_area * flux / weight)`, where `h` is the fixed
-represented inner duration. Arithmetic is exact and the fractional marker
-weight remains as carry. Scheduled births launch at the opening of each
-inner interval. Grouping the same intervals preserves their source timing
-and keyed draws. At the first inner opening, explicit `emissions` precede
+Let `F(t)` be the exact flux integral from time zero to `t` and let `h`
+be the fixed represented inner duration. The cumulative count per source
+at inner step `k` is `floor(face_area * F(k*h) / weight)`. The full face
+area is the exact product of the two tangential domain lengths. For a
+scalar flux, the formula reduces to `floor(k*h*face_area*flux/weight)`.
+The difference from the preceding cumulative count launches as one cohort
+at the inner opening. Knots inside that interval affect its quota without
+creating additional event times. The fractional marker weight remains as
+carry. Grouping the same intervals preserves their source timing and keyed
+draws. At the first inner opening, explicit `emissions` precede
 scheduled births. Thermal sources run in configuration order and each
 source uses its cumulative birth ordinal. All launches receive IDs from
 the same monotone namespace.
@@ -606,9 +618,15 @@ per-source schedule, and ordered opening records for the latest accepted
 inner intervals. Raw and archive restore replay the latest keyed samples,
 validate the saved carry and the live or captured IDs, and continue from
 the same completed step. Existing schema 9 and 10 records remain readable
-with their interior opening rules. Regridding preserves source
-configuration, birth ordinals and face samples and redeposits the net
-collector charge on the new mesh.
+with their interior opening rules. Schema 14 binds profiled flux knots
+and retains the exact latest inner opening window, both cumulative counts
+and carry for each source. Restore recomputes that schedule and replays
+the opening trace for every inner interval of the latest accepted call.
+Active conductivity keeps the schema 13 envelope around the schema 14
+particle and source state. Scalar-only inflow keeps schema 12 in either
+configuration. Regridding preserves the source clock, physical face area,
+birth ordinals and face samples and redeposits the net collector charge
+on the new mesh.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,
@@ -617,8 +635,11 @@ grouped retry, capture across refinement, and raw and archive continuation
 remains open. Thermal inflow also needs independent face-position and
 velocity statistics, grouped/single history comparisons, opposing and
 adjacent opening contacts, tied receivers, periodic wraps, late rejection
-and restart qualification. Moving PEC geometry, state-dependent emission
-laws, local time-level stepping, relativistic pushing, and accelerator and
+and restart qualification. Profiled inflow also needs nonunit-area
+integration controls, multi-knot and terminal-knot steps, mixed profiles
+and scalars, late grouped capacity rejection, and continuation through
+regrid with and without active conductivity. Moving PEC geometry,
+state-dependent emission laws, local time-level stepping, relativistic pushing, and accelerator and
 distributed backends remain open. Ohmic coupling still needs independent
 damping, particle-current and Joule separation, material-charge projection,
 rollback and restart qualification.

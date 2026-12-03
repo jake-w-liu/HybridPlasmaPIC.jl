@@ -77,15 +77,19 @@ struct _AdaptiveYeeEmissionState{T<:Union{Float32,Float64}}
     opening::Vector{_AdaptiveYeeEmissionEvent{T}}
 end
 
-const _AdaptiveYeeThermalSource{T} = NamedTuple{
+const _AdaptiveYeeThermalSource{T,F} = NamedTuple{
     (:population, :axis, :side, :flux, :weight, :temperature, :drift, :tag),
-    Tuple{Int,Int,Int,_CompositeQ,T,NTuple{3,T},NTuple{2,T},UInt32},
+    Tuple{Int,Int,Int,F,T,NTuple{3,T},NTuple{2,T},UInt32},
+}
+const _AdaptiveYeeThermalChannel{T} = Union{
+    _AdaptiveYeeThermalSource{T,_CompositeQ},
+    _AdaptiveYeeThermalSource{T,_YeeLinearThermalFlux},
 }
 
 struct _AdaptiveYeeThermalInflow{T}
     seed::UInt64
     max_births::Int
-    sources::Tuple{Vararg{_AdaptiveYeeThermalSource{T}}}
+    sources::Tuple{Vararg{_AdaptiveYeeThermalChannel{T}}}
 end
 
 struct _AdaptiveYeeOpeningBatch{T<:Union{Float32,Float64}}
@@ -167,7 +171,9 @@ PEC planes fixed.
 The capture policy stops drift at the first PEC contact, removes the particle,
 and retains its signed charge on the collector surface.
 The open policy accepts prescribed emissions and optional thermal inflow
-from the collector.
+from the collector. Each thermal flux is constant or a piecewise-linear
+profile `flux=(times=..., values=...)` that is zero outside its knots.
+The exact supplied count launches as one cohort at each inner opening.
 The contact budget counts faces per step.
 The field and particles commit at one synchronized phase that admits `regrid!`.
 """
