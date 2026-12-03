@@ -1709,11 +1709,11 @@ end
 function _ye_cluster_drift!(
     st::YeeElectromagneticPIC{T},
     species,
-    stage,
-    before,
-    plan,
-    duration,
-    step;
+    stage::_YeeLongitudinalStage{T},
+    before::YeeFields{1,T},
+    plan::Vector{Tuple{_YeeLayerQ,Int,Int,Int}},
+    duration::_YeeLayerQ,
+    step::Int;
     inflow = nothing,
 ) where {T}
     Q = _exact_rational
@@ -1721,7 +1721,7 @@ function _ye_cluster_drift!(
     limit = Q(st.g.L[1])
     next = _yl_make_stage(species, stage.candidates, T)
     live = next.candidates
-    start = [map(Q, ps.x[1]) for ps in species]
+    start = Vector{_YeeLayerQ}[map(Q, ps.x[1]) for ps in species]
     face_rows = _ye_plate_rows(st)
     net = map(a -> fill(z, length(a)), st._impulse)
     clusters = _YeeEMDriftCluster{T}[]
@@ -1750,9 +1750,10 @@ function _ye_cluster_drift!(
         interval = contact_time - elapsed
         interval > 0 && contact_time <= duration ||
             throw(ArgumentError("electromagnetic capture groups must advance within the drift"))
-        finish = map(live, start) do ps, points
-            return [points[j] + interval * Q(ps.v[1][j]) for j in eachindex(points)]
-        end
+        finish = Vector{_YeeLayerQ}[
+            [points[j] + interval * Q(ps.v[1][j]) for j in eachindex(ps.x[1])] for
+            (ps, points) in zip(live, start)
+        ]
         arrivals, removed = _ye_stage_cluster(
             T,
             view(plan, first_hit:(next_hit-1)),
@@ -1790,10 +1791,21 @@ function _ye_cluster_drift!(
         end
         start, elapsed, first_hit = finish, contact_time, next_hit
         fields = output
-        output = fields === st._candidate ? spare : st._candidate
+        if contact_time < duration
+            if fields === st._candidate
+                spare === nothing && throw(
+                    ArgumentError(
+                        "electromagnetic capture remainder requires detached field storage",
+                    ),
+                )
+                output = spare
+            else
+                output = st._candidate
+            end
+        end
     end
     interval = duration - elapsed
-    for (ps, points) in zip(live, start), j in eachindex(points)
+    for (ps, points) in zip(live, start), j in eachindex(ps.x[1])
         ps.x[1][j] = _ye_drift_endpoint(T, points[j] + interval * Q(ps.v[1][j]), limit)
     end
     final_live_work = z
