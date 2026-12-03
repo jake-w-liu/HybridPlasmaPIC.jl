@@ -298,9 +298,14 @@ end
 
 """
     adaptive_yee_gather_electric(coupling, edge_integrals, point)
+    adaptive_yee_gather_electric(coupling, edge_integrals, path::AdaptiveYeeTrajectory)
 
-Evaluate the Whitney electric field used by the path current. Points use
-canonical coordinates and strict interior positions on grounded axes.
+Evaluate the Whitney electric field at a point or return its exact average
+along a straight trajectory. Points and trajectory starts use canonical
+coordinates, and grounded coordinates must stay strictly interior.
+Trajectories use their unwrapped periodic displacement. A stationary
+trajectory returns the point field. For a moving trajectory the
+deposition traversal fixes the trace on shared tetrahedron faces.
 """
 function adaptive_yee_gather_electric(
     coupling::AdaptiveYeeCoupling,
@@ -311,6 +316,41 @@ function adaptive_yee_gather_electric(
     values = _ayt_values(edge_integrals, length(coupling.topology.edges))
     tet, weights = _ayc_point_tetrahedron(coupling, map(_exact_rational, point))
     return _ayc_electric(tet, weights, values)
+end
+
+function adaptive_yee_gather_electric(
+    coupling::AdaptiveYeeCoupling,
+    edge_integrals::AbstractVector,
+    path::AdaptiveYeeTrajectory,
+)
+    topology = coupling.topology
+    values = _ayt_values(edge_integrals, length(topology.edges))
+    a, b = path.start, path.finish
+    if a == b
+        tet, weights = _ayc_point_tetrahedron(coupling, a)
+        return _ayc_electric(tet, weights, values)
+    end
+
+    lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
+    _camr_locate(coupling.mesh, a)
+    _camr_locate(coupling.mesh, _ayc_canonical_endpoint(b, lengths, periodic))
+    average = fill(zero(_CompositeQ), 3)
+    line_integral = Ref(zero(_CompositeQ))
+    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece
+        fraction = (last(seam) - first(seam)) * (last(piece) - first(piece))
+        midpoint_weights = map((x, y) -> (x + y) / 2, left, right)
+        field = _ayc_electric(tet, midpoint_weights, values)
+        for d in eachindex(average)
+            average[d] += fraction * field[d]
+        end
+        line_integral[] += _ayc_piece_edge_integral(tet, left, right, values)
+    end
+    field = (average[1], average[2], average[3])
+    # The independent determinant contraction gives edge work per unit
+    # charge. Multiplication by the macrocharge gives eᵀ * impulse.
+    _ayc_dot(map(-, b, a), field) == line_integral[] ||
+        throw(ArgumentError("adaptive Yee orbit gather disagrees with deposited edge work"))
+    return field
 end
 
 function _ayc_gradients(tet)
@@ -327,7 +367,7 @@ function _ayc_electric(tet, weights, values)
             field[d] += value * (weights[i] * gradients[j][d] - weights[j] * gradients[i][d])
         end
     end
-    return Tuple(field)
+    return (field[1], field[2], field[3])
 end
 
 _ayc_lerp(a, b, t) = ntuple(d -> a[d] + t * (b[d] - a[d]), 3)
@@ -364,7 +404,7 @@ function _ayc_each_segment(f, coupling, x, y)
             throw(ArgumentError("adaptive Yee trajectory has an uncovered fan interval"))
         a = _ayc_barycentric(tet, _ayc_lerp(x, y, covered))
         b = _ayc_barycentric(tet, _ayc_lerp(x, y, hi))
-        f(tet, a, b)
+        f(tet, a, b, (covered, hi))
         covered = hi
         covered == 1 && break
     end
@@ -372,25 +412,32 @@ function _ayc_each_segment(f, coupling, x, y)
     return nothing
 end
 
-function _ayc_segment_current!(out, coupling, x, y, charge)
-    return _ayc_each_segment(coupling, x, y) do tet, a, b
-        for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
-            value = charge * (a[i] * b[j] - a[j] * b[i])
-            for (edge, weight) in row
-                out[edge] += value * weight
-            end
+_ayc_whitney_path_weight(a, b, i, j) = a[i] * b[j] - a[j] * b[i]
+
+function _ayc_deposit_piece!(out, tet, a, b, charge)
+    for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
+        value = charge * _ayc_whitney_path_weight(a, b, i, j)
+        for (edge, weight) in row
+            out[edge] += value * weight
         end
     end
+    return nothing
+end
+
+function _ayc_piece_edge_integral(tet, a, b, values)
+    total = zero(_CompositeQ)
+    for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
+        total += _ayc_whitney_path_weight(a, b, i, j) * _ayt_incidence_sum(row, values)
+    end
+    return total
 end
 
 function _ayc_edge_integral(coupling, values, x, y)
-    total = zero(_CompositeQ)
-    _ayc_each_segment(coupling, x, y) do tet, a, b
-        for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
-            total += (a[i] * b[j] - a[j] * b[i]) * _ayt_incidence_sum(row, values)
-        end
+    total = Ref(zero(_CompositeQ))
+    _ayc_each_segment(coupling, x, y) do tet, a, b, _
+        total[] += _ayc_piece_edge_integral(tet, a, b, values)
     end
-    return total
+    return total[]
 end
 
 function _ayc_seam_breaks(a, b, lengths, periodic)
@@ -414,7 +461,7 @@ function _ayc_seam_breaks(a, b, lengths, periodic)
     return sort!(unique!(cuts))
 end
 
-function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
+function _ayc_each_lifted_segment(f, coupling, a, b, lengths, periodic)
     a == b && return nothing
     cuts = _ayc_seam_breaks(a, b, lengths, periodic)
     for i = 1:length(cuts)-1
@@ -425,10 +472,21 @@ function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, perio
         end
         x = map(-, _ayc_lerp(a, b, lo), shift)
         y = map(-, _ayc_lerp(a, b, hi), shift)
-        _ayc_segment_current!(impulse, coupling, x, y, q)
+        _ayc_each_segment(coupling, x, y) do tet, left, right, piece
+            f(tet, left, right, (lo, hi), piece)
+        end
     end
     return nothing
 end
+
+function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
+    return _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, x, y, _seam, _piece
+        _ayc_deposit_piece!(impulse, tet, x, y, q)
+    end
+end
+
+_ayc_canonical_endpoint(b, lengths, periodic) =
+    ntuple(d -> periodic[d] ? mod(b[d], lengths[d]) : b[d], Val(3))
 
 """
     adaptive_yee_deposit_current(coupling, paths; stationary_charge=nothing)
@@ -452,7 +510,7 @@ function adaptive_yee_deposit_current(
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
     for path in paths
         a, b, q = path.start, path.finish, path.charge
-        endpoint = ntuple(d -> periodic[d] ? mod(b[d], lengths[d]) : b[d], 3)
+        endpoint = _ayc_canonical_endpoint(b, lengths, periodic)
         if iszero(q)
             _camr_locate(coupling.mesh, a)
             _camr_locate(coupling.mesh, endpoint)

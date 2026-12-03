@@ -154,10 +154,30 @@ each virtual edge chain against the corresponding nodal endpoint weights. This g
 continuity at wall nodes, hanging nodes and periodic seams. A stationary
 nodal background can be supplied at both endpoints.
 
-`adaptive_yee_gather_electric` evaluates the same interpolating edge field.
-Pairing its path integral with the particle macrocharge gives the per-path
-current paired with those electric cochains. This is compatible with the
-field step's midpoint-cochain work measurement.
+`adaptive_yee_gather_electric(coupling, e, point)` evaluates the same
+interpolating edge field at a point.
+`adaptive_yee_gather_electric(coupling, e, path)` takes an
+`AdaptiveYeeTrajectory` and returns the exact Cartesian electric field
+averaged along its straight path. It uses the unwrapped periodic
+displacement `Δx = map(-, path.finish, path.start)`. On each piece of the
+deposition traversal, the Whitney field is affine. The midpoint value
+therefore gives the exact average on that piece, weighted by its fraction
+of the original path. The path traversal selects a single trace when a
+piece lies on a shared tetrahedron or coarse/fine face. The tangential
+field agrees across that face, while the Cartesian average can include
+the selected normal trace. A stationary path uses the canonical point
+gather, including its trace convention at an interface.
+
+For the piece's endpoint barycentric weights `a` and `b`,
+the midpoint Whitney factor of virtual edge `(i, j)` dotted with the
+piece displacement is `a[i]*b[j] - a[j]*b[i]`. The gather checks its
+averaged field against the exact contraction of these deposition weights
+with the same lifted edge cochains during the same traversal. It checks
+`Δx · E_avg` even when the trajectory has zero macrocharge. For any
+macrocharge `q`, the result obeys `q * (Δx · E_avg) = eᵀ impulse` for the
+same path's deposited impulse. A stationary path gives zero work. The
+average is compatible with the field step's midpoint-cochain work.
+
 `adaptive_yee_gather_magnetic` uses a Raviart–Thomas reconstruction on the
 same fan. It shares normal flux across face tiles, commutes with the lifted
 electric curl, and distributes each leaf's divergence by tetrahedron volume.
@@ -185,7 +205,10 @@ budget = adaptive_maxwell_diagnostics(model)
 ```
 
 The path and field identities have source-level review. Runtime, convergence
-and measured resource costs still require qualification.
+and measured resource costs still require qualification. Orbit checks should
+compare a direct affine-field integral and a separately assembled impulse,
+exercise nonuniform intersections, signed periodic windings, exact shared-face
+traces and stationary paths, and verify rejection of invalid endpoints.
 
 ## Global source substeps
 
