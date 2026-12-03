@@ -165,8 +165,9 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
     elseif policy === :full_time_endpoint
         work.schedule isa _EMPICCoupledSchedule &&
             work.schedule.radiation === nothing &&
-            inner.shape isa Union{CIC,TSC} ||
-            throw(ArgumentError("full-time endpoint collisions require smooth CIC/TSC coupled EMPIC"))
+            inner.shape isa Union{CIC,TSC} || throw(
+            ArgumentError("full-time endpoint collisions require smooth CIC/TSC coupled EMPIC"),
+        )
     else
         throw(ArgumentError("unknown collisional EMPIC velocity policy: $policy"))
     end
@@ -236,7 +237,8 @@ function CollisionalEMPICStepper(
     logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
         throw(ArgumentError("CollisionalEMPICStepper requires Xoshiro or MersenneTwister"))
-    collision_velocity_policy === :full_time_endpoint && !(rng isa Random.Xoshiro) &&
+    collision_velocity_policy === :full_time_endpoint &&
+        !(rng isa Random.Xoshiro) &&
         throw(ArgumentError("full-time endpoint Coulomb requires Random.Xoshiro"))
     _validate_collisional_rng(rng)
     _validate_checkpoint_configuration((species = species,), inner, (rng,))
@@ -474,9 +476,10 @@ function set_empic_schedule!(
         st.phase === :ready && _validate_collisional_empic_boundary(st)
         schedule = _empic_collection(st.inner).schedule
         (
-            (st.collision_velocity_policy === :integer_endpoint &&
-             schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule}) ||
-            (_collisional_empic_fulltime(st) && schedule isa _EMPICCoupledSchedule)
+            (
+                st.collision_velocity_policy === :integer_endpoint &&
+                schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule}
+            ) || (_collisional_empic_fulltime(st) && schedule isa _EMPICCoupledSchedule)
         ) || throw(
             ArgumentError(
                 "changing proposals requires dividing, persistent-event or full-time endpoint collisions",
@@ -871,8 +874,7 @@ function electromagnetic_diagnostics(st::CollisionalEMPICStepper, species::Abstr
         _validate_collisional_empic_boundary(st)
         clock =
             (_collisional_empic_persistent(st) || _collisional_empic_fulltime(st)) ?
-            (collision_public_time = st.source_time,) :
-            (source_time = st.source_time,)
+            (collision_public_time = st.source_time,) : (source_time = st.source_time,)
         result = merge(
             electromagnetic_diagnostics(st.inner, st.species),
             (split_policy = st.split,),

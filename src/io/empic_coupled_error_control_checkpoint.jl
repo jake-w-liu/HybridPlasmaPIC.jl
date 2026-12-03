@@ -87,7 +87,9 @@ function _ec_checkpoint_phase(wire, ::Type{T}, coefficients, endpoint_coulomb) w
     coulomb isa Union{Nothing,_EMPICEndpointCoulombLedger} ||
         throw(ArgumentError("coupled saved endpoint Coulomb transfer type differs"))
     return _EMPICCoupledPhase{T}(
-        Tuple(getproperty(wire, k) for k in _EC_PHASE_KEYS)..., radiation, coulomb,
+        Tuple(getproperty(wire, k) for k in _EC_PHASE_KEYS)...,
+        radiation,
+        coulomb,
     )
 end
 function _ec_checkpoint_context(st, g, s, populations, coefficients, endpoint_coulomb)
@@ -180,7 +182,8 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     populations = _validate_empic_collection_checkpoint_envelope(s, st, g, 4)
     # The constructor only allocates/adopts saved scalar policy; no init/solve/
     # projection is invoked. Incoming primaries are copied verbatim to context.
-    context = _ec_checkpoint_context(st, g, s, populations, schedule.radiation, schedule.endpoint_coulomb)
+    context =
+        _ec_checkpoint_context(st, g, s, populations, schedule.radiation, schedule.endpoint_coulomb)
     populations = _ec_snapshot_check(context, (species = s.species, fields = s.fields))
     context.collection.schedule.phase = phase
     context.collection.initialized[] = s.initialized

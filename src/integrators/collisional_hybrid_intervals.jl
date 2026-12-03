@@ -33,7 +33,13 @@ function _collisional_interval_mode()
 end
 
 function _collisional_interval_record(
-    ::Type{T}, opening, closing, step, previous, dt, source,
+    ::Type{T},
+    opening,
+    closing,
+    step,
+    previous,
+    dt,
+    source,
 ) where {T<:Union{Float32,Float64}}
     start_time, end_time = opening::T, closing::T
     previous_dt, step_dt = previous::T, dt::T
@@ -66,8 +72,15 @@ function _collisional_interval_candidate(
     opening = inner.time[]
     closing > opening ||
         throw(ArgumentError("variable collisional hybrid public time cannot advance"))
-    record =
-        _collisional_interval_record(T, opening, closing, step, inner.last_dt[], dt, history.elapsed)
+    record = _collisional_interval_record(
+        T,
+        opening,
+        closing,
+        step,
+        inner.last_dt[],
+        dt,
+        history.elapsed,
+    )
     runs = history.runs
     extend = !isempty(runs) && isequal(last(runs).dt, dt)
     count = extend ? Base.checked_add(last(runs).count, 1) : 1
@@ -89,8 +102,9 @@ end
 
 _collisional_restore_intervals!(::Nothing, saved) = nothing
 function _collisional_restore_intervals!(history::_CollisionalHybridIntervals, saved)
-    saved isa NamedTuple ||
-        throw(ArgumentError("variable collisional hybrid rollback requires its opening interval history"))
+    saved isa NamedTuple || throw(
+        ArgumentError("variable collisional hybrid rollback requires its opening interval history"),
+    )
     runs = saved.runs
     resize!(runs, saved.count)
     saved.tail === nothing || (runs[end] = saved.tail)

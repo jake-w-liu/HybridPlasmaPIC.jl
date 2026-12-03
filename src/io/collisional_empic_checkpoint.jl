@@ -106,7 +106,10 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
     return merge(work_state, (last_initial_work = deepcopy(initial_work),))
 end
 
-function _validate_collisional_empic_fulltime_replay(st::CollisionalEMPICStepper{D,T}, saved) where {D,T}
+function _validate_collisional_empic_fulltime_replay(
+    st::CollisionalEMPICStepper{D,T},
+    saved,
+) where {D,T}
     previous_rng = saved.source_rng_before
     inner = saved.inner
     if iszero(saved.source_count)
@@ -132,16 +135,22 @@ function _validate_collisional_empic_fulltime_replay(st::CollisionalEMPICStepper
     end
     _validate_collisional_rng_pair(previous_rng, saved.rng, "full-time Coulomb checkpoint witness")
     _validate_checkpoint_configuration(
-        (saved = inner, live = st.species, workspace = st.workspace, rngs = (st.rng, st.candidate_rng)),
+        (
+            saved = inner,
+            live = st.species,
+            workspace = st.workspace,
+            rngs = (st.rng, st.candidate_rng),
+        ),
         st.inner,
         (previous_rng,),
     )
     particles = [_checkpoint_species(deepcopy(record), Val(D), T) for record in before]
     observed = deepcopy(previous_rng)
     _collisional_empic_scatter!(st, particles, inner.last_dt; rng = observed)
-    _ec_species_records_equal(inner.species, particles) &&
-        all(name -> isequal(getfield(observed, name), getfield(saved.rng, name)), fieldnames(typeof(observed))) ||
-        throw(ArgumentError("full-time Coulomb velocity or RNG transition differs from replay"))
+    _ec_species_records_equal(inner.species, particles) && all(
+        name -> isequal(getfield(observed, name), getfield(saved.rng, name)),
+        fieldnames(typeof(observed)),
+    ) || throw(ArgumentError("full-time Coulomb velocity or RNG transition differs from replay"))
     return nothing
 end
 
@@ -307,7 +316,13 @@ function _restore_checkpoint_state!(st::CollisionalEMPICStepper, species::Abstra
         opening = saved.source_rng_before
         opening isa Union{Nothing,typeof(st.rng)} ||
             throw(ArgumentError("full-time Coulomb opening RNG has the wrong algorithm"))
-        _restore_empic_coupled_checkpoint!(st.inner, st.species, saved.inner, st.grid; endpoint_owner = true)
+        _restore_empic_coupled_checkpoint!(
+            st.inner,
+            st.species,
+            saved.inner,
+            st.grid;
+            endpoint_owner = true,
+        )
     else
         _restore_checkpoint_state!(st.inner, st.species, saved.inner)
     end

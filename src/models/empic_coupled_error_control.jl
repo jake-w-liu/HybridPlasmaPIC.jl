@@ -30,10 +30,8 @@ const _EC_PHASE_KEYS = (
     :costs,
     :report,
 )
-const _EMPICEndpointCoulombTransfer = @NamedTuple{
-    energy::_EMPICCoupledQ,
-    momentum::NTuple{3,_EMPICCoupledQ},
-}
+const _EMPICEndpointCoulombTransfer =
+    @NamedTuple{energy::_EMPICCoupledQ, momentum::NTuple{3,_EMPICCoupledQ}}
 const _EMPICEndpointCoulombLedger = @NamedTuple{
     previous::_EMPICEndpointCoulombTransfer,
     last::_EMPICEndpointCoulombTransfer,
@@ -47,13 +45,16 @@ _ec_add_coulomb(a, b) = (energy = a.energy + b.energy, momentum = map(+, a.momen
 _ec_coulomb_total(::Nothing) = _ec_zero_coulomb()
 _ec_coulomb_total(ledger::_EMPICEndpointCoulombLedger) = ledger.total
 function _ec_endpoint_coulomb_transfer(before, after)
-    length(before) == length(after) || throw(DimensionMismatch("endpoint Coulomb species count differs"))
+    length(before) == length(after) ||
+        throw(DimensionMismatch("endpoint Coulomb species count differs"))
     energy = zero(_EMPICCoupledQ)
     momentum = (energy, energy, energy)
     Q = _exact_rational
     for (a, b) in zip(before, after)
-        _ec_identical((a.x, a.weight, a.id, a.tag, a.q, a.m), (b.x, b.weight, b.id, b.tag, b.q, b.m)) ||
-            throw(ArgumentError("endpoint Coulomb changed nonvelocity particle data"))
+        _ec_identical(
+            (a.x, a.weight, a.id, a.tag, a.q, a.m),
+            (b.x, b.weight, b.id, b.tag, b.q, b.m),
+        ) || throw(ArgumentError("endpoint Coulomb changed nonvelocity particle data"))
         mass = Q(a.m)
         for i in eachindex(a.weight)
             factor = mass * Q(a.weight[i])
@@ -1303,7 +1304,11 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
     end
     if schedule.endpoint_coulomb
         es isa EMPIC && !es.relativistic && all(es.collection.mobile) && radiation === nothing ||
-            throw(ArgumentError("endpoint Coulomb requires an all-mobile nonrelativistic EMPIC controller"))
+            throw(
+                ArgumentError(
+                    "endpoint Coulomb requires an all-mobile nonrelativistic EMPIC controller",
+                ),
+            )
     end
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
@@ -1363,7 +1368,8 @@ function _ec_configuration(
     schedule = es.collection.schedule
     radiation = schedule.radiation
     radiation === nothing || return merge(configuration, (radiation = radiation,))
-    return schedule.endpoint_coulomb ? merge(configuration, (endpoint_coulomb = true,)) : configuration
+    return schedule.endpoint_coulomb ? merge(configuration, (endpoint_coulomb = true,)) :
+           configuration
 end
 function _ec_bind_radiation!(es, coefficients)
     schedule = es.collection.schedule
@@ -1671,7 +1677,9 @@ function _ec_initialize_fields!(stage::EMPIC1D, meter)
     return stage
 end
 function _empic_coupled_init!(
-    es::Union{EMPIC,EMPIC1D}, species::AbstractVector; endpoint_owner = false,
+    es::Union{EMPIC,EMPIC1D},
+    species::AbstractVector;
+    endpoint_owner = false,
 )
     work = es.collection
     schedule = work.schedule
@@ -1961,7 +1969,10 @@ function _ec_sum_work(intervals, kind, radiation)
     return merge(work, (radiation = transfer,))
 end
 function _empic_coupled_step!(
-    es::Union{EMPIC,EMPIC1D}, species::AbstractVector, dt::Real; endpoint = nothing,
+    es::Union{EMPIC,EMPIC1D},
+    species::AbstractVector,
+    dt::Real;
+    endpoint = nothing,
 )
     work = es.collection
     schedule = work.schedule
@@ -2160,7 +2171,8 @@ function _empic_coupled_step!(
             _collisional_empic_coupled_candidate!(endpoint, work.staged, duration)
             previous = _ec_coulomb_total(original.coulomb)
             transfer = _ec_endpoint_coulomb_transfer(last(intervals).high.species, work.staged)
-            coulomb = (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
+            coulomb =
+                (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
         end
         _ec_report_cells(report) == meter.report_cells ||
             throw(ArgumentError("coupled report-cell reservation differs"))
