@@ -68,13 +68,19 @@ Markdown links and anchors passed the source check.
 [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47203379131).
 [Eight-rank job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959/job/144535208641).
 [Timed-out qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Revised qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
-The later `537efb81` suite also covers the Coulomb endpoint, variable hybrid
-clock, finite pencil antenna, and the Yee tensor source. Its CI group 13
-runs the original gathered-storage tests on both Julia versions.
-[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406).
-The exact formatter and Julia 1.12 group 11 passed. That compiler run
-reported 85 findings overall and zero in package locations.
-[Minimum-Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
+GitHub and local `main` advanced to `537efb81` after all 38 qualification
+jobs passed. This revision covers the Coulomb endpoint, variable hybrid
+clock, finite pencil antenna and Yee tensor source. Its group 13 runs the
+original gathered-storage tests on both Julia versions. Minimum-Julia
+group 11 reported 85 findings overall and zero in package locations.
+The checkout passed the relative-link scan for all 1,941 Markdown links
+and anchors, and the merged qualification branch was retired.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47210293525) · [Minimum-Julia compiler job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
+
+The following candidate `7b5a6695` carries the wall, inflow, heat, vacuum
+dielectric and hosted workflow changes. The normal matrix has 41 jobs,
+including independent real-MPI and distributed FFT jobs.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
