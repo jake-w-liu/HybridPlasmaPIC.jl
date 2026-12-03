@@ -950,7 +950,11 @@ EM and comparative campaigns remain in the
   Persistent nondividing schedules and sampled-state adaptive limits now have
   a separate source implementation and complete schema3/policy2 restart.
   [Contract and pending acceptance](docs/EMPIC_SPECIES_IMPLEMENTATION.md#persistent-nondividing-species-schedules).
-  Full coupled error control and backend/collision/boundary integrations remain open.
+  The projected Euler–Heun controller owns full-time periodic CIC/TSC
+  states. The staged `PlanarNGPEMPICStepper` adds synchronous D1 NGP events,
+  exact charge-jump work and raw/archive replay. Nominal NGP deadlines,
+  broader source and backend intersections, independent accuracy and
+  resource qualification remain open. [Controller scope](docs/EMPIC_COUPLED_ERROR_CONTROL.md).
 - Collision/field composition covers fixed-step, first-order `HybridStepper`
   runs with ideal isothermal/evolving scalar electrons, S1/S2 transport or S3b
   original-quotient isotropic or field-aligned scalar conduction on the CPU

@@ -255,7 +255,10 @@ function init!(st::PlanarNGPEMPICStepper{T}, species::AbstractVector = st.specie
         target = _empic_collection_charge_target(inner, _empic_collection(inner), charges)
         rho = _empic1d_ngp_materialize(T, inventory.charge, target)
         stage = _ec_new_stage(inner)
-        foreach(copyto!, _empic_collection_seed_fields(stage), _empic_collection_seed_fields(inner))
+        seeds = _empic_collection_seed_fields(inner)
+        all(a -> all(isfinite, a), seeds) ||
+            throw(ArgumentError("persistent NGP full-time seed fields must be finite"))
+        foreach(copyto!, _empic_collection_seed_fields(stage), seeds)
         copyto!(stage.rho_n, rho)
         _ec_initialize_fields!(stage, meter)
         fields = _ec_copy_fields(_empic_physical_fields(stage))

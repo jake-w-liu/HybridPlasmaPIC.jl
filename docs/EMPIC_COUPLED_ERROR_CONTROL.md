@@ -364,7 +364,7 @@ This entry point owns the macro edge and adaptive interval hint.
 
 ## Persistent synchronous planar NGP
 
-`HybridPlasmaPIC.PlanarNGPEMPICStepper(grid, species; error_control)` owns a
+`PlanarNGPEMPICStepper(grid, species; error_control)` owns a
 complete synchronous planar NGP phase. Use the same
 `:ngp_planar_one_sided_v1` proposal as the one-shot and macro operations.
 Seed `state.inner.Ex`, `state.inner.Ey` and `state.inner.Bz` with the desired
