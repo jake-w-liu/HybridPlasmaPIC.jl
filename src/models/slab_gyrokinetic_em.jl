@@ -405,7 +405,10 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_SlabEMAmpereOperator, x::Vector{
 end
 
 function _sg_em_solve!(
-    em::_SlabGyroEM{T}, st, velocity; skin::Bool
+    em::_SlabGyroEM{T},
+    st,
+    velocity;
+    skin::Bool,
 ) where {T<:Union{Float32,Float64}}
     _sg_em_current!(em, st, velocity)
     source_norm = maximum(abs, em.current)

@@ -814,7 +814,8 @@ function _ams_regrid_charge!(next, next_coupling, model; transfer_prescribed = t
             end
         end
     end
-    !transfer_prescribed || sum(next._charge) == sum(model._charge) ||
+    !transfer_prescribed ||
+        sum(next._charge) == sum(model._charge) ||
         throw(ArgumentError("adaptive Maxwell regrid changed a free charge inventory"))
     if material === nothing
         old_material === nothing ||

@@ -129,12 +129,10 @@ function cold_core(;
     basis = _legendre(z, d) .* transpose(right)
     volume = [i > j && isodd(i - j) ? 2right[i] * right[j] : 0.0 for i = 1:d, j = 1:d]
     central = [
-        (right[i] * conj(right[j]) - left[i] * conj(left[j])) / 2 - volume[i, j]
-        for i = 1:d, j = 1:d
+        (right[i] * conj(right[j]) - left[i] * conj(left[j])) / 2 - volume[i, j] for i = 1:d,
+        j = 1:d
     ]
-    penalty = [
-        (right[i] * conj(right[j]) + left[i] * conj(left[j])) / 2 for i = 1:d, j = 1:d
-    ]
+    penalty = [(right[i] * conj(right[j]) + left[i] * conj(left[j])) / 2 for i = 1:d, j = 1:d]
     off = vt * sqrt.(1:nx-1)
     velocity = SymTridiagonal(zeros(nx), off)
     ve = eigen(velocity)

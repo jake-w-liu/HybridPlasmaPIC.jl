@@ -1037,8 +1037,9 @@ function _sg_local_residual!(st)
         sum(i -> abs(data.action[i] - (_exact_rational(w.rho[i]) - mean)), eachindex(w.rho)) / n
     st.electromagnetic === nothing && return represented
     source = w.rho_exact
-    source === nothing &&
-        throw(ArgumentError("gyrokinetic electromagnetic residual requires the exact charge source"))
+    source === nothing && throw(
+        ArgumentError("gyrokinetic electromagnetic residual requires the exact charge source"),
+    )
     source_mean = sum(source) / n
     original = sum(i -> abs(data.action[i] - (source[i] - source_mean)), eachindex(source)) / n
     return max(represented, original)
@@ -1402,7 +1403,8 @@ function _sg_source_norm(st, source_scale)
 end
 
 function _sg_solve_local_polarization!(
-    st::SlabGyrokineticPIC{T}, source_scale
+    st::SlabGyrokineticPIC{T},
+    source_scale,
 ) where {T<:Union{Float32,Float64}}
     Q = _exact_rational
     data, w = st.polarization, st.work
