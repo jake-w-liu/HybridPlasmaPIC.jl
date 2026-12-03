@@ -1,8 +1,9 @@
 const _AYHYM_CHECKPOINT_FIELDS = (:integrator, :schema_version, :policy, :configuration, :phase)
-const _AYHYM_PHASE_FIELDS =
-    (:time, :step, :magnetic, :electric, :ions, :paths, :current, :receipt, :previous)
+const _AYHYM_COMMON_PHASE_FIELDS =
+    (:time, :step, :magnetic, :electric, :ions, :paths, :current, :receipt)
+const _AYHYM_PHASE_FIELDS = (_AYHYM_COMMON_PHASE_FIELDS..., :previous)
 const _AYHYM_PATH_PHASE_FIELDS =
-    (Base.front(_AYHYM_PHASE_FIELDS)..., :ion_charge_density, :live_leaf_charge, :previous)
+    (_AYHYM_COMMON_PHASE_FIELDS..., :ion_charge_density, :live_leaf_charge, :previous)
 const _AYHYM_CHECKPOINT_POLICY = :periodic_prescribed_density_latest_transition_v1
 const _AYHYM_PATH_CHECKPOINT_POLICY = :periodic_path_density_latest_transition_v1
 
