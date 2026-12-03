@@ -238,7 +238,9 @@ ion force.
 [Source phase and restart](docs/ANTENNA_HYBRID.md). On native MPI pencils,
 `distributed_hybrid(...; antenna=...)` accepts a fixed or timed Fourier
 mode with an optional finite reciprocal reservoir. Repartitioned restart
-preserves the represented curl and replays the reservoir work.
+preserves the represented curl and replays the reservoir work. Both
+reservoir implementations accept optional constant power on the accepted
+source clock.
 [Distributed antenna](docs/DISTRIBUTED_HYBRID_ANTENNA.md).
 The standalone `advance_electron_pressure!` remains a forward-Euler building
 block; it does not provide the coupled stepper's validation or rollback.

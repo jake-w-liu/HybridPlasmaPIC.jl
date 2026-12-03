@@ -65,7 +65,8 @@ The subsequent `e7c3436d` candidate partitions the MPI smoke phases. Its
 eight-rank job passed the core and pressure smoke suites and the core and
 metadata FFT suites. All 36 qualification jobs passed, and GitHub and
 local `main` were fast-forwarded to that exact revision. Its 1,934 relative
-Markdown links and anchors passed the source check.
+Markdown links and anchors passed the source check. The separate main
+push passed all 36 jobs.
 [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47203379131).
 [Eight-rank job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959/job/144535208641).
 [Timed-out qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47174016021) · [Revised qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959).
@@ -96,6 +97,20 @@ cold-leaf conduction, sampled NGP calendar and temperature schedule.
 The direct physics, restart and performance campaigns for these new
 paths remain open.
 [Source preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804241) · [Hosted formatting](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220804187).
+The fixed-ring checkpoint now passes its concrete slab model and pair
+policy into the canonical replay. The revised snapshot `273fb946`
+passed 286 existing assertions per runtime. JET reported 84 findings on
+Julia 1.12.7 and 75 on Julia 1.13.4, with zero package-located findings
+in each job. The new equal-ring exchange still needs direct physics
+and continuation checks.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680189255) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47225950971/job/144680188624).
+Serial Open Hall now stages affine prescribed heat on the accepted
+dyadic RK4 clock and replays the latest signed heat split. Serial and
+native pencil antennas stage constant-power reservoir replenishment.
+Adaptive Hall heat now stages periodic Cartesian tensor transport on
+exact leaf overlaps. These implementations have source review.
+Their direct runtime, replay and resource gates remain open.
+[Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#constant-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
