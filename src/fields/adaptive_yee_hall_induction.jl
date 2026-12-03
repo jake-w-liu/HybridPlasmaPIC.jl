@@ -120,19 +120,36 @@ function adaptive_yee_hall_induction(
     magnetic::AbstractVector,
     ion_charge_density,
 )
-    topology = operator.topology
-    hodge = operator._hodge
-    b = _ayt_values(magnetic, length(topology.faces))
-    all(i -> hodge.free_faces[i] || iszero(b[i]), eachindex(b)) ||
+    b = _ayhi_magnetic_values(operator, magnetic)
+    inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
+    return _ayhi_induction(operator, b, inverse_density)
+end
+
+function _ayhi_magnetic_values(operator::AdaptiveYeeHallInduction, magnetic::AbstractVector)
+    b = _ayt_values(magnetic, length(operator.topology.faces))
+    free = operator._hodge.free_faces
+    all(i -> free[i] || iszero(b[i]), eachindex(b)) ||
         throw(ArgumentError("adaptive Hall PEC requires zero normal magnetic flux"))
-    density = _amv_leaf_values(ion_charge_density, length(topology.addresses), "ion charge density")
+    return b
+end
+
+function _ayhi_inverse_density(operator::AdaptiveYeeHallInduction, ion_charge_density)
+    density = _amv_leaf_values(
+        ion_charge_density,
+        length(operator.topology.addresses),
+        "ion charge density",
+    )
     all(>(zero(_CompositeQ)), density) ||
         throw(ArgumentError("adaptive Hall requires strictly positive ion charge density"))
+    return map(inv, density)
+end
 
+function _ayhi_induction(operator::AdaptiveYeeHallInduction, b, inverse_density)
+    topology, hodge = operator.topology, operator._hodge
     magnetic_dual = _ayh_apply(hodge.magnetic, b)
     current_load = _amv_adjoint_curl_rows(operator, magnetic_dual)
     current = _ayhi_edge_solve(operator, current_load, "Ampère current")
-    hall_load = _ayhi_load(operator, current, b, map(inv, density))
+    hall_load = _ayhi_load(operator, current, b, inverse_density)
     electric = _ayhi_edge_solve(operator, hall_load, "electric Hall load")
     magnetic_rate = map(-, adaptive_yee_curl(topology, electric))
     divergence_rate = adaptive_yee_divergence(topology, magnetic_rate)
@@ -156,4 +173,156 @@ function adaptive_yee_hall_induction(
         hall_work,
         magnetic_energy_rate,
     )
+end
+
+_ayhi_maxabs(values) = maximum(abs, values; init = zero(_CompositeQ))
+
+function _ayhi_midpoint_result(
+    operator::AdaptiveYeeHallInduction,
+    before,
+    after,
+    electric,
+    inverse_density,
+    dt,
+    tolerance,
+    iterations,
+)
+    topology, hodge = operator.topology, operator._hodge
+    magnetic_energy_before = _amv_square_sum(hodge.magnetic, before) / 2
+    if iszero(dt)
+        magnetic_energy_after = magnetic_energy_before
+        energy_change = residual_work = applied_magnetic_work = midpoint_hall_work =
+            max_residual = zero(_CompositeQ)
+        spatial_evaluations = 0
+    else
+        exact_electric = _ayt_values(electric, length(topology.edges))
+        _amv_pec(hodge, exact_electric, after)
+        adaptive_yee_divergence(topology, after) == adaptive_yee_divergence(topology, before) ||
+            throw(ArgumentError("adaptive Hall midpoint changed magnetic divergence"))
+
+        # Reconstruct and reevaluate the original equation from the accepted
+        # endpoints. The Picard evaluation and its convergence flag are scratch.
+        h = _exact_rational(dt)
+        increment = after - before
+        increment == -h * adaptive_yee_curl(topology, exact_electric) ||
+            throw(ArgumentError("adaptive Hall midpoint changed the accepted curl increment"))
+        midpoint = (before + after) / 2
+        original = _ayhi_induction(operator, midpoint, inverse_density)
+        residual = increment - h * original.magnetic_rate
+        max_residual = _ayhi_maxabs(residual)
+        max_residual <= tolerance ||
+            throw(ErrorException("adaptive Hall midpoint failed the fresh residual check"))
+
+        magnetic_energy_after = _amv_square_sum(hodge.magnetic, after) / 2
+        energy_change = magnetic_energy_after - magnetic_energy_before
+        midpoint_dual = _ayh_apply(hodge.magnetic, midpoint)
+        residual_work = _ayh_dot(midpoint_dual, residual)
+        applied_magnetic_work = -h * _ayh_dot(original.current_load, exact_electric)
+        midpoint_hall_work = h * original.hall_work
+        iszero(midpoint_hall_work) &&
+            energy_change == residual_work == applied_magnetic_work ||
+            throw(ArgumentError("adaptive Hall midpoint violated its exact residual-work identity"))
+        spatial_evaluations = Base.checked_add(iterations, 1)
+    end
+    receipt = (;
+        dt,
+        iterations,
+        spatial_evaluations,
+        max_residual,
+        tolerance,
+        magnetic_energy_before,
+        magnetic_energy_after,
+        energy_change,
+        applied_magnetic_work,
+        residual_work,
+        midpoint_hall_work,
+    )
+    return (; magnetic = after, electric, receipt)
+end
+
+"""
+    adaptive_yee_hall_midpoint(operator, magnetic, ion_charge_density, dt;
+                               atol, rtol, max_iterations)
+
+Return a pure bounded midpoint magnetic step on a fixed adaptive Yee mesh.
+The returned `electric` is the stored IEEE edge field used for the update.
+The returned `magnetic` is the exact face cochain after applying its curl.
+Set an absolute tolerance in face-flux units, a dimensionless relative
+tolerance in `[0, 1)`, and a positive Int-sized Picard budget with room for
+one final spatial evaluation. Acceptance uses the original face equation
+and an independently recomputed magnetic residual-work receipt. A true zero
+duration returns the input flux in detached exact storage.
+"""
+function adaptive_yee_hall_midpoint(
+    operator::AdaptiveYeeHallInduction{T},
+    magnetic::AbstractVector,
+    ion_charge_density,
+    dt::Real;
+    atol::_AycScalar,
+    rtol::_AycScalar,
+    max_iterations::Integer,
+) where {T}
+    _amv_mode(T)
+    isfinite(dt) && dt >= 0 ||
+        throw(ArgumentError("adaptive Hall midpoint requires finite nonnegative dt"))
+    stored_dt = _validated_nonnegative_dt(T, dt; name = "adaptive Hall midpoint")
+    iszero(dt) || !iszero(stored_dt) ||
+        throw(ArgumentError("adaptive Hall midpoint nonzero dt must survive conversion"))
+    isfinite(atol) && atol >= 0 && isfinite(rtol) && 0 <= rtol < 1 ||
+        throw(ArgumentError("adaptive Hall midpoint requires finite atol >= 0 and 0 <= rtol < 1"))
+    1 <= max_iterations < typemax(Int) ||
+        throw(ArgumentError("adaptive Hall midpoint iteration limit must be in 1:(typemax(Int)-1)"))
+    limit = Int(max_iterations)
+
+    before = collect(_ayhi_magnetic_values(operator, magnetic))
+    inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
+    tolerance = _exact_rational(atol) + _exact_rational(rtol) * _ayhi_maxabs(before)
+    electric = zeros(T, length(operator.topology.edges))
+    if iszero(stored_dt)
+        return _ayhi_midpoint_result(
+            operator,
+            before,
+            before,
+            electric,
+            inverse_density,
+            stored_dt,
+            tolerance,
+            0,
+        )
+    end
+
+    h = _exact_rational(stored_dt)
+    proposed_electric = similar(electric)
+    for iteration = 1:limit
+        increment = -h * adaptive_yee_curl(operator.topology, electric)
+        midpoint = before + increment / 2
+        trial = _ayhi_induction(operator, midpoint, inverse_density)
+        residual = increment - h * trial.magnetic_rate
+        if _ayhi_maxabs(residual) <= tolerance
+            return _ayhi_midpoint_result(
+                operator,
+                before,
+                before + increment,
+                electric,
+                inverse_density,
+                stored_dt,
+                tolerance,
+                iteration,
+            )
+        end
+
+        iteration == limit && break
+        changed = false
+        for i in eachindex(electric)
+            value = _from_exact(T, trial.electric[i])
+            isfinite(value) || throw(
+                OverflowError("adaptive Hall midpoint electric edge $i overflows $T"),
+            )
+            proposed_electric[i] = value
+            changed |= value != electric[i]
+        end
+        changed || throw(ErrorException("adaptive Hall midpoint Picard stagnated above tolerance"))
+        electric, proposed_electric = proposed_electric, electric
+    end
+    throw(ErrorException("adaptive Hall midpoint did not converge within its iteration limit"))
 end

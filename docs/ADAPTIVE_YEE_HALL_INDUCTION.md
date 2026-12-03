@@ -63,19 +63,79 @@ The result contains the exact `current`, `current_load`, `electric`,
 finite IEEE Float32/64 inputs are read as exact stored values. The result
 remains rational for the caller to use.
 
-For an exactly solved midpoint relation `b_new − b_old = h ḃ(b_mid)` with
-`b_mid = (b_new + b_old)/2`, this pairing gives preservation of
-`bᵀ M2 b / 2`. That identity concerns the exact midpoint equation. A
-future time integrator owns convergence, admissible trial states, publication
-roundoff and accepted-state divergence and energy receipts. Coupled ion motion
-requires its own deposition, force and work pairing.
+## Bounded midpoint step
+
+`adaptive_yee_hall_midpoint(operator, magnetic, ion_charge_density, dt;
+atol, rtol, max_iterations)` returns a new exact face cochain, the applied
+IEEE edge field and a receipt. The three keyword arguments are required.
+`atol` is a finite nonnegative absolute tolerance in face-flux units, and
+`rtol` is a finite dimensionless tolerance in `[0, 1)`. The limit
+`atol + rtol*maximum(abs, b_old)` remains fixed throughout the solve.
+It applies to the infinity norm of the original face-flux residual, including
+at coarse/fine interfaces. Both tolerances may be zero to require the exact
+midpoint equation.
+
+`dt` must be finite and nonnegative before conversion to the mesh IEEE
+type. A positive input must stay positive and finite after conversion.
+Positive subnormal intervals that survive conversion are admitted because
+the half interval in the midpoint algebra is exact. Both signs of zero
+return a detached exact copy of the input flux and a zero applied edge
+field. This zero step validates the coefficients and PEC data, reports the
+original energy at both endpoints and performs zero spatial evaluations.
+The receipt stores the converted interval, including the sign of zero.
+
+Use a positive integer `max_iterations` smaller than `typemax(Int)`, leaving
+room for one final evaluation. Picard iteration starts with zero applied
+edge field. At each trial, the edge field `e_T` is stored at the mesh
+precision. Form the exact candidate and midpoint from the original flux
+
+```text
+b_new = b_old - h*C*exact(e_T)
+b_mid = (b_old + b_new)/2
+r     = b_new - b_old - h*f(b_mid)
+```
+
+where `h` is the exact stored interval and `f` is the spatial Hall
+tendency. If the face residual exceeds the limit, round the original Hall
+electric field at that midpoint to form the next edge iterate. A rounded
+overflow, unchanged edge iterate above tolerance or exhausted budget
+rejects the call. Every candidate uses one curl from the original flux and
+a shared edge field across incident faces. This preserves the exact
+divergence and PEC constraints and bounds trial denominators by the original
+flux and stored interval and edge values. A successful return carries the
+exact rational face vector for subsequent updates. The caller's arrays
+remain untouched on success and failure.
+
+After a trial first meets the tolerance, reconstruct the accepted midpoint
+from its two endpoints and evaluate the original Hall field again. Check
+the original proposal curl, face residual, PEC and every leaf's original
+divergence. The receipt records both endpoint energies, their signed change
+and the paired residual work in the same normalized magnetic energy units
+
+```text
+energy_change = ½ b_newᵀ M2 b_new - ½ b_oldᵀ M2 b_old
+residual_work = (M2 b_mid)ᵀ r
+applied_magnetic_work = -h (Cᵀ M2 b_mid)_freeᵀ exact(e_T)
+```
+
+Acceptance requires equality of all three exact numbers. The independently
+evaluated midpoint Hall work is zero. At nonzero tolerance the actual
+accepted energy change can have either sign. The reported `residual_work`
+accounts for that change, including the effect of the stored edge iterate.
+The receipt also includes `iterations`, `spatial_evaluations`,
+`max_residual` and the exact `tolerance`. Coupled ion motion requires
+its own deposition, force and work pairing.
 
 ## Qualification
 
 Source review covers the exact mass and cubature derivation, free-edge and PEC
-constraints, the curl-divergence identity and zero work. Executable qualification
-remains pending. It should exercise an independent tetrahedral integral and
-tiny dense mass solve, zero free-edge domains, current-free states, uniform
-whistler response, nonuniform positive density, and refined periodic and PEC
-interfaces against a uniform-fine reconstruction. Runtime and matched-accuracy
-cost are needed before adding a coupled time advance.
+constraints, curl-divergence and residual-work identities. Executable
+qualification remains pending. Spatial checks should exercise an independent
+tetrahedral integral and tiny dense mass solve, zero free-edge domains,
+current-free states, uniform whistler response, nonuniform positive density,
+and refined periodic and PEC interfaces against a uniform-fine reconstruction.
+Midpoint checks should compare an independent small exact residual, verify
+nonzero residual work at finite tolerance, and exercise signed zero,
+subnormal intervals, overflow, stagnation and limit rejection in both
+precisions. Temporal convergence, accepted-step resource costs and matched
+accuracy against a uniform-fine reference remain open.
