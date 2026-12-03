@@ -78,10 +78,17 @@ The checkout passed the relative-link scan for all 1,941 Markdown links
 and anchors, and the merged qualification branch was retired.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47210293525) · [Minimum-Julia compiler job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952862).
 
-The following candidate `7b5a6695` carries the wall, inflow, heat, vacuum
-dielectric and hosted workflow changes. The normal matrix has 41 jobs,
-including independent real-MPI and distributed FFT jobs.
-[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718).
+Candidate `7b5a6695` carries the wall, inflow, heat, vacuum dielectric
+and hosted workflow changes. The normal matrix has 41 jobs, including
+independent real-MPI and distributed FFT jobs. Minimum Julia reported
+88 whole-package JET findings against the existing maximum of 86. This
+candidate cannot be promoted. The eight-rank MPI smoke passed.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718) · [Minimum-Julia compiler gate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718/job/144622979411).
+The repaired source preflight passed all 286 existing assertions on
+Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
+with zero package-located reports on each runtime. The repaired batch
+requires normal full qualification before publication.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
