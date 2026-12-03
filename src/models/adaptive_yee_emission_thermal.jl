@@ -81,8 +81,9 @@ function _aep_thermal_patch(::Type{T}, patch, lengths) where {T}
         all(isfinite, interval) ||
             throw(ArgumentError("thermal inflow patch bounds must be finite"))
         lo, hi = map(Q, interval)
-        0 <= lo < hi <= limit ||
-            throw(ArgumentError("thermal inflow patch bounds must be strictly ordered within the face"))
+        0 <= lo < hi <= limit || throw(
+            ArgumentError("thermal inflow patch bounds must be strictly ordered within the face"),
+        )
         return (lo, hi)
     end
     full_face = map(limit -> (zero(limit), limit), limits)
@@ -94,8 +95,9 @@ function _aep_thermal_patch(::Type{T}, patch, lengths) where {T}
         nearest_hi = _from_exact(T, hi)
         lo_stored = Q(nearest_lo) > lo ? nearest_lo : nextfloat(nearest_lo)
         hi_stored = Q(nearest_hi) < hi ? nearest_hi : prevfloat(nearest_hi)
-        Q(lo_stored) <= Q(hi_stored) ||
-            throw(ArgumentError("thermal inflow patch has no strictly interior grid coordinate"))
+        Q(lo_stored) <= Q(hi_stored) || throw(
+            ArgumentError("thermal inflow patch has no strictly interior grid coordinate"),
+        )
         return (lo_stored, hi_stored)
     end
     widths = map(interval -> interval[2] - interval[1], bounds)
@@ -168,14 +170,23 @@ function _aep_thermal_birth(::Type{T}, seed, source, channel, draw, mass, topolo
     wall = source.side == 1 ? zero(T) : lengths[n]
     patch = get(source, :patch, nothing)
     position_a, position_b = if patch === nothing
-        (
-            _aep_thermal_face_position(T, rng, lengths[a]),
-            _aep_thermal_face_position(T, rng, lengths[b]),
-        )
+        (_aep_thermal_face_position(T, rng, lengths[a]), _aep_thermal_face_position(T, rng, lengths[b]))
     else
         (
-            _aep_thermal_patch_position(T, rng, patch.bounds[1][1], patch.widths[1], patch.interior[1]),
-            _aep_thermal_patch_position(T, rng, patch.bounds[2][1], patch.widths[2], patch.interior[2]),
+            _aep_thermal_patch_position(
+                T,
+                rng,
+                patch.bounds[1][1],
+                patch.widths[1],
+                patch.interior[1],
+            ),
+            _aep_thermal_patch_position(
+                T,
+                rng,
+                patch.bounds[2][1],
+                patch.widths[2],
+                patch.interior[2],
+            ),
         )
     end
     position = ntuple(d -> d == n ? wall : d == a ? position_a : position_b, 3)
