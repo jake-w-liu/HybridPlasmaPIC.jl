@@ -2,6 +2,20 @@ const _TAHMaterialWallTotals = NamedTuple{
     (:count, :impulse, :rounding),
     Tuple{NTuple{2,Int},NTuple{2,_TAHDriftPoint},NTuple{2,_CompositeQ}},
 }
+const _TAHThermalWallTotals = NamedTuple{
+    (:count, :impulse, :rounding, :heat),
+    Tuple{NTuple{2,Int},NTuple{2,_TAHDriftPoint},NTuple{2,_CompositeQ},NTuple{2,_CompositeQ}},
+}
+const _TAHRotatingWallTotals = NamedTuple{
+    (:count, :impulse, :rounding, :heat, :mechanical),
+    Tuple{
+        NTuple{2,Int},
+        NTuple{2,_TAHDriftPoint},
+        NTuple{2,_CompositeQ},
+        NTuple{2,_CompositeQ},
+        NTuple{2,_CompositeQ},
+    },
+}
 
 struct _TAHMaterialWallEvent{T}
     population::Int
@@ -13,7 +27,7 @@ struct _TAHMaterialHistory{T}
     phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
     wall::_TAHMaterialWallTotals
 
-    function _TAHMaterialHistory(
+    function _TAHMaterialHistory{T}(
         phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
         wall::_TAHMaterialWallTotals,
     ) where {T}
@@ -21,9 +35,62 @@ struct _TAHMaterialHistory{T}
     end
 end
 
+struct _TAHThermalMaterialWallEvent{T}
+    population::Int
+    marker::Int
+    contact::_TAHSpecularDriftEvent{T}
+    specific_ion_heat::_CompositeQ
+end
+
+struct _TAHThermalMaterialHistory{T}
+    phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
+    wall::_TAHThermalWallTotals
+
+    function _TAHThermalMaterialHistory{T}(
+        phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+        wall::_TAHThermalWallTotals,
+    ) where {T}
+        return new{T}(phases, wall)
+    end
+end
+
+struct _TAHRotatingMaterialHistory{T}
+    phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
+    wall::_TAHRotatingWallTotals
+
+    function _TAHRotatingMaterialHistory{T}(
+        phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+        wall::_TAHRotatingWallTotals,
+    ) where {T}
+        return new{T}(phases, wall)
+    end
+end
+
 mutable struct _TAHMaterialPolicy{T}
     const max_wall_contacts::Int
-    history::Union{Nothing,_TAHMaterialHistory{T}}
+    const thermal::Union{Nothing,_TAHAnnulusThermal{T}}
+    history::Union{
+        Nothing,
+        _TAHMaterialHistory{T},
+        _TAHThermalMaterialHistory{T},
+        _TAHRotatingMaterialHistory{T},
+    }
+end
+
+struct _TAHThermalMaterialStepReport{T}
+    time::T
+    step::Int
+    dt::T
+    before::NTuple{3,_CompositeQ}
+    after::NTuple{3,_CompositeQ}
+    stages::NTuple{2,NTuple{4,ToroidalAnnulusStageReport{T}}}
+    endpoint::ToroidalAnnulusStageReport{T}
+    events::Vector{_TAHThermalMaterialWallEvent{T}}
+    wall::_TAHThermalWallTotals
+    outward_work::_CompositeQ
+    controller_work::_CompositeQ
+    stage_defect::_CompositeQ
+    rk_defect::_CompositeQ
 end
 
 struct _TAHMaterialStepReport{T}
@@ -42,12 +109,37 @@ struct _TAHMaterialStepReport{T}
     rk_defect::_CompositeQ
 end
 
+struct _TAHRotatingMaterialStepReport{T}
+    time::T
+    step::Int
+    dt::T
+    before::NTuple{3,_CompositeQ}
+    after::NTuple{3,_CompositeQ}
+    stages::NTuple{2,NTuple{4,ToroidalAnnulusStageReport{T}}}
+    endpoint::ToroidalAnnulusStageReport{T}
+    events::Vector{_TAHThermalMaterialWallEvent{T}}
+    wall::_TAHRotatingWallTotals
+    outward_work::_CompositeQ
+    controller_work::_CompositeQ
+    stage_defect::_CompositeQ
+    rk_defect::_CompositeQ
+end
+
+const _TAHMaterialReport{T} = Union{
+    _TAHMaterialStepReport{T},
+    _TAHThermalMaterialStepReport{T},
+    _TAHRotatingMaterialStepReport{T},
+}
+
 const _TAHMaterialRecord = Union{
     ToroidalAnnulusMaterialPhase,
     _TAHSpecularDriftEvent,
     _TAHMaterialWallEvent,
     _TAHMaterialHistory,
-    _TAHMaterialStepReport,
+    _TAHMaterialReport,
+    _TAHThermalMaterialWallEvent,
+    _TAHThermalMaterialHistory,
+    _TAHRotatingMaterialHistory,
 }
 Base.isequal(a::_TAHMaterialRecord, b::_TAHMaterialRecord) =
     typeof(a) === typeof(b) &&
@@ -55,29 +147,83 @@ Base.isequal(a::_TAHMaterialRecord, b::_TAHMaterialRecord) =
 Base.hash(report::_TAHMaterialRecord, seed::UInt) =
     hash((typeof(report), ntuple(i -> getfield(report, i), fieldcount(typeof(report)))), seed)
 
-function _tah_material_zero_wall()
-    z = zero(_CompositeQ)
-    return (count = (0, 0), impulse = ((z, z, z), (z, z, z)), rounding = (z, z))
+_tah_thermal_enabled(st) = st.material !== nothing && st.material.thermal !== nothing
+
+function _tah_thermal_rotation(st)
+    thermal = st.material === nothing ? nothing : st.material.thermal
+    return thermal === nothing ? nothing : thermal.angular_velocity
 end
 
-_tah_material_rounding(history) =
-    history === nothing ? zero(_CompositeQ) : sum(history.wall.rounding)
+function _tah_rotating_thermal(st)
+    rotation = _tah_thermal_rotation(st)
+    return rotation !== nothing && any(!_particle_stored_zero, rotation)
+end
+
+function _tah_material_history_type(st, ::Type{T}) where {T}
+    _tah_rotating_thermal(st) && return _TAHRotatingMaterialHistory{T}
+    return _tah_thermal_enabled(st) ? _TAHThermalMaterialHistory{T} : _TAHMaterialHistory{T}
+end
+
+function _tah_material_report_type(st, ::Type{T}) where {T}
+    st.material === nothing && return ToroidalAnnulusStepReport{T}
+    _tah_rotating_thermal(st) && return _TAHRotatingMaterialStepReport{T}
+    return _tah_thermal_enabled(st) ? _TAHThermalMaterialStepReport{T} : _TAHMaterialStepReport{T}
+end
+
+function _tah_material_zero_wall(st)
+    z = zero(_CompositeQ)
+    wall = (count = (0, 0), impulse = ((z, z, z), (z, z, z)), rounding = (z, z))
+    _tah_thermal_enabled(st) || return wall
+    thermal = merge(wall, (; heat = (z, z)))
+    return _tah_rotating_thermal(st) ? merge(thermal, (; mechanical = (z, z))) : thermal
+end
+
+_tah_material_heat(::_TAHMaterialWallTotals) = (zero(_CompositeQ), zero(_CompositeQ))
+_tah_material_heat(wall::Union{_TAHThermalWallTotals,_TAHRotatingWallTotals}) = wall.heat
+_tah_material_mechanical(::Union{_TAHMaterialWallTotals,_TAHThermalWallTotals}) =
+    (zero(_CompositeQ), zero(_CompositeQ))
+_tah_material_mechanical(wall::_TAHRotatingWallTotals) = wall.mechanical
+_tah_wall_energy(wall::_TAHMaterialWallTotals) = sum(wall.rounding)
+_tah_wall_energy(wall::_TAHThermalWallTotals) = sum(wall.rounding) + sum(wall.heat)
+_tah_wall_energy(wall::_TAHRotatingWallTotals) =
+    sum(wall.rounding) + sum(wall.heat) + sum(wall.mechanical)
+_tah_material_energy(history) =
+    history === nothing ? zero(_CompositeQ) : _tah_wall_energy(history.wall)
 
 function _tah_material_add_wall(a, b)
-    return (
+    wall = (
         count = map(Base.checked_add, a.count, b.count),
         impulse = map((x, y) -> map(+, x, y), a.impulse, b.impulse),
         rounding = map(+, a.rounding, b.rounding),
     )
+    haskey(a, :heat) || return wall
+    thermal = merge(wall, (; heat = map(+, a.heat, b.heat)))
+    haskey(a, :mechanical) || return thermal
+    return merge(thermal, (; mechanical = map(+, a.mechanical, b.mechanical)))
 end
 
-function _tah_material_policy(::Type{T}, boundary, max_wall_contacts) where {T}
+function _tah_material_policy(
+    ::Type{T},
+    boundary,
+    max_wall_contacts,
+    temperature,
+    seed,
+    angular_velocity,
+) where {T}
+    boundary in (:reject, :specular, :thermal) ||
+        throw(ArgumentError("annular particle_boundary must be :reject, :specular or :thermal"))
+    thermal = if boundary === :thermal
+        _tah_thermal_wall(T, temperature, seed, angular_velocity)
+    else
+        temperature === nothing && seed === nothing && angular_velocity === nothing || throw(
+            ArgumentError("annular wall temperature, seed and angular velocity require :thermal"),
+        )
+        nothing
+    end
     boundary === :reject && return nothing
-    boundary === :specular ||
-        throw(ArgumentError("annular particle_boundary must be :reject or :specular"))
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
-    return _TAHMaterialPolicy{T}(Int(max_wall_contacts), nothing)
+    return _TAHMaterialPolicy{T}(Int(max_wall_contacts), thermal, nothing)
 end
 
 function _tah_material_start!(st, stage)
@@ -92,7 +238,8 @@ function _tah_material_start!(st, stage)
         end
         push!(phases[k], phase)
     end
-    return _TAHMaterialHistory(phases, _tah_material_zero_wall())
+    history_type = _tah_material_history_type(st, T)
+    return history_type(phases, _tah_material_zero_wall(st))
 end
 
 function _tah_material_positions(st, history, species)
@@ -102,7 +249,8 @@ function _tah_material_positions(st, history, species)
         return nothing
     end
     T = eltype(st.beta[1])
-    history isa _TAHMaterialHistory{T} && length(history.phases) == length(species) ||
+    history_type = _tah_material_history_type(st, T)
+    history isa history_type && length(history.phases) == length(species) ||
         throw(ArgumentError("annular material phase lacks its ordered Cartesian positions"))
     for (k, population) in enumerate(species)
         isassigned(history.phases, k) ||
@@ -121,11 +269,28 @@ function _tah_material_positions(st, history, species)
     return nothing
 end
 
+_tah_event_heat(::_TAHMaterialWallEvent) = zero(_CompositeQ)
+_tah_event_heat(event::_TAHThermalMaterialWallEvent) = event.specific_ion_heat
+_tah_material_event(k, i, event::_TAHSpecularDriftEvent) = _TAHMaterialWallEvent(k, i, event)
+_tah_material_event(k, i, event::_TAHThermalDriftEvent) =
+    _TAHThermalMaterialWallEvent(k, i, event.contact, event.specific_ion_heat)
+
+function _tah_material_flight(st, p, k, i, step)
+    material = st.material
+    material === nothing && return nothing
+    thermal = material.thermal
+    thermal === nothing && return nothing
+    return _TAHThermalFlight(thermal, _exact_rational(p.m), step, k, i, p.id[i])
+end
+
 function _tah_material_wall_ledger(st, events, h)
     Q = _exact_rational
     duration = Q(h)
     previous = (0, 0, -one(_CompositeQ))
-    totals = _tah_material_zero_wall()
+    rotation = _tah_thermal_rotation(st)
+    thermal = rotation !== nothing
+    rotating = thermal && any(!_particle_stored_zero, rotation)
+    totals = _tah_material_zero_wall(st)
     budget = _tah_drift_anchor_budget(st.mesh)
     length(events) <= st.material.max_wall_contacts ||
         throw(ArgumentError("annular material event count exceeds its contact budget"))
@@ -162,31 +327,51 @@ function _tah_material_wall_ledger(st, events, h)
             ) || throw(ArgumentError("annular material event phase or anchor receipt is invalid"))
         vin, vout = map(Q, event.incoming_velocity), map(Q, event.outgoing_velocity)
         wall = map(-, vin, vout)
-        rounding = (sum(abs2, vout) - sum(abs2, vin)) / 2
+        heat = _tah_event_heat(entry)
+        isfinite(heat) || throw(ArgumentError("annular thermal contact heat is nonfinite"))
+        specific_mechanical = if rotation !== nothing && !_particle_stored_zero(rotation[face])
+            x, y, _ = event.position
+            wall_angular_impulse = x * wall[2] - y * wall[1]
+            # The impulse is the reaction on the wall, while work is supplied to the ion.
+            -Q(rotation[face]) * wall_angular_impulse
+        else
+            zero(_CompositeQ)
+        end
+        specific_rounding = (sum(abs2, vout) - sum(abs2, vin)) / 2 - heat - specific_mechanical
         isequal(wall, event.specific_wall_impulse) &&
-            rounding == event.specific_velocity_rounding_work ||
+            specific_rounding == event.specific_velocity_rounding_work ||
             throw(ArgumentError("annular material event impulse or kinetic receipt differs"))
         mw = Q(st._qm[k][2]) * Q(st._weights[k][i])
         prior = totals
         totals = (
-            count = ntuple(s -> prior.count[s] + (s == face), 2),
-            impulse = ntuple(
-                s ->
-                    s == face ? map((a, b) -> a + mw * b, prior.impulse[s], wall) :
-                    prior.impulse[s],
-                2,
+            count = Base.setindex(prior.count, prior.count[face] + 1, face),
+            impulse = Base.setindex(
+                prior.impulse,
+                map((a, b) -> a + mw * b, prior.impulse[face], wall),
+                face,
             ),
-            rounding = ntuple(
-                s -> prior.rounding[s] + (s == face ? mw * rounding : zero(_CompositeQ)),
-                2,
+            rounding = Base.setindex(
+                prior.rounding,
+                prior.rounding[face] + mw * specific_rounding,
+                face,
             ),
         )
+        if thermal
+            prior_heat = _tah_material_heat(prior)
+            face_heat = Base.setindex(prior_heat, prior_heat[face] + mw * heat, face)
+            totals = merge(totals, (; heat = face_heat))
+        end
+        if rotating
+            prior_work = _tah_material_mechanical(prior)
+            face_work = Base.setindex(prior_work, prior_work[face] + mw * specific_mechanical, face)
+            totals = merge(totals, (; mechanical = face_work))
+        end
         previous = key
     end
     return totals
 end
 
-function _tah_material_replay(st, history, events, h)
+function _tah_material_replay(st, history, events, h, step, species)
     Q = _exact_rational
     first_event = 1
     while first_event <= length(events)
@@ -202,13 +387,13 @@ function _tah_material_replay(st, history, events, h)
         v = map(Q, contact.incoming_velocity)
         ray = map(-, contact.position, contact.anchor_displacement)
         start = _tah_drift_point(ray, v, -contact.time)
-        replayed = _tah_run_specular_drift(st.mesh, start, v, Q(h), last_event - first_event + 1)
+        law = _tah_material_flight(st, species[k], k, i, step)
+        replayed = _tah_run_wall_drift(st.mesh, start, v, Q(h), last_event - first_event + 1, law)
         length(replayed.events) == last_event - first_event + 1 &&
             isequal(replayed.position, history.phases[k][i].position) ||
             throw(ArgumentError("annular material trace does not reproduce its Cartesian endpoint"))
         for (record, j) in zip(replayed.events, first_event:last_event)
-            observed = events[j].contact
-            isequal(record, observed) || throw(
+            isequal(_tah_material_event(k, i, record), events[j]) || throw(
                 ArgumentError("annular material trace differs from its physical contact replay"),
             )
         end
@@ -217,17 +402,19 @@ function _tah_material_replay(st, history, events, h)
     return nothing
 end
 
-function _tah_material_drift!(st, stage, h)
+function _tah_material_drift!(st, stage, h, step)
     Q = _exact_rational
     T = eltype(st.beta[1])
     old = st.material.history
     phases = [ToroidalAnnulusMaterialPhase{T}[] for _ in stage.species]
-    events = _TAHMaterialWallEvent{T}[]
+    thermal = _tah_thermal_enabled(st)
+    events = thermal ? _TAHThermalMaterialWallEvent{T}[] : _TAHMaterialWallEvent{T}[]
     before = _kinetic_energy_rational(stage.species)
     for (k, p) in enumerate(stage.species), i in eachindex(p.weight)
         v = ntuple(d -> Q(p.v[d][i]), 3)
         left = st.material.max_wall_contacts - length(events)
-        drift = _tah_run_specular_drift(st.mesh, old.phases[k][i].position, v, Q(h), left)
+        law = _tah_material_flight(st, p, k, i, step)
+        drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, Q(h), left, law)
         phase = _tah_material_phase(st.mesh, drift.position)
         for d = 1:3
             p.x[d][i] = phase.logical[d]
@@ -235,13 +422,14 @@ function _tah_material_drift!(st, stage, h)
         end
         push!(phases[k], phase)
         for contact in drift.events
-            push!(events, _TAHMaterialWallEvent(k, i, contact))
+            push!(events, _tah_material_event(k, i, contact))
         end
     end
     wall = _tah_material_wall_ledger(st, events, h)
-    _kinetic_energy_rational(stage.species) - before == sum(wall.rounding) ||
+    _kinetic_energy_rational(stage.species) - before == _tah_wall_energy(wall) ||
         throw(ArgumentError("annular material drift kinetic change differs from the wall receipts"))
-    return _TAHMaterialHistory(phases, _tah_material_add_wall(old.wall, wall)), events, wall
+    history_type = _tah_material_history_type(st, T)
+    return history_type(phases, _tah_material_add_wall(old.wall, wall)), events, wall
 end
 
 function _tah_material_half_time(h::T) where {T}
@@ -262,8 +450,13 @@ function _tah_material_report(time, count, h, before, after, stages, endpoint, e
     controller = integrate(r -> sum(r.electric_controller) + sum(r.thermal_controller))
     defect = integrate(r -> r.balance_defect)
     powers = integrate(r -> r.kinetic_power + r.magnetic_power + r.thermal_power)
-    rk = sum(after) - sum(before) - sum(wall.rounding) - powers
-    return _TAHMaterialStepReport(
+    rk = sum(after) - sum(before) - _tah_wall_energy(wall) - powers
+    report_type = if haskey(wall, :mechanical)
+        _TAHRotatingMaterialStepReport
+    else
+        haskey(wall, :heat) ? _TAHThermalMaterialStepReport : _TAHMaterialStepReport
+    end
+    return report_type(
         time,
         count,
         h,
@@ -280,7 +473,7 @@ function _tah_material_report(time, count, h, before, after, stages, endpoint, e
     )
 end
 
-function _tah_step_valid(report::_TAHMaterialStepReport{T}, time, count, h) where {T}
+function _tah_step_valid(report::_TAHMaterialReport, time, count, h)
     isequal(report.time, time) &&
         report.step == count &&
         isequal(report.dt, h) &&
@@ -311,35 +504,53 @@ function _tah_step_valid(report::_TAHMaterialStepReport{T}, time, count, h) wher
         (:outward_work, :controller_work, :stage_defect, :rk_defect),
     ) &&
         sum(report.after) - sum(report.before) + report.outward_work - report.controller_work -
-        sum(report.wall.rounding) == report.stage_defect + report.rk_defect ||
+        _tah_wall_energy(report.wall) == report.stage_defect + report.rk_defect ||
         throw(ArgumentError("annular material complete-step work receipt differs"))
     return nothing
 end
 
 function _tah_material_history_valid(st, history, report, count, h)
     st.material === nothing && return nothing
-    history isa _TAHMaterialHistory{eltype(st.beta[1])} ||
-        throw(ArgumentError("annular material history type differs"))
+    history_type = _tah_material_history_type(st, eltype(st.beta[1]))
+    history isa history_type || throw(ArgumentError("annular material history type differs"))
     if count == 0
-        isequal(history.wall, _tah_material_zero_wall()) ||
+        isequal(history.wall, _tah_material_zero_wall(st)) ||
             throw(ArgumentError("unadvanced annular material phase carries wall work"))
         return nothing
     end
-    report isa _TAHMaterialStepReport ||
+    report isa _TAHMaterialReport ||
         throw(ArgumentError("annular material history requires its material step report"))
     wall = _tah_material_wall_ledger(st, report.events, h)
+    heat = _tah_material_heat(history.wall)
+    mechanical = _tah_material_mechanical(history.wall)
+    rotation = _tah_thermal_rotation(st)
     isequal(wall, report.wall) &&
         all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&
         sum(BigInt, history.wall.count) <= BigInt(count) * st.material.max_wall_contacts &&
         all(
             s ->
-                history.wall.count[s] != 0 ||
-                    (all(iszero, history.wall.impulse[s]) && iszero(history.wall.rounding[s])),
+                iszero(mechanical[s]) ||
+                    (rotation !== nothing && !_particle_stored_zero(rotation[s])),
+            1:2,
+        ) &&
+        all(
+            s ->
+                history.wall.count[s] != 0 || (
+                    all(iszero, history.wall.impulse[s]) &&
+                    iszero(history.wall.rounding[s]) &&
+                    iszero(heat[s]) &&
+                    iszero(mechanical[s])
+                ),
             1:2,
         ) &&
         all(
             _sce_q_finite,
-            (Iterators.flatten(history.wall.impulse)..., history.wall.rounding...),
+            (
+                Iterators.flatten(history.wall.impulse)...,
+                history.wall.rounding...,
+                heat...,
+                mechanical...,
+            ),
         ) &&
         (count != 1 || isequal(history.wall, wall)) ||
         throw(ArgumentError("annular material completed wall history differs"))
@@ -352,7 +563,7 @@ function _tah_material_advance!(st, species, h, time, count)
     before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
     _tah_copy!(w.old, species, st.beta, st.fields.pe)
     first = _tah_rk4_stages!(st, half)
-    history, events, wall = _tah_material_drift!(st, w.endpoint, h)
+    history, events, wall = _tah_material_drift!(st, w.endpoint, h, count)
     _tah_copy!(w.old, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
     second = _tah_rk4_stages!(st, half)
     endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h)

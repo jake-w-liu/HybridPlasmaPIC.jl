@@ -225,6 +225,26 @@ trace-energy changes for the combined magnetic and relaxation
 half-kicks. Their sum enters the kick-storage ledger once. With zero
 rate the diagnostic uses `tensor_rotation_storage`.
 
+For a positive state-dependent rate, set
+`electron_isotropization_rate=(coefficient=C, maximum_rate=νmax)`. The optional
+maximum is a positive finite rate. At each node, the model uses
+`θ = tr(Π)/(3n)` and `ν = C*n/θ^(3/2)` in simulation units. The opening
+half-kick uses the carried density and pressure. The closing half-kick uses
+the transported density and pressure after any configured tensor conduction.
+The local source fixes density and the exact pressure trace, so the rate is
+constant during each local half-kick. Transport and heat can change the rate
+between the two half-kicks.
+
+Both configuration parameters must remain positive at grid precision.
+The solver forms `ν² = 27*C²*n⁵/tr(Π)³` from the represented operands, checks
+the optional cap against that value and evaluates the square root with a
+grid-precision mantissa rounded downward and a separate exact binary scale.
+This keeps the positive source defined when the full rate would overflow
+or underflow a native float. The same rational retention and SPD checks
+apply. The model reports the configured `electron_isotropization_law`
+alongside `tensor_source_storage`. This is a normalized relaxation closure.
+The coefficient sets its strength, with no additional ion energy exchange.
+
 ### Tensor heat conduction
 
 Set `electron_conductivity=κ` with `ten_moment=true` to add a constant
@@ -468,11 +488,24 @@ the represented rate and source policy and carries the combined
 pressure-source receipt. Schema 8 additionally binds tensor heat and
 its scalar conductivity. Field-aligned tensor heat uses schema 9 and
 also binds the parallel and perpendicular conductivities, magnetic
-regularization scale and optional reference temperature. The raw
-moments and stage tensors are rebuilt for the next step. Runtime
-qualification remains open for anisotropic wave speeds,
-magnetic rotation, transported off-diagonal pressure, isotropization, tensor
-heat, energy accounting, rollback, restart and complete-call cost.
+regularization scale and optional reference temperature. The state-dependent
+isotropization law uses schema 10 with either fixed or mobile ions and with
+zero, scalar or field-aligned tensor conductivity. An advanced checkpoint
+stores the original opening density, pressure and Yee magnetic fields.
+Without conduction it also stores the original closing pressure. With
+conduction, the saved pre-heat tensor supplies the closing input through
+replay. The closing density and magnetic field come from the carried state.
+Both raw and archive restore check the represented trace receipt of each
+source half-kick and the six replayed closing pressure components. Initial
+checkpoints carry no source operands. Scalar-rate models retain their
+existing payloads. The raw moments and stage tensors are rebuilt for the
+next step.
+
+Runtime qualification remains open for anisotropic wave speeds, magnetic
+rotation, transported off-diagonal pressure, isotropization, tensor heat,
+energy accounting, rollback, restart and complete-call cost. The state-dependent
+law also needs density and temperature scaling controls, cap activation, and
+restart through a nonuniform conducted state.
 
 Qualification remains open on supported Julia runtimes. It includes independent
 two-fluid plasma and acoustic dispersion, advected internal energy and the Euler

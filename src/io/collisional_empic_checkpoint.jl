@@ -23,9 +23,11 @@ const _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS = (
 const _COLLISIONAL_EMPIC_ENDPOINT_FIELDS = (:last_work, :cumulative_work)
 _collisional_empic_split_version(st) = st.split === :coulomb_field_coulomb ? 2 : 1
 _collisional_empic_schema(st) =
+    _collisional_empic_fulltime(st) ? 4 :
     _collisional_empic_persistent(st) ? 3 :
     st.collision_velocity_policy === :integer_endpoint ? 2 : 1
 _collisional_empic_position_policy(st) =
+    _collisional_empic_fulltime(st) ? :coupled_macro_endpoint :
     _collisional_empic_persistent(st) ? :persistent_event_endpoint : :new_integer
 
 function _validate_collisional_empic_work(st, last_work, cumulative_work, initial_work, count)
@@ -66,7 +68,9 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
         split_policy = split_version,
         collision_position_policy = _collisional_empic_position_policy(st),
         collision_velocity_policy = st.collision_velocity_policy,
-        inner = _checkpoint_state(st.inner, st.species),
+        inner = _collisional_empic_fulltime(st) ?
+                _empic_coupled_checkpoint_state(st.inner, st.species; endpoint_owner = true) :
+                _checkpoint_state(st.inner, st.species),
         dt = st.dt,
         coulomb_log = copy(st.coulomb_log),
         epsilon0 = st.epsilon0,
@@ -80,6 +84,11 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
         source_time = st.source_time,
         source_count = st.source_count,
     )
+    if _collisional_empic_fulltime(st)
+        saved = merge(state, (source_rng_before = deepcopy(st.last_source_rng),))
+        _validate_collisional_empic_fulltime_replay(st, saved)
+        return saved
+    end
     endpoint || return state
     initial_work = split_version == 2 ? st.last_initial_work : nothing
     _validate_collisional_empic_work(
@@ -97,6 +106,54 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
     return merge(work_state, (last_initial_work = deepcopy(initial_work),))
 end
 
+function _validate_collisional_empic_fulltime_replay(
+    st::CollisionalEMPICStepper{D,T},
+    saved,
+) where {D,T}
+    previous_rng = saved.source_rng_before
+    inner = saved.inner
+    if iszero(saved.source_count)
+        previous_rng === nothing ||
+            throw(ArgumentError("initial full-time Coulomb state has an opening RNG witness"))
+        return nothing
+    end
+    report = inner.coupled_phase.report
+    report isa NamedTuple || throw(ArgumentError("missing accepted full-time Coulomb field report"))
+    before = last(report.intervals).high.species
+    active = _coulomb_active(before, st.coulomb_log, T)
+    if !active
+        ledger = inner.coupled_phase.endpoint_coulomb
+        previous_rng === nothing &&
+            ledger isa _EMPICEndpointCoulombLedger &&
+            ledger.total == _ec_zero_coulomb() &&
+            _ec_identical(before, inner.species) ||
+            throw(ArgumentError("inactive full-time Coulomb endpoint changed its source state"))
+        return nothing
+    end
+    if !(previous_rng isa Random.Xoshiro && saved.rng isa Random.Xoshiro)
+        throw(ArgumentError("full-time Coulomb replay requires both Xoshiro states"))
+    end
+    _validate_collisional_rng_pair(previous_rng, saved.rng, "full-time Coulomb checkpoint witness")
+    _validate_checkpoint_configuration(
+        (
+            saved = inner,
+            live = st.species,
+            workspace = st.workspace,
+            rngs = (st.rng, st.candidate_rng),
+        ),
+        st.inner,
+        (previous_rng,),
+    )
+    particles = [_checkpoint_species(deepcopy(record), Val(D), T) for record in before]
+    observed = deepcopy(previous_rng)
+    _collisional_empic_scatter!(st, particles, inner.last_dt; rng = observed)
+    _ec_species_records_equal(inner.species, particles) && all(
+        name -> isequal(getfield(observed, name), getfield(saved.rng, name)),
+        fieldnames(typeof(observed)),
+    ) || throw(ArgumentError("full-time Coulomb velocity or RNG transition differs from replay"))
+    return nothing
+end
+
 function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {D,T}
     _validate_checkpoint_container(s, _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS)
     endpoint = st.collision_velocity_policy === :integer_endpoint
@@ -108,6 +165,13 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
     s.collision_position_policy === _collisional_empic_position_policy(st) &&
         s.collision_velocity_policy === st.collision_velocity_policy ||
         throw(ArgumentError("collisional EMPIC checkpoint collision phase does not match"))
+    if _collisional_empic_fulltime(st)
+        _validate_checkpoint_container(s, (:source_rng_before,))
+        keys(s) == (_COLLISIONAL_EMPIC_CHECKPOINT_FIELDS..., :source_rng_before) ||
+            throw(ArgumentError("full-time Coulomb checkpoint inventory differs"))
+    elseif haskey(s, :source_rng_before)
+        throw(ArgumentError("unexpected full-time Coulomb opening RNG witness"))
+    end
     if endpoint
         _validate_checkpoint_container(s, _COLLISIONAL_EMPIC_ENDPOINT_FIELDS)
     elseif any(k -> haskey(s, k), _COLLISIONAL_EMPIC_ENDPOINT_FIELDS)
@@ -226,6 +290,7 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
         st.inner,
         (s.rng,),
     )
+    _collisional_empic_fulltime(st) && _validate_collisional_empic_fulltime_replay(st, s)
     return nothing
 end
 
@@ -246,13 +311,28 @@ function _restore_checkpoint_state!(st::CollisionalEMPICStepper, species::Abstra
     # capacity reservation before its first public store. Counts cannot change.
     # Stock RNG copy! then only copies the already validated fixed-size state and
     # caches, plus typed metadata; it cannot discover a size mismatch afterward.
-    _restore_checkpoint_state!(st.inner, st.species, saved.inner)
+    opening = nothing
+    if _collisional_empic_fulltime(st)
+        opening = saved.source_rng_before
+        opening isa Union{Nothing,typeof(st.rng)} ||
+            throw(ArgumentError("full-time Coulomb opening RNG has the wrong algorithm"))
+        _restore_empic_coupled_checkpoint!(
+            st.inner,
+            st.species,
+            saved.inner,
+            st.grid;
+            endpoint_owner = true,
+        )
+    else
+        _restore_checkpoint_state!(st.inner, st.species, saved.inner)
+    end
     copy!(st.rng, saved.rng)
     st.source_time = saved.source_time
     st.source_count = saved.source_count
     st.last_work = last_work
     st.last_initial_work = last_initial_work
     st.cumulative_work = cumulative_work
+    st.last_source_rng = opening
     st.phase = :ready
     return st
 end

@@ -8,8 +8,9 @@ fields. The radial boundary represents stationary equipotential electrical
 contacts with prescribed incoming electron-pressure reservoirs.
 
 The implemented geometry has a hollow inner boundary, stationary electrical
-contacts and optional stationary specular ion walls. Solid-axis topology, thermal
-ion accommodation, closed electron thermal
+contacts, stationary specular ion walls and diffuse thermal ion walls with
+optional azimuthal rotation.
+Solid-axis topology, closed electron thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
 formatting, runtime, numerical, boundary-stability, convergence and resource
@@ -358,7 +359,7 @@ are not an isolated adiabatic material wall. Every actual logical radial
 particle stage must lie in `[0,ell]`. A stage outside rejects the whole step.
 The default `particle_boundary=:reject` uses folded CIC and admits only its
 evaluated stages. The deposited normal-current trace is a field observation.
-The opt-in `particle_boundary=:specular` below admits physical ion reflection.
+The opt-in `:specular` and `:thermal` policies below admit physical ion reflection.
 
 ### Cartesian outward-contact queries
 
@@ -519,6 +520,68 @@ source quadratures and the ordered recent contact trace. A rejected
 source, contact or endpoint leaves the accepted Cartesian and logical
 phase and all work receipts unchanged.
 
+### Diffuse thermal ion walls
+
+Set `particle_boundary=:thermal`, `wall_temperature=(T_inner,T_outer)`
+and an integer `wall_seed` to use stationary walls with full diffuse
+accommodation. Each temperature is a positive finite energy, in the
+same units as the particle kinetic energy. Marker identity, species,
+charge and weight survive each event. The same two collective source
+halves and exact Cartesian residual drift used by the specular policy
+also advance the thermal policy.
+
+The first outward root, exact wall anchor, arrival-time enclosure and
+anchor displacement follow the same curved-wall geometry. At the anchor,
+the physical minor-radius normal is proportional to
+`((R-R0)*X/R, (R-R0)*Y/R, Z/κ²)` with `R=sqrt(X²+Y²)`. The inward sign
+faces the annulus from each wall. The toroidal tangent `(-Y/R,X/R,0)`
+and the cross product with the inward unit normal give two unit tangents.
+For a wall temperature `Tw` and ion mass `m`, the incoming-to-domain
+normal speed is `sqrt(-2*(Tw/m)*log(U))` with an open uniform draw `U`.
+The two independent tangential components each use a centered Gaussian
+with variance `Tw/m`. This is the Maxwellian weighted by inward flux.
+The normal and tangential samples are materialized in mesh precision.
+Exact comparisons then round their Cartesian sum. The stored velocity
+must point inward both at the represented anchor and at the isolated
+original crossing. An adverse grazing or range case rejects the step.
+
+Every contact derives a fresh local Xoshiro stream from the configured
+seed, completed-step index, ordered population, marker slot and ID,
+contact ordinal on that marker, and wall face. Repeated contacts consume
+distinct keys. A rejected operation leaves the step index and physical
+phase unchanged, so the same retry reuses the same draws. The keyed
+replay is bound to the original Julia runtime and platform.
+
+`last_wall.heat` and `cumulative_wall.heat` give per-face heat supplied
+to the ions. Each event's heat uses the sampled kinetic energy before
+storage minus the actual incident kinetic energy. The signed stored
+kinetic change left after that heat is recorded separately in
+`rounding`. `wall_heat` is the total received by the walls and has the
+opposite sign to the cumulative heat supplied to ions. Impulse is the
+exact represented reaction to the marker momentum change. In the ideal
+flux distribution the mean outgoing kinetic energy per ion is `2*Tw`.
+
+To rotate a thermal wall, set
+`wall_angular_velocity=(omega_inner, omega_outer)` in radians per unit
+simulation time. Each speed is finite and signed. At the exact Cartesian
+anchor `(X,Y,Z)`, a wall with speed `omega` moves tangentially at
+`u=omega*(-Y,X,0)`. This keeps the wall surface fixed for either elongation.
+The same keyed distribution draws velocities in the wall frame. The
+Cartesian rounding then stores their sum with `u`. Omitting both speeds
+or specifying two zeros selects the stationary law and checkpoint format.
+
+Define `K_rel(v)=|v-u|²/2` and let `K_sample` denote the sampled wall-frame
+energy per unit mass before storage. Per contact, `heat` is
+`K_sample-K_rel(v_in)`, `rounding` is `K_rel(v_out)-K_sample`, and
+`mechanical` is `u⋅(v_out-v_in)`. Their sum equals the exact represented
+laboratory kinetic-energy change per unit mass. The mechanical term is
+`omega*(X*Δv_y-Y*Δv_x)`, where `Δv=v_out-v_in` is the ion velocity
+change. The oriented contact normal plays no role in this sign. Each
+ledger contribution uses the marker's mass times its stored weight.
+`last_wall.mechanical` and `cumulative_wall.mechanical` expose the
+signed work supplied to the ions on each rotating or stationary face.
+Wall heat continues to describe thermal exchange in the wall frame.
+
 ## Work observations, rollback and complete restart
 
 Primary reservoirs use exact rational expressions of admitted stored operands:
@@ -537,19 +600,21 @@ it. Physical enthalpy flux uses the evolved face pressure, not p_res. Per-face
 controller powers, physical fluxes, incoming relaxation coefficients and complete
 pressure-rate assembly defects remain visible.
 
-Accumulated outward work Wout, controller work Wcontroller, represented wall
-kinetic rounding Wwall, stage residual Dstage and finite-step residual DRK satisfy
+Accumulated outward work Wout, controller work Wcontroller, wall heat to ions
+Qwall, wall mechanical work Mwall, represented contact kinetic rounding Rwall,
+stage residual Dstage and finite-step residual DRK satisfy
 
 ```text
-Hnew-Hold + Wout-Wcontroller-Wwall = Dstage+DRK
-Hcurrent-H0 + Wout_cumulative-Wcontroller_cumulative-Wwall_cumulative
+Hnew-Hold + Wout-Wcontroller-Qwall-Mwall-Rwall = Dstage+DRK
+Hcurrent-H0 + Wout_cumulative-Wcontroller_cumulative-Qwall_cumulative-Mwall_cumulative-Rwall_cumulative
     = Dstage_cumulative+DRK_cumulative
 ```
 
-The default mode uses one four-stage quadrature and zero Wwall. The
-material mode adds the two source-half quadratures and measures Wwall
-from the stored contact velocities. Its stationary specular walls have
-zero material heat. The endpoint receipt is separate from stage work.
+The default mode uses one four-stage quadrature and zero wall terms. The
+material modes add the two source-half quadratures. Their wall terms sum
+to the actual stored kinetic change in the drift. Stationary walls have
+zero mechanical work, and specular walls have zero material heat. The
+endpoint receipt is separate from stage work.
 
 All trial stages and fields are private. Complete expected validation, report
 and ledger checks precede fixed-length ordinary publication. A separate committed
@@ -572,6 +637,14 @@ order. They store exact Cartesian positions, material ledgers, both source
 quadratures, and the latest ordered contact trace. Restore checks the
 logical views, replays the most recent reflected flights against their
 Cartesian endpoints, and applies the usual detached field refresh.
+Thermal schemas 9 through 12 also retain wall temperatures, seed,
+runtime, and exact heat receipts. Replay regenerates the thermal draws
+from the saved completed step and incoming particle IDs before
+publication. A nonzero wall speed uses schemas 13 through 16, binding
+both represented angular velocities and per-face mechanical work.
+Restore checks the latest work against the represented angular
+impulses and replays the rotated events. The smooth, specular and
+stationary thermal payloads retain their original keys and report types.
 Private FFT plans and warm scratch are rebuilt, not serialized.
 
 Restore checks original incoming aliases before detachment, exact fixed
@@ -637,15 +710,24 @@ frozen revision, in both admitted precisions:
   Compare split refinement with an independent physical reference and verify
   rejected-contact/field rollback, stale-destination raw and archive replay,
   immutable smooth-mode checkpoint schemas and material-step cost.
+- Diffuse wall normal and tangential moments in both geometries and precisions,
+  independent heat, kinetic rounding and impulse checks, repeated-contact keys,
+  and explicit grazing or unrepresentable sample rejection. Verify reproducible
+  retry and exact raw and archive continuation before measuring whole-step cost.
+- Rotating-wall tangential drift on both faces with either sign and one
+  stationary face, exact mechanical work from an independent angular
+  impulse, and exact lab-frame work closure. Verify the explicit zero
+  tuple against the stationary state, and restore with altered speed or
+  mechanical receipts to exercise rejection and rollback.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.
 
 Full CAP006A still requires a solid-axis owner with regularity/parity and
-axis-crossing particles; diffuse ion accommodation and closed field/thermal-wall
-physics, boundary-qualified finite-temperature equilibria and independent imported references, general
-nonorthogonal maps/topologies; and distributed ownership and device operators.
-An annular cutout is not axis support and does not close those requirements.
+axis-crossing particles, changing wall geometry and closed field/thermal-wall
+physics, boundary-qualified finite-temperature equilibria and independent
+imported references, general nonorthogonal maps/topologies, and distributed
+ownership and device operators.
 
 Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annulus_mesh.jl),
 [cold and rotating loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
@@ -655,6 +737,7 @@ Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annul
 [complete specular drift](../src/models/toroidal_annulus_specular_drift.jl),
 [material phase and CIC handoff](../src/coupling/toroidal_annulus_material_phase.jl),
 [coupled material step](../src/models/toroidal_annulus_material_step.jl),
+[diffuse thermal wall law](../src/models/toroidal_annulus_thermal_wall.jl),
 [field/boundary owner](../src/fields/toroidal_annulus_hybrid_operators.jl),
 [coupled lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and

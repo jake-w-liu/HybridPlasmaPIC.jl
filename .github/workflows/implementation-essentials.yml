@@ -115,10 +115,19 @@ jobs:
         env:
           IMPLEMENTATION_SUITE: ${{ inputs.suite }}
         run: |
+          if [[ "$IMPLEMENTATION_SUITE" == "source-representation" ]]; then
+            # Aqua checks the package's declared dependencies. Load the test
+            # tooling from a separate environment and keep Project.toml intact.
+            export JULIA_LOAD_PATH="@:$RUNNER_TEMP/hpic-source-tools:@stdlib"
+          fi
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()
-            if ENV["IMPLEMENTATION_SUITE"] in ("bounded-fields", "longitudinal-pic", "yee-electromagnetic-pic", "electron-conduction", "field-aligned-conduction", "flux-limited-conduction", "source-representation")
+            suite = ENV["IMPLEMENTATION_SUITE"]
+            if suite == "source-representation"
+              Pkg.activate(joinpath(ENV["RUNNER_TEMP"], "hpic-source-tools"))
+              Pkg.add(["JET", "Aqua"])
+            elseif suite in ("bounded-fields", "longitudinal-pic", "yee-electromagnetic-pic", "electron-conduction", "field-aligned-conduction", "flux-limited-conduction")
               Pkg.add("JET")
             end'
           julia --project=. -e '
@@ -131,7 +140,7 @@ jobs:
               "implicit-hybrid-pressure" => ("test_implicit_hybrid_pressure.jl", "test_implicit_hybrid.jl", "test_implicit_hybrid_phase.jl", "test_scalar_pressure_range.jl", "test_evolving_pressure.jl", "test_evolving_pressure_accuracy.jl", "test_evolving_pressure_energy.jl", "test_transport_electrons.jl", "test_transport_electrons_io.jl", "test_transport_hyperresistivity.jl"),
               "implicit-yee-em" => ("test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl"),
               "static-composite-es" => ("test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl"),
-              "source-representation" => ("test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl", "test_toroidal_annulus_hybrid.jl", "test_jet.jl"),
+              "source-representation" => ("test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl", "test_toroidal_annulus_hybrid.jl", "test_jet.jl", "test_quality.jl"),
               "adaptive-composite-es" => ("test_adaptive_composite_electrostatic.jl", "test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl"),
               "periodic-adaptive-composite-es" => ("test_periodic_adaptive_composite_electrostatic.jl", "test_adaptive_composite_electrostatic.jl", "test_static_composite_electrostatic.jl", "test_dynamic_composite_electrostatic.jl", "test_implicit_yee_em.jl", "test_implicit_yee_transverse.jl"),
               "shared-cuda-scalars" => ("test_shared_scalar_shapes.jl", "test_moment_normalization.jl", "test_boris_accuracy.jl", "test_rk4_original_duration.jl", "test_ohm_scalar_range.jl", "test_hybrid.jl"),

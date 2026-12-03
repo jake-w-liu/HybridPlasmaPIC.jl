@@ -1,4 +1,5 @@
 include("toroidal_annulus_contacts.jl")
+include("toroidal_annulus_thermal_wall.jl")
 include("toroidal_annulus_material_step.jl")
 
 struct _TAHStage{T}
@@ -58,12 +59,16 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
     ToroidalAnnulusHybridPIC(mesh, species; closure, beta0, pe0=0,
         pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
         refresh_rtol=sqrt(eps(T)), rf_heating=nothing,
-        particle_boundary=:reject, max_wall_contacts=4096)
+        particle_boundary=:reject, max_wall_contacts=4096,
+        wall_temperature=nothing, wall_seed=nothing, wall_angular_velocity=nothing)
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
-have explicit measured work. `particle_boundary=:specular` uses a full material
-drift between two frozen-position collective source halves.
+have explicit measured work. The `:specular` and `:thermal` particle policies
+use a full material drift between two frozen-position collective source halves.
+Thermal walls require positive `(inner, outer)` temperatures and a wall seed.
+The optional `wall_angular_velocity=(inner, outer)` gives signed rotation about
+the Cartesian z axis for the thermal walls.
 """
 mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const mesh::M
@@ -95,7 +100,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
     rf_elapsed::_CompositeQ
-    last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialStepReport{T}}
+    last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
 
@@ -129,7 +134,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
         rf_elapsed::_CompositeQ,
-        last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialStepReport{T}},
+        last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
     ) where {T,M,C,F}
@@ -231,6 +236,28 @@ function _tah_configuration(st)
             ),
         )
     end
+    thermal = st.material === nothing ? nothing : st.material.thermal
+    if thermal !== nothing
+        config = merge(
+            config,
+            (
+                time_policy = :collective_frozen_position_rk4_thermal_drift_rk4,
+                material_policy = :anchored_keyed_stationary_diffuse_flux_maxwellian,
+                wall_temperature = thermal.temperature,
+                wall_seed = thermal.seed,
+                wall_runtime = _collisional_runtime(),
+            ),
+        )
+        if _tah_rotating_thermal(st)
+            config = merge(
+                config,
+                (
+                    material_policy = :anchored_keyed_rotating_diffuse_flux_maxwellian,
+                    wall_angular_velocity = thermal.angular_velocity,
+                ),
+            )
+        end
+    end
     heat = st.rf_heating
     return heat === nothing ? config : merge(config, (rf_heating = _tah_rf_config(heat),))
 end
@@ -276,7 +303,7 @@ function _tah_owned_arrays(st)
         positions = st.material.history.phases
         push!(arrays, positions)
         append!(arrays, positions)
-        st.last_report isa _TAHMaterialStepReport && push!(arrays, st.last_report.events)
+        st.last_report isa _TAHMaterialReport && push!(arrays, st.last_report.events)
     end
     append!(arrays, st._weights)
     for p in st.owners
@@ -406,10 +433,20 @@ function ToroidalAnnulusHybridPIC(
     rf_heating = nothing,
     particle_boundary::Symbol = :reject,
     max_wall_contacts::Integer = 4096,
+    wall_temperature = nothing,
+    wall_seed = nothing,
+    wall_angular_velocity = nothing,
 ) where {T}
     _tah_geometry(mesh)
     heat = _tah_rf_bind(mesh, rf_heating)
-    material = _tah_material_policy(T, particle_boundary, max_wall_contacts)
+    material = _tah_material_policy(
+        T,
+        particle_boundary,
+        max_wall_contacts,
+        wall_temperature,
+        wall_seed,
+        wall_angular_velocity,
+    )
     closure isa EvolvingElectrons{T} ||
         throw(ArgumentError("annular hybrid requires grid-precision EvolvingElectrons"))
     closure.γ > one(T) && isfinite(closure.γ) ||
@@ -790,10 +827,9 @@ function _tah_phase(
     reservoirs isa NTuple{3,_CompositeQ} && all(x -> _sce_q_finite(x) && x >= 0, reservoirs) ||
         throw(ArgumentError("annular current physical reservoirs are invalid"))
     energy = sum(reservoirs)
-    (
-        st.material === nothing ? material_history === nothing :
-        material_history isa _TAHMaterialHistory{T}
-    ) || throw(ArgumentError("annular physical phase and material owner differ"))
+    history_type = st.material === nothing ? Nothing : _tah_material_history_type(st, T)
+    material_history isa history_type ||
+        throw(ArgumentError("annular physical phase and material owner differ"))
     initialized === true &&
         time isa T &&
         count isa Int &&
@@ -805,7 +841,7 @@ function _tah_phase(
         h >= 0 &&
         all(_sce_q_finite, (initial, outward, controller, defect, rk)) &&
         initial >= 0 &&
-        energy - initial + outward - controller - _tah_material_rounding(material_history) ==
+        energy - initial + outward - controller - _tah_material_energy(material_history) ==
         defect + rk &&
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
@@ -820,8 +856,7 @@ function _tah_phase(
             all(iszero, (outward, controller, defect, rk)) ||
             throw(ArgumentError("unadvanced annular phase carries completed-step history"))
     else
-        report_type =
-            st.material === nothing ? ToroidalAnnulusStepReport{T} : _TAHMaterialStepReport{T}
+        report_type = _tah_material_report_type(st, T)
         time > 0 && 0 < h <= time && report isa report_type ||
             throw(ArgumentError("advanced annular phase lacks a real positive completed interval"))
         _tah_step_valid(report, time, count, h)

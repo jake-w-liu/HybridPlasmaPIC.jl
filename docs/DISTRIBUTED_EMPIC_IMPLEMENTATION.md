@@ -25,9 +25,10 @@ the nonrelativistic velocity domain. Use `distributed_empic(g, species;
 grid_dc=:project, c, relativistic=true)` to select the relativistic Boris mover.
 This mode uses the same represented `c` for Maxwell and particle dynamics,
 with the canonical supported subluminal guard on every population. The local
-Coulomb composition requires the nonrelativistic mover and `CIC()`. All
-populations share the selected mover, shape and field interval. Select
-`shape=TSC()` for triangular-shaped cloud coupling. The default is `CIC()`.
+[Coulomb composition](DISTRIBUTED_COLLISIONAL_EMPIC.md) uses the
+nonrelativistic mover and accepts both field shapes. All populations share
+the selected mover, shape and field interval. Select `shape=TSC()` for
+triangular-shaped cloud coupling. The default is `CIC()`.
 
 The new extension-owned `DistributedEMPIC` carries E/B/J three-tuples and both
 rho endpoints on its actual physical pencil. Seed owned E/B with

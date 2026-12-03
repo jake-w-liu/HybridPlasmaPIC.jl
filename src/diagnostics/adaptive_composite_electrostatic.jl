@@ -8,30 +8,35 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
     displacement_jumps = epsilon === nothing ? nothing : _CompositeQ[]
     boundary_faces, interior_faces = Int[], Int[]
     for (index, face) in enumerate(mesh.faces)
-        mesh.periodic_axes[face.axis] && (iszero(face.left) || iszero(face.right)) && continue
+        axis = face.axis
+        mesh.periodic_axes[axis] && (iszero(face.left) || iszero(face.right)) && continue
         x = ntuple(d -> (face.lower[d] + face.upper[d]) / 2, D)
         if iszero(face.left)
             E = _acq_field(mesh, raw, face.right, x)
-            integral = -face.area * E[face.axis]
+            integral = -face.area * E[axis]
             push!(exterior, integral)
-            epsilon === nothing ||
-                push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.right] * integral)
+            epsilon === nothing || push!(
+                displacement_outward::Vector{_CompositeQ},
+                -face.area * _acq_normal_displacement(epsilon[face.right], E, axis),
+            )
             push!(boundary_faces, index)
         elseif iszero(face.right)
             E = _acq_field(mesh, raw, face.left, x)
-            integral = face.area * E[face.axis]
+            integral = face.area * E[axis]
             push!(exterior, integral)
-            epsilon === nothing ||
-                push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.left] * integral)
+            epsilon === nothing || push!(
+                displacement_outward::Vector{_CompositeQ},
+                face.area * _acq_normal_displacement(epsilon[face.left], E, axis),
+            )
             push!(boundary_faces, index)
         else
             left, right = _acq_field(mesh, raw, face.left, x), _acq_field(mesh, raw, face.right, x)
-            push!(jumps, face.area * (left[face.axis] - right[face.axis]))
-            epsilon === nothing || push!(
-                displacement_jumps::Vector{_CompositeQ},
-                face.area *
-                (epsilon[face.left] * left[face.axis] - epsilon[face.right] * right[face.axis]),
-            )
+            push!(jumps, face.area * (left[axis] - right[axis]))
+            if epsilon !== nothing
+                dl = _acq_normal_displacement(epsilon[face.left], left, axis)
+                dr = _acq_normal_displacement(epsilon[face.right], right, axis)
+                push!(displacement_jumps::Vector{_CompositeQ}, face.area * (dl - dr))
+            end
             push!(interior_faces, index)
         end
     end
@@ -51,15 +56,16 @@ function _ace_seam_fluxes(mesh::CartesianAMRHierarchy{D}, raw, epsilon) where {D
     isempty(mesh.seams) && return (electric = jumps, displacement = displacement_jumps)
     lengths = map(_exact_rational, mesh.L)
     for seam in mesh.seams
+        axis = seam.axis
         x = ntuple(d -> (seam.lower[d] + seam.upper[d]) / 2, D)
         y = ntuple(d -> x[d] - seam.shift[d] * lengths[d], D)
         left, right = _acq_field(mesh, raw, seam.left, x), _acq_field(mesh, raw, seam.right, y)
-        push!(jumps, seam.area * (left[seam.axis] - right[seam.axis]))
-        epsilon === nothing || push!(
-            displacement_jumps::Vector{_CompositeQ},
-            seam.area *
-            (epsilon[seam.left] * left[seam.axis] - epsilon[seam.right] * right[seam.axis]),
-        )
+        push!(jumps, seam.area * (left[axis] - right[axis]))
+        if epsilon !== nothing
+            dl = _acq_normal_displacement(epsilon[seam.left], left, axis)
+            dr = _acq_normal_displacement(epsilon[seam.right], right, axis)
+            push!(displacement_jumps::Vector{_CompositeQ}, seam.area * (dl - dr))
+        end
     end
     return (electric = jumps, displacement = displacement_jumps)
 end
@@ -161,21 +167,14 @@ function _ace_diagnostics_ready(
     flux = _ace_flux(state, raw)
     boundary = st.mesh.boundary
     net_wall_charge = _CompositeQ[reaction[i] + source.tail[i] for i in boundary]
-    history =
-        state.step_report === nothing ? st._history :
-        (
-            epoch_start_time = st.epoch_start_time,
-            epoch_start_step = st.epoch_start_step,
-            global_time = st.time,
-            global_step = st.step,
-            last_dt = st.last_dt,
-            state = _ace_physical_payload(state, st),
-        )
-    K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     phase = _ace_phase(st)
+    history =
+        state.step_report === nothing ? _ace_retained_history(phase, st._history) :
+        _ace_physical_history(st, state)
+    K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     electrode_work = _ace_electrode_cumulative(phase, state)
     diagnostics = merge(
-        phase,
+        _ace_phase(st; include_transition = false),
         (
             mesh = st.mesh,
             phi = st.phi,
@@ -198,7 +197,10 @@ function _ace_diagnostics_ready(
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = K + U - st.initial_energy - electrode_work - st.physical_defect - st.mesh_work,
+            accounting_defect = _ace_without_boundary_exchange(
+                K + U - st.initial_energy - electrode_work - st.physical_defect - st.mesh_work,
+                phase,
+            ),
             solve_report = state.solve_report,
             last_step_report = state.step_report,
             last_physical_step = history,
@@ -260,7 +262,137 @@ function _ace_diagnostics_ready(
             ),
         )
     end
-    return deepcopy(diagnostics)
+    return deepcopy(merge(diagnostics, _ace_boundary_transition_observation(st)))
+end
+
+function _ace_boundary_transition_observation(st)
+    material = st._material_transition
+    if material !== nothing
+        state = st._state
+        state === nothing && throw(
+            ArgumentError("adaptive composite material transition requires a completed state"),
+        )
+        return (
+            material_transition = (;
+                time = material.before.global_time,
+                step = material.before.global_step,
+                material.before_permittivity,
+                after_permittivity = state.operator.permittivity,
+                material.report...,
+            ),
+        )
+    end
+    voltage = st._electrode_transition
+    if voltage !== nothing
+        return (
+            electrode_transition = (;
+                time = voltage.before.global_time,
+                step = voltage.before.global_step,
+                voltage.before_corners,
+                after_corners = st.electrode_corners,
+                voltage.report...,
+            ),
+        )
+    end
+    series = st._boundary_series
+    if series !== nothing
+        latest, regrid = series.latest, series.regrid
+        if _ace_profile_series(series)
+            regrid_profile =
+                regrid === nothing ? nothing :
+                (
+                    transition_count = regrid.transition_count,
+                    flux = regrid.flux,
+                    corners = regrid.corners,
+                    material = regrid.material,
+                )
+            return (
+                profile_transition = (;
+                    time = latest.time,
+                    step = latest.step,
+                    latest.before_flux,
+                    latest.after_flux,
+                    latest.before_corners,
+                    latest.after_corners,
+                    latest.before_material,
+                    latest.after_material,
+                    latest.report...,
+                    count = series.count,
+                    cumulative = _ace_series_totals(series),
+                    last_regrid_profile = regrid_profile,
+                ),
+            )
+        end
+        if _ace_material_series(series)
+            last_regrid =
+                regrid === nothing ? nothing :
+                (transition_count = regrid.transition_count, material = regrid.material)
+            return (
+                material_transition = (;
+                    time = latest.time,
+                    step = latest.step,
+                    latest.before_material,
+                    latest.after_material,
+                    latest.report...,
+                    count = series.count,
+                    cumulative = _ace_series_totals(series),
+                    last_regrid_material = last_regrid,
+                ),
+            )
+        end
+        if _ace_composed_series(series)
+            regrid_profile = if regrid === nothing
+                nothing
+            else
+                (
+                    transition_count = regrid.transition_count,
+                    flux = regrid.flux,
+                    corners = regrid.corners,
+                )
+            end
+            return (
+                boundary_transition = (;
+                    time = latest.time,
+                    step = latest.step,
+                    latest.before_flux,
+                    latest.after_flux,
+                    latest.before_corners,
+                    latest.after_corners,
+                    latest.report...,
+                    count = series.count,
+                    cumulative = _ace_series_totals(series),
+                    last_regrid_profile = regrid_profile,
+                ),
+            )
+        end
+        return (
+            neumann_transition = (;
+                time = latest.time,
+                step = latest.step,
+                latest.before_flux,
+                latest.after_flux,
+                latest.report...,
+                count = series.count,
+                cumulative = _ace_series_totals(series),
+                last_regrid_profile = regrid === nothing ? nothing :
+                                      (
+                    transition_count = regrid.transition_count,
+                    flux = regrid.flux,
+                ),
+            ),
+        )
+    end
+    transition = st._neumann_transition
+    transition === nothing && return (;)
+    return (
+        neumann_transition = (;
+            time = transition.before.global_time,
+            step = transition.before.global_step,
+            before_flux = transition.before_flux,
+            after_flux = st.neumann_flux,
+            transition.report...,
+        ),
+    )
 end
 
 function _ace_neumann_traces(st, flux)
@@ -308,16 +440,10 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
     interior = _ace_flux(state, raw)
     epsilon = state.operator.permittivity
     seams = _ace_seam_fluxes(mesh, raw, epsilon)
+    phase = _ace_phase(st)
     history =
-        state.step_report === nothing ? st._history :
-        (
-            epoch_start_time = st.epoch_start_time,
-            epoch_start_step = st.epoch_start_step,
-            global_time = st.time,
-            global_step = st.step,
-            last_dt = st.last_dt,
-            state = _ace_physical_payload(state, st),
-        )
+        state.step_report === nothing ? _ace_retained_history(phase, st._history) :
+        _ace_physical_history(st, state)
     K, U = _kinetic_energy_rational(state.species), _acq_energy(state.operator, state.phi)
     mean_field =
         _acq_box_field(mesh, raw, ntuple(_ -> zero(_CompositeQ), D), map(_exact_rational, mesh.L))
@@ -327,7 +453,7 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         mesh.periodic ? (harmonic_mean_field = mean_field,) :
         (volume_mean_electric_field = mean_field,)
     diagnostics = merge(
-        _ace_phase(st),
+        _ace_phase(st; include_transition = false),
         (;
             boundary = :periodic,
             mesh = mesh,
@@ -349,7 +475,10 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
             kinetic_energy = K,
             field_energy = U,
             total_energy = K + U,
-            accounting_defect = K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+            accounting_defect = _ace_without_boundary_exchange(
+                K + U - st.initial_energy - st.physical_defect - st.mesh_work,
+                phase,
+            ),
             solve_report = state.solve_report,
             last_step_report = state.step_report,
             transport = state.transport,
@@ -371,5 +500,5 @@ function _ace_gauged_diagnostics_locked(st::AdaptiveCompositeElectrostaticPIC{D}
         )
         diagnostics = merge(diagnostics, (; dielectric))
     end
-    return deepcopy(diagnostics)
+    return deepcopy(merge(diagnostics, _ace_boundary_transition_observation(st)))
 end

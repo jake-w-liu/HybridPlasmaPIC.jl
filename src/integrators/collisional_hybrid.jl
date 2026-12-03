@@ -1,4 +1,6 @@
-# First-order fixed-step composition of the canonical hybrid and local-Coulomb owners.
+# First-order composition of the canonical hybrid and local-Coulomb owners.
+
+include("collisional_hybrid_intervals.jl")
 
 const _CollisionalPopulation{D,T} =
     ParticleSet{D,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}
@@ -15,9 +17,9 @@ end
 """
     CollisionalHybridStepper(inner::HybridStepper, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        electron_ion=nothing)
+        electron_ion=nothing, variable_intervals=false)
 
-Fixed-step, first-order CPU composition of [`HybridStepper`](@ref) with cell-local
+First-order CPU composition of [`HybridStepper`](@ref) with cell-local
 [`collide_coulomb!`](@ref). Each nonzero `step!(stepper, species, dt)` pushes the
 particles and advances B to `t+dt`, scatters the velocities for the interval `dt`
 at the new positions (velocities stay at the half level `t+dt/2`), and then forms
@@ -25,8 +27,9 @@ the integer-time moments and carried E from the scattered velocities. The result
 equals `step!(inner, ...)`, `collide_coulomb!(..., dt; ...)` and a recomputation
 of the moments, Ohm's law and carried E, without forming E twice. Opt-in
 `electron_ion=ElectronIonThermalExchange(...)` then exchanges stored electron
-pressure and ion thermal energy before that recomputation. This is a fixed-step
-first-order Lie composition. Call `init!` before active stepping.
+pressure and ion thermal energy before that recomputation. The source duration
+is the accepted field interval. Its input velocities are carried at that
+interval's midpoint. Call `init!` before active stepping.
 
 Supports Float32/Float64, D=1:3, standard Vector particle storage, positive ions,
 NGP/CIC/TSC, ideal massless `IsothermalElectrons`, `EvolvingElectrons` or `CGLElectrons`, and
@@ -47,11 +50,14 @@ simultaneous nodal star; CIC/TSC use ordered positive frame/node overlap edges;
 it omits drag and finite electron momentum. Ohmic/hyperresistive heating and
 conduction occur only in the field stages. Transport rolls back its independently
 carried ion force as well as the full E. The ordered populations,
-counts, charges, masses, model and timestep are fixed; any other nonzero `dt` is
-rejected before state changes and `dt = 0` is a no-op that consumes no random
-draws. With both sources inactive the physical evolution reproduces plain
-`HybridStepper` stepping exactly. The wrapper borrows the inner stepper exclusively and deep-copies an
-explicit Xoshiro or MersenneTwister RNG; independent wrappers need independent
+counts, charges, masses and model are fixed. By default every nonzero
+duration must equal the bound `dt`. With `variable_intervals=true`, positive
+durations can change and the last accepted duration joins the canonical
+staggered field kick. This option records exact source intervals for restart.
+`dt = 0` leaves the state and random stream intact. With both sources inactive
+the physical evolution reproduces plain `HybridStepper` stepping exactly.
+The wrapper borrows the inner stepper exclusively and deep-copies an explicit
+Xoshiro or MersenneTwister RNG. Independent wrappers need independent
 inner steppers and populations.
 
 A failed operation restores particle positions/velocities, every public field,
@@ -61,7 +67,7 @@ resets the physical clock but preserves the current RNG stream.
 Checkpoint/restart retains the full advanced RNG state for the same Julia version
 and environment; a seed alone is only provenance.
 """
-mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W}
+mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W,H}
     const inner::S
     # Concrete, so the collision call dispatches statically and allocates nothing.
     const grid::G
@@ -70,6 +76,7 @@ mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W
     const model::M
     const shape::SH
     const dt::T
+    const intervals::H
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -239,6 +246,7 @@ function CollisionalHybridStepper(
     weight_to_number::Real,
     u_floor::Real = 1e-3,
     electron_ion = nothing,
+    variable_intervals::Bool = false,
 ) where {D,T}
     _validate_collisional_model(inner)
     _validate_collisional_populations(species, inner.g)
@@ -248,6 +256,13 @@ function CollisionalHybridStepper(
     (iszero(inner.time[]) && iszero(inner.step[]) && iszero(inner.last_dt[])) ||
         throw(ArgumentError("construct collisional stepping from an unadvanced inner stepper"))
     h = _require_finite_positive_real("collisional dt", dt, T)
+    intervals = if variable_intervals
+        _collisional_interval_mode()
+        _require_resolved_dt("collisional reference dt", h)
+        _collisional_variable_intervals(T)
+    else
+        nothing
+    end
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)
     uf = _require_finite_positive_real("u_floor", u_floor, T)
@@ -274,6 +289,7 @@ function CollisionalHybridStepper(
         deepcopy(inner.model),
         inner.shape,
         h,
+        intervals,
         logs,
         copy(logs),
         epsilon,
@@ -384,6 +400,7 @@ function _validate_collisional_force_storage(st, saved::NTuple{3})
 end
 
 function _validate_collisional_binding(st::CollisionalHybridStepper, species)
+    st.intervals === nothing || _collisional_interval_mode()
     st.phase in (:ready, :uninitialized) ||
         throw(ArgumentError("collisional state is in flight or has an invalid phase"))
     length(species) == length(st.species) ||
@@ -418,12 +435,46 @@ function _validate_collisional_boundary(st::CollisionalHybridStepper)
         throw(ArgumentError("collisional source ledger does not match the field clock"))
     isfinite(st.source_time) && st.source_time >= 0 && st.source_count >= 0 ||
         throw(ArgumentError("collisional source ledger must be finite and nonnegative"))
-    (
-        st.source_count == 0 ? iszero(inner.last_dt[]) && iszero(st.source_time) :
-        isequal(inner.last_dt[], st.dt) && st.dt <= st.source_time
-    ) || throw(ArgumentError("collisional timestep history does not match its fixed dt"))
+    if st.intervals === nothing
+        (
+            st.source_count == 0 ? iszero(inner.last_dt[]) && iszero(st.source_time) :
+            isequal(inner.last_dt[], st.dt) && st.dt <= st.source_time
+        ) || throw(ArgumentError("collisional timestep history does not match its fixed dt"))
+    else
+        _validate_collisional_variable_boundary(
+            st.intervals,
+            (inner.time[], inner.step[], inner.last_dt[]),
+        )
+    end
     _validate_electron_ion_clock(st)
     return nothing
+end
+
+_collisional_hybrid_completed_dt(st) = st.intervals === nothing ? st.dt : st.inner.last_dt[]
+
+"""
+    HybridPlasmaPIC.collisional_hybrid_phase(st, species)
+
+Return the detached last interval of a variable-interval collisional hybrid
+run. The field and source clocks, carried velocity times and represented
+field kick are reported separately. The value is `nothing` at the initialized
+boundary before the first step.
+"""
+function collisional_hybrid_phase(st::CollisionalHybridStepper, species::AbstractVector)
+    _acquire_collisional!(st)
+    try
+        _validate_collisional_binding(st, species)
+        _validate_collisional_boundary(st)
+        history = st.intervals
+        history === nothing && throw(
+            ArgumentError(
+                "collisional hybrid interval diagnostics require variable_intervals=true",
+            ),
+        )
+        return deepcopy(history.last)
+    finally
+        st.busy[] = false
+    end
 end
 
 function _save_collisional_transaction!(st::CollisionalHybridStepper{D}) where {D}
@@ -483,9 +534,12 @@ end
 
 function _init_collisional!(st::CollisionalHybridStepper, species::AbstractVector)
     _validate_collisional_binding(st, species)
+    empty_runs = _collisional_empty_intervals(st.intervals)
+    prior_intervals = _collisional_interval_snapshot(st.intervals)
     _save_collisional_transaction!(st)
     previous_phase = st.phase
     previous_ledger = (st.source_time, st.source_count)
+    previous_report = st.thermal_report
     st.phase = :inflight
     completed = false
     try
@@ -493,6 +547,7 @@ function _init_collisional!(st::CollisionalHybridStepper, species::AbstractVecto
         _validate_collisional_fields(st)
         st.source_time = st.inner.time[]
         st.source_count = st.inner.step[]
+        _collisional_reset_intervals!(st.intervals, empty_runs)
         st.thermal_report = nothing
         st.thermal_work === nothing || (st.thermal_work.pending = nothing)
         completed = true
@@ -500,7 +555,9 @@ function _init_collisional!(st::CollisionalHybridStepper, species::AbstractVecto
     finally
         if !completed
             _restore_collisional_transaction!(st)
+            _collisional_restore_intervals!(st.intervals, prior_intervals)
             st.source_time, st.source_count = previous_ledger
+            st.thermal_report = previous_report
         end
         st.phase = completed ? :ready : previous_phase
     end
@@ -550,12 +607,17 @@ function step!(
 end
 
 function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
-    isequal(h, st.dt) || throw(ArgumentError("collisional step! requires its fixed dt"))
+    st.intervals !== nothing ||
+        isequal(h, st.dt) ||
+        throw(ArgumentError("collisional step! requires its fixed dt"))
     _validate_collisional_binding(st, species)
     _validate_collisional_boundary(st)
-    _validated_step_clock(st.inner.time[], st.inner.step[], h)
+    clock = _validated_step_clock(st.inner.time[], st.inner.step[], h)
+    candidate = _collisional_interval_candidate(st.intervals, st.inner, h, clock)
+    prior_intervals = _collisional_interval_snapshot(st.intervals)
     _save_collisional_transaction!(st)
     previous_ledger = (st.source_time, st.source_count)
+    previous_report = st.thermal_report
     st.phase = :inflight
     completed = false
     try
@@ -567,15 +629,25 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
         end
         _validate_collisional_populations(st.species, st.grid)
         _validate_collisional_fields(st)
-        st.source_time = inner.time[]
-        st.source_count = inner.step[]
-        _commit_electron_ion_report!(st)
+        time, count = inner.time[], inner.step[]
+        if candidate !== nothing
+            phase = candidate.record
+            isequal((time, count, inner.last_dt[]), (phase.closing, phase.step, phase.dt)) || throw(
+                ArgumentError("completed hybrid clock differs from its accepted source interval"),
+            )
+        end
+        report = _collisional_thermal_endpoint(st, time, count, h)
+        _collisional_publish_interval!(st.intervals, candidate)
+        st.source_time, st.source_count = time, count
+        st.thermal_report = report
         completed = true
         return st
     finally
         if !completed
             _restore_collisional_transaction!(st)
+            _collisional_restore_intervals!(st.intervals, prior_intervals)
             st.source_time, st.source_count = previous_ledger
+            st.thermal_report = previous_report
         end
         st.phase = :ready
     end
@@ -663,38 +735,29 @@ function _validate_electron_ion_clock(st::CollisionalHybridStepper)
         report.policy === st.electron_ion.policy &&
             isequal(report.time, st.source_time) &&
             report.step === st.source_count &&
-            isequal(report.dt, st.dt) ||
+            isequal(report.dt, _collisional_hybrid_completed_dt(st)) ||
             throw(ArgumentError("electron-ion report does not match the source clock"))
     end
     return nothing
 end
 
-function _commit_electron_ion_report!(st::CollisionalHybridStepper)
-    st.electron_ion === nothing && return nothing
-    if _electron_ion_active(st.electron_ion)
-        report = st.thermal_work.pending
+function _collisional_thermal_endpoint(st::CollisionalHybridStepper, time, count, h)
+    config = st.electron_ion
+    config === nothing && return nothing
+    if _electron_ion_active(config)
+        work = st.thermal_work
+        work === nothing &&
+            throw(ArgumentError("active electron-ion exchange lacks pending storage"))
+        report = work.pending
         report !== nothing &&
-            isequal(report.time, st.source_time) &&
-            report.step == st.source_count ||
+            isequal(report.time, time) &&
+            report.step == count &&
+            isequal(report.dt, h) ||
             throw(ArgumentError("electron-ion source did not prepare its completed report"))
-        st.thermal_report = report
-    else
-        if st.electron_ion.policy == 2
-            st.thermal_report = _electron_ion_overlap_empty_report(
-                st.electron_ion,
-                st.source_time,
-                st.source_count,
-                st.dt,
-            )
-            return nothing
-        end
-        st.thermal_report = (
-            policy = 1,
-            time = st.source_time,
-            step = st.source_count,
-            dt = st.dt,
-            cells = NamedTuple[],
-        )
+        return report
     end
-    return nothing
+    if config.policy == 2
+        return _electron_ion_overlap_empty_report(config, time, count, h)
+    end
+    return (policy = 1, time = time, step = count, dt = h, cells = NamedTuple[])
 end

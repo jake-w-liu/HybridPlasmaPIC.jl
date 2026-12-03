@@ -16,7 +16,7 @@ repair and publication. Their essential phase/restart/rollback checks await
 GitHub CI; full normal relativistic accuracy and hardware-mode pipelines remain
 open in the [factor range plan](PARTICLE_CHARGE_MASS_RANGE_PLAN.md).
 The implemented chain uses the
-[normwise standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard-user-decision-2026-10-26).
+[normwise standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard).
 
 ## Defects repaired
 

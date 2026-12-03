@@ -141,7 +141,7 @@ end
 
 function _pencil_ces_config(st)
     return (
-        _pencil_es_bound_config(st.inner),
+        _pencil_es_bound_config(st.inner; allow_tsc = true),
         st.dt,
         st.coulomb_log,
         st.epsilon0,
@@ -173,10 +173,12 @@ end
     distributed_collisional_electrostatic_pic(inner, species; dt, rng=nothing, collision_seed=nothing,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
 
-Collective fixed-step3D actual-pencil ES/Coulomb composition. Uses all-mobile
-ordinary Vector species, zero background, physical neutrality and explicit grid
-DC projection. Required positive resolved epsilon0 and weight_to_number must be
-equal. Each rank owns a deeply detached Xoshiro or MersenneTwister; provide the
+Collective fixed-step 3D actual-pencil ES/Coulomb composition. The inner
+field model may use CIC or TSC. Positive-weight particles still collide in
+their canonical periodic floor cell on the migrated owner. Uses all-mobile
+ordinary Vector species, zero background, physical neutrality and explicit
+grid DC projection. Required positive resolved epsilon0 and weight_to_number
+must be equal. Each rank owns a deeply detached Xoshiro or MersenneTwister; provide the
 same algorithm and independently chosen states. Alternatively, supply one
 shared `collision_seed` in place of `rng` and stable rank-independent IDs.
 Both policies borrow the inner model/grid/communicator exclusively.
@@ -195,7 +197,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
     u_floor = 1e-3,
 ) where {T}
     context = "Distributed collisional ES construction"
-    _pencil_es_agreement(inner, species, context; ready = false)
+    _pencil_es_agreement(inner, species, context; ready = false, allow_tsc = true)
     parameters = _agree_configuration(inner.g.fft.comm, context) do
         _pencil_pic_phase_values(
             inner.initialized[],
@@ -323,7 +325,7 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalElectrostaticPIC{T}, sp
             _pencil_collision_prepare_rng!(st, active)
             active
         end
-        prepared = _pencil_es_advance_candidate!(st.inner, species, h, context)
+        prepared = _pencil_es_advance_candidate!(st.inner, species, h, context; allow_tsc = true)
         HybridPlasmaPIC._mpi_collective_stage(
             st.g.fft.comm,
             context,

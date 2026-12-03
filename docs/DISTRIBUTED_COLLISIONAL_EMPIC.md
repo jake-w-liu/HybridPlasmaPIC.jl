@@ -15,9 +15,12 @@ extension-owned `DistributedCollisionalEMPIC` supports collective
 `load_mpi_checkpoint!(state,dir)`. For the optional `collision_seed` and its
 rank-independent collision draw keys, see the [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 
-The scope is fully periodic3D CPU Float32/64, all-mobile nonrelativistic CIC and
-one common fixed positive resolved particle/field interval, strictly below the
-inner spectral Maxwell CFL. Use zero background, `neutrality=:require`, explicit
+The scope is fully periodic 3D CPU Float32/64, all-mobile nonrelativistic CIC or
+TSC and one common fixed positive resolved particle/field interval, strictly
+below the inner spectral Maxwell CFL. Choose `shape=TSC()` on the inner
+`distributed_empic` to use triangular-shaped cloud gather, charge deposition
+and drift-midpoint current deposition. The default is `CIC()`.
+Use zero background, `neutrality=:require`, explicit
 `grid_dc=:project`, ordinary independent Vector particle leaves, finite signed q,
 positive m and finite x/v/nonnegative weights. There is no |v|<c admission in this
 nonrelativistic model. Ordered species owners and q/m are fixed; local counts and
@@ -66,11 +69,12 @@ conservation in expectation; equal-weight pair conservation is limited by roundi
 
 Bins cover each rank's actual owned logical cell ranges, independent of parent
 array permutation. The canonical periodic collision floor and original global dx
-control bins and physical rates. Positive-weight particles must have that cell
-on the current migrated CIC-anchor rank before publication; unsupported extreme
-stored-geometry ownership disagreement rejects. No universal floor/CIC equivalence
-or silent omitted-pair behavior is asserted. Tiny grids/seams retain the existing
-collision definition, and no global field/population/bin array is replicated.
+control bins and physical rates. Both shapes migrate on the wrapped lower-cell
+anchor, even when the centered TSC stencil reaches other ranks. Each positive step
+checks every positive-weight particle's canonical collision cell on its current
+rank and again after private migration. An ownership disagreement rejects
+collectively before scattering or publication. Tiny grids and seams retain
+their existing collision cells. Fields, populations and bins remain rank-owned.
 
 Each rank supplies an explicit stock Xoshiro or MersenneTwister. Both live and
 candidate streams are deeply owned; algorithms/runtime agree, states need not.
@@ -103,6 +107,8 @@ new-position/carried-half and canonical-owned-cell policies. One checksummed
 generation stores complete nested EM physical state (eleven fields, full ordered
 particle leaves/provenance/qm and actual initialized/primed/last_dt/time/step), fixed
 configuration/normalization/logs/source ledger and the **full per-rank live RNG**.
+The global-cell policy uses payload schema 2. The nested physical record binds
+the shape and nonrelativistic mover using EM schema 1 for CIC or schema 3 for TSC.
 It is not an independent EM checkpoint plus an RNG sidecar. Candidate RNG, derived
 count caches, collision/midpoint/FFT work, plans and communicator are omitted.
 
@@ -121,7 +127,8 @@ Use shared filesystem, trusted Serialization and exclusive directory access.
 Closed rank files precede atomic checksummed manifest publication. Earlier failures
 preserve the prior manifest; superseded-cleanup failure can accompany a usable new
 checkpoint. Stock RNG checkpoints require the saved layout. The global-cell
-policy supports an explicit changed-layout restore. Crash durability,
+policy supports an explicit changed-layout restore. Both restores require
+the saved shape and complete canonical collision cells on the restored owners. Crash durability,
 serial-layout bit identity and cross-runtime continuation remain outside this
 scope. [Global-cell restore](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#restore-onto-a-different-pencil-layout)
 

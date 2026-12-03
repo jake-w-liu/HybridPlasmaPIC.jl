@@ -204,8 +204,11 @@ include("slab_gyrokinetic_pairs.jl")
 """
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
                       field_rtol=sqrt(eps(T)), field_atol=0,
-                      pitch_collision_rate=0, pair_collision_rate=0, collision_rng=nothing, mirror_amplitude=0,
-                      mirror_y_amplitude=0, permeability=nothing, ampere_atol=0,
+                      pitch_collision_rate=0, pair_collision_rate=0, pair_collision_weighting=:equal,
+                      pair_collision_populations=nothing, collision_rng=nothing,
+                      mirror_amplitude=0, mirror_y_amplitude=0,
+                      permeability=nothing, ampere_atol=0,
+                      electromagnetic_gyroaverage=:finite_larmor,
                       polarization=permeability === nothing ? :reference : :local_perpendicular)
 
 Collective 3D periodic CPU full-f positive-ion gyrokinetics with equilibrium
@@ -218,8 +221,18 @@ A positive `pitch_collision_rate` and explicit `collision_rng::Xoshiro`
 enable local test-particle pitch diffusion at fixed gyrocentre position and
 local magnetic magnitude, for either geometry and field response.
 A positive `pair_collision_rate` uses cell-local, equal-weight conservative
-pair relaxation in the electrostatic slab, with an explicit Xoshiro. A static
-mirror guide exchanges perpendicular energy at fixed parallel velocities.
+pair relaxation with an explicit Xoshiro. Electromagnetic pairs require
+`electromagnetic_gyroaverage=:zero_larmor` and exchange perpendicular energy
+at fixed canonical parallel momentum.
+`pair_collision_weighting=:weighted` allows unequal positive weights within
+a population in constant and mirror guides. With a positive pair rate and
+an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
+law in the electrostatic slab. Choose distinct indices for populations that
+each include a positive-weight marker. Their physical masses and positive
+weights may differ. This selection replaces same-population pairing and is
+incompatible with `pair_collision_weighting=:weighted`. A static mirror guide
+exchanges perpendicular energy at fixed positions and parallel velocities for
+either population selection.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -423,7 +436,13 @@ function _sg_storage_arrays(st)
         append!(arrays, collision.mu)
         append!(arrays, collision.radius)
     end
-    st.pair === nothing || push!(arrays, st.pair.cells, st.pair.order)
+    pair = st.pair
+    if pair !== nothing
+        push!(arrays, pair.cells, pair.order)
+        if pair.opening !== nothing
+            append!(arrays, _sg_em_pair_source_arrays(pair.opening))
+        end
+    end
     if st.mirror !== nothing
         push!(arrays, st.mirror.rings)
         append!(arrays, st.mirror.rings)
@@ -523,9 +542,18 @@ function _sg_geometry(st)
                 throw(DimensionMismatch("gyrokinetic collision workspace marker count changed"))
         end
     end
-    if st.pair !== nothing
-        length(st.pair.cells) == length(st.pair.order) == maximum(st._counts) ||
+    pair = st.pair
+    if pair !== nothing
+        pair_count = _sg_pair_workspace_length(st._counts, pair.populations)
+        length(pair.cells) == length(pair.order) == pair_count ||
             throw(DimensionMismatch("gyrokinetic pair grouping workspace geometry changed"))
+        opening = pair.opening
+        if opening !== nothing
+            length(opening.X) == N == length(opening.mu) &&
+                all(k -> length(opening.mu[k]) == st._counts[k] &&
+                         all(a -> length(a) == st._counts[k], opening.X[k]), eachindex(st._counts)) ||
+                throw(DimensionMismatch("electromagnetic pair source witness geometry changed"))
+        end
     end
     return nothing
 end
@@ -555,6 +583,10 @@ function _sg_bind(st::SlabGyrokineticPIC{T}, populations; values = true) where {
     end
     if collision !== nothing
         _validate_collisional_rng_pair(collision.rng, collision.trial_rng, "gyrokinetic collisions")
+        if collision isa _SlabPairRelaxation && collision.opening !== nothing
+            _validate_collisional_rng_pair(collision.rng, collision.opening.rng, "gyrokinetic pair opening")
+            _validate_collisional_rng_pair(collision.trial_rng, collision.opening.rng, "gyrokinetic pair opening")
+        end
     end
     _sg_storage(st)
     return nothing
@@ -598,11 +630,14 @@ function SlabGyrokineticPIC(
     field_atol = zero(T),
     pitch_collision_rate::Real = zero(T),
     pair_collision_rate::Real = zero(T),
+    pair_collision_weighting::Symbol = :equal,
+    pair_collision_populations::Union{Nothing,Tuple{Integer,Integer}} = nothing,
     collision_rng = nothing,
     mirror_amplitude::Real = zero(T),
     mirror_y_amplitude::Real = zero(T),
     permeability::Union{Nothing,Real} = nothing,
     ampere_atol::Real = zero(T),
+    electromagnetic_gyroaverage::Symbol = :finite_larmor,
     polarization::Symbol = permeability === nothing ? :reference : :local_perpendicular,
 ) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() ||
@@ -667,14 +702,44 @@ function SlabGyrokineticPIC(
     else
         nothing
     end
+    electromagnetic_gyroaverage in (:finite_larmor, :zero_larmor) ||
+        throw(ArgumentError("electromagnetic gyroaverage must be :finite_larmor or :zero_larmor"))
+    zero_larmor = electromagnetic_gyroaverage === :zero_larmor
+    zero_larmor && permeability === nothing &&
+        throw(ArgumentError("zero-Larmor gyroaverage requires the electromagnetic slab"))
+    pair_collision_weighting in (:equal, :weighted) ||
+        throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
+    weighted_pair = pair_collision_weighting === :weighted
+    weighted_pair &&
+        iszero(pair_collision_rate) &&
+        throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
+    if pair_collision_populations !== nothing
+        iszero(pair_collision_rate) &&
+            throw(ArgumentError("interspecies gyrocentre pairs require a positive collision rate"))
+        !weighted_pair || throw(
+            ArgumentError("interspecies and weighted same-population laws cannot be combined"),
+        )
+    end
     pitch, pair = if iszero(pair_collision_rate)
         _sg_pitch_setup(T, pitch_collision_rate, collision_rng, counts), nothing
     else
         iszero(pitch_collision_rate) ||
             throw(ArgumentError("enable a single gyrocentre collision policy"))
-        permeability === nothing ||
-            throw(ArgumentError("gyrocentre pair relaxation requires an electrostatic slab"))
-        nothing, _sg_pair_setup(T, pair_collision_rate, collision_rng, owners, counts, g, mirror)
+        permeability === nothing || zero_larmor ||
+            throw(ArgumentError("electromagnetic pair relaxation requires an explicit zero-Larmor gyroaverage"))
+        active_pair = _sg_pair_setup(
+            T,
+            pair_collision_rate,
+            collision_rng,
+            owners,
+            counts,
+            g,
+            mirror,
+            weighted_pair,
+            pair_collision_populations,
+            zero_larmor,
+        )
+        nothing, active_pair
     end
     if permeability !== nothing
         kinetic &&
@@ -682,11 +747,11 @@ function SlabGyrokineticPIC(
             pitch === nothing &&
             polarization === :local_perpendicular || throw(
             ArgumentError(
-                "electromagnetic slab requires kinetic electrons, a constant guide, fixed moments and paired polarization",
+                "electromagnetic slab requires kinetic electrons, a constant guide, paired polarization and no pitch diffusion",
             ),
         )
     end
-    electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol)
+    electromagnetic = _sg_em_setup(g, owners, permeability, ampere_atol, rtol, zero_larmor)
     tensor = if polarization === :reference
         nothing
     elseif polarization === :local_perpendicular
@@ -1166,7 +1231,8 @@ function _sg_ring(st::SlabGyrokineticPIC{T}, stage, k, p, radii, moments = st._m
             field.frame_turn,
         )
     end
-    radius = radii[k][p]
+    em = st.electromagnetic
+    radius = em !== nothing && em.zero_larmor ? zero(T) : radii[k][p]
     B = (zero(st.B0), zero(st.B0), st.B0)
     return (X, radius, B, _gyro_ring_geometry(X, radius, B))
 end
@@ -1782,11 +1848,23 @@ function _sg_publish!(
     report;
     em_report = nothing,
     em_energy = nothing,
+    collision_candidate = nothing,
 )
     em = st.electromagnetic
     if em !== nothing
         em_report isa _SlabEMReport && em_energy isa _SlabEMEnergy ||
             error("electromagnetic slab publication requires an admitted Ampère receipt")
+    end
+    if collision_candidate !== nothing
+        collision, receipt = collision_candidate
+        if collision isa _SlabPairRelaxation && collision.opening !== nothing
+            _sg_em_pair_publish_opening!(
+                collision.opening, map(p -> p.X, st.work.old), st._mu, collision.rng,
+            )
+        end
+        _sg_publish_collision!(st, collision, collision.trial_rng, receipt)
+    end
+    if em !== nothing
         copyto!(em.apar, em.trial_apar)
         for k in eachindex(stage)
             copyto!(em.canonical[k], stage[k].vpar)
@@ -1972,7 +2050,7 @@ function init!(st::SlabGyrokineticPIC{T}, populations::AbstractVector = st.owner
         report = _sg_field!(st)
         em = st.electromagnetic
         em_report = em === nothing ? nothing : _sg_em_init!(em, st, st.work.endpoint)
-        em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, true)
+        em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, true, st._mu)
         collision = _sg_collision(st)
         collision === nothing || (collision.report[] = _sg_zero_collision_report(collision))
         return _sg_publish!(
@@ -2057,7 +2135,9 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
         _sg_wrap!(w.endpoint, st.g)
         _sg_deposit!(st, w.endpoint, radii, moments)
         report, endpoint_scale = _sg_field_and_scale!(st)
-        if first_interval !== nothing
+        collision_receipt = if first_interval === nothing
+            nothing
+        else
             active = first_interval.collision
             second = _sg_stage_collision!(st, w.endpoint, active, first_interval.law)
             # At fixed X the represented radius determines the deposit.
@@ -2077,7 +2157,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
                 first_interval.work + closing_work,
             )
             _validate_collisional_rng(active.trial_rng)
-            _sg_publish_collision!(st, active, active.trial_rng, receipt)
+            receipt
         end
         em_report = if em === nothing
             nothing
@@ -2085,7 +2165,8 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             _sg_em_solve!(em, st, map(pop -> pop.vpar, w.endpoint); skin = true)
             _sg_em_receipt!(st, w.endpoint)
         end
-        em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, false)
+        em_energy = em_report === nothing ? nothing : _sg_em_energy_history(st, em_report, false, moments)
+        collision_candidate = collision === nothing ? nothing : (collision, collision_receipt)
         return _sg_publish!(
             st,
             w.endpoint,
@@ -2097,6 +2178,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             report;
             em_report,
             em_energy,
+            collision_candidate,
         )
     finally
         _sg_release(st)
@@ -2254,6 +2336,25 @@ function slab_gyrokinetic_diagnostics(st::SlabGyrokineticPIC{T}, populations = s
                     ),
                 ),
             )
+        end
+        if em !== nothing && em.zero_larmor
+            diagnostics = merge(diagnostics, (electromagnetic_gyroaverage = :zero_larmor,))
+            if st.pair !== nothing
+                energy = em.energy[]::_SlabEMEnergy
+                collision_rounding = st.pair.report[].kinetic_rounding
+                diagnostics = merge(
+                    diagnostics,
+                    (
+                        energy = merge(
+                            diagnostics.energy,
+                            (
+                                last_perpendicular_collision_rounding = collision_rounding,
+                                last_mover_energy_change = energy.after - energy.before - collision_rounding,
+                            ),
+                        ),
+                    ),
+                )
+            end
         end
         if local_tensor
             diagnostics = merge(diagnostics, (polarization_policy = :local_perpendicular,))

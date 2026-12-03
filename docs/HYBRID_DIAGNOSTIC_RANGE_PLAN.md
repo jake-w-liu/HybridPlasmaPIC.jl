@@ -396,6 +396,8 @@ and exact-revision green GitHub CI after each pushed repair. Do not alter physic
 forces, closure laws, diagnostic conventions or validation tolerances to fix
 arithmetic range loss.
 
+<a id="complete-budget-composition"></a>
+
 ## Complete budget composition and inertia — current ENERGY-004 scope
 
 **VERIFIED:** both Julia 1.12.7 and 1.13.2 pass 316 defect-witness assertions

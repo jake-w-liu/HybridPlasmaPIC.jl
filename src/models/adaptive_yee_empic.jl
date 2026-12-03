@@ -151,9 +151,11 @@ end
 
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Positive relative permittivity and permeability take
-a scalar or a vector in canonical leaf order. They weight the Maxwell Hodge
-forms, and particles gather the physical E and B cochains. Nonnegative
-conductivity drives separate material charge and midpoint Joule work.
+scalars, Cartesian diagonal triples, or vectors of these in canonical leaf
+order. Genuine diagonal media use the Whitney/RT fan mass and require zero
+conductivity. Particles gather the physical E and B cochains. In isotropic
+media, nonnegative conductivity drives separate material charge and midpoint
+Joule work.
 Periodic paths wind explicitly. The default requires strictly interior
 PEC particle trajectories. The specular and restitution policies admit
 closed-wall endpoints. Restitution coefficients give the lower and upper
@@ -884,8 +886,12 @@ function _aep_validate_thermal_events(
 end
 
 function _aep_wall_receipts(model)
-    _aep_capture(model) &&
-        return _aep_capture_receipts(model._wall_events, model._particles, model._capture)
+    if _aep_capture(model)
+        capture = model._capture
+        capture === nothing &&
+            throw(ArgumentError("adaptive EMPIC capture diagnostics lack the collector inventory"))
+        return _aep_capture_receipts(model._wall_events, model._particles, capture)
+    end
     _aep_thermal(model) && return _aep_thermal_receipts(model, model._wall_events, model._particles)
     impulse = fill(zero(_CompositeQ), 2, 3)
     work = zero(_CompositeQ)
@@ -1139,7 +1145,7 @@ function _aep_add_capture_faces!(faces, sides, amount)
     return nothing
 end
 
-function _aep_stage_capture(capture)
+function _aep_stage_capture(capture::_AdaptiveYeeCaptureState)
     # Exact rows and initial inventory are read-only. Only the collections
     # that receive new impacts must be detached for an attempted step.
     return _AdaptiveYeeCaptureState(
@@ -1355,7 +1361,7 @@ function _aep_validate_capture_history(
     return nothing
 end
 
-function _aep_capture_receipts(events, particles, capture)
+function _aep_capture_receipts(events, particles, capture::_AdaptiveYeeCaptureState)
     amounts = _aep_capture_step_amounts(events, particles)
     faces = amounts.faces
     energy = sum(a -> a.energy, faces)
@@ -1705,6 +1711,8 @@ function _aep_begin_particles!(
             kicked = _aep_kick(coupling, e, b, point, velocity, factor, half, wall_trace)
             charge = _yee_macrocharge(old, p, Val(true))
             if removed !== nothing
+                capture === nothing &&
+                    throw(ArgumentError("adaptive EMPIC capture lost its collector inventory"))
                 velocity_q = map(_exact_rational, kicked)
                 interval, sides = _aep_next_contact(point, velocity_q, exact_lengths, periodic, h)
                 finish = map((a, u) -> a + interval * u, point, velocity_q)
@@ -1819,6 +1827,8 @@ function _aep_begin_particles!(
         end
     end
     if !isempty(rows)
+        capture === nothing &&
+            throw(ArgumentError("adaptive EMPIC emission requires its collector inventory"))
         capture === model._capture && (capture = _aep_stage_capture(capture))
         # The launch shape and its opposite collector debit cancel at opening.
         # Only the newborn's actual drift contributes an edge current.

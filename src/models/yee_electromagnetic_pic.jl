@@ -1740,6 +1740,8 @@ function _ye_cluster_drift!(
     end
     slots = [collect(eachindex(ps.weight)) for ps in live]
     spare = isempty(plan) || first(plan)[1] == duration ? nothing : YeeFields(st.g)
+    # Earlier positions become the next interval's scratch after each capture.
+    finish = isempty(plan) ? start : [_YeeLayerQ[] for _ in live]
     first_hit = firstindex(plan)
     while first_hit <= lastindex(plan)
         contact_time = plan[first_hit][1]
@@ -1750,10 +1752,14 @@ function _ye_cluster_drift!(
         interval = contact_time - elapsed
         interval > 0 && contact_time <= duration ||
             throw(ArgumentError("electromagnetic capture groups must advance within the drift"))
-        finish = Vector{_YeeLayerQ}[
-            [points[j] + interval * Q(ps.v[1][j]) for j in eachindex(ps.x[1])] for
-            (ps, points) in zip(live, start)
-        ]
+        for s in eachindex(live)
+            points, destinations = start[s], finish[s]
+            velocity = live[s].v[1]
+            resize!(destinations, length(points))
+            for j in eachindex(velocity)
+                destinations[j] = points[j] + interval * Q(velocity[j])
+            end
+        end
         arrivals, removed = _ye_stage_cluster(
             T,
             view(plan, first_hit:(next_hit-1)),
@@ -1789,7 +1795,8 @@ function _ye_cluster_drift!(
             deleteat!(points, arriving_slots)
             deleteat!(original, arriving_slots)
         end
-        start, elapsed, first_hit = finish, contact_time, next_hit
+        start, finish = finish, start
+        elapsed, first_hit = contact_time, next_hit
         fields = output
         if contact_time < duration
             if fields === st._candidate
@@ -1810,8 +1817,8 @@ function _ye_cluster_drift!(
     end
     final_live_work = z
     if interval > 0
-        finish = [ps.x[1] for ps in live]
-        _ye_drift_impulse!(st, live, live, start, finish, interval)
+        endpoint = [ps.x[1] for ps in live]
+        _ye_drift_impulse!(st, live, live, start, endpoint, interval)
         final_live_work = _ye_drift_field!(st, output, fields, interval)
         _ye_add_live_impulse!(net, st._impulse)
         fields = output

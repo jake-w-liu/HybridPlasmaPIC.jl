@@ -22,8 +22,8 @@ This queue records dependencies and the remaining acceptance gates.
 
 | Package | Depends on | Next gate |
 |---|---|---|
-| P00 Freeze and reconcile | — | Verify packet hashes/refs, preserve dirty primary, finish support matrix |
-| P01 CI/compiler regressions | P00 | Exact-head green at `3d35fa3`/`8644e7f` |
+| P00 Freeze and reconcile | — | Complete. Preserved baseline, packet and original user files |
+| P01 CI/compiler regressions | P00 | Complete at the December baseline. Qualify each later release on its exact revision |
 | P02 Serial collision resources | P01 | Independent rate/statistics + resource campaign |
 | P03 Rank/device collisions | P02, P08, P13 | Real-rank/device pairing |
 | P04 Bounded Yee families | P01 | Cavity/trajectory/work/event acceptance |

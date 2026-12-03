@@ -359,9 +359,9 @@ also includes both species' parallel and magnetic-moment energies and the
 polarization quadratic. Finite vacuum permittivity is part of the model.
 Small values can make purely parallel modes stiff for explicit RK4. The
 kinetic electron ordering, timestep and spatial/velocity resolution require
-problem-specific validation. The parallel-vector-potential option is
-described below. A constrained quasineutral kinetic limit and interspecies
-collisions remain open.
+problem-specific validation. The parallel-vector-potential option and
+interspecies relaxation are described below. A constrained
+quasineutral kinetic limit remains open.
 
 ## Optional local Lorentz pitch diffusion
 
@@ -451,10 +451,13 @@ usual field pairing diagnostic or establish a total-energy theorem.
 
 Pass a positive `pair_collision_rate` and an explicit `collision_rng::Xoshiro`
 in the electrostatic slab. The source supports both electron
-responses and both polarization discretizations. Each population must have
-equal positive number weights among its colliding markers. Other populations
-can use different weights. Zero-weight tracers are outside the pairing pool.
-The model admits just one collision policy per run.
+responses and both polarization discretizations. The default
+`pair_collision_weighting=:equal` requires equal positive number weights
+within each population for same-population pairs. Use
+`pair_collision_weighting=:weighted` for unequal weights within a population
+in either a constant or mirror guide. `pair_collision_populations=(i, j)`
+pairs two populations in either guide. Zero-weight tracers are outside
+the pairing pool. The model admits one collision policy per run.
 
 ```julia
 using Random
@@ -464,16 +467,16 @@ simulation = SlabGyrokineticPIC(
 )
 ```
 
-At each half-step the source groups positive-weight gyrocentres by the
-containing periodic mesh cell and their ordered population. It shuffles
-each cell's markers and pairs neighbors in the shuffled order. An unpaired
-marker keeps its velocity and moment. An eligible pair relaxes with
+For same-population pairs, the source groups positive-weight gyrocentres by
+the containing periodic mesh cell and their population at each half-step. It
+shuffles each cell's markers and pairs neighbors in the shuffled order. An
+unpaired marker keeps its velocity and moment. An eligible pair relaxes with
 probability `1-exp(-pair_collision_rate*dt/2)`. The two
 half-steps choose pairs independently using the evolving stream. Positions,
 number weights and particle identities are fixed during either source half.
 This is a constant-rate model for long-wavelength gyrophase-averaged
-relaxation. Interspecies recoil, gyrocentre displacement and physical
-velocity-dependent cross sections require separate operators.
+relaxation. Gyrocentre displacement and velocity-dependent cross sections
+require separate operators.
 
 ### Constant-guide parallel and perpendicular relaxation
 
@@ -499,6 +502,75 @@ used, or the rounded mean when no distinct inward pair exists. The
 moment stores use the available relative energy and must remain
 nonnegative and finite.
 
+### Unequal weights in a constant guide
+
+Add `pair_collision_weighting=:weighted` to the example to allow distinct
+positive weights in each population of the constant-guide electrostatic
+simulation. Pairs still come from one cell and one population, so both
+markers have the same physical mass `m`. With weights `w₁,w₂`, define
+`W=w₁+w₂`, the weighted centre velocity `u=(w₁*v₁+w₂*v₂)/W`, the reduced
+weight `λ=w₁*w₂/W` and the parallel difference `d=v₁-v₂`. The kinetic energy
+above the centre energy `m*W*u²/2` is
+
+`H=m*λ*d²/2+B₀*(w₁*mu₁+w₂*mu₂)`.
+
+Fixing `u` preserves the macro-pair parallel momentum `m*W*u`. The
+change from `(v₁,v₂)` to `(u,d)` has unit absolute determinant, and
+changing from magnetic moments to their weighted energies has a constant
+Jacobian. The signed difference `d′=x*sqrt(2H/(m*λ))` therefore uses the
+same density proportional to `1-x²`. The update sets
+`v₁′=u+(w₂/W)*d′` and `v₂′=u-(w₁/W)*d′`. It splits the remaining
+perpendicular energy uniformly and divides each share by its own `B₀*wᵢ`.
+The exact-real law preserves weighted parallel momentum and kinetic energy
+and gives a mean relative parallel energy of `H/5`.
+
+The stored update uses a downward-rounded scaled root and checks the
+relative budget after storing the velocities. It assigns the remaining
+energy to nonnegative moments and records the actual signed differences
+in total kinetic energy and parallel momentum using both weights. A
+pair with identical weights follows the equal-weight update and draw
+sequence. The weights themselves stay fixed.
+
+### Interspecies pairs
+
+Add `pair_collision_populations=(1, 2)` to the example to enable pairs between
+the first two populations. The indices are ordered, distinct and one-based.
+Each selected population must contain at least one positive-weight marker.
+They may have different physical masses and arbitrary positive marker weights.
+This option selects interspecies pairs in place of all same-population pairs.
+Leave `pair_collision_weighting` at its default `:equal`, which applies to
+same-population pairs only. The explicit `:weighted` option selects a different
+law and is rejected in combination. Interspecies pairing requires a positive
+pair rate and an explicit Xoshiro. It also supports the fixed-canonical
+zero-Larmor electromagnetic policy below.
+
+At each source half, the operator sorts the two positive-weight marker lists
+into the same periodic cells used by same-population pairing. In each common
+cell it shuffles the two lists independently with separate draws from the
+staged Xoshiro, then pairs their entries in order up to the lower occupancy.
+Each marker is used at most once in that half. Surplus markers and markers
+outside common cells retain their source-half velocities and moments. An
+empty intersection of occupied cells is a valid no-event half and consumes
+no draws. In all cases, particle positions, weights, and identities stay fixed
+during the source.
+
+In a constant guide, define the macro masses `Mᵢ=mᵢ*wᵢ`, perpendicular
+factors `Cᵢ=B₀*wᵢ`, centre velocity `u=(M₁*v₁+M₂*v₂)/(M₁+M₂)`, reduced mass
+`λ=M₁*M₂/(M₁+M₂)` and difference `d=v₁-v₂`. The relative kinetic energy is
+
+`H=λ*d²/2+C₁*mu₁+C₂*mu₂`,
+
+and the full kinetic energy is `H+(M₁+M₂)*u²/2`. The coordinate changes to
+`(u,d)` and `(C₁*mu₁,C₂*mu₂)` have constant Jacobians. At fixed `u` and `H`,
+the signed difference `d′=x*sqrt(2H/λ)` therefore uses density proportional
+to `1-x²`. The velocities are `u+M₂*d′/(M₁+M₂)` and `u-M₁*d′/(M₁+M₂)`.
+Uniformly splitting the remaining energy and dividing by each `Cᵢ` gives
+the two nonnegative moments. The exact-real source conserves each population's
+number weight, total parallel momentum, and total kinetic energy at fixed
+positions. Each stored radius uses that marker's own physical mass and charge.
+The shared pair receipt measures the weighted kinetic and parallel momentum
+rounding and the field work across the two source halves.
+
 ### Mirror-guide perpendicular energy exchange
 
 The planar and full-vector mirror guides use each marker's local field
@@ -509,42 +581,57 @@ each marker therefore stay fixed. So does its admitted `B*par` in the
 full-vector model. These statements apply to the source half at frozen
 positions. Parallel motion and the mirror force still act in the kinetic step.
 
-A mirror pair is eligible when `S=B₁*mu₁+B₂*mu₂` is positive. A uniform
-fraction `s` gives `mu₁′=s*S/B₁` and `mu₂′=(1-s)*S/B₂`. At fixed
+To share perpendicular energy between populations, set
+`pair_collision_populations=(i, j)` on a planar or full-vector mirror run.
+The same cell matching applies. Each matched pair uses its actual local
+field magnitudes and marker weights. The two markers may have different
+masses and charges, which enter their own ring radii and symplectic factors.
+An eligible pair shares perpendicular energy at fixed parallel velocities.
+
+For positive marker weights `wᵢ`, write `Cᵢ=wᵢ*Bᵢ` and
+`S=C₁*mu₁+C₂*mu₂`. A pair is eligible when `S` is positive. A uniform
+fraction `s` gives `mu₁′=s*S/C₁` and `mu₂′=(1-s)*S/C₂`. At fixed
 parallel velocities the factors `B*parᵢ` in the guiding-centre phase
-measure are constant. Changing variables from `muᵢ` to `Bᵢ*muᵢ` adds
-the constant Jacobian `1/(B₁*B₂)`, so the share is uniform on the line
+measure are constant. Changing variables from `muᵢ` to `Cᵢ*muᵢ` adds
+the constant Jacobian `1/(C₁*C₂)`, so the share is uniform on the line
 of fixed total perpendicular energy. The exact-real update preserves
-pair kinetic energy and gives each marker an expected perpendicular
-energy `S/2`. Parallel thermalization is outside this mirror source.
+weighted pair kinetic energy and gives each marker an expected share `S/2`.
+With equal weights the common factor cancels from the moment update and
+the pair follows the original one-draw path. Both weighted same-population
+pairs and interspecies pairs use each marker's own factor for unequal weights.
 
 The diagnostic `last_pair_collision` records
 the pair count in each half, exact signed represented kinetic and
 parallel momentum rounding, and the change in the stored field quadratic
 across both source halves. With a mirror, `parallel_rounding` is exactly
 zero and `perpendicular_energy_transfer` sums the part of one marker's
-perpendicular energy loss balanced by its partner's gain, including the
-common macro weight. The signed residual is counted separately as kinetic
-rounding. Moving the finite-radius charge from the old rings to the new
-ones can perform field work. The receipt keeps this field work separate
-from the kinetic quantities.
+weighted perpendicular energy loss balanced by its partner's gain. With
+`Δᵢ=Cᵢ*(muᵢ′-muᵢ)` computed on the stored moments, that contribution is
+`(|Δ₁|+|Δ₂|-|Δ₁+Δ₂|)/2`. The signed sum `Δ₁+Δ₂` is kinetic rounding.
+Moving the finite-radius charge from the old rings to the new ones can
+perform field work. The receipt keeps this field work separate from the
+kinetic quantities.
 
 The first half's moments feed every stage of the kinetic RK4 map. The
 last half refreshes the completed field if a represented radius changes,
 using the same deposition and field solver as the normal endpoint. Loss
 of range or failure of the field solve leaves the accepted markers,
-fields, clock, receipt and RNG unchanged. A new initialization resets
-the receipt and preserves the live RNG. A zero-step call consumes no
-random draws.
+fields, clock, receipt and RNG unchanged. Stage fields, cell grouping,
+trial velocities, collision moments, radii and trial RNG are scratch and may
+have been written before rejection. A retry reloads the accepted particle
+phase, moments, radii and live RNG, rebuilds the active cell groups, and
+recomputes each staged field. A new initialization resets the receipt and
+preserves the live RNG. A zero-step call consumes no random draws.
 
 ## Electromagnetic slab with kinetic electrons
 
 Pass a finite positive `permeability` along with `permittivity` and an
 exactly neutral signed collection. This selects paired local polarization
 and full vacuum permittivity by default. It advances the reduced parallel
-vector potential in a constant guide `B0`, with fixed magnetic moments
-and ring geometry. The mirror, pitch and reference spectral polarization
-options are outside this policy. Supply vacuum permeability and
+vector potential in a constant guide `B0`. Finite-Larmor averaging is
+the default and uses fixed magnetic moments. The explicit zero-Larmor option
+admits perpendicular pair exchange. Mirror geometry, pitch diffusion and
+reference spectral polarization are outside the electromagnetic slab. Supply vacuum permeability and
 permittivity in the same units as the rest of the model.
 
 ```julia
@@ -625,6 +712,45 @@ changes, and `last_ampere.current_pairing_defect` compares the magnetic
 energy to half the current–potential pairing. These receipts leave
 time-integration and field-admission errors visible.
 
+### Zero-Larmor perpendicular pair exchange
+
+Select `electromagnetic_gyroaverage=:zero_larmor` to use a drift-kinetic
+approximation on the same constant-guide field equations. Every exact TSC
+shape row and its gradient use the gyrocentre position. This choice applies
+at initialization, every field stage and restart, including with zero pair
+rate. The physical `mu*B0` energy remains in the Hamiltonian. The radius
+and resolved `kperp*rho` diagnostics still use the physical moments and
+indicate the relevant long-wavelength regime.
+
+```julia
+simulation = SlabGyrokineticPIC(g, [ions, electrons]; B0=1,
+    permittivity=1, permeability=1, electromagnetic_gyroaverage=:zero_larmor,
+    pair_collision_rate=0.25, pair_collision_weighting=:weighted,
+    collision_rng=Xoshiro(38))
+```
+
+The source uses the same cell grouping and two independent half-step draws
+as the electrostatic pairs. Each accepted pair keeps its two gyrocentre
+positions and canonical parallel momenta fixed. For `S = B0*(w₁*mu₁ + w₂*mu₂)`,
+a uniform share of S becomes the first marker's weighted perpendicular
+energy and the complementary share goes to the second marker. The
+conditional measure in the two moments has a constant Jacobian, so the
+ideal share exchange is reciprocal for unequal positive weights. Two zero
+moments skip relaxation. The default same-population policy uses equal
+positive weights. The `:weighted` option allows unequal weights, and
+`pair_collision_populations=(i, j)` selects two populations with their
+own masses, charges and weights.
+
+At fixed positions the zero-Larmor shape rows and skin rows have no
+dependence on the moments. The pair leaves charge, canonical and mechanical
+parallel momentum, the original projected Ampère current and both field
+energies unchanged. The local Hamiltonian change is the signed stored
+perpendicular-energy rounding defect. It appears in
+`last_pair_collision.kinetic_rounding` and in the represented total-energy
+change. `last_mover_energy_change` subtracts it from the macro energy
+change. Full finite-Larmor exchanges that change the ring weights and both
+field equations remain open.
+
 ## Diagnostics and restart
 
 Diagnostics report exact number/charge inventories, parallel momentum,
@@ -697,20 +823,50 @@ records A∥, the canonical parallel velocities and the Ampère and total
 energy receipts. Restore redeposits charge, reconstructs mechanical
 velocities from the detached canonical phase and applies the original
 projected Ampère row to the incoming A∥. The completed endpoint energy
-is recomputed before the incoming phase publishes.
+is recomputed before the incoming phase publishes. The explicit zero-Larmor
+collisionless model uses schema 15. Its paired version uses schema 16 with
+the same field validation plus the source law, rate, weighting and optional
+ordered population selection. An advanced pair checkpoint retains the original
+opening positions, magnetic moments and Xoshiro state. The loader reconstructs
+both sources from the saved opening and endpoint positions, then verifies the
+represented moments, source work and closing Xoshiro bits. It also validates
+the latest field and magnetic Hamiltonian against the post-source phase.
 
-Constant-guide electrostatic pair relaxation uses schema 9. The payload
+Equal-weight constant-guide pair relaxation uses schema 9. The payload
 binds the pair law and rate, the electron response and the polarization
 discretization. It retains the advanced Xoshiro and the represented
 collision receipt. Restore validates the pair count and receipt, rebuilds
 the radii from the saved moments and checks the detached charge and field
 against the same endpoint equations before publishing.
 
-Planar and full-vector mirror pair exchange uses schema 10 with the frozen
-parallel source policy, mirror geometry, advanced Xoshiro, and perpendicular
-transfer receipt. Restore checks that the stored parallel rounding is zero,
-rebuilds the local mirror rings, and validates the accepted phase against the
-same field equations. The constant-guide law retains schema 9.
+Equal-weight planar and full-vector mirror pair exchange uses schema 10 with
+the frozen parallel source policy, mirror geometry, advanced Xoshiro, and
+perpendicular transfer receipt. Restore checks that the stored parallel
+rounding is zero, rebuilds the local mirror rings, and validates the accepted
+phase against the same field equations.
+
+Weighted constant-guide pair relaxation uses schema 11. Restore requires
+the weighted policy, matching fixed per-marker weights and the original
+Julia runtime and platform. It uses the same detached stream, receipt,
+ring reconstruction and field validation as the equal-weight restart.
+
+Constant-guide interspecies relaxation uses schema 12, which binds the ordered
+population indices and the interspecies law. The raw and archive loaders require the same
+ordered selection, fixed masses, charges and per-marker weights. The pair
+receipt bounds each half's count by the smaller positive-weight inventory.
+The detached stream and completed fields use the same validation and replay
+path as the other pair policies.
+
+Weighted mirror pair exchange uses schema 13. It binds the weighted mirror
+law, the planar or full-vector geometry and the exact stored marker weights.
+The raw and archive loaders apply the same detached stream, local-ring and
+field validation as schema 10, including exactly zero parallel rounding.
+
+Interspecies mirror pair exchange uses schema 14. The payload binds the
+fixed-parallel interspecies law, ordered pair selection, mirror geometry and
+exact stored marker weights. Restore checks that both source counts fit the
+smaller eligible population. The detached stream, mirror receipt and local
+ring and field checks apply to both raw checkpoints and archives.
 
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
@@ -726,11 +882,24 @@ Pair relaxation awaits Julia qualification on the minimum and latest
 supported runtimes. Check the `H/5` parallel energy share, uneven cell
 occupancy, exact represented work and momentum receipts, finite-radius
 field refresh, rejected-step rollback and raw/archive continuation.
+For weighted pairs, check both weight orderings, large weight ratios,
+the equal-weight limit and rejection of mismatched policy or fixed weights.
+For interspecies pairs, also check unequal physical masses, disjoint and
+uneven cell occupancy, either selected population ordering, and rejection of
+an incompatible schema or ordered pair selection.
 For mirrors, also check perpendicular sharing at unequal local magnitudes,
 exactly unchanged source-half parallel momenta and `B*par`, separate
 transfer and rounding receipts, and refresh using the actual local radii.
-Unequal-weight, interspecies, mirror parallel thermalization and
-electromagnetic pair relaxation remain open.
+Weighted mirror qualification also covers unequal weights and round-trip
+replay of schema 13. For schema 14, run a distinct interspecies replay with
+unequal masses and weights. Check the ordered pair and policy rejection,
+the zero-perpendicular-energy case with distinct parallel velocities, and
+rejected-step retry after a failed field refresh. Mirror parallel
+thermalization remains open. For zero-Larmor electromagnetic pairs, compare
+charge, current and canonical phase against the zero-rate model, verify exact
+perpendicular storage and zero source field work with unequal weights,
+exercise both population selection policies, and check late Ampère rejection
+and RNG replay through raw and archive continuation.
 
 The electromagnetic slab awaits actual Julia qualification on minimum
 and latest supported runtimes. The physics cases include a manufactured

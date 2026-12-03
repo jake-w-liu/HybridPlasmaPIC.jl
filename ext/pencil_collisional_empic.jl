@@ -145,7 +145,7 @@ end
 
 function _pencil_cem_config(st)
     return (
-        _pencil_empic_bound_config(st.inner),
+        _pencil_empic_bound_config(st.inner; allow_tsc = true),
         st.dt,
         st.coulomb_log,
         st.epsilon0,
@@ -177,8 +177,10 @@ end
     distributed_collisional_empic(inner, species; dt, rng=nothing, collision_seed=nothing,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
 
-Collective fixed-step3D actual-pencil nonrelativistic EMPIC/Coulomb composition.
-Uses all-mobile ordinary Vector species, zero background, physical neutrality and
+Collective fixed-step 3D actual-pencil nonrelativistic EMPIC/Coulomb composition.
+The inner field model may use CIC or TSC. Positive-weight particles still
+collide in their canonical periodic floor cell on the migrated owner. Uses
+all-mobile ordinary Vector species, zero background, physical neutrality and
 explicit grid DC projection. Required positive resolved epsilon0 and
 weight_to_number must be equal; dt is resolved and strictly sub-CFL. Each rank
 owns a detached stock RNG or uses the shared `collision_seed` with stable
@@ -201,7 +203,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     u_floor = 1e-3,
 ) where {T}
     context = "Distributed collisional EMPIC construction"
-    _pencil_empic_agreement(inner, species, context; ready = false)
+    _pencil_empic_agreement(inner, species, context; ready = false, allow_tsc = true)
     parameters = _agree_configuration(inner.g.fft.comm, context) do
         _pencil_empic_phase_values(
             inner.initialized[],
@@ -334,8 +336,15 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalEMPIC{T}, species, dt) 
             active
         end
         _pencil_pic_charges(st.inner, species, context)
-        prepared =
-            _pencil_empic_advance_candidate!(st.inner, species, h, next_time, next_step, context)
+        prepared = _pencil_empic_advance_candidate!(
+            st.inner,
+            species,
+            h,
+            next_time,
+            next_step,
+            context;
+            allow_tsc = true,
+        )
         HybridPlasmaPIC._mpi_collective_stage(
             st.g.fft.comm,
             context,

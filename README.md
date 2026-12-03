@@ -236,7 +236,8 @@ work or absorb it before the step refreshes the carried electric field and
 ion force.
 [Source phase and restart](docs/ANTENNA_HYBRID.md). On native MPI pencils,
 `distributed_hybrid(...; antenna=...)` accepts a fixed or timed Fourier
-mode and preserves the represented source curl across repartitioned restart.
+mode with an optional finite reciprocal reservoir. Repartitioned restart
+preserves the represented curl and replays the reservoir work.
 [Distributed antenna](docs/DISTRIBUTED_HYBRID_ANTENNA.md).
 The standalone `advance_electron_pressure!` remains a forward-Euler building
 block; it does not provide the coupled stepper's validation or rollback.
@@ -281,8 +282,8 @@ collisional composition has its stated first-order contract:
   temporal order, conservation error and cost remain untested; see the
   [represented equations and limitations](docs/IMPLICIT_HYBRID.md).
 - **`CollisionalHybridStepper`** (`init!`, `step!(st, species, dt; NB)`) —
-  `HybridStepper` composed with cell-local Coulomb collisions: each fixed step
-  scatters the half-level velocities at the new positions for the full step,
+  `HybridStepper` composed with cell-local Coulomb collisions. Each step
+  scatters half-level velocities at the new positions for the accepted interval,
   then forms the carried `E` from the scattered velocities. First order, CPU,
   ideal massless isothermal/evolving or algebraic CGL electrons, or constant
   Ohmic/hyperresistive transport (`de2=0`). The field substep advances stored
@@ -359,9 +360,12 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 | **Static composite electrostatic PIC** | source-implemented CPU 1D nested 2:1 hierarchy, unique-leaf mixed Neumann field solve, fixed physical clouds, synchronous Verlet and real coarse/fine crossings, exact charge/work/rounding diagnostics and complete physical restart; [scope and pending acceptance](docs/STATIC_COMPOSITE_ELECTROSTATIC.md). The dynamic families below own regrids; interface self-force/convergence acceptance remains open | `StaticAMRHierarchy1D`, `StaticCompositeElectrostaticPIC`, `init!`, `step!`, `composite_electrostatic_diagnostics`, `patch_electric_field` |
 | **Dynamic 1D composite electrostatic PIC** | CPU 1D completed-boundary refine/coarsen with canonical physical-cloud Neumann/KDK epochs, preserved particles/global phase, actual mesh-energy exchange and complete topology-aware restart; [source scope and pending acceptance](docs/DYNAMIC_COMPOSITE_ELECTROSTATIC.md). Automatic tagging is two-level; hybrid/EM, subcycling and backends remain open | `DynamicCompositeElectrostaticPIC`, `init!`, `step!`, `regrid!`, `adapt!`, `composite_electrostatic_diagnostics` |
 | **3D adaptive Yee topology** | coarse/fine edge and face cochains, exact oriented grad/curl/divergence, and conservative restriction from aligned periodic or conducting Yee fields. [Topology and transfer](docs/ADAPTIVE_YEE_TOPOLOGY.md) | `AdaptiveYeeTopology`, `adaptive_yee_gradient`, `adaptive_yee_curl`, `adaptive_yee_divergence`, `adaptive_yee_restrict` |
+| **Adaptive Yee Hall induction** | Fixed 3D topology and positive prescribed ion charge density. Accepts prescribed ion velocity or weak ion current rate and optional fixed resistivity. The midpoint step checks exact magnetic divergence and the paired motional, Joule and residual work. [Operator, step and pending qualification](docs/ADAPTIVE_YEE_HALL_INDUCTION.md) | `AdaptiveYeeHallInduction`, `adaptive_yee_hall_induction`, `adaptive_yee_hall_midpoint` |
+| **Adaptive Yee coupled Hall and ion step** | Periodic fixed-topology step with live nonrelativistic ions and prescribed or path-derived charge density. The step checks charge continuity, magnetic divergence and paired work. [Coupled step](docs/ADAPTIVE_YEE_HYBRID_STEP.md) · [Density from ion paths](docs/ADAPTIVE_YEE_PATH_ION_DENSITY.md) | `AdaptiveYeePathIonDensity`, `adaptive_yee_hybrid_step` |
+| **Persistent adaptive Yee hybrid PIC** | Coupled Hall and ion steps at a fixed interval, optional per-leaf electron Joule heat and scalar or fixed-axis diagonal diffusion, conservative completed-state regrids, and checkpoint and archive replay. [Model and pending qualification](docs/ADAPTIVE_YEE_HYBRID_PIC.md) | `AdaptiveYeeHybridPIC`, `adaptive_yee_hybrid_state`, `step!`, `save_checkpoint`, `load_checkpoint!`, `archive_run`, `load_archive!` |
 | **Adaptive Yee vacuum Maxwell** | fixed 3D coarse/fine topology, optional per-leaf relative permittivity and permeability, synchronized time advance, Gauss diagnostics, and raw/archive restart. [Vacuum model and limits](docs/ADAPTIVE_MAXWELL_VACUUM.md) | `AdaptiveMaxwellVacuum`, `init!`, `step_maxwell!`, `maxwell_cfl`, `adaptive_maxwell_diagnostics` |
 | **Charge-conserving adaptive Yee Maxwell** | 3D coarse/fine topology, prescribed path currents, optional per-leaf permittivity, permeability and Ohmic conductivity, and completed-state regridding with charge, magnetic flux and material-region checks. [Sourced model](docs/ADAPTIVE_MAXWELL_SOURCED.md) | `AdaptiveMaxwellSourced`, `AdaptiveYeeCoupling`, `adaptive_yee_deposit_current`, `init!`, `step_maxwell!`, `regrid!`, `adaptive_maxwell_diagnostics` |
-| **Adaptive 2D/3D composite electrostatic PIC** | coupled CPU species, balanced dyadic patches, constrained Q1 fields with periodic, conducting or Neumann axes, optional constant or corner-profiled outward displacement, electrode voltages and fixed dielectric regions, tensor particle clouds, signed work and full topology restart. [Model and boundaries](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) | `CartesianAMRHierarchy`, `AdaptiveCompositeElectrostaticPIC`, `init!`, `step!`, `regrid!`, `adapt!`, `composite_electric_field`, `composite_electrostatic_diagnostics` |
+| **Adaptive 2D/3D composite electrostatic PIC** | Coupled CPU species, balanced dyadic patches, constrained Q1 fields with periodic, conducting or Neumann axes, tensor dielectric regions, completed-state changes to material, outward displacement and corner voltage, signed work and topology-aware restart. [Model and boundaries](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) | `CartesianAMRHierarchy`, `AdaptiveCompositeElectrostaticPIC`, `init!`, `step!`, `regrid!`, `adapt!`, `set_neumann_flux!`, `set_electrode_corners!`, `set_dielectric_permittivity!`, `set_electrostatic_boundary_profiles!`, `composite_electric_field`, `composite_electrostatic_diagnostics` |
 | **Resident CUDA isothermal hybrid** | source-implemented optional single-device D1/3V Float64 CIC lifecycle, shared numerical owners, magnetic subcycles, full predictor diagnostics and physical checkpoint/archive; [source contract and required NVIDIA acceptance](docs/CUDA_HYBRID.md). Hosted extension-load checks do not establish device correctness or performance | `CUDAHybridStepper`, `cuda_hybrid_stepper`, `init!`, `step!`, `cuda_hybrid_host_snapshot`, `cuda_hybrid_host_diagnostics` |
 | **Resident CUDA Yee electromagnetics** | periodic single-device D1/3V Float64, matched nodal CIC and face current, synchronized Boris and Maxwell fields, Gauss/work diagnostics and checkpoint/archive. NVIDIA runtime acceptance remains open. [Model and limits](docs/CUDA_YEE_ELECTROMAGNETIC.md) | `CUDAYeeEMStepper`, `cuda_yee_em_stepper`, `init!`, `step!`, `cuda_yee_em_host_diagnostics` |
 | **MPI/CUDA electrostatic PIC** | periodic D1/3V Float64, device-owned slabs and particles, scalar MPI Gauss coupling, staged neighbor or direct rank migration, and restart across slab counts. Multi-device execution remains open. [Model and limits](docs/CUDA_MPI_ELECTROSTATIC.md) | `cuda_mpi_electrostatic_stepper`, `init!`, `step!`, `cuda_mpi_electrostatic_diagnostics`, `save_mpi_checkpoint`, `load_mpi_checkpoint!` |
@@ -378,7 +382,7 @@ in the [implementation plan](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md).
 | **Finite-mass electron Maxwell fluid** | periodic 1D3V, pressureless, barotropic, adiabatic or ten-moment electrons. Adiabatic and ten-moment electrons support Fourier heat conduction. The ten-moment law also supports field-aligned tensor heat and pressure isotropization. Optional kinetic ions share a charge-conserving current and synchronized restart. [Model and limits](docs/YEE_COLD_ELECTRON_FLUID.md) | `YeeColdElectronFluid`, `yee_electron_pressure_tensor`, `yee_fluid_ions`, `init!`, `step!`, `yee_cold_electron_diagnostics` |
 | **Adaptive Yee electromagnetic PIC** | 3D coarse/fine mesh, fixed permittivity, permeability and Ohmic conductivity, charge-conserving particle paths, specular, passive restitution, stationary or tangentially driven thermal walls, PEC capture, prescribed or scheduled thermal inflow with first-flight capture, regridding and global substeps with restart. [Model](docs/ADAPTIVE_YEE_EMPIC.md) · [Global substeps](docs/ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps) | `AdaptiveYeeEMPIC`, `adaptive_yee_particles`, `init!`, `step!`, `regrid!`, `adapt!`, `adaptive_maxwell_diagnostics` |
 | **Self-consistent slab gyrokinetics** | CPU 3D full-f ring-TSC and collective RK4. Electrostatic runs support adiabatic or kinetic electrons, periodic mirrors and Lorentz pitch diffusion, and cell-local conservative pair relaxation. A mirror guide exchanges perpendicular pair energy at fixed parallel velocities. The constant-guide electromagnetic option evolves signed kinetic species and the parallel vector potential. Both support restart. [Model and pending acceptance](docs/SLAB_GYROKINETIC.md) | `GyrocentreSet`, `SlabGyrokineticPIC`, `init!`, `step!`, `slab_gyrokinetic_diagnostics` |
-| **Coupled toroidal-annulus hybrid** | CPU 3D Float32/64 on circular or vertically elongated annuli, Cartesian kinetic ions, metric magnetic flux and adiabatic pressure. Includes electrical and thermal field contact work, rotating loads, tabulated or G-EQDSK magnetic seeds, and RF heating with restart. Optional stationary specular ion walls use a complete Cartesian drift between two collective source halves, with a checked material phase, work and restart. Diffuse walls, runtime, solid axis and broader shapes remain open. [Contract](docs/TOROIDAL_ANNULUS_HYBRID.md) | `ToroidalAnnulusGrid`, `ToroidalAnnulusHybridPIC`, `load_toroidal_annulus_cold!`, `load_toroidal_annulus_rotating!`, `toroidal_annulus_vacuum_flux`, `read_toroidal_geqdsk`, `toroidal_annulus_contact`, `toroidal_annulus_specular_contact`, `toroidal_annulus_specular_drift`, `toroidal_annulus_material_phase`, `toroidal_annulus_material_stencil`, `toroidal_annulus_diagnostics` |
+| **Coupled toroidal-annulus hybrid** | CPU 3D Float32/64 on circular or vertically elongated annuli, Cartesian kinetic ions, metric magnetic flux and adiabatic pressure. Includes electrical and thermal field contact work, rotating loads, tabulated or G-EQDSK magnetic seeds, and RF heating with restart. The Cartesian ion drift supports stationary specular and staged diffuse thermal walls, including azimuthal rotation with heat, mechanical work and restart. Hosted verification, solid axis and broader shapes remain open. [Contract](docs/TOROIDAL_ANNULUS_HYBRID.md) | `ToroidalAnnulusGrid`, `ToroidalAnnulusHybridPIC`, `load_toroidal_annulus_cold!`, `load_toroidal_annulus_rotating!`, `toroidal_annulus_vacuum_flux`, `read_toroidal_geqdsk`, `toroidal_annulus_contact`, `toroidal_annulus_specular_contact`, `toroidal_annulus_specular_drift`, `toroidal_annulus_material_phase`, `toroidal_annulus_material_stencil`, `toroidal_annulus_diagnostics` |
 | **Fusion geometry / AMR utilities** | toroidal metric operators, local guiding-centre updates and finite-volume AMR primitives; solid-axis toroidal and broader multidimensional adaptive plasma solvers remain [planned](docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#cap-006--geometry-gyrokinetics-and-adaptive-plasma-evolution) | `ToroidalGrid`, `metric_gradient`, `GuidingCentre`, `push_guiding_centre!`, `AMRGrid`, `refine` |
 | **KdV reference** | integrating-factor pseudo-spectral KdV solver + analytic soliton, used as a nonlinear-wave verification target | `kdv_solve`, `kdv_soliton` |
 
@@ -493,13 +497,15 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   the whole call succeeds. [User guide](docs/LOCAL_COULOMB.md) and
   [two-species example](examples/local_coulomb.jl).
 - `CollisionalHybridStepper(inner, species; dt, rng, coulomb_log, epsilon0,
-  weight_to_number, electron_ion=nothing)` — runs these collisions inside each fixed `HybridStepper`
-  step (after the push and field advance, before the carried `E` is formed) with
+  weight_to_number, electron_ion=nothing, variable_intervals=false)` runs these
+  collisions after the `HybridStepper` field advance and before the carried `E` is formed, with
   an owned `Xoshiro`/`MersenneTwister`. A failed step restores particles, fields,
   clock and RNG; `save_checkpoint`/`load_checkpoint!`/`archive_run` persist the
   advanced RNG. With thermal exchange disabled, zero ion-ion logarithms
   reproduce `HybridStepper` exactly. Optional `ElectronIonThermalExchange`
   supplies [reduced pressure/ion heat exchange](docs/ELECTRON_ION_THERMAL_EXCHANGE.md).
+  Set `variable_intervals=true` to change positive step sizes and read the
+  last source and velocity timing with `collisional_hybrid_phase(st, species)`.
   [Composition guide](docs/COLLISIONAL_HYBRID.md).
 - `CollisionalElectrostaticPIC(inner, species; dt, rng, coulomb_log, epsilon0,
   weight_to_number)` — periodic ES/local-Coulomb composition with privately
@@ -517,9 +523,9 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
   and full RNG restart. The default uses fixed `dt` and `n_sub=1`.
   `collision_velocity_policy=:integer_endpoint` supports variable macro
   intervals and dividing strides at a shared collision time, with optional
-  `split=:coulomb_field_coulomb`. Both velocity policies use
-  all-mobile nonrelativistic CPU populations and consistent field/collision
-  units. [Scope and runtime acceptance](docs/COLLISIONAL_EMPIC.md).
+  `split=:coulomb_field_coulomb`. Use `collision_velocity_policy=:full_time_endpoint`
+  for common-boundary scattering with the projected CIC/TSC controller. All
+  policies use mobile nonrelativistic CPU populations and consistent units. [Scope and runtime acceptance](docs/COLLISIONAL_EMPIC.md).
 - `distributed_collisional_empic(inner, species; dt, rng, coulomb_log, epsilon0,
   weight_to_number)` — fixed-step actual-pencil EM/local-Coulomb source with
   admitted owned cells, unchanged drift-current/field history and complete
@@ -534,7 +540,9 @@ near-light Lorentz factor or an entire trajectory from rounded velocities.
 - `IonizingElectrostaticPIC` couples a finite cold neutral reservoir to periodic
   particle–field evolution. Use a bulk drift or a finite velocity distribution
   with independently depleting streams, and a constant or tabulated ionization
-  cross section. The optional `elastic_neutral` channel
+  cross section. Opt-in product reuse ionizes the finite stock from
+  previous ballistic recombination events through a homogeneous distribution,
+  a periodic cell-local sample, or time-ordered ballistic residence. The optional `elastic_neutral` channel
   adds a separate prescribed or recoiling reservoir with signed energy and
   momentum exchange before ionization. [Source and restart](docs/IONIZING_ELECTROSTATIC.md).
 - `electron_ion_drift_exchange!` applies homogeneous ion drag with recoil
@@ -946,7 +954,11 @@ EM and comparative campaigns remain in the
   Persistent nondividing schedules and sampled-state adaptive limits now have
   a separate source implementation and complete schema3/policy2 restart.
   [Contract and pending acceptance](docs/EMPIC_SPECIES_IMPLEMENTATION.md#persistent-nondividing-species-schedules).
-  Full coupled error control and backend/collision/boundary integrations remain open.
+  The projected Euler–Heun controller owns full-time periodic CIC/TSC
+  states. The staged `PlanarNGPEMPICStepper` adds synchronous D1 NGP events,
+  exact charge-jump work, optional dividing or nondividing nominal deadlines
+  with future-only cadence updates, and raw/archive replay. Broader source and backend intersections,
+  independent accuracy and resource qualification remain open. [Controller scope](docs/EMPIC_COUPLED_ERROR_CONTROL.md).
 - Collision/field composition covers fixed-step, first-order `HybridStepper`
   runs with ideal isothermal/evolving scalar electrons, S1/S2 transport or S3b
   original-quotient isotropic or field-aligned scalar conduction on the CPU

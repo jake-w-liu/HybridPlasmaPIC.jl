@@ -58,7 +58,7 @@ function _tah_drift_anchor(
     mesh::ToroidalAnnulusGrid{T},
     p::_TAHDriftPoint,
     v::_TAHDriftPoint,
-    outgoing::_TAHDriftPoint,
+    outgoing::Union{Nothing,_TAHDriftPoint},
     root::_TAHSpecularRoot,
     face::Int,
     budget::_TAHDriftPoint,
@@ -88,7 +88,7 @@ function _tah_drift_anchor(
         if lo > 0 &&
            all(d -> max(abs(bounds[d][1]), abs(bounds[d][2])) <= budget[d], 1:3) &&
            root.outward * _tah_dot(normal, v) > 0 &&
-           root.outward * _tah_dot(normal, outgoing) < 0
+           (outgoing === nothing || root.outward * _tah_dot(normal, outgoing) < 0)
             # The represented incoming segment stops before the algebraic
             # crossing. The recorded displacement lands exactly on the wall.
             ray = _tah_drift_point(p, v, lo)
@@ -155,23 +155,52 @@ function _tah_drift_anchor_budget(mesh::ToroidalAnnulusGrid{T}) where {T}
     return map(x -> _exact_binary_scale(x, -precision(T)), (xy, xy, vertical))
 end
 
+_tah_drift_events(::Type{T}, ::Nothing) where {T} = _TAHSpecularDriftEvent{T}[]
+_tah_drift_event(event, heat, ::Nothing) = event
+
+function _tah_drift_contact(mesh, p, v, h, result, budget, ::Nothing, ordinal)
+    reflection, root = _tah_specular_at_contact(mesh, p, v, h, result...)
+    outgoing = reflection.outgoing_velocity
+    stored = map(_exact_rational, outgoing)
+    anchor = _tah_drift_anchor(mesh, p, v, stored, root, reflection.contact.face, budget)
+    return (;
+        anchor,
+        root,
+        outgoing,
+        stored,
+        impulse = reflection.specific_wall_impulse,
+        rounding = reflection.specific_velocity_rounding_work,
+        heat = zero(_CompositeQ),
+    )
+end
+
 function _tah_run_specular_drift(
+    mesh::ToroidalAnnulusGrid,
+    p::_TAHDriftPoint,
+    v::_TAHDriftPoint,
+    h::_CompositeQ,
+    max_wall_contacts::Integer,
+)
+    return _tah_run_wall_drift(mesh, p, v, h, max_wall_contacts, nothing)
+end
+
+function _tah_run_wall_drift(
     mesh::ToroidalAnnulusGrid{T},
     p::_TAHDriftPoint,
     v::_TAHDriftPoint,
     h::_CompositeQ,
     max_wall_contacts::Integer,
+    law,
 ) where {T}
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
-    Q = _exact_rational
     budget = _tah_drift_anchor_budget(mesh)
     incoming = map(x -> _from_exact(T, x), v)
     remaining = h
-    events = _TAHSpecularDriftEvent{T}[]
+    events = _tah_drift_events(T, law)
     z = zero(_CompositeQ)
     impulse = displacement = (z, z, z)
-    rounding = z
+    rounding = heat = z
     while true
         result = _tah_annular_contact(mesh, p, v, remaining)
         if result === nothing
@@ -183,39 +212,37 @@ function _tah_run_specular_drift(
                 anchor_displacement = displacement,
                 specific_ion_impulse = map(-, impulse),
                 specific_wall_impulse = impulse,
-                specific_wall_heat = z,
+                specific_wall_heat = -heat,
                 specific_velocity_rounding_work = rounding,
             )
         end
         length(events) < max_wall_contacts ||
             throw(ArgumentError("annular wall contact budget exhausted"))
-        reflection, root = _tah_specular_at_contact(mesh, p, v, remaining, result...)
-        contact = reflection.contact
-        outgoing = reflection.outgoing_velocity
-        stored = map(Q, outgoing)
-        anchor = _tah_drift_anchor(mesh, p, v, stored, root, contact.face, budget)
+        contact = first(result)
+        collision =
+            _tah_drift_contact(mesh, p, v, remaining, result, budget, law, length(events) + 1)
+        anchor, outgoing = collision.anchor, collision.outgoing
         elapsed = h - remaining
-        arrival = map(t -> elapsed + t, root.bracket)
-        push!(
-            events,
-            _TAHSpecularDriftEvent{T}(
-                contact.wall,
-                contact.face,
-                elapsed + anchor.time,
-                arrival,
-                anchor.point,
-                anchor.displacement,
-                anchor.error,
-                incoming,
-                outgoing,
-                reflection.specific_wall_impulse,
-                reflection.specific_velocity_rounding_work,
-            ),
+        arrival = map(t -> elapsed + t, collision.root.bracket)
+        event = _TAHSpecularDriftEvent{T}(
+            contact.wall,
+            contact.face,
+            elapsed + anchor.time,
+            arrival,
+            anchor.point,
+            anchor.displacement,
+            anchor.error,
+            incoming,
+            outgoing,
+            collision.impulse,
+            collision.rounding,
         )
-        impulse = map(+, impulse, reflection.specific_wall_impulse)
+        push!(events, _tah_drift_event(event, collision.heat, law))
+        impulse = map(+, impulse, collision.impulse)
         displacement = map(+, displacement, anchor.displacement)
-        rounding += reflection.specific_velocity_rounding_work
+        rounding += collision.rounding
+        heat += collision.heat
         remaining -= anchor.time
-        p, v, incoming = anchor.point, stored, outgoing
+        p, v, incoming = anchor.point, collision.stored, outgoing
     end
 end

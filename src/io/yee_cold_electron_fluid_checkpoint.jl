@@ -42,7 +42,15 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
             :periodic_temperature_tensor_gradient
         end
         config = merge(config, (tensor_closure = closure,))
-        _particle_stored_zero(tensor.isotropization_rate) || (
+        if tensor.source_inputs !== nothing
+            config = merge(
+                config,
+                (
+                    electron_isotropization_law = tensor.isotropization_rate,
+                    tensor_source_policy = :cayley_density_temperature_isotropization_v1,
+                ),
+            )
+        elseif !_yee_ten_moment_relaxation_inactive(tensor.isotropization_rate)
             config = merge(
                 config,
                 (
@@ -50,7 +58,7 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
                     tensor_source_policy = :cayley_positive_rational_isotropization,
                 ),
             )
-        )
+        end
     end
     heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
     ions = model._ions
@@ -59,12 +67,16 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
 end
 
 _yee_tensor_checkpoint_receipt(tensor) =
-    _particle_stored_zero(tensor.isotropization_rate) ? :tensor_rotation_storage :
+    _yee_ten_moment_relaxation_inactive(tensor.isotropization_rate) ? :tensor_rotation_storage :
     :tensor_source_storage
 
 function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
+        if tensor.source_inputs !== nothing
+            return model._ions === nothing ? (10, :periodic_state_relaxing_ten_moment_yee_v10) :
+                   (10, :periodic_cloud_state_relaxing_ten_moment_ions_v10)
+        end
         if model._conduction !== nothing
             if _yee_tensor_aligned_heat(model._conduction)
                 return model._ions === nothing ? (9, :periodic_aligned_heat_ten_moment_yee_v9) :
@@ -73,7 +85,7 @@ function _electron_fluid_checkpoint_policy(model)
             return model._ions === nothing ? (8, :periodic_conducting_ten_moment_yee_v8) :
                    (8, :periodic_cloud_conducting_ten_moment_ions_v8)
         end
-        if !_particle_stored_zero(tensor.isotropization_rate)
+        if !_yee_ten_moment_relaxation_inactive(tensor.isotropization_rate)
             return model._ions === nothing ? (7, :periodic_relaxing_ten_moment_yee_v7) :
                    (7, :periodic_cloud_relaxing_ten_moment_ions_v7)
         end
@@ -122,6 +134,12 @@ function _cold_checkpoint_locked(model::YeeColdElectronFluid)
         key = _yee_tensor_checkpoint_receipt(tensor)
         receipt = NamedTuple{(key,)}((tensor.source_storage[],))
         data = merge(data, (pressure_tensor = tensor.pressure,), receipt)
+        if tensor.source_inputs !== nothing
+            data = merge(
+                data,
+                (tensor_source_inputs = _yee_ten_moment_completed_inputs(tensor, model.step[]),),
+            )
+        end
     end
     heat = model._conduction
     if heat !== nothing
@@ -291,8 +309,12 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
         _YEE_FLUID_ION_CHECKPOINT_FIELDS
     _adiabatic_electrons(model) && (expected = (expected..., :internal_energy))
     tensor = model._tensor
-    tensor === nothing ||
-        (expected = (expected..., :pressure_tensor, _yee_tensor_checkpoint_receipt(tensor)))
+    if tensor !== nothing
+        expected = (expected..., :pressure_tensor, _yee_tensor_checkpoint_receipt(tensor))
+        if tensor.source_inputs !== nothing
+            expected = (expected..., :tensor_source_inputs)
+        end
+    end
     work = model._conduction
     work === nothing || (expected = (expected..., :conduction))
     _validate_checkpoint_container(saved, expected)
@@ -366,6 +388,15 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     else
         nothing
     end
+    inputs = nothing
+    if tensor !== nothing && tensor.source_inputs !== nothing
+        inputs = saved.tensor_source_inputs
+        if !iszero(saved.step)
+            inputs isa typeof(tensor.source_inputs) ||
+                throw(ArgumentError("ten-moment checkpoint source operands differ from the policy"))
+            arrays = (arrays..., _yee_ten_moment_source_arrays(inputs)...)
+        end
+    end
     heat = if work === nothing
         nothing
     else
@@ -387,6 +418,19 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _yee_check_independent_arrays((arrays..., leaves...))
     ion_charge = ions === nothing ? nothing : ions.charge
     _cold_validate_history(saved, model, fields, ion_charge, internal)
+    if tensor !== nothing && tensor.source_inputs !== nothing
+        _yee_ten_moment_validate_source_inputs(
+            model,
+            inputs,
+            internal,
+            saved.density,
+            fields,
+            saved.last_dt,
+            saved.step,
+            getproperty(saved, _yee_tensor_checkpoint_receipt(tensor)),
+            saved.history,
+        )
+    end
     heat_sound = if work === nothing
         zero(_YeeColdElectronQ)
     elseif tensor === nothing
@@ -463,6 +507,9 @@ function _restore_checkpoint_state!(model::YeeColdElectronFluid, state)
         if tensor !== nothing
             foreach(copyto!, tensor.pressure, saved.pressure_tensor)
             tensor.source_storage[] = getproperty(saved, _yee_tensor_checkpoint_receipt(tensor))
+            if tensor.source_inputs !== nothing
+                _yee_ten_moment_restore_inputs!(tensor, saved.tensor_source_inputs)
+            end
         end
         for c = 1:3
             copyto!(model.momentum[c], saved.momentum[c])
@@ -502,7 +549,9 @@ receipt. Schema 7 also binds the active isotropization policy and rate and store
 the combined pressure-source receipt. Schema 8 adds periodic tensor heat and
 replays the last heat stage and final pressure-source half-kick. Schema 9
 binds the field-aligned conductivity policy and replays it with the saved
-Yee magnetic field.
+Yee magnetic field. Schema 10 binds the density-temperature rate and retains
+the last opening source operands. It validates both stored trace changes and
+the final tensor, using the last heat replay where configured.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

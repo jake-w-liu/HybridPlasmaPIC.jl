@@ -47,6 +47,15 @@ modes require the configured destination shape to match the saved shape.
 Particle ownership and rank-shard indexing still follow the wrapped lower-cell
 node.
 
+Opt-in finite-reservoir antenna configurations use schema 8 with either shape.
+The fixed configuration binds initial reservoir energy, polarity and the
+reciprocal midpoint policy. The manifest and rank records carry the same
+global phase, exact work and midpoint receipt. Each rank also stores the
+three owned pre-source magnetic components. Both restore modes replay the
+last source map from the saved original fields and curl. Global exact scalar
+sums verify its polarity and represented energy guard, and each rank checks
+its carried magnetic values before publication.
+
 Each rank stores the eighteen common physical scalar arrays:
 
 - B and E, three components each;

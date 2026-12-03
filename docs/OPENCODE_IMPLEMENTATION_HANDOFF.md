@@ -85,7 +85,7 @@ Each evidence row stores:
 - Pass/fail/pending per gate, raw artifact URL plus checksum, reviewer disposition and unresolved limitations. Record code/source review separately from executable/science/resource acceptance.
 - For each CI failure: exact job, first actual failing operation and raw error; checked source owner, fix, affected callers and rerun. Causal statements require this evidence. Unmeasured explanations are labeled hypothesis with the decisive test.
 
-Re-fetch actual latest stable Julia when work starts and at final release; the matrix's `1` selector must resolve to it and logs must show the actual version. The previously observed 1.12.7/1.13.3 versions are evidence snapshots, not a permanent definition of latest. Verify dependency compat/registration on the resolved environments, not just Project text.
+Re-fetch actual latest stable Julia when work starts and at final release; the matrix's `1` selector must resolve to it and logs must show the actual version. The current December runs resolve Julia 1.12.7 and 1.13.4. Record the resolved versions for each release. Verify dependency compat/registration on the resolved environments, not just Project text.
 
 <a id="packages"></a>
 ## Detailed work packages
@@ -97,7 +97,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** none (startup).
 
-**Current state:** Handoff prepared; operator startup and dirty-primary review remain. **Operator status:** open; owner not assigned.
+**Current state:** The frozen handoff was verified against the original source and artifact hashes. The current audit and implementation use isolated checkouts. The primary's local files are archived for reconciliation.
 
 **Read/change canonical owners:** `Project.toml`, `docs/DEEP_DEBUG_TRACKER.md`.
 
@@ -110,11 +110,11 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P00](#p00).
 
-**Current state:** VERIFIED package-load ParseError remains at two EMPIC ternaries; new 91/99-report JET failures need complete disposition; prior repairs are not current-head acceptance. **Operator status:** open; owner not assigned.
+**Current state:** The November parser and compiler blockers were repaired. Published December revision `bfb7785d` passed all 31 GitHub jobs, and new staged changes continue through exact-revision qualification. [Current CI evidence](DEEP_DEBUG_TRACKER.md#current-progress).
 
 **Read/change canonical owners:** `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/implementation-essentials.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`.
 
-**Deliver:** First repair both invalid symbol-valued ternaries at src/models/empic_collection.jl:1430/1854 and reconcile the frozen controller. Then triage every actual failed job, including new 91/99-report JET trees, formatter artifacts, focused prerequisites and real MPI failures. Preserve all numerical/compiler/resource gates.
+**Deliver:** Preserve the repaired EMPIC collection and coupled controller phase contracts. Triage actual failed jobs from raw logs, including compiler trees, formatter findings, focused prerequisites and real MPI failures. Keep every numerical, compiler and resource gate.
 
 **Close only when:** Every failure has raw-log/source disposition; actual minimum/latest Julia, focused/neighbors/Aqua/concrete and whole-tree JET plus all required exact-head jobs pass. Actual billing evidence is the only CI exception; unexecuted science/hardware stays open.
 
@@ -123,7 +123,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-001 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** CPU pairing/scattering exists; broader cost/range campaign open. **Operator status:** open; owner not assigned.
+**Current state:** Serial BGK, local Coulomb, MCC and ionization have scoped conservation and reproducibility evidence. Broader range, statistics and full-operation resource campaigns remain open.
 
 **Read/change canonical owners:** `src/particles/coulomb_local.jl`, `src/particles/collisions.jl`, `src/particles/coulomb_scattering.jl`.
 
@@ -149,7 +149,7 @@ Every package below inherits G1–G10 and the precise milestone text in the acce
 
 **Scope:** CAP-002 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Bounded vacuum and restricted particle maps exist. **Operator status:** open; owner not assigned.
+**Current state:** Bounded vacuum and coupled Yee particle maps have scoped numerical acceptance. Full range, source composition, continuation and whole-step resource evidence remain open.
 
 **Read/change canonical owners:** `src/models/yee_electromagnetic_pic.jl`, `src/models/yee_impact_longitudinal_pic.jl`, `src/models/yee_absorbing_longitudinal_pic.jl`.
 
@@ -211,7 +211,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Periodic operators exist; broader layout/conditioning scope open. **Operator status:** open; owner not assigned.
+**Current state:** Periodic physical-pencil operators have 2/4/8-rank checks for native FFT and metadata. Broader layout, ownership, conditioning and resource qualification remain open.
 
 **Read/change canonical owners:** `src/parallel/pencil_decomposition.jl`, `ext/pencil_fourier.jl`, `ext/pencil_particles.jl`.
 
@@ -250,7 +250,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-003 · **Acceptance dependencies:** [P09](#p09), [P10](#p10).
 
-**Current state:** Changed layout/rank and real multi-node closure open. **Operator status:** open; owner not assigned.
+**Current state:** Vacuum, charged ES/EM and admitted hybrid checkpoints can resume on changed pencil layouts. Expanded sources, real multi-node scaling and whole-operation storage qualification remain open.
 
 **Read/change canonical owners:** `ext/pencil_checkpoint.jl`, `ext/pencil_particles.jl`, `src/parallel/pencil_decomposition.jl`.
 
@@ -263,7 +263,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** CUDA/Metal primitives exist; actual device/range gates open. **Operator status:** open; owner not assigned.
+**Current state:** The Metal primitive ledger records actual Apple M5 controls. Hosted CUDA admission checks import and validate the extension. Further actual-device, range and resource gates remain open.
 
 **Read/change canonical owners:** `ext/HybridPlasmaPICCUDAExt.jl`, `ext/HybridPlasmaPICMetalExt.jl`.
 
@@ -315,7 +315,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Residual-controlled sources exist; advice/preconditioning/cost gates open. **Operator status:** open; owner not assigned.
+**Current state:** Residual-controlled solves and state-dependent timestep advice are implemented for admitted implicit families. Wider preconditioning, convergence and whole-call cost remain open.
 
 **Read/change canonical owners:** `src/integrators/implicit_pic_nonlinear.jl`, `src/integrators/gmres_storage.jl`, `src/initial_conditions/shock_cn.jl`, `src/integrators/timestep_bounds.jl`.
 
@@ -328,7 +328,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-005 · **Acceptance dependencies:** [P16](#p16).
 
-**Current state:** Isothermal and evolving-pressure joint source exists. **Operator status:** open; owner not assigned.
+**Current state:** The joint isothermal and evolving-pressure solver passed the scoped Hall-wave amplification checks. Nonlinear order, broader geometry and whole-call resource qualification remain open.
 
 **Read/change canonical owners:** `src/integrators/implicit_hybrid.jl`, `src/electrons/energy_equation.jl`, `src/io/implicit_hybrid_checkpoint.jl`.
 
@@ -354,7 +354,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Genuine shear/annulus coupled source exists. **Operator status:** open; owner not assigned.
+**Current state:** The coupled periodic shear and toroidal-annulus maps have scoped evolution and restart evidence. Mapped-wave convergence, physical boundary behavior and full resource qualification remain open.
 
 **Read/change canonical owners:** `src/models/sheared_periodic_hybrid_pic.jl`, `src/models/toroidal_annulus_hybrid_pic.jl`, `src/fields/toroidal_annulus_hybrid_operators.jl`.
 
@@ -367,7 +367,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around a complete stationary specular drift. Schemas 5–8 retain particle phase and wall receipts. Runtime, coupled equilibria, solid axis, diffuse and moving walls, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
+**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around specular or staged stationary and rotating diffuse thermal contacts. Schemas 5–16 retain particle phase and wall receipts. Hosted verification, coupled equilibria, solid axis, changing wall geometry, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 
@@ -380,7 +380,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Full-f constant-B slab family exists; method/science/cost gates open. **Operator status:** open; owner not assigned.
+**Current state:** Full-f constant-B slab family exists; method/science/cost gates open.
 
 **Read/change canonical owners:** `src/models/slab_gyrokinetic_pic.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`.
 
@@ -393,7 +393,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006B · **Acceptance dependencies:** [P21](#p21), [P20](#p20), [P35](#p35).
 
-**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity at every stage. Both polarization policies support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and symplectic factor. The constant-guide reduced electromagnetic slab uses paired polarization and couples canonical parallel momentum to the projected ring-adjoint Ampère row. Schema 8 rechecks that row and binds the canonical phase and field energy. Equal-weight pairs from the same population can now relax in one physical cell of the constant-guide electrostatic slab. Finite-radius field refresh, represented rounding and RNG restart use schema 9. In a planar or full-vector mirror, the same pair population can exchange perpendicular energy at fixed parallel velocities with schema-10 restart. Runtime, Alfvén and FLR validation, general geometry, delta-f, wider collision laws and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
+**Current state:** The slab evolves signed kinetic gyrocentres with finite vacuum permittivity at every stage. Both polarization policies support planar and full-vector periodic guide fields, with pitch diffusion. Schema 7 binds the two-amplitude geometry and symplectic factor. The constant-guide reduced electromagnetic slab uses paired polarization and couples canonical parallel momentum to the projected ring-adjoint Ampère row. Schema 8 rechecks that row and binds the canonical phase and field energy. Staged electrostatic pairs admit unequal weights and both same- and cross-population selection. In planar and full-vector mirrors, the operator exchanges perpendicular energy at fixed parallel velocities. Schemas 9–14 bind the law and preserve field refresh, represented rounding and RNG restart. Runtime, Alfvén and FLR validation, general geometry, delta-f, wider collision laws and backends remain open. [Kinetic electrons](SLAB_GYROKINETIC.md#kinetic-electrons-with-finite-vacuum-permittivity) · [Electromagnetic slab](SLAB_GYROKINETIC.md#electromagnetic-slab-with-kinetic-electrons).
 
 **Read/change canonical owners:** `src/models/gyrokinetics.jl`, `src/models/slab_gyrokinetic_pic.jl`, `src/models/slab_gyrokinetic_em.jl`, `src/io/slab_gyrokinetic_checkpoint.jl`, `src/particles/collisions.jl`.
 
@@ -406,7 +406,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Static/dynamic 1D and D2/3 composite electrostatic PIC have source implementations. D2/3 admits periodic, conducting or Neumann field axes, with charge-conserving folded clouds and optional fixed outward displacement at Neumann faces and fixed affine or compatible multi-affine electrode voltages on conductors. D2/3 dielectric-weighted Q1 also supports fixed positive scalar permittivity regions, displacement diagnostics and reaction work for fixed electrodes. Schema 5 retains material regions after compatible regrids. Constant displacement uses schema 6. Nonconstant corner profiles use exact Q1 face loading, analytic gauge compatibility and schema-7 work replay. Numerical qualification, broader electrode profiles and material laws remain open. [Fixed dielectric regions](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity). [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** Static/dynamic 1D and D2/3 composite electrostatic PIC have source implementations. D2/3 admits periodic, conducting or Neumann field axes, with charge-conserving folded clouds and optional fixed outward displacement at Neumann faces and fixed affine or compatible multi-affine electrode voltages on conductors. D2/3 dielectric-weighted Q1 also supports fixed scalar, diagonal and staged symmetric positive-definite tensors, displacement diagnostics and reaction work for fixed electrodes. Material schemas 5, 8 and 9 retain exact regions after compatible regrids. Constant displacement uses schema 6. Nonconstant corner profiles use exact Q1 face loading, analytic gauge compatibility and schema-7 work replay. Schema 11 supports repeated completed-state Neumann changes and replays retained receipts against their original profiles. Schema 12 retains the isolated first active corner change. Schema 13 retains combined or repeated Neumann and corner changes with historical physical and regrid evidence. Schemas 14–16 retain an isolated dielectric update, repeated material updates with compatible regrids, and coupled or interleaved updates to material, Neumann and active corner profiles. Numerical qualification, broader electrode profiles and mixed-history recovery where old records lack remesh operands remain open. [Fixed dielectric regions](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#piecewise-constant-relative-permittivity). [Adaptive electrostatics](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/meshes/cartesian_amr_hierarchy.jl`, `src/fields/cartesian_composite_poisson.jl`, `src/models/adaptive_composite_electrostatic.jl`.
 
@@ -419,9 +419,9 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006C · **Acceptance dependencies:** [P23](#p23), [P17](#p17), [P18](#p18), [P35](#p35).
 
-**Current state:** Adaptive Yee groups genuine global substeps for prescribed currents or coupled particle and field evolution. The coupled path recomputes every current, schedules optional thermal births at each inner opening, retains inner wall and work history, and supports synchronized manual and field-driven regrids. The sourced path uses a common Ohmic midpoint impulse for Ampère, nodal continuity and Joule work. It transfers permittivity, permeability and conductivity across completed-state regrids while checking the separate PEC charge strata and weighted Gauss law. Schema 4 binds mesh work and pending transfers. The particle model couples fixed lossless and Ohmic media to the Whitney current and preserves those regions during regrids. Schema 13 retains separate particle and material cochains and replays the latest physical update and subsequent regrids. Runtime, material-interface convergence, per-leaf stepping, adaptive hybrid and backends remain open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps).
+**Current state.** Adaptive Yee groups global substeps for prescribed currents or coupled particle and field evolution. The coupled path recomputes each current and retains thermal inflow, wall and work history across synchronized regrids. Sourced and coupled paths preserve fixed linear and Ohmic material regions and separate charge strata during regrids. Coupled schema 13 replays the latest particle, field and material work. The staged persistent Hall and ion model admits fixed density or exact leaf residence from live ion paths and optional fixed resistivity with signed Joule work. Completed-state regrids transfer exact cochains and material profiles and retain signed mesh work. The passive electron reservoir adds local Joule work, diffuses energy through harmonic regional or uniform face weights and transfers extensive energy by overlap. Diffusion can evolve with zero resistivity. Checkpoint schemas 1–18 and the archive replay the latest physical or mesh transition. Hosted verification, electron pressure feedback, broader heat transport, material-interface convergence, per-leaf stepping and backends remain open. [Sourced regridding](ADAPTIVE_MAXWELL_SOURCED.md#remesh-a-completed-state) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md#global-coupled-substeps) · [Persistent hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md).
 
-**Read/change canonical owners:** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
+**Canonical owners.** `src/meshes/adaptive_yee_topology.jl`, `src/fields/adaptive_yee_transfer.jl`, `src/fields/adaptive_yee_hodge.jl`, `src/models/adaptive_maxwell_sourced.jl`, `src/coupling/adaptive_yee_current.jl`, `src/fields/adaptive_yee_hybrid_step.jl`, `src/models/adaptive_yee_hybrid_pic.jl`, `src/io/adaptive_yee_hybrid_checkpoint.jl`, `src/models/adaptive_composite_electrostatic.jl`, `src/meshes/cartesian_composite_adaptation.jl`.
 
 **Deliver:** Derive compatible face/edge currents, divergence/Gauss/reflux and work; implement all coupled stages/local time interpolation, pending subcycles, partition/rebalance and device hierarchy.
 
@@ -458,7 +458,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-007 · **Acceptance dependencies:** [P04](#p04), [P09](#p09), [P19](#p19), [P21](#p21), [P23](#p23), [P35](#p35).
 
-**Current state:** Broad matched independent campaigns remain open. **Operator status:** open; owner not assigned.
+**Current state:** Broad matched independent campaigns remain open.
 
 **Read/change canonical owners:** `validation/`, `src/verification/instability_sweep.jl`, `validation/32_magnetic_reconnection/run.jl`.
 
@@ -484,7 +484,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** Ordinary/dividing/persistent collection source exists. **Operator status:** open; owner not assigned.
+**Current state:** Ordinary/dividing/persistent collection source exists.
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/io/empic_collection_checkpoint.jl`.
 
@@ -497,9 +497,9 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P29](#p29).
 
-**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. NGP jumps, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. The staged synchronous planar NGP model combines one-sided smooth intervals and certified crossing groups through a full macro and replays its latest transition in a separate checkpoint and archive. Nominal species deadlines partition the synchronous solve. A future cadence or budget change keeps existing pending deadlines and replays the previous solve against its admission policy. Sampled adaptive cadence, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
-**Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/io/empic_collection_checkpoint.jl`.
+**Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/models/empic_ngp_persistent.jl`, `src/io/empic_collection_checkpoint.jl`, `src/io/empic_ngp_persistent_checkpoint.jl`.
 
 **Deliver:** Read complete portable final9 and contract, register model/diagnostic/IO/573-line essential, verify old inverses, accept CIC/TSC full-time pair; separately derive NGP jumps and any true multirate-cost policy.
 
@@ -510,7 +510,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P30](#p30), [P35](#p35), [P05](#p05), [P09](#p09), [P14](#p14).
 
-**Current state:** Generic periodic EMPIC implements common integer-time Coulomb scattering for synchronous and dividing schedules, with variable macro intervals and full phase/work/RNG restart. The staggered persistent event owner applies collisions at the common physical endpoint, keeps pending kicks, and binds the advanced phase in schema 3. The reduced relativistic radiation source accepts variable macro intervals in its dividing and persistent modes and checks the latest physical and public times on restore. Runtime, full-time coupled controller, boundary, device and additional-source intersections remain open. [Persistent collision endpoints](COLLISIONAL_EMPIC.md#persistent-event-endpoint). [Source and acceptance](COLLISIONAL_EMPIC.md).
+**Current state:** Generic periodic EMPIC implements common integer-time Coulomb scattering for synchronous and dividing schedules, with variable macro intervals and full phase/work/RNG restart. The staggered persistent event owner applies collisions at the common physical endpoint, keeps pending kicks, and binds the advanced phase in schema 3. The reduced relativistic radiation source accepts variable macro intervals in its dividing and persistent modes and checks the latest physical and public times on restore. Nonrelativistic CIC/TSC can scatter at the completed full-time controller boundary. Schema 4 retains the original accepted high-stage velocities and replays the source and Xoshiro transition without changing the accepted charge, current or field rows. Runtime, broader controller, boundary, device and additional-source intersections remain open. [Persistent collision endpoints](COLLISIONAL_EMPIC.md#persistent-event-endpoint). [Source and acceptance](COLLISIONAL_EMPIC.md).
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/integrators/collisional_empic.jl`, `src/integrators/collisional_electrostatic.jl`.
 
@@ -523,7 +523,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-009 · **Acceptance dependencies:** [P01](#p01).
 
-**Current state:** D2/3 CIC isothermal numerical-reservoir source exists. **Operator status:** open; owner not assigned.
+**Current state:** D2/3 mixed Hall coupling uses actual SBP face operators, a projected Hall rate and live reservoir particles. The projection solves in an independent constraint basis and checks all physical rows. Operator and uniform upstream controls have scoped evidence. Nonlinear SAT, reflection, wave and restart qualification remain open.
 
 **Read/change canonical owners:** `src/models/open_hall_hybrid.jl`, `src/fields/mixed_shock_operators.jl`, `src/diagnostics/open_hall_energy.jl`.
 
@@ -562,7 +562,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010/011 · **Acceptance dependencies:** [P01](#p01), [P02](#p02).
 
-**Current state:** Serial/pencil wrappers, NGP/CIC/TSC thermal and CGL source exist. **Operator status:** open; owner not assigned.
+**Current state:** Serial/pencil wrappers, NGP/CIC/TSC thermal and CGL source exist.
 
 **Read/change canonical owners:** `src/integrators/collisional_hybrid.jl`, `src/electrons/thermal_exchange.jl`, `src/io/collisional_checkpoint.jl`, `src/electrons/field_aligned_conduction.jl`.
 
@@ -575,7 +575,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P35](#p35), [P29](#p29).
 
-**Current state:** Periodic electrostatic ionization couples finite cold stocks or independently depleted velocity streams to pair growth and synchronized restart. Tabulated energy-dependent cross sections use the exact relative energy and per-target hazards. Schemas 6–8 bind the table and target policy. A prescribed cold or finite recoiling elastic bath scatters primaries before ionization. The finite bath evolves its momentum and thermal energy and has its own schema-5 state. The optional equal-weight recombination law removes charge-neutral pairs after elastic scattering and records neutral products, radiation and signed field work. Schema 9 carries removed IDs and a separate RNG. Runtime, continuous and recoiling ionization, unequal-weight recombination, product transport and electromagnetic current remain open. [Recombination](IONIZING_ELECTROSTATIC.md#cell-local-electronion-recombination). [Source and restart](IONIZING_ELECTROSTATIC.md).
+**Current state:** Periodic electrostatic ionization couples finite cold stocks or independently depleted velocity streams to pair growth and synchronized restart. Tabulated energy-dependent cross sections use the exact relative energy and per-target hazards. Schemas 6–8 bind the table and target policy. A prescribed cold or finite recoiling elastic bath scatters primaries before ionization. The finite bath evolves its momentum and thermal energy and has its own schema-5 state. The optional equal-weight recombination law removes charge-neutral pairs after elastic scattering and records neutral products, radiation and signed field work. Schema 9 carries removed IDs and a separate RNG. Staged schemas 10–11 add partial-weight debits and exact ballistic neutral product transport. Schema 12 reuses earlier products through finite homogeneous ionization. Schema 13 replays a cell-local post-drift donor sample. Schema 14 integrates time-ordered ballistic donor hazards at fixed post-drift primary positions and velocities. Hosted verification, jointly evolving charged sources, recoiling ionization and electromagnetic current remain open. [Recombination](IONIZING_ELECTROSTATIC.md#cell-local-electronion-recombination). [Source and restart](IONIZING_ELECTROSTATIC.md).
 
 **Read/change canonical owners:** `src/particles/collisions.jl`, `src/integrators/ionizing_electrostatic.jl`, `src/io/ionizing_electrostatic_checkpoint.jl`.
 
@@ -588,7 +588,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P35](#p35), [P36](#p36), [P17](#p17).
 
-**Current state:** Serial collisional ES offers synchronous variable-interval Coulomb–Verlet–Coulomb stepping. Integer-endpoint EMPIC also accepts half collisions around its field map, with a distinct split policy and an initial-half work receipt. Weak order, runtime qualification and broader composition remain open. [ES phase](COLLISIONAL_ELECTROSTATIC.md) · [EM phase](COLLISIONAL_EMPIC.md).
+**Current state:** Serial collisional ES offers synchronous variable-interval Coulomb–Verlet–Coulomb stepping. Integer-endpoint EMPIC also accepts half collisions around its field map, with a distinct split policy and an initial-half work receipt. Serial hybrid accepts variable intervals in its staggered post-field source and retains the original field and source clocks in schema 5. Weak order, runtime qualification and broader composition remain open. [ES phase](COLLISIONAL_ELECTROSTATIC.md) · [EM phase](COLLISIONAL_EMPIC.md).
 
 **Read/change canonical owners:** `src/integrators/collisional_empic.jl`, `src/integrators/collisional_hybrid.jl`, `src/integrators/extrapolated_leapfrog.jl`, `src/io/collisional_empic_checkpoint.jl`, `src/io/collisional_checkpoint.jl`.
 
@@ -601,7 +601,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010 · **Acceptance dependencies:** [P36](#p36), [P35](#p35).
 
-**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work and retains the represented curl in matching or repartitioned restart. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag acts at each due Lorentz kick before current-generating drift. Raw and archive schemas 2 and 3 retain fixed dividing substeps and persistent staggered deadlines. Schemas 4 and 5 retain variable macro intervals and check the latest event or represented field-clock replay. Calibrated Raycon heating supplies annular pressure. Runtime, other receiving channels, full-time radiation coupling and broader feedback remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
+**Current state:** The serial periodic hybrid antenna supports evolving and transporting scalar electrons. The reciprocal source couples a finite energy reservoir to the represented antenna curl by an implicit midpoint step. Recharge and used work are measured from the adopted magnetic field, and source schemas 5/6 replay the latest exchange. The native MPI pencil antenna supplies fixed or timed Fourier-mode magnetic work. Its finite reciprocal reservoir uses the global exact original operands, checks represented work and replays the last exchange on matching or changed layouts in schema 8. [Native pencil antenna](DISTRIBUTED_HYBRID_ANTENNA.md). Reduced radiation drag acts at each due Lorentz kick before current-generating drift. Raw and archive schemas 2 and 3 retain fixed dividing substeps and persistent staggered deadlines. Schemas 4 and 5 retain variable macro intervals and check the latest event or represented field-clock replay. Full-time CIC/TSC applies reduced radiation at both projected Euler–Heun force evaluations and replays them in schema 6. Calibrated Raycon heating supplies annular pressure. Actual-rank finite-reservoir validation, radiation-current refinement, other receivers and broader feedback remain open. [Antenna](ANTENNA_HYBRID.md) · [Radiation](RADIATING_EMPIC.md) · [Raycon heat](RAYCON_ANNULUS_HEATING.md).
 
 **Read/change canonical owners:** `src/fields/antenna.jl`, `src/raycon/`, `src/particles/radiation_reaction.jl`, `src/integrators/radiating_empic.jl`, `src/io/radiating_empic_checkpoint.jl`.
 
@@ -614,7 +614,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-010/011 · **Acceptance dependencies:** [P03](#p03), [P10](#p10), [P14](#p14), [P36](#p36), [P37](#p37), [P38](#p38).
 
-**Current state:** Full broader parallel/device source systems incomplete. **Operator status:** open; owner not assigned.
+**Current state:** Full broader parallel/device source systems incomplete.
 
 **Read/change canonical owners:** `ext/pencil_collisional_pic.jl`, `ext/cuda_hybrid/`, `src/particles/collisions.jl`.
 
@@ -682,7 +682,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P01](#p01), [P02](#p02), [P03](#p03), [P04](#p04), [P05](#p05), [P06](#p06), [P07](#p07), [P08](#p08), [P09](#p09), [P10](#p10), [P11](#p11), [P12](#p12), [P13](#p13), [P14](#p14), [P15](#p15), [P16](#p16), [P17](#p17), [P18](#p18), [P19](#p19), [P20](#p20), [P21](#p21), [P22](#p22), [P23](#p23), [P24](#p24), [P25](#p25), [P26](#p26), [P27](#p27), [P28](#p28), [P29](#p29), [P30](#p30), [P31](#p31), [P32](#p32), [P33](#p33), [P34](#p34), [P35](#p35), [P36](#p36), [P37](#p37), [P38](#p38), [P39](#p39), [P40](#p40), [P41](#p41).
 
-**Current state:** Final independent audit/resources remain open. **Operator status:** open; owner not assigned.
+**Current state:** Final independent audit/resources remain open.
 
 **Read/change canonical owners:** `src/`, `ext/`, `test/`, `docs/DEEP_DEBUG_TRACKER.md`.
 
@@ -695,7 +695,7 @@ then exercise failed solve, rollback and fresh-process continuation.
 
 **Scope:** CAP-GLOBAL · **Acceptance dependencies:** [P42](#p42).
 
-**Current state:** Project-wide acceptance remains incomplete. **Operator status:** open; owner not assigned.
+**Current state:** Project-wide acceptance remains incomplete.
 
 **Read/change canonical owners:** `README.md`, `docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md`, `.github/workflows/HybridPlasmaPIC-CI.yml`.
 

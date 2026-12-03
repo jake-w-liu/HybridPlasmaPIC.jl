@@ -219,6 +219,10 @@ end
 
 function _ayc_magnetic(tet, point, face_fluxes)
     flux = map(row -> _ayt_incidence_sum(row, face_fluxes), tet.magnetic)
+    return _ayc_magnetic_from_local_flux(tet, point, flux)
+end
+
+function _ayc_magnetic_from_local_flux(tet, point, flux)
     return ntuple(3) do d
         sum(i -> flux[i] * (point[d] - tet.points[i][d]), 1:4) / (3 * tet.volume)
     end
@@ -296,7 +300,7 @@ function _ayc_face_flux(coupling, values::NTuple{N}, face, domain) where {N}
     end
     area == _ayc_face_area(face) ||
         throw(ArgumentError("adaptive Yee transfer does not cover its face exactly once"))
-    return Tuple(flux)
+    return ntuple(i -> flux[i], Val(N))
 end
 
 # RT0 has constant divergence in each tetrahedron. The magnetic fan gives
@@ -326,6 +330,20 @@ end
 
 _ayc_entity_key(entity) = (entity.axis, entity.lower, entity.upper)
 
+function _ayc_transfer_face_cochains(
+    before::AdaptiveYeeCoupling,
+    after::AdaptiveYeeCoupling,
+    values::NTuple{N},
+) where {N}
+    old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))
+    domain = map(_exact_rational, before.topology.L)
+    return map(after.topology.faces) do face
+        index = get(old_faces, _ayc_entity_key(face), 0)
+        return iszero(index) ? _ayc_face_flux(before, values, face, domain) :
+               map(value -> value[index], values)
+    end
+end
+
 function _ayc_transfer_fields(
     before::AdaptiveYeeCoupling,
     after::AdaptiveYeeCoupling,
@@ -334,27 +352,24 @@ function _ayc_transfer_fields(
     curl::Vector{_CompositeQ},
 )
     old_edges = Dict(_ayc_entity_key(edge) => i for (i, edge) in enumerate(before.topology.edges))
-    old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))
-    domain = map(_exact_rational, before.topology.L)
     e = map(after.topology.edges) do edge
         index = get(old_edges, _ayc_entity_key(edge), 0)
         return iszero(index) ? _ayc_edge_integral(before, electric, edge.lower, edge.upper) :
                electric[index]
     end
-    split_flux = map(after.topology.faces) do face
-        index = get(old_faces, _ayc_entity_key(face), 0)
-        return iszero(index) ? _ayc_face_flux(before, (magnetic, curl), face, domain) :
-               (magnetic[index], curl[index])
-    end
+    split_flux = _ayc_transfer_face_cochains(before, after, (magnetic, curl))
     return e, map(first, split_flux), map(last, split_flux)
 end
 
 """
     adaptive_yee_gather_magnetic(coupling, face_fluxes, point)
+    adaptive_yee_gather_magnetic(coupling, face_fluxes, path::AdaptiveYeeTrajectory)
 
 Evaluate the adaptive Raviart–Thomas magnetic field on the same fan as the
-Whitney electric field. Shared tile normals and leaf-integrated divergence
-are retained. Coordinates are canonical on periodic axes and interior on PEC.
+Whitney electric field. A path returns its exact Cartesian average, using
+the same unwrapped trajectory and trace convention as the electric gather.
+Shared tile normals and leaf-integrated divergence are retained. Coordinates
+are canonical on periodic axes and interior on PEC.
 """
 function adaptive_yee_gather_magnetic(
     coupling::AdaptiveYeeCoupling,
@@ -367,4 +382,13 @@ function adaptive_yee_gather_magnetic(
     exact = map(_exact_rational, point)
     tet, _ = _ayc_point_tetrahedron(coupling, exact)
     return _ayc_magnetic(tet, exact, values)
+end
+
+function adaptive_yee_gather_magnetic(
+    coupling::AdaptiveYeeCoupling,
+    face_fluxes::AbstractVector,
+    path::AdaptiveYeeTrajectory,
+)
+    values = _ayt_values(face_fluxes, length(coupling.topology.faces))
+    return _ayc_orbit_fields(coupling, nothing, values, path).magnetic
 end

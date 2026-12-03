@@ -359,7 +359,9 @@ magnetic floor. Call `init!` with full-time velocities.
 Density must remain at least nfloor;
 no floor, Poisson neutralizer or replicated field/population is introduced.
 An optional globally specified antenna adds accounted magnetic work after the
-field subcycles. Its electric profile is a represented periodic mode.
+field subcycles. Its electric profile is a represented periodic mode. Set
+`antenna.reservoir=(energy=..., polarity=...)` in the source configuration for
+a finite reciprocal midpoint source; omission selects the prescribed drive.
 
 Calls require nearest rounding, gradual underflow, faithful Base alias reporting
 and exclusive workspace use. The communicator/plan remains caller-owned. Ready
@@ -824,7 +826,7 @@ function _pencil_hybrid_commit!(
     model.last_dt[] = reset ? zero(dt) : dt
     model.time[], model.step[] = clock
     _pencil_publish_pressure!(model._pressure, thermal)
-    _pencil_publish_antenna!(model._antenna, antenna)
+    _pencil_publish_antenna_step!(model._antenna, antenna, reset)
     return model
 end
 

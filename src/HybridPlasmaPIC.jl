@@ -150,6 +150,8 @@ include("models/full_pic.jl")
 include("models/empic_collection.jl")
 include("integrators/radiating_empic.jl")
 include("models/empic_coupled_error_control.jl")
+include("models/empic_ngp_macro.jl")
+include("models/empic_ngp_persistent.jl")
 include("integrators/collisional_empic.jl")
 include("integrators/collisional_electrostatic.jl")
 include("integrators/ionizing_electrostatic.jl")
@@ -167,6 +169,11 @@ include("models/adaptive_maxwell_vacuum.jl")
 include("models/adaptive_maxwell_sourced.jl")
 include("coupling/adaptive_yee_current.jl")
 include("coupling/adaptive_yee_magnetic.jl")
+include("coupling/adaptive_yee_ion_orbit.jl")
+include("fields/adaptive_yee_hall_induction.jl")
+include("fields/adaptive_yee_path_ion_density.jl")
+include("fields/adaptive_yee_hybrid_step.jl")
+include("models/adaptive_yee_hybrid_pic.jl")
 include("models/adaptive_yee_empic.jl")
 include("models/yee_conductive_layer.jl")
 include("models/yee_pml.jl")
@@ -248,12 +255,15 @@ include("io/yee_cold_electron_fluid_checkpoint.jl")
 include("io/quasineutral_inertial_hybrid_checkpoint.jl")
 include("io/adaptive_maxwell_vacuum_checkpoint.jl")
 include("io/adaptive_maxwell_sourced_checkpoint.jl")
+include("io/adaptive_yee_hybrid_checkpoint.jl")
+include("io/adaptive_yee_hybrid_archive.jl")
 include("io/adaptive_yee_empic_checkpoint.jl")
 include("io/yee_conductive_layer_checkpoint.jl")
 include("io/yee_pml_checkpoint.jl")
 include("io/empic_collection_checkpoint.jl")
 include("io/radiating_empic_checkpoint.jl")
 include("io/empic_coupled_error_control_checkpoint.jl")
+include("io/empic_ngp_persistent_checkpoint.jl")
 include("io/yee_longitudinal_checkpoint.jl")
 include("io/yee_electromagnetic_checkpoint.jl")
 include("io/yee_impact_longitudinal_checkpoint.jl")
@@ -411,6 +421,7 @@ export HybridStepper,
     metal_hybrid_host_snapshot,
     metal_hybrid_host_diagnostics,
     CollisionalHybridStepper,
+    collisional_hybrid_phase,
     ElectronIonThermalExchange,
     ElectronDriftReservoir,
     electron_ion_drift_exchange!,
@@ -602,6 +613,8 @@ export GuidingCentre,
     exb_drift, gradb_drift, curvature_drift, drift_velocity, push_guiding_centre!, gyroaverage
 export CAMCLStepper, init_camcl!, step_camcl!
 export EMPIC, EMPIC1D, init_empic!, step_empic!, em_field_energy, charge_conservation_residual
+export empic1d_charge_jump, empic1d_ngp_localize, empic1d_ngp_trial, empic1d_ngp_macro
+export PlanarNGPEMPICStepper
 export set_empic1d_schedule!, set_empic_schedule!
 export electromagnetic_diagnostics
 export RadiatingEMPICStepper, radiation_ledger
@@ -614,14 +627,18 @@ export CartesianAMRHierarchy,
     AdaptiveCompositeESStepReport,
     AdaptiveCompositeESRegridReport,
     composite_electric_field
-export composite_electrostatic_diagnostics, patch_electric_field
+export composite_electrostatic_diagnostics, patch_electric_field, set_neumann_flux!
+export set_electrode_corners!, set_electrostatic_boundary_profiles!, set_dielectric_permittivity!
 export AdaptiveYeeTopology,
     adaptive_yee_gradient, adaptive_yee_curl, adaptive_yee_divergence, adaptive_yee_restrict
 export AdaptiveMaxwellVacuum, adaptive_maxwell_diagnostics
 export AdaptiveMaxwellSourced, AdaptiveYeeCurrent
 export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
-export adaptive_yee_gather_magnetic
+export adaptive_yee_gather_magnetic, adaptive_yee_ion_orbit
+export AdaptiveYeeHallInduction, adaptive_yee_hall_induction, adaptive_yee_hall_midpoint
+export AdaptiveYeePathIonDensity, adaptive_yee_hybrid_step
+export AdaptiveYeeHybridPIC, adaptive_yee_hybrid_state
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions
 export yee_electron_pressure_tensor

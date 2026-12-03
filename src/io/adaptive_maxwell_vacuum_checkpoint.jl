@@ -19,6 +19,13 @@ const _AMV_CHECKPOINT_FIELDS = (
 const _AMV_CHECKPOINT_POLICY = :constant_consistent_yee_hodge_exact_kdk_v1
 const _AMV_CONSTITUTIVE_FIELDS = (_AMV_CHECKPOINT_FIELDS..., :constitutive)
 const _AMV_CONSTITUTIVE_POLICY = :weighted_yee_hodge_exact_kdk_v1
+const _AMV_DIAGONAL_POLICY = :diagonal_whitney_rt_fan_exact_kdk_v1
+
+function _amv_checkpoint_medium(model, constitutive)
+    _amv_fan_medium(model) && return 3, _AMV_DIAGONAL_POLICY
+    constitutive === nothing && return 1, _AMV_CHECKPOINT_POLICY
+    return 2, _AMV_CONSTITUTIVE_POLICY
+end
 
 function _amv_checkpoint_snapshot(model::AdaptiveMaxwellVacuum{T}) where {T}
     _amv_storage(model)
@@ -26,10 +33,11 @@ function _amv_checkpoint_snapshot(model::AdaptiveMaxwellVacuum{T}) where {T}
     _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
     _amv_fields(model, model.electric, model.magnetic)
     constitutive = _amv_constitutive(model)
+    schema_version, policy = _amv_checkpoint_medium(model, constitutive)
     state = (
         integrator = :adaptive_maxwell_vacuum,
-        schema_version = constitutive === nothing ? 1 : 2,
-        policy = constitutive === nothing ? _AMV_CHECKPOINT_POLICY : _AMV_CONSTITUTIVE_POLICY,
+        schema_version = schema_version,
+        policy = policy,
         phase = :synchronized,
         T = T,
         nbase = topology.nbase,
@@ -61,11 +69,11 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) wher
     _amv_mode(T)
     constitutive = _amv_constitutive(model)
     required = constitutive === nothing ? _AMV_CHECKPOINT_FIELDS : _AMV_CONSTITUTIVE_FIELDS
-    policy = constitutive === nothing ? _AMV_CHECKPOINT_POLICY : _AMV_CONSTITUTIVE_POLICY
+    schema_version, policy = _amv_checkpoint_medium(model, constitutive)
     _validate_checkpoint_container(saved, required)
     keys(saved) == required || throw(ArgumentError("adaptive Maxwell checkpoint keys differ"))
     saved.integrator === :adaptive_maxwell_vacuum &&
-        saved.schema_version === (constitutive === nothing ? 1 : 2) &&
+        saved.schema_version === schema_version &&
         saved.policy === policy &&
         saved.phase === :synchronized &&
         saved.T === T ||

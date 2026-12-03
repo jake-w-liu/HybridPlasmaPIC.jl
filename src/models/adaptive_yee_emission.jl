@@ -152,8 +152,9 @@ function _aep_prepare_emission(
         event = _AdaptiveYeeEmissionEvent(s, id, UInt32(tag), weight, point, velocity)
         flight = _aep_emission_flight(event, h, model.coupling.topology)
         budget -= count(!iszero, flight.sides)
-        if flight.contact !== nothing
-            budget -= count(!iszero, flight.contact.sides)
+        contact = flight.contact
+        if contact !== nothing
+            budget -= count(!iszero, contact.sides)
         end
         budget >= 0 || throw(ArgumentError("adaptive EMPIC emissions exceed the contact budget"))
         amount = _aep_wall_amount(particles[s], weight, velocity)
@@ -418,11 +419,12 @@ function _aep_verify_opening(
             contacts >= 0 ||
                 throw(ArgumentError("adaptive EMPIC emission exceeds its opening contact budget"))
             capture = get(captures, event.id, nothing)
-            if flight.contact !== nothing
+            contact = flight.contact
+            if contact !== nothing
                 opening_capture && capture !== nothing && capture[1] == opening_step || throw(
                     ArgumentError("adaptive EMPIC terminal opening lacks a same-interval capture"),
                 )
-                contacts -= count(!iszero, flight.contact.sides)
+                contacts -= count(!iszero, contact.sides)
                 contacts >= 0 || throw(
                     ArgumentError("adaptive EMPIC terminal opening exceeds the contact budget"),
                 )

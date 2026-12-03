@@ -37,8 +37,9 @@ source-free Maxwell bound for the configured medium.
 The sourced checkpoint and archive kind stores the complete synchronized
 field record, nodal charge, and last current work. Fixed-topology
 records require matching topology, speed, precision and constitutive profiles
-and validate the fixed clock before publication. The field record uses
-schema 2 for active permittivity or permeability. Regridded states use
+and validate the fixed clock before publication. The nested field record uses
+schema 2 for active scalar material and schema 3 for diagonal fan forms.
+Regridded states use
 the [mesh replay policy](#remesh-a-completed-state). The caller supplies
 subsequent source impulses.
 
@@ -48,8 +49,10 @@ Pass `conductivity` to `AdaptiveMaxwellSourced` as a finite nonnegative
 scalar or as a vector in the topology's canonical `addresses` order. A
 scalar applies to every leaf. A vector can model a layer or an interior
 region by assigning nonzero conductivity to the relevant leaves. The model
-owns a detached profile. An all-zero conductivity leaves the usual
-single-step and grouped source record policies in effect.
+owns a detached profile. Diagonal fan media require zero conductivity
+because the Ohmic solver uses the scalar geometric electric Hodge. An
+all-zero conductivity leaves the usual single-step and grouped source record
+policies in effect.
 
 Each leaf contributes its geometric electric Hodge block `Hₑ,ℓ` to the
 conductivity form `Hσ = Σℓ σℓ Hₑ,ℓ`. Conductivity is in the reference units
@@ -92,7 +95,7 @@ Call `regrid!(model, mesh)` with a balanced 3D dyadic hierarchy on the same
 base grid, box and PEC or periodic axes. Refined leaves inherit their
 material coefficients. A new leaf covering multiple old leaves is admitted
 when their intersecting regions have exactly equal permittivity,
-permeability and conductivity. A mesh change can therefore refine a material
+permeability and conductivity, including every diagonal component. A mesh change can therefore refine a material
 interface or coarsen inside a uniform region. The existing positive timestep
 must fit the new material-weighted CFL.
 
@@ -151,13 +154,37 @@ each virtual edge chain against the corresponding nodal endpoint weights. This g
 continuity at wall nodes, hanging nodes and periodic seams. A stationary
 nodal background can be supplied at both endpoints.
 
-`adaptive_yee_gather_electric` evaluates the same interpolating edge field.
-Pairing its path integral with the particle macrocharge gives the per-path
-current paired with those electric cochains. This is compatible with the
-field step's midpoint-cochain work measurement.
+`adaptive_yee_gather_electric(coupling, e, point)` evaluates the same
+interpolating edge field at a point.
+`adaptive_yee_gather_electric(coupling, e, path)` takes an
+`AdaptiveYeeTrajectory` and returns the exact Cartesian electric field
+averaged along its straight path. It uses the unwrapped periodic
+displacement `Δx = map(-, path.finish, path.start)`. On each piece of the
+deposition traversal, the Whitney field is affine. The midpoint value
+therefore gives the exact average on that piece, weighted by its fraction
+of the original path. The path traversal selects a single trace when a
+piece lies on a shared tetrahedron or coarse/fine face. The tangential
+field agrees across that face, while the Cartesian average can include
+the selected normal trace. A stationary path uses the canonical point
+gather, including its trace convention at an interface.
+
+For the piece's endpoint barycentric weights `a` and `b`,
+the midpoint Whitney factor of virtual edge `(i, j)` dotted with the
+piece displacement is `a[i]*b[j] - a[j]*b[i]`. The gather checks its
+averaged field against the exact contraction of these deposition weights
+with the same lifted edge cochains during the same traversal. It checks
+`Δx · E_avg` even when the trajectory has zero macrocharge. For any
+macrocharge `q`, the result obeys `q * (Δx · E_avg) = eᵀ impulse` for the
+same path's deposited impulse. A stationary path gives zero work. The
+average is compatible with the field step's midpoint-cochain work.
+
 `adaptive_yee_gather_magnetic` uses a Raviart–Thomas reconstruction on the
 same fan. It shares normal flux across face tiles, commutes with the lifted
 electric curl, and distributes each leaf's divergence by tetrahedron volume.
+Pass an `AdaptiveYeeTrajectory` to integrate the magnetic field at the same
+piece midpoints and with the same original path fractions as the electric
+gather. A path tangent to a shared face uses the selected magnetic trace
+for its Cartesian average. The normal component is shared across the face.
 Grounded particle coordinates
 must remain strictly inside the box. The periodic start is canonical, and
 each periodic endpoint is specified in the lifted real coordinate. This mode
@@ -182,7 +209,69 @@ budget = adaptive_maxwell_diagnostics(model)
 ```
 
 The path and field identities have source-level review. Runtime, convergence
-and measured resource costs still require qualification.
+and measured resource costs still require qualification. Orbit checks should
+compare a direct affine-field integral and a separately assembled impulse,
+exercise nonuniform intersections, signed periodic windings, exact shared-face
+traces and stationary paths, and verify rejection of invalid endpoints.
+
+## Prescribed periodic ion orbit
+
+`adaptive_yee_ion_orbit(coupling, electric, magnetic,
+position, velocity, charge, mass, dt; position_atol, velocity_atol,
+max_iterations)` advances one nonrelativistic ion in supplied fields on
+a fully periodic adaptive mesh. Supply its canonical position, velocity,
+macrocharge and positive macromass in the mesh precision, Float32 or
+Float64. The electric input uses edge integrals and the magnetic input uses
+face fluxes. Position and velocity tolerances are finite, nonnegative
+absolute limits, in length and speed units respectively. The duration
+must be finite and nonnegative. A positive duration must remain finite and
+positive at the mesh precision. The iteration limit is a positive integer
+less than `typemax(Int)`, leaving room to reevaluate the accepted trial.
+
+Let `h` denote the represented duration and `v̄` the exact mean of the
+stored endpoint velocities. The first Picard trial uses the initial
+velocity. For each trial, the ideal drift is `h v̄`. The periodic lift
+rounds the endpoint to its canonical stored position and tracks its signed
+integer winding, including a carry when the rounded coordinate reaches the
+period. The actual displacement `Δx` comes from the returned lifted
+trajectory. Both fields are averaged on this same path in one traversal.
+The next trial uses the canonical Boris velocity rotation with those fixed
+fields and the exact stored charge-to-mass ratio, then rounds the velocity
+to the mesh precision.
+
+Acceptance recomputes both infinity-norm residuals from the stored
+candidate. Write `Δv` for its velocity change and `E_avg`, `B_avg` for the
+average fields:
+
+```text
+r_v = Δv - h (q/m) (E_avg + v̄ × B_avg)
+r_x = h v̄ - Δx
+ΔK  = K_after - K_before
+W_e = q Δx · E_avg
+ΔK  = W_e + m v̄ · r_v + q E_avg · r_x
+```
+
+The two residual work terms are signed and use the same energy units as
+the kinetic change. The routine computes the endpoint kinetic energies
+directly and takes `W_e` from the exact contraction with the path deposition
+weights. It checks the energy equality exactly. Because `v̄ · (v̄ × B_avg) = 0`,
+the magnetic force supplies no kinetic work. The returned trajectory can
+be passed to `adaptive_yee_deposit_current`.
+
+The result includes the stored `position` and `velocity`, exact lifted
+`trajectory`, signed `winding`, both field averages and the signed
+work and residual receipt. Zero duration returns the original stored
+state and zero work, with zero evaluations and both field averages set
+to `nothing`. Overflow, stagnation above tolerance or exhaustion of the
+iteration budget rejects the call. The inputs remain untouched on success
+and failure.
+
+Hosted qualification remains pending. Compare a uniform electric and
+magnetic case against the analytic velocity midpoint, then check the work
+against an independently deposited impulse on a winding path through a
+refined mesh. Exercise both precisions, rounded seam carries, stationary
+and zero-duration paths, finite nonzero drift and velocity residual work,
+and rejection on invalid geometry, overflow, stagnation or iteration limits.
 
 ## Global source substeps
 

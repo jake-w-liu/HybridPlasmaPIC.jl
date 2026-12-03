@@ -1120,6 +1120,67 @@ struct _IonizationStreamBatch{T,N,C}
     targets::Vector{Int}
 end
 
+struct _IonizationProductCells
+    primary::Vector{Int}
+    targets::Dict{Int,Vector{Int}}
+end
+
+const _IonizationResidenceChange = @NamedTuple{time::Rational{BigInt}, target::Int, entering::Bool}
+const _IonizationResidenceSample{T} =
+    @NamedTuple{clock_draw::T, donor_draw::Union{Nothing,T}, time::Rational{BigInt}}
+
+struct _IonizationProductResidence{T}
+    primary::Vector{Int}
+    changes::Dict{Int,Vector{_IonizationResidenceChange}}
+    samples::Vector{_IonizationResidenceSample{T}}
+
+    function _IonizationProductResidence{T}(
+        primary::Vector{Int},
+        changes::Dict{Int,Vector{_IonizationResidenceChange}},
+        samples::Vector{_IonizationResidenceSample{T}},
+    ) where {T}
+        return new{T}(primary, changes, samples)
+    end
+end
+
+struct _IonizationProductBatch{T,C,S}
+    frames::Vector{NTuple{3,Rational{BigInt}}}
+    velocities::Vector{NTuple{3,T}}
+    rates::Vector{Rational{BigInt}}
+    threshold_speed_squared::Rational{BigInt}
+    cross_section::C
+    hazards::Vector{Rational{BigInt}}
+    targets::Vector{Int}
+    products::Vector{Int}
+    cells::S
+
+    function _IonizationProductBatch(
+        frames::Vector{NTuple{3,Rational{BigInt}}},
+        velocities::Vector{NTuple{3,T}},
+        rates::Vector{Rational{BigInt}},
+        threshold_speed_squared::Rational{BigInt},
+        cross_section::C,
+        hazards::Vector{Rational{BigInt}},
+        targets::Vector{Int},
+        products::Vector{Int},
+        cells::S,
+    ) where {T,C,S<:Union{Nothing,_IonizationProductCells,_IonizationProductResidence{T}}}
+        return new{T,C,S}(
+            frames,
+            velocities,
+            rates,
+            threshold_speed_squared,
+            cross_section,
+            hazards,
+            targets,
+            products,
+            cells,
+        )
+    end
+end
+
+const _IonizationVelocityBatch{T} = Union{_IonizationStreamBatch{T},_IonizationProductBatch{T}}
+
 function _ionization_cross_section_at(table, energy)
     knots, areas = table.energy, table.cross_section
     energy < first(knots) && return zero(energy)
@@ -1149,44 +1210,53 @@ function _ionization_target_coefficient(table::NamedTuple, density, speed_square
 end
 
 _ionization_has_targets(frame, rate) = !iszero(rate)
-_ionization_has_targets(batch::_IonizationStreamBatch, rate) = any(!iszero, batch.rates)
+_ionization_has_targets(batch::_IonizationVelocityBatch, rate) = any(!iszero, batch.rates)
 
-@inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng)
+@inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng, p)
     probability = _ionization_candidate_probability(frame, velocity, me, Eiz, rate, dt)
     return probability !== nothing && rand(rng, typeof(dt)) < probability
 end
 
+_ionization_target_rows(batch::_IonizationVelocityBatch, p) = eachindex(batch.hazards)
+function _ionization_target_rows(
+    batch::_IonizationProductBatch{T,C,_IonizationProductCells},
+    p,
+) where {T,C}
+    return get(batch.cells.targets, batch.cells.primary[p], nothing)
+end
+
+function _ionization_velocity_hazard(batch::_IonizationVelocityBatch{T}, velocity, target) where {T}
+    rate = batch.rates[target]
+    iszero(rate) && return zero(rate)
+    speed_squared = sum(abs2, map(-, velocity, batch.frames[target]))
+    speed_squared > batch.threshold_speed_squared || return zero(rate)
+    coefficient = _ionization_target_coefficient(batch.cross_section, rate, speed_squared)
+    coefficient === nothing && return zero(rate)
+    return coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+end
+
 function _ionization_select_target!(
-    batch::_IonizationStreamBatch{T},
+    batch::_IonizationVelocityBatch{T},
     velocity,
     me,
     Eiz,
     rate,
     dt,
     rng,
+    p,
 ) where {T}
+    rows = _ionization_target_rows(batch, p)
+    rows === nothing && return false
     Q = _exact_rational
     v = map(Q, velocity)
     total = zero(Rational{BigInt})
     first_eligible = 0
     multiple = false
-    for j in eachindex(batch.hazards)
-        hazard = zero(total)
-        if !iszero(batch.rates[j])
-            speed_squared = sum(abs2, map(-, v, batch.frames[j]))
-            if speed_squared > batch.threshold_speed_squared
-                coefficient = _ionization_target_coefficient(
-                    batch.cross_section,
-                    batch.rates[j],
-                    speed_squared,
-                )
-                if coefficient !== nothing
-                    hazard =
-                        coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
-                    multiple = first_eligible != 0
-                    first_eligible = multiple ? first_eligible : j
-                end
-            end
+    for j in rows
+        hazard = _ionization_velocity_hazard(batch, v, j)
+        if !iszero(hazard)
+            multiple = first_eligible != 0
+            first_eligible = multiple ? first_eligible : j
         end
         batch.hazards[j] = hazard
         total += hazard
@@ -1198,7 +1268,7 @@ function _ionization_select_target!(
     if multiple
         draw = Q(rand(rng, T)) * total
         cumulative = zero(total)
-        for j in eachindex(batch.hazards)
+        for j in rows
             cumulative += batch.hazards[j]
             if draw < cumulative
                 target = j
@@ -1211,7 +1281,7 @@ function _ionization_select_target!(
 end
 
 _ionization_event_frame(frame, k) = frame
-_ionization_event_frame(batch::_IonizationStreamBatch, k) = batch.frames[batch.targets[k]]
+_ionization_event_frame(batch::_IonizationVelocityBatch, k) = batch.frames[batch.targets[k]]
 
 @inline function _ionization_birth_velocities(frame, k, drift::NTuple{3,T}, vth, rng) where {T}
     # The legacy owner consumes six normal draws, including at zero thermal speed.
@@ -1226,7 +1296,7 @@ _ionization_event_frame(batch::_IonizationStreamBatch, k) = batch.frames[batch.t
 end
 
 function _ionization_birth_velocities(
-    batch::_IonizationStreamBatch,
+    batch::_IonizationVelocityBatch,
     k,
     drift::NTuple{3,T},
     vth,
@@ -1284,7 +1354,7 @@ function _ionize_mcc_batch!(
     born = Int[]                                   # incident electrons that ionized
     @inbounds for p = 1:Ne
         velocity = (evx[p], evy[p], evz[p])
-        _ionization_select_target!(frame, velocity, me, Eiz, nσT, dtT, rng) || continue
+        _ionization_select_target!(frame, velocity, me, Eiz, nσT, dtT, rng, p) || continue
         push!(born, p)
     end
     nb = length(born)

@@ -194,3 +194,29 @@ function _ayt_check_incidence(mesh, edges, faces, cell_faces, side_areas)
     end
     return nothing
 end
+
+function _ayt_topology_mesh(topology)
+    refined = Set{Tuple{Int,NTuple{3,Int}}}()
+    # A leaf denominator must fit in Int before reconstructing its ancestors.
+    max_level = minimum(leading_zeros, topology.nbase) - 1
+    for leaf in topology.addresses
+        level, index = leaf
+        0 <= level <= max_level && all(d -> 1 <= index[d] <= (topology.nbase[d] << level), 1:3) ||
+            throw(ArgumentError("adaptive Maxwell leaf address is outside its dyadic level"))
+        ancestor = leaf
+        while ancestor[1] > 0
+            ancestor = _camr_parent(ancestor)
+            ancestor in refined && break
+            push!(refined, ancestor)
+        end
+    end
+    mesh = CartesianAMRHierarchy(
+        topology.nbase,
+        topology.L,
+        sort!(collect(refined));
+        periodic = topology.periodic_axes,
+    )
+    isequal(mesh.addresses, topology.addresses) ||
+        throw(ArgumentError("adaptive Maxwell leaves are not a canonical dyadic hierarchy"))
+    return mesh
+end

@@ -12,7 +12,7 @@ _empty_empic_radiation_transfer() =
     (energy = zero(_EMPICRadiationQ), momentum = ntuple(_ -> zero(_EMPICRadiationQ), 3))
 _empty_empic_radiation_ledger() =
     (last = _empty_empic_radiation_transfer(), total = _empty_empic_radiation_transfer())
-_add_empic_radiation(a, b) =
+_add_empic_radiation(a::_EMPICRadiationTransfer, b::_EMPICRadiationTransfer) =
     (energy = a.energy + b.energy, momentum = map(+, a.momentum, b.momentum))
 _empty_empic_radiation_phase(::Type{T}) where {T} = (
     public_before = zero(T),
@@ -20,10 +20,13 @@ _empty_empic_radiation_phase(::Type{T}) where {T} = (
     exact_after = zero(_EMPICRadiationQ),
 )
 
-function _validate_empic_radiation_ledger(ledger, count, active)
+function _validate_empic_radiation_ledger(ledger, count, active; dyadic = true)
     ledger isa _EMPICRadiationLedger || throw(ArgumentError("invalid radiating EMPIC ledger"))
     for transfer in (ledger.last, ledger.total)
-        all(x -> ispow2(denominator(x)), (transfer.energy, transfer.momentum...)) &&
+        all(
+                x -> dyadic ? ispow2(denominator(x)) : denominator(x) > 0,
+                (transfer.energy, transfer.momentum...),
+            ) &&
             transfer.energy >= 0 &&
             (!iszero(transfer.energy) || all(iszero, transfer.momentum)) ||
             throw(ArgumentError("invalid radiating EMPIC transfer"))
@@ -53,9 +56,12 @@ the drift, current, and field update. The first drag covers half the first
 species interval. Later kicks use the elapsed interval between carried
 velocity samples. `radiation_ledger`
 returns the removed particle kinetic energy and signed momentum.
+With a full-time coupled controller, the reduced radiation derivative
+enters both projected Euler–Heun stages and the accepted Heun work rule.
 
 The model uses all-mobile CPU Float32/64 populations, standard particle
-vectors, synchronous, dividing or persistent staggered kicks, zero background charge and
+vectors, synchronous, dividing or persistent staggered kicks or projected
+Euler–Heun on the full-time collection, zero background charge and
 `neutrality=:require`. The particle/field/source values publish together. The
 ledger is a mechanical drag sink. See `docs/RADIATING_EMPIC.md` for the model,
 coefficient and accounting conventions.
@@ -122,11 +128,12 @@ function _radiating_empic_model(inner::EMPIC{D,T}) where {D,T}
         ),
     )
     work = _empic_collection(inner)
+    schedule = work.schedule
     inner.relativistic &&
-        work.schedule isa Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule} &&
-        all(work.mobile) || throw(
-        ArgumentError("radiating EMPIC requires an all-mobile relativistic staggered collection"),
-    )
+        schedule isa
+        Union{Nothing,_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} &&
+        all(work.mobile) ||
+        throw(ArgumentError("radiating EMPIC requires an all-mobile relativistic collection"))
     _particle_stored_zero(inner.n0) && work.neutrality === :require ||
         throw(ArgumentError("radiating EMPIC requires zero background and neutrality=:require"))
     inner.shape isa Union{NGP,CIC,TSC} ||
@@ -171,7 +178,7 @@ function RadiatingEMPICStepper(
         throw(ArgumentError("construct radiating EMPIC before advancing its inner state"))
     h = _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", dt, T))
     fast =
-        work.schedule isa _EMPICEventSchedule ? zero(T) :
+        work.schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule} ? zero(T) :
         _radiating_empic_fast_interval(h, inner.n_sub)
     length(radiation_coefficients) == length(species) ||
         throw(DimensionMismatch("radiating EMPIC needs one coefficient per population"))
@@ -195,6 +202,7 @@ function RadiatingEMPICStepper(
         K,
     )
     _validate_radiating_empic_binding(st, species)
+    work.schedule isa _EMPICCoupledSchedule && _ec_bind_radiation!(inner, K)
     return st
 end
 
@@ -286,6 +294,16 @@ function _validate_radiating_empic_boundary(st)
     _empic_collection_validate_phase(inner)
     isequal(st.source_clock, (inner.time[], inner.step[])) ||
         throw(ArgumentError("radiating EMPIC source and field clocks differ"))
+    if work.schedule isa _EMPICCoupledSchedule
+        return _validate_radiating_coupled_source(
+            st,
+            work.schedule.phase,
+            st.source_phase,
+            st.ledger,
+            inner.step[],
+            inner.last_dt[],
+        )
+    end
     event = work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing
     return _validate_radiating_empic_source_phase(
         st,
@@ -297,6 +315,31 @@ function _validate_radiating_empic_boundary(st)
         event,
         st.ledger,
     )
+end
+
+function _radiating_coupled_source_phase(st, coupled)
+    st.variable_dt || return nothing
+    report = coupled.report
+    report === nothing && return _empty_empic_radiation_phase(typeof(st.dt))
+    return (
+        public_before = report.public_before,
+        exact_before = report.start,
+        exact_after = report.finish,
+    )
+end
+
+function _validate_radiating_coupled_source(st, coupled, phase, ledger, count, full)
+    schedule = _empic_collection(st.inner).schedule
+    isequal(schedule.radiation, st.coefficients) && isequal(ledger, coupled.radiation) ||
+        throw(ArgumentError("radiating EMPIC full-time source configuration or ledger differs"))
+    isequal(phase, _radiating_coupled_source_phase(st, coupled)) ||
+        throw(ArgumentError("radiating EMPIC full-time source clock differs"))
+    if !st.variable_dt && count > 0
+        isequal(full, st.dt) && coupled.time == count * _exact_rational(st.dt) || throw(
+            ArgumentError("radiating EMPIC full-time clock differs from its fixed macro phase"),
+        )
+    end
+    return nothing
 end
 
 function _validate_radiating_empic_variable_clock(
@@ -381,6 +424,11 @@ function init!(st::RadiatingEMPICStepper{D,T}, species::AbstractVector) where {D
         _validate_radiating_empic_binding(st, species)
         ledger = _empty_empic_radiation_ledger()
         phase = st.variable_dt ? _empty_empic_radiation_phase(T) : nothing
+        schedule = _empic_collection(st.inner).schedule
+        if schedule isa _EMPICCoupledSchedule
+            isequal(schedule.radiation, st.coefficients) ||
+                throw(ArgumentError("radiating EMPIC full-time source coefficients changed"))
+        end
         init_empic!(st.inner, st.species)
         st.source_clock = (zero(T), 0)
         st.source_phase = phase
@@ -392,7 +440,7 @@ function init!(st::RadiatingEMPICStepper{D,T}, species::AbstractVector) where {D
     end
 end
 
-"""Replace future dividing or persistent species proposals at a completed radiation boundary."""
+"""Replace future species or full-time controller proposals at a completed radiation boundary."""
 function set_empic_schedule!(
     st::RadiatingEMPICStepper;
     species_stride = nothing,
@@ -401,12 +449,14 @@ function set_empic_schedule!(
     species_dt_min = nothing,
     schedule_limits = nothing,
     event_budget = nothing,
+    error_control = nothing,
 )
     _acquire_radiating_empic!(st)
     try
         _validate_radiating_empic_binding(st, st.species)
         st.initialized && _validate_radiating_empic_boundary(st)
-        _empic_collection(st.inner).schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule} ||
+        schedule = _empic_collection(st.inner).schedule
+        schedule isa Union{_EMPICSpeciesSchedule,_EMPICEventSchedule,_EMPICCoupledSchedule} ||
             throw(ArgumentError("radiating EMPIC proposal changes require a scheduled collection"))
         set_empic_schedule!(
             st.inner;
@@ -417,6 +467,7 @@ function set_empic_schedule!(
             species_dt_min,
             schedule_limits,
             event_budget,
+            error_control,
         )
         return st
     finally
@@ -542,11 +593,20 @@ function step!(
         iszero(h) &&
             !iszero(dt) &&
             throw(ArgumentError("nonzero radiating EMPIC dt must survive precision conversion"))
-        iszero(h) && return st
-        st.variable_dt ||
+        iszero(h) ||
+            st.variable_dt ||
             isequal(h, st.dt) ||
             throw(ArgumentError("radiating EMPIC requires its fixed timestep"))
         work = _empic_collection(inner)
+        if work.schedule isa _EMPICCoupledSchedule
+            _empic_coupled_step!(inner, st.species, h)
+            iszero(h) && return st
+            st.source_clock = (inner.time[], inner.step[])
+            st.source_phase = _radiating_coupled_source_phase(st, work.schedule.phase)
+            st.ledger = work.schedule.phase.radiation
+            return st
+        end
+        iszero(h) && return st
         transfer = if all(iszero, st.coefficients)
             _radiating_empic_evolve!(st, work, charges, h)
             _empty_empic_radiation_transfer()

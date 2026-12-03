@@ -13,6 +13,20 @@ _implicit_pic_scale(st::ImplicitHybridStepper, i, nv) =
 _implicit_pic_set_metrics!(st::ImplicitHybridStepper, metrics) =
     _implicit_hybrid_set_metrics!(st, metrics)
 
+function _implicit_pic_set_metrics!(
+    st::Union{ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
+    metrics,
+)
+    metrics isa Tuple{Any,Any,Any} || throw(
+        DimensionMismatch("implicit EMPIC requires particle, electric and magnetic residuals"),
+    )
+    velocity, electric, magnetic = metrics
+    st.work.velocity_residual = velocity
+    st.work.electric_residual = electric
+    st.work.magnetic_residual = magnetic
+    return max(velocity, electric, magnetic)
+end
+
 function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector{T}) where {T}
     st, w = A.state, A.state.work
     all(isfinite, p) || throw(_implicit_pic_failure(st, :nonfinite_jv_direction))
@@ -58,6 +72,8 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     throw(_implicit_pic_failure(st, :jv_domain, cause))
 end
 
+_implicit_pic_right_preconditioner(st) = I
+
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
     ::Type{T},
@@ -80,6 +96,7 @@ function _implicit_pic_solve!(
     for i in eachindex(w.z)
         A.qscale[i] = Q(_implicit_pic_scale(st, i, nv))
     end
+    N = I
     for iteration = 0:controls.max_newton
         rho <= w.tolerance && break
         iteration == controls.max_newton && throw(_implicit_pic_failure(st, :nonlinear_limit))
@@ -106,11 +123,13 @@ function _implicit_pic_solve!(
         delta = if zero_residual <= target
             w.zero
         else
+            iteration == 0 && (N = _implicit_pic_right_preconditioner(st))
             Krylov.gmres!(
                 w.solver,
                 A,
                 w.rhs,
                 w.zero;
+                N,
                 restart = true,
                 reorthogonalization = true,
                 atol = estimated_target,

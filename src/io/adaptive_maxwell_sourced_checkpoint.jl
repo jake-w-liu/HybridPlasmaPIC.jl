@@ -216,7 +216,7 @@ function _ams_regrid_checkpoint_mesh(field, saved, ::Type{T}) where {T}
         saved.addresses isa Vector{Tuple{Int,NTuple{3,Int}}} &&
         all(a -> a[1] >= 0 && all(>(0), a[2]), saved.addresses) ||
         throw(ArgumentError("adaptive Maxwell regrid checkpoint domain or leaf addresses differ"))
-    return _ams_topology_mesh((
+    return _ayt_topology_mesh((
         nbase = saved.nbase,
         L = saved.lengths,
         periodic_axes = saved.periodic_axes,
@@ -245,7 +245,7 @@ function _ams_prepare_regrid_checkpoint(saved, model::AdaptiveMaxwellSourced{T})
         throw(ArgumentError("adaptive Maxwell regrid requires a fixed physical checkpoint"))
     field = model._field
     mesh = _ams_regrid_checkpoint_mesh(field, physical.field, T)
-    current_mesh = _ams_topology_mesh(field.topology)
+    current_mesh = _ayt_topology_mesh(field.topology)
     next = _ams_regrid_model(model, current_mesh, mesh, AdaptiveYeeTopology(mesh))
     _ams_validate_fixed_checkpoint(physical, next)
     _ams_publish_checkpoint!(next, physical)

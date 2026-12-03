@@ -255,6 +255,14 @@ end
 # high word's rounding error near the cooling transition.
 const _RADIATION_LOG2 = (0x1.62e42fefa39efp-1, 0x1.abc9e3b39803fp-56)
 
+function _radiation_exact_invariant(velocity, electric, magnetic, c2)
+    force = ntuple(3) do i
+        j, k = i % 3 + 1, (i + 1) % 3 + 1
+        electric[i] + velocity[j] * magnetic[k] - velocity[k] * magnetic[j]
+    end
+    return sum(abs2, force) - sum(velocity .* electric)^2 / c2
+end
+
 # Complete the invariant from the original stored operands when its field-scale
 # double-double error could be amplified into a material velocity error. Integer
 # arithmetic and the shared exact converters use no ambient MPFR state.
@@ -264,11 +272,7 @@ const _RADIATION_LOG2 = (0x1.62e42fefa39efp-1, 0x1.abc9e3b39803fp-56)
     magnetic = map(_exact_rational, s.B)
     c2 = _radiation_scale_exact(_exact_rational(s.c2[1]) + _exact_rational(s.c2[2]), 2s.kc)
     r = (c2 - sum(abs2, velocity)) / c2
-    force = ntuple(3) do i
-        j, k = i % 3 + 1, (i + 1) % 3 + 1
-        electric[i] + velocity[j] * magnetic[k] - velocity[k] * magnetic[j]
-    end
-    chi2 = sum(abs2, force) - sum(velocity .* electric)^2 / c2
+    chi2 = _radiation_exact_invariant(velocity, electric, magnetic, c2)
     iszero(chi2) && return 1.0
     kdt = _radiation_scale_exact(_exact_rational(s.Kdt[1]) + _exact_rational(s.Kdt[2]), s.eKdt)
     alpha2 = (kdt * chi2)^2 / r

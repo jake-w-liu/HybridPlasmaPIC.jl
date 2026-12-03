@@ -15,7 +15,7 @@ Verified on 2026-11-09 before any source edit:
 |---|---|
 | Handoff packet | `python3 handoff/2026-11-09/verify_handoff.py` returned `PASS (metadata only; no Julia execution)`: 41 packet files, 79 milestones, 23 legacy checked, 56 open, 44 work packages, acyclic dependency graph, 752 checked document links. |
 | Source baseline | `2ea4d79` is a descendant of `5aa628513fb854c96b2b387780edef1ea1faa66b`; `src`, `ext`, `test`, `Project.toml` and `.github/workflows` matched `CODE_TREE_BASELINE.txt` at takeover (`source_equals_baseline: true`). |
-| Primary checkout | `/Users/jake/EMPIRE/codes/PlasmaWorkspace/HybridPlasmaPIC.jl` remains at `563888f` with its pre-existing dirty radiation/forcing files. All seven `historical_primary_preserved_sha256` entries were recomputed from the untouched files and matched. |
+| Primary checkout | `/Users/jake/EMPIRE/codes/PlasmaWorkspace/HybridPlasmaPIC.jl` was at `563888f` with its pre-existing dirty radiation/forcing files during takeover. All seven `historical_primary_preserved_sha256` entries were recomputed from the untouched files and matched. |
 | Compiler ledger | The manifest hash `6d30ec354917c839f80af386399dc58adbe9103d2ac8f38008ade447dc22d59d` is recorded as the protected identity. No file in this isolated checkout matches that hash; the frozen ledger is an external historical artifact. `test/test_jet.jl`'s cap, dependency filter, `load_run` probes and concrete-call block were left unchanged. |
 | Dirty-work preservation | No existing worktree, branch, tracked modification, untracked file, inherited process or CI run was reset, stashed, deleted, cancelled or overwritten. The verified packet artifacts are read-only evidence. |
 | Execution boundary | This checkout performs no local Julia, parser, compiler, formatter, test, numerical-proxy, profiler, MPI or device computation. Verification uses GitHub Actions and read-only source/log inspection. |
@@ -523,3 +523,17 @@ strict n>=nfloor`. This run leaves physical SAT and reflection acceptance
 open. The archived [December 1 record](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/af6cc3d103ad25416a9036054beb8190a3ad076f)
 mentions a private patch, which is absent from the tracked tree. The diagnostics
 in the report do not identify which moment or node triggered admission.
+
+## December 2 branch reconciliation
+
+The December implementation history retains OpenCode's documentation tip
+`f09b66e4`. Its 37 unique commits changed only `GOAL.md`, this log and the
+package status. The current tracker carries the latest state and archive
+receipts. [Historical log](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/f09b66e4/docs/OPENCODE_EXECUTION_LOG.md).
+
+The focused field-square branch `1c832d7` passed all 29 jobs on its revision.
+The current accumulator retains its zero-skipping and sparse fallback with
+the later carry-capable bins. Its mixed, wide-span and dense allocation
+controls come from that historical change. Full-call allocation and peak
+memory on the combined revision remain open.
+[Historical full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46890651871).

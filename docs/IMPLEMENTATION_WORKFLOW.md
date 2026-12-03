@@ -1,6 +1,6 @@
 # Parallel implementation workflow
 
-Updated 2026-12-03. Codex resumed after OpenCode contributed fixes, implementation and acceptance evidence. See the [current audit and implementation status](DEEP_DEBUG_TRACKER.md#current-progress). The full simulator goal remains incomplete.
+Updated 2026-12-04. See the [current audit and implementation status](DEEP_DEBUG_TRACKER.md#current-progress) and the [workspace cleanup record](DEEP_DEBUG_TRACKER.md#workspace-consolidation). The full simulator goal remains incomplete.
 
 The [OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) owns P00–P43, dependency ordering, parallel lanes and G1–G10 acceptance. The [79-row tracker](OPENCODE_ACCEPTANCE_TRACKER.md) maps every original requirement; the [original completeness plan](PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md) retains milestone history. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) retains checked revisions and historical failures. The [packet index](../handoff/2026-11-09/README.md) identifies all frozen work and hashes.
 
@@ -41,22 +41,41 @@ commit, and promote only after all jobs succeed. Record the checked SHA,
 runtime, dependencies and applicable acceptance evidence. Read back main and
 its CI after publication. Billing exceptions require direct evidence.
 
-The release target is one canonical GitHub `main` branch containing the
-accepted simulator and paper source. The [paper benchmark suite](../benchmark/tps_papers/README.md)
-includes the initial published TPS commit and the extended studies through
-`ac2dd82`. Local merge `6964091` includes the adaptive contour lane
-receipt, and `67eeb9b` incorporates the initial-value FFT workspace bound.
-Merge `43699bc` incorporates published `main` at `8dd40d7`, including its
-whistler allocation regression. Qualify the combined tree for every
-subsequent publication.
-Consolidate auxiliary worktrees after recording the status of their changes.
-For integrated idle checkouts, compare changes against the candidate and pin
-original tips before removing the directories. Verify and archive any retained
-manifest separately. Preserve dirty and active checkouts in place. An idle,
-clean historical checkout with unreconciled commits can be moved into the
-local worktree archive with a recovery record for its branch, commit and paths.
-Retire remote branch refs after their
-accepted source and required CI are on the canonical branch.
+The historical group 2 recorded 2,815 and 2,848 seconds of file-level tests
+on the minimum and latest Julia runtimes. The next release splits that
+inventory through the oblique Hall history between groups 2 and 12.
+The historical group 1 spent 2,134 seconds on the gathered storage pair on
+minimum Julia and 1,709 seconds on latest. Its remaining files spent 1,101
+and 1,128 seconds. Group 13 runs the pair together because the field suite
+uses the midpoint fixture. These two splits preserve the complete unsharded
+file order and give a 38-job full-workflow matrix. Actual post-split hosted
+durations remain to be measured.
+[Minimum Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364538) · [Latest Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363880).
+[Minimum Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364491) · [Latest Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637).
+
+The release target is one local branch and one GitHub branch, both named
+`main`, containing the accepted simulator and
+[TPS paper benchmark source](../benchmark/tps_papers/README.md).
+Qualify the combined tree for every publication.
+
+## Workspace consolidation
+
+Inventory the full `PlasmaWorkspace` directory and its Git worktrees before
+moving files. Compare eligible idle worktrees with a verified main revision or
+the exact integrated source. Pin original tips before removing clean
+worktrees. Use Git-aware relocation for idle historical checkouts that
+contain source changes, notes or artifacts. Preserve each recovery path,
+exact SHA, branch and local file inventory in the shared Git metadata.
+Keep the primary checkout and active work in place during reconciliation.
+Keep the separate repositories and research data under their existing
+ownership.
+
+Retire auxiliary branch refs after their accepted changes are on green
+`main` and any remaining local or remote tips have recovery refs. Before
+closing the cleanup, compare local `main` with GitHub `main`, check
+`git status --porcelain`, `git worktree list`, `git for-each-ref refs/heads`
+and `git ls-remote --heads origin`. Record the resulting workspace layout
+and remaining recovery location in the tracker.
 
 ## Completion
 

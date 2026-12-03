@@ -18,7 +18,10 @@ and its rank-independent collision draw keys, see the [global-cell stream](DISTR
 
 Use a 3D fully periodic CPU Float32/64 grid, all-mobile ordinary Vector particle
 leaves, zero background, `neutrality=:require` and explicit `grid_dc=:project`.
-The same ordered species, q/m, grid/layout and collision configuration are fixed.
+Choose `shape=TSC()` on the inner `distributed_electrostatic_pic` to use
+triangular-shaped cloud deposition and gather. The default is `CIC()`.
+The same ordered species, q/m, shape, grid/layout and collision configuration
+are fixed.
 Empty local populations are valid; migration replaces complete component leaves
 while retaining ParticleSet owners. Particle counts are not a frozen binding.
 Finite signed charges, positive masses and finite nonnegative weights are required.
@@ -47,13 +50,14 @@ law; equal-weight pair conservation is limited by stored arithmetic.
 
 Bins cover only the rank's actual logical owned ranges, independent of physical
 array permutation. The canonical periodic collision floor determines global
-cells; global dx determines collision volume/rates. No global particle or bin
-array is allocated. Before a step publishes, every positive-weight particle must
-have its canonical collision cell on its current migrated CIC-anchor rank. If
-extreme stored geometry violates this condition, the operation rejects; a universal
-CIC/floor ownership equivalence is not asserted. Accepted complete cell ownership
-allows the unchanged serial self/cross/sampling scheduler to run locally. Tiny
-cells/grids and periodic seams retain that scheduler's existing cell definition.
+cells, and global dx determines collision volume and rates. No global particle
+or bin array is allocated. Both shapes migrate particles using the wrapped
+lower-cell anchor. The nearest-centered TSC field stencil may request nodes
+on other ranks. Each positive step checks the canonical collision cell of every
+positive-weight particle on its current rank and again after private migration.
+If either check fails, the collective step rejects before scattering or
+publication. Accepted complete cells use the unchanged serial self/cross
+scheduler. Tiny grids and periodic seams retain its existing cell definition.
 
 Each rank supplies an explicit stock Xoshiro or MersenneTwister. Construction
 deeply detaches live and candidate RNG state. Ranks agree on algorithm/runtime,
@@ -88,6 +92,8 @@ memory, concurrent mutation/use and rank-divergent calls are excluded.
 split, collision-position, carried-velocity and canonical-owned-cell
 policies. One checksummed generation stores complete E/rho and ordered local
 particles, actual phase/clock/source ledger and the **full per-rank stock RNG**.
+The global-cell policy uses payload schema 2. Both bind the shape in the
+nested physical record, using ES schema 1 for CIC and schema 2 for TSC.
 It is not an independent ES save followed by an RNG sidecar. Private collision,
 FFT, migration and candidate-RNG scratch, plans and communicators are omitted.
 
@@ -104,7 +110,8 @@ Use a shared filesystem and trusted Serialization data with exclusive directory
 access. Earlier generation/write failures preserve the prior manifest; a reported
 superseded-cleanup failure can accompany a usable newly published checkpoint.
 Stock RNG checkpoints require the saved layout. Global-cell streams support an
-explicit changed-layout restore. Crash durability and cross-runtime stream
+explicit changed-layout restore. Both restores require the saved shape and
+complete canonical collision cells on the restored owners. Crash durability and cross-runtime stream
 continuation remain outside the format. [Global-cell restore](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#restore-onto-a-different-pencil-layout),
 [physical ES implementation](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md) and
 [base checkpoint contract](DISTRIBUTED_ELECTROSTATIC_CHECKPOINT.md).
@@ -112,5 +119,4 @@ continuation remain outside the format. [Global-cell restore](DISTRIBUTED_COLLIS
 The separate [actual-pencil collisional EM family](DISTRIBUTED_COLLISIONAL_EMPIC.md)
 shares the local-cell, configuration graph, RNG, busy, storage-role and prepared
 generation owners. It keeps its own eleven-field/current phase and distinct
-payload; this ES family's physical map and schema remain unchanged. The shared
-source extraction does not establish runtime, allocation or error-timing identity.
+payload. The existing CIC field map and checkpoint policy are retained.

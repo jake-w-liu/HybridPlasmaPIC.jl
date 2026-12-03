@@ -1,4 +1,4 @@
-# Concrete unpreconditioned restarted GMRES storage shared by the shock and
+# Concrete restarted GMRES storage shared by the shock and
 # coupled implicit owners. No physical model or convergence policy lives here.
 _gmres_workspace_vectors(s::Krylov.GmresWorkspace) = (s.x, s.w, s.Δx, s.V...)
 
@@ -16,7 +16,12 @@ function _gmres_workspace_arrays(s::Krylov.GmresWorkspace)
     )
 end
 
-function _validate_gmres_workspace_layout(s::Krylov.GmresWorkspace, n::Int; name = "GMRES")
+function _validate_gmres_workspace_layout(
+    s::Krylov.GmresWorkspace,
+    n::Int;
+    name = "GMRES",
+    right_preconditioned::Bool = false,
+)
     k = length(s.V)
     s.m == n &&
         s.n == n &&
@@ -25,7 +30,7 @@ function _validate_gmres_workspace_layout(s::Krylov.GmresWorkspace, n::Int; name
         length(s.s) == k &&
         length(s.z) == k &&
         length(s.R) == k * (k + 1) ÷ 2 &&
-        isempty(s.p) &&
+        length(s.p) == (right_preconditioned ? n : 0) &&
         isempty(s.q) || throw(DimensionMismatch("$name workspace dimensions differ"))
     return nothing
 end

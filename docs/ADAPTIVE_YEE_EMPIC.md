@@ -34,9 +34,10 @@ current. Fully periodic topology requires exact total neutrality.
 ## Fixed permittivity and permeability
 
 Pass `permittivity` and `permeability` to set positive, nondispersive
-relative coefficients on the Maxwell mesh. Each keyword accepts a scalar
-or a vector in canonical leaf order. The default is one, and the solver
-copies the profiles. On the mesh above, for example, this assigns two
+relative coefficients on the Maxwell mesh. Each keyword accepts a scalar,
+a Cartesian diagonal triple ordered as `(x, y, z)`, or a vector of either
+in canonical leaf order. The default is one, and the solver copies the
+profiles. Equal-component triples canonicalize to scalars. On the mesh above, for example, this assigns two
 permeability regions separated at `x = 1/3` and a uniform permittivity.
 
 ```julia
@@ -44,6 +45,13 @@ mu_r = [lower[1] >= 1//3 ? 2 : 1 for lower in mesh.lower]
 model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
                          permittivity=3//2, permeability=mu_r)
 ```
+
+If either coefficient has unequal diagonal components on any leaf, both
+field forms integrate the same affine Whitney E and Raviart–Thomas B fields
+that the particles gather. For example, set `permittivity=(2, 3, 4)` with
+the `mu_r` profile above. This mode requires zero conductivity and uses
+nested Maxwell field schema 3. Particle and mesh checkpoint envelopes retain
+their existing policies.
 
 The same free charge and live particle current drive the Maxwell update.
 Bulk electric Gauss uses the permittivity-weighted displacement Hodge.
@@ -65,9 +73,9 @@ remain open.
 
 ## Ohmic material
 
-Pass `conductivity` as a finite nonnegative scalar or vector in canonical
-leaf order. It weights geometric electric Hodge blocks independently of
-permittivity. For example, on the same mesh this makes the cells on one
+For isotropic material, pass `conductivity` as a finite nonnegative scalar or
+vector in canonical leaf order. It weights geometric electric Hodge blocks
+independently of permittivity. For example, on the same mesh this makes the cells on one
 side of the material interface conductive.
 
 ```julia

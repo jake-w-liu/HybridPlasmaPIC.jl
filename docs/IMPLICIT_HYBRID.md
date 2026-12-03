@@ -17,7 +17,7 @@ nonnegative; the density floor must remain positive at that precision.
 that remains finite and greater than one at grid precision. Exact zero pressure
 is admitted. Original gamma type/value remains fixed restart configuration.
 `η = ηH = de2 = 0`. Sources, collisions, subcycles, dissipative transport, orbit
-averaging, preconditioning, device and distributed execution remain open.
+averaging, device and distributed execution remain open.
 
 The stored normalization is the existing hybrid ion/Alfvén convention:
 `n = sum(q_s*n_s)`, `ui = sum(q_s*n_s*u_s)/n`, `J = curl(B)`, and
@@ -147,6 +147,7 @@ The constructor controls and defaults are:
 | `memory` | 20 | Restart basis limit, capped at the actual system dimension |
 | `max_backtrack` | 12 | Maximum halvings after alpha=1 |
 | `max_jv_shrink` | 8 | Maximum halvings of an inadmissible difference probe |
+| `preconditioner` | `:identity` | Use `:hall` to right-precondition the magnetic block |
 
 These dimensionless defaults are engineering policy without calibration or a
 convergence guarantee. Tolerances must be finite, nonnegative and not both zero;
@@ -161,14 +162,41 @@ explicitly zero. A nonzero direction must change at least one represented
 physical component. Only the owned expected trial-domain error permits bounded
 probe shrink. Unresolved, nonfinite or exhausted probes fail visibly.
 
-Restarted Krylov GMRES uses identity preconditioning, reorthogonalization and an
-explicit zero correction. The zero-correction residual is checked first. The
+Restarted Krylov GMRES uses reorthogonalization and an explicit zero
+correction. The zero-correction residual is checked first. The
 fixed inexact target is `norm2(Gbase)/2`; the internal estimate uses half that
 target, which must remain positive. After GMRES, a fresh application of the
 actual defined finite-difference action must satisfy
 `norm2(A(delta)+Gbase) <= norm2(Gbase)/2`. Krylov status is not acceptance. This
 checks the defined action, not its approximation error to a mathematical
 Jacobian. CIC stencil transitions provide no differentiability guarantee.
+
+With `preconditioner=:hall`, GMRES applies a right inverse to the magnetic
+part of its dimensionless search directions. Freeze the cell means of the
+old magnetic field `Bbar` and deposited charge density `nbar` for the interval.
+For uniform coefficients and frozen ions, linearizing Hall Faraday about
+`Bbar` gives `d(delta B)/dt = -(Bbar⋅grad)curl(delta B)/nbar`.
+Using the represented odd Fourier wavevector `k`, the midpoint magnetic
+Jacobian is `I - [t×]`, where `t = (dt/(2*nbar))*(Bbar⋅k)*k`. The inverse
+uses `(I + [t×] + t*t')/(1 + t⋅t)`. Coefficient setup uses exact stored
+operands, then rounds the bounded real matrix to the grid precision. If
+`maxabs(t) > inv(sqrt(eps(T)))`, scale `t` to that bound for the
+preconditioner. This keeps the inverse's smallest transverse singular value
+well above rounding precision while retaining the axis. The matrices are
+prepared once when the first Krylov call needs them.
+
+The even, real multiplier preserves Fourier conjugacy. A mode with
+`Bbar⋅k=0`, including all mean and odd-derivative-null modes, has the identity
+matrix. A purely constant or represented parity-null magnetic input is
+copied exactly, and a zero guide field skips FFTs entirely. General magnetic
+directions use three forward and three inverse transforms with the existing
+Fourier scaling and scratch checks. Their real-space values include FFT
+roundoff. Particle velocity and scalar pressure
+directions are copied unchanged. GMRES returns the correction in the original
+coordinates, so the fresh linear and nonlinear residual checks use the
+same physical rows and tolerances for both options. The frozen block
+approximates only homogeneous Hall propagation. Its iteration count and
+cost on inhomogeneous states remain to be measured.
 
 Backtracking tries `alpha = 1, 1/2, ...` within its limit. A fresh admissible trial
 must meet `rho_trial <= (1-alpha/4)*rho_base` or already satisfy `tau`. An unchanged
@@ -184,8 +212,8 @@ counts and captured expected-domain cause when available. Evolving failures also
 carry a separate optional pressure_residual; old isothermal constructor/display
 behavior is retained. Initialization failures
 before any residual attempt have zero solve counters/metrics. The internal callback
-counts completed Arnoldi iterations; users cannot install a callback or
-preconditioner. Only owned `_ImplicitHybridTrialError` is caught for shrink or
+counts completed Arnoldi iterations. The solver accepts the two built-in
+preconditioning modes. Only owned `_ImplicitHybridTrialError` is caught for shrink or
 translated into a typed convergence failure. Other canonical exceptions and
 cancellation propagate. Counter overflow also propagates before publication.
 
@@ -288,8 +316,10 @@ single-midpoint represented-map method.
 `save_checkpoint(path, st, species)`, `load_checkpoint!(st, species, path)` and
 `archive_run(path, st, species; rng_seed, ...)` and
 `load_archive!(st, species, path)` share `:implicit_hybrid_midpoint`, with unchanged
-isothermal schema1 and distinct evolving-pressure schema2. The new archive read
-verifies load_run checksum and delegates to the same guarded prepared restore.
+identity schemas 1 and 2 for isothermal and evolving pressure, respectively.
+The Hall option uses schemas 3 and 4 for those respective closures and binds
+the right-preconditioning policy. Archive restore verifies the `load_run`
+checksum and delegates to the same guarded prepared restore.
 The existing atomic writer and schema-4 archive
 checksum remain the file owners. The seed is provenance; this family has no RNG.
 
@@ -298,15 +328,18 @@ The exact payload keys are `integrator`, `schema`, `configuration`, `phase`,
 `last_report`. Configuration includes D/T/grid n/L/dx, the exact fixed normalized
 model/CIC/charge-mass binding, all resolved controls, and residual/quadrature/
 phase/moment/derivative/density/field/norm/solver policy tags. Unknown keys,
-other families/versions and mismatched fixed policy are rejected. Schema2 also
-binds pressure mean/residual/norm/work policy and the original model/closure/
-gamma type, effective grid gamma, original gamma exact numerator/denominator
+other families/versions and mismatched fixed policy are rejected. The
+evolving-pressure schemas also bind pressure mean/residual/norm/work policy
+and the original model/closure/gamma type, effective grid gamma,
+original gamma exact numerator/denominator
 strings and original Float64 model scalars. This lossless fixed signature retains
 no mutable BigFloat backing; it never replaces or parses a destination model.
 Different original gammas that round to the same grid gamma still mismatch.
-Schema1 keeps its original tuple and report layout. Known exact numeric pressure
-receipts have explicit type/norm/gamma/signed-identity checks; opaque fixed
-configuration still passes the canonical graph validator.
+Identity schemas keep their original tuples and report layouts. The matching
+destination owns its FFT and GMRES scratch. The Hall coefficients are rebuilt
+at the next solve from its duration and restored physical boundary. Known
+exact numeric pressure receipts have explicit type/norm/gamma/signed-identity
+checks. The fixed configuration goes through the canonical graph validator.
 
 Only initialized completed states can be saved. Ordered x/v/weight/ID/tag/q/m
 and every public `_hybrid_field_state` array are saved verbatim: n/ui/B/E/J/pe/
@@ -369,8 +402,11 @@ across nonuniform kinetic states still require independent measurements.
 Still open for 005B/C acceptance: general non-uniform residual oracles,
 temporal-order and dispersion measurements, continuous/discrete work
 and momentum error ledgers, compiler/JET coverage of the package-located frames,
-resource/performance budgets, and orbit-average, dissipative and preconditioning
-extensions. Evolving-pressure source is now implemented; its new actual spatial,
+resource/performance budgets, and orbit-average and dissipative extensions.
+The Hall right preconditioner still needs an independent Fourier-mode inverse
+check, cold Hall and coupled-pressure convergence comparisons, null-mode and
+range cases on both precisions, and matching-schema raw/archive replay.
+Evolving-pressure source is now implemented; its new actual spatial,
 independent four-node pressure-row, two-way coupling, cold/positivity/failure,
 full schema2 raw/archive and original BigFloat coefficient controls remain
 unexecuted pending exact-revision GitHub. The focused workflow also generates

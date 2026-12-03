@@ -517,6 +517,7 @@ common case, which then runs the native vectorized loops (bitwise unchanged);
 otherwise every particle takes the guarded evaluation.
 """
 function push_uniform!(ps::ParticleSet{D,T}, E::NTuple{3}, B::NTuple{3}, dt::Real) where {D,T}
+    _check_particle_storage_axes(ps)
     factor = _validated_boris_factor(ps)
     qm = _boris_native_factor(factor)
     dtT = _require_resolved_dt("push_uniform!", _require_finite_real("dt", dt, T))
@@ -528,11 +529,9 @@ function push_uniform!(ps::ParticleSet{D,T}, E::NTuple{3}, B::NTuple{3}, dt::Rea
     emax, bmax = _abs3(electric...), _abs3(magnetic...)
     # S_p = max(|v_p|, K): a kick K above the threshold covers every particle.
     covered = K >= floatmin(T) * T(256) * (one(T) + 2 * (abs(h) * bmax))
-    x = all(d -> axes(ps.x[d]) == axes(ps.weight), 1:D) ? ps.x : ()
     vmax, smin, xmax =
-        covered ? _uniform_batch_scales(ps.v, x, K, indices, Val(false)) :
-        _uniform_batch_scales(ps.v, x, K, indices, Val(true))
-    x === () && (xmax = _coordinate_batch_max(ps.x, T))
+        covered ? _uniform_batch_scales(ps.v, ps.x, K, indices, Val(false)) :
+        _uniform_batch_scales(ps.v, ps.x, K, indices, Val(true))
     kick, vbound = _boris_batch_admission(ps, h, factor, dtT, vmax, emax, bmax, smin)
     drift = kick && _coordinate_batch_certified(ps, xmax, dtT, vbound)
     if kick
@@ -568,7 +567,9 @@ function _uniform_drifts!(ps::ParticleSet{D}, dtT, guard::Val) where {D}
     return ps
 end
 
-function _check_gathered_motion_component(component, ps, name, c)
+function _check_gathered_motion_component(component, ps, name, c, indices)
+    axes(component, 1) == indices ||
+        throw(ArgumentError("$name[$c] must use the one-based particle index range"))
     for d = 1:length(ps.x)
         _particle_arrays_mightalias(component, ps.x[d]) &&
             throw(ArgumentError("$name[$c] must not alias particle position or velocity storage"))
@@ -580,7 +581,8 @@ function _check_gathered_motion_component(component, ps, name, c)
     return nothing
 end
 function _check_gathered_field_storage(ps::ParticleSet{D}, E, B, xmid) where {D}
-    N = nparticles(ps)
+    N = _check_particle_storage_axes(ps)
+    indices = Base.OneTo(N)
     all(length(E[c]) == N for c = 1:3) ||
         throw(DimensionMismatch("E component length must match particle count"))
     all(length(B[c]) == N for c = 1:3) ||
@@ -588,12 +590,12 @@ function _check_gathered_field_storage(ps::ParticleSet{D}, E, B, xmid) where {D}
     # Gathered inputs must stay fixed while positions and velocities publish.
     # Read-only weights/metadata and shared E/B inputs need no extra copies.
     # Literal component calls preserve specialization for mixed vector/view tuples.
-    _check_gathered_motion_component(E[1], ps, "E", 1)
-    _check_gathered_motion_component(E[2], ps, "E", 2)
-    _check_gathered_motion_component(E[3], ps, "E", 3)
-    _check_gathered_motion_component(B[1], ps, "B", 1)
-    _check_gathered_motion_component(B[2], ps, "B", 2)
-    _check_gathered_motion_component(B[3], ps, "B", 3)
+    _check_gathered_motion_component(E[1], ps, "E", 1, indices)
+    _check_gathered_motion_component(E[2], ps, "E", 2, indices)
+    _check_gathered_motion_component(E[3], ps, "E", 3, indices)
+    _check_gathered_motion_component(B[1], ps, "B", 1, indices)
+    _check_gathered_motion_component(B[2], ps, "B", 2, indices)
+    _check_gathered_motion_component(B[3], ps, "B", 3, indices)
     if xmid !== nothing
         length(xmid) == D ||
             throw(DimensionMismatch("xmid must have one component per spatial dimension"))
@@ -603,6 +605,10 @@ function _check_gathered_field_storage(ps::ParticleSet{D}, E, B, xmid) where {D}
             throw(DimensionMismatch("xmid component length must match particle count"))
         for d = 1:D
             midpoint = xmid[d]
+            axes(midpoint, 1) == indices ||
+                throw(ArgumentError("xmid[$d] must use the one-based particle index range"))
+            (midpoint isa AbstractRange || _particle_requires_special_stores(midpoint)) &&
+                throw(ArgumentError("xmid[$d] must support ordinary writes"))
             _mightalias_particle_storage(midpoint, ps) &&
                 throw(ArgumentError("xmid[$d] must not alias particle storage"))
             for c = 1:3
@@ -624,12 +630,12 @@ end
     push_gathered!(ps, E, B, dt; xmid=nothing)
 
 Advance particles one Boris leapfrog step using per-particle gathered electric
-and magnetic fields. `E` and `B` are 3-tuples of particle-length vectors. If
-`xmid` is provided, it receives `x^n + (dt/2) v^{n+1/2}` before positions are
-advanced to `x^{n+1}`. The `dt` validation and range contract are those of
-[`push_uniform!`](@ref). Midpoint components must be writable vectors whose
-storage does not alias any particle array, gathered field or other midpoint
-component. Conflicts detected by the particle-storage alias predicate raise
+and magnetic fields. `E` and `B` are 3-tuples of one-based particle-length
+vectors. If `xmid` is provided, it receives `x^n + (dt/2) v^{n+1/2}` before
+positions are advanced to `x^{n+1}`. The `dt` validation and range contract
+are those of [`push_uniform!`](@ref). Midpoint components must be one-based
+writable vectors whose storage does not alias any particle array, gathered
+field or other midpoint component. Conflicts detected by the particle-storage alias predicate raise
 `ArgumentError` before mutation on CPU and Metal. Read-only `E` and `B`
 components may share storage with one another.
 Gathered inputs must not overlap particle positions or velocities, which this

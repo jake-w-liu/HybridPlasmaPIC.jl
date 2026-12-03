@@ -134,7 +134,10 @@ after conservative ten-moment transport. For field-aligned tensor heat, pass
 `electron_conductivity=(parallel=κ₁, perpendicular=κ₂, magnetic_scale=B₀)`
 with an optional positive `reference_temperature`. Seed the pressure components
 through `yee_electron_pressure_tensor(model)` before `init!`. An optional
-nonnegative `electron_isotropization_rate` relaxes that tensor toward isotropy
+nonnegative `electron_isotropization_rate` relaxes that tensor toward isotropy.
+Set `electron_isotropization_rate=(coefficient=C, maximum_rate=νmax)` for a
+local rate proportional to density over temperature to the power 3/2.
+The maximum is optional. The same positive map relaxes the tensor
 without changing its exact trace.
 Pass `mobile_ions` and a periodic-compatible `YeeTriangularCloud` as
 `ion_shape` to evolve kinetic positive ions with the electron fluid. The fixed
@@ -181,7 +184,7 @@ function YeeColdElectronFluid(
     adiabatic_index::Union{Nothing,Real} = nothing,
     electron_conductivity::Union{Real,NamedTuple} = 0,
     ten_moment::Bool = false,
-    electron_isotropization_rate::Real = 0,
+    electron_isotropization_rate::Union{Real,NamedTuple} = 0,
     mobile_ions = nothing,
     ion_shape = nothing,
 ) where {T}
@@ -228,21 +231,7 @@ function YeeColdElectronFluid(
         iszero(pressure) && iszero(γ) ||
             throw(ArgumentError("ten-moment electrons require their own tensor pressure law"))
     end
-    isfinite(electron_isotropization_rate) && _stored_nonnegative(electron_isotropization_rate) ||
-        throw(ArgumentError("electron isotropization rate must be finite and nonnegative"))
-    isotropization_rate = if _particle_stored_zero(electron_isotropization_rate)
-        zero(T)
-    else
-        ten_moment || throw(ArgumentError("electron isotropization requires ten_moment=true"))
-        rate = _require_finite_nonnegative_real(
-            "electron isotropization rate",
-            electron_isotropization_rate,
-            T,
-        )
-        !_particle_stored_zero(rate) ||
-            throw(ArgumentError("nonzero electron isotropization rate must be representable"))
-        rate
-    end
+    isotropization_rate = _yee_ten_moment_rate(electron_isotropization_rate, ten_moment, T)
     conduction = if _yee_conductivity_inactive(conductivity)
         nothing
     else
@@ -279,7 +268,9 @@ function YeeColdElectronFluid(
         energy_stage,
     )
     kinetic_ions = _yee_fluid_ions(g, mobile_ions, ion_shape)
-    tensor = ten_moment ? _yee_ten_moment_workspace(n, isotropization_rate) : nothing
+    tensor =
+        ten_moment ? _yee_ten_moment_workspace(n, isotropization_rate, conduction === nothing, T) :
+        nothing
     return YeeColdElectronFluid(
         g,
         Tuple(ions),
@@ -710,8 +701,16 @@ function _cold_force!(
         work += _cold_sample(electric_work)
         if tensor_source !== nothing
             destination, previous, retention = tensor_source
-            thermal +=
-                _yee_ten_moment_source_row!(destination, previous, i, b, tensor_scale, retention, T)
+            thermal += _yee_ten_moment_source_row!(
+                destination,
+                previous,
+                i,
+                b,
+                tensor_scale,
+                retention,
+                n,
+                T,
+            )
         end
     end
     budget = (kinetic = dx * kinetic, work = dx * work)
@@ -1217,7 +1216,8 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         tensor = model._tensor
         half_dt = h / 2
         retention =
-            tensor === nothing ? nothing : _yee_ten_moment_deviator_retention(tensor, half_dt)
+            tensor === nothing ? nothing :
+            _yee_ten_moment_deviator_retention(tensor.isotropization_rate, half_dt)
         first_pressure = tensor === nothing ? nothing : (tensor.half, tensor.pressure, retention)
         first_kick = _cold_force!(
             s.half,
@@ -1352,6 +1352,9 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
             tensor_energy,
         )
 
+        if tensor !== nothing
+            _yee_ten_moment_publish_inputs!(tensor, model.density, model.fields, advected_pressure)
+        end
         copyto!(model.density, s.density)
         _adiabatic_electrons(model) && copyto!(model.internal_energy, s.internal_energy)
         if tensor !== nothing
@@ -1464,7 +1467,26 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
         tensor = model._tensor
         if tensor !== nothing
             receipt = deepcopy(tensor.source_storage[])
-            result = if _particle_stored_zero(tensor.isotropization_rate)
+            result = if tensor.source_inputs !== nothing
+                _yee_ten_moment_validate_source_inputs(
+                    model,
+                    _yee_ten_moment_completed_inputs(tensor, model.step[]),
+                    tensor.pressure,
+                    model.density,
+                    model.fields,
+                    model.last_dt[],
+                    model.step[],
+                    receipt,
+                    history,
+                )
+                merge(
+                    result,
+                    (
+                        tensor_source_storage = receipt,
+                        electron_isotropization_law = tensor.isotropization_rate,
+                    ),
+                )
+            elseif _yee_ten_moment_relaxation_inactive(tensor.isotropization_rate)
                 merge(result, (tensor_rotation_storage = receipt,))
             else
                 merge(

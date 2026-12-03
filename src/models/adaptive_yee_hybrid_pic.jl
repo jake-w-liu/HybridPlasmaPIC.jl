@@ -1,0 +1,629 @@
+const _AYHYMControls = @NamedTuple{
+    edge_atol::_CompositeQ,
+    face_atol::_CompositeQ,
+    position_atol::_CompositeQ,
+    velocity_atol::_CompositeQ,
+    max_iterations::Int,
+    max_orbit_iterations::Int,
+}
+
+const _AYHYMPath =
+    @NamedTuple{start::_AdaptiveYeePoint, finish::_AdaptiveYeePoint, charge::_CompositeQ}
+
+const _AYHYMCurrent = @NamedTuple{
+    charge_before::Vector{_CompositeQ},
+    charge_after::Vector{_CompositeQ},
+    impulse::Vector{_CompositeQ},
+}
+
+const _AYHYMPrevious{T} =
+    @NamedTuple{magnetic::Vector{_CompositeQ}, ions::Vector{_AdaptiveYeeHybridIon{T}}}
+
+const _AYHYMDensity =
+    @NamedTuple{ion_charge_density::Vector{_CompositeQ}, live_leaf_charge::Vector{_CompositeQ}}
+
+const _AYHYMOhmic = @NamedTuple{electric::Vector{_CompositeQ}, joule_work::_CompositeQ}
+const _AYHYMElectronHeat = NamedTuple{
+    (:energy, :deposited, :previous),
+    <:Tuple{Vector{_CompositeQ},Vector{_CompositeQ},Union{Nothing,Vector{_CompositeQ}}},
+}
+
+const _AYHYMHeatLink = @NamedTuple{left::Int, right::Int, exchange::_CompositeQ}
+const _AYHYMHeatDiffusivityInput = Union{_AycScalar,NTuple{3,_AycScalar}}
+const _AYHYMHeatAddress = Tuple{Int,NTuple{3,Int}}
+const _AYHYMHeatDiagonal = NTuple{3,_CompositeQ}
+
+struct _AYHYMHeatRegions
+    coefficients::Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal}
+
+    function _AYHYMHeatRegions(coefficients::Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal})
+        return new(coefficients)
+    end
+end
+
+const _AYHYMHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
+
+struct _AYHYMHeatDiffusion
+    diffusivity::_AYHYMHeatDiffusivity
+    links::Vector{_AYHYMHeatLink}
+    inverse_volume::Vector{_CompositeQ}
+    flux_cap::Union{Nothing,_CompositeQ}
+    maximum_transfer::Union{Nothing,Vector{_CompositeQ}}
+
+    function _AYHYMHeatDiffusion(
+        diffusivity::_AYHYMHeatDiffusivity,
+        links::Vector{_AYHYMHeatLink},
+        inverse_volume::Vector{_CompositeQ},
+        flux_cap::Union{Nothing,_CompositeQ},
+        maximum_transfer::Union{Nothing,Vector{_CompositeQ}},
+    )
+        return new(diffusivity, links, inverse_volume, flux_cap, maximum_transfer)
+    end
+end
+
+_ayhym_diffusivity(::Nothing) = nothing
+_ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.diffusivity
+
+_ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
+function _ayhym_diffusivity_record(regions::_AYHYMHeatRegions)
+    coefficients = regions.coefficients
+    return sort!(collect(coefficients); by = first)
+end
+
+const _AYHYMReceipt{T} = @NamedTuple{
+    dt::T,
+    iterations::Int,
+    coupled_evaluations::Int,
+    edge_tolerance::_CompositeQ,
+    face_tolerance::_CompositeQ,
+    position_tolerance::_CompositeQ,
+    velocity_tolerance::_CompositeQ,
+    max_edge_residual::_CompositeQ,
+    max_face_residual::_CompositeQ,
+    magnetic_energy_before::_CompositeQ,
+    magnetic_energy_after::_CompositeQ,
+    magnetic_energy_change::_CompositeQ,
+    magnetic_applied_work::_CompositeQ,
+    kinetic_before::_CompositeQ,
+    kinetic_after::_CompositeQ,
+    kinetic_change::_CompositeQ,
+    ion_electric_work::_CompositeQ,
+    velocity_residual_work::_CompositeQ,
+    drift_residual_work::_CompositeQ,
+    ideal_ion_work::_CompositeQ,
+    face_residual_work::_CompositeQ,
+    edge_residual_work::_CompositeQ,
+    total_energy_change::_CompositeQ,
+}
+
+struct _AdaptiveYeeHybridPhase{T}
+    time::T
+    step::Int
+    magnetic::Vector{_CompositeQ}
+    electric::Vector{T}
+    ions::Vector{_AdaptiveYeeHybridIon{T}}
+    paths::Vector{_AYHYMPath}
+    current::_AYHYMCurrent
+    receipt::Union{Nothing,_AYHYMReceipt{T}}
+    previous::Union{Nothing,_AYHYMPrevious{T}}
+    density::Union{Nothing,_AYHYMDensity}
+    ohmic::Union{Nothing,_AYHYMOhmic}
+    electron_heat::Union{Nothing,_AYHYMElectronHeat}
+    electron_diffusion::Union{Nothing,Vector{_CompositeQ}}
+
+    function _AdaptiveYeeHybridPhase{T}(
+        time::T,
+        step::Int,
+        magnetic::Vector{_CompositeQ},
+        electric::Vector{T},
+        ions::Vector{_AdaptiveYeeHybridIon{T}},
+        paths::Vector{_AYHYMPath},
+        current::_AYHYMCurrent,
+        receipt::Union{Nothing,_AYHYMReceipt{T}},
+        previous::Union{Nothing,_AYHYMPrevious{T}},
+        density::Union{Nothing,_AYHYMDensity},
+        ohmic::Union{Nothing,_AYHYMOhmic},
+        electron_heat::Union{Nothing,_AYHYMElectronHeat},
+        electron_diffusion::Union{Nothing,Vector{_CompositeQ}},
+    ) where {T}
+        return new{T}(
+            time,
+            step,
+            magnetic,
+            electric,
+            ions,
+            paths,
+            current,
+            receipt,
+            previous,
+            density,
+            ohmic,
+            electron_heat,
+            electron_diffusion,
+        )
+    end
+end
+
+struct _AYHYMRegridReport{T}
+    time::T
+    step::Int
+    before_refinements::Tuple
+    after_refinements::Tuple
+    magnetic_energy_before::_CompositeQ
+    magnetic_energy_after::_CompositeQ
+    mesh_work::_CompositeQ
+end
+
+struct _AYHYMPendingRegrid{T}
+    origin::NamedTuple
+    meshes::Vector{Tuple}
+    last::_AYHYMRegridReport{T}
+    mesh_work::_CompositeQ
+
+    function _AYHYMPendingRegrid(
+        origin::NamedTuple,
+        meshes::Vector{Tuple},
+        last::_AYHYMRegridReport{T},
+        mesh_work::_CompositeQ,
+    ) where {T}
+        return new{T}(origin, meshes, last, mesh_work)
+    end
+end
+
+struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupling{T}}
+    operator::AdaptiveYeeHallInduction{T}
+    coupling::C
+    density::N
+    phase::_AdaptiveYeeHybridPhase{T}
+    remesh::Union{Nothing,_AYHYMPendingRegrid{T}}
+    diffusion::Union{Nothing,_AYHYMHeatDiffusion}
+end
+
+"""
+    AdaptiveYeeHybridPIC(mesh, magnetic, ions, ion_charge_density;
+                         dt, edge_atol, face_atol, position_atol, velocity_atol,
+                         max_iterations, max_orbit_iterations, resistivity=nothing,
+                         electron_heat=nothing, electron_diffusivity=nothing,
+                         electron_heat_flux_cap=nothing)
+
+Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
+periodic domain. Supply a fixed charge density or an
+[`AdaptiveYeePathIonDensity`](@ref) policy. An optional nonnegative
+resistivity adds electron-ion friction and magnetic Joule loss. Advance
+via `step!(model)` at the represented interval `dt`. Read a detached
+accepted state with `adaptive_yee_hybrid_state(model)`.
+Supply `electron_heat` as a nonnegative initial energy density to
+accumulate resistive heat as exact per-leaf energy. A scalar supplies a
+uniform density, and a vector follows the canonical leaf order.
+`electron_diffusivity` adds conservative thermal diffusion after Joule
+deposition. Supply a nonnegative scalar or one coefficient per Cartesian
+axis, either uniformly or per leaf. Diffusion also runs with zero resistivity.
+Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
+per unit face area and time. The fixed interval must satisfy the
+diffusion positivity limit on every mesh.
+"""
+struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
+    _controls::_AYHYMControls
+    dt::T
+    _state::Base.RefValue{_AdaptiveYeeHybridContext{T,N}}
+    _busy::Threads.Atomic{Bool}
+end
+
+function _ayhym_duration(::Type{T}, dt::_AycScalar) where {T}
+    isfinite(dt) && dt >= 0 ||
+        throw(ArgumentError("adaptive Yee hybrid model requires finite nonnegative dt"))
+    iszero(dt) && return zero(T)
+    stored = dt isa T ? dt : _from_exact(T, _exact_rational(dt))
+    isfinite(stored) && stored > 0 ||
+        throw(ArgumentError("adaptive Yee hybrid model dt is outside represented range"))
+    return stored
+end
+
+_ayhym_density(profile, count) = _amv_leaf_values(profile, count, "ion charge density")
+
+function _ayhym_density(policy::AdaptiveYeePathIonDensity, count)
+    return AdaptiveYeePathIonDensity(_ayhy_path_background(policy.background, count))
+end
+
+function _ayhym_stationary_heat(energy::Vector{_CompositeQ})
+    return (; energy, deposited = fill(zero(_CompositeQ), length(energy)), previous = nothing)
+end
+
+_ayhym_initial_heat(operator, ::Nothing) = nothing
+function _ayhym_initial_heat(operator, profile)
+    volumes = operator.topology.cell_volumes
+    density = _amv_leaf_values(profile, length(volumes), "electron heat density")
+    all(>=(zero(_CompositeQ)), density) ||
+        throw(ArgumentError("adaptive Yee hybrid electron heat density must be nonnegative"))
+    return _ayhym_stationary_heat(map(*, density, volumes))
+end
+
+function _ayhym_diffusion_coefficient(value::_AycScalar)
+    isfinite(value) && value >= 0 ||
+        throw(ArgumentError("adaptive Yee electron diffusivity must be finite and nonnegative"))
+    return _exact_rational(value)
+end
+
+function _ayhym_diffusion_coefficient(values::NTuple{3,_AycScalar})
+    axes = map(_ayhym_diffusion_coefficient, values)
+    isotropic = first(axes)
+    return all(==(isotropic), axes) ? isotropic : axes
+end
+
+_ayhym_heat_diffusion(mesh, dt, ::Nothing, ::Nothing) = nothing
+function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::_CompositeQ)
+    throw(ArgumentError("adaptive Yee heat flux cap requires nonzero electron diffusivity"))
+end
+
+_ayhym_heat_flux_cap(::Nothing) = nothing
+function _ayhym_heat_flux_cap(value::_AycScalar)
+    isfinite(value) && value > 0 ||
+        throw(ArgumentError("adaptive Yee heat flux cap must be finite and positive"))
+    return _exact_rational(value)
+end
+
+_ayhym_rebuild_heat_diffusion(mesh, dt, ::Nothing) = nothing
+function _ayhym_rebuild_heat_diffusion(mesh, dt, diffusion::_AYHYMHeatDiffusion)
+    return _ayhym_heat_diffusion(mesh, dt, diffusion.diffusivity, diffusion.flux_cap)
+end
+
+_ayhym_heat_diagonal(value::_CompositeQ) = ntuple(_ -> value, Val(3))
+_ayhym_heat_diagonal(value::_AYHYMHeatDiagonal) = value
+
+function _ayhym_heat_regions(mesh::CartesianAMRHierarchy{3}, profile::AbstractVector)
+    Base.require_one_based_indexing(profile)
+    length(profile) == length(mesh.addresses) ||
+        throw(DimensionMismatch("adaptive Yee electron diffusivity requires one value per leaf"))
+    regions = Dict{_AYHYMHeatAddress,_AYHYMHeatDiagonal}()
+    for (address, entry) in zip(mesh.addresses, profile)
+        entry isa _AYHYMHeatDiffusivityInput || throw(
+            ArgumentError("adaptive Yee leaf diffusivity requires a scalar or a Cartesian triple"),
+        )
+        regions[address] = _ayhym_heat_diagonal(_ayhym_diffusion_coefficient(entry))
+    end
+    all(diagonal -> all(iszero, diagonal), values(regions)) && return nothing
+    # Keep the coarsest equivalent partition across compatible hierarchies.
+    for parent in Iterators.reverse(mesh.refinements)
+        children = _camr_children(parent)
+        diagonal = get(regions, first(children), nothing)
+        diagonal === nothing && continue
+        all(child -> get(regions, child, nothing) == diagonal, children) || continue
+        for child in children
+            delete!(regions, child)
+        end
+        regions[parent] = diagonal
+    end
+    return _AYHYMHeatRegions(regions)
+end
+
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3},
+    dt,
+    diffusivity::_AYHYMHeatDiffusivityInput,
+    flux_cap,
+)
+    coefficient = _ayhym_diffusion_coefficient(diffusivity)
+    coefficient isa _CompositeQ && iszero(coefficient) &&
+        return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
+    return _ayhym_build_heat_diffusion(
+        mesh, dt, coefficient, _ayhym_heat_diagonal(coefficient), flux_cap,
+    )
+end
+
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3}, dt, profile::AbstractVector, flux_cap,
+)
+    return _ayhym_heat_diffusion(mesh, dt, _ayhym_heat_regions(mesh, profile), flux_cap)
+end
+
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3}, dt, regions::_AYHYMHeatRegions, flux_cap,
+)
+    diagonals = Vector{_AYHYMHeatDiagonal}(undef, length(mesh.addresses))
+    for (index, address) in enumerate(mesh.addresses)
+        diagonal = _acq_material_value(regions.coefficients, address)
+        diagonal === nothing &&
+            throw(ArgumentError("adaptive Yee heat remesh must preserve diffusivity interfaces"))
+        diagonals[index] = diagonal
+    end
+    return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals, flux_cap)
+end
+
+function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals, flux_cap)
+    step = _exact_rational(dt)
+    double_step = 2 * step
+    maximum_transfer = flux_cap === nothing ? nothing : _CompositeQ[]
+    maximum_per_area = flux_cap === nothing ? zero(_CompositeQ) : step * flux_cap
+    uniform_scale =
+        diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
+    links = _AYHYMHeatLink[]
+    outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
+    for face in Iterators.flatten((mesh.faces, mesh.seams))
+        l, r = face.left, face.right
+        # Physical boundary records are paired by the separate seam inventory.
+        (iszero(l) || iszero(r) || l == r) && continue
+        d = face.axis
+        wleft = mesh.upper[l][d] - mesh.lower[l][d]
+        wright = mesh.upper[r][d] - mesh.lower[r][d]
+        exchange = if uniform_scale !== nothing
+            scale = uniform_scale[d]
+            iszero(scale) && continue
+            scale * face.area / (wleft + wright)
+        else
+            left, right = diagonals[l][d], diagonals[r][d]
+            (iszero(left) || iszero(right)) && continue
+            # The two half-cell thermal resistances are in series.
+            double_step * face.area / (wleft / left + wright / right)
+        end
+        push!(links, (left = l, right = r, exchange = exchange))
+        if maximum_transfer !== nothing
+            push!(maximum_transfer, maximum_per_area * face.area)
+        end
+        outgoing[l] += exchange
+        outgoing[r] += exchange
+    end
+    all(i -> outgoing[i] <= mesh.volumes[i], eachindex(outgoing)) || throw(
+        ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
+    )
+    return _AYHYMHeatDiffusion(
+        coefficient, links, map(inv, mesh.volumes), flux_cap, maximum_transfer,
+    )
+end
+
+_ayhym_stationary_diffusion(::Nothing) = nothing
+_ayhym_stationary_diffusion(diffusion::_AYHYMHeatDiffusion) =
+    fill(zero(_CompositeQ), length(diffusion.inverse_volume))
+
+function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeatDiffusion)
+    density = map(*, energy, diffusion.inverse_volume)
+    z = zero(_CompositeQ)
+    transfer = fill(z, length(energy))
+    limits = diffusion.maximum_transfer
+    for (i, link) in enumerate(diffusion.links)
+        l, r = link.left, link.right
+        amount = link.exchange * (density[l] - density[r])
+        if limits !== nothing
+            limit = limits[i]
+            # One signed transfer applies to both sides of each face segment.
+            amount = clamp(amount, -limit, limit)
+        end
+        transfer[l] -= amount
+        transfer[r] += amount
+    end
+    map!(+, energy, energy, transfer)
+    all(>=(z), energy) && sum(transfer; init = z) == z ||
+        throw(ArgumentError("adaptive Yee electron diffusion does not conserve positive energy"))
+    return transfer
+end
+
+function _ayhym_advance_heat(energy::Vector{_CompositeQ}, solved, diffusion, resistive::Bool)
+    accepted, updated = if resistive
+        deposited = get(solved, :leaf_joule_work, nothing)
+        deposited isa Vector{_CompositeQ} && length(deposited) == length(energy) ||
+            throw(ArgumentError("adaptive Yee hybrid accepted step lacks its leaf Joule work"))
+        joule = deposited::Vector{_CompositeQ}
+        joule, map(+, energy, joule)
+    else
+        fill(zero(_CompositeQ), length(energy)), copy(energy)
+    end
+    transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
+    return (energy = updated, deposited = accepted, previous = energy), transfer
+end
+
+function _ayhym_phase(
+    time::T,
+    step::Int,
+    solved,
+    previous,
+    electron_heat = nothing,
+    electron_diffusion = nothing,
+) where {T}
+    paths = Vector{_AYHYMPath}(undef, length(solved.orbits))
+    for (i, orbit) in enumerate(solved.orbits)
+        paths[i] = (;
+            start = orbit.trajectory.start,
+            finish = orbit.trajectory.finish,
+            charge = orbit.trajectory.charge,
+        )
+    end
+    deposited = solved.current
+    current = (; deposited.charge_before, deposited.charge_after, deposited.impulse)
+    charge_density = get(solved, :ion_charge_density, nothing)
+    density = if charge_density === nothing
+        nothing
+    else
+        live_charge = get(solved, :live_leaf_charge, nothing)
+        charge_density isa Vector{_CompositeQ} && live_charge isa Vector{_CompositeQ} || throw(
+            ArgumentError("adaptive Yee hybrid solution has invalid path density storage"),
+        )
+        (ion_charge_density = charge_density, live_leaf_charge = live_charge)
+    end
+    return _AdaptiveYeeHybridPhase{T}(
+        time,
+        step,
+        solved.magnetic,
+        solved.electric,
+        solved.ions,
+        paths,
+        current,
+        iszero(solved.receipt.dt) ? nothing : solved.receipt,
+        previous,
+        density,
+        get(solved, :ohmic, nothing),
+        electron_heat,
+        electron_diffusion,
+    )
+end
+
+function AdaptiveYeeHybridPIC(
+    mesh::CartesianAMRHierarchy{3,T},
+    magnetic::AbstractVector,
+    ions::AbstractVector,
+    ion_charge_density;
+    dt::_AycScalar,
+    edge_atol::_AycScalar,
+    face_atol::_AycScalar,
+    position_atol::_AycScalar,
+    velocity_atol::_AycScalar,
+    max_iterations::Integer,
+    max_orbit_iterations::Integer,
+    resistivity = nothing,
+    electron_heat = nothing,
+    electron_diffusivity::Union{Nothing,_AYHYMHeatDiffusivityInput,AbstractVector} = nothing,
+    electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
+) where {T}
+    _amv_mode(T)
+    all(mesh.periodic_axes) ||
+        throw(ArgumentError("adaptive Yee hybrid model requires all axes to be periodic"))
+    stored_dt = _ayhym_duration(T, dt)
+    stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
+    coupling = AdaptiveYeeCoupling(mesh)
+    operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
+    heat = _ayhym_initial_heat(operator, electron_heat)
+    flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
+    diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
+    diffusion !== nothing &&
+        heat === nothing &&
+        throw(ArgumentError("adaptive Yee electron diffusion requires an electron heat reservoir"))
+    heat !== nothing &&
+        diffusion === nothing &&
+        operator._resistivity === nothing &&
+        throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
+    density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
+    initial = adaptive_yee_hybrid_step(
+        operator,
+        coupling,
+        magnetic,
+        ions,
+        density,
+        zero(T);
+        edge_atol,
+        face_atol,
+        position_atol,
+        velocity_atol,
+        max_iterations,
+        max_orbit_iterations,
+    )
+    controls = (;
+        edge_atol = _exact_rational(edge_atol),
+        face_atol = _exact_rational(face_atol),
+        position_atol = _exact_rational(position_atol),
+        velocity_atol = _exact_rational(velocity_atol),
+        max_iterations = Int(max_iterations),
+        max_orbit_iterations = Int(max_orbit_iterations),
+    )
+    phase = _ayhym_phase(zero(T), 0, initial, nothing, heat, _ayhym_stationary_diffusion(diffusion))
+    context = _AdaptiveYeeHybridContext(operator, coupling, density, phase, nothing, diffusion)
+    return AdaptiveYeeHybridPIC{T,typeof(density)}(
+        controls,
+        stored_dt,
+        Ref{_AdaptiveYeeHybridContext{T,typeof(density)}}(context),
+        Threads.Atomic{Bool}(false),
+    )
+end
+
+function _ayhym_acquire(model)
+    Threads.atomic_cas!(model._busy, false, true) == false ||
+        throw(ArgumentError("adaptive Yee hybrid model already has an active operation"))
+    return nothing
+end
+
+_ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
+
+function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt; heating = false)
+    leaf_joule_work = heating && operator._resistivity !== nothing
+    return adaptive_yee_hybrid_step(
+        operator,
+        coupling,
+        magnetic,
+        ions,
+        density,
+        dt;
+        controls...,
+        leaf_joule_work,
+    )
+end
+
+function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
+    old = context.phase
+    next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
+    next_time > old.time || throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
+    operator, coupling, density = context.operator, context.coupling, context.density
+    heat = old.electron_heat
+    solved = _ayhym_solve(
+        operator,
+        coupling,
+        density,
+        controls,
+        old.magnetic,
+        old.ions,
+        stored_dt;
+        heating = heat !== nothing,
+    )
+    solved.current.charge_before == old.current.charge_after ||
+        throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
+    previous = (; old.magnetic, old.ions)
+    diffusion = context.diffusion
+    resistive = operator._resistivity !== nothing
+    candidate_heat, transfer =
+        heat === nothing ? (nothing, nothing) :
+        _ayhym_advance_heat(heat.energy, solved, diffusion, resistive)
+    candidate = _ayhym_phase(next_time, next_step, solved, previous, candidate_heat, transfer)
+    return _AdaptiveYeeHybridContext(operator, coupling, density, candidate, nothing, diffusion)
+end
+
+function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where {T}
+    _ayhym_acquire(model)
+    try
+        _amv_mode(T)
+        stored_dt = _ayhym_duration(T, dt)
+        iszero(stored_dt) && return model
+        isequal(stored_dt, model.dt) ||
+            throw(ArgumentError("adaptive Yee hybrid model requires its configured fixed dt"))
+        candidate = _ayhym_advance(model._state[], model._controls, stored_dt)
+        model._state[] = candidate
+        return model
+    finally
+        _ayhym_release(model)
+    end
+end
+
+function _ayhym_phase_data(s)
+    state = (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
+    density = s.density
+    density === nothing || (state = (; state..., density...))
+    s.ohmic === nothing || (state = (; state..., s.ohmic))
+    s.electron_heat === nothing || (state = (; state..., s.electron_heat))
+    return s.electron_diffusion === nothing ? state : (; state..., s.electron_diffusion)
+end
+
+"""Return a detached snapshot of the accepted fields, ions, charge and signed work."""
+function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
+    _ayhym_acquire(model)
+    try
+        context = model._state[]
+        state = (; model.dt, _ayhym_phase_data(context.phase)...)
+        remesh = context.remesh
+        remesh === nothing && return deepcopy(state)
+        pending = (;
+            state...,
+            remesh.mesh_work,
+            last_regrid = _ayhym_regrid_report(remesh.last),
+            last_physical_receipt = remesh.origin.phase.receipt,
+            physical_refinements = remesh.origin.configuration.refinements,
+        )
+        ohmic = get(remesh.origin.phase, :ohmic, nothing)
+        ohmic === nothing || (pending = (; pending..., last_physical_ohmic = ohmic))
+        heat = get(remesh.origin.phase, :electron_heat, nothing)
+        heat === nothing || (pending = (; pending..., last_physical_electron_heat = heat))
+        transfer = get(remesh.origin.phase, :electron_diffusion, nothing)
+        return deepcopy(
+            transfer === nothing ? pending :
+            (; pending..., last_physical_electron_diffusion = transfer),
+        )
+    finally
+        _ayhym_release(model)
+    end
+end
+
+include("adaptive_yee_hybrid_regrid.jl")

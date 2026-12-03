@@ -40,6 +40,56 @@ const _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS = (
     :last,
     :total,
 )
+const _PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS =
+    (_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS..., :seeds, :births)
+const _BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS =
+    (_PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS..., :transport)
+const _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS =
+    (_BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS..., :product_uses)
+const _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS =
+    (_REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS..., :residence_budget)
+
+_ionizing_es_recombination_checkpoint_policy(::_IonizingESRecombination, ::Nothing) =
+    (9, :cell_recombination_before_ionization_post_drift, _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS)
+function _ionizing_es_recombination_checkpoint_policy(
+    rec::_IonizingESPartialRecombination,
+    ::Nothing,
+)
+    if rec.transport !== nothing
+        return (
+            11,
+            :cell_partial_recombination_with_ballistic_products,
+            _BALLISTIC_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
+    return (
+        10,
+        :cell_partial_recombination_before_ionization_post_drift,
+        _PARTIAL_RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS,
+    )
+end
+function _ionizing_es_recombination_checkpoint_policy(
+    ::_IonizingESPartialRecombination,
+    stock::_IonizingESProductStock,
+)
+    if _ionizing_es_residence(stock)
+        return (
+            14,
+            :ballistic_residence_neutral_product_reuse,
+            _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
+    if _ionizing_es_cell_local(stock)
+        return (
+            13,
+            :cell_local_ballistic_neutral_product_reuse,
+            _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
+    return (12, :ballistic_neutral_product_reuse, _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS)
+end
+
+include("ionizing_es_product_reuse_checkpoint.jl")
 
 function _ionizing_es_checkpoint_policy(st)
     tabulated = st.cross_section isa _IonizingESTabulatedSection
@@ -120,10 +170,12 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     end
     rec = st.recombination
     rec === nothing && return state
+    product_stock = st.product_stock
+    rec_version, rec_policy, _ = _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
     record = (
         integrator = :ionizing_espic,
-        schema_version = 9,
-        source_policy = :cell_recombination_before_ionization_post_drift,
+        schema_version = rec_version,
+        source_policy = rec_policy,
         source = state,
         configuration = _ionizing_es_recombination_config(rec),
         rng = deepcopy(rec.rng),
@@ -131,6 +183,35 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         last = deepcopy(rec.last),
         total = deepcopy(rec.total),
     )
+    if rec isa _IonizingESPartialRecombination
+        record = merge(record, (seeds = map(copy, rec.seeds), births = copy(rec.births)))
+        transport = rec.transport
+        if transport !== nothing
+            # Several products can share the live exact birth time. Each saved
+            # rational must own its BigInts for the configuration codec.
+            phase = (
+                elapsed = deepcopy(transport.elapsed),
+                intervals = copy(transport.intervals),
+                origins = map(deepcopy, transport.origins),
+            )
+            record = merge(record, (transport = phase,))
+        end
+    end
+    if product_stock !== nothing
+        if _ionizing_es_residence(product_stock)
+            record = merge(
+                record,
+                (
+                    product_uses = map(deepcopy, product_stock.uses),
+                    residence_budget = product_stock.residence_budget,
+                ),
+            )
+        else
+            record = merge(record, (product_uses = copy(product_stock.uses),))
+        end
+        _validate_checkpoint_state(record, st)
+        return record
+    end
     _validate_ionizing_es_removed_checkpoint(st, ionization, st.species[1], st.species[2], record)
     return record
 end
@@ -164,7 +245,7 @@ function _validate_ionizing_es_exchange(exchange, st::IonizingElectrostaticPIC)
     return nothing
 end
 
-function _ionizing_es_checkpoint_stream_history(s, st, e)
+function _ionizing_es_checkpoint_stream_history(s, st, e, recombination)
     s.birth_targets isa Vector{Int} && length(s.birth_targets) == s.total.events ||
         throw(ArgumentError("invalid ionizing ES target provenance"))
     s.last_bath_work isa _IonizingESQ &&
@@ -183,6 +264,12 @@ function _ionizing_es_checkpoint_stream_history(s, st, e)
         (
             view(e.weight, start+1:start+old_events),
             view(e.weight, start+old_events+1:length(e.weight)),
+        )
+    elseif st.recombination isa _IonizingESPartialRecombination
+        births = recombination.births
+        (
+            (record.weight for record in view(births, 1:old_events)),
+            (record.weight for record in view(births, old_events+1:length(births))),
         )
     else
         weight = st.recombination.weight
@@ -258,8 +345,10 @@ function _validate_ionizing_es_checkpoint(
     _validate_ionizing_es_clock(s.time, s.step, s.inner.primed, s.inner.last_dt)
     _validate_ionizing_es_exchange(s.last, st)
     _validate_ionizing_es_exchange(s.total, st)
+    product_stock = st.product_stock
     s.last.events <= s.total.events &&
-        s.last.neutral <= s.total.neutral <= st.initial_neutral &&
+        s.last.neutral <= s.total.neutral &&
+        (product_stock !== nothing || s.total.neutral <= st.initial_neutral) &&
         s.last.kinetic_loss <= s.total.kinetic_loss &&
         (s.step != 0 || iszero(s.total.events)) ||
         throw(ArgumentError("ionizing ES source exchanges disagree with its history"))
@@ -289,8 +378,12 @@ function _validate_ionizing_es_checkpoint(
     else
         _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
     end
-    history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e) : nothing
-    last_stock, total_stock = if history === nothing
+    history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
+    feedback =
+        product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
+    last_stock, total_stock = if feedback !== nothing
+        (feedback.last_stock, feedback.total_stock)
+    elseif history === nothing
         (_ionizing_es_bulk(st, s.last.neutral), _ionizing_es_bulk(st, s.total.neutral))
     else
         (_ionizing_es_stream_bulk(st, history.last_used), _ionizing_es_stream_bulk(st, history.used))
@@ -324,7 +417,9 @@ function _validate_ionizing_es_checkpoint(
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
         )
-        velocity = if history === nothing
+        velocity = if feedback !== nothing
+            k -> feedback.velocities[k]
+        elseif history === nothing
             k -> st.neutral_velocity
         else
             k -> st.neutral_streams[history.targets[first_birth+k]].velocity
@@ -341,7 +436,7 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
-    return history
+    return feedback === nothing ? history : feedback
 end
 
 function _validate_ionizing_es_source_checkpoint(s, st, recombination)
@@ -370,7 +465,13 @@ function _validate_ionizing_es_source_checkpoint(s, st, recombination)
     phase = s.ionization
     history = _validate_ionizing_es_checkpoint(phase, st, s.elastic_rng, recombination)
     z = _zero_ionizing_es_elastic_exchange()
-    removed_last = recombination === nothing ? 0 : recombination.last.events
+    removed_last = if recombination === nothing
+        0
+    elseif st.recombination isa _IonizingESPartialRecombination
+        count(event -> event.step == phase.step && iszero(event.after[1]), recombination.events)
+    else
+        recombination.last.events
+    end
     previous_count =
         Base.checked_add(length(phase.inner.species[1].weight) - phase.last.events, removed_last)
     (phase.step != 0 && previous_count > 0 || s.last_elastic == z) &&
@@ -384,12 +485,13 @@ end
 function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
     rec = st.recombination
     rec === nothing && return _validate_ionizing_es_source_checkpoint(s, st, nothing)
-    expected = _RECOMBINING_IONIZING_ES_CHECKPOINT_KEYS
+    product_stock = st.product_stock
+    version, policy, expected = _ionizing_es_recombination_checkpoint_policy(rec, product_stock)
     _validate_checkpoint_container(s, expected)
     keys(s) == expected &&
         s.integrator === :ionizing_espic &&
-        s.schema_version === 9 &&
-        s.source_policy === :cell_recombination_before_ionization_post_drift || throw(
+        s.schema_version === version &&
+        s.source_policy === policy || throw(
         ArgumentError("unsupported ionizing ES recombination checkpoint schema or source order"),
     )
     config = _ionizing_es_recombination_config(rec)
@@ -398,18 +500,81 @@ function _validate_checkpoint_state(s, st::IonizingElectrostaticPIC)
         s.rng isa Random.Xoshiro ||
         throw(ArgumentError("ionizing ES recombination settings or RNG differ"))
     _validate_collisional_rng(s.rng)
-    _validate_checkpoint_configuration(
-        (source = s.source, recombination = rec, species = st.species),
-        st.inner,
-        (s.rng, s.events),
-    )
+    records =
+        rec isa _IonizingESPartialRecombination ? (s.rng, s.events, s.seeds, s.births) :
+        (s.rng, s.events)
+    if _ionizing_es_recombination_transport(rec) !== nothing
+        records = (records..., s.transport)
+    end
+    owned = (source = s.source, recombination = rec, species = st.species)
+    if product_stock !== nothing
+        if _ionizing_es_residence(product_stock)
+            s.residence_budget === product_stock.residence_budget ||
+                throw(ArgumentError("ballistic residence checkpoint segment budget differs"))
+        end
+        records = (records..., s.product_uses)
+        owned = (; owned..., product_stock)
+    end
+    _validate_checkpoint_configuration(owned, st.inner, records)
     return _validate_ionizing_es_source_checkpoint(s.source, st, s)
+end
+
+function _validate_ionizing_es_ballistic(
+    st,
+    phase,
+    events,
+    saved,
+    transport::_IonizingESBallisticProducts{D,T},
+) where {D,T}
+    required = (:elapsed, :intervals, :origins)
+    _validate_checkpoint_container(saved, required)
+    keys(saved) == required &&
+        saved.elapsed isa _IonizingESQ &&
+        saved.intervals isa typeof(transport.intervals) &&
+        saved.origins isa typeof(transport.origins) &&
+        length(saved.origins) == length(events) ||
+        throw(ArgumentError("ballistic product checkpoint layout differs"))
+
+    Q = _exact_rational
+    time = previous_dt = zero(T)
+    elapsed = zero(_IonizingESQ)
+    step = 0
+    for run in saved.intervals
+        run.count > 0 &&
+            run.count <= phase.step - step &&
+            isfinite(run.dt) &&
+            run.dt >= 2floatmin(T) &&
+            run.dt != previous_dt ||
+            throw(ArgumentError("ballistic product checkpoint duration run is invalid"))
+        time = _fixed_step_replayed_time(run.dt, run.count, time)
+        elapsed += run.count * Q(run.dt)
+        step += run.count
+        previous_dt = run.dt
+    end
+    step == phase.step &&
+        isequal(time, phase.time) &&
+        isequal(previous_dt, phase.inner.last_dt) &&
+        elapsed == saved.elapsed || throw(
+        ArgumentError("ballistic product checkpoint clock differs from its accepted intervals"),
+    )
+
+    cursor = _ionizing_es_product_time_cursor()
+    g = st.inner.g
+    strides = _particle_cell_strides(g)
+    for (event, origin) in zip(events, saved.origins)
+        cursor, elapsed_at_birth =
+            _ionizing_es_replay_product_time(saved.intervals, cursor, event.step)
+        origin.ids == event.ids && origin.elapsed == elapsed_at_birth ||
+            throw(ArgumentError("ballistic product checkpoint birth does not match its reaction"))
+        _ionizing_es_product_charts(g, origin, strides)
+    end
+    return nothing
 end
 
 function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     events, last, total = saved.events, saved.last, saved.total
-    T = typeof(st.recombination.weight)
-    events isa Vector{_IonizingESRecombinationEvent{T}} &&
+    rec = st.recombination
+    events isa typeof(rec.events) &&
         last isa _IonizingESRecombinationExchange &&
         total isa _IonizingESRecombinationExchange &&
         0 <= last.events <= total.events == length(events) &&
@@ -418,27 +583,38 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
         throw(ArgumentError("recombination checkpoint phase does not match its history"))
     phase.last.events <= min(length(e.id), length(i.id)) ||
         throw(ArgumentError("recombination checkpoint cannot remove the same step's births"))
-    _ionizing_es_removed_history(
-        st,
-        e,
-        i,
-        phase.initial_counts,
-        phase.initial_nextid,
-        phase.nextid,
-        phase.total.events,
-        phase.total.neutral,
-        events;
-        full = true,
-    )
-    first_last_id =
-        _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
-    all(event -> all(<(first_last_id), event.ids), events) ||
-        throw(ArgumentError("recombination event removed an ID allocated in the final birth batch"))
+    if rec isa _IonizingESPartialRecombination
+        saved.seeds isa typeof(rec.seeds) && saved.births isa typeof(rec.births) ||
+            throw(ArgumentError("partial recombination checkpoint weight provenance differs"))
+        _ionizing_es_partial_history(phase, e, i, saved.seeds, saved.births, events)
+        count(event -> event.step == phase.step, events) == last.events ||
+            throw(ArgumentError("partial recombination last receipt differs from its event steps"))
+        rec.transport === nothing ||
+            _validate_ionizing_es_ballistic(st, phase, events, saved.transport, rec.transport)
+    else
+        _ionizing_es_removed_history(
+            st,
+            e,
+            i,
+            phase.initial_counts,
+            phase.initial_nextid,
+            phase.nextid,
+            phase.total.events,
+            phase.total.neutral,
+            events;
+            full = true,
+        )
+        first_last_id =
+            _ionizing_es_pairs_after(phase.initial_nextid, phase.total.events - phase.last.events)
+        all(event -> all(<(first_last_id), event.ids), events) || throw(
+            ArgumentError("recombination event removed an ID allocated in the final birth batch"),
+        )
+    end
     recent = view(events, length(events)-last.events+1:length(events))
     for (receipt, records) in ((last, recent), (total, events))
         denominator(receipt.field_work) > 0 &&
             (!isempty(records) || iszero(receipt.field_work)) &&
-            isequal(receipt, _ionizing_es_removal_exchange(st, records, receipt.field_work)) ||
+            isequal(receipt, _ionizing_es_removal_exchange(st, rec, records, receipt.field_work)) ||
             throw(
                 ArgumentError(
                     "recombination work or particle moments disagree with the removed rows",
@@ -480,7 +656,11 @@ function _validate_ionizing_es_birth_phase(
     return nothing
 end
 
-function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::AbstractVector, s)
+function _restore_checkpoint_state!(
+    st::IonizingElectrostaticPIC{D,T},
+    species::AbstractVector,
+    s,
+) where {D,T}
     _ionizing_es_validate_binding(st, species; values = false)
     history = _validate_checkpoint_state(s, st)
     snapshot = deepcopy(s)
@@ -488,6 +668,18 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     source = rec === nothing ? snapshot : snapshot.source
     elastic = st.elastic
     saved = elastic === nothing ? source : source.ionization
+    inventory =
+        rec isa _IonizingESPartialRecombination ?
+        _ionizing_es_weight_inventory(saved.inner.species) : nothing
+    product_stock = st.product_stock
+    product_phase = if product_stock === nothing
+        nothing
+    else
+        history isa _IonizingESProductReplay{T} &&
+            snapshot.product_uses isa typeof(product_stock.uses) ||
+            throw(ArgumentError("invalid detached neutral product checkpoint phase"))
+        (; product_stock, history, uses = snapshot.product_uses)
+    end
     # The canonical ES collection loader validates and reserves both destination
     # populations, then copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
@@ -496,7 +688,15 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     st.initial_counts = saved.initial_counts
     st.initial_nextid, st.nextid = saved.initial_nextid, saved.nextid
     st.last, st.total = saved.last, saved.total
-    st.stream_history = history
+    if product_phase === nothing
+        st.stream_history = history
+    else
+        stock, feedback = product_phase.product_stock, product_phase.history
+        stock.available = feedback.available
+        stock.uses = product_phase.uses
+        stock.last_bath_work = feedback.last_bath_work
+        stock.bath_work = feedback.bath_work
+    end
     if elastic !== nothing
         copy!(elastic.rng, source.elastic_rng)
         elastic.last, elastic.total = source.last_elastic, source.total_elastic
@@ -504,6 +704,15 @@ function _restore_checkpoint_state!(st::IonizingElectrostaticPIC, species::Abstr
     if rec !== nothing
         copy!(rec.rng, snapshot.rng)
         rec.events, rec.last, rec.total = snapshot.events, snapshot.last, snapshot.total
+    end
+    if rec isa _IonizingESPartialRecombination
+        rec.seeds, rec.births, rec.inventory = snapshot.seeds, snapshot.births, inventory
+        if rec.transport !== nothing
+            transport = snapshot.transport
+            rec.transport.elapsed = transport.elapsed
+            rec.transport.intervals = transport.intervals
+            rec.transport.origins = transport.origins
+        end
     end
     st.initialized = true
     return st

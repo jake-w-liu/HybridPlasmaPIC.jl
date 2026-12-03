@@ -1,4 +1,4 @@
-# Fixed-step collisional hybrid runs
+# Collisional hybrid runs
 
 `CollisionalHybridStepper` composes the existing hybrid field step with local
 self/interspecies Coulomb collisions ([`collide_coulomb!`](LOCAL_COULOMB.md)).
@@ -14,8 +14,8 @@ Vector particle storage, NGP/CIC/TSC, ideal massless isothermal/evolving scalar
 or algebraic CGL electrons (`eta=etaH=de2=0`), and `TransportElectrons` or
 `ConductingElectrons`/`FieldAlignedConductingElectrons` with constant
 `eta>=0`, `etaH>=0`, `de2=0`. The ordered populations, counts, charges,
-masses, model, normalization and positive timestep are fixed for the wrapper's
-lifetime. The bound model is detached at construction; comparisons retain the
+masses, model and normalization are fixed for the wrapper's lifetime.
+A fixed positive timestep is the default. Variable intervals are opt-in. The bound model is detached at construction; comparisons retain the
 concrete model/closure type and original scalar values, including BigFloat
 coefficients, rather than scalar backing-storage identity.
 
@@ -89,9 +89,30 @@ electric field and complete rates; see the [source-range contract](TRANSPORT_SOU
 
 ## Timestep, RNG and failures
 
-Zero `dt` is a true no-op, including RNG and priming. Any other `dt` must equal
-the configured step at grid precision; a different value is rejected before any
-state changes. Variable steps are not supported in this slice.
+Zero `dt` leaves the accepted state, RNG and priming intact. In the fixed
+policy every other `dt` must equal the configured step at grid precision.
+
+Pass `variable_intervals=true` to accept a different positive represented
+interval on each call. The constructor's `dt` remains the reference configuration
+value. The field and the post-field Coulomb and thermal source advance by
+the full accepted interval `h`. When the preceding accepted interval was
+`p`, the canonical Boris kick joins their carried velocity levels with the
+represented sum `p/2+h/2`. The first step primes backward by `h/2` and
+then uses a kick of duration `h`. The source sees integer endpoint positions
+and fields and acts on the newly carried midpoint velocities. The endpoint
+predictor uses the accepted `h/2` to rebuild the carried field from the
+sourced velocities.
+
+The exact source clock sums accepted represented intervals as rational
+numbers. For an opening source clock `S`, the source closes at `S+h` and
+the nominal carried velocity changes from `S−p/2` to `S+h/2`. The
+public field clock retains each rounded time addition. A positive interval
+must advance it. Read the last completed interval with
+`HybridPlasmaPIC.collisional_hybrid_phase(st, species)`. It returns both
+clocks, the velocity phase and the represented field kick, or `nothing`
+at an initialized seed. This is the staggered post-field Lie composition.
+A synchronized, symmetric or weak-order method would require separate
+derivation and numerical validation.
 
 Supply an explicit `Xoshiro` or `MersenneTwister`. Construction deep-copies it,
 so the caller's RNG is not consumed. The wrapper borrows its inner stepper and
@@ -169,7 +190,7 @@ end
 
 Only initialized, completed boundaries can be saved. The versioned checkpoint
 stores the complete advanced RNG, all public hybrid fields, canonical particle
-state, fixed collision configuration and source ledger. Construct a matching
+state, bound collision configuration and source ledger. Construct a matching
 fresh wrapper and call `load_checkpoint!`; do not initialize it afterward.
 The destination must have the same grid, precision, model/shape values,
 population order/counts/charges/masses and RNG algorithm. Arrays stay in place;
@@ -191,7 +212,15 @@ Both carry their complete fixed configuration and source report.
 CGL ion-only composition instead requires outer schema 4 and its fixed
 force-floor/operator policy; all anisotropic caches retain their actual bits.
 The destination must match the saved conduction coefficients as
-part of the fixed model, and quotient/transform scratch is not persisted.
+part of the bound model, and quotient/transform scratch is not persisted.
+
+Variable mode uses outer schema 5. It retains the applicable scalar, thermal
+or CGL payload, plus coalesced runs of equal accepted durations, the exact
+elapsed source time and the last completed interval receipt. Restore checks
+the full represented public clock and exact source and midpoint phase from
+the runs. The latest thermal receipt is checked against the last accepted
+duration. The fixed schemas 1–4 retain their original layout. Restore into a
+wrapper constructed with the same interval policy and reference configuration.
 
 `archive_run(path, st, ions; rng_seed=42)` uses the same state and existing
 checksum/provenance archive. Its seed is metadata, not a replacement for advanced
@@ -256,7 +285,11 @@ and `test_collisional_physics.jl`. The [composition plan](COLLISION_COMPOSITION_
 records the design history and evidence.
 
 The reduced NGP and CIC/TSC thermal sources have their own linked guide and
-pending acceptance. Consistent drag and electron inertia, variable timesteps,
+pending acceptance. Variable interval runtime qualification should compare
+the explicit component sequence with changing intervals, the zero-source
+reduction, force refresh and both thermal paths, and exact uninterrupted
+versus raw/archive continuation. Check zero steps, late rollback and invalid
+interval records in both precisions. Consistent drag, electron inertia,
 higher-order splitting, evolving/dissipative anisotropic composition, CAM-CL, neutral/BGK sources,
 ionization, radiation and GPU RNG/storage remain open. Separate bounded
 [collisional ES](COLLISIONAL_ELECTROSTATIC.md) and

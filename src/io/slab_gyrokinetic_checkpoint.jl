@@ -19,10 +19,22 @@ const _SG_PITCH_CHECKPOINT_KEYS =
     (_SG_CHECKPOINT_KEYS..., :pitch_runtime, :pitch_rng, :last_pitch_collision)
 const _SG_PAIR_CHECKPOINT_KEYS =
     (_SG_CHECKPOINT_KEYS..., :pair_runtime, :pair_rng, :last_pair_collision)
+const _SG_EM_PAIR_CHECKPOINT_KEYS = (_SG_PAIR_CHECKPOINT_KEYS..., :electromagnetic, :pair_opening)
+const _SG_EM_PAIR_OPENING_KEYS = (:X, :mu, :rng)
 const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
+    em = st.electromagnetic
+    if em !== nothing && em.zero_larmor
+        return st.pair === nothing ? 15 : 16
+    end
     if st.pair !== nothing
+        if st.pair.populations !== nothing
+            return st.mirror === nothing ? 12 : 14
+        end
+        if st.pair.weighted
+            return st.mirror === nothing ? 11 : 13
+        end
         return st.mirror === nothing ? 9 : 10
     end
     st.electromagnetic === nothing || return 8
@@ -116,7 +128,7 @@ function _sg_configuration(st)
     end
     em = st.electromagnetic
     if em !== nothing
-        return merge(
+        configuration = merge(
             baseline,
             (
                 permeability = em.permeability,
@@ -128,12 +140,38 @@ function _sg_configuration(st)
                 current_policy = :projected_ring_adjoint_kinetic_current,
             ),
         )
+        em.zero_larmor || return configuration
+        configuration = merge(configuration, (electromagnetic_gyroaverage = :zero_larmor,))
+        pair = st.pair
+        pair === nothing && return configuration
+        return merge(
+            configuration,
+            (
+                integrator_policy = :perpendicular_pair_half_canonical_rk4_pair_half,
+                pair_policy = :zero_larmor_fixed_canonical_perpendicular_exchange,
+                pair_collision_rate = pair.rate,
+                pair_rng_type = Random.Xoshiro,
+                pair_weighting = pair.populations !== nothing || pair.weighted ? :weighted : :equal,
+                pair_populations = pair.populations,
+            ),
+        )
     end
     if st.pair !== nothing
-        pair_policy =
-            st.mirror === nothing ? :cell_local_same_population_microcanonical_relative_parallel :
+        populations = st.pair.populations
+        pair_policy = if populations !== nothing && st.mirror !== nothing
+            :cell_local_two_population_weighted_fixed_parallel_perpendicular_exchange
+        elseif populations !== nothing
+            :cell_local_two_population_weighted_microcanonical_relative_parallel
+        elseif st.pair.weighted && st.mirror !== nothing
+            :cell_local_same_population_weighted_fixed_parallel_perpendicular_exchange
+        elseif st.pair.weighted
+            :cell_local_same_population_weighted_microcanonical_relative_parallel
+        elseif st.mirror === nothing
+            :cell_local_same_population_microcanonical_relative_parallel
+        else
             :cell_local_same_population_fixed_parallel_perpendicular_exchange
-        return merge(
+        end
+        configuration = merge(
             baseline,
             (
                 fixed_invariants = :particle_counts_charge_mass_fullf_weight,
@@ -143,6 +181,8 @@ function _sg_configuration(st)
                 pair_rng_type = Random.Xoshiro,
             ),
         )
+        populations === nothing && return configuration
+        return merge(configuration, (pair_populations = populations,))
     end
     st.pitch === nothing && return baseline
     pitch_policy =
@@ -232,6 +272,9 @@ function _sg_checkpoint_configuration(s, st)
     if st.electromagnetic !== nothing
         physical = merge(physical, (electromagnetic = s.electromagnetic,))
     end
+    if haskey(s, :pair_opening)
+        physical = merge(physical, (pair_opening = s.pair_opening,))
+    end
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
 _sg_checkpoint_collision_data(s, ::_SlabPitchDiffusion) =
@@ -253,14 +296,29 @@ function _sg_checkpoint_collision_receipt(st, ::_SlabPitchDiffusion, receipt, st
     return nothing
 end
 
-function _sg_checkpoint_collision_receipt(st, ::_SlabPairRelaxation{T,R}, receipt, step) where {T,R}
+function _sg_checkpoint_collision_receipt(
+    st,
+    collision::_SlabPairRelaxation{T,R},
+    receipt,
+    step,
+) where {T,R}
     receipt isa R ||
         throw(ArgumentError("gyrokinetic checkpoint requires its pair collision receipt"))
-    bound = sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
+    populations = collision.populations
+    bound = if populations === nothing
+        sum(weights -> count(!iszero, weights) ÷ 2, st._weight)
+    else
+        a, b = populations
+        min(count(!iszero, st._weight[a]), count(!iszero, st._weight[b]))
+    end
     all(n -> 0 <= n <= bound, receipt.relaxed_pairs) &&
         (step != 0 || all(iszero, receipt.relaxed_pairs)) ||
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
     ledger = (receipt.kinetic_rounding, receipt.field_energy_change, receipt.parallel_rounding)
+    if collision.opening !== nothing
+        iszero(receipt.field_energy_change) ||
+            throw(ArgumentError("zero-Larmor pair checkpoint cannot contain source field work"))
+    end
     if receipt isa _SlabMirrorPairReport
         iszero(receipt.parallel_rounding) && receipt.perpendicular_energy_transfer >= 0 ||
             throw(ArgumentError("gyrokinetic checkpoint mirror pair transfer is invalid"))
@@ -317,7 +375,7 @@ function _sg_em_checkpoint_replay!(st, s, populations)
     receipt = _sg_em_replay!(st, populations, saved.apar, saved.canonical; redeposit = false)
     isequal(receipt, saved.ampere) ||
         throw(ArgumentError("gyrokinetic checkpoint current receipt differs"))
-    total = _sg_em_endpoint_energy(st, receipt)
+    total = _sg_em_endpoint_energy(st, receipt, map(p -> p.mu, populations))
     energy = saved.energy
     energy.after == total &&
         all(x -> isfinite(x) && x >= 0, energy) &&
@@ -327,14 +385,79 @@ function _sg_em_checkpoint_replay!(st, s, populations)
     return nothing
 end
 
+function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where {T}
+    saved = s.pair_opening
+    if iszero(s.step)
+        saved === nothing || throw(ArgumentError("initial electromagnetic pair state has opening operands"))
+        return ()
+    end
+    _sg_checkpoint_keys(saved, _SG_EM_PAIR_OPENING_KEYS)
+    saved.X isa Vector{NTuple{3,Vector{T}}} &&
+        saved.mu isa Vector{Vector{T}} &&
+        length(saved.X) == length(saved.mu) == length(st._counts) &&
+        saved.rng isa Random.Xoshiro ||
+        throw(ArgumentError("electromagnetic pair opening requires typed coordinates, moments and RNG"))
+    opening = pair.opening
+    opening isa _SlabEMPairInputs ||
+        throw(ArgumentError("missing electromagnetic pair opening storage"))
+    _validate_collisional_rng_pair(saved.rng, opening.rng, "electromagnetic pair restart")
+    _validate_collisional_rng_pair(saved.rng, pair.rng, "electromagnetic pair restart")
+    _validate_collisional_rng_pair(saved.rng, pair.trial_rng, "electromagnetic pair restart")
+    for k in eachindex(st._counts)
+        count = st._counts[k]
+        length(saved.mu[k]) == count && all(a -> length(a) == count, saved.X[k]) &&
+            all(mu -> isfinite(mu) && mu >= 0, saved.mu[k]) ||
+            throw(ArgumentError("electromagnetic pair opening moments or marker counts differ"))
+        for d = 1:3
+            all(x -> isfinite(x) && 0 <= x < st.g.L[d], saved.X[k][d]) ||
+                throw(ArgumentError("electromagnetic pair opening position is outside the periodic chart"))
+        end
+    end
+    return _sg_em_pair_source_arrays(saved)
+end
+
+function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) where {T}
+    iszero(s.step) && return nothing
+    opening = s.pair_opening
+    _validate_collisional_rng_pair(opening.rng, s.pair_rng, "electromagnetic pair endpoints")
+    copy!(pair.trial_rng, opening.rng)
+    stage = st.work.old
+    _sg_copy!(stage, populations)
+    for k in eachindex(stage)
+        foreach(copyto!, stage[k].X, opening.X[k])
+        copyto!(pair.mu[k], opening.mu[k])
+        p = populations[k]
+        for i in eachindex(p.mu)
+            pair.radius[k][i] = _sg_radius(T, p.q, p.m, st.B0, opening.mu[k][i])
+        end
+    end
+    probability = _sg_collision_law(T, pair, s.last_dt)
+    first = _sg_stage_collision!(st, stage, pair, probability)
+    # The zero-Larmor mover leaves the opening collision's represented moments
+    # unchanged. Only its accepted ending positions enter the closing pair draw.
+    _sg_copy!(stage, populations)
+    second = _sg_stage_collision!(st, stage, pair, probability)
+    expected = _sg_collision_receipt(pair, first, second, zero(_SlabPitchQ))
+    receipt = s.last_pair_collision
+    all(k -> isequal(pair.mu[k], populations[k].mu), eachindex(populations)) &&
+        all(k -> isequal(getfield(expected, k), getfield(receipt, k)), fieldnames(typeof(expected))) &&
+        all(k -> isequal(getfield(pair.trial_rng, k), getfield(s.pair_rng, k)), fieldnames(Random.Xoshiro)) ||
+        throw(ArgumentError("electromagnetic pair endpoint moments, work or RNG differ from replay"))
+    return nothing
+end
+
 function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
     active = st.pitch !== nothing
     em = st.electromagnetic
-    keys =
-        st.pair !== nothing ? _SG_PAIR_CHECKPOINT_KEYS :
-        em !== nothing ? _SG_EM_CHECKPOINT_KEYS :
+    pair = st.pair
+    keys = if pair !== nothing
+        pair.opening === nothing ? _SG_PAIR_CHECKPOINT_KEYS : _SG_EM_PAIR_CHECKPOINT_KEYS
+    elseif em !== nothing
+        _SG_EM_CHECKPOINT_KEYS
+    else
         active ? _SG_PITCH_CHECKPOINT_KEYS : _SG_CHECKPOINT_KEYS
+    end
     _sg_checkpoint_keys(s, keys)
     s.integrator === :slab_gyrokinetic_fullf &&
         s.schema === _sg_checkpoint_schema(st) &&
@@ -367,6 +490,9 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     )
     arrays = Any[s.populations, s.rho_gc, s.phi, s.configuration.phases]
     em === nothing || append!(arrays, _sg_em_checkpoint_arrays(st, s.electromagnetic))
+    if pair !== nothing && pair.opening !== nothing
+        append!(arrays, _sg_em_pair_checkpoint_arrays(st, pair, s))
+    end
     for p in populations
         append!(arrays, _sg_arrays(p))
     end
@@ -395,6 +521,9 @@ function _validate_checkpoint_state(s, st::SlabGyrokineticPIC{T}) where {T}
     # Original incoming roles are checked before any detach or scratch mutation.
     # These are validation calculations; the stored fields are not replaced by a solve.
     radii, moments = _sg_checkpoint_ring_inputs!(st, s, populations)
+    if pair !== nothing && pair.opening !== nothing
+        _sg_em_pair_replay!(st, pair, s, populations)
+    end
     _sg_copy!(st.work.endpoint, populations)
     _sg_deposit!(st, st.work.endpoint, radii, moments)
     isequal(st.work.rho, s.rho_gc) || throw(
@@ -468,6 +597,13 @@ function _checkpoint_state(st::SlabGyrokineticPIC, populations::AbstractVector)
             ),
         )
     end
+    pair = st.pair
+    if pair !== nothing && pair.opening !== nothing
+        opening = pair.opening
+        operands = iszero(st.step) ? nothing :
+                   (X = deepcopy(opening.X), mu = deepcopy(opening.mu), rng = deepcopy(opening.rng))
+        saved = merge(saved, (pair_opening = operands,))
+    end
     _sg_checkpoint_configuration(saved, st)
     return saved
 end
@@ -495,6 +631,10 @@ function _restore_checkpoint_state!(
     collision = _sg_collision(st)
     if collision !== nothing
         _, rng, receipt = _sg_checkpoint_collision_data(saved, collision)
+        if collision isa _SlabPairRelaxation && collision.opening !== nothing && saved.step > 0
+            opening = saved.pair_opening
+            _sg_em_pair_publish_opening!(collision.opening, opening.X, opening.mu, opening.rng)
+        end
         _sg_publish_collision!(st, collision, rng, receipt)
     end
     for k in eachindex(st.owners), i in eachindex(st.owners[k].weight)

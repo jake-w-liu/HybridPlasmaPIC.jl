@@ -1,0 +1,278 @@
+# Persistent adaptive Yee hybrid PIC
+
+`AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
+position_atol, velocity_atol, max_iterations, max_orbit_iterations,
+resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing,
+electron_heat_flux_cap=nothing)`
+owns the completed state of the
+[coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
+The domain is fully periodic. The closure uses normalized
+unit magnetic permeability. Supply a strictly positive fixed ion charge
+density as a scalar or a vector in canonical leaf order. To recompute
+density during each coupled solve, pass
+[`AdaptiveYeePathIonDensity(background)`](ADAPTIVE_YEE_PATH_ION_DENSITY.md).
+That policy uses the accepted ion trajectories to accumulate exact
+charge weighted by each leaf's fraction of the interval. It divides by the
+leaf volume and adds the specified positive background.
+Ion records, face fluxes and solve controls follow the coupled step's
+admission rules. The constructor starts at time and step zero with a
+stationary nodal deposit, zero applied electric field and an empty receipt.
+
+`step!(model)` advances at the configured positive represented duration
+`model.dt`. An explicit `step!(model, dt)` checks that a positive interval
+represents the same duration. A zero interval, including signed zero,
+preserves the previous accepted fields, clock, current and receipt. Successful
+positive steps replace one complete phase after the original coupled checks,
+including agreement of the new initial nodal charge with the previously
+accepted charge. If the solve or clock cannot advance, the accepted state
+remains available for inspection or retry.
+
+`adaptive_yee_hybrid_state(model)` returns detached copies of the clock,
+fixed duration, exact face fluxes, stored applied electric edge field and
+ordered ion records. It also returns the latest lifted `paths`,
+`current` with both nodal charge vectors and the integrated edge impulse,
+and the signed work `receipt`. With path density, the snapshot includes
+the exact `live_leaf_charge` and the `ion_charge_density` used by the
+accepted Hall solve. The clock uses repeated additions in the
+mesh precision. The model serializes operation ownership across stepping,
+regridding, inspection and checkpoint IO. An overlapping operation raises
+an error.
+
+## Electron Joule heat
+
+Set `electron_heat` to a nonnegative initial energy density and supply a
+nonzero `resistivity` profile. The heat density may be uniform or indexed
+by canonical leaf. The model multiplies it by the exact leaf volume and
+stores extensive energy. Each accepted step adds the local Whitney Joule
+work from the same current used by the field solve. The sum of the
+increments equals `ohmic.joule_work` exactly. Together with the magnetic
+and ion kinetic changes it closes the existing signed residual-work
+identity. Heat is passive in this Hall model. Electron pressure feedback
+requires a separate closure.
+
+The snapshot includes `electron_heat.energy` and
+`electron_heat.deposited` in canonical leaf order, together with
+`electron_heat.previous` at the start of the latest physical step.
+The initial snapshot has zero deposits and no predecessor.
+
+## Electron heat diffusion
+
+With the heat reservoir enabled, set `electron_diffusivity` in units of
+length squared per time. Supply a finite nonnegative scalar for isotropic
+diffusion or a tuple in Cartesian axis order for fixed diagonal diffusion.
+Equal entries select the scalar policy. Omission or all-zero coefficients
+select Joule heating alone. The thermal law uses a fixed,
+uniform heat capacity per unit volume, so temperature is proportional to the
+leaf energy density `u_i=E_i/V_i`. A diffusion step follows the accepted Joule
+deposit and uses its resulting energy densities simultaneously.
+
+An interior face segment or periodic seam with area `A` transfers
+`h κₐ A (u_i - u_j) / d` from its left leaf `i` to its right leaf `j`.
+Here `a` is the face normal axis and `d` is the sum of the two normal
+half-widths. An axis with zero coefficient has zero transfer. At a refinement interface,
+each positive-area fine segment contributes once. The sum of the paired
+increments is exactly zero. A seam joining a leaf to itself contributes no
+exchange. This is a two-point cell-mean flux using the projected normal
+distance. Accuracy for transverse gradients across refinement interfaces
+remains to be qualified.
+
+The configured interval is accepted only when every leaf satisfies
+`h Σ_f κ_axis(f) A_f / d_f ≤ V_i`, summed over the faces of leaf `i`. The normalization gives a convex
+combination of the post-Joule densities, preserving their range and
+nonnegative energies. A remesh that violates this bound is rejected before
+publication. Diffusion introduces no extra source term in the field or ion
+advance. The detached `electron_diffusion` vector records the net signed
+energy transferred into each leaf. It is zero in an initialized or pending
+remesh phase. `last_physical_electron_diffusion` preserves the previous
+physical step's transfer on the original hierarchy.
+
+Diffusion also runs with zero or omitted resistivity. In that mode all leaf
+Joule deposits are zero, and the field and particle advance uses the ideal
+Hall operator. Raw and archive schemas 16 and 17 replay the passive heat
+transfer with prescribed or path-derived ion density. Schema 18 replays
+the remesh phase. These schemas accept uniform or regional diffusivity.
+
+### Fixed regional diffusivity
+
+A vector supplies one scalar or three directional diffusivities per leaf in
+canonical order. The coefficients are fixed in space. A face normal to an axis
+uses the two half-cell thermal resistances `w_left / (2 κ_left)` and
+`w_right / (2 κ_right)` for that axis. The face transmits `h A` divided by
+their sum. Either zero coefficient insulates the face, and a wholly insulating
+vector disables diffusion. The positivity bound uses these actual face weights.
+
+The model combines equal sibling profiles at their common parent. Refinement
+inherits the enclosing region's coefficients. Coarsening requires each new
+leaf to fit in one canonical region. With nonzero resistivity, raw and archive
+schemas 13 and 14 retain the regional coefficients and replay the latest
+transfer. Schema 15 also replays the pending remesh sequence. Construct the restore target on
+the saved mesh with equivalent per-leaf coefficients. The canonical regions
+match even when the original mesh has a different refinement.
+
+For two unit cubes on a periodic x axis with coefficients `(1,0,0)` and
+`(4,0,0)`, interval `1/4`, initial energies `(1,0)`, and zero Joule work,
+the two x faces each transfer `2/5`. The final energies are `(1/5,4/5)`.
+The same setup with either normal coefficient zero leaves the initial
+energies intact. Hosted qualification of these controls and remesh replay
+remains open.
+
+### Face heat-flux cap
+
+Set `electron_heat_flux_cap=F` to a finite positive energy per unit face
+area and time. For each face segment, the same two-point law computes
+the signed transfer. Its magnitude is bounded by `h A F`, and both
+leaves receive opposite increments. The bound preserves the direction
+of heat flow and reduces the corresponding convex weights. The original
+positivity condition still applies to the unbounded face weights.
+
+For two unit cubes on a periodic x axis with diffusivity `(1,0,0)`,
+interval `1/4`, initial heat `(1,0)`, zero Joule work and cap `1/2`,
+each x face transfers `1/8`. The final energies are `(3/4,1/4)`.
+Refinement recomputes each segment's cap from its area. Schemas 19 and 20
+bind the cap for prescribed and path-derived density. Schema 21 also
+rebuilds the historical meshes and replays the latest physical transfer.
+
+## Regrid an accepted boundary
+
+An active resistivity profile follows the same exact intensive transfer
+as prescribed charge density. Refinement inherits the parent value and
+coarsening requires equal contributing values. A pending remesh exposes
+`last_physical_ohmic` alongside the signed mesh work. Its stationary state
+has zero Joule work. If the electron reservoir is enabled, the remesh
+integrates each old leaf's energy density over exact positive-volume
+intersections with new leaves. Total electron energy is conserved
+through refinement and coarsening, including coarsening of uneven heat.
+`last_physical_electron_heat` retains the original deposit and its
+predecessor on `physical_refinements`.
+
+`regrid!(model, mesh)` replaces the hierarchy at the accepted clock and
+step on the same fully periodic domain, with the same base cell counts
+and precision. Magnetic flux transfers by exact Raviart–Thomas
+integration, with checks of the original integrated magnetic divergence
+and periodic seam fluxes. The ions' represented positions, velocities,
+charges and masses remain unchanged. The new hierarchy receives their
+stationary nodal deposit and zero edge impulse. It uses zero applied
+electric field because there is no new physical step on this mesh.
+
+A fixed ion-density profile or a stationary path-density background
+transfers exactly as a piecewise-constant function. Refined leaves
+inherit the source values. A coarsening that would merge different
+values rejects the regrid. With path density, the stationary ion
+deposit must leave every destination leaf's total density positive.
+Supplying the same canonical hierarchy preserves the accepted phase.
+
+While a regrid is pending, the state exposes `last_regrid` with the
+signed magnetic mesh work `½ b_newᵀ M₂_new b_new - ½ b_oldᵀ M₂_old b_old`.
+`mesh_work` sums this exchange over consecutive regrids since the
+previous physical step. The transferred phase has no physical
+`receipt`. The most recent physical receipt and its original hierarchy
+remain available as `last_physical_receipt` and `physical_refinements`.
+The next accepted positive step starts on the replacement mesh and replaces this pending
+history with its own physical receipt. Neither the remesh nor a failed
+advance changes the physical clock.
+
+## Checkpoint and continuation
+
+`save_checkpoint(path, model)` uses the package's atomic raw checkpoint
+writer. Schema 1 stores the fixed-profile configuration. Schema 2 binds
+the path-density background and stores both accepted density vectors.
+Construct a target with the same mesh precision, canonical hierarchy,
+density configuration, represented fixed interval, and all six solve
+controls. Then call `load_checkpoint!(target, path)`. The
+target can start with zero magnetic flux and an empty ion vector. Its
+accepted state is replaced only after validation of the incoming phase.
+
+The checkpoint stores the latest accepted phase and the preceding magnetic
+and ion input to that step. Before publishing a restore, the reader checks
+the complete configuration and field types and reproduces the saved clock
+from its represented duration and step count. For a positive completed
+step, it reruns the original coupled solve from the preceding input.
+The saved magnetic curl increment, applied electric field, stored ion
+endpoints, exact lifted trajectories, deposited current and signed work
+receipt must match that replay. Schema 2 also checks positivity, the
+leaf charge-to-density conversion, and exact agreement of total
+residence charge with the nodal deposit before solving the replay.
+The original nodal continuity,
+magnetic divergence and work gates run again during replay. An initial
+checkpoint is verified through the canonical zero-step deposit. Save
+performs the same validation before the file is published.
+
+The format retains one transition of evidence. A continuation advances
+from the restored accepted state without a startup kick or a field refresh.
+
+Use `archive_run(path, model; rng_seed)` to add run provenance and the
+schema-4 archive checksum to the same model payload. The archive
+stores exact rationals in Julia's serialized state. `load_archive(path)`
+verifies the archive and returns its provenance and saved payload.
+`load_archive!(target, path)` verifies the checksum before decoding the
+inner payload and applies the same matching configuration and latest-step
+replay as the raw reader. An archive becomes visible only after its
+complete file has been written. A failed restore preserves the target's
+accepted phase.
+
+For a pending regrid, schema 3 stores the latest physical origin,
+its hierarchy and density policy, and the ordered replacement
+hierarchies. Construct the restore target on the final hierarchy with
+the matching density configuration. Restore verifies the physical
+origin, replays each exact transfer and stationary redeposit, and
+checks the final configuration, phase and signed mesh work before
+publishing the replacement. After a positive step on that hierarchy
+the fixed-phase schema 1 or 2 applies again. The archive uses the same
+schema-3 payload under its existing checksum.
+
+With nonzero resistivity, schemas 4 and 5 retain the prescribed-density
+and path-density layouts with the exact resistivity and the resistive
+cochain and Joule work. Schema 6 also retains the physical origin and
+pending remesh sequence. Restore replays the physical work and the
+transferred resistivity before publishing. Ideal runs without a heat
+reservoir use schemas 1–3. With the electron reservoir, schemas 7 and 8
+store prescribed- and path-density phases. Schema 9 stores a pending
+remesh with its physical origin. Construct a target with the same heat
+policy, for example `electron_heat=0`. Replay recomputes every local
+deposit and transfers the saved reservoir through the mesh sequence.
+It verifies both the represented energy balance and the full rebuilt
+phase before publishing. With nonzero resistivity, uniform diffusion uses
+schemas 10 and 11 for the two density policies and schema 12 for a pending
+remesh. Regional and ideal diffusion use the schemas described above.
+The restore target must have the same exact diffusivity and heat-flux cap,
+if configured. Replay rebuilds
+face coefficients on each historical hierarchy, recomputes the latest
+step's Joule inputs and diffusion transfer, and validates the accepted
+reservoir before replacing any part of the target.
+
+## Qualification
+
+The phase lifecycle and restart routes have source review. Hosted
+validation should exercise initialized and completed round trips in both
+formats, uninterrupted versus restarted continuation, and a winding
+orbit with nonzero signed work. Check both mesh precisions, a detached
+accessor, zero-step and failed-step rollback, and rejection of overlapping
+operations. Exercise archive checksum failure and rejection of changed
+topology, density, controls, clock, paths, current, endpoints or work
+even when the archive checksum is valid. Compare refinement and
+coarsening against direct face and charge integrals, check signed mesh
+work across consecutive replacements, and exercise pending remesh
+restart, continuation and rejected nonconstant coarsening. For path density, include
+an empty leaf, a signed path that violates positivity, and a changed
+leaf-residence vector with the same total charge. Measure replay cost
+separately from normal stepping.
+
+Resistive qualification is pending. Check analytic uniform-mode damping,
+a two-leaf weighted Gram assembly with a zero-resistivity region, the
+paired ion and magnetic work, and raw and archive continuation and
+tamper rollback for each resistive schema. For passive heat, independently
+integrate the one- and two-leaf Whitney quadratic forms and check zero
+deposit on inactive leaves. Compare a nonuniform reservoir after
+refinement and coarsening against exact overlap integrals. Exercise
+stationary state, rejected steps and remeshes, and raw and archive
+continuation and corruption rejection for schemas 7–9.
+
+For diffusion, compare exact two-leaf and mixed-level face transfers, including
+paired periodic seams, the zero exchange of self-seams and a zero
+directional coefficient. Check equal entries against the scalar policy,
+uniform heat, the positivity limit and rejected refined meshes, conservation over
+multiple steps, and raw and archive replay with altered diffusivity or
+transfer rows. For capped diffusion, check both signs of a gradient, the
+exact cap and the uncapped branch, segment-area scaling, unchanged uniform
+heat, and continuation and altered-cap rejection for schemas 19–21.
+Quantitative interface convergence and resource measurements remain open.

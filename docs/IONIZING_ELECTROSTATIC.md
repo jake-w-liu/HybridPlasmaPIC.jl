@@ -222,7 +222,22 @@ This cell-local first-order reaction treats each entire marker as one packet
 of charge. Each ion participates at most once per step. Empty cells consume no
 draws. IDs stay reserved after removal.
 
-Using the incoming carried velocities, a pair with common weight `W` puts
+For variable marker weights, set
+`recombination = (rate = 0.3, policy = :unequal_weight, rng = Xoshiro(27))`.
+For an electron of weight `w_e` and an available ion of weight `w_i` in
+the same cell, the pair hazard is `rate * max(w_e, w_i) / cell_volume`.
+The electron's acceptance probability uses the sum of these hazards, and an
+accepted event selects one ion in proportion to its pair hazard using a
+64-bit uniform quantile. Each sign loses exactly `W = min(w_e, w_i)`, so
+the first-order expected physical consumption is proportional to
+`rate * w_e * w_i / cell_volume`. As in the common-weight mode, the solver
+uses a finite-step matching in stored electron order. A participating
+marker can react again in subsequent steps if it retains positive weight.
+A zero residual retires the ID. A positive residual keeps the original ID,
+position and carried velocity. If either exact residual cannot be stored in
+the grid's floating-point precision, the full staged step is rejected.
+
+Using the incoming carried velocities, a pair consuming weight `W` puts
 `W*(m_e*v_e + m_i*v_i)` into the neutral product stock. Its kinetic energy is
 the matching center-of-mass kinetic energy for mass `W*(m_e+m_i)`. The
 relative kinetic energy and `W*E_iz` go to radiation. This nonrelativistic
@@ -235,14 +250,128 @@ The produced neutrals accumulate in a separate product stock. The prescribed
 ionization targets and the optional elastic bath retain their own populations
 and parameters.
 
-The removing pair has exactly zero net charge. Its two positions can differ
-within the same cell, so the stored charge and electric field are redeposited
-and solved after deletion. `recombination.last.field_work` measures the signed
+The paired debit has exactly zero net charge. The two positions can differ
+within the same cell, so the solver redeposits charge and refreshes the
+electric field after applying the debit. `recombination.last.field_work` measures the signed
 represented electric-energy change from that refresh, separately from emitted
 radiation, binding energy, elastic work and the later birth-phase work.
 `recombination.total` accumulates the removal receipts and
 `recombination.products` reports the neutral stock. An invalid later birth
 batch rolls back the complete charged step, removals and all source streams.
+
+### Ballistic neutral products
+
+To retain periodic neutral-product trajectories, opt in with
+
+```julia
+recombination = (
+    rate = 0.3, policy = :unequal_weight, rng = Xoshiro(27),
+    neutral_transport = :ballistic,
+)
+```
+
+At a successful recombination, use the two charged positions after their drift
+and before their weights change. The newborn starts at their mass-weighted
+center in the image of their common collision cell. Its Cartesian velocity
+is `(m_e*v_e + m_i*v_i)/(m_e+m_i)` using the same incoming carried velocities
+as the neutral stock receipt. The newborn weight is the accepted debit `W`.
+The exact kinetic energy and momentum thus recover the recorded neutral
+moments without an additional rounding term.
+
+The newborn appears at the end of the accepted interval. Older products
+move freely on the periodic box and wrap at the domain faces. The phase
+uses the exact sum of accepted represented intervals, while the public
+time uses the solver's rounded clock. Positions are evaluated from the
+birth phase and current age. The solver groups consecutive equal
+timesteps and retains one origin row per product. Zero steps and rejected
+steps leave both the clock and product phase intact.
+
+`electrostatic_diagnostics(st, species).recombination.products.transport`
+returns the exact elapsed time and detached particle rows with source IDs,
+birth step and elapsed time, weight, wrapped position and velocity. This
+transport follows the product stock. The elastic bath keeps its own population.
+
+### Reuse ballistic products for ionization
+
+Set `reuse_products=true` on the ionizing model with the ballistic
+recombination configuration above and `neutral_inventory=0`. The neutral
+target distribution uses the available exact product weights and
+center-of-mass velocities, mixed uniformly over the periodic volume.
+The ballistic trajectories remain available for diagnostics. Both
+constant and tabulated cross sections use the existing relative-energy
+threshold and weighted hazard. A product becomes eligible on the next
+accepted step and can supply several charged pairs until its weight is
+exhausted. An overdraw rejects the attempted step, including its RNG states.
+
+The selected product supplies the exact mass, momentum and kinetic energy
+of the birth stock. The two charged markers use the represented target
+velocity and the usual carried-phase priming. The signed birth-phase
+receipt includes their materialization. The prescribed target frame
+receives primary recoil and its paired work. The remaining weight in
+`recombination.products` and in each transport row reflects successful
+debits, while `recombination.total` records cumulative production.
+`neutral_product_reuse` reports cumulative ionization weight and the
+latest and cumulative frame work.
+
+Use `reuse_products=:cell_local` with the same product-only stock and
+ballistic recombination configuration to resolve neutral density on the
+periodic mesh. The local source opens after the charged drift, elastic
+scatter and recombination. Its primaries are the surviving staged electrons.
+Older products propagate to that same exact elapsed time and enter the
+canonical periodic cell of their represented position. Their center-of-mass
+trajectory uses the exact stored parent positions, masses and velocities.
+The cell containing a primary also contains each product eligible to
+supply its birth pair. Product weight divided by the exact box volume per
+cell determines its density. A cell without an available donor contributes
+zero hazard and consumes no ionization draw for that primary.
+
+The local mode freezes those cells, weights and relative velocities for
+the ionization batch and applies the existing constant- or tabulated-area
+hazard over the full source duration. Charged particles and ballistic
+products may cross cells and periodic seams before the sample. This
+first-order split samples the post-drift density at one time. Same-step
+recombination products enter stock after ionization, and every accepted
+pair debits its selected donor's exact weight. Local mode reports
+`policy=:cell_local` in `neutral_product_reuse`.
+
+### Integrate ballistic donor residence
+
+Set `reuse_products=:ballistic_residence` and a positive integer
+`residence_budget` with the same product-only, ballistic recombination
+configuration. Donor trajectories cover the exact elapsed interval from
+the opening clock to the closing clock, which adds the represented step
+duration.
+The split holds each surviving primary's post-drift position and
+pre-cooling velocity fixed in the ionization operator. This integrates the
+time-dependent donor density seen by that source sample. The charged
+push, primary cooling and birth publication retain the existing split
+phase. A jointly continuous charged-path and reaction integrator would
+need to evolve the charged trajectories and births inside the interval.
+
+The source uses exact periodic cell widths `Q(L[d])/n[d]`. Donors on a face
+enter the side they move into, and a stationary donor uses the upper
+half-open cell. Exact face times retain signed winding and join simultaneous
+crossings without zero-length intervals. A donor contributes its opening
+weight divided by the physical cell volume for the duration of its
+residence. The segment budget bounds all occupied donor intervals visited
+by a batch, including intervals in cells without a surviving primary.
+
+An exponential clock sets the first reaction threshold in each primary's
+cumulative total hazard. The source sweeps intervals in chronological
+order and samples a donor from the instantaneous hazards in the interval
+that crosses the threshold. A primary with zero exposure consumes no
+ionization draw. For example, disjoint first and second donor exposures
+`A₁` and `A₂` give reaction probabilities `1−exp(−A₁)` and
+`exp(−A₁)(1−exp(−A₂))`, respectively. Equal integrated exposure therefore
+does not erase arrival order. The existing cross-section law and
+represented square-root rate determine the speed weighting.
+
+The batch freezes the opening donor weights. Accepted pairs debit their
+chosen donors exactly, and an overdraw rolls back the attempted step
+and its random draws. Older products can enter or leave cells during
+the interval. Products formed in the same attempted step remain
+unavailable until the next accepted step. Diagnostics report
+`policy=:ballistic_residence` and the configured segment budget.
 
 ## Work, momentum and transaction
 
@@ -356,6 +485,49 @@ radiative receipts, and checks the final field-work phase. The most recent
 births remain in the canonical phase and are back-primed for validation in
 the same manner as in schemas 1–8.
 
+The unequal-weight policy uses schema 10,
+`:cell_partial_recombination_before_ionization_post_drift`. Raw and archive
+restore replay the initial IDs and weights, ordered birth steps and original
+weights, and per-reaction IDs and weight debits. The replay checks that each
+pair was available before the step's births and that the ordered surviving
+IDs and weights match the saved state. Original birth weights also recover
+each target stream's cumulative debit after a newborn has reacted.
+
+Ballistic products use schema 11,
+`:cell_partial_recombination_with_ballistic_products`. It saves the two
+incoming positions and the exact birth time for each event, and the
+coalesced represented timestep runs. Raw and archive restore require a
+target with the same ballistic policy. The loader checks the accepted step
+count, replayed public clock and exact elapsed time before checking that
+each product belongs to its reaction step, source IDs and common cell.
+The existing charged history, moments and RNG checks also apply.
+
+Product reuse uses schema 12, `:ballistic_neutral_product_reuse`.
+Each charged birth records its target ordinal and the represented primary
+velocities before and after cooling. Restore replays the finite stock from
+recombination production and these debits. It checks target availability,
+the cooling and recoil receipts, and the latest charged birth phase.
+Cell-local product reuse uses schema 13,
+`:cell_local_ballistic_neutral_product_reuse`. Each source record also
+retains the represented incident position used for cell admission. From
+the accepted interval runs and the donor's original operands, restore
+recomputes its source-time position and verifies the periodic cell for
+each debit. For the latest step, the incident position must also match
+the retained co-located charged birth pair. Checkpoints and archives
+require a destination with the matching reuse policy. Ballistic transport
+without reuse uses schema 11.
+
+Ballistic residence uses schema 14, `:ballistic_residence_neutral_product_reuse`.
+The checkpoint binds the segment budget and retains each accepted
+primary's source position, clock draw, conditional donor draw, and exact
+time within its source interval. Replay rebuilds the interval from the
+accepted duration runs and exact donor origins. It reconstructs the
+competing hazards from the stock at that interval's opening, checks the
+recorded donor and time, and replays the exact debits, cooling and latest
+birth phase. The saved Xoshiro state resumes the next batch. The receipt
+checks accepted events and does not retain the draws of primaries that
+did not ionize. Schemas 12 and 13 keep their original payloads.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -365,12 +537,30 @@ schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
 Continuous Maxwellian ionization targets, a recoiling ionization bath,
-differential secondary spectra, unequal-weight recombination, neutral-product
-transport and reuse, electromagnetic current, multirate integration,
-accelerators and MPI remain
-open. Independent runtime checks include relative thresholds, table
+differential secondary spectra, local neutral target sampling, electromagnetic
+current, multirate integration, accelerators and MPI remain open.
+Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and
 warm elastic work, inventory exhaustion rollback, repeat continuation and
 raw/archive restart. Recombination still needs independent cell-rate and
 depletion statistics, charged-pair and neutral momentum/energy controls,
 late birth failure and raw/archive continuation on the supported runtimes.
+The unequal-weight path also needs cases for residual reuse, unrepresentable
+debit rollback and mixed elastic and target-stream continuation.
+Product reuse needs hosted checks for multiple debits from one product,
+next-step activation, exact momentum and work, overdraw rollback and
+schema-12 continuation and corruption rejection. Qualify schema 13 with
+same-cell and disjoint-cell donors, multi-cell periodic transport, varying
+accepted intervals, cell-volume scaling, unchanged RNG state for no eligible
+local target, late overdraw rollback and raw/archive continuation. Attempt
+restore with a forged incident position or a donor from the wrong cell.
+For schema 14, qualify single-donor dwell time and sequential disjoint
+hazards against independent expressions. Exercise simultaneous and
+signed periodic crossings, zero exposure, budget and overdraw rollback,
+and forged clock, donor draw or time records across raw/archive restart.
+Ballistic checks should compare newborn position and exact moments to an
+independent pair calculation, then follow the products over variable
+intervals and a periodic crossing. Exercise zero steps, a late rejected
+ionization, same-step births, raw and archive continuation, and rejection
+of altered duration runs, origins or source IDs on both supported Julia
+channels.
