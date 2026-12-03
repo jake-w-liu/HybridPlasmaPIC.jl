@@ -429,6 +429,24 @@ function _esirkepov_Jx!(es::EMPIC1D{T}, Jx0::T, dt::T, meter = nothing) where {T
     return _esirkepov_Jx!(es, g, g.n[1], g.cbuf, g.tbuf, Jx0, dt, meter)
 end
 
+function _empic1d_inverse_current_modes!(
+    out::Vector{Complex{T}},
+    source::Vector{Complex{T}},
+    ik::Vector{Complex{T}},
+    n::Int,
+    dt::T,
+) where {T}
+    @inbounds for m = 1:n
+        ikm = ik[m]
+        out[m] = if ikm == 0
+            zero(Complex{T})
+        else
+            _spectral_longitudinal_current(source[m], imag(ikm), dt)
+        end
+    end
+    return out
+end
+
 function _esirkepov_Jx!(es::EMPIC1D{T}, g, n, cb, tb, Jx0::T, dt::T, meter = nothing) where {T}
     _empic_fft_charge!(meter, 2)
     # ρ̂^{n+1} − ρ̂^n
@@ -436,15 +454,7 @@ function _esirkepov_Jx!(es::EMPIC1D{T}, g, n, cb, tb, Jx0::T, dt::T, meter = not
         cb[i] = Complex{T}(es.rho_np1[i] - es.rho_n[i])
     end
     g.plan * cb
-    ik = g.ik[1]
-    @inbounds for m = 1:n
-        ikm = ik[m]
-        if ikm == 0
-            tb[m] = zero(Complex{T})         # k=0 handled separately (set after ifft)
-        else
-            tb[m] = _spectral_longitudinal_current(cb[m], imag(ikm), dt) # Ĵx_m
-        end
-    end
+    _empic1d_inverse_current_modes!(tb, cb, g.ik[1], n, dt)
     g.iplan * tb
     @inbounds for i = 1:n
         es.Jx[i] = real(tb[i]) + Jx0          # add back the k=0 net current
@@ -2234,6 +2244,280 @@ function charge_conservation_residual(es::EMPIC1D{T}, dt::Real, meter = nothing)
     dJx = similar(es.Jx)
     deriv!(dJx, es.Jx, g, 1)                     # already Nyquist-free
     return _em_continuity_finish(g, es.rho_n, es.rho_np1, (es.Jx,), dtT, cb, dJx, lost, meter)
+end
+
+# A charge transfer has no physical duration. The planar inverse takes its
+# unit-divisor form and produces an integrated current instead of a rate.
+function _empic1d_jump_transform(
+    values::Vector{Complex{Rational{BigInt}}},
+    g::FourierGrid{1,T},
+    inverse::Bool,
+    meter,
+) where {T}
+    work = similar(g.cbuf)
+    bounds = _em_density_transform_bounds(T, length(values))
+    for i in eachindex(values)
+        value = values[i]
+        native = complex(_from_exact(T, real(value)), _from_exact(T, imag(value)))
+        if _em_density_transform_lost_range(real(native), bounds) ||
+           _em_density_transform_lost_range(imag(native), bounds) ||
+           _spectral_exact_complex(native) != value
+            return _em_dyadic_transform(values, g, inverse, meter)
+        end
+        work[i] = native
+    end
+    _empic_fft_charge!(meter, 1)
+    inverse ? (g.iplan * work) : (g.plan * work)
+    all(isfinite, work) || throw(ArgumentError("longitudinal jump transform is not finite"))
+    return map(_spectral_exact_complex, work)
+end
+
+function _empic1d_jump_spectrum(values::Vector{Rational{BigInt}}, g::FourierGrid{1}, meter)
+    n = length(values)
+    nyquist = n ÷ 2 + 1
+    alternating = iseven(n) && iszero(g.ik[1][nyquist])
+    odd = first(values)
+    even = alternating ? values[2] : odd
+    # A pure null input needs no FFT. Its range modes are exactly zero, even
+    # when the transform would leak a large constant or alternating component.
+    pure_null = all(i -> values[i] == (isodd(i) ? odd : even), eachindex(values))
+    spectrum = if pure_null
+        fill(zero(Complex{Rational{BigInt}}), n)
+    else
+        _empic1d_jump_transform(map(complex, values), g, false, meter)
+    end
+    spectrum[1] = complex(sum(values))
+    if alternating
+        spectrum[nyquist] = complex(sum(i -> isodd(i) ? values[i] : -values[i], eachindex(values)))
+    end
+    return spectrum
+end
+
+@inline _empic1d_jump_magnitude(value) = max(abs(real(value)), abs(imag(value)))
+
+function _empic1d_jump_admit(residual, scale, atol, rtol, what)
+    bound = atol + rtol * scale
+    residual <= bound || throw(ArgumentError("longitudinal charge jump failed $what admission"))
+    return (; residual, scale, bound)
+end
+
+function _empic1d_jump_range(
+    ik::Vector{Complex{T}},
+    charge::Vector{Complex{Rational{BigInt}}},
+    field::Vector{Complex{Rational{BigInt}}},
+    sign::Int,
+    atol::Rational{BigInt},
+    rtol::Rational{BigInt},
+    what::AbstractString,
+) where {T}
+    residual = scale = zero(Rational{BigInt})
+    for i in eachindex(ik, charge, field)
+        iszero(ik[i]) && continue
+        divergence = sign * _spectral_exact_complex(ik[i]) * field[i]
+        residual = max(residual, _empic1d_jump_magnitude(charge[i] - divergence))
+        scale = max(scale, _empic1d_jump_magnitude(charge[i]), _empic1d_jump_magnitude(divergence))
+    end
+    n = length(ik)
+    return _empic1d_jump_admit(residual / n, scale / n, atol, rtol, what)
+end
+
+function _empic1d_jump_null(
+    ik::Vector{Complex{T}},
+    delta::Vector{Complex{Rational{BigInt}}},
+    before::Vector{Complex{Rational{BigInt}}},
+    after::Vector{Complex{Rational{BigInt}}},
+    impulse::Vector{Complex{Rational{BigInt}}},
+    atol::Rational{BigInt},
+    rtol::Rational{BigInt},
+) where {T}
+    current_residual = field_residual = current_scale = field_scale = zero(Rational{BigInt})
+    n = length(ik)
+    modes = NamedTuple[]
+    for i in eachindex(ik, delta, before, after, impulse)
+        current_scale = max(current_scale, _empic1d_jump_magnitude(impulse[i]))
+        field_scale = max(
+            field_scale,
+            _empic1d_jump_magnitude(before[i]),
+            _empic1d_jump_magnitude(after[i]),
+        )
+        iszero(ik[i]) || continue
+        change = after[i] - before[i]
+        current_residual = max(current_residual, _empic1d_jump_magnitude(impulse[i]))
+        field_residual = max(field_residual, _empic1d_jump_magnitude(change))
+        push!(
+            modes,
+            (
+                index = i,
+                charge_delta = delta[i] / n,
+                field_delta = change / n,
+                impulse = impulse[i] / n,
+            ),
+        )
+    end
+    return (
+        modes = modes,
+        impulse = _empic1d_jump_admit(
+            current_residual / n, current_scale / n, atol, rtol, "null current",
+        ),
+        field = _empic1d_jump_admit(field_residual / n, field_scale / n, atol, rtol, "null field"),
+    )
+end
+
+"""
+    empic1d_charge_jump(g, electric_before, charge_before, charge_after;
+                        charge_atol=0, field_atol=0, rtol=64eps(T))
+
+Build the zero-duration longitudinal candidate for a represented charge
+transfer on a planar periodic Fourier grid. The input vectors hold the
+longitudinal field and total densities in grid precision `T`. The returned
+`impulse` has prescribed zero DC and excluded Fourier coefficients before
+physical-space materialization. The outgoing
+field is the once-rounded difference `electric_before - impulse`.
+
+Return detached inputs and candidate arrays, range-mode continuity and Gauss
+receipts, DC and excluded-mode observations, and exact signed field work and
+row materialization defects. The charge and field absolute tolerances have
+their respective physical units. Relative tolerance is applied to the largest
+represented component in the corresponding inventory. The function does not
+change input data or advance a clock. The grid's native FFT plans are used
+under the same execution policy as the planar solver.
+"""
+function empic1d_charge_jump(
+    g::FourierGrid{1,T},
+    electric_before::AbstractVector{T},
+    charge_before::AbstractVector{T},
+    charge_after::AbstractVector{T};
+    charge_atol::Real = zero(T),
+    field_atol::Real = zero(T),
+    rtol::Real = 64eps(T),
+) where {T<:Union{Float32,Float64}}
+    return _empic1d_charge_jump(
+        g,
+        electric_before,
+        charge_before,
+        charge_after,
+        charge_atol,
+        field_atol,
+        rtol,
+        nothing,
+    )
+end
+
+function _empic1d_charge_jump(
+    g::FourierGrid{1,T},
+    electric_before::AbstractVector{T},
+    charge_before::AbstractVector{T},
+    charge_after::AbstractVector{T},
+    charge_atol::Real,
+    field_atol::Real,
+    rtol::Real,
+    meter,
+) where {T<:Union{Float32,Float64}}
+    _boris_accuracy_mode() || throw(
+        ArgumentError("longitudinal charge jump requires nearest rounding and gradual underflow"),
+    )
+    n = only(g.n)
+    dx = only(g.dx)
+    ik = only(g.ik)
+    n > 0 &&
+        axes(ik, 1) == Base.OneTo(n) &&
+        axes(g.cbuf, 1) == Base.OneTo(n) &&
+        all(k -> isfinite(k) && iszero(real(k)), ik) &&
+        iszero(first(ik)) &&
+        isfinite(dx) &&
+        dx > zero(T) ||
+        throw(ArgumentError("longitudinal charge jump requires a finite planar Fourier operator"))
+    inputs = (electric_before, charge_before, charge_after)
+    all(a -> axes(a, 1) == Base.OneTo(n), inputs) ||
+        throw(DimensionMismatch("longitudinal charge jump arrays must match the planar grid"))
+    all(a -> all(isfinite, a), inputs) ||
+        throw(ArgumentError("longitudinal charge jump inputs must be finite"))
+    Q = _exact_rational
+    tolerances = map((charge_atol, field_atol, rtol)) do tolerance
+        value = _require_finite_nonnegative_real("longitudinal jump tolerance", tolerance, T)
+        isfinite(tolerance) && _stored_nonnegative(tolerance) &&
+            (iszero(tolerance) || !iszero(value)) ||
+            throw(ArgumentError("longitudinal jump tolerances must remain represented"))
+        Q(value)
+    end
+    charge_tol, field_tol, relative = tolerances
+    relative < 1 || throw(ArgumentError("longitudinal jump rtol must be below one"))
+
+    Ex0, rho0, rho1 = map(a -> copyto!(Vector{T}(undef, n), a), inputs)
+    delta = map((left, right) -> Q(right) - Q(left), rho0, rho1)
+    dc_change = sum(delta) / n
+    dc_scale = max(maximum(x -> abs(Q(x)), rho0), maximum(x -> abs(Q(x)), rho1))
+    dc = _empic1d_jump_admit(abs(dc_change), dc_scale, charge_tol, relative, "DC charge")
+    delta_hat = _empic1d_jump_spectrum(delta, g, meter)
+    density = map(eachindex(ik)) do i
+        iszero(ik[i]) && return zero(Complex{T})
+        mode = delta_hat[i]
+        value = complex(_from_exact(T, real(mode)), _from_exact(T, imag(mode)))
+        isfinite(value) ||
+            throw(ArgumentError("longitudinal jump charge spectrum cannot be stored"))
+        return value
+    end
+    ideal_impulse_hat = similar(density)
+    _empic1d_inverse_current_modes!(ideal_impulse_hat, density, ik, n, one(T))
+    all(isfinite, ideal_impulse_hat) ||
+        throw(ArgumentError("longitudinal jump impulse spectrum cannot be stored"))
+    inverse = _empic1d_jump_transform(
+        map(_spectral_exact_complex, ideal_impulse_hat), g, true, meter,
+    )
+    realness = _empic1d_jump_admit(
+        maximum(x -> abs(imag(x)), inverse),
+        maximum(x -> abs(real(x)), inverse),
+        field_tol,
+        relative,
+        "real impulse",
+    )
+    impulse = map(x -> _from_exact(T, real(x)), inverse)
+    all(isfinite, impulse) ||
+        throw(ArgumentError("longitudinal jump impulse cannot be stored"))
+    Ex1 = map(Ex0, impulse) do field, jump
+        return iszero(jump) ? field : _from_exact(T, Q(field) - Q(jump))
+    end
+    all(isfinite, Ex1) || throw(ArgumentError("longitudinal jump field cannot be stored"))
+
+    spectrum(a) = _empic1d_jump_spectrum(map(Q, a), g, meter)
+    I_hat, E0_hat, E1_hat = spectrum(impulse), spectrum(Ex0), spectrum(Ex1)
+    continuity = _empic1d_jump_range(
+        ik, delta_hat, I_hat, -1, charge_tol, relative, "range continuity",
+    )
+    gauss_before = _empic1d_jump_range(
+        ik, spectrum(rho0), E0_hat, 1, charge_tol, relative, "incoming electric Gauss",
+    )
+    gauss_after = _empic1d_jump_range(
+        ik, spectrum(rho1), E1_hat, 1, charge_tol, relative, "outgoing electric Gauss",
+    )
+    excluded = _empic1d_jump_null(ik, delta_hat, E0_hat, E1_hat, I_hat, field_tol, relative)
+
+    row_defect = map((left, right, jump) -> Q(right) - Q(left) + Q(jump), Ex0, Ex1, impulse)
+    midpoint = map((left, right) -> (Q(left) + Q(right)) / 2, Ex0, Ex1)
+    d = Q(dx)
+    used = d * sum(i -> Q(impulse[i]) * midpoint[i], eachindex(impulse))
+    field_before = d * _field_square_sum_exact((Ex0,)) / 2
+    field_after = d * _field_square_sum_exact((Ex1,)) / 2
+    field_change = field_after - field_before
+    field_defect = field_change + used
+    field_defect == d * sum(i -> row_defect[i] * midpoint[i], eachindex(row_defect)) ||
+        error("longitudinal jump work and electric materialization differ")
+    work = (; used, field_before, field_after, field_change, field_defect)
+    return (
+        electric_before = Ex0,
+        electric_after = Ex1,
+        charge_before = rho0,
+        charge_after = rho1,
+        charge_delta = delta,
+        impulse,
+        continuity,
+        gauss = (before = gauss_before, after = gauss_after),
+        dc_charge = (change = dc_change, admission = dc),
+        excluded,
+        realness,
+        row_defect,
+        work,
+    )
 end
 
 # ---------------------------------------------------------------- dimension-parametric EM PIC

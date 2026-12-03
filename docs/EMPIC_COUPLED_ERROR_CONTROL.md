@@ -209,9 +209,43 @@ boundary/backend intersections and measured resource acceptance remain open.
 Minimum/latest supported Julia acceptance runs on GitHub; no local numerical
 workload or unexecuted result is presented as a passing check by this guide.
 
+## D1 longitudinal charge-jump operator
+
+`HybridPlasmaPIC.empic1d_charge_jump(grid, Ex_before, rho_before, rho_after)`
+builds a detached candidate for a zero-duration change of represented total
+charge on a planar Float32/Float64 Fourier grid. The input field must satisfy
+range-mode electric Gauss with the incoming density. All input vectors and
+the grid FFT scratch remain untouched. The inverse shares its nonzero-mode
+quotient with the ordinary planar longitudinal current. The impulse has no
+physical duration or prescribed mean current. The operator uses the actual
+stored first-derivative multiplier, including its DC and Nyquist zeros.
+
+The result contains both stored density and field limits, an exact represented
+density delta, the represented current impulse, and its signed field work.
+`continuity` and `gauss` compare the actual rounded candidate with the input
+densities on nonzero derivative modes. Modal receipts use FFT coefficients
+divided by the cell count and the larger of the absolute real and imaginary
+components. DC charge change uses the exact stored density sums. `excluded`
+reports density change, field change and impulse on derivative-zero modes,
+including any permitted physical-space rounding leakage. A purely constant
+or even-grid alternating density stays out of the range exactly. `realness`
+checks the imaginary part before storing the impulse as a real vector.
+
+The optional `charge_atol` and `field_atol` have density and longitudinal field
+units. The dimensionless `rtol` defaults to `64eps(T)` for grid precision `T`.
+The returned residuals and their bounds describe admission. The work and
+electric row defects use the exact rationals of the stored operands. FFT
+transforms retain their native approximation. The range-protected spectral
+path admits finite representable modal and output inventories. Invalid
+charge balance, incoming Gauss, output continuity, or unrepresentable
+arithmetic rejects the candidate before publication.
+
+The call is available for an explicit supplied charge transfer. NGP side
+ownership, event localization and restart integration remain open.
+
 ## Planned D1 NGP event policy
 
-The first implementation should target periodic, nonrelativistic planar
+The first controller implementation should target periodic, nonrelativistic planar
 `EMPIC1D` on the existing CPU Float32/Float64 Fourier grid, with fixed
 population order and weights. Start with grids for which the stored spacing
 `d` is a power of two and `Q(L) = n Q(d)`. Require a representable coordinate
@@ -337,8 +371,8 @@ stored operands.
    assembly through that inventory, including nominal schedule sampling,
    source validation and the right-limit state used by the next interval.
    Keep the ordinary D1 shape and prior controller domains separate.
-2. Add the signed integrated-current operator at the longitudinal projection
-   owner. Reuse its effective Fourier derivative and range checks. Keep the
+2. Call `empic1d_charge_jump` from the event candidate to obtain the signed
+   integrated current and its effective Fourier range receipts. Keep the
    smooth current's sampled stages and pre-jump endpoint in the controller
    report. Record the jump snapshots and current impulse separately. The
    public finite-interval continuity observation must combine
