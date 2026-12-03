@@ -432,6 +432,32 @@ function empic1d_charge_jump(
     field_atol::Real = zero(T),
     rtol::Real = 64eps(T),
 ) where {T<:Union{Float32,Float64}}
+    return _empic1d_ngp_localized_jump(
+        g,
+        electric_before,
+        species,
+        localization,
+        background_charge,
+        neutralize,
+        charge_atol,
+        field_atol,
+        rtol,
+        nothing,
+    )
+end
+
+function _empic1d_ngp_localized_jump(
+    g::FourierGrid{1,T},
+    electric_before::AbstractVector{T},
+    species::AbstractVector{<:ParticleSet{1,T}},
+    localization::_EMPIC1DNGPLocalization{T},
+    background_charge,
+    neutralize,
+    charge_atol,
+    field_atol,
+    rtol,
+    meter,
+) where {T<:Union{Float32,Float64}}
     phase = localization.phase
     isequal(phase.geometry, (n = g.n, L = g.L, dx = g.dx)) ||
         throw(ArgumentError("localized planar NGP jump grid differs"))
@@ -454,17 +480,18 @@ function empic1d_charge_jump(
             ArgumentError("localized planar NGP jump particles differ from the accepted endpoint"),
         )
     end
-    return empic1d_charge_jump(
+    return _empic1d_ngp_charge_jump(
         g,
         electric_before,
         species,
         phase.owners_before,
-        localization.crossings;
-        mobile = phase.mobile,
+        localization.crossings,
+        phase.mobile,
         background_charge,
         neutralize,
         charge_atol,
         field_atol,
         rtol,
+        meter,
     )
 end

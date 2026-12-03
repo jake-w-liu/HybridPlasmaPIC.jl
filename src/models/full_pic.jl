@@ -2674,11 +2674,44 @@ function empic1d_charge_jump(
     field_atol::Real = zero(T),
     rtol::Real = 64eps(T),
 ) where {T<:Union{Float32,Float64}}
+    return _empic1d_ngp_charge_jump(
+        g,
+        electric_before,
+        species,
+        owners,
+        crossings,
+        mobile,
+        background_charge,
+        neutralize,
+        charge_atol,
+        field_atol,
+        rtol,
+        nothing,
+    )
+end
+
+_empic1d_ngp_charge_visits!(::Nothing, species, crossings::Int = 0) = nothing
+
+function _empic1d_ngp_charge_jump(
+    g::FourierGrid{1,T},
+    electric_before::AbstractVector{T},
+    species::AbstractVector{<:ParticleSet{1,T}},
+    owners,
+    crossings,
+    mobile,
+    background_charge,
+    neutralize,
+    charge_atol,
+    field_atol,
+    rtol,
+    meter,
+) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() ||
         throw(ArgumentError("planar NGP events require nearest rounding and gradual underflow"))
     axes(mobile, 1) == Base.OneTo(length(species)) ||
         throw(DimensionMismatch("planar NGP mobility rows differ from the particle inventory"))
     background = _require_finite_real("planar NGP event background", background_charge, T)
+    _empic1d_ngp_charge_visits!(meter, species, length(crossings))
     inventory = _empic1d_ngp_inventory(species, owners, g, background)
     following = map(copy, inventory.nodes)
     delta = fill(zero(Rational{BigInt}), only(g.n))
@@ -2702,7 +2735,9 @@ function empic1d_charge_jump(
     target = neutralize ? zero(Rational{BigInt}) : sum(inventory.charge)
     rho0 = _empic1d_ngp_materialize(T, inventory.charge, target)
     rho1 = _empic1d_ngp_materialize(T, inventory.charge + delta, target)
-    jump = empic1d_charge_jump(g, electric_before, rho0, rho1; charge_atol, field_atol, rtol)
+    jump = _empic1d_charge_jump(
+        g, electric_before, rho0, rho1, charge_atol, field_atol, rtol, meter,
+    )
     return merge(
         jump,
         (

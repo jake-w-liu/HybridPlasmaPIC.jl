@@ -287,8 +287,44 @@ duration, use the plan's Heun positions and call
 The overload checks the actual identities, exact represented weights,
 planar velocities and accepted coordinates. It then checks the outgoing
 longitudinal signs and calls the grouped jump. Side ownership changes
-only in the detached output of that operation. The public full-time
-controller still needs to consume and replay these two operations.
+only in the detached output of that operation.
+
+## One-sided smooth NGP candidate
+
+`HybridPlasmaPIC.empic1d_ngp_trial(grid, species, owners, fields, horizon, proposal)`
+runs one complete candidate, through the selected smooth horizon and any
+simultaneous crossing at its end. Give `fields = (Ex=Ex, Ey=Ey, Bz=Bz)`
+at the common full-time origin with incoming Gauss already satisfied.
+Use the same closed tolerance and work proposal as the projected pair, with
+`domain=:ngp_planar_one_sided_v1`. Provide `nothing` as the initial owner
+inventory or reuse a returned `phase.owners`. The operation leaves input
+particles, fields and node owners intact, using the solver's usual FFT
+scratch during the smooth field map.
+
+Both force evaluations gather Ex, Ey and Bz from the same incoming owner.
+The Euler predictor supplies its actual stage velocity even if its virtual
+position extends across a cut. The high branch consumes the localized Heun
+position. Both smooth charge arrays are identical and the longitudinal
+current is exactly constant in space, with the represented physical mean
+from the stage sum `Σ q w v_x/L`. The transverse moment
+`Σ_{node} q w v_y/d` uses the same owner at each stage and the existing
+Nyquist suppression. The controller's Maxwell map, relative embedded
+position, velocity and field norms, and exact work accounting admit the
+positive smooth segment.
+
+The result contains the location plan, incoming constraint, a `smooth`
+receipt, a separate `jump` receipt when present and a detached outgoing
+`phase` with particles, full-time fields, represented charge, owners and
+clock. The smooth receipt retains the consumed DC current and exact zero
+range continuity residual. The positive-time and impulse work remain
+visible separately. Combined `work` accounts for the signed impulse,
+the represented change of field energy and its materialization defect. An
+immediate event consumes no smooth duration or time advance. A trial
+failure throws with the entire input intact. Localization evaluations,
+current stages, FFT calls and retained report inventory are bounded.
+
+The one-shot operation consumes a supplied horizon. Integration into the
+persistent macro calendar, automatic retries and raw/archive replay remain open.
 
 ## Planned D1 NGP event policy
 
@@ -453,6 +489,6 @@ stored operands.
 The existing NGP controller guard remains in force. The smooth controller
 owns one finite-duration continuity row and validates its ending charge
 through ordinary shape deposition. The explicit batch operator provides a
-separate zero-time transition. The controller still needs to call the
-localizer on its owned smooth state and consume and replay the resulting
-one-sided ownership and impulses.
+separate zero-time transition and the one-shot trial exercises both phases.
+The persistent controller still needs to schedule, publish and replay these
+owned smooth and event states through a complete macro boundary.

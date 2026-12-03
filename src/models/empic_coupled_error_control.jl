@@ -100,6 +100,9 @@ mutable struct _EMPICCoupledMeter
     report_cells::Int
     continuity::Union{Nothing,NamedTuple}
 end
+
+include("empic_ngp_smooth.jl")
+
 struct _EMPICCoupledReject <: Exception
     reason::Symbol
     stage::Symbol
@@ -172,12 +175,16 @@ function _ec_mode(::Type{T}) where {T}
         throw(ArgumentError("coupled control requires nearest rounding and gradual underflow"))
     return nothing
 end
-function _ec_control(proposal, ::Type{T}) where {T}
+function _ec_control(
+    proposal,
+    ::Type{T},
+    domain::Symbol = :cic_tsc_continuous_v1,
+) where {T}
     proposal isa NamedTuple && keys(proposal) == _EC_CONTROL_KEYS ||
         throw(ArgumentError("coupled error_control requires the closed projected-pair proposal"))
     proposal.pair === :projected_euler_heun_v1 &&
         proposal.metric === :component_max_v1 &&
-        proposal.domain === :cic_tsc_continuous_v1 ||
+        proposal.domain === domain ||
         throw(ArgumentError("unsupported coupled pair/metric/domain"))
     roles = (:x, :v, :E, :B, :clock)
     for name in (:atol, :rtol)
@@ -444,7 +451,7 @@ function _ec_correct!(stage::EMPIC1D, raw, h, meter, which)
     all(a -> all(isfinite, a), (stage.Jx, stage.Jy)) || _ec_reject(:nonfinite_current, which)
     return nothing
 end
-function _ec_force!(stage, species, mobile, H, meter, radiation = nothing)
+function _ec_force!(stage, species, mobile, H, meter, radiation = nothing; owners = nothing)
     rows = Union{Nothing,NamedTuple}[]
     for (i, ps) in enumerate(species)
         if !mobile[i]
@@ -452,7 +459,11 @@ function _ec_force!(stage, species, mobile, H, meter, radiation = nothing)
             continue
         end
         _ec_charge!(meter, :force_evals, nparticles(ps))
-        _empic_collection_gather!(stage, ps; initial = true)
+        if owners === nothing
+            _empic_collection_gather!(stage, ps; initial = true)
+        else
+            _empic1d_ngp_gather!(stage, ps, owners[i])
+        end
         T = eltype(ps)
         E, B = if stage isa EMPIC
             map(copy, stage.Ep), map(copy, stage.Bp)
@@ -987,9 +998,11 @@ function _ec_pair!(
     control,
     meter::Union{Nothing,_EMPICCoupledMeter};
     radiation = nothing,
+    ngp::Union{Nothing,_EMPIC1DNGPChart} = nothing,
 )
     meter === nothing && throw(ArgumentError("coupled pair requires an active work meter"))
     meter = meter::_EMPICCoupledMeter
+    ngp === nothing || _empic1d_ngp_trial_context(stage, ngp, mobile, h, radiation)
     T = eltype(stage.rho_n)
     D = length(stage.g.n)
     H = _exact_rational(h)
@@ -997,16 +1010,17 @@ function _ec_pair!(
     _ec_charge!(meter, :trials, 1)
     _ec_restore_fields!(stage, origin_fields)
     rho0 = similar(stage.rho_n)
-    _ec_source!(rho0, stage, origin_species, target, meter)
+    _ec_trial_source!(rho0, stage, origin_species, target, meter, ngp)
     isequal(rho0, origin_fields.rho_np1) ||
         throw(ArgumentError("coupled origin charge differs from its committed source"))
-    force0 = _ec_force!(stage, origin_species, mobile, H, meter, radiation)
-    raw0 = _ec_current!(stage, origin_species, mobile, meter)
+    owners = ngp === nothing ? nothing : ngp.plan.phase.owners_before
+    force0 = _ec_force!(stage, origin_species, mobile, H, meter, radiation; owners)
+    raw0 = _ec_trial_current!(stage, origin_species, mobile, meter, ngp)
     derivatives0 = _ec_derivatives!(stage, meter)
     low = _ec_new_stage(stage)
     _ec_restore_fields!(low, origin_fields)
     low_species = _ec_copy_species(origin_species, Val(D), T)
-    low_lift = _ec_particle_branch!(
+    low_lift = _ec_trial_particle_branch!(
         low_species,
         origin_species,
         nothing,
@@ -1016,10 +1030,11 @@ function _ec_pair!(
         mobile,
         h,
         :low,
+        ngp,
     )
     copyto!(low.rho_n, rho0)
-    _ec_source!(low.rho_np1, low, low_species, target, meter)
-    _ec_correct!(low, raw0, h, meter, :low)
+    _ec_trial_source!(low.rho_np1, low, low_species, target, meter, ngp)
+    _ec_trial_current_projection!(low, raw0, h, meter, :low, ngp)
     _empic_full_time_field_update!(low, origin_fields, (derivatives0,), (one(_EMPICCoupledQ),), h)
     all(
         a -> all(isfinite, a),
@@ -1029,9 +1044,9 @@ function _ec_pair!(
     cl = _ec_observed_constraint_norm(constraint_low, origin_fields, low, low, control)
     max(cl.electric, cl.magnetic) <= 1 ||
         _ec_reject(:field_constraint, :low, 0, 0, max(cl.electric, cl.magnetic))
-    continuity_low = _ec_continuity(low, h, meter)
-    force1 = _ec_force!(low, low_species, mobile, H, meter, radiation)
-    raw1 = _ec_current!(low, low_species, mobile, meter)
+    continuity_low = _ec_trial_continuity(low, h, meter, ngp)
+    force1 = _ec_force!(low, low_species, mobile, H, meter, radiation; owners)
+    raw1 = _ec_trial_current!(low, low_species, mobile, meter, ngp)
     derivatives1 = _ec_derivatives!(low, meter)
     # Gathering/current scratch cannot replace the low branch's consumed current.
     low_snapshot = _ec_snapshot(low, low_species)
@@ -1043,7 +1058,7 @@ function _ec_pair!(
         )
     end
     high_species = _ec_copy_species(origin_species, Val(D), T)
-    high_lift = _ec_particle_branch!(
+    high_lift = _ec_trial_particle_branch!(
         high_species,
         origin_species,
         low_species,
@@ -1053,11 +1068,12 @@ function _ec_pair!(
         mobile,
         h,
         :high,
+        ngp,
     )
     rawhigh = _ec_average_current(raw0, raw1, T)
     copyto!(stage.rho_n, rho0)
-    _ec_source!(stage.rho_np1, stage, high_species, target, meter)
-    _ec_correct!(stage, rawhigh, h, meter, :high)
+    _ec_trial_source!(stage.rho_np1, stage, high_species, target, meter, ngp)
+    _ec_trial_current_projection!(stage, rawhigh, h, meter, :high, ngp)
     weights = (BigInt(1) // BigInt(2), BigInt(1) // BigInt(2))
     stages = (derivatives0, derivatives1)
     _empic_full_time_field_update!(stage, origin_fields, stages, weights, h)
@@ -1066,7 +1082,7 @@ function _ec_pair!(
         (_empic_event_E(stage)..., _empic_event_B(stage)..., _empic_event_J(stage)...),
     ) || _ec_reject(:nonfinite_field, :high)
     constraint_high = _ec_constraint(stage, meter)
-    continuity_high = _ec_continuity(stage, h, meter)
+    continuity_high = _ec_trial_continuity(stage, h, meter, ngp)
     lifts = (low = low_lift, high = high_lift)
     nx, nv = _ec_particle_norm(
         origin_species,
@@ -1151,13 +1167,13 @@ function _ec_pair!(
             forces = force0,
             raw = raw0,
             derivatives = derivatives0,
-            stencil = [_ec_stencil_receipt(ps, stage.g, stage.shape) for ps in origin_species],
+            stencil = _ec_trial_stencils(stage, origin_species, ngp),
         ),
         stage1 = (
             forces = force1,
             raw = raw1,
             derivatives = derivatives1,
-            stencil = [_ec_stencil_receipt(ps, stage.g, stage.shape) for ps in low_species],
+            stencil = _ec_trial_stencils(stage, low_species, ngp),
         ),
         raw_effective = rawhigh,
         lifts = lifts,
