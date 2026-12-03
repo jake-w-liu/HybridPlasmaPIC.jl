@@ -327,6 +327,8 @@ function adaptive_yee_gather_electric(
     return _ayc_orbit_fields(coupling, values, nothing, path).electric
 end
 
+_ayc_path_fraction(seam, piece) = (last(seam) - first(seam)) * (last(piece) - first(piece))
+
 function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajectory)
     a, b = path.start, path.finish
     if a == b
@@ -346,8 +348,8 @@ function _ayc_orbit_fields(coupling, electric, magnetic, path::AdaptiveYeeTrajec
     electric_average = Ref(zeros3)
     magnetic_average = Ref(zeros3)
     line_integral = Ref(zero(_CompositeQ))
-    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece
-        fraction = (last(seam) - first(seam)) * (last(piece) - first(piece))
+    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece, _
+        fraction = _ayc_path_fraction(seam, piece)
         midpoint_weights = map((x, y) -> (x + y) / 2, left, right)
         if electric !== nothing
             local_edges = map(row -> _ayt_incidence_sum(row, electric), tet.edges)
@@ -416,20 +418,20 @@ end
 
 function _ayc_each_segment(f, coupling, x, y)
     x == y && return nothing
-    pieces = Tuple{_CompositeQ,_CompositeQ,_AycTetrahedron}[]
+    pieces = Tuple{_CompositeQ,_CompositeQ,_AycTetrahedron,Int}[]
     for cell in _camr_segment(coupling.mesh, x, y), tet in coupling.tetrahedra[cell]
         interval = _ayc_clip(tet, x, y)
-        interval === nothing || push!(pieces, (interval..., tet))
+        interval === nothing || push!(pieces, (interval..., tet, cell))
     end
     sort!(pieces; by = first, alg = Base.Sort.MergeSort)
     covered = zero(_CompositeQ)
-    for (lo, hi, tet) in pieces
+    for (lo, hi, tet, cell) in pieces
         hi <= covered && continue
         lo <= covered ||
             throw(ArgumentError("adaptive Yee trajectory has an uncovered fan interval"))
         a = _ayc_barycentric(tet, _ayc_lerp(x, y, covered))
         b = _ayc_barycentric(tet, _ayc_lerp(x, y, hi))
-        f(tet, a, b, (covered, hi))
+        f(tet, a, b, (covered, hi), cell)
         covered = hi
         covered == 1 && break
     end
@@ -459,7 +461,7 @@ end
 
 function _ayc_edge_integral(coupling, values, x, y)
     total = Ref(zero(_CompositeQ))
-    _ayc_each_segment(coupling, x, y) do tet, a, b, _
+    _ayc_each_segment(coupling, x, y) do tet, a, b, _piece, _cell
         local_edges = map(row -> _ayt_incidence_sum(row, values), tet.edges)
         total[] += _ayc_piece_edge_integral(a, b, local_edges)
     end
@@ -498,17 +500,39 @@ function _ayc_each_lifted_segment(f, coupling, a, b, lengths, periodic)
         end
         x = map(-, _ayc_lerp(a, b, lo), shift)
         y = map(-, _ayc_lerp(a, b, hi), shift)
-        _ayc_each_segment(coupling, x, y) do tet, left, right, piece
-            f(tet, left, right, (lo, hi), piece)
+        _ayc_each_segment(coupling, x, y) do tet, left, right, piece, cell
+            f(tet, left, right, (lo, hi), piece, cell)
         end
     end
     return nothing
 end
 
 function _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
-    return _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, x, y, _seam, _piece
+    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, x, y, _seam, _piece, _cell
         _ayc_deposit_piece!(impulse, tet, x, y, q)
     end
+    return nothing
+end
+
+function _ayc_lifted_residence_current!(impulse, leaf_charge, coupling, a, b, q, lengths, periodic)
+    if a == b
+        leaf_charge[_camr_locate(coupling.mesh, a)] += q
+        return nothing
+    end
+    covered = Ref(zero(_CompositeQ))
+    _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, x, y, seam, piece, cell
+        fraction = _ayc_path_fraction(seam, piece)
+        fraction > 0 ||
+            throw(ArgumentError("adaptive Yee path residence requires positive piece fractions"))
+        covered[] += fraction
+        if !iszero(q)
+            _ayc_deposit_piece!(impulse, tet, x, y, q)
+            leaf_charge[cell] += q * fraction
+        end
+    end
+    covered[] == 1 ||
+        throw(ArgumentError("adaptive Yee path residence fractions do not sum to one"))
+    return nothing
 end
 
 _ayc_canonical_endpoint(b, lengths, periodic) =
@@ -526,6 +550,10 @@ function adaptive_yee_deposit_current(
     paths::AbstractVector{AdaptiveYeeTrajectory};
     stationary_charge = nothing,
 )
+    return _ayc_deposit_current(coupling, paths, stationary_charge, nothing)
+end
+
+function _ayc_deposit_current(coupling, paths, stationary_charge, leaf_charge)
     topology = coupling.topology
     count = length(topology.vertices)
     before =
@@ -540,11 +568,18 @@ function adaptive_yee_deposit_current(
         if iszero(q)
             _camr_locate(coupling.mesh, a)
             _camr_locate(coupling.mesh, endpoint)
-            continue
+            leaf_charge === nothing && continue
+        else
+            _ayc_nodal_charge!(before, coupling, a, q)
+            _ayc_nodal_charge!(after, coupling, endpoint, q)
         end
-        _ayc_nodal_charge!(before, coupling, a, q)
-        _ayc_nodal_charge!(after, coupling, endpoint, q)
-        _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
+        if leaf_charge === nothing
+            _ayc_lifted_segment_current!(impulse, coupling, a, b, q, lengths, periodic)
+        else
+            _ayc_lifted_residence_current!(
+                impulse, leaf_charge, coupling, a, b, q, lengths, periodic,
+            )
+        end
     end
     return AdaptiveYeeCurrent(topology, before, after, impulse)
 end

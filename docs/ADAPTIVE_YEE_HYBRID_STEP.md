@@ -21,8 +21,9 @@ macrocharge.
 
 Prescribe `nq` as a strictly positive finite scalar or one intensive value
 per canonical leaf. That density is held fixed and is independent of the
-extensive nodal charge the step deposits. The scope is one pure step with
-the ideal Hall closure given below.
+extensive nodal charge the step deposits. The
+[`AdaptiveYeePathIonDensity` policy](ADAPTIVE_YEE_PATH_ION_DENSITY.md) instead
+derives leaf densities from the trajectories in each coupled trial.
 
 ## Coupled midpoint equations
 
@@ -45,7 +46,7 @@ winding. The step validates the shared field arrays once per coupled
 evaluation and uses the same orbit solver as the single-ion entry point.
 Deposit those trajectories with `adaptive_yee_deposit_current`
 and divide the resulting weak edge impulse by `h` to obtain the weak ion
-current rate `w_i`. Use that rate, `b_mid` and the prescribed density in the
+current rate `w_i`. Use that rate, `b_mid` and the trial density in the
 [adaptive Hall row](ADAPTIVE_YEE_HALL_INDUCTION.md#compatible-field-equation)
 to obtain the exact ideal edge field `e_ideal` and face tendency
 `f_B = -C e_ideal`. The next trial stores `e_ideal` at mesh precision.

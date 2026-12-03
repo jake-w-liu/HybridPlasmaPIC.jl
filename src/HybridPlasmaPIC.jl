@@ -169,6 +169,7 @@ include("coupling/adaptive_yee_current.jl")
 include("coupling/adaptive_yee_magnetic.jl")
 include("coupling/adaptive_yee_ion_orbit.jl")
 include("fields/adaptive_yee_hall_induction.jl")
+include("fields/adaptive_yee_path_ion_density.jl")
 include("fields/adaptive_yee_hybrid_step.jl")
 include("models/adaptive_yee_hybrid_pic.jl")
 include("models/adaptive_yee_empic.jl")
@@ -629,7 +630,7 @@ export AdaptiveYeeCoupling,
     AdaptiveYeeTrajectory, adaptive_yee_deposit_current, adaptive_yee_gather_electric
 export adaptive_yee_gather_magnetic, adaptive_yee_ion_orbit
 export AdaptiveYeeHallInduction, adaptive_yee_hall_induction, adaptive_yee_hall_midpoint
-export adaptive_yee_hybrid_step
+export AdaptiveYeePathIonDensity, adaptive_yee_hybrid_step
 export AdaptiveYeeHybridPIC, adaptive_yee_hybrid_state
 export AdaptiveYeeEMPIC, adaptive_yee_particles
 export YeeColdElectronFluid, yee_cold_electron_diagnostics, yee_fluid_ions

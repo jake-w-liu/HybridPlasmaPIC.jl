@@ -192,9 +192,11 @@ The receipt also includes `iterations`, `spatial_evaluations`,
 The [fixed-topology coupled step](ADAPTIVE_YEE_HYBRID_STEP.md) uses the
 accepted particle paths for both the current and field gather and
 recomputes charge continuity, the nonlinear residuals and work before
-returning. The [persistent model](ADAPTIVE_YEE_HYBRID_PIC.md) advances
-the same fixed configuration and provides checkpoint and archive restart.
-Evolving density, electron closures, boundary policies and regridding remain open.
+returning. Both the coupled step and the
+[persistent model](ADAPTIVE_YEE_HYBRID_PIC.md) admit density from
+[live ion paths](ADAPTIVE_YEE_PATH_ION_DENSITY.md) on the fixed periodic mesh.
+The persistent model supports checkpoint and archive restart. Additional
+electron closures, boundary policies and regridding remain open.
 
 ## Qualification
 

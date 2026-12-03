@@ -21,6 +21,10 @@ const _AYHYMPrevious{T} = @NamedTuple{
     magnetic::Vector{_CompositeQ}, ions::Vector{_AdaptiveYeeHybridIon{T}},
 }
 
+const _AYHYMDensity = @NamedTuple{
+    ion_charge_density::Vector{_CompositeQ}, live_leaf_charge::Vector{_CompositeQ},
+}
+
 const _AYHYMReceipt{T} = @NamedTuple{
     dt::T,
     iterations::Int,
@@ -57,6 +61,7 @@ struct _AdaptiveYeeHybridPhase{T}
     current::_AYHYMCurrent
     receipt::Union{Nothing,_AYHYMReceipt{T}}
     previous::Union{Nothing,_AYHYMPrevious{T}}
+    density::Union{Nothing,_AYHYMDensity}
 end
 
 """
@@ -65,14 +70,15 @@ end
                          max_iterations, max_orbit_iterations)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fixed fully
-periodic mesh. Prescribed ion charge density and all solve controls remain
-fixed. Advance via `step!(model)` at the represented interval `dt`. Read a
-detached accepted state with `adaptive_yee_hybrid_state(model)`.
+periodic mesh. Supply a fixed charge density or an
+[`AdaptiveYeePathIonDensity`](@ref) policy. Advance via `step!(model)`
+at the represented interval `dt`. Read a detached accepted state with
+`adaptive_yee_hybrid_state(model)`.
 """
-struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},C<:AdaptiveYeeCoupling{T}}
+struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},C<:AdaptiveYeeCoupling{T},N}
     _operator::AdaptiveYeeHallInduction{T}
     _coupling::C
-    _density::Vector{_CompositeQ}
+    _density::N
     _controls::_AYHYMControls
     dt::T
     _phase::Base.RefValue{_AdaptiveYeeHybridPhase{T}}
@@ -83,10 +89,16 @@ function _ayhym_duration(::Type{T}, dt::_AycScalar) where {T}
     isfinite(dt) && dt >= 0 ||
         throw(ArgumentError("adaptive Yee hybrid model requires finite nonnegative dt"))
     iszero(dt) && return zero(T)
-    stored = _from_exact(T, _exact_rational(dt))
+    stored = dt isa T ? dt : _from_exact(T, _exact_rational(dt))
     isfinite(stored) && stored > 0 ||
         throw(ArgumentError("adaptive Yee hybrid model dt is outside represented range"))
     return stored
+end
+
+_ayhym_density(profile, count) = _amv_leaf_values(profile, count, "ion charge density")
+
+function _ayhym_density(policy::AdaptiveYeePathIonDensity, count)
+    return AdaptiveYeePathIonDensity(_ayhy_path_background(policy.background, count))
 end
 
 function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
@@ -100,6 +112,11 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
     ]
     deposited = solved.current
     current = (; deposited.charge_before, deposited.charge_after, deposited.impulse)
+    density = if hasproperty(solved, :ion_charge_density)
+        (; solved.ion_charge_density, solved.live_leaf_charge)
+    else
+        nothing
+    end
     return _AdaptiveYeeHybridPhase{T}(
         time,
         step,
@@ -110,6 +127,7 @@ function _ayhym_phase(time::T, step::Int, solved, previous) where {T}
         current,
         step == 0 ? nothing : solved.receipt,
         previous,
+        density,
     )
 end
 
@@ -133,11 +151,7 @@ function AdaptiveYeeHybridPIC(
     stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
     coupling = AdaptiveYeeCoupling(mesh)
     operator = AdaptiveYeeHallInduction{T}(coupling)
-    density = _amv_leaf_values(
-        ion_charge_density,
-        length(operator.topology.addresses),
-        "ion charge density",
-    )
+    density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
     initial = adaptive_yee_hybrid_step(
         operator,
         coupling,
@@ -161,7 +175,7 @@ function AdaptiveYeeHybridPIC(
         max_orbit_iterations = Int(max_orbit_iterations),
     )
     phase = _ayhym_phase(zero(T), 0, initial, nothing)
-    return AdaptiveYeeHybridPIC{T,typeof(coupling)}(
+    return AdaptiveYeeHybridPIC{T,typeof(coupling),typeof(density)}(
         operator, coupling, density, controls, stored_dt, Ref(phase), Threads.Atomic{Bool}(false),
     )
 end
@@ -210,8 +224,11 @@ function step!(model::AdaptiveYeeHybridPIC{T}, dt::_AycScalar = model.dt) where 
     end
 end
 
-_ayhym_phase_data(s) =
-    (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
+function _ayhym_phase_data(s)
+    state = (; s.time, s.step, s.magnetic, s.electric, s.ions, s.paths, s.current, s.receipt)
+    density = s.density
+    return density === nothing ? state : (; state..., density...)
+end
 
 """Return a detached snapshot of the accepted fields, ions, charge and signed work."""
 function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)

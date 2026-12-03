@@ -43,6 +43,7 @@ function _ayhy_move_and_deposit(
     electric::Vector{_CompositeQ},
     magnetic::Vector{_CompositeQ},
     ions,
+    density,
     controls,
 )
     # The trial midpoint, zero-step input copy and electric conversion are
@@ -55,23 +56,24 @@ function _ayhy_move_and_deposit(
         return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
     end
     paths = AdaptiveYeeTrajectory[orbit.trajectory for orbit in orbits]
-    current = adaptive_yee_deposit_current(coupling, paths)
-    return orbits, current
+    return orbits, _ayhy_deposit_density(coupling, paths, density)
 end
 
-function _ayhy_trial(operator, coupling, before, ions, electric, inverse_density, controls)
+function _ayhy_trial(operator, coupling, before, ions, electric, density, controls)
     topology = operator.topology
     h = controls.h
     exact_electric = map(_exact_rational, electric)
     increment = -h * adaptive_yee_curl(topology, exact_electric)
     magnetic = before + increment
     midpoint = (before + magnetic) / 2
-    orbits, current = _ayhy_move_and_deposit(coupling, exact_electric, midpoint, ions, controls)
+    orbits, deposited =
+        _ayhy_move_and_deposit(coupling, exact_electric, midpoint, ions, density, controls)
+    current = deposited.current
 
     # Use the original weak-current Hall row on the very same accepted paths.
     rate = current.impulse / h
     ion_current = _ayhi_reconstruct_ion_current(operator, rate)
-    hall = _ayhi_induction(operator, midpoint, inverse_density, nothing, ion_current)
+    hall = _ayhi_induction(operator, midpoint, deposited.inverse_density, nothing, ion_current)
     edge_residual = exact_electric - hall.electric
     face_residual = increment - h * hall.magnetic_rate
     return (;
@@ -83,6 +85,7 @@ function _ayhy_trial(operator, coupling, before, ions, electric, inverse_density
         exact_electric,
         edge_residual,
         face_residual,
+        deposited.density_result,
     )
 end
 
@@ -205,7 +208,7 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
             accepted.face_residual === nothing ? nothing : _ayhi_maxabs(accepted.face_residual),
         work...,
     )
-    return (;
+    result = (;
         electric,
         accepted.magnetic,
         ions = final_ions,
@@ -213,6 +216,8 @@ function _ayhy_result(operator, before, ions, electric, accepted, dt, h, iterati
         current,
         receipt,
     )
+    accepted.density_result === nothing && return result
+    return (; result..., accepted.density_result...)
 end
 
 """
@@ -222,8 +227,9 @@ end
 
 Return one coupled ideal Hall and nonrelativistic ion step on matching fixed,
 fully periodic adaptive Yee complexes. Provide one-based ion records
-`(position, velocity, charge, mass)` in mesh precision and strictly positive
-prescribed charge density. The four absolute tolerances have electric line
+`(position, velocity, charge, mass)` in mesh precision. Pass strictly positive
+prescribed charge density or `AdaptiveYeePathIonDensity` for a positive
+background plus live ion path residence. The four tolerances have electric line
 integral, magnetic flux, length and speed units, respectively. Return
 detached stored ions and electric edge values, exact magnetic fluxes, the
 accepted orbits and deposited current, and the signed exact work receipt.
@@ -270,26 +276,28 @@ function adaptive_yee_hybrid_step(
     )
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
-    inverse_density = _ayhi_inverse_density(operator, ion_charge_density)
+    density = _ayhy_prepare_density(operator, ion_charge_density)
     input = _ayhy_ions(coupling, ions, T)
     electric = zeros(T, length(operator.topology.edges))
     if iszero(h)
         exact_electric = map(_exact_rational, electric)
-        orbits, current = _ayhy_move_and_deposit(
+        orbits, deposited = _ayhy_move_and_deposit(
             coupling,
             exact_electric,
             before,
             input,
+            density,
             orbit_controls,
         )
         accepted = (;
             magnetic = before,
             orbits,
-            current,
+            deposited.current,
             hall = nothing,
             exact_electric,
             edge_residual = nothing,
             face_residual = nothing,
+            deposited.density_result,
         )
         return _ayhy_result(
             operator, before, input, electric, accepted, stored_dt, h, 0, tolerances,
@@ -305,7 +313,7 @@ function adaptive_yee_hybrid_step(
             before,
             input,
             electric,
-            inverse_density,
+            density,
             orbit_controls,
         )
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
@@ -315,7 +323,7 @@ function adaptive_yee_hybrid_step(
                 before,
                 input,
                 electric,
-                inverse_density,
+                density,
                 orbit_controls,
             )
             _ayhy_within_tolerances(accepted, edge_tolerance, face_tolerance) ||
