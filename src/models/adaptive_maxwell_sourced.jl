@@ -376,10 +376,10 @@ function _ams_verify_gauss(
     new_q,
 )
     hodge = field._hodge
-    cells = axes(exact_e, 1)
-    axes(old_e, 1) == cells ||
+    edges = axes(exact_e, 1)
+    axes(old_e, 1) == edges ||
         throw(DimensionMismatch("adaptive Maxwell electric cochain axes differ"))
-    delta = _CompositeQ[exact_e[i] - old_e[i] for i in cells]
+    delta = _CompositeQ[exact_e[i] - old_e[i] for i in edges]
     difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, delta))
     all(
         i -> !hodge.free_vertices[i] || difference[i] == new_q[i] - old_q[i],
