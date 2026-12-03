@@ -89,6 +89,30 @@ mutable struct _IonizingESRecoilNeutral{T}
     const candidate_rng::Random.Xoshiro
     last::_IonizingESElasticExchange
     total::_IonizingESElasticExchange
+
+    function _IonizingESRecoilNeutral(
+        nσ::T,
+        mass::T,
+        velocity::NTuple{3,T},
+        inventory::_IonizingESQ,
+        cross_section::T,
+        thermal_energy::_IonizingESQ,
+        rng::Random.Xoshiro,
+    ) where {T}
+        empty = _zero_ionizing_es_elastic_exchange()
+        return new{T}(
+            nσ,
+            mass,
+            velocity,
+            inventory,
+            cross_section,
+            thermal_energy,
+            deepcopy(rng),
+            deepcopy(rng),
+            empty,
+            empty,
+        )
+    end
 end
 
 function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) where {T}
@@ -134,20 +158,8 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     rate = _from_exact(T, Q(stock) * Q(cross_section) / prod(Q, lengths))
     isfinite(rate) && rate > 0 ||
         throw(ArgumentError("elastic neutral density times cross section must be represented"))
-    empty = _zero_ionizing_es_elastic_exchange()
-    bath = _IonizingESRecoilNeutral(
-        rate,
-        mass,
-        velocity,
-        Q(stock),
-        cross_section,
-        Q(thermal),
-        deepcopy(rng),
-        deepcopy(rng),
-        empty,
-        empty,
-    )
-    _ionizing_es_recoil_parameters(bath, empty)
+    bath = _IonizingESRecoilNeutral(rate, mass, velocity, Q(stock), cross_section, Q(thermal), rng)
+    _ionizing_es_recoil_parameters(bath, bath.total)
     return bath
 end
 
@@ -1017,9 +1029,13 @@ function _ionizing_es_react!(st::IonizingElectrostaticPIC{D,T}, work, h, rate, b
     consumed = _exact_float_sum(newborn_e.weight)
     consumed <= st.initial_neutral - st.total.neutral ||
         throw(ArgumentError("ionization batch exceeds the remaining neutral inventory"))
-    debit =
-        history === nothing ? nothing :
+    debit = if history === nothing
+        nothing
+    else
+        batch isa _IonizationStreamBatch ||
+            throw(ArgumentError("ionizing ES stream history requires a staged target batch"))
         _ionizing_es_stream_debits(st, batch.targets, newborn_e.weight, history.used)
+    end
     stock =
         debit === nothing ? _ionizing_es_bulk(st, consumed) : _ionizing_es_stream_bulk(st, debit)
     nextid = _ionizing_es_pairs_after(st.nextid, nb)
