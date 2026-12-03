@@ -952,9 +952,9 @@ EM and comparative campaigns remain in the
   [Contract and pending acceptance](docs/EMPIC_SPECIES_IMPLEMENTATION.md#persistent-nondividing-species-schedules).
   The projected Euler–Heun controller owns full-time periodic CIC/TSC
   states. The staged `PlanarNGPEMPICStepper` adds synchronous D1 NGP events,
-  exact charge-jump work and raw/archive replay. Nominal NGP deadlines,
-  broader source and backend intersections, independent accuracy and
-  resource qualification remain open. [Controller scope](docs/EMPIC_COUPLED_ERROR_CONTROL.md).
+  exact charge-jump work, optional dividing or nondividing nominal deadlines,
+  and raw/archive replay. Broader source and backend intersections,
+  independent accuracy and resource qualification remain open. [Controller scope](docs/EMPIC_COUPLED_ERROR_CONTROL.md).
 - Collision/field composition covers fixed-step, first-order `HybridStepper`
   runs with ideal isothermal/evolving scalar electrons, S1/S2 transport or S3b
   original-quotient isotropic or field-aligned scalar conduction on the CPU

@@ -497,7 +497,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-008 · **Acceptance dependencies:** [P29](#p29).
 
-**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. The staged synchronous planar NGP model combines one-sided smooth intervals and certified crossing groups through a full macro and replays its latest transition in a separate checkpoint and archive. Nominal species deadlines, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
+**Current state:** The [coupled projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) is integrated with full-time replay, diagnostics and restart. The staged synchronous planar NGP model combines one-sided smooth intervals and certified crossing groups through a full macro and replays its latest transition in a separate checkpoint and archive. Fixed nominal species deadlines partition the synchronous solve and have their own replay schema. Changing cadences, broader source and backend intersections, calibration and resources remain open. [Current status](OPENCODE_PACKAGE_STATUS.md).
 
 **Read/change canonical owners:** `src/models/empic_collection.jl`, `src/models/full_pic.jl`, `src/models/empic_ngp_persistent.jl`, `src/io/empic_collection_checkpoint.jl`, `src/io/empic_ngp_persistent_checkpoint.jl`.
 
