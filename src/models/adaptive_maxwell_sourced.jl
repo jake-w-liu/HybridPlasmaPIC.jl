@@ -368,9 +368,18 @@ end
 
 _ams_transition(model, charge, ::Nothing) = (charge, nothing)
 
-function _ams_verify_gauss(field, old_e, exact_e, old_q, new_q)
+function _ams_verify_gauss(
+    field,
+    old_e::AbstractVector{_CompositeQ},
+    exact_e::Vector{_CompositeQ},
+    old_q,
+    new_q,
+)
     hodge = field._hodge
-    delta = _CompositeQ[exact_e[i] - old_e[i] for i in eachindex(exact_e, old_e)]
+    cells = axes(exact_e, 1)
+    axes(old_e, 1) == cells ||
+        throw(DimensionMismatch("adaptive Maxwell electric cochain axes differ"))
+    delta = _CompositeQ[exact_e[i] - old_e[i] for i in cells]
     difference = _amv_electric_charge(field, _ayh_apply(hodge.electric, delta))
     all(
         i -> !hodge.free_vertices[i] || difference[i] == new_q[i] - old_q[i],

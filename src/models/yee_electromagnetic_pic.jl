@@ -166,6 +166,16 @@ struct _YeeEMOpeningAmounts
     impulse::NTuple{2,NTuple{3,_YeeLayerQ}}
     kinetic::NTuple{2,_YeeLayerQ}
     work::NTuple{2,_YeeLayerQ}
+
+    function _YeeEMOpeningAmounts(
+        count::NTuple{2,Int},
+        charge::NTuple{2,_YeeLayerQ},
+        impulse::NTuple{2,NTuple{3,_YeeLayerQ}},
+        kinetic::NTuple{2,_YeeLayerQ},
+        work::NTuple{2,_YeeLayerQ},
+    )
+        return new(count, charge, impulse, kinetic, work)
+    end
 end
 
 struct _YeeEMOpeningLedger{T}
