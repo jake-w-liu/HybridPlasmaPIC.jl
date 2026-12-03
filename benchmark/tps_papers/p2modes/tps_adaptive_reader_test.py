@@ -96,6 +96,11 @@ class AdaptiveEvidence(unittest.TestCase):
         p.write_bytes(b);(self.a/'adaptive-endpoint.toml').write_bytes(b)
         self.refused('incorrect adaptive summary')
 
+    def test_external_model_directory_is_not_a_seal(self):
+        src=self.a/'model-source'; external=self.tmp/'other-model'
+        src.rename(external); src.symlink_to(external, target_is_directory=True)
+        self.refused('model-source directory')
+
     def test_bad_source_parameters_and_real_base_manifest(self):
         f=self.a/'model-source/tps_trapped.jl'; b=f.read_bytes();f.write_bytes(b+b'\n');self.refused('physical implementation');f.write_bytes(b)
         # Replicate *only* the immutable base in scratch, not the live full directory.

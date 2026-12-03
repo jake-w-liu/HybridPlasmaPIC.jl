@@ -155,7 +155,7 @@ def replay(folder, *, prefix=False, witness=None):
             key:turns([pts[a].values[key][0] for a in order]) for key in (*ABS,*RAT)}
         ints={key:stats[key]['integer'] for key in ABS}; worst=max(stats[k]['max_arc_rad'] for k in ABS)
         accepted=(j>=2 and all(v==prev[k]['integer'] for k,v in ints.items()) and
-                  worst<LIMIT and all(ints[m+':boundary']==0 for m in MODELS))
+                  all(v>=0 for v in ints.values()) and worst<LIMIT and all(ints[m+':boundary']==0 for m in MODELS))
         raw=filebytes(levels[j]); check_level(raw,size,ints,worst,accepted,levels[j].name)
         digests[levels[j].name]=sha256(raw).hexdigest()
         rounds.append(dict(level=j, samples=size, producer_gate=accepted, columns=stats))

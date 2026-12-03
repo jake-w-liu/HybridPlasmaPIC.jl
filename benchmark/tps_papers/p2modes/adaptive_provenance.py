@@ -83,6 +83,7 @@ def seed(root, uniform, witness=None):
          d['seed_inventory_sha256']==r['inventory_sha256'] and d['seed_witness_sha256']==r['witness_sha256'] and
          d['base_node_sha256']=={str(i):h for i,h in original.items()}, 'incorrect adaptive seed identity')
     m=json.loads(filebytes(root/'model-provenance.json')); md=root/'model-source'
+    need(md.is_dir() and not md.is_symlink(), 'missing or external physical model-source directory')
     need(m['schema']=='p2modes.adaptive-physical-model.v1' and m['parameters']==MODEL and m['source_sha256']==PIN and
          m['seed_identity_sha256']==sha(filebytes(root/'seed-identity.json')) and m['frozen_return_sha256']==NETWORK_SHA and
          m['base_physics_commit']==SOURCE['base_physics_commit'] and

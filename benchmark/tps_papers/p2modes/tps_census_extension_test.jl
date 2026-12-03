@@ -50,6 +50,35 @@ function extension_test(dir)
     rm(complete)
     @test_throws ErrorException extend_contour(observed, src, joinpath(dir, "refuse-prefix"))
     write(complete, contents)
+    # A matching pair of producer receipts is not proof of a measured stopping
+    # mesh. Even an earlier level's forged statistics invalidate the source.
+    level = joinpath(src, "level_1.toml")
+    orig = read(level)
+    corrupt = TOML.parse(String(copy(orig)))
+    corrupt["integers"]["em:1"] += 1
+    open(io -> TOML.print(io, corrupt), level, "w")
+    attempt = joinpath(dir, "refuse-forged-level")
+    @test_throws "receipt disagrees" end_snapshot(src, attempt)
+    @test !ispath(attempt)
+    write(level, orig)
+    # Fabricate success despite a nonzero eliminated boundary at every mesh.
+    fake = mkdir(joinpath(dir, "fake-endpoint"))
+    function with_boundary(z)
+        row = analytic_det(z)
+        row["es"]["boundary"]["phase"] = angle(z - (0.045 + 0.93im))
+        return row
+    end
+    @test_throws "did not meet nested grid" count_contour(with_boundary, fake; maxlevel = 2)
+    forged = replace(
+        read(joinpath(fake, "level_2.toml"), String),
+        "complete = false" => "complete = true",
+    )
+    for file in ("level_2.toml", "complete.toml")
+        write(joinpath(fake, file), forged)
+    end
+    @test_throws "actual uniform stopping level" end_snapshot(fake, attempt)
+    @test !ispath(attempt)
+
 end
 
 @testset "tps_census_genuine_triadic_extension" begin
