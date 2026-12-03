@@ -17,7 +17,7 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
             push!(exterior, integral)
             epsilon === nothing || push!(
                 displacement_outward::Vector{_CompositeQ},
-                _acq_normal_permittivity(epsilon[face.right], axis) * integral,
+                -face.area * _acq_normal_displacement(epsilon[face.right], E, axis),
             )
             push!(boundary_faces, index)
         elseif iszero(face.right)
@@ -26,15 +26,15 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
             push!(exterior, integral)
             epsilon === nothing || push!(
                 displacement_outward::Vector{_CompositeQ},
-                _acq_normal_permittivity(epsilon[face.left], axis) * integral,
+                face.area * _acq_normal_displacement(epsilon[face.left], E, axis),
             )
             push!(boundary_faces, index)
         else
             left, right = _acq_field(mesh, raw, face.left, x), _acq_field(mesh, raw, face.right, x)
             push!(jumps, face.area * (left[axis] - right[axis]))
             if epsilon !== nothing
-                dl = _acq_normal_permittivity(epsilon[face.left], axis) * left[axis]
-                dr = _acq_normal_permittivity(epsilon[face.right], axis) * right[axis]
+                dl = _acq_normal_displacement(epsilon[face.left], left, axis)
+                dr = _acq_normal_displacement(epsilon[face.right], right, axis)
                 push!(displacement_jumps::Vector{_CompositeQ}, face.area * (dl - dr))
             end
             push!(interior_faces, index)
@@ -62,8 +62,8 @@ function _ace_seam_fluxes(mesh::CartesianAMRHierarchy{D}, raw, epsilon) where {D
         left, right = _acq_field(mesh, raw, seam.left, x), _acq_field(mesh, raw, seam.right, y)
         push!(jumps, seam.area * (left[axis] - right[axis]))
         if epsilon !== nothing
-            dl = _acq_normal_permittivity(epsilon[seam.left], axis) * left[axis]
-            dr = _acq_normal_permittivity(epsilon[seam.right], axis) * right[axis]
+            dl = _acq_normal_displacement(epsilon[seam.left], left, axis)
+            dr = _acq_normal_displacement(epsilon[seam.right], right, axis)
             push!(displacement_jumps::Vector{_CompositeQ}, seam.area * (dl - dr))
         end
     end

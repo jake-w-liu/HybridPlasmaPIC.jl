@@ -3,7 +3,7 @@
 This guide describes the grounded default of the coupled CPU2D3V/3D3V
 Cartesian Q1 family, its mixed periodic and Neumann boundary modes,
 fixed outward displacement flux, electrode voltages, and piecewise-constant
-scalar or Cartesian diagonal dielectrics.
+scalar, Cartesian diagonal, or symmetric tensor dielectrics.
 `CartesianAMRHierarchy(...; periodic=true)` selects the
 separate [periodic torus contract](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md),
 using the same canonical numerical/lifecycle owners and a distinct checkpoint
@@ -373,15 +373,16 @@ Independent runtime, range, scientific and resource qualification are open.
 
 ## Piecewise-constant relative permittivity
 
-Set `permittivity` to a positive finite scalar or a tuple of two or three
-positive Cartesian diagonal components, according to dimension. A vector
-supplies one scalar or tuple per initial leaf in `mesh.addresses` order.
-The solver retains the finite integer, rational, Float32 and Float64
-coefficients exactly. The diagonal is aligned with the mesh axes. Equal
-components canonicalize to a scalar, and omission or an all-unit profile
-selects the original vacuum operator and checkpoint format. With ε₀ = 1
-the law is `D[d] = epsilon[d] * E[d]`, where a scalar supplies the same
-value on every axis.
+Set `permittivity` to a positive finite scalar, a tuple of Cartesian
+diagonal components, or a symmetric positive definite matrix in the fixed
+mesh axes. A tensor can also be supplied as a tuple of row tuples. A vector
+supplies one of these values per initial leaf in `mesh.addresses` order.
+The solver retains integer, rational, Float32 and Float64 coefficients exactly.
+Symmetry and positive leading principal minors are checked on the supplied
+values. A diagonal matrix canonicalizes to the corresponding diagonal tuple,
+and equal diagonal components canonicalize to a scalar. Omission or an
+all-unit profile selects the vacuum operator and checkpoint format. With
+ε₀ = 1 the constitutive law is `D = epsilon * E`.
 
 In a 2D box periodic in x with four base cells across y, a profile such as
 
@@ -399,14 +400,23 @@ charge, both profiles have `D_y = -2/5` on both sides. The one-sided
 fields are `E_y = -2/5` below the interface and `E_y = -1/10` above it.
 The tangential coefficients enter the response to fields along x.
 
-Exact Q1 constraints still share a single scalar potential trace across
-all interfaces and periodic cuts. Each leaf stiffness adds the directional
-blocks `sum(epsilon[d] * K_leaf[d])`, where `K_leaf[d]` integrates the
-product of derivatives along axis d. Cells at a common level and coefficient
-share one stiffness stencil. The original Galerkin Gauss residual uses
-this operator and the physical free-charge deposition. Particle kicks
-use the reciprocal cloud average of `E = −∇φ`. Electric energy is
-`Σ_leaf ∫ E·D / 2`. Both forms use the same diagonal law.
+For a charge-free 2D box with tensor `[2 1; 1 3]`, let the x faces
+hold the values of `phi=x` and the y faces prescribe outward displacement
+`(+1, -1)`. The affine solution has `E=(-1,0)` and `D=(-2,-1)`.
+The y-face flux thus tests a transverse coefficient with zero normal electric
+field.
+
+Exact Q1 constraints share a single scalar potential trace across interfaces
+and periodic cuts. Leaf stiffness integrates
+`sum(epsilon[d,e] * (∂d N_a) * (∂e N_b))` over the leaf. For a pair of
+distinct axes, each derivative's inverse cell length cancels the leaf
+length in that direction. The signed linear basis integrals contribute
+`±1/2` in those axes, and the remaining axes contribute the ordinary Q1
+mass factors. Each mixed block includes both orders of the derivative axes.
+Cells at a common level and coefficient share one weighted stiffness
+stencil. The Galerkin Gauss residual uses this operator and the physical
+free-charge deposition. Particle kicks use the reciprocal cloud average
+of `E = −∇φ`. Electric energy is `Σ_leaf ∫ E·D / 2`.
 
 With voltage bias, the configured affine or multi-affine profile sets
 conductor voltages. The free unknowns in `phi` are the total physical
@@ -427,36 +437,42 @@ field-energy change and excludes the jump in reaction from cumulative
 physical electrode work.
 
 Refinement inherits a containing material value. A coarsening can
-merge leaves whose coefficients agree in every direction. Explicit regrids
+merge leaves whose complete material tensors agree. Explicit regrids
 that would span unlike media reject before publication, and automatic marking
 skips those coarsenings. The material partition is canonical across compatible
-field-only refinements and coarsenings. A scalar entry equals its repeated
-diagonal tuple, including when mixed with genuinely directional entries.
-The model holds its own copy of the coefficients.
+field-only refinements and coarsenings. Scalar and diagonal entries expand
+to their equivalent matrices in a profile containing a tensor with cross
+terms. The model holds its own copy of the coefficients.
 
 Diagnostics retain the unweighted electric field traces and add a
 `dielectric` record containing current leaf coefficients and exact
 integrated displacement traces at physical boundaries, periodic seams
-and interior fragments. Each flux uses the coefficient along the local
-face normal on its own side. The weak charge residual and the diagnostic
-strong normal displacement jumps remain distinct. The reported physical
+and interior fragments. Each flux contracts the local material tensor
+with the electric field on its own side and takes the face-normal component.
+The midpoint integrates the multiaffine trace over each rectangular face
+fragment exactly. The weak charge residual and the diagnostic strong
+normal displacement jumps measure different quantities. The reported physical
 flux/reaction defect uses integrated displacement and wall charge.
 
 Scalar material regions keep the existing checkpoint formats, including
-schema 5 of `:dielectric_adaptive_composite_es`. Actual directional
+schema 5 of `:dielectric_adaptive_composite_es`. Directional diagonal
 regions use schema 8 of `:orthotropic_dielectric_adaptive_composite_es`.
-The profile and boundary policies are bound in raw files and archives.
+Regions with nonzero cross terms use schema 9 of
+`:tensor_dielectric_adaptive_composite_es`. The profile and boundary
+policies are bound in raw files and archives.
 Biased records keep the preceding potential on its original mesh so
 restore can re-deposit the prior source and check the represented
 weighted Gauss rows and electrode work. Restoration requires matching
 physical material regions even when the destination topology differs.
 
-Qualification is pending for Float32 and Float64 layered capacitors,
-independent directional manufactured fields, displacement jumps across
-refined 2D and 3D interfaces and periodic seams, gauged and mixed
-Neumann cases, incompatible coarsen rollback, changed-layout raw
-and archive continuation, and whole-step cost. Rotated or off-diagonal
-tensors and evolving constitutive laws lie outside this contract.
+Hosted qualification is pending for Float32 and Float64. The tensor
+cases include independent mixed-derivative quadrature on unequal leaf
+widths, the transverse-flux affine solution, displacement jumps across
+refined 2D and 3D interfaces and periodic seams, and electrode work with
+nonzero prescribed Neumann flux. Persistence cases include diagonal
+format equivalence, incompatible coarsen rollback and changed-layout
+schema-9 raw and archive continuation. Evolving constitutive laws and
+whole-step resource measurements remain open.
 
 ## Steps, adaptation and actual work
 

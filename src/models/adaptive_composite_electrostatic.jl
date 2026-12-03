@@ -349,9 +349,13 @@ function _ace_configuration(st)
         else
             sort!(collect(st._material); by = first)
         end
-        material =
-            _acq_orthotropic_material(st._material) ?
-            :fixed_axis_diagonal_relative_permittivity_v1 : :fixed_scalar_relative_permittivity_v1
+        material = if _acq_full_tensor_material(st._material)
+            :fixed_symmetric_tensor_relative_permittivity_v1
+        elseif _acq_orthotropic_material(st._material)
+            :fixed_axis_diagonal_relative_permittivity_v1
+        else
+            :fixed_scalar_relative_permittivity_v1
+        end
         base = merge(base, (; material, dielectric_regions = regions))
     end
     _ace_electrode_active(st) || return base
@@ -1033,9 +1037,9 @@ or Neumann adaptive Q1 fields. Pass `neumann_flux` as one (lower, upper) pair
 per axis. Each Neumann face accepts a constant outward displacement density
 or a tuple of its corner densities in tangential-axis order, first axis fastest.
 Set `permittivity` to a positive finite scalar, a tuple of positive
-Cartesian diagonal components, or a vector of either in initial leaf address
-order. The weighted Poisson operator uses the diagonal in the fixed mesh axes.
-Regrids preserve the original physical material regions.
+Cartesian diagonal components, or a symmetric positive definite matrix or
+tuple of rows in the fixed mesh axes. A vector supplies one value per
+initial leaf address. Regrids preserve the original physical material regions.
 The optional `electrode_gradient` sets the
 constant gradient of an affine Dirichlet voltage on the conducting faces.
 Alternatively, `electrode_corners` sets the fixed corner voltages of a

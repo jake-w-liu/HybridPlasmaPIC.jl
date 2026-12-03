@@ -9,15 +9,19 @@ struct AdaptiveCompositeESSolveReport{T<:Union{Float32,Float64}}
     scale::_CompositeQ
 end
 const _AcqNeumannFaceFlux = Union{_CompositeQ,NTuple{2,_CompositeQ},NTuple{4,_CompositeQ}}
+const _AcqPermittivityTensor{D} = NTuple{D,NTuple{D,_CompositeQ}}
 const _AcqMaterialRegions{D} = Union{
     Dict{Tuple{Int,NTuple{D,Int}},_CompositeQ},
     Dict{Tuple{Int,NTuple{D,Int}},NTuple{D,_CompositeQ}},
+    Dict{Tuple{Int,NTuple{D,Int}},_AcqPermittivityTensor{D}},
 }
 const _AcqMaterialCoefficients = Union{
     Nothing,
     Vector{_CompositeQ},
     Vector{NTuple{2,_CompositeQ}},
     Vector{NTuple{3,_CompositeQ}},
+    Vector{_AcqPermittivityTensor{2}},
+    Vector{_AcqPermittivityTensor{3}},
 }
 
 struct _AdaptiveQ1Electrode
@@ -87,23 +91,83 @@ function _acq_relative_permittivity(value)
     return deepcopy(_exact_rational(value))
 end
 
+_acq_canonical_diagonal(diagonal) =
+    all(==(first(diagonal)), diagonal) ? first(diagonal) : diagonal
+
+function _acq_tensor_component(value)
+    value isa Union{Integer,Rational,Float32,Float64} && isfinite(value) ||
+        throw(ArgumentError("composite permittivity tensor entries must be finite real values"))
+    return deepcopy(_exact_rational(value))
+end
+
+function _acq_tensor_determinant(tensor::_AcqPermittivityTensor{3})
+    a, b, c = tensor[1]
+    _, d, e = tensor[2]
+    f = tensor[3][3]
+    return a * (d * f - e^2) - b * (b * f - c * e) + c * (b * e - c * d)
+end
+
+_acq_tensor_axes(::Val{2}) = ((1, 1), (1, 2), (2, 2))
+_acq_tensor_axes(::Val{3}) = (_acq_tensor_axes(Val(2))..., (1, 3), (2, 3), (3, 3))
+
+function _acq_canonical_tensor(tensor::_AcqPermittivityTensor{D}) where {D}
+    has_cross_terms = false
+    for e in 2:D, d in 1:(e-1)
+        tensor[d][e] == tensor[e][d] ||
+            throw(ArgumentError("composite permittivity tensor must be symmetric"))
+        has_cross_terms |= !iszero(tensor[d][e])
+    end
+    # Sylvester's criterion on the original exact entries.
+    leading_minor = tensor[1][1] * tensor[2][2] - tensor[1][2]^2
+    tensor[1][1] > 0 && leading_minor > 0 &&
+        (D == 2 || _acq_tensor_determinant(tensor) > 0) ||
+        throw(ArgumentError("composite permittivity tensor must be strictly positive definite"))
+    has_cross_terms && return tensor
+    return _acq_canonical_diagonal(ntuple(d -> tensor[d][d], Val(D)))
+end
+
 function _acq_material_entry(value, ::Val{D}) where {D}
     value isa Tuple || return _acq_relative_permittivity(value)
+    if value isa NTuple{D,NTuple{D,Real}}
+        return _acq_canonical_tensor(map(row -> map(_acq_tensor_component, row), value))
+    end
     value isa NTuple{D,Real} || throw(
-        ArgumentError("composite diagonal permittivity requires one component per spatial axis"),
+        ArgumentError("composite permittivity requires a diagonal or square tensor in mesh axes"),
     )
-    diagonal = map(_acq_relative_permittivity, value)
-    return all(==(first(diagonal)), diagonal) ? first(diagonal) : diagonal
+    return _acq_canonical_diagonal(map(_acq_relative_permittivity, value))
+end
+
+function _acq_material_entry(value::AbstractMatrix, ::Val{D}) where {D}
+    Base.require_one_based_indexing(value)
+    size(value) == (D, D) ||
+        throw(DimensionMismatch("composite permittivity tensor shape must match mesh dimension"))
+    tensor = ntuple(Val(D)) do d
+        ntuple(e -> _acq_tensor_component(value[d, e]), Val(D))
+    end
+    return _acq_canonical_tensor(tensor)
 end
 
 _acq_orthotropic_material(::Nothing) = false
-_acq_orthotropic_material(::Dict{K,V}) where {K,V} = V <: Tuple
+_acq_orthotropic_material(::Dict{K,V}) where {K,V} = V <: Tuple{Vararg{_CompositeQ}}
+_acq_full_tensor_material(::Nothing) = false
+_acq_full_tensor_material(::Dict{K,V}) where {K,V} = V <: Tuple{Vararg{Tuple}}
 
-@inline _acq_normal_permittivity(value::_CompositeQ, axis) = value
-@inline _acq_normal_permittivity(values::NTuple{D,_CompositeQ}, axis) where {D} = values[axis]
+@inline _acq_normal_displacement(value::_CompositeQ, field, axis) = value * field[axis]
+@inline _acq_normal_displacement(values::NTuple{D,_CompositeQ}, field, axis) where {D} =
+    values[axis] * field[axis]
+@inline _acq_normal_displacement(tensor::_AcqPermittivityTensor{D}, field, axis) where {D} =
+    sum(d -> tensor[axis][d] * field[d], 1:D)
 
 _acq_diagonal_material(value::_CompositeQ, ::Val{D}) where {D} = ntuple(_ -> value, Val(D))
 _acq_diagonal_material(value::NTuple{D,_CompositeQ}, ::Val{D}) where {D} = value
+
+_acq_tensor_material(value::_AcqPermittivityTensor{D}, ::Val{D}) where {D} = value
+function _acq_tensor_material(value, dimension::Val{D}) where {D}
+    diagonal = _acq_diagonal_material(value, dimension)
+    return ntuple(Val(D)) do d
+        ntuple(e -> d == e ? diagonal[d] : zero(_CompositeQ), Val(D))
+    end
+end
 
 function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D}
     profile === nothing && return nothing
@@ -121,12 +185,17 @@ function _acq_material_regions(mesh::CartesianAMRHierarchy{D}, profile) where {D
     length(profile) == length(mesh.addresses) ||
         throw(DimensionMismatch("composite permittivity requires one value per leaf"))
     diagonal_type = NTuple{D,_CompositeQ}
-    coefficients = Union{_CompositeQ,diagonal_type}[
+    tensor_type = _AcqPermittivityTensor{D}
+    coefficients = Union{_CompositeQ,diagonal_type,tensor_type}[
         _acq_material_entry(profile[k], Val(D)) for k in eachindex(mesh.addresses)
     ]
     all(value -> value isa _CompositeQ && isone(value), coefficients) && return nothing
     entries = zip(mesh.addresses, coefficients)
-    regions = if any(value -> value isa diagonal_type, coefficients)
+    regions = if any(value -> value isa tensor_type, coefficients)
+        Dict{address_type,tensor_type}(
+            address => _acq_tensor_material(value, Val(D)) for (address, value) in entries
+        )
+    elseif any(value -> value isa diagonal_type, coefficients)
         Dict{address_type,diagonal_type}(
             address => _acq_diagonal_material(value, Val(D)) for (address, value) in entries
         )
@@ -188,6 +257,26 @@ function _acq_element(lower::NTuple{D}, upper, directions = 1:D) where {D}
     end
     return K
 end
+
+function _acq_cross_element(lower::NTuple{D}, upper, d, e) where {D}
+    bits = _camr_bits(Val(D))
+    h = ntuple(j -> upper[j] - lower[j], D)
+    K = Matrix{_CompositeQ}(undef, length(bits), length(bits))
+    for (a, aa) in enumerate(bits), (b, bb) in enumerate(bits)
+        # In each derivative axis the length cancels the derivative's inverse
+        # length, leaving a signed integral of the other basis factor, ±1/2.
+        sign_de = aa[d] == bb[e] ? 1 : -1
+        sign_ed = aa[e] == bb[d] ? 1 : -1
+        term = BigInt(sign_de + sign_ed) // 4
+        for j in 1:D
+            (j == d || j == e) && continue
+            term *= h[j] * (aa[j] == bb[j] ? 2 : 1) / 6
+        end
+        K[a, b] = term
+    end
+    return K
+end
+
 _acq_tangential_axes(::Val{D}, normal) where {D} = ntuple(k -> k < normal ? k : k + 1, Val(D - 1))
 
 _acq_neumann_mean(value::_CompositeQ) = value
@@ -274,10 +363,18 @@ end
 _acq_stencil_basis_cache(::Type{_CompositeQ}) = Dict{Int,Matrix{_CompositeQ}}()
 _acq_stencil_basis_cache(::Type{NTuple{D,_CompositeQ}}) where {D} =
     Dict{Int,NTuple{D,Matrix{_CompositeQ}}}()
+_acq_stencil_basis_cache(::Type{_AcqPermittivityTensor{D}}) where {D} =
+    Dict{Int,NTuple{D * (D + 1) ÷ 2,Matrix{_CompositeQ}}}()
 
 _acq_stencil_basis(lower, upper, ::_CompositeQ) = _acq_element(lower, upper)
 _acq_stencil_basis(lower, upper, ::NTuple{D,_CompositeQ}) where {D} =
     ntuple(d -> _acq_element(lower, upper, d:d), Val(D))
+
+function _acq_stencil_basis(lower, upper, ::_AcqPermittivityTensor{D}) where {D}
+    return map(_acq_tensor_axes(Val(D))) do (d, e)
+        d == e ? _acq_element(lower, upper, d:d) : _acq_cross_element(lower, upper, d, e)
+    end
+end
 
 _acq_weighted_stencil(element::Matrix{_CompositeQ}, coefficient::_CompositeQ) =
     isone(coefficient) ? element : coefficient * element
@@ -292,8 +389,15 @@ function _acq_weighted_stencil(
     return weighted
 end
 
+function _acq_weighted_stencil(parts, tensor::_AcqPermittivityTensor{D}) where {D}
+    weights = map(_acq_tensor_axes(Val(D))) do (d, e)
+        tensor[d][e]
+    end
+    return _acq_weighted_stencil(parts, weights)
+end
+
 function _acq_stencils(mesh, coefficients)
-    # Cache the scalar geometric stencil or its directional blocks by level
+    # Cache the scalar geometric stencil or its gradient blocks by level
     # and reuse one weighted stencil per level and material.
     coefficient_type = coefficients === nothing ? _CompositeQ : eltype(coefficients)
     by_level = _acq_stencil_basis_cache(coefficient_type)
