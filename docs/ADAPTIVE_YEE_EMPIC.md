@@ -715,10 +715,15 @@ seed and RNG runtime when applicable, and the signed mixed-face ledger.
 Restore replays each retained contact group, the resulting exact and
 represented velocities, the wrapped or closed endpoints and grouped
 receipts before publishing. The same checkpoint supports regridding
-and the existing Ohmic envelope. Hosted qualification should include
-a specular–diffuse edge, a restitution–diffuse corner, resting passive
-faces, two diffuse faces with different tangential temperatures,
-repeated contacts, exhausted face budgets and mutated wall-law replay.
+and the existing Ohmic envelope. For a simultaneous restitution and
+diffuse contact check in a unit box, start the drift at
+`(1/4,1/4,1/2)` with velocity `(-4,-4,0)`. The x and y lower faces are
+reached together at `1/16`. If the x coefficient is `1/2`, its normal
+departs at `2` and gives the x face exactly `6M` of heat, for weighted
+marker mass `M`. The y face supplies the diffuse normal and the free z
+sample. Also qualify a specular–diffuse edge, resting passive faces,
+two diffuse faces with different tangential temperatures, repeated
+contacts, exhausted face budgets and mutated wall-law replay.
 
 The model uses classical particle kinematics and admits mobile species
 and zero-weight tracers. Runtime qualification of thermal sampling,

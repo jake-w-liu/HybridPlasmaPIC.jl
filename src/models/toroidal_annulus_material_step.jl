@@ -822,11 +822,10 @@ function _tah_mixed_rotation_history_valid(
             history.wall.mechanical[side] == -omega * current ||
             throw(ArgumentError("annular cumulative axial reaction or mechanical work differs"))
     end
-    isequal(_tah_material_add_wall(opening, receipt.wall), history.wall) &&
-        isequal(
-            map(+, history.opening_axial_impulse, axial::_TAHWallAxialImpulse),
-            history.axial_impulse,
-        ) || throw(
+    isequal(_tah_material_add_wall(opening, receipt.wall), history.wall) && isequal(
+        map(+, history.opening_axial_impulse, axial::_TAHWallAxialImpulse),
+        history.axial_impulse,
+    ) || throw(
         ArgumentError("annular latest contacts do not close the cumulative mixed wall ledger"),
     )
     return nothing

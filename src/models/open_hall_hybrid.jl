@@ -304,20 +304,45 @@ _open_hall_bath_cumulative(::Nothing) = nothing
 _open_hall_bath_cumulative(history::_OpenHallBathHistory) = history.cumulative
 
 _open_hall_prescribed_heat(face) = face !== nothing && haskey(face, :outward_flux)
+_open_hall_affine_heat(face) = _open_hall_prescribed_heat(face) && face.outward_flux isa NamedTuple
 _open_hall_robin_heat(face) = face !== nothing && !_open_hall_prescribed_heat(face)
 _open_hall_has_prescribed_heat(bath) = any(_open_hall_prescribed_heat, bath.faces)
+_open_hall_has_affine_heat(::Nothing) = false
+_open_hall_has_affine_heat(bath::_OpenHallElectronBath) = any(_open_hall_affine_heat, bath.faces)
 _open_hall_has_robin_heat(::Nothing) = false
 _open_hall_has_robin_heat(bath::_OpenHallElectronBath) = any(_open_hall_robin_heat, bath.faces)
 
-function _open_hall_bath_face(spec, ::Type{T}) where {T}
+function _open_hall_flux_coefficient(::Type{T}, value, name) where {T}
+    value isa Real && isfinite(value) || throw(ArgumentError("open Hall $name must be finite"))
+    stored = _require_finite_real("open Hall $name", value, T)
+    iszero(value) && return zero(T)
+    !iszero(stored) || throw(ArgumentError("open Hall $name disappears at grid precision"))
+    return stored
+end
+
+_open_hall_flux_at(flux::Real, source_time) = _exact_rational(flux)
+function _open_hall_flux_at(flux::NamedTuple, source_time)
+    source_time isa _OpenHallQ ||
+        throw(ArgumentError("open Hall affine heat flux requires its exact stage time"))
+    Q = _exact_rational
+    return Q(flux.intercept) + Q(flux.slope) * source_time
+end
+
+function _open_hall_bath_face(spec, ::Type{T}; allow_affine::Bool = false) where {T}
     spec === nothing && return nothing
     if spec isa NamedTuple && keys(spec) == (:outward_flux,)
         flux = spec.outward_flux
-        flux isa Real && isfinite(flux) ||
-            throw(ArgumentError("open Hall outward heat flux must be finite"))
-        stored = _require_finite_real("open Hall outward heat flux", flux, T)
-        iszero(flux) && return nothing
-        !iszero(stored) || throw(ArgumentError("open Hall heat flux disappears at grid precision"))
+        stored = if allow_affine && flux isa NamedTuple
+            length(flux) == 2 && haskey(flux, :intercept) && haskey(flux, :slope) ||
+                throw(ArgumentError("open Hall affine heat flux requires (intercept, slope)"))
+            intercept = _open_hall_flux_coefficient(T, flux.intercept, "outward heat flux intercept")
+            slope = _open_hall_flux_coefficient(T, flux.slope, "outward heat flux slope")
+            iszero(slope) || return (outward_flux = (; intercept, slope),)
+            intercept
+        else
+            _open_hall_flux_coefficient(T, flux, "outward heat flux")
+        end
+        iszero(stored) && return nothing
         return (outward_flux = stored,)
     end
     spec isa NamedTuple &&
@@ -340,16 +365,16 @@ function _open_hall_bath_face(spec, ::Type{T}) where {T}
     return (coefficient = coefficient, temperature = temperature)
 end
 
-function _open_hall_bath_faces(spec, ::Type{T}) where {T}
+function _open_hall_bath_faces(spec, ::Type{T}; allow_affine::Bool = false) where {T}
     spec === nothing && return nothing
     spec isa Tuple && length(spec) == 2 ||
         throw(ArgumentError("open Hall electron_thermal_bath requires a (left, right) pair"))
-    faces = map(side -> _open_hall_bath_face(side, T), spec)
+    faces = map(side -> _open_hall_bath_face(side, T; allow_affine), spec)
     return all(isnothing, faces) ? nothing : faces
 end
 
 function _open_hall_make_bath(spec, ::Type{T}) where {T}
-    faces = _open_hall_bath_faces(spec, T)
+    faces = _open_hall_bath_faces(spec, T; allow_affine = true)
     faces === nothing && return nothing
     return _OpenHallElectronBath(faces, Ref{Union{Nothing,_OpenHallBathHistory}}(nothing))
 end
@@ -492,6 +517,7 @@ function _open_hall_thermal_config(thermal)
     bath = thermal.bath
     bath === nothing && return config
     policy =
+        _open_hall_has_affine_heat(bath) ? :affine_prescribed_robin_sbp_face_v1 :
         _open_hall_has_prescribed_heat(bath) ? :mixed_prescribed_robin_sbp_face_v1 :
         :local_robin_sbp_face_v1
     return merge(config, (boundary_heat_policy = policy, bath_faces = bath.faces))
@@ -1097,7 +1123,14 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     bath = _open_hall_electron_bath(st)
     bath_history = _open_hall_bath_history(bath)
     _open_hall_validate_bath_history(bath, bath_history, st.step[])
-    _open_hall_validate_prescribed_heat(st, bath, bath_history, st.last_dt[], st.source_elapsed)
+    _open_hall_validate_prescribed_heat(
+        st,
+        bath,
+        bath_history,
+        st.last_dt[],
+        st.source_elapsed,
+        st.last_report,
+    )
     outward_heat = _open_hall_bath_outward(_open_hall_bath_last(bath_history))
     _open_hall_phase_values(
         st,
@@ -1655,6 +1688,8 @@ limit at zero magnetic field. The temperature cap bounds conductivity.
 Conductive edges have an insulated exterior by default. With `electron_thermal_bath`, each x face accepts
 `nothing`, `(coefficient=..., temperature=...)` for local Robin heat exchange,
 or `(outward_flux=...,)` for a signed prescribed heat flux per unit area.
+A prescribed flux can be constant or `(intercept=..., slope=...)` in exact
+physical source time.
 The intended perpendicular space has Bx=Jx=0 at both x faces; represented
 residual gates apply.
 Transverse axes are periodic. This is a restrictive
@@ -2146,7 +2181,75 @@ function _open_hall_validate_bath_history(bath, history, step)
     return nothing
 end
 
-function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed)
+function _open_hall_positive_progression(first, increment, count)
+    last = first + (count - 1) * increment
+    if increment < 0
+        first, last, increment = last, first, -increment
+    end
+    last <= 0 && return zero(first)
+    if first < 0
+        # Here the positive tail is nonempty, so the offset fits in the row count.
+        offset = floor(Int, -first / increment) + 1
+        first += offset * increment
+        count -= offset
+    end
+    return count * (first + last) / 2
+end
+
+function _open_hall_affine_outward_quadrature(flux, opening, width, count)
+    first = _open_hall_flux_at(flux, opening)
+    increment = _exact_rational(flux.slope) * width
+    # The accepted path uses two RK4 halves per base interval. Group the
+    # left, middle (twice) and right stage nodes into arithmetic progressions.
+    left = _open_hall_positive_progression(first, increment, count)
+    middle = _open_hall_positive_progression(first + increment / 2, increment, count)
+    right = _open_hall_positive_progression(first + increment, increment, count)
+    return width * (left + 4middle + right) / 6
+end
+
+function _open_hall_validate_affine_heat(st, faces, history, dt, elapsed, report, area)
+    Q = _exact_rational
+    duration = Q(dt)
+    0 <= duration <= elapsed ||
+        throw(ArgumentError("open Hall affine heat has an invalid completed source interval"))
+    if iszero(duration)
+        iszero(elapsed) && report === nothing ||
+            throw(ArgumentError("open Hall affine heat seed has an advanced clock"))
+        return nothing
+    end
+    report isa OpenHallStepReport &&
+        isequal(report.dt, dt) &&
+        0 <= report.level <= st.controls.max_levels ||
+        throw(ArgumentError("open Hall affine heat requires its accepted dyadic level"))
+    _, half = _open_hall_pair_duration(dt, report.level)
+    width = Q(half)
+    count = Base.checked_mul(2, Int(1) << report.level)
+    opening = elapsed - duration
+    for (side, face) in enumerate(faces)
+        _open_hall_affine_heat(face) || continue
+        flux = face.outward_flux
+        finish = _open_hall_flux_at(flux, elapsed)
+        outward = area * _open_hall_affine_outward_quadrature(flux, opening, width, count)
+        for (ledger, start) in ((history.last, opening), (history.cumulative, zero(elapsed)))
+            first = _open_hall_flux_at(flux, start)
+            net = area * (elapsed - start) * (first + finish) / 2
+            ledger.outward[side] - ledger.inward[side] == net ||
+                throw(ArgumentError("open Hall affine heat differs from its analytic integral"))
+            if first >= 0 && finish >= 0
+                iszero(ledger.inward[side]) && ledger.represented_inward[side] <= 0 ||
+                    throw(ArgumentError("open Hall outward affine heat carries inward work"))
+            elseif first <= 0 && finish <= 0
+                iszero(ledger.outward[side]) && ledger.represented_inward[side] >= 0 ||
+                    throw(ArgumentError("open Hall inward affine heat carries outward work"))
+            end
+        end
+        history.last.outward[side] == outward ||
+            throw(ArgumentError("open Hall affine heat differs from its accepted stage quadrature"))
+    end
+    return nothing
+end
+
+function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed, report)
     bath === nothing && return nothing
     _open_hall_has_prescribed_heat(bath) || return nothing
     Q = _exact_rational
@@ -2154,6 +2257,7 @@ function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed)
     for (ledger, duration) in ((history.last, Q(dt)), (history.cumulative, elapsed))
         for (side, face) in enumerate(bath.faces)
             _open_hall_prescribed_heat(face) || continue
+            _open_hall_affine_heat(face) && continue
             outward = area * duration * Q(face.outward_flux)
             ledger.outward[side] == max(outward, 0) &&
                 ledger.inward[side] == max(-outward, 0) &&
@@ -2164,6 +2268,8 @@ function _open_hall_validate_prescribed_heat(st, bath, history, dt, elapsed)
             )
         end
     end
+    _open_hall_has_affine_heat(bath) &&
+        _open_hall_validate_affine_heat(st, bath.faces, history, dt, elapsed, report, area)
     return nothing
 end
 
@@ -2394,12 +2500,13 @@ function _open_hall_bath_integral(powers, coefficients)
     )
 end
 
-_open_hall_bath_stage_faces(::Nothing, area) = nothing
-function _open_hall_bath_stage_faces(faces::Tuple, area)
+_open_hall_bath_stage_faces(::Nothing, area, source_time = nothing) = nothing
+function _open_hall_bath_stage_faces(faces::Tuple, area, source_time = nothing)
     Q = _exact_rational
     return map(faces) do face
         face === nothing && return nothing
-        _open_hall_prescribed_heat(face) && return (inward = -area * Q(face.outward_flux),)
+        _open_hall_prescribed_heat(face) &&
+            return (inward = -area * _open_hall_flux_at(face.outward_flux, source_time),)
         temperature = Q(face.temperature)
         return (
             conductance = area * Q(face.coefficient),
@@ -2418,7 +2525,7 @@ end
     return power, affinity
 end
 
-_open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui, B) = nothing
+_open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui, B, source_time = nothing) = nothing
 function _open_hall_pressure_rate!(
     st::OpenHallHybrid{D,T},
     out::Array{T,D},
@@ -2426,6 +2533,7 @@ function _open_hall_pressure_rate!(
     density,
     ui,
     B,
+    source_time = nothing,
 ) where {D,T}
     op, w, thermal = st.op, st.work.hall, st.thermal
     Q = _exact_rational
@@ -2449,7 +2557,8 @@ function _open_hall_pressure_rate!(
         _open_hall_conductive_edges!(st, conduction, pressure, density)
     end
     bath = thermal.bath
-    bath_faces = _open_hall_bath_stage_faces(bath === nothing ? nothing : bath.faces, area)
+    bath_faces =
+        _open_hall_bath_stage_faces(bath === nothing ? nothing : bath.faces, area, source_time)
     bath_inward = bath_outward = bath_represented = faces
     bath_ideal_entropy = bath_represented_entropy = zero(_OpenHallQ)
     pressure_work = power = conductive_power = represented_entropy = zero(_OpenHallQ)
@@ -2592,11 +2701,12 @@ function _open_hall_rate!(
     ui,
     pressure,
     pressure_rate,
+    source_time = nothing,
 ) where {D,T}
     w, op = st.work, st.op
     w.rhs_evaluations += 1
     result = mixed_hall_rhs!(w.combined, B, n, ui, st.model, op, w.hall; pressure)
-    thermal = _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B)
+    thermal = _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B, source_time)
     for a in w.sat
         fill!(a, zero(T))
     end
@@ -2645,31 +2755,34 @@ function _open_hall_affine!(out, initial, h, divisor, rates, weights)
     return nothing
 end
 
-function _open_hall_rk4!(st, out, input, h, n, ui, pressure_out, pressure_in)
+function _open_hall_rk4!(st, out, input, h, n, ui, pressure_out, pressure_in, source_start = nothing)
     w, op, thermal = st.work, st.op, st.thermal
     k = w.rates
     rates = thermal === nothing ? (nothing, nothing, nothing, nothing) : thermal.rates
     pstage = thermal === nothing ? nothing : thermal.stage
-    p1 = _open_hall_rate!(st, k[1], input, n, ui, pressure_in, rates[1])
+    duration = _exact_rational(h)
+    midpoint = source_start === nothing ? nothing : source_start + duration / 2
+    finish = source_start === nothing ? nothing : source_start + duration
+    p1 = _open_hall_rate!(st, k[1], input, n, ui, pressure_in, rates[1], source_start)
     stage_energy = zero(_OpenHallQ)
     _open_hall_affine!(w.raw, input, h, 2, (k[1],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 2, (rates[1],), (1,))
     before = _open_hall_magnetic(w.raw, op)
     _open_hall_project_field!(st, w.stage, w.raw)
     stage_energy += _open_hall_magnetic(w.stage, op) - before
-    p2 = _open_hall_rate!(st, k[2], w.stage, n, ui, pstage, rates[2])
+    p2 = _open_hall_rate!(st, k[2], w.stage, n, ui, pstage, rates[2], midpoint)
     _open_hall_affine!(w.raw, input, h, 2, (k[2],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 2, (rates[2],), (1,))
     before = _open_hall_magnetic(w.raw, op)
     _open_hall_project_field!(st, w.stage, w.raw)
     stage_energy += _open_hall_magnetic(w.stage, op) - before
-    p3 = _open_hall_rate!(st, k[3], w.stage, n, ui, pstage, rates[3])
+    p3 = _open_hall_rate!(st, k[3], w.stage, n, ui, pstage, rates[3], midpoint)
     _open_hall_affine!(w.raw, input, h, 1, (k[3],), (1,))
     _open_hall_pressure_affine!(pstage, pressure_in, h, 1, (rates[3],), (1,))
     before = _open_hall_magnetic(w.raw, op)
     _open_hall_project_field!(st, w.stage, w.raw)
     stage_energy += _open_hall_magnetic(w.stage, op) - before
-    p4 = _open_hall_rate!(st, k[4], w.stage, n, ui, pstage, rates[4])
+    p4 = _open_hall_rate!(st, k[4], w.stage, n, ui, pstage, rates[4], finish)
     _open_hall_affine!(w.raw, input, h, 6, k, (1, 2, 2, 1))
     _open_hall_pressure_affine!(pressure_out, pressure_in, h, 6, rates, (1, 2, 2, 1))
     raw_final = _open_hall_magnetic(w.raw, op)
@@ -2677,10 +2790,10 @@ function _open_hall_rk4!(st, out, input, h, n, ui, pressure_out, pressure_in)
     _open_hall_project_field!(st, out, w.raw)
     final = _open_hall_magnetic(out, op)
     coefficients = (
-        _exact_rational(h) / 6,
-        _exact_rational(h) / 3,
-        _exact_rational(h) / 3,
-        _exact_rational(h) / 6,
+        duration / 6,
+        duration / 3,
+        duration / 3,
+        duration / 6,
     )
     powers = (p1, p2, p3, p4)
     integral(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
@@ -2720,6 +2833,7 @@ function _open_hall_field_flow!(st, h)
     w, thermal = st.work, st.thermal
     conduction = _open_hall_conduction(st)
     bath = _open_hall_electron_bath(st)
+    source_clock = _open_hall_has_affine_heat(bath) ? st.source_elapsed : nothing
     strict_heat_bound = _open_hall_has_robin_heat(bath) || _open_hall_aligned_conduction(conduction)
     heat_rowsum = _open_hall_heat_rowsum(st, conduction, bath)
     pressure =
@@ -2753,9 +2867,22 @@ function _open_hall_field_flow!(st, h)
         error = tolerance = pressure_error = pressure_tolerance = zero(_OpenHallQ)
         accepted = true
         for segment = 1:(Int(1)<<level)
+            source_start = source_clock === nothing ? nothing :
+                           source_clock + (segment - 1) * _exact_rational(delta)
+            next_half = source_start === nothing ? nothing : source_start + _exact_rational(half)
             trial = try
                 n, ui = st.fields.n, st.fields.ui
-                _open_hall_rk4!(st, w.coarse, w.base, delta, n, ui, pressure.coarse, pressure.base)
+                _open_hall_rk4!(
+                    st,
+                    w.coarse,
+                    w.base,
+                    delta,
+                    n,
+                    ui,
+                    pressure.coarse,
+                    pressure.base,
+                    source_start,
+                )
                 first = _open_hall_rk4!(
                     st,
                     w.half,
@@ -2765,6 +2892,7 @@ function _open_hall_field_flow!(st, h)
                     ui,
                     pressure.half,
                     pressure.base,
+                    source_start,
                 )
                 second = _open_hall_rk4!(
                     st,
@@ -2775,6 +2903,7 @@ function _open_hall_field_flow!(st, h)
                     ui,
                     pressure.fine,
                     pressure.half,
+                    next_half,
                 )
                 (
                     field = _open_hall_field_add(first.field, second.field),
@@ -3110,7 +3239,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             _OpenHallBathHistory(receipt, _open_hall_bath_add(previous.cumulative, receipt))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)
-        _open_hall_validate_prescribed_heat(st, bath, bath_history, h, source.source_elapsed)
+        _open_hall_validate_prescribed_heat(st, bath, bath_history, h, source.source_elapsed, report)
         history = nothing
         if field.thermal !== nothing
             previous = st.thermal.history[]

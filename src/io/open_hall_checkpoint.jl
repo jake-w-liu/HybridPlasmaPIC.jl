@@ -22,15 +22,17 @@ const _OPEN_HALL_CHECKPOINT_FIELDS = (
 function _open_hall_base_checkpoint_schema(st)
     st.thermal === nothing && return 1
     conduction = _open_hall_conduction(st)
+    bath = _open_hall_electron_bath(st)
+    _open_hall_has_affine_heat(bath) && return 15
     _open_hall_aligned_conduction(conduction) && return 7
     _open_hall_directional_conduction(conduction) && return 6
-    bath = _open_hall_electron_bath(st)
     bath === nothing || return _open_hall_has_prescribed_heat(bath) ? 5 : 4
     return conduction === nothing ? 2 : 3
 end
 
 function _open_hall_checkpoint_schema(st)
     schema = _open_hall_base_checkpoint_schema(st)
+    schema == 15 && return st.shape isa TSC ? 16 : 15
     # TSC uses the corresponding thermal layouts under distinct policy IDs.
     return st.shape isa TSC ? schema + 7 : schema
 end
@@ -148,6 +150,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         bath_history,
         s.last_dt,
         s.source.source_elapsed,
+        s.last_report,
     )
 
     references = _hybrid_field_state(st.fields)
@@ -307,7 +310,9 @@ also supports prescribed face heat with elapsed-time receipts. Schema 6 binds th
 diagonal conductivity tuple and either boundary heat policy. Schema 7 binds
 the capped field-aligned conductivity configuration and the same stage
 receipts. TSC uses schemas 8–14 with the matching thermal layouts and
-fixed folded TSC deposit and gather policies. Save initialized completed boundaries. The raw checkpoint has no
+fixed folded TSC deposit and gather policies. Affine prescribed heat flux
+uses schema 15 with CIC and 16 with TSC. Save initialized completed
+boundaries. The raw checkpoint has no
 separate checksum. `archive_run` uses the existing checksummed run container.
 """
 function save_checkpoint(path::AbstractString, st::OpenHallHybrid, species::AbstractVector)
