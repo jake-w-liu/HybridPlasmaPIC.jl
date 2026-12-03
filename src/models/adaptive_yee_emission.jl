@@ -404,7 +404,7 @@ function _aep_verify_opening(
     id = state.last_id - UInt64(recent_count)
     h = _exact_rational(dt)
     batch_count = trace === nothing ? 1 : length(trace.batches)
-    for i in 1:batch_count
+    for i = 1:batch_count
         opening_step = trace === nothing ? state.opening_step : trace.first_step + (i - 1)
         rows = trace === nothing ? state.opening : trace.batches[i].rows
         contacts = model.max_wall_contacts

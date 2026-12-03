@@ -1171,8 +1171,9 @@ function _ye_validate_capture_ledger(
         )
         (nothing, sum(grouped.kinetic) + sum(grouped.work))
     elseif event !== nothing
-        1 <= event.population <= length(species) && event.side in (1, 2) ||
-            throw(ArgumentError("electromagnetic terminal event population or plate is invalid"))
+        1 <= event.population <= length(species) && event.side in (1, 2) || throw(
+            ArgumentError("electromagnetic terminal event population or plate is invalid"),
+        )
         ps = species[event.population]
         ledger.initial_counts[event.population] > length(ps.weight) &&
             isequal(event.m, ps.m) &&

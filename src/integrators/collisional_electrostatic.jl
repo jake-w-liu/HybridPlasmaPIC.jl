@@ -391,7 +391,12 @@ function _collisional_espic_scatter_candidate!(st, work, h)
     return nothing
 end
 
-function _collisional_espic_forward_kick!(inner::ElectrostaticPIC{D,T}, staged, field, h::T) where {D,T}
+function _collisional_espic_forward_kick!(
+    inner::ElectrostaticPIC{D,T},
+    staged,
+    field,
+    h::T,
+) where {D,T}
     for ps in staged
         _resize_espic_particle_workspaces!(inner, nparticles(ps))
         gather_vector!(inner.Ep, field, ps, inner.g, CIC())

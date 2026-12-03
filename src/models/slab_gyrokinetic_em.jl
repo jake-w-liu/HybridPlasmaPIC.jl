@@ -65,9 +65,27 @@ struct _SlabGyroEM{T}
         energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}},
     ) where {T}
         return new{T}(
-            permeability, atol, dx, stiffness, operator_scale, minimum_eigenvalue, cell_volume,
-            apar, trial_apar, canonical, mechanical, mechanical_exact, rows, accumulator,
-            projected, action, current, rhs, solver, report, energy,
+            permeability,
+            atol,
+            dx,
+            stiffness,
+            operator_scale,
+            minimum_eigenvalue,
+            cell_volume,
+            apar,
+            trial_apar,
+            canonical,
+            mechanical,
+            mechanical_exact,
+            rows,
+            accumulator,
+            projected,
+            action,
+            current,
+            rhs,
+            solver,
+            report,
+            energy,
         )
     end
 end

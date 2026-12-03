@@ -327,8 +327,11 @@ end
 _ayc_entity_key(entity) = (entity.axis, entity.lower, entity.upper)
 
 function _ayc_transfer_fields(
-    before::AdaptiveYeeCoupling, after::AdaptiveYeeCoupling,
-    electric::Vector{_CompositeQ}, magnetic::Vector{_CompositeQ}, curl::Vector{_CompositeQ},
+    before::AdaptiveYeeCoupling,
+    after::AdaptiveYeeCoupling,
+    electric::Vector{_CompositeQ},
+    magnetic::Vector{_CompositeQ},
+    curl::Vector{_CompositeQ},
 )
     old_edges = Dict(_ayc_entity_key(edge) => i for (i, edge) in enumerate(before.topology.edges))
     old_faces = Dict(_ayc_entity_key(face) => i for (i, face) in enumerate(before.topology.faces))

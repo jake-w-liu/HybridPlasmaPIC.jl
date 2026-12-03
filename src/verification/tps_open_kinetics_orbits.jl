@@ -126,7 +126,19 @@ struct OrbitModel
         vectors,
         vertices,
     )
-        return new(n, ds, phase, src, trapped, passing, velocities, weights, beta, vectors, vertices)
+        return new(
+            n,
+            ds,
+            phase,
+            src,
+            trapped,
+            passing,
+            velocities,
+            weights,
+            beta,
+            vectors,
+            vertices,
+        )
     end
 end
 

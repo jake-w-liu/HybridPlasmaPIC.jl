@@ -202,7 +202,10 @@ function _OpenHallThermalLedger()
 end
 
 _open_hall_thermal_add(::Nothing, ::Nothing) = nothing
-function _open_hall_thermal_add(::Union{Nothing,_OpenHallThermalLedger}, ::Union{Nothing,_OpenHallThermalLedger})
+function _open_hall_thermal_add(
+    ::Union{Nothing,_OpenHallThermalLedger},
+    ::Union{Nothing,_OpenHallThermalLedger},
+)
     throw(ArgumentError("open Hall thermal stage receipts must share their active policy"))
 end
 function _open_hall_thermal_add(a::_OpenHallThermalLedger, b::_OpenHallThermalLedger)
@@ -231,7 +234,10 @@ end
 _OpenHallConductionLedger() = _OpenHallConductionLedger(ntuple(_ -> zero(_OpenHallQ), 3)...)
 
 _open_hall_conduction_add(::Nothing, ::Nothing) = nothing
-function _open_hall_conduction_add(::Union{Nothing,_OpenHallConductionLedger}, ::Union{Nothing,_OpenHallConductionLedger})
+function _open_hall_conduction_add(
+    ::Union{Nothing,_OpenHallConductionLedger},
+    ::Union{Nothing,_OpenHallConductionLedger},
+)
     throw(ArgumentError("open Hall conduction stage receipts must share their active policy"))
 end
 function _open_hall_conduction_add(a::_OpenHallConductionLedger, b::_OpenHallConductionLedger)
@@ -261,7 +267,10 @@ function _OpenHallBathLedger()
 end
 
 _open_hall_bath_add(::Nothing, ::Nothing) = nothing
-function _open_hall_bath_add(::Union{Nothing,_OpenHallBathLedger}, ::Union{Nothing,_OpenHallBathLedger})
+function _open_hall_bath_add(
+    ::Union{Nothing,_OpenHallBathLedger},
+    ::Union{Nothing,_OpenHallBathLedger},
+)
     throw(ArgumentError("open Hall bath stage receipts must share their active policy"))
 end
 function _open_hall_bath_add(a::_OpenHallBathLedger, b::_OpenHallBathLedger)
@@ -3088,8 +3097,9 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         else
             previous = bath.history[]
             receipt = field.bath
-            previous isa _OpenHallBathHistory && receipt isa _OpenHallBathLedger ||
-                throw(ArgumentError("open Hall electron bath requires its prior and staged receipts"))
+            previous isa _OpenHallBathHistory && receipt isa _OpenHallBathLedger || throw(
+                ArgumentError("open Hall electron bath requires its prior and staged receipts"),
+            )
             _OpenHallBathHistory(receipt, _open_hall_bath_add(previous.cumulative, receipt))
         end
         _open_hall_validate_bath_history(bath, bath_history, next_step)

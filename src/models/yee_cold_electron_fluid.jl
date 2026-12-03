@@ -568,7 +568,17 @@ function _electron_fluid_initial_history(model, candidate, ion_charge)
     )
     work = _YeeBarotropicElectronWork(ntuple(_ -> z, 9))
     if history_type === _YeeAdiabaticElectronHistory
-        return _YeeAdiabaticElectronHistory(kinetic, internal, field, z, work, work, z, gauss_error, z)
+        return _YeeAdiabaticElectronHistory(
+            kinetic,
+            internal,
+            field,
+            z,
+            work,
+            work,
+            z,
+            gauss_error,
+            z,
+        )
     end
     return _YeeBarotropicElectronHistory(kinetic, internal, field, z, work, work, z, gauss_error, z)
 end
@@ -1263,7 +1273,10 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
                 _yee_fluid_stage_heat!(model, conduction, h, dx, s.fields)
             transport = merge(
                 transport,
-                (internal = _electron_fluid_internal_receipt(transport) + heat_history.last_storage_energy,),
+                (
+                    internal = _electron_fluid_internal_receipt(transport) +
+                               heat_history.last_storage_energy,
+                ),
             )
             conducted_sound =
                 _electron_fluid_sound_squared(model, s.density, advected_pressure, mass)

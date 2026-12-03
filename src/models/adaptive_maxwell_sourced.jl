@@ -205,8 +205,9 @@ function _ams_publish_material!(
     step,
     subcycle_work = nothing,
 )
-    charge isa Vector{_CompositeQ} ||
-        throw(ArgumentError("adaptive Maxwell material publication requires a staged charge cochain"))
+    charge isa Vector{_CompositeQ} || throw(
+        ArgumentError("adaptive Maxwell material publication requires a staged charge cochain"),
+    )
     copyto!(material.charge, charge)
     material.last_step, material.subcycle_work = step, subcycle_work
     return nothing

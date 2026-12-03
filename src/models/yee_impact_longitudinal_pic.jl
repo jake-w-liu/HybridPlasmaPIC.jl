@@ -1230,7 +1230,15 @@ function _yi_contact_summary(summary, cluster, geom, physical_time_error)
     )
 end
 
-function _yi_repeated_chunks!(st::YeeImpactLongitudinalPIC, geom, cluster, work, electric, receipt, summary)
+function _yi_repeated_chunks!(
+    st::YeeImpactLongitudinalPIC,
+    geom,
+    cluster,
+    work,
+    electric,
+    receipt,
+    summary,
+)
     stage = st._stage[]
     source, oldfields = stage.event_candidates, st._event_fields
     destination, newfields = stage.candidates, st._candidate

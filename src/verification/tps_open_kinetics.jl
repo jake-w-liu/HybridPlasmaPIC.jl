@@ -71,8 +71,21 @@ struct ColdCore
         vertices,
     )
         return new(
-            n, d, nx, parity, diagonal, lower, upper, densityroot, mirror, left, right,
-            absv, rates, frequencies, vertices,
+            n,
+            d,
+            nx,
+            parity,
+            diagonal,
+            lower,
+            upper,
+            densityroot,
+            mirror,
+            left,
+            right,
+            absv,
+            rates,
+            frequencies,
+            vertices,
         )
     end
 end

@@ -38,7 +38,22 @@ struct LayerResponse
         nv,
         bytes,
     )
-        return new(ell, a, family, basis, B, static, rowscale, tables, t, tw, normalization, anchor, nv, bytes)
+        return new(
+            ell,
+            a,
+            family,
+            basis,
+            B,
+            static,
+            rowscale,
+            tables,
+            t,
+            tw,
+            normalization,
+            anchor,
+            nv,
+            bytes,
+        )
     end
 end
 

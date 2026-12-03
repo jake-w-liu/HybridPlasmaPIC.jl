@@ -829,7 +829,7 @@ function _aep_validate_thermal_events(
             end
             key, elapsed, ordinal = (s, p), zero(h), 0
             point = map((x, v) -> x - duration * v, event.point, incoming)
-            for d in 1:3
+            for d = 1:3
                 x = point[d]
                 in_domain = periodic[d] ? 0 <= x < lengths[d] : 0 <= x <= lengths[d]
                 in_domain && _exact_rational(_from_exact(T, x)) == x || throw(
@@ -980,9 +980,7 @@ function _aep_thermal_receipts(model, events, particles)
     ledger = _aep_thermal_ledger(model, events, particles)
     totals = _aep_thermal_totals(model, ledger)
     impulse = ledger.wall_vector_impulse
-    energy =
-        totals.wall_heat +
-        get(totals, :wall_mechanical_energy, zero(_CompositeQ))
+    energy = totals.wall_heat + get(totals, :wall_mechanical_energy, zero(_CompositeQ))
     return merge(
         ledger,
         (wall_impulse = ntuple(d -> (impulse[d][1][d], impulse[d][2][d]), 3), wall_work = -energy),
@@ -1622,8 +1620,9 @@ function _aep_contact_drift!(
             )
             if thermal
                 event = events[end]
-                event isa _AdaptiveYeeThermalEvent{T} ||
-                    throw(ArgumentError("adaptive EMPIC thermal contact lacks its outgoing velocity"))
+                event isa _AdaptiveYeeThermalEvent{T} || throw(
+                    ArgumentError("adaptive EMPIC thermal contact lacks its outgoing velocity"),
+                )
                 represented = event.outgoing
             end
         end
@@ -2160,7 +2159,10 @@ For `:open`, prescribed emissions join the first inner flight. Configured
 thermal inflow accrues and launches at each inner opening.
 """
 function step!(
-    model::AdaptiveYeeEMPIC{T}, dt::Real; substeps::Integer = 1, emissions = nothing,
+    model::AdaptiveYeeEMPIC{T},
+    dt::Real;
+    substeps::Integer = 1,
+    emissions = nothing,
 ) where {T}
     _aep_acquire(model)
     try

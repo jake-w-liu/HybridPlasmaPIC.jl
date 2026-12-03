@@ -272,14 +272,25 @@ function _amv_subcycle_phase(model::AdaptiveMaxwellVacuum{T}, dt, count::Int) wh
     return duration, h, _amv_positive_clock(model, h)
 end
 
-function _amv_electric_stage(model::AdaptiveMaxwellVacuum, e::Vector{_CompositeQ}, half::Vector{_CompositeQ}, h::_CompositeQ, ::Nothing, ::Nothing)
+function _amv_electric_stage(
+    model::AdaptiveMaxwellVacuum,
+    e::Vector{_CompositeQ},
+    half::Vector{_CompositeQ},
+    h::_CompositeQ,
+    ::Nothing,
+    ::Nothing,
+)
     next = e + (h * model._speed_squared) * _amv_adjoint_curl(model, half)
     return next, zero(_CompositeQ), nothing, zero(_CompositeQ)
 end
 
 function _amv_electric_stage(
-    model::AdaptiveMaxwellVacuum, e::Vector{_CompositeQ}, half::Vector{_CompositeQ}, h::_CompositeQ,
-    impulse::Union{Nothing,Vector{_CompositeQ}}, conductivity::Union{Nothing,Vector{_CompositeQ}},
+    model::AdaptiveMaxwellVacuum,
+    e::Vector{_CompositeQ},
+    half::Vector{_CompositeQ},
+    h::_CompositeQ,
+    impulse::Union{Nothing,Vector{_CompositeQ}},
+    conductivity::Union{Nothing,Vector{_CompositeQ}},
 )
     hodge = model._hodge
     free = hodge.free_edges

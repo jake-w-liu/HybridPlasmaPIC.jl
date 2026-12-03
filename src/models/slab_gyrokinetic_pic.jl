@@ -1148,7 +1148,7 @@ function _sg_deposit_exact!(st::SlabGyrokineticPIC{T}, stage, radii, moments, re
         end
     end
     divisor = st.nring * _sg_cell_volume(g)
-    for i in 1:length(out)
+    for i = 1:length(out)
         out[i] = _from_exact(T, sums[i] / divisor)
         isfinite(out[i]) || throw(ArgumentError("gyroaveraged charge density is not representable"))
     end

@@ -12,10 +12,8 @@ function _geqdsk_dimensions(header)
     fields = split(header)
     length(fields) >= 2 || throw(ArgumentError("G-EQDSK header needs R and Z sample counts"))
     nr, nz = tryparse(Int, fields[end-1]), tryparse(Int, fields[end])
-    nr === nothing &&
-        throw(ArgumentError("G-EQDSK header needs integer R and Z sample counts"))
-    nz === nothing &&
-        throw(ArgumentError("G-EQDSK header needs integer R and Z sample counts"))
+    nr === nothing && throw(ArgumentError("G-EQDSK header needs integer R and Z sample counts"))
+    nz === nothing && throw(ArgumentError("G-EQDSK header needs integer R and Z sample counts"))
     return nr::Int, nz::Int
 end
 

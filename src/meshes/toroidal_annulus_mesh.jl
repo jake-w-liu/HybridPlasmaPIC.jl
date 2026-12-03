@@ -39,7 +39,24 @@ struct ToroidalAnnulusGrid{T,O}
         cv::Vector{T},
         directions::Union{Nothing,_TahAngularDirections},
     ) where {T,O}
-        return new{T,O}(op, n, L, dx, R0, r_inner, r_outer, elongation, tau, r, R, su, cu, sv, cv, directions)
+        return new{T,O}(
+            op,
+            n,
+            L,
+            dx,
+            R0,
+            r_inner,
+            r_outer,
+            elongation,
+            tau,
+            r,
+            R,
+            su,
+            cu,
+            sv,
+            cv,
+            directions,
+        )
     end
 end
 

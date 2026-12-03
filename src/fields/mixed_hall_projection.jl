@@ -149,7 +149,10 @@ _mixed_projection_arrays(w) = (
     _mixed_solver_stats(w.solver)...,
 )
 
-function _mixed_projection_storage(w::MixedHallProjectionWorkspace{D,T}, op::MixedShockOperators) where {D,T}
+function _mixed_projection_storage(
+    w::MixedHallProjectionWorkspace{D,T},
+    op::MixedShockOperators,
+) where {D,T}
     w.n == op.n && w.L == op.L ||
         throw(ArgumentError("mixed projection workspace geometry changed"))
     layout = _mixed_constraint_layout(op)
@@ -427,7 +430,12 @@ function _mixed_subtraction_defect(input, candidate, beta)
     return defect
 end
 
-function _mixed_project_candidate!(input, op::MixedShockOperators{D,T}, w::MixedHallProjectionWorkspace{D,T}, controls) where {D,T}
+function _mixed_project_candidate!(
+    input,
+    op::MixedShockOperators{D,T},
+    w::MixedHallProjectionWorkspace{D,T},
+    controls,
+) where {D,T}
     _mixed_mask!(w.masked, input, op)
     _mixed_constraints!(w.rhs, w.masked, op, w)
     layout = _mixed_constraint_layout(op)

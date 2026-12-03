@@ -176,7 +176,10 @@ function _ayc_chart(point, lower, upper, lengths, periodic)
     return local_point
 end
 
-function _ayc_tetrahedra(mesh::CartesianAMRHierarchy{3,T}, topology::AdaptiveYeeTopology{T}) where {T}
+function _ayc_tetrahedra(
+    mesh::CartesianAMRHierarchy{3,T},
+    topology::AdaptiveYeeTopology{T},
+) where {T}
     lengths = map(_exact_rational, mesh.L)
     vertex_index = Dict(x => i for (i, x) in enumerate(topology.vertices))
     fans = [_ayc_face_fan(topology, face, lengths) for face in topology.faces]

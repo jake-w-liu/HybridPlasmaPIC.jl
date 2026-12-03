@@ -91,7 +91,17 @@ struct OrbitMemory
     history::Array{ComplexF64,3}
     force::Array{ComplexF64,3}
 
-    function OrbitMemory(geo, drive, vertex, kernels::Vector{LegKernel}, mass, invmass, state, history, force)
+    function OrbitMemory(
+        geo,
+        drive,
+        vertex,
+        kernels::Vector{LegKernel},
+        mass,
+        invmass,
+        state,
+        history,
+        force,
+    )
         return new(geo, drive, vertex, kernels, mass, invmass, state, history, force)
     end
 end

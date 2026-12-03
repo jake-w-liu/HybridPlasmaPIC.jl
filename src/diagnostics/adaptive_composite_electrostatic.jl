@@ -14,13 +14,15 @@ function _ace_flux(state::_AdaptiveCompositePhysical{D}, raw) where {D}
             E = _acq_field(mesh, raw, face.right, x)
             integral = -face.area * E[face.axis]
             push!(exterior, integral)
-            epsilon === nothing || push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.right] * integral)
+            epsilon === nothing ||
+                push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.right] * integral)
             push!(boundary_faces, index)
         elseif iszero(face.right)
             E = _acq_field(mesh, raw, face.left, x)
             integral = face.area * E[face.axis]
             push!(exterior, integral)
-            epsilon === nothing || push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.left] * integral)
+            epsilon === nothing ||
+                push!(displacement_outward::Vector{_CompositeQ}, epsilon[face.left] * integral)
             push!(boundary_faces, index)
         else
             left, right = _acq_field(mesh, raw, face.left, x), _acq_field(mesh, raw, face.right, x)
