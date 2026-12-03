@@ -29,8 +29,11 @@ function _ye_specular_drift!(
         if linear <= 0 || linear >= limit
             wall = linear <= 0 ? zero(limit) : limit
             elapsed = (wall - x) / normal
-            0 < elapsed < duration ||
-                throw(ArgumentError("specular electromagnetic drift requires a strict interior contact time"))
+            0 < elapsed < duration || throw(
+                ArgumentError(
+                    "specular electromagnetic drift requires a strict interior contact time",
+                ),
+            )
             ideal = wall - (duration - elapsed) * normal
             0 < ideal < limit ||
                 throw(ArgumentError("specular electromagnetic drift reaches a second wall"))
@@ -99,9 +102,5 @@ function _ye_specular_wall_status(receipt::_YeeEMSpecularReceipt)
         side = i == 1 ? :left : :right
         sum((c.wall_momentum for c in receipt.contacts if c.side === side); init = z)
     end
-    return (
-        contacts = copy(receipt.contacts),
-        wall_momentum = momentum,
-        wall_work = (z, z),
-    )
+    return (contacts = copy(receipt.contacts), wall_momentum = momentum, wall_work = (z, z))
 end

@@ -336,7 +336,8 @@ function YeeElectromagneticPIC(
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
-    particle_boundary === :specular && conductive_layer !== nothing &&
+    particle_boundary === :specular &&
+        conductive_layer !== nothing &&
         throw(ArgumentError("specular electromagnetic walls require conductive_layer=nothing"))
     fields, candidate = YeeFields(g), YeeFields(g)
     impulse() = ntuple(c -> zeros(T, length(fields.E[c])), 3)
@@ -1987,8 +1988,9 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
                     wall = side == 1 ? z : length_exact
                     hit = (wall - Q(x)) / Q(u[1])
                     if plan !== nothing
-                        length(plan) < st.max_drift_captures ||
-                            throw(ArgumentError("electromagnetic drift exceeds max_drift_captures"))
+                        length(plan) < st.max_drift_captures || throw(
+                            ArgumentError("electromagnetic drift exceeds max_drift_captures"),
+                        )
                         push!(plan, (hit, s, p, side))
                     elseif capture === nothing || hit < elapsed
                         capture, elapsed, tied = (s, p, side), hit, false
@@ -2081,7 +2083,16 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
                 st._charge_workspace;
                 shape = st.shape,
             )
-            _yee_transverse_impulse!(st._impulse, species, stage.candidates, g, st.shape, tau, old, new)
+            _yee_transverse_impulse!(
+                st._impulse,
+                species,
+                stage.candidates,
+                g,
+                st.shape,
+                tau,
+                old,
+                new,
+            )
         end
         _yee_candidate_step!(fields, before, g, tau, st.c, st._impulse)
         _ye_validate_fields(st, fields)
