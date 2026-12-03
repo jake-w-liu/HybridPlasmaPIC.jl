@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
 from importlib.metadata import PackageNotFoundError, version
 import json
 import os
@@ -14,6 +13,11 @@ import subprocess
 import sys
 import tempfile
 import time
+
+if __package__:
+    from .run_io import THREADS, check_publication, file_digest as sha, julia_environment, publish_directory
+else:
+    from run_io import THREADS, check_publication, file_digest as sha, julia_environment, publish_directory
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parents[1]
@@ -62,9 +66,6 @@ def available_studies():
 
 
 ARCHIVES = ('surface_velocity_correlations', 'priority2_research', 'priority3_complete')
-THREADS = {k: '1' for k in ('JULIA_NUM_THREADS', 'JULIA_NUM_GC_THREADS', 'OMP_NUM_THREADS',
-                             'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
-                             'BLIS_NUM_THREADS', 'NUMEXPR_NUM_THREADS')}
 
 
 @dataclass(frozen=True)
@@ -368,15 +369,12 @@ def plan(selected, papers, prepared_root=None, history_pins=(), reset_pins=()):
     return directories, steps + scoring
 
 
-def sha(path):
-    with path.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
-
-
 def write_json(path, value):
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
-    tmp.replace(path)
+    payload = json.dumps(value, indent=2, allow_nan=False) + '\n'
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp)/path.name
+        staged.write_text(payload)
+        staged.replace(path)
 
 
 def execute(stage, work, jl, env, pins):
@@ -435,11 +433,14 @@ def destination(papers, requested):
 
 
 def publish(work, out, receipt):
-    # POSIX permits replacing an *empty* directory. Exclusively reserve its name first:
-    # a plain exists()/rename() pair could replace an unrelated, newly created empty dir.
-    out.mkdir(mode=0o700)
-    write_json(work/'receipt.json', receipt)
-    work.replace(out)
+    proof = work/'receipt.json'
+    write_json(proof, receipt)
+    try:
+        publish_directory(work, out)
+    except BaseException:
+        # Failed or interrupted before the move: retain diagnostics, not a success receipt.
+        proof.unlink(missing_ok=True)
+        raise
 
 
 def require_nominal_force_branches(prepared):
@@ -471,9 +472,6 @@ def run_studies(papers, requested, julia, selected, prepared_root=None, history_
         versions = {k: version(k) for k in packages}
     except PackageNotFoundError as exc:
         raise ValueError(f'install {exc.name} for the selected studies in {sys.executable}') from exc
-    manifest = PACKAGE/'Manifest.toml'
-    if not manifest.is_file():
-        raise FileNotFoundError(f'no Julia manifest at {manifest}; instantiate the package environment first')
     if prepared_root is not None:
         prepared_root = prepared_root.resolve(strict=True)
         if not prepared_root.is_dir() or out.is_relative_to(prepared_root):
@@ -500,7 +498,8 @@ def run_studies(papers, requested, julia, selected, prepared_root=None, history_
           '--project=' + str(PACKAGE)]
     env = {**os.environ, **THREADS, 'PYTHON': sys.executable, 'PYTHONDONTWRITEBYTECODE': '1',
            'JULIA_PKG_OFFLINE': 'true'}
-    julia_version = subprocess.check_output([jl[0], '--version'], text=True, env=env).strip()
+    runtime = julia_environment(jl, env)
+    check_publication(out.parent)
     git = shutil.which('git')
     head = (subprocess.check_output([git, '-C', PACKAGE, 'rev-parse', 'HEAD'], text=True).strip()
             if git and (PACKAGE/'.git').exists() else None)
@@ -511,11 +510,11 @@ def run_studies(papers, requested, julia, selected, prepared_root=None, history_
         env['GIT_DIR'] = str(PACKAGE/'.git')
         env['GIT_WORK_TREE'] = str(PACKAGE)
     receipt = dict(schema='tps-studies/1', studies={s: STUDIES[s] for s in selected}, git_head=head,
-                   package=str(PACKAGE), julia=julia_version, python=sys.version, **versions,
+                   package=str(PACKAGE), julia=runtime[0], python=sys.version, **versions,
                    architecture=platform.machine(), threads=THREADS,
                    external_prepared_root=str(prepared_root) if prepared_root else None,
-                   manifest_sha256=sha(manifest),
-                   runner_sha256={n: sha(HERE/n) for n in ('reproduce.py', 'studies.py')})
+                   manifest_file=runtime[1].name, manifest_sha256=runtime[2],
+                   runner_sha256={n: sha(HERE/n) for n in ('reproduce.py', 'studies.py', 'run_io.py')})
     work = Path(tempfile.mkdtemp(prefix='.' + out.name + '.partial-', dir=out.parent))
     print(f'Working directory (retained on failure): {work}', file=sys.stderr, flush=True)
     for d in directories | {Path('logs'), Path('receipts')}:
@@ -530,5 +529,7 @@ def run_studies(papers, requested, julia, selected, prepared_root=None, history_
         for p in files:
             stream.write(f'{sha(p)}  {p.relative_to(work)}\n')
     receipt.update(stages_passed=[s.name for s in stages], artifacts_manifest_sha256=sha(manifest))
+    if julia_environment(jl, env) != runtime:
+        raise RuntimeError('Julia version or active manifest changed during the study run')
     publish(work, out, receipt)
     print(f'{len(stages)} stages passed for {", ".join(selected)}; {out / "receipt.json"}')
