@@ -1,6 +1,6 @@
 # HybridPlasmaPIC.jl
 
-**Simulator development:** Follow the [audit and progress tracker](docs/DEEP_DEBUG_TRACKER.md#current-progress) and the [complete acceptance plan](docs/OPENCODE_IMPLEMENTATION_HANDOFF.md).
+Follow the [44-package implementation status](docs/OPENCODE_PACKAGE_STATUS.md), [verified results and CI](docs/DEEP_DEBUG_TRACKER.md#current-progress), and [acceptance criteria](docs/OPENCODE_IMPLEMENTATION_HANDOFF.md).
 
 A research-grade **hybrid particle-in-cell (PIC) plasma solver** in Julia:
 kinetic ions (Boris-pushed macroparticles), massless fluid electrons
