@@ -21,6 +21,20 @@ def table(path, header, shape):
     return a
 
 
+def check_electric(phi, electric, dx):
+    # Fourth-order on every row, including one-sided stencils at both faces.
+    # Reflection alone cannot detect equal-and-opposite errors at the faces.
+    dphi = np.empty_like(phi)
+    dphi[2:-2] = phi[:-4] - 8*phi[1:-3] + 8*phi[3:-1] - phi[4:]
+    edge = np.array([[-25,48,-36,16,-3], [-3,-10,18,-6,1]])
+    dphi[:2] = edge @ phi[:5]
+    dphi[-2:] = -(edge @ phi[:-6:-1])[::-1]
+    error = float(np.max(np.abs(electric + dphi/(12*dx*52**2))))
+    require(error < 1e-8 and np.max(np.abs(electric+electric[::-1]))<1e-13,
+            'electric field disagrees with potential')
+    return error
+
+
 def verify(out, paper):
     b = (paper/'paper/figures/equilibrium_data.npz').read_bytes()
     digest = hashlib.sha256(b).hexdigest()
@@ -35,11 +49,8 @@ def verify(out, paper):
     errors = {k: float(np.max(np.abs(v))) for k,v in check.items()}
     require(all(e < 5e-12 for e in errors.values()), f'Figure 1 differs from the archive: {errors}')
     require(np.all(p[:,3:5] > 0) and np.min(beam[:,:,2]) >= 0 and np.max(beam[:,:,2])>0, 'invalid source populations')
-    # Electric field is extra (not archived): differentiate the centered potential
-    # independently using the four neighboring samples, not the generator's derivative.
-    dphi = (p[:-4,1] - 8*p[1:-3,1] + 8*p[3:-1,1] - p[4:,1])/(12*(x[1]-x[0]))
-    error = float(np.max(np.abs(p[2:-2,2] + dphi/52**2)))
-    require(error < 1e-8 and np.max(np.abs(p[:,2]+p[::-1,2]))<1e-13, 'electric field disagrees with potential')
+    # Electric field is extra (not archived); do not reuse the generator's derivative.
+    error = check_electric(p[:,1], p[:,2], x[1]-x[0])
     return dict(maximum_absolute_errors=errors, minimum_sampled_ion_density=float(p[:,4].min()),
                 independent_electric_field_fd_error=error, density_rows=len(p), beam_values=beam.shape[0]*beam.shape[1])
 
