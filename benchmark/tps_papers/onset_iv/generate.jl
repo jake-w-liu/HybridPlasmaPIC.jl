@@ -6,7 +6,13 @@ include(joinpath(@__DIR__, "measure.jl"))
 
 const CASES = ("fast744_history", "fast744_reset", "fast746_history", "fast746_reset")
 
-function generate_iv(inputs::String, destination::String; dt::Float64 = 0.1, padding::Int = 4)
+function generate_iv(
+    inputs::String,
+    destination::String;
+    dt::Float64 = 0.1,
+    padding::Int = 4,
+    prepared::Bool = false,
+)
     inputs = realpath(inputs)
     destination = joinpath(realpath(dirname(abspath(destination))), basename(abspath(destination)))
     parts = splitpath(relpath(destination, inputs))
@@ -21,7 +27,13 @@ function generate_iv(inputs::String, destination::String; dt::Float64 = 0.1, pad
     isapprox(stride * dt, 1.0; rtol = 8eps(Float64)) ||
         throw(ArgumentError("dt must divide the unit output interval"))
     samples = Base.checked_add(Base.checked_mul(duration, stride), 1)
-    data = load_onset_inputs(inputs)
+    data = if prepared
+        python = get(ENV, "PYTHON", "python3")
+        bridge = joinpath(@__DIR__, "prepared_inputs.py")
+        reconstruct_onset_states(TOML.parse(read(`$python $bridge $inputs`, String)), 32)
+    else
+        load_onset_inputs(inputs)
+    end
     support = TPSOnset.beam_support(data.beam)
     beam = IV.beam_characteristic(
         w -> TPSOnset.beam_marginal(data.beam, w),
@@ -33,6 +45,11 @@ function generate_iv(inputs::String, destination::String; dt::Float64 = 0.1, pad
     )
     stage = mktempdir(dirname(destination))
     try
+        if prepared
+            open(joinpath(stage, "primary.toml"), "w") do io
+                TOML.print(io, Dict("input_sha256" => data.input_sha256); sorted = true)
+            end
+        end
         open(joinpath(stage, "fits.csv"), "w") do fits
             println(
                 fits,
@@ -118,12 +135,15 @@ function generate_iv(inputs::String, destination::String; dt::Float64 = 0.1, pad
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    2 <= length(ARGS) <= 4 ||
-        error("usage: generate.jl COMPACT_INPUTS NEW_OUTPUT_DIR [DT=0.1] [PADDING=4]")
+    prepared = !isempty(ARGS) && first(ARGS) == "--prepared"
+    args = prepared ? ARGS[2:end] : ARGS
+    2 <= length(args) <= 4 ||
+        error("usage: generate.jl [--prepared] INPUT_DIR NEW_OUTPUT_DIR [DT=0.1] [PADDING=4]")
     generate_iv(
-        ARGS[1],
-        ARGS[2];
-        dt = length(ARGS) >= 3 ? parse(Float64, ARGS[3]) : 0.1,
-        padding = length(ARGS) == 4 ? parse(Int, ARGS[4]) : 4,
+        args[1],
+        args[2];
+        prepared,
+        dt = length(args) >= 3 ? parse(Float64, args[3]) : 0.1,
+        padding = length(args) == 4 ? parse(Int, args[4]) : 4,
     )
 end

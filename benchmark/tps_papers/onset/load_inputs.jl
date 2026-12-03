@@ -27,6 +27,12 @@ archive is needed. All reconstruction and energy/velocity response are Julia.
 function load_onset_inputs(compact_inputs; python = get(ENV, "PYTHON", "python3"), nenergy = 32)
     bridge = joinpath(@__DIR__, "primary_inputs.py")
     raw = TOML.parse(read(`$python $bridge $compact_inputs`, String))
+    return reconstruct_onset_states(raw, nenergy)
+end
+
+# Both primary file formats supply the actual counts, bin edges, and separately
+# reduced parallel moments. Reconstruct them with one normalization convention.
+function reconstruct_onset_states(raw, nenergy)
     d = raw["driver"]
     beam = onset_beam(d, nenergy)
     states = Dict{String,TPSOnset.FrozenState}()

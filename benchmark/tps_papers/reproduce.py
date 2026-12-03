@@ -12,8 +12,6 @@ import subprocess
 import sys
 import tempfile
 
-import numpy as np
-import scipy
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parents[1]
@@ -28,6 +26,9 @@ def digest(path):
 
 
 def run(papers, requested, julia, refine):
+    import numpy as np
+    import scipy
+
     papers = papers.resolve(strict=True)
     out = requested.parent.resolve(strict=True) / requested.name
     if out.is_symlink() or out.exists():
@@ -112,10 +113,42 @@ def run(papers, requested, julia, refine):
     print(f'{len(jobs)} generation/comparison jobs passed; {out / "receipt.json"}')
 
 
+def main(argv=None):
+    if __package__:
+        from . import studies
+    else:
+        import studies
+
+    choices = studies.available_studies()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog='Extended studies in this checkout:\n' + '\n'.join(f'  {k}: {v}' for k, v in choices.items()))
+    p.add_argument('papers', type=Path, help='parent of the unpacked research archives')
+    p.add_argument('output', type=Path, help='new directory beneath an existing parent')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--refine', action='store_true', help='refine the default frozen field histories in time and velocity')
+    mode.add_argument('--study', action='append', choices=choices, metavar='NAME',
+                      help='run a named extended study instead of the default generators; repeat to combine studies')
+    p.add_argument('--prepared-root', type=Path, metavar='DIR',
+                   help='use trusted completed preparation runs for a prepared-state consumer instead of generating them')
+    p.add_argument('--history-pin', nargs=2, action='append', default=[], metavar=('SEED', 'SHA256'),
+                   help='trusted retained-history completion digest for a fresh forecast or wave with --prepared-root; repeat per seed')
+    p.add_argument('--reset-pin', nargs=2, action='append', default=[], metavar=('SEED', 'SHA256'),
+                   help='trusted reset completion digest for a fresh wave with --prepared-root')
+    p.add_argument('--julia', default='julia', help='Julia executable (default: julia on PATH)')
+    a = p.parse_args(argv)
+    if not a.study:
+        if a.prepared_root is not None or a.history_pin or a.reset_pin:
+            p.error('--prepared-root, --history-pin and --reset-pin require a prepared-state --study')
+        return run(a.papers, a.output, a.julia, a.refine)
+    if len(a.study) != len(set(a.study)):
+        p.error('specify each --study only once')
+    # Set before a primary decoder imports NumPy, not just in the Julia child.
+    os.environ.update(studies.THREADS)
+    try:
+        studies.run_studies(a.papers, a.output, a.julia, a.study, a.prepared_root, a.history_pin, a.reset_pin)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        p.exit(1, f'{p.prog}: {exc}\n')
+
+
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('papers',type=Path,help='parent of the three unpacked research archives')
-    p.add_argument('output',type=Path,help='new directory beneath an existing parent')
-    p.add_argument('--refine',action='store_true',help='also halve the time step and, separately, the beam velocity spacing')
-    p.add_argument('--julia',default='julia',help='Julia executable (default: julia on PATH)')
-    a=p.parse_args();run(a.papers,a.output,a.julia,a.refine)
+    main()

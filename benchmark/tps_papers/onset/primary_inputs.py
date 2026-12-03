@@ -35,32 +35,44 @@ def field(key, value):
     print(f"{key} = {json.dumps(value, allow_nan=False)}")
 
 
+DRIVER_FIELDS = ("rise", "cutoff", "fall", "amplitude", "mirror_ratio", "length_m",
+                 "v0_m_s", "nu_s_inv", "emin_kev", "emax_kev", "number_flux_index",
+                 "bath_proton_mass_ratio", "omega_pe_s_inv")
+
+
+def emit_driver(report):
+    print("[driver]")
+    for key in DRIVER_FIELDS:
+        field(key, report[key])
+
+
+def emit_observation(name, blob, *, covariance=False):
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        if archive.testzip() is not None:
+            raise ValueError(f"CRC failure in {name}")
+    print(f'[observations."{name}"]')
+    with np.load(io.BytesIO(blob), allow_pickle=False) as h:
+        if h["schema_version"].item() != "longitudinal-histogram-v1":
+            raise ValueError(f"unknown observation schema in {name}")
+        for key in ("t", "ne", "ni", "Ne", "Ni", "nref", "beam_current"):
+            field(key, h[key].item())
+        for sp in ("e", "i"):
+            for suffix in ("counts", "edges", "parallel_mean", "parallel_variance"):
+                key = f"{sp}_{suffix}"
+                field(key, h[key].tolist())
+        if covariance:
+            field("e_cov", h["e_cov"].tolist())
+
+
 def main(inputs):
     report = json.loads(checked(inputs / "driver.json", DRIVER))
     print("[input_sha256]")
     field('"driver.json"', DRIVER)
     for name, digest in HISTOGRAMS.items():
         field(f'"{name}.npz"', digest)
-    print("[driver]")
-    for key in ("rise", "cutoff", "fall", "amplitude", "mirror_ratio", "length_m",
-                "v0_m_s", "nu_s_inv", "emin_kev", "emax_kev", "number_flux_index",
-                "bath_proton_mass_ratio", "omega_pe_s_inv"):
-        field(key, report[key])
+    emit_driver(report)
     for name, digest in HISTOGRAMS.items():
-        blob = checked(inputs / f"{name}.npz", digest)
-        with zipfile.ZipFile(io.BytesIO(blob)) as archive:
-            if archive.testzip() is not None:
-                raise ValueError(f"CRC failure in {name}")
-        print(f"[observations.{name}]")
-        with np.load(io.BytesIO(blob), allow_pickle=False) as h:
-            if h["schema_version"].item() != "longitudinal-histogram-v1":
-                raise ValueError(f"unknown observation schema in {name}")
-            for key in ("t", "ne", "ni", "Ne", "Ni", "nref", "beam_current"):
-                field(key, h[key].item())
-            for sp in ("e", "i"):
-                for suffix in ("counts", "edges", "parallel_mean", "parallel_variance"):
-                    key = f"{sp}_{suffix}"
-                    field(key, h[key].tolist())
+        emit_observation(name, checked(inputs / f"{name}.npz", digest))
 
 
 if __name__ == "__main__":
