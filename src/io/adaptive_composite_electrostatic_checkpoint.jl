@@ -19,11 +19,13 @@ const _ACE_PHYSICAL_FIELDS = (:refinements, :species, :phi, :last_solve_report, 
 function _ace_checkpoint_boundary(st)
     st._material_transition === nothing || return :material
     st._electrode_transition === nothing || return :voltage
-    series = st._neumann_series
+    series = st._boundary_series
+    _ace_material_series(series) && return :material_series
     series === nothing || return _ace_composed_series(series) ? :boundary_series : :series
     return st._neumann_transition === nothing ? :static : :single
 end
 function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
+    mode === :material_series && return :dielectric_series_adaptive_composite_es
     mode === :material && return :dielectric_transition_adaptive_composite_es
     mode === :voltage && return :electrode_transition_adaptive_composite_es
     mode === :boundary_series && return :boundary_series_adaptive_composite_es
@@ -42,6 +44,7 @@ function _ace_checkpoint_kind(st, mode = _ace_checkpoint_boundary(st))
     return :adaptive_composite_es
 end
 function _ace_checkpoint_version(st, mode = _ace_checkpoint_boundary(st))
+    mode === :material_series && return 15
     mode === :material && return 14
     mode === :boundary_series && return 13
     mode === :voltage && return 12
@@ -62,6 +65,7 @@ function _ace_checkpoint_phase_fields(st, mode = _ace_checkpoint_boundary(st))
         fields = (fields..., :initial_electrode_voltage_energy)
         _ace_dielectric_electrode(st) && (fields = (fields..., :electrode_regrid_offset))
     end
+    mode === :material_series && return (fields..., :material_series)
     mode === :material && return (fields..., :material_transition)
     mode === :voltage && return (fields..., :electrode_transition)
     mode in (:series, :boundary_series) && return (fields..., :neumann_series)
@@ -71,6 +75,7 @@ const _ACE_HISTORY_FIELDS =
     (:epoch_start_time, :epoch_start_step, :global_time, :global_step, :last_dt, :state)
 const _ACE_PROFILED_HISTORY_FIELDS = (_ACE_HISTORY_FIELDS..., :neumann_flux, :transition_count)
 const _ACE_BOUNDARY_HISTORY_FIELDS = (_ACE_PROFILED_HISTORY_FIELDS..., :electrode_corners)
+const _ACE_MATERIAL_HISTORY_FIELDS = (_ACE_PROFILED_HISTORY_FIELDS..., :material)
 function _ace_keys(record, names)
     _validate_checkpoint_container(record, names)
     keys(record) == names ||
@@ -186,13 +191,17 @@ end
 function _ace_history_arrays(history, st)
     profiled = history isa NamedTuple && haskey(history, :neumann_flux)
     composed = profiled && haskey(history, :electrode_corners)
+    historical_material = profiled && haskey(history, :material)
     fields =
+        historical_material ? _ACE_MATERIAL_HISTORY_FIELDS :
         composed ? _ACE_BOUNDARY_HISTORY_FIELDS :
         profiled ? _ACE_PROFILED_HISTORY_FIELDS : _ACE_HISTORY_FIELDS
     _ace_keys(history, fields)
     composed && _ace_saved_corner_type(st, history.electrode_corners)
     flux = profiled ? _ace_saved_neumann_type(st, history.neumann_flux) : st.neumann_flux
-    return _ace_payload_arrays(history.state, st, flux)
+    arrays = _ace_payload_arrays(history.state, st, flux)
+    historical_material && push!(arrays, _ace_saved_material_type(st, history.material))
+    return arrays
 end
 function _ace_prepare_payload(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
@@ -275,7 +284,13 @@ function _ace_validate_history(
         throw(ArgumentError("adaptive composite retained history epoch/global clock differs"))
     history_flux = get(history, :neumann_flux, flux)
     corners = get(history, :electrode_corners, st.electrode_corners)
-    previous = _ace_prepare_payload(st, history.state, history_flux; corners)
+    material = if haskey(history, :material)
+        mesh = _camr_rebuild(st.mesh, history.state.refinements)
+        _ace_material_from_record(mesh, history.material)
+    else
+        st._material
+    end
+    previous = _ace_prepare_payload(st, history.state, history_flux; corners, material)
     _ace_step_report(st, previous, t, n, h, et, en; flux = history_flux, corners)
     _ace_species_equal(previous.species, current.species) || throw(
         ArgumentError(
@@ -514,6 +529,11 @@ function _ace_series_arrays(series, st; composed = nothing)
     latest = series.latest
     latest isa NamedTuple ||
         throw(ArgumentError("adaptive composite boundary series latest witness differs"))
+    if _ace_material_series(series)
+        composed === nothing ||
+            throw(ArgumentError("adaptive composite legacy boundary schema has material history"))
+        return _ace_material_series_arrays(series, st)
+    end
     actual_composed = _ace_composed_series(series)
     composed === nothing ||
         composed == actual_composed ||
@@ -605,14 +625,24 @@ function _ace_replay_series_regrid(st, current, phase, series, latest_before)
         return nothing
     end
 
-    before = _ace_prepare_payload(st, regrid.before, flux; corners)
+    material = if _ace_material_series(series)
+        old_mesh = _camr_rebuild(st.mesh, r.before_refinements)
+        _ace_material_from_record(old_mesh, regrid.material)
+    else
+        st._material
+    end
+    before = _ace_prepare_payload(st, regrid.before, flux; corners, material)
     isequal(before.mesh.refinements, r.before_refinements) ||
         throw(ArgumentError("adaptive composite historical regrid source topology differs"))
     mesh = _camr_rebuild(st.mesh, r.after_refinements)
-    operator = _ace_operator(st, mesh, flux; corners)
+    operator = _ace_operator(st, mesh, flux; corners, material)
     source_before = _ace_source(st, before.mesh, before.species, flux)
     source_after = _ace_source(st, mesh, before.species, flux)
     phi = _ace_replay_series_field(st, regrid, mesh, operator, source_after)
+    if _ace_material_series(series)
+        _ace_material_check_original_solve(st, before.operator, before.phi, before.solve_report, source_before)
+        _ace_material_check_original_solve(st, operator, phi, regrid.after_solve_report, source_after)
+    end
     ending = (; mesh, operator, phi)
     kinetic = _kinetic_energy_rational(before.species)
     r.field_before == _acq_energy(before.operator, before.phi) &&
@@ -727,7 +757,9 @@ function _ace_checkpoint_chronology(phase, current, history)
 end
 
 function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
-    mode = if saved isa NamedTuple && haskey(saved, :material_transition)
+    mode = if saved isa NamedTuple && haskey(saved, :material_series)
+        :material_series
+    elseif saved isa NamedTuple && haskey(saved, :material_transition)
         :material
     elseif saved isa NamedTuple && haskey(saved, :electrode_transition)
         :voltage
@@ -753,15 +785,19 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     )
     incoming = _ace_payload_arrays(saved.current, st)
     series_mode = mode in (:series, :boundary_series)
+    material_series = mode === :material_series
     composed = mode === :boundary_series
     if saved.history !== nothing
         append!(incoming, _ace_history_arrays(saved.history, st))
-        series_mode == haskey(saved.history, :neumann_flux) &&
-            composed == haskey(saved.history, :electrode_corners) ||
+        (series_mode || material_series) == haskey(saved.history, :neumann_flux) &&
+            composed == haskey(saved.history, :electrode_corners) &&
+            material_series == haskey(saved.history, :material) ||
             throw(ArgumentError("adaptive composite historical profile layout differs"))
     end
     if series_mode
         append!(incoming, _ace_series_arrays(saved.neumann_series, st; composed))
+    elseif material_series
+        append!(incoming, _ace_material_series_arrays(saved.material_series, st))
     elseif mode === :single
         append!(incoming, _ace_transition_arrays(saved.neumann_transition, st))
     elseif mode === :voltage
@@ -786,6 +822,7 @@ function _ace_checkpoint_data(saved, st::AdaptiveCompositeElectrostaticPIC)
     mode === :material && _ace_replay_material_transition(st, current, phase)
     _ace_phase_check(st, current, saved.history, phase)
     series_mode && _ace_replay_neumann_series(st, current, phase, saved.history)
+    material_series && _ace_replay_material_series(st, current, phase, saved.history)
     _ace_checkpoint_chronology(phase, current, saved.history)
     return current, phase
 end
@@ -840,7 +877,7 @@ function _ace_restore_locked!(
             throw(ArgumentError("adaptive composite restore particle replacement type differs"))
     end
     transition = get(phase, :neumann_transition, nothing)
-    series = get(phase, :neumann_series, nothing)
+    series = _ace_series(phase)
     voltage = get(phase, :electrode_transition, nothing)
     material_transition = get(phase, :material_transition, nothing)
     _ace_prepared(
@@ -894,10 +931,13 @@ function _ace_boundary_description(st::AdaptiveCompositeElectrostaticPIC)
     if st._electrode_transition !== nothing
         return "Cartesian corner electrode voltages after a completed-state change"
     end
-    if _ace_composed_series(st._neumann_series)
+    if _ace_composed_series(st._boundary_series)
         return "Cartesian electrode and Neumann profiles after completed-state changes"
     end
-    if st._neumann_series !== nothing
+    if _ace_material_series(st._boundary_series)
+        return "Fixed Cartesian boundary profiles and completed-state dielectric changes"
+    end
+    if st._boundary_series !== nothing
         return "outward Neumann displacement $(st.neumann_flux) after completed-state changes"
     end
     if st._neumann_transition !== nothing
@@ -925,7 +965,7 @@ function archive_run(
     species::AbstractVector;
     boundary_desc::AbstractString = _ace_boundary_description(st),
     normalization::AbstractString = st._material === nothing ? "epsilon0=1" :
-                                    st._material_transition === nothing ?
+                                    !_ace_has_material_history(st) ?
                                     "epsilon0=1, fixed leaf relative permittivity" :
                                     "epsilon0=1, completed-state dielectric transition",
     kwargs...,

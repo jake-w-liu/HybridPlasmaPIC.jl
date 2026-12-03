@@ -435,14 +435,16 @@ positive definite tensor representation. Both profiles must be active. A
 uniform unit scalar uses the vacuum policy. An identical canonical profile
 leaves the state intact.
 
-The transition recomputes Gauss on the original hierarchy. The particle
+The transition recomputes Gauss on the current hierarchy. The particle
 coordinates, velocities, weights and IDs, physical clock, imposed conductor
 voltages and Neumann displacement remain fixed. The full potential may
-change on unconstrained nodes. This bounded entry admits one change on a
-fixed hierarchy with fixed boundary profiles, including initially refined
-hierarchies. Ordinary physical steps can follow. Additional material
-changes, regrids and physical boundary changes require a separate
-composition. Reinitialization starts a new ledger with the active profile.
+change on unconstrained nodes. Start the material history before the first
+regrid or boundary-profile change, including on an initially refined
+hierarchy. Further material changes, ordinary physical steps and compatible
+regrids can then be interleaved. A regrid must preserve the physical regions
+of the material active at that time. The material history holds the imposed
+boundary profiles fixed. Reinitialization starts a new ledger with the active
+profile.
 
 Let `u₀,u₁` be the full represented master potentials, with the prescribed
 conductor values included, and `K₀,K₁` the two symmetric exact Q1 operators.
@@ -465,14 +467,30 @@ reference jump stays separate from the electrode work of physical steps.
 
 Raw and archive schema 14, `:dielectric_transition_adaptive_composite_es`,
 retain the previous material, the original and ending fields, and both
-signed work accounts. Construct the restore target with the final material
-profile and the same imposed boundary profiles. Restore reconstructs both
-operators, reruns the two original Gauss solves and checks the transition
-work before publishing. Static material profiles and earlier boundary
-schemas keep their existing layouts. Hosted qualification remains open
-for fixed-charge dielectric scaling, fixed-voltage conductor work, mixed
-boundary tensor changes, late-solve rollback and raw/archive continuation
-before and after further physical steps. A unit square with `u=x`, periodic
+signed work accounts for an isolated first change. A second change or a
+subsequent regrid promotes this state to schema 15,
+`:dielectric_series_adaptive_composite_es`. This includes a restored schema
+14 state. The new sequence retains the latest material transition, the
+latest regrid, and the last physical step when an empty epoch needs it.
+Each witness carries the original material region map for its own
+hierarchy. Older material exchanges contribute exact signed material,
+conductor, residual and electrode-reference totals. Remesh work stays
+in the mesh ledger.
+
+Construct the restore target with the final material profile and the same
+imposed boundary profiles. Restore reconstructs the historical operators,
+replays the two original Gauss solves for the latest material transition and
+the latest regrid, and checks the original physical-step witness before
+publishing. Diagnostics report the latest exchange, the folded totals and the
+material at the last regrid. Static material profiles and older boundary
+schemas retain their formats.
+
+Hosted qualification remains open for fixed-charge dielectric scaling,
+fixed-voltage conductor work, mixed boundary tensor coefficients, late
+rollback and raw/archive continuation across repeated updates and
+refine/coarsen cycles. Include promotion after a schema 14 restore,
+material changes on both sides of a regrid at the same clock, and two
+advances separated by material changes. A unit square with `u=x`, periodic
 transverse sides and uniform scalar permittivity changing from 2 to 3
 gives reference increments `ΔU=1/2`, `W_e=1` and `W_material=−1/2`.
 

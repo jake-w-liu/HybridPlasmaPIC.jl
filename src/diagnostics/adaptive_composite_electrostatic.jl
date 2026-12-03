@@ -293,9 +293,27 @@ function _ace_boundary_transition_observation(st)
             ),
         )
     end
-    series = st._neumann_series
+    series = st._boundary_series
     if series !== nothing
         latest, regrid = series.latest, series.regrid
+        if _ace_material_series(series)
+            last_regrid = regrid === nothing ? nothing : (
+                transition_count = regrid.transition_count,
+                material = regrid.material,
+            )
+            return (
+                material_transition = (;
+                    time = latest.time,
+                    step = latest.step,
+                    latest.before_material,
+                    latest.after_material,
+                    latest.report...,
+                    count = series.count,
+                    cumulative = _ace_series_totals(series),
+                    last_regrid_material = last_regrid,
+                ),
+            )
+        end
         if _ace_composed_series(series)
             regrid_profile = if regrid === nothing
                 nothing
@@ -316,7 +334,7 @@ function _ace_boundary_transition_observation(st)
                     latest.after_corners,
                     latest.report...,
                     count = series.count,
-                    cumulative = _ace_neumann_totals(series),
+                    cumulative = _ace_series_totals(series),
                     last_regrid_profile = regrid_profile,
                 ),
             )
@@ -329,7 +347,7 @@ function _ace_boundary_transition_observation(st)
                 latest.after_flux,
                 latest.report...,
                 count = series.count,
-                cumulative = _ace_neumann_totals(series),
+                cumulative = _ace_series_totals(series),
                 last_regrid_profile = regrid === nothing ? nothing :
                                       (
                     transition_count = regrid.transition_count,
