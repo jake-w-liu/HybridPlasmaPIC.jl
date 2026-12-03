@@ -47,9 +47,13 @@ Published `main` advanced again to `8dd40d7` with the TPS paper integration
 and the whistler allocation test. That revision passed all 29 jobs on both
 the paper branch and the separate `main` push.
 [Paper preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47064336147) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47076677230).
-Exact-revision CI for the combined candidate remains open. SpectralOperators
-`8266c9f`, the current dependency repository's `main`, passed all five jobs
-on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
+The combined candidate `03f3d29` passed all 31 jobs, including 126,793
+assertions in each repaired Yee group, both package compiler gates and
+the 8-rank smoke, FFT and model lifecycle steps. The exact commit was
+fast-forwarded to `main` at 13:50 UTC on December 3. Its push-triggered
+suite is in progress. [Candidate CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47100669425) · [Main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47119927786).
+SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
+five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
 
 ### Project-wide implementation and verification
 
@@ -173,6 +177,10 @@ previous paths, archived paths and pinned tips.
 Nine later CI and staged implementation worktrees were archived the same
 way. Their recovery paths and original commits are in
 `relocated-ab686a0-staged-workers.jsonl`.
+Eight clean completed source worktrees were removed after matching their
+production changes to the staging history and pinning their original
+commits. The recovery receipts are `receipt-da2b3dd-persistent-hybrid.jsonl`
+and `receipt-2b90783-source-workers.jsonl` in the shared Git metadata.
 The released simulator and accepted paper source will share `main`. Retire
 auxiliary branches after their accepted contents reach `main` and its CI passes.
 
