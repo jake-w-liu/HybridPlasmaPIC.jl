@@ -427,28 +427,39 @@ function _tah_material_drift!(st, stage, h, step)
     Q = _exact_rational
     T = eltype(st.beta[1])
     old = st.material.history
-    phases = [ToroidalAnnulusMaterialPhase{T}[] for _ in stage.species]
+    duration = Q(h)
+    phases = [Vector{ToroidalAnnulusMaterialPhase{T}}(undef, length(p.weight)) for p in stage.species]
     events =
         _tah_material_has_heat(st) ? _TAHThermalMaterialWallEvent{T}[] :
         _TAHMaterialWallEvent{T}[]
-    before = _kinetic_energy_rational(stage.species)
-    for (k, p) in enumerate(stage.species), i in eachindex(p.weight)
-        v = ntuple(d -> Q(p.v[d][i]), 3)
-        left = st.material.max_wall_contacts - length(events)
-        law = _tah_material_flight(st, p, k, i, step)
-        drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, Q(h), left, law)
-        phase = _tah_material_phase(st.mesh, drift.position)
-        for d = 1:3
-            p.x[d][i] = phase.logical[d]
-            p.v[d][i] = drift.velocity[d]
-        end
-        push!(phases[k], phase)
-        for contact in drift.events
-            push!(events, _tah_material_event(k, i, contact))
+    kinetic_change = zero(_CompositeQ)
+    for (k, p) in enumerate(stage.species)
+        mass = Q(p.m)
+        for i in eachindex(p.weight)
+            opening = ntuple(d -> p.v[d][i], 3)
+            v = map(Q, opening)
+            left = st.material.max_wall_contacts - length(events)
+            law = _tah_material_flight(st, p, k, i, step)
+            drift = _tah_run_wall_drift(st.mesh, old.phases[k][i].position, v, duration, left, law)
+            phase = _tah_material_phase(st.mesh, drift.position)
+            # Compare the actual stored velocities independently of the event
+            # ledger. Unchanged velocities contribute exactly zero.
+            if drift.velocity != opening && !iszero(mass) && !iszero(p.weight[i])
+                closing = map(Q, drift.velocity)
+                kinetic_change += mass * Q(p.weight[i]) * (sum(abs2, closing) - sum(abs2, v)) / 2
+            end
+            for d = 1:3
+                p.x[d][i] = phase.logical[d]
+                p.v[d][i] = drift.velocity[d]
+            end
+            phases[k][i] = phase
+            for contact in drift.events
+                push!(events, _tah_material_event(k, i, contact))
+            end
         end
     end
     wall = _tah_material_wall_ledger(st, events, h)
-    _kinetic_energy_rational(stage.species) - before == _tah_wall_energy(wall) ||
+    kinetic_change == _tah_wall_energy(wall) ||
         throw(ArgumentError("annular material drift kinetic change differs from the wall receipts"))
     history_type = _tah_material_history_type(st, T)
     return history_type(phases, _tah_material_add_wall(old.wall, wall)), events, wall
