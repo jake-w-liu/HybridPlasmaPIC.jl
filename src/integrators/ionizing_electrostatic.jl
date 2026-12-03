@@ -1232,7 +1232,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
             _ionizing_es_prepare_product_update(
                 product_stock,
                 debit,
-                recent,
+                recent::Vector{_IonizingESPartialRecombinationEvent{T}},
                 bath_work,
                 total.events,
             )

@@ -12,9 +12,15 @@ struct _EMPIC1DNGPChart{T<:Union{Float32,Float64},P<:NamedTuple}
     end
 end
 
+function _empic1d_ngp_stage(stage, ::_EMPIC1DNGPChart{T}) where {T}
+    stage isa EMPIC1D{T} ||
+        throw(ArgumentError("one-sided NGP chart requires a matching planar field stage"))
+    return stage::EMPIC1D{T}
+end
+
 function _empic1d_ngp_trial_context(stage, chart::_EMPIC1DNGPChart, mobile, h, radiation)
-    stage isa EMPIC1D &&
-        stage.shape isa NGP &&
+    stage = _empic1d_ngp_stage(stage, chart)
+    stage.shape isa NGP &&
         !stage.relativistic &&
         radiation === nothing &&
         isequal(h, chart.plan.duration) &&
@@ -27,19 +33,22 @@ end
 
 _ec_trial_source!(rho, stage, species, target, meter, ::Nothing) =
     _ec_source!(rho, stage, species, target, meter)
-_ec_trial_source!(rho, stage::EMPIC1D, species, target, meter, chart::_EMPIC1DNGPChart) =
-    copyto!(rho, chart.charge)
+function _ec_trial_source!(rho, stage, species, target, meter, chart::_EMPIC1DNGPChart)
+    _empic1d_ngp_stage(stage, chart)
+    return copyto!(rho, chart.charge)
+end
 
 _ec_trial_current!(stage, species, mobile, meter, ::Nothing) =
     _ec_current!(stage, species, mobile, meter)
 
 function _ec_trial_current!(
-    stage::EMPIC1D{T},
+    stage,
     species,
     mobile,
     meter,
     chart::_EMPIC1DNGPChart{T},
 ) where {T}
+    stage = _empic1d_ngp_stage(stage, chart)
     Q = _exact_rational
     _ec_charge!(meter, :deposits, Base.checked_mul(2, _ec_count_particles(species, mobile)))
     owners = chart.plan.phase.owners_before
@@ -65,7 +74,8 @@ end
 _ec_trial_current_projection!(stage, raw, h, meter, which, ::Nothing) =
     _ec_correct!(stage, raw, h, meter, which)
 
-function _ec_trial_current_projection!(stage::EMPIC1D, raw, h, meter, which, ::_EMPIC1DNGPChart)
+function _ec_trial_current_projection!(stage, raw, h, meter, which, chart::_EMPIC1DNGPChart)
+    stage = _empic1d_ngp_stage(stage, chart)
     copyto!(stage.Jy, only(raw.current))
     _zero_nyquist_mode!(stage.Jy)
     fill!(stage.Jx, raw.dc)
@@ -75,7 +85,8 @@ end
 
 _ec_trial_continuity(stage, h, meter, ::Nothing) = _ec_continuity(stage, h, meter)
 
-function _ec_trial_continuity(stage::EMPIC1D{T}, h, meter, chart::_EMPIC1DNGPChart) where {T}
+function _ec_trial_continuity(stage, h, meter, chart::_EMPIC1DNGPChart{T}) where {T}
+    stage = _empic1d_ngp_stage(stage, chart)
     mean_current = first(stage.Jx)
     isequal(stage.rho_n, chart.charge) &&
         isequal(stage.rho_np1, chart.charge) &&
@@ -118,7 +129,8 @@ end
 
 _ec_trial_stencils(stage, species, ::Nothing) =
     [_ec_stencil_receipt(ps, stage.g, stage.shape) for ps in species]
-function _ec_trial_stencils(stage::EMPIC1D, species, chart::_EMPIC1DNGPChart)
+function _ec_trial_stencils(stage, species, chart::_EMPIC1DNGPChart)
+    stage = _empic1d_ngp_stage(stage, chart)
     return map(species, chart.plan.phase.owners_before) do ps, nodes
         _empic1d_ngp_stencil(ps, stage.g, nodes)
     end
@@ -155,12 +167,13 @@ function _ec_trial_particle_branch!(
     euler,
     forces0,
     forces1,
-    stage::EMPIC1D{T},
+    stage,
     mobile,
     h,
     which,
     chart::_EMPIC1DNGPChart{T},
 ) where {T}
+    stage = _empic1d_ngp_stage(stage, chart)
     phase = chart.plan.phase
     H = _exact_rational(h)
     rows = Union{Nothing,NamedTuple}[]
