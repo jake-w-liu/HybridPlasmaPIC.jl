@@ -223,15 +223,40 @@ end
 # Fixed parallel velocities keep each marker's spatial symplectic term and
 # parallel B* unchanged. The local magnetic factors (including any unequal
 # weights) give a constant Jacobian for the uniform perpendicular-energy share.
-function _sg_mirror_pair_moments(::Type{T}, magnetic_a, magnetic_b, mua, mub, rng) where {T}
+function _sg_mirror_pair_row(
+    ::Type{T},
+    mirror,
+    base_field::T,
+    period::T,
+    za::T,
+    zb::T,
+    mua::T,
+    mub::T,
+    wa::_SlabPitchQ,
+    wb::_SlabPitchQ,
+    rng::Random.Xoshiro,
+) where {T}
     Q = _exact_rational
+    field_a = _sg_mirror_field(mirror, za, period, base_field).B
+    field_b = za == zb ? field_a : _sg_mirror_field(mirror, zb, period, base_field).B
+    magnetic_a, magnetic_b, factor = if wa == wb
+        field_a, field_b, wa
+    else
+        wa * field_a, wb * field_b, one(_SlabPitchQ)
+    end
     available = magnetic_a * Q(mua) + magnetic_b * Q(mub)
     share = Q(rand(rng, T))
     ma = _from_exact(T, share * available / magnetic_a)
     mb = _from_exact(T, (1 - share) * available / magnetic_b)
     isfinite(ma) && isfinite(mb) && ma >= 0 && mb >= 0 ||
         throw(ArgumentError("relaxed mirror gyrocentre pair moment is not representable"))
-    return ma, mb
+    delta_a = magnetic_a * (Q(ma) - Q(mua))
+    delta_b = magnetic_b * (Q(mb) - Q(mub))
+    residual = delta_a + delta_b
+    energy = factor * residual
+    # Only the loss matched by a gain is a transfer.
+    transfer = factor * (abs(delta_a) + abs(delta_b) - abs(residual)) / 2
+    return (; ma, mb, field_a, field_b, energy, transfer)
 end
 
 function _sg_mirror_pair_radius_changed(::Type{T}, population, B, old_mu, new_mu) where {T}
@@ -273,6 +298,7 @@ function _sg_stage_interspecies!(
 ) where {T}
     Q = _exact_rational
     B = Q(st.B0)
+    mirror = st.mirror
     ka, kb = populations
     pa, pb = st.owners[ka], st.owners[kb]
     row_a, row_b = stage[ka], stage[kb]
@@ -293,7 +319,7 @@ function _sg_stage_interspecies!(
 
     count = 0
     radius_changed = false
-    energy = impulse = zero(_SlabPitchQ)
+    energy = impulse = transfer = zero(_SlabPitchQ)
     rng = work.trial_rng
     lo_a, lo_b = firstindex(order_a), firstindex(order_b)
     while lo_a <= lastindex(order_a) && lo_b <= lastindex(order_b)
@@ -312,24 +338,51 @@ function _sg_stage_interspecies!(
         hi_b > lo_b && Random.shuffle!(rng, group_b)
         for (a, b) in zip(group_a, group_b)
             va, vb, mua, mub = row_a.vpar[a], row_b.vpar[b], mu_a[a], mu_b[b]
-            iszero(mua) && iszero(mub) && va == vb && continue
+            iszero(mua) && iszero(mub) && (mirror !== nothing || va == vb) && continue
             rand(rng, T) < probability || continue
             wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
-            na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
-                T, va, vb, mua, mub, mass_a * wa, mass_b * wb, B * wa, B * wb, rng
-            )
+            next_parallel = if mirror === nothing
+                na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
+                    T, va, vb, mua, mub, mass_a * wa, mass_b * wb, B * wa, B * wb, rng
+                )
+                energy += de
+                impulse += dp
+                (na, nb)
+            else
+                exchange = _sg_mirror_pair_row(
+                    T,
+                    mirror,
+                    st.B0,
+                    st.g.L[3],
+                    row_a.X[3][a],
+                    row_b.X[3][b],
+                    mua,
+                    mub,
+                    wa,
+                    wb,
+                    rng,
+                )
+                ma, mb = exchange.ma, exchange.mb
+                energy += exchange.energy
+                transfer += exchange.transfer
+                radius_changed =
+                    radius_changed ||
+                    _sg_mirror_pair_radius_changed(T, pa, exchange.field_a, mua, ma) ||
+                    _sg_mirror_pair_radius_changed(T, pb, exchange.field_b, mub, mb)
+                nothing
+            end
             ra = _sg_radius(T, pa.q, pa.m, st.B0, ma)
             rb = _sg_radius(T, pb.q, pb.m, st.B0, mb)
-            radius_changed |= !isequal(ra, radius_a[a]) || !isequal(rb, radius_b[b])
-            row_a.vpar[a], row_b.vpar[b] = na, nb
+            if next_parallel !== nothing
+                radius_changed |= !isequal(ra, radius_a[a]) || !isequal(rb, radius_b[b])
+                row_a.vpar[a], row_b.vpar[b] = next_parallel
+            end
             mu_a[a], mu_b[b], radius_a[a], radius_b[b] = ma, mb, ra, rb
-            energy += de
-            impulse += dp
             count = Base.checked_add(count, 1)
         end
         lo_a, lo_b = hi_a + 1, hi_b + 1
     end
-    return (; count, energy, impulse, transfer = zero(_SlabPitchQ), radius_changed)
+    return (; count, energy, impulse, transfer, radius_changed)
 end
 
 function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probability) where {T}
@@ -393,25 +446,19 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                     row.vpar[a], row.vpar[b] = na, nb
                 else
                     za, zb = row.X[3][a], row.X[3][b]
-                    Ba = _sg_mirror_field(mirror, za, st.g.L[3], st.B0).B
-                    Bb = za == zb ? Ba : _sg_mirror_field(mirror, zb, st.g.L[3], st.B0).B
                     unequal_weights = work.weighted && population.weight[a] != population.weight[b]
-                    magnetic_a, magnetic_b, factor = if unequal_weights
-                        weight * Ba, Q(population.weight[b]) * Bb, one(_SlabPitchQ)
-                    else
-                        Ba, Bb, weight
-                    end
-                    ma, mb = _sg_mirror_pair_moments(T, magnetic_a, magnetic_b, mua, mub, rng)
-                    da = magnetic_a * (Q(ma) - Q(mua))
-                    db = magnetic_b * (Q(mb) - Q(mub))
-                    energy += factor * (da + db)
-                    # Only the loss matched by a gain is a transfer.
-                    transfer += factor * (abs(da) + abs(db) - abs(da + db)) / 2
+                    other_weight = unequal_weights ? Q(population.weight[b]) : weight
+                    exchange = _sg_mirror_pair_row(
+                        T, mirror, st.B0, st.g.L[3], za, zb, mua, mub, weight, other_weight, rng
+                    )
+                    ma, mb = exchange.ma, exchange.mb
+                    energy += exchange.energy
+                    transfer += exchange.transfer
                     # Equal rounded reference radii can hide different local rings.
                     radius_changed =
                         radius_changed ||
-                        _sg_mirror_pair_radius_changed(T, population, Ba, mua, ma) ||
-                        _sg_mirror_pair_radius_changed(T, population, Bb, mub, mb)
+                        _sg_mirror_pair_radius_changed(T, population, exchange.field_a, mua, ma) ||
+                        _sg_mirror_pair_radius_changed(T, population, exchange.field_b, mub, mb)
                 end
                 ra = _sg_radius(T, population.q, population.m, st.B0, ma)
                 rb = _sg_radius(T, population.q, population.m, st.B0, mb)

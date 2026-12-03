@@ -360,7 +360,7 @@ polarization quadratic. Finite vacuum permittivity is part of the model.
 Small values can make purely parallel modes stiff for explicit RK4. The
 kinetic electron ordering, timestep and spatial/velocity resolution require
 problem-specific validation. The parallel-vector-potential option and
-constant-guide interspecies relaxation are described below. A constrained
+interspecies relaxation are described below. A constrained
 quasineutral kinetic limit remains open.
 
 ## Optional local Lorentz pitch diffusion
@@ -456,7 +456,7 @@ responses and both polarization discretizations. The default
 within each population for same-population pairs. Use
 `pair_collision_weighting=:weighted` for unequal weights within a population
 in either a constant or mirror guide. `pair_collision_populations=(i, j)`
-pairs two populations in the constant guide. Zero-weight tracers are outside
+pairs two populations in either guide. Zero-weight tracers are outside
 the pairing pool. The model admits one collision policy per run.
 
 ```julia
@@ -531,7 +531,7 @@ in total kinetic energy and parallel momentum using both weights. A
 pair with identical weights follows the equal-weight update and draw
 sequence. The weights themselves stay fixed.
 
-### Interspecies pairs in a constant guide
+### Interspecies pairs
 
 Add `pair_collision_populations=(1, 2)` to the example to enable pairs between
 the first two populations. The indices are ordered, distinct and one-based.
@@ -541,7 +541,7 @@ This option selects interspecies pairs in place of all same-population pairs.
 Leave `pair_collision_weighting` at its default `:equal`, which applies to
 same-population pairs only. The explicit `:weighted` option selects a different
 law and is rejected in combination. Interspecies pairing requires a positive
-pair rate, an explicit Xoshiro, and a constant-guide electrostatic simulation.
+pair rate, an explicit Xoshiro, and an electrostatic simulation.
 
 At each source half, the operator sorts the two positive-weight marker lists
 into the same periodic cells used by same-population pairing. In each common
@@ -553,8 +553,8 @@ empty intersection of occupied cells is a valid no-event half and consumes
 no draws. In all cases, particle positions, weights, and identities stay fixed
 during the source.
 
-Define the macro masses `Mᵢ=mᵢ*wᵢ`, perpendicular factors `Cᵢ=B₀*wᵢ`,
-centre velocity `u=(M₁*v₁+M₂*v₂)/(M₁+M₂)`, reduced mass
+In a constant guide, define the macro masses `Mᵢ=mᵢ*wᵢ`, perpendicular
+factors `Cᵢ=B₀*wᵢ`, centre velocity `u=(M₁*v₁+M₂*v₂)/(M₁+M₂)`, reduced mass
 `λ=M₁*M₂/(M₁+M₂)` and difference `d=v₁-v₂`. The relative kinetic energy is
 
 `H=λ*d²/2+C₁*mu₁+C₂*mu₂`,
@@ -580,6 +580,13 @@ each marker therefore stay fixed. So does its admitted `B*par` in the
 full-vector model. These statements apply to the source half at frozen
 positions. Parallel motion and the mirror force still act in the kinetic step.
 
+To share perpendicular energy between populations, set
+`pair_collision_populations=(i, j)` on a planar or full-vector mirror run.
+The same cell matching applies. Each matched pair uses its actual local
+field magnitudes and marker weights. The two markers may have different
+masses and charges, which enter their own ring radii and symplectic factors.
+An eligible pair shares perpendicular energy at fixed parallel velocities.
+
 For positive marker weights `wᵢ`, write `Cᵢ=wᵢ*Bᵢ` and
 `S=C₁*mu₁+C₂*mu₂`. A pair is eligible when `S` is positive. A uniform
 fraction `s` gives `mu₁′=s*S/C₁` and `mu₂′=(1-s)*S/C₂`. At fixed
@@ -589,9 +596,8 @@ the constant Jacobian `1/(C₁*C₂)`, so the share is uniform on the line
 of fixed total perpendicular energy. The exact-real update preserves
 weighted pair kinetic energy and gives each marker an expected share `S/2`.
 With equal weights the common factor cancels from the moment update and
-the pair follows the original one-draw path. `pair_collision_weighting=:weighted`
-uses each marker's own factor for unequal weights. Parallel thermalization
-and cross-population pairs are outside this mirror source.
+the pair follows the original one-draw path. Both weighted same-population
+pairs and interspecies pairs use each marker's own factor for unequal weights.
 
 The diagnostic `last_pair_collision` records
 the pair count in each half, exact signed represented kinetic and
@@ -796,8 +802,8 @@ the weighted policy, matching fixed per-marker weights and the original
 Julia runtime and platform. It uses the same detached stream, receipt,
 ring reconstruction and field validation as the equal-weight restart.
 
-Interspecies relaxation uses schema 12, which binds the ordered population
-indices and the interspecies law. The raw and archive loaders require the same
+Constant-guide interspecies relaxation uses schema 12, which binds the ordered
+population indices and the interspecies law. The raw and archive loaders require the same
 ordered selection, fixed masses, charges and per-marker weights. The pair
 receipt bounds each half's count by the smaller positive-weight inventory.
 The detached stream and completed fields use the same validation and replay
@@ -807,6 +813,12 @@ Weighted mirror pair exchange uses schema 13. It binds the weighted mirror
 law, the planar or full-vector geometry and the exact stored marker weights.
 The raw and archive loaders apply the same detached stream, local-ring and
 field validation as schema 10, including exactly zero parallel rounding.
+
+Interspecies mirror pair exchange uses schema 14. The payload binds the
+fixed-parallel interspecies law, ordered pair selection, mirror geometry and
+exact stored marker weights. Restore checks that both source counts fit the
+smaller eligible population. The detached stream, mirror receipt and local
+ring and field checks apply to both raw checkpoints and archives.
 
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
@@ -831,7 +843,10 @@ For mirrors, also check perpendicular sharing at unequal local magnitudes,
 exactly unchanged source-half parallel momenta and `B*par`, separate
 transfer and rounding receipts, and refresh using the actual local radii.
 Weighted mirror qualification also covers unequal weights and round-trip
-replay of schema 13. Cross-population mirror exchange, mirror parallel
+replay of schema 13. For schema 14, run a distinct interspecies replay with
+unequal masses and weights. Check the ordered pair and policy rejection,
+the zero-perpendicular-energy case with distinct parallel velocities, and
+rejected-step retry after a failed field refresh. Mirror parallel
 thermalization and electromagnetic pair relaxation remain open.
 
 The electromagnetic slab awaits actual Julia qualification on minimum

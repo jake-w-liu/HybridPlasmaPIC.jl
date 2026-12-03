@@ -224,11 +224,12 @@ pair relaxation in the electrostatic slab, with an explicit Xoshiro.
 `pair_collision_weighting=:weighted` allows unequal positive weights within
 a population in constant and mirror guides. With a positive pair rate and
 an explicit Xoshiro, `pair_collision_populations=(i, j)` selects one interspecies
-law in the constant-guide electrostatic slab. Choose distinct indices for
-populations that each include a positive-weight marker. Their physical masses
-and positive weights may differ. This selection replaces same-population pairing
-and is incompatible with `pair_collision_weighting=:weighted`. A static mirror
-guide exchanges perpendicular energy at fixed positions and parallel velocities.
+law in the electrostatic slab. Choose distinct indices for populations that
+each include a positive-weight marker. Their physical masses and positive
+weights may differ. This selection replaces same-population pairing and is
+incompatible with `pair_collision_weighting=:weighted`. A static mirror guide
+exchanges perpendicular energy at fixed positions and parallel velocities for
+either population selection.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -685,11 +686,8 @@ function SlabGyrokineticPIC(
     weighted_pair && iszero(pair_collision_rate) &&
         throw(ArgumentError("weighted gyrocentre pairs require a positive pair collision rate"))
     if pair_collision_populations !== nothing
-        !iszero(pair_collision_rate) && mirror === nothing || throw(
-            ArgumentError(
-                "interspecies gyrocentre pairs require active relaxation in a constant guide",
-            ),
-        )
+        iszero(pair_collision_rate) &&
+            throw(ArgumentError("interspecies gyrocentre pairs require a positive collision rate"))
         !weighted_pair ||
             throw(ArgumentError("interspecies and weighted same-population laws cannot be combined"))
     end

@@ -23,7 +23,9 @@ const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
     if st.pair !== nothing
-        st.pair.populations === nothing || return 12
+        if st.pair.populations !== nothing
+            return st.mirror === nothing ? 12 : 14
+        end
         if st.pair.weighted
             return st.mirror === nothing ? 11 : 13
         end
@@ -135,7 +137,9 @@ function _sg_configuration(st)
     end
     if st.pair !== nothing
         populations = st.pair.populations
-        pair_policy = if populations !== nothing
+        pair_policy = if populations !== nothing && st.mirror !== nothing
+            :cell_local_two_population_weighted_fixed_parallel_perpendicular_exchange
+        elseif populations !== nothing
             :cell_local_two_population_weighted_microcanonical_relative_parallel
         elseif st.pair.weighted && st.mirror !== nothing
             :cell_local_same_population_weighted_fixed_parallel_perpendicular_exchange
