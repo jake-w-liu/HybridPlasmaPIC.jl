@@ -59,9 +59,40 @@ with the midpoint electric cochain. Diagnostics expose the detached
 use those coefficients. The reported total-energy defect includes the
 actual particle kinetic change and field publication roundoff. The configured
 coefficients determine `maxwell_cfl(model)`.
-The model treats these as fixed lossless regions. Conductivity, particle
-collisions with material regions, and material-interface transmission and
-self-force qualification remain open.
+The model treats these profiles as fixed. Particle collisions with material
+regions and independent interface transmission and self-force qualification
+remain open.
+
+## Ohmic material
+
+Pass `conductivity` as a finite nonnegative scalar or vector in canonical
+leaf order. It weights geometric electric Hodge blocks independently of
+permittivity. For example, on the same mesh this makes the cells on one
+side of the material interface conductive.
+
+```julia
+sigma = [lower[1] >= 1//3 ? 1//8 : 0 for lower in mesh.lower]
+model = AdaptiveYeeEMPIC(coupling, [ions, electrons];
+                         permittivity=3//2, permeability=mu_r, conductivity=sigma)
+```
+
+The same particle flight produces the same charge-conserving Whitney current
+impulse for a given path. The free-edge Ampère solve also includes the
+Ohmic impulse from the midpoint electric field. Its oriented nodal incidence
+updates a separately stored material charge, initially zero and exactly
+neutral in total. Particle, background and PEC collector charge must match
+`prescribed_charge` at synchronized boundaries. The reported `charge` and
+bulk Gauss use the sum of `prescribed_charge` and `material_charge`.
+
+`last_current_work` is total current work. `last_particle_current_work`
+and `last_joule_work` give the two contributions, with Joule work
+nonnegative. The particle work defect compares kinetic change with particle
+current work. `last_modified_total_energy_defect` includes physical Joule
+loss, while `last_modified_total_energy_defect_after_joule` accounts for
+that loss separately. Grouped steps expose `subcycle_joule_work`,
+`subcycle_joule_work_by_interval` and `subcycle_particle_current_work`.
+A late failure leaves both charge components and their receipts at the
+preceding synchronized boundary.
 
 ## Synchronized regridding
 
@@ -70,8 +101,9 @@ same base counts, domain, precision and boundary mask. Both refinement and
 coarsening can change the local leaf layout. The particle positions,
 velocities, identities and weights stay fixed. The new field owner redraws
 the uniform background and deposits the same particles on its new nodal basis.
-Refinement inherits both material coefficients. A coarsening leaf can cover
-several old leaves when their coefficients agree exactly. A proposal that
+Refinement inherits permittivity, permeability and conductivity. A
+coarsening leaf can cover several old leaves when their coefficients agree
+exactly. A proposal that
 would mix distinct material regions is rejected before publication.
 An equal hierarchy returns without reconstruction.
 
@@ -83,8 +115,10 @@ an independent transfer of the old curl on every face. It also checks
 periodic magnetic fluxes and the volume-remapped integral of magnetic
 divergence on each new leaf. An exact nodal-gradient correction matches new
 bulk Gauss through the destination's weighted displacement Hodge and
-preserves that curl.
-The terminal field rounding remains observable in the represented diagnostics.
+preserves that curl. An Ohmic remesh redeposits the physical particle source
+and transfers the material cochain separately. Each material charge stays
+in its original bulk or PEC face, edge or corner stratum. Bulk Gauss uses
+both charges after transfer. The terminal field rounding remains observable in the represented diagnostics.
 
 The global clock, fixed duration, and previous physical-step work and wall
 records survive regridding. The old fixed duration must fit the new field
@@ -501,6 +535,16 @@ before publication. The saved topology supplies the metric, interpolation and
 scratch data. Same-version restart execution, scientific convergence,
 and measured resource performance remain pending.
 
+Active conductivity adds a schema 13 envelope around the EMPIC particle
+and wall policies. The embedded material checkpoint replays the latest
+physical midpoint solve, including both charge components and the
+last particle and Joule work. After regridding it retains that physical
+checkpoint and the ordered meshes since the step. Restore redeposits the
+physical source, replays the material projection and weighted Gauss
+correction, and checks the resulting fields, charge and mesh work before
+publishing. Explicitly zero conductivity follows the existing checkpoint
+formats.
+
 Fixed-topology strict-wall records retain schema 1. Fixed-topology specular
 records use schema 2 and also store the contact budget and completed-step
 event groups. Restore checks
@@ -567,4 +611,6 @@ velocity statistics, grouped/single history comparisons, opposing and
 adjacent opening contacts, tied receivers, periodic wraps, late rejection
 and restart qualification. Moving PEC geometry, state-dependent emission
 laws, local time-level stepping, relativistic pushing, and accelerator and
-distributed backends remain open.
+distributed backends remain open. Ohmic coupling still needs independent
+damping, particle-current and Joule separation, material-charge projection,
+rollback and restart qualification.

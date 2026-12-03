@@ -72,7 +72,33 @@ function _aep_checkpoint_subcycle(
     )
 end
 
+const _AEP_OHMIC_FIELDS = (:integrator, :schema_version, :policy, :state, :remesh)
+const _AEP_OHMIC_POLICY = :particle_and_material_current_weighted_midpoint_v13
+const _AEP_OHMIC_ENDPOINT_FIELDS = (:field, :charge, :material_charge, :last_current_work)
+
+function _aep_ohmic_endpoint(sourced)
+    _ams_storage(sourced)
+    return (
+        field = _amv_checkpoint_snapshot(sourced._field),
+        charge = copy(_ams_charge(sourced._field.topology, sourced._charge)),
+        material_charge = copy(sourced._material.charge),
+        last_current_work = deepcopy(sourced.last_current_work),
+    )
+end
+
 function _aep_checkpoint_snapshot(model)
+    state = _aep_checkpoint_payload(model)
+    model._sourced._material === nothing && return state
+    return (
+        integrator = :adaptive_yee_empic,
+        schema_version = 13,
+        policy = _AEP_OHMIC_POLICY,
+        state = state,
+        remesh = deepcopy(model._ohmic_remesh),
+    )
+end
+
+function _aep_checkpoint_payload(model)
     _aep_clock(model)
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
@@ -84,13 +110,14 @@ function _aep_checkpoint_snapshot(model)
     wall_trace = _aep_wall_trace(model)
     _aep_validate_particles(model.coupling, model._particles; wall_trace = _aep_resident_wall_trace(model))
     isequal(_aep_charge(model, model._particles), model._sourced._charge) ||
-        throw(ArgumentError("adaptive EMPIC particle and field charge differ"))
+        throw(ArgumentError("adaptive EMPIC particle source and prescribed nodal charge differ"))
     field = model._sourced._field
     emission = model._emission
     inflow, trace = model._thermal_inflow, model._thermal_openings
     opening = _aep_opening_context(model, emission, field.step, model._particles)
     _aep_validate_wall_events(model, model._wall_events, model._particles, field.step, field.last_dt; opening)
-    sourced = _ams_checkpoint_snapshot(model._sourced)
+    sourced = model._ohmic_remesh === nothing ? _ams_checkpoint_snapshot(model._sourced) :
+              _aep_ohmic_endpoint(model._sourced)
     dynamic = !iszero(model._regrid_count)
     subcycle = model._last_subcycle
     grouped = subcycle !== nothing
@@ -184,6 +211,113 @@ function _checkpoint_state(model::AdaptiveYeeEMPIC)
     end
 end
 
+function _aep_unpack_checkpoint(saved, model)
+    model._sourced._material === nothing && return saved, nothing
+    _validate_checkpoint_container(saved, _AEP_OHMIC_FIELDS)
+    keys(saved) == _AEP_OHMIC_FIELDS &&
+        saved.integrator === :adaptive_yee_empic && saved.schema_version === 13 &&
+        saved.policy === _AEP_OHMIC_POLICY &&
+        (saved.remesh === nothing || saved.remesh isa _AdaptiveYeeOhmicRemesh) ||
+        throw(ArgumentError("adaptive EMPIC Ohmic checkpoint schema or policy differs"))
+    return saved.state, saved.remesh
+end
+
+function _aep_validate_ohmic_endpoint(endpoint, sourced)
+    _validate_checkpoint_container(endpoint, _AEP_OHMIC_ENDPOINT_FIELDS)
+    keys(endpoint) == _AEP_OHMIC_ENDPOINT_FIELDS ||
+        throw(ArgumentError("adaptive EMPIC Ohmic remesh endpoint keys differ"))
+    _validate_checkpoint_state(endpoint.field, sourced._field)
+    endpoint.charge isa Vector{_CompositeQ} && endpoint.material_charge isa Vector{_CompositeQ} ||
+        throw(ArgumentError("adaptive EMPIC Ohmic remesh requires separate exact charge cochains"))
+    _ams_charge(sourced._field.topology, endpoint.charge)
+    material = _ayt_values(endpoint.material_charge, length(sourced._charge))
+    iszero(sum(material)) ||
+        throw(ArgumentError("adaptive EMPIC Ohmic remesh material charge must be neutral"))
+    return _ams_work(endpoint.field.step, endpoint.last_current_work)
+end
+
+function _aep_ohmic_checkpoint_arrays!(arrays, sourced, remesh)
+    if remesh !== nothing
+        push!(arrays, sourced.material_charge)
+        sourced = remesh.physical
+        _validate_checkpoint_container(sourced, (:field, :charge, :material))
+        _validate_checkpoint_container(sourced.field, (:electric, :magnetic))
+        physical_fields = (sourced.field.electric, sourced.field.magnetic, sourced.charge)
+        all(value -> value isa Vector, physical_fields) ||
+            throw(ArgumentError("adaptive EMPIC remesh requires ordinary physical field and charge vectors"))
+        append!(arrays, physical_fields)
+    end
+    material = sourced.material
+    _validate_checkpoint_container(material, (:conductivity, :charge, :last_step, :subcycle_work))
+    material.conductivity isa Vector{_CompositeQ} && material.charge isa Vector{_CompositeQ} &&
+        (material.subcycle_work === nothing || material.subcycle_work isa Vector{_CompositeQ}) ||
+        throw(ArgumentError("adaptive EMPIC remesh requires ordinary exact material vectors"))
+    append!(arrays, (material.conductivity, material.charge))
+    material.subcycle_work === nothing || push!(arrays, material.subcycle_work)
+    step = material.last_step
+    if step !== nothing
+        step isa _AdaptiveOhmicStep ||
+            throw(ArgumentError("adaptive EMPIC remesh requires a canonical Ohmic step receipt"))
+        append!(arrays, (step.electric_before, step.magnetic_before, step.charge_before))
+        step.prescribed_impulse === nothing || push!(arrays, step.prescribed_impulse)
+    end
+    return nothing
+end
+
+function _aep_validate_ohmic_group(physical, subcycle)
+    saved = physical.last_subcycle
+    expected = subcycle === nothing ? nothing : subcycle.field
+    typeof(saved) === typeof(expected) &&
+        (saved === nothing || _aep_same_receipt(saved, expected)) ||
+        throw(ArgumentError("adaptive EMPIC Ohmic field and particle groups differ"))
+    return nothing
+end
+
+function _aep_same_receipt(a, b)
+    return typeof(a) === typeof(b) &&
+           all(key -> isequal(getfield(a, key), getfield(b, key)), fieldnames(typeof(a)))
+end
+
+function _aep_replay_ohmic_remesh(
+    model::AdaptiveYeeEMPIC{T}, remesh, endpoint, particles, capture, final_mesh, ledger,
+) where {T}
+    0 < length(remesh.meshes) <= ledger.count ||
+        throw(ArgumentError("adaptive EMPIC Ohmic remesh history exceeds its mesh phase"))
+    physical = remesh.physical
+    original = model._sourced
+    mesh = _ams_regrid_checkpoint_mesh(original._field, physical.field, T)
+    coupling = AdaptiveYeeCoupling(mesh)
+    sourced = _ams_regrid_model(original, model.coupling.mesh, mesh, coupling.topology)
+    _ams_validate_fixed_checkpoint(physical, sourced)
+    capture = _aep_regrid_capture(capture, coupling, sourced._field)
+    wall_trace = _aep_resident_wall_trace(model)
+    density = model.background_density
+    charge = _aep_charge(coupling, _aep_background(coupling, density), particles, wall_trace, capture)
+    isequal(charge, physical.charge) ||
+        throw(ArgumentError("adaptive EMPIC original Ohmic step differs from its prescribed nodal charge"))
+    _ams_publish_checkpoint!(sourced, physical)
+
+    work = zero(_CompositeQ)
+    report = nothing
+    for refinements in remesh.meshes
+        next = CartesianAMRHierarchy(mesh.nbase, mesh.L, refinements; periodic = mesh.periodic_axes)
+        isequal(next.refinements, refinements) && !isequal(mesh.refinements, refinements) ||
+            throw(ArgumentError("adaptive EMPIC Ohmic remesh requires a changed canonical hierarchy"))
+        f = sourced._field
+        fields = _amv_fields(f, f.electric, f.magnetic)
+        staged = _aep_transfer_state(coupling, sourced, fields, particles, capture, density, wall_trace, next)
+        coupling, sourced, capture = staged.coupling, staged.sourced, staged.capture
+        mesh, report = next, staged.report
+        work += report.field_after - report.field_before
+    end
+    isequal(mesh.refinements, final_mesh.refinements) && _aep_same_receipt(report, ledger.last) &&
+        (length(remesh.meshes) < ledger.count || work == ledger.work) ||
+        throw(ArgumentError("adaptive EMPIC Ohmic remesh replay differs from the saved mesh ledger"))
+    isequal(_aep_ohmic_endpoint(sourced), endpoint) ||
+        throw(ArgumentError("adaptive EMPIC Ohmic remesh replay differs from the saved endpoint"))
+    return sourced
+end
+
 function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     specular = _aep_specular(model)
     restitution = _aep_restitution(model)
@@ -193,6 +327,8 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     absorbing = _aep_capture(model)
     extended_wall = thermal || absorbing
     wall_trace = _aep_wall_trace(model)
+    saved, remesh = _aep_unpack_checkpoint(saved, model)
+    ohmic = model._sourced._material !== nothing
     _validate_checkpoint_container(saved, (:schema_version,))
     dynamic = !extended_wall && !restitution && saved.schema_version === 3
     legacy_group = !extended_wall && saved.schema_version === 5
@@ -284,13 +420,18 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
             background = _aep_background(coupling, model.background_density)
         end
     end
-    _validate_checkpoint_state(saved.sourced, sourced; allow_subcycles = false)
+    if remesh === nothing
+        _ams_validate_fixed_checkpoint(saved.sourced, sourced; allow_subcycles = ohmic)
+    else
+        _aep_validate_ohmic_endpoint(saved.sourced, sourced)
+    end
     _aep_kinetic_phase(saved.sourced.field.step, saved.last_kinetic_change)
     saved.particles isa Vector ||
         throw(ArgumentError("adaptive EMPIC checkpoint requires an ordered particle vector"))
     particles = _ElectrostaticHostParticle{3,T}[]
     field = saved.sourced.field
     arrays = Any[field.electric, field.magnetic, saved.sourced.charge]
+    ohmic && _aep_ohmic_checkpoint_arrays!(arrays, saved.sourced, remesh)
     events = (wall_trace || mesh_receipt) ? saved.wall_events : _AdaptiveYeeWallEvent{T}[]
     for record in saved.particles
         _validate_checkpoint_container(record, _CHECKPOINT_PARTICLE_FIELDS)
@@ -348,7 +489,17 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
     _yee_check_independent_arrays(arrays)
     charge = _aep_charge(coupling, background, particles, _aep_resident_wall_trace(model), capture)
     isequal(charge, saved.sourced.charge) ||
-        throw(ArgumentError("adaptive EMPIC checkpoint particle and field charge differ"))
+        throw(ArgumentError("adaptive EMPIC checkpoint particle source and prescribed nodal charge differ"))
+    if ohmic
+        if remesh !== nothing
+            sourced = _aep_replay_ohmic_remesh(
+                model, remesh, saved.sourced, particles, capture, coupling.mesh,
+                (; count, work, last = report),
+            )
+        end
+        physical = remesh === nothing ? saved.sourced : remesh.physical
+        _aep_validate_ohmic_group(physical, subcycle)
+    end
     _aep_regrid_phase(
         coupling, sourced._field, count, work, report,
         field.time, field.step, field.last_dt, field.electric, field.magnetic,
@@ -364,7 +515,10 @@ function _aep_checkpoint_particles(saved, model::AdaptiveYeeEMPIC{T}) where {T}
         trace, replay = true, opening_capture = !legacy_open,
     )
     _aep_validate_capture_history(capture, _aep_report_events(subcycle, events), particles; emission, trace)
-    return (; particles, events, coupling, sourced, background, count, work, report, subcycle, capture, emission, trace)
+    return (;
+        particles, events, coupling, sourced, background, count, work, report, subcycle,
+        capture, emission, trace, remesh, saved,
+    )
 end
 
 function _validate_checkpoint_state(saved, model::AdaptiveYeeEMPIC)
@@ -377,14 +531,15 @@ function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     incoming = _aep_checkpoint_particles(saved, model)
     particles = _aep_copy(incoming.particles, T)
     candidate = _aep_copy(particles, T)
-    work = deepcopy(saved.last_kinetic_change)
+    work = deepcopy(incoming.saved.last_kinetic_change)
     events = deepcopy(incoming.events)
     mesh_work, report = deepcopy(incoming.work), deepcopy(incoming.report)
     subcycle = deepcopy(incoming.subcycle)
     capture = deepcopy(incoming.capture)
     emission = deepcopy(incoming.emission)
     trace = deepcopy(incoming.trace)
-    _ams_publish_checkpoint!(incoming.sourced, saved.sourced)
+    remesh = deepcopy(incoming.remesh)
+    remesh === nothing && _ams_publish_checkpoint!(incoming.sourced, incoming.saved.sourced)
     model.coupling, model._sourced, model._background =
         incoming.coupling, incoming.sourced, incoming.background
     model._particles, model._candidate = particles, candidate
@@ -396,6 +551,7 @@ function _aep_restore_locked!(model::AdaptiveYeeEMPIC{T}, saved) where {T}
     model.last_kinetic_change = work
     model._regrid_count, model._mesh_work, model._last_regrid = incoming.count, mesh_work, report
     model._last_subcycle, model._subcycle_stage = subcycle, nothing
+    model._ohmic_remesh = remesh
     return model
 end
 

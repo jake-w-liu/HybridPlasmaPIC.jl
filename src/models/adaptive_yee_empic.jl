@@ -134,9 +134,14 @@ struct _AdaptiveYeeSubcycleReport{T<:Union{Float32,Float64}}
     inner::Vector{_AdaptiveYeeSubstepReport{T}}
 end
 
+struct _AdaptiveYeeOhmicRemesh
+    physical::NamedTuple
+    meshes::Vector{Tuple}
+end
+
 """
     AdaptiveYeeEMPIC(coupling, species; c=1, background_density=0,
-                    permittivity=nothing, permeability=nothing,
+                    permittivity=nothing, permeability=nothing, conductivity=nothing,
                     electric=nothing, magnetic=nothing, particle_boundary=:reject,
                     max_wall_contacts=4096, normal_restitution=((1, 1), (1, 1), (1, 1)),
                     wall_temperature=nothing, wall_seed=nothing, wall_velocity=nothing,
@@ -145,7 +150,8 @@ end
 Own a CPU 3D3V nonrelativistic particle and electromagnetic state on an
 adaptive Yee hierarchy. Positive relative permittivity and permeability take
 a scalar or a vector in canonical leaf order. They weight the Maxwell Hodge
-forms, and particles gather the physical E and B cochains.
+forms, and particles gather the physical E and B cochains. Nonnegative
+conductivity drives separate material charge and midpoint Joule work.
 Periodic paths wind explicitly. The default requires strictly interior
 PEC particle trajectories. The specular and restitution policies admit
 closed-wall endpoints. Restitution coefficients give the lower and upper
@@ -185,6 +191,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     _mesh_work::_CompositeQ
     _last_regrid::Union{Nothing,_AdaptiveYeeRegridReport{T}}
     _last_subcycle::Union{Nothing,_AdaptiveYeeSubcycleReport{T}}
+    _ohmic_remesh::Union{Nothing,_AdaptiveYeeOhmicRemesh}
     _subcycle_stage::Union{Nothing,Vector{_ElectrostaticHostParticle{3,T}}}
     const _busy::Threads.Atomic{Bool}
 
@@ -195,6 +202,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         background_density::_AycScalar = 0,
         permittivity = nothing,
         permeability = nothing,
+        conductivity = nothing,
         electric = nothing,
         magnetic = nothing,
         particle_boundary::Symbol = :reject,
@@ -233,7 +241,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         end
         model = new{T}(
             coupling,
-            AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability),
+            AdaptiveMaxwellSourced(coupling.topology; c, permittivity, permeability, conductivity),
             density,
             _aep_background(coupling, density),
             particle_boundary,
@@ -253,6 +261,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
             zero(_CompositeQ),
             0,
             zero(_CompositeQ),
+            nothing,
             nothing,
             nothing,
             nothing,
@@ -476,6 +485,7 @@ function init!(
         model._mesh_work = zero(_CompositeQ)
         model._last_regrid = nothing
         model._last_subcycle = nothing
+        model._ohmic_remesh = nothing
         model._subcycle_stage = nothing
         return model
     finally
@@ -486,6 +496,7 @@ end
 function _aep_clock(model)
     step = model._sourced._field.step
     _ams_work(step, model._sourced.last_current_work)
+    _ams_material_phase(model._sourced)
     _aep_kinetic_phase(step, model.last_kinetic_change)
     return nothing
 end
@@ -1532,7 +1543,9 @@ end
 
 function _aep_substep!(
     model, source, destination, events, e, b, charge, dt, h, factors, clock,
-    ends = nothing, capture = model._capture; emission = model._emission,
+    ends = nothing, capture = model._capture;
+    emission = model._emission, material_charge = _ams_material_charge(model._sourced._material),
+    retain_material = true,
 )
     rows = _aep_opening_rows(emission, clock[2])
     opening = isempty(rows) ? nothing : _aep_opening_account(rows, source, model.coupling.topology)
@@ -1541,7 +1554,9 @@ function _aep_substep!(
     )
     sourced = model._sourced
     after, impulse = _ams_transition(sourced, charge, current)
-    candidate = _ams_field_candidate(sourced._field, dt, e, b, charge, after, impulse, clock)
+    candidate, material_after, material_step = _ams_field_candidate(
+        sourced, dt, e, b, charge, after, impulse, material_charge, clock; retain_material,
+    )
     delta = _aep_finish_particles!(
         model, source, destination, candidate.electric_stored, candidate.magnetic_stored, h / 2,
         factors, removed,
@@ -1557,22 +1572,29 @@ function _aep_substep!(
         end
         _aep_validate_wall_events(model, events, destination, candidate.step, dt; verify_endpoint, opening)
     end
-    return (; charge = after, field = candidate, kinetic_change = delta, capture)
+    return (; charge = after, field = candidate, kinetic_change = delta, capture, material_after, material_step)
 end
 
 function _aep_publish_step!(
-    model, particles, result, dt, report = nothing; emission = model._emission, trace = nothing,
+    model, particles, result, dt, report = nothing;
+    emission = model._emission, trace = nothing, material_work = nothing,
 )
     sourced = model._sourced
     candidate = result.field
     if emission !== nothing
         _aep_validate_emission(model, emission, particles, model._candidate_wall_events, report, candidate.step, dt; trace)
     end
+    field_group = sourced._material === nothing || report === nothing ? nothing : report.field
+    if sourced._material !== nothing
+        _ams_material_phase(candidate.step, field_group, result.material_after, result.material_step, material_work)
+    end
     _amv_publish!(
         sourced._field, candidate.electric, candidate.magnetic, candidate.time, candidate.step,
         dt, candidate.roundoff_work,
     )
-    _ams_publish_charge!(sourced, result.charge, candidate.current_work)
+    _ams_publish_charge!(sourced, result.charge, candidate.current_work, field_group)
+    _ams_publish_material!(sourced._material, result.material_after, result.material_step, material_work)
+    model._ohmic_remesh = nothing
     model._capture = result.capture
     model._emission = emission
     model._thermal_openings = trace
@@ -1600,7 +1622,12 @@ function _aep_subcycle_locked!(
     inner = Vector{_AdaptiveYeeSubstepReport{T}}(undef, count)
     h = _exact_rational(dt)
     ends = T[]
-    result = _aep_substep!(model, owned, first, events, e, b, charge, dt, h, factors, clock, ends; emission)
+    material_work = model._sourced._material === nothing ? nothing : Vector{_CompositeQ}(undef, count)
+    result = _aep_substep!(
+        model, owned, first, events, e, b, charge, dt, h, factors, clock, ends;
+        emission, retain_material = false,
+    )
+    material_work === nothing || (material_work[1] = result.field.joule_work)
     inner[1] = _aep_inner_receipt(result, events, ends)
     modified_before = result.field.modified_before
     source = first
@@ -1615,8 +1642,9 @@ function _aep_subcycle_locked!(
         result = _aep_substep!(
             model, source, destination, events, candidate.electric_stored,
             candidate.magnetic_stored, result.charge, dt, h, factors, clock, ends, result.capture;
-            emission,
+            emission, material_charge = result.material_after, retain_material = i == count,
         )
+        material_work === nothing || (material_work[i] = result.field.joule_work)
         inner[i] = _aep_inner_receipt(result, events, ends)
         source = destination
     end
@@ -1634,7 +1662,7 @@ function _aep_subcycle_locked!(
     report = _AdaptiveYeeSubcycleReport(
         field, kinetic_before, kinetic_after, model._regrid_count, model._mesh_work, inner,
     )
-    _aep_publish_step!(model, source, result, dt, report; emission, trace)
+    _aep_publish_step!(model, source, result, dt, report; emission, trace, material_work)
     model._subcycle_stage = source === first ? alternate : first
     return model
 end
@@ -1670,7 +1698,7 @@ function step!(model::AdaptiveYeeEMPIC, dt::Real; substeps::Integer = 1, emissio
         if iszero(tau)
             _aep_prepare_emission(model, model._particles, emissions, field.step, zero(_CompositeQ))
             isequal(_aep_charge(model, model._particles), charge) ||
-                throw(ArgumentError("adaptive EMPIC particle and field charge differ"))
+                throw(ArgumentError("adaptive EMPIC particle source and prescribed nodal charge differ"))
             return model
         end
 
@@ -1840,9 +1868,10 @@ end
 Replace the hierarchy at a synchronized boundary, retaining particles,
 background density, global clock and previous physical-step receipts. Transfer
 oriented fields by geometric integration and correct bulk electric Gauss with
-an exact gradient through the new permittivity-weighted Hodge. New leaves
-must preserve both material profiles, and the stored positive step must fit
-the new field bound.
+an exact gradient through the new permittivity-weighted Hodge. Conducting
+charge transfers separately from fresh particle deposition. New leaves must
+preserve the material profiles, and the stored positive step must fit the
+new field bound.
 """
 function regrid!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _aep_acquire(model)
@@ -1867,44 +1896,42 @@ function _aep_regrid_inputs(model)
     return electric, magnetic
 end
 
-function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}, fields) where {T}
-    old_coupling = model.coupling
+function _aep_regrid_capture(capture, coupling, field)
+    capture === nothing && return nothing
+    surface = _aep_capture_surface(coupling, field, capture.sites)
+    return _AdaptiveYeeCaptureState(
+        capture.sites, surface, capture.initial_counts, capture.initial_charge,
+        capture.counts, capture.population_charge, capture.faces,
+    )
+end
+
+function _aep_transfer_state(
+    old_coupling, old_sourced::AdaptiveMaxwellSourced{T}, fields, particles,
+    capture, background_density, wall_trace, mesh,
+) where {T}
     old_mesh = old_coupling.mesh
-    old_sourced = model._sourced
     field = old_sourced._field
     old_e, old_b = fields
-    mesh.nbase == old_mesh.nbase && isequal(mesh.L, old_mesh.L) &&
-        mesh.periodic_axes == old_mesh.periodic_axes && mesh.neumann_axes == old_mesh.neumann_axes ||
-        throw(ArgumentError("adaptive EMPIC regrid must preserve base/domain and boundaries"))
-    if isequal(mesh.refinements, old_mesh.refinements)
-        _camr_validate(mesh)
-        return model
-    end
-    count = Base.checked_add(model._regrid_count, 1)
     next = AdaptiveYeeCoupling(mesh)
     next_sourced = _ams_regrid_model(old_sourced, old_mesh, mesh, next.topology)
     next_field = next_sourced._field
     _amv_phase(next_field, field.time, field.step, field.last_dt, field.last_roundoff_work)
-    background = _aep_background(next, model.background_density)
-    capture = model._capture
-    if capture !== nothing
-        surface = _aep_capture_surface(next, next_field, capture.sites)
-        capture = _AdaptiveYeeCaptureState(
-            capture.sites, surface, capture.initial_counts, capture.initial_charge,
-            capture.counts, capture.population_charge, capture.faces,
-        )
+    background = _aep_background(next, background_density)
+    capture = _aep_regrid_capture(capture, next, next_field)
+    charge = _aep_charge(next, background, particles, wall_trace, capture)
+    material = next_sourced._material
+    if material !== nothing
+        _ams_regrid_charge!(next_sourced, next, old_sourced; transfer_prescribed = false)
+        # The physical receipt retains its original field arrays and mesh.
+        # The pending replay also retains any grouped Joule work.
+        material.last_step = old_sourced._material.last_step
     end
-    charge = _aep_charge(next, background, model._particles, _aep_resident_wall_trace(model), capture)
     sum(charge; init = zero(_CompositeQ)) == sum(old_sourced._charge; init = zero(_CompositeQ)) ||
         throw(ArgumentError("adaptive EMPIC regrid changed the physical charge inventory"))
 
     old_curl = adaptive_yee_curl(field.topology, old_e)
     h = _exact_rational(field.last_dt)
     old_modified = _amv_energies(field, old_e, old_b, old_curl, h).modified
-    subcycle = model._last_subcycle
-    if subcycle !== nothing
-        _aep_validate_subcycle_field(subcycle, field, old_modified, _aep_mesh_ledger(model))
-    end
     e, b, transferred_curl = _ayc_transfer_fields(old_coupling, next, old_e, old_b, old_curl)
     adaptive_yee_curl(next.topology, e) == transferred_curl ||
         throw(ArgumentError("adaptive Yee field transfer does not commute with curl"))
@@ -1914,7 +1941,8 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
     _amv_pec(next_field._hodge, e, b)
 
     represented = _amv_electric_charge(next_field, _ayh_apply(next_field._hodge.electric, e))
-    corrected = e + _ams_gauss_electric(next_field, charge - represented)
+    total_charge = material === nothing ? charge : charge + material.charge
+    corrected = e + _ams_gauss_electric(next_field, total_charge - represented)
     adaptive_yee_curl(next.topology, corrected) == transferred_curl ||
         throw(ArgumentError("adaptive Yee Gauss correction changed the transferred curl"))
     _amv_pec(next_field._hodge, corrected, b)
@@ -1935,19 +1963,53 @@ function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHiera
         corrected_energy,
         _amv_energies(next_field, stored_e, stored_b, stored_curl, h).modified,
     )
-    work = model._mesh_work + (report.field_after - report.field_before)
-    if subcycle !== nothing
-        mesh_receipt = (; count, work, last = report)
-        _aep_validate_subcycle_field(subcycle, field, report.field_after, mesh_receipt)
-    end
     _amv_publish!(
         next_field, electric, magnetic, field.time, field.step, field.last_dt,
         field.last_roundoff_work,
     )
     _ams_publish_charge!(next_sourced, charge, old_sourced.last_current_work)
-    model.coupling, model._sourced, model._background = next, next_sourced, background
-    model._capture = capture
+    return (; coupling = next, sourced = next_sourced, background, capture, report)
+end
+
+function _aep_ohmic_remesh(model, refinements)
+    sourced = model._sourced
+    sourced._material === nothing && return nothing
+    prior = model._ohmic_remesh
+    if prior === nothing
+        return _AdaptiveYeeOhmicRemesh(_ams_fixed_checkpoint_snapshot(sourced), Tuple[refinements])
+    end
+    return _AdaptiveYeeOhmicRemesh(prior.physical, Tuple[prior.meshes..., refinements])
+end
+
+function _aep_regrid_locked!(model::AdaptiveYeeEMPIC{T}, mesh::CartesianAMRHierarchy{3,T}, fields) where {T}
+    old_coupling = model.coupling
+    old_mesh = old_coupling.mesh
+    old_sourced = model._sourced
+    field = old_sourced._field
+    mesh.nbase == old_mesh.nbase && isequal(mesh.L, old_mesh.L) &&
+        mesh.periodic_axes == old_mesh.periodic_axes && mesh.neumann_axes == old_mesh.neumann_axes ||
+        throw(ArgumentError("adaptive EMPIC regrid must preserve base/domain and boundaries"))
+    if isequal(mesh.refinements, old_mesh.refinements)
+        _camr_validate(mesh)
+        return model
+    end
+    count = Base.checked_add(model._regrid_count, 1)
+    staged = _aep_transfer_state(
+        old_coupling, old_sourced, fields, model._particles, model._capture,
+        model.background_density, _aep_resident_wall_trace(model), mesh,
+    )
+    report = staged.report
+    work = model._mesh_work + (report.field_after - report.field_before)
+    subcycle = model._last_subcycle
+    if subcycle !== nothing
+        _aep_validate_subcycle_field(subcycle, field, report.field_before, _aep_mesh_ledger(model))
+        _aep_validate_subcycle_field(subcycle, field, report.field_after, (; count, work, last = report))
+    end
+    remesh = _aep_ohmic_remesh(model, mesh.refinements)
+    model.coupling, model._sourced, model._background = staged.coupling, staged.sourced, staged.background
+    model._capture = staged.capture
     model._regrid_count, model._mesh_work, model._last_regrid = count, work, report
+    model._ohmic_remesh = remesh
     return model
 end
 
@@ -2106,18 +2168,32 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
         trace = model._thermal_openings
         opening = _aep_opening_context(model, emission, field.step, model._particles)
         _aep_validate_wall_events(model, model._wall_events, model._particles, field.step, field.last_dt; opening)
+        material = model._sourced._material
+        if material !== nothing
+            isequal(_aep_charge(model, model._particles), model._sourced._charge) ||
+                throw(ArgumentError("adaptive EMPIC particle source and prescribed nodal charge differ"))
+        end
         diagnostics = _ams_diagnostics_locked(model._sourced)
+        particle_current = get(diagnostics, :last_prescribed_work, diagnostics.last_current_work)
         kinetic = _kinetic_energy_rational(model._particles)
-        particle_work_defect = model.last_kinetic_change - diagnostics.last_current_work
+        particle_work_defect = model.last_kinetic_change - particle_current
+        accounted_defect = particle_work_defect + diagnostics.last_roundoff_work
+        joule_work = get(diagnostics, :last_joule_work, zero(_CompositeQ))
         account = merge(
             diagnostics,
             (
                 kinetic_energy = kinetic,
                 last_kinetic_change = model.last_kinetic_change,
                 particle_work_defect = particle_work_defect,
-                last_modified_total_energy_defect = particle_work_defect + diagnostics.last_roundoff_work,
+                last_modified_total_energy_defect = accounted_defect - joule_work,
             ),
         )
+        if material !== nothing
+            account = merge(account, (
+                last_particle_current_work = particle_current,
+                last_modified_total_energy_defect_after_joule = accounted_defect,
+            ))
+        end
         launch_energy = zero(_CompositeQ)
         if _aep_wall_trace(model)
             launch_energy = _aep_validate_emission(
@@ -2146,6 +2222,20 @@ function adaptive_maxwell_diagnostics(model::AdaptiveYeeEMPIC)
                 diagnostics.modified_energy, _aep_mesh_ledger(model); kinetic,
             )
             account = merge(account, (; last_subcycle = deepcopy(subcycle)))
+            if material !== nothing
+                remesh = model._ohmic_remesh
+                by_interval = remesh === nothing ? material.subcycle_work : remesh.physical.material.subcycle_work
+                by_interval !== nothing && length(by_interval) == subcycle.field.substeps &&
+                    all(value -> isfinite(value) && value >= 0, by_interval) &&
+                    last(by_interval) == joule_work ||
+                    throw(ArgumentError("adaptive EMPIC grouped Joule work differs from the particle phase"))
+                joule = sum(by_interval)
+                account = merge(account, (
+                    subcycle_joule_work = joule,
+                    subcycle_joule_work_by_interval = deepcopy(by_interval),
+                    subcycle_particle_current_work = subcycle.field.current_work - joule,
+                ))
+            end
             events = _aep_report_events(subcycle, model._wall_events)
             if _aep_thermal(model)
                 ledger = _aep_thermal_ledger(model, events, model._particles)

@@ -663,7 +663,7 @@ function _ams_wall_stratum(point, lengths, periodic)
     end
 end
 
-function _ams_regrid_charge!(next, next_coupling, model)
+function _ams_regrid_charge!(next, next_coupling, model; transfer_prescribed = true)
     old = model._field.topology
     new = next._field.topology
     lengths = map(_exact_rational, old.L)
@@ -677,7 +677,8 @@ function _ams_regrid_charge!(next, next_coupling, model)
         return nothing
     end
     for (i, point) in enumerate(old.vertices)
-        prescribed = model._charge[i]
+        # EMPIC redeposits its physical source on the destination basis.
+        prescribed = transfer_prescribed ? model._charge[i] : z
         conducted = old_material === nothing ? z : old_material[i]
         iszero(prescribed) && iszero(conducted) && continue
         id = get(ids, point, 0)
@@ -697,7 +698,7 @@ function _ams_regrid_charge!(next, next_coupling, model)
             end
         end
     end
-    sum(next._charge) == sum(model._charge) &&
+    (!transfer_prescribed || sum(next._charge) == sum(model._charge)) &&
         (material === nothing || sum(material) == sum(old_material)) ||
         throw(ArgumentError("adaptive Maxwell regrid changed a free charge inventory"))
     return nothing
