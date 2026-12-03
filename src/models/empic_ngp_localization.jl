@@ -265,7 +265,8 @@ function empic1d_ngp_localize(
         ArgumentError("planar NGP localization requires nearest rounding and gradual underflow"),
     )
     Q = _exact_rational
-    h = _require_resolved_dt("planar NGP horizon", _validated_nonnegative_dt(T, horizon))
+    context = "planar NGP horizon"
+    h = _require_resolved_dt(context, _validated_nonnegative_dt(T, horizon; name = context))
     minimum = _require_resolved_dt(
         "planar NGP h_min",
         _require_finite_positive_real("h_min", h_min, T),
