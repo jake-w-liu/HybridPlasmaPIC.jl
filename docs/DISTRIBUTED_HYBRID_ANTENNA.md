@@ -1,6 +1,6 @@
 # Distributed periodic hybrid antenna
 
-The actual-pencil hybrid solver accepts an optional prescribed antenna through
+The actual-pencil hybrid solver accepts an optional magnetic antenna through
 `distributed_hybrid(grid, species, physics; antenna)`. Supply the same source
 and the same particle shape on each rank. For example, with a Float64 grid and
 at least three x nodes:
@@ -33,8 +33,8 @@ unchanged by the drive.
 
 ## Step phase and work
 
-The source applies `B ← B - integral * curl(E_antenna)` after the canonical
-magnetic and pressure subcycles. The endpoint Ohm fields and the integer
+In prescribed mode, the source applies `B ← B - integral * curl(E_antenna)`
+after the canonical magnetic and pressure subcycles. The endpoint Ohm fields and the integer
 velocity predictor are rebuilt from that driven magnetic field. For an
 Ohmic closure this includes the separate carried ideal ion force. An evolving
 gyrotropic closure evaluates its pressure tensor and magnetic floor on the
@@ -50,6 +50,39 @@ recent represented source interval and its signed integral. Initialization
 resets this history. Step rejection leaves the live magnetic field, particles,
 clock, and source work unchanged.
 
+## Finite reciprocal reservoir
+
+Add `reservoir = (energy = 0.25, polarity = -1)` to the antenna configuration
+to enable a finite magnetic reservoir. Initial energy is a finite nonnegative
+integer, rational or binary Float16, Float32 or Float64. Polarity is the integer
+`1` or `-1`. The same profile, timing, source placement, and admissible closures
+apply. A signed envelope integral sets the signed coupling interval `s`.
+Initialization restores the configured energy and polarity.
+
+Let `C` be the stored curl, `B₀` the magnetic field immediately before the
+source, and `R₀` the reservoir energy. The starting amplitude `a₀` is the
+signed represented square root of `2R₀`, with its magnitude bounded by the
+exact root. The implicit midpoint pair solves
+`B₁ = B₀ - s (a₀ + a₁) C / 2` and
+`a₁ = a₀ + s ∫((B₀ + B₁)/2) · C dV`.
+Each rank contributes its exact magnetic energy, overlap and mode norm from
+the original owned operands and represented cell widths. The global solve
+reduces those scalars while the fields stay on their physical pencils.
+
+The signed change `W = ∫(|B₁|² - |B₀|²) dV / 2` uses the stored field
+endpoints and sets `R₁ = R₀ - W`. First the solver materializes the field
+with nearest rounding. If the resulting global work would overdraw the
+reservoir, every rank retries the same midpoint field with each changed
+component rounded toward zero. The represented work then passes the same
+exact energy bound before the step can publish. A zero gain integral
+preserves the pre-source field bits, reservoir energy and polarity. The
+receipt gives the exact stored work, remaining `reservoir_energy`, signed
+`reservoir_polarity`, `last_magnetic_impulse`, `last_rounding_work`
+relative to the ideal midpoint work, and the `bounded_rounding` decision.
+The paired energy balance applies to the antenna substep. The hybrid
+magnetic, pressure, and particle integrators have their respective energy
+budgets.
+
 ## Restart
 
 The [actual-pencil checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md) uses schema 5
@@ -61,9 +94,17 @@ physical pencils. The archive carries three local curl fields per rank. The
 input electric profile is rebuilt only when constructing a destination,
 and loading restores the actual bits from the saved source. The loader
 checks the source interval and magnetic endpoint energy before publishing.
+The finite reservoir uses schema 8 for either shape. The manifest retains the
+initial energy, polarity and globally agreed last midpoint receipt. Each rank
+also stores the original pre-source magnetic triple. Both layouts replay the
+last update from that triple and the saved curl, checking the global work,
+polarity, impulse, rounding branch and every carried magnetic value before any
+live storage changes.
 
 Julia and actual-rank acceptance remain to be run. Exercise fixed and timed
 drives through a signed knot crossing, closure variants with carried force
 and both gyrotropic pressures, live rollback after a local source range error,
-matching and changed-layout
-continuation, and the literal old checkpoint schemas.
+matching and changed-layout continuation, and the literal old checkpoint
+schemas. Finite-reservoir acceptance also needs a represented energy-guard
+control, zero-integral and zero-curl controls, pre-source operand or receipt
+corruption rejection, and rank-partition-invariant source replay.

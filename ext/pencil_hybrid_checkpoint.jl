@@ -62,6 +62,18 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks)
             ),
         )
     end
+    source = model._antenna
+    if source !== nothing && source.reservoir !== nothing
+        identity = merge(
+            identity,
+            (
+                schema = 8,
+                model = :distributed_finite_reservoir_antenna_hybrid,
+                integrator_policy = :after_subcycles_reservoir_midpoint_before_carried_ohm_v1,
+                antenna_reservoir_policy = :global_original_midpoint_represented_work_v1,
+            ),
+        )
+    end
     return merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
 end
 
@@ -242,13 +254,24 @@ _pencil_hybrid_checkpoint_fields(fields) =
     end
 
 function _pencil_hybrid_checkpoint_live_fields(model)
-    curl = _pencil_antenna_arrays(model._antenna)
-    return isempty(curl) ? model.fields : merge(model.fields, (antenna_curl = curl,))
+    source = model._antenna
+    source === nothing && return model.fields
+    fields = merge(model.fields, (antenna_curl = source.curl,))
+    reservoir = source.reservoir
+    return reservoir === nothing ? fields : merge(fields, (antenna_before = reservoir.before,))
 end
 
 function _pencil_hybrid_checkpoint_arrays(fields)
     base = _pencil_hybrid_field_arrays(fields)
-    return hasproperty(fields, :antenna_curl) ? (base..., fields.antenna_curl...) : base
+    hasproperty(fields, :antenna_curl) || return base
+    with_curl = (base..., fields.antenna_curl...)
+    return hasproperty(fields, :antenna_before) ? (with_curl..., fields.antenna_before...) : with_curl
+end
+
+function _pencil_hybrid_saved_antenna_operands(source, fields)
+    source === nothing && return nothing
+    source.reservoir === nothing && return nothing
+    return (curl = fields.antenna_curl, before = fields.antenna_before)
 end
 
 """
@@ -262,9 +285,11 @@ schema 3. Schema 4 also retains the separate carried force and Joule ledger.
 Schema 5 adds the configured antenna mode, its actual rounded source curl and
 the exact external-work phase while retaining the selected base closure.
 Schema 6 records TSC deposition and interpolation along with the selected
-closure and any antenna. Base schema 7 adds the magnetic floor, both
+closure and any prescribed antenna. Base schema 7 adds the magnetic floor, both
 gyrotropic pressures, carried pressure force and gyrotropic work ledger.
-Antenna and TSC configurations retain their existing outer schemas.
+Prescribed antenna and TSC configurations retain their existing outer schemas.
+Opt-in finite-reservoir schema 8 also stores the original pre-source magnetic
+field, exact midpoint receipt and the global energy guard's rounding decision.
 Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
 Predictor ui/E and stored half-time velocities persist verbatim.
 
@@ -294,6 +319,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, model::DistributedHybrid)
         model.step[],
         model.last_dt[],
         context,
+        _pencil_antenna_owned_operands(model._antenna),
     )
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
@@ -474,8 +500,12 @@ function _pencil_hybrid_validate_rank_state(
     if gyrotropic
         vector_names = (vector_names..., :pforce)
     end
-    if model._antenna !== nothing
+    source = model._antenna
+    if source !== nothing
         vector_names = (vector_names..., :antenna_curl)
+        if source.reservoir !== nothing
+            vector_names = (vector_names..., :antenna_before)
+        end
     end
     for name in vector_names
         getproperty(state.fields, name) isa NTuple{3,Array{T,3}} || throw(
@@ -512,8 +542,12 @@ function _pencil_hybrid_validate_rank_state(
         )
     end
     _pencil_hybrid_finite_fields(state.fields, model)
-    if model._antenna !== nothing
-        _pencil_antenna_check_curl(model._antenna, state.fields.antenna_curl)
+    if source !== nothing
+        _pencil_antenna_check_curl(source, state.fields.antenna_curl)
+        if source.reservoir !== nothing
+            all(a -> all(isfinite, a), state.fields.antenna_before) ||
+                throw(ArgumentError("saved antenna reservoir requires finite pre-source magnetic fields"))
+        end
     end
     state.species isa Vector && length(state.species) == length(model.owners) || throw(
         ArgumentError("Pencil hybrid checkpoint requires matching ordered population records"),
@@ -556,6 +590,7 @@ function _pencil_hybrid_prepared_restore(
     particles,
     fields,
     pressure,
+    antenna_operands,
 ) where {T}
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in particles]
     counts = Int[length(ps.weight) for ps in particles]
@@ -569,6 +604,7 @@ function _pencil_hybrid_prepared_restore(
         fields = fields,
         targets = targets,
         pressure = pressure,
+        antenna_operands = antenna_operands,
     )
 end
 
@@ -598,6 +634,7 @@ function _pencil_hybrid_prepare_rank_state(
         prepared,
         _pencil_hybrid_checkpoint_arrays(state.fields),
         _pencil_hybrid_stored_pressure(model, state.fields),
+        _pencil_hybrid_saved_antenna_operands(model._antenna, state.fields),
     )
 end
 
@@ -607,11 +644,21 @@ function _pencil_hybrid_repartition_rank(
     location,
 ) where {T,G,R,P}
     owned = model._layout.by_rank[model._layout.rank]
+    source_model = model._antenna
     fields = _pencil_hybrid_field_arrays(model._candidate)
-    if model._antenna !== nothing
+    antenna_operands = nothing
+    if source_model !== nothing
         # The reused derivative pencils stage the incoming source curl.
         # The carried source is published before stepping reuses this scratch.
         fields = (fields..., model._lapJ...)
+        reservoir = source_model.reservoir
+        if reservoir !== nothing
+            fields = (fields..., reservoir.staged_before...)
+            antenna_operands = (
+                curl = map(parent, model._lapJ),
+                before = map(parent, reservoir.staged_before),
+            )
+        end
     end
     targets = map(PencilArrays.global_view, fields)
     populations = P[HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars]
@@ -664,6 +711,7 @@ function _pencil_hybrid_repartition_rank(
         populations,
         map(parent, fields),
         _pencil_hybrid_stored_pressure(model, model._candidate),
+        antenna_operands,
     )
 end
 
@@ -677,6 +725,7 @@ be stale; ordinary representation and immutable configuration remain required.
 Deserialize into private rank data, check all aliases, and prepare replacement
 leaves/count rows on every rank before any public store. No reconstruction, deposition,
 Poisson, curl, Ohm, predictor, recentering, priming or field projection occurs.
+Schema 8 replays the last antenna substep in scratch to validate the saved operands.
 
 With `repartition=true`, allow a different rank count or physical pencil layout
 on the same global grid. Each destination reads the old rank files intersecting
@@ -734,6 +783,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir; rep
         saved.state.step,
         saved.state.last_dt,
         context,
+        saved.antenna_operands,
     )
     # This final all-rank gate has no field reconstruction or neutrality policy.
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete publication preflight") do
