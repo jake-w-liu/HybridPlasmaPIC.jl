@@ -111,8 +111,8 @@ Later numerical implementations require their own exact-revision acceptance.
 In the accepted `537efb81` qualification, group 7 ran only
 [`test_io.jl`](../test/test_io.jl). Its file timer recorded 2,955.5 seconds on
 Julia 1.12.7 and 2,517.4 seconds on Julia 1.13.4. These measurements include
-testing and compilation within the file. Coverage remains in the same group
-while the individual restart cases and startup costs are profiled.
+testing and compilation within the file. The runner keeps the same group.
+Individual restart-case and startup costs remain unmeasured.
 [Minimum Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952751) · [Latest Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576953030).
 
 ## Historical checkpoint at 61356f1
