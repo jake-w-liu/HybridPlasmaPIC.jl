@@ -95,6 +95,14 @@ keyed position draws map into the strict rectangle interior. The inner schema
 envelope retains schema 13.
 [Adaptive inflow contract](ADAPTIVE_YEE_EMPIC.md#kinetic-thermal-inflow).
 
+Before the new restitution and patch changes, preflight `f9951268` passed
+286 existing source checks and 107,309 existing bounded Yee assertions
+on each supported Julia runtime. Its source check reported zero
+package-located compiler findings on either runtime. The integrated TPS
+studies also passed 4,396 assertions per runtime. New material and patch
+oracles remain open.
+[Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47204334392) · [Bounded Yee](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47204333967) · [TPS studies](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47204999043).
+
 SpectralOperators `8266c9f`, the dependency repository's `main`, passed all
 five jobs on December 3. [SpectralOperators CI](https://github.com/jake-w-liu/SpectralOperators.jl/actions/runs/47062488582).
 
@@ -233,7 +241,12 @@ The separate linked paper worktree was relocated intact into
 `.research-worktree-archive/`. The relocation is recorded in
 `workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
 HybridPlasmaPIC's temporary GitHub branches carry the pending candidate
-and source qualification.
+and source qualification. Twelve additional clean archived worktrees
+were removed after matching their changed file bytes to the published
+history and pinning their original tips and unique reflog commits.
+The receipt is
+`workspace-cleanup/retired-exact-integrated-archived-workers-20261204.jsonl`
+in the primary Git directory.
 
 The original December 4 inventory counted 372 HybridPlasmaPIC Git worktrees.
 Of these, 198 had tracked changes, 16 had untracked files only, 41 had
@@ -402,7 +415,7 @@ the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
 | Adaptive electron heat diffusion | The staged periodic operator integrates paired projected-normal face fluxes after Joule deposition with uniform or regional diagonal diffusivity and admits each hierarchy under an exact positivity bound. The face weights use harmonic half-cell resistances. With zero resistivity the passive reservoir diffuses with zero Joule deposits. Schemas 10–18 replay signed leaf exchange and remesh phases. | Source reviewed. Independent face and seam integrals, transverse-gradient convergence, regrid and restart rollback, and resource measurements remain open. [Thermal diffusion](ADAPTIVE_YEE_HYBRID_PIC.md#electron-heat-diffusion). |
 | CI critical path | The local staged workflow runs the existing physical-pencil tests in separate jobs on both Julia versions, keeping all 2-, 4- and 8-rank smoke tests. In the previous 8-rank job, the model suite ran for 32m40s after the FFT metadata step. | The frozen release retains its 31-job workflow. The staged workflow requires a hosted 34-job run with all six model combinations; compare queue and runtime evidence afterward. [Workflow scope](CI_RELIABILITY_PLAN.md#independent-physical-pencil-jobs). |
 | Hosted action runtimes | The eight-rank qualification emitted GitHub's Node 20 migration warning. Staged `35171efe` updates the hosted checkout, artifact upload, Julia setup and cache, and Python setup actions to their Node 24 versions. Julia selectors, assertions and cache keys are preserved, and caches still save on successful jobs. [Julia setup migration](https://github.com/julia-actions/setup-julia/releases/tag/v3.0.0) · [Cache settings](https://github.com/julia-actions/cache#caching-even-if-a-job-step-fails). | The YAML structure matches after accounting for the action versions and explicit cache save policy. Exact hosted action execution remains due. |
-| Hosted gathered-storage split | The prior latest-Julia group 1 job ran for 52m21s. At `537efb81`, the same existing files are split between group 1, which passed in 18m37s, and group 13, which passed in 26m22s. The minimum-Julia group 1 passed in 27m26s. [Prior latest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637) · [Latest group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952745) · [Latest group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576953044) · [Minimum group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952647). | These are individual hosted job durations. Overall matrix and minimum-Julia group 13 remain pending at this snapshot. |
+| Hosted gathered-storage split | The prior latest-Julia group 1 job ran for 52m21s. At `537efb81`, the same existing files are split between group 1, which passed in 18m37s, and group 13, which passed in 26m22s. The minimum-Julia group 1 passed in 27m26s. [Prior latest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637) · [Latest group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952745) · [Latest group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576953044) · [Minimum group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952647). | These are individual hosted job durations. Minimum-Julia group 13 passed in 37m58s. [Minimum group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952982). |
 | Persistent adaptive Yee hybrid PIC | The staged [persistent model](ADAPTIVE_YEE_HYBRID_PIC.md) owns one accepted phase on a fixed periodic mesh with prescribed or path-derived positive density. In the path policy, exact leaf residence and nodal charge come from the same trajectory traversal. Raw schemas 1–2 and the archive check the configuration, clock, path deposit and work by replaying the latest canonical transition. One compatible topology and fan serve both induction and orbit coupling. | Source review traced the constructor, solver and checkpoint dispatch. Hosted Float32/64 continuation, rejected restore, winding and signed work, concurrency and cost remain open. Additional closures and geometry remain open. |
 | Completed adaptive Hall regrids | Staged `8ab0248` transfers exact magnetic face cochains and preserves divergence and periodic fluxes. It redeposits the unchanged ions and publishes signed mesh work with the replacement hierarchy at the same clock. Schema 3 replays the preceding physical phase and consecutive remeshes. | Hosted refinement and coarsening oracles, positivity and failure rollback, corruption and raw/archive continuation remain open. [Hybrid regrids](ADAPTIVE_YEE_HYBRID_PIC.md#regrid-an-accepted-boundary). |
 | Ballistic recombination products | Staged `7d3ff5b` retains exact neutral phase for opt-in unequal-weight charged recombination. Older products follow periodic ballistic trajectories and newborns start at the accepted source endpoint. Raw and archive schema 11 retain a coalesced interval history and detach same-step birth clock values. | Source review traced birth phase, pre-publication storage admission, exact time replay and checkpoint dispatch. Hosted variable-interval winding, same-step products, charged-step rejection and restart remain open. [Reaction model](IONIZING_ELECTROSTATIC.md#cell-local-electronion-recombination). |
