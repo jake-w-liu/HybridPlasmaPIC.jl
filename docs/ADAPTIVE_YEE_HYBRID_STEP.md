@@ -41,7 +41,9 @@ Advance every ion with the
 [prescribed orbit solve](ADAPTIVE_MAXWELL_SOURCED.md#prescribed-periodic-ion-orbit)
 at the same `e` and `b_mid`. Each ion gathers both fields along its actual
 straight trajectory between stored endpoints, including any periodic
-winding. Deposit those trajectories with `adaptive_yee_deposit_current`
+winding. The step validates the shared field arrays once per coupled
+evaluation and uses the same orbit solver as the single-ion entry point.
+Deposit those trajectories with `adaptive_yee_deposit_current`
 and divide the resulting weak edge impulse by `h` to obtain the weak ion
 current rate `w_i`. Use that rate, `b_mid` and the prescribed density in the
 [adaptive Hall row](ADAPTIVE_YEE_HALL_INDUCTION.md#compatible-field-equation)
