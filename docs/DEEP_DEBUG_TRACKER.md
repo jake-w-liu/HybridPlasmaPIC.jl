@@ -130,8 +130,11 @@ The adaptive Spitzer source also stages a face-temperature policy. It
 interpolates the post-Joule state across each face segment before evaluating
 the bounded diffusivity. This admits heat into a cold neighbor while
 using the same conservative transfer, positivity bound and flux cap.
-Schemas 25–27 bind and replay the policy. Direct cold-front, mixed-level
-interface and raw/archive qualification remain open.
+Schemas 25–27 bind and replay the policy. Face links store the two exact
+width fractions and area-to-distance scale once per hierarchy. The
+interpolated step reuses these factors for temperature and transfer.
+Direct cold-front, mixed-level interface and raw/archive qualification
+and resource measurements remain open.
 [Cold-leaf transport](ADAPTIVE_YEE_HYBRID_PIC.md#cold-leaves-with-interpolated-face-temperature).
 Adaptive composite ES now stages corner-bias activation and removal at
 grounded conductors with zero fixed affine gradient. Schema 18 retains

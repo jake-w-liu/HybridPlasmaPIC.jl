@@ -33,8 +33,8 @@ const _AYHYMSpitzerHeatLink = @NamedTuple{
     left::Int,
     right::Int,
     scale::_CompositeQ,
-    left_width::_CompositeQ,
-    right_width::_CompositeQ,
+    left_fraction::_CompositeQ,
+    right_fraction::_CompositeQ,
 }
 const _AYHYMHeatDiffusivityInput = Union{_AycScalar,NTuple{3,_AycScalar}}
 const _AYHYMHeatAddress = Tuple{Int,NTuple{3,Int}}
@@ -474,14 +474,15 @@ function _ayhym_build_heat_diffusion(mesh, dt, coefficient::_AYHYMHeatDiffusivit
             _ayhym_heat_series_exchange(double_step * face.area, wleft, wright, left, right)
         end
         if links isa Vector{_AYHYMSpitzerHeatLink}
+            width = wleft + wright
             push!(
                 links,
                 (
                     left = l,
                     right = r,
-                    scale = double_step * face.area,
-                    left_width = wleft,
-                    right_width = wright,
+                    scale = double_step * face.area / width,
+                    left_fraction = wleft / width,
+                    right_fraction = wright / width,
                 ),
             )
         else
@@ -522,7 +523,7 @@ function _ayhym_spitzer_heat_link(link::_AYHYMSpitzerHeatLink, coefficients::Vec
     exchange = if iszero(left) || iszero(right)
         zero(_CompositeQ)
     else
-        _ayhym_heat_series_exchange(link.scale, link.left_width, link.right_width, left, right)
+        _ayhym_heat_series_exchange(link.scale, link.left_fraction, link.right_fraction, left, right)
     end
     return (left = l, right = r, exchange = exchange)
 end
@@ -538,11 +539,10 @@ function _ayhym_spitzer_temperature_link(
     exchange = if left == right
         zero(_CompositeQ)
     else
-        width = link.left_width + link.right_width
         # Interpolate from the two centers to the common face segment. The
         # opposite half-width supplies each center's interpolation weight.
-        temperature = (link.right_width * left + link.left_width * right) / width
-        link.scale * _ayhym_spitzer_diffusivity(temperature, law, cap_squared) / width
+        temperature = link.right_fraction * left + link.left_fraction * right
+        link.scale * _ayhym_spitzer_diffusivity(temperature, law, cap_squared)
     end
     return (left = l, right = r, exchange = exchange)
 end
