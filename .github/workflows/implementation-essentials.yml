@@ -115,11 +115,17 @@ jobs:
         env:
           IMPLEMENTATION_SUITE: ${{ inputs.suite }}
         run: |
+          if [[ "$IMPLEMENTATION_SUITE" == "source-representation" ]]; then
+            # Aqua checks the package's declared dependencies. Load the test
+            # tooling from a separate environment and keep Project.toml intact.
+            export JULIA_LOAD_PATH="@:$RUNNER_TEMP/hpic-source-tools:@stdlib"
+          fi
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()
             suite = ENV["IMPLEMENTATION_SUITE"]
             if suite == "source-representation"
+              Pkg.activate(joinpath(ENV["RUNNER_TEMP"], "hpic-source-tools"))
               Pkg.add(["JET", "Aqua"])
             elseif suite in ("bounded-fields", "longitudinal-pic", "yee-electromagnetic-pic", "electron-conduction", "field-aligned-conduction", "flux-limited-conduction")
               Pkg.add("JET")
