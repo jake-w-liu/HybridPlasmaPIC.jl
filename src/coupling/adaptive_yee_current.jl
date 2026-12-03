@@ -339,11 +339,12 @@ function adaptive_yee_gather_electric(
     _ayc_each_lifted_segment(coupling, a, b, lengths, periodic) do tet, left, right, seam, piece
         fraction = (last(seam) - first(seam)) * (last(piece) - first(piece))
         midpoint_weights = map((x, y) -> (x + y) / 2, left, right)
-        field = _ayc_electric(tet, midpoint_weights, values)
+        local_edges = map(row -> _ayt_incidence_sum(row, values), tet.edges)
+        field = _ayc_electric_from_local_edges(tet, midpoint_weights, local_edges)
         for d in eachindex(average)
             average[d] += fraction * field[d]
         end
-        line_integral[] += _ayc_piece_edge_integral(tet, left, right, values)
+        line_integral[] += _ayc_piece_edge_integral(left, right, local_edges)
     end
     field = (average[1], average[2], average[3])
     # The independent determinant contraction gives edge work per unit
@@ -359,15 +360,19 @@ function _ayc_gradients(tet)
 end
 
 function _ayc_electric(tet, weights, values)
+    local_edges = map(row -> _ayt_incidence_sum(row, values), tet.edges)
+    return _ayc_electric_from_local_edges(tet, weights, local_edges)
+end
+
+function _ayc_electric_from_local_edges(tet, weights, local_edges)
     gradients = _ayc_gradients(tet)
-    field = [zero(_CompositeQ) for _ = 1:3]
-    for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
-        value = _ayt_incidence_sum(row, values)
-        for d = 1:3
-            field[d] += value * (weights[i] * gradients[j][d] - weights[j] * gradients[i][d])
+    return ntuple(Val(3)) do d
+        component = zero(_CompositeQ)
+        for ((i, j), edge) in zip(_AYC_TETRA_EDGES, local_edges)
+            component += edge * (weights[i] * gradients[j][d] - weights[j] * gradients[i][d])
         end
+        return component
     end
-    return (field[1], field[2], field[3])
 end
 
 _ayc_lerp(a, b, t) = ntuple(d -> a[d] + t * (b[d] - a[d]), 3)
@@ -424,10 +429,10 @@ function _ayc_deposit_piece!(out, tet, a, b, charge)
     return nothing
 end
 
-function _ayc_piece_edge_integral(tet, a, b, values)
+function _ayc_piece_edge_integral(a, b, local_edges)
     total = zero(_CompositeQ)
-    for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
-        total += _ayc_whitney_path_weight(a, b, i, j) * _ayt_incidence_sum(row, values)
+    for ((i, j), edge) in zip(_AYC_TETRA_EDGES, local_edges)
+        total += _ayc_whitney_path_weight(a, b, i, j) * edge
     end
     return total
 end
@@ -435,7 +440,8 @@ end
 function _ayc_edge_integral(coupling, values, x, y)
     total = Ref(zero(_CompositeQ))
     _ayc_each_segment(coupling, x, y) do tet, a, b, _
-        total[] += _ayc_piece_edge_integral(tet, a, b, values)
+        local_edges = map(row -> _ayt_incidence_sum(row, values), tet.edges)
+        total[] += _ayc_piece_edge_integral(a, b, local_edges)
     end
     return total[]
 end
