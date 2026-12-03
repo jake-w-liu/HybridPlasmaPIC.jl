@@ -24,7 +24,8 @@ const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
     base = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
-    _tah_mixed_walls(st) === nothing || return base + 20
+    mixed = _tah_mixed_walls(st)
+    mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
     _tah_restitution_enabled(st) && return base + 16
     return base +
            (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
@@ -353,6 +354,8 @@ function archive_run(
     normalization::AbstractString = "Omega_ci; toroidal annulus logical x, Cartesian v; e=mu0=1",
     boundary_desc::AbstractString = if st.material === nothing
         "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions"
+    elseif _tah_mixed_rotating(_tah_mixed_walls(st))
+        "equipotential contacts; incoming pressure reservoirs; independent rotating ion wall laws"
     elseif _tah_mixed_walls(st) !== nothing
         "equipotential contacts; incoming pressure reservoirs; independent stationary ion wall laws"
     elseif _tah_rotating_thermal(st)

@@ -10,7 +10,7 @@ contacts with prescribed incoming electron-pressure reservoirs.
 The implemented geometry has a hollow inner boundary, stationary electrical
 contacts, stationary elastic or normal restitution ion walls, and diffuse
 thermal ion walls with optional azimuthal rotation. The inner and outer
-faces can use independent stationary ion wall laws.
+faces can use independent ion wall laws and diffuse-wall rotation speeds.
 Solid-axis topology, closed electron thermal
 walls, boundary-qualified equilibria, general shaped or imported
 geometries, and distributed/device execution remain open. Compiler,
@@ -625,36 +625,47 @@ ledger contribution uses the marker's mass times its stored weight.
 signed work supplied to the ions on each rotating or stationary face.
 Wall heat continues to describe thermal exchange in the wall frame.
 
-### Independent stationary inner and outer wall laws
+### Independent inner and outer wall laws
 
 Use `particle_boundary=:mixed` with a `wall_laws` named tuple. For example,
-set a passive inner face and a diffuse thermal outer face with
+set a passive inner face and a rotating diffuse thermal outer face with
 
 ```julia
 sim = ToroidalAnnulusHybridPIC(mesh, species; beta0, pe0,
     particle_boundary=:mixed,
     wall_laws=(
         inner=(law=:restitution, coefficient=0.8),
-        outer=(law=:thermal, temperature=0.25, seed=51),
+        outer=(law=:thermal, temperature=0.25, seed=51, angular_velocity=-0.4),
     ))
 ```
 
 Each face accepts `:specular`, `(law=:restitution, coefficient=e)` with
 `0 < e ≤ 1`, or `(law=:thermal, temperature=Twall, seed=seed)` with
-positive temperature and a nonnegative integer seed. Supply only the parameters
-of that face. The global temperature, seed, angular velocity and restitution
-keywords belong to the single-law policies. The independent policy keeps both
-walls stationary.
+positive temperature and a nonnegative integer seed. A thermal face also
+accepts its own finite signed `angular_velocity` in radians per unit
+simulation time. An omitted or explicit zero speed uses the same stationary
+configuration. Specular and restitution faces stay stationary. The global
+wall keywords belong to the single-law policies.
 
 The Cartesian drift applies the law at each physical contact and spends the
 remaining time on the new ray. The thermal draw uses that face's seed together
 with the existing step, population, marker, ion ID, face and contact ordinal.
 A specular or restitution contact before a thermal contact advances that
 ordinal. The same whole-step contact budget applies across both walls. The
-per-face heat ledger records signed ideal ion kinetic change, with zero for
-specular contacts and nonpositive heat for passive restitution. Positive
-energy received by a stationary wall is the negative of that heat. The
-represented velocity rounding and reaction impulse retain their own receipts.
+per-face heat ledger records ideal ion kinetic change in that face's wall
+frame. Specular heat is zero and passive restitution heat is nonpositive.
+Positive thermal energy received by a wall is the negative of that heat.
+The represented velocity rounding and reaction impulse retain their own
+receipts.
+
+When either face rotates, `material.last_axial_wall_impulse` and
+`material.cumulative_axial_wall_impulse` give the represented reaction
+`X*Jwall_y-Y*Jwall_x` on each face, weighted by marker mass and weight.
+The work supplied to the ion is the negative product of that reaction and
+the corresponding wall's angular speed. A stationary face can carry axial
+reaction while transferring zero mechanical work. The rotating
+wall-frame heat, rounding and mechanical terms close the laboratory kinetic
+change, including when the same marker visits both faces.
 
 ## Work observations, rollback and complete restart
 
@@ -727,6 +738,13 @@ Restore requires the same per-face laws and effective parameters, including
 the thermal RNG runtime when either face uses diffuse reemission. Replay
 applies the original policy to each recorded contact in order and checks the
 resulting heat, reaction, rounding and Cartesian endpoint.
+An active independent rotation uses schemas 25 through 28. The checkpoint
+binds each effective nonzero speed and retains the opening and completed
+per-face wall ledgers and axial impulses. Restore replays the latest
+original contacts with the configured laws and checks their exact fold
+from the opening totals. It checks the axial-impulse work relation for
+each face at both boundaries. Earlier contacts contribute to the opening
+totals.
 The smooth, specular and thermal payloads retain their original keys and
 report types. Private FFT plans and warm scratch are rebuilt for restore.
 
@@ -811,6 +829,11 @@ frozen revision, in both admitted precisions:
   flight that reaches both faces. Check unchanged draw ordinals after an
   earlier passive contact, zero mechanical work, same-configuration raw and
   archive replay, and rollback after changing a side's seed or swapped law.
+- Independent rotating thermal faces with opposite signed speeds, and
+  either rotating face paired with stationary specular or restitution.
+  Check zero-speed stationary-schema identity, signed axial reaction, exact
+  cumulative work closure and raw/archive rejection of changed speed,
+  opening ledger or latest contact.
 - Minimum/latest supported Julia, package/compiler/format checks and measured
   memory, mapping, gather, FFT and complete-timestep cost. Source inspection
   supplies no speed or allocation claim.

@@ -76,7 +76,8 @@ the Cartesian z axis for the thermal walls. The restitution policy requires
 normal drift kinetic energy at a stationary wall.
 The `:mixed` policy takes `wall_laws=(inner=..., outer=...)`. Each face can
 be `:specular`, `(law=:restitution, coefficient=e)`, or
-`(law=:thermal, temperature=Twall, seed=seed)`. Both faces are stationary.
+`(law=:thermal, temperature=Twall, seed=seed)`. A thermal face can also
+supply its own signed `angular_velocity` about the Cartesian z axis.
 """
 mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const mesh::M
@@ -279,15 +280,18 @@ function _tah_configuration(st)
     end
     mixed = _tah_mixed_walls(st)
     if mixed !== nothing
+        material_policy = _tah_mixed_rotating(mixed) ?
+                          :independent_rotating_annular_wall_laws :
+                          :independent_stationary_annular_wall_laws
         config = merge(
             config,
             (
                 time_policy = :collective_frozen_position_rk4_mixed_wall_drift_rk4,
-                material_policy = :independent_stationary_annular_wall_laws,
+                material_policy = material_policy,
                 wall_laws = (inner = mixed[1], outer = mixed[2]),
             ),
         )
-        if any(face -> face isa _TAHWallThermalFace, mixed)
+        if any(face -> face isa _TAHThermalMixedWallFace, mixed)
             config = merge(config, (wall_runtime = _collisional_runtime(),))
         end
     end

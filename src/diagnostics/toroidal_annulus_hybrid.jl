@@ -155,6 +155,17 @@ function toroidal_annulus_diagnostics(
                 wall_heat = -sum(_tah_material_heat(material.wall)),
                 charge_before_density_rounding = sum(st.work.moments[1]),
             )
+            if material isa _TAHRotatingMixedMaterialHistory
+                axial = (
+                    last_axial_wall_impulse = map(
+                        -,
+                        material.axial_impulse,
+                        material.opening_axial_impulse,
+                    ),
+                    cumulative_axial_wall_impulse = material.axial_impulse,
+                )
+                material_observation = merge(material_observation, axial)
+            end
             result = merge(result, (; material = deepcopy(material_observation)))
         end
         heat = st.rf_heating

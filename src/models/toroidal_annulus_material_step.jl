@@ -16,6 +16,7 @@ const _TAHRotatingWallTotals = NamedTuple{
         NTuple{2,_CompositeQ},
     },
 }
+const _TAHWallAxialImpulse = NTuple{2,_CompositeQ}
 
 struct _TAHMaterialWallEvent{T}
     population::Int
@@ -66,9 +67,38 @@ struct _TAHRotatingMaterialHistory{T}
     end
 end
 
+struct _TAHRotatingMixedMaterialHistory{T}
+    phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}}
+    wall::_TAHRotatingWallTotals
+    opening_wall::_TAHRotatingWallTotals
+    axial_impulse::_TAHWallAxialImpulse
+    opening_axial_impulse::_TAHWallAxialImpulse
+
+    function _TAHRotatingMixedMaterialHistory{T}(
+        phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+        wall::_TAHRotatingWallTotals,
+        opening_wall::_TAHRotatingWallTotals,
+        axial_impulse::_TAHWallAxialImpulse,
+        opening_axial_impulse::_TAHWallAxialImpulse,
+    ) where {T}
+        return new{T}(phases, wall, opening_wall, axial_impulse, opening_axial_impulse)
+    end
+end
+
+function _TAHRotatingMixedMaterialHistory{T}(
+    phases::Vector{Vector{ToroidalAnnulusMaterialPhase{T}}},
+    wall::_TAHRotatingWallTotals,
+) where {T}
+    z = (zero(_CompositeQ), zero(_CompositeQ))
+    return _TAHRotatingMixedMaterialHistory{T}(phases, wall, wall, z, z)
+end
+
 const _TAHWallRestitutionFace{T} = @NamedTuple{law::Symbol, coefficient::T}
 const _TAHWallThermalFace{T} = @NamedTuple{law::Symbol, temperature::T, seed::UInt64}
-const _TAHMixedWallFace{T} = Union{Symbol,_TAHWallRestitutionFace{T},_TAHWallThermalFace{T}}
+const _TAHWallRotatingThermalFace{T} =
+    @NamedTuple{law::Symbol, temperature::T, seed::UInt64, angular_velocity::T}
+const _TAHThermalMixedWallFace{T} = Union{_TAHWallThermalFace{T},_TAHWallRotatingThermalFace{T}}
+const _TAHMixedWallFace{T} = Union{Symbol,_TAHWallRestitutionFace{T},_TAHThermalMixedWallFace{T}}
 const _TAHMixedWalls{T} = NTuple{2,_TAHMixedWallFace{T}}
 
 struct _TAHMixedFlight{T}
@@ -90,6 +120,7 @@ mutable struct _TAHMaterialPolicy{T}
         _TAHMaterialHistory{T},
         _TAHThermalMaterialHistory{T},
         _TAHRotatingMaterialHistory{T},
+        _TAHRotatingMixedMaterialHistory{T},
     }
 end
 
@@ -156,6 +187,7 @@ const _TAHMaterialRecord = Union{
     _TAHThermalMaterialWallEvent,
     _TAHThermalMaterialHistory,
     _TAHRotatingMaterialHistory,
+    _TAHRotatingMixedMaterialHistory,
 }
 Base.isequal(a::_TAHMaterialRecord, b::_TAHMaterialRecord) =
     typeof(a) === typeof(b) &&
@@ -167,6 +199,10 @@ _tah_thermal_enabled(st) = st.material !== nothing && st.material.thermal !== no
 _tah_restitution(st) = st.material === nothing ? nothing : st.material.restitution
 _tah_restitution_enabled(st) = _tah_restitution(st) !== nothing
 _tah_mixed_walls(st) = st.material === nothing ? nothing : st.material.mixed
+_tah_mixed_rotating(::Nothing) = false
+_tah_mixed_rotating(walls) = any(face -> face isa _TAHWallRotatingThermalFace, walls)
+_tah_mixed_angular_velocity(::Type{T}, face) where {T} =
+    face isa _TAHWallRotatingThermalFace{T} ? face.angular_velocity : zero(T)
 
 function _tah_material_has_heat(st)
     mixed = _tah_mixed_walls(st)
@@ -175,6 +211,11 @@ function _tah_material_has_heat(st)
 end
 
 function _tah_thermal_rotation(st)
+    mixed = _tah_mixed_walls(st)
+    if mixed !== nothing && _tah_mixed_rotating(mixed)
+        T = eltype(st.beta[1])
+        return map(face -> _tah_mixed_angular_velocity(T, face), mixed)
+    end
     thermal = st.material === nothing ? nothing : st.material.thermal
     return thermal === nothing ? nothing : thermal.angular_velocity
 end
@@ -185,6 +226,7 @@ function _tah_rotating_thermal(st)
 end
 
 function _tah_material_history_type(st, ::Type{T}) where {T}
+    _tah_mixed_rotating(_tah_mixed_walls(st)) && return _TAHRotatingMixedMaterialHistory{T}
     _tah_rotating_thermal(st) && return _TAHRotatingMaterialHistory{T}
     return _tah_material_has_heat(st) ? _TAHThermalMaterialHistory{T} : _TAHMaterialHistory{T}
 end
@@ -235,13 +277,22 @@ function _tah_mixed_wall_face(::Type{T}, face) where {T}
     if law === :restitution && length(face) == 2 && haskey(face, :coefficient)
         return (; law, coefficient = _tah_restitution_coefficient(T, face.coefficient))
     end
-    if law === :thermal && length(face) == 3 && haskey(face, :temperature) && haskey(face, :seed)
+    has_rotation = haskey(face, :angular_velocity)
+    if law === :thermal &&
+       length(face) == 3 + has_rotation &&
+       haskey(face, :temperature) &&
+       haskey(face, :seed)
         value = face.temperature
         value isa Real || throw(ArgumentError("annular wall temperature must be real"))
         temperature = _require_finite_positive_real("annular wall temperature", value, T)
-        return (; law, temperature, seed = _tah_thermal_seed(face.seed))
+        thermal = (; law, temperature, seed = _tah_thermal_seed(face.seed))
+        has_rotation || return thermal
+        omega = face.angular_velocity
+        omega isa Real || throw(ArgumentError("annular wall angular velocity must be real"))
+        stored = _tah_thermal_angular_velocity(T, omega)
+        return _particle_stored_zero(stored) ? thermal : merge(thermal, (angular_velocity = stored,))
     end
-    throw(ArgumentError("annular wall face requires only its stationary law parameters"))
+    throw(ArgumentError("annular wall face requires only the parameters of its selected law"))
 end
 
 function _tah_mixed_wall_policy(::Type{T}, walls) where {T}
@@ -358,7 +409,7 @@ function _tah_drift_contact(
     ordinal::Int,
 ) where {T}
     wall = flight.walls[first(result).face]
-    if wall isa _TAHWallThermalFace{T}
+    if wall isa _TAHThermalMixedWallFace{T}
         return _tah_thermal_contact(
             mesh,
             p,
@@ -368,7 +419,7 @@ function _tah_drift_contact(
             flight,
             wall.temperature,
             wall.seed,
-            zero(T),
+            _tah_mixed_angular_velocity(T, wall),
             ordinal,
         )
     elseif wall isa _TAHWallRestitutionFace{T}
@@ -405,6 +456,7 @@ function _tah_material_wall_ledger(st, events, h)
     rotation = _tah_thermal_rotation(st)
     restitution = _tah_restitution(st)
     mixed = _tah_mixed_walls(st)
+    axial_impulse = _tah_mixed_rotating(mixed) ? (zero(_CompositeQ), zero(_CompositeQ)) : nothing
     has_heat = _tah_material_has_heat(st)
     rotating = rotation !== nothing && any(!_particle_stored_zero, rotation)
     totals = _tah_material_zero_wall(st)
@@ -455,14 +507,16 @@ function _tah_material_wall_ledger(st, events, h)
             (elastic ? iszero(heat) : heat < 0) ||
                 throw(ArgumentError("annular restitution heat must match a passive wall"))
         end
-        specific_mechanical = if rotation !== nothing && !_particle_stored_zero(rotation[face])
+        omega = rotation === nothing ? zero(eltype(st.beta[1])) : rotation[face]
+        moving = !_particle_stored_zero(omega)
+        specific_axial_impulse = if moving || axial_impulse !== nothing
             x, y, _ = event.position
-            wall_angular_impulse = x * wall[2] - y * wall[1]
-            # The impulse is the reaction on the wall, while work is supplied to the ion.
-            -Q(rotation[face]) * wall_angular_impulse
+            x * wall[2] - y * wall[1]
         else
             zero(_CompositeQ)
         end
+        # Axial impulse is the reaction on the wall. Mechanical work is supplied to the ion.
+        specific_mechanical = moving ? -Q(omega) * specific_axial_impulse : zero(_CompositeQ)
         specific_rounding = (sum(abs2, vout) - sum(abs2, vin)) / 2 - heat - specific_mechanical
         isequal(wall, event.specific_wall_impulse) &&
             specific_rounding == event.specific_velocity_rounding_work ||
@@ -492,9 +546,16 @@ function _tah_material_wall_ledger(st, events, h)
             face_work = Base.setindex(prior_work, prior_work[face] + mw * specific_mechanical, face)
             totals = merge(totals, (; mechanical = face_work))
         end
+        if axial_impulse !== nothing
+            axial_impulse = Base.setindex(
+                axial_impulse,
+                axial_impulse[face] + mw * specific_axial_impulse,
+                face,
+            )
+        end
         previous = key
     end
-    return totals
+    return (wall = totals, axial_impulse = axial_impulse)
 end
 
 function _tah_material_replay(st, history, events, h, step, species)
@@ -576,11 +637,25 @@ function _tah_material_drift!(st, stage, h, step)
             end
         end
     end
-    wall = _tah_material_wall_ledger(st, events, h)
+    receipt = _tah_material_wall_ledger(st, events, h)
+    wall = receipt.wall
     kinetic_change == _tah_wall_energy(wall) ||
         throw(ArgumentError("annular material drift kinetic change differs from the wall receipts"))
-    history_type = _tah_material_history_type(st, T)
-    return history_type(phases, _tah_material_add_wall(old.wall, wall)), events, wall
+    cumulative = _tah_material_add_wall(old.wall, wall)
+    history = if old isa _TAHRotatingMixedMaterialHistory{T}
+        axial = receipt.axial_impulse::_TAHWallAxialImpulse
+        _TAHRotatingMixedMaterialHistory{T}(
+            phases,
+            cumulative,
+            old.wall,
+            map(+, old.axial_impulse, axial),
+            old.axial_impulse,
+        )
+    else
+        history_type = _tah_material_history_type(st, T)
+        history_type(phases, cumulative)
+    end
+    return history, events, wall
 end
 
 function _tah_material_half_time(h::T) where {T}
@@ -660,6 +735,52 @@ function _tah_step_valid(report::_TAHMaterialReport, time, count, h)
     return nothing
 end
 
+function _tah_mixed_rotation_history_valid(
+    history::_TAHRotatingMixedMaterialHistory{T},
+    receipt,
+    rotation,
+    count::Int,
+    max_contacts::Int,
+) where {T}
+    opening = history.opening_wall
+    axial = receipt.axial_impulse
+    axial isa _TAHWallAxialImpulse && rotation isa NTuple{2,T} ||
+        throw(ArgumentError("annular mixed rotating wall lacks its rotation receipt"))
+    all(>=(0), opening.count) &&
+        sum(BigInt, opening.count) <= BigInt(count - 1) * max_contacts &&
+        all(
+            _sce_q_finite,
+            (
+                Iterators.flatten(opening.impulse)...,
+                opening.rounding...,
+                opening.heat...,
+                opening.mechanical...,
+                history.opening_axial_impulse...,
+                history.axial_impulse...,
+            ),
+        ) || throw(ArgumentError("annular mixed rotating wall opening receipt differs"))
+    for side = 1:2
+        omega = _exact_rational(rotation[side])
+        opened = history.opening_axial_impulse[side]
+        current = history.axial_impulse[side]
+        if iszero(opening.count[side])
+            all(iszero, opening.impulse[side]) &&
+                iszero(opening.rounding[side]) &&
+                iszero(opening.heat[side]) &&
+                iszero(opening.mechanical[side]) &&
+                iszero(opened) ||
+                throw(ArgumentError("annular opening reaction has no recorded contacts"))
+        end
+        opening.mechanical[side] == -omega * opened &&
+            history.wall.mechanical[side] == -omega * current ||
+            throw(ArgumentError("annular cumulative axial reaction or mechanical work differs"))
+    end
+    isequal(_tah_material_add_wall(opening, receipt.wall), history.wall) &&
+        isequal(map(+, history.opening_axial_impulse, axial), history.axial_impulse) ||
+        throw(ArgumentError("annular latest contacts do not close the cumulative mixed wall ledger"))
+    return nothing
+end
+
 function _tah_material_history_valid(st, history, report, count, h)
     st.material === nothing && return nothing
     history_type = _tah_material_history_type(st, eltype(st.beta[1]))
@@ -667,11 +788,18 @@ function _tah_material_history_valid(st, history, report, count, h)
     if count == 0
         isequal(history.wall, _tah_material_zero_wall(st)) ||
             throw(ArgumentError("unadvanced annular material phase carries wall work"))
+        if history isa _TAHRotatingMixedMaterialHistory
+            isequal(history.opening_wall, history.wall) &&
+                all(iszero, history.axial_impulse) &&
+                all(iszero, history.opening_axial_impulse) ||
+                throw(ArgumentError("unadvanced annular mixed wall phase carries axial reaction"))
+        end
         return nothing
     end
     report isa _TAHMaterialReport ||
         throw(ArgumentError("annular material history requires its material step report"))
-    wall = _tah_material_wall_ledger(st, report.events, h)
+    receipt = _tah_material_wall_ledger(st, report.events, h)
+    wall = receipt.wall
     heat = _tah_material_heat(history.wall)
     mechanical = _tah_material_mechanical(history.wall)
     rotation = _tah_thermal_rotation(st)
@@ -719,6 +847,15 @@ function _tah_material_history_valid(st, history, report, count, h)
         ) &&
         (count != 1 || isequal(history.wall, wall)) ||
         throw(ArgumentError("annular material completed wall history differs"))
+    if history isa _TAHRotatingMixedMaterialHistory
+        _tah_mixed_rotation_history_valid(
+            history,
+            receipt,
+            rotation,
+            count,
+            st.material.max_wall_contacts,
+        )
+    end
     return nothing
 end
 

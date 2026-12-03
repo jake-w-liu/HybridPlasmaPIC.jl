@@ -26,6 +26,15 @@ function _tah_thermal_seed(seed)
     return _nonnegative_uint64("annular wall seed", seed)
 end
 
+function _tah_thermal_angular_velocity(::Type{T}, value::Real) where {T}
+    stored = _require_finite_real("annular wall angular velocity", value, T)
+    stored_zero = _particle_stored_zero(stored)
+    _particle_stored_zero(value) ||
+        !stored_zero ||
+        throw(ArgumentError("nonzero annular wall angular velocity disappears on conversion"))
+    return stored_zero ? zero(T) : stored
+end
+
 function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
     profile isa Tuple{Real,Real} ||
         throw(ArgumentError("annular wall_temperature requires (inner, outer)"))
@@ -36,16 +45,7 @@ function _tah_thermal_wall(::Type{T}, profile, seed, angular_velocity) where {T}
     else
         angular_velocity isa Tuple{Real,Real} ||
             throw(ArgumentError("annular wall_angular_velocity requires (inner, outer)"))
-        map(angular_velocity) do value
-            stored = _require_finite_real("annular wall angular velocity", value, T)
-            stored_zero = _particle_stored_zero(stored)
-            _particle_stored_zero(value) ||
-                !stored_zero ||
-                throw(
-                    ArgumentError("nonzero annular wall angular velocity disappears on conversion"),
-                )
-            return stored_zero ? zero(T) : stored
-        end
+        map(value -> _tah_thermal_angular_velocity(T, value), angular_velocity)
     end
     return _TAHAnnulusThermal(
         temperatures,
