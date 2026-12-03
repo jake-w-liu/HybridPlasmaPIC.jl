@@ -1018,7 +1018,7 @@ function _validate_checkpoint_state(saved, st::AdaptiveCompositeElectrostaticPIC
 end
 function _ace_snapshot_locked(st, species)
     _ace_ready(st, species)
-    saved = deepcopy(
+    return deepcopy(
         merge(
             (
                 integrator = _ace_checkpoint_kind(st),
@@ -1032,13 +1032,13 @@ function _ace_snapshot_locked(st, species)
             (history = st._history,),
         ),
     )
-    _ace_checkpoint_data(saved, st)
-    return saved
 end
 function _checkpoint_state(st::AdaptiveCompositeElectrostaticPIC, species::AbstractVector)
     _ace_acquire(st)
     try
-        return _ace_snapshot_locked(st, species)
+        saved = _ace_snapshot_locked(st, species)
+        _ace_checkpoint_data(saved, st)
+        return saved
     finally
         _ace_release(st)
     end
