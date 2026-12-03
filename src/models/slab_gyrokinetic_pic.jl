@@ -84,6 +84,15 @@ struct _SlabPitchReport
     kinetic_rounding::_SlabPitchQ
     field_energy_change::_SlabPitchQ
     parallel_impulse::_SlabPitchQ
+
+    function _SlabPitchReport(
+        scattered::NTuple{2,Int},
+        kinetic_rounding::_SlabPitchQ,
+        field_energy_change::_SlabPitchQ,
+        parallel_impulse::_SlabPitchQ,
+    )
+        return new(scattered, kinetic_rounding, field_energy_change, parallel_impulse)
+    end
 end
 
 _sg_zero_pitch_report() =

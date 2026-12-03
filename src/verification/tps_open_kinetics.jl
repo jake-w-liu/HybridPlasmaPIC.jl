@@ -167,6 +167,8 @@ function cold_core(;
         diag[n÷2] += upper * Diagonal(mirror)
     end
     id = Matrix{Float64}(I, nx, nx)
+    left_trace = [conj(left[j]) for _ = 1:1, j = 1:d]
+    right_trace = [conj(right[j]) for _ = 1:1, j = 1:d]
     return ColdCore(
         n,
         d,
@@ -177,8 +179,8 @@ function cold_core(;
         upper,
         roots,
         mirror,
-        kron(id, left'),
-        kron(id, right'),
+        kron(id, left_trace),
+        kron(id, right_trace),
         absv,
         rates,
         gyro.modes.values,

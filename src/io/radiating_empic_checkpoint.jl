@@ -108,7 +108,7 @@ end
 function _restore_checkpoint_state!(st::RadiatingEMPICStepper, species::AbstractVector, s)
     _validate_radiating_empic_binding(st, species; values = false)
     _validate_checkpoint_state(s, st)
-    ledger = deepcopy(s.ledger)
+    ledger = deepcopy(s.ledger::_EMPICRadiationLedger)
     phase = deepcopy(get(s, :source_phase, nothing))
     # Preserve the collection's alias checks against the original incoming arrays.
     # It detaches the inner payload after those checks and before publication.
