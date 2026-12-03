@@ -49,7 +49,7 @@ const _IonizingESWeightInventory{T} = NTuple{2,Vector{Pair{UInt64,T}}}
 
 include("ionizing_es_ballistic_products.jl")
 
-mutable struct _IonizingESPartialRecombination{T,P}
+mutable struct _IonizingESPartialRecombination{T,P<:Union{Nothing,_IonizingESBallisticProducts}}
     const rate::T
     const rng::Random.Xoshiro
     const candidate_rng::Random.Xoshiro
@@ -170,7 +170,10 @@ function _ionizing_es_removal_moments(
         kinetic = (me * sum(abs2, ve) + mi * sum(abs2, vi)) / 2
         product_kinetic = sum(abs2, particle_momentum) / (2 * (me + mi))
         if rec isa _IonizingESPartialRecombination
-            weight = Q(event.debit)
+            debit = get(event, :debit, nothing)
+            debit isa AbstractFloat ||
+                throw(ArgumentError("partial recombination requires its represented debit"))
+            weight = Q(debit)
             momentum = map((p, q) -> p + weight * q, momentum, particle_momentum)
             energy += weight * kinetic
             neutral_energy += weight * product_kinetic
@@ -193,8 +196,8 @@ function _ionizing_es_removal_moments(
     return (; neutral, energy, neutral_energy, momentum)
 end
 
-function _ionizing_es_removal_exchange(st, events, field_work)
-    moments = _ionizing_es_removal_moments(st, events, st.recombination)
+function _ionizing_es_removal_exchange(st, rec, events, field_work)
+    moments = _ionizing_es_removal_moments(st, events, rec)
     binding = _exact_rational(st.E_iz) * moments.neutral
     return (
         events = length(events),
@@ -346,10 +349,10 @@ function _ionizing_es_recombination_candidate!(
             ),
         )
     end
-    return _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion_mask)
+    return _ionizing_es_finish_recombination!(st, rec, work, events, electron_mask, ion_mask)
 end
 
-function _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion_mask)
+function _ionizing_es_finish_recombination!(st, rec, work, events, electron_mask, ion_mask)
     isempty(events) && return events, _zero_es_recombination()
     g = st.inner.g
     old_energy = _ionizing_es_field_energy(work.E, g)
@@ -360,7 +363,7 @@ function _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion
     end
     _espic_collection_fields!(st.inner, work.staged)
     field_work = _ionizing_es_field_energy(work.E, g) - old_energy
-    return events, _ionizing_es_removal_exchange(st, events, field_work)
+    return events, _ionizing_es_removal_exchange(st, rec, events, field_work)
 end
 
 function _ionizing_es_partial_weights(weights::NTuple{2,T}) where {T}
@@ -447,7 +450,7 @@ function _ionizing_es_recombination_candidate!(
         e.weight[p], i.weight[j] = after
         electron_mask[p], ion_mask[j] = map(iszero, after)
     end
-    return _ionizing_es_finish_recombination!(st, work, events, electron_mask, ion_mask)
+    return _ionizing_es_finish_recombination!(st, rec, work, events, electron_mask, ion_mask)
 end
 
 function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialRecombination)

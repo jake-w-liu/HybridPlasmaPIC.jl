@@ -315,42 +315,37 @@ function _tah_material_wall_ledger(st, events, h)
         wall = map(-, vin, vout)
         heat = _tah_event_heat(entry)
         isfinite(heat) || throw(ArgumentError("annular thermal contact heat is nonfinite"))
-        rounding = (sum(abs2, vout) - sum(abs2, vin)) / 2 - heat
-        mechanical = zero(_CompositeQ)
-        if rotation !== nothing && !_particle_stored_zero(rotation[face])
+        specific_mechanical = if rotation !== nothing && !_particle_stored_zero(rotation[face])
             x, y, _ = event.position
             wall_angular_impulse = x * wall[2] - y * wall[1]
             # The impulse is the reaction on the wall, while work is supplied to the ion.
-            mechanical = -Q(rotation[face]) * wall_angular_impulse
-            rounding -= mechanical
+            -Q(rotation[face]) * wall_angular_impulse
+        else
+            zero(_CompositeQ)
         end
+        specific_rounding = (sum(abs2, vout) - sum(abs2, vin)) / 2 - heat - specific_mechanical
         isequal(wall, event.specific_wall_impulse) &&
-            rounding == event.specific_velocity_rounding_work ||
+            specific_rounding == event.specific_velocity_rounding_work ||
             throw(ArgumentError("annular material event impulse or kinetic receipt differs"))
         mw = Q(st._qm[k][2]) * Q(st._weights[k][i])
         prior = totals
-        next_totals = (
-            count = ntuple(s -> prior.count[s] + (s == face), 2),
-            impulse = ntuple(
-                s ->
-                    s == face ? map((a, b) -> a + mw * b, prior.impulse[s], wall) :
-                    prior.impulse[s],
-                2,
+        totals = (
+            count = Base.setindex(prior.count, prior.count[face] + 1, face),
+            impulse = Base.setindex(
+                prior.impulse, map((a, b) -> a + mw * b, prior.impulse[face], wall), face,
             ),
-            rounding = ntuple(
-                s -> prior.rounding[s] + (s == face ? mw * rounding : zero(_CompositeQ)),
-                2,
+            rounding = Base.setindex(
+                prior.rounding, prior.rounding[face] + mw * specific_rounding, face,
             ),
         )
-        totals = next_totals
         if thermal
             prior_heat = _tah_material_heat(prior)
-            face_heat = ntuple(s -> s == face ? prior_heat[s] + mw * heat : prior_heat[s], 2)
+            face_heat = Base.setindex(prior_heat, prior_heat[face] + mw * heat, face)
             totals = merge(totals, (; heat = face_heat))
         end
         if rotating
             prior_work = _tah_material_mechanical(prior)
-            face_work = ntuple(s -> s == face ? prior_work[s] + mw * mechanical : prior_work[s], 2)
+            face_work = Base.setindex(prior_work, prior_work[face] + mw * specific_mechanical, face)
             totals = merge(totals, (; mechanical = face_work))
         end
         previous = key

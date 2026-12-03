@@ -566,7 +566,7 @@ function _validate_ionizing_es_removed_checkpoint(st, phase, e, i, saved)
     for (receipt, records) in ((last, recent), (total, events))
         denominator(receipt.field_work) > 0 &&
             (!isempty(records) || iszero(receipt.field_work)) &&
-            isequal(receipt, _ionizing_es_removal_exchange(st, records, receipt.field_work)) ||
+            isequal(receipt, _ionizing_es_removal_exchange(st, rec, records, receipt.field_work)) ||
             throw(
                 ArgumentError(
                     "recombination work or particle moments disagree with the removed rows",

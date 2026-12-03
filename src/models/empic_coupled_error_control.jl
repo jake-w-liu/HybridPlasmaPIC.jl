@@ -465,10 +465,13 @@ function _ec_force!(stage, species, mobile, H, meter, radiation = nothing)
                 Val(true);
                 radiation = coefficient,
             )
-            increments[p] = packet.packet
+            increment = get(packet, :packet, nothing)
+            loss = get(packet, :transfer, nothing)
+            increment isa NamedTuple && loss isa _EMPICRadiationTransfer ||
+                throw(ArgumentError("coupled radiating force lacks its momentum and work packet"))
+            increments[p] = increment
             if !iszero(ps.weight[p])
                 weight = mass * _exact_rational(ps.weight[p])
-                loss = packet.transfer
                 transfer = _add_empic_radiation(
                     transfer,
                     (
@@ -1789,6 +1792,13 @@ function _ec_nominal_decision!(
     choice = _empic_event_interval_choice(stage, proposal, ps, i, previous, bootstrap)
     return merge((species = i, time = time, previous = previous, bootstrap = bootstrap), choice)
 end
+function _ec_radiation_work(work)
+    transfer = get(work, :radiation, nothing)
+    transfer isa _EMPICRadiationTransfer ||
+        throw(ArgumentError("coupled radiation work is missing from its accepted interval"))
+    return transfer
+end
+
 function _ec_sum_work(intervals, kind, radiation)
     first_work = first(intervals).work
     last_work = last(intervals).work
@@ -1810,7 +1820,7 @@ function _ec_sum_work(intervals, kind, radiation)
     radiation === nothing && return work
     transfer = _empty_empic_radiation_transfer()
     for interval in intervals
-        transfer = _add_empic_radiation(transfer, interval.work.radiation)
+        transfer = _add_empic_radiation(transfer, _ec_radiation_work(interval.work))
     end
     return merge(work, (radiation = transfer,))
 end
@@ -1998,10 +2008,11 @@ function _empic_coupled_step!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector,
         )
         ledger = original.radiation
         if radiation !== nothing
-            report = merge(report, (radiation_before = ledger.total, radiation = summary.radiation))
+            transfer = _ec_radiation_work(summary)
+            report = merge(report, (radiation_before = ledger.total, radiation = transfer))
             ledger = (
-                last = summary.radiation,
-                total = _add_empic_radiation(ledger.total, summary.radiation),
+                last = transfer,
+                total = _add_empic_radiation(ledger.total, transfer),
             )
         end
         _ec_report_cells(report) == meter.report_cells ||
@@ -2404,6 +2415,8 @@ function _ec_report_check(
                 !(rejected.defect !== nothing && rejected.defect >= 1) &&
                 throw(ArgumentError("coupled travel rejection has no failed travel ratio"))
             if replay && radiation !== nothing
+                meter === nothing &&
+                    throw(ArgumentError("coupled radiation replay requires a cost meter"))
                 next_clock, _ = _validated_step_clock(clock_value, r.step_before, rejected.dt)
                 prior_cost = _ec_costs(meter)
                 failure = try
@@ -2545,9 +2558,10 @@ function _ec_report_check(
     prior_loss = zero(_EMPICCoupledQ)
     if radiation !== nothing
         previous = r.radiation_before
+        transfer = _ec_radiation_work(summary)
         previous isa _EMPICRadiationTransfer &&
-            phase.radiation.last == summary.radiation &&
-            phase.radiation.total == _add_empic_radiation(previous, summary.radiation) ||
+            phase.radiation.last == transfer &&
+            phase.radiation.total == _add_empic_radiation(previous, transfer) ||
             throw(ArgumentError("coupled cumulative radiation receipt differs"))
         _validate_empic_radiation_ledger(
             (last = previous, total = previous),

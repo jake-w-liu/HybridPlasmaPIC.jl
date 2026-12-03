@@ -51,6 +51,16 @@ struct _AdaptiveYeeFanForm
     diagonal::Vector{_CompositeQ}
     comparison::Vector{_CompositeQ}
     scales::_AdaptiveYeeConstitutiveProfile
+
+    function _AdaptiveYeeFanForm(
+        geometry::_AdaptiveYeeFormHodge,
+        blocks::Vector{_AdaptiveYeeFanBlock},
+        diagonal::Vector{_CompositeQ},
+        comparison::Vector{_CompositeQ},
+        scales::_AdaptiveYeeConstitutiveProfile,
+    )
+        return new(geometry, blocks, diagonal, comparison, scales)
+    end
 end
 
 const _AdaptiveYeeForm = Union{_AdaptiveYeeFormHodge,_AdaptiveYeeFanForm}
