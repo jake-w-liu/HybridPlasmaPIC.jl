@@ -214,11 +214,8 @@ end
     # affine profile into nonzero curvature. A power of two preserves the inputs
     # unless normalization reaches the subnormal range, checked below.
     _, power = frexp(scale)
-    an, bn, cn = (
-        _amr_binary_scale(a, -power),
-        _amr_binary_scale(b, -power),
-        _amr_binary_scale(c, -power),
-    )
+    an, bn, cn =
+        (_amr_binary_scale(a, -power), _amr_binary_scale(b, -power), _amr_binary_scale(c, -power))
     if _amr_normalisation_loses_precision(a, an) ||
        _amr_normalisation_loses_precision(b, bn) ||
        _amr_normalisation_loses_precision(c, cn)
