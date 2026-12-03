@@ -367,7 +367,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-006A · **Acceptance dependencies:** [P19](#p19), [P05](#p05).
 
-**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around a complete stationary specular drift. Schemas 5–8 retain particle phase and wall receipts. Runtime, coupled equilibria, solid axis, diffuse and moving walls, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
+**Current state:** A vertically elongated annulus uses the full reciprocal metric for fields, particles, electrical and thermal field contacts, rotating loading, tabulated axisymmetric magnetic seeds, including ASCII G-EQDSK, and RF deposition. Exact Cartesian queries isolate wall contacts in both geometries. The coupled solver uses two collective source halves around specular or staged stationary and rotating diffuse thermal contacts. Schemas 5–16 retain particle phase and wall receipts. Hosted verification, coupled equilibria, solid axis, changing wall geometry, shaped mesh import and backends remain open. [Annular geometry](TOROIDAL_ANNULUS_HYBRID.md).
 
 **Read/change canonical owners:** `src/meshes/toroidal_annulus_mesh.jl`, `src/coupling/toroidal_annulus_hybrid_coupling.jl`, `src/initial_conditions/toroidal_annulus_hybrid.jl`.
 
