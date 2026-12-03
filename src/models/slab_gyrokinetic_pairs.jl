@@ -151,12 +151,13 @@ function _sg_pair_setup(
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
     perpendicular = mirror !== nothing || fixed_canonical
     report = _sg_zero_pair_report(perpendicular ? _SlabMirrorPairReport : _SlabPairReport)
-    opening = fixed_canonical ?
-              _SlabEMPairInputs(
-                  [ntuple(_ -> zeros(T, n), 3) for n in counts],
-                  [zeros(T, n) for n in counts],
-                  deepcopy(rng),
-              ) : nothing
+    opening =
+        fixed_canonical ?
+        _SlabEMPairInputs(
+            [ntuple(_ -> zeros(T, n), 3) for n in counts],
+            [zeros(T, n) for n in counts],
+            deepcopy(rng),
+        ) : nothing
     return _SlabPairRelaxation(
         stored,
         weighted,
@@ -291,9 +292,11 @@ function _sg_perpendicular_pair_row(
     rng::Random.Xoshiro,
 ) where {T}
     Q = _exact_rational
-    field_a = mirror === nothing ? Q(base_field) : _sg_mirror_field(mirror, za, period, base_field).B
-    field_b = mirror === nothing || za == zb ? field_a :
-              _sg_mirror_field(mirror, zb, period, base_field).B
+    field_a =
+        mirror === nothing ? Q(base_field) : _sg_mirror_field(mirror, za, period, base_field).B
+    field_b =
+        mirror === nothing || za == zb ? field_a :
+        _sg_mirror_field(mirror, zb, period, base_field).B
     magnetic_a, magnetic_b, factor = if wa == wb
         field_a, field_b, wa
     else
@@ -551,7 +554,13 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                         # Equal rounded reference radii can hide different local rings.
                         radius_changed =
                             radius_changed ||
-                            _sg_mirror_pair_radius_changed(T, population, exchange.field_a, mua, ma) ||
+                            _sg_mirror_pair_radius_changed(
+                                T,
+                                population,
+                                exchange.field_a,
+                                mua,
+                                ma,
+                            ) ||
                             _sg_mirror_pair_radius_changed(T, population, exchange.field_b, mub, mb)
                     end
                 end

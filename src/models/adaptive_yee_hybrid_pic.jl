@@ -284,6 +284,8 @@ function _ayhym_heat_regions(mesh::CartesianAMRHierarchy{3}, profile::AbstractVe
     all(diagonal -> all(iszero, diagonal), values(regions)) && return nothing
     # Keep the coarsest equivalent partition across compatible hierarchies.
     for parent in Iterators.reverse(mesh.refinements)
+        parent isa _AYHYMHeatAddress ||
+            throw(ArgumentError("adaptive Yee heat mesh has an invalid refinement address"))
         children = _camr_children(parent)
         diagonal = get(regions, first(children), nothing)
         diagonal === nothing && continue
@@ -303,21 +305,32 @@ function _ayhym_heat_diffusion(
     flux_cap,
 )
     coefficient = _ayhym_diffusion_coefficient(diffusivity)
-    coefficient isa _CompositeQ && iszero(coefficient) &&
+    coefficient isa _CompositeQ &&
+        iszero(coefficient) &&
         return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
     return _ayhym_build_heat_diffusion(
-        mesh, dt, coefficient, _ayhym_heat_diagonal(coefficient), flux_cap,
+        mesh,
+        dt,
+        coefficient,
+        _ayhym_heat_diagonal(coefficient),
+        flux_cap,
     )
 end
 
 function _ayhym_heat_diffusion(
-    mesh::CartesianAMRHierarchy{3}, dt, profile::AbstractVector, flux_cap,
+    mesh::CartesianAMRHierarchy{3},
+    dt,
+    profile::AbstractVector,
+    flux_cap,
 )
     return _ayhym_heat_diffusion(mesh, dt, _ayhym_heat_regions(mesh, profile), flux_cap)
 end
 
 function _ayhym_heat_diffusion(
-    mesh::CartesianAMRHierarchy{3}, dt, regions::_AYHYMHeatRegions, flux_cap,
+    mesh::CartesianAMRHierarchy{3},
+    dt,
+    regions::_AYHYMHeatRegions,
+    flux_cap,
 )
     diagonals = Vector{_AYHYMHeatDiagonal}(undef, length(mesh.addresses))
     for (index, address) in enumerate(mesh.addresses)
@@ -366,7 +379,11 @@ function _ayhym_build_heat_diffusion(mesh, dt, coefficient, diagonals, flux_cap)
         ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
     )
     return _AYHYMHeatDiffusion(
-        coefficient, links, map(inv, mesh.volumes), flux_cap, maximum_transfer,
+        coefficient,
+        links,
+        map(inv, mesh.volumes),
+        flux_cap,
+        maximum_transfer,
     )
 end
 
