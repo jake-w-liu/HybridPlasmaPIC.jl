@@ -54,18 +54,22 @@ struct _EMPIC1DNGPLocalizationBudget
     roots::Base.RefValue{Int}
     max_evaluations::Int
     max_crossings::Int
-end
 
-function _EMPIC1DNGPLocalizationBudget(max_evaluations::Int, max_crossings::Int)
-    max_evaluations > 0 && max_crossings > 0 ||
-        throw(ArgumentError("planar NGP localization budgets must be positive"))
-    return _EMPIC1DNGPLocalizationBudget(Ref(0), Ref(0), max_evaluations, max_crossings)
+    function _EMPIC1DNGPLocalizationBudget(max_evaluations::Int, max_crossings::Int)
+        max_evaluations > 0 && max_crossings > 0 ||
+            throw(ArgumentError("planar NGP localization budgets must be positive"))
+        return new(Ref(0), Ref(0), max_evaluations, max_crossings)
+    end
 end
 
 struct _EMPIC1DNGPTravelReject <: Exception
     duration::_EMPIC1DNGPQ
     population::Int
     particle::Int
+
+    function _EMPIC1DNGPTravelReject(duration::_EMPIC1DNGPQ, population::Int, particle::Int)
+        return new(duration, population, particle)
+    end
 end
 
 Base.showerror(io::IO, e::_EMPIC1DNGPTravelReject) = print(

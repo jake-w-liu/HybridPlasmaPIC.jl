@@ -609,7 +609,7 @@ export GuidingCentre,
     exb_drift, gradb_drift, curvature_drift, drift_velocity, push_guiding_centre!, gyroaverage
 export CAMCLStepper, init_camcl!, step_camcl!
 export EMPIC, EMPIC1D, init_empic!, step_empic!, em_field_energy, charge_conservation_residual
-export empic1d_charge_jump, empic1d_ngp_localize, empic1d_ngp_trial
+export empic1d_charge_jump, empic1d_ngp_localize, empic1d_ngp_trial, empic1d_ngp_macro
 export set_empic1d_schedule!, set_empic_schedule!
 export electromagnetic_diagnostics
 export RadiatingEMPICStepper, radiation_ledger

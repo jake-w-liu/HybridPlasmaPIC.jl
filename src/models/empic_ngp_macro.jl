@@ -182,9 +182,10 @@ function empic1d_ngp_macro(
             expected_charge = charge_before,
             hold = true,
         )
-        _empic1d_ngp_reserve_trial!(meter, result)
+        phase = merge(result.phase, (next_h = hint,))
+        _ec_charge!(meter, :report_cells, _ec_report_cells(phase))
         return (
-            phase = merge(result.phase, (next_h = hint,)),
+            phase = phase,
             work = result.work,
             accepted = accepted,
             rejected = rejected,
@@ -305,7 +306,18 @@ function empic1d_ngp_macro(
     # The caller can publish the resulting phase without sharing its arrays
     # with the history retained for future replay.
     final = merge(deepcopy(origin), (next_h = hint,))
-    _ec_charge!(meter, :report_cells, _ec_report_cells(final))
+    final_cells = _ec_report_cells(final)
+    _ec_charge!(meter, :report_cells, final_cells)
+    accepted_totals = _empic1d_ngp_attempt_totals(accepted)
+    rejected_totals = _empic1d_ngp_attempt_totals(rejected)
+    trial_costs = _ec_cost_add(accepted_totals.costs, rejected_totals.costs)
+    expected_costs = (; trial_costs..., report_cells = Base.checked_add(
+        trial_costs.report_cells, final_cells,
+    ))
+    localization = _empic1d_ngp_localization_cost(budget)
+    expected_localization = map(+, accepted_totals.localization, rejected_totals.localization)
+    _ec_costs(meter) == expected_costs && localization == expected_localization ||
+        throw(ArgumentError("one-sided NGP macro resource receipts differ from metered work"))
     return (
         phase = final,
         work = _empic1d_ngp_macro_work(accepted),
@@ -315,9 +327,9 @@ function empic1d_ngp_macro(
         source_finish = finish,
         requested = duration,
         attempts = count,
-        costs = _ec_costs(meter),
-        accepted_totals = _empic1d_ngp_attempt_totals(accepted),
-        rejected_totals = _empic1d_ngp_attempt_totals(rejected),
-        localization = _empic1d_ngp_localization_cost(budget),
+        costs = expected_costs,
+        accepted_totals,
+        rejected_totals,
+        localization,
     )
 end
