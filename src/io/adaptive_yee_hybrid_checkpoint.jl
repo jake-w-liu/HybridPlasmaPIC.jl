@@ -82,7 +82,7 @@ function _ayhym_configuration(
     dt,
     controls;
     heating::Bool = false,
-    diffusion = nothing,
+    diffusion::Union{Nothing,_AYHYMHeatDiffusion} = nothing,
 ) where {T}
     topology = operator.topology
     geometry = (;

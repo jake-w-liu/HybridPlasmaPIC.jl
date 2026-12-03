@@ -103,6 +103,12 @@ Mapped shear and gyrokinetic restore still admit the original storage
 graphs before detachment. The detached payload now runs the field replay
 once and passes its admitted populations directly to preparation.
 [Sheared hybrid](SHEARED_PERIODIC_HYBRID.md) · [Gyrokinetic restart](SLAB_GYROKINETIC.md#diagnostics-and-restart).
+The next compiler pass on Julia 1.12.7 and 1.13.4 reported two package
+findings after the typed stencil repair. The slab checkpoint now binds
+its storage precision for the Fourier potential replay. The adaptive
+heat configuration now admits only its existing typed diffusion state
+or `nothing`. Requalification uses the same zero package-report gate.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47216050052/job/144645738772) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47216050052/job/144645738302).
 The bounded 1D3V Yee integration also stages independent passive restitution
 at each PEC plate. Schema 11 replays both drift legs, the same three current
 components, heat, velocity rounding and the final kick. Elastic configurations
