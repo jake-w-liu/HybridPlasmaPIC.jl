@@ -306,8 +306,11 @@ untracked local files and 23 with ignored files. These archived worktrees
 retain that content. Three superseded qualification refs were retired with
 their exact trees under `refs/archive/hpic-retired-ci/`. The completed dielectric and residence
 preflight branches were also archived after all five workflows passed.
-The continuing qualification and historical branches remain recorded for
-final retirement.
+After the two accepted December 4 main promotions, the published
+qualification refs and both integrated historical goal branches were retired.
+Their original commits, recovery refs and checked runs are in
+`workspace-cleanup/retired-published-qualification-20261204.jsonl`. The
+active qualification and source-preflight refs remain until their jobs finish.
 
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
