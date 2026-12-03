@@ -216,13 +216,15 @@ The milestone checklist has 23 legacy checks, one complete milestone and 55
 open milestones. Checked or complete rows account for 24 of 79 (30.4%).
 [Work packages](OPENCODE_PACKAGE_STATUS.md) · [Support matrix](OPENCODE_SUPPORT_MATRIX.md#model-family-rows) · [Milestones](OPENCODE_ACCEPTANCE_TRACKER.md).
 
-Source implementation and source review continue alongside GitHub
-qualification of the integration candidate. The release check uses an exact
-revision on Julia 1.12 and latest stable. New tests stay scoped to any missing
-regression evidence. The prior published results remain available. The published candidate `48af2c9` finished
-with 26/31 full-CI jobs passing. Groups 5 and 11 failed on both Julia versions
-and the formatter check failed. Both focused adaptive electrostatic jobs
-passed. See the findings table for the source follow-up and pending gates.
+During implementation, source review and the existing GitHub suite run
+alongside each other. Release qualification uses the exact revision on
+Julia 1.12 and latest stable. New regression tests follow the implementation
+phase.
+
+The earlier `48af2c9` run passed 26 of 31 jobs. Groups 5 and 11 failed on
+both Julia versions, and formatting failed. Both focused adaptive
+electrostatic jobs passed. The findings table records the corresponding
+repairs and their qualification.
 [Working procedure](IMPLEMENTATION_WORKFLOW.md) · [Full run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822608751) · [Focused run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46822638605).
 
 The local simulator integration includes the initial TPS source at `45db66e`
