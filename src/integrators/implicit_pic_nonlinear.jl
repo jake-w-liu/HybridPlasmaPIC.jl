@@ -13,6 +13,17 @@ _implicit_pic_scale(st::ImplicitHybridStepper, i, nv) =
 _implicit_pic_set_metrics!(st::ImplicitHybridStepper, metrics) =
     _implicit_hybrid_set_metrics!(st, metrics)
 
+function _implicit_pic_set_metrics!(st::Union{ImplicitEMPICStepper,ImplicitYeeEMPICStepper}, metrics)
+    metrics isa Tuple{Any,Any,Any} || throw(
+        DimensionMismatch("implicit EMPIC requires particle, electric and magnetic residuals"),
+    )
+    velocity, electric, magnetic = metrics
+    st.work.velocity_residual = velocity
+    st.work.electric_residual = electric
+    st.work.magnetic_residual = magnetic
+    return max(velocity, electric, magnetic)
+end
+
 function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector{T}) where {T}
     st, w = A.state, A.state.work
     all(isfinite, p) || throw(_implicit_pic_failure(st, :nonfinite_jv_direction))

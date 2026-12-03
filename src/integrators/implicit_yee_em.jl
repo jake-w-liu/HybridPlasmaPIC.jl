@@ -586,10 +586,6 @@ _implicit_pic_trial_error(::ImplicitYeeEMPICStepper, err) = err isa _CompatibleY
 _implicit_pic_scale(st::ImplicitYeeEMPICStepper, i, nv) =
     i <= nv ? st.work.velocity_scale :
     i <= nv + 3length(st.charge_n) ? st.work.electric_scale : st.work.magnetic_scale
-function _implicit_pic_set_metrics!(st::ImplicitYeeEMPICStepper, metrics)
-    st.work.velocity_residual, st.work.electric_residual, st.work.magnetic_residual = metrics
-    return max(metrics...)
-end
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitYeeEMPICStepper{T}}) where {T} = T
 # Enclose sqrt(1 + |u|²/c²) on a local dyadic lattice. Integer square
 # root decides both sides directly, independent of global MPFR precision.
