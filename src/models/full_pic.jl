@@ -1297,7 +1297,7 @@ function _em_curl_parts!(out, fields, g::FourierGrid{D,T}, meter = nothing) wher
         needed |= _em_scale_bounds(T, exponents[c]..., kexponents[axis]..., length(fields[c]))[3]
     end
     needed || return nothing
-    return ntuple(3) do c
+    return ntuple(Val(3)) do c
         plus, minus = mod1(c + 1, 3), mod1(c + 2, 3)
         parts = Tuple{Array{T,D},Rational{BigInt}}[]
         if plus <= D
@@ -3155,15 +3155,18 @@ function _empic_current_inverse_factor(modes, width::Int)
     return common
 end
 
-function _empic_current_range_forward(values, g::FourierGrid{D}, meter) where {D}
+function _empic_current_range_forward(
+    values::Array{Complex{Rational{BigInt}},D},
+    g::FourierGrid{D},
+    meter,
+) where {D}
     # A parity pattern on even axes has support only on combinations of DC
     # and the excluded Nyquist modes. The caller owns the DC coefficient.
-    periods = ntuple(Val(D)) do d
-        n = g.n[d]
-        iseven(n) && iszero(g.kvec[d][n÷2+1]) ? 2 : 1
+    periods = map(g.n, g.kvec) do n, wavevector
+        iseven(n) && iszero(wavevector[n÷2+1]) ? 2 : 1
     end
     for I in CartesianIndices(values)
-        anchor = CartesianIndex(ntuple(d -> mod1(I[d], periods[d]), Val(D)))
+        anchor = CartesianIndex(map(mod1, Tuple(I), periods))
         values[I] == values[anchor] || return _em_dyadic_transform(values, g, false, meter)
     end
     return fill(zero(eltype(values)), size(values))

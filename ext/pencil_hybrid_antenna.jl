@@ -89,8 +89,7 @@ function _pencil_antenna_input(antenna, g::DistributedFourierGrid{T}) where {T}
     end
     config = merge(base, (reservoir = reservoir,))
     return powered ?
-           merge(config, (reservoir_power = HybridPlasmaPIC._antenna_power_record(power),)) :
-           config
+           merge(config, (reservoir_power = HybridPlasmaPIC._antenna_power_record(power),)) : config
 end
 
 _pencil_hybrid_antenna(::Nothing, ::DistributedFourierGrid) = nothing

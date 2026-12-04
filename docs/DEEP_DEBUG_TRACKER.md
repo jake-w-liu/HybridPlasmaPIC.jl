@@ -149,11 +149,22 @@ Spitzer exchange enumerator. The repaired method explicitly accepts those
 two stencil types and keeps the aligned policy on its magnetic-field method.
 [Compiler diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694) · [Repair checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066).
 
+The repaired heat snapshot passed all 286 existing checks on both Julia
+versions. JET reported 86 and 75 findings, with zero package-located
+findings. The minimum-Julia log also exposed a dimension inference warning
+in the cold EMPIC parity scan and a conversion warning in the existing
+annular wall receipt. The source now matches the spectrum and grid rank
+and constructs that receipt from its exact field types. A fresh hosted
+check remains due for these changes.
+[Minimum-Julia report](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066/job/144751689720).
+
 The finite-Larmor guide-field slab now admits optional unequal-weight
 parallel exchange when the pair has identical exact ring rows. Schema 18
 replays the weighted reflection, represented-current admission, sampled and
-rejected events, and signed mechanical kinetic rounding. Hosted comparison,
-restart and resource checks remain open. [Fixed-ring exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows).
+rejected events, and signed mechanical kinetic rounding. The combined
+snapshot passed all 286 existing source checks on both Julia versions,
+with zero package-located JET findings. Hosted physical comparison,
+restart and resource checks remain open. [Fixed-ring exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47248954492).
 
 Serial and native-pencil antennas now integrate a piecewise-linear reservoir
 power schedule over the accepted source clock. It credits the midpoint map
@@ -187,7 +198,7 @@ Adaptive Hall heat now stages periodic Cartesian tensor transport on
 exact leaf overlaps. These implementations have source review.
 The existing antenna suite passed 42,077 assertions on each Julia runtime.
 Direct power, thermal and resource checks remain open. [Hosted antenna checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228793768).
-[Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#constant-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
+[Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#reservoir-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
 The mixed-wall preflight reported 12 package-located checks on both
 runtimes for a possibly absent RNG captured by the axis loop. Minimum
 Julia also found an extra tuple conversion through the wall constructor.
@@ -391,9 +402,11 @@ bounded Yee and species scheduling.
 
 The support matrix has 36 model and capability families with implemented
 source for a documented scope. A family can cover several work packages.
-The ledger records executed checks at each bounded revision and further
-work in the same rows. It has no project-wide count of individual features
-whose implementation is finished and awaiting tests.
+Of the 37 in-progress work packages, 28 still require production source
+or a campaign implementation. Nine have qualification as their next planned
+work. The delivery record lists completed source slices and the checks
+actually run for each recorded revision.
+[Implementation and qualification](OPENCODE_PACKAGE_STATUS.md#implementation-and-qualification).
 
 The milestone checklist has 23 legacy checks, one complete milestone and 55
 open milestones. Checked or complete rows account for 24 of 79 (30.4%).

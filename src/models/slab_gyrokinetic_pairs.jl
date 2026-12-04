@@ -287,8 +287,9 @@ function _sg_parallel_ring_pairs!(
     kinetic_rounding = zero(_SlabPitchQ)
     for (k, population) in enumerate(owners)
         state, moments = stage[k], magnetic_moments[k]
-        charge_to_mass = weighted ? _exact_rational(population.q) / _exact_rational(population.m) :
-                         zero(_SlabEMQ)
+        charge_to_mass =
+            weighted ? _exact_rational(population.q) / _exact_rational(population.m) :
+            zero(_SlabEMQ)
         groups = Vector{Vector{Int}}()
         by_ring = Dict{Vector{Tuple{Int,_SlabEMQ}},Int}()
         for p in eachindex(population.weight)
@@ -339,7 +340,14 @@ function _sg_parallel_ring_pairs!(
     end
     z = zero(_SlabPitchQ)
     if weighted
-        return _SlabWeightedParallelPairReport((0, count), kinetic_rounding, z, z, sampled, rejected)
+        return _SlabWeightedParallelPairReport(
+            (0, count),
+            kinetic_rounding,
+            z,
+            z,
+            sampled,
+            rejected,
+        )
     end
     return _SlabPairReport((0, count), z, z, z)
 end

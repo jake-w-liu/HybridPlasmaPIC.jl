@@ -186,6 +186,38 @@ struct _TAHMaterialStepReport{T}
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
+
+    function _TAHMaterialStepReport(
+        time::T,
+        step::Int,
+        dt::T,
+        before::NTuple{3,_CompositeQ},
+        after::NTuple{3,_CompositeQ},
+        stages::NTuple{2,NTuple{4,ToroidalAnnulusStageReport{T}}},
+        endpoint::ToroidalAnnulusStageReport{T},
+        events::Vector{_TAHMaterialWallEvent{T}},
+        wall::_TAHMaterialWallTotals,
+        outward_work::_CompositeQ,
+        controller_work::_CompositeQ,
+        stage_defect::_CompositeQ,
+        rk_defect::_CompositeQ,
+    ) where {T}
+        return new{T}(
+            time,
+            step,
+            dt,
+            before,
+            after,
+            stages,
+            endpoint,
+            events,
+            wall,
+            outward_work,
+            controller_work,
+            stage_defect,
+            rk_defect,
+        )
+    end
 end
 
 struct _TAHRotatingMaterialStepReport{T}
@@ -716,7 +748,7 @@ function _tah_material_half_time(h::T) where {T}
     return half
 end
 
-function _tah_material_report(time, count, h, before, after, stages, endpoint, events, wall)
+function _tah_material_report(time::T, count, h::T, before, after, stages, endpoint, events, wall) where {T}
     half = _tah_material_half_time(h)
     integrate(value) = _tah_integral(stages[1], half, value) + _tah_integral(stages[2], half, value)
     outward = integrate(r -> sum(r.poynting) + sum(r.enthalpy))
@@ -724,11 +756,15 @@ function _tah_material_report(time, count, h, before, after, stages, endpoint, e
     defect = integrate(r -> r.balance_defect)
     powers = integrate(r -> r.kinetic_power + r.magnetic_power + r.thermal_power)
     rk = sum(after) - sum(before) - _tah_wall_energy(wall) - powers
-    report_type = if haskey(wall, :mechanical)
-        _TAHRotatingMaterialStepReport
-    else
-        haskey(wall, :heat) ? _TAHThermalMaterialStepReport : _TAHMaterialStepReport
+    if wall isa _TAHMaterialWallTotals
+        events isa Vector{_TAHMaterialWallEvent{T}} ||
+            throw(ArgumentError("annular material events differ from their wall receipt"))
+        return _TAHMaterialStepReport(
+            time, count, h, before, after, stages, endpoint, events, wall,
+            outward, controller, defect, rk,
+        )
     end
+    report_type = haskey(wall, :mechanical) ? _TAHRotatingMaterialStepReport : _TAHThermalMaterialStepReport
     return report_type(
         time,
         count,
