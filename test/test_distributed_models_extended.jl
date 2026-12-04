@@ -4,6 +4,8 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 # as its own MPI job (`tools/ci_distributed_fft.jl models-extended ENV RANKS PART`)
 # so every part has its own time limit; with no argument all parts run in order.
 include("distributed_model_helpers.jl")
+# Parts may run alone, so none may rely on another part having initialized MPI.
+ensure_mpi_initialized!()
 
 const DISTRIBUTED_EXTENDED_PARTS = (
     "staggered" => "test_distributed_staggered.jl",
