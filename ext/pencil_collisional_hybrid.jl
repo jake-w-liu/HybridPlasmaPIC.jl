@@ -104,9 +104,12 @@ function _pencil_chy_boundary(st)
     st.phase === :ready && inner.initialized[] ||
         throw(ArgumentError("initialize distributed collisional hybrid before use"))
     _pencil_hybrid_phase(inner)
-    isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] &&
+    isequal(st.source_time, inner.time[]) &&
+        st.source_count == inner.step[] &&
         (iszero(inner.step[]) || isequal(inner.last_dt[], st.dt)) || throw(
-        ArgumentError("distributed collisional hybrid source phase differs from its fixed inner clock"),
+        ArgumentError(
+            "distributed collisional hybrid source phase differs from its fixed inner clock",
+        ),
     )
     return nothing
 end
@@ -176,8 +179,9 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     h, ep, ns, uf, logs, seed, _ = _agree_configuration(comm, context) do
         _pencil_chy_physics(inner, T)
         _pencil_hybrid_phase(inner)
-        iszero(inner.step[]) ||
-            throw(ArgumentError("construct collisional hybrid before advancing the inner model"))
+        iszero(inner.step[]) || throw(
+            ArgumentError("construct collisional hybrid before advancing the inner model"),
+        )
         h = HybridPlasmaPIC._require_resolved_dt(
             context,
             HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
@@ -276,12 +280,7 @@ end
 _pencil_hybrid_publishable_particles(::DistributedCollisionalHybrid, model, prepared, context) =
     prepared
 
-function HybridPlasmaPIC.step!(
-    st::DistributedCollisionalHybrid{T},
-    species,
-    dt;
-    NB = 1,
-) where {T}
+function HybridPlasmaPIC.step!(st::DistributedCollisionalHybrid{T}, species, dt; NB = 1) where {T}
     context = "Distributed collisional hybrid step"
     return _pencil_collision_operation(st, context) do
         _pencil_chy_agreement(st, species, context)
@@ -292,8 +291,9 @@ function HybridPlasmaPIC.step!(
                 HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = context),
             )
             if HybridPlasmaPIC._particle_stored_zero(h)
-                iszero(dt) ||
-                    throw(ArgumentError("nonzero collisional hybrid dt must survive conversion"))
+                iszero(dt) || throw(
+                    ArgumentError("nonzero collisional hybrid dt must survive conversion"),
+                )
             else
                 isequal(h, st.dt) ||
                     throw(ArgumentError("distributed collisional hybrid uses its fixed dt"))
@@ -345,7 +345,10 @@ function _pencil_chy_validate_checkpoint_phase(
     return _pencil_collision_checkpoint_common(merge(phase, source), st, (;), T)
 end
 
-function _pencil_chy_publish_checkpoint_phase!(st::DistributedCollisionalHybrid{T}, source) where {T}
+function _pencil_chy_publish_checkpoint_phase!(
+    st::DistributedCollisionalHybrid{T},
+    source,
+) where {T}
     st.source_time = source.source_time::T
     st.source_count = source.source_count::Int
     st.collision_epoch = source.collision_epoch::UInt64

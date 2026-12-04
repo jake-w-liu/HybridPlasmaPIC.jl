@@ -821,7 +821,8 @@ function _pencil_hybrid_load_checkpoint!(model::DistributedHybrid, dir, collisio
     )
     saved = HybridPlasmaPIC._mpi_collective_stage(comm, context, "rank restore preparation") do
         location = _pencil_hybrid_generation_path(directory, manifest.generation)
-        repartition && return _pencil_hybrid_repartition_rank(model, manifest, location, collision)
+        repartition &&
+            return _pencil_hybrid_repartition_rank(model, manifest, location, collision)
         path = joinpath(location, manifest.rank_files[rank+1])
         incoming = _pencil_hybrid_rank_state(path, manifest.rank_sha256[rank+1])
         # File decoding owns these arrays. Preparation checks the incoming
