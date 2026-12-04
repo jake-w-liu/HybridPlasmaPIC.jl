@@ -433,7 +433,6 @@ The schema is chosen from the configuration; the first matching row wins.
 | 14 | Thermal inflow with a profiled `flux` |
 | 12 | Thermal inflow, scalar flux, full face |
 | 11 | `:open` without thermal inflow |
-| 9, 10 | Older `:open` records (read only) |
 | 8 | `:thermal` with a nonzero `wall_velocity` |
 | 7 | `:capture` |
 | 6 | `:thermal` |

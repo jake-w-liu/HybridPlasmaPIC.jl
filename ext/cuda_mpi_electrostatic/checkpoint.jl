@@ -15,14 +15,12 @@ const _DCP_STATE_KEYS = (
     :device_uuid,
 )
 const _DCP_MANIFEST_KEYS = (:integrator, :schema, :configuration, :phase, :generation, :sha256)
-# Schemas 1-4 imply the uniform layout. Schemas 5-8 add an explicit layout.
-const _DCP_LAYOUT_SCHEMA_OFFSET = 4
 
 _dcp_phase(st) =
     (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
-_dcp_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 2 : 0) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
-_dcp_layout_schema(cfg) = _dcp_schema(cfg) + _DCP_LAYOUT_SCHEMA_OFFSET
+# CIC neighbor/arbitrary routing writes schemas 5/6; TSC writes 7/8.
+_dcp_layout_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 6 : 4) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
@@ -78,13 +76,12 @@ function _dcp_checkpoint_phase(p, st)
     return nothing
 end
 
-# Return the saved layout: explicit for schemas 5-8, uniform for schemas 1-4.
+# Validate the manifest and return its saved explicit layout.
 function _dcp_manifest(m, st; repartition = false)
-    explicit = m isa NamedTuple && haskey(m, :layout)
-    _ch_keys(m, explicit ? (_DCP_MANIFEST_KEYS..., :layout) : _DCP_MANIFEST_KEYS)
+    _ch_keys(m, (_DCP_MANIFEST_KEYS..., :layout))
     cfg = st.configuration
     m.integrator === :cuda_mpi_slab_es_manifest &&
-        m.schema === (explicit ? _dcp_layout_schema(cfg) : _dcp_schema(cfg)) &&
+        m.schema === _dcp_layout_schema(cfg) &&
         typeof(m.configuration) === typeof(cfg) ||
         throw(ArgumentError("MPI/CUDA slab checkpoint schema or configuration type differs"))
     saved_ranks = m.configuration.ranks
@@ -93,7 +90,7 @@ function _dcp_manifest(m, st; repartition = false)
     2 <= saved_ranks <= n && isequal(m.configuration, expected) ||
         throw(ArgumentError("MPI/CUDA slab requires its exact saved rank count and configuration"))
     width = _dcp_minimum_slab_width(_dcp_shape(cfg))
-    saved_layout = explicit ? m.layout : _dcp_uniform_layout(n, saved_ranks)
+    saved_layout = m.layout
     _dcp_check_layout(saved_layout, n, saved_ranks, width)
     _dcp_check_layout(st.layout, n, st.size, width)
     _dcp_checkpoint_phase(m.phase, st)

@@ -128,7 +128,6 @@ end
     cic = destination(ext, CIC())
     tsc = destination(ext, TSC())
     @test (ext._ch_schema(CIC()), ext._ch_schema(TSC())) == (3, 4)
-    @test (ext._ch_legacy_schema(CIC()), ext._ch_legacy_schema(TSC())) == (1, 2)
     @test ext._ch_host_state(payload(ext, cic; schema = 3, last = H / 2, time = 1.5H), cic) ===
           nothing
     @test isequal(payload(ext, cic; schema = 3, last = H / 2, time = 1.5H).velocity_offset, -H / 4)
@@ -139,21 +138,14 @@ end
     @test ext._ch_host_state(payload(ext, tsc; schema = 4, last = 3H / 4, time = 2H), tsc) ===
           nothing
 
-    # Legacy fixed-interval payloads keep their old key set and semantics.
-    legacy = payload(ext, cic; schema = 1, last = H, time = 2H, legacy = true)
-    @test keys(legacy) == ext._CH_LEGACY_SNAPSHOT_KEYS
-    @test ext._ch_host_state(legacy, cic) === nothing
-    @test ext._ch_host_state(
+    # Retired fixed-interval schemas 1 (CIC) and 2 (TSC) are rejected.
+    @test_throws ArgumentError ext._ch_host_state(
+        payload(ext, cic; schema = 1, last = H, time = 2H, legacy = true),
+        cic,
+    )
+    @test_throws ArgumentError ext._ch_host_state(
         payload(ext, tsc; schema = 2, last = H, time = 2H, legacy = true),
         tsc,
-    ) === nothing
-    @test ext._ch_host_state(
-        payload(ext, cic; schema = 1, last = 0.0, time = 0.0, step = 0, legacy = true),
-        cic,
-    ) === nothing
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 1, last = H / 2, time = 2H, legacy = true),
-        cic,
     )
 
     # Velocity offset must be -last_dt/2, not -dt/2.
@@ -166,7 +158,7 @@ end
         cic,
     )
 
-    # Each key layout admits only its own shape schema.
+    # Only the current key layout with its own shape schema is admitted.
     @test_throws ArgumentError ext._ch_host_state(
         payload(ext, cic; schema = 2, last = H, time = 2H, legacy = true),
         cic,

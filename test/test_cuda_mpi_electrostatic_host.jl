@@ -117,7 +117,7 @@ end
     end
     @test bounded > 0
 
-    # The uniform layout ties schemas 1-4 to the legacy rank bounds.
+    # The uniform construction layout reproduces the closed-form rank bounds.
     for P = 2:7, n = P:40
         layout = ext._dcp_uniform_layout(n, P)
         @test all(r -> ext._dcp_layout_bounds(layout, r) == ext._dcp_bounds(n, r, P), 0:(P-1))

@@ -295,7 +295,6 @@ function _aep_validate_emission(
     dt;
     trace = model._thermal_openings,
     replay = false,
-    opening_capture = true,
 ) where {T}
     if !_aep_open(model)
         state === nothing && trace === nothing ||
@@ -349,7 +348,6 @@ function _aep_validate_emission(
         dt,
         trace,
         recent_count,
-        opening_capture,
     )
 end
 
@@ -363,7 +361,6 @@ function _aep_verify_opening(
     dt,
     trace,
     recent_count,
-    opening_capture,
 )
     topology = model.coupling.topology
     live = Dict{UInt64,Tuple{Int,Int}}()
@@ -421,7 +418,7 @@ function _aep_verify_opening(
             capture = get(captures, event.id, nothing)
             contact = flight.contact
             if contact !== nothing
-                opening_capture && capture !== nothing && capture[1] == opening_step || throw(
+                capture !== nothing && capture[1] == opening_step || throw(
                     ArgumentError("adaptive EMPIC terminal opening lacks a same-interval capture"),
                 )
                 contacts -= count(!iszero, contact.sides)

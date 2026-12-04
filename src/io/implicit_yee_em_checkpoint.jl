@@ -38,16 +38,12 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     _pyee_checkpoint_keys(s, _COMPATIBLE_YEE_CHECKPOINT_FIELDS)
     relativistic = _pyee_is_relativistic(st)
     schema = _pyee_checkpoint_schema(st)
-    schema_matches = s.schema === schema || (schema === 2 && s.schema === 1)
     s.integrator === :implicit_periodic_yee_cloud_midpoint &&
-        schema_matches &&
+        s.schema === schema &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported compatible Yee family/schema/phase"))
     configuration = _pyee_configuration(st)
-    if s.schema === 1
-        configuration = merge(configuration, (path = :straight_less_than_one_period_v1,))
-    end
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("compatible Yee fixed grid/width/physics/solver policies must match"))
     _pyee_phase(st, s.initialized, s.time, s.step, s.last_dt, s.last_report)

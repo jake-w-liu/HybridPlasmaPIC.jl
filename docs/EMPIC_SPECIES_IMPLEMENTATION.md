@@ -169,8 +169,7 @@ at version 4.
 | `error_control` | same | 4 | `schedule_policy=3` (see the coupled error-control page) |
 
 `EMPIC1D` payloads also require `polarization=:ex_ey_bz`. A scheduled destination
-migrates a validated schema-1 payload to all-fast schema 2 (advanced mobile rows
-take the saved `last_sub_dt`). A default generic destination rejects schema 2.
+rejects schema 1, and a default generic destination rejects schema 2.
 Persistent and coupled payloads do not migrate across owner kinds. Scalar,
 generic and planar layouts never interchange. Restore validates and detaches the
 incoming state before publishing; saved charge arrays are restored, not
@@ -269,9 +268,9 @@ transform or error policy.
 - `test/test_empic_species.jl`: store admission, fixed rows, summed current,
   legacy equivalence, staged rollback, checkpoint/archive and strided restore.
 - `test/test_empic1d_species.jl`: planar references, continuity, rollback,
-  checkpoint/archive, dividing schedules and schema-1 migration.
+  checkpoint/archive, dividing schedules and schema-1 rejection.
 - `test/test_empic_species_schedule.jl`: dividing schedules against a rational
-  Boris oracle, all-fast equivalence, setters, schema 2 and schema-1 migration.
+  Boris oracle, all-fast equivalence, setters, schema 2 and schema-1 rejection.
 - `test/test_empic_persistent_schedule.jl`: persistent calendar, adaptive
   sampling, all-row current, rollback and schema 3.
 - `test/test_empic_relativistic_species.jl`: relativistic moments, fast phases,

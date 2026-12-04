@@ -114,14 +114,14 @@ and store the sixteen field and moment arrays (`n`, `ui`×3, `B`×3, `E`×3, `J`
 the derived field rows on the device from the stored moments and requires them
 to match before committing.
 
-Legacy schema 1 (CIC) and 2 (TSC) files predate η and ηH. They restore only
-into a state with η = ηH = 0, and the restored state saves in the current schema.
+Files with any other schema, including the retired pre-η schemas 1 (CIC) and 2
+(TSC), are rejected.
 
 ## Tests and status
 
 `test/test_metal_hybrid_resistive.jl` covers η/ηH admission and schema binding
 on the host, and on a functional Apple GPU the analytic resistive decay, the
-packed Laplacian at Nyquist, raw and archive restart, legacy-schema restore and
+packed Laplacian at Nyquist, raw and archive restart, retired-schema rejection and
 rejection of electron inertia. It runs only on macOS with Metal installed,
 through `julia test/run_metal_backend.jl`. Apple GPU qualification of the
 complete step, rollback and resource use is open.

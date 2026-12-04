@@ -1878,7 +1878,9 @@ function _ace_series_regrid(st, count, composed)
     elseif iszero(st.regrid_count)
         nothing
     else
-        # Older schemas stored the receipt without either field.
+        # A regrid ran without recording a witness: `_ace_regrid!` writes one only when
+        # there is no boundary series, no single electrode/Neumann transition, and the
+        # configuration supports the grounded corner fallback.
         (
             transition_count = count,
             flux = deepcopy(st.neumann_flux),

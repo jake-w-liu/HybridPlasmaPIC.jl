@@ -10,24 +10,6 @@ import Serialization
 # δ exp(-(η k² + ηH k⁴) t). Ion feedback enters the transverse field only at
 # O(δ³) (relative O(δ²) ≈ 1e-5 here), far below the 2e-4 tolerance.
 
-# The pre-schema-3 snapshot configuration, written out field by field in its
-# original order: it has no `eta` or `etaH` keys.
-legacy_configuration(cfg) = (
-    n = cfg.n,
-    L = cfg.L,
-    dx = cfg.dx,
-    dt = cfg.dt,
-    NB = cfg.NB,
-    Te = cfg.Te,
-    nfloor = cfg.nfloor,
-    original_nfloor = cfg.original_nfloor,
-    species = cfg.species,
-    half_kick = cfg.half_kick,
-    spectral = cfg.spectral,
-    coupling = cfg.coupling,
-    motion = cfg.motion,
-)
-
 # Fourier amplitude of cos/sin mode m (0 < m < N/2) on collocated nodes.
 function mode_amplitude(f, m, trig)
     N = length(f)
@@ -63,7 +45,7 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
     import Metal
     metal_ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICMetalExt)
 
-    @testset "Metal hybrid resistive admission and legacy schema binding (host)" begin
+    @testset "Metal hybrid resistive admission and schema binding (host)" begin
         @test metal_ext !== nothing
         L = Float32(2π)
         owners = [ParticleSet{1,Float32}(4; q = 1.0f0, m = 1.0f0)]
@@ -110,20 +92,18 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         @test_throws ArgumentError configure(resistive_model(); n = 4, Lx = huge)
         @test first(configure(ohmic; n = 4, Lx = huge)).etaH === 0.0f0
 
-        for (shape, current, legacy, other) in ((CIC(), 3, 1, 2), (TSC(), 4, 2, 1))
+        for (shape, current, other) in ((CIC(), 3, 4), (TSC(), 4, 3))
             zero_cfg = first(configure(ideal_model(); shape))
             eta_cfg = first(configure(resistive_model(); shape))
-            old = legacy_configuration(zero_cfg)
             check = metal_ext._mhy_saved_configuration
             @test check(current, zero_cfg, zero_cfg, shape) === nothing
             @test check(current, eta_cfg, eta_cfg, shape) === nothing
-            @test check(legacy, old, zero_cfg, shape) === nothing
-            # A legacy record cannot carry nonzero coefficients.
-            @test_throws ArgumentError check(legacy, legacy_configuration(eta_cfg), eta_cfg, shape)
-            @test_throws ArgumentError check(current, old, zero_cfg, shape)
-            @test_throws ArgumentError check(legacy, zero_cfg, zero_cfg, shape)
+            # Retired pre-η schemas 1/2 are rejected.
+            for retired in (1, 2)
+                @test_throws ArgumentError check(retired, zero_cfg, zero_cfg, shape)
+            end
             @test_throws ArgumentError check(current, zero_cfg, eta_cfg, shape)
-            @test_throws ArgumentError check(other, old, zero_cfg, shape)
+            @test_throws ArgumentError check(other, zero_cfg, zero_cfg, shape)
             @test_throws ArgumentError check(current + 2, zero_cfg, zero_cfg, shape)
         end
     end
@@ -251,37 +231,21 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
                 end
             end
 
-            @testset "Metal hybrid legacy schema restores into an ideal state ($label)" begin
-                legacy_schema, current_schema = shape isa CIC ? (1, 3) : (2, 4)
+            @testset "Metal hybrid rejects retired schemas 1 and 2 ($label)" begin
+                retired_schema, current_schema = shape isa CIC ? (1, 3) : (2, 4)
                 source = make(ideal_model(), shape)
                 for _ = 1:2
                     step!(source)
                 end
                 s = metal_hybrid_host_snapshot(source)
                 @test s.schema == current_schema
-                old = legacy_configuration(s.configuration)
-                legacy = merge(s, (schema = legacy_schema, configuration = old))
                 mktempdir() do dir
-                    path = joinpath(dir, "legacy.chk")
-                    Serialization.serialize(path, legacy)
+                    path = joinpath(dir, "retired.chk")
+                    Serialization.serialize(path, merge(s, (schema = retired_schema,)))
                     target = make(ideal_model(), shape)
-                    @test load_checkpoint!(target, path) === target
-                    restored = metal_hybrid_host_snapshot(target)
-                    @test restored.schema == current_schema
-                    @test isequal(state_record(restored)[2:end], state_record(s)[2:end])
-                    step!(target)
-                    @test metal_hybrid_host_snapshot(target).step == s.step + 1
-
-                    # A legacy record never restores into a resistive state,
-                    # and the legacy schema refuses the current layout.
-                    resistive = make(resistive_model(), shape)
-                    before = state_record(metal_hybrid_host_snapshot(resistive))
-                    @test_throws ArgumentError load_checkpoint!(resistive, path)
-                    @test isequal(state_record(metal_hybrid_host_snapshot(resistive)), before)
-                    mislabeled = joinpath(dir, "mislabeled.chk")
-                    Serialization.serialize(mislabeled, merge(s, (schema = legacy_schema,)))
-                    other = make(ideal_model(), shape)
-                    @test_throws ArgumentError load_checkpoint!(other, mislabeled)
+                    before = state_record(metal_hybrid_host_snapshot(target))
+                    @test_throws ArgumentError load_checkpoint!(target, path)
+                    @test isequal(state_record(metal_hybrid_host_snapshot(target)), before)
                 end
             end
         end

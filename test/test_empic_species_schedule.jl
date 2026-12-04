@@ -366,7 +366,7 @@ end
     end
 end
 
-@testset "Schema-1 payload migrates an opted-in destination to all-fast rows" begin
+@testset "Schema-1 payload is rejected by an opted-in destination" begin
     for T in (Float32, Float64)
         for stepped in (false, true)
             grid = FourierGrid((6,), (one(T),))
@@ -393,11 +393,9 @@ end
                 species_stride = [4, 2, 0],
                 n_sub = 8,
             )
-            H._restore_checkpoint_state!(scheduled, destination, saved)
-            @test scheduled.collection.schedule.stride == [1, 1, 0]
-            expected_history =
-                stepped ? T[saved.last_sub_dt, saved.last_sub_dt, zero(T)] : zeros(T, 3)
-            @test scheduled.collection.schedule.last_species_dt == expected_history
+            before = snapshot(scheduled, destination)
+            @test_throws ArgumentError H._restore_checkpoint_state!(scheduled, destination, saved)
+            @test snapshot(scheduled, destination) == before
             plain_destination = [ParticleSet{1,T}(0) for _ = 1:3]
             plain = EMPIC(
                 FourierGrid(grid.n, grid.L),
@@ -406,11 +404,7 @@ end
                 n_sub = 4,
             )
             H._restore_checkpoint_state!(plain, plain_destination, saved)
-            step_empic!(scheduled, destination, T(0.015))
-            step_empic!(plain, plain_destination, T(0.015))
-            @test physical(scheduled, destination) == physical(plain, plain_destination)
-            @test scheduled.collection.schedule.last_species_dt ==
-                  T[scheduled.last_sub_dt[], scheduled.last_sub_dt[], zero(T)]
+            @test physical(plain, plain_destination) == physical(source, source_species)
         end
     end
 end

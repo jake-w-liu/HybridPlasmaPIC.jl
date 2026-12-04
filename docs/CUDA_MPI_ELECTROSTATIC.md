@@ -166,13 +166,13 @@ because atomic scatter and reduction trees round in execution order.
 fresh generation on a shared filesystem. The rank-zero manifest
 publishes only after all shards close. Prior generations are retained
 for existing readers. `load_mpi_checkpoint!(st, dir)` defaults to the
-saved rank count, rank order and slab layout. CIC uses schema 1 with
-neighbor migration and schema 2 with arbitrary migration. TSC uses
-schemas 3 and 4, respectively, and binds the configured shape. Saves
-write schemas 5 to 8, the same four policies plus 4. Their manifest adds
-`layout`, the vector of each rank's inclusive upper cell, and every shard
-records its owned bounds in that layout. Schemas 1 to 4 still load and
-imply the uniform layout. On the same rank count the target adopts the
+saved rank count, rank order and slab layout. Saves write schema 5 (CIC,
+neighbor migration), 6 (CIC, arbitrary migration), 7 (TSC, neighbor
+migration) or 8 (TSC, arbitrary migration); the TSC schemas bind the
+configured shape. The manifest records `layout`, the vector of each
+rank's inclusive upper cell, and every shard records its owned bounds in
+that layout. Any other schema, including the layout-free schemas 1 to 4,
+is rejected. On the same rank count the target adopts the
 saved layout, so a rebalanced run restarts on its balanced slabs. The
 arbitrary migration schemas preserve the two global winding diagnostics.
 `cuda_mpi_electrostatic_host_snapshot` uses the shard schema.

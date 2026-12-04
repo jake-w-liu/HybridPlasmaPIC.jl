@@ -229,14 +229,13 @@ Integrator `:implicit_periodic_yee_cloud_midpoint`:
 
 | Geometry and kinematics | Base | With background | Cell-tiled or wide cloud (without / with background) |
 |---|---:|---:|---:|
-| 1D nonrelativistic | 2 (1 accepted) | 6 | 10 / 14 |
+| 1D nonrelativistic | 2 | 6 | 10 / 14 |
 | 1D relativistic | 3 | 7 | 11 / 15 |
 | 2D, either kinematics | 4 | 8 | 12 / 16 |
 | 3D, either kinematics | 5 | 9 | 13 / 17 |
 
 A nonzero background adds 4; a grid with `Q(L) != P` or `a > P/2` adds 8
-(no extra state is stored). A zero background uses the base schema. Legacy
-schema 1 (1D, short-path policy) restores verbatim and is re-saved as schema 2.
+(no extra state is stored). A zero background uses the base schema.
 
 The payload stores all six fields, the three interval currents, the exact old
 and new charges, ordered particles, the original width type and value, fixed

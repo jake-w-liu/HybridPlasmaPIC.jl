@@ -9,7 +9,7 @@ const _CHParticle = _CH.ParticleSet{1,Float64,_CHF,_CHF,_CHF,_CHI,_CHT}
 const _CHModel = _CH.HybridModel{_CH.IsothermalElectrons{Float64}}
 const _CH_POLICY = 1
 # Current payloads record the serial variable-dt leapfrog map: the kick after a
-# primed step spans last_dt/2 + dt/2. Legacy schemas 1/2 predate this field.
+# primed step spans last_dt/2 + dt/2.
 const _CH_INTERVAL_POLICY = :variable_leapfrog_average_kick
 const _CH_INDEX_LIMIT = Int(typemax(Int32)) - 2
 
@@ -118,9 +118,6 @@ _ch_shape_tag(::_CH.CIC) = :CIC
 _ch_shape_tag(::_CH.TSC) = :TSC
 _ch_schema(::_CH.CIC) = 3
 _ch_schema(::_CH.TSC) = 4
-# Fixed-interval payloads written before variable intervals; still restorable.
-_ch_legacy_schema(::_CH.CIC) = 1
-_ch_legacy_schema(::_CH.TSC) = 2
 
 function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
     return (

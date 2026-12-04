@@ -1500,14 +1500,12 @@ scratch values are recomputed during stepping. `EMPIC` collection schema 1 store
 ordered arbitrary species, per-population mobility, neutrality/background policy
 and the common fast velocity phase alongside these fields. Opted-in generic
 species schedules instead use schema2/policy1 with `species_stride` and
-`last_species_dt`; loading schema2 requires an opted-in destination. Fully
-validated generic schema1 without reserved schedule keys migrates only for an
-opted-in destination, using all-fast rows and saved last_sub_dt history.
+`last_species_dt`; loading schema2 requires an opted-in destination, and an
+opted-in destination rejects schema1.
 `EMPIC1D` collections use distinct schema 2 `:empic1d_collection` with required
 `polarization=:ex_ey_bz`, integer `schedule_policy=1`, ordered `species_stride`
 and `last_species_dt`, and physical `Ex/Ey/Bz/Jx/Jy/rho_n/rho_np1` fields.
-Only a fully validated specialized schema-1 payload without schedule fields
-migrates to all-fast strides; advanced mobile history uses its saved fast interval.
+Specialized schema-1 payloads are rejected.
 Scalar, generic collection and specialized collection payloads cannot be
 interchanged. Collection policy, background, tolerance, mobility and shape type
 must match the destination. Saved relativistic mode, c, n_sub, species strides and
@@ -1708,9 +1706,7 @@ collection tag and `:ex_ey_bz` polarization; all populations are validated using
 the saved c and relativistic mode, with exactly planar stored velocities.
 Their saved n_sub and species strides replace destination configuration together;
 each stored species interval is restored independently of the current schedule.
-Specialized schema 1 migrates only from its validated original envelope, with
-all-fast strides and mobile history from its saved last_sub_dt. A schema-1 payload
-carrying any schema-2 schedule fields is rejected. Destination configuration and
+Specialized schema-1 payloads are rejected. Destination configuration and
 history values being replaced do not constrain an otherwise valid restore.
 Hall-MHD destinations require the same concrete model/closure type; saved model
 parameters replace destination values while existing field arrays remain in place.

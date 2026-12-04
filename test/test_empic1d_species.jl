@@ -631,17 +631,16 @@ function s1_payload(modern)
     )
 end
 
-@testset "Scheduled phase rollback, S1 migration and saved replacement" begin
+@testset "Scheduled phase rollback, S1 rejection and saved replacement" begin
     for T in (Float32, Float64)
         for initialized in (false, true)
             pre, populations = fixture(T; n_sub = 2)
             initialized && init_empic!(pre, populations)
             zero_state = s1_payload(deepcopy(H._checkpoint_state(pre, populations)))
             restored, owned = fixture(T; n_sub = 4)
-            H._restore_checkpoint_state!(restored, owned, zero_state)
-            @test restored.collection.initialized[] === initialized
-            @test all(H._particle_stored_zero, restored.collection.schedule.last_species_dt)
-            @test restored.collection.schedule.stride == [1, 1, 0, 1]
+            before = snapshot(restored, owned)
+            @test_throws ArgumentError H._restore_checkpoint_state!(restored, owned, zero_state)
+            @test snapshot(restored, owned) == before
         end
         ps = [
             ParticleSet{1,T}(1; m) for
@@ -670,8 +669,7 @@ end
         source, species = fixture(T; n_sub = 2)
         init_empic!(source, species)
         step_empic!(source, species, T(1 / 64))
-        # S1 allowed changing the knob after the last advance. Migration must
-        # keep the actual saved fast interval, not infer it from current n_sub.
+        # Specialized schema 1 has no current writer; it is rejected without publication.
         source.n_sub = 3
         modern = deepcopy(H._checkpoint_state(source, species))
         s1 = s1_payload(modern)
@@ -681,11 +679,9 @@ end
         target.n_sub = 5
         target.collection.schedule.stride[1] = 0
         target.collection.schedule.last_species_dt[1] = -one(T)
-        H._restore_checkpoint_state!(target, destination, s1)
-        @test physical(target, destination) == physical(source, species)
-        @test target.n_sub == 3 && target.collection.schedule.stride == [1, 1, 0, 1]
-        @test target.collection.schedule.last_species_dt ==
-              T[modern.last_sub_dt, modern.last_sub_dt, 0, modern.last_sub_dt]
+        before = snapshot(target, destination)
+        @test_throws ArgumentError H._restore_checkpoint_state!(target, destination, s1)
+        @test snapshot(target, destination) == before
         set_empic1d_schedule!(source; n_sub = 4, species_stride = [1, 2, 0, 4])
         saved = deepcopy(H._checkpoint_state(source, species))
         # Valid current proposal differs from old completed H in this payload.
