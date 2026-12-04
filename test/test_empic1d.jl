@@ -309,6 +309,7 @@ end
     L = 2π
     k = 2π / L
     function ex(nsteps; A = 0.02, mi = 100.0, vd = 0.0, lead_zero = false, kw...)
+        local g, e, ions, es
         g = FourierGrid((32,), (L,))
         N = 400 * 32
         e = _empic1d_test_electrons(g, N)

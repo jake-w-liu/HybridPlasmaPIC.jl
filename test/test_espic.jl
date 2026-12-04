@@ -307,6 +307,7 @@ end
 @testset "Phase-12 electrostatic PIC: two-stream growth and stable null" begin
     # Cold ±v0 beams (v0 = 1) seeded by a 0.1% ripple; returns |E1| before and after each step.
     function two_stream(k; dt = 0.05, nsteps = 800)
+        local a0, amp
         L = 2π / k
         g = FourierGrid((64,), (L,))
         e = _espic_test_electrons(g, (800 * 64,))

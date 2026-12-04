@@ -167,6 +167,7 @@ end
     g = FourierGrid((16, 4), (2π, 2π))
     xs = [(i - 1) * g.dx[1] for i = 1:16]
     function polytropic_state(Ti, amplitude)
+        local st
         st = HallMHDState(g, HallMHDModel(PolytropicElectrons(0.5, 1.0, 5 / 3); Ti))
         for j = 1:4, i = 1:16
             st.fields.n[i, j] = 1 + amplitude * cos(xs[i])

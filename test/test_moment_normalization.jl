@@ -311,6 +311,7 @@ end
     exact = sum(Q(w) for w in ps.weight) / Q(g.dx[1])
     for bits in (2, 256)
         setprecision(BigFloat, bits) do
+            local n
             check_exact(ps, g, NGP())
             n = density!(zeros(T, g.n), ps, g, NGP())
             nt = density_threaded!(similar(n), ps, g, NGP())

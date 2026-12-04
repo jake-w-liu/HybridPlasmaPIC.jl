@@ -161,14 +161,7 @@ end
 end
 
 @testset "Public BigFloat compatibility and retained precision" begin
-    hp, c = setprecision(BigFloat, 256) do
-        hp = ParticleSet{1,BigFloat}(1)
-        hp.v[1][1] = 1 - BigFloat(2)^(-200)
-        hp, BigFloat(1)
-    end
-    hp_before = copy(hp.v[1])
-    # Each BigFloat precision and rounding mode appears once.
-    for (bits, mode) in ((32, RoundNearest), (128, RoundDown), (256, RoundUp))
+    for bits in (32, 128, 256), mode in (RoundNearest, RoundDown, RoundUp)
         setprecision(BigFloat, bits) do
             setrounding(BigFloat, mode) do
                 ps = ParticleSet{1,BigFloat}(2; m = BigFloat(3))
@@ -181,16 +174,29 @@ end
                 )
                 boundary = ParticleSet{1,BigFloat}(1)
                 boundary.v[1][1] = prevfloat(BigFloat(1))
-                reference = _relativistic_energy_reference(boundary, BigFloat(1))
-                expected = BigFloat(reference, mode; precision = bits)
+                expected = BigFloat(
+                    _relativistic_energy_reference(boundary, BigFloat(1)),
+                    mode;
+                    precision = bits,
+                )
                 @test kinetic_energy_relativistic(boundary, BigFloat(1)) == expected
-                # A 256-bit state is rounded to the ambient precision and mode.
-                reference = _relativistic_energy_reference(hp, c)
-                @test kinetic_energy_relativistic(hp, c) ==
-                      BigFloat(reference, mode; precision = bits)
-                @test hp.v[1] == hp_before
                 @test precision(BigFloat) == bits
                 @test rounding(BigFloat) == mode
+            end
+        end
+    end
+    ps, c = setprecision(BigFloat, 256) do
+        ps = ParticleSet{1,BigFloat}(1)
+        ps.v[1][1] = 1 - BigFloat(2)^(-200)
+        ps, BigFloat(1)
+    end
+    before = copy(ps.v[1])
+    for mode in (RoundNearest, RoundDown, RoundUp)
+        setprecision(BigFloat, 32) do
+            setrounding(BigFloat, mode) do
+                @test kinetic_energy_relativistic(ps, c) ==
+                      BigFloat(_relativistic_energy_reference(ps, c), mode; precision = 32)
+                @test ps.v[1] == before
             end
         end
     end

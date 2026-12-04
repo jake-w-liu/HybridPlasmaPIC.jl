@@ -1026,6 +1026,7 @@ end
 
 @testset "IZ-003 threaded id counter ⇒ globally-unique ids (self-heal + no reuse under removal)" begin
     function incident(n)
+        local el
         el = ParticleSet{2,Float64}(n; q = -1.0, m = 1.0)   # pre-existing ids 1..n
         el.x[1] .= 0.25
         el.x[2] .= 0.75

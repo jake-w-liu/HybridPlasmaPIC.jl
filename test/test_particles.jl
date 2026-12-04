@@ -67,7 +67,8 @@ end
     @test maximum(abs.(spd .- 1.0)) < 1e-12           # pure rotation: constant speed
     @test abs(abs(phase) / (nsteps * dt) - 1.0) < 1e-3   # Boris ω error is O((Ωdt)²)
     # gyroradius ρ = vperp/Ωc = 1 (leapfrog radius ρ·√(1+(Ωdt/2)²))
-    r = mean(@. sqrt((xs - mean(xs))^2 + (ys - mean(ys))^2))
+    cx, cy = mean(xs), mean(ys)        # outside @. so the centres stay scalars
+    r = mean(@. sqrt((xs - cx)^2 + (ys - cy)^2))
     @test abs(r - 1.0) < 5e-3
 end
 

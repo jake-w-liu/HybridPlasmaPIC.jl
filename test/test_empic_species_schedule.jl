@@ -255,6 +255,7 @@ end
     @test saved.last_species_dt == es.collection.schedule.last_species_dt
     # A scheduled destination with a different stride/n_sub before restore.
     function target()
+        local destination, restored
         destination = [ParticleSet{2,T}(0) for _ = 1:3]
         restored = EMPIC(
             FourierGrid(es.g.n, es.g.L),
@@ -267,6 +268,7 @@ end
         return restored, destination
     end
     mktempdir() do dir
+        local restored, destination
         path = joinpath(dir, "em.chk")
         save_checkpoint(path, es, species)
         restored, destination = target()

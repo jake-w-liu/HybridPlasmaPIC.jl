@@ -342,6 +342,7 @@ end
     # Coupled, nonzero transverse evolution: compare common integer times at
     # successive refinements. No assumed exactly conserved discrete energy.
     function final(h)
+        local st, ps
         st, ps = fixture(Float64)
         initial = energy_reference(st, ps, st.fields)
         for _ = 1:round(Int, 0.04 / h)

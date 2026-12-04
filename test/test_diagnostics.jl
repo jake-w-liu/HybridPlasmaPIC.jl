@@ -38,18 +38,18 @@ end
     g = FourierGrid((1,), (1.0,))
     # Particles collocated at x = 0 with the given weights and velocity components.
     function at_origin(weight, vx, vy = 0.0, vz = 0.0; m = 1.0)
-        ps = ParticleSet{1,T}(length(vx); m)
-        ps.x[1] .= 0.0
-        ps.weight .= weight
-        ps.v[1] .= vx
-        ps.v[2] .= vy
-        ps.v[3] .= vz
-        return ps
+        local particles = ParticleSet{1,T}(length(vx); m)
+        particles.x[1] .= 0.0
+        particles.weight .= weight
+        particles.v[1] .= vx
+        particles.v[2] .= vy
+        particles.v[3] .= vz
+        return particles
     end
-    function moments(ps; kw...)
-        P = ntuple(_ -> zeros(T, 1), 6)
-        pressure_tensor!(P, ps, g, NGP(); kw...)
-        return map(first, P)
+    function moments(particles; kw...)
+        local out = ntuple(_ -> zeros(T, 1), 6)
+        pressure_tensor!(out, particles, g, NGP(); kw...)
+        return map(first, out)
     end
 
     ps = at_origin(1.0, (-1.0, 3.0), (2.0, 4.0), (5.0, 1.0); m = 2.0)

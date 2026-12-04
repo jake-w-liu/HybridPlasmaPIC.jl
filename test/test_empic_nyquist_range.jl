@@ -82,6 +82,7 @@ end
     for bits in (2, 1024)
         previous = precision(BigFloat)
         setprecision(BigFloat, bits) do
+            local values
             values = T[m, -m, -m, m]
             expected = exact_filter(values)
             H._zero_nyquist_mode!(values)

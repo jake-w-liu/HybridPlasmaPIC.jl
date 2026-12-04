@@ -117,6 +117,7 @@ end
     for bits in (2, 1024)
         old = precision(BigFloat)
         setprecision(BigFloat, bits) do
+            local out
             out = T[1, -1, u]
             H._empic_complete_charge_shift!(out, Q(1) / 3)
             @test all(rounding_cell(x, Q(y) - Q(1) / 3) for (x, y) in zip(out, T[1, -1, u]))

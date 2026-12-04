@@ -101,6 +101,7 @@ end
 @testset "Public hyperresistive workspace and field range" begin
     # Float32 is kept: its Float64 source-scale bounds cannot overflow.
     setprecision(BigFloat, 8192) do
+        local f, st, before
         n = 8
         phase = [cis(2BigFloat(pi) * (i - 1) * (m - 1) / n) for i = 1:n, m = 1:n]
         for T in (Float32, Float64),
