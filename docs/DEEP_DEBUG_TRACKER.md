@@ -143,11 +143,11 @@ Schemas 39–41 bind the positive heat update and regrid replay. Uniform-field
 comparison, mixed-leaf transport, restart and cost measurements remain open.
 [Adaptive electron heat](ADAPTIVE_YEE_HYBRID_PIC.md).
 
-The first heat source check on Julia 1.13.4 reported one package-located
-finding. The compiler could route the aligned stencil through the fixed and
+The first heat source check reported one package-located finding on Julia
+1.12.7 and 1.13.4. The compiler could route the aligned stencil through the fixed and
 Spitzer exchange enumerator. The repaired method explicitly accepts those
 two stencil types and keeps the aligned policy on its magnetic-field method.
-[Compiler diagnostic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694/job/144748255835).
+[Compiler diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694) · [Repair checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
@@ -528,8 +528,10 @@ and worktree metadata are under
 `.hpic-worktree-archive/tps-scratch-manifests-20261204/`. The receipt records
 their source revisions and manifest hashes in
 `workspace-cleanup/retired-tps-scratch-manifest-checkouts-20261204.jsonl`.
-Another 23 local checkouts whose commits are reachable from `main` were
-retired after preserving their only local files and Git metadata in
+Another 26 local checkouts were retired after preserving their only local
+files and Git metadata. Of these, 23 are reachable from `main`. The other
+three matched the integrated gyrokinetic declaration, resident CUDA path
+or whistler allocation checks. Their recovery files are under
 `.hpic-worktree-archive/integrated-manifest-recovery-20261204/`. See
 `workspace-cleanup/retired-integrated-manifest-checkouts-20261204.jsonl`.
 
