@@ -463,7 +463,11 @@ The corresponding receipts are
 `retired-failed-qualification-ref-20261204.tsv`,
 `retired-original-model-worker-checkouts-20261204.jsonl` and
 `archived-workspace-root-workflow-20261204.json` under
-`workspace-cleanup/` in the primary Git directory.
+`workspace-cleanup/` in the primary Git directory. Three clean TPS
+scratch checkouts outside the workspace were removed after checking
+their patches against `main`. Their Git refs, audit logs and research
+data remain available. The receipt is
+`workspace-cleanup/retired-tps-scratch-source-checkouts-20261204.jsonl`.
 
 An earlier pass removed twelve clean archived worktrees after matching
 their changed file bytes to published history and pinning their original
