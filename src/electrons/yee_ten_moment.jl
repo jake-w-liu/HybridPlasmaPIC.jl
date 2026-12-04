@@ -239,15 +239,12 @@ _yee_ten_moment_node_retention(retention::_YeeColdElectronQ, trace, density, T) 
 _yee_ten_moment_node_retention(retention::_YeeTenMomentGyrotropicRetention, trace, density, T) =
     _yee_ten_moment_node_retention(retention.law, trace, density, T)
 
-_yee_ten_moment_uses_density(::_YeeColdElectronQ) = false
-_yee_ten_moment_uses_density(::NamedTuple) = true
-_yee_ten_moment_uses_density(retention::_YeeTenMomentGyrotropicRetention) =
-    _yee_ten_moment_uses_density(retention.law)
 function _yee_ten_moment_node_retention(law::NamedTuple, trace, density, ::Type{T}) where {T}
     # θ = tr(P)/(3n), so the exact square of C*n/θ^(3/2) is
     # 27*C^2*n^5/tr(P)^3. The widened root avoids overflow/underflow
     # of the native rate before the positive rational source map.
-    numerator = law.coefficient * density^5
+    n = density isa _YeeColdElectronQ ? density : _exact_rational(density)
+    numerator = law.coefficient * n^5
     denominator = trace^3
     cap = law.maximum_squared
     rate = if cap !== nothing && numerator >= cap * denominator
@@ -359,11 +356,9 @@ function _yee_ten_moment_replay_half!(
     ::Type{T},
 ) where {T}
     energy = zero(_YeeColdElectronQ)
-    needs_density = _yee_ten_moment_uses_density(retention)
     for i in eachindex(density)
         b = _cold_node_magnetic(fields, i, _cold_previous(i, length(density)))
-        n = needs_density ? _exact_rational(density[i]) : nothing
-        energy += _yee_ten_moment_source_row!(dest, before, i, b, scale, retention, n, T)
+        energy += _yee_ten_moment_source_row!(dest, before, i, b, scale, retention, density[i], T)
     end
     return energy
 end
