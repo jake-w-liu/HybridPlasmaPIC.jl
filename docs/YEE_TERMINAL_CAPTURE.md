@@ -379,8 +379,9 @@ rejected capture budgets and restart with both captured and surviving births.
 
 ## Stationary specular particle walls
 
-Select `particle_boundary=:specular` on a closed 1D3V PEC grid with
-`conductive_layer=nothing`. Specular walls keep every marker in its population
+Select `particle_boundary=:specular` on a closed 1D3V PEC grid. The
+[transverse conductive layer](#reflecting-walls-with-the-transverse-conductive-layer)
+is optional. Specular walls keep every marker in its population
 and leave the isolated free-plate charges fixed. The fixed external timestep,
 Maxwell CFL, rest bounds, and synchronized field and particle phase still
 apply.
@@ -451,7 +452,7 @@ distinct from one after conversion. An outgoing speed that rounds to
 zero, a contact exactly at closing time, a second wall hit under the default
 one-contact limit, or a final
 center that rounds onto a plate rejects the whole step. The same closed
-PEC and no-layer configuration applies as for elastic reflection.
+PEC and optional-layer configuration applies as for elastic reflection.
 
 For the first-kicked normal velocity `u` and the selected coefficient
 `e`, the exact departure velocity is `u_ideal = -e*u`. The outgoing leg
@@ -541,9 +542,9 @@ choose each plate independently. The supported entries are `:specular`,
 `(law=:thermal, temperature=(Tx, Ty, Tz))` with finite, positive
 temperatures at grid precision. Any diffuse plate requires `wall_seed`.
 For two passive plates omit the seed. Use this configuration with closed
-PEC fields and no conductive layer, capture or inflow. Every marker
-opens and closes in the strict interior and can have at most
-`max_wall_contacts` strict interior-time contacts per step.
+PEC fields, an optional conductive layer, and no capture or inflow.
+Every marker opens and closes in the strict interior and can have at
+most `max_wall_contacts` strict interior-time contacts per step.
 
 ```julia
 st = YeeElectromagneticPIC(g; shape=YeeTriangularCloud(a),
@@ -608,3 +609,36 @@ uses the event policy
 laws, including `tangential`, must equal the destination's, and restore
 replays the opening snapshot exactly as for schema 13. Hosted acceptance
 of this law is pending.
+
+### Reflecting walls with the transverse conductive layer
+
+Every `:specular` and `:mixed` law, including bounded multiple contacts,
+restitution, rough and diffuse plates, accepts a nonzero
+[`conductive_layer`](YEE_TRANSVERSE_CONDUCTIVE_PIC.md). One step applies
+the first damping half-step to the opening field. The first Boris half-kick
+gathers from that damped field. The reflected drift, contacts, wall receipts
+and the three current rows are then built exactly as without a layer, and
+one full Yee update uses that current. The final Boris half-kick gathers
+from the sourced field. The second damping half-step follows, and the fields,
+particles and ledgers then publish together. The wall laws and contact
+receipts do not depend on the field beyond the first kick.
+
+The layer ledger keeps its per-face loss from both half-steps. Its source work
+is the exact `dx/2*sum(J*(E_before+E_after))` over the sourced map, where
+`E_before` is the first-damped field and `E_after` is the sourced field before
+the second half-step. `last_work` is that value rounded once.
+The field defect is `ΔU + loss + work`, measured from the undamped opening
+field to the damped closing field. `last_physical_energy_change` is the
+complete rational `Δ(K+U)` between the same stored states, and
+`last_modified_energy_defect` keeps its meaning. A layer with both faces
+disabled selects the unlayered map and schema.
+
+Raw and archive schema 17 covers every reflecting law with an active layer.
+The event policy still names the law. The opening snapshot holds the
+undamped opening field. Restore replays the first damping half-step, the
+contacts and current, the sourced field, both kicks and the second half-step.
+It then checks both face losses, the exact source work and the field defect
+against the saved layer ledger, along with the closing field, the particles and
+the energy histories. Schemas 10–13 and 16 keep their unlayered meaning. Each
+schema restores only into a destination that has the same wall laws and layer.
+Hosted acceptance of this composition is pending.

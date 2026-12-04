@@ -271,6 +271,9 @@ function _ye_validate_thermal_checkpoint_opening(s, thermal)
 end
 
 function _ye_checkpoint_schema(st)
+    # One schema binds every reflecting law to an active layer; the event
+    # policy still distinguishes the laws.
+    st._specular !== nothing && st._layer !== nothing && return 17
     _ye_mixed_reflection(st) !== nothing && return _ye_rough_mixed(st) ? 16 : 13
     _ye_multi_reflection(st) && return 12
     _ye_restitution_coefficients(st) !== nothing && return 11
@@ -409,7 +412,7 @@ function _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
     return nothing
 end
 
-function _ye_validate_specular_checkpoint(s, st, populations, fields, ::Nothing)
+function _ye_validate_specular_checkpoint(s, st, populations, fields, layer, ::Nothing)
     !haskey(s, :specular_history) ||
         throw(ArgumentError("checkpoint specular history requires the specular wall policy"))
     return nothing
@@ -420,6 +423,7 @@ function _ye_validate_specular_checkpoint(
     st::YeeElectromagneticPIC{T},
     populations,
     fields,
+    layer,
     ::_YeeEMReflectingWall{C,R},
 ) where {T,C,R}
     _validate_checkpoint_container(s, (:specular_history,))
@@ -466,13 +470,23 @@ function _ye_validate_specular_checkpoint(
     impulse = map(a -> similar(a), closing.E)
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in opening]
     duration = _exact_rational(s.last_dt)
+    # The receipt holds the undamped opening. A layer replays its first
+    # half-step into private scratch before the reflected drift. `layer` is the
+    # validated ledger, present exactly when the destination has a layer.
+    damping = layer === nothing ? nothing : _ye_layer_damping_factors(st, s.last_dt)
+    before, first_loss = if damping === nothing
+        receipt.fields, nothing
+    else
+        damped = YeeFields(st.g)
+        damped, _ye_layer_damp!(damped, receipt.fields, st, damping)
+    end
     contacts = _ye_specular_drift!(
         impulse,
         YeeChargeWorkspace(st.g),
         st,
         opening,
         candidates,
-        receipt.fields,
+        before,
         factors,
         duration,
         s.step,
@@ -482,16 +496,37 @@ function _ye_validate_specular_checkpoint(
         (contacts = receipt.contacts, legs = receipt.legs) : receipt.contacts
     isequal(contacts, recorded) && isequal(impulse, s.last_impulse) ||
         throw(ArgumentError("checkpoint specular wall contacts or current differ on replay"))
-    _yee_candidate_step!(closing, receipt.fields, st.g, s.last_dt, st.c, impulse)
+    _yee_candidate_step!(closing, before, st.g, s.last_dt, st.c, impulse)
+    transport = nothing
+    if damping !== nothing
+        _ye_validate_fields(st, closing)
+        # Source work brackets the sourced map, and the final kick gathers from
+        # the sourced field, both before the second damping half-step.
+        transport = _yee_source_work_rational(before.E, closing.E, impulse, st.g.dx[1])
+        _ye_finish_live_kick!(st, candidates, closing, factors, duration / 2)
+        losses = map(+, first_loss, _ye_layer_damp!(closing, closing, st, damping))
+        oldfield = _yee_layer_energy(receipt.fields, st)
+        newfield = _yee_layer_energy(closing, st)
+        layer.last_face_loss == losses &&
+            layer.last_work == transport &&
+            layer.last_defect == newfield - oldfield + sum(losses) + transport ||
+            throw(ArgumentError("checkpoint specular layer receipts differ on replay"))
+    end
     isequal(closing.E, fields.E) && isequal(closing.B, fields.B) ||
         throw(ArgumentError("checkpoint specular Yee fields differ on replay"))
-    _ye_finish_live_kick!(st, candidates, closing, factors, duration / 2)
+    # Without a layer the sourced field is already the stored closing field.
+    damping === nothing && _ye_finish_live_kick!(st, candidates, closing, factors, duration / 2)
     for (candidate, ps) in zip(candidates, populations)
         isequal(candidate.x, ps.x) && isequal(candidate.v, ps.v) ||
             throw(ArgumentError("checkpoint specular closing particles differ on replay"))
     end
 
-    work = yee_source_work(receipt.fields.E, closing.E, impulse, st.g)
+    # Work rounding mirrors step!: a layer rounds the exact transport once.
+    work = if transport === nothing
+        yee_source_work(receipt.fields.E, closing.E, impulse, st.g)
+    else
+        _from_exact(T, transport)
+    end
     oldkinetic = _kinetic_energy_checked(opening, T, Val(false))
     newkinetic = kinetic_energy(candidates)
     all(isfinite, (oldkinetic, newkinetic, work)) ||
@@ -544,7 +579,7 @@ function _validate_checkpoint_state(s, st::YeeElectromagneticPIC{T}) where {T}
     _ye_validate_fields(st, fields)
     layer = _ye_validate_layer_checkpoint(s, st, fields)
     _ye_validate_capture_checkpoint(s, st, populations, layer, fields)
-    _ye_validate_specular_checkpoint(s, st, populations, fields, st._specular)
+    _ye_validate_specular_checkpoint(s, st, populations, fields, layer, st._specular)
     return nothing
 end
 
@@ -717,26 +752,30 @@ function load_archive!(st::YeeElectromagneticPIC, species, path::AbstractString)
     return _restore_checkpoint_state!(st, species, load_run(path).state)
 end
 
-function archive_run(
-    path::AbstractString,
-    st::YeeElectromagneticPIC,
-    species;
-    boundary_desc::AbstractString = if _ye_rough_mixed(st)
+function _ye_archive_boundary(st::YeeElectromagneticPIC)
+    if st._specular === nothing
+        return st._inflow === nothing ? "closed PEC" : "PEC with plasma inflow and capture"
+    end
+    walls = if _ye_rough_mixed(st)
         "closed PEC with independent stationary plate laws and tangential restitution"
     elseif _ye_mixed_reflection(st) !== nothing
         "closed PEC with independent stationary plate laws"
     elseif _ye_restitution_coefficients(st) !== nothing
         _ye_multi_reflection(st) ? "closed PEC with bounded multi-contact stationary restitution" :
         "closed PEC with stationary passive restitution"
-    elseif st._specular !== nothing
+    else
         _ye_multi_reflection(st) ?
         "closed PEC with bounded multi-contact stationary specular walls" :
         "closed PEC with stationary specular particle walls"
-    elseif st._inflow !== nothing
-        "PEC with plasma inflow and capture"
-    else
-        "closed PEC"
-    end,
+    end
+    return st._layer === nothing ? walls : walls * " with transverse conductive layer"
+end
+
+function archive_run(
+    path::AbstractString,
+    st::YeeElectromagneticPIC,
+    species;
+    boundary_desc::AbstractString = _ye_archive_boundary(st),
     kwargs...,
 )
     return _archive_run(

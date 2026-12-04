@@ -270,6 +270,7 @@ const HPIC_TEST_GROUPS = [
         "test_yee_fluid_saturated_conduction.jl",
         "test_quasineutral_friction.jl",
         "test_metal_hybrid_resistive.jl",
+        "test_yee_reflecting_layer_em_pic.jl",
     ],
 ]
 # Preserve the unsharded include order when running all tests.

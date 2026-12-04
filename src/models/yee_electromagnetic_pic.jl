@@ -493,9 +493,8 @@ The wall reverses only the normal drift velocity. Current integrates the
 ordered trajectories before one full Yee field update. Both particle kicks
 still use the external half-step. Contacts at either external step boundary
 and budget exhaustion reject. This policy keeps all particles and free
-plate charges and requires `conductive_layer=nothing`. Supply
-`normal_restitution=(left, right)` with coefficients in `(0, 1]` for a
-passive wall on either side. The outgoing drift uses the exact contracted
+plate charges. Supply `normal_restitution=(left, right)` with coefficients
+in `(0, 1]` for a passive wall on either side. The outgoing drift uses the exact contracted
 normal speed and materializes it once before the final kick.
 
 With `particle_boundary=:mixed`, provide a left/right `wall_laws` pair.
@@ -506,7 +505,7 @@ keyed `wall_seed`. They change tangential drift velocities as well as the
 normal velocity. A rough restitution plate with `tangential` in `[0, 1]`
 also scales each stored tangential drift velocity by that coefficient and
 rounds it once to grid precision, so its wall heat is nonnegative. The same
-strict contact and no-layer rules apply.
+strict contact rules apply.
 
 With `particle_boundary=:terminal_capture`, one live particle may reach a
 PEC plate exactly at the end of the represented drift. All three live currents
@@ -554,7 +553,10 @@ E, magnetic divergence, charge and free plates keep their existing update.
 Use `:quadratic` or `:cubic` and require `dt*maximum(peak_rate[1])/4 < 1`.
 The layer records actual energy removed per face, exact source work from the
 charged map and the field-balance defect. The terminal capture tier also
-includes the isolated longitudinal death work in its field budget.
+includes the isolated longitudinal death work in its field budget. The
+`:specular` and `:mixed` walls also accept the layer: the reflected drift and
+its first kick use the first-damped field, and the final kick uses the sourced
+field before the second damping half-step.
 
 This model has a distinct checkpoint schema and one clock; all arrays retain identity.
 Supplied particle storage must support ordinary Julia writes and alias detection.
@@ -620,13 +622,6 @@ function YeeElectromagneticPIC(
     b = _yl_source_scalar("background_charge", background_charge, T)
     sigma = _yl_source_scalar("left_plate_charge", left_plate_charge, T)
     speed = _require_finite_positive_real("c", c, T)
-    if particle_boundary in (:specular, :mixed) && conductive_layer !== nothing
-        throw(
-            ArgumentError(
-                "$particle_boundary electromagnetic walls require conductive_layer=nothing",
-            ),
-        )
-    end
     specular = _ye_reflecting_configuration(
         T,
         particle_boundary,
@@ -951,15 +946,22 @@ function _ye_validate_layer_ledger(st, ledger, field_energy, time, step, dt::T, 
     return nothing
 end
 
-function _ye_layer_damping(st, dt)
+# Fresh exact Cayley factors; checkpoint replay uses them without the cache.
+function _ye_layer_damping_factors(st, dt)
     layer = st._layer
-    cache = layer.damping[]
-    cache !== nothing && isequal(cache[1], dt) && return cache[2]
     _yee_layer_config(st.g, dt, layer.cells, layer.peak_rate, layer.profile)
     damping = only(_yee_layer_axis_cache(st.g, dt, layer.cells, layer.peak_rate, layer.profile))
     for factors in damping
         map!(r -> iszero(r) ? one(r) : (1 - r) / (1 + r), factors, factors)
     end
+    return damping
+end
+
+function _ye_layer_damping(st, dt)
+    layer = st._layer
+    cache = layer.damping[]
+    cache !== nothing && isequal(cache[1], dt) && return cache[2]
+    damping = _ye_layer_damping_factors(st, dt)
     layer.damping[] = (dt, damping)
     return damping
 end
@@ -2582,7 +2584,9 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
         throw(ArgumentError("electromagnetic energy histories must round finite"))
     wall = st._specular
     specular_receipt = if wall !== nothing && specular_contacts !== nothing
-        _ye_specular_snapshot(wall, st.time[], before, species, specular_contacts)
+        # Keep the unpublished undamped opening; restore replays the first
+        # layer half-step. Without a layer this is the same array as `before`.
+        _ye_specular_snapshot(wall, st.time[], st.fields, species, specular_contacts)
     else
         nothing
     end
