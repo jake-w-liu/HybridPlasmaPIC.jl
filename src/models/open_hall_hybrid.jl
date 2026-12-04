@@ -434,8 +434,19 @@ function _open_hall_conductivity_value(::Type{T}, coefficient) where {T}
     return value
 end
 
-function _open_hall_aligned_conductivity(spec::NamedTuple, ::Type{T}) where {T}
-    names = (:parallel, :perpendicular, :reference_temperature, :magnetic_scale)
+# The optional (electron_mass, alpha) pair selects the harmonic saturation cap.
+# Only the serial model passes allow_limit=true; native pencils keep rejecting it.
+function _open_hall_aligned_conductivity(
+    spec::NamedTuple,
+    ::Type{T};
+    allow_limit::Bool = false,
+) where {T}
+    limited = haskey(spec, :electron_mass) || haskey(spec, :alpha)
+    limited &&
+        !allow_limit &&
+        throw(ArgumentError("open Hall flux-limited aligned heat requires the serial model"))
+    base = (:parallel, :perpendicular, :reference_temperature, :magnetic_scale)
+    names = limited ? (base..., :electron_mass, :alpha) : base
     length(spec) == length(names) && all(name -> haskey(spec, name), names) ||
         throw(ArgumentError("open Hall field-aligned conduction requires $(join(names, ", "))"))
     parallel = _open_hall_conductivity_value(T, spec.parallel)
@@ -450,13 +461,17 @@ function _open_hall_aligned_conductivity(spec::NamedTuple, ::Type{T}) where {T}
     end
     reference_temperature = positive(spec.reference_temperature, "reference_temperature")
     magnetic_scale = positive(spec.magnetic_scale, "magnetic_scale")
-    return (; parallel, perpendicular, reference_temperature, magnetic_scale)
+    coefficients = (; parallel, perpendicular, reference_temperature, magnetic_scale)
+    limited || return coefficients
+    electron_mass = positive(spec.electron_mass, "electron_mass")
+    alpha = positive(spec.alpha, "alpha")
+    return merge(coefficients, (; electron_mass, alpha))
 end
 
 function _open_hall_make_conduction(op::MixedShockOperators{D,T}, coefficient) where {D,T}
     coefficient === nothing && return nothing
     value = if coefficient isa NamedTuple
-        _open_hall_aligned_conductivity(coefficient, T)
+        _open_hall_aligned_conductivity(coefficient, T; allow_limit = true)
     elseif coefficient isa Tuple
         length(coefficient) == D || throw(
             DimensionMismatch(
@@ -483,8 +498,12 @@ _open_hall_directional_conduction(::Nothing) = false
 _open_hall_directional_conduction(work::_OpenHallConduction) = work.coefficient isa Tuple
 _open_hall_aligned_conduction(::Nothing) = false
 _open_hall_aligned_conduction(work::_OpenHallConduction) = work.coefficient isa NamedTuple
+_open_hall_limited_conduction(::Nothing) = false
+_open_hall_limited_conduction(work::_OpenHallConduction) =
+    _open_hall_aligned_conduction(work) && haskey(work.coefficient, :alpha)
 
 _open_hall_conductive_policy(work) =
+    _open_hall_limited_conduction(work) ? :insulated_limited_spitzer_entropy_edges_v1 :
     _open_hall_aligned_conduction(work) ? :insulated_spitzer_entropy_edges_v1 :
     _open_hall_directional_conduction(work) ? :insulated_diagonal_conductivity_edges_v1 :
     :insulated_orthogonal_edges_v1
@@ -1724,6 +1743,9 @@ A named tuple `(parallel=..., perpendicular=..., reference_temperature=...,
 magnetic_scale=...)` enables capped Spitzer field-aligned diffusion. The
 coefficients describe the high-magnetization limits, with a smooth isotropic
 limit at zero magnetic field. The temperature cap bounds conductivity.
+Adding `electron_mass=...` and `alpha=...` to that tuple saturates each node
+sample's heat flux q by `q*c/(c+|q|₁)`, with `c = alpha*pe*sqrt(Θ/electron_mass)`
+(serial model only).
 Conductive edges have an insulated exterior by default. With `electron_thermal_bath`, each x face accepts
 `nothing`, `(coefficient=..., temperature=...)` for local Robin heat exchange,
 or `(outward_flux=...,)` for a signed prescribed heat flux per unit area.
@@ -2485,13 +2507,45 @@ end
     end
 end
 
+# Saturation constants of the serial flux-limited law, or nothing when unlimited.
+function _open_hall_heat_limit(coefficient)
+    haskey(coefficient, :alpha) || return nothing
+    Q = _exact_rational
+    return (alpha = Q(coefficient.alpha), inverse_mass = inv(Q(coefficient.electron_mass)))
+end
+
+# Free-streaming cap alpha*p*sqrt(Θ/m_e) at one node. The downward-rounded
+# root is part of the law, like the Spitzer temperature factor.
+function _open_hall_heat_cap(::Type{T}, limit, pressure, temperature) where {T}
+    root = _scaled_positive_rational_root(T, temperature * limit.inverse_mass, RoundDown)
+    return limit.alpha * _exact_rational(pressure) * root
+end
+
+# One factor cap/(cap+|q|_1) scales a whole node sample. With face flux
+# q[d] = m[d]*s*(K*v)[d] = |weight[d]*flux[d]|*dx[d]/half_volume, the limited
+# Euclidean flux stays strictly below the cap and each edge stays antisymmetric.
+@inline function _open_hall_limited_fluxes(
+    edges::NTuple{D},
+    fluxes::NTuple{D},
+    half_volume,
+    spacing,
+    cap,
+) where {D}
+    magnitude = sum(abs(edges[d].weight) * abs(fluxes[d]) * spacing[d] for d = 1:D) / half_volume
+    iszero(magnitude) && return fluxes
+    factor = cap / (cap + magnitude)
+    return map(flux -> factor * flux, fluxes)
+end
+
 function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B) where {D,T}
     op = st.op
     Q = _exact_rational
     temperature, power = _open_hall_conduction_prepare!(work, pe, density)
     coefficients = _open_hall_aligned_coefficients(work.coefficient)
-    inverse_spacing = map(h -> inv(Q(h)), op.dx)
-    area_half = prod(Q, Base.tail(op.dx)) / 2
+    limit = _open_hall_heat_limit(work.coefficient)
+    spacing = map(Q, op.dx)
+    inverse_spacing = map(inv, spacing)
+    area_half = prod(Base.tail(spacing)) / 2
     entropy = zero(_OpenHallQ)
     for I in CartesianIndices(pe)
         samples = map((-1, 1)) do direction
@@ -2502,8 +2556,12 @@ function _open_hall_aligned_edges!(st::OpenHallHybrid{D,T}, work, pe, density, B
         any(edges -> any(edge -> !iszero(edge.gradient), edges), samples) || continue
         tensor = _open_hall_aligned_tensor(T, temperature[I], B, I, coefficients)
         half_volume = area_half * Q(op.sbp.H[I[1]])
+        cap = limit === nothing ? nothing : _open_hall_heat_cap(T, limit, pe[I], temperature[I])
         for edges in samples
             fluxes = _open_hall_aligned_fluxes(edges, tensor, half_volume)
+            if cap !== nothing
+                fluxes = _open_hall_limited_fluxes(edges, fluxes, half_volume, spacing, cap)
+            end
             for d = 1:D
                 edge = edges[d]
                 iszero(edge.weight) && continue

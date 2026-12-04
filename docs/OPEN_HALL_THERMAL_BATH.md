@@ -180,3 +180,7 @@ A relaxing bath uses schema 17 with CIC or 18 with TSC. The checkpoint binds
 both positive temperatures and the timescale and restores the exact source
 clock. The Robin heat and entropy ledgers reflect the accepted plasma stage
 pressures. An affine face on the other side retains its analytic net-work check.
+
+[Flux-limited field-aligned conduction](OPEN_HALL_EVOLVING_PRESSURE.md#saturated-field-aligned-heat-flux)
+selects schema 19 with CIC or 20 with TSC under every face policy above. The
+face ledgers and their restore checks are unchanged.

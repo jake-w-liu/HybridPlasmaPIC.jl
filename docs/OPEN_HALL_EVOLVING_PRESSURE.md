@@ -233,8 +233,57 @@ Schema 7 binds the fixed coefficients and policy and keeps the usual
 conduction and optional face ledgers with the completed physical and
 RNG phase. Earlier conductivity forms retain schemas 1–6. This policy
 is available on the serial CPU model for strictly positive pressure
-and density. Cold states, flux-magnitude limiting, material or sheath
-physics and MPI field-aligned heat remain open. Runtime qualification
-still needs an oblique manufactured solution, null-field and
+and density. Cold states and material or sheath physics remain open.
+Runtime qualification still needs an oblique manufactured solution, null-field and
 collapsed-axis cases, wall and mixed-boundary work checks, rejection
 and restart, and complete-step resource measurements.
+
+## Saturated field-aligned heat flux
+
+Add `electron_mass` and `alpha` to the field-aligned tuple to cap the
+heat flux at the free-streaming value. Both must be finite and strictly
+positive, and both are required once either one is present.
+
+```julia
+electron_conductivity = (
+    parallel = 0.10,
+    perpendicular = 0.01,
+    reference_temperature = 1.0,
+    magnetic_scale = 0.1,
+    electron_mass = 1 / 1836,
+    alpha = 0.4 * sqrt(2 / pi),
+)
+```
+
+The cap at node i follows the periodic flux-limited closure:
+
+```text
+c_i = α p_i sqrt(Θ_i / m_e)
+```
+
+The kernel evaluates it in exact rationals and rounds the square root
+downward, like the Spitzer factor. Each node sample keeps the classical
+edge fluxes above. Its face heat-flux components are
+`q[d] = m[d] (s K v)[d]`, and their 1-norm is `S = Σ_d |q[d]|`. The
+sample's transfers and ideal entropy rate are then multiplied by one
+harmonic factor:
+
+```text
+λ = c_i / (c_i + S),    q_limited = λ q
+```
+
+The limited flux satisfies `|λq|₂ ≤ λS < c_i`, so it stays strictly below
+the cap. `λ` tends to 1 for a weak gradient, which recovers the classical
+law. Because one positive factor scales the whole sample, each edge
+transfer stays antisymmetric and the extensive powers still sum exactly
+to zero. The sample entropy rate `λ (V_i/2) s vᵀKv` stays nonnegative,
+and `|λ s K[d,a]| ≤ κ∥`, so the controller row bound above applies
+unchanged. The cap is evaluated at the sample node. The two samples of
+one edge can therefore saturate differently. This is part of the
+discrete law.
+
+The bound configuration records the policy
+`:insulated_limited_spitzer_entropy_edges_v1` with both constants.
+Checkpoints use schema 19 with CIC or 20 with TSC for every exterior
+heat policy, with the same payload layout as schema 7. Native pencil
+models reject the saturated form. Hosted runtime acceptance is pending.

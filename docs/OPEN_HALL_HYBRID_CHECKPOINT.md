@@ -15,7 +15,11 @@ folded TSC moment and gather tags. An affine prescribed face uses schema 15
 with CIC or 16 with TSC. Restore verifies the accepted stage heat split and
 analytic cumulative net heat from the saved exact source clock. A relaxing
 Robin temperature uses schema 17 with CIC or 18 with TSC and binds its
-initial and asymptotic temperatures and timescale.
+initial and asymptotic temperatures and timescale. Flux-limited
+field-aligned conduction uses schema 19 with CIC or 20 with TSC, under any
+exterior heat policy. It keeps the schema 7 thermal, conduction and optional
+face histories and binds `electron_mass` and `alpha` in the fixed
+configuration.
 Construct the restore target with the saved shape and thermal policy.
 Restore checks positive loaded pressure, the represented thermal balance
 and the active heat histories before publication. Runtime,
