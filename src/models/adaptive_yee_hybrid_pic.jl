@@ -81,6 +81,11 @@ struct _AYHYMHeatTensor
     displacement::_CompositeQ
 end
 
+struct _AYHYMAlignedHeatLaw
+    parallel_diffusivity::_CompositeQ
+    displacement::_CompositeQ
+end
+
 const _AYHYMFaceHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
 const _AYHYMFixedHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatTensor}
 const _AYHYMHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatSpitzer}
@@ -109,7 +114,15 @@ struct _AYHYMSpitzerHeatStencil{T<:Union{Float32,Float64}}
     end
 end
 
-const _AYHYMHeatStencil = Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil}
+struct _AYHYMAlignedHeatStencil
+    diffusivity::_AYHYMAlignedHeatLaw
+    periods::_AYHYMHeatDiagonal
+    exchange_per_volume::_CompositeQ
+    limit_per_volume::Union{Nothing,_CompositeQ}
+end
+
+const _AYHYMHeatStencil =
+    Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil,_AYHYMAlignedHeatStencil}
 
 struct _AYHYMHeatDiffusion{S<:_AYHYMHeatStencil}
     stencil::S
@@ -132,6 +145,7 @@ _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivi
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
 _ayhym_diffusivity_record(law::_AYHYMHeatTensor) = (; law.tensor, law.displacement)
+_ayhym_diffusivity_record(law::_AYHYMAlignedHeatLaw) = (; law.parallel_diffusivity, law.displacement)
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
     parameters = (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
     return law.interpolate_face_temperature ?
@@ -292,7 +306,9 @@ axis, either uniformly or per leaf. Use a named tuple with positive
 for bounded scalar Spitzer diffusion. Add `discretization=:face_temperature` to
 sample the law at the interpolated face temperature and allow heat into cold leaves.
 Use `(tensor=K, displacement=δ)` for an exact symmetric positive-semidefinite
-3×3 tensor projected onto periodic directional leaf overlaps.
+3×3 tensor projected onto periodic directional leaf overlaps. Use
+`(parallel_diffusivity=κ, displacement=δ)` for passive heat transport
+along the leaf-averaged magnetic field of the accepted Hall endpoint.
 Diffusion also runs with zero resistivity.
 Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
 per unit area and time. For tensor transport, each overlap uses its volume
@@ -552,7 +568,9 @@ function _ayhym_heat_diffusion(
     spec::NamedTuple,
     cap,
 ) where {T}
-    if haskey(spec, :tensor) || haskey(spec, :displacement)
+    if haskey(spec, :parallel_diffusivity)
+        return _ayhym_aligned_heat_input(mesh, dt, spec, cap)
+    elseif haskey(spec, :tensor) || haskey(spec, :displacement)
         return _ayhym_tensor_heat_input(mesh, dt, spec, cap)
     end
     required = (:reference_temperature, :reference_diffusivity, :maximum_diffusivity)
@@ -608,6 +626,42 @@ function _ayhym_tensor_heat_input(mesh, dt, spec, cap)
     return _ayhym_heat_diffusion(mesh, dt, _AYHYMHeatTensor(tensor, _exact_rational(distance)), cap)
 end
 
+function _ayhym_aligned_heat_input(mesh, dt, spec, flux_cap)
+    length(spec) == 2 && haskey(spec, :displacement) || throw(
+        ArgumentError("adaptive Yee field-aligned heat requires parallel_diffusivity and displacement"),
+    )
+    parallel = spec.parallel_diffusivity
+    parallel isa _AycScalar && isfinite(parallel) && parallel > 0 ||
+        throw(ArgumentError("adaptive Yee parallel diffusivity must be finite and positive"))
+    distance = spec.displacement
+    distance isa _AycScalar && isfinite(distance) && distance > 0 ||
+        throw(ArgumentError("adaptive Yee field-aligned heat displacement must be finite and positive"))
+    law = _AYHYMAlignedHeatLaw(_exact_rational(parallel), _exact_rational(distance))
+    return _ayhym_heat_diffusion(mesh, dt, law, flux_cap)
+end
+
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3},
+    dt,
+    law::_AYHYMAlignedHeatLaw,
+    flux_cap,
+)
+    periods = map(_exact_rational, mesh.L)
+    distance = law.displacement
+    0 < distance <= minimum(periods) / 2 || throw(
+        ArgumentError("adaptive Yee field-aligned heat displacement exceeds half the shortest period"),
+    )
+    half_step = _exact_rational(dt) / 2
+    limit = flux_cap === nothing ? nothing : half_step * flux_cap / distance
+    stencil = _AYHYMAlignedHeatStencil(
+        law,
+        periods,
+        half_step * law.parallel_diffusivity / distance^2,
+        limit,
+    )
+    return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, nothing)
+end
+
 function _ayhym_tensor_heat_directions(law::_AYHYMHeatTensor)
     residual = _CompositeQ[law.tensor[i][j] for i = 1:3, j = 1:3]
     directions = Tuple{_CompositeQ,_AYHYMHeatDiagonal}[]
@@ -634,6 +688,32 @@ function _ayhym_tensor_heat_directions(law::_AYHYMHeatTensor)
     return directions
 end
 
+function _ayhym_heat_translation_images(periods, displacement)
+    correction = map((s, period) -> s > 0 ? -period : period, displacement, periods)
+    images = CartesianIndices(map(s -> 0:Int(!iszero(s)), displacement))
+    return (ntuple(d -> displacement[d] + image[d] * correction[d], Val(3)) for image in images)
+end
+
+function _ayhym_foreach_translated_heat_overlap(visit, mesh, periods, shifts, left::Int)
+    z = zero(_CompositeQ)
+    coverage = z
+    for shift in shifts
+        lo = ntuple(d -> max(z, mesh.lower[left][d] + shift[d]), Val(3))
+        hi = ntuple(d -> min(periods[d], mesh.upper[left][d] + shift[d]), Val(3))
+        all(d -> lo[d] < hi[d], 1:3) || continue
+        for right in _camr_query(mesh, lo, hi)
+            overlap = prod(
+                min(hi[d], mesh.upper[right][d]) - max(lo[d], mesh.lower[right][d]) for d = 1:3
+            )
+            coverage += overlap
+            left == right || visit(right, overlap)
+        end
+    end
+    coverage == mesh.volumes[left] ||
+        throw(ArgumentError("adaptive Yee translated heat overlaps do not cover a leaf"))
+    return nothing
+end
+
 function _ayhym_tensor_heat_overlaps!(
     links::Vector{_AYHYMHeatLink},
     outgoing::Vector{_CompositeQ},
@@ -644,31 +724,15 @@ function _ayhym_tensor_heat_overlaps!(
     coefficient::_CompositeQ,
     limit_per_volume::_CompositeQ,
 )
-    z = zero(_CompositeQ)
-    correction = map((s, period) -> s > 0 ? -period : period, displacement, periods)
-    images = CartesianIndices(map(s -> 0:Int(!iszero(s)), displacement))
+    shifts = _ayhym_heat_translation_images(periods, displacement)
     for left in eachindex(mesh.volumes)
-        coverage = z
-        for image in images
-            shift = ntuple(d -> displacement[d] + image[d] * correction[d], Val(3))
-            lo = ntuple(d -> max(z, mesh.lower[left][d] + shift[d]), Val(3))
-            hi = ntuple(d -> min(periods[d], mesh.upper[left][d] + shift[d]), Val(3))
-            all(d -> lo[d] < hi[d], 1:3) || continue
-            for right in _camr_query(mesh, lo, hi)
-                overlap = prod(
-                    min(hi[d], mesh.upper[right][d]) - max(lo[d], mesh.lower[right][d]) for d = 1:3
-                )
-                coverage += overlap
-                left == right && continue
-                exchange = coefficient * overlap
-                push!(links, (; left, right, exchange))
-                outgoing[left] += exchange
-                outgoing[right] += exchange
-                limits === nothing || push!(limits, limit_per_volume * overlap)
-            end
+        _ayhym_foreach_translated_heat_overlap(mesh, periods, shifts, left) do right, overlap
+            exchange = coefficient * overlap
+            push!(links, (; left, right, exchange))
+            outgoing[left] += exchange
+            outgoing[right] += exchange
+            limits === nothing || push!(limits, limit_per_volume * overlap)
         end
-        coverage == mesh.volumes[left] ||
-            throw(ArgumentError("adaptive Yee translated heat overlaps do not cover a leaf"))
     end
     return nothing
 end
@@ -834,31 +898,98 @@ function _ayhym_heat_links(stencil::_AYHYMSpitzerHeatStencil, density::Vector{_C
     return (_ayhym_spitzer_heat_link(link, coefficients) for link in stencil.links)
 end
 
-function _ayhym_diffuse_heat!(energy::Vector{_CompositeQ}, diffusion::_AYHYMHeatDiffusion)
-    density = map(*, energy, diffusion.inverse_volume)
+function _ayhym_exchange_heat!(transfer, density, left, right, exchange, limit)
+    amount = exchange * (density[left] - density[right])
+    # Each projected segment has a single signed transfer for both leaves.
+    limit === nothing || (amount = clamp(amount, -limit, limit))
+    transfer[left] -= amount
+    transfer[right] += amount
+    return nothing
+end
+
+function _ayhym_finish_heat_transfer!(energy, transfer)
     z = zero(_CompositeQ)
-    transfer = fill(z, length(energy))
-    limits = diffusion.maximum_transfer
-    for (i, link) in enumerate(_ayhym_heat_links(diffusion.stencil, density))
-        l, r = link.left, link.right
-        amount = link.exchange * (density[l] - density[r])
-        if limits !== nothing
-            limit = limits[i]
-            # One signed transfer applies to both sides of each face segment.
-            amount = clamp(amount, -limit, limit)
-        end
-        transfer[l] -= amount
-        transfer[r] += amount
-    end
     map!(+, energy, energy, transfer)
     all(>=(z), energy) && sum(transfer; init = z) == z ||
         throw(ArgumentError("adaptive Yee electron diffusion does not conserve positive energy"))
     return transfer
 end
 
+function _ayhym_diffuse_heat!(
+    energy::Vector{_CompositeQ},
+    diffusion::_AYHYMHeatDiffusion,
+    coupling,
+    magnetic,
+)
+    density = map(*, energy, diffusion.inverse_volume)
+    transfer = fill(zero(_CompositeQ), length(energy))
+    limits = diffusion.maximum_transfer
+    for (i, link) in enumerate(_ayhym_heat_links(diffusion.stencil, density))
+        limit = limits === nothing ? nothing : limits[i]
+        _ayhym_exchange_heat!(transfer, density, link.left, link.right, link.exchange, limit)
+    end
+    return _ayhym_finish_heat_transfer!(energy, transfer)
+end
+
+function _ayhym_heat_magnetic_integral(fan, magnetic)
+    z = zero(_CompositeQ)
+    integral = (z, z, z)
+    for tet in fan
+        centroid = ntuple(d -> sum(point -> point[d], tet.points) / 4, Val(3))
+        field = _ayc_magnetic(tet, centroid, magnetic)
+        # The existing RT reconstruction is affine on each tetrahedron.
+        integral = map((total, value) -> total + tet.volume * value, integral, field)
+    end
+    # The leaf volume cancels in the normalized directions and weights.
+    return integral
+end
+
+function _ayhym_diffuse_heat!(
+    energy::Vector{_CompositeQ},
+    diffusion::_AYHYMHeatDiffusion{_AYHYMAlignedHeatStencil},
+    coupling,
+    magnetic,
+)
+    stencil = diffusion.stencil
+    mesh = coupling.mesh
+    density = map(*, energy, diffusion.inverse_volume)
+    z = zero(_CompositeQ)
+    transfer = fill(z, length(energy))
+    incident = fill(z, length(energy))
+    for left in eachindex(energy)
+        field = _ayhym_heat_magnetic_integral(coupling.tetrahedra[left], magnetic)
+        magnitude = maximum(abs, field)
+        iszero(magnitude) && continue
+        direction = map(value -> value / magnitude, field)
+        displacement = map(value -> stencil.diffusivity.displacement * value, direction)
+        exchange_per_volume = stencil.exchange_per_volume / _ayc_dot(direction, direction)
+        limit_per_volume = stencil.limit_per_volume
+        # Each sign owns half the area and conductance, including when the
+        # positive and negative images coincide on the periodic domain.
+        for translation in (displacement, map(-, displacement))
+            shifts = _ayhym_heat_translation_images(stencil.periods, translation)
+            _ayhym_foreach_translated_heat_overlap(mesh, stencil.periods, shifts, left) do right, overlap
+                exchange = exchange_per_volume * overlap
+                incident[left] += exchange
+                incident[right] += exchange
+                incident[left] <= mesh.volumes[left] && incident[right] <= mesh.volumes[right] ||
+                    throw(
+                        ArgumentError(
+                            "adaptive Yee fixed dt exceeds the field-aligned electron diffusion positivity limit",
+                        ),
+                    )
+                limit = limit_per_volume === nothing ? nothing : limit_per_volume * overlap
+                _ayhym_exchange_heat!(transfer, density, left, right, exchange, limit)
+            end
+        end
+    end
+    return _ayhym_finish_heat_transfer!(energy, transfer)
+end
+
 function _ayhym_advance_heat(
     energy::Vector{_CompositeQ},
     solved,
+    coupling,
     diffusion,
     resistive::Bool,
     external_heat::Union{Nothing,_AYHYMExternalHeating},
@@ -875,7 +1006,9 @@ function _ayhym_advance_heat(
         fill(zero(_CompositeQ), length(energy)), copy(energy)
     end
     _ayhym_add_external_heat!(updated, external_heat, dt, step)
-    transfer = diffusion === nothing ? nothing : _ayhym_diffuse_heat!(updated, diffusion)
+    transfer =
+        diffusion === nothing ? nothing :
+        _ayhym_diffuse_heat!(updated, diffusion, coupling, solved.magnetic)
     return (energy = updated, deposited = accepted, previous = energy), transfer
 end
 
@@ -1095,6 +1228,7 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         _ayhym_advance_heat(
             heat.energy,
             solved,
+            coupling,
             diffusion,
             resistive,
             external_heat,
