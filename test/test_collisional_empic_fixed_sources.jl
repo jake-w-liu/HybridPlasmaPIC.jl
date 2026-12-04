@@ -40,9 +40,17 @@ function populations(::Type{T}, source) where {T}
     return [electrons, ions, fixed], Bool[true, true, false], zero(T)
 end
 
-function build_inner(::Type{T}, schedule, source; n_sub = 2, mobile_override = nothing) where {T}
+function build_inner(
+    ::Type{T},
+    schedule,
+    source;
+    n_sub = 2,
+    mobile_override = nothing,
+    adjust = identity,
+) where {T}
     g = FourierGrid((8,), (one(T),))
     species, mobile, background = populations(T, source)
+    adjust(species)
     mobile_override === nothing || (mobile = mobile_override)
     rows = length(species)
     stride = nothing
@@ -103,8 +111,10 @@ function stepper(
     split = :field_then_coulomb,
     initialize = true,
     mobile_override = nothing,
+    n_sub = 2,
+    adjust = identity,
 ) where {T}
-    inner, species = build_inner(T, schedule, source; mobile_override)
+    inner, species = build_inner(T, schedule, source; n_sub, mobile_override, adjust)
     st = endpoint(inner, species, source_logs(T, length(species), value), rng; split)
     initialize && init!(st, species)
     return st, species
@@ -128,6 +138,25 @@ end
 
 receipts(st) = deepcopy((st.last_work, st.last_initial_work, st.cumulative_work))
 ledger(st) = (st.source_time, st.source_count)
+
+# Electrons 1 and 2 share a position and in-plane velocity in cell 1 and carry
+# opposite v_z = ±(3/5)floatmax. B_x = B_y = E_z = 0 at t = 0 and the two v_z
+# currents cancel exactly, so the priming kick, drift, field candidate and
+# endpoint phase maps stay finite and co-located. Their relative velocity
+# 2(3/5)floatmax then overflows in the electron self-collision of cell 1,
+# after the field candidate and phase maps are staged.
+function opposed_transverse!(species)
+    electrons = species[1]
+    T = eltype(electrons.weight)
+    electrons.x[1][2] = electrons.x[1][1]
+    for c = 1:2
+        electrons.v[c][2] = electrons.v[c][1]
+    end
+    fill!(electrons.v[3], zero(T))
+    electrons.v[3][1] = floatmax(T) * T(3 // 5)
+    electrons.v[3][2] = -electrons.v[3][1]
+    return species
+end
 
 @testset "Fixed-source integer endpoint: all-zero logarithms reduce to bare EMPIC" begin
     for T in (Float32, Float64), rng in rngs(), schedule in SCHEDULES, source in SOURCES
@@ -307,7 +336,8 @@ end
                 @test isequal(snapshot(target, target_species), snapshot(mobile, mobile_species))
             end
 
-            # A rejected step publishes no field, particle, clock, ledger or RNG.
+            # A preflight rejection (nonfinite public field) publishes no
+            # field, particle, clock, ledger or RNG.
             for source in SOURCES
                 st, species = stepper(T, schedule, source, rng)
                 step!(st, species, macro_dt(T))
@@ -319,6 +349,38 @@ end
                 @test draws(st.rng) == stream
                 @test st.phase === :ready
             end
+        end
+
+        for source in SOURCES
+            # A Coulomb rejection after the field candidate, the endpoint
+            # phase maps and the scatter draws have been staged publishes no
+            # field, particle, clock, ledger, receipt or RNG.
+            opposed = (n_sub = 1, adjust = opposed_transverse!)
+            st, species = stepper(T, :synchronous, source, rng; opposed...)
+            before, work, clock = snapshot(st, species), receipts(st), ledger(st)
+            stream = draws(st.rng)
+            late = ArgumentError("collide_coulomb!: relative velocity exceeds numeric range")
+            @test_throws late step!(st, species, macro_dt(T))
+            @test isequal(snapshot(st, species), before)
+            @test isequal(receipts(st), work)
+            @test isequal(ledger(st), clock)
+            @test draws(st.rng) == stream
+            @test st.phase === :ready
+        end
+
+        # The fixed-row guard compares staged fixed velocities with their
+        # owners. Mobile rows may change; any fixed-row change rejects.
+        for schedule in SCHEDULES
+            st, species = stepper(T, schedule, :immobile, rng)
+            step!(st, species, macro_dt(T))
+            mobile = H._empic_collection(st.inner).mobile
+            staged = deepcopy(st.species)
+            @test H._collisional_empic_require_fixed_rows(st, (; staged, mobile)) === nothing
+            staged[1].v[1][1] += one(T)
+            @test H._collisional_empic_require_fixed_rows(st, (; staged, mobile)) === nothing
+            staged[3].v[3][5] = T(1 // 1000)
+            changed = ArgumentError("Coulomb endpoint changed a fixed EMPIC population")
+            @test_throws changed H._collisional_empic_require_fixed_rows(st, (; staged, mobile))
         end
     end
 end
