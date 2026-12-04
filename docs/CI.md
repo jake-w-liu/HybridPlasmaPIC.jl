@@ -50,10 +50,12 @@ for the single-process package suite.
 **Physical-pencil models.** `models` runs `test/test_distributed_models_core.jl`
 (limit 45 min at 8 ranks, 30 min otherwise) and `models-extended` runs
 `test/test_distributed_models_extended.jl` at 2 and 4 ranks only (limit
-30 min): on the 4-vCPU runners 8 ranks are oversubscribed, and the
-collective-heavy mixed Hall controller then ran about 25 times slower per
-step. Setup gets 30 min on latest Julia or at 8 ranks, 20 min otherwise. Both files are MPI-only and are not in any package
-group. The core file builds charged electrostatic, electromagnetic and
+45 min; it took 30 min at 4 ranks on latest Julia, 16 of them in the
+collisional hybrid closure testset).
+On the 4-vCPU runners 8 ranks are oversubscribed, and the collective-heavy
+mixed Hall controller then ran about 25 times slower per step. Setup gets
+30 min on latest Julia or at 8 ranks, 20 min otherwise. Both files are
+MPI-only and are not in any package group. The core file builds charged electrostatic, electromagnetic and
 isothermal hybrid models and vacuum Maxwell fields on real PencilArrays. It
 checks that an invalid step or a corrupted rank file on one rank fails on
 every rank and leaves all state unchanged, save/load/continuation, a thin unequal-pencil
