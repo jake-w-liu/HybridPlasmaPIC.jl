@@ -7,6 +7,7 @@ const _MESParticle = _MES.ParticleSet{1,Float32,_MESF,_MESF,_MESF,_MESI,_MEST}
 const _MESBinding = Tuple{_MESF,_MESF,_MESF,_MESF,_MESF,_MESI,_MEST}
 const _MES_GRID_LIMIT = 1 << 23
 const _MES_PARTICLE_LIMIT = Int(typemax(Int32)) - 256
+const _MESShape = Union{_MES.CIC,_MES.TSC}
 
 struct _MetalESFields
     rho::_MESF
@@ -18,9 +19,10 @@ struct _MetalESMotion
     vx::_MESF
 end
 
-mutable struct _ResidentMetalES{C,D} <: _MES.MetalElectrostaticStepper
+mutable struct _ResidentMetalES{C,D,S<:_MESShape} <: _MES.MetalElectrostaticStepper
     const configuration::C
     const device::D
+    const shape::S
     const species::Vector{_MESParticle}
     counts::Vector{Int}
     binding::Vector{_MESBinding}
@@ -48,6 +50,13 @@ _mes_motion(n) = _MetalESMotion(_mes_float(n), _mes_float(n))
 _mes_arrays(f::_MetalESFields) = (f.rho, f.Ex)
 _mes_arrays(w::_MetalESMotion) = (w.x, w.vx)
 _mes_binding(ps::_MESParticle) = (only(ps.x), ps.v..., ps.weight, ps.id, ps.tag)
+_mes_shape_tag(::_MES.CIC) = :nodal_cic_face_top_hat
+_mes_shape_tag(::_MES.TSC) = :nodal_tsc_face_linear
+_mes_source_policy(::_MES.CIC) = :represented_endpoint_segment_impulse
+_mes_source_policy(::_MES.TSC) = :represented_endpoint_quadratic_cloud_impulse
+_mes_shape_kernels(::_MES.CIC) = (charge = _mes_charge!, drift = _mes_drift!, finish = _mes_finish!)
+_mes_shape_kernels(::_MES.TSC) =
+    (charge = _mes_tsc_charge!, drift = _mes_tsc_drift!, finish = _mes_tsc_finish!)
 
 function _mes_acquire(st; owner = "Metal electrostatic")
     Threads.atomic_cas!(st.busy, false, true) == false ||
@@ -134,6 +143,9 @@ function _mes_storage(st, species; bound = true)
             "Metal electrostatic host arithmetic requires nearest rounding and gradual underflow",
         ),
     )
+    st.configuration.shape === _mes_shape_tag(st.shape) &&
+        st.configuration.source_policy === _mes_source_policy(st.shape) ||
+        throw(ArgumentError("Metal electrostatic shape differs from its configured binding"))
     species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("Metal electrostatic requires its original ordered populations"))
     all(
@@ -238,12 +250,12 @@ function _MES.metal_electrostatic_stepper(n::Tuple, L::Tuple, species; kwargs...
 end
 
 """
-    metal_electrostatic_stepper(n, L, species; dt, background_charge=0)
+    metal_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC())
 
-Create a resident periodic D1/3V Float32 kinetic electrostatic solver. Nodal
-CIC charge supplies a work-efficient device Gauss prefix solve. Electric face
-gather and the actual longitudinal trajectory impulse use the matched
-piecewise-constant shape. See `docs/METAL_ELECTROSTATIC.md`.
+Create a resident periodic D1/3V Float32 kinetic electrostatic solver.
+Nodal CIC or TSC charge supplies a work-efficient device Gauss prefix solve.
+The electric face gather and trajectory impulse use the matched top-hat or
+linear face basis, respectively. See `docs/METAL_ELECTROSTATIC.md`.
 """
 function _MES.metal_electrostatic_stepper(
     n::Tuple,
@@ -251,11 +263,13 @@ function _MES.metal_electrostatic_stepper(
     species::AbstractVector;
     dt::Real,
     background_charge::Real = 0,
+    shape = _MES.CIC(),
 )
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float32 ||
         throw(ArgumentError("Metal electrostatic needs one integer count and Float32 length"))
     2 <= n[1] <= _MES_GRID_LIMIT ||
         throw(ArgumentError("Metal electrostatic grid exceeds its Float32 logical index range"))
+    shape isa _MESShape || throw(ArgumentError("Metal electrostatic supports CIC() or TSC()"))
     _metal_functional() || throw(ArgumentError("Metal electrostatic requires a functional device"))
     _MES._boris_accuracy_mode() || throw(
         ArgumentError("Metal electrostatic requires nearest host rounding and gradual underflow"),
@@ -294,16 +308,17 @@ function _MES.metal_electrostatic_stepper(
         scan_cells = padded,
         species = Tuple((ps.q, ps.m) for ps in owners),
         half_kick = phases,
-        shape = :nodal_cic_face_top_hat,
+        shape = _mes_shape_tag(shape),
         boundary = :periodic,
         field_policy = :blelloch_periodic_closed_prefix_zero_mean,
         motion_policy = :integer_velocity_verlet,
-        source_policy = :represented_endpoint_segment_impulse,
+        source_policy = _mes_source_policy(shape),
         arithmetic = :native_normal_or_zero,
     )
     st = _ResidentMetalES(
         configuration,
         dev,
+        shape,
         owners,
         counts,
         [_mes_binding(ps) for ps in owners],
@@ -377,10 +392,11 @@ end
 
 function _mes_solve!(st, field, positions, species)
     n, dx = only(st.configuration.n), only(st.configuration.dx)
+    charge = _mes_shape_kernels(st.shape).charge
     fill!(field.rho, st.configuration.background_charge)
     for (x, ps) in zip(positions, species)
         _mes_zero(ps.q) && continue
-        _mes_launch!(st, _mes_charge!, length(x), field.rho, x, ps.weight, ps.q, dx, n)
+        _mes_launch!(st, charge, length(x), field.rho, x, ps.weight, ps.q, dx, n)
     end
     _mes_launch!(st, _mes_validate_fields!, n, (field.rho,))
     return _mes_field_from_charge!(st, field.Ex, field.rho)
@@ -490,13 +506,14 @@ function _MES.step!(
             time > st.time || throw(ArgumentError("Metal electrostatic time must advance"))
             cfg = st.configuration
             L, dx, n = only(cfg.L), only(cfg.dx), only(cfg.n)
+            kernels = _mes_shape_kernels(st.shape)
             I = st.candidate_impulse
             fill!(I, 0.0f0)
             for (i, ps) in enumerate(species)
                 w = st.motion[i]
                 _mes_launch!(
                     st,
-                    _mes_drift!,
+                    kernels.drift,
                     length(ps.weight),
                     w.x,
                     w.vx,
@@ -518,7 +535,7 @@ function _MES.step!(
             for (i, w) in enumerate(st.motion)
                 _mes_launch!(
                     st,
-                    _mes_finish!,
+                    kernels.finish,
                     length(w.x),
                     w.vx,
                     w.x,
