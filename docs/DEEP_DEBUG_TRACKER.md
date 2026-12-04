@@ -120,8 +120,7 @@ The mixed-wall preflight reported 12 package-located checks on both
 runtimes for a possibly absent RNG captured by the axis loop. Minimum
 Julia also found an extra tuple conversion through the wall constructor.
 The repair dispatches deterministic and diffuse contacts before forming
-their axis loops and binds the normalized face pair type. Requalification
-is queued.
+their axis loops and binds the normalized face pair type.
 [Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
 The repair passed 286 existing assertions per runtime, with 85 whole-package
 JET findings on minimum Julia, 75 on latest and zero package-located
