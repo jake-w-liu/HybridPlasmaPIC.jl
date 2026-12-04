@@ -223,6 +223,13 @@ independent boundary coverage and nonnegative storage. Hosted import,
 equilibrium and restart checks remain due.
 [Annulus initialization](TOROIDAL_ANNULUS_HYBRID.md#imported-axisymmetric-magnetic-seed).
 
+Resident Metal Yee electromagnetics now offers TSC charge, staggered
+gathers and matched trajectory currents for all three electric
+components. Schema 2 binds the shape on raw and archive continuation.
+Source review covered stationary drift, chart ties, the periodic seam
+and final publication. Apple GPU compiler, runtime and restart evidence
+remain due. [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
