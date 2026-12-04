@@ -114,6 +114,7 @@ function _implicit_hybrid_advection_inverse(
     o = one(Complex{T})
     identity = (o, z, z, z, o, z, z, z, o)
     kzero = zero(Rational{BigInt})
+    padding = ntuple(_ -> kzero, Val(3 - D))
     order = LinearIndices(work.magnetic_inverse)
     has_pressure = !isempty(work.pressure_inverse)
     magnetic_active = pressure_active = false
@@ -121,7 +122,8 @@ function _implicit_hybrid_advection_inverse(
     for mode in CartesianIndices(work.magnetic_inverse)
         partner = CartesianIndex(ntuple(d -> mode[d] == 1 ? 1 : g.n[d] - mode[d] + 2, Val(D)))
         order[partner] < order[mode] && continue
-        k = ntuple(d -> d <= D ? axes_k[d][mode[d]] : kzero, Val(3))
+        physical = map(getindex, axes_k, Tuple(mode))
+        k = (physical..., padding...)
         magnetic, pressure = _implicit_hybrid_advective_mode(T, k, flow, guide, cap, identity)
         work.magnetic_inverse[mode] = magnetic
         work.magnetic_inverse[partner] = map(conj, magnetic)
