@@ -1077,6 +1077,13 @@ function _em_dyadic_bit_range(value::Rational{BigInt})
     return trailing_zeros(n) - shift, ndigits(n; base = 2) - 1 - shift
 end
 
+@inline function _em_dyadic_band_width(::Type{T}, n::Int) where {T}
+    ceil_log_n = 8sizeof(Int) - leading_zeros(n - 1)
+    # Reserve integer-sum headroom as well as overflow headroom. When the grid
+    # exceeds the mantissa's integer capacity even a one-bit band can round.
+    return max(1, precision(T) - ceil_log_n - 2)
+end
+
 # Exact signed digits preserve low bits such as those in floatmax(T)-tiny.
 # FFTW still rounds each transform; this is range protection, not an exact DFT.
 # Stream the occupied bands instead of retaining one array for every exponent.
@@ -1086,10 +1093,7 @@ function _em_dyadic_transform(
     inverse::Bool = false,
     meter = nothing,
 ) where {D,T}
-    ceil_log_n = 8sizeof(Int) - leading_zeros(length(values) - 1)
-    # Reserve integer-sum headroom as well as overflow headroom. When the grid
-    # exceeds the mantissa's integer capacity even a one-bit band can round.
-    width = max(1, precision(T) - ceil_log_n - 2)
+    width = _em_dyadic_band_width(T, length(values))
     lowest, highest = typemax(Int), typemin(Int)
     for value in values, component in (real(value), imag(value))
         bits = _em_dyadic_bit_range(component)
@@ -3127,19 +3131,28 @@ end
     return divisor >> trailing_zeros(divisor)
 end
 
-function _empic_current_inverse_factor(modes)
+function _empic_current_inverse_factor(modes, width::Int)
     largest = BigInt(1)
     for mode in modes, value in (real(mode), imag(mode))
         factor = _empic_current_odd_denominator(value)
         factor > largest && (largest = factor)
     end
     isone(largest) && return largest
-    # Do not build a common multiple of unrelated denominators. This
-    # inverse only admits a common factor already present in its input.
+    common = largest
+    limit = nothing
     for mode in modes, value in (real(mode), imag(mode))
-        iszero(rem(largest, _empic_current_odd_denominator(value))) || return nothing
+        factor = _empic_current_odd_denominator(value)
+        iszero(rem(common, factor)) && continue
+        # Odd scaling preserves the least binary place. This bound adds at
+        # most one band to the exponent window of scaling by the largest.
+        if limit === nothing
+            limit = largest << width
+        end
+        multiplier = div(factor, gcd(common, factor))
+        common <= div(limit, multiplier) || return nothing
+        common *= multiplier
     end
-    return largest
+    return common
 end
 
 function _empic_current_range_forward(values, g::FourierGrid{D}, meter) where {D}
@@ -3181,7 +3194,8 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, 
         _empic_current_mode!(currents, k, density, divisor, I, dc)
     end
 
-    factors = map(_empic_current_inverse_factor, currents)
+    width = _em_dyadic_band_width(T, length(density))
+    factors = map(modes -> _empic_current_inverse_factor(modes, width), currents)
     factors isa NTuple{3,BigInt} || return nothing
     return map(currents, factors) do modes, common
         if all(I -> I == dc || iszero(modes[I]), CartesianIndices(modes))

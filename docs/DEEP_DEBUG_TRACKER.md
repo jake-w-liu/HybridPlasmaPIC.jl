@@ -143,11 +143,11 @@ Schemas 39–41 bind the positive heat update and regrid replay. Uniform-field
 comparison, mixed-leaf transport, restart and cost measurements remain open.
 [Adaptive electron heat](ADAPTIVE_YEE_HYBRID_PIC.md).
 
-The first heat source check on Julia 1.13.4 reported one package-located
-finding. The compiler could route the aligned stencil through the fixed and
+The first heat source check reported one package-located finding on Julia
+1.12.7 and 1.13.4. The compiler could route the aligned stencil through the fixed and
 Spitzer exchange enumerator. The repaired method explicitly accepts those
 two stencil types and keeps the aligned policy on its magnetic-field method.
-[Compiler diagnostic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694/job/144748255835).
+[Compiler diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694) · [Repair checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
@@ -528,8 +528,10 @@ and worktree metadata are under
 `.hpic-worktree-archive/tps-scratch-manifests-20261204/`. The receipt records
 their source revisions and manifest hashes in
 `workspace-cleanup/retired-tps-scratch-manifest-checkouts-20261204.jsonl`.
-Another 23 local checkouts whose commits are reachable from `main` were
-retired after preserving their only local files and Git metadata in
+Another 26 local checkouts were retired after preserving their only local
+files and Git metadata. Of these, 23 are reachable from `main`. The other
+three matched the integrated gyrokinetic declaration, resident CUDA path
+or whistler allocation checks. Their recovery files are under
 `.hpic-worktree-archive/integrated-manifest-recovery-20261204/`. See
 `workspace-cleanup/retired-integrated-manifest-checkouts-20261204.jsonl`.
 
@@ -2255,7 +2257,7 @@ performance review. “Pending” means no current-run completion claim.
 | PIC-003 | Raw spectral curl and half intervals lose representable complete Maxwell updates | Pushed (`8e7d5be`) | Scaled derivative bands and original timestep operands cover magnetic priming/centering/advancement and electric updates. Both Julia versions pass 19,765 complete EM assertions; all 54 concrete compiler signatures have zero reports, package count matches baseline 26. All 64 ordinary states and allocations remain exact; exceptional measured steps allocate 36,040–1,359,512 B. Shared-machine timings are mixed, including specialized 1D vacuum CPU increases of 11.6–18.2%. [Evidence and limits](EMPIC_RANGE_PLAN.md). |
 | PIC-004 | Squared finite wavenumbers erase nonzero Poisson/Gauss projections | Pushed (`4f4fec4`) | Shared complete-expression projection preserves finite Fourier results and exact null classification. Both Julia versions pass 27,434 ES/EM assertions; 108 concrete JET signatures each are clean, package reports match the baseline, and 146 ordinary state/allocation comparisons pass. Local vacuum timing costs remain visible; FFT/density boundaries are separate PIC-005 work. [Scope, costs and evidence](EMPIC_RANGE_PLAN.md). |
 | GYRO-005 | Ring phase, geometry and sample accumulation lose finite results | Pushed (`de6151d`) | VERIFIED: the Float16 constant-one mean becomes 0.5 at 8,192 samples and zero at 70,000; 12,000 points overflow the phase. Complete geometry and streaming certified accumulation pass 268,187 assertions on each Julia version. All 118 concrete JET calls per version have zero reports; the package gate retains 24. Ordinary calls remain 0 B but measured paired latency is 3.78–20× slower; optimization remains open. [Evidence and performance plan](GYRO_RING_PLAN.md). |
-| PIC-005 | Density subtraction, FFT materialization and standalone residual arithmetic lose finite continuity results | Diagnostic range repair pushed (`1214234`); bounded current correction staged | Both Julia versions pass 29,113 final EM/EM1D/IO assertions, 33 concrete compiler checks and bitwise ordinary/allocation comparisons. Package findings match baseline. The staged correction retains original densities and projected coefficients through the bounded inverse domain. Direct hosted qualification, unrelated odd denominators and severe arbitrary-grid cancellation remain open. [Pipeline scope](EMPIC_RANGE_PLAN.md); [diagnostic contract, resources and remaining limits](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md). |
+| PIC-005 | Density subtraction, FFT materialization and standalone residual arithmetic lose finite continuity results | Diagnostic range repair pushed (`1214234`); bounded current correction staged | Both Julia versions pass 29,113 final EM/EM1D/IO assertions, 33 concrete compiler checks and bitwise ordinary/allocation comparisons. Package findings match baseline. The staged correction retains original densities and projected coefficients through the bounded inverse domain. The staged inverse admits an exact common odd denominator within one additional potential binary band. Direct hosted qualification, spectra outside that bound and severe arbitrary-grid cancellation remain open. [Pipeline scope](EMPIC_RANGE_PLAN.md); [diagnostic contract, resources and remaining limits](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md). |
 | PIC-006 | Legacy transverse Nyquist subtraction overflows or loses subnormal means | Pushed (`b73abfe`); GitHub green | Both runtimes reproduce 68 range witnesses. The final source adds complex compatibility controls and passes 1,090 focused/resource/concurrency assertions. Final combined quality passes 14,100/version, with complete concrete/package reports matching unchanged source. Final complete EM/EM1D/checkpoint integration passes 29,473/version. Exact-revision GitHub CI passes 369,711/369,712 assertions plus formatting and all MPI ranks. [Contract and costs](EMPIC_NYQUIST_RANGE_PLAN.md). |
 | PIC-007 | Legacy longitudinal current narrows the first modal quotient before completing it | Pushed (`7b50b51`); all six exact-SHA CI jobs green | Both runtimes pass 37,916 complete EM assertions, six concrete compiler checks, unchanged complete compiler trees, 40 ordinary resource profiles and 16 exceptional profiles. [Scope and evidence](EMPIC_LEGACY_CURRENT_MODE_PLAN.md). |
 | PERF-003 | Ordinary gyro ring points repeat complete expansion work | Pushed (`bc7e209`) | Cached lossless alignment and compensated phase products retain fallback and exact sample-mean behavior. Both Julia versions pass 269,015 regressions and 70,308 independent geometry checks; 124 concrete calls per version have zero reports, package count stays 24 on 1.12. Measured default 16-point time falls 18–37%, retaining 0 B; three-point/fallback results are mixed and compilation costs rise. [Evidence and limits](GYRO_RING_PLAN.md). |
