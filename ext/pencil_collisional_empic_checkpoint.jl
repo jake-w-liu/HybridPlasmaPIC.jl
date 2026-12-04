@@ -91,7 +91,8 @@ Collectively publish one checksummed generation containing complete E/B/J/rho en
 ordered rank-owned particles and the completed clock and half phase. The
 generation also records the stock rank RNG or the global collision seed and
 epoch. The nested physical record binds the chosen CIC or TSC shape.
-Use an initialized boundary and matching fixed configuration.
+Variable stepping additionally retains the exact elapsed source time and
+actual last interval. Use an initialized boundary and matching configuration.
 Shared filesystem/exclusive access and trusted Serialization are required. Earlier
 failures preserve the prior manifest; superseded cleanup can report a usable new
 checkpoint. Use a new directory when publishing after a changed-layout restore.
@@ -297,12 +298,14 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         _pencil_pic_charges(st.inner, saved.inner.particles, context)
         repartition &&
             _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
-        # Every fixed stock buffer size and ordinary replacement is prepared;
-        # no validation, allocation, resize, normalization or arithmetic follows.
+        elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
+        # Every fixed stock buffer size and ordinary replacement is prepared.
+        # Only stock copies and typed stores follow.
         _pencil_collision_restore_rng!(st, saved.rng)
         _pencil_empic_restore_prepared!(st.inner, saved.inner)
         st.source_time = saved.source_time
         st.source_count = saved.source_count
+        st.source_elapsed = elapsed
         st.collision_epoch = saved.collision_epoch
         st.phase = :ready
         st

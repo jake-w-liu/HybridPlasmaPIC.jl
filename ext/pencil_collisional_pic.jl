@@ -397,7 +397,60 @@ function _pencil_collision_incoming_configuration(st, inner, logs, rng)
     return nothing
 end
 
-# Common fixed-collision payload metadata; family tags/inner schemas stay explicit.
+function _pencil_collision_validate_elapsed(
+    st,
+    elapsed,
+    time::T,
+    count,
+    interval,
+) where {T}
+    Q = HybridPlasmaPIC._exact_rational
+    elapsed isa Rational{BigInt} &&
+        0 < denominator(elapsed) <= denominator(Q(nextfloat(zero(T)))) &&
+        ispow2(denominator(elapsed)) &&
+        isequal(time, HybridPlasmaPIC._from_exact(T, elapsed)) ||
+        throw(ArgumentError("Pencil collisional PIC exact time differs from its public clock"))
+    if iszero(count)
+        iszero(elapsed) ||
+            throw(ArgumentError("unstepped Pencil collisional PIC requires zero exact time"))
+        return nothing
+    end
+    minimum = 2 * floatmin(T)
+    minimum <= interval <= st.dt ||
+        throw(ArgumentError("Pencil collisional PIC last interval is outside its resolved cap"))
+    before = elapsed - Q(interval)
+    (count - 1) * Q(minimum) <= before <= (count - 1) * Q(st.dt) &&
+        HybridPlasmaPIC._from_exact(T, before) < time ||
+        throw(ArgumentError("Pencil collisional PIC last exact interval or source count differs"))
+    return nothing
+end
+
+function _pencil_collision_step_clock(st, dt, ::Type{T}, context) where {T}
+    dt isa Real || throw(ArgumentError("$context dt must be real"))
+    h = HybridPlasmaPIC._require_resolved_dt(
+        context,
+        HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = context),
+    )
+    if HybridPlasmaPIC._particle_stored_zero(h)
+        iszero(dt) || throw(ArgumentError("$context nonzero dt must survive conversion"))
+        return h, st.source_time, st.source_count, st.source_elapsed
+    end
+    if st.step_policy === :fixed
+        isequal(h, st.dt) || throw(ArgumentError("$context requires its fixed dt"))
+        time, count = HybridPlasmaPIC._validated_step_clock(st.source_time, st.source_count, h)
+        elapsed = st.source_elapsed
+    else
+        0 < h <= st.dt || throw(ArgumentError("$context interval exceeds its dt cap"))
+        elapsed = st.source_elapsed + HybridPlasmaPIC._exact_rational(h)
+        time = HybridPlasmaPIC._from_exact(T, elapsed)
+        isfinite(time) || throw(ArgumentError("$context time is not representable"))
+        count = Base.checked_add(st.source_count, 1)
+    end
+    time > st.source_time || throw(ArgumentError("$context time must advance"))
+    return h, time, count, elapsed
+end
+
+# Common collision payload metadata; family tags and inner schemas stay explicit.
 function _pencil_collision_checkpoint_config(st, inner_config, model)
     config = (
         schema = 1,
@@ -415,14 +468,24 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
         rng_algorithm = typeof(st.rng),
         runtime = HybridPlasmaPIC._collisional_runtime(),
     )
-    st.collision_seed === nothing && return config
+    if st.collision_seed !== nothing
+        config = merge(
+            config,
+            (
+                schema = 2,
+                rng_algorithm = _PENCIL_GLOBAL_COLLISION_POLICY,
+                collision_seed = st.collision_seed,
+                collision_order_policy = :positive_weight_id_order_v1,
+            ),
+        )
+    end
+    st.step_policy === :fixed && return config
     return merge(
         config,
         (
-            schema = 2,
-            rng_algorithm = _PENCIL_GLOBAL_COLLISION_POLICY,
-            collision_seed = st.collision_seed,
-            collision_order_policy = :positive_weight_id_order_v1,
+            schema = config.schema + 2,
+            step_policy = :variable,
+            clock_policy = :exact_accumulated_intervals_v1,
         ),
     )
 end
@@ -438,12 +501,22 @@ function _pencil_collision_checkpoint_phase(st)
         source_time = st.source_time,
         source_count = st.source_count,
     )
-    st.collision_seed === nothing && return phase
-    return merge(phase, (collision_epoch = st.collision_epoch,))
+    if st.collision_seed !== nothing
+        phase = merge(phase, (collision_epoch = st.collision_epoch,))
+    end
+    st.step_policy === :fixed && return phase
+    return merge(phase, (source_elapsed = deepcopy(st.source_elapsed),))
 end
 
-_pencil_collision_phase_fields(st, fields) =
-    st.collision_seed === nothing ? fields : (fields..., :collision_epoch)
+function _pencil_collision_phase_fields(st, fields)
+    if st.collision_seed !== nothing
+        fields = (fields..., :collision_epoch)
+    end
+    return st.step_policy === :fixed ? fields : (fields..., :source_elapsed)
+end
+
+_pencil_collision_checkpoint_elapsed(st, record) =
+    st.step_policy === :variable ? deepcopy(record.source_elapsed) : zero(Rational{BigInt})
 
 _pencil_collision_rank_rng_payload(st) = st.rng === nothing ? (;) : (rng = deepcopy(st.rng),)
 
@@ -605,9 +678,16 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
     return _pencil_collision_checkpoint_clock(st, record)
 end
 
-_pencil_collision_checkpoint_clock(st, record) = _pencil_collision_checkpoint_fixed_clock(st, record)
-
-function _pencil_collision_checkpoint_fixed_clock(st, record)
+function _pencil_collision_checkpoint_clock(st, record)
+    if st.step_policy === :variable
+        return _pencil_collision_validate_elapsed(
+            st,
+            record.source_elapsed,
+            record.source_time,
+            record.source_count,
+            record.last_dt,
+        )
+    end
     (record.step == 0 || isequal(record.last_dt, st.dt)) ||
         throw(ArgumentError("Pencil collisional PIC checkpoint fixed interval differs"))
     if st.collision_seed !== nothing

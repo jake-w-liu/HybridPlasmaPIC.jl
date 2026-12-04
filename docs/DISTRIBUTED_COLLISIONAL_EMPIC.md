@@ -8,16 +8,19 @@ general source/collision, schedule or backend composition.
 
 Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls
 `distributed_collisional_empic(inner, species; dt, rng, coulomb_log, epsilon0,
-weight_to_number, u_floor=1e-3)` on its actual `distributed_empic` model. The returned
+weight_to_number, u_floor=1e-3, step_policy=:fixed)` on its actual
+`distributed_empic` model. The returned
 extension-owned `DistributedCollisionalEMPIC` supports collective
 `init!(state,species)`, `step!(state,species,dt)`,
 `electromagnetic_diagnostics(state,species)`, `save_mpi_checkpoint(dir,state)` and
 `load_mpi_checkpoint!(state,dir)`. For the optional `collision_seed` and its
 rank-independent collision draw keys, see the [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
 
-The scope is fully periodic 3D CPU Float32/64, all-mobile nonrelativistic CIC or
-TSC and one common fixed positive resolved particle/field interval, strictly
-below the inner spectral Maxwell CFL. Choose `shape=TSC()` on the inner
+The scope is fully periodic 3D CPU Float32/64 and all-mobile nonrelativistic
+CIC or TSC. In the default fixed policy, every positive step uses exactly
+`dt`. With `step_policy=:variable`, each positive resolved step can use an
+interval up to `dt`. The constructor bound is strictly below the inner
+spectral Maxwell CFL in both policies. Choose `shape=TSC()` on the inner
 `distributed_empic` to use triangular-shaped cloud gather, charge deposition
 and drift-midpoint current deposition. The default is `CIC()`.
 Use zero background, `neutrality=:require`, explicit
@@ -35,7 +38,8 @@ energy in stored particle units carries its inverse. Equality retains the existi
 unit coefficients. Canonical collisions use the original resolved factors and
 global cell widths; arbitrary PlasmaUnits collision normalization need not satisfy
 this electromagnetic solver's admitted units. The scalar/symmetric matrix Coulomb
-logs, u_floor, c/grid/source configuration and h are fixed. Nearest rounding and
+logs, u_floor, c/grid/source configuration, step policy and `dt` bound are
+fixed. Nearest rounding and
 gradual underflow are required without changing the caller's mode.
 
 ## Carried histories and collision ownership
@@ -49,9 +53,15 @@ velocities; it does not undo an old half phase or supply an injection current.
 
 Every positive step first completes the canonical private EM prime/Boris/drift,
 raw midpoint current, represented continuity correction and Maxwell candidate.
-E and positions reach the new integer time; B and velocities retain the nominal
-negative half-interval offset. Local Coulomb then scatters these carried-half
-velocities at the **new positions** over h. This declared field-then-collision
+The first step primes B and velocity from full time using the current interval
+`h`. After priming, the magnetic gather is centered using the previous interval
+`h_prev/2`. The particle kick and the carried magnetic update span
+`h_prev/2 + h/2`. The drift, matched midpoint-current construction,
+continuity correction and electric update use `h`. Both CIC and TSC retain
+their existing gather and deposition shapes through these stages.
+E and positions reach the new integer time. B and velocities retain the
+nominal offset `-h/2` from that boundary. Local Coulomb scatters these
+carried-half velocities at the **new positions** over `h`. This declared field-then-collision
 first-order Lie split is not synchronized full-time scattering or a symmetric
 split, and supplies no general temporal-accuracy or exact discrete energy theorem.
 
@@ -66,6 +76,12 @@ phase offsets and original/grid charge/volume/resolved residual ledgers, with sp
 and source-clock metadata. They neither synchronize velocities nor imply exact
 energy, momentum, continuity or Gauss storage. Unequal macro-weights inherit
 conservation in expectation; equal-weight pair conservation is limited by rounding.
+
+Variable stepping sums accepted represented intervals exactly and rounds
+the sum once for the field and public source clock at each completed
+boundary. Each accepted call must advance that clock. Diagnostics include
+the exact sum as `exact_source_time` and the latest interval as
+`collision_last_duration`.
 
 Bins cover each rank's actual owned logical cell ranges, independent of parent
 array permutation. The canonical periodic collision floor and original global dx
@@ -107,8 +123,12 @@ new-position/carried-half and canonical-owned-cell policies. One checksummed
 generation stores complete nested EM physical state (eleven fields, full ordered
 particle leaves/provenance/qm and actual initialized/primed/last_dt/time/step), fixed
 configuration/normalization/logs/source ledger and the **full per-rank live RNG**.
-The global-cell policy uses payload schema 2. The nested physical record binds
-the shape and nonrelativistic mover using EM schema 1 for CIC or schema 3 for TSC.
+Fixed stepping with a global-cell stream uses payload schema 2. Variable
+stepping uses schema 3 with stock RNGs and schema 4 with the global stream.
+These schemas retain the exact elapsed sum and the last interval. Restore
+checks the dyadic sum, interval cap, count bounds, public clock and preceding
+boundary progress. The nested physical record binds the shape and
+nonrelativistic mover using EM schema 1 for CIC or schema 3 for TSC.
 It is not an independent EM checkpoint plus an RNG sidecar. Candidate RNG, derived
 count caches, collision/midpoint/FFT work, plans and communicator are omitted.
 
@@ -130,7 +150,8 @@ checkpoint. Stock RNG checkpoints require the saved layout. The global-cell
 policy supports an explicit changed-layout restore. Both restores require
 the saved shape and complete canonical collision cells on the restored owners. Crash durability,
 serial-layout bit identity and cross-runtime continuation remain outside this
-scope. [Global-cell restore](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#restore-onto-a-different-pencil-layout)
+scope. Variable-interval field/current references, rollback and both restart
+layouts still require MPI execution. [Global-cell restore](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#restore-onto-a-different-pencil-layout)
 
 Shared collision/RNG/
 generation owners also serve the [collisional ES family](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md);

@@ -8,44 +8,11 @@ const _PENCIL_CES_POLICY = (
 )
 const _PENCIL_CES_PHASE = (_PENCIL_ES_CHECKPOINT_PHASE..., :phase, :source_time, :source_count)
 
-function _pencil_ces_checkpoint_config(st, nranks)
-    fixed = _pencil_collision_checkpoint_config(
-        st,
-        _pencil_es_checkpoint_config(st.inner, nranks; allow_tsc = true),
-        :distributed_collisional_espic,
-    )
-    st.step_policy === :fixed && return fixed
-    return merge(
-        fixed,
-        (
-            schema = fixed.schema + 2,
-            step_policy = :variable,
-            clock_policy = :exact_accumulated_intervals_v1,
-        ),
-    )
-end
-
-function _pencil_ces_checkpoint_phase(st)
-    phase = _pencil_collision_checkpoint_phase(st)
-    st.step_policy === :fixed && return phase
-    return merge(phase, (source_elapsed = deepcopy(st.source_elapsed),))
-end
-
-function _pencil_ces_phase_fields(st)
-    fields = _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
-    return st.step_policy === :fixed ? fields : (fields..., :source_elapsed)
-end
-
-function _pencil_collision_checkpoint_clock(st::DistributedCollisionalElectrostaticPIC, record)
-    st.step_policy === :fixed && return _pencil_collision_checkpoint_fixed_clock(st, record)
-    return _pencil_ces_validate_elapsed(
-        st,
-        record.source_elapsed,
-        record.source_time,
-        record.source_count,
-        record.last_dt,
-    )
-end
+_pencil_ces_checkpoint_config(st, nranks) = _pencil_collision_checkpoint_config(
+    st,
+    _pencil_es_checkpoint_config(st.inner, nranks; allow_tsc = true),
+    :distributed_collisional_espic,
+)
 
 function _pencil_ces_checkpoint_agreement(st, dir, nranks, context; repartition = false)
     return _agree_configuration(st.g.fft.comm, context) do
@@ -76,7 +43,7 @@ function _pencil_ces_manifest(path, st, nranks; repartition = false)
         record,
         (
             keys(configuration)...,
-            _pencil_ces_phase_fields(st)...,
+            _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)...,
             :generation,
             :rank_files,
             :rank_sha256,
@@ -137,7 +104,7 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, st::DistributedCollisionalElec
         _pencil_pic_charges(st.inner, st.species, context)
         state, phase =
             HybridPlasmaPIC._mpi_collective_stage(comm, context, "complete snapshot preparation") do
-                phase = _pencil_ces_checkpoint_phase(st)
+                phase = _pencil_collision_checkpoint_phase(st)
                 state = merge(
                     common,
                     phase,
@@ -204,7 +171,7 @@ end
 
 function _pencil_ces_prepare_rank(state, manifest, st, rank, nranks)
     config = _pencil_ces_checkpoint_config(st, nranks)
-    phases = _pencil_ces_phase_fields(st)
+    phases = _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
     _pencil_collision_rank_envelope(state, manifest, st, rank, config, phases)
     _pencil_es_checkpoint_keys(
         state.inner,
@@ -294,7 +261,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
             )
             if repartition
                 source = merge(config, (inner_config = manifest.inner_config,))
-                phases = _pencil_ces_phase_fields(st)
+                phases = _pencil_collision_phase_fields(st, _PENCIL_CES_PHASE)
                 return _pencil_collision_repartition(
                     st,
                     manifest,
@@ -320,8 +287,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         _pencil_pic_charges(st.inner, saved.inner.particles, context)
         repartition &&
             _pencil_collision_check_repartition_moments(comm, saved.moment_delta, context)
-        elapsed =
-            st.step_policy === :variable ? deepcopy(manifest.source_elapsed) : zero(Rational{BigInt})
+        elapsed = _pencil_collision_checkpoint_elapsed(st, manifest)
         # Every fixed stock buffer size and ordinary replacement is prepared;
         # no validation, allocation, resize, normalization or arithmetic follows.
         _pencil_collision_restore_rng!(st, saved.rng)
