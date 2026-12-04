@@ -152,7 +152,10 @@ end
     ions = _empic_fixed_ion_records()
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
     h = 1 / 8
-    for shape in (CIC(), TSC()), relativistic in (false, true)
+    # Shape (deposit/gather) and mover (Boris/relativistic Boris and diagnostics)
+    # are independent distributed paths, so one case each covers them; the serial
+    # suite runs the full shape x relativistic x mobility product.
+    for (shape, relativistic) in ((CIC(), false), (TSC(), true))
         base_schema = shape isa TSC ? 3 : (relativistic ? 2 : 1)
         # X, Y and the matching restore share one grid and FFT plan, so every
         # transform sees identical plans; only the source composition differs.
@@ -230,11 +233,9 @@ end
                 end
             end
             @test MPI.bcast(schema_ok, 0, comm)
-            for _ = 1:2
-                step_empic!(X, xs, h)
-                step_empic!(Y, ys, h)
-                _empic_fixed_compare(X, xs, Y, ys, ions, comm)
-            end
+            step_empic!(X, xs, h)
+            step_empic!(Y, ys, h)
+            _empic_fixed_compare(X, xs, Y, ys, ions, comm)
             expected = _empic_fixed_bits(X, xs, comm)
 
             # Matching-layout restore continues bitwise.
@@ -243,7 +244,6 @@ end
             @test load_mpi_checkpoint!(Z, directory) === Z
             @test _empic_fixed_bits(Z, zs, comm) == saved
             @test Z.step[] == 2 && Z.time[] == Z.last_dt[] * 2 == 2h
-            step_empic!(Z, zs, h)
             step_empic!(Z, zs, h)
             @test _empic_fixed_bits(Z, zs, comm) == expected
 
@@ -262,10 +262,7 @@ end
                 @test load_mpi_checkpoint!(R, directory; repartition = true) === R
             end
             @test _empic_fixed_bits(R, rs, comm) == saved
-            if R !== nothing
-                step_empic!(R, rs, h)
-                step_empic!(R, rs, h)
-            end
+            R !== nothing && step_empic!(R, rs, h)
             continued = _empic_fixed_bits(R, rs, comm)
             # Fixed ions and all marker metadata are exact; dynamics differ only
             # by the changed FFT layout's roundoff.

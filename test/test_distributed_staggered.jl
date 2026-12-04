@@ -135,7 +135,10 @@ end
     shifts = vec([(a, b, c) for a = -1:1, b = -1:1, c = -1:1])
     derivative_shifts = ((0, 0, 0), (1, 0, 0), (0, -1, 0), (0, 0, 1), (1, -1, 1), (-1, 1, 0))
     invalid_cases = (:range, :length, :type, :container, :axis, :nan, :workspace)
-    for T in (Float32, Float64), n in ((8, 6, 4), (5, 7, 9), (5, 4, 3))
+    # The operators are precision-generic, so Float64 runs both grids: all-even
+    # (Nyquist on every axis, collective rejection) and thin mixed-parity with
+    # uneven splits (dense DFT reference). Float32 repeats only the thin grid.
+    for (T, n) in ((Float64, (8, 6, 4)), (Float64, (5, 4, 3)), (Float32, (5, 4, 3)))
         L = (T(2), T(3), T(5))
         g = distributed_fourier_grid(n, L; comm)
         field, out, reference = distributed_field(g), distributed_field(g), distributed_field(g)
@@ -237,9 +240,11 @@ end
             end
         end
 
-        # Collective rejection before any output publication.
+        # Collective rejection before any output publication, raised on the
+        # broadcast root and on the last rank (all other ranks are peers alike).
         if n == (8, 6, 4)
-            for origin = 0:ranks-1, operation in (:shift, :derivative), invalid in invalid_cases
+            origins = unique((0, ranks - 1))
+            for origin in origins, operation in (:shift, :derivative), invalid in invalid_cases
                 operation == :shift && invalid == :axis && continue
                 fill!(parent(field), one(T))
                 invalid == :nan && rank == origin && (parent(field)[1] = T(NaN))

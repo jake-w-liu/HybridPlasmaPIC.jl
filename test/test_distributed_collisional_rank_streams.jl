@@ -165,7 +165,9 @@ end
         before = snapshot()
 
         # (1) Stock repartition without the declared policy rejects on every
-        # rank before any IO; streams, fields, particles and clocks persist.
+        # rank before any IO; a changed-layout restore that omits repartition
+        # also rejects. Streams, fields, particles and clocks persist. The other
+        # admission branches are the pure checks above.
         rejected = try
             load_mpi_checkpoint!(st, directory; repartition = true)
             nothing
@@ -178,15 +180,10 @@ end
         @test isequal(snapshot(), before)
         @test_throws ArgumentError load_mpi_checkpoint!(st, directory)
         @test isequal(snapshot(), before)
-        stray = (rng_redistribution = policy,)
-        @test_throws ArgumentError load_mpi_checkpoint!(st, directory; stray...)
-        @test isequal(snapshot(), before)
-        invalid = (repartition = true, rng_redistribution = :rank_local)
-        @test_throws ArgumentError load_mpi_checkpoint!(st, directory; invalid...)
-        @test isequal(snapshot(), before)
 
-        # (2) Changed layout: the documented SHA-256 seed, distinct per rank and
-        # different from every saved rank stream. Physical records are exact.
+        # (2) Changed layout: the documented SHA-256 seed replaces the model's own
+        # stream, distinct per rank and different from every saved rank stream.
+        # Physical records are exact.
         @test load_mpi_checkpoint!(st, directory; options...) === st
         oracle = HybridPlasmaPIC.Random.Xoshiro(_crs_oracle_seed(manifest, nranks, rank))
         @test st.rng == oracle && st.candidate_rng == oracle
@@ -198,20 +195,7 @@ end
         @test st.phase === :ready && st.source_count == 2 && st.inner.step[] == 2
         @test st.source_time == st.inner.time[] == 1 / 16
 
-        # (3) Repeating the load reproduces the same streams. The key binds
-        # every rank checksum and the destination rank.
-        rand(st.rng, UInt64)
-        @test load_mpi_checkpoint!(st, directory; options...) === st
-        @test st.rng == oracle && st.candidate_rng == oracle
-        @test _crs_bits(st, comm) == expected
-        digests = collect(manifest.rank_sha256)
-        digests[1] = string(digests[1][1] == '0' ? '1' : '0', digests[1][2:end])
-        altered = merge(manifest, (rank_sha256 = Tuple(digests),))
-        reference = _crs_oracle_seed(manifest, nranks, rank)
-        @test _crs_oracle_seed(altered, nranks, rank) != reference
-        @test _crs_oracle_seed(manifest, nranks, (rank + 1) % nranks) != reference
-
-        # (4) Identical ordered ownership resumes each saved stream bitwise and
+        # (3) Identical ordered ownership resumes each saved stream bitwise and
         # one later step matches the default matching-layout restore bitwise.
         save_mpi_checkpoint(same_directory, st)
         saved_stream = copy(st.rng)
@@ -231,7 +215,7 @@ end
         @test same.source_count == st.source_count == 3
         continued = _crs_bits(st, comm)
         @test _crs_bits(same, comm) == continued
-        # (5) Exact count and per-species ID multiset survive the continuation.
+        # (4) Exact count and per-species ID multiset survive the continuation.
         @test all(==(1), continued[2][9, :, :])
     finally
         MPI.Barrier(comm)

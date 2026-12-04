@@ -101,17 +101,24 @@ end
 const _CHY_COLLISION_KEYS = (:split_policy, :source_time, :source_count, :collision_stream)
 _chy_ledger(st) = (st.phase, st.source_time, st.source_count, st.collision_epoch)
 
-Base.@nospecializeinfer function _chy_composition(@nospecialize(physics), family, schema)
+# Each closure checks its schema identity, one active step against the bare
+# twin and a same-layout restart, which binds the closure's carried pressure
+# history. `wrapper` adds the closure-independent wrapper checks once: zero-log
+# parity with the bare twin, and duplicate-ID rollback and retry.
+Base.@nospecializeinfer function _chy_composition(
+    grid,
+    @nospecialize(physics),
+    family,
+    schema;
+    wrapper::Bool,
+)
     comm = MPI.COMM_WORLD
     rank, nranks = MPI.Comm_rank(comm), MPI.Comm_size(comm)
     ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
     h = 1 / 32
-    grid = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)
     bare_species = _chy_species(comm)
-    zero_species = _chy_species(comm)
     active_species = _chy_species(comm)
     bare = _chy_model(grid, physics, bare_species, nothing)
-    zero_log = _chy_model(grid, physics, zero_species, 0.0)
     active = _chy_model(grid, physics, active_species, 2.0)
 
     config = ext._pencil_hybrid_checkpoint_config(active.inner, nranks, active)
@@ -120,18 +127,13 @@ Base.@nospecializeinfer function _chy_composition(@nospecialize(physics), family
     @test config.composed_model === family && config.composed_schema == schema
 
     @test init!(bare, bare_species) === bare
-    @test init!(zero_log, zero_species) === zero_log
     @test init!(active, active_species) === active
-    reference = _chy_bits(bare, bare_species, comm)
-    @test _chy_bits(zero_log.inner, zero_species, comm) == reference
-    @test _chy_bits(active.inner, active_species, comm) == reference
+    @test _chy_bits(active.inner, active_species, comm) == _chy_bits(bare, bare_species, comm)
 
-    # (a) zero-log parity and (b) one active step against the bare twin.
+    # One active step against the bare twin.
     @test step!(bare, bare_species, h; NB = 2) === bare
-    @test step!(zero_log, zero_species, h; NB = 2) === zero_log
     @test step!(active, active_species, h; NB = 2) === active
     reference = _chy_bits(bare, bare_species, comm)
-    @test _chy_bits(zero_log.inner, zero_species, comm) == reference
     saved = _chy_bits(active.inner, active_species, comm)
     @test all(==(1), reference[2][9, :])
     @test saved[1][:, :, :, 1:3] == reference[1][:, :, :, 1:3]
@@ -139,10 +141,7 @@ Base.@nospecializeinfer function _chy_composition(@nospecialize(physics), family
     @test saved[2][[1, 2, 3, 7, 8, 9], :] == reference[2][[1, 2, 3, 7, 8, 9], :]
     @test saved[2][4:6, :] != reference[2][4:6, :]
     bare_report = hybrid_diagnostics(bare, bare_species)
-    zero_report = hybrid_diagnostics(zero_log, zero_species)
     active_report = hybrid_diagnostics(active, active_species)
-    stripped = Base.structdiff(zero_report, NamedTuple{_CHY_COLLISION_KEYS})
-    @test isequal(stripped, bare_report)
     @test isequal(active_report.electron_thermal, bare_report.electron_thermal)
     @test active_report.source_time == h && active_report.source_count == 1
     @test active_report.collision_stream.epoch == 0
@@ -151,14 +150,24 @@ Base.@nospecializeinfer function _chy_composition(@nospecialize(physics), family
     @test counts == oracle_counts == fill(2, 64)
     @test maximum(abs, sums .- oracle) <= 64eps(Float64) * max(1, maximum(abs, oracle))
 
+    if wrapper
+        # With every Coulomb log zero the composition is the bare step bitwise
+        # and reports only the extra collision keys.
+        zero_species = _chy_species(comm)
+        zero_log = _chy_model(grid, physics, zero_species, 0.0)
+        @test init!(zero_log, zero_species) === zero_log
+        @test step!(zero_log, zero_species, h; NB = 2) === zero_log
+        @test _chy_bits(zero_log.inner, zero_species, comm) == reference
+        zero_report = hybrid_diagnostics(zero_log, zero_species)
+        stripped = Base.structdiff(zero_report, NamedTuple{_CHY_COLLISION_KEYS})
+        @test isequal(stripped, bare_report)
+    end
+
     directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
     try
-        # (c) restart continuation through the fixed-interval checkpoint clock.
+        # Restart continuation through the fixed-interval checkpoint clock.
         @test isfile(save_mpi_checkpoint(directory, active))
-        @test step!(bare, bare_species, h; NB = 2) === bare
-        @test step!(zero_log, zero_species, h; NB = 2) === zero_log
         @test step!(active, active_species, h; NB = 2) === active
-        @test _chy_bits(zero_log.inner, zero_species, comm) == _chy_bits(bare, bare_species, comm)
         expected = _chy_bits(active.inner, active_species, comm)
         expected_report = hybrid_diagnostics(active, active_species)
         restored_species = [ParticleSet{3,Float64}(0; q = 1, m = 1)]
@@ -171,9 +180,10 @@ Base.@nospecializeinfer function _chy_composition(@nospecialize(physics), family
         @test step!(restored, restored_species, h; NB = 2) === restored
         @test _chy_bits(restored.inner, restored_species, comm) == expected
         @test isequal(hybrid_diagnostics(restored, restored_species), expected_report)
+        wrapper || return nothing
 
-        # (d) a duplicate positive-weight ID in one cell rejects the step with
-        # no public effect; the restored ID then retries on the same stream.
+        # A duplicate positive-weight ID in one cell rejects the step with no
+        # public effect; the restored ID then retries on the same stream.
         ps = only(active_species)
         p = findfirst(==(UInt64(1)), ps.id)
         origin = p !== nothing
@@ -237,15 +247,20 @@ end
     @test !any(key -> haskey(record, key), composed)
 
     _chy_composition(
+        grid,
         HybridModel(EvolvingElectrons{Float64}(5 / 3); nfloor = 1 / 16),
         :distributed_evolving_pressure_hybrid,
-        2,
+        2;
+        wrapper = false,
     )
-    # Resistive transport carries the separate ion force and Joule ledger. Its
-    # RK4 substep bound (1/64)·η·Σk² ≈ 0.03 stays far below the real-axis limit.
+    # Resistive transport carries the separate ion force and Joule ledger, so
+    # its rollback also covers the candidate force. Its RK4 substep bound
+    # (1/64)·η·Σk² ≈ 0.03 stays far below the real-axis limit.
     _chy_composition(
+        grid,
         HybridModel(TransportElectrons{Float64}(5 / 3); η = 1 / 64, nfloor = 1 / 16),
         :distributed_transport_pressure_hybrid,
-        4,
+        4;
+        wrapper = true,
     )
 end
