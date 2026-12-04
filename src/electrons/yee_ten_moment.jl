@@ -22,13 +22,26 @@ struct _YeeTenMomentGyrotropicRetention{R}
     law::R
 end
 
+struct _YeeTenMomentCombinedRelaxation{I,G}
+    isotropization::I
+    gyrotropization::_YeeTenMomentGyrotropization{G}
+end
+
+struct _YeeTenMomentCombinedRetention{I,G}
+    isotropization::I
+    gyrotropization::G
+end
+
+const _YeeTenMomentReplayedSource =
+    Union{NamedTuple,_YeeTenMomentGyrotropization,_YeeTenMomentCombinedRelaxation}
+
 function _yee_ten_moment_zero_source()
     z = zero(_YeeColdElectronQ)
     return (last = (z, z), cumulative = (z, z))
 end
 
 _yee_ten_moment_relaxation_inactive(rate::Real) = _particle_stored_zero(rate)
-_yee_ten_moment_relaxation_inactive(::Union{NamedTuple,_YeeTenMomentGyrotropization}) = false
+_yee_ten_moment_relaxation_inactive(::_YeeTenMomentReplayedSource) = false
 
 function _yee_ten_moment_rate(value::Real, ten_moment, ::Type{T}) where {T}
     return _yee_ten_moment_fixed_rate("electron isotropization rate", value, ten_moment, T)
@@ -76,6 +89,11 @@ _yee_ten_moment_relaxation_setting(law::_YeeTenMomentGyrotropization{<:Real}) =
     (electron_gyrotropization_rate = law.rate,)
 _yee_ten_moment_relaxation_setting(law::_YeeTenMomentGyrotropization{<:NamedTuple}) =
     (electron_gyrotropization_law = law.rate,)
+_yee_ten_moment_relaxation_setting(law::_YeeTenMomentCombinedRelaxation) =
+    merge(
+        _yee_ten_moment_relaxation_setting(law.isotropization),
+        _yee_ten_moment_relaxation_setting(law.gyrotropization),
+    )
 
 _yee_ten_moment_source_policy(::Real) = :cayley_positive_rational_isotropization
 _yee_ten_moment_source_policy(::NamedTuple) = :cayley_density_temperature_isotropization_v1
@@ -83,11 +101,13 @@ _yee_ten_moment_source_policy(::_YeeTenMomentGyrotropization{<:Real}) =
     :cayley_positive_rational_gyrotropization_v1
 _yee_ten_moment_source_policy(::_YeeTenMomentGyrotropization{<:NamedTuple}) =
     :cayley_density_temperature_gyrotropization_v1
+_yee_ten_moment_source_policy(::_YeeTenMomentCombinedRelaxation) =
+    :cayley_combined_isotropic_gyrotropic_relaxation_v1
 
 function _yee_ten_moment_workspace(n, rate, keep_final, ::Type{T}) where {T}
     pressure() = ntuple(_ -> zeros(T, n), Val(6))
     exact() = ntuple(_ -> Vector{_YeeColdElectronQ}(undef, n), Val(6))
-    source_inputs = if rate isa Union{NamedTuple,_YeeTenMomentGyrotropization}
+    source_inputs = if rate isa _YeeTenMomentReplayedSource
         first = (
             density = zeros(T, n),
             pressure = pressure(),
@@ -222,6 +242,13 @@ function _yee_ten_moment_deviator_retention(law::_YeeTenMomentGyrotropization, d
     return _YeeTenMomentGyrotropicRetention(_yee_ten_moment_deviator_retention(law.rate, duration))
 end
 
+function _yee_ten_moment_deviator_retention(law::_YeeTenMomentCombinedRelaxation, duration)
+    return _YeeTenMomentCombinedRetention(
+        _yee_ten_moment_deviator_retention(law.isotropization, duration),
+        _yee_ten_moment_deviator_retention(law.gyrotropization.rate, duration),
+    )
+end
+
 function _yee_ten_moment_deviator_retention(rate::NamedTuple, duration)
     bound = rate.maximum_rate
     maximum = bound === nothing ? nothing : _exact_rational(bound)
@@ -295,6 +322,64 @@ function _yee_ten_moment_gyrotropic_target(P, B, trace)
     end
 end
 
+function _yee_ten_moment_isotropic_mix(pressure, trace, retained)
+    isone(retained) && return pressure
+    isotropic_increment = (1 - retained) * trace / 3
+    return ntuple(Val(6)) do c
+        weighted = retained * pressure[c]
+        c <= 3 ? weighted + isotropic_increment : weighted
+    end
+end
+
+function _yee_ten_moment_gyrotropic_mix(P, rotated, B, trace, retained)
+    isone(retained) && return rotated
+    # The gyrotropic projection commutes with the Cayley rotation about B.
+    target = _yee_ten_moment_gyrotropic_target(P, B, trace)
+    relaxed = 1 - retained
+    return map((a, b) -> retained * a + relaxed * b, rotated, target)
+end
+
+function _yee_ten_moment_relaxed_pressure(
+    retention,
+    P,
+    rotated,
+    B,
+    trace,
+    density,
+    ::Bool,
+    ::Type{T},
+) where {T}
+    retained = _yee_ten_moment_node_retention(retention, trace, density, T)
+    return retention isa _YeeTenMomentGyrotropicRetention ?
+           _yee_ten_moment_gyrotropic_mix(P, rotated, B, trace, retained) :
+           _yee_ten_moment_isotropic_mix(rotated, trace, retained)
+end
+
+function _yee_ten_moment_relaxed_pressure(
+    retention::_YeeTenMomentCombinedRetention,
+    P,
+    rotated,
+    B,
+    trace,
+    density,
+    no_rotation::Bool,
+    ::Type{T},
+) where {T}
+    isotropic = _yee_ten_moment_node_retention(retention.isotropization, trace, density, T)
+    no_rotation && return _yee_ten_moment_isotropic_mix(rotated, trace, isotropic)
+    gyrotropic = _yee_ten_moment_node_retention(retention.gyrotropization, trace, density, T)
+    target = _yee_ten_moment_gyrotropic_target(P, B, trace)
+    rotated_weight = isotropic * gyrotropic
+    gyro_weight = isotropic * (1 - gyrotropic)
+    isotropic_increment = (1 - isotropic) * trace / 3
+    # The gyro projection fixes the isotropic target. Both retentions use
+    # the original trace and density, so only the complete sum is stored.
+    return ntuple(Val(6)) do c
+        weighted = rotated_weight * rotated[c] + gyro_weight * target[c]
+        c <= 3 ? weighted + isotropic_increment : weighted
+    end
+end
+
 function _yee_ten_moment_source_row!(
     dest,
     source,
@@ -322,23 +407,16 @@ function _yee_ten_moment_source_row!(
     P = map(_exact_rational, (xx, yy, zz, xy, xz, yz))
     trace = _yee_tensor_trace(P)
     rotated = no_rotation ? P : _yee_ten_moment_rotate(P, B, scale)
-    retained = _yee_ten_moment_node_retention(retention, trace, density, T)
-    updated = if isone(retained)
-        rotated
-    elseif retention isa _YeeTenMomentGyrotropicRetention
-        # The gyrotropic projection commutes with the Cayley rotation about B.
-        target = _yee_ten_moment_gyrotropic_target(P, B, trace)
-        relaxed = 1 - retained
-        map((a, b) -> retained * a + relaxed * b, rotated, target)
-    else
-        # Isotropy commutes with the magnetic rotation. Keep both terms exact
-        # until the shared storage step.
-        isotropic_increment = (1 - retained) * trace / 3
-        ntuple(Val(6)) do c
-            weighted = retained * rotated[c]
-            c <= 3 ? weighted + isotropic_increment : weighted
-        end
-    end
+    updated = _yee_ten_moment_relaxed_pressure(
+        retention,
+        P,
+        rotated,
+        B,
+        trace,
+        density,
+        no_rotation,
+        T,
+    )
     _yee_tensor_trace(updated) == trace ||
         error("exact ten-moment pressure source did not preserve its trace")
     return _yee_tensor_store!(dest, i, updated, "ten-moment pressure after the source update", T)

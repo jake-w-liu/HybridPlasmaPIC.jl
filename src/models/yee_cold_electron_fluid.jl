@@ -139,11 +139,11 @@ Set `electron_isotropization_rate=(coefficient=C, maximum_rate=νmax)` for a
 local rate proportional to density over temperature to the power 3/2.
 The maximum is optional. The same positive map relaxes the tensor
 without changing its exact trace.
-With isotropization disabled, a positive `electron_gyrotropization_rate`
-relaxes toward the local magnetic-axis gyrotropic tensor. Supply
-`(coefficient=C, maximum_rate=νmax)` for the corresponding local
-density–temperature rate law. The source is
-inactive at nodes with exactly zero magnetic field.
+A positive `electron_gyrotropization_rate` relaxes toward the local
+magnetic-axis gyrotropic tensor. Supply `(coefficient=C, maximum_rate=νmax)`
+for its local density–temperature rate law. Both relaxation laws can
+run together from the same opening density and trace at each half-kick.
+At nodes with exactly zero magnetic field, only isotropization acts.
 Pass `mobile_ions` and a periodic-compatible `YeeTriangularCloud` as
 `ion_shape` to evolve kinetic positive ions with the electron fluid. The fixed
 `ion_charge` then represents an additional stationary charge density.
@@ -239,13 +239,11 @@ function YeeColdElectronFluid(
     end
     isotropization_rate = _yee_ten_moment_rate(electron_isotropization_rate, ten_moment, T)
     gyrotropization = _yee_ten_moment_gyro_rate(electron_gyrotropization_rate, ten_moment, T)
-    relaxation = if _yee_ten_moment_relaxation_inactive(gyrotropization)
-        isotropization_rate
+    relaxation = if gyrotropization isa _YeeTenMomentGyrotropization
+        _yee_ten_moment_relaxation_inactive(isotropization_rate) ? gyrotropization :
+        _YeeTenMomentCombinedRelaxation(isotropization_rate, gyrotropization)
     else
-        _yee_ten_moment_relaxation_inactive(isotropization_rate) || throw(
-            ArgumentError("choose isotropization or gyrotropization for ten-moment pressure"),
-        )
-        gyrotropization
+        isotropization_rate
     end
     conduction = if _yee_conductivity_inactive(conductivity)
         nothing
