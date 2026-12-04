@@ -151,16 +151,23 @@ end
 
 _ayhym_regrid_check_pressure_background(::Nothing, ::Nothing) = nothing
 function _ayhym_regrid_check_pressure_background(
-    before::_AdaptiveYeeBarotropicPressure, after::_AdaptiveYeeBarotropicPressure,
+    before::_AdaptiveYeeBarotropicPressure,
+    after::_AdaptiveYeeBarotropicPressure,
 )
     before.coefficient == after.coefficient &&
-        sum(before.background_charge) == sum(after.background_charge) ||
-        throw(ArgumentError("adaptive Yee pressure regrid changed its coefficient or total background charge"))
+        sum(before.background_charge) == sum(after.background_charge) || throw(
+        ArgumentError(
+            "adaptive Yee pressure regrid changed its coefficient or total background charge",
+        ),
+    )
     return nothing
 end
 
 _ayhym_pressure_remesh(::Nothing, ::Nothing) = nothing
-function _ayhym_pressure_remesh(before::_AdaptiveYeePressureReceipt, after::_AdaptiveYeePressureReceipt)
+function _ayhym_pressure_remesh(
+    before::_AdaptiveYeePressureReceipt,
+    after::_AdaptiveYeePressureReceipt,
+)
     after.energy_before == after.energy_after &&
         iszero(after.energy_change) &&
         iszero(after.ion_work) &&
@@ -175,13 +182,17 @@ function _ayhym_pressure_mesh_work(pressure::_AYHYMPressureMeshWork, previous, o
     work = pressure.mesh_work
     if previous !== nothing
         last, accumulated = previous.last.electron_pressure, previous.pressure_mesh_work
-        last !== nothing && accumulated !== nothing && last.energy_after == pressure.energy_before ||
-            throw(ArgumentError("adaptive Yee remesh pressure energy disagrees with its preceding hop"))
+        last !== nothing &&
+            accumulated !== nothing &&
+            last.energy_after == pressure.energy_before || throw(
+            ArgumentError("adaptive Yee remesh pressure energy disagrees with its preceding hop"),
+        )
         work += accumulated
     end
     origin_energy = origin.phase.electron_pressure.energy_after
-    work == pressure.energy_after - origin_energy ||
-        throw(ArgumentError("adaptive Yee pressure mesh work does not telescope to its physical origin"))
+    work == pressure.energy_after - origin_energy || throw(
+        ArgumentError("adaptive Yee pressure mesh work does not telescope to its physical origin"),
+    )
     return work
 end
 
