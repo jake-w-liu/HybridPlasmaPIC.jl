@@ -1,0 +1,154 @@
+# Production electrostatic kinetic damping
+
+This case evolves the periodic species-collection
+[`ElectrostaticPIC`](../../src/models/electrostatic.jl) in 1D and measures
+collisionless damping from its own Fourier histories. It covers two
+families:
+
+- **Langmuir Landau damping.** Kinetic Maxwellian electrons move over a
+  fixed uniform ion charge density of 1 at `k*lambda_De = 0.4` and `0.5`.
+- **Ion-acoustic damping with mobile ions.** Maxwellian electrons and
+  Maxwellian ions use `Ti/Te = 0.1` at `k*lambda_De = 0.3`. The ion mass is
+  `M = 25` or `100`, which scans the electron Landau contribution. Both
+  species have equal marker counts and weights, so the exact-rational
+  `neutrality = :require` check passes without a background.
+
+The case is not run by default. Run it in a fresh Julia process with the
+validation environment, and give it a new artifact directory:
+
+```sh
+julia --startup-file=no --project=validation \
+  validation/37_production_electrostatic_kinetic_damping/run.jl \
+  --artifact-dir /path/to/new-run
+```
+
+`validation/run_validation.jl --case 37_production_electrostatic_kinetic_damping`
+also runs it, followed by [`plot.jl`](plot.jl) unless `--no-plots` is given.
+
+## Units and signal
+
+`epsilon0 = 1`. Electron density, charge magnitude, mass and one-axis
+thermal speed are 1, so `omega_pe = lambda_De = 1`. Ions have `q = +1`,
+mass `M`, density 1 and thermal speed `sqrt(Ti/M)`. The box length is
+`20*pi`, so mode `m` has `k = m/10`. Waves follow
+`exp(i*k*x - i*omega*t)` and `gamma = Im(omega)`.
+
+The measured signal is `c_m = (2/n) * mode_amplitude(E_x, m)`. The held-out
+charge coefficient is `rho_m = -(2/n) * mode_amplitude(ne, m)`, and
+`c_2m` is the second harmonic.
+
+## Independent reference
+
+For species `s`, the susceptibility is
+
+```text
+chi_s(omega) = omega_ps^2/(k*v_s)^2 * (1 + i*omega*G_s(omega)),
+G_s(omega)   = integral_0^inf exp(i*omega*t - (k*v_s*t)^2/2) dt.
+```
+
+This equals `1 + zeta*Z(zeta)` with `zeta = omega/(sqrt(2)*k*v_s)`, and the
+Gaussian keeps it valid at damped poles. `G_s` and `dG_s/domega` use two
+panel Gauss-Legendre rules in `u = k*v_s*t`: `(12, 12, 12)` and
+`(16, 24, 16)` as (cutoff, panels, order). Each rule finds roots of
+`D = 1 + sum(chi_s)` with Newton steps. A step is halved up to eight times
+and accepted only if it lowers `|D|` and stays inside a branch box:
+
+- Langmuir: `0.8 < Re < 2` and `-0.5 < Im < 0`. The root is continued in
+  `k` from 0.2, starting from `sqrt(1 + 3k^2) - 1e-4i`, in 16 equal steps.
+- Ion acoustic: `0 < Re < 3*k*c_s` and `-Re < Im < 0`, with
+  `c_s = sqrt((1 + 3Ti/Te)/M)`. The root is continued geometrically in
+  `Ti/Te` from 0.01, starting from `k*c_s/sqrt(1 + k^2) - 1e-3i`, in 16
+  steps.
+
+Every step must move the root by less than a quarter of its seed. The two
+rules must agree to `5e-10*|omega|` at the target. The `|D|/scale`
+residual must be at most `1e-9`, where `scale = 1 + sum(omega_ps^2/(k*v_s)^2)`.
+The Gaussian tail bound
+`exp(-u_c^2/2 + beta*u_c) * (1 + |omega|/(k*v_s)) / (u_c - beta)`, with
+`beta = max(0, -Im omega)/(k*v_s)`, must be at most `1e-13`. The
+backward pole is `-conj(omega)`, and its residual is checked separately.
+
+[`test_electrostatic_kinetic_reference.jl`](../../test/test_electrostatic_kinetic_reference.jl)
+checks the quadrature against an independent 256-bit series for `Z`. It
+also checks the identity `Z' = -2(1 + zeta*Z)`, the cold limit, the
+weak-damping Langmuir asymptote at `k = 0.2`, mirror symmetry, the quiet
+load and the extraction path.
+
+## Initialization and quiet load
+
+For field amplitude `E`, each species gets `dn_s = -i*k*chi_s*E/q_s`, so
+`sum(q_s*dn_s) = i*k*E` at the root. The displacement is
+`xi_s = i*dn_s/(k*n_s)` and the drift is `u_s = -i*omega*xi_s`. `E` is set
+so the electrons (Langmuir) or the ions (ion acoustic) have
+`|dn| = amplitude`. These moments do not form an exact particle
+eigenfunction of a damped continuum mode. `init_espic!` computes the
+initial field from the charge actually deposited.
+
+Each species has `N/2` mirrored marker pairs at the lattice points
+`(j - 1/2)*L/(N/2)`, displaced by `Re(xi_s*exp(i*k*x))`. The base speed of
+pair `j` is `sqrt(-2*log(u1))*cos(2*pi*u2)`. Here `u1` is the stratum
+midpoint of the shifted base-2 radical inverse of `j - 1`, and `u2` is
+the shifted base-3 radical inverse. The shifts come from
+`MersenneTwister(seed)`. The speeds are rescaled to unit second moment.
+The two markers of a pair have velocities `+-v_s*speed + Re(u_s*exp(i*k*x))`,
+so the thermal part has an exactly zero mean.
+
+## Frozen profiles
+
+| Family | n | dt | markers/cell/species | amplitude | duration | fit window | cadences |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Langmuir, m = 4, 5 | 64 | 1/16 | 1024 | 0.01 | 32 | [6, 22] | 1/8, 1/2 |
+| Ion acoustic, M = 25 | 64 | 1/8 | 1024 | 0.01 | 520 | [160, 480] | 1, 8 |
+| Ion acoustic, M = 100 | 64 | 1/8 | 1024 | 0.01 | 1040 | [320, 960] | 1, 8 |
+
+Both signs of each branch run baseline seeds 37101, 37103 and 37107. Each
+also runs one paired profile on seed 37101 for each refinement: `n`
+doubled, `dt` halved, markers doubled, or amplitude halved. The window
+starts after `2.4/k` for Langmuir and after `3/(k*v_i)` for ion acoustic,
+which skips the ballistic transient. The timestep must divide the duration,
+both cadences and the window exactly. Time is counted as `step*dt`.
+
+## Fit and gates
+
+The shared fitter receives only the measured `c_m` in the frozen window,
+at the dense cadence and at its coarse subsample. No theory value enters
+the fit or picks its window. The limits are fixed in [`run.jl`](run.jl):
+
+| Gate | Limit |
+| --- | --- |
+| Frequency error / `|omega_r|` | 0.05 Langmuir, 0.08 ion acoustic |
+| Damping error / `|gamma|` | 0.35 Langmuir, 0.5 ion acoustic |
+| Phase and log-amplitude residual RMS | 0.25 |
+| Half-window difference | `0.1*|omega_r|`, `0.5*|gamma|` |
+| Dense minus coarse omega and gamma | `0.02*|omega_r|` |
+| Largest coarse phase step | `pi/3` |
+| Periods in window | at least 2 |
+| `max|i*k*c_m - rho_m| / (k*|E|)` | `1e-8` |
+| Second harmonic over RMS signal | 0.2 |
+| Smallest `|c_m|/|E|` | at least 0.005 |
+| Window end / recurrence time | at most 0.25 |
+| Seed span and paired refinement change | omega `0.06*|omega_r|`, gamma `0.04*|omega_r|` |
+| Mass-ratio trend (ion acoustic) | sign of the `gamma/|omega|` difference between M = 25 and 100 matches the reference |
+
+The recurrence time is `2*pi/(k*dv)`. Here `dv` is the mean gap of the
+loaded speeds of each species near the measured phase speed
+`|omega_fit|/k`. The largest gap over species is used. This gate guards
+against free-streaming recurrence and is not a fit input. A fit that the
+shared fitter rejects is recorded as a failed `fit_available` metric with
+its message, and the run continues.
+
+## Evidence
+
+- `*_continuation.csv` and `*_poles.csv` hold both continuation paths,
+  the residuals and tail bounds, and the per-species initialization
+  moments.
+- Each profile streams a raw CSV with time, `c_m`, `rho_m` and `c_2m`.
+- `*_fits.csv` holds settings, signed fits, diagnostics and held-out
+  observables. It is rewritten after every profile.
+- `*_provenance.toml` records the runtime, source and environment
+  SHA-256, profiles, gates, physical units, reference summaries and fit
+  failures. Artifact hashes are rewritten after every profile. The status
+  goes from `running` to `pass`, `fail` or `error`. An existing receipt
+  is refused.
+
+Hosted execution and gate acceptance are pending. No tabulated or external kinetic root is frozen for these parameters.
