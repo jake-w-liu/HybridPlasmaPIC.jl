@@ -1,6 +1,6 @@
 using Test
 
-# HPIC_TEST_GROUP selects one suite group ("1".."13"); unset/"all" runs every group in order.
+# HPIC_TEST_GROUP selects one suite group ("1".."15"); unset/"all" runs every group in order.
 # Groups are contiguous slices rebalanced from measured CI timings; a handful of
 # unmeasured tail files were estimated at 5 min each when choosing boundaries.
 const HPIC_TEST_GROUPS = [
@@ -88,7 +88,7 @@ const HPIC_TEST_GROUPS = [
         "test_multispecies_diagnostics.jl",
     ],
     ["test_step_clocks.jl", "test_shock.jl", "test_dimensions.jl"],
-    ["test_io.jl"],
+    ["test_io_hybrid_core.jl", "test_io_electrostatic.jl"],
     [
         "test_extensions.jl",
         "test_gpu_backend.jl",
@@ -236,9 +236,22 @@ const HPIC_TEST_GROUPS = [
         "test_cgl.jl",
     ],
     ["test_gathered_midpoint_storage.jl", "test_gathered_field_storage.jl"],
+    [
+        "test_io_electromagnetic.jl",
+        "test_io_hall_mhd.jl",
+        "test_io_collections.jl",
+        "test_io_particle_storage.jl",
+        "test_io_clock.jl",
+    ],
+    [
+        "test_io_configuration_ownership.jl",
+        "test_io_publication.jl",
+        "test_io_configuration_serialization.jl",
+        "test_io_hybrid_factors.jl",
+    ],
 ]
 # Preserve the unsharded include order when running all tests.
-const HPIC_TEST_ORDER = (1, 13, 2, 12, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+const HPIC_TEST_ORDER = (1, 13, 2, 12, 3, 4, 5, 6, 7, 14, 15, 8, 9, 10, 11)
 @assert sort!(collect(HPIC_TEST_ORDER)) == eachindex(HPIC_TEST_GROUPS)
 @assert allunique(vcat(HPIC_TEST_GROUPS...))
 
