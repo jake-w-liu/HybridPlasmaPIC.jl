@@ -5,7 +5,8 @@ model with mobile positive ions, CIC or TSC, massless electrons, open x faces an
 periodic transverse axes. The original isothermal closure and an opt-in
 evolving scalar pressure closure are available. Pressure supports scalar,
 fixed-axis or capped field-aligned interior conduction and independent Robin
-or prescribed heat at either face.
+or prescribed heat at either face. Robin baths can hold a constant temperature
+or relax toward a positive asymptote. Prescribed flux can be constant or affine.
 [Evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md) ·
 [Thermal boundaries](OPEN_HALL_THERMAL_BATH.md).
 The model uses the actual mixed SBP/Fourier

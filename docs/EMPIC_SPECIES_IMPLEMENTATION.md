@@ -356,7 +356,7 @@ was run. Neither full CAP-008 completion nor performance improvement is claimed.
 `EMPIC1D(g, species; mobile, background_charge=0, neutrality=:require,
 charge_rtol=64eps(T), c=5, shape=CIC(), n_sub=1, relativistic=false)` now has
 an ordered CPU Float32/64 collection path using the actual specialized
-`Ex/Ey/Bz` solver. See the [dedicated S1/S2 plan](EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md).
+`Ex/Ey/Bz` solver. See the [dedicated S1/S2 plan](../handoff/history/EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md).
 All original stored `v_z` values must be zero, including under FTZ; fixed
 populations require zero stored velocity. Generic `EMPIC{1}` already supplies
 both transverse polarizations. This specialized slice does not add `Ez/By`.
@@ -467,7 +467,7 @@ complete-step resource gates remain pending. No local Julia ran. Dividing
 schedules do not establish a general nonlinear stability, temporal-order or
 exact fully discrete energy theorem. Persistent phases have a separate source
 candidate below; mid-step checkpoints and broader CAP-008 integrations remain open. See the
-[canonical S1/S2 plan](EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md) for acceptance.
+[canonical S1/S2 plan](../handoff/history/EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md) for acceptance.
 
 
 ## Generic D1–3 dividing kick schedules: source implemented

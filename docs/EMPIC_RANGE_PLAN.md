@@ -199,7 +199,7 @@ hypotheses and exact test limits are retained in
 
 The first PIC005 slice now repairs the continuity diagnostic's complete range
 expression on inputs admitted by the canonical spectral operators. Both native
-Julia versions pass 29,113 affected-caller assertions. [Final diagnostic contract and evidence](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md).
+Julia versions pass 29,113 affected-caller assertions. [Final diagnostic contract and evidence](../handoff/history/CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md).
 
 The staged general EMPIC current correction preserves exact original density
 differences, uses signed binary FFTW bands, and projects an unrounded spectrum

@@ -31,7 +31,7 @@ gradual underflow are required for construction, stepping and diagnostics.
 The grid's metadata remain read-only; the grid/model belong to one caller at a
 time, with no concurrent mutation. The caller owns the communicator; this model
 neither frees it nor finalizes MPI. Plans and transposes retain the existing
-[distributed operator lifecycle](DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md).
+[distributed operator lifecycle](../handoff/history/DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md).
 
 All physical/private fields use the exact grid pencil, precision, axes and
 ordinary CPU Array backing. Their storage must be pairwise independent and

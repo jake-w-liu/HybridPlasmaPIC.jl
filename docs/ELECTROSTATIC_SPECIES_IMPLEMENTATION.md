@@ -9,7 +9,7 @@ below; coordinated timing acceptance remains open. The feature landed as
 [all six jobs and complete compiler review](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40325153253).
 That containing result does not relabel the original failure. Synchronous EM
 collections are now implemented with [acceptance pending](EMPIC_SPECIES_IMPLEMENTATION.md);
-[planar specialized EMPIC1D S1](EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md) source is
+[planar specialized EMPIC1D S1](../handoff/history/EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md) source is
 also implemented pending GitHub acceptance; multirate and backend integrations
 remain open.
 

@@ -281,7 +281,7 @@ The following historical results cover **isothermal electrons only**
   a heavily loaded Apple M5. This is not a latency acceptance campaign.
 
 The tests are `test/test_collisional_hybrid.jl`, `test_collisional_checkpoint.jl`
-and `test_collisional_physics.jl`. The [composition plan](COLLISION_COMPOSITION_RESTART_PLAN.md)
+and `test_collisional_physics.jl`. The [composition plan](../handoff/history/COLLISION_COMPOSITION_RESTART_PLAN.md)
 records the design history and evidence.
 
 The reduced NGP and CIC/TSC thermal sources have their own linked guide and

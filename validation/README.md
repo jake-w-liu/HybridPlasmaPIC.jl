@@ -107,7 +107,7 @@ axis styling. The current verified default template is `plotly_white`.
 ## External Open-Source Cross-Checks
 
 Cases 27 and 28 build pinned NHDS and Hybrid-VPIC sources through the
-[shared provenance owner](../docs/EXTERNAL_REFERENCE_PROVENANCE_PLAN.md).
+[shared provenance owner](../handoff/history/EXTERNAL_REFERENCE_PROVENANCE_PLAN.md).
 Required toolchains must already be installed; missing/build-failed references
 produce failure metrics. Cache reuse checks source, tools, inputs and outputs,
 and failed build attempts remain available for inspection.

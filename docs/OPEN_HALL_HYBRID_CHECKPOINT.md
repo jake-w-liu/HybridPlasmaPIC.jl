@@ -13,14 +13,14 @@ Schemas 6 and 7 bind the fixed-axis and capped field-aligned conductivity
 policies. TSC uses schemas 8–14 with the same seven thermal layouts and
 folded TSC moment and gather tags. An affine prescribed face uses schema 15
 with CIC or 16 with TSC. Restore verifies the accepted stage heat split and
-analytic cumulative net heat from the saved exact source clock.
+analytic cumulative net heat from the saved exact source clock. A relaxing
+Robin temperature uses schema 17 with CIC or 18 with TSC and binds its
+initial and asymptotic temperatures and timescale.
 Construct the restore target with the saved shape and thermal policy.
 Restore checks positive loaded pressure, the represented thermal balance
 and the active heat histories before publication. Runtime,
 stochastic continuation, compiler and resource acceptance remain open.
 [Evolving pressure and conduction](OPEN_HALL_EVOLVING_PRESSURE.md).
-Exact integrated remote CI must close for every push; no local Julia or device
-workload was run for this candidate.
 
 Save only an initialized completed boundary:
 

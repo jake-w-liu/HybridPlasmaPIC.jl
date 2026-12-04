@@ -100,7 +100,7 @@ compiler reports and warm allocations. See
 status and limitations. A finite corpus and source review are not a formal
 machine-checked proof. Accurate component rounding alone can put a limiting
 velocity on the public strict-cone boundary. The separate
-[publication repair](RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) keeps that domain
+[publication repair](../handoff/history/RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) keeps that domain
 and rejects such outputs; it does not move them inward or preserve an otherwise
 unrepresentable physical Lorentz factor. Its acceptance status is recorded in
 that plan.

@@ -1,10 +1,5 @@
 # Electromagnetic PIC with local Coulomb collisions
 
-Status: source implementation; runtime acceptance is deferred. No tests
-were added or run for this slice. Numerical, stochastic, compiler, formatter and
-resource behavior have not been measured. This is a bounded CAP-010 capability;
-it does not complete general collision/field composition.
-
 `CollisionalEMPICStepper` composes the generic synchronous `EMPIC` species
 collection with the existing cell-local `collide_coulomb!`. It supports CPU
 Float32/64 in one to three spatial dimensions, all three velocity components,
@@ -19,7 +14,10 @@ collections. NGP, CIC and TSC use the canonical EMPIC source and gather rules.
 The opt-in `:full_time_endpoint` policy accepts generic CIC/TSC EMPIC with
 the [projected Euler–Heun controller](EMPIC_COUPLED_ERROR_CONTROL.md) and an
 explicit Xoshiro RNG. The wrapper borrows the inner state exclusively.
-All policies require nearest rounding and gradual underflow.
+All policies require nearest rounding and gradual underflow. The full-time
+endpoint also accepts immobile charged populations and a fixed uniform
+background, with zero incident Coulomb logarithms for every immobile
+population. See the [package tracker](OPENCODE_PACKAGE_STATUS.md) for qualification.
 
 The public operations are:
 

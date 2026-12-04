@@ -74,7 +74,7 @@ provenance and replay campaigns are not prerequisites for code review.
 Relativistic native range admission requires a normal derived quotient (or an
 original zero charge) in the existing nearest/gradual context. Kicks additionally
 use the bounded native/DD residual and joint batch accuracy owners in the
-[normal-accuracy plan](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md). A certified DD
+[normal-accuracy plan](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md). A certified DD
 attempt precedes the inherited exact-gap 256-bit replay; both retain original
 q,m rather than a lossy derived quotient. This does not prove arbitrary-extreme
 accuracy of that replay.
@@ -92,7 +92,7 @@ raises `ArgumentError` before launch/mutation, including empty populations and
 dt=0. Original q,m may be subnormal when their host ratio is normal. No device
 kernel, ordinary arithmetic or backend dispatch changes were needed for that
 host-factor slice. Uniform coefficient range admission remains. The separate
-[gathered preflight candidate](METAL_GATHERED_VALIDATION_PLAN.md) now adds a
+[gathered preflight candidate](../handoff/history/METAL_GATHERED_VALIDATION_PLAN.md) now adds a
 finite-field scan, guarded publication scheduling and explicit native field
 storage admission; remote correctness, compiler and unchanged cost gates remain
 open. These checks do not recover unsupported factors. Device priming and
@@ -152,7 +152,7 @@ The [audit tracker](DEEP_DEBUG_TRACKER.md) owns current acceptance; the
 simulator goal. No full original-factor trajectory or global optimization claim
 is established.
 
-The [normal relativistic accuracy work order](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
+The [normal relativistic accuracy work order](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
 records the parent's six production failures and the bounded correction's
 minimum/latest observation with zero production violations. Focused particle
 essentials also pass on both runtimes; full exact-revision CI, retained legacy

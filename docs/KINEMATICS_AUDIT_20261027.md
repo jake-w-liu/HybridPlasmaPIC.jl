@@ -3,7 +3,7 @@
 Historical V5 audit. The later
 [integration record](KINEMATICS_V5_INTEGRATION_20261027.md) records its accepted
 main integration. Subsequent
-[output publication](RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) and
+[output publication](../handoff/history/RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) and
 [gathered-midpoint storage](GATHERED_MIDPOINT_STORAGE_PLAN.md) repairs have
 their own acceptance records. The trajectory-wide contract below remains open.
 

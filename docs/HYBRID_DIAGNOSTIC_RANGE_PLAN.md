@@ -7,7 +7,7 @@ pushed as `5df5c38`; all six exact-revision GitHub jobs pass on actual Julia
 1.12.7 and 1.13.2. The CGL correction
 is pushed as `63f2420`; all six exact-revision GitHub jobs pass on actual
 Julia 1.12.7 and 1.13.2. Isothermal and polytropic repairs are also pushed;
-their current exact-SHA results are tracked in [CI acceptance](CI_RELIABILITY_PLAN.md).
+their current exact-SHA results are tracked in [CI acceptance](../handoff/history/CI_RELIABILITY_PLAN.md).
 The inertia repair has all six exact-SHA CI jobs green. Complete-budget
 composition now has a new source implementation below; its numerical, compiler
 and resource acceptance remains open.
@@ -269,7 +269,7 @@ witness. Commands, source comparisons, observations and terminal statuses are
 in `/tmp/hybrid-algebraic-diagnostic-range-20261018` (`verified-results.json`).
 These are confirmed defects, not accepted repair tests.
 
-A separate [mixed-precision gamma witness](POLYTROPIC_ENERGY_RANGE_PLAN.md)
+A separate [mixed-precision gamma witness](../handoff/history/POLYTROPIC_ENERGY_RANGE_PLAN.md)
 passes 40 assertions per native runtime and confirms that narrowing a stored
 polytropic gamma into exactly one selects the wrong diagnostic branch. The
 complete polytropic repair must address branch selection as well as power,
@@ -350,7 +350,7 @@ A further 71 witness assertions per runtime establish 19 incorrectly accepted
 intermediate-underflow cases despite normal complete integrals; independently
 scaled ordinary controls round correctly in those cases.
 
-The [ENERGY-006 accuracy finding](ISOTHERMAL_ENERGY_ACCURACY_PLAN.md) also proves
+The [ENERGY-006 accuracy finding](../handoff/history/ISOTHERMAL_ENERGY_ACCURACY_PLAN.md) also proves
 that the existing public large-wave result differs from its independent
 complete-integral enclosure by more than 16.08%. Consequently a positivity-only
 certificate retaining that value would be insufficient. The corrected uniform-
@@ -1199,7 +1199,7 @@ requires complete identical-owner and slowdown controls before use.
 The separate accuracy assessment against exact `ffdb522` is complete. Both
 native versions reproduce large-grid Float32 magnetic-energy errors, with
 exact rational integer-multiplicity controls. This is tracked separately as
-[ENERGY-010](MAGNETIC_ENERGY_ACCURACY_PLAN.md); it does not change the ordinary
+[ENERGY-010](../handoff/history/MAGNETIC_ENERGY_ACCURACY_PLAN.md); it does not change the ordinary
 component compatibility contract of this composition repair.
 
 

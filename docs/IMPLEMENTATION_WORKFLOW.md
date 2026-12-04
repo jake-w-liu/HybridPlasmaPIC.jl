@@ -6,7 +6,7 @@ The [OpenCode plan](OPENCODE_IMPLEMENTATION_HANDOFF.md) owns P00–P43, dependen
 
 ## Starting revision
 
-The December audit starts from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d88`. The same commit passed [all 29 validation jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951). Keep the November handoff and its hashes as the historical record. Read the current tree and raw CI before accepting any implementation or measurement from either operator.
+Start from the pinned revision in the [continuation handoff](CLAUDE_HANDOFF.md). The earlier December audit started from `main` at `f3fba9aecbeaae0009dd878feb4ff75157829d88`. The same commit passed [all 29 validation jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951). Keep the November handoff and its hashes as the historical record. Read the current tree and raw CI before accepting any implementation or measurement from either operator.
 
 The December source work covers mixed-axis adaptive electrostatics, coupled
 adaptive electromagnetic PIC, periodic and open electron transport, broader
@@ -34,8 +34,9 @@ Keep all numerical assertions, compiler caps/filters, the 34-entry compiler ledg
 
 Use the existing remote `Implementation essentials` workflow for focused suites. `suite=format-candidate` prepares an exact formatter artifact for changed Julia files; review/apply its hunks only after the affected writer has handed off. Preparation success does not accept input formatting or physics. Re-run real full-CI formatting and complete exact-head checks afterward.
 
-GitHub qualification is active. Prepare the formatter patch against the
-frozen candidate tree and read the existing regressions before promoting the
+Existing hosted runs retain their own revision scope. After the source pass,
+prepare the formatter patch on the frozen candidate and read the existing
+regressions before promoting the
 combined source. Run the complete workflow against the exact proposed main
 commit, and promote only after all jobs succeed. Record the checked SHA,
 runtime, dependencies and applicable acceptance evidence. Read back main and
@@ -57,7 +58,7 @@ The 41-job matrix separates three
 distributed FFT jobs from the real MPI smoke jobs and retains the six
 physical-pencil model jobs at 2, 4 and 8 ranks on both Julia channels.
 The staged 45-job matrix separates the existing restart checks across groups
-7, 14 and 15 on both Julia versions. [Restart split and timings](CI_RELIABILITY_PLAN.md#hosted-restart-suite-timing).
+7, 14 and 15 on both Julia versions. [Restart split and timings](../handoff/history/CI_RELIABILITY_PLAN.md#hosted-restart-suite-timing).
 [Minimum Julia group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423/job/144669377828) · [Latest Julia group 13](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423/job/144669377927).
 [Minimum Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364538) · [Latest Julia timing](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363880).
 [Minimum Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407364491) · [Latest Julia group 1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47149683736/job/144407363637).

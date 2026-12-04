@@ -21,7 +21,7 @@ losses = radiation_ledger(state)
 ```
 
 Supply one finite nonnegative coefficient per population in the units of
-[`apply_radiation_reaction!`](RADIATION_REACTION_PLAN.md). Each `K` multiplies
+[`apply_radiation_reaction!`](../handoff/history/RADIATION_REACTION_PLAN.md). Each `K` multiplies
 the invariant formed from the actual gathered `E + v × B` and `v ⋅ E`.
 Any species-dependent charge and mass factors for the chosen normalization
 belong in `K`. Neutral populations require `K = 0`.

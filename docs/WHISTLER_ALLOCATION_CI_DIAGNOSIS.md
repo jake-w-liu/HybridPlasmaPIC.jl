@@ -4,7 +4,7 @@ The ±16/32-byte packet variation on Ubuntu now has a measured cause; see
 [usable-size accounting](#usable-size-accounting-2026-11-03). The larger
 historical failures below (4,768 and 6,352 bytes) are not attributed to it, and
 their cause remains unresolved. The later
-[bounded-counter optimization](WHISTLER_BIGINT_COUNTER_PLAN.md) is accepted at
+[bounded-counter optimization](../handoff/history/WHISTLER_BIGINT_COUNTER_PLAN.md) is accepted at
 `cd8b94d`, with six green jobs and complete compiler review; that result does
 not establish the cause of earlier failures. Exact revision `a7fb3c8` fails both package
 jobs in [run 40393658443](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/40393658443):

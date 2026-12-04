@@ -72,7 +72,7 @@ PIC noise or discretization error. The deterministic cold lattice does not
 replace independent-seed uncertainty studies. This case does not validate
 oblique propagation, kinetic damping, finite temperature, mass-ratio scans,
 electromagnetic PIC, nonperiodic boundaries or GPU/distributed evolution.
-Those remain in the [production dispersion plan](../../docs/PRODUCTION_DISPERSION_PLAN.md).
+Those remain in the [production dispersion plan](../../handoff/history/PRODUCTION_DISPERSION_PLAN.md).
 
 ## Fixed-sample cost and accuracy campaign
 

@@ -85,7 +85,10 @@ statistical/scaling qualification remain open.
 
 ## Phase, rejection and restart
 
-The inner PIC map still completes first. Collisions use its actual staged
+The inner PIC map completes before collisions. Native ES and EM support
+`step_policy=:variable` with each accepted interval bounded by the configured
+`dt`. The collision uses that interval and the stream key advances once per
+accepted positive step. Collisions use the actual staged
 new positions and carried half-step velocities. The fields, EM current,
 particle records and source clock publish through the existing collective
 transaction. A rejected candidate leaves the source

@@ -38,7 +38,7 @@ The final three quarters of each measured history must contain at least two
 periods. Relative signed frequency error must be at most 1e-3 and absolute rate
 error at most 1e-4. Residual, window-sensitivity, full-vector history,
 polarization, mass and divergence constraints apply as specified in the
-[implementation plan](../../docs/OBLIQUE_HALL_VALIDATION_PLAN.md). Independent
+[implementation plan](../../handoff/history/OBLIQUE_HALL_VALIDATION_PLAN.md). Independent
 refinement differences and both consecutive time orders are checked explicitly.
 The oracle supplies initialization and comparison only; it is never passed to
 the complex-history fitter. The standard summary has 748 metrics.

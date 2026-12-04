@@ -46,11 +46,11 @@ remain open pending exact-revision remote and resource evidence.
 The original scope recoverable from the repository is the periodic hybrid model,
 its companion solvers and the open completeness roadmap: [README](../README.md),
 [roadmap](DEEP_DEBUG_TRACKER.md#completeness-roadmap),
-[distributed FFT decision](distributed_fft_evaluation.md),
-[multispecies design](MULTISPECIES_HYBRID_PLAN.md),
+[distributed FFT decision](../handoff/history/distributed_fft_evaluation.md),
+[multispecies design](../handoff/history/MULTISPECIES_HYBRID_PLAN.md),
 [electron energy contract](HYBRID_ENERGY_MODEL_PLAN.md) and the two
-[ray-tracing](superpowers/specs/2026-07-05-ray-tracing-design.md) /
-[Raycon](superpowers/specs/2026-07-05-raycon-port-notes.md) specifications.
+[ray-tracing](../handoff/history/2026-07-05-ray-tracing-design.md) /
+[Raycon](../handoff/history/2026-07-05-raycon-port-notes.md) specifications.
 The current module docstring links directly to this plan as the implementation
 checklist. The repository contracts above provide the basis for this expanded
 work; this plan does not reconstruct an unavailable original specification.
@@ -237,24 +237,24 @@ The [current audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records the 
 | 001 local self/cross collisions | Canonical collision/sorting owners | Accepted sampler and particle arithmetic | CPU self/cross operator, normwise scheduling and fixed-step isothermal composition landed | MPI/device pairing and broader cost campaign; [live evidence](DEEP_DEBUG_TRACKER.md#current-progress) |
 | 002A/B bounded Maxwell + particles | Canonical Yee fields, coupling, boundary and diagnostic owners | Accepted vacuum and prescribed-current fields | Bounded longitudinal and 1D3V electromagnetic cloud PIC evolve the fields and particles, with continuity and distinct restart. Longitudinal impact handles passive restitution and clustered contacts. Staged closed 1D3V EM resolves one wall contact per marker with optional passive restitution and replays the opening state. | Complete hosted acceptance of the new wall modes, independent refinement, broader contact laws and backends. [Yee walls and capture](YEE_TERMINAL_CAPTURE.md). |
 | 002C/D open boundaries + production integration | Canonical Yee field, conductivity, boundary and I/O owners | 002A/B, plus 003/004 for parallel and device support | Scalar-conductivity and directional ADE PML evolve separate signed budgets and checkpoint state. Bounded 1D3V PEC particles support terminal or successive capture and prescribed or time-profiled thermal inflow, including with transverse damping. | Qualify coupled reflection spectra, higher-dimensional exits, absorber and material intersections, and device and distributed paths. [Yee capture and inflow](YEE_TERMINAL_CAPTURE.md). |
-| 003A/B local storage + distributed operators | Distributed audit track; MPI/Pencil/SpectralOperators owners | Collective precision, shared kernels and owned storage | Rank-owned storage and derivative/vector/filter operators landed; `4724947` exact-SHA CI/compiler gates pass | Shared filter/inverse repairs are registered as 0.1.4/0.1.5; consumer and metadata repairs are pushed with local integration gates passed. Their exact-SHA CI is tracked separately; next complete [resources and integration](DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md) |
+| 003A/B local storage + distributed operators | Distributed audit track; MPI/Pencil/SpectralOperators owners | Collective precision, shared kernels and owned storage | Rank-owned storage and derivative/vector/filter operators landed; `4724947` exact-SHA CI/compiler gates pass | Shared filter/inverse repairs are registered as 0.1.4/0.1.5; consumer and metadata repairs are pushed with local integration gates passed. Their exact-SHA CI is tracked separately; next complete [resources and integration](../handoff/history/DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md) |
 | 003C/D distributed coupled solvers | MPI orchestration and canonical solver owners | 003A/B and accepted serial solvers | Rank-owned periodic vacuum Maxwell, charged ES/EM and isothermal hybrid lifecycle jobs passed on 2/4/8 ranks with both Julia runtimes at published `e7c3436d`. Production source also has evolving and conducting pressure, CGL, shape-aware repartition and selected Coulomb phase support. | Qualify the expanded thermal, collision and shape combinations, then measure rank scaling and resources. [Published revision qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47185224959). |
 | 003E cluster scale/restart | Agent unassigned; benchmark/MPI/I/O | 003C/D; real multi-node allocation | Hardware campaign pending | Freeze strong/weak scaling and changed-layout restart workloads before requesting/running resources |
-| 004A GPU primitive closure | Root; extensions and coupling | Current kernel gates and exact-SHA CI | Metal uniform push and NGP have green CI. Current gathered preflight source adds guarded canonical native publication and explicit field-storage admission; historical V1 allocation, V2–V5 latency and V6 calibration failures remain retained | Accept current source on GitHub and actual Metal, including native bits, compiler and both fixed cost matrices. The 1.5 latency and 8 KiB additional-allocation limits remain unchanged; [historical results do not accept this source](METAL_GATHERED_VALIDATION_PLAN.md) |
+| 004A GPU primitive closure | Root; extensions and coupling | Current kernel gates and exact-SHA CI | Metal uniform push and NGP have green CI. Current gathered preflight source adds guarded canonical native publication and explicit field-storage admission; historical V1 allocation, V2–V5 latency and V6 calibration failures remain retained | Accept current source on GitHub and actual Metal, including native bits, compiler and both fixed cost matrices. The 1.5 latency and 8 KiB additional-allocation limits remain unchanged; [historical results do not accept this source](../handoff/history/METAL_GATHERED_VALIDATION_PLAN.md) |
 | 004B/C resident solver families | CUDA family worker; root integrates frozen shared-scalar dependencies and owns SO/registration | 004A; actual CUDA/cuFFT/kernel/range/phase/private-public/transfer/full-persistence contract and frozen callable seams | Complete resident first-family source and canonical optional/IO integration reviewed; latest host gate passes 38 checks at `38d1cd1`; actual NVIDIA execution unverified | SO 0.1.9 is published; complete minimum-host/full exact-revision CI and actual device numerical/rollback/resource acceptance |
 | 004D multi-GPU | Agent unassigned; MPI + device extensions | 003C/D, 004B/C; real devices/network | Hardware/integration pending | Establish buffer ownership/staging contract and matched device/rank oracle |
-| 005A existing CN-labelled paths | Shock3d and integrator stability owners | Independent linear-system oracle | Shock CN `ce52836` and [linear CN](LINEAR_CN_RANGE_PLAN.md) `03e4eb3` have green exact-SHA CI | Continue with 005B/C; preserve separate resource regressions and corrections |
+| 005A existing CN-labelled paths | Shock3d and integrator stability owners | Independent linear-system oracle | Shock CN `ce52836` and [linear CN](../handoff/history/LINEAR_CN_RANGE_PLAN.md) `03e4eb3` have green exact-SHA CI | Continue with 005B/C; preserve separate resource regressions and corrections |
 | Magnetic timestep correctness | Root; `recommended_dt` and both RK4 stage owners | Independent frozen Hall/damping mode and exact stability polynomial | [Certified polygon repair](RK4_MIXED_STABILITY_PLAN.md) passes both runtime campaigns and full compiler/resource gates | `a7fb3c8` retains its failed packet-allocation CI; the later containing `fd0a168` is green. The separate BigFloat repair has the revision-specific outcome below |
-| Relativistic stored-output closure | Particle, priming, EMPIC, radiation and persistence owners | Unchanged supported cone; independently rounded references and whole public-step undo | [C1 local gates](RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) accepted, with original compiler failures retained under complete matched disposition | `1bc618b` passes all six exact-SHA CI jobs and both complete compiler reviews; [C2/C3](RELATIVISTIC_VALIDATION_PLAN.md#planned-domain-and-state-extensions) remain unimplemented |
+| Relativistic stored-output closure | Particle, priming, EMPIC, radiation and persistence owners | Unchanged supported cone; independently rounded references and whole public-step undo | [C1 local gates](../handoff/history/RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) accepted, with original compiler failures retained under complete matched disposition | `1bc618b` passes all six exact-SHA CI jobs and both complete compiler reviews; [C2/C3](../handoff/history/RELATIVISTIC_VALIDATION_PLAN.md#planned-domain-and-state-extensions) remain unimplemented |
 | Original species charge/mass factors | Canonical kick, validation, prime/model/backend owners | Original q,m,dt and complete stored-input references | CPU public and nonrelativistic model kick threading, scalar/batch accuracy certificates and exact replay are implemented with the shared IEEE converter. Nonrelativistic priming/prediction include range/accuracy admission and exact endpoints. Both relativistic EMPIC owners retain factors through range replay and C1 publication; essential boundary, phase and checkpoint regressions are included | GitHub CI and complete resource/compiler acceptance remain open. [CPU implementation](BORIS_ACCURACY_IMPLEMENTATION.md); [CPU verification, normal relativistic accuracy and device follow-ons](PARTICLE_CHARGE_MASS_RANGE_PLAN.md) |
 | Coordinate exact-range closure | Canonical coordinate owner and full/midpoint/native-batch callers | Exact stored-input overflow classification plus unchanged four-ulp/finite-bit contract | Canonical CPU correction passes 4,786 new and 46,725 legacy assertions per runtime; 108 paired resource profiles retain all 36 ordinary 0 B profiles; full compiler/Aqua, formatting and 3,543 actual-Metal assertions per runtime pass | [Contract, proof and costs](PARTICLE_KINEMATICS_RANGE_PLAN.md#coordinate-overflow-follow-on): both broader model lanes pass 117,819 / 117,820 assertions; correctness commit `a29da03` passes all six exact-SHA jobs and complete compiler review (1,246,963 / 1,246,964 assertions on actual Julia 1.12.7 / 1.13.3; whole forests byte-equal accepted C1). The separate zero-product optimization passes 7,366 focused assertions and all 108 paired profiles per runtime, including all 36 affected profiles at 0 B; actual Metal passes 3,543 and legacy 46,725 per runtime; complete compiler/Aqua captures match both parents and composition preserves every tested source byte. Optimization `8d7473f` passes all six exact-SHA jobs and complete compiler review: 1,249,543 / 1,249,544 assertions, with whole forests byte-equal accepted C1 |
-| BigFloat timestep contexts | Root; canonical recommendation core | Independent positive-rate geometry, exact endpoint controls and production-mode witness | [Directed context repair](BIGFLOAT_TIMESTEP_CONTEXT_PLAN.md) passes isolated minimum/latest package, native bit/allocation, complete compiler/Aqua and formatting gates | `36d1794` CI completed: minimum Julia/formatting/MPI pass, latest Julia fails the separate packet allocation gate. Containing `fd0a168` is green with complete compiler review. NUM-001 runtime integration remains open |
+| BigFloat timestep contexts | Root; canonical recommendation core | Independent positive-rate geometry, exact endpoint controls and production-mode witness | [Directed context repair](../handoff/history/BIGFLOAT_TIMESTEP_CONTEXT_PLAN.md) passes isolated minimum/latest package, native bit/allocation, complete compiler/Aqua and formatting gates | `36d1794` CI completed: minimum Julia/formatting/MPI pass, latest Julia fails the separate packet allocation gate. Containing `fd0a168` is green with complete compiler review. NUM-001 runtime integration remains open |
 | 005B/C implicit hybrid | Root integration; canonical integrator + moment/Ohm owners | Explicit represented Boris-map/Faraday and work-defect contract | Bounded synchronous isothermal core/report/checkpoint/archive on main; canonical evolving-pressure extension source reviewed/integrated in five owners, with exact pressure/work/schema2 and old-schema controls registered; [guide](IMPLICIT_HYBRID.md) | Exact-revision numerical, residual/convergence, failure/restart, compiler and cost acceptance; broader pressure/orbit-averaged models remain open |
 | 005D implicit EM / parallel geometry | Root integration of frozen EM/field/nonlinear/IO source | Actual Boris/current-continuity/Maxwell and nonlinear owners | Complete bounded coupled source reviewed/integrated, three legacy inverses and all eight frozen file hashes checked; essential remote regressions prepared | Exact-revision numerical/constraint/work, failure/restart, compiler/resource gates; broader conservative/relativistic/backend methods remain open |
 | 006A curvilinear solver | Canonical mesh, coupling, model and I/O owners | Compatible coordinates, metric, volumes and work | Periodic shear and coupled circular or elongated annuli advance kinetic ions and common fields. The annulus also evolves adiabatic pressure and supports stationary specular, passive restitution and diffuse thermal walls with Cartesian phase and restart. The two faces can use different laws and independently rotating diffuse thermal reflection. | Qualify the staged walls, and extend independent equilibria, axis and general mesh physics, backends and resources. [Annulus](TOROIDAL_ANNULUS_HYBRID.md). |
 | 006B self-consistent gyrokinetics | Root integration of frozen population/core/coupling/IO source | Reviewed full-f slab model and registered SO 0.1.8; 006A remains required for toroidal claims | Complete bounded source and canonical callers reviewed; essential remote regressions prepared | Exact-revision runtime, field/reciprocity/convergence, failure/restart, compiler and resource acceptance; broader geometry/physics remain open |
 | 006C adaptive plasma hierarchy | Canonical AMR, field, coupling, model and I/O owners | Patch, covered-cell and leaf ownership, and compatible composite fields | Dynamic composite ES supports 1D and higher-dimensional bounded Q1 cases, including staged dielectric and bias transitions. Adaptive 3D Yee evolves live particles on global substeps, with material-aware remesh, full-face or rectangular thermal inflow and first-flight capture. The periodic Hall model includes staged local Joule heat, regional diffusion and a face flux cap. | Qualify the new material, inflow and heat paths. Local stepping, pressure feedback, wider geometries and backends remain open. [Adaptive ES](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md) · [Adaptive EMPIC](ADAPTIVE_YEE_EMPIC.md) · [Adaptive Hall](ADAPTIVE_YEE_HYBRID_PIC.md). |
-| 007A/B reference provenance + production dispersion | Canonical validation/reference owners; next campaign agent unassigned | Source/network/toolchain; accepted production solver | Pinned provenance, parallel production histories and oblique Hall case 35 landed; CI state is in the audit tracker | Complete manual campaigns and broaden thermal/kinetic/EM regimes, uncertainty and matched-cost comparisons; [production plan](PRODUCTION_DISPERSION_PLAN.md) |
+| 007A/B reference provenance + production dispersion | Canonical validation/reference owners; next campaign agent unassigned | Source/network/toolchain; accepted production solver | Pinned provenance, parallel production histories and oblique Hall case 35 landed; CI state is in the audit tracker | Complete manual campaigns and broaden thermal/kinetic/EM regimes, uncertainty and matched-cost comparisons; [production plan](../handoff/history/PRODUCTION_DISPERSION_PLAN.md) |
 | 007C–E profiles, new physics, comparative costs | Agent unassigned; validation/benchmark owners | Accepted corresponding capability; datasets/hardware | Existing scalar comparisons inspected; campaigns unrun here | Freeze matched inputs/diagnostics/uncertainty and preserve raw reference outputs |
 | 008 ES/EM arbitrary species | Canonical ES/EM collection owners | Deposition, Maxwell, phase and persistence owners | Dividing and persistent nondividing schedules have focused lifecycle checks. Periodic full-time CIC/TSC couples the field and particle controller with restart. The planar NGP owner stages certified jumps and persistent nominal deadlines. | Qualify controller effectivity and the staged discontinuous paths, plus broader composition and resources. [Coupled error control](EMPIC_COUPLED_ERROR_CONTROL.md). |
 | 009 full-Hall multidimensional shocks | Root integration of frozen Hall A and B source | Mixed operators and reviewed bounded field/reservoir/time/phase contract | Complete [numerical-reservoir core](OPEN_HALL_HYBRID.md) and [full physical/RNG IO](OPEN_HALL_HYBRID_CHECKPOINT.md) source reviewed; essential remote regressions prepared | Exact-revision runtime, boundary/convergence, failure/restart, compiler and resource acceptance; broader physics remains open |
@@ -430,7 +430,7 @@ partition/transport policy. Physics remains in existing moments, Ohm and
 integrator owners. Each rank stores owned cells plus required halos, not the full
 global field. The replicated reference remains a small-case oracle.
 
-The [operator implementation plan](DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md)
+The [operator implementation plan](../handoff/history/DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md)
 specifies precision, shared spectral kernels, physical storage and staged operator
 acceptance. It keeps distributed transport in HPIC and numerical Fourier policy
 in SpectralOperators. Kernel availability in a locally developed dependency does
@@ -495,7 +495,7 @@ cannot be reused as a local pencil index without a mapping.
   ran the distributed FFT, derivative, operator, projection/filter,
   inverse-range and workspace-allocation suites at 2, 4 and 8 ranks with no
   failures. Stage E timing and transport inventory remain open in the
-  [operator plan](DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md); scaling is 003E.
+  [operator plan](../handoff/history/DISTRIBUTED_OPERATOR_IMPLEMENTATION_PLAN.md); scaling is 003E.
 - [ ] **003C: moments and full hybrid step.** Deposit local/ghost contributions,
   sum ghost moments once, apply species/rank summation before floors, then solve
   local fields and gather with complete halos. Migrate across any crossed domains
@@ -563,7 +563,7 @@ overhead. Multi-node GPU efficiency remains open until actually measured.
 ## CAP-005 — nonlinear coupled implicit integration
 
 **Existing scope matters.** The analytic CN multiplier is a linear reference.
-The [shock CN solve](SHOCK_CN_SOLVE_PLAN.md) now uses restarted GMRES for the
+The [shock CN solve](../handoff/history/SHOCK_CN_SOLVE_PLAN.md) now uses restarted GMRES for the
 frozen-moment reduced induction equation, recomputes its true linear residual
 and rejects failed convergence before public state publication. This replaced
 the former four-iterate approximation. Those two field-only paths retain their
@@ -581,7 +581,7 @@ must be re-derived for the selected implementation rather than inherited by name
 - [ ] **005A: audit existing implicit-labelled paths.** The shock path now
   supplies a converged, true-residual-checked frozen-moment CN solve with explicit
   tolerances/iteration limits and staged whole-step publication. Its
-  [scoped source and verification record](SHOCK_CN_SOLVE_PLAN.md) retains the
+  [scoped source and verification record](../handoff/history/SHOCK_CN_SOLVE_PLAN.md) retains the
   former approximation as history. Complete current-revision residual,
   amplification/timestep-range and assembled-system acceptance; align
   `recommended_dt` with the actual coupled resolution limits. This broader
@@ -841,7 +841,7 @@ performance comparisons separate in reported results.
 
 - [x] **007A: reproducible references.** Pin NHDS/Hybrid-VPIC source revisions,
   patches, compiler/build options, input decks, checksums, units, license and raw
-  outputs. The [shared provenance implementation](EXTERNAL_REFERENCE_PROVENANCE_PLAN.md)
+  outputs. The [shared provenance implementation](../handoff/history/EXTERNAL_REFERENCE_PROVENANCE_PLAN.md)
   replaces moving clones and unchecked cache reuse. Real pinned builds and all
   ten unchanged physics metrics pass on Julia 1.12.7 and 1.13.2; pushed as
   `95c5678`, with all six exact-SHA CI jobs and full compiler review complete.
@@ -854,17 +854,17 @@ performance comparisons separate in reported results.
   hybrid/Hall/EM time series and compare with the applicable independent theory
   or solver. Sweep modes, angles, temperature/mass ratios and refinement; freeze
   fitting windows, uncertainty estimation and branch selection before results.
-  The [existing frequency helper repair](VALIDATION_FREQUENCY_PLAN.md) is a
+  The [existing frequency helper repair](../handoff/history/VALIDATION_FREQUENCY_PLAN.md) is a
   prerequisite: 3,153 registered checks, compiler/resource review and actual
   case 20 pass per runtime; correction `27372b2` has six green CI jobs and a
   complete compiler-tree review. This does not close the
-  broader campaign. The [first production matrix](PRODUCTION_DISPERSION_PLAN.md)
+  broader campaign. The [first production matrix](../handoff/history/PRODUCTION_DISPERSION_PLAN.md)
   now passes all 324 metrics on both runtimes across 40 cold parallel profiles
   and six timestep-order histories. Corrected long-history fitting, actual test
   sandboxes, independent raw-data replay and CLI/plot integration pass locally;
   the slice is pushed as `839c109`. Minimum-Julia CI exposed twelve fitter
   residual failures; its other five jobs passed. The
-  [observation-centering repair](MODE_HISTORY_CENTERING_PLAN.md) retains that
+  [observation-centering repair](../handoff/history/MODE_HISTORY_CENTERING_PLAN.md) retains that
   evidence and all original thresholds. Oblique, thermal, kinetic and EM
   regimes remain open.
 - [ ] **007C: nonlinear profiles.** Reproduce matched shock setups, including
@@ -924,7 +924,7 @@ time levels. Never normalize away nonzero physical net charge silently.
   [run 41683122086](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/41683122086)
   passed `test_empic_species.jl` on both runtimes and the JET gate (zero
   package-located reports). Complete-step cost acceptance remains open.
-- [x] Accept [specialized EMPIC1D synchronous collections](EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md):
+- [x] Accept [specialized EMPIC1D synchronous collections](../handoff/history/EMPIC1D_SPECIES_IMPLEMENTATION_PLAN.md):
   S1 source is implemented and reviewed, with the actual Ex/Ey/Bz solver,
   invariant planar inputs, staged publication and distinct persistence.
   Exact-revision GitHub runtime/compiler/format acceptance remains pending.
@@ -1120,7 +1120,7 @@ with `de2=0`; the stored-pressure extensions await exact-revision CI. The transp
 the independent force in outer rollback and transport policy 1 at restart. Hyperresistive
 and original-quotient conduction compositions reuse those same state owners;
 their exact-revision CI remains pending.
-The subsequent [Ohmic diagnostic range repair](RESISTIVE_DIAGNOSTIC_RANGE_AUDIT.md)
+The subsequent [Ohmic diagnostic range repair](../handoff/history/RESISTIVE_DIAGNOSTIC_RANGE_AUDIT.md)
 is pushed as `a356c6b` and passes all six exact-SHA CI jobs and complete compiler review.
 
 **S2 current-main candidate.** The hyperresistive implementation and complete represented-source repair

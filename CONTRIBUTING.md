@@ -1,123 +1,34 @@
 # Contributing to HybridPlasmaPIC.jl
 
-Thanks for your interest in improving HybridPlasmaPIC.jl. This document explains how
-to run the test suite, add a benchmark, and the correctness standard every
-contribution is held to.
+## Verification
 
-## Running the tests
+Use the hosted workflow for the package suite, formatting, Aqua, JET and
+real MPI. Match evidence to the exact source revision. Begin with an existing
+focused suite. Add a small regression or independent physical oracle when
+current coverage cannot distinguish the behavior. State the expected value,
+tolerance, and derivation or reference in that check. [CI guide](docs/CI.md)
 
-The full suite lives in `test/runtests.jl` (one `include` per test file). Use the
-[GitHub Actions workflow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml) for package, formatting and 2/4/8-rank MPI checks when the development machine
-is busy. Every push runs it; **Run workflow** starts it manually. Keep new tests
-focused on the changed behavior and its boundary cases.
+The optional local entry point is `julia --project=. -e 'using Pkg; Pkg.test()'`.
+`Pkg.test()` loads test-only dependencies. `HPIC_TEST_GROUP` selects a group
+from [the test index](test/runtests.jl). For formatting, use the hosted
+`format-candidate` suite or JuliaFormatter 1 with the repository configuration.
+[Focused workflow](.github/workflows/implementation-essentials.yml)
 
-Local testing is optional during development. From the repository root:
+## Source changes
 
-```bash
-# Instantiate the package environment once
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
+- Reuse the physical owner for forces, change of phase, storage, diagnostics,
+  and validation. Trace the complete public entry point and the failure path.
+- Keep particle positions dimension-parametric and velocities three-component.
+  Pass mutable state through the owning solver and workspace.
+- For models with restart, verify the accepted clock, physical fields,
+  particle state and applicable source or RNG phase after restore.
+- State the geometry, precision and backend of each check. Device claims
+  require actual hardware. Performance claims require matched workloads and
+  recorded measurements.
 
-# Run the whole suite as CI does. Pass coverage=true to enable local coverage.
-julia --project=. -e 'using Pkg; Pkg.test()'
-```
+## Publication
 
-`Pkg.test()` activates the `[targets].test` environment, which adds the
-test-only dependencies listed in `Project.toml`. To iterate on a
-single test file while developing, run it against the package project:
-
-```bash
-julia --project=. test/test_hybrid.jl
-```
-
-The suite is split into eleven contiguous groups selected by `HPIC_TEST_GROUP`;
-unset or `all` runs everything in order, matching CI's group matrix. To run one
-group locally:
-
-```bash
-HPIC_TEST_GROUP=3 julia --project=. -e 'using Pkg; Pkg.test()'
-```
-
-Note that test files relying on a test-only dependency must be run through
-`Pkg.test()` so those packages are on the load path. In particular,
-`test_quality.jl` requires Aqua, `test_extensions.jl` requires HDF5, and
-`test_jet.jl` requires JET. Missing Aqua or JET, an import failure, or a failed
-analysis fails the corresponding test gate.
-
-### Static analysis (JET) and quality (Aqua)
-
-- `test/test_quality.jl` runs `Aqua.test_all` — no method ambiguities, no
-  piracy, no stale or under-constrained dependencies, no undefined exports.
-- `test/test_jet.jl` runs `JET.report_package` and prints every finding. It
-  requires zero package-located reports and caps the full count at the measured
-  `JET_TOTAL_BASELINE`. Use concrete-call analysis and execution to distinguish
-  runtime defects from inference limits when reviewing new reports.
-
-## Formatting
-
-The repository ships a `.JuliaFormatter.toml` (default style, 100-column
-margin). Use JuliaFormatter 1, matching CI. Before opening a pull request,
-format your changes:
-
-```bash
-julia -e 'using Pkg; Pkg.add(PackageSpec(name="JuliaFormatter", version="1"))'   # once
-julia -e 'using JuliaFormatter; format(".")'
-```
-
-CI runs a formatting check and uploads `formatter.patch` if formatting changes
-are needed. Download the artifact and review/apply it with `git apply` to keep
-Julia formatting work on the runner. The formatting failure stays red until the
-formatted revision passes.
-
-## Adding a benchmark
-
-Physics benchmarks are verification tests that compare a solver output against
-an independent analytic oracle. To add one:
-
-1. Add a `test/test_<name>.jl` file. State the analytic oracle in a comment at
-   the top (the closed-form result, its source, and the physics-justified
-   tolerance).
-2. Inside an `@testset`, run the solver and `@test` the measured quantity
-   against the oracle within tolerance. Print the measured value and the error
-   so the log is self-documenting (e.g.
-   `@info "whistler dispersion" measured expected rel_err`).
-3. Register the file by adding `include("test_<name>.jl")` to
-   `test/runtests.jl`.
-4. Keep grids small enough to run in CI (seconds, not minutes) while still
-   resolving the physics you are validating.
-
-## The CRC / verification standard
-
-Every contribution must satisfy, in priority order:
-
-1. **Correct** — verified against the stated analytic oracle (or, for
-   infrastructure, against observed behavior). Trace edge cases: empty inputs,
-   boundaries, off-by-one, error paths. Do not present code as correct unless
-   you have run it.
-2. **Robust** — handles the full realistic input range, not just the happy
-   path. No hard-coded magic numbers unless inherent to the problem (justify
-   them in a comment). No workarounds that only make code *appear* to work
-   (faked results, swallowed errors, hard-coded expected outputs).
-3. **Complete** — production-grade: real error handling, sound resource and
-   performance behavior, no stubs / `TODO`s / silently skipped cases unless
-   explicitly called out.
-
-Verification is by *doing*, not recalling: read the source, run the test, check
-with a tool. A correct answer late beats a wrong answer fast.
-
-## Design rules specific to this package
-
-- **Design for 3D, verify in 1D.** New kernels should be written dimension-
-  parametrically (the spatial dimension `D` is a type parameter); add a small
-  1D verification test.
-- **No global mutable state.** Configuration is passed explicitly through
-  `HybridStepper` / `ParticleSet` / `HybridFields`.
-- Particle positions carry exactly `D` coordinates; velocities always carry 3.
-- Units are Ω_ci-normalized (see the README normalization table). Use
-  `set_density_weight!` so a uniform load deposits `n = n0 = 1`.
-
-## Pull requests
-
-- Branch off `main`; do not commit directly to it.
-- Ensure `Pkg.test()` is green and the tree is formatted before requesting
-  review.
-- Update `CHANGELOG.md` under `[Unreleased]` describing your change.
+Review the candidate and its exact GitHub checks before integration. Record
+failed evidence, keep existing gates intact, and verify the normal `main` run
+on the published commit. Update the relevant model guide, the package tracker
+and the changelog entry when public behavior changes. [Implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md) · [Current handoff](docs/CLAUDE_HANDOFF.md)

@@ -84,7 +84,7 @@ nonzero reconstructed complete norm that rounds entirely to zero are rejected.
 Each FFT still rounds, so this representation supplies range completion rather
 than an exact arbitrary-grid DFT or a general near-null error theorem. The
 retained conditioning failures in the
-[continuity plan](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md#preserved-failures-and-remaining-work)
+[continuity plan](../handoff/history/CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md#preserved-failures-and-remaining-work)
 remain open.
 
 The registered SpectralOperators 0.1.8 consumer floor adds certified axis-null
