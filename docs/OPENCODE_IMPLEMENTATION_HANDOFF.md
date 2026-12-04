@@ -279,7 +279,7 @@ with the original sampled row reproduced.
 
 **Scope:** CAP-004 · **Acceptance dependencies:** [P12](#p12).
 
-**Current state:** CUDA has D1 Float64 CIC isothermal hybrid and signed electrostatic PIC. The staged electrostatic TSC lifecycle uses matched scattering/gathering and schema 2. Metal has a D1 Float32 resident electrostatic solver with signed CIC or TSC, a device Gauss scan and full integer-time restart. TSC integrates linear face weights along each accepted segment and binds raw/archive schema 2. Actual NVIDIA and Apple GPU qualification and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md).
+**Current state:** CUDA has D1 Float64 CIC or TSC isothermal hybrid and signed electrostatic PIC. The hybrid pairs its density and velocity scatter with both field gathers and binds TSC to raw/archive schema 2. The staged electrostatic TSC lifecycle uses matched scattering/gathering and schema 2. Metal has a D1 Float32 resident electrostatic solver with signed CIC or TSC, a device Gauss scan and full integer-time restart. TSC integrates linear face weights along each accepted segment and binds raw/archive schema 2. Actual NVIDIA and Apple GPU qualification and broader geometries remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Metal electrostatics](METAL_ELECTROSTATIC.md).
 
 **Read/change canonical owners:** `src/models/cuda_hybrid.jl`, `ext/cuda_hybrid/`, `ext/cuda_electrostatic/`, `ext/metal_electrostatic/`.
 
