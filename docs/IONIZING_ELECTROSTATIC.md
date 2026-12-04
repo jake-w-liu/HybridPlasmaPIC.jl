@@ -194,6 +194,51 @@ and half of the next actual duration. There is no electromagnetic current
 snapshot in this solver, and this phase rule does not implement an EM charge
 continuity contract.
 
+### Evolving Maxwellian ionization reservoir
+
+Give a finite nonnegative `neutral_thermal_energy` to replace the single
+cold target with a finite, spatially mixed Maxwellian bath. The bath
+starts with weight `W0 = neutral_inventory > 0`, bulk velocity
+`U0 = neutral_velocity` and total internal kinetic energy `Θ0`.
+
+```julia
+st = IonizingElectrostaticPIC(g, species;
+    neutral_inventory = 4.0, cross_section = 10.0, E_iz = 0.125, rng = Xoshiro(42),
+    neutral_velocity = (0.2, 0.0, 0.0), neutral_thermal_energy = 0.3)
+```
+
+A neutral carries mass `m_n = m_e + m_i`. The bath keeps exact rational
+moments `M = m_n*W`, momentum `P` and lab kinetic energy `K`, starting from
+`M0 = m_n*W0`, `P0 = M0*U0` and `K0 = Θ0 + M0*|U0|²/2`. Each birth pair of
+weight `w` removes the represented sampled target `u`, so
+`M -= m_n*w`, `P -= m_n*w*u` and `K -= m_n*w*|u|²/2`. The thermal energy is
+`Θ = K - |P|²/(2M)`. Removing mass `δ` from a bath of mass `M` at bulk
+velocity `U` changes it by `-δ*M/(2*(M-δ))*|u-U|²`. `Θ` therefore never
+increases. A step whose final moments give `Θ < 0`, or that empties the bath
+with nonzero momentum or energy, is rejected as a whole. Such a final check
+covers every intermediate state in any order.
+
+At the post-drift source opening the bath fixes `U_b = P/M` and the
+per-component thermal speed `v_t = sqrt(2Θ/(3M))`, each rounded once from
+exact values. Nonzero values must remain nonzero and finite. Every
+electron in slot order then draws a target `u_c = U_b,c + v_t*randn()` for
+`c = 1:3`, whether or not it is eligible. With `g = |v-u|` and
+`K* = m_e*g²/2`, a primary is eligible when `K* > E_iz`. Its hazard is
+`(N/V)*σ(K*)*g`, with the scalar or tabulated area, and a positive
+probability `1-exp(-hazard*dt)` takes one Bernoulli draw. The primary cools
+in the frame of its own target, and both newborns start at `u`. When
+`Θ = 0` the target is `U_b` and no normal draws are taken. This gives the
+same draws, births, receipts and work as a single stream at `U0`.
+
+Each primary samples its target independently. The estimator is therefore
+`E[1-exp(-λ dt)]` and not `1-exp(-E[λ] dt)`, which is first order in the
+optical depth per step. The bath moments are frozen for the batch. The
+primary recoil still goes to the massive target frame and is reported as
+bath work, not added to the bath. Near exhaustion a few remaining macro
+weights can force `Θ' < 0`, and a warm bath can never be emptied
+completely. Such a step is rejected and is not clamped, so shorten the
+interval or refine the macroparticles.
+
 ### Energy-dependent ionization cross section
 
 Supply a table instead of a scalar area to use a piecewise linear cross
@@ -479,6 +524,14 @@ Galilean kinetic-energy identity. It can be negative in a moving bath.
 The finite-mass option allocates recoil to the event's three outgoing
 particles. The remaining neutral stock stays at its prescribed drift.
 
+In Maxwellian bath mode `neutral_bath` reports the configuration and the
+remaining weight, mass, momentum, lab energy, bulk velocity, thermal speed,
+thermal energy and per-particle temperature energy `2Θ/(3W)`. An exhausted
+bath reports `nothing` for the velocity, speed and temperature. Its `last`
+and `total` entries report the exact mass, energy and momentum debit, the
+signed bath work `Σ u⋅recoil_event` at each sampled target, and
+`primary_lab_loss = kinetic_loss + bath_work`.
+
 In velocity-quadrature mode the `neutral_stream_stock` diagnostic reports each
 remaining weight, the remaining mass, momentum and lab-frame energy, and the
 energy about the stock's mean velocity. It also reports the last and cumulative
@@ -637,6 +690,21 @@ This also replays an active latest batch that produced zero births.
 Older stream debits and aggregate receipts remain available with their
 stock and energy bounds.
 
+The Maxwellian bath uses schema 19,
+`:maxwellian_bath_post_drift_backprime`, or schema 20,
+`:tabulated_maxwellian_bath_post_drift_backprime`, for a tabulated area.
+It adds the bulk velocity, the initial thermal energy, every birth pair's
+represented target velocity, the signed last and cumulative bath work, and
+the latest primary IDs with their incoming velocities. It also stores the
+Xoshiro state at the opening of the latest active batch. Restore rebuilds
+the older and cumulative debits from the targets and original birth
+weights, and requires nonnegative thermal energy after both. From the
+opening state it replays the target and Bernoulli draws in slot order. It
+requires the same selected primaries, the same sampled targets and the
+saved final Xoshiro state. It also recomputes the cooled primaries, the
+cooling, recoil and bath-work receipts, and the newborn back-priming.
+Older batches keep their exact debits and aggregate receipts.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -645,10 +713,12 @@ directly for births. Both elastic policies keep their original outer
 schema and validate the nested source law and ionization phase on load.
 A rejected candidate preserves all live RNG streams.
 
-Continuous Maxwellian ionization targets, evolution of the remaining
-ionization bath, calibrated differential secondary spectra,
+Recoil returned to the evolving bath, a Maxwellian bath composed with
+streams, finite-mass recoil or recombination, calibrated differential
+secondary spectra,
 local neutral target sampling, electromagnetic
 current, multirate integration, accelerators and MPI remain open.
+Hosted acceptance of the Maxwellian bath (schemas 19 and 20) is pending.
 Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and
 warm elastic work, inventory exhaustion rollback, repeat continuation and

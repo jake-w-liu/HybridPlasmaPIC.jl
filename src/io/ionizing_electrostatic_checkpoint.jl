@@ -20,6 +20,7 @@ const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :n
 const _STREAM_IONIZING_ES_CHECKPOINT_KEYS =
     (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work)
 include("ionizing_es_impact_recoil_checkpoint.jl")
+include("ionizing_es_maxwellian_target_checkpoint.jl")
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
     :integrator,
     :schema_version,
@@ -117,6 +118,19 @@ function _ionizing_es_checkpoint_policy(st)
         return (15, :finite_mass_jacobi_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
     end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
+    if st.thermal_bath !== nothing
+        return tabulated ?
+               (
+            20,
+            :tabulated_maxwellian_bath_post_drift_backprime,
+            _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+        ) :
+               (
+            19,
+            :maxwellian_bath_post_drift_backprime,
+            _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
+        )
+    end
     if st.neutral_streams !== nothing
         return tabulated ?
                (
@@ -175,8 +189,12 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
                 bath_work = deepcopy(history.bath_work),
             ),
         )
-    elseif impact !== nothing || _ionizing_es_moving(st)
+    elseif impact !== nothing || st.thermal_bath !== nothing || _ionizing_es_moving(st)
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
+    end
+    thermal_bath = st.thermal_bath
+    if thermal_bath !== nothing
+        state = merge(state, _ionizing_es_maxwell_checkpoint_fields(thermal_bath))
     end
     if impact !== nothing
         state = merge(
@@ -343,7 +361,7 @@ function _validate_ionizing_es_checkpoint(
         typeof(s.neutral_streams) === typeof(st.neutral_streams) &&
             isequal(s.neutral_streams, st.neutral_streams) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity quadrature differs"))
-    elseif impact !== nothing || _ionizing_es_moving(st)
+    elseif impact !== nothing || st.thermal_bath !== nothing || _ionizing_es_moving(st)
         s.neutral_velocity isa NTuple{3,T} && isequal(s.neutral_velocity, st.neutral_velocity) ||
             throw(ArgumentError("ionizing ES checkpoint neutral velocity differs"))
     end
@@ -359,6 +377,16 @@ function _validate_ionizing_es_checkpoint(
     end
     if recombination !== nothing
         owned = merge(owned, (recombination = st.recombination,))
+    end
+    thermal_bath = st.thermal_bath
+    if thermal_bath !== nothing
+        owned = merge(owned, (thermal_bath = thermal_bath,))
+        streams = (
+            streams...,
+            s.birth_target_velocities,
+            s.bath_witnesses,
+            s.bath_batch_rng_before,
+        )
     end
     if streamed
         _validate_checkpoint_configuration(
@@ -419,8 +447,16 @@ function _validate_ionizing_es_checkpoint(
     history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
     feedback =
         product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
+    last_e = length(e.weight)-s.last.events+1:length(e.weight)
+    last_i = length(i.weight)-s.last.events+1:length(i.weight)
+    first_birth = s.total.events - s.last.events
+    maxwell =
+        thermal_bath === nothing ? nothing :
+        _ionizing_es_replay_maxwell_bath(s, st, thermal_bath, e, last_e)
     last_stock, total_stock = if feedback !== nothing
         (feedback.last_stock, feedback.total_stock)
+    elseif maxwell !== nothing
+        (maxwell.last_debit, maxwell.total_debit)
     elseif history === nothing
         (_ionizing_es_bulk(st, s.last.neutral), _ionizing_es_bulk(st, s.total.neutral))
     else
@@ -438,9 +474,6 @@ function _validate_ionizing_es_checkpoint(
         any(b -> _particle_arrays_mightalias(field, fields[b]), 1:(a-1)) &&
             throw(ArgumentError("ionizing ES saved fields must be independent"))
     end
-    last_e = length(e.weight)-s.last.events+1:length(e.weight)
-    last_i = length(i.weight)-s.last.events+1:length(i.weight)
-    first_birth = s.total.events - s.last.events
     first_id = _ionizing_es_pairs_after(s.initial_nextid, first_birth)
     for (k, (p, q)) in enumerate(zip(last_e, last_i))
         id = first_id + 2UInt64(k - 1)
@@ -464,6 +497,8 @@ function _validate_ionizing_es_checkpoint(
             (pop, k) -> pop == 1 ? replay.outcomes[k].secondary : replay.outcomes[k].ion
         elseif feedback !== nothing
             (_, k) -> feedback.velocities[k]
+        elseif maxwell !== nothing
+            (_, k) -> maxwell.targets[first_birth+k]
         elseif history === nothing
             (_, k) -> st.neutral_velocity
         else
@@ -482,7 +517,8 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
-    return feedback === nothing ? history : feedback
+    feedback === nothing || return feedback
+    return maxwell === nothing ? history : maxwell
 end
 
 function _validate_ionizing_es_source_checkpoint(s, st, recombination)
@@ -718,10 +754,18 @@ function _restore_checkpoint_state!(
         rec isa _IonizingESPartialRecombination ?
         _ionizing_es_weight_inventory(saved.inner.species) : nothing
     product_stock = st.product_stock
+    thermal_bath = st.thermal_bath
+    maxwell_phase = if thermal_bath === nothing
+        nothing
+    else
+        history isa _IonizingESMaxwellReplay{T} ||
+            throw(ArgumentError("invalid detached Maxwellian ionization bath checkpoint phase"))
+        history
+    end
     stream_phase, product_phase = if product_stock === nothing
-        history isa Union{Nothing,_IonizingESStreamHistory} ||
+        history isa Union{Nothing,_IonizingESStreamHistory,_IonizingESMaxwellReplay{T}} ||
             throw(ArgumentError("invalid detached ionization stream checkpoint phase"))
-        history, nothing
+        (history isa _IonizingESStreamHistory ? history : nothing), nothing
     else
         history isa _IonizingESProductReplay{T} &&
             snapshot.product_uses isa typeof(product_stock.uses) ||
@@ -758,6 +802,15 @@ function _restore_checkpoint_state!(
         impact.witnesses = impact_phase.witnesses
         impact.last, impact.total = impact_phase.last, impact_phase.total
         impact.batch_rng_before = impact_phase.batch_rng_before
+    end
+    if thermal_bath !== nothing && maxwell_phase !== nothing
+        thermal_bath.targets = maxwell_phase.targets
+        thermal_bath.last_debit = maxwell_phase.last_debit
+        thermal_bath.total_debit = maxwell_phase.total_debit
+        thermal_bath.last_bath_work = maxwell_phase.last_bath_work
+        thermal_bath.bath_work = maxwell_phase.bath_work
+        thermal_bath.witnesses = maxwell_phase.witnesses
+        thermal_bath.batch_rng_before = maxwell_phase.batch_rng_before
     end
     if product_phase === nothing
         st.stream_history = stream_phase

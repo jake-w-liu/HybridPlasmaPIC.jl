@@ -1,0 +1,171 @@
+const _IONIZING_ES_MAXWELL_FIELDS = (
+    :neutral_thermal_energy,
+    :birth_target_velocities,
+    :last_bath_work,
+    :bath_work,
+    :bath_witnesses,
+    :bath_batch_rng_before,
+)
+const _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS =
+    (_MOVING_IONIZING_ES_CHECKPOINT_KEYS..., _IONIZING_ES_MAXWELL_FIELDS...)
+
+# Detached restore phase rebuilt and verified from a schema 19/20 payload.
+struct _IonizingESMaxwellReplay{T}
+    targets::Vector{NTuple{3,T}}
+    last_debit::_IonizingESMaxwellDebit
+    total_debit::_IonizingESMaxwellDebit
+    last_bath_work::_IonizingESQ
+    bath_work::_IonizingESQ
+    witnesses::Vector{_IonizingESMaxwellWitness{T}}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
+end
+
+function _ionizing_es_maxwell_checkpoint_fields(bath::_IonizingESMaxwellBath)
+    return (
+        neutral_thermal_energy = deepcopy(bath.thermal_energy),
+        birth_target_velocities = copy(bath.targets),
+        last_bath_work = deepcopy(bath.last_bath_work),
+        bath_work = deepcopy(bath.bath_work),
+        bath_witnesses = copy(bath.witnesses),
+        bath_batch_rng_before = deepcopy(bath.batch_rng_before),
+    )
+end
+
+# Replay the latest active batch from its detached opening Xoshiro state:
+# target draws and Bernoulli draws in primary slot order, the sampled
+# targets, the cooled primaries and the latest cooling, recoil and bath work.
+function _ionizing_es_replay_maxwell_batch(
+    s,
+    st::IonizingElectrostaticPIC{D,T},
+    bath::_IonizingESMaxwellBath{T},
+    e,
+    last_e,
+    older_debit,
+    last_targets,
+) where {D,T}
+    witnesses = s.bath_witnesses
+    before = s.bath_batch_rng_before
+    opening_rows = first(last_e) - 1
+    remaining = st.initial_neutral - (s.total.neutral - s.last.neutral)
+    active =
+        s.step > 0 &&
+        opening_rows > 0 &&
+        remaining > 0 &&
+        _ionizing_es_has_cross_section(st.cross_section)
+    if !active
+        before === nothing && isempty(witnesses) || throw(
+            ArgumentError("inactive Maxwellian ionization batch contains source RNG operands"),
+        )
+        return nothing
+    end
+    before isa Random.Xoshiro &&
+        before !== s.rng &&
+        before !== st.rng &&
+        before !== st.candidate_rng ||
+        throw(ArgumentError("Maxwellian ionization bath requires a detached batch RNG operand"))
+    _validate_collisional_rng(before)
+    replay = deepcopy(before)
+    batch = _ionizing_es_maxwell_batch(st, bath, st.cross_section, remaining, older_debit)
+    me, dt = st.factors[1][2], s.inner.last_dt
+    rows = Int[]
+    sizehint!(rows, length(witnesses))
+    # Births append in primary slot order and only selected primaries change.
+    # Recover their incoming velocities from the ordered witnesses.
+    for p = 1:opening_rows
+        next = length(rows) + 1
+        witness = next <= length(witnesses) ? witnesses[next] : nothing
+        selected = witness !== nothing && witness.primary_id == e.id[p]
+        velocity = selected ? witness.incoming : ntuple(c -> e.v[c][p], 3)
+        all(isfinite, velocity) ||
+            throw(ArgumentError("Maxwellian ionization replay requires finite primaries"))
+        result = _ionization_select_target!(batch, velocity, me, st.E_iz, zero(T), dt, replay, p)
+        result == selected ||
+            throw(ArgumentError("Maxwellian ionization selected primaries differ from RNG replay"))
+        selected && push!(rows, p)
+    end
+    length(rows) == length(witnesses) && isequal(batch.samples, last_targets) || throw(
+        ArgumentError("Maxwellian ionization sampled targets differ from the batch replay"),
+    )
+    all(k -> isequal(getfield(replay, k), getfield(s.rng, k)), fieldnames(typeof(replay))) ||
+        throw(ArgumentError("Maxwellian ionization final RNG differs from the batch replay"))
+    z = zero(_IonizingESQ)
+    cooling = _IonizingESCooling(z, (z, z, z), z)
+    for (k, (row, witness, birth)) in enumerate(zip(rows, witnesses, last_e))
+        weight = e.weight[birth]
+        isequal(weight, e.weight[row]) && all(d -> isequal(e.x[d][row], e.x[d][birth]), 1:D) ||
+            throw(
+                ArgumentError(
+                    "Maxwellian ionization primary and birth pair differ in weight or position",
+                ),
+            )
+        frame = batch.frames[k]
+        cooled = _ionization_primary_after(frame, witness.incoming, me, st.E_iz, zero(T))
+        isequal(cooled, ntuple(c -> e.v[c][row], 3)) ||
+            throw(ArgumentError("Maxwellian ionization primary velocity differs from replay"))
+        _record_ionization_cooling!(cooling, witness.incoming, cooled, me, weight, frame)
+    end
+    cooling.kinetic_loss == s.last.kinetic_loss &&
+        cooling.recoil == s.last.recoil &&
+        cooling.bath_work == s.last_bath_work ||
+        throw(ArgumentError("Maxwellian ionization latest receipts differ from replay"))
+    return nothing
+end
+
+function _ionizing_es_replay_maxwell_bath(
+    s,
+    st::IonizingElectrostaticPIC{D,T},
+    bath::_IonizingESMaxwellBath{T},
+    e,
+    last_e,
+) where {D,T}
+    s.neutral_thermal_energy isa _IonizingESQ &&
+        denominator(s.neutral_thermal_energy) > 0 &&
+        s.neutral_thermal_energy == bath.thermal_energy ||
+        throw(ArgumentError("ionizing ES checkpoint Maxwellian bath configuration differs"))
+    targets = s.birth_target_velocities
+    targets isa Vector{NTuple{3,T}} &&
+        length(targets) == s.total.events &&
+        all(u -> all(isfinite, u), targets) ||
+        throw(ArgumentError("invalid Maxwellian ionization target provenance"))
+    s.last_bath_work isa _IonizingESQ &&
+        s.bath_work isa _IonizingESQ &&
+        denominator(s.last_bath_work) > 0 &&
+        denominator(s.bath_work) > 0 &&
+        (!iszero(s.last.events) || iszero(s.last_bath_work)) &&
+        (!iszero(s.total.events) || iszero(s.bath_work)) &&
+        (s.last.events != s.total.events || s.last_bath_work == s.bath_work) ||
+        throw(ArgumentError("invalid Maxwellian ionization target-frame work receipt"))
+    witnesses = s.bath_witnesses
+    witnesses isa Vector{_IonizingESMaxwellWitness{T}} &&
+        length(witnesses) == s.last.events &&
+        s.bath_batch_rng_before isa Union{Nothing,Random.Xoshiro} ||
+        throw(ArgumentError("latest Maxwellian ionization witnesses differ from the birth count"))
+    # Without recombination every birth row remains after the initial rows.
+    start = s.initial_counts[1]
+    old_events = s.total.events - s.last.events
+    unit_mass = _ionizing_es_maxwell_unit_mass(st)
+    older = _ionizing_es_maxwell_debit(
+        unit_mass,
+        view(targets, 1:old_events),
+        view(e.weight, start+1:start+old_events),
+    )
+    last_targets = view(targets, old_events+1:s.total.events)
+    recent = _ionizing_es_maxwell_debit(
+        unit_mass,
+        last_targets,
+        view(e.weight, start+old_events+1:start+s.total.events),
+    )
+    total = _ionizing_es_maxwell_combine(+, older, recent)
+    _ionizing_es_maxwell_state(st, bath, older)
+    _ionizing_es_maxwell_state(st, bath, total)
+    _ionizing_es_replay_maxwell_batch(s, st, bath, e, last_e, older, last_targets)
+    return _IonizingESMaxwellReplay{T}(
+        copy(targets),
+        recent,
+        total,
+        deepcopy(s.last_bath_work),
+        deepcopy(s.bath_work),
+        copy(witnesses),
+        deepcopy(s.bath_batch_rng_before),
+    )
+end

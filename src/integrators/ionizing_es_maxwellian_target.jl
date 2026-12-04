@@ -1,0 +1,266 @@
+# Evolving Maxwellian ionization reservoir. Each primary samples its own
+# target from the bath moments frozen at the post-drift source opening. The
+# exact bath mass, momentum and lab energy are debited at the represented
+# sampled target velocities, so selective depletion changes the bath drift
+# and thermal energy.
+
+const _IonizingESMaxwellDebit =
+    @NamedTuple{mass::_IonizingESQ, energy::_IonizingESQ, momentum::NTuple{3,_IonizingESQ}}
+
+const _IonizingESMaxwellWitness{T} = @NamedTuple{primary_id::UInt64, incoming::NTuple{3,T}}
+
+# The constant law stores n*sigma in `rate`; a tabulated law stores n and
+# applies the area at the sampled relative energy, as in the stream batch.
+struct _IonizationMaxwellBatch{T,C}
+    drift::NTuple{3,T}
+    thermal::T
+    rate::_IonizingESQ
+    threshold_speed_squared::_IonizingESQ
+    cross_section::C
+    samples::Vector{NTuple{3,T}}
+    frames::Vector{NTuple{3,_IonizingESQ}}
+    primaries::Vector{Int}
+    incoming::Vector{NTuple{3,T}}
+end
+
+mutable struct _IonizingESMaxwellBath{T}
+    const thermal_energy::_IonizingESQ
+    targets::Vector{NTuple{3,T}}
+    last_debit::_IonizingESMaxwellDebit
+    total_debit::_IonizingESMaxwellDebit
+    last_bath_work::_IonizingESQ
+    bath_work::_IonizingESQ
+    witnesses::Vector{_IonizingESMaxwellWitness{T}}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
+end
+
+function _ionizing_es_maxwell_zero_debit()
+    z = zero(_IonizingESQ)
+    return (mass = z, energy = z, momentum = (z, z, z))
+end
+
+_ionizing_es_maxwell_combine(op, a, b) = (
+    mass = op(a.mass, b.mass),
+    energy = op(a.energy, b.energy),
+    momentum = map(op, a.momentum, b.momentum),
+)
+
+function _ionizing_es_maxwell_setup(::Type{T}, value, neutral) where {T}
+    value === nothing && return nothing
+    value isa Real ||
+        throw(ArgumentError("neutral_thermal_energy must be a finite nonnegative real"))
+    thermal = _require_finite_nonnegative_real("neutral_thermal_energy", value, T)
+    value >= 0 && (iszero(value) || thermal > 0) ||
+        throw(ArgumentError("positive neutral_thermal_energy must survive grid conversion"))
+    neutral > 0 || throw(
+        ArgumentError("a Maxwellian ionization bath requires a positive neutral_inventory"),
+    )
+    z = _ionizing_es_maxwell_zero_debit()
+    q = zero(_IonizingESQ)
+    return _IonizingESMaxwellBath{T}(
+        _exact_rational(thermal),
+        NTuple{3,T}[],
+        z,
+        z,
+        q,
+        q,
+        _IonizingESMaxwellWitness{T}[],
+        nothing,
+    )
+end
+
+# A neutral carries the summed product mass, as in `_ionizing_es_bulk`.
+_ionizing_es_maxwell_unit_mass(st) =
+    _exact_rational(st.factors[1][2]) + _exact_rational(st.factors[2][2])
+
+# Exact remaining bath moments after `debit`: M = M0 - dM, P = M0*U0 - dP,
+# K = Theta0 + M0*|U0|^2/2 - dK and Theta = K - |P|^2/(2M). Removing a target
+# of mass dm at u from a bath with mass M and bulk velocity U changes Theta by
+# -dm*M/(2*(M-dm))*|u-U|^2 <= 0, so a nonnegative final Theta covers every
+# intermediate state of the batch in any order.
+function _ionizing_es_maxwell_state(st, bath::_IonizingESMaxwellBath, debit)
+    Q = _exact_rational
+    initial_mass = _ionizing_es_maxwell_unit_mass(st) * st.initial_neutral
+    drift = map(Q, st.neutral_velocity)
+    mass = initial_mass - debit.mass
+    momentum = map((u, p) -> initial_mass * u - p, drift, debit.momentum)
+    energy = bath.thermal_energy + initial_mass * sum(abs2, drift) / 2 - debit.energy
+    mass >= 0 || throw(ArgumentError("ionization batch exceeds the Maxwellian bath inventory"))
+    if iszero(mass)
+        all(iszero, momentum) && iszero(energy) || throw(
+            ArgumentError(
+                "exhausting the Maxwellian ionization bath leaves unbalanced momentum or energy",
+            ),
+        )
+        z = zero(_IonizingESQ)
+        return (; mass, momentum, energy, bulk_energy = z, thermal_energy = z)
+    end
+    bulk_energy = sum(abs2, momentum) / (2 * mass)
+    thermal_energy = energy - bulk_energy
+    thermal_energy >= 0 ||
+        throw(ArgumentError("ionization batch exceeds the Maxwellian bath thermal energy"))
+    return (; mass, momentum, energy, bulk_energy, thermal_energy)
+end
+
+function _ionizing_es_maxwell_parameters(st, bath::_IonizingESMaxwellBath{T}, debit) where {T}
+    state = _ionizing_es_maxwell_state(st, bath, debit)
+    state.mass > 0 || throw(
+        ArgumentError("an exhausted Maxwellian ionization bath has no velocity distribution"),
+    )
+    drift = map(state.momentum) do component
+        value = _from_exact(T, component / state.mass)
+        isfinite(value) && (iszero(component) || !iszero(value)) ||
+            throw(ArgumentError("Maxwellian ionization bath bulk velocity must remain represented"))
+        value
+    end
+    thermal = _sqrt_from_exact(T, 2 * state.thermal_energy / (3 * state.mass))
+    isfinite(thermal) && (iszero(state.thermal_energy) || thermal > 0) ||
+        throw(ArgumentError("Maxwellian ionization bath thermal speed must remain represented"))
+    return (; state, drift, thermal)
+end
+
+# Opening batch at the bath state after `debit`, with `remaining` the
+# unconsumed neutral weight. Threshold and rate laws match the stream batch.
+function _ionizing_es_maxwell_batch(
+    st,
+    bath::_IonizingESMaxwellBath{T},
+    section,
+    remaining,
+    debit,
+) where {T}
+    parameters = _ionizing_es_maxwell_parameters(st, bath, debit)
+    rate_scale, law = _ionizing_es_target_law(st, section)
+    threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
+    return _IonizationMaxwellBatch(
+        parameters.drift,
+        parameters.thermal,
+        rate_scale * remaining,
+        threshold,
+        law,
+        NTuple{3,T}[],
+        NTuple{3,_IonizingESQ}[],
+        Int[],
+        NTuple{3,T}[],
+    )
+end
+
+_ionization_has_targets(batch::_IonizationMaxwellBatch, rate) = batch.rate > 0
+_ionization_event_frame(batch::_IonizationMaxwellBatch, k) = batch.frames[k]
+
+function _ionization_birth_velocities(
+    batch::_IonizationMaxwellBatch,
+    k,
+    drift::NTuple{3,T},
+    vth,
+    rng,
+) where {T}
+    u = batch.samples[k]
+    return (u..., u...)
+end
+
+# Every primary draws its three target components first, eligible or not, so
+# the draw sequence is fixed by slot order. A positive hazard then takes one
+# Bernoulli draw. A cold bath takes no target draws and reduces exactly to a
+# single stream at the bath drift.
+function _ionization_select_target!(
+    batch::_IonizationMaxwellBatch{T},
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
+    rng,
+    p,
+) where {T}
+    u = if iszero(batch.thermal)
+        batch.drift
+    else
+        ntuple(c -> batch.drift[c] + batch.thermal * randn(rng, T), Val(3))
+    end
+    all(isfinite, u) ||
+        throw(ArgumentError("sampled Maxwellian ionization targets must be finite"))
+    Q = _exact_rational
+    frame = map(Q, u)
+    speed_squared = sum(abs2, map(-, map(Q, velocity), frame))
+    speed_squared > batch.threshold_speed_squared || return false
+    coefficient = _ionization_target_coefficient(batch.cross_section, batch.rate, speed_squared)
+    coefficient === nothing && return false
+    hazard = coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
+    probability = -expm1(-_from_exact(T, Q(dt) * hazard))
+    !iszero(probability) && rand(rng, T) < probability || return false
+    push!(batch.samples, u)
+    push!(batch.frames, frame)
+    push!(batch.primaries, p)
+    push!(batch.incoming, (velocity[1], velocity[2], velocity[3]))
+    return true
+end
+
+function _ionizing_es_maxwell_debit(unit_mass, samples, weights)
+    length(samples) == length(weights) || throw(
+        ArgumentError("Maxwellian ionization bath requires one target for each birth pair"),
+    )
+    Q = _exact_rational
+    z = zero(_IonizingESQ)
+    weight = energy = z
+    momentum = (z, z, z)
+    for (u, w) in zip(samples, weights)
+        all(isfinite, u) && isfinite(w) && w > 0 ||
+            throw(ArgumentError("Maxwellian ionization bath debit requires finite targets"))
+        q, v = Q(w), map(Q, u)
+        weight += q
+        energy += q * sum(abs2, v)
+        momentum = map((total, c) -> total + q * c, momentum, v)
+    end
+    return (
+        mass = unit_mass * weight,
+        energy = unit_mass * energy / 2,
+        momentum = map(c -> unit_mass * c, momentum),
+    )
+end
+
+function _ionizing_es_maxwell_diagnostics(st, bath::_IonizingESMaxwellBath)
+    state = _ionizing_es_maxwell_state(st, bath, bath.total_debit)
+    weight = st.initial_neutral - st.total.neutral
+    remaining = if iszero(state.mass)
+        (
+            weight = weight,
+            mass = state.mass,
+            momentum = state.momentum,
+            energy = state.energy,
+            bulk_velocity = nothing,
+            thermal_speed = nothing,
+            thermal_energy = state.thermal_energy,
+            temperature_energy = nothing,
+        )
+    else
+        parameters = _ionizing_es_maxwell_parameters(st, bath, bath.total_debit)
+        (
+            weight = weight,
+            mass = state.mass,
+            momentum = state.momentum,
+            energy = state.energy,
+            bulk_velocity = parameters.drift,
+            thermal_speed = parameters.thermal,
+            thermal_energy = state.thermal_energy,
+            temperature_energy = 2 * state.thermal_energy / (3 * weight),
+        )
+    end
+    return (
+        configuration = (
+            inventory = st.initial_neutral,
+            velocity = st.neutral_velocity,
+            thermal_energy = bath.thermal_energy,
+        ),
+        remaining = remaining,
+        last = (
+            debit = bath.last_debit,
+            bath_work = bath.last_bath_work,
+            primary_lab_loss = st.last.kinetic_loss + bath.last_bath_work,
+        ),
+        total = (
+            debit = bath.total_debit,
+            bath_work = bath.bath_work,
+            primary_lab_loss = st.total.kinetic_loss + bath.bath_work,
+        ),
+    )
+end
