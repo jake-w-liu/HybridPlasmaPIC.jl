@@ -1297,10 +1297,14 @@ function _em_curl_parts!(out, fields, g::FourierGrid{D,T}, meter = nothing) wher
         needed |= _em_scale_bounds(T, exponents[c]..., kexponents[axis]..., length(fields[c]))[3]
     end
     needed || return nothing
+    # Keep all three curl slots addressable. Missing spatial axes never
+    # contribute a derivative or consume an FFT charge.
+    axes = (kexponents..., ntuple(_ -> nothing, Val(3 - D))...)
     return ntuple(Val(3)) do c
         plus, minus = mod1(c + 1, 3), mod1(c + 2, 3)
+        kplus, kminus = axes[plus], axes[minus]
         parts = Tuple{Array{T,D},Rational{BigInt}}[]
-        if plus <= D
+        if kplus !== nothing
             append!(
                 parts,
                 _em_normalized_derivative_parts(
@@ -1308,18 +1312,18 @@ function _em_curl_parts!(out, fields, g::FourierGrid{D,T}, meter = nothing) wher
                     g,
                     plus,
                     exponents[minus],
-                    kexponents[plus],
+                    kplus,
                     meter,
                 ),
             )
         end
-        if minus <= D
+        if kminus !== nothing
             negative = _em_normalized_derivative_parts(
                 fields[plus],
                 g,
                 minus,
                 exponents[plus],
-                kexponents[minus],
+                kminus,
                 meter,
             )
             for (part, scale) in negative

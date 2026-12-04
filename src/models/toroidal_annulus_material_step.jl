@@ -771,18 +771,45 @@ function _tah_material_report(
         events isa Vector{_TAHMaterialWallEvent{T}} ||
             throw(ArgumentError("annular material events differ from their wall receipt"))
         return _TAHMaterialStepReport(
-            time, count, h, before, after, stages, endpoint, events, wall, work...,
+            time,
+            count,
+            h,
+            before,
+            after,
+            stages,
+            endpoint,
+            events,
+            wall,
+            work...,
         )
     end
     events isa Vector{_TAHThermalMaterialWallEvent{T}} ||
         throw(ArgumentError("annular thermal material events differ from their wall receipt"))
     if wall isa _TAHRotatingWallTotals
         return _TAHRotatingMaterialStepReport{T}(
-            time, count, h, before, after, stages, endpoint, events, wall, work...,
+            time,
+            count,
+            h,
+            before,
+            after,
+            stages,
+            endpoint,
+            events,
+            wall,
+            work...,
         )
     end
     return _TAHThermalMaterialStepReport(
-        time, count, h, before, after, stages, endpoint, events, wall, work...,
+        time,
+        count,
+        h,
+        before,
+        after,
+        stages,
+        endpoint,
+        events,
+        wall,
+        work...,
     )
 end
 

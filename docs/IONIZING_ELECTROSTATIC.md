@@ -62,8 +62,9 @@ For a single cold target, set
 electron and ion masses 1 and 4. The target can have a fixed nonzero
 `neutral_velocity`. Its represented mass must equal `m_e + m_i` exactly,
 and the represented energy fraction must lie strictly between zero and one.
-This option excludes target quadrature, elastic scattering, recombination
-and product reuse.
+The same finite-mass event works with prescribed velocity streams.
+Elastic scattering, recombination and product reuse remain separate
+source policies.
 
 At the opening of the source batch, write `w = v-U` for the carried
 incident electron velocity relative to the target. The incoming reduced
@@ -105,6 +106,41 @@ The ideal outgoing kinetic energy is 6 and momentum is 8 along the flight
 axis. A partition of `1/2` gives each mode energy `1/3` before storage.
 Hosted qualification should also cover the strict threshold, exhausted
 stock, both precisions and moving-target restart.
+
+#### Impact recoil with velocity streams
+
+Combine `impact_recoil` with `neutral_streams` in place of
+`neutral_velocity`. All streams use the same neutral mass and prescribed
+Jacobi partition. Each retains its own fixed velocity and depleting weight.
+
+At the opening of each post-drift batch, stream `j` has density
+`n_j = N_j/V`, relative speed `g_j = |v-U_j|` and incoming
+center-of-mass energy `E_j = μ g_j²/2`. Streams at or below the binding
+threshold contribute zero. Otherwise the hazard is
+`λ_j = n_j σ(E_j) g_j`, using the constant cross section or the table
+at that stream's exact `E_j`. The batch uses its existing scaled,
+represented relative speed. The Bernoulli probability is
+`1-exp(-dt Σ_j λ_j)`. On success, a categorical draw is used only
+when more than one hazard is positive, in the declared stream order.
+After all primaries have been sampled in slot order, the two Gaussian
+direction triples are drawn for each accepted event in birth order.
+
+The selected stream's original velocity enters the incoming total
+momentum, binding calculation and both outgoing Jacobi modes. The
+source debits the incident macro weight from that stream alone.
+Densities remain fixed during the batch. Overdraw of any stream rejects
+the complete candidate, including the field and the trial Xoshiro.
+Both `neutral_stream_stock` and `impact_recoil` diagnostics are available.
+Their stock energy and momentum use the selected stream velocities. The
+legacy stream diagnostic `bath_work` is the primary's frame conversion
+`Σ U_j⋅Δp_primary` from target-relative to lab energy loss. The finite-mass
+reaction transfers momentum to its three outgoing particles.
+
+For electron, ion and neutral masses 1, 4 and 5, binding energy 1 and an
+incident speed 3, collinear targets at speeds 1 and 2 have exact incoming
+energies `5//3` and `5//12`. Only the first stream qualifies. With both
+streams above threshold, their conditional probabilities must use each
+stream's own speed, opening stock and table value.
 
 ### Finite neutral velocity distribution
 
@@ -591,6 +627,16 @@ identities and weights, all three post-reaction velocities and newborn
 back-priming, and the accumulated energy identities. Older batches
 retain aggregate energy and momentum receipts.
 
+Finite-mass streams use schema 17 for constant area and schema 18 for
+tabulated area. Both retain the normalized streams and the target index
+of every birth pair. Raw and archive restore recover the latest batch's
+opening stock from the older target indices and original birth weights,
+then verify the Bernoulli, categorical and Jacobi draws, signed primary
+frame conversion, momentum and energy, and endpoint back-priming.
+This also replays an active latest batch that produced zero births.
+Older stream debits and aggregate receipts remain available with their
+stock and energy bounds.
+
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
 followed by the canonical newborn draws in accepted event order. Moving
@@ -606,7 +652,11 @@ current, multirate integration, accelerators and MPI remain open.
 Independent runtime checks include relative thresholds, table
 interpolation and endpoint policies, competing hazards and debit, cold and
 warm elastic work, inventory exhaustion rollback, repeat continuation and
-raw/archive restart. Recombination still needs independent cell-rate and
+raw/archive restart. Finite-mass stream qualification includes one
+eligible stream, competing tabulated hazards, depleted-stream exclusion,
+unequal incident weights, an overdraw that would pass the global stock
+bound, active zero-birth replay and forged target-index rejection.
+Recombination still needs independent cell-rate and
 depletion statistics, charged-pair and neutral momentum/energy controls,
 late birth failure and raw/archive continuation on the supported runtimes.
 The unequal-weight path also needs cases for residual reuse, unrepresentable

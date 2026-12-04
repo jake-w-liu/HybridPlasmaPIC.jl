@@ -17,10 +17,9 @@ const _IONIZING_ES_CHECKPOINT_KEYS = (
     :total,
 )
 const _MOVING_IONIZING_ES_CHECKPOINT_KEYS = (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_velocity)
-include("ionizing_es_impact_recoil_checkpoint.jl")
-
 const _STREAM_IONIZING_ES_CHECKPOINT_KEYS =
     (_IONIZING_ES_CHECKPOINT_KEYS..., :neutral_streams, :birth_targets, :last_bath_work, :bath_work)
+include("ionizing_es_impact_recoil_checkpoint.jl")
 const _ELASTIC_IONIZING_ES_CHECKPOINT_KEYS = (
     :integrator,
     :schema_version,
@@ -95,6 +94,17 @@ include("ionizing_es_product_reuse_checkpoint.jl")
 
 function _ionizing_es_checkpoint_policy(st)
     if st.impact_recoil !== nothing
+        if st.stream_history !== nothing
+            return st.cross_section isa _IonizingESTabulatedSection ? (
+                18,
+                :finite_mass_jacobi_tabulated_stream_impact_post_drift,
+                _STREAM_IMPACT_IONIZING_ES_CHECKPOINT_KEYS,
+            ) : (
+                17,
+                :finite_mass_jacobi_stream_impact_post_drift,
+                _STREAM_IMPACT_IONIZING_ES_CHECKPOINT_KEYS,
+            )
+        end
         if st.cross_section isa _IonizingESTabulatedSection
             return (
                 16,
@@ -153,19 +163,7 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
     )
     history = st.stream_history
     impact = st.impact_recoil
-    if impact !== nothing
-        state = merge(
-            state,
-            (
-                neutral_velocity = st.neutral_velocity,
-                impact_configuration = _ionizing_es_impact_config(impact),
-                impact_witnesses = deepcopy(impact.witnesses),
-                impact_batch_rng_before = deepcopy(impact.batch_rng_before),
-                last_impact = deepcopy(impact.last),
-                total_impact = deepcopy(impact.total),
-            ),
-        )
-    elseif history !== nothing
+    if history !== nothing
         state = merge(
             state,
             (
@@ -175,8 +173,20 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
                 bath_work = deepcopy(history.bath_work),
             ),
         )
-    elseif _ionizing_es_moving(st)
+    elseif impact !== nothing || _ionizing_es_moving(st)
         state = merge(state, (neutral_velocity = st.neutral_velocity,))
+    end
+    if impact !== nothing
+        state = merge(
+            state,
+            (
+                impact_configuration = _ionizing_es_impact_config(impact),
+                impact_witnesses = deepcopy(impact.witnesses),
+                impact_batch_rng_before = deepcopy(impact.batch_rng_before),
+                last_impact = deepcopy(impact.last),
+                total_impact = deepcopy(impact.total),
+            ),
+        )
     end
     elastic = st.elastic
     ionization = state
@@ -442,7 +452,7 @@ function _validate_ionizing_es_checkpoint(
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
     replay =
         impact === nothing ? nothing :
-        _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i)
+        _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
     if s.last.events > 0
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),

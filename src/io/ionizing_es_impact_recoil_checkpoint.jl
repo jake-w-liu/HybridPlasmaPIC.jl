@@ -1,11 +1,14 @@
-const _IMPACT_IONIZING_ES_CHECKPOINT_KEYS = (
-    _MOVING_IONIZING_ES_CHECKPOINT_KEYS...,
+const _IONIZING_ES_IMPACT_FIELDS = (
     :impact_configuration,
     :impact_witnesses,
     :impact_batch_rng_before,
     :last_impact,
     :total_impact,
 )
+const _IMPACT_IONIZING_ES_CHECKPOINT_KEYS =
+    (_MOVING_IONIZING_ES_CHECKPOINT_KEYS..., _IONIZING_ES_IMPACT_FIELDS...)
+const _STREAM_IMPACT_IONIZING_ES_CHECKPOINT_KEYS =
+    (_STREAM_IONIZING_ES_CHECKPOINT_KEYS..., _IONIZING_ES_IMPACT_FIELDS...)
 
 function _ionizing_es_replay_impact_rng(
     saved,
@@ -14,6 +17,7 @@ function _ionizing_es_replay_impact_rng(
     electrons,
     witnesses,
     opening_rows,
+    history,
 ) where {D,T}
     remaining = st.initial_neutral - (saved.total.neutral - saved.last.neutral)
     active =
@@ -34,7 +38,13 @@ function _ionizing_es_replay_impact_rng(
         throw(ArgumentError("impact recoil requires a detached batch RNG operand"))
     _validate_collisional_rng(before)
     replay = deepcopy(before)
-    rate, batch = _ionizing_es_target_rates(st, st.cross_section, remaining)
+    rate, batch = if history === nothing
+        _ionizing_es_target_rates(st, st.cross_section, remaining)
+    else
+        opening_used = map(-, history.used, history.last_used)
+        scale, law = _ionizing_es_target_law(st, st.cross_section)
+        zero(T), _ionizing_es_target_batch(st, scale, law, remaining, opening_used)
+    end
     frame = batch === nothing ? impact.frame : batch
     me, dt = st.factors[1][2], saved.inner.last_dt
     rows = Int[]
@@ -58,6 +68,13 @@ function _ionizing_es_replay_impact_rng(
     end
     length(rows) == length(witnesses) ||
         throw(ArgumentError("impact recoil selected primaries differ from the opening inventory"))
+    if history !== nothing
+        batch isa _IonizationStreamBatch ||
+            throw(ArgumentError("impact recoil stream replay requires an opening target batch"))
+        first = saved.total.events - saved.last.events + 1
+        batch.targets == view(history.targets, first:saved.total.events) ||
+            throw(ArgumentError("impact recoil selected streams differ from RNG replay"))
+    end
     for witness in witnesses
         isequal(
             _ionizing_es_impact_directions(replay, T),
@@ -77,6 +94,7 @@ function _ionizing_es_replay_impact(
     i,
     last_e,
     last_i,
+    history,
 ) where {D,T}
     expected = _ionizing_es_impact_config(impact)
     typeof(saved.impact_configuration) === typeof(expected) &&
@@ -99,24 +117,36 @@ function _ionizing_es_replay_impact(
     saved.total.birth_phase_energy - saved.last.birth_phase_energy >= -previous.kinetic_after ||
         throw(ArgumentError("impact recoil earlier birth work exceeds outgoing kinetic energy"))
     zero_value = zero(_IonizingESQ)
-    cooling = _IonizingESCooling(zero_value, (zero_value, zero_value, zero_value), nothing)
+    cooling = _IonizingESCooling(
+        zero_value,
+        (zero_value, zero_value, zero_value),
+        history === nothing ? nothing : zero_value,
+    )
     newborn_energy = zero_value
     newborn_momentum = (zero_value, zero_value, zero_value)
     me, mi = st.factors[1][2], st.factors[2][2]
     Q = _exact_rational
     exchange = _ionizing_es_zero_impact()
     opening_rows = first(last_e) - 1
-    primary_rows = _ionizing_es_replay_impact_rng(saved, st, impact, e, witnesses, opening_rows)
+    primary_rows = _ionizing_es_replay_impact_rng(saved, st, impact, e, witnesses, opening_rows, history)
+    previous_events = saved.total.events - saved.last.events
     outcomes = _IonizingESImpactOutcome{T}[]
     sizehint!(outcomes, length(witnesses))
-    for (row, witness, pe, pi) in zip(primary_rows, witnesses, last_e, last_i)
+    for (k, (row, witness, pe, pi)) in enumerate(zip(primary_rows, witnesses, last_e, last_i))
         weight = e.weight[pe]
         isequal(weight, e.weight[row]) &&
             isequal(weight, i.weight[pi]) &&
             all(d -> isequal(e.x[d][row], e.x[d][pe]), 1:D) || throw(
             ArgumentError("impact recoil primary and birth pair do not share weight and position"),
         )
-        outcome, receipt = _ionizing_es_impact_outcome(impact.frame, witness, me, mi, st.E_iz)
+        frame = if history === nothing
+            impact.frame
+        else
+            target = history.targets[previous_events+k]
+            drift = map(Q, st.neutral_streams[target].velocity)
+            _ionizing_es_impact_frame(impact.frame, drift)
+        end
+        outcome, receipt = _ionizing_es_impact_outcome(frame, witness, me, mi, st.E_iz)
         isequal(outcome.primary, ntuple(c -> e.v[c][row], 3)) ||
             throw(ArgumentError("impact recoil primary velocity differs from original operands"))
         _record_ionization_cooling!(
@@ -125,7 +155,7 @@ function _ionizing_es_replay_impact(
             outcome.primary,
             me,
             weight,
-            impact.frame.drift,
+            frame.drift,
         )
         w = Q(weight)
         exchange = _ionizing_es_impact_combine(+, exchange, _ionizing_es_impact_scale(receipt, w))
@@ -138,7 +168,26 @@ function _ionizing_es_replay_impact(
     end
     exchange == saved.last_impact &&
         cooling.kinetic_loss == saved.last.kinetic_loss &&
-        cooling.recoil == saved.last.recoil ||
+        cooling.recoil == saved.last.recoil &&
+        (history === nothing || cooling.bath_work == history.last_bath_work) ||
         throw(ArgumentError("impact recoil latest receipts differ from replay"))
+    if history !== nothing
+        older_used = map(-, history.used, history.last_used)
+        _ionizing_es_check_impact_stock(
+            previous,
+            _ionizing_es_stream_bulk(st, older_used),
+            Q(me) * (saved.total.neutral - saved.last.neutral),
+        )
+    end
     return (outcomes = outcomes, reference = (energy = newborn_energy, momentum = newborn_momentum))
+end
+
+function _ionizing_es_check_impact_stock(exchange, stock, primary_mass)
+    energy = exchange.kinetic_before - stock.energy
+    momentum = map(-, exchange.momentum_before, stock.momentum)
+    # Subtract the actual consumed targets. The remaining primary moments
+    # must satisfy the mass-weighted Cauchy bound, including zero old births.
+    energy >= 0 && sum(abs2, momentum) <= 2 * primary_mass * energy ||
+        throw(ArgumentError("impact recoil original stock and primary moments do not balance"))
+    return nothing
 end

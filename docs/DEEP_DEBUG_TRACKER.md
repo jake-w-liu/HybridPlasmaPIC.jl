@@ -158,12 +158,14 @@ two stencil types and keeps the aligned policy on its magnetic-field method.
 
 The repaired heat snapshot passed all 286 existing checks on both Julia
 versions. JET reported 86 and 75 findings, with zero package-located
-findings. The minimum-Julia log also exposed a dimension inference warning
-in the cold EMPIC parity scan and a conversion warning in the existing
-annular wall receipt. The source now matches the spectrum and grid rank
-and constructs that receipt from its exact field types. A fresh hosted
-check remains due for these changes.
-[Minimum-Julia report](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066/job/144751689720).
+findings. The minimum-Julia log also recorded a dimension warning in the cold
+EMPIC parity scan and a conversion warning in the annular wall receipt.
+The staged spectrum scan binds the grid and array rank. The first annular
+repair still left two return layouts paired with the wrong constructor in
+JET's inference on both Julia versions. The next repair branches on the
+concrete wall receipt and checks the matching event type before constructing
+the report.
+[Parity diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066/job/144751689720) · [Annular diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47251570986) · [Annular repair checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47252930335).
 
 The finite-Larmor guide-field slab now admits optional unequal-weight
 parallel exchange when the pair has identical exact ring rows. Schema 18
@@ -179,6 +181,13 @@ independently of the field-drive envelope. Serial schemas 9–10 and native
 schema 11 replay the schedule and represented source work. Direct multi-knot
 energy, rollback and actual-rank continuation checks remain open.
 [Serial source](ANTENNA_HYBRID.md) · [Native pencils](DISTRIBUTED_HYBRID_ANTENNA.md).
+
+Finite-mass ionization now admits independently depleting, moving neutral
+streams. Schemas 17–18 bind their exact center-of-mass admission, selected
+stream, Jacobi recoil and the resulting random state. Source review traced
+stock depletion, zero births, late overdraw and the raw and archive restore
+paths. Hosted compiler, direct simulation, statistics and restart checks
+remain due. [Ionization model and checkpoints](IONIZING_ELECTROSTATIC.md).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
