@@ -23,7 +23,7 @@ const _COLLISIONAL_EMPIC_CHECKPOINT_FIELDS = (
 const _COLLISIONAL_EMPIC_ENDPOINT_FIELDS = (:last_work, :cumulative_work)
 _collisional_empic_split_version(st) = st.split === :coulomb_field_coulomb ? 2 : 1
 _collisional_empic_schema(st) =
-    _collisional_empic_fulltime(st) ? 4 :
+    _collisional_empic_fulltime(st) ? (_collisional_empic_fixed_sources(st) ? 5 : 4) :
     _collisional_empic_persistent(st) ? 3 :
     st.collision_velocity_policy === :integer_endpoint ? 2 : 1
 _collisional_empic_position_policy(st) =
@@ -197,8 +197,8 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
         s.inner.initialized === true &&
         s.inner.relativistic === false &&
         s.inner.n_sub === st.n_sub &&
-        all(s.inner.mobile) &&
-        _particle_stored_zero(s.inner.n0) &&
+        _collisional_empic_matching_mobility(s.inner.mobile, st.mobile_binding) &&
+        s.inner.n0 == st.background_binding &&
         s.inner.neutrality === :require || throw(
         ArgumentError(
             "collisional EMPIC checkpoint requires its fixed generic electromagnetic collection",

@@ -10,8 +10,9 @@ _zero_collisional_empic_work() = (big(0) // big(1), big(0) // big(1))
 
 Field-first CPU composition of electromagnetic PIC and
 cell-local nonrelativistic [`collide_coulomb!`](@ref). Supports Float32/64 in
-D=1:3 with ordinary Vector particle leaves, all populations mobile, zero
-background charge and `neutrality=:require`. The default policy uses fixed
+D=1:3 with ordinary Vector particle leaves and `neutrality=:require`.
+The carried-half and integer-endpoint policies require all populations mobile
+and zero background charge. The default policy uses fixed
 `dt`, `n_sub=1` and no species schedule. Set
 `collision_velocity_policy=:integer_endpoint` for a shared integer-time
 collision with any fixed `n_sub`, optional dividing species strides and
@@ -43,12 +44,14 @@ fixed, except future strides on a dividing schedule. Weights and provenance are
 unchanged by evolution. External edits
 retain the underlying EMPIC phase and consistent-source responsibilities. A
 zero dt validates the completed state and consumes no priming or RNG draws;
-all-zero Coulomb logarithms skip collision and all RNG copying. Relativistic,
-fixed-population and source-injection combinations are outside this scope.
+all-zero Coulomb logarithms skip collision and all RNG copying.
 Set `collision_velocity_policy=:full_time_endpoint` for nonrelativistic
 CIC/TSC EMPIC with the projected Euler–Heun controller and `Random.Xoshiro`.
 The one-sided source acts after the accepted field macro, without a new
 field interval, and uses the macro duration for Coulomb scattering.
+This policy also accepts a fixed uniform background and immobile charged
+populations. Every Coulomb channel touching a fixed population must have
+an exactly zero logarithm.
 
 The inner state is borrowed exclusively. Fields, particles, clocks and RNG stage
 until the whole operation succeeds; expected input/arithmetic/sampling errors
@@ -67,6 +70,8 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     const c::T
     const shape::SH
     const charge_rtol::T
+    const mobile_binding::Tuple{Vararg{Bool}}
+    const background_binding::T
     const dt::T
     const n_sub::Int
     const collision_velocity_policy::Symbol
@@ -97,6 +102,8 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
         c::T,
         shape::SH,
         charge_rtol::T,
+        mobile_binding::Tuple{Vararg{Bool}},
+        background_binding::T,
         dt::T,
         n_sub::Int,
         collision_velocity_policy::Symbol,
@@ -117,6 +124,8 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
             c,
             shape,
             charge_rtol,
+            mobile_binding,
+            background_binding,
             dt,
             n_sub,
             collision_velocity_policy,
@@ -174,16 +183,48 @@ function _validate_collisional_empic_model(inner::EMPIC{D,T}, policy) where {D,T
     !inner.relativistic ||
         throw(ArgumentError("CollisionalEMPICStepper requires nonrelativistic EMPIC"))
     inner.n_sub >= 1 || throw(ArgumentError("collisional EMPIC n_sub must be positive"))
-    _particle_stored_zero(inner.n0) ||
-        throw(ArgumentError("CollisionalEMPICStepper requires zero background charge"))
+    if policy !== :full_time_endpoint
+        _particle_stored_zero(inner.n0) ||
+            throw(
+                ArgumentError(
+                    "collisional carried-half and integer-endpoint policies require zero background charge",
+                ),
+            )
+        all(work.mobile) ||
+            throw(
+                ArgumentError(
+                    "collisional carried-half and integer-endpoint policies require every population mobile",
+                ),
+            )
+    end
     work.neutrality === :require ||
         throw(ArgumentError("CollisionalEMPICStepper requires neutrality = :require"))
-    all(work.mobile) ||
-        throw(ArgumentError("CollisionalEMPICStepper requires every population mobile"))
     inner.shape isa Union{NGP,CIC,TSC} ||
         throw(ArgumentError("CollisionalEMPICStepper requires NGP, CIC or TSC"))
     _require_finite_positive_real("c", inner.c, T)
     return work
+end
+
+_collisional_empic_matching_mobility(mobile, binding) =
+    length(mobile) == length(binding) && all(i -> mobile[i] == binding[i], eachindex(mobile))
+
+function _validate_collisional_empic_fixed_logs(logs, mobile)
+    all(mobile) && return nothing
+    if logs isa Real
+        _particle_stored_zero(logs) ||
+            throw(ArgumentError("fixed EMPIC populations require zero incident Coulomb logarithms"))
+        return nothing
+    end
+    for i in eachindex(mobile)
+        mobile[i] && continue
+        for j in eachindex(mobile)
+            _particle_stored_zero(logs[i, j]) && _particle_stored_zero(logs[j, i]) ||
+                throw(
+                    ArgumentError("fixed EMPIC populations require zero incident Coulomb logarithms"),
+                )
+        end
+    end
+    return nothing
 end
 
 function _validate_collisional_empic_population_storage(species, grid::FourierGrid{D,T}) where {D,T}
@@ -234,6 +275,7 @@ function CollisionalEMPICStepper(
     )
     uf = _require_finite_positive_real("u_floor", u_floor, T)
     _validate_coulomb_logs(coulomb_log, length(species), T)
+    _validate_collisional_empic_fixed_logs(coulomb_log, work.mobile)
     logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
         throw(ArgumentError("CollisionalEMPICStepper requires Xoshiro or MersenneTwister"))
@@ -251,6 +293,8 @@ function CollisionalEMPICStepper(
         inner.c::T,
         inner.shape::ShapeFunction,
         work.charge_rtol::T,
+        Tuple(work.mobile),
+        inner.n0::T,
         h::T,
         inner.n_sub,
         collision_velocity_policy,
@@ -318,6 +362,8 @@ function _validate_collisional_empic_binding(
     isequal(st.inner.c, st.c) &&
         isequal(st.inner.shape, st.shape) &&
         isequal(work.charge_rtol, st.charge_rtol) &&
+        _collisional_empic_matching_mobility(work.mobile, st.mobile_binding) &&
+        st.inner.n0 == st.background_binding &&
         st.inner.n_sub == st.n_sub ||
         throw(ArgumentError("collisional EMPIC field configuration is fixed"))
     isequal(st.coulomb_log, st.log_binding) ||
@@ -330,6 +376,7 @@ function _validate_collisional_empic_binding(
         ArgumentError("collisional EMPIC requires equal resolved epsilon0 and weight_to_number"),
     )
     _validate_coulomb_logs(st.coulomb_log, length(st.species), T)
+    _validate_collisional_empic_fixed_logs(st.coulomb_log, st.mobile_binding)
     charges = if values
         result = _empic_collection_validate_species(st.inner, st.species)
         _validate_local_coulomb_species(st.species, st.grid)
@@ -380,6 +427,8 @@ end
 
 _collisional_empic_persistent(st) = _empic_collection(st.inner).schedule isa _EMPICEventSchedule
 _collisional_empic_fulltime(st) = st.collision_velocity_policy === :full_time_endpoint
+_collisional_empic_fixed_sources(st) =
+    !_particle_stored_zero(st.background_binding) || !all(st.mobile_binding)
 
 function _validate_collisional_empic_history(st, time, count, full, fast)
     valid = if count == 0

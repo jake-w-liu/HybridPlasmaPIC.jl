@@ -44,17 +44,22 @@ end
 _ec_add_coulomb(a, b) = (energy = a.energy + b.energy, momentum = map(+, a.momentum, b.momentum))
 _ec_coulomb_total(::Nothing) = _ec_zero_coulomb()
 _ec_coulomb_total(ledger::_EMPICEndpointCoulombLedger) = ledger.total
-function _ec_endpoint_coulomb_transfer(before, after)
-    length(before) == length(after) ||
+function _ec_endpoint_coulomb_transfer(before, after, mobile)
+    length(before) == length(after) == length(mobile) ||
         throw(DimensionMismatch("endpoint Coulomb species count differs"))
     energy = zero(_EMPICCoupledQ)
     momentum = (energy, energy, energy)
     Q = _exact_rational
-    for (a, b) in zip(before, after)
+    for (a, b, active) in zip(before, after, mobile)
         _ec_identical(
             (a.x, a.weight, a.id, a.tag, a.q, a.m),
             (b.x, b.weight, b.id, b.tag, b.q, b.m),
         ) || throw(ArgumentError("endpoint Coulomb changed nonvelocity particle data"))
+        if !active
+            _ec_identical(a.v, b.v) ||
+                throw(ArgumentError("endpoint Coulomb changed a fixed population's velocity"))
+            continue
+        end
         mass = Q(a.m)
         for i in eachindex(a.weight)
             factor = mass * Q(a.weight[i])
@@ -1303,12 +1308,8 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
         )
     end
     if schedule.endpoint_coulomb
-        es isa EMPIC && !es.relativistic && all(es.collection.mobile) && radiation === nothing ||
-            throw(
-                ArgumentError(
-                    "endpoint Coulomb requires an all-mobile nonrelativistic EMPIC controller",
-                ),
-            )
+        es isa EMPIC && !es.relativistic && radiation === nothing ||
+            throw(ArgumentError("endpoint Coulomb requires nonrelativistic EMPIC without radiation"))
     end
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
@@ -2170,7 +2171,8 @@ function _empic_coupled_step!(
             # duration without another field-time interval or source row.
             _collisional_empic_coupled_candidate!(endpoint, work.staged, duration)
             previous = _ec_coulomb_total(original.coulomb)
-            transfer = _ec_endpoint_coulomb_transfer(last(intervals).high.species, work.staged)
+            transfer =
+                _ec_endpoint_coulomb_transfer(last(intervals).high.species, work.staged, work.mobile)
             coulomb =
                 (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
         end
@@ -2701,7 +2703,8 @@ function _ec_report_check(
         _ec_species_records_equal(previous_high.species, species) ||
             throw(ArgumentError("coupled report ending particles differ"))
     else
-        coulomb.last == _ec_endpoint_coulomb_transfer(previous_high.species, species) ||
+        coulomb.last ==
+            _ec_endpoint_coulomb_transfer(previous_high.species, species, es.collection.mobile) ||
             throw(ArgumentError("coupled endpoint Coulomb represented transfer differs"))
     end
     expected_cost = _ec_cost_add(_ec_cost_add(r.admission_costs, r.verification_costs), trial_cost)

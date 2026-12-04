@@ -9,9 +9,10 @@ it does not complete general collision/field composition.
 collection with the existing cell-local `collide_coulomb!`. It supports CPU
 Float32/64 in one to three spatial dimensions, all three velocity components,
 ordinary Vector particle leaves, and arbitrary finite signed charges with
-positive masses and nonnegative weights. Every population is mobile. The inner
-state uses `relativistic=false`, zero background charge and
-`neutrality=:require`. The default `:carried_fast_half` policy requires
+positive masses and nonnegative weights. The inner state uses
+`relativistic=false` and `neutrality=:require`. The carried-half and
+integer-endpoint policies require all populations mobile and zero
+background charge. The default `:carried_fast_half` policy requires
 unscheduled `n_sub=1`. The opt-in `:integer_endpoint` policy accepts any fixed
 positive `n_sub` with synchronous, dividing-stride or persistent-event
 collections. NGP, CIC and TSC use the canonical EMPIC source and gather rules.
@@ -197,12 +198,24 @@ The field error-control ledger excludes this impulse by deducting its cumulative
 represented energy change from the measured energy change. Unequal-weight
 scattering still conserves energy and momentum in expectation.
 
+The full-time endpoint can also use the collection's prescribed
+`background_charge` or immobile populations declared with `mobile=false`
+on their rows. These sources contribute their fixed charge to the field
+solve. They contribute no trajectory current and do not scatter. Supply
+an exactly zero Coulomb logarithm for every channel involving an
+immobile population, including its self-channel. A symmetric matrix
+can still enable the mobile self- and cross-channels. Their original
+population and pair order determine the collision stream. The background
+density and mobility mask are fixed. The field's exact charge accounting
+and existing neutrality admission include both fixed and mobile sources.
+
 Field adaptation and rejections run before scattering. Fields, source velocity
 outputs and the advanced live RNG publish only after both maps and the endpoint
 accounting pass. The same explicit owner handles initialization and restart.
-This policy is a one-sided stochastic source split. Two-sided and weak-order
-claims, NGP and planar polarization, relativistic combinations and distributed
-or device ownership are outside this implementation.
+This policy is a one-sided stochastic split on the persistent macro
+calendar. It does not assign separate collision times to the adaptive
+field subintervals, and it has no weak-order guarantee. NGP, planar
+polarization, relativity and distributed or device ownership remain separate.
 
 ## Restart and remaining work
 
@@ -214,13 +227,18 @@ Schema 3 uses `:integer_endpoint` with
 `collision_position_policy=:persistent_event_endpoint`. It embeds the
 canonical persistent payload with proposals, exact pending deadlines,
 segment reports and postcollision velocities, plus the collision work
-receipts. Schema 4 uses `:full_time_endpoint` and
-`collision_position_policy=:coupled_macro_endpoint`. The nested coupled
+receipts. Schemas 4 and 5 use `:full_time_endpoint` and
+`collision_position_policy=:coupled_macro_endpoint`. Schema 4 covers
+all-mobile zero-background collections. Schema 5 binds a nonzero fixed
+background or an immobile population through the nested mobility and
+background configuration. The nested coupled
 checkpoint retains the original accepted high-stage particles, post-collision
 particles, and exact endpoint transfers. Active steps also save the Xoshiro
 state at source opening. The loader replays the cell-local collision from
 those original operands to check the stored velocity output and closing RNG
-before publication. A destination must have the matching schedule family.
+before publication. The inner replay also verifies fixed particle velocities
+and fields at the collision boundary. A destination must have the matching
+schedule family and fixed sources.
 `split_policy=1` stores the field-then-collision composition. `split_policy=2`
 stores the two-sided composition and its separate initial-half work.
 Each embeds the canonical generic EMPIC collection payload, the complete
