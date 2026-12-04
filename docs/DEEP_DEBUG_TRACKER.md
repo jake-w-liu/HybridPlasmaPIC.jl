@@ -104,6 +104,19 @@ repair passes the seed directly to each unchanged draw lane and selects
 the work recorder by the contact's stored velocity type. The original
 compiler gates remain in effect.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651200) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47237914275/job/144721651543).
+
+The repaired wall candidate passed 286 assertions on each Julia version,
+with 86 and 76 total findings and zero package-located findings. Its
+JuliaFormatter run produced an empty patch.
+[Repaired source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239755031).
+
+The later pressure-remesh candidate reported 89 and 79 total findings
+with one package-located report on each runtime. The compiler reported
+independently nullable pressure receipts and an inferred union of mesh
+precisions during adaptive ion storage. The repair admits matching
+receipts and rounds velocities using the actual represented step scalar.
+[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488472) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488652).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
@@ -516,10 +529,13 @@ auxiliary worktrees were relocated intact. After matching the scaled
 operator predecessors with the released source and tests, the
 SpectralOperators repository has only local and GitHub `main`.
 A later cleanup removed 13 idle, clean checkouts whose commits were
-reachable from `main` or whose patches matched it. Original heads and
-unique reflog commits remain pinned. The SpectralOperators receipt is
-`workspace-cleanup/retired-integrated-spectral-checkouts-20261204.jsonl`.
-Checkouts with local files or distinct patches remain in the archive.
+reachable from `main` or whose patches matched it. Four more checkouts
+were removed after confirming their combined code and tests matched the
+reconciled main commit. Original heads and unique reflog commits remain
+pinned. The SpectralOperators receipts are
+`workspace-cleanup/retired-integrated-spectral-checkouts-20261204.jsonl`
+and `workspace-cleanup/retired-reconciled-spectral-checkouts-20261204.jsonl`.
+Six checkouts with local or ignored files remain in the archive.
 The December 3 noon cutoff moved another 85 idle HybridPlasmaPIC
 checkouts with their original directory identity and unchanged Git
 status. The receipt is
