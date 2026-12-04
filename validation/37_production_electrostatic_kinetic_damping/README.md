@@ -14,16 +14,21 @@ families:
   `neutrality = :require` check passes without a background.
 
 The case is not run by default. Run it in a fresh Julia process with the
-validation environment, and give it a new artifact directory:
+validation environment:
 
 ```sh
 julia --startup-file=no --project=validation \
   validation/37_production_electrostatic_kinetic_damping/run.jl \
-  --artifact-dir /path/to/new-run
+  --artifact-dir /path/to/artifacts
 ```
 
 `validation/run_validation.jl --case 37_production_electrostatic_kinetic_damping`
 also runs it, followed by [`plot.jl`](plot.jl) unless `--no-plots` is given.
+Every attempt writes its evidence into a new `run_<UTC time>_<suffix>`
+subdirectory of the artifact directory, so repeated runs, including runs
+after a failure, never reuse or overwrite earlier evidence. The shared
+runners delete only top-level `*.csv` and `*.pdf` files of a case directory,
+so they never reach these subdirectories.
 
 ## Units and signal
 
@@ -33,9 +38,9 @@ mass `M`, density 1 and thermal speed `sqrt(Ti/M)`. The box length is
 `20*pi`, so mode `m` has `k = m/10`. Waves follow
 `exp(i*k*x - i*omega*t)` and `gamma = Im(omega)`.
 
-The measured signal is `c_m = (2/n) * mode_amplitude(E_x, m)`. The held-out
-charge coefficient is `rho_m = -(2/n) * mode_amplitude(ne, m)`, and
-`c_2m` is the second harmonic.
+The measured signal is `c_m = (2/n) * mode_amplitude(E_x, m)`. The charge
+coefficient is `rho_m = -(2/n) * mode_amplitude(ne, m)`, and `c_2m` is the
+second harmonic.
 
 ## Independent reference
 
@@ -123,7 +128,7 @@ the fit or picks its window. The limits are fixed in [`run.jl`](run.jl):
 | Dense minus coarse omega and gamma | `0.02*|omega_r|` |
 | Largest coarse phase step | `pi/3` |
 | Periods in window | at least 2 |
-| `max|i*k*c_m - rho_m| / (k*|E|)` | `1e-8` |
+| `max|i*k*c_m - rho_m| / (k*|E|)` (solver consistency) | `1e-8` |
 | Second harmonic over RMS signal | 0.2 |
 | Smallest `|c_m|/|E|` | at least 0.005 |
 | Window end / recurrence time | at most 0.25 |
@@ -133,11 +138,21 @@ the fit or picks its window. The limits are fixed in [`run.jl`](run.jl):
 The recurrence time is `2*pi/(k*dv)`. Here `dv` is the mean gap of the
 loaded speeds of each species near the measured phase speed
 `|omega_fit|/k`. The largest gap over species is used. This gate guards
-against free-streaming recurrence and is not a fit input. A fit that the
+against free-streaming recurrence and is not a fit input. The Gauss row is
+a solver-consistency check, not held-out physics evidence: `E` is the
+spectral Poisson solve of the same published `ne`, so `i*k*c_m = rho_m` up
+to roundoff for any particle state. The second harmonic and the signal floor
+are the observables left out of the fit. A fit that the
 shared fitter rejects is recorded as a failed `fit_available` metric with
 its message, and the run continues.
 
 ## Evidence
+
+All files below are in the run subdirectory of the attempt. After an
+attempt reaches `pass` or `fail`, the case directory file
+`*_latest_run.txt` names that subdirectory, and `plot.jl` plots it. An
+attempt that ends in `error` keeps its subdirectory but does not update this
+file. The `artifact` column of the summary gives `<run>/<file>`.
 
 - `*_continuation.csv` and `*_poles.csv` hold both continuation paths,
   the residuals and tail bounds, and the per-species initialization
@@ -148,7 +163,6 @@ its message, and the run continues.
 - `*_provenance.toml` records the runtime, source and environment
   SHA-256, profiles, gates, physical units, reference summaries and fit
   failures. Artifact hashes are rewritten after every profile. The status
-  goes from `running` to `pass`, `fail` or `error`. An existing receipt
-  is refused.
+  goes from `running` to `pass`, `fail` or `error`.
 
 Hosted execution and gate acceptance are pending. No tabulated or external kinetic root is frozen for these parameters.

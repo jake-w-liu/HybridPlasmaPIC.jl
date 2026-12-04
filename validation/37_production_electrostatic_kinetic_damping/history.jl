@@ -277,7 +277,9 @@ function _eskd_fit(history, profile)
     return (; fine, fine_fit, coarse_fit, max_phase_step)
 end
 
-# Observables left out of the fit: Gauss, second harmonic and signal floor.
+# Observables left out of the fit: second harmonic and signal floor. `gauss` is
+# a solver-consistency check, not held-out physics: E is the spectral Poisson
+# solve of the same published ne, so i*k*c_m - rho_m vanishes up to roundoff.
 function _eskd_heldout(fit, history, k)
     amplitude = history.field_amplitude
     amplitude > 0 || throw(ArgumentError("held-out observables need a positive field amplitude"))

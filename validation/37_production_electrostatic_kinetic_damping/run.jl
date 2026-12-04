@@ -224,7 +224,8 @@ function _eskd_metric!(
             error_kind = kind,
             error,
             tolerance,
-            artifact = basename(artifact),
+            # Relative to the case artifact directory: <run directory>/<file>.
+            artifact = joinpath(basename(dirname(artifact)), basename(artifact)),
             notes = note,
         ),
     )
@@ -289,12 +290,23 @@ function _eskd_measure!(metrics, label, profile, history, fit, reference, path)
         ("cadence_omega", abs(f.omega - c.omega) / abs(wref), g.cadence, "relative"),
         ("cadence_gamma", abs(f.gamma - c.gamma) / abs(wref), g.cadence, "relative"),
         ("coarse_phase_step", fit.max_phase_step, g.coarse_phase_step, "absolute"),
-        ("normalized_gauss", heldout.gauss, g.normalized_gauss, "relative"),
         ("second_harmonic", heldout.harmonic, g.harmonic, "relative"),
         ("recurrence_window", recurrence_ratio, g.recurrence, "relative"),
     )
         _eskd_metric!(metrics, label, name, observed, 0, observed, limit, path; kind)
     end
+    _eskd_metric!(
+        metrics,
+        label,
+        "poisson_gauss_identity",
+        heldout.gauss,
+        0,
+        heldout.gauss,
+        g.normalized_gauss,
+        path;
+        kind = "relative",
+        note = "Solver-consistency check only: E is the spectral Poisson solve of the published ne, so the defect is roundoff and not held-out physics evidence",
+    )
     return (;
         label,
         family = string(profile.family),
@@ -459,14 +471,28 @@ function _eskd_reference_summary(reference)
     )
 end
 
+_eskd_latest_run_path(root) = joinpath(root, "$(_ESKD_ID)_latest_run.txt")
+
+# Name the run directory of the latest attempt that reached pass or fail. The
+# pointer is staged and renamed so a reader never sees a partial name.
+function _eskd_record_latest_run(root, dir)
+    pointer = _eskd_latest_run_path(root)
+    staged = pointer * ".partial"
+    write(staged, basename(dir) * "\n")
+    mv(staged, pointer; force = true)
+    return pointer
+end
+
 function _eskd_case(artifact_dir::AbstractString, profiles)
-    dir = abspath(artifact_dir)
-    mkpath(dir)
+    root = abspath(artifact_dir)
+    mkpath(root)
+    # Every attempt, including one after a failure, writes into its own new
+    # subdirectory, so evidence is never reused or overwritten. The shared
+    # runners delete top-level *.csv and *.pdf files of the case directory
+    # before each run; they do not descend into this subdirectory.
+    stamp = Dates.format(now(UTC), dateformat"yyyymmddTHHMMSS")
+    dir = mktempdir(root; prefix = "run_$(stamp)_", cleanup = false)
     receipt_path = joinpath(dir, "$(_ESKD_ID)_provenance.toml")
-    # Evidence directories are never reused, including after a failed attempt.
-    ispath(receipt_path) && throw(
-        ArgumentError("kinetic damping receipt already exists; use a fresh artifact directory"),
-    )
     receipt = _eskd_receipt(profiles)
     _eskd_write_receipt(receipt_path, receipt)
     metrics = ValidationResult[]
@@ -529,6 +555,7 @@ function _eskd_case(artifact_dir::AbstractString, profiles)
         _eskd_write_receipt(receipt_path, receipt)
         rethrow()
     end
+    _eskd_record_latest_run(root, dir)
     return metrics
 end
 

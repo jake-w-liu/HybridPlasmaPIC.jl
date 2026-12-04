@@ -302,3 +302,86 @@ end
 end
 
 end
+
+module ElectrostaticKineticCaseTests
+using Test, TOML
+include(
+    joinpath(
+        @__DIR__,
+        "..",
+        "validation",
+        "37_production_electrostatic_kinetic_damping",
+        "run.jl",
+    ),
+)
+
+const RECEIPT = "$(_ESKD_ID)_provenance.toml"
+run_dirs(root) = filter(isdir, readdir(root; join = true))
+file_hash(path) = bytes2hex(sha256(read(path)))
+
+@testset "Case 37 run directories, receipts and visible failures" begin
+    template = first(_eskd_profiles())
+    @test template.family === :langmuir && template.mode == 4 && template.direction == -1
+    mktempdir() do root
+        # dt = 0.3 does not divide the frozen clock, so the first profile fails.
+        bad = merge(template, (; dt = 0.3))
+        @test_throws ArgumentError _eskd_case(root, [bad])
+        first_run = only(run_dirs(root))
+        receipt_path = joinpath(first_run, RECEIPT)
+        receipt = TOML.parsefile(receipt_path)
+        @test receipt["status"] == "error"
+        @test receipt["failure_type"] == "ArgumentError"
+        @test !isempty(receipt["failure_cause"])
+        @test receipt["active_profile"] == _eskd_label(bad)
+        @test isempty(receipt["completed_profiles"])
+        for name in ("$(_ESKD_ID)_continuation.csv", "$(_ESKD_ID)_poles.csv")
+            @test receipt["artifact_sha256"][name] == file_hash(joinpath(first_run, name))
+        end
+        @test !ispath(_eskd_latest_run_path(root))
+        before = read(receipt_path)
+        # The shared runners' cleanup must not reach the run evidence.
+        _clean_generated_artifacts!(root)
+        @test isfile(joinpath(first_run, "$(_ESKD_ID)_poles.csv"))
+        @test_throws ArgumentError _eskd_case(root, [bad])
+        @test length(run_dirs(root)) == 2
+        @test read(receipt_path) == before
+    end
+
+    mktempdir() do root
+        tiny = merge(
+            template,
+            (; n = 32, ppc = 8, duration = 8.0, window_start = 2.0, window_stop = 6.0),
+        )
+        label = _eskd_label(tiny)
+        metrics = _eskd_case(root, [tiny])
+        run_dir = only(run_dirs(root))
+        @test strip(read(_eskd_latest_run_path(root), String)) == basename(run_dir)
+        receipt = TOML.parsefile(joinpath(run_dir, RECEIPT))
+        # One profile cannot form a seed ensemble, refinement pairs or the mass trend.
+        @test receipt["status"] == "fail"
+        @test receipt["completed_profiles"] == [label]
+        @test !haskey(receipt, "active_profile")
+        @test receipt["metric_count"] == length(metrics)
+        @test any(
+            m -> m.metric == "langmuir_m4_sign-1_seed_ensemble_available" && m.status == "fail",
+            metrics,
+        )
+        @test all(m -> dirname(m.artifact) == basename(run_dir), metrics)
+        raw = joinpath(run_dir, "$(_ESKD_ID)_$(label).csv")
+        @test countlines(raw) == 1 + 65
+        @test receipt["artifact_sha256"][basename(raw)] == file_hash(raw)
+        fits = joinpath(run_dir, "$(_ESKD_ID)_fits.csv")
+        if haskey(receipt["fit_failures"], label)
+            @test !ispath(fits)
+            @test any(m -> m.metric == "$(label)_fit_available" && m.status == "fail", metrics)
+        else
+            @test countlines(fits) == 2
+            @test receipt["artifact_sha256"][basename(fits)] == file_hash(fits)
+            @test any(
+                m -> m.metric == "$(label)_poisson_gauss_identity" && m.status == "pass",
+                metrics,
+            )
+        end
+    end
+end
+end
