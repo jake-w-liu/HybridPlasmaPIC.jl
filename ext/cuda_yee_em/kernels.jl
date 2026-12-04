@@ -184,26 +184,6 @@ end
     return true
 end
 
-# The mean of a squared linear function on a leg is (a² + a*b + b²)/3.
-# Integrate the nonnegative outside nodal weights using endpoint face weights
-# so a small contribution near a chart join survives rounded midpoint storage.
-@inline function _cye_square_average_numerator(a, b)
-    squares = CUDA.add_rn(CUDA.mul_rn(a, a), CUDA.mul_rn(b, b))
-    return CUDA.add_rn(squares, CUDA.mul_rn(a, b))
-end
-
-@inline function _cye_tsc_average(a, b, first_faces, last_faces)
-    a == b && return _cye_tsc_node_weights(a)
-    left = _cye_square_average_numerator(first_faces[1], last_faces[1])
-    center = _cye_square_average_numerator(a, b)
-    right = _cye_square_average_numerator(first_faces[2], last_faces[2])
-    return (
-        CUDA.div_rn(left, 6.0),
-        CUDA.sub_rn(0.75, CUDA.div_rn(center, 3.0)),
-        CUDA.div_rn(right, 6.0),
-    )
-end
-
 # Integrate one nearest-node chart. The staggered linear face weights
 # differentiate the quadratic charge via left-face minus right-face.
 @inline function _cye_trajectory_piece!(::_CH.TSC, I, center, a, b, fraction, q, load_y, load_z, n)
@@ -216,7 +196,8 @@ end
 
     first_faces = _cye_tsc_face_weights(a)
     last_faces = _cye_tsc_face_weights(b)
-    weights = _cye_tsc_average(a, b, first_faces, last_faces)
+    weights = a == b ? _cye_tsc_node_weights(a) :
+              _CH._tsc_chart_average(first_faces, last_faces, _CUDARNOps())
     i = _CH._wrapped_cell(center, n)
     indices = (_cye_previous(i, n), i, _cye_next(i, n))
     @inbounds for k = 1:2

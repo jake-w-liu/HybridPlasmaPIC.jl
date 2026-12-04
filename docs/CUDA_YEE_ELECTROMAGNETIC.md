@@ -81,8 +81,9 @@ longitudinal impulse is the signed logical sweep times the represented
 particle charge and the average of the two endpoint face weights.
 The transverse impulses integrate the quadratic nodal cloud along each
 chart leg. For a linear factor with endpoint values `u` and `v`, its
-squared mean over the leg is `(u² + u*v + v²)/3`. A stationary drift
-uses its original weights for the full step.
+squared mean over the leg is `(u² + u*v + v²)/3`. Each outer nodal weight
+is half this mean for its face factor. The center weight completes the
+partition. A stationary drift uses its original weights for the full step.
 
 Each signed center crossing splits at the two representations of the
 same half-node. The adjacent charts give identical endpoint nodal and

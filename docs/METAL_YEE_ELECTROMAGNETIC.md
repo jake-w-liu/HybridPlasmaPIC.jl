@@ -67,8 +67,10 @@ most two chart segments. The longitudinal impulse uses the signed
 trapezoid integral of each linear face weight. On a chart the nodal
 shape derivative in cell units is the difference of the neighboring
 face weights. This gives the same continuity identity before Float32
-rounding. The two transverse impulses use the Simpson average of each
-quadratic nodal weight times the segment duration fraction. A stationary
+rounding. The transverse impulses use the average of each quadratic
+nodal weight times the segment duration fraction. For an outer node, the
+average is `(a²+a*b+b²)/6` for its linear face weights `a` and `b` at the
+segment endpoints. The center weight completes the partition. A stationary
 represented path contributes the full timestep at its opening weights.
 A zero-length join segment contributes no impulse. Periodic indices
 fold every contribution, including repeated nodes on small grids.
