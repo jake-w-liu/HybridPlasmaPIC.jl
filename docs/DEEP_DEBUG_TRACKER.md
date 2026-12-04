@@ -142,7 +142,10 @@ primary selection, Jacobi draws and the latest birth phase in schemas
 15/16. Both scalar and CM-tabulated cross sections use the same batch
 replay. The finite-mass Yee tensor source
 adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
-external heat binds the base-cell power profile through remesh.
+external heat binds the base-cell power profile through remesh. Fixed-
+mesh adaptive Yee Hall also stages barotropic pressure with path density.
+Schema 37 replays the exact work pairing between the integrated ion
+current and the change in nodal electron energy.
 The quasineutral electric solver writes its eliminated tail into the
 result storage and still checks each original electric row. Hosted
 qualification and measured costs remain open.
