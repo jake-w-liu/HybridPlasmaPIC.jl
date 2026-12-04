@@ -143,6 +143,12 @@ Schemas 39–41 bind the positive heat update and regrid replay. Uniform-field
 comparison, mixed-leaf transport, restart and cost measurements remain open.
 [Adaptive electron heat](ADAPTIVE_YEE_HYBRID_PIC.md).
 
+The first heat source check on Julia 1.13.4 reported one package-located
+finding. The compiler could route the aligned stencil through the fixed and
+Spitzer exchange enumerator. The repaired method explicitly accepts those
+two stencil types and keeps the aligned policy on its magnetic-field method.
+[Compiler diagnostic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47245684694/job/144748255835).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,

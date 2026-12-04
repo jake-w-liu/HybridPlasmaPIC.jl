@@ -923,10 +923,10 @@ end
 
 function _ayhym_diffuse_heat!(
     energy::Vector{_CompositeQ},
-    diffusion::_AYHYMHeatDiffusion,
+    diffusion::_AYHYMHeatDiffusion{S},
     coupling,
     magnetic,
-)
+) where {S<:Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil}}
     density = map(*, energy, diffusion.inverse_volume)
     transfer = fill(zero(_CompositeQ), length(energy))
     limits = diffusion.maximum_transfer
