@@ -224,9 +224,12 @@ end
 
 function _ayc_magnetic_from_local_flux(tet, point, flux)
     return ntuple(3) do d
-        sum(i -> flux[i] * (point[d] - tet.points[i][d]), 1:4) / (3 * tet.volume)
+        _ayc_magnetic_numerator(tet, point, flux, d) / (3 * tet.volume)
     end
 end
+
+@inline _ayc_magnetic_numerator(tet, point, flux, d) =
+    sum(i -> flux[i] * (point[d] - tet.points[i][d]), 1:4)
 
 function _ayc_clip_polygon!(out, polygon, tet, gradient, offset)
     empty!(out)

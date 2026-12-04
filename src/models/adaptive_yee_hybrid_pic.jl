@@ -931,17 +931,21 @@ function _ayhym_diffuse_heat!(
     return _ayhym_finish_heat_transfer!(energy, transfer)
 end
 
-function _ayhym_heat_magnetic_integral(fan, magnetic)
+function _ayhym_heat_magnetic_direction(fan, magnetic)
     z = zero(_CompositeQ)
     integral = (z, z, z)
     for tet in fan
         centroid = ntuple(d -> sum(point -> point[d], tet.points) / 4, Val(3))
-        field = _ayc_magnetic(tet, centroid, magnetic)
-        # The existing RT reconstruction is affine on each tetrahedron.
-        integral = map((total, value) -> total + tet.volume * value, integral, field)
+        flux = map(row -> _ayt_incidence_sum(row, magnetic), tet.magnetic)
+        # The affine RT basis integrates at the centroid. The tetrahedron
+        # volume cancels its factor in the pointwise reconstruction.
+        contribution = ntuple(d -> _ayc_magnetic_numerator(tet, centroid, flux, d), Val(3))
+        integral = map(+, integral, contribution)
     end
-    # The leaf volume cancels in the normalized directions and weights.
-    return integral
+    # The shared factor 1/3 and the leaf volume cancel on normalization.
+    magnitude = maximum(abs, integral)
+    iszero(magnitude) && return nothing
+    return map(value -> value / magnitude, integral)
 end
 
 function _ayhym_diffuse_heat!(
@@ -957,10 +961,8 @@ function _ayhym_diffuse_heat!(
     transfer = fill(z, length(energy))
     incident = fill(z, length(energy))
     for left in eachindex(energy)
-        field = _ayhym_heat_magnetic_integral(coupling.tetrahedra[left], magnetic)
-        magnitude = maximum(abs, field)
-        iszero(magnitude) && continue
-        direction = map(value -> value / magnitude, field)
+        direction = _ayhym_heat_magnetic_direction(coupling.tetrahedra[left], magnetic)
+        direction === nothing && continue
         displacement = map(value -> stencil.diffusivity.displacement * value, direction)
         exchange_per_volume = stencil.exchange_per_volume / _ayc_dot(direction, direction)
         limit_per_volume = stencil.limit_per_volume
