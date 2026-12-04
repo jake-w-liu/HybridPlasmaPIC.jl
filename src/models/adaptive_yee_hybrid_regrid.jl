@@ -130,7 +130,15 @@ function _ayhym_prepare_regrid(
         mesh_work = previous.mesh_work + report.mesh_work
     end
     remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work)
-    return _AdaptiveYeeHybridContext(operator, after, density, phase, remesh, diffusion, external_heat)
+    return _AdaptiveYeeHybridContext(
+        operator,
+        after,
+        density,
+        phase,
+        remesh,
+        diffusion,
+        external_heat,
+    )
 end
 
 """

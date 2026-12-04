@@ -46,15 +46,17 @@ function _ionizing_es_impact_combine(op, a::_IonizingESImpactExchange, b::_Ioniz
 end
 
 function _ionizing_es_impact_scale(a::_IonizingESImpactExchange, weight)
-    return _IonizingESImpactExchange(map(values(a)) do value
-        value isa Tuple ? map(component -> weight * component, value) : weight * value
-    end)
+    return _IonizingESImpactExchange(
+        map(values(a)) do value
+            value isa Tuple ? map(component -> weight * component, value) : weight * value
+        end,
+    )
 end
 
 mutable struct _IonizingESImpactWork{T}
     const witnesses::Vector{_IonizingESImpactWitness{T}}
     exchange::_IonizingESImpactExchange
-    direction_rng_before::Union{Nothing,Random.Xoshiro}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
 end
 
 mutable struct _IonizingESImpactRecoil{T}
@@ -62,7 +64,7 @@ mutable struct _IonizingESImpactRecoil{T}
     witnesses::Vector{_IonizingESImpactWitness{T}}
     last::_IonizingESImpactExchange
     total::_IonizingESImpactExchange
-    direction_rng_before::Union{Nothing,Random.Xoshiro}
+    batch_rng_before::Union{Nothing,Random.Xoshiro}
 end
 
 _ionizing_es_impact_candidate(::Nothing) = nothing
@@ -72,18 +74,29 @@ _ionizing_es_impact_candidate(::_IonizingESImpactRecoil{T}) where {T} =
 function _ionizing_es_impact_setup(::Type{T}, config, drift, factors) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
-        length(config) == 2 && haskey(config, :neutral_mass) && haskey(config, :electron_fraction) &&
-        config.neutral_mass isa Real && config.electron_fraction isa Real ||
+        length(config) == 2 &&
+        haskey(config, :neutral_mass) &&
+        haskey(config, :electron_fraction) &&
+        config.neutral_mass isa Real &&
+        config.electron_fraction isa Real ||
         throw(ArgumentError("impact_recoil requires neutral_mass and electron_fraction"))
     mass = _require_finite_positive_real("impact recoil neutral_mass", config.neutral_mass, T)
-    fraction = _require_finite_positive_real("impact recoil electron_fraction", config.electron_fraction, T)
-    config.electron_fraction < 1 && fraction < one(T) ||
-        throw(ArgumentError("impact recoil electron_fraction must remain strictly between zero and one"))
+    fraction = _require_finite_positive_real(
+        "impact recoil electron_fraction",
+        config.electron_fraction,
+        T,
+    )
+    config.electron_fraction < 1 && fraction < one(T) || throw(
+        ArgumentError("impact recoil electron_fraction must remain strictly between zero and one"),
+    )
     Q = _exact_rational
     m, M = Q(factors[1][2]), Q(factors[2][2])
     Mn = Q(mass)
-    Mn == m + M ||
-        throw(ArgumentError("impact recoil neutral mass must exactly equal represented electron plus ion mass"))
+    Mn == m + M || throw(
+        ArgumentError(
+            "impact recoil neutral mass must exactly equal represented electron plus ion mass",
+        ),
+    )
     frame = _IonizationImpactFrame(mass, fraction, map(Q, drift), m * Mn / (m + Mn))
     z = _ionizing_es_zero_impact()
     return _IonizingESImpactRecoil(frame, _IonizingESImpactWitness{T}[], z, z, nothing)
@@ -119,7 +132,12 @@ function _ionization_candidate_probability(
 end
 
 function _ionization_candidate_probability(
-    batch::_IonizationTabulatedImpact{T}, velocity, me, Eiz, rate, dt,
+    batch::_IonizationTabulatedImpact{T},
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
 ) where {T}
     frame = batch.frame
     speed_squared = _ionizing_es_impact_speed_squared(frame, velocity)
@@ -201,12 +219,15 @@ function _ionizing_es_check_impact(exchange, binding, count)
         throw(ArgumentError("invalid impact recoil exchange types"))
     recoil = exchange
     finite = all(value -> value isa Tuple ? all(isfinite, value) : isfinite(value), recoil)
-    finite && recoil.kinetic_before >= 0 && recoil.kinetic_after >= 0 &&
+    finite &&
+        recoil.kinetic_before >= 0 &&
+        recoil.kinetic_after >= 0 &&
         recoil.kinetic_after - recoil.kinetic_before + binding ==
         recoil.electron_mode_rounding + recoil.ion_mode_rounding + recoil.lab_rounding &&
-        (iszero(count) ? recoil == _ionizing_es_zero_impact() :
-         0 < recoil.available <= recoil.kinetic_before - binding) ||
-        throw(ArgumentError("impact recoil energy receipt does not balance"))
+        (
+            iszero(count) ? recoil == _ionizing_es_zero_impact() :
+            0 < recoil.available <= recoil.kinetic_before - binding
+        ) || throw(ArgumentError("impact recoil energy receipt does not balance"))
     return nothing
 end
 
@@ -214,13 +235,16 @@ _ionizing_es_impact_directions(rng, ::Type{T}) where {T} =
     (ntuple(_ -> randn(rng, T), Val(3)), ntuple(_ -> randn(rng, T), Val(3)))
 
 function _ionizing_es_impact_diagnostics(st, impact, remaining)
-    ledger(exchange, ionization) = merge(exchange, (
-        binding = ionization.binding,
-        neutral_debit = _ionizing_es_bulk(st, ionization.neutral),
-        momentum_rounding = map(-, exchange.momentum_after, exchange.momentum_before),
-        birth_phase_energy = ionization.birth_phase_energy,
-        birth_phase_momentum = ionization.birth_phase_momentum,
-    ))
+    ledger(exchange, ionization) = merge(
+        exchange,
+        (
+            binding = ionization.binding,
+            neutral_debit = _ionizing_es_bulk(st, ionization.neutral),
+            momentum_rounding = map(-, exchange.momentum_after, exchange.momentum_before),
+            birth_phase_energy = ionization.birth_phase_energy,
+            birth_phase_momentum = ionization.birth_phase_momentum,
+        ),
+    )
     return (
         configuration = _ionizing_es_impact_config(impact),
         velocity = st.neutral_velocity,
@@ -240,7 +264,6 @@ function _ionization_prepare_events(
     Eiz,
     rng::Random.Xoshiro,
 ) where {T}
-    work.direction_rng_before = deepcopy(rng)
     sizehint!(work.witnesses, length(born))
     rows = map(born) do p
         electron_direction, ion_direction = _ionizing_es_impact_directions(rng, T)
@@ -252,7 +275,9 @@ function _ionization_prepare_events(
         )
         outcome, exchange = _ionizing_es_impact_outcome(frame, details, me, mi, Eiz)
         work.exchange = _ionizing_es_impact_combine(
-            +, work.exchange, _ionizing_es_impact_scale(exchange, _exact_rational(electrons.weight[p])),
+            +,
+            work.exchange,
+            _ionizing_es_impact_scale(exchange, _exact_rational(electrons.weight[p])),
         )
         push!(work.witnesses, details)
         return outcome
@@ -261,7 +286,9 @@ function _ionization_prepare_events(
 end
 
 function _ionization_prepare_events(
-    batch::_IonizationTabulatedImpact{T}, work::_IonizingESImpactWork{T}, args...,
+    batch::_IonizationTabulatedImpact{T},
+    work::_IonizingESImpactWork{T},
+    args...,
 ) where {T}
     return _ionization_prepare_events(batch.frame, work, args...)
 end

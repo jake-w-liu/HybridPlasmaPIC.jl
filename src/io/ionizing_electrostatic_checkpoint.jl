@@ -96,7 +96,11 @@ include("ionizing_es_product_reuse_checkpoint.jl")
 function _ionizing_es_checkpoint_policy(st)
     if st.impact_recoil !== nothing
         if st.cross_section isa _IonizingESTabulatedSection
-            return (16, :finite_mass_jacobi_tabulated_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
+            return (
+                16,
+                :finite_mass_jacobi_tabulated_impact_post_drift,
+                _IMPACT_IONIZING_ES_CHECKPOINT_KEYS,
+            )
         end
         return (15, :finite_mass_jacobi_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
     end
@@ -154,7 +158,7 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
             neutral_velocity = st.neutral_velocity,
             impact_configuration = _ionizing_es_impact_config(impact),
             impact_witnesses = deepcopy(impact.witnesses),
-            impact_direction_rng_before = deepcopy(impact.direction_rng_before),
+            impact_batch_rng_before = deepcopy(impact.batch_rng_before),
             last_impact = deepcopy(impact.last),
             total_impact = deepcopy(impact.total),
         ))
@@ -433,8 +437,9 @@ function _validate_ionizing_es_checkpoint(
     end
     _exact_float_sum(view(e.weight, last_e)) == s.last.neutral ||
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
-    replay = impact === nothing ? nothing :
-             _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i)
+    replay =
+        impact === nothing ? nothing :
+        _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i)
     if s.last.events > 0
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
@@ -456,7 +461,8 @@ function _validate_ionizing_es_checkpoint(
             newborns,
             velocity,
         )
-        phase = _ionizing_es_birth_phase(newborns, replay === nothing ? last_stock : replay.reference)
+        phase =
+            _ionizing_es_birth_phase(newborns, replay === nothing ? last_stock : replay.reference)
         phase.energy == s.last.birth_phase_energy &&
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
@@ -713,7 +719,7 @@ function _restore_checkpoint_state!(
             witnesses = saved.impact_witnesses::Vector{_IonizingESImpactWitness{T}},
             last = saved.last_impact::_IonizingESImpactExchange,
             total = saved.total_impact::_IonizingESImpactExchange,
-            direction_rng_before = saved.impact_direction_rng_before::Union{Nothing,Random.Xoshiro},
+            batch_rng_before = saved.impact_batch_rng_before::Union{Nothing,Random.Xoshiro},
         )
     end
     # The canonical ES collection loader validates and reserves both destination
@@ -727,7 +733,7 @@ function _restore_checkpoint_state!(
     if impact !== nothing && impact_phase !== nothing
         impact.witnesses = impact_phase.witnesses
         impact.last, impact.total = impact_phase.last, impact_phase.total
-        impact.direction_rng_before = impact_phase.direction_rng_before
+        impact.batch_rng_before = impact_phase.batch_rng_before
     end
     if product_phase === nothing
         st.stream_history = history

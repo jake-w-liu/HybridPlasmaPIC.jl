@@ -40,8 +40,7 @@ function _yee_ten_moment_fixed_rate(name, value::Real, ten_moment, ::Type{T}) wh
     _particle_stored_zero(value) && return zero(T)
     ten_moment || throw(ArgumentError("$name requires ten_moment=true"))
     rate = _require_finite_nonnegative_real(name, value, T)
-    !_particle_stored_zero(rate) ||
-        throw(ArgumentError("nonzero $name must be representable"))
+    !_particle_stored_zero(rate) || throw(ArgumentError("nonzero $name must be representable"))
     return rate
 end
 
@@ -207,9 +206,7 @@ function _yee_ten_moment_deviator_retention(rate::Real, duration)
 end
 
 function _yee_ten_moment_deviator_retention(law::_YeeTenMomentGyrotropization, duration)
-    return _YeeTenMomentGyrotropicRetention(
-        _yee_ten_moment_deviator_retention(law.rate, duration),
-    )
+    return _YeeTenMomentGyrotropicRetention(_yee_ten_moment_deviator_retention(law.rate, duration))
 end
 
 function _yee_ten_moment_deviator_retention(rate::NamedTuple, duration)
@@ -224,8 +221,7 @@ function _yee_ten_moment_deviator_retention(rate::NamedTuple, duration)
 end
 
 _yee_ten_moment_node_retention(retention::_YeeColdElectronQ, trace, density, T) = retention
-_yee_ten_moment_node_retention(law::_YeeTenMomentGyrotropicRetention, trace, density, T) =
-    law.value
+_yee_ten_moment_node_retention(law::_YeeTenMomentGyrotropicRetention, trace, density, T) = law.value
 function _yee_ten_moment_node_retention(law::NamedTuple, trace, density, ::Type{T}) where {T}
     # θ = tr(P)/(3n), so the exact square of C*n/θ^(3/2) is
     # 27*C^2*n^5/tr(P)^3. The widened root avoids overflow/underflow

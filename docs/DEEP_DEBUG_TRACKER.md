@@ -82,8 +82,9 @@ and anchors, and the merged qualification branch was retired.
 Candidate `7b5a6695` carries the wall, inflow, heat, vacuum dielectric
 and hosted workflow changes. The normal matrix has 41 jobs, including
 independent real-MPI and distributed FFT jobs. Minimum Julia reported
-88 whole-package JET findings against the existing maximum of 86. This
-candidate cannot be promoted. The eight-rank MPI smoke passed.
+88 whole-package JET findings against the existing maximum of 86.
+The candidate completed 40 of 41 jobs, including the eight-rank MPI
+smoke. Its temporary branch was retired and the commit was archived.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718) · [Minimum-Julia compiler gate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718/job/144622979411).
 The repaired source preflight passed all 286 existing assertions on
 Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
@@ -129,11 +130,17 @@ direct physical and continuation checks remain open.
 The native isothermal CIC or TSC hybrid now has a global-cell Coulomb source
 with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
 PIC adds periodic TSC with the same stencil for charge and both force
-gathers. Both additions have source review. Actual-rank and NVIDIA runtime
-and restart qualification remain open.
-[Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
-The finite-mass impact source binds its exact CM threshold, Jacobi draws
-and latest birth phase in schemas 15/16, with scalar or CM-tabulated cross section. The finite-mass Yee tensor source
+gathers. Existing source checks passed 286 assertions on each of Julia
+1.12.7 and 1.13.4 at the earlier native CIC candidate. JET reported 85
+and 75 findings with zero in package code. Existing shared CUDA scalar
+checks passed 5,596 assertions per runtime on the same tree. The later
+native TSC policy, actual-rank and NVIDIA device execution, and restart
+qualification remain open.
+[Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47231257263) · [Shared scalar checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47231257166).
+The finite-mass impact source binds its exact CM threshold and replays
+primary selection, Jacobi draws and the latest birth phase in schemas
+15/16. Both scalar and CM-tabulated cross sections use the same batch
+replay. The finite-mass Yee tensor source
 adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
 external heat binds the base-cell power profile through remesh.
 The quasineutral electric solver writes its eliminated tail into the
@@ -679,7 +686,7 @@ powered-source and restart qualification remains open.
 | Vacuum Maxwell restart on different ranks | Schema 1 stores logical bounds and memory permutation in each verified rank file. | The opt-in reader exchanges compact source bounds and prepares the six fields with the same physical intersection copier as electrostatic restart. Actual-rank exact restoration, checksum rollback and continuation are registered. [Policy and filesystem cost](DISTRIBUTED_MAXWELL_CHECKPOINT.md). |
 | Evolving Hall pressure on actual pencils | Each distributed RK stage evaluates Ohm and electron compression using the same pressure and magnetic state. Strict pressure gates precede the next collective transform. | The pressure stays rank-owned. Exact scalar compression, rate and stored-energy observations commit with the physical step and schema-2 repartitionable restart. Actual-rank runtime remains open. [Distributed pressure](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#evolving-adiabatic-pressure). |
 | Constant isotropic conduction on actual pencils | The actual stage quotient uses one globally centered and scaled physical pencil. The native full-Nyquist Laplacian is projected to zero global mean before its heat rate is combined with the canonical pressure source. | Source review traced collective ordering, the midpoint-density diffusion guard, exact accepted heat receipts and schema-3 matching/repartitioned restart. MPI run, wave/decay accuracy, rollback and throughput remain open. [Pencil conduction](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#constant-isotropic-conduction). |
-| Resident CUDA electrostatics | Device CIC deposits all signed mobile charge, cuFFT solves the projected Poisson equation, and two native half-kicks surround the drift and its refreshed field. Raw charge retains the projected DC and Nyquist modes for diagnostics. | Source review traced stream/context restoration before typed publication, device work ownership and changed-count restart. Device lowering, actual numerical equivalence, rollback and performance remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md). |
+| Resident CUDA electrostatics | Device CIC or TSC deposits all signed mobile charge, cuFFT solves the projected Poisson equation, and two native half-kicks surround the drift and its refreshed field. Raw charge retains the projected DC and Nyquist modes for diagnostics. | Source review traced stream/context restoration before typed publication, device work ownership and changed-count restart. Device lowering, actual numerical equivalence, rollback and performance remain open. [CUDA electrostatics](CUDA_ELECTROSTATIC.md). |
 | Relativistic actual-pencil EMPIC | The native fields drive canonical relativistic priming and kicks while the corrected midpoint current uses physical velocity. Subluminal representation is checked again after each private kick. | Source review traced collective admission, global radical-energy and momentum reductions, and schema-2 matching and changed-layout restart. Runtime, near-light-speed rollback, scaling and relativistic collisions remain open. [Pencil EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md). |
 | Charged electromagnetic restart on different ranks | The schema-1 manifest already identifies the original charged pencil boxes. | The new opt-in restore stages all eleven carried fields, both charge endpoints, complete markers and clock, then checks physical charge on the destination communicator. The registered rank test includes checked rank-phase and neutrality rejection. [Policy and verification](DISTRIBUTED_EMPIC_CHECKPOINT.md). |
 | Isothermal hybrid restart on different ranks | The existing hybrid restart owns all eighteen arrays and enforces typed phase, exact cached physics and strict density admission. | The opt-in path stages the full original carried hybrid state across new pencil ownership. It also shares the particle-copy path with ES and EM, appending borrowed selected rows into private storage without making an intermediate particle copy. [Policy and verification](DISTRIBUTED_HYBRID_CHECKPOINT.md). |

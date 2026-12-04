@@ -214,7 +214,16 @@ end
 end
 
 @inline function _mes_current_path!(
-    ::HybridPlasmaPIC.CIC, flag, I, old, wrapped, winding, displacement, amplitude, dx, n,
+    ::HybridPlasmaPIC.CIC,
+    flag,
+    I,
+    old,
+    wrapped,
+    winding,
+    displacement,
+    amplitude,
+    dx,
+    n,
 )
     left, f0, ok0 = _mes_location(old, dx, n)
     right, f1, ok1 = _mes_location(wrapped, dx, n)
@@ -245,9 +254,18 @@ end
     left, stored_l = _mes_mul(charge_path, left_mean)
     right, stored_r = _mes_mul(charge_path, right_mean)
     return (
-        left, right,
-        swept && scaled && valid_a && valid_b && added_l && added_r &&
-        averaged_l && averaged_r && stored_l && stored_r,
+        left,
+        right,
+        swept &&
+        scaled &&
+        valid_a &&
+        valid_b &&
+        added_l &&
+        added_r &&
+        averaged_l &&
+        averaged_r &&
+        stored_l &&
+        stored_r,
     )
 end
 
@@ -255,7 +273,16 @@ end
     _mes_scatter!(flag, I, HybridPlasmaPIC._wrapped_cell(face, n), value)
 
 @inline function _mes_current_path!(
-    ::HybridPlasmaPIC.TSC, flag, I, old, wrapped, winding, displacement, amplitude, dx, n,
+    ::HybridPlasmaPIC.TSC,
+    flag,
+    I,
+    old,
+    wrapped,
+    winding,
+    displacement,
+    amplitude,
+    dx,
+    n,
 )
     opening, a, ok0 = _mes_tsc_location(old, dx, n)
     closing, b, ok1 = _mes_tsc_location(wrapped, dx, n)
@@ -306,7 +333,21 @@ end
 end
 
 function _mes_drift!(
-    flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
+    flag,
+    count,
+    xnew,
+    vxnew,
+    I,
+    x,
+    vx,
+    Ex,
+    weight,
+    q,
+    coefficient,
+    dt,
+    L,
+    dx,
+    n,
     shape = HybridPlasmaPIC.CIC(),
 )
     p = _mes_index()
@@ -339,10 +380,38 @@ function _mes_drift!(
 end
 
 function _mes_tsc_drift!(
-    flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
+    flag,
+    count,
+    xnew,
+    vxnew,
+    I,
+    x,
+    vx,
+    Ex,
+    weight,
+    q,
+    coefficient,
+    dt,
+    L,
+    dx,
+    n,
 )
     return _mes_drift!(
-        flag, count, xnew, vxnew, I, x, vx, Ex, weight, q, coefficient, dt, L, dx, n,
+        flag,
+        count,
+        xnew,
+        vxnew,
+        I,
+        x,
+        vx,
+        Ex,
+        weight,
+        q,
+        coefficient,
+        dt,
+        L,
+        dx,
+        n,
         HybridPlasmaPIC.TSC(),
     )
 end

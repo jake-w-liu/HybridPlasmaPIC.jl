@@ -583,13 +583,13 @@ Finite-mass recoil uses schema 15 for scalar cross section and schema 16
 for a center-of-mass cross-section table.
 Both raw and archive restore bind the original mass, partition and target
 velocity and retain the latest primary IDs, incoming velocities and
-Jacobi direction operands. The loader checks their ordered identities
-and exact weights, verifies the represented collision probability was
-positive, recomputes the reaction, and checks the primary and both
-back-primed newborn velocities, and validates the accumulated energy
-identities. It replays the latest Jacobi draws from the retained Xoshiro
-state immediately before the first direction and verifies the completed
-stream. Older batches retain aggregate energy and momentum receipts.
+Jacobi direction operands. From the Xoshiro state at the opening of the
+latest active source batch, restore replays primary selection in slot
+order and then the Jacobi direction draws. This includes active batches
+with zero births. It verifies the final Xoshiro state, ordered primary
+identities and weights, all three post-reaction velocities and newborn
+back-priming, and the accumulated energy identities. Older batches
+retain aggregate energy and momentum receipts.
 
 The scalar stationary path keeps the original threshold and draw order.
 Eligible primaries consume their Bernoulli draws in population order,
