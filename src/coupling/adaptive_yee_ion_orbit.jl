@@ -148,6 +148,9 @@ function adaptive_yee_ion_orbit(
     return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
 end
 
+@inline _ayc_store_ion_velocity(value, ::Float32) = _from_exact(Float32, value)
+@inline _ayc_store_ion_velocity(value, ::Float64) = _from_exact(Float64, value)
+
 # The caller admits the periodic complex, original ion state, finite exact
 # field cochains and represented integration controls before entering here.
 function _ayc_ion_orbit_prepared(
@@ -213,7 +216,8 @@ function _ayc_ion_orbit_prepared(
         # With trial fields fixed, the canonical Boris rotation solves the
         # midpoint velocity equation. Use the full step and round once.
         kick, _ = _boris_kick_parts(before..., trial.electric..., trial.magnetic..., factor, h)
-        updated = map(value -> _from_exact(T, value), kick)
+        # The represented step uses the mesh precision on both call paths.
+        updated = map(value -> _ayc_store_ion_velocity(value, stored_dt), kick)
         all(isfinite, updated) ||
             throw(OverflowError("adaptive Yee ion orbit velocity exceeds represented range"))
         updated == proposed &&

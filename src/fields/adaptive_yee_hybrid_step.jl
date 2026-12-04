@@ -41,13 +41,13 @@ function _ayhy_ions(coupling, input, ::Type{T}) where {T}
 end
 
 function _ayhy_move_and_deposit(
-    coupling,
+    coupling::AdaptiveYeeCoupling{T},
     electric::Vector{_CompositeQ},
     magnetic::Vector{_CompositeQ},
-    ions,
+    ions::Vector{_AdaptiveYeeHybridIon{T}},
     density,
     controls,
-)
+) where {T}
     # The trial midpoint, zero-step input copy and electric conversion are
     # detached exact vectors. Admit the shared fields before the per-ion loop.
     topology = coupling.topology
@@ -348,7 +348,7 @@ function _ayhy_step(
     ions::AbstractVector,
     ion_charge_density,
     dt::_AycScalar,
-    pressure_input;
+    pressure_input::Union{Nothing,_CompositeQ,_AdaptiveYeeBarotropicPressure{T}};
     edge_atol::_AycScalar,
     face_atol::_AycScalar,
     position_atol::_AycScalar,

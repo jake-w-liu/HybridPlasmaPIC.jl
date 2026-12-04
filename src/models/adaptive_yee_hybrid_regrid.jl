@@ -163,11 +163,10 @@ function _ayhym_regrid_check_pressure_background(
     return nothing
 end
 
-_ayhym_pressure_remesh(::Nothing, ::Nothing) = nothing
-function _ayhym_pressure_remesh(
-    before::_AdaptiveYeePressureReceipt,
-    after::_AdaptiveYeePressureReceipt,
-)
+function _ayhym_pressure_remesh(before, after)
+    before === nothing && after === nothing && return nothing
+    before isa _AdaptiveYeePressureReceipt && after isa _AdaptiveYeePressureReceipt ||
+        throw(ArgumentError("adaptive Yee remesh pressure mode changed across its boundary"))
     after.energy_before == after.energy_after &&
         iszero(after.energy_change) &&
         iszero(after.ion_work) &&
