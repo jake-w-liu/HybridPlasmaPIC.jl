@@ -89,7 +89,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
             schema = 10,
             model = :distributed_collisional_hybrid,
             integrator_policy = :after_field_subcycles_coulomb_before_carried_ohm_v1,
-            base_schema = 1,
+            base_schema = schema,
             collision = _pencil_chy_config(collision),
         ),
     )

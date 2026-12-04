@@ -26,11 +26,10 @@ end
 
 function _pencil_chy_physics(inner, ::Type{T}) where {T}
     p = inner.physics
-    inner.shape isa HybridPlasmaPIC.CIC &&
-        p.closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&
+    p.closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&
         inner._pressure === nothing && inner._antenna === nothing &&
         all(iszero, (p.η, p.ηH, p.de2)) || throw(
-        ArgumentError("distributed collisional hybrid requires ideal isothermal CIC without an antenna"),
+        ArgumentError("distributed collisional hybrid requires ideal isothermal electrons without an antenna"),
     )
     return nothing
 end
@@ -150,7 +149,7 @@ end
     distributed_collisional_hybrid(inner, species; dt, collision_seed,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
 
-Collective periodic 3D ideal isothermal CIC hybrid with fixed-step ion–ion
+Collective periodic 3D ideal isothermal CIC or TSC hybrid with fixed-step ion–ion
 Coulomb scattering. Construct before advancing the native pencil hybrid.
 Scattering uses each completed drift's integer positions and carried half-step
 velocities. Endpoint moments and the carried electric force are rebuilt after

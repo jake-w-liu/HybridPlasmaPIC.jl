@@ -118,7 +118,7 @@ The repair dispatches deterministic and diffuse contacts before forming
 their axis loops and binds the normalized face pair type. Requalification
 is queued.
 [Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
-The native isothermal CIC hybrid now has a global-cell Coulomb source
+The native isothermal CIC or TSC hybrid now has a global-cell Coulomb source
 with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
 PIC adds periodic TSC with the same stencil for charge and both force
 gathers. Both additions have source review. Actual-rank and NVIDIA runtime
