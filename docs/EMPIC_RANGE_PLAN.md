@@ -199,6 +199,15 @@ hypotheses and exact test limits are retained in
 
 The first PIC005 slice now repairs the continuity diagnostic's complete range
 expression on inputs admitted by the canonical spectral operators. Both native
-Julia versions pass 29,113 affected-caller assertions. This does not close current
-correction/materialization, ES/Gauss transform range or severe arbitrary-grid
-cancellation accuracy. [Final diagnostic contract and evidence](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md).
+Julia versions pass 29,113 affected-caller assertions. [Final diagnostic contract and evidence](CONTINUITY_DIAGNOSTIC_RANGE_PLAN.md).
+
+The staged general EMPIC current correction preserves exact original density
+differences, uses signed binary FFTW bands, and projects an unrounded spectrum
+before materializing the three current components. It handles spectra whose odd
+denominators divide a common factor present in each inverse component. Cold
+inputs supported only on DC and excluded Nyquist modes avoid a forward FFT,
+and a pure DC current is normalized directly from the exact charge-weighted
+deposit. These are current-path source changes. Direct extreme-range runtime
+acceptance, other odd denominators, ES and Gauss range, and severe arbitrary-grid
+cancellation remain open.
+[Compiler checks for the balanced inverse](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47243899523).
