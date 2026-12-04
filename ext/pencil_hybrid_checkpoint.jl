@@ -65,9 +65,15 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     end
     source = model._antenna
     if source !== nothing && source.reservoir !== nothing
-        powered = _pencil_antenna_powered(source.configuration)
-        identity = merge(
-            identity,
+        reservoir_configuration = if source.supply_power isa HybridPlasmaPIC._AntennaPowerSchedule
+            (
+                schema = 11,
+                model = :distributed_scheduled_reservoir_antenna_hybrid,
+                integrator_policy = :after_subcycles_scheduled_reservoir_midpoint_before_carried_ohm_v1,
+                antenna_reservoir_policy = :global_original_midpoint_represented_work_scheduled_power_v1,
+            )
+        else
+            powered = _pencil_antenna_powered(source.configuration)
             (
                 schema = powered ? 9 : 8,
                 model = powered ? :distributed_powered_reservoir_antenna_hybrid :
@@ -78,8 +84,9 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
                 antenna_reservoir_policy = powered ?
                                            :global_original_midpoint_represented_work_constant_power_v1 :
                                            :global_original_midpoint_represented_work_v1,
-            ),
-        )
+            )
+        end
+        identity = merge(identity, reservoir_configuration)
     end
     config = merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
     collision === nothing && return config
@@ -315,8 +322,9 @@ gyrotropic pressures, carried pressure force and gyrotropic work ledger.
 Prescribed antenna and TSC configurations retain their existing outer schemas.
 Opt-in finite-reservoir schema 8 also stores the original pre-source magnetic
 field, exact midpoint receipt and the global energy guard's rounding decision.
-Positive reservoir power uses schema 9 and binds the exact supply to the
-retained source clock and midpoint replay.
+Positive constant reservoir power uses schema 9 and binds the exact supply
+to the retained source clock and midpoint replay. A piecewise-linear power
+schedule uses schema 11.
 Matching cached physics/qm, layout, counts and finite density>=nfloor are required.
 Predictor ui/E and stored half-time velocities persist verbatim.
 

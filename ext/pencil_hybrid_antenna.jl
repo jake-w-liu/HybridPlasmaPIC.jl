@@ -19,13 +19,15 @@ struct _PencilAntennaReservoirFields{R}
     staged_before::NTuple{3,R}
 end
 
-struct _PencilHybridAntenna{C,E,P,R,H,S}
+struct _PencilHybridAntenna{C,E,P,R,H,S,W,U}
     configuration::C
     envelope::E
     prefix::P
     curl::NTuple{3,R}
     history::Base.RefValue{H}
     reservoir::S
+    supply_power::W
+    supply_prefix::U
 end
 
 _pencil_empty_antenna_phase(::Type{T}) where {T} = (
@@ -79,17 +81,16 @@ function _pencil_antenna_input(antenna, g::DistributedFourierGrid{T}) where {T}
         (mode = map(Int, mode), cosine = antenna.cosine, sine = antenna.sine, envelope = envelope)
     reservoir =
         HybridPlasmaPIC._antenna_reservoir_configuration(get(antenna, :reservoir, nothing), T)
-    power = get(antenna, :reservoir_power, nothing)
-    supply =
-        power === nothing ? zero(_PencilAntennaQ) :
-        HybridPlasmaPIC._antenna_reservoir_quantity(power, "antenna reservoir power")
+    power = HybridPlasmaPIC._antenna_reservoir_power(get(antenna, :reservoir_power, nothing))
+    powered = HybridPlasmaPIC._antenna_powered(power)
     if reservoir === nothing
-        iszero(supply) ||
-            throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
+        powered && throw(ArgumentError("antenna reservoir power requires a finite reservoir"))
         return base
     end
     config = merge(base, (reservoir = reservoir,))
-    return iszero(supply) ? config : merge(config, (reservoir_power = supply,))
+    return powered ?
+           merge(config, (reservoir_power = HybridPlasmaPIC._antenna_power_record(power),)) :
+           config
 end
 
 _pencil_hybrid_antenna(::Nothing, ::DistributedFourierGrid) = nothing
@@ -104,6 +105,8 @@ function _pencil_hybrid_antenna(configuration, g::DistributedFourierGrid{T}) whe
             ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3),
             ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3),
         )
+    power = HybridPlasmaPIC._antenna_reservoir_power(get(configuration, :reservoir_power, nothing))
+    supply_prefix = power isa HybridPlasmaPIC._AntennaPowerSchedule ? copy(power.prefix) : nothing
     return _PencilHybridAntenna(
         configuration,
         pulse,
@@ -111,6 +114,8 @@ function _pencil_hybrid_antenna(configuration, g::DistributedFourierGrid{T}) whe
         fields,
         Ref(_pencil_empty_antenna_phase(T, config)),
         reservoir,
+        power,
+        supply_prefix,
     )
 end
 
@@ -129,12 +134,25 @@ function _pencil_antenna_owned_operands(source::_PencilHybridAntenna)
 end
 _pencil_antenna_metadata(::Nothing) = ()
 function _pencil_antenna_metadata(source::_PencilHybridAntenna)
-    source.envelope === nothing && return ()
+    metadata = if source.envelope === nothing
+        ()
+    else
+        (
+            HybridPlasmaPIC._antenna_envelope_arrays(source.envelope)...,
+            source.configuration.envelope.times,
+            source.configuration.envelope.gains,
+            source.prefix,
+        )
+    end
+    power = source.supply_power
+    power isa HybridPlasmaPIC._AntennaPowerSchedule || return metadata
+    record = source.configuration.reservoir_power
     return (
-        HybridPlasmaPIC._antenna_envelope_arrays(source.envelope)...,
-        source.configuration.envelope.times,
-        source.configuration.envelope.gains,
-        source.prefix,
+        metadata...,
+        HybridPlasmaPIC._antenna_power_arrays(power)...,
+        record.times,
+        record.powers,
+        source.supply_prefix,
     )
 end
 _pencil_antenna_history(::Nothing) = nothing
@@ -147,6 +165,12 @@ function _pencil_antenna_configuration(source::_PencilHybridAntenna)
             isequal(pulse.gains, c.envelope.gains) &&
             isequal(pulse.prefix, source.prefix) ||
             throw(ArgumentError("distributed hybrid antenna envelope cache changed"))
+    end
+    power = source.supply_power
+    if power isa HybridPlasmaPIC._AntennaPowerSchedule
+        isequal(HybridPlasmaPIC._antenna_power_record(power), c.reservoir_power) &&
+            isequal(power.prefix, source.supply_prefix) ||
+            throw(ArgumentError("distributed hybrid antenna power schedule cache changed"))
     end
     return c
 end
@@ -211,14 +235,13 @@ _pencil_exact_antenna_factor(value) = HybridPlasmaPIC._exact_rational(value)
 
 _pencil_antenna_powered(config) = haskey(config, :reservoir_power)
 
-function _pencil_antenna_supplied(config, time)
-    return _pencil_antenna_powered(config) ?
-           config.reservoir_power * HybridPlasmaPIC._exact_rational(time) : zero(_PencilAntennaQ)
-end
+_pencil_antenna_supplied(source::_PencilHybridAntenna, time) =
+    HybridPlasmaPIC._antenna_power_supplied(source.supply_power, time)
 
-function _pencil_antenna_reservoir_energy(config, time, work)
+function _pencil_antenna_reservoir_energy(source::_PencilHybridAntenna, time, work)
+    config = source.configuration
     balance = config.reservoir.energy - work
-    return _pencil_antenna_powered(config) ? balance + _pencil_antenna_supplied(config, time) :
+    return _pencil_antenna_powered(config) ? balance + _pencil_antenna_supplied(source, time) :
            balance
 end
 
@@ -257,8 +280,8 @@ function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, st
             throw(ArgumentError("missing distributed antenna reservoir configuration"))
         r = h.reservoir
         valid_polarity = (Int8(-1), Int8(1))
-        _pencil_antenna_reservoir_energy(source.configuration, start, work.previous) >= 0 &&
-            _pencil_antenna_reservoir_energy(source.configuration, time, work.total) >= 0 &&
+        _pencil_antenna_reservoir_energy(source, start, work.previous) >= 0 &&
+            _pencil_antenna_reservoir_energy(source, time, work.total) >= 0 &&
             r.polarity_before in valid_polarity &&
             r.polarity_after in valid_polarity &&
             denominator(r.impulse) > 0 &&
@@ -470,18 +493,17 @@ function _pencil_step_antenna_reservoir!(model, source, factor, start, clock, dt
     reservoir = source.reservoir
     reservoir isa _PencilAntennaReservoirFields ||
         throw(ArgumentError("missing distributed antenna reservoir field storage"))
-    config = source.configuration
     previous = source.history[]
     fields = map(parent, model._candidate.B)
     operands = (curl = map(parent, source.curl), before = map(parent, reservoir.staged_before))
     comm = model.g.fft.comm
     energy, integral =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "antenna reservoir staging") do
-            _pencil_antenna_reservoir_energy(config, start, previous.work.total) >= 0 || throw(
+            _pencil_antenna_reservoir_energy(source, start, previous.work.total) >= 0 || throw(
                 ArgumentError("distributed antenna reservoir opening energy cannot be negative"),
             )
             foreach(copyto!, operands.before, fields)
-            available = _pencil_antenna_reservoir_energy(config, clock[1], previous.work.total)
+            available = _pencil_antenna_reservoir_energy(source, clock[1], previous.work.total)
             return available, _pencil_exact_antenna_factor(factor)
         end
     before, after, receipt = _pencil_antenna_reservoir_map!(
@@ -568,7 +590,7 @@ function _pencil_validate_saved_antenna_reservoir(
                     ArgumentError("initial antenna reservoir pre-source fields must be empty"),
                 )
             end
-            return _pencil_antenna_reservoir_energy(source.configuration, time, h.work.previous)
+            return _pencil_antenna_reservoir_energy(source, time, h.work.previous)
         end
     step == 0 && return nothing
     operands === nothing && throw(ArgumentError("missing saved antenna reservoir operands"))
@@ -602,8 +624,8 @@ magnetic field and its opposite external reservoir change. The last nominal
 clock interval and signed envelope integral are retained across restart.
 A finite reservoir also reports remaining energy, polarity, the last magnetic
 impulse and rounding work, and whether the global energy guard used directed rounding.
-With constant reservoir power, the receipt includes the last and cumulative
-energy supplied on the represented source clock.
+With constant or scheduled reservoir power, the receipt includes the last
+and cumulative energy supplied on the represented source clock.
 """
 function HybridPlasmaPIC.antenna_work(model::DistributedHybrid)
     context = "Distributed hybrid antenna diagnostic"
@@ -638,7 +660,7 @@ function HybridPlasmaPIC.antenna_work(model::DistributedHybrid)
     result = merge(
         result,
         (
-            reservoir_energy = _pencil_antenna_reservoir_energy(config, time, work.total),
+            reservoir_energy = _pencil_antenna_reservoir_energy(source, time, work.total),
             reservoir_polarity = r.polarity_after,
             last_magnetic_impulse = deepcopy(r.impulse),
             last_rounding_work = result.last - r.ideal_work,
@@ -646,13 +668,13 @@ function HybridPlasmaPIC.antenna_work(model::DistributedHybrid)
         ),
     )
     _pencil_antenna_powered(config) || return result
-    supplied = _pencil_antenna_supplied(config, time)
+    supplied = _pencil_antenna_supplied(source, time)
     return merge(
         result,
         (
             reservoir_change = supplied - work.total,
             last_reservoir_supply = supplied -
-                                    _pencil_antenna_supplied(config, history.time_before),
+                                    _pencil_antenna_supplied(source, history.time_before),
             cumulative_reservoir_supply = supplied,
         ),
     )
