@@ -107,24 +107,25 @@ function _ye_thermal_tangent(::Type{T}, rng, temperature, mass, owner = "thermal
     return signbit(unit) ? -magnitude : magnitude
 end
 
-_ye_thermal_normal_range(value::Tuple) = (first(value),)
-function _ye_thermal_normal_range(profile::_YeeThermalOpeningProfile)
-    return extrema(first, profile.values)
+function _ye_thermal_normal_support(::Type{T}, side, theta, mass, duration, limit) where {T}
+    start, orientation = side == 1 ? (zero(limit), 1) : (limit, -1)
+    # These are the extreme uniforms on the 52-bit open midpoint grid.
+    for u in (0x1p-53, prevfloat(1.0))
+        speed = _ye_thermal_normal(T, u, theta, mass)
+        _ye_drift_endpoint(T, start + (orientation * duration) * _exact_rational(speed), limit)
+    end
+    return nothing
 end
 
 function _ye_thermal_velocity_support(st::YeeElectromagneticPIC{T}, species, duration) where {T}
     Q = _exact_rational
     limit = Q(st.g.L[1])
     for source in st._thermal_inflow.sources
+        source.temperature isa Tuple || continue
         _ye_thermal_ever_emits(source.flux, source.weight) || continue
+        theta = Q(source.temperature[1])
         mass = Q(species[source.population].m)
-        start, orientation = source.side == 1 ? (zero(limit), 1) : (limit, -1)
-        # Check the extreme 52-bit uniforms and every possible normal
-        # temperature range. Linear interpolation stays between its knot values.
-        for theta in _ye_thermal_normal_range(source.temperature), u in (0x1p-53, prevfloat(1.0))
-            speed = _ye_thermal_normal(T, u, Q(theta), mass)
-            _ye_drift_endpoint(T, start + (orientation * duration) * Q(speed), limit)
-        end
+        _ye_thermal_normal_support(T, source.side, theta, mass, duration, limit)
     end
     return nothing
 end
@@ -174,6 +175,12 @@ function _ye_thermal_opening_rows(
             temperature = _ye_thermal_at_opening(source.temperature, opening),
             drift = _ye_thermal_at_opening(source.drift, opening),
         )
+        if source.temperature isa _YeeThermalOpeningProfile
+            limit = _exact_rational(st.g.L[1])
+            _ye_thermal_normal_support(
+                T, sampled.side, sampled.temperature[1], mass, duration, limit,
+            )
+        end
         for draw = (phase.previous+1):phase.count
             previous_id += one(UInt64)
             velocity = _ye_thermal_velocity(T, thermal.seed, sampled, channel, draw, mass)

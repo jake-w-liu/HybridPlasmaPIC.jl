@@ -333,13 +333,13 @@ The inward normal speed has the flux-weighted Rayleigh law with scale
 `sqrt(temperature[1]/mass)`. Tangential components use independent
 Gaussians with the corresponding thermal scales and prescribed means.
 Their deterministic streams are keyed by the source order and its
-cumulative emission ordinal. On the initial step, every source capable of
-emitting a whole marker must have valid rounded interior endpoints for both
-extreme normal samples on the open uniform grid during a full flight.
-For a profiled temperature this admission covers its smallest and largest
-normal energy. A range or capacity
-failure leaves the source counts and all accepted physical fields
-and particles unchanged.
+cumulative emission ordinal. Both extreme normal samples on the open
+uniform grid must land strictly inside the domain after rounding a full
+flight. Constant temperatures are admitted at the first step for sources
+that can emit a whole marker. Profiled temperatures are admitted at each
+opening that emits markers, using that opening's normal energy. A range
+or capacity failure leaves the accepted source counts, fields and
+particles unchanged.
 
 Thermal births use the existing thickness-aware cloud transfer, path
 current, final kick and signed plate and reservoir budgets. Schema 8
