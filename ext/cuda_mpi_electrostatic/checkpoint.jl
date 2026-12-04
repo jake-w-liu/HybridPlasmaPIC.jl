@@ -14,11 +14,15 @@ const _DCP_STATE_KEYS = (
     :transfer,
     :device_uuid,
 )
+const _DCP_MANIFEST_KEYS = (:integrator, :schema, :configuration, :phase, :generation, :sha256)
+# Schemas 1-4 imply the uniform layout. Schemas 5-8 add an explicit layout.
+const _DCP_LAYOUT_SCHEMA_OFFSET = 4
 
 _dcp_phase(st) =
     (; initialized = st.initialized, time = st.time, step = st.step, last_dt = st.last_dt)
 _dcp_owned(st) = (st.slab.lower, st.slab.upper)
 _dcp_schema(cfg) = (_dcp_shape(cfg) isa _CH.TSC ? 2 : 0) + (_dcp_is_arbitrary(cfg) ? 2 : 1)
+_dcp_layout_schema(cfg) = _dcp_schema(cfg) + _DCP_LAYOUT_SCHEMA_OFFSET
 
 function _dcp_snapshot_locked(st)
     _dcp_agree(st.comm, "snapshot phase", _dcp_phase(st))
@@ -29,7 +33,7 @@ function _dcp_snapshot_locked(st)
         _dcp_ready(st)
         state = (
             integrator = :cuda_mpi_slab_es_d1,
-            schema = _dcp_schema(st.configuration),
+            schema = _dcp_layout_schema(st.configuration),
             configuration = st.configuration,
             rank = st.rank,
             owned = _dcp_owned(st),
@@ -74,20 +78,24 @@ function _dcp_checkpoint_phase(p, st)
     return nothing
 end
 
+# Return the saved layout: explicit for schemas 5-8, uniform for schemas 1-4.
 function _dcp_manifest(m, st; repartition = false)
-    _ch_keys(m, (:integrator, :schema, :configuration, :phase, :generation, :sha256))
+    explicit = m isa NamedTuple && haskey(m, :layout)
+    _ch_keys(m, explicit ? (_DCP_MANIFEST_KEYS..., :layout) : _DCP_MANIFEST_KEYS)
     cfg = st.configuration
     m.integrator === :cuda_mpi_slab_es_manifest &&
-        m.schema === _dcp_schema(cfg) &&
+        m.schema === (explicit ? _dcp_layout_schema(cfg) : _dcp_schema(cfg)) &&
         typeof(m.configuration) === typeof(cfg) ||
         throw(ArgumentError("MPI/CUDA slab checkpoint schema or configuration type differs"))
     saved_ranks = m.configuration.ranks
     expected = repartition ? merge(cfg, (ranks = saved_ranks,)) : cfg
-    2 <= saved_ranks <= only(cfg.n) && isequal(m.configuration, expected) ||
-        throw(ArgumentError("MPI/CUDA slab requires its exact saved layout and configuration"))
-    minimum_width = min(only(cfg.n) ÷ saved_ranks, _dcp_count(st.slab))
-    minimum_width >= _dcp_minimum_slab_width(_dcp_shape(cfg)) ||
-        throw(ArgumentError("MPI/CUDA slab checkpoint layout is too thin for its particle shape"))
+    n = only(cfg.n)
+    2 <= saved_ranks <= n && isequal(m.configuration, expected) ||
+        throw(ArgumentError("MPI/CUDA slab requires its exact saved rank count and configuration"))
+    width = _dcp_minimum_slab_width(_dcp_shape(cfg))
+    saved_layout = explicit ? m.layout : _dcp_uniform_layout(n, saved_ranks)
+    _dcp_check_layout(saved_layout, n, saved_ranks, width)
+    _dcp_check_layout(st.layout, n, st.size, width)
     _dcp_checkpoint_phase(m.phase, st)
     m.generation isa String &&
         startswith(m.generation, _DCP_GENERATION) &&
@@ -96,16 +104,19 @@ function _dcp_manifest(m, st; repartition = false)
         throw(ArgumentError("invalid MPI/CUDA slab checkpoint generation name"))
     m.sha256 isa Vector{UInt8} && length(m.sha256) == 32 * saved_ranks ||
         throw(ArgumentError("invalid MPI/CUDA slab checksum inventory"))
-    return nothing
+    return saved_layout
 end
 
-_dcp_shard(s, st, phase) = _dcp_shard(s, st.configuration, st.rank, _dcp_owned(st), phase)
+function _dcp_shard(s, st, phase)
+    schema = _dcp_layout_schema(st.configuration)
+    return _dcp_shard(s, st.configuration, st.rank, _dcp_owned(st), phase, schema)
+end
 
-function _dcp_shard(s, cfg, rank, owned, phase)
+function _dcp_shard(s, cfg, rank, owned, phase, schema)
     arbitrary = _dcp_is_arbitrary(cfg)
     _ch_keys(s, arbitrary ? (_DCP_STATE_KEYS..., :winding) : _DCP_STATE_KEYS)
     s.integrator === :cuda_mpi_slab_es_d1 &&
-        s.schema === _dcp_schema(cfg) &&
+        s.schema === schema &&
         typeof(s.configuration) === typeof(cfg) &&
         isequal(s.configuration, cfg) &&
         isequal(s.rank, rank) &&
@@ -198,11 +209,12 @@ function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
             if st.rank == 0
                 manifest = (
                     integrator = :cuda_mpi_slab_es_manifest,
-                    schema = _dcp_schema(st.configuration),
+                    schema = _dcp_layout_schema(st.configuration),
                     configuration = st.configuration,
                     phase = state.phase,
                     generation = generation,
                     sha256 = checksums,
+                    layout = copy(st.layout),
                 )
                 _dcp_manifest(manifest, st)
                 _CH._atomic_serialize(manifest_path, manifest)
@@ -212,36 +224,55 @@ function _CH.save_mpi_checkpoint(dir, st::_ResidentCUDAMPIES)
     end
 end
 
-function _dcp_restore!(st, state, phase)
+# Publish owned replacements on `layout`. A changed layout allocates its
+# slab-sized candidate, halo, scratch and device owner table before commit.
+function _dcp_restore!(st, state, phase, layout = st.layout)
     prepared = _dcp_gpu(st, "resident checkpoint replacements") do
         _dcp_storage(st)
+        cfg = st.configuration
+        shape = _dcp_shape(cfg)
+        _dcp_check_layout(layout, only(cfg.n), st.size, _dcp_minimum_slab_width(shape))
+        slab = _dcp_slab(layout, st.rank, st.size)
+        count = _dcp_count(slab)
+        length(state.fields.rho) == length(state.fields.Ex) == count || throw(
+            DimensionMismatch("MPI/CUDA slab restored fields differ from the owned slab width"),
+        )
         fields = _CUDAESFields(
             _ch_device_vector(state.fields.rho),
             _ch_device_vector(state.fields.Ex),
         )
         particles = _ch_restore_particles(state.species)
-        _dcp_validate_particles(st, particles)
-        _ch_launch!(
-            st,
-            "restored slab fields",
-            _ch_vector_values!,
-            _dcp_count(st.slab),
-            _ces_arrays(fields),
-        )
+        _dcp_validate_particles(st, particles, slab)
+        _ch_launch!(st, "restored slab fields", _ch_vector_values!, count, _ces_arrays(fields))
         binding = [_ch_binding(ps) for ps in particles]
-        arbitrary = _dcp_is_arbitrary(st.configuration)
+        arbitrary = _dcp_is_arbitrary(cfg)
         motion = [_dcp_motion(length(ps.weight), arbitrary) for ps in particles]
         recycled = _CHParticle[
             _CH.ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
             ps in st.species
         ]
-        (fields, particles, binding, motion, recycled)
+        geometry, candidate = if layout == st.layout
+            (_dcp_geometry(st), st.fields)
+        else
+            adopted = copy(layout)
+            replacement = (
+                slab = slab,
+                layout = adopted,
+                owners = _ch_device_vector(adopted),
+                charge_halo = _ch_float(count + _dcp_charge_halo_width(shape)),
+                scratch = _ch_float(count),
+            )
+            (replacement, _ces_fields(count))
+        end
+        (fields, candidate, geometry, particles, binding, motion, recycled)
     end
-    fields, particles, binding, motion, recycled = prepared
+    fields, candidate, geometry, particles, binding, motion, recycled = prepared
     return _dcp_commit!(
         st,
         particles,
         fields,
+        candidate,
+        geometry,
         binding,
         recycled,
         motion,
@@ -263,17 +294,20 @@ function _dcp_read_shard(base, manifest, rank, owned)
         seekstart(io)
         Serialization.deserialize(io)
     end
-    _dcp_shard(saved, manifest.configuration, rank, owned, manifest.phase)
+    _dcp_shard(saved, manifest.configuration, rank, owned, manifest.phase, manifest.schema)
     return saved
 end
 
 """
     load_mpi_checkpoint!(st::CUDAMPIElectrostaticStepper, dir; repartition=false)
 
-Verify all saved rank checksums and ownership against the same rank-ordered
-layout by default. Set `repartition=true` to redistribute the stored fields
-and particles to a different rank count on the same grid. Every rank must
-admit its replacements before the saved fields and clock are published.
+Verify all saved rank checksums and ownership against the saved slab layout.
+By default the same rank count is required and the target adopts the saved
+layout, including a nonuniform layout written after
+`cuda_mpi_electrostatic_rebalance!`. Set `repartition=true` to redistribute
+the stored fields and particles onto the target's current layout, which may
+use a different rank count on the same grid. Every rank must admit its
+replacements before the saved fields and clock are published.
 """
 function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir; repartition = false)
     return _dcp_operation(st, :checkpoint_restore) do
@@ -287,23 +321,25 @@ function _CH.load_mpi_checkpoint!(st::_ResidentCUDAMPIES, dir; repartition = fal
             st.rank == 0 ? Serialization.deserialize(joinpath(base, _DCP_MANIFEST)) : nothing
         end
         manifest = _DCPMPI.bcast(manifest, 0, st.comm)
-        _dcp_stage(st, "checkpoint manifest validation") do
+        saved_layout = _dcp_stage(st, "checkpoint manifest validation") do
             _dcp_manifest(manifest, st; repartition = policy)
         end
-        if manifest.configuration.ranks != st.size
-            return _dcp_restore_remapped!(st, base, manifest)
+        _dcp_agree(st.comm, "checkpoint target layout", st.layout)
+        if manifest.configuration.ranks != st.size || (policy && saved_layout != st.layout)
+            return _dcp_restore_remapped!(st, base, manifest, saved_layout)
         end
         state = _dcp_stage(st, "checksum and rank ownership validation") do
-            _dcp_read_shard(base, manifest, st.rank, _dcp_owned(st))
+            _dcp_read_shard(base, manifest, st.rank, _dcp_layout_bounds(saved_layout, st.rank))
         end
         if _dcp_is_arbitrary(st.configuration)
             _dcp_agree(st.comm, "restored global winding receipt", state.winding)
         end
-        _dcp_restore!(st, state, manifest.phase)
+        _dcp_restore!(st, state, manifest.phase, saved_layout)
     end
 end
 
 include("repartition.jl")
+include("rebalance.jl")
 
 """
     cuda_mpi_electrostatic_diagnostics(st)
@@ -355,6 +391,7 @@ function _CH.cuda_mpi_electrostatic_diagnostics(st::_ResidentCUDAMPIES)
         result = (
             rank = st.rank,
             owned = _dcp_owned(st),
+            layout = Tuple(st.layout),
             time = st.time,
             step = st.step,
             global_counts = total_counts,

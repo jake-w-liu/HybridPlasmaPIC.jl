@@ -102,7 +102,20 @@ end
     return value >= L ? (0.0, quotient + Int64(1), true) : (value, quotient, true)
 end
 
-@inline _dcp_rank_of(cell, n, ranks) = (cell * ranks - 1) ÷ n
+# Binary search for the zero-based owner of a cell in 1:uppers[end].
+# The same code runs on a device owner table and on an ordinary host Vector.
+@inline function _dcp_layout_rank(uppers, cell)
+    lo, hi = 1, length(uppers)
+    while lo < hi
+        mid = (lo + hi) >>> 1
+        if cell <= @inbounds(uppers[mid])
+            hi = mid
+        else
+            lo = mid + 1
+        end
+    end
+    return lo - 1
+end
 
 @inline function _dcp_path_means(base0, f0, base1, f1, n, weight, q, wind)
     charge, charged = _cye_product(weight, q)
@@ -144,7 +157,7 @@ function _dcp_general_drift!(
     L,
     dx,
     n,
-    ranks,
+    uppers,
     rank,
     lower,
     upper,
@@ -187,7 +200,7 @@ function _dcp_general_drift!(
                 _ch_flag!(status, 4, p, 5)
                 return nothing
             end
-            owner = _dcp_rank_of(_CH._wrapped_cell(base, n), n, ranks)
+            owner = _dcp_layout_rank(uppers, _CH._wrapped_cell(base, n))
             xnext[p], vxnext[p] = wrapped, half
             destinations[p] = Int32(owner)
             masks[1][p], masks[2][p] = Int32(owner == rank), Int32(owner != rank)
@@ -259,7 +272,7 @@ function _dcp_prepare_general!(st, h, shape, halo)
                 L,
                 dx,
                 n,
-                st.size,
+                st.owners,
                 st.rank,
                 slab.lower,
                 slab.upper,

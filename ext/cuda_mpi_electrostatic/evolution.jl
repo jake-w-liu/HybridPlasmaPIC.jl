@@ -27,7 +27,9 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     const comm::_DCPMPI.Comm
     const rank::Int
     const size::Int
-    const slab::_DCPSlab
+    slab::_DCPSlab
+    layout::Vector{Int}
+    owners::_CHStatus
     const configuration::C
     const context::CUDA.CuContext
     const device::CUDA.CuDevice
@@ -39,8 +41,8 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
     candidate::_CUDAESFields
     motion::Vector{_DCPMotion}
     recycled::Vector{_CHParticle}
-    const charge_halo::_CHF
-    const scratch::_CHF
+    charge_halo::_CHF
+    scratch::_CHF
     const status::_CHStatus
     initialized::Bool
     time::Float64
@@ -54,6 +56,34 @@ end
 
 _dcp_count(slab) = slab.upper - slab.lower + 1
 _dcp_bounds(n, rank, ranks) = (rank * n ÷ ranks + 1, (rank + 1) * n ÷ ranks)
+
+# A layout stores the inclusive upper owned cell of each zero-based rank.
+# The uniform layout reproduces `_dcp_bounds` for every rank.
+_dcp_uniform_layout(n, ranks) = Int[(r + 1) * n ÷ ranks for r = 0:(ranks-1)]
+_dcp_layout_bounds(layout, rank) = (rank == 0 ? 1 : layout[rank] + 1, layout[rank+1])
+_dcp_layout_owner(layout, cell) = searchsortedfirst(layout, cell) - 1
+
+function _dcp_slab(layout, rank, ranks)
+    lower, upper = _dcp_layout_bounds(layout, rank)
+    return _DCPSlab(lower, upper, mod(rank - 1, ranks), mod(rank + 1, ranks))
+end
+
+function _dcp_check_layout(layout, n, ranks, width)
+    layout isa Vector{Int} && length(layout) == ranks ||
+        throw(ArgumentError("MPI/CUDA slab layout needs one Int upper cell per rank"))
+    previous = 0
+    for upper in layout
+        # previous stays in 0:n, so the width subtraction cannot overflow.
+        previous < upper <= n ||
+            throw(ArgumentError("MPI/CUDA slab layout must increase strictly within the grid"))
+        upper - previous >= width ||
+            throw(ArgumentError("MPI/CUDA slab layout is too thin for its particle shape"))
+        previous = upper
+    end
+    previous == n || throw(ArgumentError("MPI/CUDA slab layout must end at the last grid cell"))
+    return nothing
+end
+
 _dcp_stage(f, comm, label) = _CH._mpi_collective_stage(f, comm, _DCP_CONTEXT, label)
 _dcp_stage(f, st::_ResidentCUDAMPIES, label) = _dcp_stage(f, st.comm, label)
 
@@ -263,12 +293,8 @@ function _CH.cuda_mpi_electrostatic_stepper(
             CUDA.device!(dev) do
                 context, stream = CUDA.context(), CUDA.CuStream()
                 _ch_scope(context, stream) do
-                    total = only(cfg.n)
-                    slab = _DCPSlab(
-                        _dcp_bounds(total, rank, size)...,
-                        mod(rank - 1, size),
-                        mod(rank + 1, size),
-                    )
+                    layout = _dcp_uniform_layout(only(cfg.n), size)
+                    slab = _dcp_slab(layout, rank, size)
                     count = _dcp_count(slab)
                     owners = _ch_restore_particles([
                         (
@@ -291,6 +317,8 @@ function _CH.cuda_mpi_electrostatic_stepper(
                         rank,
                         size,
                         slab,
+                        layout,
+                        _ch_device_vector(layout),
                         cfg,
                         context,
                         dev,
@@ -346,7 +374,14 @@ function _dcp_storage(st)
     foreach(a -> _dcp_leaf(a, n, st), arrays)
     _dcp_leaf(st.charge_halo, n + _dcp_charge_halo_width(_dcp_shape(st.configuration)), st)
     _dcp_leaf(st.status, 3, st)
-    append!(arrays, (st.charge_halo, st.status))
+    cfg = st.configuration
+    _dcp_check_layout(st.layout, only(cfg.n), st.size, _dcp_minimum_slab_width(_dcp_shape(cfg)))
+    st.slab == _dcp_slab(st.layout, st.rank, st.size) ||
+        throw(ArgumentError("MPI/CUDA slab owned bounds differ from its layout"))
+    _dcp_leaf(st.owners, st.size, st)
+    Array(st.owners) == st.layout ||
+        throw(ArgumentError("MPI/CUDA slab device owner table differs from its layout"))
+    append!(arrays, (st.charge_halo, st.status, st.owners))
     for (i, ps) in enumerate(st.species)
         leaves = _ch_binding(ps)
         q, m = st.configuration.species[i]
@@ -368,7 +403,7 @@ function _dcp_storage(st)
     return nothing
 end
 
-function _dcp_validate_particles(st, species)
+function _dcp_validate_particles(st, species, slab = st.slab)
     cfg = st.configuration
     for ps in species
         _ch_launch!(
@@ -390,8 +425,8 @@ function _dcp_validate_particles(st, species)
             only(cfg.L),
             only(cfg.dx),
             only(cfg.n),
-            st.slab.lower,
-            st.slab.upper,
+            slab.lower,
+            slab.upper,
             _dcp_shape(cfg),
         )
     end
@@ -771,10 +806,22 @@ function _dcp_settle!(st, packed, received)
     end
 end
 
+function _dcp_geometry(st)
+    return (
+        slab = st.slab,
+        layout = st.layout,
+        owners = st.owners,
+        charge_halo = st.charge_halo,
+        scratch = st.scratch,
+    )
+end
+
 function _dcp_commit!(
     st,
     part,
     fields,
+    candidate,
+    geometry,
     binding,
     recycled,
     motion,
@@ -789,7 +836,9 @@ function _dcp_commit!(
         old, new = st.species[s], part[s]
         old.x, old.v, old.weight, old.id, old.tag = new.x, new.v, new.weight, new.id, new.tag
     end
-    st.fields, st.candidate = fields, st.fields
+    st.fields, st.candidate = fields, candidate
+    st.slab, st.layout, st.owners = geometry.slab, geometry.layout, geometry.owners
+    st.charge_halo, st.scratch = geometry.charge_halo, geometry.scratch
     st.binding, st.recycled, st.motion = binding, recycled, motion
     st.time, st.step, st.last_dt = time, step, last_dt
     st.transfer = transfer
@@ -887,6 +936,8 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
             st,
             settled.particles,
             st.candidate,
+            st.fields,
+            _dcp_geometry(st),
             binding,
             recycled,
             settled.workspace,

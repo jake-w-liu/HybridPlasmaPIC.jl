@@ -12,10 +12,13 @@ permittivity is one.
 Supply the same `(N,), (L,)`, constant timestep, background, particle
 shape, migration policy and ordered species charge/mass pairs on all ranks. Each rank
 supplies its own initial ordinary host populations. Every population may
-be empty on any rank. Rank `r` is zero-based and owns cells
+be empty on any rank. Rank `r` is zero-based. Construction starts with the
+uniform layout, in which rank `r` owns cells
 `floor(r*N/P)+1 : floor((r+1)*N/P)`, where `P` is the communicator size.
-The corresponding positions use `[0,L)`, with ownership defined by the
-same represented floor cell for both shapes. The default `shape=CIC()`
+`cuda_mpi_electrostatic_rebalance!` and checkpoint restore can replace it
+with any contiguous rank-ordered layout whose slabs all have the shape's
+minimum width. The corresponding positions use `[0,L)`, with ownership
+defined by the same represented floor cell for both shapes. The default `shape=CIC()`
 supports one or more cells per rank. The opt-in `shape=TSC()` requires at
 least two owned cells on every rank.
 
@@ -28,6 +31,7 @@ st = cuda_mpi_electrostatic_stepper((N,), (L,), local_species;
     comm=MPI.COMM_WORLD, dt=1e-3, background_charge=1.0)
 init!(st)
 step!(st)
+receipt = cuda_mpi_electrostatic_rebalance!(st)  # optional, collective
 budget = cuda_mpi_electrostatic_diagnostics(st)
 save_mpi_checkpoint("slab-checkpoint", st)
 close(st)
@@ -130,8 +134,8 @@ up to `2^52`. Endpoints that round to the seam are represented at zero
 with the corresponding winding correction. This arithmetic range is
 separate from the physical timestep needed to resolve the motion.
 
-Each GPU classifies the destination using the inverse of the slab bounds
-and compacts stayers. Only migrants enter the host routing buffer, with
+Each GPU classifies the destination by a binary search of a device copy
+of the slab upper bounds and compacts stayers. Only migrants enter the host routing buffer, with
 an eighth temporary word carrying the destination. A checked typed MPI
 exchange forwards the seven physical words directly to that owner. Each
 rank checks arrival capacity and validates the recorded position against
@@ -164,8 +168,14 @@ publishes only after all shards close. Prior generations are retained
 for existing readers. `load_mpi_checkpoint!(st, dir)` defaults to the
 saved rank count, rank order and slab layout. CIC uses schema 1 with
 neighbor migration and schema 2 with arbitrary migration. TSC uses
-schemas 3 and 4, respectively, and binds the configured shape. The
+schemas 3 and 4, respectively, and binds the configured shape. Saves
+write schemas 5 to 8, the same four policies plus 4. Their manifest adds
+`layout`, the vector of each rank's inclusive upper cell, and every shard
+records its owned bounds in that layout. Schemas 1 to 4 still load and
+imply the uniform layout. On the same rank count the target adopts the
+saved layout, so a rebalanced run restarts on its balanced slabs. The
 arbitrary migration schemas preserve the two global winding diagnostics.
+`cuda_mpi_electrostatic_host_snapshot` uses the shard schema.
 Electric and charge halos are derived from the owned state at use.
 Each rank verifies its shard and prepares changed-count replacements.
 Restoring preserves its actual synchronized fields and particles
@@ -175,7 +185,8 @@ for checkpoint writers and trusted Julia serialization input.
 On a different number of ranks, construct the target with the same
 grid, fixed timestep, background, species factors, shape and migration
 policy. Both saved and target layouts must admit the shape's minimum
-slab width.
+slab width. With `repartition=true` the target keeps its current
+layout, also on the same rank count.
 Each target rank can supply empty seed populations of the saved species.
 Use `load_mpi_checkpoint!(st, dir; repartition=true)` collectively. The
 new ranks divide the old shard reads, verify each checksum and distribute
@@ -189,8 +200,44 @@ Later trajectories can round differently as scatter order and the
 distributed Gauss reduction change. Save the repartitioned state to a
 different directory to keep the old layout's checkpoint available.
 
+## Occupancy rebalancing
+
+`cuda_mpi_electrostatic_rebalance!(st)` is a collective operation on an
+initialized state. Each rank copies its owned snapshot to the host and
+counts its markers per owned cell over all species. An `Allgatherv`
+assembles the global count vector `c[1:N]`, with total `T` and prefix
+`C(j) = c[1] + ... + c[j]`. Every rank then computes the same cuts. Cut
+`k = 1, ..., P-1` is the smallest `j` with `P*C(j) >= k*T`, clamped to
+`[cut[k-1] + w, N - (P-k)*w]` with `cut[0] = 0`. Here `w` is 1 for CIC
+and 2 for TSC. The last upper bound is `N`. A zero total plans the uniform
+layout. Without clamping, every slab load is strictly below
+`T/P + max(c)`. The planner balances marker counts only. It does not
+minimize the maximum load.
+
+The ranks agree on the planned layout before any data moves. An unchanged
+layout returns at that point. Otherwise field values move by geometric
+overlap and keep their bits. Particle records move to their new owners
+through checked host buffers. Local stayers precede arrivals in
+source-rank order. A global per-species inventory check and device
+ownership validation precede publication. The clock and winding receipt
+carry over, and the per-rank migration receipt restarts at zero.
+Diagnostics report the current `layout`. Later trajectories can round
+differently as scatter order and the distributed Gauss reduction change.
+
+The receipt holds `changed`, `previous_layout`, `layout`,
+`previous_max_load`, `max_load` and `total_markers`. Its
+`local_host_staging` field reports this rank's host traffic in bytes:
+`download` is the snapshot (52 bytes per particle and 16 per cell),
+`exchange` is the payload sent to other ranks (8 bytes per contributed
+cell count, 16 per field cell and 56 per particle record), and `upload`
+is the new owned state plus the 8-byte-per-rank owner table.
+`local_host_staged_bytes` is their sum. Every rank holds the gathered
+count vector, `8*N` bytes, during the call.
+
 Qualification requires actual multiple NVIDIA devices and MPI to
-measure cross-rank transport, same- and changed-layout restart, late
-rejection and resources at matched error. Dynamic load balancing,
-GPU-aware direct transport, higher-dimensional domains and
-electromagnetic dynamics remain separate capabilities.
+measure cross-rank transport, same- and changed-layout restart, live
+rebalancing under unequal occupancy, late rejection and resources at
+matched error. Hosted acceptance of the rebalance path is pending.
+Automatic rebalancing during stepping, GPU-aware direct transport,
+higher-dimensional domains and electromagnetic dynamics remain separate
+capabilities.

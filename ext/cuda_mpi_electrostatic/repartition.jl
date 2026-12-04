@@ -12,9 +12,19 @@ function _dcp_restart_overlap(source, target)
     return Cint(last - first + 1), Cint(first - source[1]), Cint(first - target[1])
 end
 
-function _dcp_restart_fields!(st, fields, saved, round, quotient, remainder)
-    n, owned = only(st.configuration.n), _dcp_owned(st)
-    old_ranks = quotient * st.size + remainder
+# Saved and target layouts are explicit, so the same overlap exchange serves
+# a uniform or nonuniform checkpoint and a live occupancy rebalance.
+function _dcp_restart_fields!(
+    st,
+    fields,
+    saved,
+    round,
+    quotient,
+    remainder,
+    saved_layout,
+    target_layout,
+)
+    owned = _dcp_layout_bounds(target_layout, st.rank)
     send_counts, send_offsets, receive_counts, receive_offsets =
         _dcp_stage(st, "checkpoint field overlap preparation") do
             send_counts, send_offsets = zeros(Cint, st.size), zeros(Cint, st.size)
@@ -22,15 +32,17 @@ function _dcp_restart_fields!(st, fields, saved, round, quotient, remainder)
             for rank = 0:(st.size-1)
                 i = rank + 1
                 if saved !== nothing
-                    target = _dcp_bounds(n, rank, st.size)
+                    target = _dcp_layout_bounds(target_layout, rank)
                     send_counts[i], send_offsets[i], _ = _dcp_restart_overlap(saved.owned, target)
                 end
                 source_rank = _dcp_restart_rank(rank, round, quotient, remainder)
                 if source_rank !== nothing
-                    source = _dcp_bounds(n, source_rank, old_ranks)
+                    source = _dcp_layout_bounds(saved_layout, source_rank)
                     receive_counts[i], _, receive_offsets[i] = _dcp_restart_overlap(source, owned)
                 end
             end
+            length(fields.rho) == length(fields.Ex) == owned[2] - owned[1] + 1 ||
+                throw(DimensionMismatch("MPI/CUDA slab field remap target differs from its slab"))
             expected = saved === nothing ? 0 : length(saved.fields.rho)
             sum(send_counts) == expected ||
                 throw(ArgumentError("MPI/CUDA slab checkpoint field send overlap is incomplete"))
@@ -83,7 +95,7 @@ function _dcp_append_restart_row!(p, x, vx, v2, v3, weight, id, tag)
     return nothing
 end
 
-function _dcp_restart_particle_send!(st, target, saved, index)
+function _dcp_restart_particle_send!(st, target, saved, index, target_layout)
     counts = zeros(Cint, st.size)
     saved === nothing && return counts, zeros(Cint, st.size), UInt64[]
 
@@ -97,7 +109,7 @@ function _dcp_restart_particle_send!(st, target, saved, index)
         cell = _dcp_restart_cell(x[i], cfg)
         lo <= cell <= hi ||
             throw(ArgumentError("MPI/CUDA slab checkpoint particle is outside its saved slab"))
-        rank = _dcp_rank_of(cell, only(cfg.n), st.size)
+        rank = _dcp_layout_owner(target_layout, cell)
         destinations[i] = Int32(rank)
         if rank == st.rank
             _dcp_append_restart_row!(
@@ -130,12 +142,15 @@ function _dcp_restart_particle_send!(st, target, saved, index)
     return counts, offsets, words
 end
 
-function _dcp_restart_particles!(st, targets, saved)
+# Returns the number of particle records this rank sent to other ranks.
+function _dcp_restart_particles!(st, targets, saved, target_layout)
+    sent = 0
     for i in eachindex(targets)
         target = targets[i]
         counts, offsets, words = _dcp_stage(st, "checkpoint particle route preparation") do
-            _dcp_restart_particle_send!(st, target, saved, i)
+            _dcp_restart_particle_send!(st, target, saved, i, target_layout)
         end
+        sent = Base.checked_add(sent, length(words) ÷ _DCP_WORDS)
         received = _dcp_exchange_routed(st, counts, offsets, words, length(target.weight))
         _dcp_stage(st, "checkpoint particle route arrival") do
             for offset = 0:_DCP_WORDS:length(received)-1
@@ -147,10 +162,10 @@ function _dcp_restart_particles!(st, targets, saved)
             end
         end
     end
-    return nothing
+    return sent
 end
 
-function _dcp_restore_remapped!(st, base, manifest)
+function _dcp_restore_remapped!(st, base, manifest, saved_layout)
     cfg = manifest.configuration
     quotient, remainder = divrem(cfg.ranks, st.size)
     fields, species, original_counts =
@@ -171,8 +186,7 @@ function _dcp_restore_remapped!(st, base, manifest)
         saved = _dcp_stage(st, "changed-layout checkpoint shard validation") do
             rank = _dcp_restart_rank(st.rank, round, quotient, remainder)
             rank === nothing && return nothing
-            shard =
-                _dcp_read_shard(base, manifest, rank, _dcp_bounds(only(cfg.n), rank, cfg.ranks))
+            shard = _dcp_read_shard(base, manifest, rank, _dcp_layout_bounds(saved_layout, rank))
             for (i, p) in enumerate(shard.species)
                 original_counts[i] += length(p.weight)
             end
@@ -188,8 +202,17 @@ function _dcp_restore_remapped!(st, base, manifest)
                     throw(ArgumentError("MPI/CUDA slab checkpoint winding receipts differ"))
             end
         end
-        field_count += _dcp_restart_fields!(st, fields, saved, round, quotient, remainder)
-        _dcp_restart_particles!(st, species, saved)
+        field_count += _dcp_restart_fields!(
+            st,
+            fields,
+            saved,
+            round,
+            quotient,
+            remainder,
+            saved_layout,
+            st.layout,
+        )
+        _dcp_restart_particles!(st, species, saved, st.layout)
     end
     balance = _dcp_stage(st, "changed-layout checkpoint inventory") do
         field_count == length(fields.rho) ||
