@@ -1,0 +1,251 @@
+using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
+
+# Collisional actual-pencil hybrid with stored-pressure closures. The bare
+# native hybrid is the oracle: the ion-only scattering substep follows the
+# field, pressure and thermal-work phase, so those stay bitwise equal while
+# equal-weight pairs conserve per-cell momentum and energy to rounding.
+
+# Two markers per cell at x offsets 3/8 and 5/8 and the y/z cell centre, with
+# dyadic velocities that differ within every cell. Displacements stay inside
+# the original cell for the few steps taken here.
+function _chy_species(comm)
+    count = MPI.Comm_rank(comm) == 0 ? 128 : 0
+    ps = ParticleSet{3,Float64}(count; q = 1, m = 1)
+    for id = 1:count
+        cell = (id - 1) ÷ 2
+        i, j, k = cell % 4, (cell ÷ 4) % 4, cell ÷ 16
+        offset = isodd(id) ? 3 / 8 : 5 / 8
+        ps.x[1][id] = (i + offset) / 4
+        ps.x[2][id] = (j + 1 / 2) / 4
+        ps.x[3][id] = (k + 1 / 2) / 4
+        ps.v[1][id] = (mod(id, 5) - 2) / 8
+        ps.v[2][id] = (mod(id, 3) - 1) / 16
+        ps.v[3][id] = (mod(id, 7) - 3) / 32
+        ps.weight[id] = 1 / 128
+        ps.id[id], ps.tag[id] = UInt64(id), UInt32(id)
+    end
+    return [ps]
+end
+
+_chy_fields(f) = (
+    f.B...,
+    f.E...,
+    f.n,
+    f.ui...,
+    f.pe,
+    f.J...,
+    f.gradp...,
+    f.ninv,
+    (hasproperty(f, :E_force) ? f.E_force : ())...,
+)
+
+# All models of one composition share a single Fourier workspace, used by one
+# caller at a time, so every transform runs through the same plan and buffers.
+Base.@nospecializeinfer function _chy_model(grid, @nospecialize(physics), species, coulomb_log)
+    inner = distributed_hybrid(grid, species, physics)
+    _pencil_fill_mode!(inner.fields.B[3], i -> 1 / 8 + sinpi(i[1] / 2) / 64)
+    _pencil_fill_mode!(inner.fields.pe, i -> 1 / 8)
+    coulomb_log === nothing && return inner
+    return distributed_collisional_hybrid(
+        inner,
+        species;
+        dt = 1 / 32,
+        collision_seed = 0x71,
+        coulomb_log,
+        epsilon0 = 1,
+        weight_to_number = 1,
+    )
+end
+
+# Independent global observation: one contributor per raw field sample and
+# per particle-ID column.
+Base.@nospecializeinfer function _chy_bits(@nospecialize(model), @nospecialize(species), comm)
+    arrays = _chy_fields(model.fields)
+    fields = zeros(UInt64, 4, 4, 4, length(arrays))
+    particles = zeros(UInt64, 9, 128)
+    for (c, array) in enumerate(arrays)
+        field = PencilArrays.global_view(array)
+        for I in CartesianIndices(field)
+            fields[Tuple(I)..., c] = reinterpret(UInt64, field[I])
+        end
+    end
+    for ps in species, (p, id) in enumerate(ps.id)
+        for d = 1:3
+            particles[d, id] = reinterpret(UInt64, ps.x[d][p])
+            particles[d+3, id] = reinterpret(UInt64, ps.v[d][p])
+        end
+        particles[7, id] = reinterpret(UInt64, ps.weight[p])
+        particles[8, id] = UInt64(ps.tag[p])
+        particles[9, id] += 1
+    end
+    return MPI.Allreduce(fields, +, comm), MPI.Allreduce(particles, +, comm)
+end
+
+# Per floor cell: momentum sum, kinetic sum of |v|² and marker count. Each
+# cell has one owning rank, so the global reduction adds only exact zeros.
+Base.@nospecializeinfer function _chy_cell_moments(@nospecialize(species), comm)
+    moments = zeros(Float64, 4, 64)
+    counts = zeros(Int, 64)
+    cells = LinearIndices((4, 4, 4))
+    for ps in species, p in eachindex(ps.weight)
+        cell = cells[ntuple(d -> floor(Int, 4 * ps.x[d][p]) + 1, 3)...]
+        for c = 1:3
+            moments[c, cell] += ps.v[c][p]
+        end
+        moments[4, cell] += ps.v[1][p]^2 + ps.v[2][p]^2 + ps.v[3][p]^2
+        counts[cell] += 1
+    end
+    return MPI.Allreduce(moments, +, comm), MPI.Allreduce(counts, +, comm)
+end
+
+const _CHY_COLLISION_KEYS = (:split_policy, :source_time, :source_count, :collision_stream)
+_chy_ledger(st) = (st.phase, st.source_time, st.source_count, st.collision_epoch)
+
+Base.@nospecializeinfer function _chy_composition(@nospecialize(physics), family, schema)
+    comm = MPI.COMM_WORLD
+    rank, nranks = MPI.Comm_rank(comm), MPI.Comm_size(comm)
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    h = 1 / 32
+    grid = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)
+    bare_species = _chy_species(comm)
+    zero_species = _chy_species(comm)
+    active_species = _chy_species(comm)
+    bare = _chy_model(grid, physics, bare_species, nothing)
+    zero_log = _chy_model(grid, physics, zero_species, 0.0)
+    active = _chy_model(grid, physics, active_species, 2.0)
+
+    config = ext._pencil_hybrid_checkpoint_config(active.inner, nranks, active)
+    @test config.schema == 10 && config.model === :distributed_collisional_hybrid
+    @test config.collision_schema == 2 && config.base_schema == schema
+    @test config.composed_model === family && config.composed_schema == schema
+
+    @test init!(bare, bare_species) === bare
+    @test init!(zero_log, zero_species) === zero_log
+    @test init!(active, active_species) === active
+    reference = _chy_bits(bare, bare_species, comm)
+    @test _chy_bits(zero_log.inner, zero_species, comm) == reference
+    @test _chy_bits(active.inner, active_species, comm) == reference
+
+    # (a) zero-log parity and (b) one active step against the bare twin.
+    @test step!(bare, bare_species, h; NB = 2) === bare
+    @test step!(zero_log, zero_species, h; NB = 2) === zero_log
+    @test step!(active, active_species, h; NB = 2) === active
+    reference = _chy_bits(bare, bare_species, comm)
+    @test _chy_bits(zero_log.inner, zero_species, comm) == reference
+    saved = _chy_bits(active.inner, active_species, comm)
+    @test all(==(1), reference[2][9, :])
+    @test saved[1][:, :, :, 1:3] == reference[1][:, :, :, 1:3]
+    @test saved[1][:, :, :, 11] == reference[1][:, :, :, 11]
+    @test saved[2][[1, 2, 3, 7, 8, 9], :] == reference[2][[1, 2, 3, 7, 8, 9], :]
+    @test saved[2][4:6, :] != reference[2][4:6, :]
+    bare_report = hybrid_diagnostics(bare, bare_species)
+    zero_report = hybrid_diagnostics(zero_log, zero_species)
+    active_report = hybrid_diagnostics(active, active_species)
+    stripped = Base.structdiff(zero_report, NamedTuple{_CHY_COLLISION_KEYS})
+    @test isequal(stripped, bare_report)
+    @test isequal(active_report.electron_thermal, bare_report.electron_thermal)
+    @test active_report.source_time == h && active_report.source_count == 1
+    @test active_report.collision_stream.epoch == 0
+    sums, counts = _chy_cell_moments(active_species, comm)
+    oracle, oracle_counts = _chy_cell_moments(bare_species, comm)
+    @test counts == oracle_counts == fill(2, 64)
+    @test maximum(abs, sums .- oracle) <= 64eps(Float64) * max(1, maximum(abs, oracle))
+
+    directory = MPI.bcast(rank == 0 ? mktempdir() : "", 0, comm)
+    try
+        # (c) restart continuation through the fixed-interval checkpoint clock.
+        @test isfile(save_mpi_checkpoint(directory, active))
+        @test step!(bare, bare_species, h; NB = 2) === bare
+        @test step!(zero_log, zero_species, h; NB = 2) === zero_log
+        @test step!(active, active_species, h; NB = 2) === active
+        @test _chy_bits(zero_log.inner, zero_species, comm) == _chy_bits(bare, bare_species, comm)
+        expected = _chy_bits(active.inner, active_species, comm)
+        expected_report = hybrid_diagnostics(active, active_species)
+        restored_species = [ParticleSet{3,Float64}(0; q = 1, m = 1)]
+        restored = _chy_model(grid, physics, restored_species, 2.0)
+        @test load_mpi_checkpoint!(restored, directory) === restored
+        @test _chy_bits(restored.inner, restored_species, comm) == saved
+        @test restored.inner.step[] == 1 && restored.inner.time[] == restored.inner.last_dt[] == h
+        @test restored.phase === :ready && restored.collision_epoch == 0
+        @test restored.source_time == h && restored.source_count == 1
+        @test step!(restored, restored_species, h; NB = 2) === restored
+        @test _chy_bits(restored.inner, restored_species, comm) == expected
+        @test isequal(hybrid_diagnostics(restored, restored_species), expected_report)
+
+        # (d) a duplicate positive-weight ID in one cell rejects the step with
+        # no public effect; the restored ID then retries on the same stream.
+        ps = only(active_species)
+        p = findfirst(==(UInt64(1)), ps.id)
+        origin = p !== nothing
+        @test MPI.Allreduce(Int(origin), +, comm) == 1
+        if origin
+            q = something(findfirst(==(UInt64(2)), ps.id))
+            @test all(d -> floor(Int, 4 * ps.x[d][p]) == floor(Int, 4 * ps.x[d][q]), 1:3)
+            ps.id[p] = UInt64(2)
+        end
+        inner = active.inner
+        fields = _chy_fields(inner.fields)
+        phase = (
+            inner.initialized,
+            inner.primed,
+            inner.last_dt,
+            inner.time,
+            inner.step,
+            inner._floor_count,
+        )
+        caches = (inner._species_scalars, inner._population_counts)
+        before = _pencil_boundary(fields, active_species, phase, caches)
+        ledger = _chy_ledger(active)
+        caught = try
+            step!(active, active_species, h; NB = 2)
+            nothing
+        catch err
+            err isa Union{ArgumentError,ErrorException} || rethrow()
+            err
+        end
+        @test caught isa (origin ? ArgumentError : ErrorException)
+        if caught isa Exception
+            marker = origin ? "distinct particle IDs" : "failed on another rank"
+            @test occursin(marker, sprint(showerror, caught))
+        end
+        @test isequal(_pencil_boundary(fields, active_species, phase, caches), before)
+        @test _chy_ledger(active) == ledger
+        @test isequal(hybrid_diagnostics(active, active_species), expected_report)
+        origin && (ps.id[p] = UInt64(1))
+        @test step!(active, active_species, h; NB = 2) === active
+        @test step!(restored, restored_species, h; NB = 2) === restored
+        continued = _chy_bits(restored.inner, restored_species, comm)
+        @test _chy_bits(active.inner, active_species, comm) == continued
+        report = hybrid_diagnostics(restored, restored_species)
+        @test isequal(hybrid_diagnostics(active, active_species), report)
+    finally
+        MPI.Barrier(comm)
+        rank == 0 && rm(directory; recursive = true)
+    end
+    return nothing
+end
+
+@testset "Actual-pencil collisional hybrid closure composition" begin
+    comm = MPI.COMM_WORLD
+    ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+    grid = distributed_fourier_grid((4, 4, 4), (1.0, 1.0, 1.0); comm)
+    isothermal = HybridModel(IsothermalElectrons(1 / 8); nfloor = 1 / 16)
+    legacy = _chy_model(grid, isothermal, _chy_species(comm), 0.0)
+    record = ext._pencil_hybrid_checkpoint_config(legacy.inner, MPI.Comm_size(comm), legacy)
+    @test record.schema == 10 && record.base_schema == 1
+    composed = (:collision_schema, :composed_model, :composed_schema, :composed_integrator_policy)
+    @test !any(key -> haskey(record, key), composed)
+
+    _chy_composition(
+        HybridModel(EvolvingElectrons{Float64}(5 / 3); nfloor = 1 / 16),
+        :distributed_evolving_pressure_hybrid,
+        2,
+    )
+    # Resistive transport carries the separate ion force and Joule ledger. Its
+    # RK4 substep bound (1/64)·η·Σk² ≈ 0.03 stays far below the real-axis limit.
+    _chy_composition(
+        HybridModel(TransportElectrons{Float64}(5 / 3); η = 1 / 64, nfloor = 1 / 16),
+        :distributed_transport_pressure_hybrid,
+        4,
+    )
+end

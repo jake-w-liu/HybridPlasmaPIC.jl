@@ -20,7 +20,8 @@ stream = electromagnetic_diagnostics(state, local_species).collision_stream
 For an electrostatic inner model, use
 `distributed_collisional_electrostatic_pic` and `electrostatic_diagnostics`.
 Use [`distributed_collisional_hybrid`](DISTRIBUTED_COLLISIONAL_HYBRID.md) and
-`hybrid_diagnostics` for the native isothermal CIC or TSC hybrid. The hybrid
+`hybrid_diagnostics` for the native CIC or TSC pencil hybrid with any closure
+or antenna it admits. The hybrid
 requires a seed. The seed accepts an integer in the UInt64 range. The ES
 and EM constructors accept a seed or a stock Xoshiro or MersenneTwister.
 The rank-local policy uses the provided RNG and ordinary draw sequence.

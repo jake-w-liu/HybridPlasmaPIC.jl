@@ -60,9 +60,13 @@ uses schema 11. Both layouts derive the integrated supply from the saved
 accepted source clock and replay the midpoint with the resulting available
 energy. Scalar zero uses schema 8.
 
-The [ideal isothermal collisional wrapper](DISTRIBUTED_COLLISIONAL_HYBRID.md)
-uses schema 10. The manifest and each rank record bind the fixed
-source interval, seed, initialization epoch and accepted source count.
+The [collisional wrapper](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)
+uses schema 10 with `base_schema` set to the closure schema. The manifest
+and each rank record bind the fixed source interval, seed, initialization
+epoch and accepted source count. Compositions other than the ideal
+isothermal model without an antenna add `collision_schema = 2` and the
+replaced `composed_model`, `composed_schema` and
+`composed_integrator_policy`.
 The stored source clock must agree with the completed field clock and
 the replayed sequence of represented fixed intervals.
 

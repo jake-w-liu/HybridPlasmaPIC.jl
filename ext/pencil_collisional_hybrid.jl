@@ -28,16 +28,12 @@ end
 # `step_policy` field; shared checkpoint validation takes the fixed clock.
 _pencil_collision_step_policy(::DistributedCollisionalHybrid) = :fixed
 
+# Ion–ion scattering changes only the carried ion velocities, after the field
+# and pressure subcycles and the antenna source. It reads no electron pressure,
+# current or antenna state, so every closure, resistivity, conductivity and
+# antenna that the native pencil hybrid admits composes unchanged.
 function _pencil_chy_physics(inner, ::Type{T}) where {T}
-    p = inner.physics
-    p.closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&
-        inner._pressure === nothing &&
-        inner._antenna === nothing &&
-        all(iszero, (p.η, p.ηH, p.de2)) || throw(
-        ArgumentError(
-            "distributed collisional hybrid requires ideal isothermal electrons without an antenna",
-        ),
-    )
+    _pencil_hybrid_physics(inner.physics, T)
     return nothing
 end
 
@@ -66,6 +62,8 @@ function _pencil_chy_roles(st, extra = ())
         inner._layout.lookup,
         inner._species_scalars,
         st.identities,
+        _pencil_pressure_metadata(inner._pressure)...,
+        _pencil_antenna_metadata(inner._antenna)...,
     )
     return _pencil_collision_roles(st, writers, readonly, extra)
 end
@@ -159,15 +157,17 @@ end
     distributed_collisional_hybrid(inner, species; dt, collision_seed,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
 
-Collective periodic 3D ideal isothermal CIC or TSC hybrid with fixed-step ion–ion
-Coulomb scattering. Construct before advancing the native pencil hybrid.
-Scattering uses each completed drift's integer positions and carried half-step
-velocities. Endpoint moments and the carried electric force are rebuilt after
-scattering. The global-cell stream is keyed by seed, epoch, accepted source
-count, cell and species channel. Positive-weight markers must have distinct
-IDs within each species and collision cell. Borrow the inner model, grid and
-communicator exclusively. Call `init!(model, species)` and
-`step!(model, species, dt; NB=1)`. See
+Collective periodic 3D CIC or TSC pencil hybrid with fixed-step ion–ion
+Coulomb scattering. The inner model may use any closure, resistivity,
+conductivity and antenna that `distributed_hybrid` admits. Construct before
+advancing the native pencil hybrid. Scattering uses each completed drift's
+integer positions and carried half-step velocities, after the magnetic and
+pressure subcycles and the antenna source. Endpoint moments, Ohm fields and
+the carried ion force are rebuilt after scattering. The global-cell stream is
+keyed by seed, epoch, accepted source count, cell and species channel.
+Positive-weight markers must have distinct IDs within each species and
+collision cell. Borrow the inner model, grid and communicator exclusively.
+Call `init!(model, species)` and `step!(model, species, dt; NB=1)`. See
 `docs/DISTRIBUTED_COLLISIONAL_HYBRID.md` for the splitting and checkpoint policy.
 """
 function HybridPlasmaPIC.distributed_collisional_hybrid(

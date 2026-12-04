@@ -14,7 +14,7 @@ hybrid state. Restore defaults to matching layouts and supports opt-in
 repartition. The [audit tracker](DEEP_DEBUG_TRACKER.md#current-progress) records
 actual-rank verification and the remaining science and resource gates.
 The [collisional wrapper](DISTRIBUTED_COLLISIONAL_HYBRID.md) adds a fixed-step
-ion–ion Coulomb source to the ideal isothermal CIC model.
+ion–ion Coulomb source to any closure, shape and antenna this model admits.
 
 ## Construction and state
 

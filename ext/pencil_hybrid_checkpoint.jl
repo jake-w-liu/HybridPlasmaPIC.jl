@@ -93,7 +93,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
     end
     config = merge(identity, _pencil_hybrid_bound_config(model), (nranks = nranks,))
     collision === nothing && return config
-    return merge(
+    collisional = merge(
         config,
         (
             schema = 10,
@@ -101,6 +101,19 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
             integrator_policy = :after_field_subcycles_coulomb_before_carried_ohm_v1,
             base_schema = schema,
             collision = _pencil_chy_config(collision),
+        ),
+    )
+    # Ideal isothermal CIC or TSC records without an antenna keep the original
+    # schema-10 identity. Every other composition also binds the native
+    # identity that the collision keys replace.
+    config.model === :distributed_isothermal_hybrid && return collisional
+    return merge(
+        collisional,
+        (
+            collision_schema = 2,
+            composed_model = config.model,
+            composed_schema = config.schema,
+            composed_integrator_policy = config.integrator_policy,
         ),
     )
 end
