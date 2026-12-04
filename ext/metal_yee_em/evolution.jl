@@ -12,8 +12,9 @@ struct _MetalYeeEMMotion
     v::_MYEVector
 end
 
-mutable struct _ResidentMetalYeeEM{C,D,P} <: _MES.MetalYeeEMStepper
+mutable struct _ResidentMetalYeeEM{C,D,P,S<:_MESShape} <: _MES.MetalYeeEMStepper
     const configuration::C
+    const shape::S
     const device::D
     const species::P
     binding::Vector{_MESBinding}
@@ -38,6 +39,11 @@ _mye_vector(n) = ntuple(_ -> _mes_float(n), 3)
 _mye_fields(n) = _MetalYeeEMFields(_mye_vector(n), _mvm_pair(n), _mes_float(n))
 _mye_motion(n) = _MetalYeeEMMotion(_mes_float(n), _mye_vector(n))
 _mye_arrays(f::_MetalYeeEMFields) = (f.E..., f.B..., f.rho)
+
+_mye_shape_kernels(::_MES.CIC) =
+    (locations = _mye_locations!, kick = _mye_kick!, drift = _mye_drift!)
+_mye_shape_kernels(::_MES.TSC) =
+    (locations = _mye_tsc_locations!, kick = _mye_tsc_kick!, drift = _mye_tsc_drift!)
 
 function _mye_signed(value, name)
     rounded = Float32(value)
@@ -121,21 +127,24 @@ function _mye_validate_clock(st)
 end
 
 """
-    metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1,
+    metal_yee_em_stepper(g::YeeGrid{1,Float32}, species; dt, c=1, shape=CIC(),
                          background_charge=0, mean_electric_x=0, Bx=0,
                          E=nothing, B=nothing)
 
 Create an initialized, resident periodic Float32 electromagnetic PIC state.
 Supply ordered private Metal particle populations, optional transverse
 `(Ey, Ez)` and `(By, Bz)` seed pairs, and a constant longitudinal `Bx`.
-The initial longitudinal electric field is derived by the device Gauss
-solve. See `docs/METAL_YEE_ELECTROMAGNETIC.md`.
+Choose `CIC()` or `TSC()` for nodal charge and the corresponding staggered
+field gathers and trajectory currents. The initial longitudinal electric
+field is derived by the device Gauss solve. See
+`docs/METAL_YEE_ELECTROMAGNETIC.md`.
 """
 function _MES.metal_yee_em_stepper(
     g::_MES.YeeGrid{1,Float32},
     species::AbstractVector;
     dt::Real,
     c::Real = 1,
+    shape = _MES.CIC(),
     background_charge::Real = 0,
     mean_electric_x::Real = 0,
     Bx::Real = 0,
@@ -143,6 +152,7 @@ function _MES.metal_yee_em_stepper(
     B = nothing,
 )
     base = _mvm_configuration(g, dt, c)
+    shape isa _MESShape || throw(ArgumentError("$_MYE_CONTEXT supports CIC() or TSC()"))
     n, dx, h = only(base.n), only(base.dx), base.dt
     _mvm_parameter("half-cell width", dx / 2.0f0)
     !isempty(species) &&
@@ -155,7 +165,7 @@ function _MES.metal_yee_em_stepper(
     _metal_functional() || throw(ArgumentError("$_MYE_CONTEXT requires a functional Metal device"))
     dev = Metal.device()
     owners = Tuple(species)
-    cfg = merge(
+    common = merge(
         base,
         (
             stencil = :periodic_sourced_yee_kdk,
@@ -169,6 +179,17 @@ function _MES.metal_yee_em_stepper(
             coupling = :cic_transverse_and_compatible_longitudinal_segment_impulse,
         ),
     )
+    cfg = if shape isa _MES.TSC
+        merge(
+            common,
+            (
+                coupling = :tsc_transverse_and_compatible_longitudinal_segment_impulse,
+                shape = _mes_shape_tag(shape),
+            ),
+        )
+    else
+        common
+    end
     counts = Int[length(ps.weight) for ps in owners]
     for (ps, k) in zip(owners, counts)
         0 <= k <= _MES_PARTICLE_LIMIT ||
@@ -181,6 +202,7 @@ function _MES.metal_yee_em_stepper(
         fields = _MetalYeeEMFields((_mes_float(n), Ey, Ez), magnetic, _mes_float(n))
         st = _ResidentMetalYeeEM(
             cfg,
+            shape,
             dev,
             owners,
             _MESBinding[_mes_binding(ps) for ps in owners],
@@ -210,9 +232,10 @@ function _mye_charge!(st, rho, positions)
     cfg = st.configuration
     n, dx = only(cfg.n), only(cfg.dx)
     fill!(rho, cfg.background_charge)
+    charge = _mes_shape_kernels(st.shape).charge
     for (ps, x) in zip(st.species, positions)
         _mes_zero(ps.q) && continue
-        _mes_launch!(st, _mes_charge!, length(x), rho, x, ps.weight, ps.q, dx, n)
+        _mes_launch!(st, charge, length(x), rho, x, ps.weight, ps.q, dx, n)
     end
     _mes_launch!(st, _mes_validate_fields!, n, (rho,))
     return nothing
@@ -221,9 +244,10 @@ end
 function _mye_validate_phase_particles!(st, particles)
     _mes_validate_particles(st, particles)
     cfg = st.configuration
+    locations = _mye_shape_kernels(st.shape).locations
     for ps in particles
         x = only(ps.x)
-        _mes_launch!(st, _mye_locations!, length(x), x, only(cfg.dx), only(cfg.n))
+        _mes_launch!(st, locations, length(x), x, only(cfg.dx), only(cfg.n))
     end
     return nothing
 end
@@ -241,7 +265,7 @@ function _mye_kick!(st, out, v, x, fields, i)
     cfg = st.configuration
     _mes_launch!(
         st,
-        _mye_kick!,
+        _mye_shape_kernels(st.shape).kick,
         length(x),
         out,
         v,
@@ -336,12 +360,13 @@ function _MES.step!(st::_ResidentMetalYeeEM; dt::Real = st.configuration.dt)
             _mes_validate_particles(st, st.species)
             _mes_launch!(st, _mes_validate_fields!, n, _mye_arrays(st.fields))
             foreach(a -> fill!(a, 0.0f0), impulse)
+            drift = _mye_shape_kernels(st.shape).drift
             for (i, ps) in enumerate(st.species)
                 w, x = st.motion[i], only(ps.x)
                 _mye_kick!(st, w.v, ps.v, x, st.fields, i)
                 _mes_launch!(
                     st,
-                    _mye_drift!,
+                    drift,
                     length(x),
                     w.x,
                     impulse,

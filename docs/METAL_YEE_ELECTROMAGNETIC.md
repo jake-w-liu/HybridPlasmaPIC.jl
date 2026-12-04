@@ -30,9 +30,9 @@ direct field or particle edits are unsupported.
 
 ## Synchronized motion and current
 
-The first half Boris kick gathers the integer-time fields. `Ey` and `Ez`
-use nodal CIC interpolation. `Ex`, `By` and `Bz` use the owning cell's face;
-`Bx` is uniform. For each half kick the solver rounds the original
+The first half Boris kick gathers the integer-time fields. With the default
+`shape=CIC()`, `Ey` and `Ez` use nodal CIC interpolation. `Ex`, `By`
+and `Bz` use the owning cell's face. `Bx` is uniform. For each half kick the solver rounds the original
 coefficient `q*h/(4m)` once to Float32 and checks each intermediate in the
 shared nonrelativistic Boris calculation. Particles drift with the
 half-kicked longitudinal velocity and deposit current from the represented
@@ -50,6 +50,28 @@ the nodal identity `rho_new-rho_old + (Ix[i]-Ix[i-1])/dx = 0` in exact
 arithmetic for the represented path. The diagnostic measures roundoff from
 depositing and storing those quantities. The two transverse channels
 integrate the same linear CIC shape over the trajectory.
+
+Set `shape=TSC()` to use quadratic nodal charge and transverse electric
+gathers. The three nodal weights on a nearest-node chart with displacement
+`δ ∈ [-1/2,1/2]` are `(1/2)(1/2-δ)²`, `3/4-δ²`, and
+`(1/2)(1/2+δ)²`. The face gathers for `Ex`, `By` and `Bz` use the
+adjacent linear weights `1/2-δ` and `1/2+δ`. At a half-node tie the
+next chart owns the endpoint. Both charts give the same weighted nodes
+and faces at the join.
+
+The TSC drift keeps the sub-half-cell displacement bound and the
+represented chart and direction checks shared with Metal electrostatic
+PIC. A periodic seam uses the same represented wrap and retains the
+signed winding in the chart indices before deposition. There are at
+most two chart segments. The longitudinal impulse uses the signed
+trapezoid integral of each linear face weight. On a chart the nodal
+shape derivative in cell units is the difference of the neighboring
+face weights. This gives the same continuity identity before Float32
+rounding. The two transverse impulses use the Simpson average of each
+quadratic nodal weight times the segment duration fraction. A stationary
+represented path contributes the full timestep at its opening weights.
+A zero-length join segment contributes no impulse. Periodic indices
+fold every contribution, including repeated nodes on small grids.
 
 The initial longitudinal field uses the resident prefix Gauss solve with
 the raw charge mean removed. Set `mean_electric_x` to choose its initial
@@ -83,7 +105,9 @@ balances. The step does not project energy.
 Raw checkpoint and checksummed archive methods retain the synchronized
 phase and those histories. A restore requires identical grid, step, speed,
 background, initial mean electric field, axial magnetic field and ordered
-species factors. Population counts can change on restore. Initial states
+species factors, and the same particle shape. CIC retains schema 1.
+TSC uses schema 2, and its host diagnostics include the configured shape
+tag. Population counts can change on restore. Initial states
 verify the stored longitudinal field against a scratch Gauss replay.
 Restores publish the stored fields, and the represented clock validates
 by fixed-step replay. The stream finishes preparing all incoming
@@ -92,7 +116,8 @@ Calling `init!(st)` instead starts a new clock and reconstructs longitudinal
 Gauss from the current particles while retaining the transverse fields.
 
 Apple GPU qualification remains necessary for signed charged seam paths,
-both polarizations, oblique velocity/axial-field coupling, continuity and
-work, late numerical rejection, raw/archive continuation, and resource use.
+nearest-node ties, stationary transverse current, both polarizations,
+oblique velocity/axial-field coupling, continuity and work,
+late numerical rejection, raw/archive continuation, and resource use.
 Relativistic dynamics, broader orbits, additional spatial dimensions and
 material boundaries remain separate capabilities.

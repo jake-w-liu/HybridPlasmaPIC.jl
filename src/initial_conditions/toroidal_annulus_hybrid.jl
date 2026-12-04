@@ -320,8 +320,9 @@ end
 function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
     equilibrium isa NamedTuple &&
         length(equilibrium) == 4 + hasproperty(equilibrium, :pressure) &&
-        all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) ||
-        throw(ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F with optional pressure"))
+        all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) || throw(
+        ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F with optional pressure"),
+    )
     R, R_order = _tah_equilibrium_axis(equilibrium.R, "annular equilibrium R axis")
     Z, Z_order = _tah_equilibrium_axis(equilibrium.Z, "annular equilibrium Z axis")
     first(R) >= 0 || throw(ArgumentError("annular equilibrium R ordinates must be nonnegative"))
@@ -333,7 +334,8 @@ function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
         _tah_equilibrium_number(input[i, j], "annular poloidal flux") for i in R_order, j in Z_order
     ]
     toroidal_profile = equilibrium.F
-    F = toroidal_profile isa Real ?
+    F =
+        toroidal_profile isa Real ?
         _tah_equilibrium_number(toroidal_profile, "annular equilibrium F") :
         _tah_equilibrium_profile(toroidal_profile, "F")
     pressure_profile = if hasproperty(equilibrium, :pressure)
@@ -416,7 +418,8 @@ function _tah_axisymmetric_equilibrium_seed(mesh::ToroidalAnnulusGrid{T}, equili
         for J in CartesianIndices(psi)
             i, j = Tuple(J)
             p = _tah_equilibrium_value(pressure_profile, psi[J], "electron pressure flux")
-            stored = _tah_round(T, p, "annular imported electron pressure"; preserve_nonzero = true)
+            stored =
+                _tah_round(T, p, "annular imported electron pressure"; preserve_nonzero = true)
             for k = 1:mesh.n[3]
                 field[i, j, k] = stored
             end

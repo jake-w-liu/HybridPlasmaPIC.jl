@@ -13,6 +13,9 @@ const _MYE_CHECKPOINT_KEYS = (
     :runtime,
 )
 
+_mye_schema(::_MES.CIC) = 1
+_mye_schema(::_MES.TSC) = 2
+
 function _mye_validate_host_fields(f, n)
     _mvm_checkpoint_record(f, (:E, :B, :rho); owner = _MYE_CONTEXT)
     f.E isa NTuple{3,Vector{Float32}} && f.B isa NTuple{2,Vector{Float32}} ||
@@ -24,7 +27,9 @@ end
 
 function _MES._validate_checkpoint_state(s, st::_ResidentMetalYeeEM)
     _mvm_checkpoint_record(s, _MYE_CHECKPOINT_KEYS; owner = _MYE_CONTEXT)
-    s.integrator === :metal_yee_em_d1 && s.schema === 1 && s.phase === :synchronized_integer ||
+    s.integrator === :metal_yee_em_d1 &&
+        s.schema === _mye_schema(st.shape) &&
+        s.phase === :synchronized_integer ||
         throw(ArgumentError("$_MYE_CONTEXT checkpoint family, schema or phase differs"))
     cfg = st.configuration
     typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
@@ -96,7 +101,7 @@ function _mye_snapshot_locked(st)
             throw(ArgumentError("$_MYE_CONTEXT runtime provenance is unavailable"))
         saved = (
             integrator = :metal_yee_em_d1,
-            schema = 1,
+            schema = _mye_schema(st.shape),
             configuration = st.configuration,
             phase = :synchronized_integer,
             time = st.time,
@@ -171,7 +176,7 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
     modified = _mvm_modified_energy(E2, B2, (f.E[2], f.E[3]), cfg)
     old_modified = _mvm_modified_energy(old_E2, old_B2, (previous.E[2], previous.E[3]), cfg)
     work = _MES._yee_source_work_rational(previous.E, f.E, I, only(cfg.dx))
-    return (
+    result = (
         time = s.time,
         step = s.step,
         phase = s.phase,
@@ -193,6 +198,7 @@ function _MES.metal_yee_em_host_diagnostics(st::_ResidentMetalYeeEM)
         last_particle_work_residual = delta_kinetic - work,
         last_total_energy_change = delta_field + delta_kinetic,
     )
+    return st.shape isa _MES.TSC ? (; result..., shape = _mes_shape_tag(st.shape)) : result
 end
 
 function _mye_restore_locked!(st, s)
