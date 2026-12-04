@@ -107,9 +107,11 @@ compiler gates remain in effect.
 
 The repaired wall candidate passed 286 assertions on each Julia version,
 with 86 and 76 total findings and zero package-located findings. Its
-JuliaFormatter run produced an empty patch. Revision `454b7df2` carries
-that source into the complete 41-job qualification matrix.
-[Repaired source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239755031) · [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150).
+JuliaFormatter run produced an empty patch. Revision `454b7df2` passed
+all 41 qualification jobs and was published to `main`. The temporary
+qualification branch was retired. Its automatic push event is tracked
+against the exact published revision.
+[Repaired source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239755031) · [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150) · [Published CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47256842189).
 
 The later pressure-remesh candidate reported 89 and 79 total findings
 with one package-located report on each runtime. The compiler reported
@@ -211,8 +213,11 @@ The Yee ten-moment electron fluid can apply isotropization and magnetic
 gyrotropization together in each existing pressure half-kick. Both laws
 use the original trace and density. Their exact convex combination
 preserves trace and rounds the tensor once. Schema 13 binds both original
-laws for fixed and live ions. Hosted compiler, mixed-rate physics,
-rollback and restart checks remain due. [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
+laws for fixed and live ions. The combined source snapshot passed all
+286 existing checks on both Julia versions, with 84 and 74 whole-package
+JET findings and zero package-located findings. Mixed-rate physics, rollback
+and restart checks remain due.
+[Electron fluid](YEE_COLD_ELECTRON_FLUID.md) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47255173664).
 
 The toroidal annulus can seed normalized electron pressure from the same
 sampled poloidal flux label that sets the magnetic field. G-EQDSK import
@@ -229,6 +234,19 @@ components. Schema 2 binds the shape on raw and archive continuation.
 Source review covered stationary drift, chart ties, the periodic seam
 and final publication. Apple GPU compiler, runtime and restart evidence
 remain due. [Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md).
+
+The resident CUDA Yee solver now uses the corresponding TSC charge,
+staggered gathers and trajectory currents in schema 2. Both devices
+share the positive endpoint-factor average of the quadratic transverse
+shape. Actual NVIDIA numerical, rollback and restart verification remain
+due. [CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
+
+Annular pressure boundary data can now be prescribed per poloidal and
+toroidal node, or copied from the represented initial radial pressure
+traces. Schemas 29–56 bind the profiles on restore. The same incoming
+SAT row evaluates the nodal target and records its work. Hosted boundary
+and continuation checks remain due.
+[Boundary and restart](TOROIDAL_ANNULUS_HYBRID.md).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings

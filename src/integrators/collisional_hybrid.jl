@@ -637,7 +637,7 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
             )
         end
         report = _collisional_thermal_endpoint(st, time, count, h)
-        _collisional_publish_interval!(st.intervals, candidate)
+        _collisional_publish_interval!(candidate)
         st.source_time, st.source_count = time, count
         st.thermal_report = report
         completed = true

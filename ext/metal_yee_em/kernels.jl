@@ -149,18 +149,11 @@ end
 end
 
 @inline function _mye_tsc_nodal_mean(flag, a, b)
-    first = _mes_tsc_nodal_weights(flag, a)
-    a == b && return first
-    ops = _MetalYeeBorisOps(flag)
-    midpoint = _MES._scalar_mul(ops, _MES._scalar_add(ops, a, b), 0.5f0)
-    middle = _mes_tsc_nodal_weights(flag, midpoint)
-    last = _mes_tsc_nodal_weights(flag, b)
-    # Each nodal shape is quadratic on a nearest-node chart.
-    return ntuple(Val(3)) do i
-        endpoints = _MES._scalar_add(ops, first[i], last[i])
-        weighted_middle = _MES._scalar_mul(ops, 4.0f0, middle[i])
-        _MES._scalar_div(ops, _MES._scalar_add(ops, endpoints, weighted_middle), 6.0f0)
-    end
+    a == b && return _mes_tsc_nodal_weights(flag, a)
+    left_a, right_a, opening_valid = _mes_tsc_face_weights(a)
+    left_b, right_b, closing_valid = _mes_tsc_face_weights(b)
+    opening_valid && closing_valid || _mes_mark!(flag)
+    return _MES._tsc_chart_average((left_a, right_a), (left_b, right_b), _MetalYeeBorisOps(flag))
 end
 
 @inline function _mye_current_piece!(::_MES.TSC, flag, I, center, a, b, duration, charge, jy, jz, n)
@@ -199,10 +192,8 @@ end
 @inline _mye_path_chart(::_MES.TSC, old, wrapped, winding, displacement, dx, n) =
     _mes_tsc_path_chart(old, wrapped, winding, displacement, dx, n)
 
-@inline _mye_chart_ends(::_MES.CIC, crossing) =
-    crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
-@inline _mye_chart_ends(::_MES.TSC, crossing) =
-    crossing > 0 ? (0.5f0, -0.5f0) : (-0.5f0, 0.5f0)
+@inline _mye_chart_ends(::_MES.CIC, crossing) = crossing > 0 ? (1.0f0, 0.0f0) : (0.0f0, 1.0f0)
+@inline _mye_chart_ends(::_MES.TSC, crossing) = crossing > 0 ? (0.5f0, -0.5f0) : (-0.5f0, 0.5f0)
 
 function _mye_drift!(flag, count, xnew, I, x, v, weight, q, h, L, dx, n, shape = _MES.CIC())
     p = _mes_index()

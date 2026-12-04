@@ -20,11 +20,12 @@ struct _CUDAYeeEMGrid
     gain::Float64
 end
 
-mutable struct _ResidentCUDAYeeEM{F,C} <: _CH.CUDAYeeEMStepper
+mutable struct _ResidentCUDAYeeEM{F,C,S} <: _CH.CUDAYeeEMStepper
     const g::_CUDAYeeEMGrid
     const dt::Float64
     const c::Float64
     const configuration::C
+    const shape::S
     const species::Vector{_CHParticle}
     const factors::Vector{_CH._BorisSpeciesFactors{Float64}}
     counts::Vector{Int}
@@ -111,7 +112,10 @@ function _cye_gauss_multiplier(n, dx)
     return out
 end
 
-function _cye_configuration(g, h, c, background, mean, factors, magnetic, electric)
+_cye_shape_tag(::_CH.CIC) = :nodal_cic_face_top_hat
+_cye_shape_tag(::_CH.TSC) = :nodal_tsc_face_linear
+
+function _cye_configuration(g, h, c, background, mean, factors, magnetic, electric, shape)
     return (
         n = g.n,
         L = g.L,
@@ -125,7 +129,7 @@ function _cye_configuration(g, h, c, background, mean, factors, magnetic, electr
         magnetic_factor = magnetic,
         electric_factor = electric,
         boundary = :periodic,
-        shape = :nodal_cic_face_top_hat,
+        shape = _cye_shape_tag(shape),
         source = :represented_endpoint_segment_impulse,
         fields = :synchronized_yee_kdk,
         motion = :synchronized_boris_half_drift_half,
@@ -139,11 +143,12 @@ end
 
 """
     cuda_yee_em_stepper(n, L, species; dt, c=1, background_charge=0,
-                        mean_electric_x=0, E=nothing, B=nothing)
+                        mean_electric_x=0, E=nothing, B=nothing, shape=CIC())
 
 Create a resident periodic D1/3V Float64 electromagnetic Yee PIC state.
-The model uses nodal CIC charge, matched face current on represented drifts,
-and synchronized nonrelativistic Boris and Yee stages. See
+Select nodal CIC with constant face weights or nodal TSC with linear face
+weights. Both options use matched trajectory currents and synchronized
+nonrelativistic Boris and Yee stages. See
 `docs/CUDA_YEE_ELECTROMAGNETIC.md` for the numerical and phase contract.
 """
 function _CH.cuda_yee_em_stepper(
@@ -156,7 +161,10 @@ function _CH.cuda_yee_em_stepper(
     mean_electric_x::Real = 0,
     E = nothing,
     B = nothing,
+    shape = _CH.CIC(),
 )
+    shape isa Union{_CH.CIC,_CH.TSC} ||
+        throw(ArgumentError("CUDA Yee EM requires CIC() or TSC() particle shape"))
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA Yee EM requires a 64-bit host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA Yee EM needs one integer cell count and Float64 length"))
@@ -200,7 +208,8 @@ function _CH.cuda_yee_em_stepper(
                 g,
                 h,
                 speed,
-                _cye_configuration(g, h, speed, background, mean, factors, magnetic, electric),
+                _cye_configuration(g, h, speed, background, mean, factors, magnetic, electric, shape),
+                shape,
                 owners,
                 factors,
                 counts,
@@ -350,6 +359,7 @@ function _cye_deposit_charge!(st, rho, positions, species)
             L,
             dx,
             n,
+            st.shape,
         )
     end
     _ch_launch!(st, "Yee EM represented charge", _ch_vector_values!, n, (rho,))
@@ -397,6 +407,7 @@ function _cye_kick!(st, motion, input, x, fields, factor)
         only(st.g.L),
         only(st.g.dx),
         only(st.g.n),
+        st.shape,
     )
     half = st.dt / 2
     hk = factor.qm * half / 2
@@ -551,6 +562,7 @@ function _CH.step!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species;
                     L,
                     dx,
                     n,
+                    st.shape,
                 )
             end
             _cye_deposit_charge!(st, st.candidate.rho, (w.x for w in st.motion), species)

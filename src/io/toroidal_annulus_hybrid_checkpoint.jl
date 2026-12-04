@@ -24,6 +24,7 @@ const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
     base = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
+    _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
     _tah_restitution_enabled(st) && return base + 16
@@ -63,6 +64,9 @@ end
 
 function _tah_checkpoint_arrays(saved, populations)
     arrays = Any[saved.species, saved.beta..., _tah_field_arrays(saved.fields)...]
+    for profile in saved.configuration.pressure_reservoir
+        profile isa Matrix && push!(arrays, profile)
+    end
     for population in populations
         append!(arrays, _tah_particle_arrays(population))
     end

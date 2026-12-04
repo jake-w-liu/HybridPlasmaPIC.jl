@@ -14,6 +14,17 @@ end
     return cell, f, valid && _ch_supported(f) && 0 <= f < 1
 end
 
+@inline _cye_location(::_CH.CIC, x, L, dx, n) = _cye_location(x, L, dx, n)
+
+@inline function _cye_location(::_CH.TSC, x, L, dx, n)
+    s, center, valid = _ch_tsc_chart(x, L, dx, n)
+    f = CUDA.sub_rn(s, Float64(center))
+    return center, f, valid && _ch_supported(f) && -0.5 <= f <= 0.5
+end
+
+@inline _cye_tsc_node_weights(f) = _CH._tsc_weights(f, 0, _CUDARNOps())
+@inline _cye_tsc_face_weights(f) = (CUDA.sub_rn(0.5, f), CUDA.add_rn(0.5, f))
+
 @inline function _cye_node_gather(field, i, j, f)
     @inbounds begin
         a, oka = _cye_product(field[i], CUDA.sub_rn(1.0, f))
@@ -23,23 +34,52 @@ end
     return value, oka && okb && _ch_supported(value)
 end
 
-function _cye_gather!(status, Ep, Bp, E, B, x, L, dx, n, count)
+@inline function _cye_gather_fields(::_CH.CIC, E, B, cell, f, n)
+    i = _CH._wrapped_cell(cell, n)
+    j = _cye_next(i, n)
+    ey, oky = _cye_node_gather(E[2], i, j, f)
+    ez, okz = _cye_node_gather(E[3], i, j, f)
+    # Bx is already validated constant and copied by both field rows.
+    @inbounds return (E[1][i], ey, ez), (B[1][i], B[2][i], B[3][i]), oky && okz
+end
+
+@inline function _cye_weighted_gather(field, indices, weights)
+    @inbounds value, valid = _cye_product(field[indices[1]], weights[1])
+    @inbounds for k = 2:length(weights)
+        part, ok = _cye_product(field[indices[k]], weights[k])
+        value = CUDA.add_rn(value, part)
+        valid = valid && ok && _ch_supported(value)
+    end
+    return value, valid
+end
+
+@inline function _cye_gather_fields(::_CH.TSC, E, B, center, f, n)
+    i = _CH._wrapped_cell(center, n)
+    faces = (_cye_previous(i, n), i)
+    nodes = (faces..., _cye_next(i, n))
+    face_weights = _cye_tsc_face_weights(f)
+    node_weights = _cye_tsc_node_weights(f)
+    ex, okx = _cye_weighted_gather(E[1], faces, face_weights)
+    ey, oky = _cye_weighted_gather(E[2], nodes, node_weights)
+    ez, okz = _cye_weighted_gather(E[3], nodes, node_weights)
+    by, okby = _cye_weighted_gather(B[2], faces, face_weights)
+    bz, okbz = _cye_weighted_gather(B[3], faces, face_weights)
+    @inbounds return (ex, ey, ez), (B[1][i], by, bz), okx && oky && okz && okby && okbz
+end
+
+function _cye_gather!(status, Ep, Bp, E, B, x, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
-        @inbounds cell, f, valid = _cye_location(x[p], L, dx, n)
+        @inbounds cell, f, valid = _cye_location(shape, x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing
         end
-        i = _CH._wrapped_cell(cell, n)
-        j = _cye_next(i, n)
-        ey, oky = _cye_node_gather(E[2], i, j, f)
-        ez, okz = _cye_node_gather(E[3], i, j, f)
-        oky && okz || _ch_flag!(status, 3, p, 1)
-        @inbounds begin
-            Ep[1][p], Ep[2][p], Ep[3][p] = E[1][i], ey, ez
-            # Bx is already validated constant and copied by both field rows.
-            Bp[1][p], Bp[2][p], Bp[3][p] = B[1][i], B[2][i], B[3][i]
+        electric, magnetic, resolved = _cye_gather_fields(shape, E, B, cell, f, n)
+        resolved || _ch_flag!(status, 3, p, 1)
+        @inbounds for c = 1:3
+            Ep[c][p] = electric[c]
+            Bp[c][p] = magnetic[c]
         end
     end
     return nothing
@@ -71,29 +111,45 @@ end
     return amplitude, value, valid
 end
 
-function _cye_deposit!(status, rho, x, weight, q, L, dx, n, count)
+@inline function _cye_charge!(::_CH.CIC, rho, cell, f, density, n)
+    lower, okl = _cye_product(density, CUDA.sub_rn(1.0, f))
+    upper, oku = _cye_product(density, f)
+    okl && oku || return false
+    i = _CH._wrapped_cell(cell, n)
+    !_ch_zero(lower) && CUDA.atomic_add!(pointer(rho, i), lower)
+    !_ch_zero(upper) && CUDA.atomic_add!(pointer(rho, _cye_next(i, n)), upper)
+    return true
+end
+
+@inline function _cye_charge!(::_CH.TSC, rho, center, f, density, n)
+    weights = _cye_tsc_node_weights(f)
+    i = _CH._wrapped_cell(center, n)
+    nodes = (_cye_previous(i, n), i, _cye_next(i, n))
+    @inbounds for k = 1:3
+        value, valid = _cye_product(density, weights[k])
+        valid || return false
+        !_ch_zero(value) && CUDA.atomic_add!(pointer(rho, nodes[k]), value)
+    end
+    return true
+end
+
+function _cye_deposit!(status, rho, x, weight, q, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            cell, f, valid = _cye_location(x[p], L, dx, n)
+            cell, f, valid = _cye_location(shape, x[p], L, dx, n)
             _, density, resolved = _cye_charge_density(q, weight[p], dx)
         end
-        lower, okl = _cye_product(density, CUDA.sub_rn(1.0, f))
-        upper, oku = _cye_product(density, f)
-        if !(valid && resolved && okl && oku)
+        if !(valid && resolved && _cye_charge!(shape, rho, cell, f, density, n))
             _ch_flag!(status, 5, p, 1)
-            return nothing
         end
-        i = _CH._wrapped_cell(cell, n)
-        !_ch_zero(lower) && CUDA.atomic_add!(pointer(rho, i), lower)
-        !_ch_zero(upper) && CUDA.atomic_add!(pointer(rho, _cye_next(i, n)), upper)
     end
     return nothing
 end
 
 # One straight piece inside a cell. The exact logical duration fraction is
 # given by length/total for a crossing, or one for the stationary/same-cell row.
-@inline function _cye_trajectory_piece!(I, cell, a, b, fraction, q, load_y, load_z, n)
+@inline function _cye_trajectory_piece!(::_CH.CIC, I, cell, a, b, fraction, q, load_y, load_z, n)
     sweep = CUDA.sub_rn(b, a)
     average = CUDA.mul_rn(0.5, CUDA.add_rn(a, b))
     longitudinal, okx = _cye_product(q, sweep)
@@ -128,6 +184,51 @@ end
     return true
 end
 
+# Integrate one nearest-node chart. The staggered linear face weights
+# differentiate the quadratic charge via left-face minus right-face.
+@inline function _cye_trajectory_piece!(::_CH.TSC, I, center, a, b, fraction, q, load_y, load_z, n)
+    _ch_zero(fraction) && return true
+    sweep = CUDA.sub_rn(b, a)
+    longitudinal, okx = _cye_product(q, sweep)
+    yl, oky = _cye_product(load_y, fraction)
+    zl, okz = _cye_product(load_z, fraction)
+    okx && oky && okz && _ch_supported(sweep) || return false
+
+    first_faces = _cye_tsc_face_weights(a)
+    last_faces = _cye_tsc_face_weights(b)
+    weights = a == b ? _cye_tsc_node_weights(a) :
+              _CH._tsc_chart_average(first_faces, last_faces, _CUDARNOps())
+    i = _CH._wrapped_cell(center, n)
+    indices = (_cye_previous(i, n), i, _cye_next(i, n))
+    @inbounds for k = 1:2
+        average = CUDA.mul_rn(0.5, CUDA.add_rn(first_faces[k], last_faces[k]))
+        x, valid = _cye_product(longitudinal, average)
+        valid || return false
+        !_ch_zero(x) && CUDA.atomic_add!(pointer(I[1], indices[k]), x)
+    end
+    @inbounds for k = 1:3
+        y, yok = _cye_product(yl, weights[k])
+        z, zok = _cye_product(zl, weights[k])
+        yok && zok || return false
+        !_ch_zero(y) && CUDA.atomic_add!(pointer(I[2], indices[k]), y)
+        !_ch_zero(z) && CUDA.atomic_add!(pointer(I[3], indices[k]), z)
+    end
+    return true
+end
+
+@inline _cye_crossing(::_CH.CIC, crossed, a, b, distance) = -1 <= crossed <= 1
+
+@inline function _cye_crossing(::_CH.TSC, crossed, a, b, distance)
+    if crossed == 0
+        return a == b || (b > a ? distance > 0 : distance < 0)
+    end
+    return (crossed == 1 && b < a && distance > 0) ||
+        (crossed == -1 && b > a && distance < 0)
+end
+
+@inline _cye_chart_boundary(::_CH.CIC, crossed) = crossed > 0 ? (1.0, 0.0) : (0.0, 1.0)
+@inline _cye_chart_boundary(::_CH.TSC, crossed) = crossed > 0 ? (0.5, -0.5) : (-0.5, 0.5)
+
 @inline function _cye_wrap(endpoint, L)
     if endpoint < 0
         x = CUDA.add_rn(endpoint, L)
@@ -138,7 +239,7 @@ end
     return endpoint, 0
 end
 
-function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, count)
+function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -160,11 +261,11 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, coun
                 return nothing
             end
             _ch_zero(amplitude) && return nothing
-            c0, f0, valid0 = _cye_location(x[p], L, dx, n)
-            c1, f1, valid1 = _cye_location(wrapped, L, dx, n)
+            c0, f0, valid0 = _cye_location(shape, x[p], L, dx, n)
+            c1, f1, valid1 = _cye_location(shape, wrapped, L, dx, n)
             c1 += winding * n
             crossed = c1 - c0
-            if !(valid0 && valid1 && -1 <= crossed <= 1)
+            if !(valid0 && valid1 && _cye_crossing(shape, crossed, f0, f1, distance))
                 _ch_flag!(status, 5, p, 2)
                 return nothing
             end
@@ -177,9 +278,9 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, coun
                 return nothing
             end
             if crossed == 0
-                ok = _cye_trajectory_piece!(I, c0, f0, f1, 1.0, amplitude, load_y, load_z, n)
+                ok = _cye_trajectory_piece!(shape, I, c0, f0, f1, 1.0, amplitude, load_y, load_z, n)
             else
-                interface0, interface1 = crossed > 0 ? (1.0, 0.0) : (0.0, 1.0)
+                interface0, interface1 = _cye_chart_boundary(shape, crossed)
                 first_length = abs(CUDA.sub_rn(interface0, f0))
                 second_length = abs(CUDA.sub_rn(f1, interface1))
                 total = CUDA.add_rn(first_length, second_length)
@@ -200,6 +301,7 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, coun
                 end
                 ok =
                     _cye_trajectory_piece!(
+                        shape,
                         I,
                         c0,
                         f0,
@@ -210,7 +312,18 @@ function _cye_drift_current!(status, xnew, I, x, v, weight, q, h, L, dx, n, coun
                         load_z,
                         n,
                     ) &&
-                    _cye_trajectory_piece!(I, c1, interface1, f1, t1, amplitude, load_y, load_z, n)
+                    _cye_trajectory_piece!(
+                        shape,
+                        I,
+                        c1,
+                        interface1,
+                        f1,
+                        t1,
+                        amplitude,
+                        load_y,
+                        load_z,
+                        n,
+                    )
             end
             ok || _ch_flag!(status, 5, p, 5)
         end

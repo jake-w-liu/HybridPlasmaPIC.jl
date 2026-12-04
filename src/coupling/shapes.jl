@@ -196,6 +196,24 @@ end
     )
 end
 
+# Half the mean square of a linear face weight along a straight chart leg.
+@inline function _tsc_half_mean_square(a::T, b::T, ops::_ScalarOps) where {T}
+    end_squares = _scalar_add(ops, _tsc_square(ops, a), _tsc_square(ops, b))
+    total = _scalar_add(ops, end_squares, _scalar_mul(ops, a, b))
+    return _scalar_div(ops, total, T(6))
+end
+
+@inline function _tsc_chart_average(
+    opening::NTuple{2,T},
+    closing::NTuple{2,T},
+    ops::_ScalarOps,
+) where {T}
+    left = _tsc_half_mean_square(opening[1], closing[1], ops)
+    right = _tsc_half_mean_square(opening[2], closing[2], ops)
+    center = _scalar_sub(ops, one(T), _scalar_add(ops, left, right))
+    return left, center, right
+end
+
 @inline function _stencil1d(::TSC, s::T) where {T}
     c = round(Int, s)
     return (c - 1, _tsc_weights(s, c))

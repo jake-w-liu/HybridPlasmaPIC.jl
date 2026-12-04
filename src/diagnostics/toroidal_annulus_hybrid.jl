@@ -139,7 +139,7 @@ function toroidal_annulus_diagnostics(
                     2,
                 ),
             ),
-            pressure_reservoir = st.pressure_reservoir,
+            pressure_reservoir = deepcopy(st.pressure_reservoir),
             normal_flux_data = deepcopy(st._normal_flux),
             last_report = deepcopy(st.last_report),
             last_endpoint = deepcopy(st.last_endpoint),
