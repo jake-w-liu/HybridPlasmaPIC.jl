@@ -75,6 +75,76 @@ function _two_sided_transport_fixture(::Type{T}) where {T}
     return _two_sided_wrapper(base, species), species
 end
 
+# Independent reference for one Coulomb half, built from public collisions and
+# the canonical gather and Boris kick. It gathers the particle force and B at
+# the current positions, maps every carried velocity forward by `lag`, applies
+# the public collision for `duration`, then maps changed markers back by `-lag`
+# and restores the carried bits of unchanged markers. Returns the exact
+# (synchronous, carried) receipt and whether any marker changed.
+function _two_sided_reference_half!(reference, species, duration::T, lag::T) where {T}
+    H = HybridPlasmaPIC
+    inner = reference.inner
+    force = H._particle_electric_field(inner)
+    frames = map(species) do p
+        n = nparticles(p)
+        E = ntuple(_ -> Vector{T}(undef, n), 3)
+        B = ntuple(_ -> Vector{T}(undef, n), 3)
+        H.gather_vector!(E, force, p, inner.g, inner.shape)
+        H.gather_vector!(B, inner.fields.B, p, inner.g, inner.shape)
+        (E = E, B = B, factor = H._validated_boris_factor(p), v = ntuple(c -> copy(p.v[c]), 3))
+    end
+    kick(f, j, v, dt) = H._boris_kick_checked(
+        v...,
+        f.E[1][j],
+        f.E[2][j],
+        f.E[3][j],
+        f.B[1][j],
+        f.B[2][j],
+        f.B[3][j],
+        f.factor,
+        dt,
+    )
+    start(f, j) = (f.v[1][j], f.v[2][j], f.v[3][j])
+    forward(f, j) = iszero(lag) ? start(f, j) : kick(f, j, start(f, j), lag)
+    for (p, f) in zip(species, frames), j = 1:nparticles(p)
+        mapped = forward(f, j)
+        for c = 1:3
+            p.v[c][j] = mapped[c]
+        end
+    end
+    collide_coulomb!(
+        species,
+        reference.grid,
+        duration;
+        coulomb_log = reference.coulomb_log,
+        epsilon0 = reference.epsilon0,
+        weight_to_number = reference.weight_to_number,
+        u_floor = reference.u_floor,
+        rng = reference.rng,
+        workspace = reference.workspace,
+    )
+    synchronous = zero(Rational{BigInt})
+    carried = zero(Rational{BigInt})
+    changed = false
+    for (p, f) in zip(species, frames), j = 1:nparticles(p)
+        before = forward(f, j)
+        after = (p.v[1][j], p.v[2][j], p.v[3][j])
+        old = start(f, j)
+        unchanged = isequal(before, after)
+        next = unchanged ? old : iszero(lag) ? after : kick(f, j, after, -lag)
+        for c = 1:3
+            p.v[c][j] = next[c]
+        end
+        unchanged && continue
+        changed = true
+        iszero(p.weight[j]) && continue
+        coefficient = H._exact_rational(p.m) / 2 * H._exact_rational(p.weight[j])
+        synchronous += coefficient * H._collisional_empic_speed2_change(before, after)
+        carried += coefficient * H._collisional_empic_speed2_change(old, next)
+    end
+    return (synchronous, carried), changed
+end
+
 function _two_sided_kinetic(species)
     total = 0.0
     for p in species, j in eachindex(p.weight)
@@ -181,6 +251,48 @@ end
         phase = H.collisional_hybrid_phase(st, ps)
         @test isequal(phase, H.collisional_hybrid_phase(lie, lps))
         @test phase.step == 3
+    end
+
+    @testset "magnetized independent sequence T=$T RNG=$R" for T in (Float32, Float64),
+        R in (Xoshiro, MersenneTwister)
+
+        # B != 0 and Te > 0 make every Boris phase map a nontrivial rotation and
+        # kick, so a wrong lag, sign, field or particle force breaks the bits.
+        st, ps = _two_sided_fixture(Val(1), T, R)
+        reference, rps = _composition_fixture(Val(1), T, R)
+        init!(st, ps)
+        init!(reference, rps)
+        inner = reference.inner
+        @test any(!iszero, inner.fields.B[1])
+        @test any(c -> any(!iszero, inner.fields.E[c]), 1:3)
+        @test isequal(_composition_physical(st, ps), _composition_physical(reference, rps))
+        for (k, h) in enumerate(T.((0.01, 0.02, 0.005)))
+            previous = inner.last_dt[]
+            @test step!(st, ps, h) === st
+            # (1) Opening half at t^n: lag p/2 in E^n and B^n at x^n, none on the
+            # first step, then the canonical E^n re-formation when anything changed.
+            initial, opened =
+                _two_sided_reference_half!(reference, rps, h / 2, k == 1 ? zero(T) : previous / 2)
+            @test opened
+            if opened
+                H._hybrid_integer_moments!(inner, rps)
+                H._carried_ohms_law!(inner)
+                k == 1 || H._recenter_carried_E!(inner, rps, previous)
+            end
+            # (2) The plain step's tail is the predictor E^{n+1} of the endpoint half.
+            step!(inner, rps, h)
+            # (3) Endpoint half at t^{n+1} with lag h/2 in E^{n+1} and B^{n+1}, then
+            # the canonical moment/Ohm/carried-E formation from the result.
+            endpoint, closed = _two_sided_reference_half!(reference, rps, h / 2, h / 2)
+            @test closed
+            H._hybrid_integer_moments!(inner, rps)
+            H._carried_ohms_law!(inner)
+            H._recenter_carried_E!(inner, rps, h)
+            @test isequal(_composition_physical(st, ps), _composition_physical(reference, rps))
+            work = H.collisional_hybrid_collision_work(st, ps)
+            @test isequal((work.last_initial_synchronous, work.last_initial_carried), initial)
+            @test isequal((work.last_endpoint_synchronous, work.last_endpoint_carried), endpoint)
+        end
     end
 
     @testset "zero logarithms reproduce a bare HybridStepper D=$D T=$T" for D = 1:3,
@@ -291,6 +403,9 @@ end
             error
         end
         @test failure isa ArgumentError
+        # Only the canonical field advance reports a subcycle, so this pins the
+        # rollback after the opening half and an accepted first subcycle.
+        @test occursin("subcycle 2", sprint(showerror, failure))
         @test isequal(entry, _two_sided_state(st, ps))
         @test st.inner.fields.pe === pressure_identity
         @test st.pending_endpoint_work === nothing
