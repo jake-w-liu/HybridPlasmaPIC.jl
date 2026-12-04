@@ -203,8 +203,8 @@ and library environment are not serialized. Essentials construct fresh target
 grids/plans within their runtime. Broader planning/wisdom/backend portability is
 unexecuted.
 
-Full NGP jump handling, a true-error guarantee, knot/seam effectivity and
-convergence, asynchronous multirate force reduction, source-growth/
+Full NGP jump handling, a true-error guarantee, measured knot/seam
+effectivity and convergence (see the observation below), asynchronous multirate force reduction, source-growth/
 boundary/backend intersections and measured resource acceptance remain open.
 Minimum/latest supported Julia acceptance runs on GitHub; no local numerical
 workload or unexecuted result is presented as a passing check by this guide.
@@ -214,6 +214,54 @@ adds one nonrelativistic generic CIC/TSC source composition. It uses the final
 accepted full-time positions and velocities, preserves the original field and
 current rows, and binds exact represented energy/momentum and replayable Xoshiro
 state to the same boundary. Its scientific and restart acceptance is pending.
+
+## Observe temporal true error and effectivity
+
+`empic_error_effectivity(es, species; interval=nothing, refinements=3)`
+measures, for one accepted interval of the last positive operation (default:
+the last interval), how the embedded estimate compares with a substep
+reference. It first runs the complete diagnostic admission and replay. From the
+interval's saved origin particles and fields, level `l = 1..m`
+(`m = refinements` in `2:16`) repeats the same projected Euler–Heun pair with
+`N = 2^l` substeps of `h/2^l`. The pair uses the same charge target, radiation
+coefficients and historical `admission_control`. The substep clock arguments
+make both clock defects zero. Each reference composes the exact lifted
+displacements of its substeps:
+
+```
+lifted_ref(l) = x0 + sum_j (lifted_high(j) - x(j-1))
+```
+
+Its velocities and E/B are the last substep's high branch. Level 0 is the
+accepted high branch itself.
+
+Each level reports `low`, `high` and `change = metric(ref(l-1), ref(l))`. The
+metric is the estimator's component maximum without a Richardson divisor. It
+has the position scale `atol_x+rtol_x*L_d` on the unique lifted torus
+separation, which must stay below `L_d/2`. Velocity and field scales are
+`atol+rtol*max(abs(start),abs(branch),abs(reference))`.
+
+The extrapolated reference is `ref* = (4 ref(m) - ref(m-1))/3`, exact
+componentwise. It assumes second-order global substep convergence, which CIC
+and TSC support cuts can break. For that reason the raw levels and
+`contraction[l-1] = change(l-1).max/change(l).max` for `l = 2..m` are returned
+and should stay near 4. Effectivity is
+`max(norms.x, norms.v, norms.E, norms.B) / metric(branch, ref*).max` for the
+low and high branches. Every metric and ratio is exact `Rational{BigInt}`. A
+ratio is `nothing` when its denominator is zero. The result also carries the
+finest and extrapolated reference states and `costs = (ready, reference,
+total)`.
+
+The reference resolves only the temporal error of the same spatially discrete
+operator: the same grid, shape, Fourier symbol and rounding. It does not
+measure the PDE error and is not an error guarantee. An endpoint Coulomb
+update applied after the interval is not part of it. Reference trials are
+charged against the historical work caps, and level `l` adds `2^l` trials.
+A rejected reference substep, ambiguous torus separation or exhausted cap
+throws `ArgumentError` rather than relaxing the control. Nothing is published,
+and state, report and checkpoint are unchanged. The owner-local operation
+guard and the shared grid/FFT scratch restriction apply. Hosted acceptance of
+`test/test_empic_coupled_effectivity.jl` is pending.
 
 ## D1 longitudinal charge-jump operator
 
