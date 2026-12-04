@@ -78,8 +78,7 @@ end
     native = @. initial + (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4)
     @test isequal(operation.(initial, k1, k2, k3, k4), native)
     @test all(
-        operation(initial[i], k1[i], k2[i], k3[i], k4[i]) === native[i] for
-        i in eachindex(initial)
+        operation(initial[i], k1[i], k2[i], k3[i], k4[i]) === native[i] for i in eachindex(initial)
     )
 end
 

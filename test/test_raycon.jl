@@ -565,13 +565,8 @@ end
     @test abs(ampu.lnE2[end]) < 10.0
 
     # (d) trace_rays amplitude pass with conversion bookkeeping
-    res = trace_rays(
-        RCN_PROB;
-        RCN_LAUNCH...,
-        sigma_span = 2.5e-2,
-        amplitude = true,
-        damping = false,
-    )
+    res =
+        trace_rays(RCN_PROB; RCN_LAUNCH..., sigma_span = 2.5e-2, amplitude = true, damping = false)
     @test length(res.amplitude) == length(res.rays)
     @test all(a -> a.status in (:end_of_span, :parent_amplitude_unavailable), res.amplitude)
     a1 = res.amplitude[1]

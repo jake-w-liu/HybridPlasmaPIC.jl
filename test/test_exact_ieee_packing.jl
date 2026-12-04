@@ -66,9 +66,8 @@ function ieee_checks(::Type{T}, ::Type{U}, p, bias) where {T,U}
             for mode in (RoundNearest, RoundDown, RoundUp, RoundToZero, RoundFromZero)
                 away = mode === RoundFromZero || (negative ? mode === RoundDown : mode === RoundUp)
                 expected = ((onecode + U(away)) | sign, raw, flush)
-                @test bits(
-                    () -> H._sqrt_from_exact(T, midpoint^2, Int128(0), mode, negative),
-                ) == expected
+                @test bits(() -> H._sqrt_from_exact(T, midpoint^2, Int128(0), mode, negative)) ==
+                      expected
             end
             if T !== Float16
                 n = negative ? Int128(-1) : Int128(1)

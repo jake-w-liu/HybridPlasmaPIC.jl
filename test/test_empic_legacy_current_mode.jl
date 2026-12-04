@@ -72,8 +72,7 @@ end
     T = Float64
     for profile in (:ordinary, :overflow, :underflow), sign_source in (-1, 1), sine in (false, true)
         wave =
-            profile === :ordinary ? 1.0 :
-            ldexp(1.0, profile === :overflow ? LCM_SHIFT : -LCM_SHIFT)
+            profile === :ordinary ? 1.0 : ldexp(1.0, profile === :overflow ? LCM_SHIFT : -LCM_SHIFT)
         dt =
             profile === :ordinary ? 0.125 :
             profile === :overflow ? floatmin(T) / 128 : ldexp(1.0, LCM_SHIFT)

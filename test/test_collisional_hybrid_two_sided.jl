@@ -163,8 +163,11 @@ end
         @test_throws ArgumentError make(; variable_intervals = true, split = :symmetric)
         @test_throws ArgumentError make(; split = :coulomb_field_coulomb)
         request = ElectronIonThermalExchange(; electron_mass = 1 / 1836, coulomb_log = 1.0)
-        with_exchange() =
-            make(; variable_intervals = true, split = :coulomb_field_coulomb, electron_ion = request)
+        with_exchange() = make(;
+            variable_intervals = true,
+            split = :coulomb_field_coulomb,
+            electron_ion = request,
+        )
         @test_throws ArgumentError with_exchange()
         @test_throws r"electron-ion" with_exchange()
         lie = make(; variable_intervals = true)

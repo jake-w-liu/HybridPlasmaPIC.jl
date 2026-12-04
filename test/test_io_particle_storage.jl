@@ -129,10 +129,8 @@ end
             close(io)
             save_checkpoint(path, source, particles)
             for kind in kinds, destination_count in unique((min(count, 1), count))
-                destination = io_storage_alias(
-                    io_storage_particles(Val(D), destination_count; hybrid),
-                    kind,
-                )
+                destination =
+                    io_storage_alias(io_storage_particles(Val(D), destination_count; hybrid), kind)
                 @test HybridPlasmaPIC._particle_components_mightalias(destination)
                 io_storage_reject_unchanged(target, path, destination)
             end

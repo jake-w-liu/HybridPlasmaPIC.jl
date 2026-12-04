@@ -288,15 +288,8 @@ Base.setindex!(a::CNCustomVector, v, i::Int) = (a.data[i] = v)
         for n in (0, 2)
             p = ParticleSet{3,T}(n)
             foreach(x -> fill!(x, T(0.5)), p.x)
-            custom = ParticleSet{3,T}(
-                map(CNCustomVector, p.x),
-                p.v,
-                p.weight,
-                p.id,
-                p.tag,
-                p.q,
-                p.m,
-            )
+            custom =
+                ParticleSet{3,T}(map(CNCustomVector, p.x), p.v, p.weight, p.id, p.tag, p.q, p.m)
             @test_throws ArgumentError cn_step!(sh, custom, T(0.1))
         end
     end

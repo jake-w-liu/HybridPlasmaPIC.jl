@@ -18,8 +18,7 @@ const LZ = 4
 const KZ = H._exact_rational(2π) / H._exact_rational(LZ)
 vector_mirror(::Type{T}) where {T} =
     H._SlabGyroVectorMirror(T(1 // 2), T(1 // 2), KZ, [H._SlabGyroVectorMirrorRing{T}[]])
-planar_mirror(::Type{T}) where {T} =
-    H._SlabGyroMirror(T(1 // 2), KZ, [H._SlabGyroMirrorRing{T}[]])
+planar_mirror(::Type{T}) where {T} = H._SlabGyroMirror(T(1 // 2), KZ, [H._SlabGyroMirrorRing{T}[]])
 local_field(mirror, z::T) where {T} = H._sg_mirror_field(mirror, z, T(LZ), one(T))
 
 # One relaxation row; returns stored velocities, moments and exact receipts.

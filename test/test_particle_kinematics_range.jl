@@ -967,10 +967,8 @@ physical(es, species) = deepcopy((
         @test_throws ArgumentError step_espic!(es, species, T(4))
         @test physical(es, species) == before
     end
-    for (kind, State, init, advance) in (
-        (:hybrid, HybridStepper, init!, step!),
-        (:camcl, CAMCLStepper, init_camcl!, step_camcl!),
-    )
+    for (kind, State, init, advance) in
+        ((:hybrid, HybridStepper, init!, step!), (:camcl, CAMCLStepper, init_camcl!, step_camcl!))
         @testset "$kind" begin
             g = FourierGrid((4, 4), (T(4), T(4)))
             ps = ParticleSet{2,T}(16; q, m = one(T))

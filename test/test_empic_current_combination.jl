@@ -143,13 +143,8 @@ end
 @testset "Complete species currents use their own midpoints" begin
     T = Float64
     for (D, legacy) in ((1, false), (1, true), (3, false)),
-        shape in (
-            NGP(),
-            CIC(),
-            TSC(),
-            CurrentFixedShape((0.25, 0.75)),
-            CurrentFixedShape((1 // 3, 2 // 3)),
-        ),
+        shape in
+        (NGP(), CIC(), TSC(), CurrentFixedShape((0.25, 0.75)), CurrentFixedShape((1 // 3, 2 // 3))),
         views in (false, true)
 
         s = setup(D, T, legacy; shape, views)
@@ -230,8 +225,7 @@ end
         setprecision(BigFloat, bits) do
             output = deposit(s)
             @test all(
-                all(rounding_cell(x, y) for (x, y) in zip(a, b)) for
-                (a, b) in zip(output, expected)
+                all(rounding_cell(x, y) for (x, y) in zip(a, b)) for (a, b) in zip(output, expected)
             )
             @test precision(shape.coefficients[1]) == 256
             @test precision(BigFloat) == bits

@@ -168,7 +168,8 @@ end
     )
     for (B0, n0, L) in cases, n in (1, 7, 8), s in (-1, 1)
         expected = [
-            Float64(Q(s * B0) / Q(n0) * (Q(Float64(2π)) * (m <= n ÷ 2 ? m : m - n) / Q(L))^2) for m = 0:n-1
+            Float64(Q(s * B0) / Q(n0) * (Q(Float64(2π)) * (m <= n ÷ 2 ? m : m - n) / Q(L))^2)
+            for m = 0:n-1
         ]
         packet = run_whistler(; n, L, B0 = s * B0, n0, dt = floatmax(Float64), nsteps = 3)
         @test packet.ω ≈ expected rtol = 16eps(Float64) atol = 0

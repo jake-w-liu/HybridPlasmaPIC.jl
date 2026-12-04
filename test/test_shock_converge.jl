@@ -30,11 +30,8 @@ using HybridPlasmaPIC, Test
     @testset "convergence_study: Δx and ppc convergence at M_A=4" begin
         # One representative per validation family: tol range, non-finite count,
         # non-integer count.
-        for (tol, Ns, ppcs) in (
-            (-0.1, (64, 128), (2, 4)),
-            (0.1, (64, NaN), (2, 4)),
-            (0.1, (64, 128), (2, 4.5)),
-        )
+        for (tol, Ns, ppcs) in
+            ((-0.1, (64, 128), (2, 4)), (0.1, (64, NaN), (2, 4)), (0.1, (64, 128), (2, 4.5)))
             @test_throws ArgumentError convergence_study(; MA = 4.0, Ns, ppcs, nsteps = 1, tol)
         end
         cv = convergence_study(; MA = 4.0, Ns = (256, 512), ppcs = (32, 64), nsteps = 500)

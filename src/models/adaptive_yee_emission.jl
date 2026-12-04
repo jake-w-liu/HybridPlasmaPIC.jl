@@ -338,30 +338,10 @@ function _aep_validate_emission(
                 throw(ArgumentError("adaptive EMPIC emission has a receipt on an inactive face"))
         end
     end
-    return _aep_verify_opening(
-        model,
-        state,
-        species,
-        events,
-        report,
-        step,
-        dt,
-        trace,
-        recent_count,
-    )
+    return _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count)
 end
 
-function _aep_verify_opening(
-    model,
-    state,
-    species,
-    events,
-    report,
-    step,
-    dt,
-    trace,
-    recent_count,
-)
+function _aep_verify_opening(model, state, species, events, report, step, dt, trace, recent_count)
     topology = model.coupling.topology
     live = Dict{UInt64,Tuple{Int,Int}}()
     for (s, ps) in enumerate(species), p in eachindex(ps.id)

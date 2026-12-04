@@ -72,11 +72,8 @@ end
     readonly_view(a) = view(Base.Experimental.Const(a), 1:length(a))
     # One wrapper per rejected storage class (Const, a view of Const, atomic
     # memory). Admission scans every leaf, so the blocked component is not a branch.
-    cases = (
-        (Base.Experimental.Const, :position),
-        (readonly_view, :weight),
-        (atomic_storage, :weight),
-    )
+    cases =
+        ((Base.Experimental.Const, :position), (readonly_view, :weight), (atomic_storage, :weight))
     g = FourierGrid((4,), (one(T),))
     for Model in (ElectrostaticPIC, EMPIC)
         keywords = Model === EMPIC ? (; mobile = Bool[true, false]) : NamedTuple()

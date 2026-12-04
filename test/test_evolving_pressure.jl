@@ -70,10 +70,8 @@ ep_clock(st) = (st.time[], st.step[], st.last_dt[], st.fields.floor_count[])
     @test ei ≈ sum(before) / (T(5 / 3) - one(T)) * prod(st.g.dx)
     @test_throws ArgumentError electron_internal_energy(st.fields.n, c, st.g)
     @test_throws ArgumentError energy_budget(ps, st.fields.B, st.fields.n, c, st.g)
-    @test energy_budget(ps, st.fields.B, st.fields.n, c, st.g; pe = before).electron_internal ==
-          ei
-    @test energy_budget(ps, st.fields.B, st.fields.n, c, st.g; pe = 2before).electron_internal ≈
-          2ei
+    @test energy_budget(ps, st.fields.B, st.fields.n, c, st.g; pe = before).electron_internal == ei
+    @test energy_budget(ps, st.fields.B, st.fields.n, c, st.g; pe = 2before).electron_internal ≈ 2ei
     @test_throws ArgumentError electron_internal_energy(
         st.fields.n,
         IsothermalElectrons(T(0.2)),

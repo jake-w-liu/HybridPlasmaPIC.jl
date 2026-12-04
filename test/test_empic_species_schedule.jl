@@ -334,13 +334,8 @@ end
         saved = deepcopy(H._checkpoint_state(source, source_species))
         @test saved.schema_version === 1
         rows = [ParticleSet{1,T}(0) for _ = 1:3]
-        scheduled = EMPIC(
-            FourierGrid(grid.n, grid.L),
-            rows;
-            mobile,
-            species_stride = [4, 2, 0],
-            n_sub = 8,
-        )
+        scheduled =
+            EMPIC(FourierGrid(grid.n, grid.L), rows; mobile, species_stride = [4, 2, 0], n_sub = 8)
         rejects_unchanged(scheduled, rows) do
             H._restore_checkpoint_state!(scheduled, rows, saved)
         end

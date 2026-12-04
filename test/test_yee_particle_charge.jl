@@ -512,8 +512,7 @@ end
     # formula no longer applies. Check the actual sampled-field contraction.
     wide = YeeTriangularCloud(T(2))
     sampled = T[0.25, 0.75] # exact cell averages of E=r on this grid
-    expected =
-        O.rat(two.dx[1]) * sum(O.rat(sampled[e+1]) * O.cloud_edge(0, e, 2, 1, 2) for e = 0:1)
+    expected = O.rat(two.dx[1]) * sum(O.rat(sampled[e+1]) * O.cloud_edge(0, e, 2, 1, 2) for e = 0:1)
     @test O.rounded(yee_longitudinal_field(sampled, zero(T), two; shape = wide), expected)
     @test O.polynomial_integral(r -> r * O.density(r, O.Q(0), O.Q(2)), O.Q[0, 1]) == 1 // 6
 end

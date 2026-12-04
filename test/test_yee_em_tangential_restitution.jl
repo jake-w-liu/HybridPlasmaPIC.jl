@@ -212,8 +212,7 @@ end
     expected_tangents = (t0, t0 ./ 2, t0 ./ 2, t0 ./ 4)
     @test [Q.(leg.velocity[2:3]) for leg in legs] == collect(expected_tangents)
     @test all(l -> l.start + (l.closed - l.opened) * l.velocity[1] == l.ideal_finish, legs)
-    @test [(l.ideal_finish, l.deposited_finish) for l in legs[1:3]] ==
-          [(Q(w), Q(w)) for w in (0, 1, 0)]
+    @test [(l.ideal_finish, l.deposited_finish) for l in legs[1:3]] == [(Q(w), Q(w)) for w in (0, 1, 0)]
     @test legs[1].start == OPENING[1] && legs[4].closed == TANGENTIAL_DT
     # Legs chain: each starts at the previous finish and close time, normal velocity reversed.
     @test legs[1].opened == 0

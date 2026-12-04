@@ -271,7 +271,8 @@ end
     mixed(i, c) = c != 3 ? parity(i, 1) * sin(θ(i, 2)) : 0.0
     kept(i, c) = solenoidal[c](i) + mean[c] + null(i, c) + (c == 1 ? mixed(i, 1) : 0.0)
     B = _triple(
-        c -> field(i -> solenoidal[c](i) + potential[c](i) + mean[c] + null(i, c) + mixed(i, c)),
+        c ->
+            field(i -> solenoidal[c](i) + potential[c](i) + mean[c] + null(i, c) + mixed(i, c)),
     )
     @test project_divfree!(B, g) === B
     for c = 1:3

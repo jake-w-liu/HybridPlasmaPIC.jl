@@ -17,8 +17,7 @@ _mhy_schema(::_MES.CIC) = 3
 _mhy_schema(::_MES.TSC) = 4
 
 function _mhy_saved_configuration(schema, saved, cfg, shape)
-    schema === _mhy_schema(shape) ||
-        throw(ArgumentError("$_MHY_CONTEXT checkpoint schema differs"))
+    schema === _mhy_schema(shape) || throw(ArgumentError("$_MHY_CONTEXT checkpoint schema differs"))
     typeof(saved) === typeof(cfg) && isequal(saved, cfg) ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint configuration differs"))
     return nothing
