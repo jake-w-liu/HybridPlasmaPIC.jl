@@ -34,6 +34,7 @@ function _sg_checkpoint_schema(st)
         return st.pair === nothing ? 15 : 16
     end
     if st.pair !== nothing
+        st.pair.thermal && return 19
         if st.pair.populations !== nothing
             return st.mirror === nothing ? 12 : 14
         end
@@ -176,7 +177,12 @@ function _sg_configuration(st)
     end
     if st.pair !== nothing
         populations = st.pair.populations
-        pair_policy = if populations !== nothing && st.mirror !== nothing
+        thermal = st.pair.thermal
+        pair_policy = if thermal && st.mirror isa _SlabGyroVectorMirror
+            :cell_local_full_vector_mirror_parallel_Bstar_jacobian_microcanonical_relative_parallel
+        elseif thermal
+            :cell_local_planar_mirror_local_B_microcanonical_relative_parallel
+        elseif populations !== nothing && st.mirror !== nothing
             :cell_local_two_population_weighted_fixed_parallel_perpendicular_exchange
         elseif populations !== nothing
             :cell_local_two_population_weighted_microcanonical_relative_parallel
@@ -199,6 +205,11 @@ function _sg_configuration(st)
                 pair_rng_type = Random.Xoshiro,
             ),
         )
+        if thermal
+            # Interspecies thermal pairs always use each marker's own weight.
+            weighting = populations !== nothing || st.pair.weighted ? :weighted : :equal
+            configuration = merge(configuration, (pair_weighting = weighting,))
+        end
         populations === nothing && return configuration
         return merge(configuration, (pair_populations = populations,))
     end

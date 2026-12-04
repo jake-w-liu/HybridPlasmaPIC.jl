@@ -623,6 +623,55 @@ phase, moments, radii and live RNG, rebuilds the active cell groups, and
 recomputes each staged field. A new initialization resets the receipt and
 preserves the live RNG. A zero-step call consumes no random draws.
 
+### Mirror-guide thermal relaxation
+
+Add `pair_collision_law=:mirror_thermal` to a planar or full-vector mirror
+run with a positive `pair_collision_rate` and an explicit Xoshiro. The law
+relaxes parallel and perpendicular energy together. It accepts the
+`:weighted` option or `pair_collision_populations=(i, j)`, but not both,
+and it rejects a constant guide, the electromagnetic slab and pitch diffusion.
+Cell grouping, Bernoulli selection, the two source halves, staging and
+rollback are the same as for the other pair laws.
+
+Positions stay frozen during each source half. With local magnitudes
+`Bᵢ=|B(Xᵢ)|`, macro masses `Mᵢ=wᵢ*mᵢ` and perpendicular factors `Cᵢ=wᵢ*Bᵢ`,
+the source conserves the scalar weighted parallel momentum
+`P=M₁*v₁+M₂*v₂` and the kinetic energy `Σ(Mᵢ*vᵢ²/2+Cᵢ*muᵢ)`. These are the
+`parallel_momentum` and `parallel+magnetic_moment` diagnostics. With
+`u=P/(M₁+M₂)`, `λ=M₁*M₂/(M₁+M₂)` and `d=v₁-v₂`, the relative energy is
+`H=λ*d²/2+C₁*mu₁+C₂*mu₂`. The update sets `d′=x*D` with `D` the
+downward-rounded root of `2H/λ`, then `v₁′=u+M₂*d′/(M₁+M₂)` and
+`v₂′=u-M₁*d′/(M₁+M₂)`. It splits the remaining energy uniformly and sets
+`muᵢ′=shareᵢ/Cᵢ`. Equal weights use the same weighted row.
+
+At frozen `Xᵢ` the velocity measure of marker `i` is
+`(2π/mᵢ)*B*parᵢ dvparᵢ dmuᵢ`. In the planar mirror `b⋅curl(b)=0`, so
+`B*parᵢ=Bᵢ` is constant. The shell density of `x` is then `1-x²`, exactly
+the constant-guide weighted law, and the draw sequence is the same. In the
+full-vector mirror, `B*parᵢ=Bᵢ+cᵢ*vᵢ` with `cᵢ=(mᵢ/qᵢ)*b⋅curl(b)` at `Xᵢ`.
+Both factors are affine in `x` on the fixed-momentum line, and the shell
+density is `(1-x²)*J(x)` with `J=B*par₁*B*par₂`. Omitting `J` would not
+keep the guiding-centre Maxwellian stationary. Each rejection trial draws
+`x` and its acceptance uniform, as in the flat law, then the split
+fraction and a uniform `r`. A trial is accepted when both factors pass the
+exact positive-`B*par` admission and `r*Jmax<J(x)`. `Jmax` is the product of
+each factor's larger endpoint value on `[-1,1]`. Before sampling, the source
+looks for an interval of `x` wider than `4*eps(T)` on which each torsion
+change `cᵢ*vᵢ` exceeds `-min(Bᵢ, |B|ᵢ²/Bᵢ)`. Here `Bᵢ` is the represented
+magnitude and `|B|ᵢ²` its exact square. If no such interval exists, the
+source raises `ArgumentError` and the step rolls back. A narrow interval
+makes the loop slow, but it still terminates. The stored velocities are
+admitted again after rounding.
+
+The vector mechanical momentum `Σ Mᵢ*vᵢ*b(Xᵢ)` is not conserved when the
+two markers sit at different `z` in one cell, since their directions
+differ. The receipt is the constant-guide `last_pair_collision` record. Its
+`kinetic_rounding` and `parallel_rounding` are the exact signed represented
+changes in kinetic energy and scalar parallel momentum. `field_energy_change`
+is the work done when the local rings are redeposited. A half refreshes the
+field when the local radius `sqrt(2*m*mu/(q²*Bᵢ))` of a moved moment
+changes. Parallel velocity changes alone do not move a ring.
+
 ## Electromagnetic slab with kinetic electrons
 
 Pass a finite positive `permeability` along with `permittivity` and an
@@ -983,6 +1032,15 @@ exact stored marker weights. Restore checks that both source counts fit the
 smaller eligible population. The detached stream, mirror receipt and local
 ring and field checks apply to both raw checkpoints and archives.
 
+Mirror thermal relaxation uses schema 19 for every population selection and
+both mirror geometries. Its `pair_policy` is
+`:cell_local_planar_mirror_local_B_microcanonical_relative_parallel` or
+`:cell_local_full_vector_mirror_parallel_Bstar_jacobian_microcanonical_relative_parallel`.
+`pair_weighting` is `:weighted` for interspecies or weighted pairs and
+`:equal` otherwise. The payload keys, the detached stream, the receipt checks
+and the local-ring and field validation are the same as for schemas 9 to 14.
+Schemas 1 to 18 are unchanged.
+
 `archive_run` uses the same physical payload and shared checksum container.
 Its required rng_seed argument is provenance metadata. The stochastic payload
 preserves the active stream. `load_archive!(simulation, species, "run.bin")`
@@ -1009,8 +1067,9 @@ Weighted mirror qualification also covers unequal weights and round-trip
 replay of schema 13. For schema 14, run a distinct interspecies replay with
 unequal masses and weights. Check the ordered pair and policy rejection,
 the zero-perpendicular-energy case with distinct parallel velocities, and
-rejected-step retry after a failed field refresh. Mirror parallel
-thermalization remains open. For zero-Larmor electromagnetic pairs, compare
+rejected-step retry after a failed field refresh. Mirror thermal pairs
+(schema 19) await hosted runs of
+`test_slab_gyrokinetic_mirror_thermal_pairs.jl`. For zero-Larmor electromagnetic pairs, compare
 charge, current and canonical phase against the zero-rate model, verify exact
 perpendicular storage and zero source field work with unequal weights,
 exercise both population selection policies, and check late Ampère rejection

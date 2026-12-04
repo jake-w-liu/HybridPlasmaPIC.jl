@@ -83,6 +83,7 @@ end
 struct _SlabPairRelaxation{T,R,W}
     rate::T
     weighted::Bool
+    thermal::Bool
     populations::Union{Nothing,NTuple{2,Int}}
     rng::Random.Xoshiro
     trial_rng::Random.Xoshiro
@@ -97,6 +98,7 @@ struct _SlabPairRelaxation{T,R,W}
     function _SlabPairRelaxation(
         rate::T,
         weighted::Bool,
+        thermal::Bool,
         populations::Union{Nothing,NTuple{2,Int}},
         rng::Random.Xoshiro,
         trial_rng::Random.Xoshiro,
@@ -111,6 +113,7 @@ struct _SlabPairRelaxation{T,R,W}
         return new{T,R,W}(
             rate,
             weighted,
+            thermal,
             populations,
             rng,
             trial_rng,
@@ -171,6 +174,7 @@ function _sg_pair_setup(
     selection,
     fixed_canonical::Bool,
     parallel_exchange::Bool,
+    thermal::Bool,
 ) where {T}
     isfinite(rate) && _stored_positive(rate) ||
         throw(ArgumentError("gyrocentre pair collision rate must be finite and positive"))
@@ -193,7 +197,8 @@ function _sg_pair_setup(
     end
     count = _sg_pair_workspace_length(counts, populations)
     inverse_cell_length = map((n, length) -> n / _exact_rational(length), g.n, g.L)
-    perpendicular = mirror !== nothing || fixed_canonical
+    # The mirror thermal law relaxes parallel velocities with the shared receipt.
+    perpendicular = (mirror !== nothing && !thermal) || fixed_canonical
     report_type = if parallel_exchange && weighted
         _SlabWeightedParallelPairReport
     elseif perpendicular
@@ -216,6 +221,7 @@ function _sg_pair_setup(
     return _SlabPairRelaxation(
         stored,
         weighted,
+        thermal,
         populations,
         deepcopy(rng),
         deepcopy(rng),
@@ -362,6 +368,67 @@ function _sg_pair_sample(rng, ::Type{T}) where {T}
     end
 end
 
+# Exact `m/q` of each marker with its frozen full-vector local field.
+const _SlabBstarJacobian =
+    Tuple{_SlabPitchQ,_SlabGyroVectorField,_SlabPitchQ,_SlabGyroVectorField}
+
+# Restrict [lo, hi] to points x where offset + slope*x > 0. An empty result
+# has lo >= hi and stays empty under further restriction.
+function _sg_positive_affine_interval(lo, hi, offset, slope)
+    iszero(slope) && return offset > 0 ? (lo, hi) : (hi, lo)
+    zero_point = -offset / slope
+    return slope > 0 ? (max(lo, zero_point), hi) : (lo, min(hi, zero_point))
+end
+
+# At frozen positions each marker's velocity measure is (2π/mᵢ)*B*parᵢ dvpar dmu
+# with B*parᵢ = Bᵢ + (mᵢ/qᵢ)*τᵢ*vparᵢ affine in vparᵢ. On the line of fixed
+# momentum the parallel velocities are mean + scale_a*x and mean - scale_b*x,
+# so the shell density in x is (1-x²)*J(x) with J = B*par_a*B*par_b. Each
+# trial draws the flat-law (x, split) and then r, accepting when both factors
+# pass the exact admission and r*Jmax < J(x). Each factor is affine in x, so
+# the product of the endpoint maxima over [-1, 1] bounds J where both are positive.
+function _sg_jacobian_pair_sample(
+    rng::Random.Xoshiro,
+    ::Type{T},
+    jacobian::_SlabBstarJacobian,
+    mean::_SlabPitchQ,
+    scale_a::_SlabPitchQ,
+    scale_b::_SlabPitchQ,
+) where {T}
+    Q = _exact_rational
+    coefficient_a, field_a, coefficient_b, field_b = jacobian
+    torsion_a, torsion_b = coefficient_a * field_a.torsion, coefficient_b * field_b.torsion
+    offset_a, slope_a = torsion_a * mean, torsion_a * scale_a
+    offset_b, slope_b = torsion_b * mean, -torsion_b * scale_b
+    # With B the represented and |B| the exact magnitude, min(B, |B|²/B) never
+    # exceeds min(B, |B|). A torsion change above its negative therefore passes
+    # both the rounded-magnitude factor and the exact squared comparison. Xoshiro
+    # rand(T) lies on a grid no coarser than eps(T), so x = 2u-1 has spacing
+    # at most 2*eps(T). A certified subinterval wider than 4*eps(T) then holds
+    # a grid point strictly inside (-1, 1) at which a trial with u = r = 0
+    # accepts. Every trial accepts with positive probability, so the loop
+    # terminates; a narrow interval only makes it slow.
+    lo, hi = -one(_SlabPitchQ), one(_SlabPitchQ)
+    for (field, offset, slope) in ((field_a, offset_a, slope_a), (field_b, offset_b, slope_b))
+        floor_B = min(field.B, field.squared_B / field.B)
+        lo, hi = _sg_positive_affine_interval(lo, hi, floor_B + offset, slope)
+    end
+    hi - lo > 4 * Q(eps(T)) || throw(
+        ArgumentError("mirror thermal gyrocentre pair has no admissible positive B*par shell"),
+    )
+    bound = (field_a.B + offset_a + abs(slope_a)) * (field_b.B + offset_b + abs(slope_b))
+    while true
+        x, split = _sg_pair_sample(rng, T)
+        r = Q(rand(rng, T))
+        change_a = offset_a + slope_a * x
+        change_b = offset_b + slope_b * x
+        _sg_parallel_Bstar_admits(field_a, change_a) &&
+            _sg_parallel_Bstar_admits(field_b, change_b) &&
+            r * bound < (field_a.B + change_a) * (field_b.B + change_b) &&
+            return x, split
+    end
+end
+
 function _sg_pair_parallel(::Type{T}, mean, target_a, target_b, max_difference_squared) where {T}
     Q = _exact_rational
     a, b = _from_exact(T, target_a), _from_exact(T, target_b)
@@ -412,7 +479,8 @@ function _sg_weighted_pair_row(
     mass_b::_SlabPitchQ,
     magnetic_a::_SlabPitchQ,
     magnetic_b::_SlabPitchQ,
-    rng::Random.Xoshiro,
+    rng::Random.Xoshiro;
+    jacobian::Union{Nothing,_SlabBstarJacobian} = nothing,
 ) where {T<:Union{Float32,Float64}}
     Q = _exact_rational
     va, vb, mua, mub = Q(velocity_a), Q(velocity_b), Q(moment_a), Q(moment_b)
@@ -423,8 +491,20 @@ function _sg_weighted_pair_row(
     parallel_scale = mass_a * mass_b / (2 * total_mass)
     internal = parallel_scale * (va - vb)^2 + magnetic_a * mua + magnetic_b * mub
     max_difference_squared = internal / parallel_scale
-    x, split = _sg_pair_sample(rng, T)
-    difference = x * _scaled_positive_rational_root(T, max_difference_squared, RoundDown)
+    root = _scaled_positive_rational_root(T, max_difference_squared, RoundDown)
+    x, split = if jacobian === nothing
+        _sg_pair_sample(rng, T)
+    else
+        _sg_jacobian_pair_sample(
+            rng,
+            T,
+            jacobian,
+            mean,
+            mass_b * root / total_mass,
+            mass_a * root / total_mass,
+        )
+    end
+    difference = x * root
     a, b = _sg_pair_parallel(
         T,
         mean,
@@ -433,6 +513,13 @@ function _sg_weighted_pair_row(
         max_difference_squared,
     )
     aq, bq = Q(a), Q(b)
+    if jacobian !== nothing
+        # Rounding to the stores can move a sampled velocity across the
+        # admitted boundary. Reject the step rather than publish it.
+        coefficient_a, field_a, coefficient_b, field_b = jacobian
+        _sg_parallel_Bstar(field_a, coefficient_a * aq)
+        _sg_parallel_Bstar(field_b, coefficient_b * bq)
+    end
     leftover = internal - parallel_scale * (aq - bq)^2
     leftover >= 0 ||
         throw(ArgumentError("gyrocentre pair exceeds its original relative kinetic energy"))
@@ -493,6 +580,25 @@ function _sg_mirror_pair_radius_changed(::Type{T}, population, B, old_mu, new_mu
     return !isequal(_sg_radius(T, q, m, B, old_mu), _sg_radius(T, q, m, B, new_mu))
 end
 
+# Local fields of a mirror thermal pair at its frozen positions. The full-vector
+# guide also returns the exact operands of the B*par phase-space Jacobian.
+function _sg_thermal_mirror_fields(st, mirror, za, zb, population_a, population_b)
+    Q = _exact_rational
+    field_a = _sg_mirror_field(mirror, za, st.g.L[3], st.B0)
+    field_b = za == zb ? field_a : _sg_mirror_field(mirror, zb, st.g.L[3], st.B0)
+    jacobian = if mirror isa _SlabGyroVectorMirror
+        (
+            Q(population_a.m) / Q(population_a.q),
+            field_a,
+            Q(population_b.m) / Q(population_b.q),
+            field_b,
+        )
+    else
+        nothing
+    end
+    return field_a, field_b, jacobian
+end
+
 function _sg_pair_cell!(cells, order, positions, weights, n, inverse_cell_length)
     Q = _exact_rational
     linear = LinearIndices(n)
@@ -527,7 +633,7 @@ function _sg_stage_interspecies!(
     Q = _exact_rational
     B = Q(st.B0)
     mirror = st.mirror
-    fixed_parallel = mirror !== nothing || work.opening !== nothing
+    fixed_parallel = (mirror !== nothing && !work.thermal) || work.opening !== nothing
     ka, kb = populations
     pa, pb = st.owners[ka], st.owners[kb]
     row_a, row_b = stage[ka], stage[kb]
@@ -580,7 +686,37 @@ function _sg_stage_interspecies!(
             iszero(mua) && iszero(mub) && (fixed_parallel || va == vb) && continue
             rand(rng, T) < probability || continue
             wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
-            next_parallel = if !fixed_parallel
+            next_parallel = if !fixed_parallel && mirror !== nothing
+                field_a, field_b, jacobian = _sg_thermal_mirror_fields(
+                    st,
+                    mirror,
+                    row_a.X[3][a],
+                    row_b.X[3][b],
+                    pa,
+                    pb,
+                )
+                na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
+                    T,
+                    va,
+                    vb,
+                    mua,
+                    mub,
+                    mass_a * wa,
+                    mass_b * wb,
+                    wa * field_a.B,
+                    wb * field_b.B,
+                    rng;
+                    jacobian,
+                )
+                energy += de
+                impulse += dp
+                # Equal rounded reference radii can hide different local rings.
+                radius_changed =
+                    radius_changed ||
+                    _sg_mirror_pair_radius_changed(T, pa, field_a.B, mua, ma) ||
+                    _sg_mirror_pair_radius_changed(T, pb, field_b.B, mub, mb)
+                (na, nb)
+            elseif !fixed_parallel
                 na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
                     T,
                     va,
@@ -624,7 +760,9 @@ function _sg_stage_interspecies!(
             ra = _sg_radius(T, pa.q, pa.m, st.B0, ma)
             rb = _sg_radius(T, pb.q, pb.m, st.B0, mb)
             if next_parallel !== nothing
-                radius_changed |= !isequal(ra, radius_a[a]) || !isequal(rb, radius_b[b])
+                if mirror === nothing
+                    radius_changed |= !isequal(ra, radius_a[a]) || !isequal(rb, radius_b[b])
+                end
                 row_a.vpar[a], row_b.vpar[b] = next_parallel
             end
             mu_a[a], mu_b[b], radius_a[a], radius_b[b] = ma, mb, ra, rb
@@ -643,7 +781,7 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
     Q = _exact_rational
     B = Q(st.B0)
     mirror = st.mirror
-    fixed_parallel = mirror !== nothing || work.opening !== nothing
+    fixed_parallel = (mirror !== nothing && !work.thermal) || work.opening !== nothing
     count = 0
     radius_changed = false
     energy = impulse = transfer = zero(_SlabPitchQ)
@@ -673,7 +811,38 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                 rand(rng, T) < probability || continue
                 weight = Q(population.weight[a])
                 if !fixed_parallel
-                    if work.weighted && population.weight[a] != population.weight[b]
+                    if mirror !== nothing
+                        # Thermal mirror pairs always use their local factors.
+                        other_weight = Q(population.weight[b])
+                        field_a, field_b, jacobian = _sg_thermal_mirror_fields(
+                            st,
+                            mirror,
+                            row.X[3][a],
+                            row.X[3][b],
+                            population,
+                            population,
+                        )
+                        na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
+                            T,
+                            va,
+                            vb,
+                            mua,
+                            mub,
+                            mass * weight,
+                            mass * other_weight,
+                            weight * field_a.B,
+                            other_weight * field_b.B,
+                            rng;
+                            jacobian,
+                        )
+                        energy += de
+                        impulse += dp
+                        # Equal rounded reference radii can hide different local rings.
+                        radius_changed =
+                            radius_changed ||
+                            _sg_mirror_pair_radius_changed(T, population, field_a.B, mua, ma) ||
+                            _sg_mirror_pair_radius_changed(T, population, field_b.B, mub, mb)
+                    elseif work.weighted && population.weight[a] != population.weight[b]
                         other_weight = Q(population.weight[b])
                         na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
                             T,
@@ -736,7 +905,7 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                 end
                 ra = _sg_radius(T, population.q, population.m, st.B0, ma)
                 rb = _sg_radius(T, population.q, population.m, st.B0, mb)
-                if !fixed_parallel
+                if !fixed_parallel && mirror === nothing
                     radius_changed |= !isequal(ra, radius[a]) || !isequal(rb, radius[b])
                 end
                 mu[a], mu[b], radius[a], radius[b] = ma, mb, ra, rb

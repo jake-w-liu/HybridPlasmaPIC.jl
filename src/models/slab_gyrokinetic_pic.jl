@@ -237,7 +237,10 @@ each include a positive-weight marker. Their physical masses and positive
 weights may differ. This selection replaces same-population pairing and is
 incompatible with `pair_collision_weighting=:weighted`. A static mirror guide
 exchanges perpendicular energy at fixed positions and parallel velocities for
-either population selection.
+either population selection. With a mirror, `pair_collision_law=:mirror_thermal`
+instead relaxes parallel and perpendicular energy together at fixed positions,
+conserving the weighted scalar parallel momentum and the local `mu*|B|` kinetic
+energy, with the full-vector `B*par` phase-space Jacobian in the sampled law.
 The default leaves magnetic moments fixed. Call `init!`, then `step!`.
 The four RK4 stages and completed endpoint each solve the common potential.
 Positive `mirror_amplitude=a` uses divergence-free `B=B0*(a*sin(2π*z/Lz),0,1)`,
@@ -731,9 +734,20 @@ function SlabGyrokineticPIC(
     pair_collision_weighting in (:equal, :weighted) ||
         throw(ArgumentError("gyrocentre pair collision weighting must be :equal or :weighted"))
     weighted_pair = pair_collision_weighting === :weighted
-    pair_collision_law in (:default, :fixed_ring_parallel) ||
-        throw(ArgumentError("gyrocentre pair law must be :default or :fixed_ring_parallel"))
+    pair_collision_law in (:default, :fixed_ring_parallel, :mirror_thermal) || throw(
+        ArgumentError(
+            "gyrocentre pair law must be :default, :fixed_ring_parallel or :mirror_thermal",
+        ),
+    )
     parallel_exchange = pair_collision_law === :fixed_ring_parallel
+    thermal_pair = pair_collision_law === :mirror_thermal
+    if thermal_pair
+        !iszero(pair_collision_rate) && mirror !== nothing && permeability === nothing || throw(
+            ArgumentError(
+                "mirror thermal pairs require a positive pair rate, a static mirror guide and the electrostatic slab",
+            ),
+        )
+    end
     if parallel_exchange
         !iszero(pair_collision_rate) &&
             permeability !== nothing &&
@@ -779,6 +793,7 @@ function SlabGyrokineticPIC(
             pair_collision_populations,
             zero_larmor,
             parallel_exchange,
+            thermal_pair,
         )
         nothing, active_pair
     end
@@ -978,14 +993,16 @@ function _sg_mirror_field(mirror::_SlabGyroVectorMirror, z::T, length_z::T, B0::
     )
 end
 
+# Non-throwing admission of `B*par = |B| + change`. When the torsion term is
+# negative, also check the sign before approximation of the square-root magnitude.
+_sg_parallel_Bstar_admits(field::_SlabGyroVectorField, change) =
+    (change >= 0 || change^2 < field.squared_B) && field.B + change > 0
+
 function _sg_parallel_Bstar(field::_SlabGyroVectorField, coefficient)
     change = coefficient * field.torsion
-    parallel = field.B + change
-    # When the torsion term is negative, also check the sign before
-    # approximation of the square-root magnitude.
-    (change >= 0 || change^2 < field.squared_B) && parallel > 0 ||
+    _sg_parallel_Bstar_admits(field, change) ||
         throw(ArgumentError("gyrocentre full-vector B* parallel must be strictly positive"))
-    return parallel
+    return field.B + change
 end
 
 function _sg_polarization_row(mirror::Union{Nothing,_SlabGyroMirror}, phase, χ, inverse_spacing)
