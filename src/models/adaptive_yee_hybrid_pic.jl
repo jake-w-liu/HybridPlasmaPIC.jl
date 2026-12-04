@@ -81,9 +81,20 @@ struct _AYHYMHeatTensor
     displacement::_CompositeQ
 end
 
-struct _AYHYMAlignedHeatLaw
-    parallel_diffusivity::_CompositeQ
+const _AYHYMParallelDiffusivity = Union{_CompositeQ,_AYHYMHeatSpitzer}
+const _AYHYM_SPITZER_COEFFICIENT_KEYS =
+    (:reference_temperature, :reference_diffusivity, :maximum_diffusivity)
+
+struct _AYHYMAlignedHeatLaw{K<:_AYHYMParallelDiffusivity}
+    parallel_diffusivity::K
     displacement::_CompositeQ
+
+    function _AYHYMAlignedHeatLaw(
+        parallel_diffusivity::K,
+        displacement::_CompositeQ,
+    ) where {K<:_AYHYMParallelDiffusivity}
+        return new{K}(parallel_diffusivity, displacement)
+    end
 end
 
 const _AYHYMFaceHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
@@ -114,11 +125,20 @@ struct _AYHYMSpitzerHeatStencil{T<:Union{Float32,Float64}}
     end
 end
 
-struct _AYHYMAlignedHeatStencil
-    diffusivity::_AYHYMAlignedHeatLaw
+struct _AYHYMAlignedHeatStencil{L<:_AYHYMAlignedHeatLaw}
+    diffusivity::L
     periods::_AYHYMHeatDiagonal
-    exchange_per_volume::_CompositeQ
+    maximum_exchange_per_volume::_CompositeQ
     limit_per_volume::Union{Nothing,_CompositeQ}
+
+    function _AYHYMAlignedHeatStencil(
+        diffusivity::L,
+        periods::_AYHYMHeatDiagonal,
+        maximum_exchange_per_volume::_CompositeQ,
+        limit_per_volume::Union{Nothing,_CompositeQ},
+    ) where {L<:_AYHYMAlignedHeatLaw}
+        return new{L}(diffusivity, periods, maximum_exchange_per_volume, limit_per_volume)
+    end
 end
 
 const _AYHYMHeatStencil =
@@ -145,8 +165,12 @@ _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivi
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
 _ayhym_diffusivity_record(law::_AYHYMHeatTensor) = (; law.tensor, law.displacement)
-_ayhym_diffusivity_record(law::_AYHYMAlignedHeatLaw) =
-    (; law.parallel_diffusivity, law.displacement)
+function _ayhym_diffusivity_record(law::_AYHYMAlignedHeatLaw)
+    return (
+        parallel_diffusivity = _ayhym_diffusivity_record(law.parallel_diffusivity),
+        displacement = law.displacement,
+    )
+end
 function _ayhym_diffusivity_record(law::_AYHYMHeatSpitzer)
     parameters = (; law.reference_temperature, law.reference_diffusivity, law.maximum_diffusivity)
     return law.interpolate_face_temperature ?
@@ -310,6 +334,8 @@ Use `(tensor=K, displacement=δ)` for an exact symmetric positive-semidefinite
 3×3 tensor projected onto periodic directional leaf overlaps. Use
 `(parallel_diffusivity=κ, displacement=δ)` for passive heat transport
 along the leaf-averaged magnetic field of the accepted Hall endpoint.
+The parallel coefficient can also use the three Spitzer parameters,
+evaluated at the mean temperature of each projected leaf pair.
 Diffusion also runs with zero resistivity.
 Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
 per unit area and time. For tensor transport, each overlap uses its volume
@@ -574,7 +600,7 @@ function _ayhym_heat_diffusion(
     elseif haskey(spec, :tensor) || haskey(spec, :displacement)
         return _ayhym_tensor_heat_input(mesh, dt, spec, cap)
     end
-    required = (:reference_temperature, :reference_diffusivity, :maximum_diffusivity)
+    required = _AYHYM_SPITZER_COEFFICIENT_KEYS
     extra = haskey(spec, :discretization)
     length(spec) == length(required) + extra && all(k -> haskey(spec, k), required) ||
         throw(ArgumentError("adaptive Yee Spitzer diffusion requires reference and maximum values"))
@@ -586,7 +612,12 @@ function _ayhym_heat_diffusion(
                 "adaptive Yee Spitzer discretization must be :cell_resistance or :face_temperature",
             ),
         )
-    values = map(required) do key
+    law = _ayhym_spitzer_law(T, spec, discretization === :face_temperature)
+    return _ayhym_heat_diffusion(mesh, dt, law, cap)
+end
+
+function _ayhym_spitzer_law(::Type{T}, spec, interpolate_face_temperature::Bool) where {T}
+    values = map(_AYHYM_SPITZER_COEFFICIENT_KEYS) do key
         value = getproperty(spec, key)
         value isa _AycScalar && isfinite(value) && value > 0 ||
             throw(ArgumentError("adaptive Yee Spitzer $key must be finite and positive"))
@@ -595,9 +626,7 @@ function _ayhym_heat_diffusion(
     temperature, reference, maximum = values
     reference <= maximum ||
         throw(ArgumentError("adaptive Yee Spitzer maximum diffusivity is below its reference"))
-    law =
-        _AYHYMHeatSpitzer{T}(temperature, reference, maximum, discretization === :face_temperature)
-    return _ayhym_heat_diffusion(mesh, dt, law, cap)
+    return _AYHYMHeatSpitzer{T}(temperature, reference, maximum, interpolate_face_temperature)
 end
 
 function _ayhym_heat_diffusion(
@@ -627,22 +656,36 @@ function _ayhym_tensor_heat_input(mesh, dt, spec, cap)
     return _ayhym_heat_diffusion(mesh, dt, _AYHYMHeatTensor(tensor, _exact_rational(distance)), cap)
 end
 
-function _ayhym_aligned_heat_input(mesh, dt, spec, flux_cap)
+function _ayhym_aligned_parallel_diffusivity(::Type{T}, spec::NamedTuple) where {T}
+    required = _AYHYM_SPITZER_COEFFICIENT_KEYS
+    length(spec) == length(required) && all(k -> haskey(spec, k), required) ||
+        throw(ArgumentError("adaptive Yee aligned Spitzer heat requires reference and maximum values"))
+    return _ayhym_spitzer_law(T, spec, false)
+end
+
+function _ayhym_aligned_parallel_diffusivity(::Type, value)
+    value isa _AycScalar && isfinite(value) && value > 0 ||
+        throw(ArgumentError("adaptive Yee parallel diffusivity must be finite and positive"))
+    return _exact_rational(value)
+end
+
+function _ayhym_aligned_heat_input(mesh::CartesianAMRHierarchy{3,T}, dt, spec, flux_cap) where {T}
     length(spec) == 2 && haskey(spec, :displacement) || throw(
         ArgumentError(
             "adaptive Yee field-aligned heat requires parallel_diffusivity and displacement",
         ),
     )
-    parallel = spec.parallel_diffusivity
-    parallel isa _AycScalar && isfinite(parallel) && parallel > 0 ||
-        throw(ArgumentError("adaptive Yee parallel diffusivity must be finite and positive"))
+    parallel = _ayhym_aligned_parallel_diffusivity(T, spec.parallel_diffusivity)
     distance = spec.displacement
     distance isa _AycScalar && isfinite(distance) && distance > 0 || throw(
         ArgumentError("adaptive Yee field-aligned heat displacement must be finite and positive"),
     )
-    law = _AYHYMAlignedHeatLaw(_exact_rational(parallel), _exact_rational(distance))
+    law = _AYHYMAlignedHeatLaw(parallel, _exact_rational(distance))
     return _ayhym_heat_diffusion(mesh, dt, law, flux_cap)
 end
+
+_ayhym_aligned_maximum(value::_CompositeQ) = value
+_ayhym_aligned_maximum(law::_AYHYMHeatSpitzer) = law.maximum_diffusivity
 
 function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3},
@@ -662,7 +705,7 @@ function _ayhym_heat_diffusion(
     stencil = _AYHYMAlignedHeatStencil(
         law,
         periods,
-        half_step * law.parallel_diffusivity / distance^2,
+        half_step * _ayhym_aligned_maximum(law.parallel_diffusivity) / distance^2,
         limit,
     )
     return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, nothing)
@@ -845,6 +888,9 @@ _ayhym_stationary_diffusion(::Nothing) = nothing
 _ayhym_stationary_diffusion(diffusion::_AYHYMHeatDiffusion) =
     fill(zero(_CompositeQ), length(diffusion.inverse_volume))
 
+_ayhym_spitzer_cap_squared(law::_AYHYMHeatSpitzer) =
+    (law.maximum_diffusivity / law.reference_diffusivity)^2
+
 function _ayhym_spitzer_diffusivity(
     temperature::_CompositeQ,
     law::_AYHYMHeatSpitzer{T},
@@ -892,7 +938,7 @@ _ayhym_heat_links(stencil::_AYHYMFixedHeatStencil, density::Vector{_CompositeQ})
 
 function _ayhym_heat_links(stencil::_AYHYMSpitzerHeatStencil, density::Vector{_CompositeQ})
     law = stencil.diffusivity
-    cap_squared = (law.maximum_diffusivity / law.reference_diffusivity)^2
+    cap_squared = _ayhym_spitzer_cap_squared(law)
     if law.interpolate_face_temperature
         return (
             _ayhym_spitzer_temperature_link(link, density, law, cap_squared) for
@@ -954,13 +1000,27 @@ function _ayhym_heat_magnetic_direction(fan, magnetic)
     return map(value -> value / magnitude, integral)
 end
 
+_ayhym_aligned_exchange(::_CompositeQ, bound, cap_squared, left, right) = bound
+
+function _ayhym_aligned_exchange(law::_AYHYMHeatSpitzer, bound, cap_squared, left, right)
+    left == right && return zero(_CompositeQ)
+    # Translated overlaps join two cell averages without a shared Cartesian
+    # face. Each endpoint supplies half the temperature sample for the link.
+    temperature = (left + right) / 2
+    coefficient = _ayhym_spitzer_diffusivity(temperature, law, cap_squared)
+    return coefficient == law.maximum_diffusivity ? bound :
+           bound * coefficient / law.maximum_diffusivity
+end
+
 function _ayhym_diffuse_heat!(
     energy::Vector{_CompositeQ},
-    diffusion::_AYHYMHeatDiffusion{_AYHYMAlignedHeatStencil},
+    diffusion::_AYHYMHeatDiffusion{S},
     coupling,
     magnetic,
-)
+) where {S<:_AYHYMAlignedHeatStencil}
     stencil = diffusion.stencil
+    parallel = stencil.diffusivity.parallel_diffusivity
+    cap_squared = parallel isa _AYHYMHeatSpitzer ? _ayhym_spitzer_cap_squared(parallel) : nothing
     mesh = coupling.mesh
     density = map(*, energy, diffusion.inverse_volume)
     z = zero(_CompositeQ)
@@ -970,7 +1030,8 @@ function _ayhym_diffuse_heat!(
         direction = _ayhym_heat_magnetic_direction(coupling.tetrahedra[left], magnetic)
         direction === nothing && continue
         displacement = map(value -> stencil.diffusivity.displacement * value, direction)
-        exchange_per_volume = stencil.exchange_per_volume / _ayc_dot(direction, direction)
+        maximum_exchange_per_volume =
+            stencil.maximum_exchange_per_volume / _ayc_dot(direction, direction)
         limit_per_volume = stencil.limit_per_volume
         # Each sign owns half the area and conductance, including when the
         # positive and negative images coincide on the periodic domain.
@@ -982,15 +1043,23 @@ function _ayhym_diffuse_heat!(
                 shifts,
                 left,
             ) do right, overlap
-                exchange = exchange_per_volume * overlap
-                incident[left] += exchange
-                incident[right] += exchange
+                bound = maximum_exchange_per_volume * overlap
+                incident[left] += bound
+                incident[right] += bound
                 incident[left] <= mesh.volumes[left] && incident[right] <= mesh.volumes[right] ||
                     throw(
                         ArgumentError(
                             "adaptive Yee fixed dt exceeds the field-aligned electron diffusion positivity limit",
                         ),
                     )
+                exchange = _ayhym_aligned_exchange(
+                    parallel,
+                    bound,
+                    cap_squared,
+                    density[left],
+                    density[right],
+                )
+                iszero(exchange) && return nothing
                 limit = limit_per_volume === nothing ? nothing : limit_per_volume * overlap
                 _ayhym_exchange_heat!(transfer, density, left, right, exchange, limit)
             end
