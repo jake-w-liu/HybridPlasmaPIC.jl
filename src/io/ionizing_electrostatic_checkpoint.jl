@@ -718,13 +718,21 @@ function _restore_checkpoint_state!(
         rec isa _IonizingESPartialRecombination ?
         _ionizing_es_weight_inventory(saved.inner.species) : nothing
     product_stock = st.product_stock
-    product_phase = if product_stock === nothing
-        nothing
+    stream_phase, product_phase = if product_stock === nothing
+        history isa Union{Nothing,_IonizingESStreamHistory} ||
+            throw(ArgumentError("invalid detached ionization stream checkpoint phase"))
+        history, nothing
     else
         history isa _IonizingESProductReplay{T} &&
             snapshot.product_uses isa typeof(product_stock.uses) ||
             throw(ArgumentError("invalid detached neutral product checkpoint phase"))
-        (; product_stock, history, uses = snapshot.product_uses)
+        nothing, (
+            stock = product_stock,
+            available = history.available,
+            uses = snapshot.product_uses,
+            last_bath_work = history.last_bath_work,
+            bath_work = history.bath_work,
+        )
     end
     impact = st.impact_recoil
     impact_phase = if impact === nothing
@@ -751,13 +759,13 @@ function _restore_checkpoint_state!(
         impact.batch_rng_before = impact_phase.batch_rng_before
     end
     if product_phase === nothing
-        st.stream_history = history
+        st.stream_history = stream_phase
     else
-        stock, feedback = product_phase.product_stock, product_phase.history
-        stock.available = feedback.available
+        stock = product_phase.stock
+        stock.available = product_phase.available
         stock.uses = product_phase.uses
-        stock.last_bath_work = feedback.last_bath_work
-        stock.bath_work = feedback.bath_work
+        stock.last_bath_work = product_phase.last_bath_work
+        stock.bath_work = product_phase.bath_work
     end
     if elastic !== nothing
         copy!(elastic.rng, source.elastic_rng)

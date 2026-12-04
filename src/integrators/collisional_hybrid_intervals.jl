@@ -85,7 +85,7 @@ function _collisional_interval_candidate(
     extend = !isempty(runs) && isequal(last(runs).dt, dt)
     count = extend ? Base.checked_add(last(runs).count, 1) : 1
     extend || sizehint!(runs, Base.checked_add(length(runs), 1); shrink = false)
-    return (record = record, run = (dt = dt, count = count), extend = extend)
+    return (history = history, record = record, run = (dt = dt, count = count), extend = extend)
 end
 
 _collisional_interval_snapshot(::Nothing) = nothing
@@ -122,8 +122,9 @@ _collisional_empty_intervals(::Nothing) = nothing
 _collisional_empty_intervals(::_CollisionalHybridIntervals{T}) where {T} =
     _CollisionalHybridRun{T}[]
 
-_collisional_publish_interval!(::Nothing, candidate) = nothing
-function _collisional_publish_interval!(history::_CollisionalHybridIntervals, candidate)
+_collisional_publish_interval!(::Nothing) = nothing
+function _collisional_publish_interval!(candidate)
+    history = candidate.history
     if candidate.extend
         history.runs[end] = candidate.run
     else
