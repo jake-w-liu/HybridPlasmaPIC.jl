@@ -89,11 +89,10 @@ _yee_ten_moment_relaxation_setting(law::_YeeTenMomentGyrotropization{<:Real}) =
     (electron_gyrotropization_rate = law.rate,)
 _yee_ten_moment_relaxation_setting(law::_YeeTenMomentGyrotropization{<:NamedTuple}) =
     (electron_gyrotropization_law = law.rate,)
-_yee_ten_moment_relaxation_setting(law::_YeeTenMomentCombinedRelaxation) =
-    merge(
-        _yee_ten_moment_relaxation_setting(law.isotropization),
-        _yee_ten_moment_relaxation_setting(law.gyrotropization),
-    )
+_yee_ten_moment_relaxation_setting(law::_YeeTenMomentCombinedRelaxation) = merge(
+    _yee_ten_moment_relaxation_setting(law.isotropization),
+    _yee_ten_moment_relaxation_setting(law.gyrotropization),
+)
 
 _yee_ten_moment_source_policy(::Real) = :cayley_positive_rational_isotropization
 _yee_ten_moment_source_policy(::NamedTuple) = :cayley_density_temperature_isotropization_v1
@@ -407,16 +406,8 @@ function _yee_ten_moment_source_row!(
     P = map(_exact_rational, (xx, yy, zz, xy, xz, yz))
     trace = _yee_tensor_trace(P)
     rotated = no_rotation ? P : _yee_ten_moment_rotate(P, B, scale)
-    updated = _yee_ten_moment_relaxed_pressure(
-        retention,
-        P,
-        rotated,
-        B,
-        trace,
-        density,
-        no_rotation,
-        T,
-    )
+    updated =
+        _yee_ten_moment_relaxed_pressure(retention, P, rotated, B, trace, density, no_rotation, T)
     _yee_tensor_trace(updated) == trace ||
         error("exact ten-moment pressure source did not preserve its trace")
     return _yee_tensor_store!(dest, i, updated, "ten-moment pressure after the source update", T)
