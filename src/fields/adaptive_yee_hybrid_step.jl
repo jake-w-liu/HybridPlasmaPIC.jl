@@ -322,6 +322,23 @@ function adaptive_yee_hybrid_step(
     ions::AbstractVector,
     ion_charge_density,
     dt::_AycScalar;
+    electron_pressure = nothing,
+    kwargs...,
+) where {T}
+    coefficient = _ayhy_pressure_coefficient(electron_pressure)
+    return _ayhy_step(
+        operator, coupling, magnetic, ions, ion_charge_density, dt, coefficient; kwargs...,
+    )
+end
+
+function _ayhy_step(
+    operator::AdaptiveYeeHallInduction{T},
+    coupling::AdaptiveYeeCoupling{T},
+    magnetic::AbstractVector,
+    ions::AbstractVector,
+    ion_charge_density,
+    dt::_AycScalar,
+    pressure_input;
     edge_atol::_AycScalar,
     face_atol::_AycScalar,
     position_atol::_AycScalar,
@@ -329,7 +346,6 @@ function adaptive_yee_hybrid_step(
     max_iterations::Integer,
     max_orbit_iterations::Integer,
     leaf_joule_work::Bool = false,
-    electron_pressure = nothing,
 ) where {T}
     _amv_mode(T)
     _ayhy_require_complex(operator, coupling)
@@ -356,10 +372,9 @@ function adaptive_yee_hybrid_step(
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
-    pressure_coefficient = _ayhy_pressure_coefficient(electron_pressure)
-    pressure_coefficient === nothing || operator._resistivity === nothing ||
+    pressure_input === nothing || operator._resistivity === nothing ||
         throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
-    pressure = _ayhy_pressure_form(coupling, density, pressure_coefficient)
+    pressure = _ayhy_pressure_form(coupling, density, pressure_input)
     input = _ayhy_ions(coupling, ions, T)
     electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))
     if iszero(h)

@@ -58,7 +58,7 @@ The initial snapshot has zero deposits and no predecessor.
 
 Set `electron_pressure=κ` with a finite positive coefficient to enable
 `p = κ n²/2` in normalized charge-density units. This option uses ideal
-Hall and `AdaptiveYeePathIonDensity` on a fixed periodic hierarchy. It
+Hall and `AdaptiveYeePathIonDensity` on a periodic hierarchy. It
 uses its own electron energy. Omit the separate heat reservoir,
 diffusion and power source. An exact zero coefficient selects the
 original pressureless step.
@@ -69,7 +69,8 @@ each local nodal lift. The same weights integrate the fixed background
 into its nodal charge `Qbgᵥ`. At each endpoint, the actual deposited
 live charge supplies `nᵥ = (Qᵥ+Qbgᵥ)/Vᵥ`. Both endpoint densities must
 be positive. The Hall normalization continues to use its independently
-assembled positive leaf path density.
+assembled positive leaf path density. The persistent model reuses the
+exact nodal volumes and background charge on the accepted hierarchy.
 
 The pressure contribution to the synchronized edge-field target is the
 negative gradient of `κ*(n_before+n_after)/2`. Its exact curl and its
@@ -85,11 +86,7 @@ energy, with the same field and orbit residual-work terms.
 The detached snapshot's `electron_pressure` record includes the exact
 gradient cochain, before and after electron energies, pressure target
 work on the ions and the total coupled energy change. Initialization
-computes stationary electron energy from the loaded charge. Remeshing
-this policy requires an additional signed mesh-work term because the
-lumped pressure energy can change when the same ions are deposited on
-different nodal volumes. This policy therefore admits fixed-hierarchy
-advance and restart.
+computes stationary electron energy from the loaded charge.
 
 ## Electron heat diffusion
 
@@ -339,6 +336,17 @@ The next accepted positive step starts on the replacement mesh and replaces this
 history with its own physical receipt. Neither the remesh nor a failed
 advance changes the physical clock.
 
+With barotropic pressure, the replacement hierarchy rebuilds the nodal
+volumes and background charge and redeposits the same ions. A target with
+nonpositive total nodal density rejects the remesh. The difference
+`U_new-U_old` in the exact barotropic electron energy is the signed
+electron mesh work. No pressure impulse or physical compression occurs
+during the remesh. The latest before/after energies and difference are
+in `last_regrid.electron_pressure`. The cumulative `pressure_mesh_work`
+telescopes back to the physical origin, and `coupled_mesh_work` is the
+sum of magnetic and electron mesh work. The snapshot also retains
+`last_physical_electron_pressure` from the original hierarchy.
+
 ## Checkpoint and continuation
 
 `save_checkpoint(path, model)` uses the package's atomic raw checkpoint
@@ -408,11 +416,16 @@ the diffusion stencil on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted
 reservoir before replacing any part of the target.
 
-Barotropic pressure uses schema 37 for raw and archive checkpoints.
+Barotropic pressure uses schema 37 for fixed-phase raw and archive checkpoints.
 The restore target must supply the same coefficient, hierarchy and
 path-density background. Replay rebuilds the pressure form from the
 original geometry and repeats the accepted coupled step from the
 stored predecessor, including the pressure cochain and electron work.
+For a pending remesh, schema 38 retains the schema-37 origin, ordered
+replacement hierarchies, latest electron mesh-work report and cumulative
+electron mesh work. Replay redeposits stationary charge and rebuilds the
+pressure form on each hierarchy. Load verifies all mesh work before
+publishing the final phase.
 
 ## Qualification
 
@@ -435,7 +448,10 @@ For barotropic pressure, check a uniform-density zero gradient and a
 nonuniform winding trajectory across a refinement interface. Independently
 integrate the nodal basis volumes and compare the exact pressure work
 to the electron energy change. Exercise the represented electric residual,
-nonpositive-density rejection, failed-step rollback and raw and archive replay.
+nonpositive-density rejection and failed-step rollback. Compare
+refinement and coarsening with direct nodal-volume and pressure-energy
+calculations. Check telescoping work, a tampered pressure mesh ledger,
+and raw and archive continuation across several pending remeshes.
 
 Resistive qualification is pending. Check analytic uniform-mode damping,
 a two-leaf weighted Gram assembly with a zero-resistivity region, the

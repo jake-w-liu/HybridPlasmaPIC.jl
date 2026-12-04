@@ -15,11 +15,16 @@ const _AdaptiveYeePressureReceipt = @NamedTuple{
     coupled_energy_change::_CompositeQ,
 }
 
-struct _AdaptiveYeeBarotropicPressure
+struct _AdaptiveYeeBarotropicPressure{T<:Union{Float32,Float64}}
     coefficient::_CompositeQ
+    topology::AdaptiveYeeTopology{T}
+    background::Vector{_CompositeQ}
     volumes::Vector{_CompositeQ}
     background_charge::Vector{_CompositeQ}
 end
+
+_ayhy_pressure_setting(::Nothing) = nothing
+_ayhy_pressure_setting(form::_AdaptiveYeeBarotropicPressure) = form.coefficient
 
 function _ayhy_pressure_coefficient(value)
     value === nothing && return nothing
@@ -29,6 +34,14 @@ function _ayhy_pressure_coefficient(value)
 end
 
 _ayhy_pressure_form(coupling, background, ::Nothing) = nothing
+function _ayhy_pressure_form(coupling, background, form::_AdaptiveYeeBarotropicPressure)
+    background isa _AdaptiveYeePathBackground &&
+        form.topology === coupling.topology &&
+        form.background == background.values ||
+        throw(ArgumentError("adaptive Yee pressure form differs from the current geometry or background"))
+    return form
+end
+
 function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
     background isa _AdaptiveYeePathBackground ||
         throw(ArgumentError("adaptive Yee barotropic pressure requires path ion density"))
@@ -54,7 +67,9 @@ function _ayhy_pressure_form(coupling, background, coefficient::_CompositeQ)
         sum(volumes) == sum(topology.cell_volumes) &&
         sum(charge) == _ayh_dot(background.values, topology.cell_volumes) ||
         throw(ArgumentError("adaptive Yee pressure nodal volumes or background do not close"))
-    return _AdaptiveYeeBarotropicPressure(coefficient, volumes, charge)
+    return _AdaptiveYeeBarotropicPressure(
+        coefficient, topology, copy(background.values), volumes, charge,
+    )
 end
 
 _ayhy_pressure_exchange(::Nothing, topology, current) = nothing
