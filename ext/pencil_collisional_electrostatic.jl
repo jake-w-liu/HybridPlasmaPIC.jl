@@ -6,6 +6,7 @@ mutable struct DistributedCollisionalElectrostaticPIC{T,S,P,R,L,G}
     const identities::Vector{Tuple{T,T}}
     const charge_rtol::T
     const dt::T
+    const step_policy::Symbol
     const coulomb_log::L
     const log_binding::L
     const epsilon0::T
@@ -19,6 +20,7 @@ mutable struct DistributedCollisionalElectrostaticPIC{T,S,P,R,L,G}
     phase::Symbol
     source_time::T
     source_count::Int
+    source_elapsed::Rational{BigInt}
     collision_epoch::UInt64
 end
 
@@ -64,6 +66,8 @@ function _pencil_ces_binding(
     st.g === inner.g || throw(ArgumentError("distributed collisional ES grid is fixed"))
     (!values || st.phase in (:uninitialized, :ready)) ||
         throw(ArgumentError("invalid distributed collisional ES phase"))
+    st.step_policy in (:fixed, :variable) ||
+        throw(ArgumentError("distributed collisional ES step policy differs"))
     _pencil_es_storage(inner)
     _pencil_es_species(inner, species; bound = true, values, factors = values)
     length(species) == length(st.species) == length(st.identities) ||
@@ -124,6 +128,47 @@ function _pencil_ces_binding(
     return nothing
 end
 
+function _pencil_ces_validate_elapsed(
+    st::DistributedCollisionalElectrostaticPIC{T},
+    elapsed,
+    time,
+    count,
+    interval,
+) where {T}
+    Q = HybridPlasmaPIC._exact_rational
+    elapsed isa Rational{BigInt} &&
+        0 < denominator(elapsed) <= denominator(Q(nextfloat(zero(T)))) &&
+        ispow2(denominator(elapsed)) &&
+        isequal(time, HybridPlasmaPIC._from_exact(T, elapsed)) ||
+        throw(ArgumentError("distributed collisional ES exact time differs from its public clock"))
+    if iszero(count)
+        iszero(elapsed) ||
+            throw(ArgumentError("unstepped distributed collisional ES requires zero exact time"))
+        return nothing
+    end
+    minimum = 2 * floatmin(T)
+    minimum <= interval <= st.dt ||
+        throw(ArgumentError("distributed collisional ES last interval is outside its resolved cap"))
+    before = elapsed - Q(interval)
+    (count - 1) * Q(minimum) <= before <= (count - 1) * Q(st.dt) &&
+        HybridPlasmaPIC._from_exact(T, before) < time ||
+        throw(ArgumentError("distributed collisional ES last exact interval or source count differs"))
+    return nothing
+end
+
+function _pencil_ces_next_clock(st::DistributedCollisionalElectrostaticPIC{T}, h::T) where {T}
+    if st.step_policy === :fixed
+        isequal(h, st.dt) || throw(ArgumentError("distributed collisional ES uses its fixed dt"))
+        time, count = HybridPlasmaPIC._validated_step_clock(st.source_time, st.source_count, h)
+        return time, count, st.source_elapsed
+    end
+    0 < h <= st.dt || throw(ArgumentError("distributed collisional ES interval exceeds its dt cap"))
+    elapsed = st.source_elapsed + HybridPlasmaPIC._exact_rational(h)
+    time = HybridPlasmaPIC._from_exact(T, elapsed)
+    isfinite(time) || throw(ArgumentError("distributed collisional ES time is not representable"))
+    return time, Base.checked_add(st.source_count, 1), elapsed
+end
+
 function _pencil_ces_boundary(st)
     inner = st.inner
     st.phase === :ready && inner.initialized[] ||
@@ -132,8 +177,18 @@ function _pencil_ces_boundary(st)
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] || throw(
         ArgumentError("distributed collisional ES source ledger differs from its inner clock"),
     )
-    (inner.step[] == 0 || isequal(inner.last_dt[], st.dt)) ||
-        throw(ArgumentError("distributed collisional ES carried interval differs from fixed dt"))
+    if st.step_policy === :variable
+        _pencil_ces_validate_elapsed(
+            st,
+            st.source_elapsed,
+            st.source_time,
+            st.source_count,
+            inner.last_dt[],
+        )
+    else
+        (inner.step[] == 0 || isequal(inner.last_dt[], st.dt)) ||
+            throw(ArgumentError("distributed collisional ES carried interval differs from fixed dt"))
+    end
     _finite_vector_magnitude(inner.E)
     _finite_magnitude(inner.rho)
     return nothing
@@ -143,6 +198,7 @@ function _pencil_ces_config(st)
     return (
         _pencil_es_bound_config(st.inner; allow_tsc = true),
         st.dt,
+        st.step_policy,
         st.coulomb_log,
         st.epsilon0,
         st.weight_to_number,
@@ -164,6 +220,9 @@ function _pencil_ces_agreement(
         _pencil_ces_binding(st, species; values)
         ready && _pencil_ces_boundary(st)
         clock = ready ? (st.phase, st.source_time, st.source_count, st.collision_epoch) : ()
+        if ready && st.step_policy === :variable
+            clock = (clock..., st.inner.last_dt[], st.source_elapsed)
+        end
         epoch = initializing ? _pencil_collision_next_epoch(st) : zero(UInt64)
         (_pencil_ces_config(st), clock, epoch)
     end
@@ -171,9 +230,12 @@ end
 
 """
     distributed_collisional_electrostatic_pic(inner, species; dt, rng=nothing, collision_seed=nothing,
-        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3)
+        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed)
 
-Collective fixed-step 3D actual-pencil ES/Coulomb composition. The inner
+Collective 3D actual-pencil ES/Coulomb composition. Use `step_policy=:variable`
+to accept positive resolved intervals up to `dt`. Each accepted interval is
+the duration of both the field map and its endpoint Coulomb source.
+The default requires a fixed interval. The inner
 field model may use CIC or TSC. Positive-weight particles still collide in
 their canonical periodic floor cell on the migrated owner. Uses all-mobile
 ordinary Vector species, zero background, physical neutrality and explicit
@@ -195,6 +257,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
     epsilon0,
     weight_to_number,
     u_floor = 1e-3,
+    step_policy = :fixed,
 ) where {T}
     context = "Distributed collisional ES construction"
     _pencil_es_agreement(inner, species, context; ready = false, allow_tsc = true)
@@ -218,6 +281,8 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
             context,
             HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
         )
+        step_policy isa Symbol && step_policy in (:fixed, :variable) ||
+            throw(ArgumentError("distributed collisional ES step policy must be :fixed or :variable"))
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
         ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
         isequal(ep, ns) ||
@@ -229,7 +294,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
         _pencil_collision_configuration(inner, (species, rng), (coulomb_log,))
         logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
         stream = _pencil_collision_stream_config(rng, seed)
-        (h, ep, ns, uf, logs, seed, stream, HybridPlasmaPIC._collisional_runtime())
+        (h, ep, ns, uf, logs, seed, stream, HybridPlasmaPIC._collisional_runtime(), step_policy)
     end
     return HybridPlasmaPIC._mpi_collective_stage(
         inner.g.fft.comm,
@@ -246,6 +311,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
             copy(inner._species_scalars),
             inner.charge_rtol,
             h,
+            parameters[9]::Symbol,
             logs,
             copy(logs),
             ep,
@@ -259,6 +325,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
             :uninitialized,
             zero(T),
             0,
+            zero(Rational{BigInt}),
             zero(UInt64),
         )
         _pencil_ces_binding(st, species)
@@ -271,10 +338,11 @@ function HybridPlasmaPIC.init!(st::DistributedCollisionalElectrostaticPIC{T}, sp
     return _pencil_collision_operation(st, context) do
         _, _, next_epoch =
             _pencil_ces_agreement(st, species, context; ready = false, initializing = true)
-        initial_time, initial_count = zero(T), 0
+        initial_time, initial_count, initial_elapsed = zero(T), 0, zero(Rational{BigInt})
         HybridPlasmaPIC.init_espic!(st.inner, species)
         st.source_time = initial_time
         st.source_count = initial_count
+        st.source_elapsed = initial_elapsed
         st.collision_epoch = next_epoch
         st.phase = :ready
         st
@@ -285,31 +353,26 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalElectrostaticPIC{T}, sp
     context = "Distributed collisional ES step"
     return _pencil_collision_operation(st, context) do
         _pencil_ces_agreement(st, species, context)
-        h, next_time, next_step = _agree_configuration(st.g.fft.comm, context) do
+        h, next_time, next_step, next_elapsed = _agree_configuration(st.g.fft.comm, context) do
             dt isa Real || throw(ArgumentError("distributed collisional ES dt must be real"))
-            h = HybridPlasmaPIC._require_resolved_dt(
+            duration = HybridPlasmaPIC._require_resolved_dt(
                 context,
                 HybridPlasmaPIC._validated_nonnegative_dt(T, dt; name = context),
             )
-            HybridPlasmaPIC._particle_stored_zero(h) &&
+            HybridPlasmaPIC._particle_stored_zero(duration) &&
                 !iszero(dt) &&
                 throw(
                     ArgumentError(
                         "nonzero distributed collisional ES dt must not underflow at grid precision",
                     ),
                 )
-            HybridPlasmaPIC._particle_stored_zero(h) ||
-                isequal(h, st.dt) ||
-                throw(ArgumentError("distributed collisional ES uses its fixed dt"))
-            if HybridPlasmaPIC._particle_stored_zero(h)
-                h, st.source_time, st.source_count
-            else
-                time, count =
-                    HybridPlasmaPIC._validated_step_clock(st.source_time, st.source_count, h)
-                time > st.source_time ||
-                    throw(ArgumentError("distributed collisional ES time must advance"))
-                h, time, count
+            if HybridPlasmaPIC._particle_stored_zero(duration)
+                return duration, st.source_time, st.source_count, st.source_elapsed
             end
+            time, count, elapsed = _pencil_ces_next_clock(st, duration)
+            time > st.source_time ||
+                throw(ArgumentError("distributed collisional ES time must advance"))
+            return duration, time, count, elapsed
         end
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "current ownership") do
             _pencil_owned_particles(species, st.g, st.inner._layout)
@@ -363,6 +426,7 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalElectrostaticPIC{T}, sp
         st.inner.primed[] = true
         st.source_time = next_time
         st.source_count = next_step
+        st.source_elapsed = next_elapsed
         st.phase = :ready
         st
     end
@@ -375,9 +439,17 @@ function HybridPlasmaPIC.electrostatic_diagnostics(
     context = "Distributed collisional ES diagnostics"
     return _pencil_collision_operation(st, context) do
         _pencil_ces_agreement(st, species, context)
-        merge(
+        result = merge(
             HybridPlasmaPIC.electrostatic_diagnostics(st.inner, species),
             _pencil_collision_diagnostics(st),
+        )
+        st.step_policy === :fixed && return result
+        return merge(
+            result,
+            (
+                exact_source_time = deepcopy(st.source_elapsed),
+                collision_last_duration = st.inner.last_dt[],
+            ),
         )
     end
 end

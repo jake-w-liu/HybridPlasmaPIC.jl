@@ -600,11 +600,16 @@ function _pencil_collision_checkpoint_common(record, st, expected, ::Type{T}) wh
         record.time,
         record.step,
     )
-    isequal(record.source_time, record.time) &&
-        record.source_count == record.step &&
-        (record.step == 0 || isequal(record.last_dt, st.dt)) || throw(
-        ArgumentError("Pencil collisional PIC checkpoint source ledger or fixed interval differs"),
-    )
+    isequal(record.source_time, record.time) && record.source_count == record.step ||
+        throw(ArgumentError("Pencil collisional PIC checkpoint source ledger differs"))
+    return _pencil_collision_checkpoint_clock(st, record)
+end
+
+_pencil_collision_checkpoint_clock(st, record) = _pencil_collision_checkpoint_fixed_clock(st, record)
+
+function _pencil_collision_checkpoint_fixed_clock(st, record)
+    (record.step == 0 || isequal(record.last_dt, st.dt)) ||
+        throw(ArgumentError("Pencil collisional PIC checkpoint fixed interval differs"))
     if st.collision_seed !== nothing
         replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, record.source_count)
         isequal(replayed, record.source_time) ||
