@@ -123,9 +123,25 @@ findings on both Julia versions. A second run confirmed that the pressure
 receipt finding was gone and that the remaining report came from an inferred
 `Nothing` reaching the inverse transform's `BigInt` assertion. The corrected
 path admits all three factors as a typed tuple before starting any inverse
-transform. The existing compiler caps still apply. Direct extreme-range
-acceptance remains open.
+transform. Both Julia versions passed all 286 source checks at that
+revision. Julia 1.12.7 reported 85 compiler findings, and 1.13.4 reported
+75, with zero package-located findings on each. The formatter produced
+an empty patch. Direct extreme-range acceptance remains open.
 [First findings](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47240806545) · [Pressure repair retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47241510857) · [Current inverse retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47243899523).
+
+The next source batch adds first-drift capture to the bounded Yee open
+particle policy. An opposite-plate arrival shares the ordinary capture
+clock, limits its current to the exact live duration, and retains both
+receipts under its birth ID. Schema 15 replays the path and checks the
+newborn slot and wall data. Direct current, work and continuation checks
+remain open. [Bounded PEC inflow](YEE_TERMINAL_CAPTURE.md#prescribed-opening-inflow-on-the-pec-faces).
+
+Adaptive Yee field-aligned electron heat uses exact leaf averages of the
+accepted Hall magnetic field and paired translated overlaps. The geometry
+evaluation cancels a shared volume factor before computing each direction.
+Schemas 39–41 bind the positive heat update and regrid replay. Uniform-field
+comparison, mixed-leaf transport, restart and cost measurements remain open.
+[Adaptive electron heat](ADAPTIVE_YEE_HYBRID_PIC.md).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
