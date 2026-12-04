@@ -88,9 +88,12 @@ smoke. Its temporary branch was retired and the commit was archived.
 [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718) · [Minimum-Julia compiler gate](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47209557718/job/144622979411).
 The repaired source preflight passed all 286 existing assertions on
 Julia 1.12.7 and 1.13.4. JET reported 84 and 75 findings respectively,
-with zero package-located reports on each runtime. The repaired batch
-requires normal full qualification before publication.
-[Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279064) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47220531102/job/144661279545).
+with zero package-located reports on each runtime. The repaired revision
+`5d05412a` passed all 41 jobs in the full matrix and was fast-forwarded
+to local and GitHub `main`. The completed qualification branch was retired.
+A separate execution of the full workflow was dispatched against the same
+published `main` revision.
+[Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239161524).
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
@@ -142,10 +145,11 @@ primary selection, Jacobi draws and the latest birth phase in schemas
 15/16. Both scalar and CM-tabulated cross sections use the same batch
 replay. The finite-mass Yee tensor source
 adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
-external heat binds the base-cell power profile through remesh. Fixed-
-mesh adaptive Yee Hall also stages barotropic pressure with path density.
-Schema 37 replays the exact work pairing between the integrated ion
-current and the change in nodal electron energy.
+external heat binds the base-cell power profile through remesh.
+Adaptive Yee Hall also stages barotropic pressure with path density.
+Schema 37 replays the physical ion–electron work pair and schema 38
+replays signed electron mesh work separately from magnetic mesh work.
+The pressure form is cached between physical steps on the same hierarchy.
 The quasineutral electric solver writes its eliminated tail into the
 result storage and still checks each original electric row. Hosted
 qualification and measured costs remain open.
@@ -435,8 +439,9 @@ The workspace root also contains the audit evidence and reference directories.
 The separate linked paper worktree was relocated intact into
 `.research-worktree-archive/`. The relocation is recorded in
 `workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
-HybridPlasmaPIC has one local branch, `main`. Two temporary GitHub
-branches carry the full candidate and focused source qualification.
+HybridPlasmaPIC has one local branch, `main`. The qualification branch
+was retired after publication of `5d05412a`. The temporary source branch
+retains focused qualification for the next implementation batch.
 The superseded qualifier `7b5a6695` was retired after all its jobs
 finished, and its exact tip remains archived. Three original annulus,
 orthotropic dielectric and radiating EMPIC worker checkouts were removed
