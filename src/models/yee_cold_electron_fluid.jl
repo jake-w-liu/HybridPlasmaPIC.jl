@@ -245,8 +245,9 @@ function YeeColdElectronFluid(
     relaxation = if iszero(gyrotropization_rate)
         isotropization_rate
     else
-        _yee_ten_moment_relaxation_inactive(isotropization_rate) ||
-            throw(ArgumentError("choose isotropization or gyrotropization for ten-moment pressure"))
+        _yee_ten_moment_relaxation_inactive(isotropization_rate) || throw(
+            ArgumentError("choose isotropization or gyrotropization for ten-moment pressure"),
+        )
         _YeeTenMomentGyrotropization(gyrotropization_rate)
     end
     conduction = if _yee_conductivity_inactive(conductivity)
@@ -286,8 +287,7 @@ function YeeColdElectronFluid(
     )
     kinetic_ions = _yee_fluid_ions(g, mobile_ions, ion_shape)
     tensor =
-        ten_moment ? _yee_ten_moment_workspace(n, relaxation, conduction === nothing, T) :
-        nothing
+        ten_moment ? _yee_ten_moment_workspace(n, relaxation, conduction === nothing, T) : nothing
     return YeeColdElectronFluid(
         g,
         Tuple(ions),

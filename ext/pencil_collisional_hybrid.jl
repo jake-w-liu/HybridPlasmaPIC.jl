@@ -27,9 +27,12 @@ end
 function _pencil_chy_physics(inner, ::Type{T}) where {T}
     p = inner.physics
     p.closure isa HybridPlasmaPIC.IsothermalElectrons{T} &&
-        inner._pressure === nothing && inner._antenna === nothing &&
+        inner._pressure === nothing &&
+        inner._antenna === nothing &&
         all(iszero, (p.η, p.ηH, p.de2)) || throw(
-        ArgumentError("distributed collisional hybrid requires ideal isothermal electrons without an antenna"),
+        ArgumentError(
+            "distributed collisional hybrid requires ideal isothermal electrons without an antenna",
+        ),
     )
     return nothing
 end

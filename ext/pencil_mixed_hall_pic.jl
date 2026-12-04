@@ -1,9 +1,7 @@
 const _MIXED_PENCIL_PIC = "Distributed mixed Hall PIC"
 
-const _MixedPencilHeatPhase = @NamedTuple{
-    elapsed::Rational{BigInt},
-    cumulative::HybridPlasmaPIC._OpenHallBathLedger,
-}
+const _MixedPencilHeatPhase =
+    @NamedTuple{elapsed::Rational{BigInt}, cumulative::HybridPlasmaPIC._OpenHallBathLedger}
 
 struct _MixedPencilPICState{T,F,P,R,H}
     time::T
@@ -34,7 +32,11 @@ _mixed_pencil_directional_ledger(heat) = HybridPlasmaPIC._OpenHallBathLedger(
 
 _mixed_pencil_next_heat(::Nothing, field, reservoir_phase, thermal, op) = nothing
 function _mixed_pencil_next_heat(
-    heat::_MixedPencilHeatPhase, field, reservoir_phase, thermal::_MixedPencilThermalWork, op,
+    heat::_MixedPencilHeatPhase,
+    field,
+    reservoir_phase,
+    thermal::_MixedPencilThermalWork,
+    op,
 )
     last = _mixed_pencil_directional_ledger(field.thermal.boundary_heat)
     proposed = (
@@ -43,7 +45,11 @@ function _mixed_pencil_next_heat(
     )
     _mixed_pencil_heat_opening(proposed, reservoir_phase)
     _mixed_pencil_validate_heat_ledger(
-        proposed.cumulative, thermal.bath_faces, proposed.elapsed, op, zero(proposed.elapsed);
+        proposed.cumulative,
+        thermal.bath_faces,
+        proposed.elapsed,
+        op,
+        zero(proposed.elapsed);
         stage_split = false,
     )
     return proposed
@@ -249,11 +255,19 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         _MIXED_PENCIL_PIC,
         "initial publication",
     ) do
-        heat_phase = _mixed_pencil_affine_heat(work.thermal) ?
-                     (elapsed = zero(Rational{BigInt}), cumulative = HybridPlasmaPIC._OpenHallBathLedger()) :
-                     nothing
+        heat_phase =
+            _mixed_pencil_affine_heat(work.thermal) ?
+            (elapsed = zero(Rational{BigInt}), cumulative = HybridPlasmaPIC._OpenHallBathLedger()) :
+            nothing
         snapshot = _MixedPencilPICState(
-            zero(T), 0, fields, particles, totals, reservoir_phase, nothing, heat_phase,
+            zero(T),
+            0,
+            fields,
+            particles,
+            totals,
+            reservoir_phase,
+            nothing,
+            heat_phase,
         )
         _DistributedMixedHallPIC(
             op,
@@ -462,7 +476,17 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     f = old.fields
     pressure = pe === nothing ? nothing : (out = pe, input = f.pe)
     field = _mixed_pencil_advance!(
-        B, f.B, f.n, f.ui, physics, op, work, h, sim.settings, pressure, source_time,
+        B,
+        f.B,
+        f.n,
+        f.ui,
+        physics,
+        op,
+        work,
+        h,
+        sim.settings,
+        pressure,
+        source_time,
     )
     force = _mixed_pencil_hall_electric!(B, f.n, f.ui, physics, op, work.sat.hall; pressure = pe)
     gathered = _mixed_pencil_gather_particles(op, old.species, sim.layout, force.E, B; shape)
@@ -483,7 +507,8 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
     totals, report = _mixed_pencil_pic_receipt(transport, moved, old, field, injection, op)
     reservoir_phase = plan === nothing ? nothing : plan.phase
     next = HybridPlasmaPIC._mpi_collective_stage(op.comm, _MIXED_PENCIL_PIC, "step publication") do
-        heat_phase = _mixed_pencil_next_heat(old.heat_phase, field, reservoir_phase, work.thermal, op)
+        heat_phase =
+            _mixed_pencil_next_heat(old.heat_phase, field, reservoir_phase, work.thermal, op)
         _MixedPencilPICState(time, step, fields, moved, totals, reservoir_phase, report, heat_phase)
     end
     sim.state[] = next

@@ -326,8 +326,9 @@ function _ayhym_initial_heat(operator, profile)
 end
 
 function _ayhym_power_density(value)
-    value isa _AycScalar && isfinite(value) && value >= 0 ||
-        throw(ArgumentError("adaptive Yee external heat power density must be finite and nonnegative"))
+    value isa _AycScalar && isfinite(value) && value >= 0 || throw(
+        ArgumentError("adaptive Yee external heat power density must be finite and nonnegative"),
+    )
     return _exact_rational(value)
 end
 

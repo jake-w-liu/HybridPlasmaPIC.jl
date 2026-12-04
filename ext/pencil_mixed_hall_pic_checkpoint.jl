@@ -33,9 +33,7 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             ArgumentError("mixed Hall checkpoint requires grid-precision evolving electrons"),
         )
         inflow = _mixed_pencil_inflow_pressure(thermal.faces, T)
-        bath = HybridPlasmaPIC._open_hall_bath_faces(
-            thermal.bath_faces, T; allow_affine = true,
-        )
+        bath = HybridPlasmaPIC._open_hall_bath_faces(thermal.bath_faces, T; allow_affine = true)
         conductivity =
             thermal.conduction === nothing ? nothing : thermal.conduction.conductivity
         isequal(bath, thermal.bath_faces) &&
@@ -78,7 +76,10 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         )
     end
     _mixed_pencil_affine_heat(thermal) || return base
-    return merge(base, (schema = base.schema + 8, heat_policy = :affine_prescribed_source_time_rk4_v1))
+    return merge(
+        base,
+        (schema = base.schema + 8, heat_policy = :affine_prescribed_source_time_rk4_v1),
+    )
 end
 
 function _mixed_pic_checkpoint_keys(record, required)
@@ -200,9 +201,8 @@ function _mixed_pic_checkpoint_heat_phase(record, reservoir_phase)
     elapsed isa Rational{BigInt} && elapsed >= 0 ||
         throw(ArgumentError("mixed Hall checkpoint needs nonnegative exact affine heat time"))
     HybridPlasmaPIC._open_hall_finite_scalars(elapsed)
-    cumulative = _mixed_pic_checkpoint_ledger(
-        HybridPlasmaPIC._OpenHallBathLedger, record.cumulative,
-    )
+    cumulative =
+        _mixed_pic_checkpoint_ledger(HybridPlasmaPIC._OpenHallBathLedger, record.cumulative)
     phase = (; elapsed, cumulative)
     _mixed_pencil_heat_opening(phase, reservoir_phase)
     return phase
@@ -233,7 +233,12 @@ function _mixed_pic_checkpoint_heat_history(phase, last, opening, faces, op)
     )
     for (receipt, duration) in ((whole, phase.elapsed), (older, opening))
         _mixed_pencil_validate_heat_ledger(
-            receipt, faces, duration, op, zero(duration); stage_split = false,
+            receipt,
+            faces,
+            duration,
+            op,
+            zero(duration);
+            stage_split = false,
         )
     end
     return nothing
@@ -248,8 +253,9 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     h isa typeof(time) && isfinite(h) && 0 < h <= time ||
         throw(ArgumentError("mixed Hall checkpoint needs a positive grid-precision step duration"))
     HybridPlasmaPIC._require_resolved_dt("mixed Hall checkpoint", h)
-    source_time = heat_phase === nothing ? nothing :
-                  _mixed_pic_checkpoint_heat_opening(heat_phase, h, time, step)
+    source_time =
+        heat_phase === nothing ? nothing :
+        _mixed_pic_checkpoint_heat_opening(heat_phase, h, time, step)
     Q = Rational{BigInt}
     before, after = data.magnetic_energy_before, data.magnetic_energy_after
     before isa Q && after isa Q && before >= 0 && after >= 0 ||
@@ -285,7 +291,11 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     if heat_phase !== nothing && source_time !== nothing
         last = _mixed_pencil_directional_ledger(thermal.boundary_heat)
         _mixed_pic_checkpoint_heat_history(
-            heat_phase, last, source_time, thermal_work.bath_faces, sim.op,
+            heat_phase,
+            last,
+            source_time,
+            thermal_work.bath_faces,
+            sim.op,
         )
     end
     return merge(staged, (; thermal))
@@ -312,8 +322,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         )
         phase
     end
-    heat_phase = affine ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) :
-                 nothing
+    heat_phase =
+        affine ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) : nothing
     if iszero(step)
         isequal(time, zero(T)) && record.report === nothing || throw(
             ArgumentError("mixed Hall checkpoint step zero must have zero time and no report"),
@@ -721,8 +731,9 @@ function HybridPlasmaPIC.save_mpi_checkpoint(dir, sim::_DistributedMixedHallPIC)
             )
             sim.reservoir === nothing ||
                 (wire = merge(wire, (; reservoir_phase = state.reservoir_phase)))
-            state.heat_phase === nothing ||
-                (wire = merge(wire, (; heat_phase = _mixed_pic_checkpoint_wire(state.heat_phase))))
+            state.heat_phase === nothing || (
+                wire = merge(wire, (; heat_phase = _mixed_pic_checkpoint_wire(state.heat_phase)))
+            )
             (wire,)
         end,
     )

@@ -103,12 +103,20 @@ function _ionizing_es_replay_impact(
         weight = e.weight[pe]
         isequal(weight, e.weight[row]) &&
             isequal(weight, i.weight[pi]) &&
-            all(d -> isequal(e.x[d][row], e.x[d][pe]), 1:D) ||
-            throw(ArgumentError("impact recoil primary and birth pair do not share weight and position"))
+            all(d -> isequal(e.x[d][row], e.x[d][pe]), 1:D) || throw(
+            ArgumentError("impact recoil primary and birth pair do not share weight and position"),
+        )
         outcome, receipt = _ionizing_es_impact_outcome(impact.frame, witness, me, mi, st.E_iz)
         isequal(outcome.primary, ntuple(c -> e.v[c][row], 3)) ||
             throw(ArgumentError("impact recoil primary velocity differs from original operands"))
-        _record_ionization_cooling!(cooling, witness.incoming, outcome.primary, me, weight, impact.frame.drift)
+        _record_ionization_cooling!(
+            cooling,
+            witness.incoming,
+            outcome.primary,
+            me,
+            weight,
+            impact.frame.drift,
+        )
         w = Q(weight)
         exchange = _ionizing_es_impact_combine(+, exchange, _ionizing_es_impact_scale(receipt, w))
         secondary, ion = map(Q, outcome.secondary), map(Q, outcome.ion)
@@ -122,8 +130,5 @@ function _ionizing_es_replay_impact(
         cooling.kinetic_loss == saved.last.kinetic_loss &&
         cooling.recoil == saved.last.recoil ||
         throw(ArgumentError("impact recoil latest receipts differ from replay"))
-    return (
-        outcomes = outcomes,
-        reference = (energy = newborn_energy, momentum = newborn_momentum),
-    )
+    return (outcomes = outcomes, reference = (energy = newborn_energy, momentum = newborn_momentum))
 end

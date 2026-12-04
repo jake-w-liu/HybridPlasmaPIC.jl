@@ -346,7 +346,15 @@ mutable struct IonizingElectrostaticPIC{
         initial_counts::NTuple{2,Int},
         initial_nextid::UInt64,
     ) where {
-        D,T,S<:ElectrostaticPIC{D,T},P,R,E,C,X,F<:Union{Nothing,_IonizingESProductStock{T}},
+        D,
+        T,
+        S<:ElectrostaticPIC{D,T},
+        P,
+        R,
+        E,
+        C,
+        X,
+        F<:Union{Nothing,_IonizingESProductStock{T}},
         I<:Union{Nothing,_IonizingESImpactRecoil{T}},
     }
         empty = _zero_ionizing_es_exchange()
@@ -1178,10 +1186,9 @@ function _ionizing_es_react!(
     _espic_collection_fields!(es, work.staged)
     field_rounding = _ionizing_es_field_energy(work.E, es.g) - old_field
     newborns = (newborn_e, newborn_i)
-    phase_reference = impact_work === nothing ? stock : (
-        energy = _kinetic_energy_rational(newborns),
-        momentum = _momentum_rational(newborns),
-    )
+    phase_reference =
+        impact_work === nothing ? stock :
+        (energy = _kinetic_energy_rational(newborns), momentum = _momentum_rational(newborns))
     _resize_espic_particle_workspaces!(es, nb)
     for newborn in newborns
         _prime_ionizing_es_births!(es.Ep, work.E, es.g, newborn, h)
@@ -1470,9 +1477,16 @@ function electrostatic_diagnostics(st::IonizingElectrostaticPIC, species::Abstra
         end
         impact = st.impact_recoil
         if impact !== nothing
-            return merge(diagnostic, (
-                impact_recoil = _ionizing_es_impact_diagnostics(st, impact, diagnostic.neutral_remaining),
-            ))
+            return merge(
+                diagnostic,
+                (
+                    impact_recoil = _ionizing_es_impact_diagnostics(
+                        st,
+                        impact,
+                        diagnostic.neutral_remaining,
+                    ),
+                ),
+            )
         end
         _ionizing_es_moving(st) || return diagnostic
         remaining = _ionizing_es_bulk(st, diagnostic.neutral_remaining)

@@ -421,8 +421,16 @@ function _ayhym_fixed_checkpoint_candidate(
         saved.schema_version === schema_version &&
         saved.policy === policy ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint schema or policy differs"))
-    expected =
-        _ayhym_configuration(operator, coupling, density, dt, controls; heating, diffusion, external_heat)
+    expected = _ayhym_configuration(
+        operator,
+        coupling,
+        density,
+        dt,
+        controls;
+        heating,
+        diffusion,
+        external_heat,
+    )
     typeof(saved.configuration) === typeof(expected) && isequal(saved.configuration, expected) ||
         throw(ArgumentError("adaptive Yee hybrid checkpoint configuration differs"))
     phase = saved.phase

@@ -433,8 +433,9 @@ function _validate_ionizing_es_checkpoint(
     end
     _exact_float_sum(view(e.weight, last_e)) == s.last.neutral ||
         throw(ArgumentError("ionizing ES last neutral debit differs from saved birth weights"))
-    replay = impact === nothing ? nothing :
-             _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i)
+    replay =
+        impact === nothing ? nothing :
+        _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i)
     if s.last.events > 0
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
@@ -456,7 +457,8 @@ function _validate_ionizing_es_checkpoint(
             newborns,
             velocity,
         )
-        phase = _ionizing_es_birth_phase(newborns, replay === nothing ? last_stock : replay.reference)
+        phase =
+            _ionizing_es_birth_phase(newborns, replay === nothing ? last_stock : replay.reference)
         phase.energy == s.last.birth_phase_energy &&
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))

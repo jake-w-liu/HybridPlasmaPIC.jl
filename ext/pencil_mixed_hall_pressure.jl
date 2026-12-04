@@ -55,7 +55,8 @@ _mixed_pencil_robin(faces::Tuple) = any(HybridPlasmaPIC._open_hall_robin_heat, f
 _mixed_pencil_affine_heat(::Nothing) = false
 _mixed_pencil_affine_heat(faces::Tuple) = any(HybridPlasmaPIC._open_hall_affine_heat, faces)
 _mixed_pencil_affine_heat(w::_MixedPencilThermalWork) = _mixed_pencil_affine_heat(w.bath_faces)
-_mixed_pencil_directional_heat(faces) = _mixed_pencil_robin(faces) || _mixed_pencil_affine_heat(faces)
+_mixed_pencil_directional_heat(faces) =
+    _mixed_pencil_robin(faces) || _mixed_pencil_affine_heat(faces)
 
 function _mixed_pencil_conductivity(
     op::DistributedMixedShockOperators{D,T},
@@ -819,13 +820,16 @@ function _mixed_pencil_validate_heat_ledger(
     area = prod(exact, Base.tail(op.dx)) * op.transverse_count
     measure = duration * area
     if iszero(duration)
-        all(iszero, (
-            ledger.inward...,
-            ledger.outward...,
-            ledger.represented_inward...,
-            ledger.ideal_joint_entropy,
-            ledger.represented_joint_entropy,
-        )) || throw(ArgumentError("mixed Hall heat cannot accrue on an empty interval"))
+        all(
+            iszero,
+            (
+                ledger.inward...,
+                ledger.outward...,
+                ledger.represented_inward...,
+                ledger.ideal_joint_entropy,
+                ledger.represented_joint_entropy,
+            ),
+        ) || throw(ArgumentError("mixed Hall heat cannot accrue on an empty interval"))
     end
     for side = 1:2
         face = faces[side]
@@ -842,11 +846,17 @@ function _mixed_pencil_validate_heat_ledger(
             net = measure * (first + last) / 2
             # The signed affine integral is exact over any partition.
             # Only the latest single RK4 interval has a replayable sign split.
-            directional = !stage_split || outward ==
-                          area * HybridPlasmaPIC._open_hall_affine_outward_quadrature(
-                flux, source_time, duration, 1,
-            )
-            outward - inward == net && directional &&
+            directional =
+                !stage_split ||
+                outward ==
+                area * HybridPlasmaPIC._open_hall_affine_outward_quadrature(
+                    flux,
+                    source_time,
+                    duration,
+                    1,
+                )
+            outward - inward == net &&
+                directional &&
                 (first < 0 || last < 0 || (iszero(inward) && represented <= 0)) &&
                 (first > 0 || last > 0 || (iszero(outward) && represented >= 0))
         elseif HybridPlasmaPIC._open_hall_prescribed_heat(face)

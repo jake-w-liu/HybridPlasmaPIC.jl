@@ -1430,9 +1430,10 @@ function _ionize_mcc_batch!(
     @inbounds for (k, p) in enumerate(born)
         velocity = (evx[p], evy[p], evz[p])
         target_frame = _ionization_event_frame(frame, k)
-        cooled = outcomes === nothing ?
-                 _ionization_primary_after(target_frame, velocity, me, Eiz, ionization_speed) :
-                 outcomes[k].primary
+        cooled =
+            outcomes === nothing ?
+            _ionization_primary_after(target_frame, velocity, me, Eiz, ionization_speed) :
+            outcomes[k].primary
         _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p], target_frame)
         evx[p], evy[p], evz[p] = cooled
     end
