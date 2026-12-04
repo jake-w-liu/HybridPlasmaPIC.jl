@@ -295,30 +295,33 @@ function _tah_equilibrium_bracket(axis, coordinate, label)
     return i, (coordinate - axis[i]) / (axis[i+1] - axis[i])
 end
 
-function _tah_equilibrium_toroidal_profile(F)
-    F isa Real && return _tah_equilibrium_number(F, "annular equilibrium F")
-    F isa NamedTuple && length(F) == 2 && hasproperty(F, :psi) && hasproperty(F, :values) ||
-        throw(ArgumentError("annular equilibrium F requires a scalar or a (psi, values) table"))
-    axis, order = _tah_equilibrium_axis(F.psi, "annular equilibrium F flux axis")
-    F.values isa AbstractVector && length(F.values) == length(axis) ||
-        throw(DimensionMismatch("annular equilibrium F requires one value per flux ordinate"))
-    Base.require_one_based_indexing(F.values)
-    values =
-        _CompositeQ[_tah_equilibrium_number(F.values[i], "annular equilibrium F") for i in order]
+function _tah_equilibrium_profile(profile, label)
+    profile isa NamedTuple &&
+        length(profile) == 2 &&
+        hasproperty(profile, :psi) &&
+        hasproperty(profile, :values) ||
+        throw(ArgumentError("annular equilibrium $label requires a (psi, values) table"))
+    axis, order = _tah_equilibrium_axis(profile.psi, "annular equilibrium $label flux axis")
+    profile.values isa AbstractVector && length(profile.values) == length(axis) ||
+        throw(DimensionMismatch("annular equilibrium $label requires one value per flux ordinate"))
+    Base.require_one_based_indexing(profile.values)
+    values = _CompositeQ[
+        _tah_equilibrium_number(profile.values[i], "annular equilibrium $label") for i in order
+    ]
     return (axis = axis, values = values)
 end
 
-_tah_equilibrium_F(F::_CompositeQ, psi) = F
-function _tah_equilibrium_F(F, psi)
-    i, f = _tah_equilibrium_bracket(F.axis, psi, "toroidal F flux")
-    return (1 - f) * F.values[i] + f * F.values[i+1]
+_tah_equilibrium_value(value::_CompositeQ, psi, label) = value
+function _tah_equilibrium_value(profile, psi, label)
+    i, f = _tah_equilibrium_bracket(profile.axis, psi, label)
+    return (1 - f) * profile.values[i] + f * profile.values[i+1]
 end
 
 function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
     equilibrium isa NamedTuple &&
-        length(equilibrium) == 4 &&
+        length(equilibrium) == 4 + hasproperty(equilibrium, :pressure) &&
         all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) ||
-        throw(ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F"))
+        throw(ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F with optional pressure"))
     R, R_order = _tah_equilibrium_axis(equilibrium.R, "annular equilibrium R axis")
     Z, Z_order = _tah_equilibrium_axis(equilibrium.Z, "annular equilibrium Z axis")
     first(R) >= 0 || throw(ArgumentError("annular equilibrium R ordinates must be nonnegative"))
@@ -329,7 +332,18 @@ function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
     table = _CompositeQ[
         _tah_equilibrium_number(input[i, j], "annular poloidal flux") for i in R_order, j in Z_order
     ]
-    F = _tah_equilibrium_toroidal_profile(equilibrium.F)
+    toroidal_profile = equilibrium.F
+    F = toroidal_profile isa Real ?
+        _tah_equilibrium_number(toroidal_profile, "annular equilibrium F") :
+        _tah_equilibrium_profile(toroidal_profile, "F")
+    pressure_profile = if hasproperty(equilibrium, :pressure)
+        profile = _tah_equilibrium_profile(equilibrium.pressure, "electron pressure")
+        all(>=(0), profile.values) ||
+            throw(ArgumentError("annular equilibrium electron pressure must be nonnegative"))
+        profile
+    else
+        nothing
+    end
     Q = _exact_rational
     psi, toroidal = similar(mesh.R, _CompositeQ), similar(mesh.R, _CompositeQ)
     for J in CartesianIndices(psi)
@@ -341,13 +355,13 @@ function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
         lower = (1 - x) * table[a, b] + x * table[a+1, b]
         upper = (1 - x) * table[a, b+1] + x * table[a+1, b+1]
         psi[J] = (1 - y) * lower + y * upper
-        toroidal[J] = _tah_equilibrium_F(F, psi[J])
+        toroidal[J] = _tah_equilibrium_value(F, psi[J], "toroidal F flux")
     end
-    return psi, toroidal
+    return psi, toroidal, pressure_profile
 end
 
-function _tah_axisymmetric_equilibrium_flux(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
-    psi, toroidal = _tah_equilibrium_flux_samples(mesh, equilibrium)
+function _tah_axisymmetric_equilibrium_seed(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
+    psi, toroidal, pressure_profile = _tah_equilibrium_flux_samples(mesh, equilibrium)
     Q = _exact_rational
     minimum_psi, maximum_psi = extrema(psi)
     span = maximum_psi - minimum_psi
@@ -395,5 +409,19 @@ function _tah_axisymmetric_equilibrium_flux(mesh::ToroidalAnnulusGrid{T}, equili
             beta[c][i, j, k] = flux[c]
         end
     end
-    return beta
+    pressure = if pressure_profile === nothing
+        nothing
+    else
+        field = Array{T,3}(undef, mesh.n)
+        for J in CartesianIndices(psi)
+            i, j = Tuple(J)
+            p = _tah_equilibrium_value(pressure_profile, psi[J], "electron pressure flux")
+            stored = _tah_round(T, p, "annular imported electron pressure"; preserve_nonzero = true)
+            for k = 1:mesh.n[3]
+                field[i, j, k] = stored
+            end
+        end
+        field
+    end
+    return (; beta, pressure)
 end
