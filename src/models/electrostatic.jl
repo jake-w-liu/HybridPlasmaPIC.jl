@@ -142,6 +142,17 @@ function _spectral_norm2(k::NTuple{D,T}) where {D,T}
     return total, lost || !isfinite(total)
 end
 _spectral_exact_complex(z::Complex) = complex(_exact_rational(real(z)), _exact_rational(imag(z)))
+function _spectral_exact_projected_coefficients(
+    a::NTuple{D,Complex{Rational{BigInt}}},
+    k::NTuple{D,Rational{BigInt}},
+    source::Complex{Rational{BigInt}},
+    divisor::Rational{BigInt},
+) where {D}
+    k2 = sum(x -> x * x, k)
+    defect = source / divisor - im * sum(k[d] * a[d] for d = 1:D)
+    return map((ad, kd) -> ad - im * kd * defect / k2, a, k)
+end
+
 function _spectral_exact_projection(
     a::NTuple{D,Complex{T}},
     k::NTuple{D,T},
@@ -152,15 +163,13 @@ function _spectral_exact_projection(
     iszero(source) && all(iszero, a) && return a
     kr = map(_exact_rational, k)
     ar = map(_spectral_exact_complex, a)
-    k2 = sum(x -> x * x, kr)
     # Source/divisor and the original components remain unrounded until the
     # complete longitudinal correction is formed. In particular, dt is not
     # consumed by an overflowing/underflowing target before reaching here.
-    defect =
-        _spectral_exact_complex(source) / _exact_rational(divisor) -
-        im * sum(kr[d] * ar[d] for d = 1:D)
-    return map(ar, kr) do ad, kd
-        result = ad - im * kd * defect / k2
+    projected = _spectral_exact_projected_coefficients(
+        ar, kr, _spectral_exact_complex(source), _exact_rational(divisor),
+    )
+    return map(projected) do result
         complex(_from_exact(T, real(result)), _from_exact(T, imag(result)))
     end
 end

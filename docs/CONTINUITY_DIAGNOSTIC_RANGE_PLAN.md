@@ -4,7 +4,10 @@ Revision-scoped implementation record. The pre-edit findings and candidate
 acceptance states below are historical; see the [audit tracker](DEEP_DEBUG_TRACKER.md)
 for current integration and remaining work.
 
-Recorded status: diagnostic range repair verified on Julia 1.12.7 and 1.13.1. Current correction, Poisson/Gauss transform range and severe FFT cancellation accuracy remain open.
+The diagnostic range repair passed qualification on Julia 1.12.7 and 1.13.1.
+General EMPIC now has a bounded current range recovery path pending hosted
+qualification. General inverse denominator handling, Poisson/Gauss transform
+range and severe FFT cancellation accuracy remain open.
 
 - **Mode:** Repair. Complete the existing public `charge_conservation_residual` expression on selected range-sensitive finite inputs, retaining its ordinary implementation and FFTW accuracy model.
 - **Requirement and acceptance criteria:** Both EMPIC1D and general EMPIC D1–3 must evaluate the represented-mode `max(abs(Δrho + dt*div(J)))/max(abs(Δrho))` (or denominator1 when represented Δrho is zero) without first requiring the density difference, intermediate Fourier coefficients, inverse butterflies, standalone divergence, timestep product, or numerator/denominator maxima to fit in T. All original finite rho/J/dt operands survive until composition. True DC charge drift stays visible; only non-DC all-null effective wavevectors are excluded. Exact integer-root DFT witnesses cover both signs, finite and zero residuals, M±tiny bands, cancellation, all axes, coupled components, and finite ratios of unrepresentable maxima. Existing ordinary return values and allocations must remain measured-equivalent; exceptional costs and limits must be recorded. No claim of an exact arbitrary-grid DFT or complete PIC005 closure.
@@ -175,7 +178,43 @@ the two planned FFT-call replacements. Logs and executable commands are in
 Validation 20 and severe cancellation accuracy remain separate open findings.
 
 
-## Current-transform follow-up on Julia 1.13.2
+## Bounded current projection range recovery
+
+General `EMPIC{D}` selects an exceptional path when the raw current, density
+subtraction or projected spectrum reaches the FFT range guard. It rebuilds
+`Δρ = ρ_after − ρ_before` from the original stored endpoints and transforms the
+raw current and density difference in dyadic bands. The shared longitudinal
+projector takes the signed source `−Δρ̂` and the represented step `dt`, so each
+effective nonzero wavevector satisfies `i k · Ĵ = −Δρ̂/dt` before inverse
+rounding. The recovered DC current is the exact sum of the raw current. Only
+non-DC all-null effective wavevectors are zeroed. Modes with some zero
+wavevector components keep their transverse current.
+
+Each inverse component is admitted if the largest odd denominator factor
+already present in its spectrum is divisible by every other odd factor there.
+After multiplication by that factor the spectrum is dyadic. The grid's
+normalized inverse supplies `1/N`, and division by the odd factor restores
+physical units before the final conversion to the field precision. This
+construction retains every bit of each admitted projected coefficient without
+building a least common multiple of unrelated denominators.
+
+The existing native FFT and modal order stays in use for ordinary data and
+when that bounded denominator condition fails. The completed current is copied
+only after every inverse succeeds. A metered attempt counts each FFT it
+actually executes, including occupied recovery bands and any native FFTs used
+before recovery was selected. Existing collection and implicit acceptance
+rules still govern publication of their staged steps. The specialized
+`EMPIC1D` current path is unchanged.
+
+The dyadic bands use FFTW and retain its within-band rounding error. The
+independent arbitrary-grid cancellation cases below remain open. Hosted
+qualification of this source should check exact small integer-root DFT
+witnesses for both signs, density subtraction and inverse overflow, DC and
+all-null or mixed Nyquist modes, unsupported denominator fallback, ordinary
+bitwise equivalence, and metered staged rollback. The ordinary and exceptional
+cost of this path has yet to be measured.
+
+## Historical current-transform follow-up on Julia 1.13.2
 
 The actual pushed `6ad7276` source still reproduces the separate current
 materialization defects on Julia 1.13.2. The unchanged exact integer-root probe
@@ -352,13 +391,10 @@ terminal exit 1). Relative errors become 0.83265/0.79167/0.52439 and
 effects and is not a repair. Evidence: `coupling.jl`, `coupling{112,1132}.log`
 and `coupling{112,1132}.toml` in the same artifact directory.
 
-The prototype remains unmerged. Next work needs an independently checked
-forward-transform accuracy/error policy before claiming arbitrary-grid current
-acceptance. Keep the six failing cases and their target unchanged. Any eventual
-production projection must factor and reuse the unrounded algebra of
-`_spectral_exact_projection` in `src/models/electrostatic.jl`, whose current
-wrapper rounds modal components to T; directly calling that wrapper would
-materialize coefficients before the complete inverse expression.
+The conditioning prototype remains isolated. The bounded production range
+path above factors and reuses the unrounded projector. The six failing cases
+and their unchanged target still require an independently checked transform
+accuracy or error policy before claiming arbitrary-grid current acceptance.
 
 ### Integer enclosure experiment
 
@@ -409,6 +445,6 @@ Frozen sources, raw logs and per-case comparisons:
 `/tmp/hybrid-current-scalable-v2/{algorithm,check,resources,edges_threads}.jl`,
 `verification.json` and `initial-hashes.json`. Algorithm SHA256:
 `224b98ce1b0b9acaf1f8319ba5f846cb3786cabdc16405a3f2c0ab867bc30854`.
-Production dispatch, general overflow-boundary and precision-exhaustion policy,
-larger-prime cost, canonical projection factoring and solver integration remain
-open. The current materialization repair is still unmerged.
+A production path for the enclosure algorithm still needs dispatch, general
+overflow and precision-exhaustion decisions, a larger-prime cost policy, and
+solver integration.
