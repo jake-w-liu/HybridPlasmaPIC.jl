@@ -288,9 +288,9 @@ function _tah_equilibrium_axis(values, label)
     return axis, order
 end
 
-function _tah_equilibrium_bracket(axis, coordinate, label)
+function _tah_equilibrium_bracket(axis, coordinate, label, what = "node")
     first(axis) <= coordinate <= last(axis) ||
-        throw(ArgumentError("annular equilibrium node is outside the imported $label domain"))
+        throw(ArgumentError("annular equilibrium $what is outside the imported $label domain"))
     i = min(searchsortedlast(axis, coordinate), length(axis) - 1)
     return i, (coordinate - axis[i]) / (axis[i+1] - axis[i])
 end
@@ -311,13 +311,15 @@ function _tah_equilibrium_profile(profile, label)
     return (axis = axis, values = values)
 end
 
-_tah_equilibrium_value(value::_CompositeQ, psi, label) = value
-function _tah_equilibrium_value(profile, psi, label)
-    i, f = _tah_equilibrium_bracket(profile.axis, psi, label)
+_tah_equilibrium_value(value::_CompositeQ, psi, label, what = "node") = value
+function _tah_equilibrium_value(profile, psi, label, what = "node")
+    i, f = _tah_equilibrium_bracket(profile.axis, psi, label, what)
     return (1 - f) * profile.values[i] + f * profile.values[i+1]
 end
 
-function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
+# Parse and admit an imported axisymmetric table once. Only the exact
+# rational samples are retained; the mesh is not needed for admission.
+function _tah_equilibrium_table(equilibrium)
     equilibrium isa NamedTuple &&
         length(equilibrium) == 4 + hasproperty(equilibrium, :pressure) &&
         all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) || throw(
@@ -346,21 +348,43 @@ function _tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium
     else
         nothing
     end
+    return (; R, Z, psi = table, F, pressure = pressure_profile)
+end
+
+# Exact bilinear flux at one represented cylindrical sample. `what` names the
+# sampled object (a mesh node or a load marker) in an uncovered-domain error.
+function _tah_equilibrium_psi(equilibrium, R, Z, what = "node")
+    a, x = _tah_equilibrium_bracket(equilibrium.R, R, "R", what)
+    b, y = _tah_equilibrium_bracket(equilibrium.Z, Z, "Z", what)
+    table = equilibrium.psi
+    lower = (1 - x) * table[a, b] + x * table[a+1, b]
+    upper = (1 - x) * table[a, b+1] + x * table[a+1, b+1]
+    return (1 - y) * lower + y * upper
+end
+
+# The represented physical height Z = kappa*r*sin(theta) of a node or marker,
+# from its represented radius and poloidal sine.
+_tah_equilibrium_height(::Type{T}, elongation, radius, sine, what) where {T} = _tah_round(
+    T,
+    _exact_rational(elongation) * _exact_rational(radius) * _exact_rational(sine),
+    "annular equilibrium $what Z",
+)
+
+function _tah_equilibrium_node_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
     Q = _exact_rational
     psi, toroidal = similar(mesh.R, _CompositeQ), similar(mesh.R, _CompositeQ)
     for J in CartesianIndices(psi)
         i, j = Tuple(J)
-        sine = Q(_tah_poloidal(mesh, j)[1])
-        z = _tah_round(T, Q(mesh.elongation) * Q(mesh.r[i]) * sine, "annular equilibrium node Z")
-        a, x = _tah_equilibrium_bracket(R, Q(mesh.R[J]), "R")
-        b, y = _tah_equilibrium_bracket(Z, Q(z), "Z")
-        lower = (1 - x) * table[a, b] + x * table[a+1, b]
-        upper = (1 - x) * table[a, b+1] + x * table[a+1, b+1]
-        psi[J] = (1 - y) * lower + y * upper
-        toroidal[J] = _tah_equilibrium_value(F, psi[J], "toroidal F flux")
+        sine = _tah_poloidal(mesh, j)[1]
+        z = _tah_equilibrium_height(T, mesh.elongation, mesh.r[i], sine, "node")
+        psi[J] = _tah_equilibrium_psi(equilibrium, Q(mesh.R[J]), Q(z))
+        toroidal[J] = _tah_equilibrium_value(equilibrium.F, psi[J], "toroidal F flux")
     end
-    return psi, toroidal, pressure_profile
+    return psi, toroidal, equilibrium.pressure
 end
+
+_tah_equilibrium_flux_samples(mesh::ToroidalAnnulusGrid, equilibrium) =
+    _tah_equilibrium_node_samples(mesh, _tah_equilibrium_table(equilibrium))
 
 function _tah_axisymmetric_equilibrium_seed(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
     psi, toroidal, pressure_profile = _tah_equilibrium_flux_samples(mesh, equilibrium)
@@ -427,4 +451,152 @@ function _tah_axisymmetric_equilibrium_seed(mesh::ToroidalAnnulusGrid{T}, equili
         field
     end
     return (; beta, pressure)
+end
+
+# Ion number density N(psi_star) of the canonical load. A constant density
+# ignores the label; `:edge_constant` clamps it onto the tabulated interval.
+function _tah_canonical_density(profile, label, exterior, what)
+    profile isa _CompositeQ && return profile
+    if exterior === :edge_constant
+        label = clamp(label, first(profile.axis), last(profile.axis))
+    end
+    return _tah_equilibrium_value(profile, label, "ion density flux", what)
+end
+
+"""
+    load_toroidal_annulus_canonical!(population, mesh; equilibrium,
+        ion_density, ion_temperature, electron_temperature,
+        particles_per_cell=(1,1,1), density_exterior=:strict) -> electron_pressure
+
+Load one classical ion population with the canonical Maxwellian
+`f = N(psi_star) * (m/(2*pi*Ti))^(3/2) * exp(-m*|v|^2/(2*Ti))` in the imported
+axisymmetric field `B = grad(psi) × grad(phi) + F*grad(phi)`, where
+`psi_star = P_phi/q = psi(R,Z) + (m/q)*(x*v_y - y*v_x)`. Both `P_phi` and the
+kinetic energy are invariants of a static axisymmetric magnetic field with
+zero electric field, so `f` is a Vlasov steady state of that field alone.
+
+`equilibrium` is the table admitted by the constructor's
+`axisymmetric_equilibrium` (`R`, `Z`, `psi`, `F`, optional `pressure`); the
+whole table is validated, and the annular nodes must also cover `F`. Only
+`psi` is sampled here, bilinearly at each marker's represented `(R, Z)`.
+`ion_density` is a finite positive number or a `(psi=labels, values=N)` table
+of nonnegative values. With `density_exterior=:edge_constant` labels outside
+the table take its end values; the default `:strict` rejects them.
+
+Each quiet logical subcell point carries 27 markers. The three-node
+Gauss–Hermite speeds `(-1,0,1)*sqrt(3*Ti/m)` with weights `(1,4,1)/6` act along
+the local `(e_R, e_phi, e_Z)` frame; stored Cartesian velocities are rounded
+once and come in exact opposite pairs. Each weight is `N(psi_star)` times the
+physical subcell volume and the quadrature weight, rounded once. The returned
+detached array is `q*Te*n_i` at every node, with `n_i` the same quadrature of
+`N` at the node's exact flux label and major radius; use it as `pe0`. All
+admission, coverage and rounding checks precede publication; IDs and tags are
+kept. Coupled force balance with the Ohm field is a measurement, not assigned.
+"""
+function load_toroidal_annulus_canonical!(
+    p::ParticleSet{3,T},
+    mesh::ToroidalAnnulusGrid{T};
+    equilibrium,
+    ion_density,
+    ion_temperature,
+    electron_temperature,
+    particles_per_cell = (1, 1, 1),
+    density_exterior = :strict,
+) where {T}
+    layout = _tah_load_setup(p, mesh, particles_per_cell, 27)
+    density_exterior === :strict ||
+        density_exterior === :edge_constant ||
+        throw(ArgumentError("annular density_exterior must be :strict or :edge_constant"))
+    Ti = _tah_initial_scalar("annular ion_temperature", ion_temperature, T; positive = true)
+    Te = _tah_initial_scalar("annular electron_temperature", electron_temperature, T)
+    Te >= 0 || throw(ArgumentError("annular electron_temperature must be nonnegative"))
+    Q = _exact_rational
+    profile = if ion_density isa Real
+        Q(_tah_initial_scalar("annular ion_density", ion_density, T; positive = true))
+    else
+        table = _tah_equilibrium_profile(ion_density, "ion density")
+        all(>=(0), table.values) ||
+            throw(ArgumentError("annular ion density profile must be nonnegative"))
+        table
+    end
+    imported = _tah_equilibrium_table(equilibrium)
+    node_psi, _, _ = _tah_equilibrium_node_samples(mesh, imported)
+    thermal = _sqrt_from_exact(T, 3 * Q(Ti) / Q(p.m))
+    isfinite(thermal) && thermal > 0 ||
+        throw(ArgumentError("annular thermal quadrature speed must be finite and positive"))
+
+    # Standard-normal three-node Gauss–Hermite rule scaled by the represented
+    # thermal speed; the numerators sum to six, so a product weight sums to 216.
+    numerators = (1, 4, 1)
+    speeds = ntuple(k -> (k - 2) * Q(thermal), 3)
+    gyration = Q(p.m) / Q(p.q)
+    pressure_scale = Q(p.q) * Q(Te)
+    pressure = Array{T,3}(undef, mesh.n)
+    for J in CartesianIndices(node_psi)
+        major = Q(mesh.R[J])
+        # Radial and vertical speeds leave psi_star unchanged; their weights
+        # sum to one, leaving the toroidal-speed quadrature.
+        density = zero(_CompositeQ)
+        for b = 1:3
+            label = node_psi[J] + gyration * major * speeds[b]
+            density +=
+                numerators[b] * _tah_canonical_density(profile, label, density_exterior, "node")
+        end
+        value = _tah_round(
+            T,
+            pressure_scale * density / 6,
+            "annular canonical electron pressure";
+            preserve_nonzero = true,
+        )
+        for k = 1:mesh.n[3]
+            pressure[J[1], J[2], k] = value
+        end
+    end
+
+    count = nparticles(p)
+    positions = ntuple(_ -> Vector{T}(undef, count), 3)
+    velocities = ntuple(_ -> Vector{T}(undef, count), 3)
+    weights = Vector{T}(undef, count)
+    marker = 0
+    _tah_visit_load_points(mesh, layout) do point, geo, volume
+        # The marker flux uses the same represented (R, Z) rule as the nodes.
+        height = _tah_equilibrium_height(T, mesh.elongation, geo.r, geo.trig[1], "marker")
+        flux = _tah_equilibrium_psi(imported, Q(geo.R), Q(height), "marker")
+        sine, cosine = _exact_unit_circle(geo.trig[3], geo.trig[4])
+        position = _tah_cartesian_point(mesh, geo)
+        weight_unit = volume / 216
+        for sample in CartesianIndices((3, 3, 3))
+            a, b, c = Tuple(sample)
+            # Velocity s_a*e_R + s_b*e_phi + s_c*e_Z with e_R=(cos,sin,0) and
+            # e_phi=(-sin,cos,0); nearest rounding is odd, so pairs stay exact.
+            velocity = map(
+                x -> _tah_round(T, x, "annular canonical velocity"; preserve_nonzero = true),
+                (
+                    speeds[a] * cosine - speeds[b] * sine,
+                    speeds[a] * sine + speeds[b] * cosine,
+                    speeds[c],
+                ),
+            )
+            momentum = position[1] * Q(velocity[2]) - position[2] * Q(velocity[1])
+            label = flux + gyration * momentum
+            density = _tah_canonical_density(profile, label, density_exterior, "marker")
+            marker += 1
+            weights[marker] = _tah_round(
+                T,
+                density * weight_unit * (numerators[a] * numerators[b] * numerators[c]),
+                "annular canonical particle weight";
+                preserve_nonzero = true,
+            )
+            for d = 1:3
+                positions[d][marker] = point[d]
+                velocities[d][marker] = velocity[d]
+            end
+        end
+    end
+    for d = 1:3
+        copyto!(p.x[d], positions[d])
+        copyto!(p.v[d], velocities[d])
+    end
+    copyto!(p.weight, weights)
+    return pressure
 end

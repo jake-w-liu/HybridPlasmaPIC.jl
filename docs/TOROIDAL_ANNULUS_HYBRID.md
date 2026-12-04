@@ -150,7 +150,7 @@ particle work use physical velocities and fields. The radial contact
 projects the Ohm field onto the physical normal and uses the same oriented
 area vector to measure outward current, Poynting and enthalpy work.
 
-Cold and rotating loads use the shaped volume. The equilibrium importer
+Cold, rotating and canonical loads use the shaped volume. The equilibrium importer
 samples the physical `Z=kappa*r*sin(theta)`; the poloidal flux still comes
 from the discrete curl of `A_v`. The shaped inverse evaluates admissibility
 using the original Cartesian sample in the elliptical meridian. Rounded
@@ -318,6 +318,65 @@ measured by subsequent validation. The warm distribution also exercises the
 existing particle contact policy. The loader preserves all IDs and tags and
 publishes no changes if the pressure, coordinates, weights or distinct
 thermal velocities exceed the represented domain.
+
+### Canonical finite-temperature load in an imported field
+
+`load_toroidal_annulus_canonical!` loads one classical ion population as a
+function of the canonical toroidal momentum in an imported axisymmetric
+field and returns an independent electron-pressure array for `pe0`. With
+the importer's convention `B = grad(psi) × grad(phi) + F*grad(phi)`, the
+toroidal vector potential is `A_phi = psi/R`, so
+
+```text
+P_phi    = m*R*v_phi + q*psi = m*(x*v_y - y*v_x) + q*psi
+psi_star = P_phi/q = psi(R,Z) + (m/q)*(x*v_y - y*v_x)
+f(x,v)   = N(psi_star) * (m/(2*pi*Ti))^(3/2) * exp(-m*|v|^2/(2*Ti))
+```
+
+In a static axisymmetric magnetic field with `E=0`, `P_phi` and the kinetic
+energy are invariants, so `f` is a Vlasov steady state of that field. To
+leading order in the label shift the moments are `n_i = N(psi)` and
+`n_i*u_phi = (Ti*R/q)*dN/dpsi`, a diamagnetic toroidal flow with no rigid
+rotation. Both hold exactly for the quadrature below while all labels at a
+point lie in one linear segment of `N`; a kink between table segments adds a
+density error of the order of the squared label shift.
+
+`equilibrium` is the same table passed as `axisymmetric_equilibrium` and is
+admitted by the same parser. Only `psi` is sampled. Each marker uses the
+nodes' rule: bilinear interpolation at the represented `R` and
+`Z=kappa*r*sin(theta)`. The table must cover every marker; the extreme
+markers can lie outside the node extents, and an uncovered marker rejects.
+`ion_density` is a positive constant or a `(psi=labels, values=N)` table of
+nonnegative values; `density_exterior=:edge_constant` clamps labels to the
+table ends, so the density remains a function of `P_phi` alone.
+
+Each quiet subcell point carries 27 markers with speeds `(-1,0,1)*sqrt(3*Ti/m)`
+and weights `(1,4,1)/6` along the local `(e_R, e_phi, e_Z)` frame. Stored
+Cartesian velocities are rounded once and come in exact opposite pairs. For
+`N` linear across a point's labels, its stored weights therefore sum to
+`N(psi)` times the physical subcell volume to within their rounding. Each marker's label uses its exact Cartesian
+position, the one used by the mechanical angular-momentum diagnostic. The
+returned pressure is `q*Te*n_i` at every node, with `n_i` the same toroidal
+quadrature of `N` at the node's exact label, major radius and unrounded
+speeds. It is independent of the toroidal turn. Deposited density and this
+seed differ by marker placement and velocity rounding.
+
+```julia
+ions = ParticleSet{3,T}(27*N; q=1, m=1)
+pe0 = load_toroidal_annulus_canonical!(ions, mesh;
+    equilibrium=magnetic_seed, ion_density=(psi=labels, values=density),
+    ion_temperature=0.02, electron_temperature=0.01, particles_per_cell=M)
+simulation = ToroidalAnnulusHybridPIC(mesh, [ions];
+    axisymmetric_equilibrium=magnetic_seed, pe0,
+    pressure_reservoir=(p_inner, p_outer))
+```
+
+The constructor needs `magnetic_seed` without a `pressure` entry when
+`pe0` is supplied. The hybrid Ohm field from electron flow and pressure
+gradient is not zero in general, so `f` is not a coupled equilibrium unless
+the imported field and pressure balance it; force and Grad–Shafranov residuals are
+measurements. The orientation of `psi` follows the importer's `poloidal_sign`.
+Hosted execution of the regression suite is pending.
 
 ## Coupling, pressure and radial contacts
 
@@ -872,7 +931,7 @@ imported references, general nonorthogonal maps/topologies, and distributed
 ownership and device operators.
 
 Source entry points are the [mesh and metric owner](../src/meshes/toroidal_annulus_mesh.jl),
-[cold and rotating loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
+[cold, rotating and canonical loads and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
 [coupling owner](../src/coupling/toroidal_annulus_hybrid_coupling.jl),
 [Cartesian contact query](../src/models/toroidal_annulus_contacts.jl),
 [single-contact specular reflection](../src/models/toroidal_annulus_specular.jl),
