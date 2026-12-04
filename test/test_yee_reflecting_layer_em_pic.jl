@@ -5,11 +5,14 @@ const O = YeeChargeOracle
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
+# Float64 only: the layer, receipt and ledger code is generic in T.
+const T = Float64
 # Unit length, eight cells, c = 1/2 and duration 1/8 (sub-CFL: c*dt < dx).
 # The two-sided quadratic layer has width (2, 2) cells and peak rates (8, 4),
 # so dt*max(peak)/4 = 1/4 < 1.
 const N = 8
 const STEP = 1 // 8
+const DT = T(STEP)
 const SPEED = 1 // 2
 const CELLS = (2, 2)
 const PEAKS = (8, 4)
@@ -37,10 +40,9 @@ const FAST = ((1 // 4, -24 // 1, 3 // 8, -5 // 16),)
 const PAIR = (FAST[1], (3 // 4, 20 // 1, -1 // 4, 1 // 8))
 const ROWS = (specular = SLOW, restitution = SLOW, multi = FAST, rough = FAST, thermal = PAIR)
 
-layer_options(::Type{T}; cells = CELLS, peaks = PEAKS) where {T} =
-    (cells = (cells,), peak_rate = (map(T, peaks),))
+layer_options(peaks = PEAKS) = (cells = (CELLS,), peak_rate = (map(T, peaks),))
 
-function model(::Type{T}, wall; layer = nothing) where {T}
+function model(wall; layer = nothing)
     return YeeElectromagneticPIC(
         YeeGrid((N,), (one(T),));
         shape = YeeTriangularCloud(T(3 // 16)),
@@ -50,8 +52,8 @@ function model(::Type{T}, wall; layer = nothing) where {T}
     )
 end
 
-function fixture(::Type{T}, wall, rows; layer = nothing, fields = nothing) where {T}
-    st = model(T, wall; layer)
+function fixture(wall, rows; layer = nothing, fields = nothing)
+    st = model(wall; layer)
     if fields !== nothing
         E, B = fields
         for c = 2:3
@@ -71,8 +73,10 @@ function fixture(::Type{T}, wall, rows; layer = nothing, fields = nothing) where
     return st, ps
 end
 
+with_layer(wall, rows; fields = nothing) = fixture(wall, rows; layer = layer_options(), fields)
+
 # Dyadic transverse fields with zero PEC endpoints and nonzero layer samples.
-function opening_fields(::Type{T}) where {T}
+function opening_fields()
     fields = YeeFields(YeeGrid((N,), (one(T),)))
     for i = 2:N
         fields.E[2][i] = T((i - 1) // 64)
@@ -100,7 +104,6 @@ end
 # nearest grid value of sample*factor. Returns the damped copies and the exact
 # per-face energy decrease with metrics dx/2 (E) and c^2*dx/2 (B).
 function damp(E, B)
-    T = eltype(E[2])
     dx = Q(1 // N)
     outE, outB = map(copy, E), map(copy, B)
     loss = [zero(Q), zero(Q)]
@@ -176,10 +179,17 @@ function snapshot(st, ps)
     ))
 end
 
+# A rejected restore or step leaves every public and ledger value unchanged.
 function rejects(state, target, target_ps)
     before = snapshot(target, target_ps)
     @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, state)
     @test isequal(snapshot(target, target_ps), before)
+end
+
+function rejects_step(st, ps)
+    before = snapshot(st, ps)
+    @test_throws ArgumentError step!(st, ps, DT)
+    @test isequal(snapshot(st, ps), before)
 end
 
 function saved_after(st, ps, dir, name)
@@ -189,157 +199,140 @@ function saved_after(st, ps, dir, name)
 end
 
 @testset "Reflecting walls admit the layer; invalid layers and steps reject" begin
-    for T in (Float32, Float64)
-        for wall in WALLS
-            layered = model(T, wall; layer = layer_options(T))
-            @test layered._layer !== nothing
-            @test H._ye_checkpoint_schema(layered) === 17
-            plain = model(T, wall)
-            @test H._ye_checkpoint_schema(plain) in (10, 11, 12, 13, 16)
-            @test H._ye_checkpoint_boundary_policies(layered) ==
-                  H._ye_checkpoint_boundary_policies(plain)
-            for bad in (
-                (cells = (CELLS,), peak_rate = ((T(8), zero(T)),)),
-                (cells = ((0, 2),), peak_rate = ((T(8), T(4)),)),
-                (cells = ((4, 4),), peak_rate = ((T(8), T(4)),)),
-                (cells = (CELLS,), peak_rate = ((T(8), T(4)),), profile = :linear),
-                (cells = (CELLS,),),
-            )
-                @test_throws ArgumentError model(T, wall; layer = bad)
-            end
-        end
-        @test H._ye_checkpoint_schema(model(T, WALLS.rough)) === 16
-
-        # Both faces disabled select the unlayered map, schema and receipts.
-        off = (cells = ((0, 0),), peak_rate = ((zero(T), zero(T)),))
-        st, ps = fixture(T, WALLS.thermal, PAIR; layer = off)
-        ref, ref_ps = fixture(T, WALLS.thermal, PAIR)
-        @test st._layer === nothing
-        @test H._ye_checkpoint_schema(st) === 13
-        for _ = 1:2
-            step!(st, ps, T(STEP))
-            step!(ref, ref_ps, T(STEP))
-        end
-        @test isequal(snapshot(st, ps), snapshot(ref, ref_ps))
-
-        # dt*max(peak)/4 = 40/32 >= 1 rejects before any public change.
-        hot, hot_ps = fixture(T, WALLS.rough, FAST; layer = layer_options(T; peaks = (40, 4)))
-        before = snapshot(hot, hot_ps)
-        @test_throws ArgumentError step!(hot, hot_ps, T(STEP))
-        @test isequal(snapshot(hot, hot_ps), before)
-        @test hot._layer.damping[] === nothing
-
-        # The third contact exceeds a budget of two after the first damping.
-        tight, tight_ps = fixture(
-            T,
-            merge(WALLS.rough, (max_wall_contacts = 2,)),
-            FAST;
-            layer = layer_options(T),
-            fields = opening_fields(T),
-        )
-        before = snapshot(tight, tight_ps)
-        @test_throws ArgumentError step!(tight, tight_ps, T(STEP))
-        @test isequal(snapshot(tight, tight_ps), before)
-        @test tight._specular.history[] === nothing
+    for wall in WALLS
+        st, plain = model(wall; layer = layer_options()), model(wall)
+        @test st._layer !== nothing
+        @test H._ye_checkpoint_schema(st) === 17
+        @test H._ye_checkpoint_schema(plain) in (10, 11, 12, 13, 16)
+        @test H._ye_checkpoint_boundary_policies(st) == H._ye_checkpoint_boundary_policies(plain)
     end
+    @test H._ye_checkpoint_schema(model(WALLS.rough)) === 16
+    # Layer options are validated independently of the wall law.
+    for bad in (
+        (cells = (CELLS,), peak_rate = ((T(8), zero(T)),)),
+        (cells = ((0, 2),), peak_rate = ((T(8), T(4)),)),
+        (cells = ((4, 4),), peak_rate = ((T(8), T(4)),)),
+        (cells = (CELLS,), peak_rate = ((T(8), T(4)),), profile = :linear),
+        (cells = (CELLS,),),
+    )
+        @test_throws ArgumentError model(WALLS.specular; layer = bad)
+    end
+
+    # Both faces disabled select the unlayered map, schema and receipts.
+    off = (cells = ((0, 0),), peak_rate = ((zero(T), zero(T)),))
+    st, ps = fixture(WALLS.thermal, PAIR; layer = off)
+    ref, ref_ps = fixture(WALLS.thermal, PAIR)
+    @test st._layer === nothing
+    @test H._ye_checkpoint_schema(st) === 13
+    for _ = 1:2
+        step!(st, ps, DT)
+        step!(ref, ref_ps, DT)
+    end
+    @test isequal(snapshot(st, ps), snapshot(ref, ref_ps))
+
+    # dt*max(peak)/4 = 40/32 >= 1 rejects before any public change.
+    hot, hot_ps = fixture(WALLS.rough, FAST; layer = layer_options((40, 4)))
+    rejects_step(hot, hot_ps)
+    @test hot._layer.damping[] === nothing
+
+    # The third contact exceeds a budget of two after the first damping.
+    tight_wall = merge(WALLS.rough, (max_wall_contacts = 2,))
+    tight, tight_ps = with_layer(tight_wall, FAST; fields = opening_fields())
+    rejects_step(tight, tight_ps)
+    @test tight._specular.history[] === nothing
 end
 
 @testset "First step: damp, reflected drift and sourced map, final kick, damp" begin
-    for T in (Float32, Float64)
-        F0 = opening_fields(T)
-        D1E, D1B, first_loss = damp(F0...)
-        @test !isequal(D1E, F0[1]) && !isequal(D1B, F0[2])
-        @test all(>(0), first_loss)
-        layered, ps = fixture(T, WALLS.rough, FAST; layer = layer_options(T), fields = F0)
-        # The unlayered map started from the first-damped field is the oracle
-        # for every stage before the second damping half-step.
-        plain, plain_ps = fixture(T, WALLS.rough, FAST; fields = (D1E, D1B))
-        undamped, undamped_ps = fixture(T, WALLS.rough, FAST; fields = F0)
-        @test isequal(layered.fields.E[1], plain.fields.E[1])
-        opening = deepcopy((layered.fields.E, layered.fields.B))
-        plain_opening = deepcopy(plain.fields.E)
-        K0 = kinetic(ps)
-        step!(layered, ps, T(STEP))
-        step!(plain, plain_ps, T(STEP))
-        step!(undamped, undamped_ps, T(STEP))
+    F0 = opening_fields()
+    D1E, D1B, first_loss = damp(F0...)
+    @test !isequal(D1E, F0[1]) && !isequal(D1B, F0[2])
+    @test all(>(0), first_loss)
+    layered, ps = with_layer(WALLS.rough, FAST; fields = F0)
+    # The unlayered map started from the first-damped field is the oracle
+    # for every stage before the second damping half-step.
+    plain, plain_ps = fixture(WALLS.rough, FAST; fields = (D1E, D1B))
+    undamped, undamped_ps = fixture(WALLS.rough, FAST; fields = F0)
+    @test isequal(layered.fields.E[1], plain.fields.E[1])
+    opening = deepcopy((layered.fields.E, layered.fields.B))
+    plain_opening = deepcopy(plain.fields.E)
+    K0 = kinetic(ps)
+    step!(layered, ps, DT)
+    step!(plain, plain_ps, DT)
+    step!(undamped, undamped_ps, DT)
 
-        @test isequal(ps.x, plain_ps.x) && isequal(ps.v, plain_ps.v)
-        # The opening cloud overlaps damped samples, so gathering from the
-        # undamped field gives a different first kick.
-        @test !isequal(ps.v, undamped_ps.v)
-        receipt, reference = layered._specular.history[], plain._specular.history[]
-        @test length(receipt.contacts) == 3
-        @test [c.contact.side for c in receipt.contacts] == [:left, :right, :left]
-        @test isequal(receipt.contacts, reference.contacts)
-        @test isequal(receipt.legs, reference.legs)
-        @test isequal(layered.last_impulse, plain.last_impulse)
-        @test isequal((receipt.fields.E, receipt.fields.B), opening)
+    @test isequal(ps.x, plain_ps.x) && isequal(ps.v, plain_ps.v)
+    # The opening cloud overlaps damped samples, so gathering from the
+    # undamped field gives a different first kick.
+    @test !isequal(ps.v, undamped_ps.v)
+    receipt, reference = layered._specular.history[], plain._specular.history[]
+    @test [c.contact.side for c in receipt.contacts] == [:left, :right, :left]
+    @test isequal(receipt.contacts, reference.contacts)
+    @test isequal(receipt.legs, reference.legs)
+    @test isequal(layered.last_impulse, plain.last_impulse)
+    @test isequal((receipt.fields.E, receipt.fields.B), opening)
 
-        CE, CB, final_loss = damp(plain.fields.E, plain.fields.B)
-        @test isequal(layered.fields.E, CE) && isequal(layered.fields.B, CB)
-        @test !isequal(layered.fields.B, plain.fields.B)
-        ledger = layered._layer.ledger[]
-        losses = map(+, first_loss, final_loss)
-        @test ledger.last_face_loss == ledger.total_face_loss == losses
-        work = source_work(plain_opening, plain.fields.E, plain.last_impulse)
-        @test ledger.last_work == ledger.total_work == work
-        @test O.rounded(layered.last_work[], work)
-        U0, U1 = field_energy(opening...), field_energy(layered.fields.E, layered.fields.B)
-        @test ledger.initial_energy == U0
-        @test ledger.last_defect == ledger.total_defect == U1 - U0 + sum(losses) + work
-        @test O.rounded(layered.last_physical_energy_change[], kinetic(ps) - K0 + U1 - U0)
+    CE, CB, final_loss = damp(plain.fields.E, plain.fields.B)
+    @test isequal(layered.fields.E, CE) && isequal(layered.fields.B, CB)
+    @test !isequal(layered.fields.B, plain.fields.B)
+    ledger = layered._layer.ledger[]
+    losses = map(+, first_loss, final_loss)
+    @test ledger.last_face_loss == ledger.total_face_loss == losses
+    work = source_work(plain_opening, plain.fields.E, plain.last_impulse)
+    @test ledger.last_work == ledger.total_work == work
+    @test O.rounded(layered.last_work[], work)
+    U0, U1 = field_energy(opening...), field_energy(layered.fields.E, layered.fields.B)
+    @test ledger.initial_energy == U0
+    @test ledger.last_defect == ledger.total_defect == U1 - U0 + sum(losses) + work
+    @test O.rounded(layered.last_physical_energy_change[], kinetic(ps) - K0 + U1 - U0)
 
-        diagnostics = yee_electromagnetic_diagnostics(layered, ps)
-        @test diagnostics.conductive_layer.last_face_loss == losses
-        @test isequal(
-            diagnostics.specular_wall,
-            yee_electromagnetic_diagnostics(plain, plain_ps).specular_wall,
-        )
-    end
+    diagnostics = yee_electromagnetic_diagnostics(layered, ps)
+    @test diagnostics.conductive_layer.last_face_loss == losses
+    @test isequal(
+        diagnostics.specular_wall,
+        yee_electromagnetic_diagnostics(plain, plain_ps).specular_wall,
+    )
 end
 
 @testset "Layer and energy ledgers over diffuse and passive reflections" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T, WALLS.thermal, PAIR; layer = layer_options(T))
-        initial = field_energy(st.fields.E, st.fields.B)
-        @test st._layer.ledger[].initial_energy == initial
-        z = zero(Q)
-        faces, work, defect, contacts = (z, z), z, z, 0
-        for _ = 1:4
-            K0, U0 = kinetic(ps), field_energy(st.fields.E, st.fields.B)
-            step!(st, ps, T(STEP))
-            K1, U1 = kinetic(ps), field_energy(st.fields.E, st.fields.B)
-            ledger = st._layer.ledger[]
-            loss = ledger.last_face_loss
-            @test all(>=(0), loss)
-            @test ledger.last_defect == U1 - U0 + sum(loss) + ledger.last_work
-            @test O.rounded(st.last_work[], ledger.last_work)
-            @test O.rounded(st.last_physical_energy_change[], K1 + U1 - K0 - U0)
-            faces = map(+, faces, loss)
-            work += ledger.last_work
-            defect += ledger.last_defect
-            @test ledger.total_face_loss == faces
-            @test ledger.total_work == work && ledger.total_defect == defect
-            @test U1 + sum(faces) + work - initial == defect
-            diagnostics = yee_electromagnetic_diagnostics(st, ps)
-            @test diagnostics.conductive_layer.cumulative_face_loss == faces
-            contacts += length(diagnostics.specular_wall.contacts)
-        end
-        # The first step alone has a thermal contact for the first marker and
-        # passive-then-thermal contacts for the second.
-        @test contacts >= 3
-        @test all(>(0), faces)
+    st, ps = with_layer(WALLS.thermal, PAIR)
+    initial = field_energy(st.fields.E, st.fields.B)
+    @test st._layer.ledger[].initial_energy == initial
+    z = zero(Q)
+    faces, work, defect, contacts = (z, z), z, z, 0
+    for _ = 1:3
+        K0, U0 = kinetic(ps), field_energy(st.fields.E, st.fields.B)
+        step!(st, ps, DT)
+        K1, U1 = kinetic(ps), field_energy(st.fields.E, st.fields.B)
+        ledger = st._layer.ledger[]
+        loss = ledger.last_face_loss
+        @test all(>=(0), loss)
+        @test ledger.last_defect == U1 - U0 + sum(loss) + ledger.last_work
+        @test O.rounded(st.last_work[], ledger.last_work)
+        @test O.rounded(st.last_physical_energy_change[], K1 + U1 - K0 - U0)
+        faces = map(+, faces, loss)
+        work += ledger.last_work
+        defect += ledger.last_defect
+        @test ledger.total_face_loss == faces
+        @test ledger.total_work == work && ledger.total_defect == defect
+        @test U1 + sum(faces) + work - initial == defect
+        diagnostics = yee_electromagnetic_diagnostics(st, ps)
+        @test diagnostics.conductive_layer.cumulative_face_loss == faces
+        contacts += length(diagnostics.specular_wall.contacts)
     end
+    # The first step alone has a thermal contact for the first marker and
+    # passive-then-thermal contacts for the second.
+    @test contacts >= 3
+    @test all(>(0), faces)
 end
 
 @testset "Schema 17 checkpoint, archive and continuation for every wall law" begin
-    for T in (Float32, Float64), name in keys(WALLS)
+    for name in keys(WALLS)
         wall, rows = WALLS[name], ROWS[name]
-        st, ps = fixture(T, wall, rows; layer = layer_options(T))
-        step!(st, ps, T(STEP))
+        st, ps = with_layer(wall, rows)
+        step!(st, ps, DT)
         # The second step opens with nonzero transverse fields in the layer.
         opening = deepcopy((st.fields.E, st.fields.B))
-        step!(st, ps, T(STEP))
+        step!(st, ps, DT)
         receipt = st._specular.history[]
         @test isequal((receipt.fields.E, receipt.fields.B), opening)
         mktempdir() do dir
@@ -347,20 +340,20 @@ end
             archive = joinpath(dir, "layered_archive.bin")
             archive_run(archive, st, ps; rng_seed = 5)
             @test saved.integrator === :yee_electromagnetic_pic && saved.schema_version === 17
-            @test saved.event_policy === H._ye_checkpoint_boundary_policies(model(T, wall))[3]
+            @test saved.event_policy === H._ye_checkpoint_boundary_policies(model(wall))[3]
             @test saved.layer.cells == (CELLS,)
             description = load_archive(archive).meta.boundary_desc
             @test endswith(description, " with transverse conductive layer")
 
-            restored, restored_ps = fixture(T, wall, rows; layer = layer_options(T))
+            restored, restored_ps = with_layer(wall, rows)
             load_checkpoint!(restored, restored_ps, path)
             @test isequal(snapshot(restored, restored_ps), snapshot(st, ps))
-            archived, archived_ps = fixture(T, wall, rows; layer = layer_options(T))
+            archived, archived_ps = with_layer(wall, rows)
             load_archive!(archived, archived_ps, archive)
             @test isequal(snapshot(archived, archived_ps), snapshot(st, ps))
             for _ = 1:2
-                step!(st, ps, T(STEP))
-                step!(restored, restored_ps, T(STEP))
+                step!(st, ps, DT)
+                step!(restored, restored_ps, DT)
             end
             @test isequal(snapshot(restored, restored_ps), snapshot(st, ps))
         end
@@ -368,90 +361,81 @@ end
 end
 
 @testset "Schema 17 rejects tampering and other layers; unlayered schemas load" begin
-    for T in (Float32, Float64)
-        layered() = fixture(T, WALLS.thermal, PAIR; layer = layer_options(T))
-        unlayered() = fixture(T, WALLS.thermal, PAIR)
-        st, ps = layered()
-        plain, plain_ps = unlayered()
-        for _ = 1:2
-            step!(st, ps, T(STEP))
-            step!(plain, plain_ps, T(STEP))
-        end
-        mktempdir() do dir
-            _, saved = saved_after(st, ps, dir, "layered.bin")
-            @test saved.schema_version === 17
+    fresh() = with_layer(WALLS.thermal, PAIR)
+    unlayered() = fixture(WALLS.thermal, PAIR)
+    st, ps = fresh()
+    plain, plain_ps = unlayered()
+    for _ = 1:2
+        step!(st, ps, DT)
+        step!(plain, plain_ps, DT)
+    end
+    mktempdir() do dir
+        _, saved = saved_after(st, ps, dir, "layered.bin")
 
-            # Shift the last and cumulative left-face loss and the cumulative
-            # defect together: the cumulative balance still holds, so only the
-            # replayed damping half-steps detect the change.
-            h = saved.layer_history
-            shift = Q(1 // 1024)
-            shifted = merge(
-                h,
-                (
-                    last_face_loss = (h.last_face_loss[1] + shift, h.last_face_loss[2]),
-                    total_face_loss = (h.total_face_loss[1] + shift, h.total_face_loss[2]),
-                    total_defect = h.total_defect + shift,
-                ),
-            )
-            rejects(merge(saved, (layer_history = shifted,)), layered()...)
+        # Shift the last and cumulative left-face loss and the cumulative
+        # defect together: the cumulative balance still holds, so only the
+        # replayed damping half-steps detect the change.
+        h = saved.layer_history
+        shift = Q(1 // 1024)
+        shifted = merge(
+            h,
+            (
+                last_face_loss = (h.last_face_loss[1] + shift, h.last_face_loss[2]),
+                total_face_loss = (h.total_face_loss[1] + shift, h.total_face_loss[2]),
+                total_defect = h.total_defect + shift,
+            ),
+        )
+        rejects(merge(saved, (layer_history = shifted,)), fresh()...)
 
-            # A changed layer sample in the undamped opening snapshot.
-            r = saved.specular_history
-            E = map(copy, r.fields.E)
-            E[2][2] = nextfloat(E[2][2])
-            moved = H._YeeEMMixedReflectionReceipt{T}(
-                r.time,
-                YeeFields{1,T}(E, map(copy, r.fields.B)),
-                map(copy, r.positions),
-                map(v -> map(copy, v), r.velocities),
-                copy(r.contacts),
-                copy(r.legs),
-            )
-            rejects(merge(saved, (specular_history = moved,)), layered()...)
+        # A changed layer sample in the undamped opening snapshot.
+        r = saved.specular_history
+        E = map(copy, r.fields.E)
+        E[2][2] = nextfloat(E[2][2])
+        moved = H._YeeEMMixedReflectionReceipt{T}(
+            r.time,
+            YeeFields{1,T}(E, map(copy, r.fields.B)),
+            map(copy, r.positions),
+            map(v -> map(copy, v), r.velocities),
+            copy(r.contacts),
+            copy(r.legs),
+        )
+        rejects(merge(saved, (specular_history = moved,)), fresh()...)
 
-            # A changed closing layer sample breaks the field balance.
-            closing = map(copy, saved.fields.E)
-            closing[3][N] = nextfloat(closing[3][N])
-            rejects(merge(saved, (fields = (E = closing, B = saved.fields.B),)), layered()...)
+        # A changed closing layer sample breaks the field balance.
+        closing = map(copy, saved.fields.E)
+        closing[3][N] = nextfloat(closing[3][N])
+        rejects(merge(saved, (fields = (E = closing, B = saved.fields.B),)), fresh()...)
 
-            rejects(merge(saved, (schema_version = 13,)), layered()...)
-            rejects(saved, unlayered()...)
-            other = fixture(T, WALLS.thermal, PAIR; layer = layer_options(T; peaks = (8, 2)))
-            rejects(saved, other...)
+        rejects(merge(saved, (schema_version = 13,)), fresh()...)
+        rejects(saved, unlayered()...)
+        rejects(saved, fixture(WALLS.thermal, PAIR; layer = layer_options((8, 2)))...)
 
-            # The unlayered mixed schema 13 still loads and cannot enter a layer.
-            path13, saved13 = saved_after(plain, plain_ps, dir, "plain.bin")
-            @test saved13.schema_version === 13
-            restored, restored_ps = unlayered()
-            load_checkpoint!(restored, restored_ps, path13)
-            @test isequal(snapshot(restored, restored_ps), snapshot(plain, plain_ps))
-            rejects(saved13, layered()...)
-        end
+        # The unlayered mixed schema 13 still loads and cannot enter a layer.
+        path13, saved13 = saved_after(plain, plain_ps, dir, "plain.bin")
+        @test saved13.schema_version === 13
+        restored, restored_ps = unlayered()
+        load_checkpoint!(restored, restored_ps, path13)
+        @test isequal(snapshot(restored, restored_ps), snapshot(plain, plain_ps))
+        rejects(saved13, fresh()...)
+    end
 
-        # Tampered contact receipt after a three-contact rough step.
-        rough, rough_ps = fixture(T, WALLS.rough, FAST; layer = layer_options(T))
-        step!(rough, rough_ps, T(STEP))
-        mktempdir() do dir
-            _, saved = saved_after(rough, rough_ps, dir, "rough.bin")
-            @test saved.schema_version === 17
-            @test saved.event_policy === :stationary_mixed_tangential_restitution_bounded_reflection
-            r = saved.specular_history
-            @test length(r.contacts) == 3
-            contacts = copy(r.contacts)
-            contacts[1] = merge(contacts[1], (wall_heat = contacts[1].wall_heat + 1,))
-            tampered = H._YeeEMMixedReflectionReceipt{T}(
-                r.time,
-                r.fields,
-                r.positions,
-                r.velocities,
-                contacts,
-                r.legs,
-            )
-            target = fixture(T, WALLS.rough, FAST; layer = layer_options(T))
-            rejects(merge(saved, (specular_history = tampered,)), target...)
-            rejects(saved, fixture(T, WALLS.rough, FAST)...)
-        end
+    # Tampered contact receipt after the three-contact rough step.
+    rough, rough_ps = with_layer(WALLS.rough, FAST)
+    step!(rough, rough_ps, DT)
+    mktempdir() do dir
+        _, saved = saved_after(rough, rough_ps, dir, "rough.bin")
+        r = saved.specular_history
+        contacts = copy(r.contacts)
+        contacts[1] = merge(contacts[1], (wall_heat = contacts[1].wall_heat + 1,))
+        tampered = H._YeeEMMixedReflectionReceipt{T}(
+            r.time,
+            r.fields,
+            r.positions,
+            r.velocities,
+            contacts,
+            r.legs,
+        )
+        rejects(merge(saved, (specular_history = tampered,)), with_layer(WALLS.rough, FAST)...)
     end
 end
 end

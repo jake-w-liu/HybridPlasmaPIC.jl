@@ -28,8 +28,6 @@ const Q = Rational{BigInt}
         @test isequal(result, H._isothermal_energy(view(n, :), temperature, dx))
         all(==(8), values(selected)) && break
     end
-    println((selected,))
-    flush(stdout)
     @test selected[true] == 8
     @test selected[false] == 8
 end

@@ -50,7 +50,8 @@ end
     comm = MPI.COMM_WORLD
     rank = MPI.Comm_rank(comm)
     ranks = MPI.Comm_size(comm)
-    for T in (Float32, Float64), n in ((8, 6, 4), (5, 7, 9), (5, 4, 3))
+    # Even (Nyquist) and uneven thin splits in Float64; Float32 repeats the thin grid.
+    for (T, n) in ((Float64, (8, 6, 4)), (Float64, (5, 4, 3)), (Float32, (5, 4, 3)))
         L = (T(2), T(3), T(5))
         g = distributed_fourier_grid(n, L; comm)
         field = distributed_field(g)
@@ -105,7 +106,7 @@ end
             end
         end
     end
-    for T in (Float32, Float64)
+    let T = Float64
         n = (8, 8, 8)
         L = (T(2), T(3), T(5))
         g = distributed_fourier_grid(n, L; comm)
@@ -160,22 +161,15 @@ end
     comm = MPI.COMM_WORLD
     rank, ranks = MPI.Comm_rank(comm), MPI.Comm_size(comm)
     n = (8, 8, 8)
+    # One representative per shape and length message family.
+    bad_lengths = ((2.0, 3.0), (Float32(2), 3.0, 5.0), (NaN, 3.0, 5.0), (0.0, 3.0, 5.0))
     for origin = 0:ranks-1
-        for bad in ((8, 8), (8, 0, 8), [8, 8, 8], (8, 8, 1.5))
+        for bad in ((8, 8), (8, 0, 8))
             _distributed_derivative_failure(origin, comm) do
                 distributed_fourier_grid(rank == origin ? bad : n, (2.0, 3.0, 5.0); comm)
             end
         end
-        for bad in (
-            (2.0, 3.0),
-            [2.0, 3.0, 5.0],
-            (2, 3, 5),
-            (Float32(2), 3.0, 5.0),
-            (NaN, 3.0, 5.0),
-            (Inf, 3.0, 5.0),
-            (0.0, 3.0, 5.0),
-            (-2.0, 3.0, 5.0),
-        )
+        for bad in bad_lengths
             _distributed_derivative_failure(origin, comm) do
                 distributed_fourier_grid(n, rank == origin ? bad : (2.0, 3.0, 5.0); comm)
             end
@@ -185,19 +179,17 @@ end
     @test MPI.Allreduce(1, +, comm) == ranks
     dims = MPI.Dims_create(ranks, (Cint(0), Cint(0)))
     thin = (Int(dims[1]), Int(maximum(dims)), Int(dims[2]))
-    for T in (Float32, Float64)
-        for lengths in ((nextfloat(zero(T)), T(3), T(5)),)
-            @test_throws ArgumentError distributed_fourier_grid(n, lengths; comm)
-            @test MPI.Allreduce(1, +, comm) == ranks
-        end
+    let T = Float64
+        tiny = (nextfloat(zero(T)), T(3), T(5))
+        @test_throws ArgumentError distributed_fourier_grid(n, tiny; comm)
+        @test MPI.Allreduce(1, +, comm) == ranks
         g = distributed_fourier_grid(thin, (T(2), T(3), T(5)); comm)
         field = distributed_field(g)
         fill!(parent(field), one(T))
         for axis = 1:3
             @test all(iszero, parent(deriv(field, g, axis)))
         end
-        tiny_length = T === Float32 ? T(1e-30) : T(1e-250)
-        g = distributed_fourier_grid(n, (tiny_length, tiny_length, tiny_length); comm)
+        g = distributed_fourier_grid(n, (T(1e-250), T(1e-250), T(1e-250)); comm)
         field = distributed_field(g)
         fill!(parent(field), floatmax(T) / T(2))
         for axis = 1:3
@@ -205,20 +197,14 @@ end
         end
         g = distributed_fourier_grid(n, (T(2), T(3), T(5)); comm)
         field, out = distributed_field(g), distributed_field(g)
-        for origin = 0:ranks-1, bad_axis in (1.0, nothing, "1", big(typemax(Int)) + 1)
+        # Non-integer and out-of-range (non-Int) axes.
+        for origin = 0:ranks-1, bad_axis in (1.0, big(typemax(Int)) + 1)
             fill!(parent(field), one(T))
             fill!(parent(out), T(11))
             _distributed_derivative_failure(origin, comm) do
                 deriv!(out, field, g, rank == origin ? bad_axis : 1)
             end
             @test all(==(T(11)), parent(out))
-        end
-        for origin = 0:ranks-1
-            fill!(parent(out), T(13))
-            _distributed_derivative_failure(origin, comm) do
-                deriv!(out, rank == origin ? g.staging : field, g, 1)
-            end
-            @test all(==(T(13)), parent(out))
         end
         # Different wrapper objects may share valid public physical storage.
         global_field = PencilArrays.global_view(field)
@@ -230,14 +216,11 @@ end
         @test parent(alias) === parent(field) && Base.mightalias(alias, field)
         @test deriv!(alias, field, g, 1) === alias
         @test parent(alias) == parent(reference)
+        # Precision disagreement between ranks.
         if ranks > 1
+            lengths = rank == ranks - 1 ? (2.0f0, 3.0f0, 5.0f0) : (2.0, 3.0, 5.0)
             _distributed_derivative_failure(ranks - 1, comm) do
-                distributed_fourier_grid(
-                    n,
-                    rank == ranks - 1 ? (T === Float32 ? (2.0, 3.0, 5.0) : (2.0f0, 3.0f0, 5.0f0)) :
-                    (T(2), T(3), T(5));
-                    comm,
-                )
+                distributed_fourier_grid(n, lengths; comm)
             end
         end
     end

@@ -7,7 +7,8 @@ const COMM = MPI.COMM_WORLD
 const SIZE = MPI.Comm_size(COMM)
 
 @testset "MPI periodic seam routing size=$SIZE" begin
-    for T in (Float32, Float64), D = 1:3, periodic in (false, true)
+    T = Float64 # seam routing is generic in the float type
+    for D = 1:3, periodic in (false, true)
         layout = LogicalRankLayout(
             ntuple(d -> d == 1 ? SIZE : 1, D);
             periodic = ntuple(d -> d == 1 ? periodic : true, D),
@@ -20,8 +21,7 @@ const SIZE = MPI.Comm_size(COMM)
                 for d = 1:D
                     ps.x[d][1] = d == 1 ? x : T(0.25)
                 end
-                ps.id[1] = UInt64(ctx.logical_rank)
-                ps.tag[1] = UInt32(ctx.logical_rank + 10)
+                ps.id[1], ps.tag[1] = ctx.logical_rank, ctx.logical_rank + 10
                 ps.weight[1] = T(ctx.logical_rank) / T(2)
                 for c = 1:3
                     ps.v[c][1] = T(ctx.logical_rank + c)

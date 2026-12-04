@@ -51,18 +51,8 @@ function mpi_ion_state(st, species)
         value isa Ref ? value[] : value
     end
     particles = [(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for ps in species]
-    return deepcopy((
-        fields,
-        particles,
-        st.time[],
-        st.step[],
-        st.last_dt[],
-        st.Ep,
-        st.Bp,
-        st.xmid,
-        st.vpred,
-        st.work,
-    ))
+    clocks = (st.time[], st.step[], st.last_dt[])
+    return deepcopy((fields, particles, clocks, st.Ep, st.Bp, st.xmid, st.vpred, st.work))
 end
 
 function mpi_ion_compare(st, species, reference, full, ctx; migrated = false)
@@ -113,7 +103,8 @@ end
     ensure_mpi_initialized!()
     size, rank = MPI.Comm_size(MPI.COMM_WORLD), MPI.Comm_rank(MPI.COMM_WORLD)
     status = GPUAwareMPIStatus(false, false, false, :test, "CPU collection regression")
-    for T in (Float32, Float64), D = 1:3
+    # The collection paths are generic in T and D: one Float64 1-D and one Float32 3-D layout.
+    for (T, D) in ((Float64, 1), (Float32, 3))
         layout =
             LogicalRankLayout(ntuple(d -> d == 1 ? size : 1, D); periodic = ntuple(_ -> true, D))
         ctx = create_cartesian_communicator(layout)
@@ -133,18 +124,13 @@ end
                     init!(reference, full)
                     mpi_init!(st, species, ctx; gpu_status = status)
                     mpi_ion_compare(st, species, reference, full, ctx)
-                    for (i, dt) in enumerate(T.((0.001, 0.0007, 0.0013)))
-                        step!(reference, full, dt; NB = i)
-                        mpi_step!(
-                            st,
-                            species,
-                            ctx,
-                            dt;
-                            NB = i,
-                            gpu_status = status,
-                            migrate_particles = isodd(i),
-                        )
-                        mpi_ion_compare(st, species, reference, full, ctx; migrated = isodd(i))
+                    # Variable dt and NB, with and without migration.
+                    for (NB, dt) in enumerate(T.((0.001, 0.0007)))
+                        migrate = isodd(NB)
+                        step!(reference, full, dt; NB)
+                        options = (gpu_status = status, migrate_particles = migrate)
+                        mpi_step!(st, species, ctx, dt; NB, options...)
+                        mpi_ion_compare(st, species, reference, full, ctx; migrated = migrate)
                     end
                 end
             end
@@ -161,7 +147,8 @@ end
                         ps.v[c][1] = T((rank + 1) * s * c / 16)
                     end
                 end
-                for nf in T.((0.5, 0.875)), scratch in (nothing, zeros(T, 2))
+                # The density 5/8 is above the first floor and below the second.
+                for nf in T.((0.5, 0.875)), work in (nothing, zeros(T, 2))
                     mpi_compute_moments!(
                         st.fields,
                         species,
@@ -169,7 +156,7 @@ end
                         NGP(),
                         nf,
                         ctx;
-                        work = scratch,
+                        work,
                         gpu_status = status,
                     )
                     expected_n = zeros(T, st.g.n)
@@ -205,11 +192,17 @@ end
     ctx = create_cartesian_communicator(LogicalRankLayout((size,); periodic = (true,)))
     try
         @testset "collection validation is collective and precedes mutation" begin
+            host_step!(s, p, dt; kw...) = mpi_step!(s, p, ctx, dt; gpu_status = status, kw...)
+            host_moments!(s, p, nf; kw...) =
+                mpi_compute_moments!(s.fields, p, s.g, CIC(), nf, ctx; gpu_status = status, kw...)
+            local_error = Union{ArgumentError,DimensionMismatch}
+            split_species(full) = [mpi_ion_subset(ps, rank, size) for ps in full]
+            fixture() = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
             # Model parameters are Float64; validate the floor after conversion
             # to particle/grid precision, before any output or workspace changes.
             for floor in (1e-100, 1e100), collection in (false, true), operation in (:init, :step)
                 st, full = mpi_ion_fixture(Float32, Val(1), CIC(), IsothermalElectrons(0.03f0))
-                species = [mpi_ion_subset(ps, rank, size) for ps in full]
+                species = split_species(full)
                 populations = collection ? species : species[1]
                 mpi_init!(st, populations, ctx; gpu_status = status)
                 if !collection || rank == 0
@@ -219,13 +212,7 @@ end
                 if operation == :init
                     @test_throws ArgumentError mpi_init!(st, populations, ctx; gpu_status = status)
                 else
-                    @test_throws ArgumentError mpi_step!(
-                        st,
-                        populations,
-                        ctx,
-                        0.001f0;
-                        gpu_status = status,
-                    )
+                    @test_throws ArgumentError host_step!(st, populations, 0.001f0)
                 end
                 @test isequal(before, mpi_ion_state(st, species))
             end
@@ -240,8 +227,8 @@ end
                 :counter,
                 :previous_dt,
             )
-                st, full = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
-                species = [mpi_ion_subset(ps, rank, size) for ps in full]
+                st, full = fixture()
+                species = split_species(full)
                 mpi_init!(st, species, ctx; gpu_status = status)
                 if rank == size - 1
                     ps = species[2]
@@ -256,75 +243,38 @@ end
                     defect == :previous_dt && (st.last_dt[] = -1.0)
                 end
                 before = mpi_ion_state(st, species)
-                @test_throws Union{ArgumentError,DimensionMismatch} mpi_step!(
-                    st,
-                    species,
-                    ctx,
-                    0.001;
-                    gpu_status = status,
-                )
+                @test_throws local_error host_step!(st, species, 0.001)
                 @test isequal(before, mpi_ion_state(st, species))
             end
-            st, species = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
-            species = [mpi_ion_subset(ps, rank, size) for ps in species]
-            for bad in (-0.1, Inf, NaN)
+            st, full = fixture()
+            species = split_species(full)
+            # Negative and non-finite dt, then a nonpositive NB, each on rank 0 only.
+            for (dt, NB) in ((-0.1, 1), (NaN, 1), (0.001, 0))
                 before = mpi_ion_state(st, species)
-                @test_throws ArgumentError mpi_step!(
-                    st,
-                    species,
-                    ctx,
-                    rank == 0 ? bad : 0.001;
-                    gpu_status = status,
-                )
+                dt, NB = rank == 0 ? (dt, NB) : (0.001, 1)
+                @test_throws ArgumentError host_step!(st, species, dt; NB)
                 @test isequal(before, mpi_ion_state(st, species))
             end
-            before = mpi_ion_state(st, species)
-            @test_throws ArgumentError mpi_step!(
-                st,
-                species,
-                ctx,
-                0.001;
-                NB = rank == 0 ? 0 : 1,
-                gpu_status = status,
-            )
-            @test isequal(before, mpi_ion_state(st, species))
             # All ranks agree on a zero step; malformed particles remain untouched.
             species[2].q = -1.0
             before = mpi_ion_state(st, species)
-            mpi_step!(st, species, ctx, 0.0; gpu_status = status)
+            host_step!(st, species, 0.0)
             @test isequal(before, mpi_ion_state(st, species))
             @test_throws ArgumentError mpi_init!(st, species, ctx; gpu_status = status)
             @test isequal(before, mpi_ion_state(st, species))
             species[2].q = 2.0
             before = mpi_ion_state(st, species)
-            @test_throws Union{ArgumentError,DimensionMismatch} mpi_compute_moments!(
-                st.fields,
-                species,
-                st.g,
-                CIC(),
-                0.1,
-                ctx;
-                work = zeros(rank == 0 ? 1 : sum(nparticles, species)),
-                gpu_status = status,
-            )
+            work = zeros(rank == 0 ? 1 : sum(nparticles, species))
+            @test_throws local_error host_moments!(st, species, 0.1; work)
             @test isequal(before, mpi_ion_state(st, species))
-
-            for floor in (0.0, Inf, NaN)
+            for floor in (0.0, NaN)
                 before = mpi_ion_state(st, species)
-                @test_throws ArgumentError mpi_compute_moments!(
-                    st.fields,
-                    species,
-                    st.g,
-                    CIC(),
-                    rank == 0 ? floor : 0.1,
-                    ctx;
-                    gpu_status = status,
-                )
+                @test_throws ArgumentError host_moments!(st, species, rank == 0 ? floor : 0.1)
                 @test isequal(before, mpi_ion_state(st, species))
             end
 
             for alias in (:particle_work, :output_work, :outputs, :output_particle)
-                st, full = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
+                st, full = fixture()
                 # Keep eight particles per rank so output and work extents match.
                 species = [full[1]]
                 work = zeros(8)
@@ -336,23 +286,14 @@ end
                     alias == :output_particle && (st.fields.n = species[1].weight)
                 end
                 before = mpi_ion_state(st, species)
-                @test_throws ArgumentError mpi_compute_moments!(
-                    st.fields,
-                    species,
-                    st.g,
-                    CIC(),
-                    0.1,
-                    ctx;
-                    work,
-                    gpu_status = status,
-                )
+                @test_throws ArgumentError host_moments!(st, species, 0.1; work)
                 @test isequal(before, mpi_ion_state(st, species))
             end
 
             @testset "views retain the nonmigrating evolution path" begin
-                st, full = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
+                st, full = fixture()
                 reference = deepcopy(st)
-                species = [mpi_ion_subset(ps, rank, size) for ps in full]
+                species = split_species(full)
                 viewed = map(species) do ps
                     ParticleSet{1,Float64}(
                         map(a -> view(a, :), ps.x),
@@ -367,18 +308,18 @@ end
                 init!(reference, full)
                 mpi_init!(st, viewed, ctx; gpu_status = status)
                 before = mpi_ion_state(st, viewed)
-                @test_throws ArgumentError mpi_step!(st, viewed, ctx, 0.001; gpu_status = status)
+                @test_throws ArgumentError host_step!(st, viewed, 0.001)
                 @test isequal(before, mpi_ion_state(st, viewed))
                 step!(reference, full, 0.001)
-                mpi_step!(st, viewed, ctx, 0.001; gpu_status = status, migrate_particles = false)
+                host_step!(st, viewed, 0.001; migrate_particles = false)
                 mpi_ion_compare(st, viewed, reference, full, ctx)
             end
 
             if size > 1
                 for mismatch in
                     (:count, :order, :mass, :step, :time, :last_dt, :dt, :zero_dt, :NB, :migration)
-                    st, full = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
-                    species = [mpi_ion_subset(ps, rank, size) for ps in full]
+                    st, full = fixture()
+                    species = split_species(full)
                     mpi_init!(st, species, ctx; gpu_status = status)
                     if rank == 0
                         mismatch == :count && pop!(species)
@@ -392,17 +333,9 @@ end
                         rank == 0 && mismatch == :dt ? 0.002 :
                         rank == 0 && mismatch == :zero_dt ? 0.0 : 0.001
                     NB = rank == 0 && mismatch == :NB ? 2 : 1
-                    migrate = !(rank == 0 && mismatch == :migration)
+                    migrate_particles = !(rank == 0 && mismatch == :migration)
                     before = mpi_ion_state(st, species)
-                    @test_throws ArgumentError mpi_step!(
-                        st,
-                        species,
-                        ctx,
-                        dt;
-                        NB,
-                        gpu_status = status,
-                        migrate_particles = migrate,
-                    )
+                    @test_throws ArgumentError host_step!(st, species, dt; NB, migrate_particles)
                     @test isequal(before, mpi_ion_state(st, species))
                 end
             end

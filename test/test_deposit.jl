@@ -1,6 +1,7 @@
 # Deposition/gather benchmarks DEP-001..005 plus deposit/gather adjoint
 # consistency. Oracles: partition of unity, exact weight sum, linear-field
-# reproduction, translation symmetry, and the N^{-1/2} noise law.
+# reproduction, translation symmetry, and the N^{-1/2} noise law. NGP tie
+# translation lives in test_ngp_boundaries.jl.
 
 using HybridPlasmaPIC, Test, LinearAlgebra, Random, Statistics
 
@@ -16,152 +17,94 @@ Base.getindex(v::OffsetTestVector, i::Int) = v.data[i-v.first_index+1]
 Base.setindex!(v::OffsetTestVector, x, i::Int) = (v.data[i-v.first_index+1] = x)
 
 @testset "DEP-001 partition of unity" begin
-    T = Float64
-    for shape in (NGP(), CIC(), TSC())
-        for s in range(-2.3, 5.7; length = 41)
-            st = HybridPlasmaPIC._stencil1d(shape, T(s))
-            @test sum(st[2]) ≈ 1
-        end
-    end
-    # global: deposit unit weights → Σ_g field = N
-    for D = 1:3, shape in (NGP(), CIC(), TSC())
-        n = ntuple(_ -> 12, D)
-        g = FourierGrid(n, ntuple(_ -> 1.0, D))
-        N = 200
-        ps = ParticleSet{D,T}(N)
-        load_uniform!(ps, MersenneTwister(D), ntuple(_ -> 0.0, D), ntuple(_ -> 1.0, D))
-        field = Array{T,D}(undef, n)
-        deposit_scalar!(field, ps, ps.weight, g, shape)
-        @test sum(field) ≈ N
+    for shape in (NGP(), CIC(), TSC()), s in range(-2.3, 5.7; length = 41)
+        @test sum(HybridPlasmaPIC._stencil1d(shape, s)[2]) ≈ 1
     end
 end
 
+# The global deposit sum (DEP-001 on the grid) is implied by DEP-002.
 @testset "DEP-002 global particle number" begin
-    T = Float64
     for D = 1:3, shape in (NGP(), CIC(), TSC())
-        n = ntuple(_ -> 10, D)
-        g = FourierGrid(n, ntuple(_ -> 2.0, D))
-        N = 300
-        ps = ParticleSet{D,T}(N)
-        load_uniform!(ps, MersenneTwister(7), ntuple(_ -> 0.0, D), ntuple(_ -> 2.0, D))
-        ps.weight .= 0.5 .+ rand(MersenneTwister(8), N)        # nonuniform weights
-        nfield = Array{T,D}(undef, n)
+        g = FourierGrid(ntuple(_ -> 10, D), ntuple(_ -> 2.0, D))
+        ps = ParticleSet{D,Float64}(300)
+        load_uniform!(ps, MersenneTwister(7), ntuple(_ -> 0.0, D), g.L)
+        ps.weight .= 0.5 .+ rand(MersenneTwister(8), 300)        # nonuniform weights
+        nfield = zeros(g.n)
         density!(nfield, ps, g, shape)
         @test sum(nfield) * prod(g.dx) ≈ sum(ps.weight)
     end
 end
 
 @testset "DEP-003 linear field gather (CIC exact)" begin
-    T = Float64
     for D = 1:3
-        n = ntuple(_ -> 16, D)
-        g = FourierGrid(n, ntuple(_ -> 1.0, D))
-        a = 0.5
-        b = ntuple(_ -> 1.3, D)
-        field = Array{T,D}(undef, n)
-        for I in CartesianIndices(field)
-            t = Tuple(I)
-            field[I] = a + sum(b[d] * (t[d] - 1) * g.dx[d] for d = 1:D)
-        end
+        g = FourierGrid(ntuple(_ -> 16, D), ntuple(_ -> 1.0, D))
+        a, b = 0.5, 1.3
+        field = [a + sum(b * (I[d] - 1) * g.dx[d] for d = 1:D) for I in CartesianIndices(g.n)]
         M = 50
-        ps = ParticleSet{D,T}(M)
+        ps = ParticleSet{D,Float64}(M)
         rng = MersenneTwister(3)
         for d = 1:D, p = 1:M
             ps.x[d][p] = (3 + 10 * rand(rng)) * g.dx[d]        # interior: no seam wrap
         end
-        out = zeros(T, M)
+        out = zeros(M)
         gather_scalar!(out, field, ps, g, CIC())
-        exact = [a + sum(b[d] * ps.x[d][p] for d = 1:D) for p = 1:M]
+        exact = [a + sum(b * ps.x[d][p] for d = 1:D) for p = 1:M]
         @test maximum(abs.(out .- exact)) < 1e-12
     end
 end
 
 @testset "DEP-004 translation invariance" begin
-    T = Float64
-    ncell = 32
-    L = 1.0
-    g = FourierGrid((ncell,), (L,))
+    g = FourierGrid((32,), (1.0,))
     for shape in (NGP(), CIC(), TSC())
-        N = 500
-        ps = ParticleSet{1,T}(N)
-        load_uniform!(ps, MersenneTwister(5), (0.0,), (L,))
-        n1 = zeros(T, ncell)
+        ps = ParticleSet{1,Float64}(500)
+        load_uniform!(ps, MersenneTwister(5), (0.0,), g.L)
+        n1, n2 = zeros(g.n), zeros(g.n)
         density!(n1, ps, g, shape)
-        for p = 1:N                                           # shift by exactly one cell
-            ps.x[1][p] = mod(ps.x[1][p] + g.dx[1], L)
-        end
-        n2 = zeros(T, ncell)
+        ps.x[1] .= mod.(ps.x[1] .+ g.dx[1], g.L[1])          # shift by exactly one cell
         density!(n2, ps, g, shape)
         @test maximum(abs.(n2 .- circshift(n1, 1))) < 1e-12
     end
 end
 
-@testset "NGP half-cell ties translate by one cell" begin
-    T = Float64
-    g = FourierGrid((4,), (4.0,))
-    ps = ParticleSet{1,T}(1)
-    vals = T[1.0]
-    n1 = zeros(T, g.n)
-    n2 = zeros(T, g.n)
-    ps.x[1][1] = T(0.5) * g.dx[1]
-    deposit_scalar!(n1, ps, vals, g, NGP())
-    ps.x[1][1] += g.dx[1]
-    deposit_scalar!(n2, ps, vals, g, NGP())
-    @test n2 == circshift(n1, 1)
-end
-
 @testset "DEP-005 noise scaling N^(-1/2)" begin
-    T = Float64
     ncell = 64
-    L = 1.0
-    g = FourierGrid((ncell,), (L,))
+    g = FourierGrid((ncell,), (1.0,))
     nppcs = [16, 64, 256, 1024]
     seeds = 1:8
-    rms = Float64[]
-    for nppc in nppcs
-        N = nppc * ncell
+    rms = map(nppcs) do nppc
         acc = 0.0
         for sd in seeds
-            ps = ParticleSet{1,T}(N)
-            load_uniform!(ps, MersenneTwister(sd * 1000 + nppc), (0.0,), (L,))
-            nf = zeros(T, ncell)
+            ps = ParticleSet{1,Float64}(nppc * ncell)
+            load_uniform!(ps, MersenneTwister(sd * 1000 + nppc), (0.0,), g.L)
+            nf = zeros(ncell)
             density!(nf, ps, g, CIC())
             acc += std(nf) / mean(nf)
         end
-        push!(rms, acc / length(seeds))
+        acc / length(seeds)
     end
     slope = (log(rms[end]) - log(rms[1])) / (log(nppcs[end]) - log(nppcs[1]))
     @test -0.6 < slope < -0.4
 end
 
 @testset "deposit/gather adjoint consistency" begin
-    T = Float64
     for D = 1:3, shape in (NGP(), CIC(), TSC())
-        n = ntuple(_ -> 8, D)
-        g = FourierGrid(n, ntuple(_ -> 1.0, D))
-        N = 100
-        ps = ParticleSet{D,T}(N)
-        load_uniform!(ps, MersenneTwister(11), ntuple(_ -> 0.0, D), ntuple(_ -> 1.0, D))
-        vals = randn(MersenneTwister(12), N)
-        field = randn(MersenneTwister(13), n...)
-        dep = Array{T,D}(undef, n)
-        deposit_scalar!(dep, ps, vals, g, shape)
-        gat = zeros(T, N)
-        gather_scalar!(gat, field, ps, g, shape)
+        g = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> 1.0, D))
+        ps = ParticleSet{D,Float64}(100)
+        load_uniform!(ps, MersenneTwister(11), ntuple(_ -> 0.0, D), g.L)
+        vals = randn(MersenneTwister(12), 100)
+        field = randn(MersenneTwister(13), g.n...)
+        dep = deposit_scalar!(zeros(g.n), ps, vals, g, shape)
+        gat = gather_scalar!(zeros(100), field, ps, g, shape)
         @test dot(vec(dep), vec(field)) ≈ dot(vals, gat)       # ⟨deposit·field⟩ = ⟨vals·gather⟩
     end
 end
 
 @testset "deposit/gather defensive shape checks" begin
-    T = Float64
     g = FourierGrid((4, 4), (1.0, 1.0))
-    ps = ParticleSet{2,T}(1)
-    ps.x[1][1] = 0.2
-    ps.x[2][1] = 0.3
-    vals = ones(T, 1)
-
-    @test_throws DimensionMismatch deposit_scalar!(zeros(T, 3, 4), ps, vals, g, CIC())
-    @test_throws DimensionMismatch gather_scalar!(zeros(T, 1), zeros(T, 3, 4), ps, g, CIC())
+    ps = ParticleSet{2,Float64}(1)
+    ps.x[1][1], ps.x[2][1] = 0.2, 0.3
+    @test_throws DimensionMismatch deposit_scalar!(zeros(3, 4), ps, ones(1), g, CIC())
+    @test_throws DimensionMismatch gather_scalar!(zeros(1), zeros(3, 4), ps, g, CIC())
 end
 
 @testset "deposit/gather reject non-finite particle positions" begin
@@ -169,7 +112,6 @@ end
     g = FourierGrid((4,), (1.0,))
     vals = T[1.0]
     field = ones(T, g.n)
-
     for shape in (NGP(), CIC(), TSC())
         ps = ParticleSet{1,T}(1)
         ps.x[1][1] = T(NaN)
@@ -182,54 +124,38 @@ end
         @test_throws ArgumentError current!(ntuple(_ -> zeros(T, g.n), 3), ps, g, shape)
         @test_throws ArgumentError pressure_tensor!(ntuple(_ -> zeros(T, g.n), 6), ps, g, shape)
 
+        # A late non-finite particle is rejected before any output is written.
         ps2 = ParticleSet{1,T}(2)
         ps2.x[1] .= T[0.1, Inf]
-        dep = fill(T(9), g.n)
-        gout = fill(T(9), 2)
+        dep, gout = fill(T(9), g.n), fill(T(9), 2)
         @test_throws ArgumentError deposit_scalar!(dep, ps2, T[2.0, 3.0], g, shape)
-        @test dep == fill(T(9), g.n)
         @test_throws ArgumentError gather_scalar!(gout, field, ps2, g, shape)
-        @test gout == fill(T(9), 2)
+        @test dep == fill(T(9), g.n) && gout == fill(T(9), 2)
     end
 end
 
 @testset "periodic deposit/gather wrap huge finite positions before integer stencils" begin
-    T = Float64
     g = FourierGrid((4,), (1.0,))
-    ps = ParticleSet{1,T}(1)
-    ps.x[1][1] = T(1e100)
-    vals = T[1.0]
-    field = zeros(T, g.n)
-    outp = zeros(T, 1)
+    ps = ParticleSet{1,Float64}(1)
+    ps.x[1][1] = 1e100
     for shape in (NGP(), CIC(), TSC())
-        dep = zeros(T, g.n)
-        deposit_scalar!(dep, ps, vals, g, shape)
-        @test sum(dep) ≈ 1.0
-        gather_scalar!(outp, field, ps, g, shape)
-        @test isfinite(outp[1])
+        @test sum(deposit_scalar!(zeros(g.n), ps, [1.0], g, shape)) ≈ 1.0
+        @test isfinite(gather_scalar!(zeros(1), zeros(g.n), ps, g, shape)[1])
     end
 end
 
 @testset "deposit/gather AbstractVector indices are decoupled from particle indices" begin
-    T = Float64
     g = FourierGrid((8,), (1.0,))
-    ps = ParticleSet{1,T}(3)
-    ps.x[1] .= T[0.10, 0.35, 0.90]
-
-    vals_data = T[1.0, 2.0, 3.0]
-    vals_offset = OffsetTestVector(vals_data, -2)
-    dep_plain = zeros(T, g.n)
-    dep_offset = zeros(T, g.n)
-    deposit_scalar!(dep_plain, ps, vals_data, g, CIC())
-    deposit_scalar!(dep_offset, ps, vals_offset, g, CIC())
-    @test dep_offset ≈ dep_plain
+    ps = ParticleSet{1,Float64}(3)
+    ps.x[1] .= [0.10, 0.35, 0.90]
+    vals = [1.0, 2.0, 3.0]
+    dep_plain = deposit_scalar!(zeros(g.n), ps, vals, g, CIC())
+    @test deposit_scalar!(zeros(g.n), ps, OffsetTestVector(vals, -2), g, CIC()) ≈ dep_plain
 
     field = randn(MersenneTwister(42), g.n...)
-    out_plain = zeros(T, nparticles(ps))
-    out_data = fill(T(NaN), nparticles(ps))
-    out_offset = OffsetTestVector(out_data, 5)
-    gather_scalar!(out_plain, field, ps, g, CIC())
-    gather_scalar!(out_offset, field, ps, g, CIC())
+    out_plain = gather_scalar!(zeros(3), field, ps, g, CIC())
+    out_data = fill(NaN, 3)
+    gather_scalar!(OffsetTestVector(out_data, 5), field, ps, g, CIC())
     @test out_data ≈ out_plain
 end
 
@@ -249,6 +175,7 @@ end
 end
 
 @testset "vector gather shares scalar semantics across shapes and dimensions" begin
+    # Both precisions keep the zero-allocation guard.
     for T in (Float32, Float64), D = 1:3, shape in (NGP(), CIC(), TSC())
         g = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> T(2), D))
         ps = ParticleSet{D,T}(19)

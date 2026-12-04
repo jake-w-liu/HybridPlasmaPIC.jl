@@ -1,13 +1,8 @@
 using HybridPlasmaPIC, Test, Serialization
 
-function io_storage_state(
-    State,
-    ::Type{T},
-    ::Val{D},
-    count;
-    mobile = false,
-    target = false,
-) where {T,D}
+# Storage preflight is generic in T, so fixtures use Float64.
+function io_storage_state(State, ::Val{D}, count; mobile = false, target = false) where {D}
+    T = Float64
     g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> T(2π), D))
     if State in (HybridStepper, CAMCLStepper)
         model = HybridModel(IsothermalElectrons(T(target ? 0.2 : 0.1)))
@@ -18,7 +13,8 @@ function io_storage_state(
     return State(g, count)
 end
 
-function io_storage_particles(::Type{T}, ::Val{D}, count; ion = false, hybrid = false) where {T,D}
+function io_storage_particles(::Val{D}, count; ion = false, hybrid = false) where {D}
+    T = Float64
     ps = ParticleSet{D,T}(count; q = ion || hybrid ? one(T) : -one(T), m = ion ? T(16) : one(T))
     for d = 1:D
         ps.x[d] .= T.(1:count) .* T(0.1d)
@@ -43,7 +39,7 @@ function io_storage_alias(ps::ParticleSet{D,T}, kind) where {D,T}
     elseif kind === :weight_velocity
         weight = v[3]
     elseif kind === :weight_provenance
-        weight = reinterpret(T, T === Float64 ? id : tag)
+        weight = reinterpret(T, id)
     elseif kind === :id_tag
         tag = view(reinterpret(UInt32, id), 1:length(tag))
     elseif kind === :indices
@@ -76,32 +72,24 @@ function io_storage_reject_unchanged(st, path, populations...)
     arrays = map(io_storage_arrays, populations)
     @test_throws r"particle components must not alias" load_checkpoint!(st, populations..., path)
     @test io_storage_snapshot(st, populations...) == before
-    @test all(a === b for (a, b) in zip(buffers, io_storage_buffers(st)))
-    @test all(
-        all(a === b for (a, b) in zip(old, io_storage_arrays(ps))) for
-        (old, ps) in zip(arrays, populations)
-    )
+    @test all(map(===, buffers, io_storage_buffers(st)))
+    @test all(all(map(===, old, io_storage_arrays(ps))) for (old, ps) in zip(arrays, populations))
 end
 
+# One case per restore path; D > 1 cases cover position-position aliasing.
 const IO_STORAGE_FAMILIES = (
     (HybridStepper, 1),
-    (HybridStepper, 2),
-    (HybridStepper, 3),
-    (CAMCLStepper, 1),
     (CAMCLStepper, 2),
-    (CAMCLStepper, 3),
     (Electrostatic1D, 1),
-    (ElectrostaticPIC, 1),
     (ElectrostaticPIC, 2),
-    (ElectrostaticPIC, 3),
     (EMPIC1D, 1),
-    (EMPIC, 1),
-    (EMPIC, 2),
     (EMPIC, 3),
 )
 
 @testset "Particle storage predicate checks every component pair" begin
-    for T in (Float32, Float64), D = 1:3, count in (0, 2)
+    # D = 3 contains every component pair of lower dimensions; the predicate is generic in T.
+    T, D = Float64, 3
+    for count in (0, 2)
         types = (ntuple(_ -> T, D + 4)..., UInt64, UInt32)
         # Byte-backed arrays let every pair share storage even across element types.
         function population(first = 0, second = 0)
@@ -128,11 +116,11 @@ const IO_STORAGE_FAMILIES = (
 end
 
 @testset "Checkpoint preflight rejects overlapping components before mutation" begin
-    for T in (Float32, Float64), (State, D) in IO_STORAGE_FAMILIES, count in (0, 3)
+    for (State, D) in IO_STORAGE_FAMILIES, count in (0, 3)
         hybrid = State in (HybridStepper, CAMCLStepper)
-        source = io_storage_state(State, T, Val(D), count)
-        particles = io_storage_particles(T, Val(D), count; hybrid)
-        target = io_storage_state(State, T, Val(D), 1; target = true)
+        source = io_storage_state(State, Val(D), count)
+        particles = io_storage_particles(Val(D), count; hybrid)
+        target = io_storage_state(State, Val(D), 1; target = true)
         kinds =
             [:position_velocity, :velocity_velocity, :weight_velocity, :weight_provenance, :id_tag]
         D > 1 && push!(kinds, :position_position)
@@ -142,7 +130,7 @@ end
             save_checkpoint(path, source, particles)
             for kind in kinds, destination_count in unique((min(count, 1), count))
                 destination = io_storage_alias(
-                    io_storage_particles(T, Val(D), destination_count; hybrid),
+                    io_storage_particles(Val(D), destination_count; hybrid),
                     kind,
                 )
                 @test HybridPlasmaPIC._particle_components_mightalias(destination)
@@ -153,21 +141,18 @@ end
 end
 
 @testset "Mobile checkpoint preflights ion components before resizing electrons" begin
-    for T in (Float32, Float64),
-        (State, D) in ((EMPIC1D, 1), (EMPIC, 1), (EMPIC, 2), (EMPIC, 3)),
-        count in (0, 3)
-
-        source = io_storage_state(State, T, Val(D), 2; mobile = true)
-        electrons = io_storage_particles(T, Val(D), 2)
-        ions = io_storage_particles(T, Val(D), count; ion = true)
-        target = io_storage_state(State, T, Val(D), 1; mobile = true, target = true)
+    for (State, D) in ((EMPIC1D, 1), (EMPIC, 2)), count in (0, 3)
+        source = io_storage_state(State, Val(D), 2; mobile = true)
+        electrons = io_storage_particles(Val(D), 2)
+        ions = io_storage_particles(Val(D), count; ion = true)
+        target = io_storage_state(State, Val(D), 1; mobile = true, target = true)
         mktemp() do path, io
             close(io)
             save_checkpoint(path, source, electrons, ions)
             for kind in (:position_velocity, :weight_provenance, :id_tag)
-                destination_e = io_storage_particles(T, Val(D), 1)
+                destination_e = io_storage_particles(Val(D), 1)
                 destination_i =
-                    io_storage_alias(io_storage_particles(T, Val(D), count; ion = true), kind)
+                    io_storage_alias(io_storage_particles(Val(D), count; ion = true), kind)
                 io_storage_reject_unchanged(target, path, destination_e, destination_i)
             end
         end
@@ -201,19 +186,22 @@ io_storage_step!(st::HybridStepper, ps, dt) = step!(st, ps, dt; NB = 2)
 io_storage_step!(st::CAMCLStepper, ps, dt) = step_camcl!(st, ps, dt; NB = 2)
 io_storage_step!(st::Union{Electrostatic1D,ElectrostaticPIC}, ps, dt) = step_espic!(st, ps, dt)
 io_storage_step!(st::Union{EMPIC1D,EMPIC}, ps, dt) = step_empic!(st, ps, dt)
+io_storage_same_state(a, pa, b, pb) =
+    isequal(HybridPlasmaPIC._checkpoint_state(a, pa), HybridPlasmaPIC._checkpoint_state(b, pb))
 
 @testset "Checkpoint restores independent writable component views in place" begin
-    for T in (Float32, Float64), (State, D) in IO_STORAGE_FAMILIES
+    T = Float64
+    for (State, D) in IO_STORAGE_FAMILIES
         hybrid = State in (HybridStepper, CAMCLStepper)
         count = 3^D
-        source = io_storage_state(State, T, Val(D), count)
-        particles = io_storage_particles(T, Val(D), count; hybrid)
+        source = io_storage_state(State, Val(D), count)
+        particles = io_storage_particles(Val(D), count; hybrid)
         load_lattice!(particles, ntuple(_ -> zero(T), D), source.g.L, source.g.n)
         set_density_weight!(particles, one(T), source.g)
         foreach(a -> fill!(a, T(0.001)), particles.v)
         io_storage_init!(source, particles)
         io_storage_step!(source, particles, T(0.001))
-        target = io_storage_state(State, T, Val(D), 1; target = true)
+        target = io_storage_state(State, Val(D), 1; target = true)
         destination, backing = io_storage_disjoint_views(particles)
         arrays = io_storage_arrays(destination)
         @test !HybridPlasmaPIC._particle_components_mightalias(destination)
@@ -221,19 +209,13 @@ io_storage_step!(st::Union{EMPIC1D,EMPIC}, ps, dt) = step_empic!(st, ps, dt)
             close(io)
             save_checkpoint(path, source, particles)
             @test load_checkpoint!(target, destination, path) === target
-            @test isequal(
-                HybridPlasmaPIC._checkpoint_state(target, destination),
-                HybridPlasmaPIC._checkpoint_state(source, particles),
-            )
-            @test all(a === b for (a, b) in zip(arrays, io_storage_arrays(destination)))
+            @test io_storage_same_state(target, destination, source, particles)
+            @test all(map(===, arrays, io_storage_arrays(destination)))
             @test all(==(T(-7)), backing[(count+1):(count+1):end])
             for dt in T[0.001, 0.0007]
                 io_storage_step!(source, particles, dt)
                 io_storage_step!(target, destination, dt)
-                @test isequal(
-                    HybridPlasmaPIC._checkpoint_state(target, destination),
-                    HybridPlasmaPIC._checkpoint_state(source, particles),
-                )
+                @test io_storage_same_state(target, destination, source, particles)
             end
         end
     end

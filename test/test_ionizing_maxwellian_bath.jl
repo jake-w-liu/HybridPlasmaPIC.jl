@@ -83,43 +83,18 @@ end
     g = FourierGrid((8,), (1.0,))
     base = (neutral_inventory = 4.0, cross_section = 1.0, E_iz = 0.125, rng = Xoshiro(1))
     species = populations(Float64, 2)
-    @test_throws ArgumentError IonizingElectrostaticPIC(
-        g,
-        species;
-        base...,
-        neutral_thermal_energy = -1.0,
-    )
-    @test_throws ArgumentError IonizingElectrostaticPIC(
-        g,
-        species;
-        base...,
-        neutral_thermal_energy = "1",
-    )
-    @test_throws ArgumentError IonizingElectrostaticPIC(
-        g,
-        species;
-        base...,
-        neutral_inventory = 0.0,
-        neutral_thermal_energy = 1.0,
-    )
-    @test_throws ArgumentError("a Maxwellian ionization bath requires its own reaction source") IonizingElectrostaticPIC(
-        g,
-        species;
-        base...,
+    build(; kw...) = IonizingElectrostaticPIC(g, species; base..., kw...)
+    @test_throws ArgumentError build(neutral_thermal_energy = -1.0)
+    @test_throws ArgumentError build(neutral_thermal_energy = "1")
+    @test_throws ArgumentError build(neutral_inventory = 0.0, neutral_thermal_energy = 1.0)
+    @test_throws ArgumentError("a Maxwellian ionization bath requires its own reaction source") build(
         neutral_thermal_energy = 1.0,
         neutral_streams = ((fraction = 1, velocity = (0.5, 0.0, 0.0)),),
     )
-    @test_throws ArgumentError("a Maxwellian ionization bath requires its own reaction source") IonizingElectrostaticPIC(
-        g,
-        species;
-        base...,
-        neutral_thermal_energy = 1.0,
-        impact_recoil = (neutral_mass = 5.0, electron_fraction = 0.5),
-    )
-    narrow = populations(Float32, 2)
+    # A positive thermal energy that underflows at Float32 grid precision.
     @test_throws ArgumentError IonizingElectrostaticPIC(
         FourierGrid((8,), (1.0f0,)),
-        narrow;
+        populations(Float32, 2);
         neutral_inventory = 4.0f0,
         cross_section = 1.0f0,
         E_iz = 0.125f0,
@@ -148,48 +123,43 @@ end
 end
 
 @testset "Cold Maxwellian bath equals one neutral stream exactly" begin
-    for T in (Float32, Float64)
-        U0 = (T(1 / 4), T(1 / 8), zero(T))
-        settings = (
-            neutral_inventory = T(64),
-            cross_section = T(1 / 8),
-            E_iz = T(1 / 8),
-            rng = Xoshiro(702),
-        )
-        a, b = populations(T, 16), populations(T, 16)
-        st = IonizingElectrostaticPIC(
-            FourierGrid((8,), (one(T),)),
-            a;
-            settings...,
-            neutral_velocity = U0,
-            neutral_thermal_energy = 0,
-        )
-        twin = IonizingElectrostaticPIC(
-            FourierGrid((8,), (one(T),)),
-            b;
-            settings...,
-            neutral_streams = ((fraction = 1, velocity = U0),),
-        )
-        init!(st, a)
-        init!(twin, b)
-        for _ = 1:4
-            step!(st, a, T(1 / 16))
-            step!(twin, b, T(1 / 16))
-            d, t = electrostatic_diagnostics(st, a), electrostatic_diagnostics(twin, b)
-            @test same_particles(a, b) && isequal(st.inner.E, twin.inner.E)
-            @test isequal(d.last_ionization, t.last_ionization)
-            @test isequal(d.total_ionization, t.total_ionization)
-            @test d.nextid == t.nextid
-            @test rand(copy(st.rng), UInt64, 8) == rand(copy(twin.rng), UInt64, 8)
-            stock = t.neutral_stream_stock
-            @test d.neutral_bath.last.bath_work == stock.last.bath_work
-            @test d.neutral_bath.total.bath_work == stock.total.bath_work
-            @test d.neutral_bath.total.debit == stock.total.neutral_debit
-            @test iszero(d.neutral_bath.remaining.thermal_energy)
-            @test d.neutral_bath.remaining.bulk_velocity == U0
-        end
-        @test electrostatic_diagnostics(st, a).total_ionization.events > 0
+    T = Float64
+    U0 = (T(1 / 4), T(1 / 8), zero(T))
+    settings =
+        (neutral_inventory = T(64), cross_section = T(1 / 8), E_iz = T(1 / 8), rng = Xoshiro(702))
+    a, b = populations(T, 16), populations(T, 16)
+    st = IonizingElectrostaticPIC(
+        FourierGrid((8,), (one(T),)),
+        a;
+        settings...,
+        neutral_velocity = U0,
+        neutral_thermal_energy = 0,
+    )
+    twin = IonizingElectrostaticPIC(
+        FourierGrid((8,), (one(T),)),
+        b;
+        settings...,
+        neutral_streams = ((fraction = 1, velocity = U0),),
+    )
+    init!(st, a)
+    init!(twin, b)
+    for _ = 1:3
+        step!(st, a, T(1 / 16))
+        step!(twin, b, T(1 / 16))
+        d, t = electrostatic_diagnostics(st, a), electrostatic_diagnostics(twin, b)
+        @test same_particles(a, b) && isequal(st.inner.E, twin.inner.E)
+        @test isequal(d.last_ionization, t.last_ionization)
+        @test isequal(d.total_ionization, t.total_ionization)
+        @test d.nextid == t.nextid
+        @test rand(copy(st.rng), UInt64, 8) == rand(copy(twin.rng), UInt64, 8)
+        stock = t.neutral_stream_stock
+        @test d.neutral_bath.last.bath_work == stock.last.bath_work
+        @test d.neutral_bath.total.bath_work == stock.total.bath_work
+        @test d.neutral_bath.total.debit == stock.total.neutral_debit
+        @test iszero(d.neutral_bath.remaining.thermal_energy)
+        @test d.neutral_bath.remaining.bulk_velocity == U0
     end
+    @test electrostatic_diagnostics(st, a).total_ionization.events > 0
 end
 
 @testset "One removal follows the exact parallel-axis identity" begin

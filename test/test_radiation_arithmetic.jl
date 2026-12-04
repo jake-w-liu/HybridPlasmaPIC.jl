@@ -1,20 +1,25 @@
 using HybridPlasmaPIC, Test, Random
 
+# γ, χ² = |E + v×B|² - (v·E/c)², the widened v and c of the stored inputs, at the ambient
+# BigFloat precision.
+function radiation_wide_invariants(v, E, B, c)
+    u, e, b, cwide = map(BigFloat, v), map(BigFloat, E), map(BigFloat, B), BigFloat(c)
+    w = (
+        e[1] + u[2] * b[3] - u[3] * b[2],
+        e[2] + u[3] * b[1] - u[1] * b[3],
+        e[3] + u[1] * b[2] - u[2] * b[1],
+    )
+    χ2 = sum(abs2, w) - sum(u .* e)^2 / cwide^2
+    return inv(sqrt(1 - sum(abs2, u) / cwide^2)), χ2, u, cwide
+end
+
 # Independent direct momentum expression at 8192 bits, evaluated serially (MPFR's shared
 # constant caches are unsafe under concurrent use, NUM-001). It damps p = γv and recovers v;
 # the production velocity factor and its fallbacks are not used.
 function radiation_momentum_oracle(v, E, B, dt, K, c)
     return setprecision(BigFloat, 8192) do
         setrounding(BigFloat, RoundNearest) do
-            u, e, b = map(BigFloat, v), map(BigFloat, E), map(BigFloat, B)
-            cwide = BigFloat(c)
-            γ = inv(sqrt(1 - sum(abs2, u) / cwide^2))
-            w = (
-                e[1] + u[2] * b[3] - u[3] * b[2],
-                e[2] + u[3] * b[1] - u[1] * b[3],
-                e[3] + u[1] * b[2] - u[2] * b[1],
-            )
-            χ2 = sum(abs2, w) - sum(u .* e)^2 / cwide^2
+            γ, χ2, u, cwide = radiation_wide_invariants(v, E, B, c)
             momentum = map(x -> γ * x * exp(-BigFloat(K) * BigFloat(dt) * γ * χ2), u)
             map(x -> x / sqrt(1 + sum(abs2, momentum) / cwide^2), momentum)
         end
@@ -84,21 +89,9 @@ check_radiation(v, E, B, dt, K, c; kwargs...) =
 # Exact symmetries of the update: a cyclic axis rotation, and v, E → -v, -E.
 radiation_rotate(t, axis) = ntuple(d -> t[mod1(d - axis + 1, 3)], 3)
 
-normalize3(x) = x ./ sqrt(sum(abs2, x))
-
 # γ and χ² of the stored inputs (256 bits), used only to choose sensitive optical depths.
-function radiation_invariants(v, E, B, c)
-    return setprecision(BigFloat, 256) do
-        u, e, b = map(BigFloat, v), map(BigFloat, E), map(BigFloat, B)
-        cwide = BigFloat(c)
-        w = (
-            e[1] + u[2] * b[3] - u[3] * b[2],
-            e[2] + u[3] * b[1] - u[1] * b[3],
-            e[3] + u[1] * b[2] - u[2] * b[1],
-        )
-        inv(sqrt(1 - sum(abs2, u) / cwide^2)), sum(abs2, w) - sum(u .* e)^2 / cwide^2
-    end
-end
+radiation_invariants(v, E, B, c) =
+    setprecision(() -> radiation_wide_invariants(v, E, B, c)[1:2], BigFloat, 256)
 
 radiation_allocated(ps, E, B, dt, K, c) = @allocated apply_radiation_reaction!(ps, E, B, dt; K, c)
 
@@ -111,6 +104,20 @@ legacy_radiation_wrong(v, E, B, dt, K, c, expected) =
         !all(isfinite, legacy) || radiation_error_ulps(legacy, expected, v) > 8
     end
 
+# Checks all six images of (v0, E0, B0) under radiation_rotate and v, E → -v, -E against the
+# correspondingly mapped reference; returns how many the legacy arithmetic gets wrong.
+function radiation_check_images(v0, E0, B0, dt, K, c)
+    reference = radiation_momentum_oracle(v0, E0, B0, dt, K, c)
+    wrong = 0
+    for axis = 1:3, sign in (one(c), -one(c))
+        image = t -> map(x -> sign * x, radiation_rotate(t, axis))
+        v, E, B = image(v0), image(E0), radiation_rotate(B0, axis)
+        check_radiation(v, E, B, dt, K, c, image(reference))
+        wrong += legacy_radiation_wrong(v, E, B, dt, K, c, image(reference))
+    end
+    return wrong
+end
+
 @testset "Radiation extreme-scale matrix matches the momentum reference normwise" begin
     for T in (Float16, Float32, Float64)
         s, L = radiation_extremes(T)
@@ -119,36 +126,18 @@ legacy_radiation_wrong(v, E, B, dt, K, c, expected) =
         for c in (s, o, L), Em in (z, s, o, L), Bm in (z, s, o, L)
             (iszero(Em) && iszero(Bm)) && continue
             # depth scales K·dt to the force: α ≈ depth·γ·χ²/scale² (all powers of two).
+            scale = max(Em, c * Bm / 2)
             for parallel in (true, false), depth in (T(2)^-(precision(T) + 2), o, T(16))
-                scale = max(Em, c * Bm / 2)
-                dt, K = inv(scale), depth / scale
-                v0 = (c / 2, z, z)
                 E0 = parallel ? (Em, z, z) : (z, z, -Em)   # along v, or against v×B
-                B0 = (z, Bm, z)
-                reference = radiation_momentum_oracle(v0, E0, B0, dt, K, c)
-                for axis = 1:3, sign in (o, -o)
-                    v = map(x -> sign * x, radiation_rotate(v0, axis))
-                    E = map(x -> sign * x, radiation_rotate(E0, axis))
-                    B = radiation_rotate(B0, axis)
-                    expected = map(x -> sign * x, radiation_rotate(reference, axis))
-                    check_radiation(v, E, B, dt, K, c, expected)
-                    legacy_wrong += legacy_radiation_wrong(v, E, B, dt, K, c, expected)
-                end
+                dt, K = inv(scale), depth / scale
+                legacy_wrong += radiation_check_images((c / 2, z, z), E0, (z, Bm, z), dt, K, c)
             end
         end
         # K and dt at independent extremes, mostly saturating to complete or no damping.
         for c in (s, o, L), (Em, Bm) in ((s, z), (o, o), (L, L), (z, L), (L, s))
             for (K, dt) in ((s, s), (s, o), (o, o), (L, o), (L, L), (L, s))
                 v0, E0, B0 = (c / 2, z, z), (Em, z, z), (z, Bm, z)
-                reference = radiation_momentum_oracle(v0, E0, B0, dt, K, c)
-                for axis = 1:3, sign in (o, -o)
-                    v = map(x -> sign * x, radiation_rotate(v0, axis))
-                    E = map(x -> sign * x, radiation_rotate(E0, axis))
-                    B = radiation_rotate(B0, axis)
-                    expected = map(x -> sign * x, radiation_rotate(reference, axis))
-                    check_radiation(v, E, B, dt, K, c, expected)
-                    legacy_wrong += legacy_radiation_wrong(v, E, B, dt, K, c, expected)
-                end
+                legacy_wrong += radiation_check_images(v0, E0, B0, dt, K, c)
             end
         end
         # The matrix contains cases the previous arithmetic got wrong (RR-002).
@@ -238,7 +227,8 @@ end
                 K, dt = T(rand(rng)), T(rand(rng))
             elseif kind == 1   # relativistic, 1 - β² down to near eps, sensitive depth
                 r = exp(log(T === Float16 ? 1e-3 : T === Float32 ? 1e-6 : 1e-14) * rand(rng))
-                n = normalize3(randn(rng, 3))
+                n = randn(rng, 3)
+                n ./= sqrt(sum(abs2, n))
                 v = ntuple(i -> T(sqrt(1 - r) * n[i]), 3)
                 E = ntuple(_ -> T(randn(rng)), 3)
                 B = ntuple(_ -> T(randn(rng)), 3)
@@ -286,7 +276,7 @@ end
     for T in (Float16, Float32, Float64)
         z, o = zero(T), one(T)
         s, L = radiation_extremes(T)
-        for c in (s, o, L), field in (s, o, L), K in (s, o, L), D = 1:3
+        for c in (s, o, L), field in (s, o, L), K in (s, o, L)
             v = (c / 2, -c / 4, z)
             # No fields; v ∥ B; and E = -v×B with exactly representable products.
             for (E, B) in (
@@ -294,10 +284,8 @@ end
                 ((z, z, z), (-field, field / 2, z)),
                 ((z, z, -c * field / 2), (z, field, z)),
             )
-                ps = ParticleSet{D,T}(2)
-                for d = 1:3
-                    ps.v[d] .= (v[d], z)
-                end
+                ps = ParticleSet{1,T}(2)
+                foreach((pv, vd) -> pv .= (vd, z), ps.v, v)
                 apply_radiation_reaction!(ps, E, B, o; K, c)
                 @test all(ps.v[d][1] === v[d] for d = 1:3)
                 @test all(ps.v[d][2] === z for d = 1:3)
@@ -319,14 +307,8 @@ end
         # One-ulp perturbation of an exact zero force with a huge coefficient.
         for field in (T(2)^-20, one(T), T(2)^20)
             E = (zero(T), nextfloat(field / 2), zero(T))
-            check_radiation(
-                (T(0.5), zero(T), zero(T)),
-                E,
-                (zero(T), zero(T), field),
-                one(T),
-                floatmax(T) / 2,
-                one(T),
-            )
+            B = (zero(T), zero(T), field)
+            check_radiation((T(0.5), zero(T), zero(T)), E, B, one(T), floatmax(T) / 2, one(T))
         end
     end
 end
@@ -350,9 +332,7 @@ end
                     ),
                 )
                     ps = ParticleSet{1,BigFloat}(1)
-                    for d = 1:3
-                        ps.v[d][1] = v[d]
-                    end
+                    foreach((pv, vd) -> pv[1] = vd, ps.v, v)
                     apply_radiation_reaction!(ps, E, B, dt; K)
                     actual = ntuple(d -> ps.v[d][1], 3)
                     # Stored velocities keep their own precision; arithmetic is ambient.
@@ -388,8 +368,7 @@ end
     end
     errors = map((4, 8, 16, 32)) do steps
         ps = ParticleSet{1,Float64}(1)
-        ps.x[1][1] = 0
-        ps.v[1][1] = initial
+        ps.x[1][1], ps.v[1][1] = 0, initial
         for _ = 1:steps
             apply_radiation_reaction!(ps, (0.0, 0.0, 0.0), (0.0, 0.0, B), duration / steps; K, c)
         end
@@ -438,8 +417,7 @@ end
         velocity = (sign * 0.5, 0.0, 0.0)
         electric = transverse ? (0.0, sign * large / 2, small) : (small, sign * large / 2, 0.0)
         magnetic = (0.0, 0.0, large)
-        rotate(t) = ntuple(d -> t[mod1(d + axis - 1, 3)], 3)
-        v, E, B = rotate(velocity), rotate(electric), rotate(magnetic)
+        v, E, B = map(t -> radiation_rotate(t, axis), (velocity, electric, magnetic))
         expected = radiation_momentum_oracle(v, E, B, large, large, 1.0)
         actual, unchanged = radiation_apply(v, E, B, large, large, 1.0)
         @test unchanged
@@ -473,10 +451,8 @@ end
         v, E, B = (T(0.5), z, z), (small, large / 2, z), (z, z, large)
         expected = radiation_momentum_oracle(v, E, B, large, large, c)
         initial = ParticleSet{3,T}(16)
-        for d = 1:3
-            fill!(initial.x[d], T(0.2))
-            fill!(initial.v[d], v[d])
-        end
+        foreach(x -> fill!(x, T(0.2)), initial.x)
+        foreach(fill!, initial.v, v)
         serial = deepcopy(initial)
         apply_radiation_reaction!(serial, E, B, large; K = large, c)
         @test radiation_error_ulps(ntuple(d -> serial.v[d][1], 3), expected, v) <= 8

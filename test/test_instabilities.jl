@@ -14,7 +14,7 @@ using HybridPlasmaPIC, Test
 
     # threshold flag matches the analytic firehose condition vth_∥²−vth_⊥² > 1
     @test u.unstable_theory && !s.unstable_theory
-    @test u.anisotropy > 1 && s.anisotropy < 1
+    @test u.anisotropy ≈ 1.5^2 - 0.3^2 && s.anisotropy ≈ 1.0^2 - 0.8^2
     # the unstable case grows the transverse field well above the noise floor;
     # the sub-threshold case stays at noise — with a clear separation between them
     @test u.ratio_max > 0.02
@@ -40,9 +40,7 @@ end
     @test s.ratio_max < 0.01                            # sub-threshold stays at noise
     @test u.ratio_max > 8 * s.ratio_max
     @test u.nsamples == 700
-    # deterministic; reuses firehose_growth's guards
-    @test ion_cyclotron_growth(; vth_par = 0.4, vth_perp = 1.3, cfg...).ratio_max == u.ratio_max
-    @test_throws ArgumentError ion_cyclotron_growth(; vth_par = 0.4, vth_perp = 1.3, dt = 0.1)
+    # determinism and input guards come from firehose_growth, which this wraps
 end
 
 @testset "weibel_growth: current-filamentation instability (full EM-PIC)" begin

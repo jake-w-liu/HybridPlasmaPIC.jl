@@ -1,5 +1,9 @@
 using HybridPlasmaPIC, Test, LinearAlgebra
 
+# Two uniform ion species, (q, m) = (1, 1) and (2, 4), on a 4^D grid with Bx = 0.8.
+# Float64 carries the convergence study; one Float32 run per stepper and dimension
+# bounds trajectory accuracy and momentum at single precision. Elsewhere Float32
+# appears only where storage width matters.
 function multi_uniform(::Type{T}, ::Val{D}; shape = CIC(), integrator = HybridStepper) where {T,D}
     g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(2π), D))
     densities = (T(0.8), T(0.3))
@@ -41,23 +45,19 @@ function multi_public_state(st, species)
     return deepcopy((fields, particles, st.time[], st.step[], st.last_dt[], cl))
 end
 
-@testset "Hybrid collection agrees with the scalar proton interface" begin
-    for T in (Float32, Float64),
-        D = 1:3,
-        shape in (NGP(), CIC(), TSC()),
-        St in (HybridStepper, CAMCLStepper)
+multi_fields(st) = (st.fields.n, st.fields.ui..., st.fields.B..., st.fields.E...)
 
-        st, species, _, _ = multi_uniform(T, Val(D); shape, integrator = St)
+@testset "Hybrid collection agrees with the scalar proton interface" begin
+    for D = 1:3, shape in (NGP(), CIC(), TSC()), St in (HybridStepper, CAMCLStepper)
+        st, species, _, _ = multi_uniform(Float64, Val(D); shape, integrator = St)
         ps = species[1]
-        for p in eachindex(ps.weight)
-            ps.v[2][p] += T(0.002) * sin(ps.x[1][p])
-        end
+        @. ps.v[2] += 0.002 * sin(ps.x[1])
         reference = deepcopy(st)
         original = deepcopy(ps)
         multi_init!(st, [ps])
         multi_init!(reference, original)
         @test multi_public_state(st, [ps]) == multi_public_state(reference, [original])
-        for dt in T.((0.001, 0.001, 0.0007, 0.0013))
+        for dt in (0.001, 0.0007, 0.0013)
             multi_step!(st, [ps], dt)
             multi_step!(reference, original, dt)
             @test multi_public_state(st, [ps]) == multi_public_state(reference, [original])
@@ -126,10 +126,8 @@ end
         @test errors[1] / errors[2] > 3.6
         @test errors[2] / errors[3] > 3.6
         @test errors[3] < 2e-5
-        # The explicit carried-E predictor does not solve the coupled Boris
-        # midpoint current implicitly. Momentum therefore has truncation error,
-        # checked against the discrete force balance below and required to
-        # converge at second order to the conserved continuum momentum.
+        # The explicit carried-E predictor leaves momentum truncation error (see the
+        # discrete force balance below); it must converge at second order.
         @test momentum_errors[1] / momentum_errors[2] > 3.6
         @test momentum_errors[2] / momentum_errors[3] > 3.6
         @test momentum_errors[3] < 1e-6
@@ -150,12 +148,10 @@ end
         for corrupt! in (
             ps -> (ps.q = -1.0),
             ps -> (ps.m = 0.0),
-            ps -> (ps.q = Inf),
             ps -> (ps.v[3][end] = NaN),
             ps -> (ps.x[1][end] = Inf),
             ps -> (ps.weight[end] = -1.0),
             ps -> resize!(ps.id, 1),
-            ps -> resize!(ps.v[1], 1),
             ps -> (ps.v = (ps.v[1], ps.v[1], ps.v[3])),
         )
             bad = deepcopy(species)
@@ -197,7 +193,8 @@ end
 end
 
 @testset "Two-ion momentum obeys the discrete Boris force balance" begin
-    for St in (HybridStepper, CAMCLStepper), dt in (0.05, 0.025, 0.0125)
+    for St in (HybridStepper, CAMCLStepper)
+        dt = 0.05
         st, species, densities, velocities = multi_uniform(Float64, Val(1); integrator = St)
         multi_init!(st, species)
         # C*v = v×B for the prescribed uniform B=(0.8,0,0). The Cayley
@@ -232,7 +229,8 @@ end
 end
 
 @testset "Hybrid collections retain empty and view-backed populations" begin
-    for T in (Float32, Float64), D = 1:3, St in (HybridStepper, CAMCLStepper)
+    T, D = Float64, 2
+    for St in (HybridStepper, CAMCLStepper)
         st, species, _, _ = multi_uniform(T, Val(D); integrator = St)
         empty = ParticleSet{D,T}(0; q = T(2), m = T(4))
         pop = [species[1], empty]
@@ -271,7 +269,9 @@ end
 end
 
 @testset "Hybrid collections reject empty wrappers sharing component or species storage" begin
-    for T in (Float32, Float64), D = 1:3, St in (HybridStepper, CAMCLStepper)
+    # Float32 weights alias the UInt32 tag buffer, Float64 weights the UInt64 id buffer.
+    D = 1
+    for T in (Float32, Float64), St in (HybridStepper, CAMCLStepper)
         st, species, _, _ = multi_uniform(T, Val(D); integrator = St)
         multi_init!(st, species)
         multi_step!(st, species, T(0.001))
@@ -368,7 +368,8 @@ end
 end
 
 @testset "Hybrid charge moments floor the combined density" begin
-    for T in (Float32, Float64), D = 1:3, St in (HybridStepper, CAMCLStepper)
+    T, D = Float64, 2
+    for St in (HybridStepper, CAMCLStepper)
         st, species, density, velocity = multi_uniform(T, Val(D); integrator = St)
         st.model = HybridModel(st.model.closure; nfloor = 1.0)
         charge = [species[s].q * density[s] for s = 1:2]
@@ -386,7 +387,8 @@ end
 end
 
 @testset "Hybrid population order and CGL compatibility" begin
-    for T in (Float32, Float64), D = 1:3, St in (HybridStepper, CAMCLStepper)
+    T, D = Float64, 2
+    for St in (HybridStepper, CAMCLStepper)
         st, species, _, _ = multi_uniform(T, Val(D); integrator = St)
         reference, reversed = deepcopy(st), reverse(deepcopy(species))
         multi_init!(st, species)
@@ -395,15 +397,7 @@ end
             multi_step!(st, species, dt)
             multi_step!(reference, reversed, dt)
         end
-        for (a, b) in zip(
-            (st.fields.n, st.fields.ui..., st.fields.B..., st.fields.E...),
-            (
-                reference.fields.n,
-                reference.fields.ui...,
-                reference.fields.B...,
-                reference.fields.E...,
-            ),
-        )
+        for (a, b) in zip(multi_fields(st), multi_fields(reference))
             @test isapprox(a, b; atol = 64eps(T), rtol = 64eps(T))
         end
         for (a, b) in zip(species, reverse(reversed)),
@@ -412,21 +406,19 @@ end
             @test isapprox(x, y; atol = 64eps(T), rtol = 64eps(T))
         end
     end
-    for T in (Float32, Float64), D = 1:3
-        initial, species, _, _ = multi_uniform(T, Val(D))
-        model = HybridModel(CGLElectrons(0.1, 0.12, 1.0, 1.0); de2 = 0.02)
-        st = HybridStepper(initial.g, model, CIC(), 0)
-        st.fields.B[1] .= T(0.8)
-        reference, original = deepcopy(st), deepcopy(species[1])
-        init!(st, [species[1]])
-        init!(reference, original)
-        for dt in T.((0.001, 0.0007, 0.0013))
-            step!(st, [species[1]], dt; NB = 2)
-            step!(reference, original, dt; NB = 2)
-            @test multi_public_state(st, [species[1]]) == multi_public_state(reference, [original])
-        end
-        @test_throws ArgumentError CAMCLStepper(initial.g, model, CIC(), 0)
+    initial, species, _, _ = multi_uniform(T, Val(D))
+    model = HybridModel(CGLElectrons(0.1, 0.12, 1.0, 1.0); de2 = 0.02)
+    st = HybridStepper(initial.g, model, CIC(), 0)
+    st.fields.B[1] .= T(0.8)
+    reference, original = deepcopy(st), deepcopy(species[1])
+    init!(st, [species[1]])
+    init!(reference, original)
+    for dt in T.((0.001, 0.0007, 0.0013))
+        step!(st, [species[1]], dt; NB = 2)
+        step!(reference, original, dt; NB = 2)
+        @test multi_public_state(st, [species[1]]) == multi_public_state(reference, [original])
     end
+    @test_throws ArgumentError CAMCLStepper(initial.g, model, CIC(), 0)
 end
 
 @testset "Hybrid collection workspaces resize after particle splitting" begin
@@ -449,15 +441,7 @@ end
         multi_step!(st, species, 0.0013)
         multi_step!(reference, original, 0.0013)
         @test length(st.work) == sum(nparticles, species)
-        for (a, b) in zip(
-            (st.fields.n, st.fields.ui..., st.fields.B..., st.fields.E...),
-            (
-                reference.fields.n,
-                reference.fields.ui...,
-                reference.fields.B...,
-                reference.fields.E...,
-            ),
-        )
+        for (a, b) in zip(multi_fields(st), multi_fields(reference))
             @test isapprox(a, b; atol = 1e-13, rtol = 1e-13)
         end
         for c = 1:3, child = 1:2

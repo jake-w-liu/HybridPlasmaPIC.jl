@@ -1,5 +1,6 @@
 using HybridPlasmaPIC, Test
 
+# Moment storage guards are generic in the float type; Float64 covers them.
 function moment_storage_population(::Type{T}, ::Val{D}, count) where {T,D}
     ps = ParticleSet{D,T}(count)
     for d = 1:D
@@ -11,6 +12,13 @@ function moment_storage_population(::Type{T}, ::Val{D}, count) where {T,D}
     end
     return ps
 end
+# Fields prefilled with sentinels so any partial write is detected.
+function moment_storage_fields(g::FourierGrid{D,T}) where {D,T}
+    f = HybridFields{D,T}(g.n)
+    fill!(f.n, T(7))
+    foreach(a -> fill!(a, T(8)), f.ui)
+    return f
+end
 
 moment_storage_arrays(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 function moment_storage_reject(operation, arrays)
@@ -20,15 +28,14 @@ function moment_storage_reject(operation, arrays)
 end
 
 @testset "Moment scratch cannot overwrite particle inputs" begin
-    for T in (Float32, Float64), D = 1:3, shape in (NGP(), CIC(), TSC()), count in (0, 2)
+    T = Float64
+    for D = 1:3, shape in (NGP(), CIC(), TSC()), count in (0, 2)
         g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> one(T), D))
         for component in (:weight, :position, :velocity),
             operation in (:momentum, :current, :single, :multi, :pressure)
 
             ps = moment_storage_population(T, Val(D), count)
-            f = HybridFields{D,T}(g.n)
-            fill!(f.n, T(7))
-            foreach(a -> fill!(a, T(8)), f.ui)
+            f = moment_storage_fields(g)
             ntmp = fill(T(9), g.n)
             mtmp = ntuple(_ -> fill(T(10), g.n), 3)
             P = ntuple(_ -> fill(T(11), g.n), 6)
@@ -53,7 +60,8 @@ end
 end
 
 @testset "Moment operations preflight every grid and population" begin
-    for T in (Float32, Float64), D = 1:3
+    T = Float64
+    for D = 1:3
         g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> one(T), D))
         count = prod(g.n)
         for failure in (
@@ -70,9 +78,7 @@ end
             :late_velocity_length,
         )
             species = [moment_storage_population(T, Val(D), count) for _ = 1:2]
-            f = HybridFields{D,T}(g.n)
-            fill!(f.n, T(7))
-            foreach(a -> fill!(a, T(8)), f.ui)
+            f = moment_storage_fields(g)
             ntmp = fill(T(9), g.n)
             mtmp = ntuple(_ -> fill(T(10), g.n), 3)
             works = Any[fill(T(11), count), fill(T(12), count)]
@@ -99,24 +105,15 @@ end
             else
                 resize!(species[2].v[3], count - 1)
             end
-            arrays = (
-                f.n,
-                f.ui...,
-                ntmp,
-                mtmp...,
-                works...,
-                moment_storage_arrays(species[1])...,
-                moment_storage_arrays(species[2])...,
-            )
+            particles = Iterators.flatten(map(moment_storage_arrays, species))
+            arrays = (f.n, f.ui..., ntmp, mtmp..., works..., particles...)
             moment_storage_reject(arrays) do
                 compute_moments_multi!(f, species, g, CIC(), T(0.1); ntmp, mtmp, works)
             end
         end
         for operation in (:momentum, :single), failure in (:late_shape, :output_pair, :position)
             ps = moment_storage_population(T, Val(D), count)
-            f = HybridFields{D,T}(g.n)
-            fill!(f.n, T(7))
-            foreach(a -> fill!(a, T(8)), f.ui)
+            f = moment_storage_fields(g)
             work = fill(T(9), count)
             if failure === :late_shape
                 f.ui = (f.ui[1], f.ui[2], zeros(T, ntuple(_ -> 2, D)))
@@ -134,7 +131,8 @@ end
 end
 
 @testset "Scalar deposition rejects overlapping output" begin
-    for T in (Float32, Float64), D = 1:3, source in (:weight, :position, :values)
+    T = Float64
+    for D = 1:3, source in (:weight, :position, :values)
         g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> one(T), D))
         ps = moment_storage_population(T, Val(D), prod(g.n))
         values = fill(T(2), prod(g.n))
@@ -152,7 +150,9 @@ end
 end
 
 @testset "Independent views and sequentially reused scratch preserve moments" begin
-    for T in (Float32, Float64), D = 1:3, shape in (NGP(), CIC(), TSC()), count in (0, 3^D)
+    T = Float64
+    tolerance = T(256) * eps(T)
+    for D = 1:3, shape in (NGP(), CIC(), TSC()), count in (0, 3^D)
         g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> one(T), D))
         species = [moment_storage_population(T, Val(D), count) for _ = 1:2]
         for (i, ps) in enumerate(species)
@@ -183,7 +183,6 @@ end
         compute_moments_multi!(f, populations, g, shape, T(0.01); ntmp, mtmp, works = (work, work))
         expected_charge = sum(ps.q * sum(ps.weight) for ps in populations)
         volume = prod(g.dx)
-        tolerance = T(256) * eps(T)
         @test sum(f.n) * volume ≈ expected_charge rtol = tolerance atol = tolerance
         for c = 1:3
             expected = sum(ps.q * sum(ps.weight .* ps.v[c]) for ps in populations)

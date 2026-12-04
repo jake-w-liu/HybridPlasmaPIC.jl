@@ -45,18 +45,12 @@ include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/conditional_integr
     @test v["collision"] ≈ -1 / 6
     @test v["total"] ≈ -5 / 12
     @test v["endpoint_field"] ≈ 1.5
-    @test_throws "do not bracket" conditional_integrals(
-        c,
-        merge(a, Dict("time" => [0.1, 0.2, 1.2])),
-    )
-    @test_throws "incorrect mechanical integration clock" conditional_integrals(
-        merge(c, (; ts = [-0.25, 0.25, 1.0])),
-        a,
-    )
-    @test_throws "wrong force table" conditional_integrals(
-        c,
-        merge(a, Dict("E_escape" => [[0.1, 0.2] for _ in t])),
-    )
+    late = merge(a, Dict("time" => [0.1, 0.2, 1.2]))
+    @test_throws "do not bracket" conditional_integrals(c, late)
+    shifted = merge(c, (; ts = [-0.25, 0.25, 1.0]))
+    @test_throws "incorrect mechanical integration clock" conditional_integrals(shifted, a)
+    wide = merge(a, Dict("E_escape" => [[0.1, 0.2] for _ in t]))
+    @test_throws "wrong force table" conditional_integrals(c, wide)
     @test_throws "invalid force steps" conditional_integrals(c, merge(a, Dict("h" => [-0.2])))
 end
 end

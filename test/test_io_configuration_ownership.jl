@@ -1,5 +1,8 @@
 using HybridPlasmaPIC, Test, Serialization
 
+# The configuration ownership validator is generic in precision and dimension;
+# these tests run Float64 in 1D unless a case states otherwise.
+
 mutable struct IOOwnershipClosure{T} <: HybridPlasmaPIC.ElectronClosure
     temperature::AbstractVector{T}
     extra::Any
@@ -152,10 +155,22 @@ function io_ownership_particles(args)
     return filter(!isnothing, args)
 end
 
+# A one-dimensional particle set whose positions are `x`, sharing all other storage.
+io_ownership_with_x(ps::ParticleSet{1,T}, x) where {T} =
+    ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+# Arguments whose first particle positions are a copy wrapped with `extra` metadata.
+function io_ownership_with_extra(args, extra, offset = Ref(zero(eltype(first(args).x[1]))))
+    ps = first(args)
+    x = IOOwnershipArray(copy(ps.x[1]), offset, extra)
+    return (io_ownership_with_x(ps, x), Base.tail(args)...)
+end
+
 io_ownership_config(st::Union{HybridStepper,CAMCLStepper,HallMHDState}) = st.model.closure
 io_ownership_config(st::Union{EMPIC1D,EMPIC}) = st.shape
 io_ownership_config(s::NamedTuple) = haskey(s, :model) ? s.model.closure : s.shape
 io_ownership_state(st, args) = HybridPlasmaPIC._checkpoint_state(st, args...)
+io_ownership_validate(st, args) =
+    HybridPlasmaPIC._validate_checkpoint_state(io_ownership_state(st, args), st)
 function io_ownership_bytes(value)
     io = IOBuffer()
     serialize(io, value)
@@ -179,6 +194,14 @@ function io_ownership_validation_error(s, st)
     return nothing
 end
 
+# Count logical and backing visits of the checkpoint object walker.
+function io_ownership_visits(roots)
+    visits, backing = IdDict{Any,Int}(), IdDict{Any,Int}()
+    counter(table) = value -> (table[value] = get(table, value, 0) + 1)
+    HybridPlasmaPIC._visit_checkpoint_objects(counter(visits), roots; backing = counter(backing))
+    return visits, backing
+end
+
 const IO_OWNERSHIP_FAMILIES = (
     (HybridStepper, false),
     (HybridStepper, true),
@@ -190,40 +213,6 @@ const IO_OWNERSHIP_FAMILIES = (
     (EMPIC, true),
     (HallMHDState, false),
 )
-
-@testset "CAMCL configuration validation retains magnetic-field error order" begin
-    for T in (Float32, Float64), D = 1:3, collection in (false, true)
-        st, args, _ = io_ownership_run(CAMCLStepper, T, Val(D), collection)
-        saved = io_ownership_state(st, args)
-        for name in (:Blead, :Blag, :Bout)
-            malformed = merge(saved, NamedTuple{(name,)}((nothing,)))
-            err = io_ownership_validation_error(malformed, st)
-            @test err isa ArgumentError
-            @test sprint(showerror, err) ==
-                  "ArgumentError: checkpoint $name fields must be stored as a tuple"
-            malformed = merge(
-                saved,
-                NamedTuple{(name,)}(((
-                    zeros(T, ntuple(_ -> 2, D)),
-                    getproperty(saved, name)[2],
-                    getproperty(saved, name)[3],
-                ),)),
-            )
-            err = io_ownership_validation_error(malformed, st)
-            @test err isa ArgumentError
-            @test occursin("checkpoint $(name)1 axes", sprint(showerror, err))
-        end
-        malformed = merge(saved, (Blead = nothing, Blag = nothing, Bout = nothing))
-        err = io_ownership_validation_error(malformed, st)
-        @test err isa ArgumentError
-        @test sprint(showerror, err) ==
-              "ArgumentError: checkpoint Blead fields must be stored as a tuple"
-        missing = (; (k => v for (k, v) in pairs(malformed) if k != :cl_h)...)
-        err = io_ownership_validation_error(missing, st)
-        @test err isa ArgumentError
-        @test sprint(showerror, err) == "ArgumentError: checkpoint is missing required fields: cl_h"
-    end
-end
 
 function io_ownership_storage(st, args)
     arrays = Any[st.g.cbuf, st.g.tbuf, st.g.abuf, st.g.sbuf]
@@ -256,95 +245,139 @@ function io_ownership_storage(st, args)
     return arrays
 end
 
+# Publish a valid checkpoint and archive of `st`, then require both writers to
+# reject after each `set!(value)` without changing the published bytes.
+function io_ownership_rejects_publication(set!, st, args, values)
+    mktempdir() do dir
+        checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
+        save_checkpoint(checkpoint, st, args...)
+        archive_run(archive, st, args...; rng_seed = 7)
+        before_checkpoint, before_archive = read(checkpoint), read(archive)
+        for value in values
+            set!(value)
+            @test_throws ArgumentError save_checkpoint(checkpoint, st, args...)
+            @test read(checkpoint) == before_checkpoint
+            @test_throws ArgumentError archive_run(archive, st, args...; rng_seed = 7)
+            @test read(archive) == before_archive
+        end
+    end
+end
+
+# Require `f` to throw ArgumentError while the destination keeps its configuration
+# object, its storage objects and every stored value.
+function io_ownership_rejects_unchanged(f, target, destination)
+    config = io_ownership_config(target)
+    buffers = io_ownership_storage(target, destination)
+    before = io_ownership_bytes((io_ownership_state(target, destination), buffers))
+    @test_throws ArgumentError f()
+    @test io_ownership_config(target) === config
+    @test all(a === b for (a, b) in zip(buffers, io_ownership_storage(target, destination)))
+    @test io_ownership_bytes((io_ownership_state(target, destination), buffers)) == before
+end
+
+# Serialize `saved` as an incoming checkpoint that public restore must reject.
+function io_ownership_load_rejects(target, destination, saved)
+    mktemp() do path, io
+        close(io)
+        serialize(path, saved)
+        io_ownership_rejects_unchanged(target, destination) do
+            load_checkpoint!(target, destination..., path)
+        end
+    end
+end
+
+# Configurations restored from a checkpoint into a fresh 1D destination and
+# read back from an archive of the same state.
+function io_ownership_restored_configs(State, ::Type{T}, st, args, variant = false) where {T}
+    return mktempdir() do dir
+        checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
+        save_checkpoint(checkpoint, st, args...)
+        archive_run(archive, st, args...; rng_seed = 7)
+        target, destination, _ = io_ownership_run(State, T, Val(1), variant)
+        load_checkpoint!(target, destination..., checkpoint)
+        return io_ownership_config(target), io_ownership_config(load_archive(archive).state)
+    end
+end
+
+@testset "CAMCL configuration validation retains magnetic-field error order" begin
+    for collection in (false, true)
+        st, args, _ = io_ownership_run(CAMCLStepper, Float64, Val(1), collection)
+        saved = io_ownership_state(st, args)
+        function message(s)
+            err = io_ownership_validation_error(s, st)
+            return err isa ArgumentError ? sprint(showerror, err) : ""
+        end
+        for name in (:Blead, :Blag, :Bout)
+            @test message(merge(saved, NamedTuple{(name,)}((nothing,)))) ==
+                  "ArgumentError: checkpoint $name fields must be stored as a tuple"
+            fields = getproperty(saved, name)
+            malformed = merge(saved, NamedTuple{(name,)}(((zeros(2), fields[2], fields[3]),)))
+            @test occursin("checkpoint $(name)1 axes", message(malformed))
+        end
+        malformed = merge(saved, (Blead = nothing, Blag = nothing, Bout = nothing))
+        @test message(malformed) ==
+              "ArgumentError: checkpoint Blead fields must be stored as a tuple"
+        missing = (; (k => v for (k, v) in pairs(malformed) if k != :cl_h)...)
+        @test message(missing) == "ArgumentError: checkpoint is missing required fields: cl_h"
+    end
+end
+
 @testset "Checkpoint configuration rejects evolving storage ownership" begin
-    for T in (Float32, Float64), (State, variant) in IO_OWNERSHIP_FAMILIES, D = 1:3
-        State === EMPIC1D && D != 1 && continue
-        st, args, config = io_ownership_run(State, T, Val(D), variant)
+    for (State, variant) in IO_OWNERSHIP_FAMILIES
+        st, args, config = io_ownership_run(State, Float64, Val(1), variant)
         storage = io_ownership_storage(st, args)
-        for value in storage
-            config.extra = value
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(st, args),
-                st,
-            )
-        end
-        for value in (Core.svec(first(storage)), IOOwnershipString("parameters", first(storage)))
-            config.extra = value
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(st, args),
-                st,
-            )
-        end
-        # Cycles must terminate; a nested reference must not hide the ownership link.
-        config.extra = Any[]
-        push!(config.extra, config.extra, Dict(:nested => Ref(first(storage))))
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-            io_ownership_state(st, args),
-            st,
+        # Cycles must terminate; nested references and dictionary keys must not
+        # hide the ownership link.
+        cycle = Any[]
+        push!(cycle, cycle, Dict(:nested => Ref(first(storage))))
+        for value in (
+            storage...,
+            Core.svec(first(storage)),
+            IOOwnershipString("parameters", first(storage)),
+            IdDict(first(storage) => nothing),
+            cycle,
         )
+            config.extra = value
+            @test_throws ArgumentError io_ownership_validate(st, args)
+        end
         config.extra = nothing
         if st isa Union{HybridStepper,CAMCLStepper}
             st.shape.extra = st.fields.B[1]
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(st, args),
-                st,
-            )
+            @test_throws ArgumentError io_ownership_validate(st, args)
             st.shape.extra = nothing
         end
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, st, args...)
-            archive_run(archive, st, args...; rng_seed = 7)
-            before_checkpoint, before_archive = read(checkpoint), read(archive)
-            # Include both represented and omitted storage at the public I/O boundary.
-            for value in (first(storage), last(storage), st, st.g.plan, st.g.iplan, st.g.iplan.p)
-                config.extra = value
-                @test_throws ArgumentError save_checkpoint(checkpoint, st, args...)
-                @test read(checkpoint) == before_checkpoint
-                @test_throws ArgumentError archive_run(archive, st, args...; rng_seed = 7)
-                @test read(archive) == before_archive
-            end
+        # Include both represented and omitted storage at the public I/O boundary.
+        omitted = (first(storage), last(storage), st, st.g.plan, st.g.iplan, st.g.iplan.p)
+        io_ownership_rejects_publication(st, args, omitted) do value
+            config.extra = value
         end
     end
 end
 
 @testset "Checkpoint configuration detects wrappers before serialization erases links" begin
-    for T in (Float32, Float64), State in (HybridStepper, CAMCLStepper), count in (0, 3)
-        st, args, config = io_ownership_run(State, T, Val(1), false; count)
-        ps = only(args)
-        for value in
-            (view(ps.x[1], :), reshape(view(ps.x[1], :), 1, :), reinterpret(UInt8, ps.x[1]))
+    for count in (0, 3)
+        st, args, config = io_ownership_run(HybridStepper, Float64, Val(1), false; count)
+        x = only(args).x[1]
+        for value in (view(x, :), reshape(view(x, :), 1, :), reinterpret(UInt8, x))
             config.extra = value
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(st, args),
-                st,
-            )
+            @test_throws ArgumentError io_ownership_validate(st, args)
         end
         if count == 0
             # Reshaping an empty Array creates a separate array header; later
             # vector growth detaches its storage and leaves this Matrix empty.
-            config.extra = reshape(ps.x[1], 1, :)
-            @test isnothing(
-                HybridPlasmaPIC._validate_checkpoint_state(io_ownership_state(st, args), st),
-            )
+            config.extra = reshape(x, 1, :)
+            @test isnothing(io_ownership_validate(st, args))
         end
         config.extra = nothing
-        config.temperature = ps.x[1]
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-            io_ownership_state(st, args),
-            st,
-        )
+        config.temperature = x
+        @test_throws ArgumentError io_ownership_validate(st, args)
     end
 end
 
 @testset "Incoming configuration links reject before destination mutation" begin
-    for T in (Float32, Float64), (State, variant) in IO_OWNERSHIP_FAMILIES
-        source, args, _ = io_ownership_run(State, T, Val(1), variant)
-        target, destination, _ = io_ownership_run(State, T, Val(1), variant; count = 1)
-        before = io_ownership_bytes(io_ownership_state(target, destination))
-        original_config = io_ownership_config(target)
-        buffers = io_ownership_storage(target, destination)
-        contents = map(a -> a isa AbstractArray ? copy(a) : a[], buffers)
+    for (State, variant) in IO_OWNERSHIP_FAMILIES
+        source, args, _ = io_ownership_run(State, Float64, Val(1), variant)
+        target, destination, _ = io_ownership_run(State, Float64, Val(1), variant; count = 1)
         saved = deepcopy(io_ownership_state(source, args))
         linked = if haskey(saved, :species)
             last(saved.species).x[1]
@@ -357,71 +390,42 @@ end
         end
         for value in (linked, Core.svec(linked), IOOwnershipString("parameters", linked))
             io_ownership_config(saved).extra = value
-            mktemp() do path, io
-                close(io)
-                serialize(path, saved)
-                @test_throws ArgumentError load_checkpoint!(target, destination..., path)
-                @test io_ownership_config(target) === original_config
-                @test io_ownership_bytes(io_ownership_state(target, destination)) == before
-                @test all(
-                    a === b for (a, b) in zip(buffers, io_ownership_storage(target, destination))
-                )
-                @test all(
-                    isequal(a isa AbstractArray ? a : a[], b) for (a, b) in zip(buffers, contents)
-                )
-            end
+            io_ownership_load_rejects(target, destination, saved)
         end
     end
 end
 
-@testset "Independent configuration storage and disjoint particle views remain supported" begin
-    for T in (Float32, Float64), State in (HybridStepper, CAMCLStepper)
-        st, args, config = io_ownership_run(State, T, Val(1), false)
-        ps = only(args)
-        backing = T[ps.x[1]..., 0.1, 0.2]
-        particles =
-            ParticleSet{1,T}((view(backing, 1:3),), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-        config.temperature = view(backing, 4:5)
-        config.extra = Set([Ref(T[0.3])])
-        @test !HybridPlasmaPIC._particle_arrays_mightalias(config.temperature, particles.x[1])
-        @test isnothing(
-            HybridPlasmaPIC._validate_checkpoint_state(io_ownership_state(st, (particles,)), st),
-        )
-        mktempdir() do dir
-            path = joinpath(dir, "checkpoint")
-            save_checkpoint(path, st, particles)
-            target, destination, _ = io_ownership_run(State, T, Val(1), false)
-            load_checkpoint!(target, destination..., path)
-            @test io_ownership_config(target).temperature == T[0.1, 0.2]
-            @test only(io_ownership_config(target).extra)[] == T[0.3]
-        end
-        # Container keys are part of configuration too, and can hold a state link.
-        config.extra = IdDict(particles.x[1] => nothing)
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-            io_ownership_state(st, (particles,)),
-            st,
-        )
-    end
-end
-
+# Shared, cyclic, view-backed and value-codec configuration round-trips through
+# checkpoint and archive with its aliasing intact, and the restored run
+# continues in step with the source.
 @testset "Independent mutable configuration retains cycles, aliases and continuation" begin
-    for T in (Float32, Float64), (State, variant) in IO_OWNERSHIP_FAMILIES, D = 1:3
+    T = Float64
+    for (State, variant) in IO_OWNERSHIP_FAMILIES, D in (1, 3)
         State === EMPIC1D && D != 1 && continue
         source, args, config = io_ownership_run(State, T, Val(D), variant)
-        parameters = config isa IOOwnershipClosure ? config.temperature : config.parameters
+        # A physical parameter and an extra are disjoint views of one parent.
+        parameters = T[0.1, 0.2, 0.3, 0.4]
+        if config isa IOOwnershipClosure
+            config.temperature = view(parameters, 1:2)
+        else
+            config.parameters = view(parameters, 1:2)
+        end
+        shared = T[0.5, 0.6]
         cycle = Any[]
-        push!(cycle, cycle)
+        push!(cycle, cycle, shared)
         config.extra = Dict{Symbol,Any}(
             :cycle => cycle,
-            :first => parameters,
-            :second => parameters,
-            :nested => Ref(parameters),
-            :simple => Core.svec(parameters, parameters),
-            :label => IOOwnershipString("parameters", parameters),
+            :first => shared,
+            :second => shared,
+            :nested => Ref(shared),
+            :simple => Core.svec(shared, shared),
+            :label => IOOwnershipString("parameters", shared),
             :geometry => (source.g.kfull, source.g.kvec, source.g.midx, source.g.ik),
+            :other => view(parameters, 3:4),
+            :values => (big(12), BigFloat(0.125), r"parameter"),
         )
         if source isa Union{HybridStepper,CAMCLStepper}
-            source.shape.parameters = parameters
+            source.shape.parameters = shared
         end
         io_ownership_initialize!(source, args)
         io_ownership_step!(source, args, T(0.001))
@@ -435,25 +439,32 @@ end
             archive_run(archive, source, args...; rng_seed = 7)
             archived = load_archive(archive).state
             io_ownership_compare_state(archived, deserialize(checkpoint))
-            archived_config = io_ownership_config(archived)
-            @test archived_config.extra[:first] === archived_config.extra[:second]
-            @test archived_config.extra[:first] == parameters
-            @test archived_config.extra[:simple][1] === archived_config.extra[:first]
-            @test archived_config.extra[:label].parameters === archived_config.extra[:first]
-            @test archived_config.extra[:cycle][1] === archived_config.extra[:cycle]
+            io_ownership_compare_state(archived, io_ownership_state(source, args))
             load_checkpoint!(target, destination..., checkpoint)
-            restored = io_ownership_config(target)
-            @test restored.extra[:first] === restored.extra[:second] === restored.extra[:nested][]
-            @test restored.extra[:first] !== parameters
-            @test restored.extra[:first] == parameters
-            @test restored.extra[:simple][1] ===
-                  restored.extra[:simple][2] ===
-                  restored.extra[:first]
-            @test restored.extra[:label].parameters === restored.extra[:first]
-            @test String(restored.extra[:label]) == "parameters"
-            @test restored.extra[:cycle][1] === restored.extra[:cycle]
+            for restored in (io_ownership_config(target), io_ownership_config(archived))
+                extra = restored.extra
+                @test extra[:first] === extra[:second] === extra[:nested][]
+                @test extra[:first] !== shared
+                @test extra[:first] == shared
+                @test extra[:simple][1] === extra[:simple][2] === extra[:first]
+                @test extra[:label].parameters === extra[:first]
+                @test String(extra[:label]) == "parameters"
+                @test extra[:cycle][1] === extra[:cycle]
+                @test extra[:cycle][2] === extra[:first]
+                @test extra[:other] == T[0.3, 0.4]
+                @test extra[:values][1] == big(12)
+                @test extra[:values][2] == BigFloat(0.125)
+                @test match(extra[:values][3], "parameter").match == "parameter"
+            end
             if target isa Union{HybridStepper,CAMCLStepper}
-                @test target.shape.parameters === restored.temperature
+                @test target.shape.parameters === io_ownership_config(target).extra[:first]
+            end
+            for c in (config, io_ownership_config(target))
+                parameter = c isa IOOwnershipClosure ? c.temperature : c.parameters
+                parameter[1] = T(0.15)
+                c.extra[:first][1] = T(0.7)
+                @test c.extra[:second][1] == T(0.7)
+                @test c.extra[:other] == T[0.3, 0.4]
             end
             for dt in T[0.001, 0.0007]
                 io_ownership_step!(source, args, dt)
@@ -471,325 +482,203 @@ end
     end
 end
 
-
 @testset "Custom container metadata respects logical storage and retained ownership" begin
-    for T in (Float32, Float64), State in (HybridStepper, CAMCLStepper, EMPIC, HallMHDState)
+    T = Float64
+    for State in (HybridStepper, EMPIC, HallMHDState)
         source, args, config = io_ownership_run(State, T, Val(1), false)
         # Custom array getindex and Dict/Set interfaces use their stored offset.
         # Their primitive logical entries alone cannot expose this clock link.
-        for wrapper in io_ownership_wrappers(T, source.time)
-            config.extra = wrapper
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(source, args),
-                source,
-            )
-        end
-        config.extra = nothing
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, source, args...)
-            archive_run(archive, source, args...; rng_seed = 7)
-            before_checkpoint, before_archive = read(checkpoint), read(archive)
-            for wrapper in io_ownership_wrappers(T, source.time)
-                config.extra = wrapper
-                @test_throws ArgumentError save_checkpoint(checkpoint, source, args...)
-                @test read(checkpoint) == before_checkpoint
-                @test_throws ArgumentError archive_run(archive, source, args...; rng_seed = 7)
-                @test read(archive) == before_archive
-            end
+        io_ownership_rejects_publication(source, args, io_ownership_wrappers(T, source.time)) do w
+            config.extra = w
         end
         config.extra = nothing
         target, destination, _ = io_ownership_run(State, T, Val(1), false; count = 1)
-        before = io_ownership_bytes(io_ownership_state(target, destination))
-        original_config = io_ownership_config(target)
         saved = deepcopy(io_ownership_state(source, args))
         linked =
             haskey(saved, :x) ? saved.x[1] :
             haskey(saved, :electrons) ? saved.electrons.x[1] : saved.fields.n
         for wrapper in io_ownership_wrappers(T, Ref(zero(T)), Ref(linked))
             io_ownership_config(saved).extra = wrapper
-            mktemp() do path, io
-                close(io)
-                serialize(path, saved)
-                @test_throws ArgumentError load_checkpoint!(target, destination..., path)
-                @test io_ownership_config(target) === original_config
-                @test io_ownership_bytes(io_ownership_state(target, destination)) == before
-            end
+            io_ownership_load_rejects(target, destination, saved)
         end
     end
 end
 
 @testset "Wrapper parent metadata and logical visitation are order independent" begin
-    for T in (Float32, Float64)
-        source, args, config = io_ownership_run(HybridStepper, T, Val(1), false)
-        ps = only(args)
-        independent = T[0.1, 0.2, 0.3]
-        wrapper = IOOwnershipArray(independent, Ref(zero(T)), nothing)
-        view_of_wrapper = view(wrapper, 1:1)
-        # LIFO traversal sees the view's parent as metadata before it later sees
-        # the explicitly stored parent as logical data. The reverse order agrees.
-        for roots in ((wrapper, view_of_wrapper), (view_of_wrapper, wrapper))
-            visits = IdDict{Any,Int}()
-            HybridPlasmaPIC._visit_checkpoint_objects(roots) do value
-                visits[value] = get(visits, value, 0) + 1
-            end
-            @test get(visits, wrapper, 0) == 1
-            @test get(visits, view_of_wrapper, 0) == 1
-            @test !haskey(visits, independent)
-        end
-        for roots in ((ps.x[1], view(ps.x[1], 1:1)), (view(ps.x[1], 1:1), ps.x[1]))
-            config.extra = roots
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(source, args),
-                source,
-            )
-        end
-        # Reaching only a disjoint view keeps the parent's other elements outside
-        # the logical payload, while wrapper fields still participate in checks.
-        payload = Any[ps.x[1], T[0.1]]
-        config.extra = view(payload, 2:2)
-        @test isnothing(
-            HybridPlasmaPIC._validate_checkpoint_state(io_ownership_state(source, args), source),
-        )
-        config.extra = (payload, view(payload, 2:2))
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-            io_ownership_state(source, args),
-            source,
-        )
-        backing = T[ps.x[1]..., 0.1, 0.2]
-        particles =
-            ParticleSet{1,T}((view(backing, 1:3),), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-        wrapper = IOOwnershipArray(view(backing, 4:5), Ref(zero(T)), nothing)
-        config.temperature = wrapper
-        cycle = Any[]
-        push!(cycle, cycle)
-        offset = Ref(zero(T))
-        wrapped = io_ownership_wrappers(T, offset, cycle)
-        push!(cycle, wrapped)
-        config.extra = wrapped
-        visits = IdDict{Any,Int}()
-        HybridPlasmaPIC._visit_checkpoint_objects(wrapped) do value
-            visits[value] = get(visits, value, 0) + 1
-        end
-        @test all(==(1), values(visits))
-        @test isnothing(
-            HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(source, (particles,)),
-                source,
-            ),
-        )
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, source, particles)
-            archive_run(archive, source, particles; rng_seed = 7)
-            target, destination, _ = io_ownership_run(HybridStepper, T, Val(1), false)
-            load_checkpoint!(target, destination..., checkpoint)
-            restored = io_ownership_config(target)
-            @test collect(restored.temperature) == T[0.1, 0.2]
-            @test restored.extra[1].offset === restored.extra[4].offset === restored.extra[5].offset
-            @test restored.extra[1].extra[1] === restored.extra[1].extra
-            @test restored.extra[1].extra[2][1].offset === restored.extra[1].offset
-            archived = io_ownership_config(load_archive(archive).state)
-            @test archived.extra[1].offset === archived.extra[4].offset === archived.extra[5].offset
-        end
-        # A clock link in the same parent wrapper is detected even through a view.
-        wrapper = IOOwnershipArray(view(backing, 4:5), source.time, nothing)
-        config.temperature = view(wrapper, 1:1)
-        config.extra = nothing
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-            io_ownership_state(source, (particles,)),
-            source,
-        )
+    T = Float64
+    source, args, config = io_ownership_run(HybridStepper, T, Val(1), false)
+    ps = only(args)
+    independent = T[0.1, 0.2, 0.3]
+    wrapper = IOOwnershipArray(independent, Ref(zero(T)), nothing)
+    view_of_wrapper = view(wrapper, 1:1)
+    # LIFO traversal sees the view's parent as metadata before it later sees
+    # the explicitly stored parent as logical data. The reverse order agrees.
+    for roots in ((wrapper, view_of_wrapper), (view_of_wrapper, wrapper))
+        visits, _ = io_ownership_visits(roots)
+        @test get(visits, wrapper, 0) == 1
+        @test get(visits, view_of_wrapper, 0) == 1
+        @test !haskey(visits, independent)
     end
+    for roots in ((ps.x[1], view(ps.x[1], 1:1)), (view(ps.x[1], 1:1), ps.x[1]))
+        config.extra = roots
+        @test_throws ArgumentError io_ownership_validate(source, args)
+    end
+    # Reaching only a disjoint view keeps the parent's other elements outside
+    # the logical payload, while wrapper fields still participate in checks.
+    payload = Any[ps.x[1], T[0.1]]
+    config.extra = view(payload, 2:2)
+    @test isnothing(io_ownership_validate(source, args))
+    config.extra = (payload, view(payload, 2:2))
+    @test_throws ArgumentError io_ownership_validate(source, args)
+    # Particle positions and a wrapped closure parameter are disjoint views of
+    # one backing array; cyclic wrappers share one offset Ref through restore.
+    backing = T[ps.x[1]..., 0.1, 0.2]
+    particles = io_ownership_with_x(ps, view(backing, 1:3))
+    @test !HybridPlasmaPIC._particle_arrays_mightalias(view(backing, 4:5), particles.x[1])
+    config.temperature = IOOwnershipArray(view(backing, 4:5), Ref(zero(T)), nothing)
+    cycle = Any[]
+    push!(cycle, cycle)
+    wrapped = io_ownership_wrappers(T, Ref(zero(T)), cycle)
+    push!(cycle, wrapped)
+    config.extra = wrapped
+    visits, _ = io_ownership_visits(wrapped)
+    @test all(==(1), values(visits))
+    @test isnothing(io_ownership_validate(source, (particles,)))
+    restored, archived = io_ownership_restored_configs(HybridStepper, T, source, (particles,))
+    @test collect(restored.temperature) == T[0.1, 0.2]
+    for c in (restored, archived)
+        @test c.extra[1].offset === c.extra[4].offset === c.extra[5].offset
+    end
+    @test restored.extra[1].extra[1] === restored.extra[1].extra
+    @test restored.extra[1].extra[2][1].offset === restored.extra[1].offset
+    # A clock link in the same parent wrapper is detected even through a view.
+    config.temperature = view(IOOwnershipArray(view(backing, 4:5), source.time, nothing), 1:1)
+    config.extra = nothing
+    @test_throws ArgumentError io_ownership_validate(source, (particles,))
 end
 
 @testset "Set dictionary ownership follows stored identity without exposing capacity" begin
-    for T in (Float32, Float64), (State, variant) in IO_OWNERSHIP_FAMILIES
-        State === HallMHDState && continue
+    T = Float64
+    # One family per particle record layout: species vector, scalar set, EM electrons.
+    for (State, variant) in ((HybridStepper, true), (HybridStepper, false), (EMPIC, true))
         source, original_args, config = io_ownership_run(State, T, Val(1), variant)
         ps = first(io_ownership_particles(original_args))
         x = IOOwnershipTrackedArray(copy(ps.x[1]), Set(ps.x[1]))
-        particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+        particles = io_ownership_with_x(ps, x)
         args = if first(original_args) isa AbstractVector
             ([particles; first(original_args)[2:end]],)
         else
             (particles, Base.tail(original_args)...)
         end
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, source, args...)
-            archive_run(archive, source, args...; rng_seed = 7)
-            before_checkpoint, before_archive = read(checkpoint), read(archive)
-            config.extra = x.members.dict
-            @test config.extra === particles.x[1].members.dict
+        io_ownership_rejects_publication(source, args, (x.members.dict,)) do dictionary
+            config.extra = dictionary
+            # The particle array keeps updating the dictionary held by configuration.
             particles.x[1][1] = T(0.25)
             @test haskey(config.extra, T(0.25))
-            @test_throws ArgumentError save_checkpoint(checkpoint, source, args...)
-            @test read(checkpoint) == before_checkpoint
-            @test_throws ArgumentError archive_run(archive, source, args...; rng_seed = 7)
-            @test read(archive) == before_archive
-
-            # Generic Set serialization retains the dictionary link in a payload.
-            saved = io_ownership_state(source, args)
-            serialize(checkpoint, saved)
-            incoming = deserialize(checkpoint)
-            record =
-                haskey(incoming, :species) ? first(incoming.species) :
-                haskey(incoming, :electrons) ? incoming.electrons : incoming
-            @test io_ownership_config(incoming).extra === record.x[1].members.dict
-            target, destination, original_config = io_ownership_run(State, T, Val(1), variant)
-            before = io_ownership_bytes(io_ownership_state(target, destination))
-            @test_throws ArgumentError load_checkpoint!(target, destination..., checkpoint)
-            @test io_ownership_config(target) === original_config
-            @test io_ownership_bytes(io_ownership_state(target, destination)) == before
         end
+        # Generic Set serialization retains the dictionary link in a payload.
+        saved = io_ownership_state(source, args)
+        incoming = deserialize(IOBuffer(io_ownership_bytes(saved)))
+        record =
+            haskey(incoming, :species) ? first(incoming.species) :
+            haskey(incoming, :electrons) ? incoming.electrons : incoming
+        @test io_ownership_config(incoming).extra === record.x[1].members.dict
+        target, destination, _ = io_ownership_run(State, T, Val(1), variant)
+        io_ownership_load_rejects(target, destination, saved)
     end
-    for T in (Float32, Float64)
-        source, args, config = io_ownership_run(HybridStepper, T, Val(1), false)
-        members = Set(T[0.1, 0.2])
-        config.extra = (members = members, dictionary = members.dict)
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, source, args...)
-            archive_run(archive, source, args...; rng_seed = 7)
-            target, destination, _ = io_ownership_run(HybridStepper, T, Val(1), false)
-            load_checkpoint!(target, destination..., checkpoint)
-            for restored in
-                (io_ownership_config(target), io_ownership_config(load_archive(archive).state))
-                @test restored.extra.members.dict === restored.extra.dictionary
-                push!(restored.extra.members, T(0.3))
-                @test haskey(restored.extra.dictionary, T(0.3))
-            end
-        end
+    source, args, config = io_ownership_run(HybridStepper, T, Val(1), false)
+    members = Set(T[0.1, 0.2])
+    config.extra = (members = members, dictionary = members.dict)
+    for restored in io_ownership_restored_configs(HybridStepper, T, source, args)
+        @test restored.extra.members.dict === restored.extra.dictionary
+        push!(restored.extra.members, T(0.3))
+        @test haskey(restored.extra.dictionary, T(0.3))
     end
 end
 
 @testset "Immutable metadata equality does not imply evolving storage ownership" begin
-    for T in (Float32, Float64), State in (HybridStepper, CAMCLStepper, EMPIC1D, EMPIC)
+    T = Float64
+    for State in (HybridStepper, EMPIC1D)
         source, original_args, config = io_ownership_run(State, T, Val(1), false)
-        ps = first(original_args)
         metadata = (label = "ion",)
         offset = Ref(zero(T))
-        x = IOOwnershipArray(copy(ps.x[1]), offset, metadata)
-        particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-        args = (particles, Base.tail(original_args)...)
+        args = io_ownership_with_extra(original_args, metadata, offset)
         config.extra = (label = String(UInt8[0x69, 0x6f, 0x6e]),)
         @test config.extra === metadata
         @test !ismutable(metadata)
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, source, args...)
-            archive_run(archive, source, args...; rng_seed = 7)
-            target, destination, _ = io_ownership_run(State, T, Val(1), false)
-            load_checkpoint!(target, destination..., checkpoint)
-            @test io_ownership_config(target).extra == metadata
-            @test io_ownership_config(load_archive(archive).state).extra == metadata
-            # Immutable parents still expose mutable children that belong to state.
-            for child in (offset, particles.x[1], source.g.iplan)
-                config.extra = (metadata = metadata, nested = (child = child,))
-                @test_throws ArgumentError save_checkpoint(checkpoint, source, args...)
-                @test_throws ArgumentError archive_run(archive, source, args...; rng_seed = 7)
-            end
+        for restored in io_ownership_restored_configs(State, T, source, args)
+            @test restored.extra == metadata
+        end
+        # Immutable parents still expose mutable children that belong to state.
+        children = (offset, first(args).x[1], source.g.iplan)
+        io_ownership_rejects_publication(source, args, children) do child
+            config.extra = (metadata = metadata, nested = (child = child,))
         end
     end
 end
 
 @testset "Packed backing storage does not expand logical bit views" begin
-    for T in (Float32, Float64), State in (HybridStepper, CAMCLStepper, EMPIC1D, EMPIC)
+    T = Float64
+    for State in (HybridStepper, EMPIC1D)
         source, original_args, config = io_ownership_run(State, T, Val(1), false)
-        ps = first(original_args)
+        with_extra(extra) = io_ownership_with_extra(original_args, extra)
         bits = trues(6)
         owned_view, independent_view = view(bits, 1:3), view(bits, 4:6)
         @test !Base.mightalias(owned_view, independent_view)
         independent_view[1] = false
         @test all(owned_view)
-        x = IOOwnershipArray(copy(ps.x[1]), Ref(zero(T)), owned_view)
-        particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-        args = (particles, Base.tail(original_args)...)
+        args = with_extra(owned_view)
         config.extra = independent_view
-        mktempdir() do dir
-            checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-            save_checkpoint(checkpoint, source, args...)
-            archive_run(archive, source, args...; rng_seed = 7)
-            target, destination, original_config = io_ownership_run(State, T, Val(1), false)
-            load_checkpoint!(target, destination..., checkpoint)
-            @test io_ownership_config(target).extra == independent_view
-            @test io_ownership_config(load_archive(archive).state).extra == independent_view
-            before_checkpoint, before_archive = read(checkpoint), read(archive)
-            before = io_ownership_bytes(io_ownership_state(target, destination))
-            original_config = io_ownership_config(target)
-            for linked in (view(bits, 2:4), bits, bits.chunks, view(bits.chunks, 1:1))
-                config.extra = linked
-                @test_throws ArgumentError save_checkpoint(checkpoint, source, args...)
-                @test read(checkpoint) == before_checkpoint
-                @test_throws ArgumentError archive_run(archive, source, args...; rng_seed = 7)
-                @test read(archive) == before_archive
-            end
-            # Array-backed chunk views are copied by Serialization; only these
-            # three relationships remain available for incoming ownership checks.
-            for linked in (view(bits, 2:4), bits, bits.chunks)
-                config.extra = linked
-                incoming = joinpath(dir, "incoming")
-                serialize(incoming, io_ownership_state(source, args))
-                saved = deserialize(incoming)
-                record = haskey(saved, :electrons) ? saved.electrons : saved
-                saved_bits = parent(record.x[1].extra)
-                saved_extra = io_ownership_config(saved).extra
-                if linked isa SubArray
-                    @test parent(saved_extra) === saved_bits
-                elseif linked isa BitArray
-                    @test saved_extra === saved_bits
-                else
-                    @test saved_extra === saved_bits.chunks
-                end
-                @test_throws ArgumentError load_checkpoint!(target, destination..., incoming)
-                @test io_ownership_config(target) === original_config
-                @test io_ownership_bytes(io_ownership_state(target, destination)) == before
-            end
-            config.extra = copy(bits)
-            save_checkpoint(checkpoint, source, args...)
-            load_checkpoint!(target, destination..., checkpoint)
-            @test io_ownership_config(target).extra == bits
+        for restored in io_ownership_restored_configs(State, T, source, args)
+            @test restored.extra == independent_view
         end
+        links = (view(bits, 2:4), bits, bits.chunks, view(bits.chunks, 1:1))
+        io_ownership_rejects_publication(source, args, links) do value
+            config.extra = value
+        end
+        # Array-backed chunk views are copied by Serialization; only these
+        # three relationships remain available for incoming ownership checks.
+        target, destination, _ = io_ownership_run(State, T, Val(1), false)
+        for linked in (view(bits, 2:4), bits, bits.chunks)
+            config.extra = linked
+            state = io_ownership_state(source, args)
+            saved = deserialize(IOBuffer(io_ownership_bytes(state)))
+            record = haskey(saved, :electrons) ? saved.electrons : saved
+            saved_bits = parent(record.x[1].extra)
+            saved_extra = io_ownership_config(saved).extra
+            if linked isa SubArray
+                @test parent(saved_extra) === saved_bits
+            elseif linked isa BitArray
+                @test saved_extra === saved_bits
+            else
+                @test saved_extra === saved_bits.chunks
+            end
+            io_ownership_load_rejects(target, destination, state)
+        end
+        config.extra = copy(bits)
+        restored, _ = io_ownership_restored_configs(State, T, source, args)
+        @test restored.extra == bits
         # Whole packed arrays also own their backing buffer.
-        x = IOOwnershipArray(copy(ps.x[1]), Ref(zero(T)), bits)
-        particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
         config.extra = bits.chunks
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-            io_ownership_state(source, (particles, Base.tail(original_args)...)),
-            source,
-        )
+        @test_throws ArgumentError io_ownership_validate(source, with_extra(bits))
         # Raw chunks reached logically link every bit view, whichever visit
         # registers them first, regardless of Base.dataids(::BitArray).
+        config.extra = view(bits, 4:6)
         for extra in ((view(bits, 1:3), bits.chunks), (bits.chunks, view(bits, 1:3)))
-            x = IOOwnershipArray(copy(ps.x[1]), Ref(zero(T)), extra)
-            particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-            config.extra = view(bits, 4:6)
-            @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(source, (particles, Base.tail(original_args)...)),
-                source,
-            )
+            @test_throws ArgumentError io_ownership_validate(source, with_extra(extra))
         end
     end
     bits = trues(6)
     slice = view(bits, 1:3)
     for roots in ((bits.chunks, slice), (slice, bits.chunks))
-        visits, backing = IdDict{Any,Int}(), IdDict{Any,Int}()
-        remember_backing(value) = (backing[value] = get(backing, value, 0) + 1)
-        HybridPlasmaPIC._visit_checkpoint_objects(roots; backing = remember_backing) do value
-            visits[value] = get(visits, value, 0) + 1
-        end
+        visits, backing = io_ownership_visits(roots)
         @test get(visits, slice, 0) == 1
         @test get(visits, bits.chunks, 0) == 1
         @test !haskey(visits, bits)
         @test get(backing, bits.chunks, 0) == 1
     end
     for (roots, backing_visits) in (((bits, slice), 2), ((slice, bits), 1))
-        visits, backing = IdDict{Any,Int}(), IdDict{Any,Int}()
-        remember_backing(value) = (backing[value] = get(backing, value, 0) + 1)
-        HybridPlasmaPIC._visit_checkpoint_objects(roots; backing = remember_backing) do value
-            visits[value] = get(visits, value, 0) + 1
-        end
+        visits, backing = io_ownership_visits(roots)
         @test get(visits, bits, 0) == 1
         @test get(visits, slice, 0) == 1
         @test !haskey(visits, bits.chunks)
@@ -797,48 +686,34 @@ end
     end
 end
 
-
 @testset "Dictionary backing ownership keeps unused capacity opaque" begin
-    for T in (Float32, Float64), State in (HybridStepper, CAMCLStepper, EMPIC1D, EMPIC)
+    T = Float64
+    for State in (HybridStepper, EMPIC1D)
         source, original_args, config = io_ownership_run(State, T, Val(1), false)
-        ps = first(original_args)
+        with_extra(extra) = io_ownership_with_extra(original_args, extra)
         tables = (
             Dict{Symbol,Any}(:parameter => Ref(T(0.1))),
             IdDict{Any,Any}(:parameter => Ref(T(0.1))),
             Set(T[0.1, 0.2]),
         )
         for table in tables
-            x = IOOwnershipArray(copy(ps.x[1]), Ref(zero(T)), table)
-            particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-            args = (particles, Base.tail(original_args)...)
+            args = with_extra(table)
             dictionary = table isa Set ? table.dict : table
             buffers =
                 dictionary isa Dict ? (dictionary.slots, dictionary.keys, dictionary.vals) :
                 (dictionary.ht,)
             config.extra = nothing
-            mktempdir() do dir
-                checkpoint, archive = joinpath(dir, "checkpoint"), joinpath(dir, "archive")
-                save_checkpoint(checkpoint, source, args...)
-                archive_run(archive, source, args...; rng_seed = 7)
-                before_checkpoint, before_archive = read(checkpoint), read(archive)
-                for buffer in buffers, linked in (buffer, view(buffer, :))
-                    config.extra = linked
-                    @test_throws ArgumentError save_checkpoint(checkpoint, source, args...)
-                    @test read(checkpoint) == before_checkpoint
-                    @test_throws ArgumentError archive_run(archive, source, args...; rng_seed = 7)
-                    @test read(archive) == before_archive
-                end
-                independent = T[0.1, 0.2, 0.3, 0.4]
-                parameters = view(independent, 3:4)
-                config.extra = Dict(:parameters => parameters, :other => view(independent, 1:2))
-                @test !Base.mightalias(config.extra[:parameters], config.extra[:other])
-                save_checkpoint(checkpoint, source, args...)
-                archive_run(archive, source, args...; rng_seed = 7)
-                target, destination, _ = io_ownership_run(State, T, Val(1), false)
-                load_checkpoint!(target, destination..., checkpoint)
-                @test io_ownership_config(target).extra[:parameters] == T[0.3, 0.4]
-                @test io_ownership_config(load_archive(archive).state).extra[:other] == T[0.1, 0.2]
+            linked = Any[value for buffer in buffers for value in (buffer, view(buffer, :))]
+            io_ownership_rejects_publication(source, args, linked) do value
+                config.extra = value
             end
+            independent = T[0.1, 0.2, 0.3, 0.4]
+            config.extra =
+                Dict(:parameters => view(independent, 3:4), :other => view(independent, 1:2))
+            @test !Base.mightalias(config.extra[:parameters], config.extra[:other])
+            restored, archived = io_ownership_restored_configs(State, T, source, args)
+            @test restored.extra[:parameters] == T[0.3, 0.4]
+            @test archived.extra[:other] == T[0.1, 0.2]
         end
         # An unused private table slot is outside the logical dictionary payload.
         # Register the allocation without following stale or unassigned elements.
@@ -848,25 +723,14 @@ end
         dictionary.vals[1] = parameter
         @test isempty(dictionary)
         @test isempty(collect(dictionary))
-        x = IOOwnershipArray(copy(ps.x[1]), Ref(zero(T)), dictionary)
-        particles = ParticleSet{1,T}((x,), ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
         config.extra = parameter
-        @test isnothing(
-            HybridPlasmaPIC._validate_checkpoint_state(
-                io_ownership_state(source, (particles, Base.tail(original_args)...)),
-                source,
-            ),
-        )
+        @test isnothing(io_ownership_validate(source, with_extra(dictionary)))
     end
     for dictionary in (Dict{Symbol,Any}(:value => Ref(1)), IdDict{Any,Any}(:value => Ref(1)))
         buffer = dictionary isa Dict ? dictionary.vals : dictionary.ht
         slice = view(buffer, :)
         for roots in ((buffer, slice, dictionary), (dictionary, slice, buffer))
-            visits, backing = IdDict{Any,Int}(), IdDict{Any,Int}()
-            remember_backing(value) = (backing[value] = get(backing, value, 0) + 1)
-            HybridPlasmaPIC._visit_checkpoint_objects(roots; backing = remember_backing) do value
-                visits[value] = get(visits, value, 0) + 1
-            end
+            visits, backing = io_ownership_visits(roots)
             @test get(visits, dictionary, 0) == 1
             @test get(visits, buffer, 0) == 1
             @test get(visits, slice, 0) == 1

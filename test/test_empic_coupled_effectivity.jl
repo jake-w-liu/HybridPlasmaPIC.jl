@@ -71,64 +71,64 @@ function constant_force(::Type{T}; trials = 4096) where {T}
 end
 snapshot(es, ps) = H._checkpoint_state(es, ps)
 
+# The observation is generic in the float type, so Float64 covers it.
 @testset "Exact constant-force effectivity (Heun reproduces the quadratic orbit)" begin
     # x(t)=x0+v0 t+a t^2/2 with a=q E0/m. Every gather weight and product is
     # dyadic, so each substep reference equals the exact orbit.
-    for T in (Float32, Float64)
-        h = T(1 / 16)
-        es, ps = constant_force(T)
-        twin, twinrows = constant_force(T)
-        @test_throws ArgumentError empic_error_effectivity(es, ps) # Not initialized.
-        init_empic!(es, ps)
-        init_empic!(twin, twinrows)
-        @test all(==(T(1 / 4)), es.Ex) # The seeded DC mode is retained.
-        @test_throws ArgumentError empic_error_effectivity(es, ps) # No accepted interval.
-        step_empic!(es, ps, h)
-        step_empic!(twin, twinrows, h)
-        report = electromagnetic_diagnostics(es, ps).last_error_control_report
-        @test length(report.intervals) == 1 && isempty(report.rejections)
-        @test ps[1].x[1][1] == T(657 / 2048) && ps[1].v[1][1] == T(9 / 64)
+    T = Float64
+    h = T(1 / 16)
+    es, ps = constant_force(T)
+    twin, twinrows = constant_force(T)
+    @test_throws ArgumentError empic_error_effectivity(es, ps) # Not initialized.
+    init_empic!(es, ps)
+    init_empic!(twin, twinrows)
+    @test all(==(T(1 / 4)), es.Ex) # The seeded DC mode is retained.
+    @test_throws ArgumentError empic_error_effectivity(es, ps) # No accepted interval.
+    step_empic!(es, ps, h)
+    step_empic!(twin, twinrows, h)
+    report = electromagnetic_diagnostics(es, ps).last_error_control_report
+    @test length(report.intervals) == 1 && isempty(report.rejections)
+    @test ps[1].x[1][1] == T(657 / 2048) && ps[1].v[1][1] == T(9 / 64)
 
-        before = snapshot(es, ps)
-        observed = electromagnetic_diagnostics(es, ps)
-        r = empic_error_effectivity(es, ps; refinements = 3)
-        @test snapshot(es, ps) == before
-        @test isequal(electromagnetic_diagnostics(es, ps), observed)
+    before = snapshot(es, ps)
+    observed = electromagnetic_diagnostics(es, ps)
+    r = empic_error_effectivity(es, ps; refinements = 3)
+    @test snapshot(es, ps) == before
+    @test isequal(electromagnetic_diagnostics(es, ps), observed)
 
-        a = Q(1) / 4
-        scale = Q(1) / 4
-        lowx = a * Q(h)^2 / 2 / scale
-        @test lowx == Q(1) / 512
-        @test r.interval == 1 && r.dt == h && r.refinements == 3
-        @test r.estimated_roles.x == lowx && r.estimated == lowx
-        @test all(iszero, (r.estimated_roles.v, r.estimated_roles.E, r.estimated_roles.B))
-        @test [level.substeps for level in r.levels] == [2, 4, 8]
-        for (l, level) in enumerate(r.levels)
-            @test level.step == h / 2^l
-            @test level.high.max == 0 && level.change.max == 0
-            @test level.low.x == lowx && level.low.max == lowx
-            @test all(iszero, (level.low.v, level.low.E, level.low.B))
-        end
-        @test r.extrapolated.low.max == lowx && iszero(r.extrapolated.high.max)
-        @test r.effectivity.low == 1 && r.effectivity.high === nothing
-        @test length(r.contraction) == 2 && all(isnothing, r.contraction)
-        finest = r.references.finest
-        exact_x = Q(5) / 16 + Q(1) / 8 * Q(h) + a * Q(h)^2 / 2
-        @test exact_x == Q(657) / 2048
-        @test finest.lifted[1][1][1] == exact_x
-        @test finest.v[1][1][1] == Q(1) / 8 + a * Q(h) && iszero(finest.v[1][2][1])
-        @test all(==(Q(1) / 4), finest.E[1]) && all(iszero, finest.E[2])
-        @test r.references.extrapolated.lifted[1][1][1] == exact_x
-        # Ready replays the one accepted trial; level l adds 2^l trials.
-        @test r.costs.ready.trials == 1
-        @test r.costs.reference.trials == 2 + 4 + 8
-        @test r.costs.total.trials == r.costs.ready.trials + r.costs.reference.trials
-
-        # Observation publishes nothing: continuation matches an unobserved twin.
-        step_empic!(es, ps, h)
-        step_empic!(twin, twinrows, h)
-        @test snapshot(es, ps) == snapshot(twin, twinrows)
+    a = Q(1) / 4
+    scale = Q(1) / 4
+    lowx = a * Q(h)^2 / 2 / scale
+    @test lowx == Q(1) / 512
+    @test r.interval == 1 && r.dt == h && r.refinements == 3
+    @test r.estimated_roles.x == lowx && r.estimated == lowx
+    @test all(iszero, (r.estimated_roles.v, r.estimated_roles.E, r.estimated_roles.B))
+    @test [level.substeps for level in r.levels] == [2, 4, 8]
+    for (l, level) in enumerate(r.levels)
+        @test level.step == h / 2^l
+        @test level.high.max == 0 && level.change.max == 0
+        @test level.low.x == lowx && level.low.max == lowx
+        @test all(iszero, (level.low.v, level.low.E, level.low.B))
     end
+    @test r.extrapolated.low.max == lowx && iszero(r.extrapolated.high.max)
+    @test r.effectivity.low == 1 && r.effectivity.high === nothing
+    @test length(r.contraction) == 2 && all(isnothing, r.contraction)
+    finest = r.references.finest
+    exact_x = Q(5) / 16 + Q(1) / 8 * Q(h) + a * Q(h)^2 / 2
+    @test exact_x == Q(657) / 2048
+    @test finest.lifted[1][1][1] == exact_x
+    @test finest.v[1][1][1] == Q(1) / 8 + a * Q(h) && iszero(finest.v[1][2][1])
+    @test all(==(Q(1) / 4), finest.E[1]) && all(iszero, finest.E[2])
+    @test r.references.extrapolated.lifted[1][1][1] == exact_x
+    # Ready replays the one accepted trial; level l adds 2^l trials.
+    @test r.costs.ready.trials == 1
+    @test r.costs.reference.trials == 2 + 4 + 8
+    @test r.costs.total.trials == r.costs.ready.trials + r.costs.reference.trials
+
+    # Observation publishes nothing: continuation matches an unobserved twin.
+    step_empic!(es, ps, h)
+    step_empic!(twin, twinrows, h)
+    @test snapshot(es, ps) == snapshot(twin, twinrows)
 end
 
 @testset "Generic EMPIC constant-force effectivity" begin
@@ -193,25 +193,24 @@ end
 end
 
 @testset "Reference trials are metered against the historical caps" begin
-    for T in (Float32, Float64)
-        h = T(1 / 16)
-        # Step: one trial plus one verification replay. Observation: one ready
-        # replay plus 2+4 reference trials for refinements=2.
-        exact, rows = constant_force(T; trials = 7)
-        init_empic!(exact, rows)
-        step_empic!(exact, rows, h)
-        r = empic_error_effectivity(exact, rows; refinements = 2)
-        @test r.costs.total.trials == 7 && r.costs.ready.trials == 1
-        es, ps = constant_force(T; trials = 6)
-        init_empic!(es, ps)
-        step_empic!(es, ps, h)
-        before = snapshot(es, ps)
-        observed = electromagnetic_diagnostics(es, ps)
-        @test_throws ArgumentError empic_error_effectivity(es, ps; refinements = 2)
-        @test snapshot(es, ps) == before
-        # The operation guard is released after the failed observation.
-        @test isequal(electromagnetic_diagnostics(es, ps), observed)
-    end
+    T = Float64
+    h = T(1 / 16)
+    # Step: one trial plus one verification replay. Observation: one ready
+    # replay plus 2+4 reference trials for refinements=2.
+    exact, rows = constant_force(T; trials = 7)
+    init_empic!(exact, rows)
+    step_empic!(exact, rows, h)
+    r = empic_error_effectivity(exact, rows; refinements = 2)
+    @test r.costs.total.trials == 7 && r.costs.ready.trials == 1
+    es, ps = constant_force(T; trials = 6)
+    init_empic!(es, ps)
+    step_empic!(es, ps, h)
+    before = snapshot(es, ps)
+    observed = electromagnetic_diagnostics(es, ps)
+    @test_throws ArgumentError empic_error_effectivity(es, ps; refinements = 2)
+    @test snapshot(es, ps) == before
+    # The operation guard is released after the failed observation.
+    @test isequal(electromagnetic_diagnostics(es, ps), observed)
 end
 
 @testset "Effectivity admission" begin
@@ -226,15 +225,13 @@ end
     init_empic!(es, ps)
     step_empic!(es, ps, h)
     before = snapshot(es, ps)
-    for kwargs in (
-        (interval = 0,),
-        (interval = 2,),
-        (interval = true,),
-        (refinements = 1,),
-        (refinements = 17,),
-        (refinements = true,),
-    )
-        @test_throws ArgumentError empic_error_effectivity(es, ps; kwargs...)
+    # Nonpositive, not yet accepted and Bool intervals; refinement counts
+    # below and above the admitted range and Bool.
+    for interval in (0, 2, true)
+        @test_throws ArgumentError empic_error_effectivity(es, ps; interval)
+    end
+    for refinements in (1, 17, true)
+        @test_throws ArgumentError empic_error_effectivity(es, ps; refinements)
     end
     @test snapshot(es, ps) == before
     r = empic_error_effectivity(es, ps; interval = 1, refinements = 2)

@@ -2,9 +2,9 @@ using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
 include("distributed_model_helpers.jl")
 
-# These are actual physical-pencil models, distinct from the replicated MPI
-# reference. A dyadic charged CIC load gives an independent initial density
-# oracle; vacuum Maxwell additionally has an analytic single-mode KDK oracle.
+# Actual physical-pencil models (not the replicated MPI reference). A dyadic
+# charged CIC load gives an exact initial density oracle; vacuum Maxwell has an
+# analytic single-mode KDK oracle.
 function _pencil_charged_species(comm)
     ps = ParticleSet{3,Float64}(MPI.Comm_rank(comm) == 0 ? 64 : 0; q = 1, m = 1)
     pattern = (1, 0, -1, 0)
@@ -65,6 +65,16 @@ _pencil_magnitude(fields, comm) =
 
 # Only the deliberately injected validation boundary captures expected errors;
 # unexpected runtime failures propagate instead of becoming a successful check.
+function _pencil_caught(f)
+    try
+        f()
+        return nothing
+    catch err
+        err isa Union{ArgumentError,ErrorException} || rethrow()
+        return err
+    end
+end
+
 Base.@nospecializeinfer function _pencil_reject_step(
     @nospecialize(advance),
     @nospecialize(fields),
@@ -75,13 +85,7 @@ Base.@nospecializeinfer function _pencil_reject_step(
 )
     before = _pencil_boundary(fields, species, phase, caches)
     origin = MPI.Comm_rank(comm) == 1
-    caught = try
-        advance(origin ? -1 / 32 : 1 / 32)
-        nothing
-    catch err
-        err isa Union{ArgumentError,ErrorException} || rethrow()
-        err
-    end
+    caught = _pencil_caught(() -> advance(origin ? -1 / 32 : 1 / 32))
     @test caught isa (origin ? ArgumentError : ErrorException)
     if !origin && caught isa ErrorException
         @test occursin("failed on another rank", sprint(showerror, caught))
@@ -91,9 +95,8 @@ Base.@nospecializeinfer function _pencil_reject_step(
     return nothing
 end
 
-# Corrupt only the final rank file after a successful save. The manifest
-# agrees on every rank, so failure occurs inside late rank preparation, after
-# the other ranks have reached a valid, ready-to-restore checkpoint state.
+# Corrupt only the final rank file after a successful save: failure occurs in
+# late rank preparation, after the other ranks reached a ready restore state.
 Base.@nospecializeinfer function _pencil_reject_rank_restore(
     @nospecialize(model),
     @nospecialize(fields),
@@ -120,12 +123,7 @@ Base.@nospecializeinfer function _pencil_reject_rank_restore(
         end
     try
         before = _pencil_boundary(fields, species, phase, caches)
-        caught = try
-            load_mpi_checkpoint!(model, directory)
-            nothing
-        catch error
-            error
-        end
+        caught = _pencil_caught(() -> load_mpi_checkpoint!(model, directory))
         @test caught isa (origin ? ArgumentError : ErrorException)
         if caught isa Exception
             marker = origin ? "rank checksum mismatch" : "failed on another rank"
@@ -164,8 +162,8 @@ Base.@nospecializeinfer function _pencil_checkpoint_continuation(
         @test advance(3 / 128) === model
         expected = _pencil_boundary(fields, species, phase, caches)
         _pencil_reject_rank_restore(model, fields, species, phase, caches, directory, comm)
-        # Valid destination representation survives while replaceable values,
-        # local lengths and cached counts deliberately cease to be ready state.
+        # Poison replaceable values, local lengths and cached counts; restore
+        # must rebuild them inside the same destination objects.
         foreach(a -> fill!(parent(a), NaN), fields)
         model.time[], model.step[] = NaN, -1
         for ps in species
@@ -459,9 +457,8 @@ end
     end
 end
 
-# Test-only global bitwise oracle on the 4^3 fixture. Each source rank contributes
-# just its disjoint field cells and marker-ID columns, so unsigned sum retains
-# the raw bits (including signed zero) of every represented value.
+# Global bitwise oracle on the 4^3 fixture: each rank contributes only its
+# disjoint field cells and marker-ID columns, so an unsigned sum keeps raw bits.
 Base.@nospecializeinfer function _pencil_global_es_snapshot(
     @nospecialize(model),
     @nospecialize(species),
@@ -522,19 +519,14 @@ end
         caches = (model._species_scalars,)
         before = _pencil_boundary(fields, species, phase, caches)
         @test_throws ArgumentError load_mpi_checkpoint!(model, directory)
-        inconsistent = try
-            load_mpi_checkpoint!(model, directory; repartition = rank != 0)
-            nothing
-        catch err
-            err isa Union{ArgumentError,ErrorException} || rethrow()
-            err
-        end
+        # Ranks that disagree on `repartition` fail collectively.
+        inconsistent =
+            _pencil_caught(() -> load_mpi_checkpoint!(model, directory; repartition = rank != 0))
         @test inconsistent isa (rank == 0 ? ErrorException : ArgumentError)
         @test isequal(_pencil_boundary(fields, species, phase, caches), before)
 
-        # Permute the actual parent arrays of the first saved source file. The
-        # cyclic permutation differs from its inverse, and all rewritten bytes
-        # receive their real digests. The physical checkpoint stays identical.
+        # Rewrite the first source file with cyclically permuted parent arrays
+        # and real digests (same physical checkpoint), then corrupt it by one byte.
         legacy_box = if rank == 0
             ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
             manifest_path = joinpath(directory, ext._PENCIL_ES_MANIFEST)
@@ -564,13 +556,7 @@ end
         box, path, saved_length = MPI.bcast(legacy_box, 0, comm)
         own = PencilArrays.range_local(model.rho, PencilArrays.LogicalOrder())
         overlaps = all(d -> !isdisjoint(own[d], box[d]), 1:3)
-        corrupt = try
-            load_mpi_checkpoint!(model, directory; repartition = true)
-            nothing
-        catch err
-            err isa Union{ArgumentError,ErrorException} || rethrow()
-            err
-        end
+        corrupt = _pencil_caught(() -> load_mpi_checkpoint!(model, directory; repartition = true))
         @test corrupt isa (overlaps ? ArgumentError : ErrorException)
         @test isequal(_pencil_boundary(fields, species, phase, caches), before)
         MPI.Barrier(comm)
@@ -586,8 +572,7 @@ end
         @test _pencil_global_es_snapshot(model, species, comm) == expected
         _pencil_inventory(species, model.rho, comm)
 
-        # Follow both trajectories from the saved boundary at another duration.
-        # FFT and native gather rounding can differ across physical pencils.
+        # Continue both layouts; FFT/gather rounding may differ across pencils.
         if source !== nothing
             step_espic!(source, source_species, 3 / 128)
         end

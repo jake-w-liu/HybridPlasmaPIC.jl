@@ -15,36 +15,20 @@ function collisional_wrapper_species(::Type{T}) where {T}
 end
 
 @testset "Collisional wrappers construct and advance" begin
-    for T in (Float32, Float64), rng in (Xoshiro(1), MersenneTwister(1))
-        g, species = collisional_wrapper_species(T)
-        inner = EMPIC(g, species; mobile = Bool[true, true])
-        em = CollisionalEMPICStepper(
-            inner,
-            species;
-            dt = T(0.01),
-            rng,
-            coulomb_log = T(10),
-            epsilon0 = one(T),
-            weight_to_number = one(T),
+    # Each supported precision is paired with one of the two supported RNG types.
+    for (T, rng) in ((Float64, Xoshiro(1)), (Float32, MersenneTwister(1)))
+        o = one(T)
+        kw = (; dt = T(0.01), rng, coulomb_log = T(10), epsilon0 = o, weight_to_number = o)
+        for (Wrapper, build) in (
+            (CollisionalEMPICStepper, (g, s) -> EMPIC(g, s; mobile = Bool[true, true])),
+            (CollisionalElectrostaticPIC, ElectrostaticPIC),
         )
-        @test em isa CollisionalEMPICStepper
-        init!(em, species)
-        step!(em, species, T(0.01))
-        @test all(ps -> all(isfinite, ps.v[1]), species)
-
-        g, species = collisional_wrapper_species(T)
-        es = CollisionalElectrostaticPIC(
-            ElectrostaticPIC(g, species),
-            species;
-            dt = T(0.01),
-            rng,
-            coulomb_log = T(10),
-            epsilon0 = one(T),
-            weight_to_number = one(T),
-        )
-        @test es isa CollisionalElectrostaticPIC
-        init!(es, species)
-        step!(es, species, T(0.01))
-        @test all(ps -> all(isfinite, ps.v[1]), species)
+            g, species = collisional_wrapper_species(T)
+            st = Wrapper(build(g, species), species; kw...)
+            @test st isa Wrapper
+            init!(st, species)
+            step!(st, species, T(0.01))
+            @test all(ps -> all(isfinite, ps.v[1]), species)
+        end
     end
 end

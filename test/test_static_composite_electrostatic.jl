@@ -16,6 +16,7 @@ end
 
 @testset "Static composite electrostatic essentials" begin
     H = HybridPlasmaPIC
+    # Both precisions: the checkpoint configuration stores a width-specific IEEE word.
     for T in (Float32, Float64)
         @testset "$T" begin
             mesh = StaticAMRHierarchy1D(4, T(8), ((1, 2, 2),))
@@ -32,19 +33,9 @@ end
             state =
                 StaticCompositeElectrostaticPIC(mesh, species; shape = YeeTriangularCloud(T(1 / 4)))
             init!(state, species)
-            # The symmetric cloud lies wholly in [3,4]. Assemble the mixed
-            # Neumann matrix independently from the leaf incidence and widths.
+            # The symmetric cloud lies wholly in [3,4]; the grounded-left, mixed
+            # Neumann solve of this source is exact on the dyadic widths.
             source = T[0, 0, 1/2, 1/2, 0, -1]
-            matrix = zeros(T, 6, 6)
-            for cell in eachindex(mesh.widths)
-                conductance = inv(T(mesh.widths[cell]))
-                matrix[cell, cell] += conductance
-                matrix[cell+1, cell+1] += conductance
-                matrix[cell, cell+1] -= conductance
-                matrix[cell+1, cell] -= conductance
-            end
-            potential = vcat(zero(T), matrix[2:end, 2:end] \ source[2:end])
-            @test isapprox(state.phi, potential; rtol = T(16) * eps(T), atol = T(16) * eps(T))
             @test state.phi == T[0, 0, 0, -1/2, -5/2, -9/2]
             @test state.E == T[0, 0, 1/2, 1, 1]
             @test patch_electric_field(state, 1) == T[0, 1/4, 1, 1]

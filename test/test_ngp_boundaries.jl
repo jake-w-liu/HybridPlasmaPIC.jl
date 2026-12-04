@@ -2,40 +2,36 @@ module NGPBoundaryTests
 using HybridPlasmaPIC, Test, Random, LinearAlgebra
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
+# NGP rounding is generic in the float type; Float64 covers every tie policy.
+const T = Float64
 exact_node(s) = floor(Int, Q(s) + Q(1, 2))
 
 @testset "NGP nearest-node rounding boundaries" begin
     rng = MersenneTwister(918211)
-    for T in (Float32, Float64)
-        points = T[zero(T), -zero(T), nextfloat(zero(T)), -nextfloat(zero(T))]
-        for center = -32:32
-            tie = T(center) + T(0.5)
-            append!(points, (prevfloat(tie), tie, nextfloat(tie)))
-        end
-        # Cover transitions where fractional nodes cease to be representable.
-        for exponent = 0:precision(T)
-            x = ldexp(one(T), exponent)
-            append!(points, (prevfloat(x), x, nextfloat(x), -prevfloat(x), -x, -nextfloat(x)))
-        end
-        for _ = 1:1024
-            push!(points, ldexp(T(2rand(rng) - 1), rand(rng, -32:32)))
-        end
-        for s in points
-            node, weights = H._stencil1d(NGP(), s)
-            @test node == exact_node(s)
-            @test weights === (one(T),)
-        end
-        for invalid in (T(Inf), T(-Inf), T(NaN), floatmax(T))
-            @test_throws InexactError H._stencil1d(NGP(), invalid)
-        end
-        # A tie at an even cell distinguishes upward ties from nearest-even.
-        @test exact_node(T(0.5)) != round(Int, T(0.5))
-        @test exact_node(prevfloat(T(0.5))) != floor(Int, prevfloat(T(0.5)) + T(0.5))
+    points = T[zero(T), -zero(T), nextfloat(zero(T)), -nextfloat(zero(T))]
+    for center = -32:32
+        tie = T(center) + T(0.5)
+        append!(points, (prevfloat(tie), tie, nextfloat(tie)))
     end
+    # Cover transitions where fractional nodes cease to be representable.
+    for exponent = 0:precision(T)
+        x = ldexp(one(T), exponent)
+        append!(points, (prevfloat(x), x, nextfloat(x), -prevfloat(x), -x, -nextfloat(x)))
+    end
+    for _ = 1:1024
+        push!(points, ldexp(T(2rand(rng) - 1), rand(rng, -32:32)))
+    end
+    @test all(s -> H._stencil1d(NGP(), s) === (exact_node(s), (one(T),)), points)
+    for invalid in (T(Inf), T(-Inf), T(NaN), floatmax(T))
+        @test_throws InexactError H._stencil1d(NGP(), invalid)
+    end
+    # A tie at an even cell distinguishes upward ties from nearest-even.
+    @test exact_node(T(0.5)) != round(Int, T(0.5))
+    @test exact_node(prevfloat(T(0.5))) != floor(Int, prevfloat(T(0.5)) + T(0.5))
 end
 
 @testset "NGP public coupling shares nearest-node policy" begin
-    for T in (Float32, Float64), D = 1:3
+    for D = 1:3
         cells = ntuple(d -> 4d, D)
         g = FourierGrid(cells, T.(cells)) # Unit cell volume makes moment oracles exact.
         ps = ParticleSet{D,T}(2; q = T(-2), m = T(2))
@@ -52,12 +48,8 @@ end
         for center = 0:3, neighbor in (-1, 0, 1)
             tie = T(center) + T(0.5)
             s = neighbor < 0 ? prevfloat(tie) : neighbor > 0 ? nextfloat(tie) : tie
-            for x in ps.x
-                fill!(x, s)
-            end
-            for c = 1:3
-                fill!(ps.v[c], T(c))
-            end
+            foreach(x -> fill!(x, s), ps.x)
+            foreach(c -> fill!(ps.v[c], T(c)), 1:3)
             before = (map(copy, ps.x), map(copy, ps.v), copy(ps.weight), copy(field), copy(values))
             index = CartesianIndex(ntuple(d -> mod(exact_node(s), cells[d]) + 1, D))
             fill!(expected, zero(T))
@@ -71,24 +63,16 @@ end
             @test out == fill(field[index], 2)
             @test dot(vec(field), vec(deposited)) == dot(values, out)
             gather_vector!(vector_out, vector_field, ps, g, NGP())
-            for c = 1:3
-                @test vector_out[c] == fill(T(c) * field[index], 2)
-            end
+            @test all(c -> vector_out[c] == fill(T(c) * field[index], 2), 1:3)
             density!(deposited, ps, g, NGP())
             expected[index] = T(2)
             @test deposited == expected
             momentum!(moment, ps, g, NGP())
-            for c = 1:3
-                @test moment[c] == T(c) .* expected
-            end
+            @test all(c -> moment[c] == T(c) .* expected, 1:3)
             current!(moment, ps, g, NGP())
-            for c = 1:3
-                @test moment[c] == ps.q * T(c) .* expected
-            end
+            @test all(c -> moment[c] == ps.q * T(c) .* expected, 1:3)
             @test isequal(before, (ps.x, ps.v, ps.weight, field, values))
-            for c = 1:3
-                ps.v[c][2] = -T(c)
-            end
+            foreach(c -> setindex!(ps.v[c], -T(c), 2), 1:3)
             pressure_tensor!(pressure, ps, g, NGP())
             for (component, (i, j)) in enumerate(((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3)))
                 @test pressure[component] == T(2i * j) .* expected
@@ -97,31 +81,21 @@ end
     end
 end
 
-@testset "NGP half-cell translation and validation" begin
-    for T in (Float32, Float64), D = 1:3
+# Non-finite NGP rejection is covered with the other shapes in test_deposit.jl.
+@testset "NGP half-cell ties translate by one cell" begin
+    for D = 1:3
         n = ntuple(_ -> 4, D)
         g = FourierGrid(n, ntuple(_ -> T(4), D))
         ps = ParticleSet{D,T}(1)
-        for x in ps.x
-            x[1] = T(0.5)
-        end
+        foreach(x -> fill!(x, T(0.5)), ps.x)
         out = zeros(T, n)
         values = T[1]
-        deposit_scalar!(out, ps, values, g, NGP())
-        original = copy(out)
+        original = copy(deposit_scalar!(out, ps, values, g, NGP()))
         for axis = 1:D
             ps.x[axis][1] += one(T)
             deposit_scalar!(out, ps, values, g, NGP())
-            shift = ntuple(d -> d <= axis ? 1 : 0, D)
-            @test out == circshift(original, shift)
+            @test out == circshift(original, ntuple(d -> d <= axis ? 1 : 0, D))
         end
-        ps.x[1][1] = T(NaN)
-        before = copy(out)
-        @test_throws ArgumentError deposit_scalar!(out, ps, values, g, NGP())
-        @test isequal(out, before)
-        gathered = T[7]
-        @test_throws ArgumentError gather_scalar!(gathered, out, ps, g, NGP())
-        @test gathered == T[7]
     end
 end
 end

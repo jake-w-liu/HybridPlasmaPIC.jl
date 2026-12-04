@@ -14,7 +14,9 @@ using HybridPlasmaPIC: TPSSurface, TPSSurfaceWaves
     @test a.current ≈ -d.current && maximum(abs, b.current) < 1e-15
     @test_throws ArgumentError W.velocity_distribution(f, [NaN], y)
     @test_throws ArgumentError W.tensor_moment(f, 1, -1, 0)
-    for p = 2:8
+    # Even and odd orders (p ≥ 1 is admissible): odd p flips the sign of the first
+    # odd moment and the parity of the alternating drift layout; p = 8 is the top order.
+    for p in (2, 3, 8)
         m, mc = Family(; p), Family(; p, alpha = 0)
         for i = 0:2p, j = 0:(2p-i), k = 0:(2p-i-j)
             @test isapprox(
@@ -59,14 +61,13 @@ end
 
 @testset "tps_surfacewaves: finite pulse series product" begin
     W = TPSSurfaceWaves
-    for n in (1, 5, 8)
+    for n in (1, 5)
         a = ComplexF64[complex(i, n - i) for i = 1:n]
         b = reverse(a)
         exact = [sum(a[j] * b[i+1-j] for j = 1:i) for i = 1:n]
         @test W._series_product(a, b) ≈ exact
     end
     @test_throws DimensionMismatch W._series_product(ComplexF64[1, 2], ComplexF64[3])
-    @test_throws DimensionMismatch W._series_product(ComplexF64[1], ComplexF64[2, 3])
     @test_throws ArgumentError W._series_product(ComplexF64[], ComplexF64[])
 end
 

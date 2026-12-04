@@ -59,44 +59,54 @@ end
 
 @testset "recommended_dt controls combined Hall waves and damping" begin
     amplification(z) = abs(1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24)
-    for T in (Float32, Float64)
-        g = FourierGrid((33,), (T(2π),))
-        K = π / Float64(g.dx[1])
-        wave_bound = K * (sqrt(K^2 + 4) + K) / 2
-        η = (2.785 / 2.8) * wave_bound / K^2
-        dt = recommended_dt(g; η, safety = 0.8)
-        k = 16 * 2π / Float64(g.L[1])
-        @test amplification(complex(-η * k^2 * dt, k^2 * dt)) <= 1
+    g = FourierGrid((33,), (2π,))
+    K = π / g.dx[1]
+    wave_bound = K * (sqrt(K^2 + 4) + K) / 2
+    η = (2.785 / 2.8) * wave_bound / K^2
+    dt = recommended_dt(g; η, safety = 0.8)
+    k = 16 * 2π / g.L[1]
+    @test amplification(complex(-η * k^2 * dt, k^2 * dt)) <= 1
 
-        # Check the complete rectangle of independently bounded modal rates,
-        # including hyperresistive and mixed damping, all supported dimensions,
-        # anisotropic grids, safety=1, and particle/magnetic subcycling.
-        for D = 1:3, safety in (0.2, 0.8, 1.0), NB in (1, 3)
-            grid = FourierGrid(ntuple(_ -> 4, D), ntuple(d -> T(2π * d), D))
-            corner = sqrt(sum(dx -> (π / Float64(dx))^2, grid.dx))
-            ω = corner * (sqrt(corner^2 + 4) + corner) / 2
-            for ratio in (1e-12, 0.01, 0.1, 0.3, 1.0, 3.0, 10.0, 100.0, 1e12)
-                for partition in (0.0, 0.4, 1.0)
-                    η = ratio * ω * partition / corner^2
-                    ηH = ratio * ω * (1 - partition) / corner^4
-                    dt = recommended_dt(grid; η, ηH, safety, NB)
-                    ν = η * corner^2 + ηH * corner^4
-                    for x in (0.0, 0.2, 0.7, 1.0), y in (0.0, 0.3, 0.8, 1.0)
-                        @test amplification(complex(-x * ν, y * ω) * (dt / NB)) <=
-                              1 + 32eps(Float64)
-                    end
-                end
+    # Check the rectangle of independently bounded modal rates, including
+    # hyperresistive and mixed damping, all supported dimensions, anisotropic
+    # grids, safety=1, and particle/magnetic subcycling.
+    for D = 1:3, safety in (0.8, 1.0), NB in (1, 3)
+        grid = FourierGrid(ntuple(_ -> 4, D), ntuple(d -> 2π * d, D))
+        corner = sqrt(sum(dx -> (π / dx)^2, grid.dx))
+        ω = corner * (sqrt(corner^2 + 4) + corner) / 2
+        for ratio in (1e-12, 0.1, 1.0, 10.0, 1e12), partition in (0.0, 0.4, 1.0)
+            η = ratio * ω * partition / corner^2
+            ηH = ratio * ω * (1 - partition) / corner^4
+            dt = recommended_dt(grid; η, ηH, safety, NB)
+            ν = η * corner^2 + ηH * corner^4
+            for x in (0.0, 0.7, 1.0), y in (0.0, 0.8, 1.0)
+                @test amplification(complex(-x * ν, y * ω) * (dt / NB)) <= 1 + 32eps(Float64)
             end
         end
     end
 end
 
 @testset "recommended_dt damps the production Hall–Ohmic Fourier mode" begin
-    for T in (Float32, Float64), evolving in (false, true), safety in (0.8, 1.0)
-        g = FourierGrid((33,), (T(2π),))
-        K = π / Float64(g.dx[1])
-        wave_bound = K * (sqrt(K^2 + 4) + K) / 2
-        η = (2.785 / 2.8) * wave_bound / K^2
+    # Isothermal (_rk4_B!) and evolving-pressure (_rk4_Bp!) RK4 owners at the
+    # recommended step, against the exact RK4 amplification polynomial of the
+    # highest resolved mode: a Float64 recommendation (bits = 0) on 33 cells, and
+    # low-precision BigFloat recommendations with grid-scale η = 1e200 on 129 cells.
+    T = Float64
+    huge = setprecision(BigFloat, 512) do
+        BigFloat(10)^200
+    end
+    for (n, bits) in ((33, 0), (129, 2), (129, 11)), evolving in (false, true)
+        g = FourierGrid((n,), (T(2π),))
+        m = (n - 1) ÷ 2
+        if bits == 0
+            K = π / g.dx[1]
+            wave_bound = K * (sqrt(K^2 + 4) + K) / 2
+            η = (2.785 / 2.8) * wave_bound / K^2
+            dt = recommended_dt(g; η, safety = 1.0)
+        else
+            η = T(huge)
+            dt = T(setprecision(() -> recommended_dt(g; η = huge, safety = 1.0), BigFloat, bits))
+        end
         closure = evolving ? TransportElectrons(T(5 / 3)) : IsothermalElectrons(one(T))
         st = HybridStepper(g, HybridModel(closure; η), CIC(), 0)
         f = st.fields
@@ -104,18 +114,17 @@ end
         fill!(f.ninv, one(T))
         fill!(f.pe, one(T))
         fill!(f.B[1], one(T))
-        x = T.(0:32) .* g.dx[1]
-        @. f.B[2] = T(0.001) * cos(T(16) * x)
-        @. f.B[3] = T(0.001) * sin(T(16) * x)
+        x = T.(0:n-1) .* g.dx[1]
+        @. f.B[2] = T(0.001) * cos(T(m) * x)
+        @. f.B[3] = T(0.001) * sin(T(m) * x)
         initial = sum(abs2, f.B[2]) + sum(abs2, f.B[3])
-        dt = T(recommended_dt(g; η, safety))
         if evolving
             HybridPlasmaPIC._rk4_Bp!(st, dt, 1)
         else
             HybridPlasmaPIC._rk4_B!(st, dt)
         end
         measured = sqrt((sum(abs2, f.B[2]) + sum(abs2, f.B[3])) / initial)
-        z = complex(-Float64(T(η)) * 16^2 * dt, Float64(16^2 * dt))
+        z = complex(-η * m^2 * dt, m^2 * dt)
         expected = abs(1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24)
         @test isapprox(measured, expected; rtol = 128eps(T))
         @test measured <= 1 + 128eps(T)

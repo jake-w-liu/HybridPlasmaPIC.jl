@@ -26,11 +26,14 @@ function rejects_unchanged(ps, E, B, mid, dt, error = ArgumentError)
     return nothing
 end
 
+# Nonfinite values rotate across the six field components.
+nonfinite(component) = (NaN32, Inf32, -Inf32)[mod1(component, 3)]
+
 @testset "Gathered finite-field admission precedes CPU publication" begin
-    for component = 1:6, bad in (NaN32, Inf32, -Inf32), index in (1, 257)
+    for component = 1:6, index in (1, 257)
         ps = population(2, 257)
         E, B = fields(257)
-        (E..., B...)[component][index] = bad
+        (E..., B...)[component][index] = nonfinite(component + index)
         mid = ntuple(_ -> fill(-1.0f0, 257), 2)
         rejects_unchanged(ps, E, B, mid, 0.125f0)
     end
@@ -84,10 +87,11 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         bits(arrays) = map(a -> reinterpret(UInt32, Array(a)), arrays)
 
         @testset "Metal gathered fields reject before every public publication" begin
-            for D = 1:3, count in (1, 257), component = 1:6, bad in (NaN32, Inf32, -Inf32)
+            # One work group (count 1) and the multi-group scan (count 257).
+            for D = 1:3, count in (1, 257), component = 1:6
                 ps = device_population(D, count)
                 E, B = fields(count)
-                (E..., B...)[component][end] = bad
+                (E..., B...)[component][end] = nonfinite(component + D)
                 Eg, Bg = map(Metal.MtlArray, E), map(Metal.MtlArray, B)
                 mid = ntuple(_ -> Metal.MtlArray(fill(-1.0f0, count)), D)
                 rejects_unchanged(ps, Eg, Bg, mid, 0.125f0)
@@ -129,11 +133,8 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         end
 
         @testset "Metal gathered scheduling retains native parent bits" begin
-            for D = 1:3,
-                count in (0, 1, 257),
-                midpoint in (false, true),
-                dt in (-0.125f0, 0.0f0, 0.125f0)
-
+            # Empty early return, one-group and multi-group kernels.
+            for D = 1:3, count in (0, 1, 257), midpoint in (false, true), dt in (0.0f0, 0.125f0)
                 ps, reference = device_population(D, count), device_population(D, count)
                 E, B = map(group -> map(Metal.MtlArray, group), fields(count))
                 before_fields = map(Array, (E..., B...))

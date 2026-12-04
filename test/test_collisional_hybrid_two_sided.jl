@@ -93,17 +93,8 @@ function _two_sided_reference_half!(reference, species, duration::T, lag::T) whe
         H.gather_vector!(B, inner.fields.B, p, inner.g, inner.shape)
         (E = E, B = B, factor = H._validated_boris_factor(p), v = ntuple(c -> copy(p.v[c]), 3))
     end
-    kick(f, j, v, dt) = H._boris_kick_checked(
-        v...,
-        f.E[1][j],
-        f.E[2][j],
-        f.E[3][j],
-        f.B[1][j],
-        f.B[2][j],
-        f.B[3][j],
-        f.factor,
-        dt,
-    )
+    kick(f, j, v, dt) =
+        H._boris_kick_checked(v..., map(c -> c[j], f.E)..., map(c -> c[j], f.B)..., f.factor, dt)
     start(f, j) = (f.v[1][j], f.v[2][j], f.v[3][j])
     forward(f, j) = iszero(lag) ? start(f, j) : kick(f, j, start(f, j), lag)
     for (p, f) in zip(species, frames), j = 1:nparticles(p)
@@ -172,14 +163,10 @@ end
         @test_throws ArgumentError make(; variable_intervals = true, split = :symmetric)
         @test_throws ArgumentError make(; split = :coulomb_field_coulomb)
         request = ElectronIonThermalExchange(; electron_mass = 1 / 1836, coulomb_log = 1.0)
-        failure = try
+        with_exchange() =
             make(; variable_intervals = true, split = :coulomb_field_coulomb, electron_ion = request)
-            nothing
-        catch error
-            error
-        end
-        @test failure isa ArgumentError
-        @test occursin("electron-ion", sprint(showerror, failure))
+        @test_throws ArgumentError with_exchange()
+        @test_throws r"electron-ion" with_exchange()
         lie = make(; variable_intervals = true)
         @test lie.split === :field_then_coulomb
         @test lie.phase_work === nothing
@@ -204,9 +191,13 @@ end
         @test !st.busy[]
     end
 
-    @testset "exact frozen-identity sequence T=$T RNG=$R" for T in (Float32, Float64),
-        R in (Xoshiro, MersenneTwister)
+    # The split code is generic in T and in the RNG algorithm; these sequences
+    # run in Float64 with Xoshiro (the restart below uses MersenneTwister), and
+    # the magnetized sequence also runs the Float32 phase kick.
+    T, R = Float64, Xoshiro
+    steps = T.((0.01, 0.02))
 
+    @testset "exact frozen-identity sequence" begin
         # B=0 and cold isothermal electrons make E exactly zero, so every Boris
         # phase map is the identity. The independent reference is the public
         # half collision, the plain stepper and the second half collision, then
@@ -229,7 +220,7 @@ end
             rng = reference.rng,
             workspace = reference.workspace,
         )
-        for h in T.((0.01, 0.02, 0.005))
+        for h in steps
             @test step!(st, ps, h) === st
             step!(lie, lps, h)
             collide(h / 2)
@@ -246,12 +237,10 @@ end
         end
         phase = H.collisional_hybrid_phase(st, ps)
         @test isequal(phase, H.collisional_hybrid_phase(lie, lps))
-        @test phase.step == 3
+        @test phase.step == length(steps)
     end
 
-    @testset "magnetized independent sequence T=$T RNG=$R" for T in (Float32, Float64),
-        R in (Xoshiro, MersenneTwister)
-
+    @testset "magnetized independent sequence T=$T" for T in (Float32, Float64)
         # B != 0 and Te > 0 make every Boris phase map a nontrivial rotation and
         # kick, so a wrong lag, sign, field or particle force breaks the bits.
         st, ps = _two_sided_fixture(Val(1), T, R)
@@ -262,19 +251,17 @@ end
         @test any(!iszero, inner.fields.B[1])
         @test any(c -> any(!iszero, inner.fields.E[c]), 1:3)
         @test isequal(_composition_physical(st, ps), _composition_physical(reference, rps))
-        for (k, h) in enumerate(T.((0.01, 0.02, 0.005)))
+        for (k, h) in enumerate(T.(steps))
             previous = inner.last_dt[]
             @test step!(st, ps, h) === st
             # (1) Opening half at t^n: lag p/2 in E^n and B^n at x^n, none on the
-            # first step, then the canonical E^n re-formation when anything changed.
+            # first step, then the canonical E^n re-formation (something changed).
             initial, opened =
                 _two_sided_reference_half!(reference, rps, h / 2, k == 1 ? zero(T) : previous / 2)
             @test opened
-            if opened
-                H._hybrid_integer_moments!(inner, rps)
-                H._carried_ohms_law!(inner)
-                k == 1 || H._recenter_carried_E!(inner, rps, previous)
-            end
+            H._hybrid_integer_moments!(inner, rps)
+            H._carried_ohms_law!(inner)
+            k == 1 || H._recenter_carried_E!(inner, rps, previous)
             # (2) The plain step's tail is the predictor E^{n+1} of the endpoint half.
             step!(inner, rps, h)
             # (3) Endpoint half at t^{n+1} with lag h/2 in E^{n+1} and B^{n+1}, then
@@ -291,55 +278,16 @@ end
         end
     end
 
-    @testset "zero logarithms reproduce a bare HybridStepper D=$D T=$T" for D = 1:3,
-        T in (Float32, Float64)
-
-        for logs in (zero(T), zeros(T, 2, 2))
-            st, ps = _two_sided_fixture(Val(D), T, Xoshiro; logs)
-            _, plain_ps = _composition_fixture(Val(D), T, Xoshiro; logs)
-            g = FourierGrid(st.grid.n, st.grid.L)
-            plain = HybridStepper(g, st.inner.model, st.inner.shape, sum(nparticles, plain_ps))
-            foreach(copyto!, plain.fields.B, st.inner.fields.B)
-            init!(st, ps)
-            init!(plain, plain_ps)
-            rng = _composition_rng_state(st.rng)
-            for h in T.((0.01, 0.02, 0.005))
-                @test step!(st, ps, h) === st
-                step!(plain, plain_ps, h)
-                @test isequal(_two_sided_particles(ps), _two_sided_particles(plain_ps))
-                @test isequal(
-                    H._hybrid_field_state(st.inner.fields),
-                    H._hybrid_field_state(plain.fields),
-                )
-                @test st.inner.fields.floor_count[] == plain.fields.floor_count[]
-                @test (st.inner.time[], st.inner.step[], st.inner.last_dt[]) ===
-                      (plain.time[], plain.step[], plain.last_dt[])
-            end
-            @test isequal(_composition_rng_state(st.rng), rng)
-            work = H.collisional_hybrid_collision_work(st, ps)
-            @test all(iszero, values(work)[2:end])
-        end
-    end
-
-    @testset "one marker per cell keeps carried bits D=$D T=$T RNG=$R" for D = 1:3,
-        T in (Float32, Float64),
-        R in (Xoshiro, MersenneTwister)
-
-        # With an active logarithm and B != 0 there are no pairs, so the phase
-        # maps must leave the carried bits exactly and add no field change.
-        st, ps = _two_sided_fixture(Val(D), T, R; ns = 1, count = 4^D)
-        _, plain_ps = _composition_fixture(Val(D), T, R; ns = 1, count = 4^D)
-        cells = [ntuple(d -> floor(Int, ps[1].x[d][j] / st.grid.dx[d]), D) for j = 1:4^D]
-        @test nparticles(ps[1]) == 4^D
-        @test allunique(cells)
+    # Both a zero logarithm and a single marker per cell (no pairs, B != 0) must
+    # reproduce a bare HybridStepper bit for bit and leave the RNG untouched.
+    function compare_bare(st, ps, plain_ps)
         g = FourierGrid(st.grid.n, st.grid.L)
-        plain = HybridStepper(g, st.inner.model, st.inner.shape, nparticles(plain_ps[1]))
+        plain = HybridStepper(g, st.inner.model, st.inner.shape, sum(nparticles, plain_ps))
         foreach(copyto!, plain.fields.B, st.inner.fields.B)
-        @test any(!iszero, st.inner.fields.B[1])
         init!(st, ps)
         init!(plain, plain_ps)
         rng = _composition_rng_state(st.rng)
-        for h in T.((0.01, 0.02, 0.005))
+        for h in steps
             @test step!(st, ps, h) === st
             step!(plain, plain_ps, h)
             @test isequal(_two_sided_particles(ps), _two_sided_particles(plain_ps))
@@ -348,22 +296,41 @@ end
                 H._hybrid_field_state(plain.fields),
             )
             @test st.inner.fields.floor_count[] == plain.fields.floor_count[]
+            @test (st.inner.time[], st.inner.step[], st.inner.last_dt[]) ===
+                  (plain.time[], plain.step[], plain.last_dt[])
         end
         @test isequal(_composition_rng_state(st.rng), rng)
         work = H.collisional_hybrid_collision_work(st, ps)
         @test all(iszero, values(work)[2:end])
     end
 
-    @testset "equal-weight receipts T=$T RNG=$R" for T in (Float32, Float64),
-        R in (Xoshiro, MersenneTwister)
+    @testset "zero logarithms reproduce a bare HybridStepper D=$D" for D = 1:3
+        for logs in (zero(T), zeros(T, 2, 2))
+            st, ps = _two_sided_fixture(Val(D), T, R; logs)
+            _, plain_ps = _composition_fixture(Val(D), T, R; logs)
+            compare_bare(st, ps, plain_ps)
+        end
+    end
 
+    @testset "one marker per cell keeps carried bits D=$D" for D = 1:3
+        st, ps = _two_sided_fixture(Val(D), T, R; ns = 1, count = 4^D)
+        _, plain_ps = _composition_fixture(Val(D), T, R; ns = 1, count = 4^D)
+        cells = [ntuple(d -> floor(Int, ps[1].x[d][j] / st.grid.dx[d]), D) for j = 1:4^D]
+        @test nparticles(ps[1]) == 4^D
+        @test allunique(cells)
+        @test any(!iszero, st.inner.fields.B[1])
+        compare_bare(st, ps, plain_ps)
+    end
+
+    @testset "equal-weight receipts" begin
         st, ps = _two_sided_fixture(Val(1), T, R)
         @test allequal(w for p in ps for w in p.weight)
         init!(st, ps)
         total = (zero(Rational{BigInt}), zero(Rational{BigInt}))
-        for (k, h) in enumerate(T.((0.01, 0.02, 0.005)))
+        for (k, h) in enumerate(steps)
             step!(st, ps, h)
             w = H.collisional_hybrid_collision_work(st, ps)
+            @test w.last_endpoint_synchronous isa Rational{BigInt}
             # Equal macro-weights conserve pair energy to roundoff in the
             # scattered (synchronous) frame.
             bound = 128 * eps(T) * _two_sided_kinetic(ps)
@@ -372,17 +339,12 @@ end
             # The frozen-field maps do work, so the carried receipts differ,
             # except for the first opening half on physical velocities.
             @test !isequal(w.last_endpoint_synchronous, w.last_endpoint_carried)
-            if k == 1
-                @test isequal(w.last_initial_synchronous, w.last_initial_carried)
-            else
-                @test !isequal(w.last_initial_synchronous, w.last_initial_carried)
-            end
+            @test isequal(w.last_initial_synchronous, w.last_initial_carried) == (k == 1)
             total = (
                 total[1] + w.last_initial_synchronous + w.last_endpoint_synchronous,
                 total[2] + w.last_initial_carried + w.last_endpoint_carried,
             )
             @test isequal((w.cumulative_synchronous, w.cumulative_carried), total)
-            @test w.last_endpoint_synchronous isa Rational{BigInt}
         end
     end
 
@@ -414,7 +376,7 @@ end
         end
     end
 
-    @testset "transport force composition and in-memory restore $T" for T in (Float32, Float64)
+    @testset "transport force composition and in-memory restore" begin
         st, ps = _two_sided_transport_fixture(T)
         init!(st, ps)
         for h in T.((0.001, 0.002))
@@ -477,18 +439,19 @@ end
         )
     end
 
-    @testset "restart continues the uninterrupted run R=$R" for R in (Xoshiro, MersenneTwister)
+    @testset "restart continues the uninterrupted run" begin
+        local R = MersenneTwister
         logs = [0.05 0.02 0.01; 0.02 0.04 0.03; 0.01 0.03 0.06]
         make(split = :coulomb_field_coulomb) =
             _two_sided_fixture(Val(2), Float64, R; ns = 3, logs, split)
-        steps = (0.01, 0.02, 0.005, 0.005, 0.02, 0.01)
+        restart_steps = (0.01, 0.02, 0.005, 0.005, 0.02, 0.01)
         run, rps = make()
         init!(run, rps)
         mktempdir() do dir
             path = joinpath(dir, "two-sided-3.bin")
             archive = joinpath(dir, "two-sided-3-archive.bin")
             boundary = nothing
-            for (k, h) in enumerate(steps)
+            for (k, h) in enumerate(restart_steps)
                 step!(run, rps, h)
                 if k == 3
                     @test save_checkpoint(path, run, rps) == path
@@ -501,7 +464,7 @@ end
                 resumed, sps = make()
                 @test load!(resumed, sps, load! === load_checkpoint! ? path : archive) === resumed
                 @test isequal(_two_sided_state(resumed, sps), boundary)
-                for h in steps[4:end]
+                for h in restart_steps[4:end]
                     step!(resumed, sps, h)
                 end
                 @test isequal(_two_sided_state(resumed, sps), _two_sided_state(run, rps))
@@ -518,7 +481,7 @@ end
             seed_only, qps = make()
             load_checkpoint!(seed_only, qps, path)
             copy!(seed_only.rng, R(712))
-            for h in steps[4:end]
+            for h in restart_steps[4:end]
                 step!(seed_only, qps, h)
             end
             @test !isequal(_two_sided_particles(qps), _two_sided_particles(rps))
@@ -534,7 +497,7 @@ end
             fixed_entry = _composition_snapshot(fixed, fps)
             @test_throws ArgumentError load_checkpoint!(fixed, fps, path)
             @test isequal(fixed_entry, _composition_snapshot(fixed, fps))
-            step!(lie, lps, steps[1])
+            step!(lie, lps, restart_steps[1])
             lie_path = joinpath(dir, "lie-1.bin")
             save_checkpoint(lie_path, lie, lps)
             @test H._checkpoint_state(lie, lps).schema === 5

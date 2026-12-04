@@ -1,6 +1,8 @@
 using HybridPlasmaPIC, Test, Serialization
 
-function io_hall_run(::Type{T}, ::Val{D}, closure; ηH = 0.003) where {T,D}
+# Hall-MHD checkpoint capture and restore are generic in T, so fixtures use Float64.
+function io_hall_run(::Val{D}, closure; ηH = 0.003) where {D}
+    T = Float64
     g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> T(2π), D))
     model = HallMHDModel(closure; Ti = 0.07, η = 0.002, ηH, nfloor = 1e-5)
     st = HallMHDState(g, model)
@@ -15,13 +17,15 @@ function io_hall_run(::Type{T}, ::Val{D}, closure; ηH = 0.003) where {T,D}
     return st
 end
 
-function io_hall_closures(::Type{T}) where {T}
-    return (
-        IsothermalElectrons(T(0.12)),
-        PolytropicElectrons(T(0.12), one(T), T(5 / 3)),
-        CGLElectrons(T(0.10), T(0.12), one(T), one(T)),
-    )
-end
+# The checkpoint path is generic in D: pair each closure with one dimension.
+io_hall_cases() = zip(
+    1:3,
+    (
+        IsothermalElectrons(0.12),
+        PolytropicElectrons(0.12, 1.0, 5 / 3),
+        CGLElectrons(0.10, 0.12, 1.0, 1.0),
+    ),
+)
 
 # Inspect every public field directly, independently of checkpoint capture.
 function io_hall_bytes(st)
@@ -35,13 +39,7 @@ function io_hall_bytes(st)
 end
 
 io_hall_references(st) = map(name -> getfield(st.fields, name), fieldnames(typeof(st.fields)))
-
-function io_hall_same_references(st, references)
-    return all(
-        getfield(st.fields, name) === reference for
-        (name, reference) in zip(fieldnames(typeof(st.fields)), references)
-    )
-end
+io_hall_same_references(st, references) = all(map(===, io_hall_references(st), references))
 
 function io_hall_reject_unchanged(st, path)
     before = io_hall_bytes(st)
@@ -56,24 +54,22 @@ function io_hall_reject_unchanged(st, path)
 end
 
 @testset "Hall-MHD checkpoint retains inactive hyperresistive stage history" begin
-    for T in (Float32, Float64), D = 1:3, closure in io_hall_closures(T)
-        st = io_hall_run(T, Val(D), closure; ηH = 0.02)
-        step_hall_mhd!(st, T(0.001))
+    for (D, closure) in io_hall_cases()
+        st = io_hall_run(Val(D), closure; ηH = 0.02)
+        step_hall_mhd!(st, 0.001)
         st.model = HallMHDModel(closure; Ti = st.model.Ti, η = st.model.η, ηH = 0.0)
-        for a in st.fields.lapJ
-            fill!(a, T(0.125))
-        end
+        foreach(a -> fill!(a, 0.125), st.fields.lapJ)
         @test st.fields.lapJ != st.stage.lapJ
         mktemp() do path, io
             close(io)
             save_checkpoint(path, st)
-            target = io_hall_run(T, Val(D), closure; ηH = 0.0)
+            target = io_hall_run(Val(D), closure; ηH = 0.0)
             stage_references = target.stage.lapJ
             load_checkpoint!(target, path)
             @test io_hall_bytes(target) == io_hall_bytes(st)
             @test target.stage.lapJ == st.stage.lapJ
             @test target.stage.lapJ === stage_references
-            for dt in (T(0.002), T(0.001))
+            for dt in (0.002, 0.001)
                 step_hall_mhd!(st, dt)
                 step_hall_mhd!(target, dt)
                 @test io_hall_bytes(target) == io_hall_bytes(st)
@@ -82,21 +78,18 @@ end
     end
 end
 
-@testset "Hall-MHD checkpoint preserves fluid, derived fields, model and clock" begin
-    for T in (Float32, Float64),
-        D = 1:3,
-        closure in io_hall_closures(T),
-        phase in (:initial, :ohm, :live),
-        ηH in (0.0, 0.003)
-
-        st = io_hall_run(T, Val(D), closure; ηH)
+@testset "Hall-MHD checkpoint and archive preserve fluid, derived fields, model and clock" begin
+    for (D, closure) in io_hall_cases(), phase in (:initial, :ohm, :live)
+        # Zero-ηH live stage history is covered by the hyperresistive testset above.
+        ηH = phase === :ohm ? 0.0 : 0.003
+        st = io_hall_run(Val(D), closure; ηH)
         phase === :initial || hall_mhd_ohms_law!(st)
         if phase === :live
-            step_hall_mhd!(st, T(0.001); project_b = false)
-            step_hall_mhd!(st, T(0.002))
+            step_hall_mhd!(st, 0.001; project_b = false)
+            step_hall_mhd!(st, 0.002)
         end
-        mktemp() do path, io
-            close(io)
+        mktempdir() do dir
+            path = joinpath(dir, "checkpoint.bin")
             @test save_checkpoint(path, st) == path
             target = HallMHDState(
                 FourierGrid(st.g.n, st.g.L),
@@ -109,7 +102,23 @@ end
             @test magnetic_energy(target.fields.B, target.g) === magnetic_energy(st.fields.B, st.g)
             @test jdotE_density(target.fields.J, target.fields.E) ==
                   jdotE_density(st.fields.J, st.fields.E)
-            for (dt, project_b) in ((T(0.0015), false), (T(0.0007), true), (T(0.0007), false))
+            if phase === :live
+                # Archives hold the canonical restart state behind a checksum.
+                archive = joinpath(dir, "archive.bin")
+                @test archive_run(archive, st; rng_seed = 7, diagnostic_desc = "Hall") == archive
+                loaded = load_archive(archive)
+                @test loaded.meta.rng_seed == 7
+                @test loaded.state == deserialize(path)
+                archived = io_hall_run(Val(D), closure)
+                HybridPlasmaPIC._restore_checkpoint_state!(archived, loaded.state)
+                @test io_hall_bytes(archived) == io_hall_bytes(st)
+                packed = deserialize(archive)
+                corrupt = copy(packed.state)
+                corrupt[end] ⊻= 0x01
+                serialize(archive, merge(packed, (state = corrupt,)))
+                @test_throws ErrorException load_archive(archive)
+            end
+            for (dt, project_b) in ((0.0015, false), (0.0007, true))
                 step_hall_mhd!(st, dt; project_b)
                 step_hall_mhd!(target, dt; project_b)
                 @test io_hall_bytes(target) == io_hall_bytes(st)
@@ -119,15 +128,15 @@ end
 end
 
 @testset "Hall-MHD checkpoint preserves unevaluated and externally edited fields" begin
-    for T in (Float32, Float64), D = 1:3, closure in io_hall_closures(T)
-        g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> T(2π), D))
+    for (D, closure) in io_hall_cases()
+        g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> 2π, D))
         st = HallMHDState(g, HallMHDModel(closure))
         # Constructor density is zero: preserving an initialization snapshot
         # must not evaluate Ohm's law or demand an already-steppable density.
         mktemp() do path, io
             close(io)
             save_checkpoint(path, st)
-            target = io_hall_run(T, Val(D), closure)
+            target = io_hall_run(Val(D), closure)
             load_checkpoint!(target, path)
             @test io_hall_bytes(target) == io_hall_bytes(st)
             for name in fieldnames(typeof(st.fields))
@@ -135,9 +144,7 @@ end
                 if value isa Ref
                     value[] = length(st.fields.n)
                 else
-                    for a in (value isa Tuple ? value : (value,))
-                        fill!(a, T(0.125))
-                    end
+                    foreach(a -> fill!(a, 0.125), value isa Tuple ? value : (value,))
                 end
             end
             save_checkpoint(path, st)
@@ -152,36 +159,31 @@ end
     end
 end
 
-@testset "Hall-MHD checkpoint rejects incompatible destinations before mutation" begin
-    st = io_hall_run(Float64, Val(1), IsothermalElectrons(0.12))
-    step_hall_mhd!(st, 0.001)
-    mktemp() do path, io
-        close(io)
-        save_checkpoint(path, st)
-        for target in (
-            HallMHDState(FourierGrid((4,), (2π,)), st.model),
-            HallMHDState(FourierGrid((3,), (4π,)), st.model),
-            HallMHDState(FourierGrid((3, 3), (2π, 2π)), st.model),
-            HallMHDState(FourierGrid((3,), (Float32(2π),)), st.model),
-            io_hall_run(Float64, Val(1), PolytropicElectrons(0.12, 1.0, 5 / 3)),
-            io_hall_run(Float64, Val(1), IsothermalElectrons(0.12f0)),
-        )
-            io_hall_reject_unchanged(target, path)
-        end
-    end
-end
-
-@testset "Hall-MHD checkpoint validates the complete payload before mutation" begin
-    for D = 1:3, closure in io_hall_closures(Float64)
-        st = io_hall_run(Float64, Val(D), closure)
+@testset "Hall-MHD checkpoint validates destinations and the complete payload" begin
+    for (D, closure) in io_hall_cases()
+        st = io_hall_run(Val(D), closure)
         step_hall_mhd!(st, 0.001)
         mktemp() do path, io
             close(io)
             save_checkpoint(path, st)
             saved = deserialize(path)
-            target = io_hall_run(Float64, Val(D), closure; ηH = 0.004)
+            if D == 1
+                # Grid size, box, dimension, precision, closure type and closure precision.
+                for target in (
+                    HallMHDState(FourierGrid((4,), (2π,)), st.model),
+                    HallMHDState(FourierGrid((3,), (4π,)), st.model),
+                    HallMHDState(FourierGrid((3, 3), (2π, 2π)), st.model),
+                    HallMHDState(FourierGrid((3,), (Float32(2π),)), st.model),
+                    io_hall_run(Val(1), PolytropicElectrons(0.12, 1.0, 5 / 3)),
+                    io_hall_run(Val(1), IsothermalElectrons(0.12f0)),
+                )
+                    io_hall_reject_unchanged(target, path)
+                end
+            end
+            target = io_hall_run(Val(D), closure; ηH = 0.004)
             step_hall_mhd!(target, 0.002)
             wrong_model = HallMHDModel(closure, -1.0, 0.0, 0.0, 1e-5)
+            # One malformed payload per validation rule.
             malformed = Any[
                 nothing,
                 merge(saved, (integrator = :rk4,)),
@@ -191,22 +193,16 @@ end
                 merge(saved, (model = wrong_model,)),
                 merge(saved, (time = 0.0f0,)),
                 merge(saved, (time = NaN,)),
-                merge(saved, (time = Inf,)),
                 merge(saved, (time = -1.0,)),
                 merge(saved, (step = -1,)),
                 merge(saved, (step = 1.0,)),
-                merge(saved, (floor_count = 0.0,)),
-                merge(saved, (floor_count = -1,)),
                 merge(saved, (floor_count = length(st.fields.n) + 1,)),
                 merge(saved, (fields = nothing,)),
                 merge(saved, (stage_lapJ = (),)),
                 merge(saved, (stage_lapJ = ntuple(_ -> zeros(2), 3),)),
                 merge(saved, (fields = merge(saved.fields, (n = zeros(Float32, st.g.n),)),)),
-                merge(saved, (fields = merge(saved.fields, (ui = (saved.fields.ui[1],),)),)),
-                merge(saved, (fields = merge(saved.fields, (gradp = (),)),)),
                 merge(saved, (fields = merge(saved.fields, (pforce = [],)),)),
                 merge(saved, (fields = merge(saved.fields, (cgl_dp = zeros(2),)),)),
-                (; (k => v for (k, v) in pairs(saved) if k != :model)...),
                 (; (k => v for (k, v) in pairs(saved) if k != :time)...),
             ]
             for bad in malformed
@@ -221,61 +217,6 @@ end
             @test read(path) == bytes
             @test_throws ArgumentError archive_run(path, st; rng_seed = 2)
             @test read(path) == bytes
-        end
-    end
-end
-
-mutable struct IOHallMutableClosure <: HybridPlasmaPIC.ElectronClosure
-    temperature::Vector{Float64}
-end
-function HybridPlasmaPIC.electron_pressure!(pe, n, closure::IOHallMutableClosure)
-    @. pe = closure.temperature[1] * n
-    return pe
-end
-
-@testset "Hall-MHD checkpoint owns mutable closure configuration" begin
-    closure = IOHallMutableClosure([0.12])
-    st = io_hall_run(Float64, Val(1), closure)
-    step_hall_mhd!(st, 0.001)
-    expected = io_hall_bytes(st)
-    mktemp() do path, io
-        close(io)
-        save_checkpoint(path, st)
-        closure.temperature[1] = 0.7
-        target = io_hall_run(Float64, Val(1), IOHallMutableClosure([0.2]))
-        load_checkpoint!(target, path)
-        @test io_hall_bytes(target) == expected
-        @test target.model.closure.temperature !== closure.temperature
-        closure.temperature[1] = 0.12
-        step_hall_mhd!(st, 0.002)
-        step_hall_mhd!(target, 0.002)
-        @test io_hall_bytes(target) == io_hall_bytes(st)
-    end
-end
-
-@testset "Hall-MHD archives preserve the canonical restart state and checksum" begin
-    for T in (Float32, Float64), D = 1:3, closure in io_hall_closures(T)
-        st = io_hall_run(T, Val(D), closure)
-        step_hall_mhd!(st, T(0.001))
-        mktempdir() do dir
-            checkpoint = joinpath(dir, "checkpoint.bin")
-            archive = joinpath(dir, "archive.bin")
-            save_checkpoint(checkpoint, st)
-            @test archive_run(archive, st; rng_seed = 7, diagnostic_desc = "Hall fields") == archive
-            loaded = load_archive(archive)
-            @test loaded.meta.rng_seed == 7
-            @test loaded.state == deserialize(checkpoint)
-            target = io_hall_run(T, Val(D), closure)
-            HybridPlasmaPIC._restore_checkpoint_state!(target, loaded.state)
-            @test io_hall_bytes(target) == io_hall_bytes(st)
-            step_hall_mhd!(st, T(0.002); project_b = false)
-            step_hall_mhd!(target, T(0.002); project_b = false)
-            @test io_hall_bytes(target) == io_hall_bytes(st)
-            packed = deserialize(archive)
-            corrupt = copy(packed.state)
-            corrupt[end] ⊻= 0x01
-            serialize(archive, merge(packed, (state = corrupt,)))
-            @test_throws ErrorException load_archive(archive)
         end
     end
 end

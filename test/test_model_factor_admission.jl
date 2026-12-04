@@ -18,18 +18,23 @@ function particles(::Type{T}, q, m) where {T}
     return ps
 end
 
-function check_first_half_step(ps, x0, expected)
-    @test ps.x == x0 # The imposed force is transverse to this 1D grid.
+# The imposed transverse E_z (B = 0) gives v_z^(1/2) = (dt/2)(q/m)E exactly,
+# with no motion on this 1D grid; the factors' quotient q/m under/overflows.
+function check_first_half_step(ps, x0, f, q)
+    exact = Q(f.dt) * Q(q) * Q(f.E) / (2 * Q(f.m))
+    expected = ps.v[3][1]
+    @test !iszero(expected) && Q(expected) == exact
+    @test ps.x == x0
     @test all(iszero, ps.v[1]) && all(iszero, ps.v[2])
     @test all(==(expected), ps.v[3])
+    return expected
 end
 
 @testset "Hybrid model admission retains original charge and mass" begin
     for T in (Float32, Float64), St in (HybridStepper, CAMCLStepper), overflow in (true, false)
         f = factors(T, overflow)
         @test overflow ? isinf(f.q / f.m) : iszero(f.q / f.m)
-        # The scalar interface keeps its proton-normalized moments; the
-        # collection interface supports both charge magnitudes.
+        # The scalar interface keeps proton-normalized moments; collections take both.
         for collection in (overflow ? (false, true) : (true,))
             g = FourierGrid((4,), (one(T),))
             ps = particles(T, f.q, f.m)
@@ -40,12 +45,8 @@ end
             @test initialize(st, populations) === st
             st.fields.E[3] .= f.E
             x0 = deepcopy(ps.x)
-            # Constant E and B=0 give v^(1/2) = (dt/2)*(q/m)*E.
-            exact = Q(f.dt) * Q(f.q) * Q(f.E) / (2 * Q(f.m))
-            expected = T(exact)
-            @test !iszero(expected) && Q(expected) == exact
             advance(st, populations, f.dt; NB = 2)
-            check_first_half_step(ps, x0, expected)
+            expected = check_first_half_step(ps, x0, f, f.q)
             @test st.time[] == f.dt && st.step[] == 1 && st.last_dt[] == f.dt
             saved = deepcopy(H._checkpoint_state(st, populations))
             advance(st, populations, 2 * f.dt; NB = 2)
@@ -70,11 +71,8 @@ end
         @test init_espic!(es, species) === es
         es.E[3] .= f.E
         x0 = deepcopy(ps.x)
-        exact = Q(f.dt) * Q(q) * Q(f.E) / (2 * Q(f.m))
-        expected = T(exact)
-        @test !iszero(expected) && Q(expected) == exact
         step_espic!(es, species, f.dt)
-        check_first_half_step(ps, x0, expected)
+        expected = check_first_half_step(ps, x0, f, q)
         @test es.primed[] && es.last_dt[] == f.dt
         @test electrostatic_diagnostics(es, species).particle_charge == 4 * Q(q)
         saved = deepcopy(H._checkpoint_state(es, species))

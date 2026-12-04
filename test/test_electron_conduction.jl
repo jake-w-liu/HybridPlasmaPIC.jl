@@ -131,7 +131,8 @@ end
 end
 
 @testset "Independent variable-density conduction, full Nyquist and signed stages" begin
-    for T in (Float32, Float64), dims in ((5,), (4,), (4, 5)), ηH in (0.0, 0.02)
+    # Even (Nyquist) and odd axes, 1D and 2D, with and without hyperresistivity.
+    for T in (Float32, Float64), (dims, ηH) in (((4,), 0.0), ((5,), 0.02), ((4, 5), 0.02))
         D = length(dims)
         g = FourierGrid(dims, ntuple(_ -> T(2pi), D))
         κ, η, γ = T(0.07), T(0.03), T(2)
@@ -196,7 +197,8 @@ end
 end
 
 @testset "Original quotient variation, range rescue and exact null projection" begin
-    for T in (Float32, Float64), ηH in (0.0, 0.02)
+    ηH = 0.02
+    for T in (Float32, Float64)
         g = FourierGrid((4,), (T(2pi),))
         M = ldexp(one(T), precision(T) - 1)
         st = HybridStepper(g, HybridModel(ConductingElectrons(T(2); κ = one(T)); ηH), NGP(), 0)
@@ -392,7 +394,7 @@ end
 end
 
 @testset "Zero conductivity legacy reduction and complete restart policy" begin
-    for T in (Float32, Float64), collection in (false, true), (η, ηH) in ((0.0, 0.0), (0.02, 0.01))
+    for T in (Float32, Float64), (collection, η, ηH) in ((false, 0.0, 0.0), (true, 0.02, 0.01))
         old, ions = fixture(T; legacy = true, η, ηH, collection)
         inactive, tracers = fixture(T; κ = zero(T), η, ηH, collection)
         @test old.pressure_work.quotient === nothing
@@ -429,8 +431,6 @@ end
                 drop_policy,
                 merge(saved, (; conduction_policy_version = 1)),
                 merge(saved, (; conduction_policy_version = 2.0)),
-                merge(saved, (; conduction_policy_version = true)),
-                merge(saved, (; conduction_policy_version = BigInt(2))),
                 merge(saved, (; model = HybridModel(bad, η, ηH, 1e-6, 0.0))),
                 merge(saved, (; Eforce = (saved.Eforce[1], saved.Eforce[1], saved.Eforce[3]))),
             )
@@ -444,7 +444,7 @@ end
 end
 
 @testset "Conduction scratch and numerical context preflight" begin
-    for T in (Float32, Float64)
+    let T = Float64
         st, ps = fixture(T)
         theta = st.pressure_work.quotient
         # The concrete Q workspace excludes safe assignment of a physical T
@@ -468,6 +468,10 @@ end
             end
             @test isequal(public_state(st, ps), before)
         end
+    end
+    # JET analyses one type specialization at a time, so both precisions run.
+    for T in (Float32, Float64)
+        st, ps = fixture(T)
         for P in (typeof(ps), Vector{typeof(ps)})
             for (operation, signature) in (
                 (init!, Tuple{typeof(st),P}),

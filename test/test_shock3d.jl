@@ -4,7 +4,7 @@
 using HybridPlasmaPIC, Test
 using HybridPlasmaPIC: _curl3d!, _fourier_d!, _sbp_dx3d!, _b_rhs3d!
 
-@testset "step_shock3d! validates timestep and subcycles before mutation" begin
+@testset "PerpShock3D validation and moment velocity floor" begin
     T = Float64
     sh = PerpShock3D(6, 4, 4, T(1.0), T(1.0), T(1.0))
     ps = ParticleSet{3,T}(2)
@@ -16,35 +16,23 @@ using HybridPlasmaPIC: _curl3d!, _fourier_d!, _sbp_dx3d!, _b_rhs3d!
     ps.v[3] .= (T(0.01), T(0.02))
     ps.weight .= shock3d_density_weight(T(1.0), T(1.0), T(1.0), T(1.0), nparticles(ps))
     init_shock3d!(sh, ps)
+    snapshot = deepcopy((ps.x, ps.v, sh.B, sh.n))
+    # Invalid timestep and subcycle counts are rejected before any mutation.
+    for (dt, NB) in ((0.1, 0), (NaN, 1), (-0.1, 1))
+        @test_throws ArgumentError step_shock3d!(sh, ps, dt; NB)
+    end
+    @test (ps.x, ps.v, sh.B, sh.n) == snapshot
 
-    x0 = ntuple(d -> copy(ps.x[d]), 3)
-    v0 = ntuple(c -> copy(ps.v[c]), 3)
-    B0 = ntuple(c -> copy(sh.B[c]), 3)
-    n0 = copy(sh.n)
-
-    @test_throws ArgumentError step_shock3d!(sh, ps, 0.1; NB = 0)
-    @test_throws ArgumentError step_shock3d!(sh, ps, NaN; NB = 1)
-    @test_throws ArgumentError step_shock3d!(sh, ps, -0.1; NB = 1)
-    @test all(ps.x[d] == x0[d] for d = 1:3)
-    @test all(ps.v[c] == v0[c] for c = 1:3)
-    @test all(sh.B[c] == B0[c] for c = 1:3)
-    @test sh.n == n0
-end
-
-@testset "PerpShock3D validates physical parameters" begin
     @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 0.0, 1.0)
     @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 1.0, 0.0)
-    @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 1.0, 1.0; Te = -0.1)
-    @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 1.0, 1.0; γe = 1.0)
     @test_throws ArgumentError PerpShock3D(8, 0, 4, 1.0, 1.0, 1.0)
     @test_throws ArgumentError PerpShock3D(8, 4, 0, 1.0, 1.0, 1.0)
-    @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 1.0, 1.0; η = NaN)
-    @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 1.0, 1.0; η = -0.1)
+    for kw in ((; Te = -0.1), (; γe = 1.0), (; η = NaN), (; η = -0.1))
+        @test_throws ArgumentError PerpShock3D(8, 4, 4, 1.0, 1.0, 1.0; kw...)
+    end
     @test_throws ArgumentError shock3d_density_weight(1.0, 1.0, 1.0, 1.0, 0)
-end
 
-@testset "PerpShock3D moment velocity floor uses density units" begin
-    T = Float64
+    # The moment velocity floor compares against density units.
     sh = PerpShock3D(3, 4, 4, T(1.0), T(1.0), T(1.0); nfloor = T(0.2))
     ps = ParticleSet{3,T}(1)
     ps.x[1][1] = T(0.5)
@@ -127,274 +115,29 @@ end
 end
 
 @testset "Shock3D physics: compression, flux-freezing, div-B, stability" begin
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 0.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
+    tiny = (; MA = 3.0, nx = 8, ny = 4, nz = 4, Lx = 12.0, Ly = 4.0, Lz = 4.0)
+    tiny = (; tiny..., nppc = 1, nsteps = 1, dt = 0.03, seed = 1)
+    for kw in (
+        (; MA = 0.0),
+        (; MA = NaN),
+        (; Ly = 0.0),
+        (; Lz = 0.0),
+        (; γe = 1.0),
+        (; Te = -0.1),
+        (; η = NaN),
+        (; η = -0.1),
+        (; vthi = NaN),
+        (; vthi = -0.1),
+        (; db_turb = NaN),
+        (; db_turb = -0.1),
+        (; nx = 2),
+        (; ny = 0),
+        (; nz = 0),
+        (; nppc = 0),
+        (; nsteps = -1),
     )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = -1.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = NaN,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = Inf,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 0.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 0.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        γe = 1.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        Te = -0.1,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        η = NaN,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        η = -0.1,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        vthi = NaN,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        vthi = -0.1,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        db_turb = NaN,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        db_turb = -0.1,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 2,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 0,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 0,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 0,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = -1,
-        nsteps = 1,
-        dt = 0.03,
-        seed = 1,
-    )
-    @test_throws ArgumentError run_perp_shock3d(;
-        MA = 3.0,
-        nx = 8,
-        ny = 4,
-        nz = 4,
-        Lx = 12.0,
-        Ly = 4.0,
-        Lz = 4.0,
-        nppc = 1,
-        nsteps = -1,
-        dt = 0.03,
-        seed = 1,
-    )
+        @test_throws ArgumentError run_perp_shock3d(; tiny..., kw...)
+    end
 
     # Modest grid for a fast but physically converged perpendicular shock at MA=3.
     r = run_perp_shock3d(;

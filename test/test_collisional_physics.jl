@@ -7,7 +7,8 @@ isdefined(@__MODULE__, :_composition_fixture) || include("collisional_fixtures.j
     # makes E=-U×B, so the bulk force vanishes. The first Euler backup followed
     # by Boris increases the perpendicular relative radius by sqrt(1+t^2),
     # t=Omega*h/2; subsequent Boris rotations and collisions preserve it.
-    for T in (Float32, Float64), R in (Xoshiro, MersenneTwister), omega in (0.0, 0.2)
+    # Four steps cover the backup step and later per-step identities.
+    for (T, R, omega) in ((Float64, Xoshiro, 0.2), (Float32, MersenneTwister, 0.0))
         h = T(0.03)
         g = FourierGrid((1,), (one(T),))
         p = ParticleSet{1,T}(2; q = one(T), m = one(T))
@@ -32,7 +33,7 @@ isdefined(@__MODULE__, :_composition_fixture) || include("collisional_fixtures.j
         expected_radius = sqrt(1 + (Float64(T(omega)) * Float64(h) / 2)^2)
         expected_E = (-Float64(bulk[2]) * T(omega), Float64(bulk[1]) * T(omega), 0.0)
         expected_energy = sum(abs2, Float64.(bulk)) + expected_radius^2 / 4
-        for k = 1:16
+        for k = 1:4
             step!(st, [p], h)
             tolerance = 256eps(T) * k
             relative = ntuple(c -> Float64(p.v[c][1]) - Float64(p.v[c][2]), 3)
@@ -57,8 +58,7 @@ end
     # h(q/m)dE within (sqrt(3)/2)h*Omega*|h(q/m)dE|_inf plus rounding. Its size is
     # set by the collisional change of the charge-weighted bulk velocity, not by
     # the precision, and need not exceed a fixed multiple of eps(Float32).
-    H = HybridPlasmaPIC
-    for D = 1:3, T in (Float32, Float64), strong in (false, true)
+    for (D, T, strong) in ((1, Float32, true), (2, Float64, false), (3, Float64, true))
         composed, cps = _composition_feedback_fixture(Val(D), T, Xoshiro; strong)
         actual, aps = _composition_feedback_fixture(Val(D), T, Xoshiro; strong)
         stale, sps = _composition_feedback_fixture(Val(D), T, Xoshiro; strong)

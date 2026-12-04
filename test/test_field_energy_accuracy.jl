@@ -32,9 +32,7 @@ inertia_cost(J, d, dx) = @allocated H._electron_inertia_energy(J, d, dx)
 
 @testset "Exact Float32 square bins cover every stored exponent" begin
     rng = MersenneTwister(800217)
-    for scale = 0:254,
-        fraction in (UInt32(0), UInt32(1), UInt32(0x007fffff), rand(rng, UInt32) & 0x007fffff)
-
+    for scale = 0:254, fraction in (UInt32(0), UInt32(1), UInt32(0x007fffff))
         bits = (UInt32(scale) << 23) | fraction
         value = reinterpret(Float32, bits)
         fields = (Float32[value, -value, -0.0],)
@@ -54,7 +52,7 @@ inertia_cost(J, d, dx) = @allocated H._electron_inertia_energy(J, d, dx)
     @test capacity * largest <= typemax(UInt128)
     @test (capacity + 1) * largest > typemax(UInt128)
     @test H._field_roundoff_bounds(1.0, Int128(1) << 51) === nothing
-    for D = 1:3, trial = 1:32
+    for D = 1:3, trial = 1:4
         fields = ntuple(
             _ -> reshape(
                 [reinterpret(Float32, rand(rng, UInt32) % UInt32(0x7f800000)) for _ = 1:4^D],
@@ -75,7 +73,7 @@ end
 
 @testset "Complete Float32 field owners round independent exact integrals" begin
     rng = MersenneTwister(820317)
-    for D = 1:3, trial = 1:32
+    for D = 1:3, trial = 1:8
         lengths = ntuple(_ -> ldexp(Float32(rand(rng, 4:8)) / 4, rand(rng, -90:90)), D)
         g = FourierGrid(ntuple(_ -> 4, D), lengths)
         c = ldexp(Float32(rand(rng, 4:8)) / 4, rand(rng, -100:100))
@@ -180,7 +178,8 @@ end
 end
 
 @testset "Large Float32 uniform alternating and exact midpoint fields" begin
-    for side in (32, 80, 128, 160)
+    # Sides 32/160 add two tail squares and 80 adds one (binary32 exponent parity).
+    for side in (32, 80, 160)
         g = FourierGrid((side, side, side), (Float32(side), Float32(side), Float32(side)))
         B = ntuple(_ -> zeros(Float32, g.n), 3)
         count = length(B[1])

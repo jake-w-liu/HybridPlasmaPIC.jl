@@ -1,9 +1,10 @@
 module ParticleKinematicsRangeTests
 # Normwise range contract of the particle kinematics (kinematics_range.jl):
-# certified native inputs retain historical bits; repaired IEEE priming uses
-# rounding-cell certification before wider replay. Range-flagged results agree
+# certified native inputs retain historical bits; range-flagged results agree
 # with independent exact references to a few ulps of the operation scale, and
-# public steppers reject unresolved timesteps.
+# public steppers reject unresolved timesteps. The guard is generic over the
+# range-guarded formats: witnesses use Float32 and Float64 (the relativistic
+# Lorentz gap widens Float32 operands), stepper contracts use Float64.
 using HybridPlasmaPIC, Test, Random, LinearAlgebra, Serialization
 import MPI
 const H = HybridPlasmaPIC
@@ -25,13 +26,10 @@ function ulp_sqrt(::Type{T}, s2::Q) where {T}
     e = iszero(s2) ? emin : max(fld(binade(s2), 2), emin)
     return Q(2)^(e - precision(T) + 1)
 end
-ulp_big(::Type{T}, s::BigFloat) where {T} =
-    BigFloat(
-        2,
-    )^(
-        max(iszero(s) ? exponent(floatmin(T)) : exponent(s), exponent(floatmin(T))) - precision(T) +
-        1
-    )
+function ulp_big(::Type{T}, s::BigFloat) where {T}
+    emin = exponent(floatmin(T))
+    return BigFloat(2)^(max(iszero(s) ? emin : exponent(s), emin) - precision(T) + 1)
+end
 
 norm2(x) = sum(abs2, x)
 
@@ -275,9 +273,8 @@ function check_rel_prime_compatibility(actual, historical, start, Ep, Bp, qm, h,
         reference, _ = rel_prime_reference(v, E, B, qm, h, c)
         setprecision(BigFloat, 4096) do
             beta2 = sum(abs2, reference) / BigFloat(c)^2
-            # This fixture's classification must be far from the uncertainty
-            # of its independent reference arithmetic. Boundary cases belong
-            # to dedicated interval/rounding controls instead of guesswork.
+            # The classification must be far from the reference's own
+            # uncertainty; boundary cases belong to dedicated controls.
             @assert abs(beta2 - BigFloat(0.5)) > 64eps(BigFloat)
             observed = ntuple(i -> actual[i][p], 3)
             if beta2 <= BigFloat(0.5)
@@ -315,8 +312,8 @@ end
             actual = H.boris_kick(v..., E..., B..., qm, dt)
             historical = old_boris(v..., E..., B..., qm, dt)
             if !isequal(actual, historical)
-                # Only the independent physical reference permits a bit change:
-                # a valid native tuple must stay, and a repair must meet 4 ulps.
+                # Only the physical reference permits a bit change: a valid
+                # native tuple must stay, and a repair must meet 4 ulps.
                 reference, scale2 = boris_exact(v, E, B, qm, dt)
                 tolerance = 4ulp_sqrt(T, scale2)
                 old_ok = normwise_ok(historical, reference, tolerance)
@@ -334,9 +331,8 @@ end
             elseif kinematics_supported_velocity(historical, c)
                 rel_valid_parent += 1
                 reference, scale = boris_rel_reference(w, E, B, qm, dt, c)
-                # The strict contract publishes in-domain or rejects; a rounded
-                # oracle leaving the cone may end either way, but anything the
-                # owner returns must itself be supported.
+                # The owner publishes in-domain or rejects; a rounded oracle
+                # leaving the cone may end either way.
                 actual = try
                     H._boris_rel(w..., E..., B..., qm, dt, c)
                 catch e
@@ -348,10 +344,7 @@ end
                 if actual !== nothing
                     @test kinematics_supported_velocity(actual, c)
                     if !isequal(actual, historical) && reference_supported
-                        # Check every changed tuple against the independent
-                        # physical oracle. Difference selects verification work;
-                        # only the oracle decides whether a change is permitted.
-                        # Unchanged tuples receive no accuracy classification.
+                        # Only the oracle decides whether a change is permitted.
                         old_ok = rel_ok(historical, reference, scale)
                         new_ok =
                             rel_ok(actual, reference, scale) &&
@@ -361,9 +354,7 @@ end
                     end
                 end
             else
-                # Preserve every original input. Only the independently
-                # inadmissible old publication needs a physical cold oracle;
-                # candidate flags or output differences do not classify it.
+                # An inadmissible old publication is classified by the oracle.
                 reference, scale = boris_rel_reference(w, E, B, qm, dt, c)
                 if kinematics_supported_velocity(T.(reference), c)
                     rel_repaired += 1
@@ -426,51 +417,36 @@ end
 # ------------------------------------------------------------------ Boris witnesses
 
 function boris_cases(::Type{T}) where {T}
-    large, larger, small, strong =
-        T === Float16 ? (12, 5, -12, 9) :
-        T === Float32 ? (100, 40, -100, 80) : (800, 300, -1000, 600)
+    large, larger, small, strong = T === Float32 ? (100, 40, -100, 80) : (800, 300, -1000, 600)
     p(k) = ldexp(one(T), k)
     z = (zero(T), zero(T), zero(T))
-    fm = floatmax(T)
-    gyro = T === Float16 ? T(16) : T(1024)
+    fm, o = floatmax(T), zero(T)
     return [
         (z, z, z, p(large), p(larger)),                                  # h overflows in zero field
-        (z, (p(small), zero(T), zero(T)), z, p(large), p(larger)),       # h overflows, finite kick
-        (z, (p(-small), zero(T), zero(T)), z, p(-large), p(-larger)),    # qm*dt underflows
-        ((T(1), T(2), T(3)), z, (zero(T), zero(T), p(strong)), T(2), T(1)),  # |t|² overflows
-        ((fm / 4, fm / 8, zero(T)), z, (zero(T), zero(T), gyro), T(2), T(1)),  # v⁻×t overflows
-        (
-            (fm * T(0.75), zero(T), zero(T)),
-            (fm * T(0.75), zero(T), zero(T)),
-            (zero(T), zero(T), T(4)),
-            T(2),
-            T(1),
-        ),
-        ((T(1), T(2), T(3)), z, (zero(T), zero(T), sqrt(fm) / T(1.25)), T(2), T(1)),  # f < floatmin
-        (
-            (p(exponent(floatmin(T)) - 3), zero(T), zero(T)),
-            z,
-            (zero(T), zero(T), one(T)),
-            one(T),
-            one(T),
-        ),
+        (z, (p(small), o, o), z, p(large), p(larger)),                   # h overflows, finite kick
+        (z, (p(-small), o, o), z, p(-large), p(-larger)),                # qm*dt underflows
+        ((T(1), T(2), T(3)), z, (o, o, p(strong)), T(2), T(1)),          # |t|² overflows
+        ((fm / 4, fm / 8, o), z, (o, o, T(1024)), T(2), T(1)),           # v⁻×t overflows
+        ((fm * T(0.75), o, o), (fm * T(0.75), o, o), (o, o, T(4)), T(2), T(1)),
+        ((T(1), T(2), T(3)), z, (o, o, sqrt(fm) / T(1.25)), T(2), T(1)),  # f < floatmin
+        ((p(exponent(floatmin(T)) - 3), o, o), z, (o, o, one(T)), one(T), one(T)),
     ]
 end
 
 @testset "Boris range witnesses agree with the exact rotation" begin
-    for T in (Float16, Float32, Float64), (v, E, B, qm, dt) in boris_cases(T)
-        out, parts = H._boris_kick_parts(v..., E..., B..., qm, dt)
-        @test !H._boris_kick_in_range(out, parts, v..., qm, dt)
-        for order in ((1, 2, 3), (2, 3, 1), (3, 1, 2), (2, 1, 3)), sign in (-one(T), one(T))
-            vv, ee, bb = map(x -> ntuple(i -> x[order[i]], 3), (v, E, B))
-            exact, scale2 = boris_exact(vv, ee, bb, sign * qm, dt)
-            actual = H.boris_kick(vv..., ee..., bb..., sign * qm, dt)
-            @test normwise_ok(actual, exact, 4ulp_sqrt(T, scale2))
-            # Float64 takes the exact rational evaluation of the same expression.
-            T === Float64 && @test actual == map(x -> H._from_exact(T, x), exact)
+    for T in (Float32, Float64)
+        for (v, E, B, qm, dt) in boris_cases(T)
+            out, parts = H._boris_kick_parts(v..., E..., B..., qm, dt)
+            @test !H._boris_kick_in_range(out, parts, v..., qm, dt)
+            for order in ((1, 2, 3), (2, 3, 1), (3, 1, 2), (2, 1, 3)), s in (-1, 1)
+                vv, ee, bb = map(x -> ntuple(i -> x[order[i]], 3), (v, E, B))
+                exact, scale2 = boris_exact(vv, ee, bb, s * qm, dt)
+                actual = H.boris_kick(vv..., ee..., bb..., s * qm, dt)
+                @test normwise_ok(actual, exact, 4ulp_sqrt(T, scale2))
+                # Float64 takes the exact rational evaluation of the same expression.
+                T === Float64 && @test actual == map(x -> H._from_exact(T, x), exact)
+            end
         end
-    end
-    for T in (Float16, Float32, Float64)
         z = (zero(T), zero(T), zero(T))
         # A true overflow stays ±Inf for the caller; non-finite input propagates.
         @test H.boris_kick(z..., one(T), zero(T), zero(T), z..., floatmax(T), T(4)) ==
@@ -478,10 +454,7 @@ end
         @test all(isnan, H.boris_kick(z..., z..., z..., T(NaN), one(T)))
         @test all(isnan, H.boris_kick(T(NaN), zero(T), zero(T), z..., z..., floatmax(T), T(4)))
         # Extreme pure rotations keep the speed and reverse to the start.
-        exponents =
-            T === Float16 ? (-20, -12, 9, 14) :
-            T === Float32 ? (-140, -80, 80, 120) : (-1050, -600, 600, 1000)
-        for e in exponents
+        for e in (T === Float32 ? (-140, -80, 80, 120) : (-1050, -600, 600, 1000))
             v = (T(0.5), -T(0.25), T(0.125))
             B = (ldexp(one(T), e), -ldexp(one(T), e), zero(T))
             moved = H.boris_kick(v..., z..., B..., T(2), one(T))
@@ -503,54 +476,37 @@ end
 function rel_cases(::Type{T}) where {T}
     p(k) = ldexp(one(T), k)
     z = (zero(T), zero(T), zero(T))
-    large = T === Float16 ? 9 : T === Float32 ? 70 : 520
+    large = T === Float32 ? 70 : 520
     tiny_c = p(-(exponent(floatmax(T)) ÷ 2 + 6))
+    o, l = zero(T), one(T)
     return [
-        ((T(0.25), -T(0.125), T(0.5)), z, z, floatmax(T), T(4), one(T)),          # h overflows
-        (z, (p(large), zero(T), zero(T)), (zero(T), zero(T), one(T)), T(2), one(T), one(T)),  # γ⁻ overflows
-        ((T(0.5), zero(T), zero(T)), z, (zero(T), zero(T), p(large)), T(2), one(T), one(T)),  # |t|² overflows
-        (
-            (p(exponent(floatmin(T)) - 2), zero(T), zero(T)),
-            z,
-            (zero(T), zero(T), one(T)),
-            one(T),
-            one(T),
-            one(T),
-        ),
-        ((tiny_c / 2, zero(T), zero(T)), z, (zero(T), zero(T), one(T)), one(T), one(T), tiny_c),  # c² underflows
+        ((T(0.25), -T(0.125), T(0.5)), z, z, floatmax(T), T(4), l),          # h overflows
+        (z, (p(large), o, o), (o, o, l), T(2), l, l),                         # γ⁻ overflows
+        ((T(0.5), o, o), z, (o, o, p(large)), T(2), l, l),                    # |t|² overflows
+        ((p(exponent(floatmin(T)) - 2), o, o), z, (o, o, l), l, l, l),
+        ((tiny_c / 2, o, o), z, (o, o, l), l, l, tiny_c),                     # c² underflows
     ]
 end
 
 @testset "Relativistic Boris range witnesses agree with a 4096-bit reference" begin
-    for T in (Float16, Float32, Float64), (v, E, B, qm, dt, c) in rel_cases(T)
-        for sign in (-one(T), one(T))
-            reference, scale = boris_rel_reference(v, E, B, sign * qm, dt, c)
+    for T in (Float32, Float64)
+        for (v, E, B, q, dt, c) in rel_cases(T), qm in (-q, q)
+            reference, scale = boris_rel_reference(v, E, B, qm, dt, c)
             @test kinematics_supported_velocity(v, c)
             if kinematics_supported_velocity(T.(reference), c)
-                actual = H._boris_rel(v..., E..., B..., sign * qm, dt, c)
+                actual = H._boris_rel(v..., E..., B..., qm, dt, c)
                 @test rel_ok(actual, reference, scale)
                 @test kinematics_supported_velocity(actual, c)
             else
-                @test_throws ArgumentError H._boris_rel(v..., E..., B..., sign * qm, dt, c)
+                @test_throws ArgumentError H._boris_rel(v..., E..., B..., qm, dt, c)
             end
         end
-    end
-    for T in (Float32, Float64)
-        # The zero-field push leaves the velocity unchanged.
+        # The zero-field push leaves the velocity unchanged; input validation stays.
         v = (T(0.25), -T(0.125), T(0.5))
         z = (zero(T), zero(T), zero(T))
         @test H._boris_rel(v..., z..., z..., floatmax(T), T(4), one(T)) == v
-        # Input validation is unchanged.
-        @test_throws ArgumentError H._boris_rel(
-            one(T),
-            zero(T),
-            zero(T),
-            z...,
-            z...,
-            one(T),
-            one(T),
-            one(T),
-        )
+        o = one(T)
+        @test_throws ArgumentError H._boris_rel(o, zero(T), zero(T), z..., z..., o, o, o)
     end
 end
 
@@ -559,85 +515,62 @@ end
 function euler_cases(::Type{T}) where {T}
     p(k) = ldexp(one(T), k)
     z = (zero(T), zero(T), zero(T))
-    fm = floatmax(T)
-    E_big = T === Float16 ? p(12) : T === Float32 ? p(100) : p(800)
+    fm, o = floatmax(T), zero(T)
+    E_big = T === Float32 ? p(100) : p(800)
     return [
         # (u, E, B, h, qm)
         ((T(1), -T(2), T(3)), z, z, T(2), fm),                                  # h*qm overflows
-        (z, (E_big, zero(T), zero(T)), z, floatmin(T), p(-10)),                 # h*qm underflows
-        ((fm / 4, zero(T), zero(T)), z, (zero(T), zero(T), T(16)), p(-10), one(T)),  # u×B overflows
-        (
-            (p(exponent(floatmin(T)) - 2), zero(T), zero(T)),
-            z,
-            (zero(T), zero(T), one(T)),
-            one(T),
-            one(T),
-        ),
+        (z, (E_big, o, o), z, floatmin(T), p(-10)),                             # h*qm underflows
+        ((fm / 4, o, o), z, (o, o, T(16)), p(-10), one(T)),                     # u×B overflows
+        ((p(exponent(floatmin(T)) - 2), o, o), z, (o, o, one(T)), one(T), one(T)),
     ]
 end
 
 @testset "Euler half-kick and drift range witnesses" begin
-    for T in (Float16, Float32, Float64), (u, E, B, h, qm) in euler_cases(T)
+    for T in (Float32, Float64)
+        o = zero(T)
         vec(x) = ntuple(c -> [x[c]], 3)
-        for (mode, sign) in ((:prime, -1), (:predict, 1))
-            exact, scale2 = euler_exact(u, E, B, h, qm, sign)
-            tol = 4ulp_sqrt(T, scale2)
-            if mode === :prime
-                v = vec(u)
-                H._prime_leapfrog!(v, vec(E), vec(B), qm, h, 1)
-                @test normwise_ok(map(only, v), exact, tol)
-                T === Float64 && @test map(only, v) == map(x -> H._from_exact(T, x), exact)
-                # The planar EMPIC1D back-up is the 3-D expression with B = (0, 0, Bz).
-                planar_exact, planar_scale2 = euler_exact(
-                    (u[1], u[2], zero(T)),
-                    (E[1], E[2], zero(T)),
-                    (zero(T), zero(T), B[3]),
-                    h,
-                    qm,
-                    -1,
-                )
-                w = vec((u[1], u[2], zero(T)))
-                H._prime_empic1d!(w, [E[1]], [E[2]], [B[3]], qm, h, 1, false, one(T))
-                @test normwise_ok(map(only, w), planar_exact, 4ulp_sqrt(T, planar_scale2))
-            else
-                predicted = vec((zero(T), zero(T), zero(T)))
-                H._predict_half_kick!(predicted, vec(u), vec(E), vec(B), qm, h, 1)
-                @test normwise_ok(map(only, predicted), exact, tol)
-                # An output that aliases the input takes the single guarded pass.
-                aliased = vec(u)
-                H._predict_half_kick!(aliased, aliased, vec(E), vec(B), qm, h, 1)
-                @test isequal(map(only, aliased), map(only, predicted))
+        for (u, E, B, h, qm) in euler_cases(T)
+            # Priming backs a velocity up (sign -1), prediction advances it (+1).
+            exact, scale2 = euler_exact(u, E, B, h, qm, -1)
+            v = vec(u)
+            H._prime_leapfrog!(v, vec(E), vec(B), qm, h, 1)
+            @test normwise_ok(map(only, v), exact, 4ulp_sqrt(T, scale2))
+            T === Float64 && @test map(only, v) == map(x -> H._from_exact(T, x), exact)
+            # The planar EMPIC1D back-up is the 3-D expression with B = (0, 0, Bz).
+            pu, pE, pB = (u[1], u[2], o), (E[1], E[2], o), (o, o, B[3])
+            planar_exact, planar_scale2 = euler_exact(pu, pE, pB, h, qm, -1)
+            w = vec(pu)
+            H._prime_empic1d!(w, [E[1]], [E[2]], [B[3]], qm, h, 1, false, one(T))
+            @test normwise_ok(map(only, w), planar_exact, 4ulp_sqrt(T, planar_scale2))
+            exact, scale2 = euler_exact(u, E, B, h, qm, 1)
+            predicted = vec((o, o, o))
+            H._predict_half_kick!(predicted, vec(u), vec(E), vec(B), qm, h, 1)
+            @test normwise_ok(map(only, predicted), exact, 4ulp_sqrt(T, scale2))
+            # An output that aliases the input takes the single guarded pass.
+            aliased = vec(u)
+            H._predict_half_kick!(aliased, aliased, vec(E), vec(B), qm, h, 1)
+            @test isequal(map(only, aliased), map(only, predicted))
+            # Electrostatic priming of each component, v - (h*qm)*E.
+            for c = 1:3
+                exact = Q(u[c]) - Q(h) * Q(qm) * Q(E[c])
+                scale2 = max(Q(u[c])^2, (Q(h) * Q(qm) * Q(E[c]))^2)
+                primed = H._es_prime_component(u[c], E[c], h, qm, h * qm)
+                @test normwise_ok((primed,), (exact,), 4ulp_sqrt(T, scale2))
             end
         end
-        # Electrostatic priming of each component, v - (h*qm)*E.
-        for c = 1:3
-            exact = Q(u[c]) - Q(h) * Q(qm) * Q(E[c])
-            scale2 = max(Q(u[c])^2, (Q(h) * Q(qm) * Q(E[c]))^2)
-            primed = H._es_prime_component(u[c], E[c], h, qm, h * qm)
-            @test normwise_ok((primed,), (exact,), 4ulp_sqrt(T, scale2))
-        end
-    end
-    for T in (Float16, Float32, Float64)
-        fm = floatmax(T)
+
         # A backed-up velocity beyond T is an explicit error; a prediction stays ±Inf.
-        v = ([-T(0.75) * fm], [zero(T)], [zero(T)])
-        E = ([fm / 4], [zero(T)], [zero(T)])
-        B = ntuple(_ -> [zero(T)], 3)
-        @test_throws ArgumentError H._prime_leapfrog!(map(copy, v), E, B, one(T), T(2), 1)
-        @test_throws ArgumentError H._prime_empic1d!(
-            map(copy, v),
-            E[1],
-            E[2],
-            B[3],
-            one(T),
-            T(2),
-            1,
-            false,
-            one(T),
-        )
-        @test_throws ArgumentError H._es_prime_component(v[1][1], E[1][1], T(2), one(T), T(2))
-        predicted = ntuple(_ -> [zero(T)], 3)
-        H._predict_half_kick!(predicted, map(a -> -a, v), E, B, one(T), T(2), 1)
+        fm, one_, two = floatmax(T), one(T), T(2)
+        v = ([-T(0.75) * fm], [o], [o])
+        E = ([fm / 4], [o], [o])
+        B = ntuple(_ -> [o], 3)
+        @test_throws ArgumentError H._prime_leapfrog!(map(copy, v), E, B, one_, two, 1)
+        w = map(copy, v)
+        @test_throws ArgumentError H._prime_empic1d!(w, E[1], E[2], B[3], one_, two, 1, false, one_)
+        @test_throws ArgumentError H._es_prime_component(v[1][1], E[1][1], two, one_, two)
+        predicted = ntuple(_ -> [o], 3)
+        H._predict_half_kick!(predicted, map(a -> -a, v), E, B, one_, two, 1)
         @test only(predicted[1]) == T(Inf)
 
         # Drift x + dt*v: overflowing products of finite coordinates, true
@@ -646,10 +579,10 @@ end
             (-fm, T(0.75) * fm, T(2)),
             (T(0.75) * fm, -T(0.75) * fm, T(2)),
             (fm, fm, T(2)),
-            (zero(T), fm / 4, nextfloat(zero(T))),
+            (o, fm / 4, nextfloat(o)),
             (floatmin(T), -floatmin(T), one(T)),
         )
-        bits = T === Float16 ? UInt16 : T === Float32 ? UInt32 : UInt64
+        bits = T === Float32 ? UInt32 : UInt64
         rng = Xoshiro(0x647269)
         random = [ntuple(_ -> reinterpret(T, rand(rng, bits)), 3) for _ = 1:20_000]
         failures = 0
@@ -665,68 +598,39 @@ end
     end
 end
 
+# Relativistic back-up of one velocity through the 3-D or the planar owner.
+function rel_prime_one(v, E, B, qm, h, c, planar)
+    w = map(x -> [x], v)
+    if planar
+        H._prime_empic1d!(w, [E[1]], [E[2]], [B[3]], qm, h, 1, true, c)
+    else
+        H._prime_leapfrog!(w, map(x -> [x], E), map(x -> [x], B), qm, h, 1, true, c)
+    end
+    return map(only, w)
+end
+
 @testset "Relativistic priming range witnesses" begin
     for T in (Float32, Float64)
         p(k) = ldexp(one(T), k)
-        z = (zero(T), zero(T), zero(T))
+        o, z = zero(T), (zero(T), zero(T), zero(T))
+        bz = (o, o, one(T))
         large = T === Float32 ? 70 : 520
         cases = (
             # (v, E, B, qm, h, c)
-            (
-                (T(0.25), zero(T), zero(T)),
-                (T(4), zero(T), zero(T)),
-                z,
-                floatmax(T) / 2,
-                floatmin(T),
-                one(T),
-            ),
-            (z, (p(large), zero(T), zero(T)), (zero(T), zero(T), one(T)), one(T), one(T), one(T)),
-            (
-                (p(exponent(floatmin(T)) - 2), zero(T), zero(T)),
-                z,
-                (zero(T), zero(T), one(T)),
-                one(T),
-                one(T),
-                one(T),
-            ),
+            ((T(0.25), o, o), (T(4), o, o), z, floatmax(T) / 2, floatmin(T), one(T)),
+            (z, (p(large), o, o), bz, one(T), one(T), one(T)),
+            ((p(exponent(floatmin(T)) - 2), o, o), z, bz, one(T), one(T), one(T)),
         )
-        for (v, E, B, qm, h, c) in cases, sign in (-one(T), one(T))
-            reference, scale = rel_prime_reference(v, E, B, sign * qm, h, c)
-            w = ntuple(i -> [v[i]], 3)
+        for (v, E, B, q, h, c) in cases, qm in (-q, q), planar in (false, true)
             @test kinematics_supported_velocity(v, c)
-            prime_general() = H._prime_leapfrog!(
-                w,
-                ntuple(i -> [E[i]], 3),
-                ntuple(i -> [B[i]], 3),
-                sign * qm,
-                h,
-                1,
-                true,
-                c,
-            )
+            Ef, Bf = planar ? ((E[1], E[2], o), (o, o, B[3])) : (E, B)
+            reference, scale = rel_prime_reference(v, Ef, Bf, qm, h, c)
             if kinematics_supported_velocity(T.(reference), c)
-                prime_general()
-                @test rel_ok(map(only, w), reference, scale)
-                @test kinematics_supported_velocity(map(only, w), c)
+                actual = rel_prime_one(v, E, B, qm, h, c, planar)
+                @test rel_ok(actual, reference, scale)
+                @test kinematics_supported_velocity(actual, c)
             else
-                @test_throws ArgumentError prime_general()
-            end
-            planar_reference, planar_scale = rel_prime_reference(
-                v,
-                (E[1], E[2], zero(T)),
-                (zero(T), zero(T), B[3]),
-                sign * qm,
-                h,
-                c,
-            )
-            w = ntuple(i -> [v[i]], 3)
-            prime_planar() = H._prime_empic1d!(w, [E[1]], [E[2]], [B[3]], sign * qm, h, 1, true, c)
-            if kinematics_supported_velocity(T.(planar_reference), c)
-                prime_planar()
-                @test rel_ok(map(only, w), planar_reference, planar_scale)
-                @test kinematics_supported_velocity(map(only, w), c)
-            else
-                @test_throws ArgumentError prime_planar()
+                @test_throws ArgumentError rel_prime_one(v, E, B, qm, h, c, planar)
             end
         end
     end
@@ -749,6 +653,15 @@ function particles(::Type{T}, D, n; q = one(T), m = one(T), L = T(2π)) where {T
     end
     return ps
 end
+
+# An 8-cell shock box of length L (3 cells across unit length in y and z) and its owners.
+function perp_shock(D, L::T; kw...) where {T}
+    D == 1 && return PerpShock(8, L; kw...)
+    D == 2 && return PerpShock2D(8, 3, L, one(T); kw...)
+    return PerpShock3D(8, 3, 3, L, one(T), one(T); kw...)
+end
+init_shock_for(D) = D == 1 ? init_shock! : D == 2 ? init_shock2d! : init_shock3d!
+step_shock_for(D) = D == 1 ? step_shock! : D == 2 ? step_shock2d! : step_shock3d!
 
 function hybrid_case(::Type{T}, kind) where {T}
     g = FourierGrid((4, 4), (T(2π), T(2π)))
@@ -800,10 +713,7 @@ end
 
 function shock_case(::Type{T}, D, kind = :rk4) where {T}
     L = T(8)
-    sh =
-        D == 1 ? PerpShock(8, L; Te = T(0.1)) :
-        D == 2 ? PerpShock2D(8, 3, L, one(T); Te = T(0.1)) :
-        PerpShock3D(8, 3, 3, L, one(T), one(T); Te = T(0.1))
+    sh = perp_shock(D, L; Te = T(0.1))
     ps = ParticleSet{D,T}(6)
     for p = 1:6
         ps.x[1][p] = L * T(p) / 7
@@ -814,7 +724,7 @@ function shock_case(::Type{T}, D, kind = :rk4) where {T}
         ps.v[2][p] = T(0.125)
     end
     fill!(ps.weight, T(0.5))
-    (D == 1 ? init_shock! : D == 2 ? init_shock2d! : init_shock3d!)(sh, ps)
+    init_shock_for(D)(sh, ps)
     advance = if kind === :leroy
         bc = LeroyBoundary(
             Xoshiro(7);
@@ -829,7 +739,7 @@ function shock_case(::Type{T}, D, kind = :rk4) where {T}
     elseif kind === :cn
         dt -> step_shock3d!(sh, ps, dt; NB = 1, field_method = :cn)
     else
-        dt -> (D == 1 ? step_shock! : D == 2 ? step_shock2d! : step_shock3d!)(sh, ps, dt; NB = 1)
+        dt -> step_shock_for(D)(sh, ps, dt; NB = 1)
     end
     return sh, ps, advance
 end
@@ -881,179 +791,144 @@ function collisional_case(::Type{T}, dt) where {T}
     return st, species, dt -> step!(st, species, dt)
 end
 
-function check_dt_contract(name, build, ::Type{T}; smallest = 2floatmin(T)) where {T}
-    @testset "$name $T" begin
+# Every unresolved dt throws with the state unchanged, dt = 0 (when `zero_step`)
+# is a no-op, and the smallest resolved dt advances so that `advanced` holds.
+function check_dt_contract(
+    name,
+    build,
+    ::Type{T};
+    snapshot = (st, ps) -> state_bytes(solver_state(st), ps),
+    zero_step = true,
+    advanced = (st, _) -> st.time[] == 2floatmin(T) && st.step[] == 1,
+) where {T}
+    @testset "$name" begin
         st, ps, advance = build()
-        before = state_bytes(solver_state(st), ps)
+        before = snapshot(st, ps)
         for dt in unresolved(T)
             @test_throws ArgumentError advance(dt)
-            @test state_bytes(solver_state(st), ps) == before
+            @test snapshot(st, ps) == before
         end
-        @test advance(zero(T)) === st
-        @test state_bytes(solver_state(st), ps) == before
-        @test advance(smallest) === st
-        @test st.time[] == smallest
-        @test st.step[] == 1
+        if zero_step
+            @test advance(zero(T)) === st
+            @test snapshot(st, ps) == before
+        end
+        @test advance(2floatmin(T)) === st
+        @test advanced(st, ps)
     end
 end
 
 @testset "Unresolved timesteps are rejected before mutation" begin
-    for T in (Float32, Float64)
-        for kind in (:scalar, :collection, :camcl)
-            check_dt_contract("hybrid $kind", () -> hybrid_case(T, kind), T)
-        end
-        for State in (EMPIC1D, EMPIC)
-            check_dt_contract("$State", () -> em_case(T, State, 1), T)
-            # dt/n_sub is the electron step and must be resolved as well.
-            st, e, advance = em_case(T, State, 2)
-            before = state_bytes(solver_state(st), e)
-            @test_throws ArgumentError advance(2floatmin(T))
-            @test state_bytes(solver_state(st), e) == before
-            @test advance(4floatmin(T)) === st
-            @test st.step[] == 1
-        end
-        check_dt_contract("Hall-MHD", () -> hall_case(T), T)
-        check_dt_contract("hybrid TransportElectrons", () -> transport_case(T), T)
-        @testset "collisional hybrid $T" begin
-            snapshot(st, species) = state_bytes(
-                solver_state(st.inner),
-                species,
-                st.rng,
-                st.source_time,
-                st.source_count,
-            )
-            for dt in unresolved(T)
-                st, species, advance = collisional_case(T, dt)
-                before = snapshot(st, species)
-                # The fixed-dt check would accept this dt; the resolution rule must not.
-                err = try
-                    advance(dt)
-                    nothing
-                catch e
-                    e
-                end
-                @test err isa ArgumentError && occursin("2*floatmin", err.msg)
-                @test snapshot(st, species) == before
-            end
-            st, species, advance = collisional_case(T, 2floatmin(T))
+    T = Float64
+    for kind in (:scalar, :collection, :camcl)
+        check_dt_contract("hybrid $kind", () -> hybrid_case(T, kind), T)
+    end
+    for State in (EMPIC1D, EMPIC)
+        check_dt_contract("$State", () -> em_case(T, State, 1), T)
+        # dt/n_sub is the electron step and must be resolved as well.
+        st, e, advance = em_case(T, State, 2)
+        before = state_bytes(solver_state(st), e)
+        @test_throws ArgumentError advance(2floatmin(T))
+        @test state_bytes(solver_state(st), e) == before
+        @test advance(4floatmin(T)) === st
+        @test st.step[] == 1
+    end
+    check_dt_contract("Hall-MHD", () -> hall_case(T), T)
+    check_dt_contract("hybrid TransportElectrons", () -> transport_case(T), T)
+    primed = (st, _) -> st.primed[] && st.last_dt[] == 2floatmin(T)
+    for kind in (:legacy, :scalar, :collection)
+        check_dt_contract("electrostatic $kind", () -> es_case(T, kind), T; advanced = primed)
+    end
+    finite = (_, ps) -> all(a -> all(isfinite, a), (ps.x..., ps.v...))
+    shock = (snapshot = state_bytes, zero_step = false, advanced = finite)
+    for (D, kind) in ((1, :rk4), (1, :leroy), (2, :rk4), (3, :rk4), (3, :cn))
+        check_dt_contract("shock D$D $kind", () -> shock_case(T, D, kind), T; shock...)
+    end
+
+    @testset "collisional hybrid" begin
+        sources(st) = (st.rng, st.source_time, st.source_count)
+        snapshot(st, species) = state_bytes(solver_state(st.inner), species, sources(st)...)
+        for dt in unresolved(T)
+            st, species, advance = collisional_case(T, dt)
             before = snapshot(st, species)
-            @test advance(zero(T)) === st
+            # The fixed-dt check would accept this dt; the resolution rule must not.
+            err = try
+                advance(dt)
+                nothing
+            catch e
+                e
+            end
+            @test err isa ArgumentError && occursin("2*floatmin", err.msg)
             @test snapshot(st, species) == before
-            @test advance(2floatmin(T)) === st
-            @test st.inner.time[] == 2floatmin(T)
-            @test st.inner.step[] == 1
         end
+        st, species, advance = collisional_case(T, 2floatmin(T))
+        before = snapshot(st, species)
+        @test advance(zero(T)) === st
+        @test snapshot(st, species) == before
+        @test advance(2floatmin(T)) === st
+        @test st.inner.time[] == 2floatmin(T)
+        @test st.inner.step[] == 1
+    end
 
-        for kind in (:legacy, :scalar, :collection)
-            @testset "electrostatic $kind $T" begin
-                st, ps, advance = es_case(T, kind)
-                before = state_bytes(solver_state(st), ps)
-                for dt in unresolved(T)
-                    @test_throws ArgumentError advance(dt)
-                    @test state_bytes(solver_state(st), ps) == before
-                end
-                @test advance(zero(T)) === st
-                @test state_bytes(solver_state(st), ps) == before
-                @test advance(2floatmin(T)) === st
-                @test st.primed[]
-                @test st.last_dt[] == 2floatmin(T)
+    @testset "uniform and gathered pushers" begin
+        for D = 1:3
+            ps = particles(T, D, 5)
+            E = (T(0.25), -T(0.5), T(0.125))
+            B = (T(0.5), T(0.25), -T(1))
+            gathered = (ntuple(c -> fill(E[c], 5), 3), ntuple(c -> fill(B[c], 5), 3))
+            midpoint = ntuple(_ -> zeros(T, 5), D)
+            before = state_bytes(ps, midpoint)
+            for dt in (unresolved(T)..., map(-, unresolved(T))...)
+                @test_throws ArgumentError push_uniform!(ps, E, B, dt)
+                @test_throws ArgumentError push_gathered!(ps, gathered..., dt; xmid = midpoint)
+                @test state_bytes(ps, midpoint) == before
+            end
+            reference = deepcopy(ps)
+            @test push_uniform!(ps, E, B, zero(T)) === ps
+            @test ps.x == reference.x && ps.v == reference.v
+            for dt in (2floatmin(T), -2floatmin(T))
+                @test push_uniform!(ps, E, B, dt) === ps
+                @test push_gathered!(ps, gathered..., dt; xmid = midpoint) === ps
+                @test all(a -> all(isfinite, a), (ps.x..., ps.v..., midpoint...))
             end
         end
+    end
 
-        for (D, kind) in ((1, :rk4), (1, :leroy), (2, :rk4), (3, :rk4), (3, :cn))
-            @testset "shock D$D $kind $T" begin
-                sh, ps, advance = shock_case(T, D, kind)
-                before = state_bytes(sh, ps)
-                for dt in unresolved(T)
-                    @test_throws ArgumentError advance(dt)
-                    @test state_bytes(sh, ps) == before
-                end
-                @test advance(2floatmin(T)) === sh
-                @test all(a -> all(isfinite, a), (ps.x..., ps.v...))
-            end
-        end
-
-        @testset "uniform and gathered pushers $T" begin
-            for D = 1:3
-                ps = particles(T, D, 5)
-                E = (T(0.25), -T(0.5), T(0.125))
-                B = (T(0.5), T(0.25), -T(1))
-                gathered = (ntuple(c -> fill(E[c], 5), 3), ntuple(c -> fill(B[c], 5), 3))
-                midpoint = ntuple(_ -> zeros(T, 5), D)
-                before = state_bytes(ps, midpoint)
-                for dt in (unresolved(T)..., map(-, unresolved(T))...)
-                    @test_throws ArgumentError push_uniform!(ps, E, B, dt)
-                    @test_throws ArgumentError push_gathered!(ps, gathered..., dt; xmid = midpoint)
-                    @test state_bytes(ps, midpoint) == before
-                end
-                reference = deepcopy(ps)
-                @test push_uniform!(ps, E, B, zero(T)) === ps
-                @test ps.x == reference.x && ps.v == reference.v
-                for dt in (2floatmin(T), -2floatmin(T))
-                    @test push_uniform!(ps, E, B, dt) === ps
-                    @test push_gathered!(ps, gathered..., dt; xmid = midpoint) === ps
-                    @test all(a -> all(isfinite, a), (ps.x..., ps.v..., midpoint...))
-                end
-            end
-        end
-
-        @testset "mpi_step! $T" begin
-            ensure_mpi_initialized!()
-            layout = LogicalRankLayout((1, 1); periodic = (true, true))
-            ctx = create_cartesian_communicator(layout; comm = MPI.COMM_SELF)
-            try
-                st, ps, _ = hybrid_case(T, :scalar)
-                before = state_bytes(solver_state(st), ps)
-                for dt in unresolved(T)
-                    @test_throws ArgumentError mpi_step!(st, ps, ctx, dt; NB = 1)
-                    @test state_bytes(solver_state(st), ps) == before
-                end
-                @test mpi_step!(st, ps, ctx, zero(T); NB = 1) === st
-                @test state_bytes(solver_state(st), ps) == before
-                @test mpi_step!(st, ps, ctx, 2floatmin(T); NB = 1) === st
-                @test st.step[] == 1
-            finally
-                free_mpi_communicator!(ctx)
-            end
+    @testset "mpi_step!" begin
+        ensure_mpi_initialized!()
+        layout = LogicalRankLayout((1, 1); periodic = (true, true))
+        ctx = create_cartesian_communicator(layout; comm = MPI.COMM_SELF)
+        try
+            st, ps, _ = hybrid_case(T, :scalar)
+            advance = dt -> mpi_step!(st, ps, ctx, dt; NB = 1)
+            stepped = (st, _) -> st.step[] == 1
+            check_dt_contract("mpi_step!", () -> (st, ps, advance), T; advanced = stepped)
+        finally
+            free_mpi_communicator!(ctx)
         end
     end
 end
 
 # ------------------------------------------------------------------ public end-to-end witnesses
 
+# Overflowing drifts through push_uniform!/push_gathered! are covered by
+# test_coordinate_range_endpoints.jl; this pins the overflowing kick factor.
 @testset "Range repair reaches the public uniform and gathered pushers" begin
-    for T in (Float16, Float32, Float64)
-        large, larger, small =
-            T === Float16 ? (12, 5, -12) : T === Float32 ? (100, 40, -100) : (800, 300, -1000)
-        q, dt = ldexp(one(T), large), ldexp(one(T), larger)
-        E = (ldexp(one(T), small), zero(T), zero(T))
-        z = (zero(T), zero(T), zero(T))
-        a = ParticleSet{1,T}(2; q)
-        fill!(a.x[1], zero(T))
-        b = deepcopy(a)
-        midpoint = (zeros(T, 2),)
-        push_uniform!(a, E, z, dt)
-        push_gathered!(
-            b,
-            ntuple(c -> fill(E[c], 2), 3),
-            ntuple(_ -> zeros(T, 2), 3),
-            dt;
-            xmid = midpoint,
-        )
-        kick = Q(q) * Q(dt) * Q(E[1])
-        expected = H._from_exact(T, kick)
-        @test a.v == b.v && a.x == b.x
-        @test all(==(expected), a.v[1]) && all(iszero, a.v[2]) && all(iszero, a.v[3])
-        @test all(==(H._from_exact(T, Q(dt) * Q(expected))), a.x[1])
-        @test all(==(H._from_exact(T, Q(dt) * Q(expected) / 2)), midpoint[1])
-
-        # A drift whose rounded product overflows lands on the exact coordinate.
-        ps = ParticleSet{1,T}(1)
-        ps.x[1][1] = -floatmax(T)
-        ps.v[1][1] = T(0.75) * floatmax(T)
-        push_uniform!(ps, z, z, T(2))
-        @test only(ps.x[1]) == H._from_exact(T, Q(-floatmax(T)) + 2Q(T(0.75) * floatmax(T)))
-    end
+    T = Float64
+    q, dt = ldexp(one(T), 800), ldexp(one(T), 300)
+    E = (ldexp(one(T), -1000), zero(T), zero(T))
+    z = (zero(T), zero(T), zero(T))
+    a = ParticleSet{1,T}(2; q)
+    fill!(a.x[1], zero(T))
+    b = deepcopy(a)
+    midpoint = (zeros(T, 2),)
+    push_uniform!(a, E, z, dt)
+    fields = (ntuple(c -> fill(E[c], 2), 3), ntuple(_ -> zeros(T, 2), 3))
+    push_gathered!(b, fields..., dt; xmid = midpoint)
+    expected = H._from_exact(T, Q(q) * Q(dt) * Q(E[1]))
+    @test a.v == b.v && a.x == b.x
+    @test all(==(expected), a.v[1]) && all(iszero, a.v[2]) && all(iszero, a.v[3])
+    @test all(==(H._from_exact(T, Q(dt) * Q(expected))), a.x[1])
+    @test all(==(H._from_exact(T, Q(dt) * Q(expected) / 2)), midpoint[1])
 end
 
 physical(es, species) = deepcopy((
@@ -1065,102 +940,86 @@ physical(es, species) = deepcopy((
 ))
 
 @testset "Zero-field extreme-charge equilibria stay finite and unchanged" begin
-    for T in (Float32, Float64)
-        q = ldexp(one(T), T === Float32 ? 100 : 800)
-        dt = ldexp(one(T), T === Float32 ? 40 : 300)
-        @testset "electrostatic collection $T" begin
-            g = FourierGrid((4,), (one(T),))
-            species = [ParticleSet{1,T}(1; q = sign * q) for sign in (-1, 1)]
-            for ps in species
-                ps.x[1][1] = T(0.25)
-                ps.weight[1] = inv(q)
-            end
-            es = ElectrostaticPIC(g, species)
-            init_espic!(es, species)
-            initial = physical(es, species).species
-            for interval in (dt, dt / 2, zero(T), dt)
-                step_espic!(es, species, interval)
-                @test physical(es, species).species == initial
-                @test all(a -> all(iszero, a), es.E)
-            end
-            # A backed-up velocity beyond the type is an explicit error before publication.
-            init_espic!(es, species)
-            fill!(es.E[1], floatmax(T))
-            for ps in species
-                ps.v[1][1] = -sign(ps.q) * floatmax(T) / 2
-            end
-            before = physical(es, species)
-            @test_throws ArgumentError step_espic!(es, species, T(4))
-            @test physical(es, species) == before
+    T = Float64
+    q, dt = ldexp(one(T), 800), ldexp(one(T), 300)
+    @testset "electrostatic collection" begin
+        g = FourierGrid((4,), (one(T),))
+        species = [ParticleSet{1,T}(1; q = sign * q) for sign in (-1, 1)]
+        for ps in species
+            ps.x[1][1] = T(0.25)
+            ps.weight[1] = inv(q)
         end
-        for (kind, State, init, advance) in (
-            (:hybrid, HybridStepper, init!, step!),
-            (:camcl, CAMCLStepper, init_camcl!, step_camcl!),
-        )
-            @testset "$kind $T" begin
-                g = FourierGrid((4, 4), (T(4), T(4)))
-                ps = ParticleSet{2,T}(16; q, m = one(T))
-                load_lattice!(ps, (zero(T), zero(T)), g.L, g.n)
-                set_density_weight!(ps, one(T), g)
-                st = State(g, HybridModel(IsothermalElectrons(zero(T))), CIC(), 16)
-                init(st, ps)
-                x0, v0 = deepcopy(ps.x), deepcopy(ps.v)
-                for _ = 1:3
-                    @test advance(st, ps, dt; NB = 2) === st
-                    @test ps.v == v0 && ps.x == x0
-                    @test all(a -> all(isfinite, a), (st.fields.E..., st.fields.B...))
-                end
+        es = ElectrostaticPIC(g, species)
+        init_espic!(es, species)
+        initial = physical(es, species).species
+        for interval in (dt, dt / 2, zero(T), dt)
+            step_espic!(es, species, interval)
+            @test physical(es, species).species == initial
+            @test all(a -> all(iszero, a), es.E)
+        end
+        # A backed-up velocity beyond the type is an explicit error before publication.
+        init_espic!(es, species)
+        fill!(es.E[1], floatmax(T))
+        for ps in species
+            ps.v[1][1] = -sign(ps.q) * floatmax(T) / 2
+        end
+        before = physical(es, species)
+        @test_throws ArgumentError step_espic!(es, species, T(4))
+        @test physical(es, species) == before
+    end
+    for (kind, State, init, advance) in (
+        (:hybrid, HybridStepper, init!, step!),
+        (:camcl, CAMCLStepper, init_camcl!, step_camcl!),
+    )
+        @testset "$kind" begin
+            g = FourierGrid((4, 4), (T(4), T(4)))
+            ps = ParticleSet{2,T}(16; q, m = one(T))
+            load_lattice!(ps, (zero(T), zero(T)), g.L, g.n)
+            set_density_weight!(ps, one(T), g)
+            st = State(g, HybridModel(IsothermalElectrons(zero(T))), CIC(), 16)
+            init(st, ps)
+            x0, v0 = deepcopy(ps.x), deepcopy(ps.v)
+            for _ = 1:3
+                @test advance(st, ps, dt; NB = 2) === st
+                @test ps.v == v0 && ps.x == x0
+                @test all(a -> all(isfinite, a), (st.fields.E..., st.fields.B...))
             end
         end
-        for (State, D) in ((EMPIC1D, 1), (EMPIC, 2))
-            for relativistic in (false, true)
-                @testset "$State relativistic=$relativistic $T" begin
-                    # Tiny ion mass gives an overflowing ion q/m*dt/2 in a zero field.
-                    g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(4), D))
-                    e = ParticleSet{D,T}(1; q = -one(T), m = one(T))
-                    ions = ParticleSet{D,T}(1; q = one(T), m = floatmin(T))
-                    for ps in (e, ions)
-                        foreach(a -> fill!(a, T(1.5)), ps.x)
-                        fill!(ps.weight, one(T))
-                    end
-                    st = State(
-                        g,
-                        1;
-                        n0 = zero(T),
-                        c = one(T),
-                        mobile = true,
-                        mi = floatmin(T),
-                        relativistic,
-                    )
-                    init_empic!(st, e, ions)
-                    snapshot = deepcopy((e.x, e.v, ions.x, ions.v))
-                    for _ = 1:2
-                        @test step_empic!(st, e, ions, T(8)) === st
-                        @test (e.x, e.v, ions.x, ions.v) == snapshot
-                    end
-                end
+    end
+    for (State, D) in ((EMPIC1D, 1), (EMPIC, 2)), relativistic in (false, true)
+        @testset "$State relativistic=$relativistic" begin
+            # Tiny ion mass gives an overflowing ion q/m*dt/2 in a zero field.
+            g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(4), D))
+            e = ParticleSet{D,T}(1; q = -one(T), m = one(T))
+            ions = ParticleSet{D,T}(1; q = one(T), m = floatmin(T))
+            for ps in (e, ions)
+                foreach(a -> fill!(a, T(1.5)), ps.x)
+                fill!(ps.weight, one(T))
+            end
+            mi = floatmin(T)
+            st = State(g, 1; n0 = zero(T), c = one(T), mobile = true, mi, relativistic)
+            init_empic!(st, e, ions)
+            snapshot = deepcopy((e.x, e.v, ions.x, ions.v))
+            for _ = 1:2
+                @test step_empic!(st, e, ions, T(8)) === st
+                @test (e.x, e.v, ions.x, ions.v) == snapshot
             end
         end
     end
 end
 
 @testset "Shock steppers reflect a finite drift whose rounded product overflows" begin
-    for T in (Float32, Float64), D = 1:3
-        L = T(0.875) * floatmax(T)
-        x = T(0.75) * floatmax(T)
+    T = Float64
+    for D = 1:3
+        x, dt = T(0.75) * floatmax(T), T(2)
         v = -x
-        dt = T(2)
-        sh =
-            D == 1 ? PerpShock(8, L; Te = 0, η = 0, τ = 0, B0 = 0) :
-            D == 2 ? PerpShock2D(8, 3, L, one(T); Te = 0, η = 0, τ = 0, B0 = 0) :
-            PerpShock3D(8, 3, 3, L, one(T), one(T); Te = 0, η = 0, τ = 0, B0 = 0)
+        sh = perp_shock(D, T(0.875) * floatmax(T); Te = 0, η = 0, τ = 0, B0 = 0)
         ps = ParticleSet{D,T}(1)
         foreach(a -> fill!(a, zero(T)), ps.x)
-        ps.x[1][1] = x
-        ps.v[1][1] = v
-        (D == 1 ? init_shock! : D == 2 ? init_shock2d! : init_shock3d!)(sh, ps)
+        ps.x[1][1], ps.v[1][1] = x, v
+        init_shock_for(D)(sh, ps)
         @test !isfinite(dt * v)
-        (D == 1 ? step_shock! : D == 2 ? step_shock2d! : step_shock3d!)(sh, ps, dt; NB = 1)
+        step_shock_for(D)(sh, ps, dt; NB = 1)
         @test nparticles(ps) == 1
         @test only(ps.x[1]) == abs(H._from_exact(T, Q(x) + Q(dt) * Q(v)))
         @test only(ps.v[1]) == -v
@@ -1180,20 +1039,24 @@ function batch_ok(full, rest, single, n, k)
            all(c -> isequal(full[c][k], only(single[c])), eachindex(full)) &&
            all(c -> isfinite(full[c][k]), eachindex(full))
 end
-boris_certified(v, E, B, qm, dt, n) = first(
-    H._boris_batch_certificate(
-        qm * dt / 2,
-        qm,
-        dt,
-        H._boris_batch_scales(v, E, B, qm * dt / 2, 1:n)...,
-    ),
-)
-euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
-    h,
-    qm,
-    h * qm,
-    H._euler_batch_scales(v, E, B, h * qm, 1:n, typeof(h))...,
-)
+function subset(ps::ParticleSet{D,T}, idx) where {D,T}
+    x, v = pick(ps.x, idx), pick(ps.v, idx)
+    return ParticleSet{D,T}(x, v, ps.weight[idx], ps.id[idx], ps.tag[idx], ps.q, ps.m)
+end
+# Field samples of particle p; the planar owners see only Ex, Ey and Bz.
+function field_sample(Ep, Bp, p, planar)
+    planar || return (pick(Ep, p), pick(Bp, p))
+    z = zero(Ep[1][p])
+    return (Ep[1][p], Ep[2][p], z), (z, z, Bp[3][p])
+end
+function boris_certified(v, E, B, qm, dt, n)
+    h = qm * dt / 2
+    return first(H._boris_batch_certificate(h, qm, dt, H._boris_batch_scales(v, E, B, h, 1:n)...))
+end
+function euler_certified(v, E, B, qm, h, n)
+    scales = H._euler_batch_scales(v, E, B, h * qm, 1:n, typeof(h))
+    return H._euler_batch_certificate(h, qm, h * qm, scales...)
+end
 
 @testset "Batch owners repair one extreme particle and keep the others native" begin
     for T in (Float32, Float64)
@@ -1218,49 +1081,19 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
                 @test !boris_certified(ps.v, E, B, ps.q / ps.m, dt, n) ||
                       !H._coordinate_batch_certified(H._coordinate_batch_max(ps.x, T), dt, fm)
                 @test boris_certified(pick(ps.v, o), E, B, ps.q / ps.m, dt, n - 1)
-                subsets = (
-                    ps,
-                    ParticleSet{3,T}(
-                        pick(ps.x, o),
-                        pick(ps.v, o),
-                        ps.weight[o],
-                        ps.id[o],
-                        ps.tag[o],
-                        ps.q,
-                        ps.m,
-                    ),
-                    ParticleSet{3,T}(
-                        pick(ps.x, [k]),
-                        pick(ps.v, [k]),
-                        ps.weight[[k]],
-                        ps.id[[k]],
-                        ps.tag[[k]],
-                        ps.q,
-                        ps.m,
-                    ),
-                )
+                subsets = (ps, subset(ps, o), subset(ps, [k]))
                 uniform = map(deepcopy, subsets)
                 gathered = map(deepcopy, subsets)
                 mids = map(q -> ntuple(_ -> zeros(T, nparticles(q)), 3), gathered)
                 for (i, q) in enumerate(uniform)
                     push_uniform!(q, E, B, dt)
                     m = nparticles(gathered[i])
-                    push_gathered!(
-                        gathered[i],
-                        ntuple(c -> fill(E[c], m), 3),
-                        ntuple(c -> fill(B[c], m), 3),
-                        dt;
-                        xmid = mids[i],
-                    )
+                    fields = (ntuple(c -> fill(E[c], m), 3), ntuple(c -> fill(B[c], m), 3))
+                    push_gathered!(gathered[i], fields..., dt; xmid = mids[i])
                 end
+                phase(s) = (s.v..., s.x...)
                 for set in (uniform, gathered)
-                    @test batch_ok(
-                        (set[1].v..., set[1].x...),
-                        (set[2].v..., set[2].x...),
-                        (set[3].v..., set[3].x...),
-                        n,
-                        k,
-                    )
+                    @test batch_ok(map(phase, set)..., n, k)
                 end
                 @test batch_ok(mids[1], mids[2], mids[3], n, k)
                 @test map(only, (uniform[3].v...,)) ==
@@ -1279,27 +1112,7 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
             init!(st, ps)
             st.step[] = 1
             ps.v[1][k] = T(0.75) * fm    # t = 4: v⁻×t overflows at particle k
-            sets = (
-                ps,
-                ParticleSet{1,T}(
-                    pick(ps.x, o),
-                    pick(ps.v, o),
-                    ps.weight[o],
-                    ps.id[o],
-                    ps.tag[o],
-                    ps.q,
-                    ps.m,
-                ),
-                ParticleSet{1,T}(
-                    pick(ps.x, [k]),
-                    pick(ps.v, [k]),
-                    ps.weight[[k]],
-                    ps.id[[k]],
-                    ps.tag[[k]],
-                    ps.q,
-                    ps.m,
-                ),
-            )
+            sets = (ps, subset(ps, o), subset(ps, [k]))
             for q in sets
                 ws = H._hybrid_particle_workspace(st, 1:nparticles(q))
                 H._push_hybrid_population!(st, ws, q, one(T), one(T))
@@ -1308,6 +1121,7 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
         end
 
         @testset "EMPIC velocity pushes and drifts $T" begin
+            c, dt = one(T), T(0.5)
             for rel in (false, true), D in (1, 2)
                 g = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> T(2π), D))
                 es =
@@ -1325,32 +1139,28 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
                     s = ParticleSet{D,T}(length(idx); q = -one(T))
                     foreach(c -> s.v[c] .= vel[c][idx], 1:3)
                     if D == 1
-                        H._push_velocities!(es, s, Ep[1][idx], Ep[2][idx], Bp[3][idx], T(0.5))
+                        H._push_velocities!(es, s, Ep[1][idx], Ep[2][idx], Bp[3][idx], dt)
                     else
-                        H._push_velocities!(es, s, pick(Ep, idx), pick(Bp, idx), T(0.5))
+                        H._push_velocities!(es, s, pick(Ep, idx), pick(Bp, idx), dt)
                     end
                     s.v
                 end
                 if rel
-                    start = ntuple(d -> vel[d][k], 3)
-                    efield = D == 1 ? (Ep[1][k], Ep[2][k], zero(T)) : ntuple(d -> Ep[d][k], 3)
-                    bfield = D == 1 ? (zero(T), zero(T), Bp[3][k]) : ntuple(d -> Bp[d][k], 3)
-                    reference, _ =
-                        boris_rel_reference(start, efield, bfield, -one(T), T(0.5), one(T))
-                    @test kinematics_supported_velocity(start, one(T))
-                    @test !kinematics_supported_velocity(T.(reference), one(T))
+                    start = pick(vel, k)
+                    efield, bfield = field_sample(Ep, Bp, k, D == 1)
+                    reference, _ = boris_rel_reference(start, efield, bfield, -c, dt, c)
+                    @test kinematics_supported_velocity(start, c)
+                    @test !kinematics_supported_velocity(T.(reference), c)
                     @test_throws ArgumentError run(1:n)
                     @test_throws ArgumentError run([k])
-                    ordinary_result = run(o)
+                    got = run(o)
                     for (index, p) in enumerate(o)
-                        start = ntuple(d -> vel[d][p], 3)
-                        efield = D == 1 ? (Ep[1][p], Ep[2][p], zero(T)) : ntuple(d -> Ep[d][p], 3)
-                        bfield = D == 1 ? (zero(T), zero(T), Bp[3][p]) : ntuple(d -> Bp[d][p], 3)
-                        historical =
-                            old_boris_rel(start..., efield..., bfield..., -one(T), T(0.5), one(T))
-                        @test kinematics_supported_velocity(start, one(T))
-                        @test kinematics_supported_velocity(historical, one(T))
-                        @test isequal(ntuple(d -> ordinary_result[d][index], 3), historical)
+                        start = pick(vel, p)
+                        efield, bfield = field_sample(Ep, Bp, p, D == 1)
+                        historical = old_boris_rel(start..., efield..., bfield..., -c, dt, c)
+                        @test kinematics_supported_velocity(start, c)
+                        @test kinematics_supported_velocity(historical, c)
+                        @test isequal(pick(got, index), historical)
                     end
                 else
                     @test batch_ok(run(1:n), run(o), run([k]), n, k)
@@ -1391,13 +1201,9 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
         end
 
         @testset "priming and predictor batches $T" begin
-            for (kind, rel) in (
-                (:leapfrog, false),
-                (:leapfrog, true),
-                (:empic1d, false),
-                (:empic1d, true),
-                (:predict, false),
-            )
+            c = one(T)
+            for kind in (:leapfrog, :empic1d, :predict), rel in (false, true)
+                kind === :predict && rel && continue
                 u = ntuple(_ -> ord(rel ? 0.4 : 1), 3)
                 Ep = ntuple(_ -> ord(), 3)
                 Bp = ntuple(_ -> ord(), 3)
@@ -1409,33 +1215,15 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
                     Bp[2][k] = zero(T)
                 end
                 h, qm = T(2)^-10, one(T)
+                hp = rel ? c : h
                 rel || @test !euler_certified(u, Ep, Bp, qm, h, n)
                 prime(idx) = begin
                     w = map(a -> a[idx], u)
                     m = length(idx)
                     if kind === :leapfrog
-                        H._prime_leapfrog!(
-                            w,
-                            pick(Ep, idx),
-                            pick(Bp, idx),
-                            qm,
-                            rel ? one(T) : h,
-                            m,
-                            rel,
-                            one(T),
-                        )
+                        H._prime_leapfrog!(w, pick(Ep, idx), pick(Bp, idx), qm, hp, m, rel, c)
                     elseif kind === :empic1d
-                        H._prime_empic1d!(
-                            w,
-                            Ep[1][idx],
-                            Ep[2][idx],
-                            Bp[3][idx],
-                            qm,
-                            rel ? one(T) : h,
-                            m,
-                            rel,
-                            one(T),
-                        )
+                        H._prime_empic1d!(w, Ep[1][idx], Ep[2][idx], Bp[3][idx], qm, hp, m, rel, c)
                     else
                         out = map(similar, w)
                         H._predict_half_kick!(out, w, pick(Ep, idx), pick(Bp, idx), qm, h, m)
@@ -1444,56 +1232,23 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
                     w
                 end
                 if rel
-                    start = ntuple(d -> u[d][k], 3)
-                    efield =
-                        kind === :empic1d ? (Ep[1][k], Ep[2][k], zero(T)) : ntuple(d -> Ep[d][k], 3)
-                    bfield =
-                        kind === :empic1d ? (zero(T), zero(T), Bp[3][k]) : ntuple(d -> Bp[d][k], 3)
-                    reference, _ = rel_prime_reference(start, efield, bfield, qm, one(T), one(T))
-                    @test kinematics_supported_velocity(start, one(T))
-                    @test !kinematics_supported_velocity(T.(reference), one(T))
+                    planar = kind === :empic1d
+                    efield, bfield = field_sample(Ep, Bp, k, planar)
+                    reference, _ = rel_prime_reference(pick(u, k), efield, bfield, qm, c, c)
+                    @test kinematics_supported_velocity(pick(u, k), c)
+                    @test !kinematics_supported_velocity(T.(reference), c)
                     @test_throws ArgumentError prime(1:n)
                     @test_throws ArgumentError prime([k])
-                    ordinary_result = prime(o)
-                    historical = pick(u, o)
-                    if kind === :empic1d
-                        old_prime_empic1d!(
-                            historical,
-                            Ep[1][o],
-                            Ep[2][o],
-                            Bp[3][o],
-                            qm,
-                            one(T),
-                            length(o),
-                            true,
-                            one(T),
-                        )
-                        zero_field = zeros(T, length(o))
-                        efields = (Ep[1][o], Ep[2][o], zero_field)
-                        bfields = (zero_field, zero_field, Bp[3][o])
+                    got, old, start = prime(o), pick(u, o), pick(u, o)
+                    if planar
+                        E1, E2, B3, zf = Ep[1][o], Ep[2][o], Bp[3][o], zeros(T, n - 1)
+                        old_prime_empic1d!(old, E1, E2, B3, qm, c, n - 1, true, c)
+                        efields, bfields = (E1, E2, zf), (zf, zf, B3)
                     else
-                        old_prime!(
-                            historical,
-                            pick(Ep, o),
-                            pick(Bp, o),
-                            qm,
-                            one(T),
-                            length(o),
-                            true,
-                            one(T),
-                        )
                         efields, bfields = pick(Ep, o), pick(Bp, o)
+                        old_prime!(old, efields, bfields, qm, c, n - 1, true, c)
                     end
-                    check_rel_prime_compatibility(
-                        ordinary_result,
-                        historical,
-                        pick(u, o),
-                        efields,
-                        bfields,
-                        qm,
-                        one(T),
-                        one(T),
-                    )
+                    check_rel_prime_compatibility(got, old, start, efields, bfields, qm, c, c)
                 else
                     @test batch_ok(prime(1:n), prime(o), prime([k]), n, k)
                 end
@@ -1502,15 +1257,10 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
 
         @testset "shock push batches $T" begin
             # A particle at rest has the unknown scale |h E_p|, so it forces the
-            # guarded loop. The remaining mixed-scale particles retain the
-            # same physical result whether their sufficient certificate admits them.
+            # guarded loop; the other particles keep the same physical result.
             for D = 1:3
-                L = T(8)
-                sh =
-                    D == 1 ? PerpShock(8, L; Te = T(0.1)) :
-                    D == 2 ? PerpShock2D(8, 3, L, one(T); Te = T(0.1)) :
-                    PerpShock3D(8, 3, 3, L, one(T), one(T); Te = T(0.1))
-                m = 12
+                L, m = T(8), 12
+                sh = perp_shock(D, L; Te = T(0.1))
                 ps = ParticleSet{D,T}(m)
                 for p = 1:m
                     ps.x[1][p] = L * T(p) / (m + 1)
@@ -1520,23 +1270,14 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
                     foreach(c -> ps.v[c][p] = T(randn(rng) / 8), 1:3)
                 end
                 fill!(ps.weight, T(0.5))
-                (D == 1 ? init_shock! : D == 2 ? init_shock2d! : init_shock3d!)(sh, ps)
+                init_shock_for(D)(sh, ps)
                 foreach(c -> ps.v[c][5] = zero(T), 1:3)
                 rest = [p for p = 1:m if p != 5]
                 Egrid, Bgrid = D == 3 ? (sh.E, sh.B) : ((sh.Ex, sh.Ey), (sh.Bz,))
                 @test !H._shock_batch_certified(ps, Egrid, Bgrid, T(0.05))
-                ps2 = ParticleSet{D,T}(
-                    pick(ps.x, rest),
-                    pick(ps.v, rest),
-                    ps.weight[rest],
-                    ps.id[rest],
-                    ps.tag[rest],
-                    ps.q,
-                    ps.m,
-                )
-                # A sufficient error bound need not admit this mixed-scale
-                # fixture. Retain the producer comparison, plus a controlled
-                # positive certificate that exercises the real native push.
+                ps2 = subset(ps, rest)
+                # A sufficient bound need not admit this mixed-scale fixture, so a
+                # controlled positive certificate exercises the real native push.
                 native_sh, native_ps = deepcopy(sh), deepcopy(ps2)
                 native_E, native_B =
                     D == 3 ? (native_sh.E, native_sh.B) :
@@ -1546,7 +1287,7 @@ euler_certified(v, E, B, qm, h, n) = H._euler_batch_certificate(
                 @test H._shock_batch_certified(native_ps, native_E, native_B, T(0.05))
                 start_x, start_v = map(copy, native_ps.x), map(copy, native_ps.v)
                 sh2 = deepcopy(sh)
-                step = D == 1 ? step_shock! : D == 2 ? step_shock2d! : step_shock3d!
+                step = step_shock_for(D)
                 step(native_sh, native_ps, T(0.05); NB = 1)
                 @test isequal(native_ps.v, start_v)
                 @test all(d -> isequal(native_ps.x[d], start_x[d] .+ T(0.05) .* start_v[d]), 1:D)

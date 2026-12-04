@@ -54,25 +54,27 @@ end
 io_clock_state(st, args) = HybridPlasmaPIC._checkpoint_state(st, args...)
 io_clock_snapshot(st, args) = io_clock_bytes((io_clock_state(st, args), io_clock_buffers(st)))
 
+# Every solver clock validator, with both population layouts (single/collection,
+# immobile/mobile) represented once; the clock path does not depend on the layout.
 const IO_CLOCK_FAMILIES = (
     (HybridStepper, false),
-    (HybridStepper, true),
-    (CAMCLStepper, false),
     (CAMCLStepper, true),
-    (EMPIC1D, false),
     (EMPIC1D, true),
     (EMPIC, false),
-    (EMPIC, true),
     (HallMHDState, false),
 )
 
-@testset "Invalid checkpoint clocks reject before writing or restoring" begin
-    for T in (Float32, Float64), (State, variant) in IO_CLOCK_FAMILIES, live in (false, true)
+@testset "Checkpoint clocks keep exact origins and reject invalid times" begin
+    # Clock handling is generic in T. A signed-zero origin is only observable
+    # before stepping; a positive origin is accepted at step 0 (legacy contract)
+    # and also checked after a live step.
+    T = Float64
+    for (State, variant) in IO_CLOCK_FAMILIES,
+        (origin, live) in ((T(-0.0), false), (T(2), false), (T(2), true))
         source, args = io_clock_run(State, T, variant)
+        source.time[] = origin
         live && io_clock_step!(source, args, T(0.001))
         target, destination = io_clock_run(State, T, variant; target = true)
-        before = io_clock_snapshot(target, destination)
-        buffers = io_clock_buffers(target)
         mktempdir() do dir
             checkpoint = joinpath(dir, "checkpoint.bin")
             archive = joinpath(dir, "archive.bin")
@@ -80,8 +82,12 @@ const IO_CLOCK_FAMILIES = (
             save_checkpoint(checkpoint, source, args...)
             archive_run(archive, source, args...; rng_seed = 9)
             checkpoint_bytes, archive_bytes = read(checkpoint), read(archive)
-            valid = deserialize(checkpoint)
-            for time in T[NaN, Inf, -Inf, -1]
+            @test io_clock_bytes(load_archive(archive).state) == checkpoint_bytes
+
+            # Non-finite and negative clocks reject before writing or restoring.
+            valid, saved_time = deserialize(checkpoint), source.time[]
+            before, buffers = io_clock_snapshot(target, destination), io_clock_buffers(target)
+            for time in T[NaN, -1]
                 source.time[] = time
                 @test_throws ArgumentError save_checkpoint(checkpoint, source, args...)
                 @test read(checkpoint) == checkpoint_bytes
@@ -90,28 +96,10 @@ const IO_CLOCK_FAMILIES = (
                 serialize(malformed, merge(valid, (; time)))
                 @test_throws ArgumentError load_checkpoint!(target, destination..., malformed)
                 @test io_clock_snapshot(target, destination) == before
-                @test all(a === b for (a, b) in zip(buffers, io_clock_buffers(target)))
+                @test all(map(===, buffers, io_clock_buffers(target)))
             end
-        end
-    end
-end
+            source.time[] = saved_time
 
-@testset "Checkpoint clock origins retain exact continuation and archive parity" begin
-    for T in (Float32, Float64),
-        (State, variant) in IO_CLOCK_FAMILIES,
-        live in (false, true),
-        origin in (T(-0.0), T(2))
-
-        source, args = io_clock_run(State, T, variant)
-        source.time[] = origin
-        live && io_clock_step!(source, args, T(0.001))
-        target, destination = io_clock_run(State, T, variant; target = true)
-        mktempdir() do dir
-            checkpoint = joinpath(dir, "checkpoint.bin")
-            archive = joinpath(dir, "archive.bin")
-            save_checkpoint(checkpoint, source, args...)
-            archive_run(archive, source, args...; rng_seed = 9)
-            @test io_clock_bytes(load_archive(archive).state) == read(checkpoint)
             @test load_checkpoint!(target, destination..., checkpoint) === target
             @test isequal(target.time[], source.time[])
             @test io_clock_bytes(io_clock_state(target, destination)) ==
@@ -128,19 +116,18 @@ end
 end
 
 @testset "Checkpoint clock boundary contract" begin
-    for T in (Float32, Float64)
-        # A saved terminal state need not be able to advance its counter.
-        @test HybridPlasmaPIC._validate_checkpoint_clock_state(
-            (time = floatmax(T), step = typemax(Int)),
-            T,
-        ) === nothing
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_clock_state(
-            (time = one(T), step = -1),
-            T,
-        )
-        @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_clock_state(
-            (time = 1, step = 0),
-            T,
-        )
-    end
+    T = Float64
+    # A saved terminal state need not be able to advance its counter.
+    @test HybridPlasmaPIC._validate_checkpoint_clock_state(
+        (time = floatmax(T), step = typemax(Int)),
+        T,
+    ) === nothing
+    @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_clock_state(
+        (time = one(T), step = -1),
+        T,
+    )
+    @test_throws ArgumentError HybridPlasmaPIC._validate_checkpoint_clock_state(
+        (time = 1, step = 0),
+        T,
+    )
 end

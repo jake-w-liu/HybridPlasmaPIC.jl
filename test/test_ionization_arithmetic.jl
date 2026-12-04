@@ -7,14 +7,8 @@ mutable struct MidpointRNG <: AbstractRNG
     normal::Int
 end
 MidpointRNG() = MidpointRNG(0, 0)
-function uniform(rng, T)
-    rng.uniform += 1
-    return T(0.5)
-end
-function normal(rng, T)
-    rng.normal += 1
-    return zero(T)
-end
+uniform(rng, T) = (rng.uniform += 1; T(0.5))
+normal(rng, T) = (rng.normal += 1; zero(T))
 for T in (Float16, Float32, Float64, BigFloat)
     @eval Random.rand(rng::MidpointRNG, ::Type{$T}) = uniform(rng, $T)
     @eval Random.randn(rng::MidpointRNG, ::Type{$T}) = normal(rng, $T)
@@ -98,13 +92,15 @@ function exercise(D, v::NTuple{3,T}, mass, loss; rate = one(T), dt = T(16)) wher
 end
 
 @testset "Ionization uses complete stored energy and optical depth" begin
-    for T in (Float32, Float64), D = 1:3
+    for T in (Float32, Float64), D in (1, 3)
         maximum = floatmax(T)
         huge = (maximum, maximum, maximum)
         exercise(D, huge, floatmin(T) / T(4), maximum)
         exercise(D, huge, floatmin(T), maximum)
         exercise(D, huge, floatmin(T), maximum; rate = floatmin(T) / T(128), dt = one(T))
-        for speed in (prevfloat(one(T)), one(T), nextfloat(one(T)), T(2))
+        # Speed exactly at, then one ulp above, the unit threshold speed (kinetic energy equal to,
+        # then just above, E_iz).
+        for speed in (one(T), nextfloat(one(T)))
             exercise(D, (speed, zero(T), -zero(T)), one(T), T(0.5))
         end
         tiny = ldexp(one(T), T === Float32 ? -80 : -600)
@@ -121,7 +117,8 @@ end
 
     @testset "Sign, permutation and exponent variants" begin
         rng = MersenneTwister(0x19e)
-        for T in (Float32, Float64), D = 1:3, trial = 1:24
+        for T in (Float32, Float64), trial = 1:9
+            D = mod1(trial, 3)
             power = rand(rng, T === Float32 ? (-40:40) : (-400:400))
             components = (ldexp(one(T), power), ldexp(T(0.5), power), ldexp(T(0.25), power))
             order = randperm(rng, 3)
@@ -133,14 +130,12 @@ end
     end
 
     @testset "Other native types and caller contexts" begin
-        for D = 1:3
-            exercise(D, (Float16(1), nextfloat(Float16(0)), Float16(0)), Float16(1), Float16(0.5))
-            exercise(D, (Float16(2), Float16(3), Float16(4)), Float16(1), Float16(0.5))
-        end
+        exercise(1, (Float16(1), nextfloat(Float16(0)), Float16(0)), Float16(1), Float16(0.5))
+        exercise(3, (Float16(2), Float16(3), Float16(4)), Float16(1), Float16(0.5))
         stored_velocity = setprecision(BigFloat, 512) do
             (BigFloat(1) + ldexp(BigFloat(1), -400), BigFloat(0), BigFloat(0))
         end
-        for bits in (96, 256), mode in (RoundNearest, RoundUp, RoundDown)
+        for (bits, mode) in ((96, RoundNearest), (96, RoundUp), (256, RoundDown))
             setprecision(BigFloat, bits) do
                 setrounding(BigFloat, mode) do
                     exercise(

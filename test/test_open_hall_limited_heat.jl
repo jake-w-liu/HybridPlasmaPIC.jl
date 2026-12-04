@@ -74,160 +74,131 @@ function _limited_heat_oracle(op, theta, κ, α)
     return power, entropy, samples
 end
 
+# Coefficient tuples shared by the testsets below.
+_limited_heat_base(::Type{T}, parallel, perpendicular) where {T} = (
+    parallel = T(parallel),
+    perpendicular = T(perpendicular),
+    reference_temperature = T(1 / 2),
+    magnetic_scale = one(T),
+)
+
 @testset "Open Hall flux-limited aligned heat admission" begin
-    for T in (Float32, Float64)
-        aligned = HybridPlasmaPIC._open_hall_aligned_conductivity
-        base = (
-            parallel = one(T),
-            perpendicular = T(1 / 2),
-            reference_temperature = T(1 / 2),
-            magnetic_scale = one(T),
-        )
-        full = merge(base, (electron_mass = one(T), alpha = T(1 / 4)))
-        @test aligned(base, T) == base
-        @test aligned(base, T; allow_limit = true) == base
-        limited = aligned(full, T; allow_limit = true)
-        @test keys(limited) == (
-            :parallel,
-            :perpendicular,
-            :reference_temperature,
-            :magnetic_scale,
-            :electron_mass,
-            :alpha,
-        )
-        @test limited == full
-        # Key order in the input does not change the bound coefficient tuple.
-        swapped = merge((alpha = T(1 / 4), electron_mass = one(T)), base)
-        @test aligned(swapped, T; allow_limit = true) === limited
-        # Native pencils call without allow_limit and must keep rejecting it.
-        @test_throws ArgumentError aligned(full, T)
-        @test_throws ArgumentError aligned(merge(base, (alpha = one(T),)), T)
-        @test_throws ArgumentError aligned(
-            merge(base, (electron_mass = one(T),)),
-            T;
-            allow_limit = true,
-        )
-        @test_throws ArgumentError aligned(merge(base, (alpha = one(T),)), T; allow_limit = true)
-        @test_throws ArgumentError aligned(merge(full, (extra = one(T),)), T; allow_limit = true)
-        for bad in (zero(T), -one(T), T(Inf), T(NaN))
-            @test_throws ArgumentError aligned(
-                merge(full, (electron_mass = bad,)),
-                T;
-                allow_limit = true,
-            )
-            @test_throws ArgumentError aligned(merge(full, (alpha = bad,)), T; allow_limit = true)
-        end
-        if T === Float32
-            # A positive Float64 that underflows at grid precision is rejected.
-            @test_throws ArgumentError aligned(
-                merge(full, (electron_mass = 1e-50,)),
-                T;
-                allow_limit = true,
-            )
-        end
-        pe(op) = fill(one(T), op.n)
-        @test_throws ArgumentError _limited_heat_model(T, CIC(), merge(base, (alpha = one(T),)), pe)
-        @test_throws ArgumentError _limited_heat_model(
-            T,
-            CIC(),
-            merge(full, (electron_mass = zero(T),)),
-            pe,
-        )
-        @test !HybridPlasmaPIC._open_hall_limited_conduction(nothing)
-        # Zero conductivities still disable the whole law.
-        disabled = merge(full, (parallel = zero(T), perpendicular = zero(T)))
-        st, _ = _limited_heat_model(T, CIC(), disabled, pe)
-        @test HybridPlasmaPIC._open_hall_conduction(st) === nothing
-        @test HybridPlasmaPIC._open_hall_checkpoint_schema(st) == 2
-    end
+    T = Float64
+    aligned = HybridPlasmaPIC._open_hall_aligned_conductivity
+    base = _limited_heat_base(T, 1, 1 / 2)
+    full = merge(base, (electron_mass = one(T), alpha = T(1 / 4)))
+    @test aligned(base, T) == base
+    @test aligned(base, T; allow_limit = true) == base
+    limited = aligned(full, T; allow_limit = true)
+    @test keys(limited) == (
+        :parallel,
+        :perpendicular,
+        :reference_temperature,
+        :magnetic_scale,
+        :electron_mass,
+        :alpha,
+    )
+    @test limited == full
+    # Key order in the input does not change the bound coefficient tuple.
+    swapped = merge((alpha = T(1 / 4), electron_mass = one(T)), base)
+    @test aligned(swapped, T; allow_limit = true) === limited
+    # Native pencils call without allow_limit and must keep rejecting it.
+    @test_throws ArgumentError aligned(full, T)
+    # Incomplete or extra limiter keys.
+    @test_throws ArgumentError aligned(merge(base, (alpha = one(T),)), T; allow_limit = true)
+    @test_throws ArgumentError aligned(merge(full, (extra = one(T),)), T; allow_limit = true)
+    # Non-positive or non-finite limiter coefficients.
+    @test_throws ArgumentError aligned(
+        merge(full, (electron_mass = zero(T),)),
+        T;
+        allow_limit = true,
+    )
+    @test_throws ArgumentError aligned(merge(full, (alpha = T(NaN),)), T; allow_limit = true)
+    # A positive Float64 that underflows at Float32 grid precision is rejected.
+    full32 = merge(_limited_heat_base(Float32, 1, 1 / 2), (electron_mass = 1e-50, alpha = 0.25f0))
+    @test_throws ArgumentError aligned(full32, Float32; allow_limit = true)
+    pe(op) = fill(one(T), op.n)
+    @test_throws ArgumentError _limited_heat_model(T, CIC(), merge(base, (alpha = one(T),)), pe)
+    @test !HybridPlasmaPIC._open_hall_limited_conduction(nothing)
+    # Zero conductivities still disable the whole law.
+    disabled = merge(full, (parallel = zero(T), perpendicular = zero(T)))
+    st, _ = _limited_heat_model(T, CIC(), disabled, pe)
+    @test HybridPlasmaPIC._open_hall_conduction(st) === nothing
+    @test HybridPlasmaPIC._open_hall_checkpoint_schema(st) == 2
 end
 
 @testset "Open Hall flux-limited aligned heat exact kernel" begin
-    for T in (Float32, Float64)
-        Q = _LimitedQ
-        theta = (Q(4), Q(1), Q(9))
-        κ = one(Q)
-        base = (
-            parallel = one(T),
-            perpendicular = T(1 / 2),
-            reference_temperature = T(1 / 2),
-            magnetic_scale = one(T),
-        )
-        limited_spec = merge(base, (electron_mass = one(T), alpha = T(1 / 4)))
-        profile(op) = T[theta[I[1]] for I in CartesianIndices(op.n)]
-        st, _ = _limited_heat_model(T, CIC(), limited_spec, profile)
-        op = st.op
-        pe = profile(op)
-        density = ones(T, op.n)
-        B = ntuple(_ -> zeros(T, op.n), 3)
-        work(spec) = HybridPlasmaPIC._open_hall_make_conduction(op, spec)
-        edges!(conduction) =
-            HybridPlasmaPIC._open_hall_aligned_edges!(st, conduction, pe, density, B)
+    T = Float64
+    Q = _LimitedQ
+    theta = (Q(4), Q(1), Q(9))
+    κ = one(Q)
+    base = _limited_heat_base(T, 1, 1 / 2)
+    limited_spec = merge(base, (electron_mass = one(T), alpha = T(1 / 4)))
+    profile(op) = T[theta[I[1]] for I in CartesianIndices(op.n)]
+    st, _ = _limited_heat_model(T, CIC(), limited_spec, profile)
+    op = st.op
+    pe = profile(op)
+    density = ones(T, op.n)
+    B = ntuple(_ -> zeros(T, op.n), 3)
+    work(spec) = HybridPlasmaPIC._open_hall_make_conduction(op, spec)
+    edges!(conduction) = HybridPlasmaPIC._open_hall_aligned_edges!(st, conduction, pe, density, B)
 
-        limited = work(limited_spec)
-        @test HybridPlasmaPIC._open_hall_limited_conduction(limited)
-        @test HybridPlasmaPIC._open_hall_conductive_policy(limited) ===
-              :insulated_limited_spitzer_entropy_edges_v1
-        entropy = edges!(limited)
-        power, expected_entropy, samples = _limited_heat_oracle(op, theta, κ, Q(1 // 4))
-        @test limited.power == power
-        @test entropy == expected_entropy
-        @test iszero(sum(limited.power))
-        @test entropy > 0
-        @test all(s -> s.factor * s.flux < s.cap, samples)
-        # The interior cold node saturates strongly: cap 1/4 against q = 48/25.
-        @test minimum(s -> s.factor, samples) < 1 // 4
+    limited = work(limited_spec)
+    @test HybridPlasmaPIC._open_hall_limited_conduction(limited)
+    @test HybridPlasmaPIC._open_hall_conductive_policy(limited) ===
+          :insulated_limited_spitzer_entropy_edges_v1
+    entropy = edges!(limited)
+    power, expected_entropy, samples = _limited_heat_oracle(op, theta, κ, Q(1 // 4))
+    @test limited.power == power
+    @test entropy == expected_entropy
+    @test iszero(sum(limited.power))
+    @test entropy > 0
+    @test all(s -> s.factor * s.flux < s.cap, samples)
+    # The interior cold node saturates strongly: cap 1/4 against q = 48/25.
+    @test minimum(s -> s.factor, samples) < 1 // 4
 
-        unlimited = work(base)
-        @test !HybridPlasmaPIC._open_hall_limited_conduction(unlimited)
-        @test HybridPlasmaPIC._open_hall_conductive_policy(unlimited) ===
-              :insulated_spitzer_entropy_edges_v1
-        unlimited_entropy = edges!(unlimited)
-        classical, classical_entropy, _ = _limited_heat_oracle(op, theta, κ, nothing)
-        @test unlimited.power == classical
-        @test unlimited_entropy == classical_entropy
-        @test limited.power != unlimited.power
-        @test entropy < unlimited_entropy
+    unlimited = work(base)
+    @test !HybridPlasmaPIC._open_hall_limited_conduction(unlimited)
+    @test HybridPlasmaPIC._open_hall_conductive_policy(unlimited) ===
+          :insulated_spitzer_entropy_edges_v1
+    unlimited_entropy = edges!(unlimited)
+    classical, classical_entropy, _ = _limited_heat_oracle(op, theta, κ, nothing)
+    @test unlimited.power == classical
+    @test unlimited_entropy == classical_entropy
+    @test entropy < unlimited_entropy
 
-        # A huge alpha recovers the classical law to within a relative 1e-20.
-        loose = work(merge(base, (electron_mass = one(T), alpha = T(1e30))))
-        loose_entropy = edges!(loose)
-        scale = maximum(abs, unlimited.power)
-        @test loose.power != unlimited.power
-        @test maximum(abs, loose.power .- unlimited.power) <= scale / big(10)^20
-        @test abs(loose_entropy - unlimited_entropy) <= unlimited_entropy / big(10)^20
-        @test loose_entropy < unlimited_entropy
-    end
+    # A huge alpha recovers the classical law to within a relative 1e-20.
+    loose = work(merge(base, (electron_mass = one(T), alpha = T(1e30))))
+    loose_entropy = edges!(loose)
+    scale = maximum(abs, unlimited.power)
+    @test loose.power != unlimited.power
+    @test maximum(abs, loose.power .- unlimited.power) <= scale / big(10)^20
+    @test abs(loose_entropy - unlimited_entropy) <= unlimited_entropy / big(10)^20
+    @test loose_entropy < unlimited_entropy
 end
 
+# One checkpoint round trip per emitted schema (CIC 19, TSC 20), plus one
+# Float32 run for the model's precision-specific conversions.
 @testset "Open Hall flux-limited aligned heat step and restart" begin
-    for T in (Float32, Float64), shape in (CIC(), TSC())
-        base = (
-            parallel = T(1 / 16),
-            perpendicular = T(1 / 32),
-            reference_temperature = T(1 / 2),
-            magnetic_scale = one(T),
-        )
+    for (T, shape) in ((Float64, CIC()), (Float64, TSC()), (Float32, CIC()))
+        base = _limited_heat_base(T, 1 / 16, 1 / 32)
         limited_spec = merge(base, (electron_mass = one(T), alpha = T(1 / 64)))
         # Pressure varies only along x, so the stage temperature gradient does too.
         profile(op) = T[(T(5 / 4), one(T), T(9 / 8))[I[1]] for I in CartesianIndices(op.n)]
         st, species = _limited_heat_model(T, shape, limited_spec, profile)
         reference, reference_species = _limited_heat_model(T, shape, base, profile)
-        schema = shape isa CIC ? 19 : 20
-        @test HybridPlasmaPIC._open_hall_checkpoint_schema(st) == schema
+        @test HybridPlasmaPIC._open_hall_checkpoint_schema(st) == (shape isa CIC ? 19 : 20)
         @test HybridPlasmaPIC._open_hall_checkpoint_schema(reference) == (shape isa CIC ? 7 : 14)
         config = HybridPlasmaPIC._open_hall_thermal_config(st.thermal)
         @test config.conductive_policy === :insulated_limited_spitzer_entropy_edges_v1
         @test config.electron_conductivity === HybridPlasmaPIC._open_hall_conduction(st).coefficient
         @test config.electron_conductivity.alpha == T(1 / 64)
-        @test config.electron_conductivity.electron_mass == one(T)
 
         h = T(1 / 8)
         init!(st, species)
         init!(reference, reference_species)
         step!(st, species, h)
         step!(reference, reference_species, h)
-        @test st.step[] == 1 && reference.step[] == 1
         history = HybridPlasmaPIC._open_hall_conduction(st).history[]
         classical = HybridPlasmaPIC._open_hall_conduction(reference).history[]
         @test history.last.ideal_entropy > 0
@@ -235,10 +206,10 @@ end
         # Saturation lowers the dissipation of the same initial state.
         @test history.last.ideal_entropy < classical.last.ideal_entropy
         @test all(>(zero(T)), st.fields.pe)
-        diagnostics = open_hall_diagnostics(st)
-        @test diagnostics.electron_pressure.conduction.coefficient.alpha == T(1 / 64)
+        @test open_hall_diagnostics(st).electron_pressure.conduction.coefficient.alpha == T(1 / 64)
 
         ledger(x) = map(name -> getfield(x, name), fieldnames(typeof(x)))
+        conduction_history = () -> HybridPlasmaPIC._open_hall_conduction(st).history[]
         snapshot() = (
             x = map(copy, species[1].x),
             v = map(copy, species[1].v),
@@ -248,13 +219,7 @@ end
             time = st.time[],
             step = st.step[],
             last_dt = st.last_dt[],
-            conduction = map(
-                ledger,
-                (
-                    HybridPlasmaPIC._open_hall_conduction(st).history[].last,
-                    HybridPlasmaPIC._open_hall_conduction(st).history[].cumulative,
-                ),
-            ),
+            conduction = map(ledger, (conduction_history().last, conduction_history().cumulative)),
             thermal = map(ledger, (st.thermal.history[].last, st.thermal.history[].cumulative)),
             future = rand(deepcopy(st.rng), UInt64, 4),
         )

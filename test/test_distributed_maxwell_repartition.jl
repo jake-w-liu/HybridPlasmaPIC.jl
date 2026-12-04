@@ -1,18 +1,68 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
-# The fixed 4^3 test grid is small enough for an independent global observation.
-# Each logical sample has one contributor, so an unsigned sum preserves its bits.
-Base.@nospecializeinfer function _maxwell_repartition_bits(@nospecialize(model), comm)
-    bits = zeros(UInt64, 4, 4, 4, 6)
-    if model !== nothing
-        for (c, array) in enumerate((model.fields.E..., model.fields.B...))
-            field = PencilArrays.global_view(array)
-            for I in CartesianIndices(field)
-                bits[Tuple(I)..., c] = reinterpret(UInt64, field[I])
-            end
+# Helpers shared by the Maxwell, EMPIC and hybrid repartition files, which
+# test_distributed_models_core.jl includes in that order. The global observation
+# of the fixed 4^3 grid is test-only: each field sample and marker ID has one
+# contributor, so an unsigned sum preserves its bits.
+Base.@nospecializeinfer function _repartition_global_bits(
+    @nospecialize(arrays),
+    @nospecialize(species),
+    components,
+    comm,
+)
+    fields = zeros(UInt64, 4, 4, 4, components)
+    particles = zeros(UInt64, 9, 64)
+    for (c, array) in enumerate(arrays)
+        field = PencilArrays.global_view(array)
+        for I in CartesianIndices(field)
+            fields[Tuple(I)..., c] = reinterpret(UInt64, field[I])
         end
     end
-    return MPI.Allreduce(bits, +, comm)
+    for ps in species, (p, id) in enumerate(ps.id)
+        for d = 1:3
+            particles[d, id] = reinterpret(UInt64, ps.x[d][p])
+            particles[d+3, id] = reinterpret(UInt64, ps.v[d][p])
+        end
+        particles[7, id] = reinterpret(UInt64, ps.weight[p])
+        particles[8, id] = UInt64(ps.tag[p])
+        particles[9, id] += 1
+    end
+    return MPI.Allreduce(fields, +, comm), MPI.Allreduce(particles, +, comm)
+end
+
+function _maxwell_repartition_bits(model, comm)
+    arrays = model === nothing ? () : (model.fields.E..., model.fields.B...)
+    return first(_repartition_global_bits(arrays, (), 6, comm))
+end
+
+# A saved rank state rewritten in the non-self-inverse parent order (2, 3, 1).
+function _repartition_reorder(state)
+    inverse = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
+    order = (2, 3, 1)
+    return order, array -> permutedims(permutedims(array, inverse), order)
+end
+
+# One collective load: the rejecting rank sees ArgumentError, the others
+# ErrorException; success returns nothing.
+function _repartition_load_error(model, directory)
+    try
+        load_mpi_checkpoint!(model, directory; repartition = true)
+        return nothing
+    catch err
+        err isa Union{ArgumentError,ErrorException} || rethrow()
+        return err
+    end
+end
+
+# Continuation after a changed-layout restore: weights, tags and counts are
+# exact; fields, positions and velocities agree within pencil-layout rounding.
+function _repartition_continuation_check(continued, expected)
+    @test continued[2][7:9, :] == expected[2][7:9, :]
+    for (dest, reference) in
+        ((continued[1], expected[1]), (continued[2][1:6, :], expected[2][1:6, :]))
+        values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
+        @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
+    end
 end
 
 @testset "Actual-pencil Maxwell restore across rank layouts" begin
@@ -62,9 +112,7 @@ end
             manifest = ext._pencil_maxwell_manifest(manifest_path, source, half)
             path = joinpath(directory, manifest.generation, manifest.rank_files[1])
             state = ext._pencil_maxwell_rank_state(path, manifest.rank_sha256[1])
-            inverse = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
-            order = (2, 3, 1)
-            reorder(array) = permutedims(permutedims(array, inverse), order)
+            order, reorder = _repartition_reorder(state)
             data = (E = map(reorder, state.fields.E), B = map(reorder, state.fields.B))
             permuted = merge(
                 state,
@@ -86,13 +134,7 @@ end
             nothing
         end
         MPI.Barrier(comm)
-        err = try
-            load_mpi_checkpoint!(model, directory; repartition = true)
-            nothing
-        catch error
-            error isa Union{ArgumentError,ErrorException} || rethrow()
-            error
-        end
+        err = _repartition_load_error(model, directory)
         @test err isa (rank == 0 ? ArgumentError : ErrorException)
         @test isequal(map(parent, fields), before) && isnan(time[]) && step[] == -1
         MPI.Barrier(comm)

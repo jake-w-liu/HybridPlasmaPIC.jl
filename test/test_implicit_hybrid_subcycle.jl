@@ -136,89 +136,84 @@ function substep_oracle(v0, charge_mass, ns, B0, h, N)
     end
 end
 
+# The subcycled paths are generic in T (no precision branch): Float64 only.
 @testset "Explicit subcycles=1 equals the default stepper bitwise" begin
-    for T in (Float32, Float64)
-        cases = (
-            (; kwargs...) -> random_state(T, IsothermalElectrons(T(1 / 64)); kwargs...),
-            (; kwargs...) -> pressure_lattice(T; kwargs...),
-        )
-        for make in cases
-            reference, reference_species = make()
-            explicit, explicit_species = make(; subcycles = 1)
-            @test reference.subcycles === explicit.subcycles === 1
-            for (st, species) in ((reference, reference_species), (explicit, explicit_species))
-                init!(st, species)
-                step!(st, species, T(1 / 64))
-                step!(st, species, T(1 / 128))
-            end
-            @test explicit.step[] == 2
-            @test isequal(
-                snapshot(explicit, explicit_species),
-                snapshot(reference, reference_species),
-            )
-            a = H._implicit_hybrid_configuration(explicit)
-            b = H._implicit_hybrid_configuration(reference)
-            @test typeof(a) === typeof(b) && isequal(a, b)
-            @test !haskey(a, :subcycles) && a.quadrature_policy === :lifted_single_midpoint_v1
-            @test H._implicit_hybrid_checkpoint_schema(explicit) ===
-                  H._implicit_hybrid_checkpoint_schema(reference)
+    T = Float64
+    cases = (
+        (; kwargs...) -> random_state(T, IsothermalElectrons(T(1 / 64)); kwargs...),
+        (; kwargs...) -> pressure_lattice(T; kwargs...),
+    )
+    for make in cases
+        reference, reference_species = make()
+        explicit, explicit_species = make(; subcycles = 1)
+        @test reference.subcycles === explicit.subcycles === 1
+        for (st, species) in ((reference, reference_species), (explicit, explicit_species))
+            init!(st, species)
+            step!(st, species, T(1 / 64))
+            step!(st, species, T(1 / 128))
         end
+        @test explicit.step[] == 2
+        @test isequal(snapshot(explicit, explicit_species), snapshot(reference, reference_species))
+        a = H._implicit_hybrid_configuration(explicit)
+        b = H._implicit_hybrid_configuration(reference)
+        @test typeof(a) === typeof(b) && isequal(a, b)
+        @test !haskey(a, :subcycles) && a.quadrature_policy === :lifted_single_midpoint_v1
+        @test H._implicit_hybrid_checkpoint_schema(explicit) ===
+              H._implicit_hybrid_checkpoint_schema(reference)
     end
 end
 
 @testset "Substep oracle and momentum invariant on the uniform lattice" begin
-    for T in (Float32, Float64), N in (2, 4)
-        st, species = lattice(T; subcycles = N)
-        init!(st, species)
-        B0 = (st.fields.B[1][1], st.fields.B[2][1], st.fields.B[3][1])
-        B0_grid = map(copy, st.fields.B)
-        v0 = [Tuple(ps.v[c][1] for c = 1:3) for ps in species]
-        x0 = [copy(ps.x[1]) for ps in species]
-        momentum(populations) = ntuple(
-            c -> sum(
-                Q(ps.m) * sum(Q(ps.weight[p]) * Q(ps.v[c][p]) for p in eachindex(ps.weight)) for
-                ps in populations
-            ),
-            3,
-        )
-        P0 = momentum(species)
-        h = T(1 / 8)
-        step!(st, species, h)
-        r = st.last_report
-        @test length(st.work.Ep[1]) == N * sum(nparticles, species)
-        @test r.velocity_residual <= r.tolerance && r.magnetic_residual <= r.tolerance
-        qm = [(ps.q, ps.m) for ps in species]
-        ns = [nparticles(ps) for ps in species]
-        v1, shift, E1 = substep_oracle(v0, qm, ns, B0, h, N)
-        # Each accepted substep row is within `tolerance` of the represented
-        # Boris map; the rotations do not amplify, so N rows add at most N
-        # residual budgets. 16x covers residual-to-unknown conditioning.
-        tol = 16 * N * Float64(r.tolerance) + 256eps(Float64)
-        for (s, ps) in enumerate(species), c = 1:3
-            @test all(v -> abs(v - v1[s][c]) <= tol, ps.v[c])
-        end
-        for (s, ps) in enumerate(species), p in eachindex(ps.weight)
-            expected = mod(Float64(x0[s][p]) + shift[s], 1.0)
-            delta = abs(Float64(ps.x[1][p]) - expected)
-            @test min(delta, 1 - delta) <= tol
-        end
-        for c = 1:3
-            @test all(isapprox(st.fields.B[c], B0_grid[c]; rtol = 512eps(T), atol = 512eps(T)))
-            @test abs(st.fields.E[c][1] - E1[c]) <= tol
-        end
-        # Summing the substep equations over k and species with weights m_s*W_s,
-        # sum_s q_s W_s (N*Emid + sum_k vbar_k×B) = N*nbar*(Emid + ubar×B) = 0:
-        # the total ion momentum is invariant while each species rotates.
-        P1 = momentum(species)
-        Sv = Float64(r.velocity_scale)
-        mass = sum(ps -> Float64(ps.m) * sum(Float64, ps.weight), species)
-        bound = 4 * N * (Float64(r.tolerance) + 64eps(T)) * Sv * mass
-        @test all(c -> abs(Float64(P1[c] - P0[c])) <= bound, 1:3)
-        if T === Float64
-            change = maximum(s -> maximum(c -> abs(species[s].v[c][1] - v0[s][c]), 1:3), 1:2)
-            @test change > 1000 * bound / mass
-        end
+    T, N = Float64, 4
+    st, species = lattice(T; subcycles = N)
+    init!(st, species)
+    B0 = (st.fields.B[1][1], st.fields.B[2][1], st.fields.B[3][1])
+    B0_grid = map(copy, st.fields.B)
+    v0 = [Tuple(ps.v[c][1] for c = 1:3) for ps in species]
+    x0 = [copy(ps.x[1]) for ps in species]
+    momentum(populations) = ntuple(
+        c -> sum(
+            Q(ps.m) * sum(Q(ps.weight[p]) * Q(ps.v[c][p]) for p in eachindex(ps.weight)) for
+            ps in populations
+        ),
+        3,
+    )
+    P0 = momentum(species)
+    h = T(1 / 8)
+    step!(st, species, h)
+    r = st.last_report
+    @test length(st.work.Ep[1]) == N * sum(nparticles, species)
+    @test r.velocity_residual <= r.tolerance && r.magnetic_residual <= r.tolerance
+    qm = [(ps.q, ps.m) for ps in species]
+    ns = [nparticles(ps) for ps in species]
+    v1, shift, E1 = substep_oracle(v0, qm, ns, B0, h, N)
+    # Each accepted substep row is within `tolerance` of the represented
+    # Boris map; the rotations do not amplify, so N rows add at most N
+    # residual budgets. 16x covers residual-to-unknown conditioning.
+    tol = 16 * N * Float64(r.tolerance) + 256eps(Float64)
+    for (s, ps) in enumerate(species), c = 1:3
+        @test all(v -> abs(v - v1[s][c]) <= tol, ps.v[c])
     end
+    for (s, ps) in enumerate(species), p in eachindex(ps.weight)
+        expected = mod(Float64(x0[s][p]) + shift[s], 1.0)
+        delta = abs(Float64(ps.x[1][p]) - expected)
+        @test min(delta, 1 - delta) <= tol
+    end
+    for c = 1:3
+        @test all(isapprox(st.fields.B[c], B0_grid[c]; rtol = 512eps(T), atol = 512eps(T)))
+        @test abs(st.fields.E[c][1] - E1[c]) <= tol
+    end
+    # Summing the substep equations over k and species with weights m_s*W_s,
+    # sum_s q_s W_s (N*Emid + sum_k vbar_k×B) = N*nbar*(Emid + ubar×B) = 0:
+    # the total ion momentum is invariant while each species rotates.
+    P1 = momentum(species)
+    Sv = Float64(r.velocity_scale)
+    mass = sum(ps -> Float64(ps.m) * sum(Float64, ps.weight), species)
+    bound = 4 * N * (Float64(r.tolerance) + 64eps(T)) * Sv * mass
+    @test all(c -> abs(Float64(P1[c] - P0[c])) <= bound, 1:3)
+    # Each species rotates far beyond the momentum gate, so it is not vacuous.
+    change = maximum(s -> maximum(c -> abs(species[s].v[c][1] - v0[s][c]), 1:3), 1:2)
+    @test change > 1000 * bound / mass
 end
 
 @testset "Subcycled work receipt: Boris energy and deposit/gather duality" begin
@@ -284,74 +279,69 @@ end
 end
 
 @testset "Schemas 10 and 11 raw/archive continuation and cross-N rejection" begin
-    for T in (Float32, Float64)
-        cases = (
-            (10, (; kwargs...) -> lattice(T; kwargs...)),
-            (11, (; kwargs...) -> pressure_lattice(T; kwargs...)),
-        )
-        for (schema, make) in cases
-            st, species = make(; subcycles = 2)
-            init!(st, species)
-            step!(st, species, T(1 / 64))
-            step!(st, species, T(1 / 128))
-            mktempdir() do directory
-                raw, archive = joinpath(directory, "sub.chk"), joinpath(directory, "sub.run")
-                save_checkpoint(raw, st, species)
-                archive_run(archive, st, species; rng_seed = 0x5ab)
-                saved = deserialize(raw)
-                @test saved.schema === schema && saved.integrator === :implicit_hybrid_midpoint
-                @test saved.configuration.subcycles === 2
-                @test saved.configuration.quadrature_policy ===
-                      :orbit_averaged_power_two_substep_midpoint_v1
-                expected = snapshot(st, species)
-                restored = Any[]
-                for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
-                    destination, destination_species = make(; subcycles = 2)
-                    load!(destination, destination_species, path)
-                    @test isequal(snapshot(destination, destination_species), expected)
-                    push!(restored, (destination, destination_species))
-                    for other in (1, 4)
-                        mismatch, mismatch_species = make(; subcycles = other)
-                        before = snapshot(mismatch, mismatch_species)
-                        @test_throws ArgumentError load!(mismatch, mismatch_species, path)
-                        @test isequal(snapshot(mismatch, mismatch_species), before)
-                    end
-                end
-                for h in (T(3 / 256), zero(T), T(1 / 256))
-                    step!(st, species, h)
-                    for (destination, destination_species) in restored
-                        step!(destination, destination_species, h)
-                        @test isequal(
-                            snapshot(destination, destination_species),
-                            snapshot(st, species),
-                        )
-                    end
-                end
-                single, single_species = make()
-                init!(single, single_species)
-                step!(single, single_species, T(1 / 64))
-                single_path = joinpath(directory, "single.chk")
-                save_checkpoint(single_path, single, single_species)
-                @test deserialize(single_path).schema === schema - 9
-                subcycled, subcycled_species = make(; subcycles = 2)
-                before = snapshot(subcycled, subcycled_species)
-                @test_throws ArgumentError load_checkpoint!(
-                    subcycled,
-                    subcycled_species,
-                    single_path,
-                )
-                @test isequal(snapshot(subcycled, subcycled_species), before)
+    T = Float64
+    cases = (
+        (10, (; kwargs...) -> lattice(T; kwargs...)),
+        (11, (; kwargs...) -> pressure_lattice(T; kwargs...)),
+    )
+    for (schema, make) in cases
+        st, species = make(; subcycles = 2)
+        init!(st, species)
+        step!(st, species, T(1 / 64))
+        step!(st, species, T(1 / 128))
+        mktempdir() do directory
+            raw, archive = joinpath(directory, "sub.chk"), joinpath(directory, "sub.run")
+            save_checkpoint(raw, st, species)
+            archive_run(archive, st, species; rng_seed = 0x5ab)
+            saved = deserialize(raw)
+            @test saved.schema === schema && saved.integrator === :implicit_hybrid_midpoint
+            @test saved.configuration.subcycles === 2
+            @test saved.configuration.quadrature_policy ===
+                  :orbit_averaged_power_two_substep_midpoint_v1
+            expected = snapshot(st, species)
+            restored = Any[]
+            for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                destination, destination_species = make(; subcycles = 2)
+                load!(destination, destination_species, path)
+                @test isequal(snapshot(destination, destination_species), expected)
+                push!(restored, (destination, destination_species))
             end
+            # A single-step destination (other schema family) and an N=4 destination
+            # (same family, different N) both reject.
+            for other in (1, 4)
+                mismatch, mismatch_species = make(; subcycles = other)
+                before = snapshot(mismatch, mismatch_species)
+                @test_throws ArgumentError load_checkpoint!(mismatch, mismatch_species, raw)
+                @test isequal(snapshot(mismatch, mismatch_species), before)
+            end
+            # A zero step and a nonzero step continue identically.
+            for h in (zero(T), T(1 / 256))
+                step!(st, species, h)
+                for (destination, destination_species) in restored
+                    step!(destination, destination_species, h)
+                    @test isequal(snapshot(destination, destination_species), snapshot(st, species))
+                end
+            end
+            single, single_species = make()
+            init!(single, single_species)
+            step!(single, single_species, T(1 / 64))
+            single_path = joinpath(directory, "single.chk")
+            save_checkpoint(single_path, single, single_species)
+            @test deserialize(single_path).schema === schema - 9
+            subcycled, subcycled_species = make(; subcycles = 2)
+            before = snapshot(subcycled, subcycled_species)
+            @test_throws ArgumentError load_checkpoint!(subcycled, subcycled_species, single_path)
+            @test isequal(snapshot(subcycled, subcycled_species), before)
         end
     end
-    T = Float64
+    # Schema table: each closure/preconditioner pair has its own base schema.
     for (closure, bases) in (
             (IsothermalElectrons(T(1 / 64)), (1, 3, 5)),
             (EvolvingElectrons(T(2)), (2, 4, 6)),
             (TransportElectrons(T(2)), (7, 8, 9)),
         ),
         (preconditioner, base) in zip((:identity, :hall, :hall_advection), bases),
-        N in (1, 2, 8)
+        N in (1, 2)
 
         g = FourierGrid((4,), (T(4),))
         species = [ParticleSet{1,T}(4; q = one(T), m = T(2))]
@@ -368,56 +358,54 @@ end
 end
 
 @testset "Subcycle admission and timestep advice" begin
-    for T in (Float32, Float64)
-        for bad in (0, 3, -2, 6, 2.0, true, big(2)^70, typemax(Int))
-            @test_throws ArgumentError lattice(T; subcycles = bad)
-        end
-        @test lattice(T; subcycles = Int32(4))[1].subcycles === 4
-
-        # A resolved full step whose quarter substep is not resolved is
-        # rejected before staging, leaving state and report untouched.
-        st, species = lattice(T; subcycles = 4)
-        init!(st, species)
-        before = snapshot(st, species)
-        failure = try
-            step!(st, species, 4floatmin(T))
-            nothing
-        catch err
-            err
-        end
-        @test failure isa ArgumentError && occursin("substep", sprint(showerror, failure))
-        @test isequal(snapshot(st, species), before)
-
-        # Two nodes have no odd Fourier symbol and B = 0, so particle travel,
-        # 4/(1/2) per unit time, is the only rate: safety/rate = N/32.
-        for N in (1, 4)
-            st, species = lattice(T; Te = zero(T), masses = (2,), cells = 2, subcycles = N)
-            for ps in species, v in ps.v
-                fill!(v, zero(T))
-            end
-            foreach(a -> fill!(a, zero(T)), st.fields.B)
-            species[1].v[1][1] = T(4)
-            init!(st, species)
-            @test isapprox(recommended_dt(st), T(N / 32); rtol = 32eps(T))
-            if N == 4
-                @test recommended_dt(st; max_dt = 8floatmin(T)) == 8floatmin(T)
-                @test iszero(recommended_dt(st; max_dt = 4floatmin(T)))
-            end
-        end
-
-        # With a guide field along k the coupled-wave rate dominates even the
-        # undivided gyro rate, so subcycling leaves the advice at the wave cap.
-        st, species = lattice(T; Te = zero(T), masses = (2,), cells = 8, subcycles = 4)
-        for ps in species, v in ps.v
-            fill!(v, zero(T))
-        end
-        foreach(a -> fill!(a, zero(T)), st.fields.B)
-        fill!(st.fields.B[1], T(4))
-        init!(st, species)
-        k, n, alpha, B = 6π, 8.0, 0.5, 4.0
-        half_hall = k^2 * B / (2n)
-        wave = half_hall + hypot(half_hall, k * B * sqrt(alpha / n))
-        @test isapprox(recommended_dt(st), T(0.25 / wave); rtol = 32eps(T))
+    T = Float64
+    for bad in (0, 3, -2, 2.0, true, big(2)^70, typemax(Int))
+        @test_throws ArgumentError lattice(T; subcycles = bad)
     end
+    @test lattice(T; subcycles = Int32(4))[1].subcycles === 4
+
+    # A resolved full step whose quarter substep is not resolved is
+    # rejected before staging, leaving state and report untouched.
+    st, species = lattice(T; subcycles = 4)
+    init!(st, species)
+    before = snapshot(st, species)
+    failure = try
+        step!(st, species, 4floatmin(T))
+        nothing
+    catch err
+        err
+    end
+    @test failure isa ArgumentError && occursin("substep", sprint(showerror, failure))
+    @test isequal(snapshot(st, species), before)
+
+    # One cold, field-free species at rest on `cells` nodes.
+    function at_rest(cells, N)
+        stepper, populations = lattice(T; Te = zero(T), masses = (2,), cells, subcycles = N)
+        foreach(v -> fill!(v, zero(T)), populations[1].v)
+        foreach(a -> fill!(a, zero(T)), stepper.fields.B)
+        return stepper, populations
+    end
+    # Two nodes have no odd Fourier symbol and B = 0, so particle travel,
+    # 4/(1/2) per unit time, is the only rate: safety/rate = N/32.
+    for N in (1, 4)
+        st, species = at_rest(2, N)
+        species[1].v[1][1] = T(4)
+        init!(st, species)
+        @test isapprox(recommended_dt(st), T(N / 32); rtol = 32eps(T))
+        if N == 4
+            @test recommended_dt(st; max_dt = 8floatmin(T)) == 8floatmin(T)
+            @test iszero(recommended_dt(st; max_dt = 4floatmin(T)))
+        end
+    end
+
+    # With a guide field along k the coupled-wave rate dominates even the
+    # undivided gyro rate, so subcycling leaves the advice at the wave cap.
+    st, species = at_rest(8, 4)
+    fill!(st.fields.B[1], T(4))
+    init!(st, species)
+    k, n, alpha, B = 6π, 8.0, 0.5, 4.0
+    half_hall = k^2 * B / (2n)
+    wave = half_hall + hypot(half_hall, k * B * sqrt(alpha / n))
+    @test isapprox(recommended_dt(st), T(0.25 / wave); rtol = 32eps(T))
 end
 end # module

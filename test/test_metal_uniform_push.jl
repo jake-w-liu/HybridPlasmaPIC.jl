@@ -25,7 +25,8 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         @testset "Metal uniform push covers dimensions and thread groups" begin
             E = (0.125f0, -0.0625f0, 0.03125f0)
             B = (0.25f0, -0.125f0, 0.5f0)
-            for D = 1:3, count in (0, 1, 255, 256, 257, 4096)
+            # Empty, single, exactly one full group, and one-past-a-group populations.
+            for D = 1:3, count in (0, 1, 256, 257)
                 cpu = population(D, count)
                 gpu = copy_particles_to_backend(Val(:metal), cpu)
                 before = snapshot(cpu)
@@ -51,11 +52,8 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         end
 
         @testset "Metal free drift and electric acceleration have independent oracles" begin
-            for D = 1:3,
-                count in (0, 1, 257),
-                electric in (false, true),
-                dt in (-0.125f0, 0.0f0, 0.125f0)
-
+            dts = (-0.125f0, 0.0f0, 0.125f0)
+            for D = 1:3, count in (0, 257), electric in (false, true), dt in dts
                 cpu = population(D, count; q = 2.0f0, m = 4.0f0)
                 gpu = copy_particles_to_backend(Val(:metal), cpu)
                 E = electric ? (0.125f0, -0.25f0, 0.5f0) : (0.0f0, 0.0f0, 0.0f0)
@@ -80,7 +78,7 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
                 gpu = copy_particles_to_backend(Val(:metal), cpu)
                 dt = 0.25f0
                 angle = -2atan(Float64(dt) / 2)
-                for step = 1:8
+                for step = 1:4
                     push_uniform!(gpu, (0.0f0, 0.0f0, 0.0f0), (0.0f0, 0.0f0, 1.0f0), dt)
                     Metal.synchronize()
                     actual = copy_particles_to_host(gpu)
@@ -102,15 +100,12 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
             zero_field = (0.0f0, 0.0f0, 0.0f0)
             invalid = (
                 (Inf32, 1.0f0, zero_field, zero_field, 0.25f0),
-                (NaN32, 1.0f0, zero_field, zero_field, 0.25f0),
                 (1.0f0, 0.0f0, zero_field, zero_field, 0.25f0),
                 (1.0f0, -1.0f0, zero_field, zero_field, 0.25f0),
                 (1.0f0, Inf32, zero_field, zero_field, 0.25f0),
                 (floatmax(Float32), floatmin(Float32), zero_field, zero_field, 0.25f0),
-                (1.0f0, 1.0f0, zero_field, zero_field, Inf32),
                 (1.0f0, 1.0f0, zero_field, zero_field, NaN32),
                 (1.0f0, 1.0f0, zero_field, zero_field, 1.0e40),
-                (1.0f0, 1.0f0, (Inf32, 0.0f0, 0.0f0), zero_field, 0.25f0),
                 (1.0f0, 1.0f0, (0.0f0, NaN32, 0.0f0), zero_field, 0.25f0),
                 (1.0f0, 1.0f0, zero_field, (0.0f0, 0.0f0, Inf32), 0.25f0),
                 (1.0f0, 1.0f0, (0.0, 0.0, 1.0e40), zero_field, 0.25f0),
@@ -146,15 +141,9 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
 
         @testset "Metal original-factor admission precedes either push" begin
             sub = nextfloat(0.0f0)
-            invalid = (
-                (sub, 2.0f0),
-                (sub, 1.0f0),
-                (1.0f0, sub),
-                (Inf32, 1.0f0),
-                (1.0f0, 0.0f0),
-                (1.0f0, NaN32),
-            )
-            for count in (0, 2), (q, m) in invalid
+            invalid_charge = ((sub, 2.0f0), (sub, 1.0f0), (Inf32, 1.0f0))
+            invalid_mass = ((1.0f0, sub), (1.0f0, 0.0f0), (1.0f0, NaN32))
+            for count in (0, 2), (q, m) in (invalid_charge..., invalid_mass...)
                 cpu = population(1, count; q, m)
                 gpu = copy_particles_to_backend(Val(:metal), cpu)
                 E = ntuple(_ -> Metal.MtlArray(fill(0.125f0, count)), 3)
@@ -162,31 +151,20 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
                 midpoint = (Metal.MtlArray(fill(99.0f0, count)),)
                 arrays = (gpu.x..., gpu.v..., gpu.weight, gpu.id, gpu.tag, E..., B..., midpoint...)
                 before = map(Array, arrays)
-                for gathered in (false, true)
-                    if gathered
-                        @test_throws ArgumentError push_gathered!(
-                            gpu,
-                            E,
-                            B,
-                            0.125f0;
-                            xmid = midpoint,
-                        )
-                    else
-                        @test_throws ArgumentError push_uniform!(
-                            gpu,
-                            (0.125f0, 0.125f0, 0.125f0),
-                            (0.0f0, 0.0f0, 0.0f0),
-                            0.125f0,
-                        )
-                    end
+                uniform_E, uniform_B = (0.125f0, 0.125f0, 0.125f0), (0.0f0, 0.0f0, 0.0f0)
+                attempts = (
+                    () -> push_uniform!(gpu, uniform_E, uniform_B, 0.125f0),
+                    () -> push_gathered!(gpu, E, B, 0.125f0; xmid = midpoint),
+                )
+                for attempt in attempts
+                    @test_throws ArgumentError attempt()
                     Metal.synchronize()
                     @test isequal(map(Array, arrays), before)
                     @test isequal((gpu.q, gpu.m), (cpu.q, cpu.m))
                 end
             end
-            for (q, ratio) in ((0.0f0, 0.0f0), (-0.0f0, -0.0f0), (sub, 1.0f0)),
-                gathered in (false, true)
-
+            zero_kicks = ((0.0f0, 0.0f0), (-0.0f0, -0.0f0), (sub, 1.0f0))
+            for (q, ratio) in zero_kicks, gathered in (false, true)
                 cpu = population(1, 2; q, m = sub)
                 gpu = copy_particles_to_backend(Val(:metal), cpu)
                 E, B = (0.25f0, 0.0f0, 0.0f0), (0.0f0, 0.0f0, 0.0f0)

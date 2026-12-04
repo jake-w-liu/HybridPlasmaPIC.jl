@@ -1,6 +1,5 @@
 module MetalHybridResistiveTests
 using HybridPlasmaPIC, Test
-import Serialization
 
 # Resident Metal hybrid Ohmic (η J) and hyper-resistive (-ηH ∇²J) terms.
 #
@@ -75,8 +74,8 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
             HybridModel(IsothermalElectrons(0.0f0); ηH = 1e-40, nfloor = 1e-8),
             HybridModel(IsothermalElectrons(0.0f0); η = 1e39, nfloor = 1e-8),
             HybridModel(IsothermalElectrons(0.0f0), -1e-2, 0.0, 1e-8, 0.0),
-            HybridModel(IsothermalElectrons(0.0f0), 0.0, -1e-4, 1e-8, 0.0),
         )
+        # metal_hybrid_stepper admits its model through this same configuration.
         for model in rejected
             @test_throws ArgumentError configure(model)
         end
@@ -98,13 +97,12 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
             check = metal_ext._mhy_saved_configuration
             @test check(current, zero_cfg, zero_cfg, shape) === nothing
             @test check(current, eta_cfg, eta_cfg, shape) === nothing
-            # Retired pre-η schemas 1/2 are rejected.
-            for retired in (1, 2)
-                @test_throws ArgumentError check(retired, zero_cfg, zero_cfg, shape)
-            end
             @test_throws ArgumentError check(current, zero_cfg, eta_cfg, shape)
-            @test_throws ArgumentError check(other, zero_cfg, zero_cfg, shape)
-            @test_throws ArgumentError check(current + 2, zero_cfg, zero_cfg, shape)
+            # Retired pre-η schemas 1/2 and the other shape's schema are rejected;
+            # load_checkpoint! validates the schema through this same check.
+            for schema in (1, 2, other)
+                @test_throws ArgumentError check(schema, zero_cfg, zero_cfg, shape)
+            end
         end
     end
 
@@ -164,25 +162,22 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
             label = nameof(typeof(shape))
             @testset "Metal hybrid resistive decay matches the analytic rate ($label)" begin
                 st = make(resistive_model(), shape)
-                for block = 1:2
-                    for _ = 1:20
-                        step!(st)
-                    end
-                    s = metal_hybrid_host_snapshot(st)
-                    t = Float64(s.time)
-                    By, Bz = s.fields.B[2], s.fields.B[3]
-                    @test isapprox(mode_amplitude(By, 1, cos), decay(1, t); rtol = 2e-4)
-                    @test isapprox(mode_amplitude(Bz, 4, sin), decay(4, t); rtol = 2e-4)
-                    for (field, m, trig) in foreign(By, Bz)
-                        @test abs(mode_amplitude(field, m, trig)) <= 2e-4 * δ
-                    end
-                    @test all(iszero, s.fields.B[1])
+                for _ = 1:40
+                    step!(st)
                 end
+                s = metal_hybrid_host_snapshot(st)
+                t = Float64(s.time)
+                By, Bz = s.fields.B[2], s.fields.B[3]
+                @test isapprox(mode_amplitude(By, 1, cos), decay(1, t); rtol = 2e-4)
+                @test isapprox(mode_amplitude(Bz, 4, sin), decay(4, t); rtol = 2e-4)
+                for (field, m, trig) in foreign(By, Bz)
+                    @test abs(mode_amplitude(field, m, trig)) <= 2e-4 * δ
+                end
+                @test all(iszero, s.fields.B[1])
                 # ηH alone changes the k = 4 amplitude by about 5%, so the
                 # hyper-resistive term is resolved well beyond the tolerance.
-                s = metal_hybrid_host_snapshot(st)
-                ohmic_only = δ * exp(-eta * wavenumber(4)^2 * Float64(s.time))
-                @test abs(mode_amplitude(s.fields.B[3], 4, sin) / ohmic_only - 1) > 1e-2
+                ohmic_only = δ * exp(-eta * wavenumber(4)^2 * t)
+                @test abs(mode_amplitude(Bz, 4, sin) / ohmic_only - 1) > 1e-2
             end
 
             @testset "Metal hybrid resistive raw and archive restart ($label)" begin
@@ -230,29 +225,6 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
                     @test isequal(state_record(metal_hybrid_host_snapshot(ideal)), before)
                 end
             end
-
-            @testset "Metal hybrid rejects retired schemas 1 and 2 ($label)" begin
-                retired_schema, current_schema = shape isa CIC ? (1, 3) : (2, 4)
-                source = make(ideal_model(), shape)
-                for _ = 1:2
-                    step!(source)
-                end
-                s = metal_hybrid_host_snapshot(source)
-                @test s.schema == current_schema
-                mktempdir() do dir
-                    path = joinpath(dir, "retired.chk")
-                    Serialization.serialize(path, merge(s, (schema = retired_schema,)))
-                    target = make(ideal_model(), shape)
-                    before = state_record(metal_hybrid_host_snapshot(target))
-                    @test_throws ArgumentError load_checkpoint!(target, path)
-                    @test isequal(state_record(metal_hybrid_host_snapshot(target)), before)
-                end
-            end
-        end
-
-        @testset "Metal hybrid rejects electron inertia" begin
-            inertial = HybridModel(IsothermalElectrons(0.0f0); de2 = 1e-3, nfloor = 1e-8)
-            @test_throws ArgumentError make(inertial, CIC())
         end
     end
 end

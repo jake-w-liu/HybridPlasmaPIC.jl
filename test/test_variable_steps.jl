@@ -52,33 +52,6 @@ import MPI
     end
 end
 
-@testset "Variable-step hybrid gyromotion converges to analytic orbit" begin
-    for (ctor, initialize!, advance!) in
-        ((HybridStepper, init!, step!), (CAMCLStepper, init_camcl!, step_camcl!))
-        function orbit_error(refinement)
-            g = FourierGrid((4, 4), (10.0, 10.0))
-            ps = ParticleSet{2,Float64}(1)
-            ps.x[1] .= 1.0
-            ps.x[2] .= 1.0
-            ps.v[1] .= 0.3
-            ps.v[2] .= -0.2
-            ps.weight .= 0.0
-            st = ctor(g, HybridModel(IsothermalElectrons(0.0)), CIC(), 1)
-            fill!(st.fields.B[3], 1.0)
-            initialize!(st, ps)
-            for _ = 1:(10refinement), dt in (0.04 / refinement, 0.02 / refinement)
-                advance!(st, ps, dt; NB = 2)
-            end
-            t = 0.6
-            exact = (1 + 0.3sin(t) - 0.2(1 - cos(t)), 1 - 0.2sin(t) - 0.3(1 - cos(t)))
-            return hypot(ps.x[1][1] - exact[1], ps.x[2][1] - exact[2])
-        end
-        errors = orbit_error.((1, 2, 4))
-        @test log2(errors[1] / errors[2]) > 1.8
-        @test log2(errors[2] / errors[3]) > 1.8
-    end
-end
-
 @testset "MPI variable steps and checkpoint preserve serial trajectory" begin
     ensure_mpi_initialized!()
     ctx = create_cartesian_communicator(LogicalRankLayout((1,)); comm = MPI.COMM_SELF)
@@ -123,9 +96,29 @@ end
     end
 end
 
-@testset "Variable-step coupled hybrid field converges at second order" begin
+@testset "Variable-step hybrid orbit and coupled field converge at second order" begin
     for (ctor, initialize!, advance!) in
         ((HybridStepper, init!, step!), (CAMCLStepper, init_camcl!, step_camcl!))
+        # Single-particle gyromotion in uniform Bz against the analytic orbit.
+        function orbit_error(refinement)
+            g = FourierGrid((4, 4), (10.0, 10.0))
+            ps = ParticleSet{2,Float64}(1)
+            ps.x[1] .= 1.0
+            ps.x[2] .= 1.0
+            ps.v[1] .= 0.3
+            ps.v[2] .= -0.2
+            ps.weight .= 0.0
+            st = ctor(g, HybridModel(IsothermalElectrons(0.0)), CIC(), 1)
+            fill!(st.fields.B[3], 1.0)
+            initialize!(st, ps)
+            for _ = 1:(10refinement), dt in (0.04 / refinement, 0.02 / refinement)
+                advance!(st, ps, dt; NB = 2)
+            end
+            t = 0.6
+            exact = (1 + 0.3sin(t) - 0.2(1 - cos(t)), 1 - 0.2sin(t) - 0.3(1 - cos(t)))
+            return hypot(ps.x[1][1] - exact[1], ps.x[2][1] - exact[2])
+        end
+        # Coupled particle/field wave: self-convergence of the final B_y.
         function field_at_end(refinement)
             g = FourierGrid((8,), (2π,))
             ps = ParticleSet{1,Float64}(1024)
@@ -143,6 +136,9 @@ end
             end
             return st.fields.B[2]
         end
+        errors = orbit_error.((1, 2, 4))
+        @test log2(errors[1] / errors[2]) > 1.8
+        @test log2(errors[2] / errors[3]) > 1.8
         fields = field_at_end.((1, 2, 4))
         coarse = sqrt(sum(abs2, fields[1] .- fields[2]))
         fine = sqrt(sum(abs2, fields[2] .- fields[3]))

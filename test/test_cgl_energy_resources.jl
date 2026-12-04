@@ -3,28 +3,25 @@ isdefined(@__MODULE__, :CGLEnergyRangeOracle) || include("cgl_energy_range_oracl
 
 @testset "CGL ordinary zero cells retain output and zero allocations" begin
     O = CGLEnergyRangeOracle
-    for T in (Float32, Float64),
-        C in (Float32, Float64),
-        kind in (:perpendicular_null, :zero_density)
-
-        g = FourierGrid((256,), (one(T),))
-        n = ones(T, 256)
-        B = (ones(T, 256), zeros(T, 256), zeros(T, 256))
-        B[1][1] = zero(T)
+    for C in (Float32, Float64), kind in (:perpendicular_null, :zero_density)
+        g = FourierGrid((256,), (1.0,))
+        n = ones(256)
+        B = (ones(256), zeros(256), zeros(256))
+        B[1][1] = 0.0
         c = CGLElectrons(one(C), kind === :perpendicular_null ? zero(C) : one(C), one(C), one(C))
-        kind === :zero_density && (n[1] = zero(T))
+        kind === :zero_density && (n[1] = 0.0)
         before = map(copy, (n, B...))
         @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
         @test O.allocated(n, B, c, g) == 0
         @test all(isequal.(before, (n, B...)))
     end
-    for T in (Float32, Float64), density in (T(Inf), T(-Inf), T(NaN))
-        g = FourierGrid((16,), (one(T),))
-        n = ones(T, 16)
+    g = FourierGrid((16,), (1.0,))
+    B = (ones(16), zeros(16), zeros(16))
+    B[1][1] = 0.0
+    c = CGLElectrons(1.0, 0.0, 1.0, 1.0)
+    for density in (Inf, -Inf, NaN)
+        n = ones(16)
         n[1] = density
-        B = (ones(T, 16), zeros(T, 16), zeros(T, 16))
-        B[1][1] = zero(T)
-        c = CGLElectrons(one(T), zero(T), one(T), one(T))
         # The existing zero-field perpendicular convention ignores this cell.
         @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
     end
@@ -32,23 +29,21 @@ end
 
 @testset "CGL positive bound retains large counts without overflow" begin
     Q = Rational{BigInt}
-    for T in (Float32, Float64), count in (1, 2, 16, 1 << 22, 1 << 24, typemax(Int))
-        spacing = one(T) / T(count)
-        @test HybridPlasmaPIC._cgl_energy_positive_certified(one(T), (spacing,), count)
+    for count in (1, 1 << 24, typemax(Int))
+        spacing = 1.0 / count
+        @test HybridPlasmaPIC._cgl_energy_positive_certified(1.0, (spacing,), count)
         # Two unit positive components in each of count cells give this exact
         # total. No huge array is represented by this count-arithmetic test.
-        integral = 2Q(count) * Q(spacing)
-        @test Q(floatmin(T)) <= integral < Q(floatmax(T))
+        @test Q(floatmin(Float64)) <= 2Q(count) * Q(spacing) < Q(floatmax(Float64))
     end
-    for T in (Float32, Float64)
-        @test !HybridPlasmaPIC._cgl_energy_positive_certified(zero(T), (one(T),), 1)
-        @test !HybridPlasmaPIC._cgl_energy_positive_certified(one(T), (zero(T),), 1)
-        @test !HybridPlasmaPIC._cgl_energy_positive_certified(one(T), (one(T),), 0)
-        @test !HybridPlasmaPIC._cgl_energy_positive_certified(floatmax(T), (one(T),), 1)
-        @test !HybridPlasmaPIC._cgl_energy_positive_certified(floatmin(T), (one(T),), 1)
-    end
+    @test !HybridPlasmaPIC._cgl_energy_positive_certified(0.0, (1.0,), 1)
+    @test !HybridPlasmaPIC._cgl_energy_positive_certified(1.0, (0.0,), 1)
+    @test !HybridPlasmaPIC._cgl_energy_positive_certified(1.0, (1.0,), 0)
+    @test !HybridPlasmaPIC._cgl_energy_positive_certified(floatmax(Float64), (1.0,), 1)
+    @test !HybridPlasmaPIC._cgl_energy_positive_certified(floatmin(Float64), (1.0,), 1)
 end
 
+# Float32 fields: 1 << 22 cells exceed the p=24 normal-certificate count limit.
 @testset "CGL positive grid above the signed-certificate count limit" begin
     T = Float32
     count = 1 << 22

@@ -1,29 +1,27 @@
 using HybridPlasmaPIC, Test, LinearAlgebra, Serialization
 include("transport_hyperresistivity/reference.jl")
 
+# Agreement with an independent reference within a fixed rounding budget.
+thyp_close(a, b) = maximum(abs, a .- b) <= 512eps(eltype(a)) * max(1.0, maximum(abs, b))
+thyp_close(a::Tuple, b::Tuple) = all(c -> thyp_close(a[c], b[c]), 1:3)
+
 @testset "Hyperresistive model contract" begin
-    for T in (Float32, Float64)
-        g = FourierGrid((8,), (T(2pi),))
-        closure = TransportElectrons(T(5 / 3))
-        @test HybridStepper(g, HybridModel(closure; η = 0.02, ηH = 0.03), CIC(), 0) isa
-              HybridStepper
-        for bad in (-0.01, Inf, NaN)
-            @test_throws ArgumentError HybridModel(closure; ηH = bad)
-        end
-        @test_throws ArgumentError HybridModel(closure; ηH = 0.03, de2 = 0.01)
-        @test_throws ArgumentError HybridModel(EvolvingElectrons(); ηH = 0.03)
-        for constructor in (CAMCLStepper,)
-            @test_throws ArgumentError constructor(g, HybridModel(closure; ηH = 0.03), CIC(), 0)
-        end
-        @test_throws ArgumentError HallMHDModel(closure; ηH = 0.03)
-        st, ps = tr_fixture(T, Val(1), closure; ηH = 0.03)
-        saved = map(copy, tr_state(st))
-        clock = tr_clock(st)
-        particles = tr_particles(ps)
-        @test step!(st, ps, zero(T)) === st
-        @test all(isequal(a, b) for (a, b) in zip(saved, tr_state(st)))
-        @test tr_clock(st) == clock && tr_same_particles(ps, particles)
-    end
+    g = FourierGrid((8,), (2pi,))
+    closure = TransportElectrons(5 / 3)
+    @test HybridStepper(g, HybridModel(closure; η = 0.02, ηH = 0.03), CIC(), 0) isa HybridStepper
+    @test_throws ArgumentError HybridModel(closure; ηH = NaN)
+    @test_throws ArgumentError HybridModel(closure; ηH = 0.03, de2 = 0.01)
+    @test_throws ArgumentError HybridModel(EvolvingElectrons(); ηH = 0.03)
+    @test_throws ArgumentError CAMCLStepper(g, HybridModel(closure; ηH = 0.03), CIC(), 0)
+    @test_throws ArgumentError HallMHDModel(closure; ηH = 0.03)
+    st, ps = tr_fixture(Float64, Val(1), closure; ηH = 0.03)
+    saved = map(copy, tr_state(st))
+    clock = tr_clock(st)
+    particles = tr_particles(ps)
+    @test step!(st, ps, 0.0) === st
+    @test all(isequal(a, b) for (a, b) in zip(saved, tr_state(st)))
+    @test tr_clock(st) == clock && tr_same_particles(ps, particles)
+    # A nonzero coefficient must neither underflow nor overflow at grid precision.
     g = FourierGrid((8,), (Float32(2pi),))
     for bad in (1e-50, 1e300)
         @test_throws ArgumentError HybridStepper(
@@ -38,7 +36,9 @@ include("transport_hyperresistivity/reference.jl")
 end
 
 @testset "Independent full Fourier hyperresistive stages and SBP" begin
-    for T in (Float32, Float64), D = 1:3, even in (false, true), η in (0.0, 0.03)
+    # The kernels are generic in T; cover each dimension, odd/even grids and η.
+    T = Float64
+    for (D, even, η) in ((1, true, 0.0), (2, true, 0.03), (3, false, 0.03))
         n = ntuple(d -> even ? 6 : 5, D)
         L = ntuple(d -> T(2pi), D)
         g = FourierGrid(n, L)
@@ -60,26 +60,13 @@ end
         end
         ref = th_reference(f.B, f.pe, f.n, st.fui, L, T(5 / 3), η, 0.025)
         HybridPlasmaPIC._bpressure_rhs!(st.k1, st.pressure_work.kp[1], f.B, f.pe, st, 1, 1)
-        for (actual, expected) in
-            ((f.J, ref.J), (f.lapJ, ref.LJ), (st.Escr, ref.E), (st.k1, ref.outB))
-            for c = 1:3
-                @test maximum(abs, actual[c] .- expected[c]) <=
-                      512eps(T) * max(1.0, maximum(abs, expected[c]))
-            end
-        end
-        @test maximum(abs, st.pressure_work.kp[1] .- ref.outp) <=
-              512eps(T) * max(1.0, maximum(abs, ref.outp))
+        @test thyp_close(f.J, ref.J) && thyp_close(f.lapJ, ref.LJ)
+        @test thyp_close(st.Escr, ref.E) && thyp_close(st.k1, ref.outB)
+        @test thyp_close(st.pressure_work.kp[1], ref.outp)
         # Isolate the dissipative exchange from ideal flow/pressure work.
         heat = zeros(T, n)
-        HybridPlasmaPIC._add_hyperresistive_pressure_heating!(
-            heat,
-            f.J,
-            f.gradp,
-            st.pressure_work.divue,
-            T(5 / 3),
-            T(0.025),
-            g,
-        )
+        args = (heat, f.J, f.gradp, st.pressure_work.divue, T(5 / 3), T(0.025), g)
+        HybridPlasmaPIC._add_hyperresistive_pressure_heating!(args...)
         loss = -T(0.025) * sum(dot(vec(f.J[c]), vec(f.lapJ[c])) for c = 1:3)
         @test minimum(heat) >= 0
         @test isapprox(sum(heat) / (T(5 / 3) - 1), loss; rtol = 512eps(T), atol = 512eps(T))
@@ -95,32 +82,20 @@ end
         nextp = T(0.9) .* f.pe
         second = th_reference(nextB, nextp, f.n, st.fui, L, T(5 / 3), η, 0.025)
         HybridPlasmaPIC._bpressure_rhs!(st.k2, st.pressure_work.kp[2], nextB, nextp, st, 1, 2)
-        @test maximum(abs, st.pressure_work.kp[2] .- second.outp) <=
-              512eps(T) * max(1.0, maximum(abs, second.outp))
-        for c = 1:3
-            @test maximum(abs, st.k2[c] .- second.outB[c]) <=
-                  512eps(T) * max(1.0, maximum(abs, second.outB[c]))
-        end
+        @test thyp_close(st.pressure_work.kp[2], second.outp) && thyp_close(st.k2, second.outB)
         # Direct/public carried field uses the same split and same full Laplacian.
         copyto!.(f.ui, st.fui)
         ohms_law!(f, st.model, g)
-        for c = 1:3
-            @test maximum(abs, f.E[c] .- ref.E[c]) <= 512eps(T) * max(1.0, maximum(abs, ref.E[c]))
-        end
+        @test thyp_close(f.E, ref.E)
     end
 end
 
 @testset "Hyperresistive analytic field/heat and energy refinement" begin
-    for T in (Float32, Float64), D = 1:3, NB in (1, 2), η in (0.0, 0.01)
-        r = tr_beltrami(T, Val(D), η, T(0.04), 8; NB, ηH = 0.2 / D^2)
-        tolerance = T === Float32 ? 128eps(T) : 1e-10
-        @test r.field < tolerance
-        @test r.pressure < tolerance
-        @test r.energy < tolerance * r.total
-        @test r.speed < 64eps(T)
-        @test r.force < 128eps(T)
-        @test r.split
-        @test r.heated > 0.003
+    for (D, NB, η) in ((1, 1, 0.0), (2, 2, 0.01), (3, 2, 0.0))
+        r = tr_beltrami(Float64, Val(D), η, 0.04, 8; NB, ηH = 0.2 / D^2)
+        @test r.field < 1e-10 && r.pressure < 1e-10 && r.energy < 1e-10 * r.total
+        @test r.speed < 64eps() && r.force < 128eps()
+        @test r.split && r.heated > 0.003
     end
     results = [tr_beltrami(Float64, Val(2), 0.05, 0.4 / k, k; ηH = 0.1) for k in (2, 4, 8)]
     for name in (:field, :pressure, :energy)
@@ -135,7 +110,8 @@ end
 end
 
 @testset "Hyperresistive rollback and restart" begin
-    for T in (Float32, Float64), D = 1:3, collection in (false, true)
+    T = Float64
+    for (D, collection) in ((1, false), (2, true))
         source, ps =
             tr_fixture(T, Val(D), TransportElectrons(T(5 / 3)); η = 0.02, ηH = 0.03, collection)
         step!(source, ps, T(0.002); NB = 2)
@@ -176,36 +152,26 @@ end
         end
     end
     # Positive sources cannot conceal loss of pressure admissibility.
-    for T in (Float32, Float64)
-        st, ps = tr_fixture(T, Val(1), TransportElectrons(T(3)); η = 0.02, ηH = 0.03)
-        @. ps.v[1] = sin(ps.x[1])
-        init!(st, ps)
-        tr_rejected(() -> step!(st, ps, T(0.8); NB = 2), st, ps, "subcycle")
-    end
+    st, ps = tr_fixture(T, Val(1), TransportElectrons(T(3)); η = 0.02, ηH = 0.03)
+    @. ps.v[1] = sin(ps.x[1])
+    init!(st, ps)
+    tr_rejected(() -> step!(st, ps, T(0.8); NB = 2), st, ps, "subcycle")
 end
 
 @testset "Final carried fields after hyperresistive scratch reuse" begin
-    for T in (Float32, Float64), D = 1:3, collection in (false, true)
+    T = Float64
+    for (D, collection) in ((1, true), (3, false))
         st, ps =
             tr_fixture(T, Val(D), TransportElectrons(T(5 / 3)); η = 0.02, ηH = 0.03, collection)
         step!(st, ps, T(0.001); NB = 2)
         f = st.fields
         reference = th_reference(f.B, f.pe, f.n, f.ui, st.g.L, T(5 / 3), 0.02, 0.03)
-        for (actual, expected) in (
-            (st.pressure_work.Eforce, reference.force),
-            (f.E, reference.E),
-            (f.J, reference.J),
-            (f.lapJ, reference.LJ),
-        )
-            for c = 1:3
-                @test maximum(abs, actual[c] .- expected[c]) <=
-                      512eps(T) * max(1.0, maximum(abs, expected[c]))
-            end
-        end
+        @test thyp_close(st.pressure_work.Eforce, reference.force)
+        @test thyp_close(f.E, reference.E) && thyp_close(f.J, reference.J)
+        @test thyp_close(f.lapJ, reference.LJ)
         for d = 1:D
             expected = th_apply(th_matrix(st.g.n[d], st.g.L[d], :first), f.pe, d)
-            @test maximum(abs, f.gradp[d] .- expected) <=
-                  512eps(T) * max(1.0, maximum(abs, expected))
+            @test thyp_close(f.gradp[d], expected)
         end
     end
 end

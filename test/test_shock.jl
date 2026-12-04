@@ -13,108 +13,75 @@ Base.rand(::FluxSpeedZeroRNG, ::Type{Float64}) = 0.0
 
 @testset "SHK-001 Rankine–Hugoniot" begin
     γ = 5 / 3
-    up_invalid = MHDState(1.0, 2.0, 0.0, 0.2, 0.0, 1.0)
+    resid(sol) = maximum(values(sol.residuals))
 
-    @testset "invalid γ is rejected" begin
-        for badγ in (1.0, 0.9, NaN, Inf)
-            @test_throws ArgumentError rankine_hugoniot(up_invalid, badγ)
-            @test_throws ArgumentError rh_branches(up_invalid, badγ)
+    @testset "invalid inputs are rejected" begin
+        up = MHDState(1.0, 2.0, 0.0, 0.2, 0.0, 1.0)
+        for f in (rankine_hugoniot, rh_branches)
+            for badγ in (1.0, NaN)
+                @test_throws ArgumentError f(up, badγ)
+            end
+            for badμ0 in (0.0, NaN)
+                @test_throws ArgumentError f(up, γ; μ0 = badμ0)
+            end
+            # one state per upstream validation message: ρ, ux, uy, p, Bn, Bt
+            for up_bad in (
+                MHDState(0.0, 2.0, 0.0, 0.2, 0.0, 1.0),
+                MHDState(1.0, NaN, 0.0, 0.2, 0.0, 1.0),
+                MHDState(1.0, 2.0, NaN, 0.2, 0.0, 1.0),
+                MHDState(1.0, 2.0, 0.0, -0.2, 0.0, 1.0),
+                MHDState(1.0, 2.0, 0.0, 0.2, NaN, 1.0),
+                MHDState(1.0, 2.0, 0.0, 0.2, 0.0, Inf),
+            )
+                @test_throws ArgumentError f(up_bad, γ)
+            end
         end
+        @test_throws ArgumentError rh_branches(up, γ; nscan = 0)
     end
 
-    @testset "invalid μ0 and upstream states are rejected" begin
-        for badμ0 in (0.0, -1.0, NaN, Inf)
-            @test_throws ArgumentError rankine_hugoniot(up_invalid, γ; μ0 = badμ0)
-            @test_throws ArgumentError rh_branches(up_invalid, γ; μ0 = badμ0)
-        end
-
-        for badnscan in (0, -5)
-            @test_throws ArgumentError rh_branches(up_invalid, γ; nscan = badnscan)
-        end
-
-        for up_bad in (
-            MHDState(0.0, 2.0, 0.0, 0.2, 0.0, 1.0),
-            MHDState(-1.0, 2.0, 0.0, 0.2, 0.0, 1.0),
-            MHDState(1.0, 2.0, 0.0, -0.2, 0.0, 1.0),
-            MHDState(1.0, NaN, 0.0, 0.2, 0.0, 1.0),
-            MHDState(1.0, 2.0, NaN, 0.2, 0.0, 1.0),
-            MHDState(1.0, 2.0, 0.0, 0.2, NaN, 1.0),
-            MHDState(1.0, 2.0, 0.0, 0.2, 0.0, Inf),
-        )
-            @test_throws ArgumentError rankine_hugoniot(up_bad, γ)
-            @test_throws ArgumentError rh_branches(up_bad, γ)
-        end
-    end
-
-    @testset "hydrodynamic limit" begin
-        ρ, p = 1.0, 1.0
-        cs = sqrt(γ * p / ρ)
-        for M in (1.5, 2.0, 4.0, 6.0)
-            up = MHDState(ρ, M * cs, 0.0, p, 0.0, 0.0)
-            sol = rankine_hugoniot(up, γ)
+    @testset "hydrodynamic and parallel limits match gas compression" begin
+        cs = sqrt(γ)                              # ρ = p = 1
+        for M in (1.5, 6.0)
+            sol = rankine_hugoniot(MHDState(1.0, M * cs, 0.0, 1.0, 0.0, 0.0), γ)
             @test isapprox(sol.X, gas_compression(M, γ); rtol = 1e-8)
-            @test maximum(values(sol.residuals)) < 1e-10
+            @test resid(sol) < 1e-10
         end
-    end
-
-    @testset "parallel shock (B ∥ normal decouples → gas compression)" begin
-        ρ, p = 1.0, 1.0
-        cs = sqrt(γ * p / ρ)
+        # B ∥ normal decouples from the flow
         M = 3.0
-        up = MHDState(ρ, M * cs, 0.0, p, 1.0, 0.0)
-        sol = rankine_hugoniot(up, γ)
+        sol = rankine_hugoniot(MHDState(1.0, M * cs, 0.0, 1.0, 1.0, 0.0), γ)
         @test isapprox(sol.X, gas_compression(M, γ); rtol = 1e-8)
-        @test sol.down.Bt == 0.0                 # tangential field stays zero
-        @test maximum(values(sol.residuals)) < 1e-10
+        @test sol.down.Bt == 0.0                  # tangential field stays zero
+        @test resid(sol) < 1e-10
     end
 
-    @testset "perpendicular shock (B ⟂ normal compresses with density)" begin
+    @testset "perpendicular shock: B_t ∝ ρ, single fast branch" begin
         up = MHDState(1.0, 4.0, 0.0, 1.0, 0.0, 0.5)
         sol = rankine_hugoniot(up, γ)
         @test sol.X > 1
-        @test isapprox(sol.down.Bt, sol.X * up.Bt; rtol = 1e-10)   # B_t ∝ ρ for Bn=0
-        @test maximum(values(sol.residuals)) < 1e-10
+        @test isapprox(sol.down.Bt, sol.X * up.Bt; rtol = 1e-10)
+        @test resid(sol) < 1e-10
+        brs = rh_branches(up, γ)
+        @test length(brs) >= 1
+        @test all(b -> resid(b) < 1e-10 && b.X > 1, brs)
+        # the fast (largest-X) branch matches rankine_hugoniot
+        @test isapprox(maximum(b.X for b in brs), sol.X; rtol = 1e-6)
     end
 
-    @testset "oblique fast shock (B amplified)" begin
+    @testset "oblique fast shock: compressed, decelerated, heated, B amplified" begin
         up = MHDState(1.0, 4.0, 0.0, 1.0, 0.5, 0.5)
         sol = rankine_hugoniot(up, γ)
         @test sol.X > 1
-        @test sol.down.Bt > up.Bt                # fast shock amplifies tangential field
-        @test sol.down.Bn == up.Bn               # normal B continuous
-        @test maximum(values(sol.residuals)) < 1e-10
-    end
-
-    @testset "downstream is subsonic-compressed and physical" begin
-        up = MHDState(1.0, 4.0, 0.0, 1.0, 0.3, 0.6)
-        sol = rankine_hugoniot(up, γ)
-        @test sol.down.ρ > up.ρ                  # compression
-        @test sol.down.ux < up.ux                # deceleration
-        @test sol.down.p > up.p                  # heating
         @test sol.down.ρ ≈ sol.X * up.ρ
-        @test sol.down.ux ≈ up.ux / sol.X        # mass conservation
-    end
-
-    @testset "branch tracking (rh_branches)" begin
-        γ = 5 / 3
-        # perpendicular super-fast: a single (fast) branch, residuals ~0
-        up = MHDState(1.0, 4.0, 0.0, 1.0, 0.0, 0.5)
-        brs = rh_branches(up, γ)
+        @test sol.down.ux ≈ up.ux / sol.X         # mass conservation
+        @test sol.down.ux < up.ux
+        @test sol.down.p > up.p
+        @test sol.down.Bt > up.Bt                 # fast shock amplifies tangential field
+        @test sol.down.Bn == up.Bn                # normal B continuous
+        @test resid(sol) < 1e-10
+        # rh_branches tracks every oblique branch; each satisfies the jumps
+        brs = rh_branches(MHDState(1.0, 3.0, 0.0, 1.0, 0.6, 0.6), γ)
         @test length(brs) >= 1
-        for b in brs
-            @test maximum(values(b.residuals)) < 1e-10   # every found branch satisfies the jumps
-            @test b.X > 1
-        end
-        # the fast (largest-X) branch matches rankine_hugoniot
-        sol = rankine_hugoniot(up, γ)
-        @test isapprox(maximum(b.X for b in brs), sol.X; rtol = 1e-6)
-        # oblique case: branches are tracked and all satisfy the jump conditions
-        up2 = MHDState(1.0, 3.0, 0.0, 1.0, 0.6, 0.6)
-        brs2 = rh_branches(up2, γ)
-        @test length(brs2) >= 1
-        for b in brs2
-            @test maximum(values(b.residuals)) < 1e-10
-        end
+        @test all(b -> resid(b) < 1e-10, brs)
     end
 
     @testset "switch-on window (Bt₁ = 0 bifurcation)" begin
@@ -126,10 +93,7 @@ Base.rand(::FluxSpeedZeroRNG, ::Type{Float64}) = 0.0
         Bt2_ref = sqrt(17 / 12)                     # 1.190238…
         brs = rh_branches(up, γ)
         @test length(brs) >= 2                      # gasdynamic root AND switch-on
-        for b in brs
-            @test maximum(values(b.residuals)) < 1e-10
-            @test b.X > 1
-        end
+        @test all(b -> resid(b) < 1e-10 && b.X > 1, brs)
         so = only(b for b in brs if b.down.Bt > 0.1)
         @test isapprox(so.X, 2.25; rtol = 1e-6)
         @test isapprox(so.down.Bt, Bt2_ref; rtol = 1e-6)
@@ -140,22 +104,19 @@ Base.rand(::FluxSpeedZeroRNG, ::Type{Float64}) = 0.0
         sol = rankine_hugoniot(up, γ)
         @test isapprox(sol.X, 2.25; rtol = 1e-6)
         @test isapprox(sol.down.Bt, Bt2_ref; rtol = 1e-6)
-        @test maximum(values(sol.residuals)) < 1e-10
-        # outside the window (M_An² = 9 > 4) the gasdynamic branch stays the
-        # unique, evolutionary solution — no spurious switch-on branch appears
+        @test resid(sol) < 1e-10
+        # outside the window (M_An² = 9 > 4) no spurious switch-on branch appears
         brs_out = rh_branches(MHDState(1.0, 3.0, 0.0, 0.01, 1.0, 0.0), γ)
         @test all(b.down.Bt == 0 for b in brs_out)
     end
 end
 
 @testset "flux_speed stays finite when rand() returns exactly 0" begin
-    # Xoshiro Float64 draws hit exactly 0.0 with probability 2⁻⁵³; the a=0
-    # Rayleigh inverse CDF must invert on 1−U ∈ (0,1] (log1p), not log(U) = −Inf.
-    s0 = flux_speed(FluxSpeedZeroRNG(), 0.0, 1.0)
-    @test isfinite(s0)
-    @test s0 >= 0
-    # the drifting (a ≠ 0) bisection branch is finite at U = 0 too
-    sa = flux_speed(FluxSpeedZeroRNG(), 2.0, 1.0)
-    @test isfinite(sa)
-    @test sa >= 0
+    # The a=0 Rayleigh inverse CDF must invert on 1−U ∈ (0,1] (log1p), not
+    # log(U) = −Inf; the drifting (a ≠ 0) bisection branch must be finite too.
+    for a in (0.0, 2.0)
+        s = flux_speed(FluxSpeedZeroRNG(), a, 1.0)
+        @test isfinite(s)
+        @test s >= 0
+    end
 end

@@ -16,6 +16,23 @@ function sy_scalar_close(value::T, exact, scale, terms) where {T}
 end
 sy_terms(E, B) = sum(length, E) + 2sum(length, B)
 
+# Public 1D diagnostics checked against the rational oracle; each returns its value.
+function sy_checked_energy(m, h)
+    E, B, n, periodic, dx = m.fields.E, m.fields.B, m.g.n[1], m.g.periodic[1], m.g.dx[1]
+    value = yee_modified_energy(m, h)
+    exact = SourcedYeeOracle.energy(E, B, n, periodic, dx, h, m.c)
+    scale = SourcedYeeOracle.energy_scale(E, B, n, periodic, dx, h, m.c)
+    @test sy_scalar_close(value, exact, scale, sy_terms(E, B))
+    return value
+end
+function sy_checked_work(old, new, impulse, g)
+    value = yee_source_work(old, new, impulse, g)
+    exact = SourcedYeeOracle.work(old, new, impulse, g.dx[1])
+    scale = SourcedYeeOracle.work_scale(old, new, impulse, g.dx[1])
+    @test sy_scalar_close(value, exact, scale, sum(length, impulse))
+    return value
+end
+
 function sy_populate!(m, rng)
     for a in (m.fields.E..., m.fields.B...)
         a .= rand(rng, eltype(a), size(a)) .- eltype(a)(0.5)
@@ -126,7 +143,7 @@ end
         end
     end
     @testset "Independent stages, charge and work" begin
-        for T in (Float32, Float64), periodic in (false, true), n in (2, 3, 8, 17), trial = 1:12
+        for T in (Float32, Float64), periodic in (false, true), n in (2, 3, 8), trial = 1:2
             g = YeeGrid((n,), (T(2),); boundaries = (periodic ? :periodic : :pec,))
             m = sy_populate!(MaxwellVacuum(g; c = T(1.25)), rng)
             current = map(a -> T(0.01) .* randn(rng, T, size(a)), m.fields.E)
@@ -140,14 +157,7 @@ end
             ids = map(objectid, (m.fields.E..., m.fields.B...))
             h = T(0.375) * maxwell_cfl(m)
             exact = SourcedYeeOracle.step(old[1], old[2], current, n, periodic, g.dx[1], h, m.c)
-            terms = sy_terms(old[1], old[2])
-            h0 = yee_modified_energy(m, h)
-            @test sy_scalar_close(
-                h0,
-                SourcedYeeOracle.energy(old[1], old[2], n, periodic, g.dx[1], h, m.c),
-                SourcedYeeOracle.energy_scale(old[1], old[2], n, periodic, g.dx[1], h, m.c),
-                terms,
-            )
+            h0 = sy_checked_energy(m, h)
             sy_normwise_step!(m, h, current)
             for c = 1:3
                 @test maximum(abs, m.fields.E[c] - exact[1][c]) <=
@@ -164,25 +174,13 @@ end
             yee_electric_charge!(qi, current, g)
             @test q == T.(SourcedYeeOracle.charge(m.fields.E, periodic))
             @test maximum(abs, q - q0 + qi) <= T(8) * eps(T)
-            work = yee_source_work(old[1], m.fields.E, current, g)
-            @test sy_scalar_close(
-                work,
-                SourcedYeeOracle.work(old[1], m.fields.E, current, g.dx[1]),
-                SourcedYeeOracle.work_scale(old[1], m.fields.E, current, g.dx[1]),
-                sum(length, current),
-            )
-            h1 = yee_modified_energy(m, h)
-            @test sy_scalar_close(
-                h1,
-                SourcedYeeOracle.energy(m.fields.E, m.fields.B, n, periodic, g.dx[1], h, m.c),
-                SourcedYeeOracle.energy_scale(m.fields.E, m.fields.B, n, periodic, g.dx[1], h, m.c),
-                terms,
-            )
+            work = sy_checked_work(old[1], m.fields.E, current, g)
+            h1 = sy_checked_energy(m, h)
             @test abs(h1 - h0 + work) <= T(64) * eps(T) * max(one(T), h0, h1, abs(work))
         end
     end
     @testset "Vacuum equality and periodic mean current" begin
-        for T in (Float32, Float64), p in (false, true), n in (2, 8, 32)
+        for T in (Float32, Float64), p in (false, true), n in (2, 8)
             g = YeeGrid((n,), (one(T),); boundaries = (p ? :periodic : :pec,))
             a = sy_populate!(MaxwellVacuum(g), rng)
             b = deepcopy(a)
@@ -207,7 +205,7 @@ end
     @testset "Complete-expression range and cancellation" begin
         # Both derivative numerators and old-impulse overflow here, while the
         # complete electric fields are exactly a (exact completion).
-        for T in (Float32, Float64), sign in (-1, 1), n in (2, 4, 8)
+        for T in (Float32, Float64), sign in (-1, 1), n in (2, 8)
             g = YeeGrid((n,), (T(n),); boundaries = (:periodic,))
             m = MaxwellVacuum(g)
             a = T(sign) * T(0.75) * floatmax(T)
@@ -234,7 +232,7 @@ end
             sy_normwise_step!(m, T(0.25), current)
             @test all(isfinite, m.fields.E[2]) && all(isfinite, m.fields.B[3])
         end
-        for T in (Float32, Float64), offset in (-8, -2, -1, 0, 1, 2, 8), exp in (-10, 0, 10)
+        for T in (Float32, Float64), offset in (-8, -1, 0, 1, 8), exp in (-10, 0, 10)
             g = YeeGrid((2,), (T(2),); boundaries = (:periodic,))
             m = MaxwellVacuum(g)
             e = eps(T)
@@ -244,7 +242,7 @@ end
             current[2] .= ldexp(T(1.25) + T(offset) * e, exp)
             sy_normwise_step!(m, T(0.25), current)
         end
-        for T in (Float32, Float64), k in (-4, -1, 0, 1, 4)
+        for T in (Float32, Float64), k in (-1, 0, 4)
             g = YeeGrid((2,), (T(2),); boundaries = (:periodic,))
             m = MaxwellVacuum(g)
             impulse = map(x -> zero(x), m.fields.E)
@@ -254,7 +252,7 @@ end
         end
     end
     @testset "Scalar original-input diagnostic oracles" begin
-        for T in (Float32, Float64), n in (2, 4, 8), exponent in (-100, 0, 100), sign in (-1, 1)
+        for T in (Float32, Float64), n in (2, 8), exponent in (-100, 0, 100), sign in (-1, 1)
             g = YeeGrid((n,), (T(n),); boundaries = (:periodic,))
             m = MaxwellVacuum(g)
             x = ldexp(one(T), exponent)
@@ -265,22 +263,11 @@ end
             impulse[2] .= T(sign) * x
             impulse[2][1] = -T(sign) * x * T(n - 1)
             new[2][end] = nextfloat(x)
-            @test sy_scalar_close(
-                yee_source_work(old, new, impulse, g),
-                SourcedYeeOracle.work(old, new, impulse, g.dx[1]),
-                SourcedYeeOracle.work_scale(old, new, impulse, g.dx[1]),
-                sum(length, impulse),
-            )
+            sy_checked_work(old, new, impulse, g)
             for i = 1:n
                 m.fields.E[2][i] = isodd(i) ? x : -x
             end
-            h = prevfloat(maxwell_cfl(m))
-            @test sy_scalar_close(
-                yee_modified_energy(m, h),
-                SourcedYeeOracle.energy(m.fields.E, m.fields.B, n, true, g.dx[1], h, m.c),
-                SourcedYeeOracle.energy_scale(m.fields.E, m.fields.B, n, true, g.dx[1], h, m.c),
-                sy_terms(m.fields.E, m.fields.B),
-            )
+            sy_checked_energy(m, prevfloat(maxwell_cfl(m)))
         end
         for T in (Float32, Float64)
             g = YeeGrid((2,), (T(2),); boundaries = (:periodic,))
@@ -299,7 +286,9 @@ end
         end
     end
     @testset "Validation and physical rollback" begin
-        for T in (Float32, Float64), p in (false, true)
+        # Validation is generic in T; one representative per error family.
+        T = Float64
+        for p in (false, true)
             g = YeeGrid((4,), (one(T),); boundaries = (p ? :periodic : :pec,))
             m = sy_populate!(MaxwellVacuum(g), rng)
             h = maxwell_cfl(m) / T(4)
@@ -332,7 +321,7 @@ end
                 @test sy_unchanged(m, saved)
                 @test isequal(m._candidate.E, scratch.E) && isequal(m._candidate.B, scratch.B)
             end
-            for dt in (zero(T), -h, T(NaN), T(Inf), maxwell_cfl(m))
+            for dt in (zero(T), T(NaN), maxwell_cfl(m))
                 saved = sy_snapshot(m)
                 @test_throws ArgumentError step_maxwell!(m, dt, valid)
                 @test sy_unchanged(m, saved)

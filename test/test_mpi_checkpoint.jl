@@ -2,41 +2,18 @@ using HybridPlasmaPIC, Test
 import MPI
 import Serialization
 
+# Every stepper and particle value a failed restore must leave unchanged.
 function mpi_checkpoint_values(st, ps)
     fields = map(fieldnames(typeof(st.fields))) do name
         value = getfield(st.fields, name)
         value isa Ref ? value[] : value
     end
-    return deepcopy((
-        st.model,
-        st.shape,
-        fields,
-        st.fn,
-        st.fui,
-        st.Escr,
-        st.k1,
-        st.k2,
-        st.k3,
-        st.k4,
-        st.Btmp,
-        st.Ep,
-        st.Bp,
-        st.vpred,
-        st.xmid,
-        st.work,
-        st.time[],
-        st.step[],
-        st.last_dt[],
-        ps.x,
-        ps.v,
-        ps.weight,
-        ps.id,
-        ps.tag,
-        ps.q,
-        ps.m,
-    ))
+    scratch = (:fn, :fui, :Escr, :k1, :k2, :k3, :k4, :Btmp, :Ep, :Bp, :vpred, :xmid, :work)
+    state = (fields, map(name -> getfield(st, name), scratch), mpi_checkpoint_persistent(st, ps))
+    return deepcopy(state)
 end
 
+# Arrays whose identity (not just contents) a failed restore must keep.
 mpi_checkpoint_buffers(st, ps) = (
     st.Ep...,
     st.Bp...,
@@ -50,23 +27,11 @@ mpi_checkpoint_buffers(st, ps) = (
     ps.tag,
 )
 
+# The state a checkpoint persists.
 function mpi_checkpoint_persistent(st, ps)
-    return deepcopy((
-        st.model,
-        st.shape,
-        st.fields.B,
-        st.fields.E,
-        st.time[],
-        st.step[],
-        st.last_dt[],
-        ps.x,
-        ps.v,
-        ps.weight,
-        ps.id,
-        ps.tag,
-        ps.q,
-        ps.m,
-    ))
+    clocks = (st.time[], st.step[], st.last_dt[])
+    particles = (ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+    return deepcopy((st.model, st.shape, st.fields.B, st.fields.E, clocks, particles))
 end
 
 function mpi_checkpoint_views(ps::ParticleSet{D,T}) where {D,T}
@@ -84,7 +49,8 @@ end
 @testset "MPI checkpoint restore validates all ranks before mutation" begin
     ensure_mpi_initialized!()
     size = MPI.Comm_size(MPI.COMM_WORLD)
-    for T in (Float32, Float64), D = 1:3
+    # The writer is generic in T and D: one Float64 1-D and one Float32 3-D layout.
+    for (T, D) in ((Float64, 1), (Float32, 3))
         layout =
             LogicalRankLayout(ntuple(d -> d == 1 ? size : 1, D); periodic = ntuple(_ -> true, D))
         ctx = create_cartesian_communicator(layout; reorder = false)

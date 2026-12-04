@@ -7,12 +7,8 @@ import Metal
     @test !isdefined(Metal, :functional) || getproperty(Metal, :functional)()
     for D = 1:3, N in (0, 4)
         host = ParticleSet{D,Float32}(N)
-        for d = 1:D
-            fill!(host.x[d], Float32(d))
-        end
-        for c = 1:3
-            fill!(host.v[c], Float32(2c))
-        end
+        foreach(d -> fill!(host.x[d], Float32(d)), 1:D)
+        foreach(c -> fill!(host.v[c], Float32(2c)), 1:3)
         ps = copy_particles_to_backend(Val(:metal), host)
         E = ntuple(_ -> Metal.MtlArray(zeros(Float32, N)), 3)
         B = ntuple(_ -> Metal.MtlArray(zeros(Float32, N)), 3)
@@ -43,9 +39,7 @@ import Metal
             @test all(==(Float32(2d)), Array(ps.x[d]))
             @test all(==(Float32(3d / 2)), Array(midpoint[d]))
         end
-        @test Array(ps.weight) == host.weight
-        @test Array(ps.id) == host.id
-        @test Array(ps.tag) == host.tag
+        @test (Array(ps.weight), Array(ps.id), Array(ps.tag)) == (host.weight, host.id, host.tag)
         @test all(iszero, Array(E[1]))
     end
 end

@@ -38,28 +38,19 @@ function thermal_rate(::Type{T}, dt0) where {T}
             copyto!(minus[s].v[c], plus[s].v[c])
         end
         initial = energy(plus[1])
-        collide_coulomb!(
-            plus,
-            grid,
-            dt;
-            coulomb_log = T[0 logarithm; logarithm 0],
-            epsilon0 = 1,
-            weight_to_number = 1,
-            u_floor = T(0.001),
-            workspace = pw,
-            rng = AntitheticNormal(MersenneTwister(0x714 + trial), 1.0),
-        )
-        collide_coulomb!(
-            minus,
-            grid,
-            dt;
-            coulomb_log = T[0 logarithm; logarithm 0],
-            epsilon0 = 1,
-            weight_to_number = 1,
-            u_floor = T(0.001),
-            workspace = mw,
-            rng = AntitheticNormal(MersenneTwister(0x714 + trial), -1.0),
-        )
+        for (species, workspace, sign) in ((plus, pw, 1.0), (minus, mw, -1.0))
+            collide_coulomb!(
+                species,
+                grid,
+                dt;
+                coulomb_log = T[0 logarithm; logarithm 0],
+                epsilon0 = 1,
+                weight_to_number = 1,
+                u_floor = T(0.001),
+                workspace,
+                rng = AntitheticNormal(MersenneTwister(0x714 + trial), sign),
+            )
+        end
         samples[trial] = ((energy(plus[1]) + energy(minus[1])) / 2 - initial) / Float64(dt)
     end
     # Maxwellian Landau energy-exchange integral: E[1/|g|]=sqrt(2/pi)/sigma,
@@ -71,18 +62,15 @@ function thermal_rate(::Type{T}, dt0) where {T}
     expected = 2 * reduced * K / (ma + mb) * sqrt(2 / pi) * (Tb - Ta) / sigma^3
     measured = mean(samples)
     se = std(samples) / sqrt(trials)
-    @info "Maxwellian thermal exchange" T dt measured expected se
     return measured, expected, se
 end
 @testset "Independent Maxwellian energy exchange and timestep refinement" begin
-    for T in (Float32, Float64)
-        coarse = thermal_rate(T, 0.02)
-        fine = thermal_rate(T, 0.00125)
-        finest = thermal_rate(T, 0.0003125)
-        @test abs(finest[1] - finest[2]) <= 7finest[3] + 0.03abs(finest[2])
-        @test abs(fine[1] - fine[2]) <= 0.6abs(coarse[1] - coarse[2]) + 7 * (fine[3] + coarse[3])
-        @test abs(finest[1] - finest[2]) <= abs(fine[1] - fine[2]) + 7 * (fine[3] + finest[3])
-    end
+    coarse = thermal_rate(Float64, 0.02)
+    fine = thermal_rate(Float64, 0.00125)
+    finest = thermal_rate(Float64, 0.0003125)
+    @test abs(finest[1] - finest[2]) <= 7finest[3] + 0.03abs(finest[2])
+    @test abs(fine[1] - fine[2]) <= 0.6abs(coarse[1] - coarse[2]) + 7 * (fine[3] + coarse[3])
+    @test abs(finest[1] - finest[2]) <= abs(fine[1] - fine[2]) + 7 * (fine[3] + finest[3])
 end
 function thermal_state(species)
     density = sum(ps -> sum(ps.weight), species)
@@ -98,39 +86,34 @@ function thermal_state(species)
     return temperatures, bulk, density
 end
 @testset "Unequal physical masses reach common temperature" begin
-    for seed in (0x14, 0x91)
-        T = Float64
-        n = 1024
-        grid = FourierGrid((1,), (1.0,))
-        species = make_species(T, n)
-        rng = MersenneTwister(seed)
-        for (s, temperature) in enumerate((0.25, 2.0)), c = 1:3
-            randn!(rng, species[s].v[c])
-            species[s].v[c] .*= sqrt(temperature / species[s].m)
-        end
-        before = thermal_state(species)
-        target = sum(before[1]) / 2
-        initialenergy = sum(energy, species)
-        workspace = CoulombCollisionWorkspace(species, grid)
-        for step = 1:2000
-            collide_coulomb!(
-                species,
-                grid,
-                0.01;
-                coulomb_log = 8pi,
-                epsilon0 = 1,
-                weight_to_number = 1,
-                workspace,
-                rng,
-            )
-        end
-        after = thermal_state(species)
-        @info "common physical temperature" seed initial = before[1] target measured = after[1]
-        @test abs(after[1][1] - after[1][2]) <= 0.15target
-        @test all(value -> abs(value - target) <= 0.1target, after[1])
-        @test sum(energy, species) ≈ initialenergy rtol = 1e-10
-        @test all(isapprox.(after[2], before[2]; atol = 1e-11, rtol = 1e-10))
+    grid = FourierGrid((1,), (1.0,))
+    species = make_species(Float64, 1024)
+    rng = MersenneTwister(0x14)
+    for (s, temperature) in enumerate((0.25, 2.0)), c = 1:3
+        randn!(rng, species[s].v[c])
+        species[s].v[c] .*= sqrt(temperature / species[s].m)
     end
+    before = thermal_state(species)
+    target = sum(before[1]) / 2
+    initialenergy = sum(energy, species)
+    workspace = CoulombCollisionWorkspace(species, grid)
+    for step = 1:2000
+        collide_coulomb!(
+            species,
+            grid,
+            0.01;
+            coulomb_log = 8pi,
+            epsilon0 = 1,
+            weight_to_number = 1,
+            workspace,
+            rng,
+        )
+    end
+    after = thermal_state(species)
+    @test abs(after[1][1] - after[1][2]) <= 0.15target
+    @test all(value -> abs(value - target) <= 0.1target, after[1])
+    @test sum(energy, species) ≈ initialenergy rtol = 1e-10
+    @test all(isapprox.(after[2], before[2]; atol = 1e-11, rtol = 1e-10))
 end
 
 end

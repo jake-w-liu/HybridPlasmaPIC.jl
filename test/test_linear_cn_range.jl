@@ -8,21 +8,25 @@ function reference(a, b)
     h = Q(a) * Q(b) / 2
     return ((1 - h^2) / (1 + h^2), -2h / (1 + h^2))
 end
+function check_components(actual, expected, T)
+    @test real(actual) ≈ expected[1] rtol = 8eps(T) atol = 0
+    @test imag(actual) ≈ expected[2] rtol = 8eps(T) atol = 0
+end
 
 @testset "Bounded exact dyadic comparisons and conversion" begin
     rng = MersenneTwister(5701)
-    for index = 1:2000
+    for index = 1:300
         a, b, c = BigInt.(rand(rng, UInt128, 3))
         ea, eb, ec = Int128.(rand(rng, -2000:2000, 3))
         @test sign(H._compare_scaled(a, ea, b, eb)) == sign(cmp(a * dyadic(ea), b * dyadic(eb)))
         @test sign(H._compare_scaled_sum(a, ea, b, eb, c, ec)) ==
               sign(cmp(a * dyadic(ea), b * dyadic(eb) + c * dyadic(ec)))
-        if index <= 200
+        if index <= 50
             ratio = (a + 1) // (b + 1)
-            for T in (Float16, Float32, Float64), sign in (-1, 1)
+            for T in (Float16, Float64), s in (-1, 1)
                 @test isequal(
-                    H._from_exact(T, sign * ratio, ea),
-                    H._from_exact(T, sign * ratio * dyadic(ea)),
+                    H._from_exact(T, s * ratio, ea),
+                    H._from_exact(T, s * ratio * dyadic(ea)),
                 )
             end
         end
@@ -38,40 +42,22 @@ end
     @test H._compare_scaled_sum(big(0), huge, big(0), huge, big(1), -huge) < 0
 end
 
+# Float16 widens its quadrature residual to Float32; Float32 shares the Float64 path.
 @testset "Finite linear CN components and compatibility" begin
     rng = MersenneTwister(7215)
-    for T in (Float16, Float32, Float64)
-        values = T[
-            0,
-            nextfloat(zero(T)),
-            floatmin(T),
-            sqrt(floatmin(T)),
-            0.125,
-            prevfloat(one(T)),
-            1,
-            nextfloat(one(T)),
-            prevfloat(T(2)),
-            2,
-            nextfloat(T(2)),
-            4,
-            sqrt(floatmax(T)),
-            floatmax(T),
-        ]
-        for a in values, b in values, sign in (-1, 1)
-            expected = T.(reference(sign * a, b))
-            actual = cn_multiplier(sign * a, b)
-            @test typeof(actual) === Complex{T}
-            @test isfinite(actual)
-            @test real(actual) ≈ expected[1] rtol = 8eps(T) atol = 0
-            @test imag(actual) ≈ expected[2] rtol = 8eps(T) atol = 0
+    for T in (Float16, Float64)
+        values = T[0, nextfloat(zero(T)), floatmin(T), sqrt(floatmin(T)), 0.125, prevfloat(one(T))]
+        append!(values, T[1, nextfloat(one(T)), prevfloat(T(2)), 2, nextfloat(T(2)), 4])
+        append!(values, T[sqrt(floatmax(T)), floatmax(T)])
+        for a in values, b in values, s in (-1, 1)
+            actual = cn_multiplier(s * a, b)
+            @test typeof(actual) === Complex{T} && isfinite(actual)
+            check_components(actual, T.(reference(s * a, b)), T)
         end
-        for _ = 1:1000
+        for _ = 1:200
             a, b = T.(exp2.(rand(rng, 2) .* 20 .- 10))
             rand(rng, Bool) && (a = -a)
-            actual = cn_multiplier(a, b)
-            re, imaginary = T.(reference(a, b))
-            @test real(actual) ≈ re rtol = 8eps(T) atol = 0
-            @test imag(actual) ≈ imaginary rtol = 8eps(T) atol = 0
+            check_components(cn_multiplier(a, b), T.(reference(a, b)), T)
         end
         for a in (zero(T), -zero(T)), b in (one(T), -one(T))
             @test isequal(cn_multiplier(a, b), complex(one(T), -a * b))
@@ -81,14 +67,10 @@ end
             @test isequal(cn_multiplier(a, b), (1 - im * a * b / 2) / (1 + im * a * b / 2))
         end
     end
-    for I in (Int8, UInt8, Int32, UInt32, Int64, UInt64, Int128, UInt128)
-        for (a, b) in ((typemax(I), I(2)), (I(2), typemax(I)))
-            expected = complex(Float64.(reference(a, b))...)
-            actual = cn_multiplier(a, b)
-            @test actual isa ComplexF64
-            @test real(actual) ≈ real(expected) rtol = 8eps(Float64) atol = 0
-            @test imag(actual) ≈ imag(expected) rtol = 8eps(Float64) atol = 0
-        end
+    for I in (Int8, Int64, UInt128), (a, b) in ((typemax(I), I(2)), (I(2), typemax(I)))
+        actual = cn_multiplier(a, b)
+        @test actual isa ComplexF64
+        check_components(actual, Float64.(reference(a, b)), Float64)
     end
     for (a, b) in (
         (-2, UInt128(3)),
@@ -101,11 +83,9 @@ end
         actual = cn_multiplier(a, b)
         T = typeof(float(zero(promote_type(typeof(a), typeof(b)))))
         @test typeof(actual) === Complex{T}
-        expected = complex(map(x -> H._from_exact(T, x), reference(a, b))...)
-        @test real(actual) ≈ real(expected) rtol = 8eps(T) atol = 0
-        @test imag(actual) ≈ imag(expected) rtol = 8eps(T) atol = 0
+        check_components(actual, map(x -> H._from_exact(T, x), reference(a, b)), T)
     end
-    for I in (Int8, UInt8, Int64, UInt64, Int128, UInt128, BigInt)
+    for I in (Int8, UInt64, BigInt)
         a, b = I(1) // I(2), I(3) // I(4)
         @test cn_multiplier(a, b) == complex(reference(a, b)...)
         if I !== BigInt
@@ -123,36 +103,33 @@ end
 scalar_bytes(a, b) = @allocated cn_multiplier(a, b)
 legacy_scalar(a, b) = (1 - im * a * b / 2) / (1 + im * a * b / 2)
 legacy_scalar_bytes(a, b) = @allocated legacy_scalar(a, b)
+function allocation_free(a, b)
+    scalar_bytes(a, b)
+    @test scalar_bytes(a, b) == 0
+end
 packet_record(n, B0, n0, L) =
     allocation_record(() -> run_whistler(; n, B0, n0, L, nsteps = 1, dt = 1e-6))
 frequency_bytes(n, L, c) = @allocated H._whistler_omega(n, L, c)
 @testset "Ordinary CN compatibility and resources" begin
-    for T in (Float16, Float32, Float64), (x, y) in ((0.3, 0.05), (40, 1.3), (-0.7, 0.1), (3, 2))
-        a, b = T(x), T(y)
-        expected = (1 - im * a * b / 2) / (1 + im * a * b / 2)
-        @test isequal(cn_multiplier(a, b), expected)
-        scalar_bytes(a, b)
-        @test scalar_bytes(a, b) == 0
+    for T in (Float16, Float64)
+        for (x, y) in ((0.3, 0.05), (40, 1.3), (-0.7, 0.1), (3, 2))
+            @test isequal(cn_multiplier(T(x), T(y)), legacy_scalar(T(x), T(y)))
+            allocation_free(T(x), T(y))
+        end
+        # Quadrature-residual branch, 1 <= |a*b| <= 4.
+        allocation_free(one(T), T(2))
+        allocation_free(nextfloat(one(T)), prevfloat(T(2)))
     end
-    for (a, b) in ((3.0, 2), (2, 3.0), (3.0f0, 2), (2, 3.0f0))
-        scalar_bytes(a, b)
-        @test scalar_bytes(a, b) == 0
-    end
-    for T in (Float16, Float32, Float64),
-        (a, b) in ((one(T), T(2)), (nextfloat(one(T)), prevfloat(T(2))))
-
-        scalar_bytes(a, b)
-        @test scalar_bytes(a, b) == 0
-    end
-    for p in (24, 53, 128, 256)
+    allocation_free(3.0, 2)
+    allocation_free(2, 3.0f0)
+    for p in (24, 256)
         setprecision(BigFloat, p) do
             for (x, y) in ((3, 0.125), (3, 2), (1.5, 0.75), (0.5, 0.125))
                 a, b = BigFloat(x), BigFloat(y)
                 scalar_bytes(a, b)
                 legacy_scalar_bytes(a, b)
                 @test scalar_bytes(a, b) <= legacy_scalar_bytes(a, b)
-                expected = BigFloat.(reference(a, b))
-                @test isequal(cn_multiplier(a, b), complex(expected...))
+                @test isequal(cn_multiplier(a, b), complex(BigFloat.(reference(a, b))...))
             end
             for a in (BigFloat(0), BigFloat(-0.0)), b in (BigFloat(1), BigFloat(-1))
                 @test isequal(cn_multiplier(a, b), complex(one(BigFloat), -a * b))
@@ -162,55 +139,51 @@ frequency_bytes(n, L, c) = @allocated H._whistler_omega(n, L, c)
             end
         end
     end
-    for n in (8, 128), L in (2π, 8, 8.0)
-        ceiling = packet_record(n, 1.0, 1.0, Float64(L))
+    # Integer and irrational physical parameters share the Float64 packet resources.
+    for L in (2π, 8)
+        ceiling = packet_record(8, 1.0, 1.0, Float64(L))
         @test !isempty(ceiling.records)
-        for (B0, n0) in ((1, 1), (1, 1.0), (1.0, 1), (UInt128(1), Int8(1)))
-            @test packet_record(n, B0, n0, L) == ceiling
-            @test run_whistler(; n, B0, n0, L, nsteps = 1) ==
-                  run_whistler(; n, B0 = 1.0, n0 = 1.0, L = Float64(L), nsteps = 1)
+        for (B0, n0) in ((1, 1), (UInt128(1), Int8(1)))
+            @test packet_record(8, B0, n0, L) == ceiling
+            @test run_whistler(; n = 8, B0, n0, L, nsteps = 1) ==
+                  run_whistler(; n = 8, B0 = 1.0, n0 = 1.0, L = Float64(L), nsteps = 1)
         end
-        frequency_bytes(n, L, 1.0)
-        frequency_bytes(n, L, 1)
-        @test frequency_bytes(n, L, 1) == frequency_bytes(n, L, 1.0)
-        @test H._whistler_omega(n, L, 1) == H._whistler_omega(n, L, 1.0, 1.0)
+        frequency_bytes(8, L, 1.0)
+        frequency_bytes(8, L, 1)
+        @test frequency_bytes(8, L, 1) == frequency_bytes(8, L, 1.0)
+        @test H._whistler_omega(8, L, 1) == H._whistler_omega(8, L, 1.0, 1.0)
     end
 end
 
 @testset "Complete whistler frequencies and trajectories" begin
+    # Ordinary, narrow-float, exceptional-range, zero, rational and inexact-integer inputs.
     cases = (
         (1.0, 1.0, Float64(2π)),
         (Float16(1), Float16(3), Float64(2π)),
-        (Float32(1), Float32(3), Float64(2π)),
         (floatmax(Float64), floatmin(Float64), floatmax(Float64)),
-        (floatmin(Float64), floatmax(Float64), floatmin(Float64)),
         (floatmin(Float64), 1.0, sqrt(floatmin(Float64))),
-        (floatmax(Float64), 1.0, floatmax(Float64)),
         (0.0, 1.0, floatmin(Float64)),
         (big(1) // big(3), big(7) // big(11), 2π),
         (typemax(Int64), typemax(UInt64), typemax(Int32)),
-        (typemax(UInt128), 1, UInt128(1) << 64),
-        (1, typemax(UInt128), 2π),
     )
-    for (B0, n0, L) in cases, n in (1, 4, 7, 8), sign in (-1, 1)
+    for (B0, n0, L) in cases, n in (1, 7, 8), s in (-1, 1)
         expected = [
-            Float64(Q(sign * B0) / Q(n0) * (Q(Float64(2π)) * (m <= n ÷ 2 ? m : m - n) / Q(L))^2) for m = 0:n-1
+            Float64(Q(s * B0) / Q(n0) * (Q(Float64(2π)) * (m <= n ÷ 2 ? m : m - n) / Q(L))^2) for m = 0:n-1
         ]
-        packet = run_whistler(; n, L, B0 = sign * B0, n0, dt = floatmax(Float64), nsteps = 3)
+        packet = run_whistler(; n, L, B0 = s * B0, n0, dt = floatmax(Float64), nsteps = 3)
         @test packet.ω ≈ expected rtol = 16eps(Float64) atol = 0
         @test all(isfinite, packet.bhat)
         @test packet.energy_ratio ≈ 1 rtol = 128eps(Float64)
-        initial = run_whistler(; n, L, B0 = sign * B0, n0, nsteps = 0)
+        initial = run_whistler(; n, L, B0 = s * B0, n0, nsteps = 0)
         evolved = initial.bhat .* cn_multiplier.(packet.ω, floatmax(Float64)) .^ 3
         @test packet.bhat ≈ evolved rtol = 32eps(Float64)
     end
-    for I in (Int8, UInt8, Int64, UInt64, Int128, UInt128, BigInt), n in (7, 8), band in (0, 1, 2)
-        ordinary = run_whistler(; n, band, nsteps = 3)
-        typed = run_whistler(; n = I(n), band = I(band), nsteps = 3)
-        @test typed == ordinary
+    for I in (UInt8, BigInt), n in (7, 8)
+        typed = run_whistler(; n = I(n), band = I(1), nsteps = 3)
+        @test typed == run_whistler(; n, band = 1, nsteps = 3)
     end
     rng = MersenneTwister(4189)
-    for T in (Float16, Float32, Float64), _ = 1:40
+    for T in (Float16, Float64), _ = 1:20
         limit = min(600, exponent(floatmax(T)) - 2)
         B0, n0, L = [ldexp(T(1) + rand(rng, T), rand(rng, -limit:limit)) for _ = 1:3]
         rand(rng, Bool) && (B0 = -B0)

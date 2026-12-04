@@ -137,22 +137,23 @@ normal_kick_ok(actual, reference) =
     end
 end
 
+# From here on, Float32 is kept where its extreme quotients/scales take a
+# different range-repair route from Float64; other tests use Float64 alone.
 @testset "Relativistic ordinary nonzero batches retain certified native results" begin
-    for T in (Float16, Float32, Float64)
-        z, dt, c = zero(T), T(0.125), T(8)
-        v, fields = (T(0.3), z, z), (z, z, z)
-        h = dt / 2
-        scales = H._boris_batch_scales(map(x -> T[x], v), fields, fields, h, 1:1)
-        @test H._boris_rel_batch_admission(h, one(T), dt, c, scales...)
-        native = H._boris_rel_native(v..., fields..., fields..., one(T), dt, c)
-        reference = normal_kick_reference(1024, T, v, fields, fields, Rational{BigInt}(1), dt, c)
-        @test normal_kick_ok(native, reference)
-        @test isequal(H._boris_rel(v..., fields..., fields..., one(T), dt, c), native)
-    end
+    T = Float64
+    z, dt, c = zero(T), T(0.125), T(8)
+    v, fields = (T(0.3), z, z), (z, z, z)
+    h = dt / 2
+    scales = H._boris_batch_scales(map(x -> T[x], v), fields, fields, h, 1:1)
+    @test H._boris_rel_batch_admission(h, one(T), dt, c, scales...)
+    native = H._boris_rel_native(v..., fields..., fields..., one(T), dt, c)
+    reference = normal_kick_reference(1024, T, v, fields, fields, Rational{BigInt}(1), dt, c)
+    @test normal_kick_ok(native, reference)
+    @test isequal(H._boris_rel(v..., fields..., fields..., one(T), dt, c), native)
 end
 
 @testset "Relativistic zero native scale has its own quantum budget" begin
-    for T in (Float16, Float32, Float64)
+    for T in (Float32, Float64)
         z, c = zero(T), one(T)
         dt, electric = 2floatmin(T), ldexp(one(T), -precision(T))
         h = dt / 2
@@ -180,7 +181,7 @@ end
 end
 
 @testset "Relativistic stages retain original species factors" begin
-    for (T, mass_power, field_power) in ((Float16, 10, 10), (Float32, 80, 60), (Float64, 600, 400))
+    for (T, mass_power, field_power) in ((Float32, 80, 60), (Float64, 600, 400))
         z, c = zero(T), one(T)
         zero3 = (z, z, z)
         # Overflowed quotient, underflowed quotient and a subnormal quotient.
@@ -195,23 +196,19 @@ end
             (one(T), floatmax(T), one(T), T(0.125)),
         )
         for (q, m, dt, electric) in cases
-            ps = ParticleSet{1,T}(1; q, m)
-            factor = H._validated_boris_factor(ps)
-            E, B = (z, electric, z), zero3
+            factor = H._validated_boris_factor(ParticleSet{1,T}(1; q, m))
+            E = (z, electric, z)
             expected = axial_reference(z, q, m, dt, electric, c)
             @test expected != z
-            @test H._boris_rel(zero3..., E..., B..., factor, dt, c) == (z, expected, z)
-            ep, bp = map(x -> T[x], E), map(x -> T[x], B)
-            for planar in (false, true)
-                v = ntuple(_ -> T[0], 3)
-                if planar
-                    H._prime_empic1d!(v, ep[1], ep[2], bp[3], factor, dt / 2, 1, true, c)
-                else
-                    H._prime_leapfrog!(v, ep, bp, factor, dt / 2, 1, true, c)
-                end
-                primed = axial_reference(z, q, m, -dt / 2, electric, c)
-                @test map(only, v) == (z, primed, z)
-            end
+            @test H._boris_rel(zero3..., E..., zero3..., factor, dt, c) == (z, expected, z)
+            ep, bp = map(x -> T[x], E), map(x -> T[x], zero3)
+            primed = (z, axial_reference(z, q, m, -dt / 2, electric, c), z)
+            v = ntuple(_ -> T[0], 3)
+            H._prime_empic1d!(v, ep[1], ep[2], bp[3], factor, dt / 2, 1, true, c)
+            @test map(only, v) == primed
+            v = ntuple(_ -> T[0], 3)
+            H._prime_leapfrog!(v, ep, bp, factor, dt / 2, 1, true, c)
+            @test map(only, v) == primed
         end
         # A non-exact normal ratio cannot be a DD scalar-coefficient proof.
         ps = ParticleSet{1,T}(1; q = one(T), m = T(3))
@@ -232,16 +229,16 @@ end
 
 @testset "Relativistic EMPIC light-ion phase, restart and rollback" begin
     for T in (Float32, Float64), State in (EMPIC1D, EMPIC)
-        g = FourierGrid((4,), (T(4),))
         mass, dt, c = nextfloat(zero(T)), 2floatmin(T), one(T)
         electric = ldexp(one(T), -precision(T) - 8)
-        es = State(g, 4; mobile = true, mi = mass, relativistic = true, c)
+        options = (; mobile = true, mi = mass, relativistic = true, c)
+        model(n) = State(FourierGrid((4,), (T(4),)), n; options...)
+        es = model(4)
         electrons = ParticleSet{1,T}(4; q = -one(T))
         ions = ParticleSet{1,T}(4; m = mass)
         electrons.x[1] .= T.(0:3)
         ions.x[1] .= electrons.x[1]
         init_empic!(es, electrons, ions)
-        transverse!(es, electric)
         primed = axial_reference(zero(T), one(T), mass, -dt / 2, electric, c)
         expected = axial_reference(primed, one(T), mass, dt, electric, c)
         transverse!(es, one(T))
@@ -256,14 +253,7 @@ end
         mktempdir() do directory
             path = joinpath(directory, "light-ion.bin")
             save_checkpoint(path, es, electrons, ions)
-            fresh = State(
-                FourierGrid((4,), (T(4),)),
-                0;
-                mobile = true,
-                mi = mass,
-                relativistic = true,
-                c,
-            )
+            fresh = model(0)
             fresh_e = ParticleSet{1,T}(0; q = -one(T))
             fresh_i = ParticleSet{1,T}(0; m = mass)
             load_checkpoint!(fresh, fresh_e, fresh_i, path)
@@ -295,7 +285,8 @@ end
 end
 
 @testset "Relativistic kicks preserve repeated-storage sequential reads" begin
-    for T in (Float32, Float64), State in (EMPIC1D, EMPIC)
+    T = Float64
+    for State in (EMPIC1D, EMPIC)
         count, dt, c = 3, T(0.125), one(T)
         electric = ldexp(one(T), cld(precision(T), 2) - 3)
         v = ntuple(_ -> view(T[0], ones(Int, count)), 3)

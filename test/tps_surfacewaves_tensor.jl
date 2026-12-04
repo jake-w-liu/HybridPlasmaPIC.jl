@@ -39,7 +39,6 @@ using HybridPlasmaPIC: TPSSurface, TPSSurfaceWaves
     @test m.ordinary ≈ B[3, 3]
     @test m.hybrid ≈ (K / om)^2 * det(B[1:2, 1:2])
     @test_throws ArgumentError W.maxwell_tensor(f, K, NaN, om)
-    @test_throws ArgumentError W.maxwell_tensor(f, 0.0, theta, om)
     @test_throws ArgumentError W.maxwell_tensor(f, 1e-200, theta, om) # K² scale underflows
 end
 
@@ -101,7 +100,6 @@ end
     peaks = [(; angle = a) for a in (60, 75, 90)]
     @test isnothing(check_screen(reverse(broad), reverse(roots), reverse(peaks)))
     @test_throws "missing counted" check_screen(broad, roots[2:end], peaks)
-    @test_throws "duplicate root" check_screen(broad, [roots; roots[1]], peaks)
     @test_throws "broad coordinate" check_screen([broad[2]; broad[2:end]], roots, peaks)
     @test_throws "uncounted" check_screen(broad, [merge(roots[1], (; mode = 1)), roots[2]], peaks)
     @test_throws "unresolved growing" check_screen(

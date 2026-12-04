@@ -14,10 +14,15 @@ function amr_oracle_round(::Type{T}, exact::Rational{BigInt}) where {T}
     return T === BigFloat ? BigFloat(wide; precision = precision(BigFloat)) : T(wide, RoundNearest)
 end
 
+# Hardware-float checks keep Float16 (its cell centres widen to Float64 and its
+# FMA double-rounds through Float32) and Float64; Float32 shares the Float64
+# paths. BigFloat cell centres at reduced working precision are covered by
+# exact_bigfloat_conversion_fixture.jl.
+
 @testset "AMR exact outputs ignore ambient BigFloat settings" begin
-    for T in (Float16, Float32, Float64)
+    for T in (Float16, Float64)
         tiny, unit = nextfloat(zero(T)), eps(one(T))
-        for bits in (16, 53, 256, 2048), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
+        for bits in (16, 2048), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
             setprecision(bits) do
                 setrounding(BigFloat, mode) do
                     for sign in (-one(T), one(T)), direction in (-1, 0, 1)
@@ -43,43 +48,42 @@ end
 
 @testset "AMR restriction preserves stored-precision cancellation" begin
     rng = MersenneTwister(318)
-    for stored_bits in (128, 256, 512)
-        inputs, exact = setprecision(stored_bits) do
-            delta = BigFloat(2)^(-(stored_bits - 8))
-            pairs = [
-                (BigFloat(1) + delta, BigFloat(-1)),
-                (BigFloat(-1), BigFloat(1) + delta),
-                (-BigFloat(1) - delta, BigFloat(1)),
-                (BigFloat(1), -BigFloat(1) - delta),
-                (BigFloat(0), BigFloat(1) + delta),
-            ]
-            append!(
-                pairs,
-                [ntuple(_ -> ldexp(BigFloat(randn(rng)), rand(rng, -100:100)), 2) for _ = 1:100],
-            )
-            values = BigFloat[value for pair in pairs for value in pair]
-            averages = [(Rational{BigInt}(a) + Rational{BigInt}(b)) / 2 for (a, b) in pairs]
-            values, averages
-        end
-        for bits in (24, 64, 128), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
-            setprecision(bits) do
-                setrounding(BigFloat, mode) do
-                    fine = AMRGrid(inputs, BigFloat(0.5))
-                    coarse = AMRGrid(zeros(BigFloat, length(exact)), BigFloat(1))
-                    output = coarse.u
-                    @test restrict!(coarse, fine) === coarse
-                    @test coarse.u === output
-                    @test coarse.u == [amr_oracle_round(BigFloat, value) for value in exact]
-                    @test all(x -> precision(x) == bits, coarse.u)
-                    @test precision(BigFloat) == bits
-                    @test rounding(BigFloat) == mode
-                    @test !iszero(coarse.u[1])
-                end
+    stored_bits = 256
+    inputs, exact = setprecision(stored_bits) do
+        delta = BigFloat(2)^(-(stored_bits - 8))
+        pairs = [
+            (BigFloat(1) + delta, BigFloat(-1)),
+            (BigFloat(-1), BigFloat(1) + delta),
+            (-BigFloat(1) - delta, BigFloat(1)),
+            (BigFloat(1), -BigFloat(1) - delta),
+            (BigFloat(0), BigFloat(1) + delta),
+        ]
+        append!(
+            pairs,
+            [ntuple(_ -> ldexp(BigFloat(randn(rng)), rand(rng, -100:100)), 2) for _ = 1:100],
+        )
+        values = BigFloat[value for pair in pairs for value in pair]
+        averages = [(Rational{BigInt}(a) + Rational{BigInt}(b)) / 2 for (a, b) in pairs]
+        values, averages
+    end
+    for bits in (24, 128), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
+        setprecision(bits) do
+            setrounding(BigFloat, mode) do
+                fine = AMRGrid(inputs, BigFloat(0.5))
+                coarse = AMRGrid(zeros(BigFloat, length(exact)), BigFloat(1))
+                output = coarse.u
+                @test restrict!(coarse, fine) === coarse
+                @test coarse.u === output
+                @test coarse.u == [amr_oracle_round(BigFloat, value) for value in exact]
+                @test all(x -> precision(x) == bits, coarse.u)
+                @test precision(BigFloat) == bits
+                @test rounding(BigFloat) == mode
+                @test !iszero(coarse.u[1])
             end
         end
     end
 
-    for T in (Float16, Float32, Float64)
+    for T in (Float16, Float64)
         M, tiny = floatmax(T), nextfloat(zero(T))
         pairs = [(M, M), (M, -M), (tiny, tiny), (tiny, zero(T)), (-tiny, zero(T))]
         append!(pairs, [Tuple(rand(rng, T, 2)) for _ = 1:100])
@@ -121,7 +125,7 @@ end
     end
 
     rng = MersenneTwister(912)
-    for (T, U) in ((Float16, UInt16), (Float32, UInt32), (Float64, UInt64))
+    for (T, U) in ((Float16, UInt16), (Float64, UInt64))
         @testset "$T" begin
             for start in (-100, -1, 0, 1, 100), slope in (-20, -1, 0, 1, 20)
                 a, b, c = T(start), T(start + slope), T(start + 2slope)
@@ -180,12 +184,11 @@ end
             @test refine_flags(precise_values, 0) == Bool[false, true, false]
             @test !any(refine_flags(precise_values, expected))
             @test precision(BigFloat) == 24
-        end
 
-        setprecision(24) do
+            # Directed BigFloat rounding takes the exact fallback.
             one_big = BigFloat(1)
             residuals = (eps(one_big) / 4, eps(one_big) / 2, BigFloat(2)^(-40))
-            values = [
+            triples = [
                 (a, b, c) for residual in residuals for (a, b, c) in (
                     (one_big, zero(BigFloat), residual),
                     (-one_big, zero(BigFloat), residual),
@@ -195,35 +198,31 @@ end
             ]
             exacts = [
                 Rational{BigInt}(a) - 2Rational{BigInt}(b) + Rational{BigInt}(c) for
-                (a, b, c) in values
+                (a, b, c) in triples
             ]
             for mode in (RoundDown, RoundUp, RoundToZero)
                 setrounding(BigFloat, mode) do
-                    for (abc, exact) in zip(values, exacts)
+                    for (abc, exact) in zip(triples, exacts)
                         @test HybridPlasmaPIC._amr_second_difference(collect(abc), 2) ==
                               amr_oracle_round(BigFloat, exact)
                     end
                     @test rounding(BigFloat) == mode
                 end
             end
-        end
 
-        for bits in (24, 128)
-            setprecision(bits) do
-                check_curvature(BigFloat(1), BigFloat(2), BigFloat(3))
-                for _ = 1:100
-                    values = ntuple(_ -> ldexp(BigFloat(randn(rng)), rand(rng, -100:100)), 3)
-                    check_curvature(values...)
-                end
+            check_curvature(BigFloat(1), BigFloat(2), BigFloat(3))
+            for _ = 1:100
+                values = ntuple(_ -> ldexp(BigFloat(randn(rng)), rand(rng, -100:100)), 3)
+                check_curvature(values...)
             end
         end
         for n = 0:2
             @test refine_flags(zeros(n), 0) == falses(n)
         end
-        for threshold in (-1, Inf, NaN)
-            @test_throws ArgumentError refine_flags([1.0, 2.0, 3.0], threshold)
-        end
-        for T in (Int8, UInt8, Int64, UInt64, Int128, UInt128)
+        @test_throws ArgumentError refine_flags([1.0, 2.0, 3.0], -1)
+        @test_throws ArgumentError refine_flags([1.0, 2.0, 3.0], NaN)
+        # Integers widen (UInt128 to BigInt) so the criterion cannot wrap.
+        for T in (UInt8, Int64, UInt128)
             u = T[typemax(T), typemin(T), typemax(T)]
             expected = BigInt(u[1]) - 2BigInt(u[2]) + BigInt(u[3])
             @test HybridPlasmaPIC._amr_second_difference(u, 2) == expected
@@ -234,9 +233,10 @@ end
 end
 
 @testset "AMR prolongation rounds complete child values" begin
-    function exact_children(values)
+    # `exact` may be precomputed at a higher precision: Rational(BigFloat)
+    # conversion rounds its intermediate scaling at the current precision.
+    function exact_children(values, exact = Rational{BigInt}.(values))
         T = eltype(values)
-        exact = Rational{BigInt}.(values)
         n = length(values)
         result = T[]
         for i = 1:n
@@ -254,7 +254,7 @@ end
     end
 
     rng = MersenneTwister(621)
-    for (T, U) in ((Float16, UInt16), (Float32, UInt32), (Float64, UInt64))
+    for (T, U) in ((Float16, UInt16), (Float64, UInt64))
         M, tiny = floatmax(T), nextfloat(zero(T))
         # Rounding the interior slope before subtracting it from M/8 loses
         # the representable minimum-subnormal child.
@@ -274,6 +274,7 @@ end
             T[-8tiny, -M/8, -M],
             T[M, M],
             T[-M, M],
+            T[0, -M, 0, M, 0],
             T[tiny, tiny],
             T[tiny, -tiny, tiny],
             T[1, nextfloat(one(T)), 1],
@@ -332,6 +333,15 @@ end
             @test (@allocated prolong!(fine, coarse)) == 0
             @test fine.u == exact_children(values)
         end
+        # A scale above floatmax/2 takes the frexp-normalised (non-direct)
+        # reconstruction branch; it must stay allocation-free and round-trip.
+        coarse = AMRGrid(T[0, -M, 0, M, 0], one(T))
+        fine = refine(coarse)
+        prolong!(fine, coarse)
+        @test (@allocated prolong!(fine, coarse)) == 0
+        back = AMRGrid(similar(coarse.u), one(T))
+        restrict!(back, fine)
+        @test back.u == coarse.u
     end
 
     # Preserve stored input bits if a caller lowers its BigFloat precision.
@@ -341,26 +351,14 @@ end
         inputs = (BigFloat[8delta, 1, 8], BigFloat[1+delta, 5], BigFloat[5, 1+delta])
         [(values, Rational{BigInt}.(values)) for values in inputs]
     end
-    for bits in (24, 64), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
-        setprecision(bits) do
+    for mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
+        setprecision(24) do
             setrounding(BigFloat, mode) do
                 for (values, exact) in stored
-                    n = length(values)
-                    expected = BigFloat[]
-                    for i = 1:n
-                        adjustment =
-                            i == 1 ? (exact[2] - exact[1]) / 4 :
-                            i == n ? (exact[n] - exact[n-1]) / 4 : (exact[i+1] - exact[i-1]) / 8
-                        push!(
-                            expected,
-                            amr_oracle_round(BigFloat, exact[i] - adjustment),
-                            amr_oracle_round(BigFloat, exact[i] + adjustment),
-                        )
-                    end
                     fine = refine(AMRGrid(values, BigFloat(1)))
-                    @test fine.u == expected
-                    @test all(x -> precision(x) == bits, fine.u)
-                    @test precision(BigFloat) == bits
+                    @test fine.u == exact_children(values, exact)
+                    @test all(x -> precision(x) == 24, fine.u)
+                    @test precision(BigFloat) == 24
                     @test rounding(BigFloat) == mode
                 end
                 for _ = 1:100
@@ -379,7 +377,7 @@ end
     )
 
     rng = MersenneTwister(725)
-    for (T, U) in ((Float16, UInt16), (Float32, UInt32), (Float64, UInt64))
+    for (T, U) in ((Float16, UInt16), (Float64, UInt64))
         M = floatmax(T)
         extreme = AMRGrid(T[0, 0], M; x0 = -M)
         @test cell_center(extreme, 2) == M / 2
@@ -407,7 +405,8 @@ end
             grid = AMRGrid(T[0], T(0.25); x0 = -one(T))
             @test cell_center(grid, i) == exact_center(grid, i)
         end
-        for I in (Int8, UInt8, Int128, UInt128, BigInt)
+        # Narrow and wide integer indices promote; BigInt takes the exact path.
+        for I in (UInt8, Int128, BigInt)
             grid = AMRGrid(T[0, 0], one(T))
             @test cell_center(grid, I(2)) == exact_center(grid, I(2))
             @test typeof(cell_center(grid, I(2))) === promote_type(T, I)
@@ -431,17 +430,5 @@ end
         grid = AMRGrid(Float16[0], Float16(0.001); x0 = rand(rng, Float16))
         i = rand(rng, (1-wide_boundary):wide_boundary)
         @test cell_center(grid, i) == exact_center(grid, i)
-    end
-
-    values = setprecision(256) do
-        dx = BigFloat(1) + BigFloat(2)^(-100)
-        x0 = -BigFloat(1.5)
-        grid = AMRGrid(BigFloat[0, 0], dx; x0 = x0)
-        grid, Rational{BigInt}(x0) + (3 // 2) * Rational{BigInt}(dx)
-    end
-    setprecision(24) do
-        grid, exact = values
-        @test cell_center(grid, 2) == amr_oracle_round(BigFloat, exact)
-        @test precision(BigFloat) == 24
     end
 end

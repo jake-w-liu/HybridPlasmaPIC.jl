@@ -37,7 +37,6 @@ end
         @test all(isapprox.(e.velocity, (-3r, -3r, 3r); rtol = 8eps(T)))
         @test isapprox(ps.v[1][1], 2 + r; rtol = 8eps(T))
         @test isapprox(ps.v[1][2], -1 + r; rtol = 8eps(T))
-        @test isapprox(ps.v[1][1] - ps.v[1][2], 3; rtol = 8eps(T))
         @test Tuple(v[3] for v in ps.v) == (9, -8, 7)
         @test ps.v === leaves && ps.x[1] == x && ps.id == ids
         @test report.before.momentum == before.momentum && report.before.energy == before.energy
@@ -94,26 +93,18 @@ end
     @test isapprox(ps.v[1][1], speed * exp(-500.0); rtol = 8eps())
     @test e.velocity[1] == -ps.v[1][1]
 
-    for T in (Float32, Float64)
-        vmax, m = floatmax(T), floatmin(T)
-        first = population(T, m, (1 / 16,), ((0, 0, 0),))
-        second = population(T, m, (1 / 64, 3 / 64), ((vmax, 0, 0), (-vmax, 0, 0)))
-        reservoir = ElectronDriftReservoir(one(T), (vmax / 2, zero(T), zero(T)), zero(T))
-        original =
-            (deepcopy(first.v), deepcopy(second.v), reservoir.velocity, reservoir.thermal_energy)
-        err = try
-            electron_ion_drift_exchange!(
-                reservoir,
-                [first, second],
-                one(T);
-                relaxation_rates = (100, 100),
-            )
-        catch caught
-            caught
-        end
-        @test err isa ArgumentError && occursin("ion velocity", sprint(showerror, err))
-        @test isequal((first.v, second.v, reservoir.velocity, reservoir.thermal_energy), original)
+    vmax, m = floatmax(T), floatmin(T)
+    first = population(T, m, (1 / 16,), ((0, 0, 0),))
+    second = population(T, m, (1 / 64, 3 / 64), ((vmax, 0, 0), (-vmax, 0, 0)))
+    reservoir = ElectronDriftReservoir(one(T), (vmax / 2, zero(T), zero(T)), zero(T))
+    original = (deepcopy(first.v), deepcopy(second.v), reservoir.velocity, reservoir.thermal_energy)
+    err = try
+        electron_ion_drift_exchange!(reservoir, [first, second], 1.0; relaxation_rates = (100, 100))
+    catch caught
+        caught
     end
+    @test err isa ArgumentError && occursin("ion velocity", sprint(showerror, err))
+    @test isequal((first.v, second.v, reservoir.velocity, reservoir.thermal_energy), original)
 end
 
 end

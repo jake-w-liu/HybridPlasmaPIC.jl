@@ -59,6 +59,15 @@ function snapshot(st, particles)
         energy_record(st)...,
     ))
 end
+# A rejected call must leave the complete public state unchanged.
+function rejects(f, st, particles)
+    before = snapshot(st, particles)
+    @test_throws ArgumentError f()
+    @test isequal(snapshot(st, particles), before)
+end
+# Staged candidates are ordinary vectors.
+ordinary_stage(st) =
+    all(c -> all(a -> a isa Vector, H._yl_particle_arrays(c)), st._stage[].candidates)
 
 @testset "Closed Yee ordinary-store admission before publication" begin
     atomic_storage(a) = begin
@@ -70,19 +79,11 @@ end
     end
     # Copy values into ordinary arrays, without invoking an unsupported
     # wrapper's copy/deepcopy behavior or relying on its mutable identity.
-    particle_values(particles) = [
-        (
-            map(collect, p.x),
-            map(collect, p.v),
-            collect(p.weight),
-            collect(p.id),
-            collect(p.tag),
-            p.q,
-            p.m,
-        ) for p in particles
-    ]
-    for T in (Float32, Float64), Model in (YeeLongitudinalPIC, YeeElectromagneticPIC)
-        g, shape = YeeGrid((4,), (one(T),)), YeeTriangularCloud(T(0.2))
+    particle_values(particles) =
+        [(map(collect, (p.x..., p.v..., p.weight, p.id, p.tag)), p.q, p.m) for p in particles]
+    T = Float64
+    g, shape = YeeGrid((4,), (one(T),)), YeeTriangularCloud(T(0.2))
+    for Model in (YeeLongitudinalPIC, YeeElectromagneticPIC)
         source = [ParticleSet{1,T}(1; q = zero(T)) for _ = 1:2]
         source[1].x[1][1], source[2].x[1][1] = T(0.25), T(0.75)
         original = Model(g; shape)
@@ -95,34 +96,21 @@ end
             ),
             component in (:position, :weight)
 
-            firstps, secondps = ParticleSet{1,T}(1), ParticleSet{1,T}(1)
-            firstps.x[1][1], secondps.x[1][1] = T(0.125), T(0.875)
-            x = component === :position ? (wrap(secondps.x[1]),) : secondps.x
-            weight = component === :weight ? wrap(secondps.weight) : secondps.weight
-            blocked = ParticleSet{1,T}(
-                x,
-                secondps.v,
-                weight,
-                secondps.id,
-                secondps.tag,
-                secondps.q,
-                secondps.m,
-            )
+            firstps, s = ParticleSet{1,T}(1), ParticleSet{1,T}(1)
+            firstps.x[1][1], s.x[1][1] = T(0.125), T(0.875)
+            x = component === :position ? (wrap(s.x[1]),) : s.x
+            weight = component === :weight ? wrap(s.weight) : s.weight
+            blocked = ParticleSet{1,T}(x, s.v, weight, s.id, s.tag, s.q, s.m)
             destination = ParticleSet{1,T}[firstps, blocked]
             @test all(a -> a isa StridedVector, H._yl_particle_arrays(blocked))
             target = Model(g; shape)
             identities = [map(objectid, H._yl_particle_arrays(p)) for p in destination]
-            before = snapshot(target, ParticleSet{1,T}[]), particle_values(destination)
+            observed = () -> (snapshot(target, ParticleSet{1,T}[]), particle_values(destination))
+            before = observed()
             @test_throws ArgumentError init!(target, destination)
-            @test isequal(
-                (snapshot(target, ParticleSet{1,T}[]), particle_values(destination)),
-                before,
-            )
+            @test isequal(observed(), before)
             @test_throws ArgumentError H._restore_checkpoint_state!(target, destination, saved)
-            @test isequal(
-                (snapshot(target, ParticleSet{1,T}[]), particle_values(destination)),
-                before,
-            )
+            @test isequal(observed(), before)
             @test [map(objectid, H._yl_particle_arrays(p)) for p in destination] == identities
         end
     end
@@ -218,146 +206,139 @@ function reference(st, particles, dt)
 end
 
 @testset "Independent nodal path and PEC source pairing" begin
-    for T in (Float32, Float64), W in (Float32, Float64)
-        st, ps = fixture(T; width = W(0.19))
-        h, a = Q(st.g.L[1]) / 8, Q(st.shape.half_width)
-        for (x, y) in ((T(0.01), T(0.71)), (T(0.71), T(0.01)), (T(0.5), T(0.5)))
-            expected = pathnodes(x, y, st.g, a)
-            for node = 1:7
-                @test H._yee_cloud_node_path(Q(x), Q(y), node, h, a) == expected[node+1]
-            end
-        end
-        for x in T[0.001, 0.125, 0.5, 0.999]
-            E, B = gather(st.fields.E, st.fields.B, x, st)
-            actual = H._ye_gather(st.fields, x, st.g, st.shape)
-            @test actual[1] == Tuple(E)
-            @test actual[2] == Tuple(B)
-        end
-        candidate = H._yl_make_stage([ps], [ps], T).candidates
-        candidate[1].x[1] .= T[0.01, 0.81]
-        current = map(a -> zero.(a), st.last_impulse)
-        H._yee_transverse_impulse!(current, [ps], candidate, st.g, st.shape, T(0.01))
-        for c = 2:3
-            @test iszero(current[c][1]) && iszero(current[c][end])
-            for j = 2:8
-                expected = sum(
-                    Q(ps.q) *
-                    Q(ps.weight[p]) *
-                    Q(T(0.01)) *
-                    Q(candidate[1].v[c][p]) *
-                    pathnodes(ps.x[1][p], candidate[1].x[1][p], st.g, a)[j] / Q(st.g.dx[1]) for
-                    p = 1:2
-                )
-                @test O.rounded(current[c][j], expected)
-            end
-        end
-        # Whole-entry signed cancellation retains sources whose q*w would Inf.
-        sources = [ParticleSet{1,T}(1; q = q) for q in (floatmax(T), -floatmax(T), one(T))]
-        for (i, p) in enumerate(sources)
-            p.x[1] .= T(0.5)
-            p.weight .= i < 3 ? T(2) : one(T)
-            p.v[2] .= one(T)
-            p.v[3] .= -one(T)
-        end
-        candidates = H._yl_make_stage(sources, sources, T).candidates
-        H._yee_transverse_impulse!(current, sources, candidates, st.g, st.shape, T(0.01))
-        C = pathnodes(T(0.5), T(0.5), st.g, a)
+    # Float64 grid with an independent Float32 cloud width.
+    T = Float64
+    st, ps = fixture(T; width = Float32(0.19))
+    h, a = Q(st.g.L[1]) / 8, Q(st.shape.half_width)
+    for (x, y) in ((T(0.01), T(0.71)), (T(0.71), T(0.01)), (T(0.5), T(0.5)))
+        expected = pathnodes(x, y, st.g, a)
+        @test all(H._yee_cloud_node_path(Q(x), Q(y), node, h, a) == expected[node+1] for node = 1:7)
+    end
+    for x in T[0.001, 0.125, 0.999]
+        E, B = gather(st.fields.E, st.fields.B, x, st)
+        actual = H._ye_gather(st.fields, x, st.g, st.shape)
+        @test actual[1] == Tuple(E) && actual[2] == Tuple(B)
+    end
+    candidate = H._yl_make_stage([ps], [ps], T).candidates
+    candidate[1].x[1] .= T[0.01, 0.81]
+    current = map(a -> zero.(a), st.last_impulse)
+    H._yee_transverse_impulse!(current, [ps], candidate, st.g, st.shape, T(0.01))
+    for c = 2:3
+        @test iszero(current[c][1]) && iszero(current[c][end])
         for j = 2:8
-            expected = Q(T(0.01)) * C[j] / Q(st.g.dx[1])
-            @test O.rounded(current[2][j], expected)
-            @test O.rounded(current[3][j], -expected)
+            expected = sum(
+                Q(ps.q) *
+                Q(ps.weight[p]) *
+                Q(T(0.01)) *
+                Q(candidate[1].v[c][p]) *
+                pathnodes(ps.x[1][p], candidate[1].x[1][p], st.g, a)[j] / Q(st.g.dx[1]) for
+                p = 1:2
+            )
+            @test O.rounded(current[c][j], expected)
         end
+    end
+    # Whole-entry signed cancellation retains sources whose q*w would Inf.
+    sources = [ParticleSet{1,T}(1; q = q) for q in (floatmax(T), -floatmax(T), one(T))]
+    for (i, p) in enumerate(sources)
+        p.x[1] .= T(0.5)
+        p.weight .= i < 3 ? T(2) : one(T)
+        p.v[2] .= one(T)
+        p.v[3] .= -one(T)
+    end
+    candidates = H._yl_make_stage(sources, sources, T).candidates
+    H._yee_transverse_impulse!(current, sources, candidates, st.g, st.shape, T(0.01))
+    C = pathnodes(T(0.5), T(0.5), st.g, a)
+    for j = 2:8
+        expected = Q(T(0.01)) * C[j] / Q(st.g.dx[1])
+        @test O.rounded(current[2][j], expected)
+        @test O.rounded(current[3][j], -expected)
     end
 end
 
 @testset "Full 1D3V map, continuity and physical/modified diagnostics" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T; collection = true)
-        dt = T(0.005)
-        expected = reference(st, ps, dt)
-        before = snapshot(st, ps)
-        identities = map(objectid, (st.fields.E..., st.fields.B..., ps[1].x..., ps[1].v...))
-        oldK = kinetic_energy(ps)
-        oldH = energy_reference(st, ps, st.fields)
-        oldmodified = yee_modified_energy(st, dt)
-        oldcharge =
-            O.cloud_charge(ps, [copy(p.x[1]) for p in ps], 8, st.g.L[1], st.shape.half_width)
-        step!(st, ps, dt)
-        for (k, p) in enumerate(ps)
-            @test p.x[1] ≈ expected[1][k] rtol = 64eps(T) atol = 64eps(T)
-            for c = 1:3
-                @test p.v[c] ≈ expected[2][k][c] rtol = 128eps(T) atol = 128eps(T)
-            end
-        end
+    T = Float64
+    st, ps = fixture(T; collection = true)
+    dt = T(0.005)
+    expected = reference(st, ps, dt)
+    before = snapshot(st, ps)
+    identities = map(objectid, (st.fields.E..., st.fields.B..., ps[1].x..., ps[1].v...))
+    oldK = kinetic_energy(ps)
+    oldH = energy_reference(st, ps, st.fields)
+    oldmodified = yee_modified_energy(st, dt)
+    oldcharge = O.cloud_charge(ps, [copy(p.x[1]) for p in ps], 8, st.g.L[1], st.shape.half_width)
+    step!(st, ps, dt)
+    for (k, p) in enumerate(ps)
+        @test p.x[1] ≈ expected[1][k] rtol = 64eps(T) atol = 64eps(T)
         for c = 1:3
-            @test st.last_impulse[c] ≈ expected[3][c] rtol = 128eps(T) atol = 128eps(T)
-            @test st.fields.E[c] ≈ expected[4][c] rtol = 128eps(T) atol = 128eps(T)
-            @test st.fields.B[c] ≈ expected[5][c] rtol = 128eps(T) atol = 128eps(T)
+            @test p.v[c] ≈ expected[2][k][c] rtol = 128eps(T) atol = 128eps(T)
         end
-        newcharge = O.cloud_charge(ps, [p.x[1] for p in ps], 8, st.g.L[1], st.shape.half_width)
-        @test maximum(abs, newcharge - oldcharge + O.incidence(st.last_impulse[1])) <=
-              64 * Q(eps(T))
-        @test identities == map(objectid, (st.fields.E..., st.fields.B..., ps[1].x..., ps[1].v...))
-        d = yee_electromagnetic_diagnostics(st, ps)
-        @test O.rounded(
-            d.last_modified_energy_defect,
-            Q(kinetic_energy(ps)) - Q(oldK) - Q(st.last_work[]),
-        )
-        @test O.rounded(d.last_physical_energy_change, energy_reference(st, ps, st.fields) - oldH)
-        @test abs(Q(yee_modified_energy(st, dt)) - Q(oldmodified) + Q(st.last_work[])) <=
-              256 * Q(eps(T))
-        @test any(!iszero, st.last_impulse[2]) && any(!iszero, st.last_impulse[3])
-        @test !isequal(snapshot(st, ps), before)
     end
+    for c = 1:3
+        @test st.last_impulse[c] ≈ expected[3][c] rtol = 128eps(T) atol = 128eps(T)
+        @test st.fields.E[c] ≈ expected[4][c] rtol = 128eps(T) atol = 128eps(T)
+        @test st.fields.B[c] ≈ expected[5][c] rtol = 128eps(T) atol = 128eps(T)
+    end
+    newcharge = O.cloud_charge(ps, [p.x[1] for p in ps], 8, st.g.L[1], st.shape.half_width)
+    @test maximum(abs, newcharge - oldcharge + O.incidence(st.last_impulse[1])) <= 64 * Q(eps(T))
+    @test identities == map(objectid, (st.fields.E..., st.fields.B..., ps[1].x..., ps[1].v...))
+    d = yee_electromagnetic_diagnostics(st, ps)
+    @test O.rounded(
+        d.last_modified_energy_defect,
+        Q(kinetic_energy(ps)) - Q(oldK) - Q(st.last_work[]),
+    )
+    @test O.rounded(d.last_physical_energy_change, energy_reference(st, ps, st.fields) - oldH)
+    @test abs(Q(yee_modified_energy(st, dt)) - Q(oldmodified) + Q(st.last_work[])) <=
+          256 * Q(eps(T))
+    @test any(!iszero, st.last_impulse[2]) && any(!iszero, st.last_impulse[3])
+    @test !isequal(snapshot(st, ps), before)
 end
 
 @testset "Longitudinal reduction, original half duration and temporal refinement" begin
-    for T in (Float32, Float64)
-        source, _ = fixture(T)
-        empty = ParticleSet{1,T}[]
-        vacuumPIC = YeeElectromagneticPIC(source.g; shape = source.shape, c = source.c)
-        foreach(copyto!, vacuumPIC.fields.E, source.fields.E)
-        foreach(copyto!, vacuumPIC.fields.B, source.fields.B)
-        init!(vacuumPIC, empty)
-        vacuum = MaxwellVacuum(source.g; c = source.c)
-        foreach(copyto!, vacuum.fields.E, vacuumPIC.fields.E)
-        foreach(copyto!, vacuum.fields.B, vacuumPIC.fields.B)
-        step!(vacuumPIC, empty, T(0.005))
-        step_maxwell!(vacuum, T(0.005))
-        @test isequal(vacuumPIC.fields.E, vacuum.fields.E)
-        @test isequal(vacuumPIC.fields.B, vacuum.fields.B)
-        st, ps = fixture(T; transverse = false)
-        longitudinal = YeeLongitudinalPIC(
-            st.g;
-            shape = st.shape,
-            background_charge = st.background_charge,
-            left_plate_charge = st.left_plate_charge,
-        )
-        other = deepcopy(ps)
-        init!(longitudinal, other)
-        for _ = 1:2
-            step!(st, ps, T(0.005))
-            step!(longitudinal, other, T(0.005))
-            @test isequal(st.fields.E, longitudinal.fields.E)
-            @test isequal(st.fields.B, longitudinal.fields.B)
-            @test isequal(ps.x, other.x) && isequal(ps.v, other.v)
-        end
-        # Odd subnormal half duration, with an unrepresentable q/m rescued by
-        # its original field/duration factors. Tracers do not perturb fields.
-        m = floatmin(T)
-        tracer = ParticleSet{1,T}(1; q = ldexp(one(T), -exponent(m)), m = m)
-        tracer.x[1] .= T(0.25)
-        tracer.weight .= zero(T)
-        thin = YeeElectromagneticPIC(
-            YeeGrid((2,), (one(T),));
-            shape = YeeTriangularCloud(T(0.125)),
-            left_plate_charge = m,
-        )
-        init!(thin, tracer)
-        tau = nextfloat(zero(T))
-        step!(thin, tracer, tau)
-        @test O.rounded(tracer.v[1][1], Q(tau) * Q(tracer.q))
+    T = Float64
+    source, _ = fixture(T)
+    empty = ParticleSet{1,T}[]
+    vacuumPIC = YeeElectromagneticPIC(source.g; shape = source.shape, c = source.c)
+    foreach(copyto!, vacuumPIC.fields.E, source.fields.E)
+    foreach(copyto!, vacuumPIC.fields.B, source.fields.B)
+    init!(vacuumPIC, empty)
+    vacuum = MaxwellVacuum(source.g; c = source.c)
+    foreach(copyto!, vacuum.fields.E, vacuumPIC.fields.E)
+    foreach(copyto!, vacuum.fields.B, vacuumPIC.fields.B)
+    step!(vacuumPIC, empty, T(0.005))
+    step_maxwell!(vacuum, T(0.005))
+    @test isequal(vacuumPIC.fields.E, vacuum.fields.E)
+    @test isequal(vacuumPIC.fields.B, vacuum.fields.B)
+    st, ps = fixture(T; transverse = false)
+    longitudinal = YeeLongitudinalPIC(
+        st.g;
+        shape = st.shape,
+        background_charge = st.background_charge,
+        left_plate_charge = st.left_plate_charge,
+    )
+    other = deepcopy(ps)
+    init!(longitudinal, other)
+    for _ = 1:2
+        step!(st, ps, T(0.005))
+        step!(longitudinal, other, T(0.005))
+        @test isequal(st.fields.E, longitudinal.fields.E)
+        @test isequal(st.fields.B, longitudinal.fields.B)
+        @test isequal(ps.x, other.x) && isequal(ps.v, other.v)
     end
+    # Odd subnormal half duration, with an unrepresentable q/m rescued by
+    # its original field/duration factors. Tracers do not perturb fields.
+    m = floatmin(T)
+    tracer = ParticleSet{1,T}(1; q = ldexp(one(T), -exponent(m)), m = m)
+    tracer.x[1] .= T(0.25)
+    tracer.weight .= zero(T)
+    thin = YeeElectromagneticPIC(
+        YeeGrid((2,), (one(T),));
+        shape = YeeTriangularCloud(T(0.125)),
+        left_plate_charge = m,
+    )
+    init!(thin, tracer)
+    tau = nextfloat(zero(T))
+    step!(thin, tracer, tau)
+    @test O.rounded(tracer.v[1][1], Q(tau) * Q(tracer.q))
     # Coupled, nonzero transverse evolution: compare common integer times at
     # successive refinements. No assumed exactly conserved discrete energy.
     function final(h)
@@ -375,33 +356,32 @@ end
 end
 
 @testset "Actual coupled transverse rest map" begin
-    for T in (Float32, Float64)
-        g = YeeGrid((4,), (one(T),))
-        st = YeeElectromagneticPIC(g; shape = YeeTriangularCloud(T(0.17)), c = T(0.7))
-        particles = [ParticleSet{1,T}(1; q = q) for q in (one(T), -one(T))]
-        for p in particles
-            p.x[1] .= T(0.5)
-            p.weight .= T(0.02)
-        end
-        amplitude = T === Float32 ? T(0.001) : T(0.00001)
-        st.fields.E[2][2:4] .= amplitude .* T[1, 0.5, -0.3]
-        init!(st, particles)
-        delta = Q(g.dx[1])
-        D = zeros(Q, 4, 3)
-        for edge = 1:4, node = 1:3
-            D[edge, node] = ((node == edge ? 1 : 0) - (node == edge - 1 ? 1 : 0)) / delta
-        end
-        C = O.cloud_nodes(T(0.5), 4, one(T), st.shape.half_width)[2:4]
-        plasma = sum(Q(p.q)^2 * Q(p.weight[1]) / Q(p.m) for p in particles) / delta
-        A = Q(st.c)^2 * (D' * D) + plasma * (C * C')
-        dt = T(0.02)
-        initial = Q.(st.fields.E[2][2:4])
-        expected = initial - Q(dt)^2 / 2 .* (A * initial)
-        @test Q(dt)^2 * maximum(eigvals(Symmetric(Float64.(A)))) < 4
-        step!(st, particles, dt)
-        @test st.fields.E[2][2:4] ≈ T.(expected) rtol = 64eps(T) atol = 64eps(T) * amplitude
-        @test any(!iszero, st.fields.B[3]) && any(!iszero, particles[1].v[2])
+    T = Float64
+    g = YeeGrid((4,), (one(T),))
+    st = YeeElectromagneticPIC(g; shape = YeeTriangularCloud(T(0.17)), c = T(0.7))
+    particles = [ParticleSet{1,T}(1; q = q) for q in (one(T), -one(T))]
+    for p in particles
+        p.x[1] .= T(0.5)
+        p.weight .= T(0.02)
     end
+    amplitude = T(0.00001)
+    st.fields.E[2][2:4] .= amplitude .* T[1, 0.5, -0.3]
+    init!(st, particles)
+    delta = Q(g.dx[1])
+    D = zeros(Q, 4, 3)
+    for edge = 1:4, node = 1:3
+        D[edge, node] = ((node == edge ? 1 : 0) - (node == edge - 1 ? 1 : 0)) / delta
+    end
+    C = O.cloud_nodes(T(0.5), 4, one(T), st.shape.half_width)[2:4]
+    plasma = sum(Q(p.q)^2 * Q(p.weight[1]) / Q(p.m) for p in particles) / delta
+    A = Q(st.c)^2 * (D' * D) + plasma * (C * C')
+    dt = T(0.02)
+    initial = Q.(st.fields.E[2][2:4])
+    expected = initial - Q(dt)^2 / 2 .* (A * initial)
+    @test Q(dt)^2 * maximum(eigvals(Symmetric(Float64.(A)))) < 4
+    step!(st, particles, dt)
+    @test st.fields.E[2][2:4] ≈ T.(expected) rtol = 64eps(T) atol = 64eps(T) * amplitude
+    @test any(!iszero, st.fields.B[3]) && any(!iszero, particles[1].v[2])
 end
 
 @testset "Original geometry through both coupled electric maps" begin
@@ -409,6 +389,7 @@ end
     eta = nextfloat(zero(T))
     # Zero-weight tracers isolate the force lifecycle: fields/current remain
     # unchanged, but both rounded velocity stages and the stored drift matter.
+    # Underflow has an overflowing q/m and overflow an underflowing q/m.
     cases = (
         (
             name = :underflow,
@@ -506,7 +487,8 @@ end
 end
 
 @testset "Final rational half-kick overflow rolls back and permits retry" begin
-    for T in (Float32, Float64), Model in (YeeLongitudinalPIC, YeeElectromagneticPIC)
+    T = Float64
+    for Model in (YeeLongitudinalPIC, YeeElectromagneticPIC)
         g = YeeGrid((2,), (one(T),))
         ps = ParticleSet{1,T}(1; q = ldexp(one(T), -exponent(floatmin(T))), m = floatmin(T))
         ps.x[1][1], ps.v[1][1], ps.weight[1] = T(0.5), prevfloat(floatmax(T)), zero(T)
@@ -539,75 +521,63 @@ end
 end
 
 @testset "Admission and late failure preserve public state" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T)
+    T = Float64
+    st, ps = fixture(T)
+    rejects(() -> step!(st, ps, maxwell_cfl(st)), st, ps)
+    candidate = st._candidate
+    aliasfields = YeeFields{1,T}((st.fields.E[1], candidate.E[2], candidate.E[3]), candidate.B)
+    aliased = replace_field(st, :_candidate, aliasfields)
+    rejects(() -> step!(aliased, ps, T(0.001)), st, ps)
+    # Source mutation requires explicit reinitialization.
+    weight = ps.weight[1]
+    ps.weight[1] = nextfloat(weight)
+    rejects(() -> step!(st, ps, T(0.001)), st, ps)
+    ps.weight[1] = weight
+    # Combined rest boundary: independent vacuum and plasma checks both
+    # pass, while their composed sum fails before publication.
+    tau = T(0.9) * maxwell_cfl(st)
+    old = copy(ps.weight)
+    ps.weight .*= T(1000)
+    init!(st, ps)
+    energy = H._ye_physical_energy(st, (ps,), st.fields)
+    plasma = sum(Q(ps.q)^2 * Q(w) / Q(ps.m) for w in ps.weight) / Q(st.g.dx[1])
+    vacuum = 4 * Q(st.c)^2 / Q(st.g.dx[1])^2
+    @test Q(tau)^2 * plasma < 4 && Q(tau)^2 * vacuum < 4
+    @test Q(tau)^2 * (plasma + vacuum) > 4
+    @test_throws ArgumentError H._ye_admit_step(st, (ps,), tau, energy)
+    ps.weight .= old
+    # Full-speed tube catches transverse motion although vx=0; this is a
+    # physical exclusion guard, independently of the stored straight path.
+    ps.v[1] .= zero(T)
+    ps.v[2] .= T(100)
+    init!(st, ps)
+    rejects(() -> step!(st, ps, T(0.01)), st, ps)
+    # An invalid last diagnostic is reached after staging even for q=0;
+    # physical energy itself need not round finite for tube construction.
+    tracer = ParticleSet{1,T}(1; q = zero(T))
+    tracer.x[1] .= T(0.5)
+    tracer.v[2] .= ldexp(one(T), 600)
+    late = YeeElectromagneticPIC(st.g; shape = st.shape)
+    init!(late, tracer)
+    rejects(() -> step!(late, tracer, ldexp(one(T), -620)), late, tracer)
+    for (mode, flush) in ((RoundDown, false), (RoundNearest, true))
+        saved = Base.Rounding.rounding_raw(Float64), get_zero_subnormals()
         before = snapshot(st, ps)
-        @test_throws ArgumentError step!(st, ps, maxwell_cfl(st))
-        @test isequal(snapshot(st, ps), before)
-        aliasfields = YeeFields{1,T}(
-            (st.fields.E[1], st._candidate.E[2], st._candidate.E[3]),
-            st._candidate.B,
-        )
-        aliased = replace_field(st, :_candidate, aliasfields)
-        @test_throws ArgumentError step!(aliased, ps, T(0.001))
-        @test isequal(snapshot(st, ps), before)
-        # Source mutation requires explicit reinitialization.
-        ps.weight[1] = nextfloat(ps.weight[1])
-        invalid = snapshot(st, ps)
-        @test_throws ArgumentError step!(st, ps, T(0.001))
-        @test isequal(snapshot(st, ps), invalid)
-        ps.weight[1] = before[1][1][3][1]
-        # Combined rest boundary: independent vacuum and plasma checks both
-        # pass, while their composed sum fails before publication.
-        tau = T(0.9) * maxwell_cfl(st)
-        old = copy(ps.weight)
-        ps.weight .*= T(1000)
-        init!(st, ps)
-        energy = H._ye_physical_energy(st, (ps,), st.fields)
-        plasma = sum(Q(ps.q)^2 * Q(w) / Q(ps.m) for w in ps.weight) / Q(st.g.dx[1])
-        vacuum = 4 * Q(st.c)^2 / Q(st.g.dx[1])^2
-        @test Q(tau)^2 * plasma < 4 && Q(tau)^2 * vacuum < 4
-        @test Q(tau)^2 * (plasma + vacuum) > 4
-        @test_throws ArgumentError H._ye_admit_step(st, (ps,), tau, energy)
-        ps.weight .= old
-        init!(st, ps)
-        # Full-speed tube catches transverse motion although vx=0; this is a
-        # physical exclusion guard, independently of the stored straight path.
-        ps.v[1] .= zero(T)
-        ps.v[2] .= T(100)
-        init!(st, ps)
-        before = snapshot(st, ps)
-        @test_throws ArgumentError step!(st, ps, T(0.01))
-        @test isequal(snapshot(st, ps), before)
-        # An invalid last diagnostic is reached after staging even for q=0;
-        # physical energy itself need not round finite for tube construction.
-        large = T === Float32 ? 80 : 600
-        tracer = ParticleSet{1,T}(1; q = zero(T))
-        tracer.x[1] .= T(0.5)
-        tracer.v[2] .= ldexp(one(T), large)
-        late = YeeElectromagneticPIC(st.g; shape = st.shape)
-        init!(late, tracer)
-        before = snapshot(late, tracer)
-        @test_throws ArgumentError step!(late, tracer, ldexp(one(T), -large - 20))
-        @test isequal(snapshot(late, tracer), before)
-        for (mode, flush) in ((RoundDown, false), (RoundNearest, true))
-            saved = Base.Rounding.rounding_raw(Float64), get_zero_subnormals()
-            before = snapshot(st, ps)
-            try
-                Base.Rounding.setrounding_raw(Float64, Base.Rounding.to_fenv(mode))
-                Base.set_zero_subnormals(flush)
-                @test_throws ArgumentError step!(st, ps, T(0.001))
-            finally
-                Base.Rounding.setrounding_raw(Float64, saved[1])
-                Base.set_zero_subnormals(saved[2])
-            end
-            @test isequal(snapshot(st, ps), before)
+        try
+            Base.Rounding.setrounding_raw(Float64, Base.Rounding.to_fenv(mode))
+            Base.set_zero_subnormals(flush)
+            @test_throws ArgumentError step!(st, ps, T(0.001))
+        finally
+            Base.Rounding.setrounding_raw(Float64, saved[1])
+            Base.set_zero_subnormals(saved[2])
         end
+        @test isequal(snapshot(st, ps), before)
     end
 end
 
 @testset "Electromagnetic checkpoint/archive and concrete compiler contracts" begin
-    for T in (Float32, Float64), collection in (false, true)
+    # One round trip per particle layout; the two precisions cover both IEEE bit records.
+    for (T, collection) in ((Float32, false), (Float64, true))
         st, ps = fixture(T; collection)
         step!(st, ps, T(0.002))
         # Preserve actual history that rebuilding/projecting would erase.
@@ -623,13 +593,13 @@ end
             @test saved.force_policy_version === 1
             @test isequal(saved, load_archive(archive).state)
             restored, _ = fixture(T; collection)
-            viewof(::Type{A}, n) where {A} = view(zeros(A, 2n), 1:2:2n)
+            viewof(::Type{A}) where {A} = view(zeros(A, 4), 1:2:4)
             viewed = ParticleSet{1,T}(
-                (viewof(T, 2),),
-                ntuple(_ -> viewof(T, 2), 3),
-                viewof(T, 2),
-                viewof(UInt64, 2),
-                viewof(UInt32, 2),
+                (viewof(T),),
+                ntuple(_ -> viewof(T), 3),
+                viewof(T),
+                viewof(UInt64),
+                viewof(UInt32),
                 zero(T),
                 one(T),
             )
@@ -640,10 +610,7 @@ end
             @test isequal(snapshot(restored, other), snapshot(st, ps))
             @test ids == map(objectid, (restored.fields.E..., restored.fields.B...))
             @test all(pair -> pair[1] === pair[2], zip(particleids, H._yl_particle_arrays(viewed)))
-            @test all(
-                candidate -> all(a -> a isa Vector, H._yl_particle_arrays(candidate)),
-                restored._stage[].candidates,
-            )
+            @test ordinary_stage(restored)
             @test all(
                 pair -> !Base.mightalias(pair...),
                 zip(
@@ -662,57 +629,44 @@ end
                 pair -> pair[1] === pair[2],
                 zip(ordinaryids, H._yl_particle_arrays(ordinary)),
             )
-            @test all(
-                candidate -> all(a -> a isa Vector, H._yl_particle_arrays(candidate)),
-                fresh._stage[].candidates,
-            )
+            @test ordinary_stage(fresh)
+            # Electromagnetic-specific corruptions; the shared closed-Yee
+            # policy, shape-bit and layout checks are covered by the
+            # longitudinal schema test.
+            twice = (saved.fields.B[1], saved.fields.B[2], saved.fields.B[2])
             for bad in (
                 merge(saved, (schema_version = 1,)),
                 merge(saved, (c = nextfloat(saved.c),)),
-                merge(saved, (force_policy = :rounded_gather,)),
                 merge(saved, (force_policy_version = 2,)),
-                merge(saved, (force_policy_version = true,)),
-                merge(saved, (force_policy_version = UInt(1),)),
-                (; (key => value for (key, value) in pairs(saved) if key !== :force_policy)...),
                 merge(saved, (last_physical_energy_change = T(Inf),)),
                 merge(saved, (right_plate_charge = saved.right_plate_charge + 1,)),
                 merge(saved, (c_type = T === Float32 ? Float64 : Float32,)),
                 merge(saved, (current_policy_version = 2,)),
-                merge(
-                    saved,
-                    (shape_width_bits = saved.shape_width_bits + one(saved.shape_width_bits),),
-                ),
                 merge(saved, (last_dt = maxwell_cfl(restored),)),
-                merge(saved, (particle_layout = collection ? :scalar : :collection,)),
-                merge(
-                    saved,
-                    (
-                        fields = (
-                            E = saved.fields.E,
-                            B = (saved.fields.B[1], saved.fields.B[2], saved.fields.B[2]),
-                        ),
-                    ),
-                ),
+                merge(saved, (fields = (E = saved.fields.E, B = twice),)),
             )
-                before = snapshot(restored, other)
-                @test_throws ArgumentError H._restore_checkpoint_state!(restored, other, bad)
-                @test isequal(snapshot(restored, other), before)
+                rejects(() -> H._restore_checkpoint_state!(restored, other, bad), restored, other)
             end
             step!(st, ps, T(0.002))
             step!(restored, other, T(0.002))
             @test isequal(snapshot(restored, other), snapshot(st, ps))
         end
-        P = typeof(ps)
-        for (f, args) in (
-            (init!, Tuple{typeof(st),P}),
-            (step!, Tuple{typeof(st),P,T}),
-            (H._checkpoint_state, Tuple{typeof(st),P}),
-        )
-            report = JET.report_call(f, args; sourceinfo = :full, stacktrace_types_limit = 0)
-            if !isempty(JET.get_reports(report))
-                show(IOContext(stdout, :limit => false), MIME"text/plain"(), report)
+        # JET covers both particle layouts at each precision, keeping all
+        # four (T, layout) compiler contracts despite the reduced round trips.
+        # The state type does not depend on the layout (built before init!).
+        single = typeof(first(pops(ps)))
+        for P in (single, Vector{single})
+            for (f, args) in (
+                (init!, Tuple{typeof(st),P}),
+                (step!, Tuple{typeof(st),P,T}),
+                (H._checkpoint_state, Tuple{typeof(st),P}),
+            )
+                report = JET.report_call(f, args; sourceinfo = :full, stacktrace_types_limit = 0)
+                if !isempty(JET.get_reports(report))
+                    show(IOContext(stdout, :limit => false), MIME"text/plain"(), report)
+                end
+                @test isempty(JET.get_reports(report))
             end
-            @test isempty(JET.get_reports(report))
         end
     end
 end

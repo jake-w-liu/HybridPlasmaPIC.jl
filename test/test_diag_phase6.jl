@@ -1,12 +1,12 @@
-# Phase-6 diagnostics: conserved totals, J·E work, anisotropic temperatures,
-# distributions, spectra, pressure–strain, shock front — vs analytic/loaded.
+# Phase-6 diagnostics: conserved totals, J·E work, distributions, spectra,
+# pressure–strain, shock front — vs analytic/loaded. Anisotropic temperatures
+# (temperatures_par_perp) are checked with the bi-Maxwellian in test_diagnostics.jl.
 
 using HybridPlasmaPIC, Test, Random, Statistics, LinearAlgebra
 
 @testset "total momentum" begin
-    T = Float64
     N = 10_000
-    ps = ParticleSet{1,T}(N; m = 2.0)
+    ps = ParticleSet{1,Float64}(N; m = 2.0)
     rng = MersenneTwister(1)
     load_maxwellian!(ps, rng, (0.3, -0.1, 0.2), (0.5, 0.5, 0.5))
     p = total_momentum(ps)
@@ -15,7 +15,6 @@ using HybridPlasmaPIC, Test, Random, Statistics, LinearAlgebra
 end
 
 @testset "electric work ∫J·E" begin
-    T = Float64
     n = (8, 8)
     g = FourierGrid(n, (1.0, 1.0))
     J = (fill(2.0, n), fill(-1.0, n), fill(0.5, n))
@@ -53,55 +52,26 @@ end
     @test_throws DimensionMismatch pressure_strain(ntuple(_ -> ones(T, 2, 4), 6), B, g2)
 end
 
-@testset "parallel/perp temperatures (bi-Maxwellian, B=ẑ)" begin
-    T = Float64
-    n = 16
-    L = 2π
-    g = FourierGrid((n,), (L,))
-    nppc = 3000
-    N = nppc * n
-    ps = ParticleSet{1,T}(N)
-    load_uniform!(ps, MersenneTwister(1), (0.0,), (L,))
-    set_density_weight!(ps, 1.0, g)
-    Tx, Ty, Tz = 0.8, 0.4, 1.5
-    load_maxwellian!(ps, MersenneTwister(2), (0.0, 0.0, 0.0), (sqrt(Tx), sqrt(Ty), sqrt(Tz)))
-    P = ntuple(_ -> zeros(T, n), 6)
-    pressure_tensor!(P, ps, g, CIC())
-    nb = zeros(T, n)
-    density!(nb, ps, g, CIC())
-    B = (zeros(T, n), zeros(T, n), ones(T, n))      # B along z
-    Tpar, Tperp = temperatures_par_perp(P, nb, B)
-    @test isapprox(mean(Tpar), Tz; rtol = 0.06)            # T∥ = T_z
-    @test isapprox(mean(Tperp), (Tx + Ty) / 2; rtol = 0.06) # T⊥ = (T_x+T_y)/2
-    @test_throws ArgumentError temperatures_par_perp(P, nb, B; nfloor = 0.0)
-    @test_throws ArgumentError temperatures_par_perp(P, nb, B; nfloor = -1.0)
-    @test_throws ArgumentError temperatures_par_perp(P, nb, B; nfloor = NaN)
-    @test_throws ArgumentError temperatures_par_perp(P, nb, B; nfloor = Inf)
-end
-
 @testset "velocity + phase-space histograms" begin
-    T = Float64
     N = 50_000
-    ps = ParticleSet{1,T}(N)
+    ps = ParticleSet{1,Float64}(N)
     load_uniform!(ps, MersenneTwister(1), (0.0,), (1.0,))
     load_maxwellian!(ps, MersenneTwister(2), (0.5, 0.0, 0.0), (1.0, 1.0, 1.0))
     ps.weight .= 1.0
     c, counts = velocity_histogram(ps, 1; nbins = 80, vmin = -6, vmax = 7)
     @test isapprox(sum(counts), N; rtol = 0.02)            # captures ~all weight
     @test abs(c[argmax(counts)] - 0.5) < 0.3               # peak near drift
-    @test_throws ArgumentError velocity_histogram(ps, 1; nbins = 0)
-    @test_throws ArgumentError velocity_histogram(ps, 1; nbins = -1)
     xc, vc, h =
         phase_space_histogram(ps, 1, 1; nx = 32, nv = 32, xmin = 0, xmax = 1, vmin = -6, vmax = 7)
     @test isapprox(sum(h), N; rtol = 0.02)
-    @test_throws ArgumentError phase_space_histogram(ps, 1, 1; nx = 0, nv = 32)
-    @test_throws ArgumentError phase_space_histogram(ps, 1, 1; nx = 32, nv = 0)
-    @test_throws ArgumentError phase_space_histogram(ps, 1, 1; nx = -1, nv = 32)
-    @test_throws ArgumentError phase_space_histogram(ps, 1, 1; nx = 32, nv = -1)
+    for bad in (0, -1)
+        @test_throws ArgumentError velocity_histogram(ps, 1; nbins = bad)
+        @test_throws ArgumentError phase_space_histogram(ps, 1, 1; nx = bad, nv = 32)
+        @test_throws ArgumentError phase_space_histogram(ps, 1, 1; nx = 32, nv = bad)
+    end
 end
 
 @testset "power spectrum (single mode)" begin
-    T = Float64
     n = 64
     L = 2π
     g = FourierGrid((n,), (L,))
@@ -148,8 +118,6 @@ end
     @test_throws ArgumentError shock_front(T[1.0], T[2.0])
     @test_throws DimensionMismatch shock_front([1.0, 2.0], [0.0])
     @test_throws ArgumentError shock_front([1.0, NaN], [0.0, 1.0])
-    @test_throws ArgumentError shock_front([1.0, Inf], [0.0, 1.0])
-    @test_throws ArgumentError shock_front([1.0, 2.0], [0.0, NaN])
     @test_throws ArgumentError shock_front([1.0, 2.0], [0.0, Inf])
     @test_throws ArgumentError shock_front([1.0, 2.0], [0.0, 0.0])
     @test_throws ArgumentError shock_front([1.0, 2.0], [1.0, 0.0])

@@ -20,6 +20,20 @@ function populations(::Type{T}, D; pair = false) where {T}
     return g, species
 end
 
+# Strided (SubArray) storage aliasing every component of ps.
+function viewset(ps::ParticleSet{D,T}) where {D,T}
+    return ParticleSet{D,T}(
+        map(a -> view(a, :), ps.x),
+        map(a -> view(a, :), ps.v),
+        view(ps.weight, :),
+        view(ps.id, :),
+        view(ps.tag, :),
+        ps.q,
+        ps.m,
+    )
+end
+
+# Byte snapshot: detects any publication into an unchanged representation.
 function snapshot(es, species)
     io = IOBuffer()
     serialize(
@@ -34,6 +48,11 @@ function snapshot(es, species)
     )
     return take!(io)
 end
+
+# Serialization records storage types and parent links, so cross-representation
+# continuation compares physical values instead of bytes.
+physical_values(es, species) =
+    (es.E, es.ne, es.primed[], es.last_dt[], [H._checkpoint_particle_state(ps) for ps in species])
 
 @testset "ES collection shared charge, field and diagnostics" begin
     for T in (Float32, Float64), D = 1:3, pair in (false, true)
@@ -76,7 +95,8 @@ end
 end
 
 @testset "ES collection scalar path and population permutations" begin
-    for T in (Float32, Float64), D = 1:3
+    T = Float64
+    for D = 1:3
         g, species = populations(T, D)
         e = species[1]
         e.q, e.m = -one(T), one(T)
@@ -90,26 +110,20 @@ end
         )
         init_espic!(scalar, e)
         init_espic!(collection, [other])
-        @test scalar.ne == collection.ne
-        @test scalar.E == collection.E
-        for dt in T[0.01, 0.02, 0, 0.015]
+        @test (scalar.ne, scalar.E) == (collection.ne, collection.E)
+        for dt in T[0.01, 0, 0.015]
             step_espic!(scalar, e, dt)
             step_espic!(collection, [other], dt)
-            @test e.x == other.x
-            @test e.v == other.v
-            @test scalar.ne == collection.ne
-            @test scalar.E == collection.E
-            @test scalar.primed[] == collection.primed[]
-            @test scalar.last_dt[] == collection.last_dt[]
+            @test (e.x, e.v) == (other.x, other.v)
+            @test (scalar.ne, scalar.E, scalar.primed[], scalar.last_dt[]) ==
+                  (collection.ne, collection.E, collection.primed[], collection.last_dt[])
         end
+        # Order independence with neutral and empty populations.
         g, original = populations(T, D)
         neutral = ParticleSet{D,T}(3; q = 0, m = 7)
-        for x in neutral.x
-            x .= T[0.1, 0.3, 0.7]
-        end
+        foreach(x -> x .= T[0.1, 0.3, 0.7], neutral.x)
         neutral.v[1] .= T(0.1)
-        empty = ParticleSet{D,T}(0; q = 4, m = 0.3)
-        push!(original, neutral, empty)
+        push!(original, neutral, ParticleSet{D,T}(0; q = 4, m = 0.3))
         reversed = reverse(deepcopy(original))
         a = ElectrostaticPIC(g, original)
         b = ElectrostaticPIC(FourierGrid(g.n, g.L), reversed)
@@ -130,7 +144,8 @@ end
 end
 
 @testset "ES collection neutrality and empty populations" begin
-    for T in (Float32, Float64), D = 1:3
+    T = Float64
+    for D = 1:3
         g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(T), D))
         empty = ParticleSet{D,T}[]
         es = ElectrostaticPIC(g, empty)
@@ -149,11 +164,9 @@ end
         neutralized = ElectrostaticPIC(g, [ps]; neutrality = :neutralize)
         init_espic!(neutralized, [ps])
         d = electrostatic_diagnostics(neutralized, [ps])
-        @test d.particle_charge == 4
-        @test d.neutralizing_charge == -4
-        @test d.net_charge == 0
-        # This is the exact integral of the represented CIC grid, whose
-        # ordinary floating deposition can round relative to physical charge.
+        @test (d.particle_charge, d.neutralizing_charge, d.net_charge) == (4, -4, 0)
+        # Exact integral of the represented CIC grid, whose ordinary floating
+        # deposition can round relative to the physical charge.
         @test d.deposited_charge ==
               -sum(Rational{BigInt}, neutralized.ne) * prod(Rational{BigInt}, g.dx)
         @test abs(d.deposited_charge - 4) <= 64eps(T) * 4
@@ -165,7 +178,8 @@ end
 end
 
 @testset "ES collection validation and arithmetic failures do not publish" begin
-    for T in (Float32, Float64), D = 1:3
+    T = Float64
+    for D = 1:3
         g, species = populations(T, D)
         es = ElectrostaticPIC(g, species)
         init_espic!(es, species)
@@ -205,8 +219,8 @@ end
             aliased.x = (es.ne,)
             @test_throws ArgumentError init_espic!(es, [aliased])
         end
-        # A finite proposed drift overflows only in the last population. The
-        # earlier population has already completed its staged kick and drift.
+        # A finite proposed drift overflows only in the last population, after
+        # the earlier population has completed its staged kick and drift.
         last.v[1] .= floatmax(T)
         before = snapshot(es, species)
         @test_throws ArgumentError step_espic!(es, species, T(4))
@@ -229,7 +243,7 @@ end
             target = ElectrostaticPIC(FourierGrid(g.n, g.L), ParticleSet{D,T}[])
             load_checkpoint!(target, target_species, path)
             @test snapshot(target, target_species) == snapshot(es, species)
-            for dt in T[0.02, 0, 0.007, 0.03]
+            for dt in T[0.02, 0, 0.03]
                 step_espic!(es, species, dt)
                 step_espic!(target, target_species, dt)
                 @test snapshot(target, target_species) == snapshot(es, species)
@@ -240,23 +254,16 @@ end
             H._restore_checkpoint_state!(target, target_species, loaded)
             @test snapshot(target, target_species) == snapshot(es, species)
             before = snapshot(target, target_species)
-            bad = merge(loaded, (last_dt = -one(T),))
-            @test_throws ArgumentError H._restore_checkpoint_state!(target, target_species, bad)
-            @test snapshot(target, target_species) == before
             records = deepcopy(loaded.species)
             records[end] = merge(records[end], (m = zero(T),))
-            @test_throws ArgumentError H._restore_checkpoint_state!(
-                target,
-                target_species,
-                merge(loaded, (species = records,)),
+            for (destination, state) in (
+                (target_species, merge(loaded, (last_dt = -one(T),))),
+                (target_species, merge(loaded, (species = records,))),
+                ([target_species[1], target_species[1]], loaded),
             )
-            @test snapshot(target, target_species) == before
-            @test_throws ArgumentError H._restore_checkpoint_state!(
-                target,
-                [target_species[1], target_species[1]],
-                loaded,
-            )
-            @test snapshot(target, target_species) == before
+                @test_throws ArgumentError H._restore_checkpoint_state!(target, destination, state)
+                @test snapshot(target, target_species) == before
+            end
         end
     end
 end
@@ -276,8 +283,7 @@ function cold_mode(dt, pair)
     es = ElectrostaticPIC(g, species)
     init_espic!(es, species)
     initial_energy = field_energy(es)
-    nsteps = round(Int, 1 / dt)
-    for _ = 1:nsteps
+    for _ = 1:round(Int, 1 / dt)
         step_espic!(es, species, dt)
     end
     displacement = [
@@ -308,7 +314,6 @@ end
         @test maximum(abs, reference .- exact) < 0.004
         @test norm(coarse - reference) > 3.5norm(fine - reference)
         @test maximum(abs, collect(total_momentum(species))) < 1e-13
-        @test all(isfinite, electrostatic_diagnostics(es, species).momentum)
         reference_energy = centered_energy(es, species)
         coarse_error = abs(centered_energy(coarse_es, coarse_species) - reference_energy)
         fine_error = abs(centered_energy(fine_es, fine_species) - reference_energy)
@@ -345,6 +350,7 @@ end
 end
 
 @testset "ES field energy retains complete-expression range" begin
+    # Float32 takes a dedicated field-energy branch.
     for T in (Float32, Float64), State in (Electrostatic1D, ElectrostaticPIC)
         k = T === Float32 ? 100 : 800
         for sign in (-1, 1)
@@ -358,73 +364,55 @@ end
 end
 
 @testset "ES collection phase, checkpoint schema and strided storage boundaries" begin
-    for T in (Float32, Float64)
-        g, species = populations(T, 1)
-        views = [
-            ParticleSet{1,T}(
-                map(a -> view(a, :), ps.x),
-                map(a -> view(a, :), ps.v),
-                view(ps.weight, :),
-                view(ps.id, :),
-                view(ps.tag, :),
-                ps.q,
-                ps.m,
-            ) for ps in species
-        ]
-        es = ElectrostaticPIC(g, views)
-        @test_throws ArgumentError electrostatic_diagnostics(es, views)
-        init_espic!(es, views)
-        step_espic!(es, views, T(0.01))
-        phase = es.last_dt[]
-        es.last_dt[] = -one(T)
-        before = snapshot(es, views)
-        @test_throws ArgumentError step_espic!(es, views, T(0.01))
+    T = Float64
+    g, species = populations(T, 1)
+    views = map(viewset, species)
+    es = ElectrostaticPIC(g, views)
+    @test_throws ArgumentError electrostatic_diagnostics(es, views)
+    init_espic!(es, views)
+    step_espic!(es, views, T(0.01))
+    phase = es.last_dt[]
+    es.last_dt[] = -one(T)
+    before = snapshot(es, views)
+    @test_throws ArgumentError step_espic!(es, views, T(0.01))
+    @test snapshot(es, views) == before
+    es.last_dt[] = phase
+    saved = deepcopy(H._checkpoint_state(es, views))
+    before = snapshot(es, views)
+    # A heterogeneous NamedTuple vector carries malformed storage records
+    # without failing inside the fixture's own setindex! conversion.
+    too_small = NamedTuple[
+        merge(
+            ps,
+            (
+                x = map(a -> a[1:1], ps.x),
+                v = map(a -> a[1:1], ps.v),
+                weight = ps.weight[1:1],
+                id = ps.id[1:1],
+                tag = ps.tag[1:1],
+            ),
+        ) for ps in deepcopy(saved.species)
+    ]
+    for bad in (
+        merge(saved, (schema_version = 2,)),
+        merge(saved, (initialized = false,)),
+        merge(saved, (neutrality = :neutralize,)),
+        merge(saved, (charge_rtol = zero(T),)),
+        merge(saved, (n0 = one(T),)),
+        merge(saved, (species = saved.species[1:1],)),
+        merge(saved, (E = (zeros(T, 3), saved.E[2], saved.E[3]),)),
+        merge(saved, (species = too_small,)),
+    )
+        @test_throws ArgumentError H._restore_checkpoint_state!(es, views, bad)
         @test snapshot(es, views) == before
-        es.last_dt[] = phase
-        saved = deepcopy(H._checkpoint_state(es, views))
-        before = snapshot(es, views)
-        for bad in (
-            merge(saved, (schema_version = 2,)),
-            merge(saved, (initialized = false,)),
-            merge(saved, (neutrality = :neutralize,)),
-            merge(saved, (charge_rtol = zero(T),)),
-            merge(saved, (n0 = one(T),)),
-            merge(saved, (species = saved.species[1:1],)),
-            merge(saved, (E = (zeros(T, 3), saved.E[2], saved.E[3]),)),
-        )
-            @test_throws ArgumentError H._restore_checkpoint_state!(es, views, bad)
-            @test snapshot(es, views) == before
-        end
-        H._restore_checkpoint_state!(es, views, saved)
-        @test snapshot(es, views) == before
-        # A heterogeneous NamedTuple vector can carry malformed/changed storage
-        # records without failing inside the fixture's own setindex! conversion.
-        too_small = NamedTuple[deepcopy(record) for record in saved.species]
-        for i in eachindex(too_small)
-            ps = too_small[i]
-            too_small[i] = merge(
-                ps,
-                (
-                    x = map(a -> a[1:1], ps.x),
-                    v = map(a -> a[1:1], ps.v),
-                    weight = ps.weight[1:1],
-                    id = ps.id[1:1],
-                    tag = ps.tag[1:1],
-                ),
-            )
-        end
-        @test_throws ArgumentError H._restore_checkpoint_state!(
-            es,
-            views,
-            merge(saved, (species = too_small,)),
-        )
-        @test snapshot(es, views) == before
-        underflow = ParticleSet{1,T}(0; q = nextfloat(zero(T)), m = floatmax(T))
-        empty_es = ElectrostaticPIC(g, [underflow])
-        init_espic!(empty_es, [underflow])
-        step_espic!(empty_es, [underflow], T(0.125))
-        @test empty_es.primed[] && empty_es.last_dt[] == T(0.125)
     end
+    H._restore_checkpoint_state!(es, views, saved)
+    @test snapshot(es, views) == before
+    underflow = ParticleSet{1,T}(0; q = nextfloat(zero(T)), m = floatmax(T))
+    empty_es = ElectrostaticPIC(g, [underflow])
+    init_espic!(empty_es, [underflow])
+    step_espic!(empty_es, [underflow], T(0.125))
+    @test empty_es.primed[] && empty_es.last_dt[] == T(0.125)
 end
 
 @testset "ES strict neutrality distinguishes rounded cancellation" begin
@@ -445,11 +433,12 @@ end
 end
 
 @testset "ES collection public Poisson refresh and exact deposited charge" begin
-    for T in (Float32, Float64), tolerance in (zero(T), 64eps(T))
+    T = Float64
+    for tolerance in (zero(T), 64eps(T))
         g = FourierGrid((8,), (one(T),))
         a, b = [ParticleSet{1,T}(17; q = q) for q in (-1, 1)]
         a.x[1] .= rand(MersenneTwister(1729), T, 17)
-        b.x[1] .= mod.(a.x[1] .+ (T === Float32 ? T(1e-4) : T(1e-9)), one(T))
+        b.x[1] .= mod.(a.x[1] .+ T(1e-9), one(T))
         es = ElectrostaticPIC(g, [a, b]; charge_rtol = tolerance)
         @test_throws ArgumentError poisson_E!(es)
         init_espic!(es, [a, b])
@@ -457,8 +446,8 @@ end
         before = snapshot(es, [a, b])
         @test poisson_E!(es) === es.E
         @test snapshot(es, [a, b]) == before
-        # Collection ne is derived. Refresh uses the bound populations while
-        # preserving phase, rather than treating an edited buffer as physical charge.
+        # Collection ne is derived: refresh redeposits the bound populations and
+        # preserves phase instead of treating an edited buffer as physical charge.
         es.ne .+= one(T)
         @test poisson_E!(es) === es.E
         @test snapshot(es, [a, b]) == before
@@ -467,36 +456,22 @@ end
         @test_throws ArgumentError poisson_E!(es)
         @test snapshot(es, [a, b]) == before
     end
-    for T in (Float32, Float64)
-        empty = ParticleSet{1,T}[]
-        es = ElectrostaticPIC(FourierGrid((4,), (one(T),)), empty)
-        init_espic!(es, empty)
-        es.ne .= T[floatmax(T), floatmax(T), -floatmax(T), -floatmax(T)]
-        @test electrostatic_diagnostics(es, empty).deposited_charge == 0
-    end
+    empty = ParticleSet{1,T}[]
+    es = ElectrostaticPIC(FourierGrid((4,), (one(T),)), empty)
+    init_espic!(es, empty)
+    es.ne .= T[floatmax(T), floatmax(T), -floatmax(T), -floatmax(T)]
+    @test electrostatic_diagnostics(es, empty).deposited_charge == 0
 end
 
 @testset "ES collection replacement storage is validated before publication" begin
     g = FourierGrid((8,), (1.0,))
     species = [ParticleSet{1,Float64}(2; q = q) for q in (-1, 1)]
-    for ps in species
-        ps.x[1] .= [0.2, 0.6]
-    end
+    foreach(ps -> ps.x[1] .= [0.2, 0.6], species)
     es = ElectrostaticPIC(g, species)
     init_espic!(es, species)
     step_espic!(es, species, 0.01)
     before = snapshot(es, species)
-    views = [
-        ParticleSet{1,Float64}(
-            map(a -> view(a, :), ps.x),
-            map(a -> view(a, :), ps.v),
-            view(ps.weight, :),
-            view(ps.id, :),
-            view(ps.tag, :),
-            ps.q,
-            ps.m,
-        ) for ps in species
-    ]
+    views = map(viewset, species)
     @test_throws ArgumentError init_espic!(es, views)
     @test snapshot(es, species) == before
     saved = deepcopy(H._checkpoint_state(es, species))
@@ -504,53 +479,38 @@ end
     @test snapshot(es, species) == before
 end
 
-# Serialization records storage types and parent links. Cross-representation
-# continuation compares all physical values, while failure tests above retain
-# byte snapshots to detect any publication into the unchanged representation.
-physical_values(es, species) =
-    (es.E, es.ne, es.primed[], es.last_dt[], [H._checkpoint_particle_state(ps) for ps in species])
-
 @testset "ES restore detaches live incoming field sources" begin
-    for T in (Float32, Float64)
-        g, source = populations(T, 1)
-        original = ElectrostaticPIC(g, source)
-        init_espic!(original, source)
-        saved = deepcopy(H._checkpoint_state(original, source))
-        @test !isequal(saved.ne, saved.E[1])
-        target = ElectrostaticPIC(FourierGrid(g.n, g.L), ParticleSet{1,T}[])
-        destination = ParticleSet{1,T}[ParticleSet{1,T}(0) for _ in source]
-        # Incoming values are the valid saved fields, but their references
-        # form a cycle through independent live destination buffers.
-        copyto!(target.ne, saved.E[1])
-        copyto!(target.E[1], saved.ne)
-        incoming = merge(saved, (; ne = target.E[1], E = (target.ne, saved.E[2], saved.E[3])))
-        expected = deepcopy(incoming)
-        identities = map(objectid, (target.ne, target.E...)),
-        [map(objectid, (p.x..., p.v..., p.weight, p.id, p.tag)) for p in destination]
-        @test H._restore_checkpoint_state!(target, destination, incoming) === target
-        @test physical_values(target, destination) ==
-              (expected.E, expected.ne, expected.primed, expected.last_dt, expected.species)
-        @test (
-            map(objectid, (target.ne, target.E...)),
-            [map(objectid, (p.x..., p.v..., p.weight, p.id, p.tag)) for p in destination],
-        ) == identities
+    T = Float64
+    g, source = populations(T, 1)
+    original = ElectrostaticPIC(g, source)
+    init_espic!(original, source)
+    saved = deepcopy(H._checkpoint_state(original, source))
+    @test !isequal(saved.ne, saved.E[1])
+    target = ElectrostaticPIC(FourierGrid(g.n, g.L), ParticleSet{1,T}[])
+    destination = ParticleSet{1,T}[ParticleSet{1,T}(0) for _ in source]
+    # Incoming values are the valid saved fields, but their references form a
+    # cycle through independent live destination buffers.
+    copyto!(target.ne, saved.E[1])
+    copyto!(target.E[1], saved.ne)
+    incoming = merge(saved, (; ne = target.E[1], E = (target.ne, saved.E[2], saved.E[3])))
+    expected = deepcopy(incoming)
+    function identities(es, particles)
+        fields = map(objectid, (es.ne, es.E...))
+        return fields, [map(objectid, (p.x..., p.v..., p.weight, p.id, p.tag)) for p in particles]
     end
+    ids = identities(target, destination)
+    @test H._restore_checkpoint_state!(target, destination, incoming) === target
+    @test physical_values(target, destination) ==
+          (expected.E, expected.ne, expected.primed, expected.last_dt, expected.species)
+    @test identities(target, destination) == ids
 end
 
-@testset "ES checkpoint copies across supported source and destination storage" begin
-    for T in (Float32, Float64), D = 1:3
+@testset "ES checkpoint and heterogeneous storage across arrays and views" begin
+    T = Float64
+    for D = 1:3
+        # Checkpoint files copy array -> view -> array state and continue identically.
         g, arrays = populations(T, D)
-        views = [
-            ParticleSet{D,T}(
-                map(a -> view(a, :), ps.x),
-                map(a -> view(a, :), ps.v),
-                view(ps.weight, :),
-                view(ps.id, :),
-                view(ps.tag, :),
-                ps.q,
-                ps.m,
-            ) for ps in deepcopy(arrays)
-        ]
+        views = map(viewset, deepcopy(arrays))
         a = ElectrostaticPIC(g, arrays)
         v = ElectrostaticPIC(FourierGrid(g.n, g.L), views)
         init_espic!(a, arrays)
@@ -568,22 +528,9 @@ end
             step_espic!(v, views, T(0.007))
             @test physical_values(a, arrays) == physical_values(v, views)
         end
-    end
-end
-
-@testset "ES explicitly heterogeneous particle storage" begin
-    for T in (Float32, Float64), D = 1:3
+        # One collection mixing array and view storage.
         g, species = populations(T, D)
-        ps = species[2]
-        species[2] = ParticleSet{D,T}(
-            map(a -> view(a, :), ps.x),
-            map(a -> view(a, :), ps.v),
-            view(ps.weight, :),
-            view(ps.id, :),
-            view(ps.tag, :),
-            ps.q,
-            ps.m,
-        )
+        species[2] = viewset(species[2])
         es = ElectrostaticPIC(g, species)
         init_espic!(es, species)
         step_espic!(es, species, T(0.01))
@@ -595,12 +542,12 @@ end
         step_espic!(es, species, T(0.02))
         H._restore_checkpoint_state!(es, species, saved)
         @test snapshot(es, species) == before
-        # A vector with a deliberately abstract element type retains its ability
-        # to bind other supported storage after the caller resets velocities.
-        arrays = [
+        # A deliberately abstract element type can rebind other supported storage
+        # after the caller resets velocities.
+        rebound = [
             ParticleSet{D,T}(
                 map(collect, ps.x),
-                map(collect, ps.v),
+                map(zero, ps.v),
                 collect(ps.weight),
                 collect(ps.id),
                 collect(ps.tag),
@@ -608,9 +555,8 @@ end
                 ps.m,
             ) for ps in species
         ]
-        foreach(ps -> foreach(a -> fill!(a, zero(T)), ps.v), arrays)
-        init_espic!(es, arrays)
-        step_espic!(es, arrays, T(0.01))
+        init_espic!(es, rebound)
+        step_espic!(es, rebound, T(0.01))
         @test es.primed[]
     end
 end

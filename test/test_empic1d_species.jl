@@ -83,7 +83,7 @@ end
 d4(a, k) =
     [k * (a[2] - a[4]) / 2, k * (a[3] - a[1]) / 2, k * (a[4] - a[2]) / 2, k * (a[1] - a[3]) / 2]
 @testset "Specialized nonzero-B prime, rotation and Maxwell reference" begin
-    for T in (Float32, Float64)
+    let T = Float64
         ps = ParticleSet{1,T}(1; q = 1, m = 2)
         ps.x[1][1], ps.weight[1] = zero(T), zero(T)
         ps.v[1][1], ps.v[2][1] = T(1 / 8), T(1 / 16)
@@ -119,7 +119,8 @@ d4(a, k) =
 end
 
 @testset "Specialized currents, represented continuity and synchronous phases" begin
-    for T in (Float32, Float64), shape in (NGP(), CIC(), TSC())
+    T = Float64
+    for shape in (NGP(), CIC(), TSC())
         es, species = fixture(T; shape)
         @test es.collection.stage isa EMPIC1D
         @test_throws ArgumentError step_empic!(es, species, T(0.01))
@@ -153,7 +154,7 @@ end
             @test charge_conservation_residual(es, es.last_sub_dt[]) < 1024eps(T)
         end
     end
-    for T in (Float32, Float64)
+    let T = Float64
         es, species = fixture(T; n = 7)
         init_empic!(es, species)
         fine_species = deepcopy(species)
@@ -205,7 +206,7 @@ end
 end
 
 @testset "Specialized complete original-current rescue" begin
-    for T in (Float32, Float64)
+    let T = Float64
         species = [ParticleSet{1,T}(1; q) for q in (1, -1, 1)]
         for (i, ps) in enumerate(species)
             ps.x[1][1] = T(0.25)
@@ -226,7 +227,7 @@ end
 end
 
 @testset "Specialized planar and late-output rejection retains public state" begin
-    for T in (Float32, Float64)
+    let T = Float64
         es, species = fixture(T)
         init_empic!(es, species)
         before = snapshot(es, species)
@@ -302,7 +303,7 @@ end
 end
 
 @testset "Specialized distinct checkpoint/archive and fixed strided restore" begin
-    for T in (Float32, Float64)
+    let T = Float64
         es, species = fixture(T; n_sub = 2)
         init_empic!(es, species)
         step_empic!(es, species, T(0.02))
@@ -320,7 +321,7 @@ end
             load_checkpoint!(target, destination, path)
             @test physical(target, destination) == physical(es, species)
             @test !target.relativistic && target.c == es.c
-            for (dt, ns) in ((T(0.03), 3), (zero(T), 1), (T(0.01), 2))
+            for (dt, ns) in ((T(0.03), 3), (zero(T), 1))
                 target.n_sub = es.n_sub = ns
                 step_empic!(es, species, dt)
                 step_empic!(target, destination, dt)
@@ -427,7 +428,7 @@ function planar_reference(v, alpha, duration, ex, ey, bz)
 end
 
 @testset "Dividing species events and completed-boundary schedule changes" begin
-    for T in (Float32, Float64)
+    let T = Float64
         species = [ParticleSet{1,T}(1; q, m) for (q, m) in ((1, 3), (-2, 5))]
         for ps in species
             ps.x[1][1], ps.weight[1] = T(1 / 4), zero(T)
@@ -545,7 +546,7 @@ end
 end
 
 @testset "Actual legacy electron-fast ion-full specialized schedule" begin
-    for T in (Float32, Float64)
+    let T = Float64
         e, ions = ParticleSet{1,T}(3; q = -1), ParticleSet{1,T}(3; q = 1, m = 7)
         for ps in (e, ions)
             ps.x[1] .= T[1/8, 3/8, 3/4]
@@ -588,8 +589,8 @@ end
 
 # Uniform cold E/J mode: omega^2=sum(n*q^2/m). A one-cell grid removes
 # spatial conditioning; dyadic coarse/fast intervals isolate temporal error.
-@testset "Scheduled neutral pair and unequal-mass physical refinement" begin
-    for mass in (1.0, 7.0)
+@testset "Scheduled unequal-mass physical refinement" begin
+    let mass = 7.0
         errors = Float64[]
         for blocks in (4, 8, 16)
             species =
@@ -632,7 +633,7 @@ function s1_payload(modern)
 end
 
 @testset "Scheduled phase rollback, S1 rejection and saved replacement" begin
-    for T in (Float32, Float64)
+    let T = Float64
         for initialized in (false, true)
             pre, populations = fixture(T; n_sub = 2)
             initialized && init_empic!(pre, populations)

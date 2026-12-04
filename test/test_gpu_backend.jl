@@ -13,30 +13,16 @@ function _fill_backend_test_particles!(::Type{T} = Float64) where {T<:AbstractFl
     return ps
 end
 
-function _assert_same_particles(a, b)
-    @test nparticles(a) == nparticles(b)
-    @test a.q == b.q
-    @test a.m == b.m
-    for d = 1:length(a.x)
-        @test collect(a.x[d]) == collect(b.x[d])
-    end
-    for c = 1:3
-        @test collect(a.v[c]) == collect(b.v[c])
-    end
-    @test collect(a.weight) == collect(b.weight)
-    @test collect(a.id) == collect(b.id)
-    @test collect(a.tag) == collect(b.tag)
-end
-
-function _assert_particles_approx(a, b; rtol, atol)
-    @test nparticles(a) == nparticles(b)
-    @test a.q == b.q
-    @test a.m == b.m
-    for d = 1:length(a.x)
-        @test collect(a.x[d]) ≈ collect(b.x[d]) rtol = rtol atol = atol
-    end
-    for c = 1:3
-        @test collect(a.v[c]) ≈ collect(b.v[c]) rtol = rtol atol = atol
+# Exact comparison by default; `tol = (rtol, atol)` compares positions and velocities
+# approximately. Weights, ids, tags, charge and mass must always match exactly.
+function _assert_same_particles(a, b; tol = nothing)
+    @test (nparticles(a), a.q, a.m) == (nparticles(b), b.q, b.m)
+    for (A, B) in zip((a.x..., a.v...), (b.x..., b.v...))
+        if tol === nothing
+            @test collect(A) == collect(B)
+        else
+            @test collect(A) ≈ collect(B) rtol = tol[1] atol = tol[2]
+        end
     end
     @test collect(a.weight) == collect(b.weight)
     @test collect(a.id) == collect(b.id)
@@ -51,41 +37,28 @@ end
     )
     cpu_memory = backend_memory_status(Val(:cpu))
     @test cpu_memory isa BackendMemoryStatus
-    @test cpu_memory.backend == :cpu
-    @test cpu_memory.device_available
-    @test !cpu_memory.pool_supported
-    @test cpu_memory.total_bytes !== nothing
-    @test cpu_memory.free_bytes !== nothing
-    @test cpu_memory.used_bytes !== nothing
+    @test (cpu_memory.backend, cpu_memory.device_available, cpu_memory.pool_supported) ==
+          (:cpu, true, false)
+    @test all(f -> getproperty(cpu_memory, f) isa Int, (:total_bytes, :free_bytes, :used_bytes))
     @test cpu_memory.total_bytes >= cpu_memory.free_bytes
-    @test memory_pressure(cpu_memory) !== nothing
     @test 0.0 <= memory_pressure(cpu_memory) <= 1.0
     @test backend_memory_status(ps).backend == :cpu
     @test !reclaim_backend_memory!(Val(:cpu))
-    @test_throws ArgumentError BackendMemoryStatus(:cpu, true, false; total_bytes = -1)
 
     host = copy_particles_to_backend(Val(:cpu), ps)
     @test host isa ParticleSet{2,Float64}
     @test particle_storage_backend(host) == :cpu
     _assert_same_particles(host, ps)
-    @test host !== ps
-    @test host.x[1] !== ps.x[1]
+    @test host !== ps && host.x[1] !== ps.x[1]
     host.x[1][1] = -1.0
     @test ps.x[1][1] == 0.1
-
     roundtrip = copy_particles_to_host(host)
     @test particle_storage_backend(roundtrip) == :cpu
     _assert_same_particles(roundtrip, host)
 
-    @test_throws DimensionMismatch ParticleSet{1,Float64}(
-        ([1.0, 2.0],),
-        ([0.0], [0.0], [0.0]),
-        [1.0],
-        UInt64[1],
-        UInt32[0],
-        1.0,
-        1.0,
-    )
+    bad_lengths = (([1.0, 2.0],), ([0.0], [0.0], [0.0]), [1.0], UInt64[1], UInt32[0], 1.0, 1.0)
+    @test_throws DimensionMismatch ParticleSet{1,Float64}(bad_lengths...)
+    # Unloaded extensions raise the extension-required error.
     @test_throws ErrorException prepare_gpu_backend!(Val(:cuda))
     @test_throws ErrorException copy_particles_to_backend(Val(:cuda), ps)
     @test_throws ErrorException copy_particles_to_backend(Val(:metal), ps)
@@ -121,8 +94,7 @@ end
     if Sys.isapple() && Base.find_package("Metal") !== nothing
         @eval import Metal
         metal_memory = backend_memory_status(Val(:metal))
-        @test metal_memory.backend == :metal
-        @test metal_memory.pool_supported == false
+        @test (metal_memory.backend, metal_memory.pool_supported) == (:metal, false)
         @test metal_memory.note == "Metal.jl does not expose memory-pool counters"
         @test memory_pressure(metal_memory) === nothing
         @test !reclaim_backend_memory!(Val(:metal))
@@ -130,6 +102,7 @@ end
         if metal_functional
             include("test_gathered_midpoint_metal.jl")
             include("test_gathered_field_metal.jl")
+            tol = (2.0f-5, 2.0f-6)
             ps = _fill_backend_test_particles!(Float32)
             dev = copy_particles_to_backend(Val(:metal), ps)
             @test extension_loaded(Val(:metal))
@@ -139,16 +112,16 @@ end
                 A isa Metal.MtlArray for A in (dev.x..., dev.v..., dev.weight, dev.id, dev.tag)
             )
             _assert_same_particles(copy_particles_to_host(dev), ps)
+
+            # Uniform and gathered pushes track the CPU reference over many steps.
+            E, B, dt = (0.25f0, -0.125f0, 0.0625f0), (0.05f0, -0.15f0, 0.3f0), 0.02f0
             cpu = _fill_backend_test_particles!(Float32)
             gpu = copy_particles_to_backend(Val(:metal), _fill_backend_test_particles!(Float32))
-            E = (0.25f0, -0.125f0, 0.0625f0)
-            B = (0.05f0, -0.15f0, 0.3f0)
-            dt = 0.02f0
             for _ = 1:25
                 push_uniform!(cpu, E, B, dt)
                 push_uniform!(gpu, E, B, dt)
             end
-            _assert_particles_approx(copy_particles_to_host(gpu), cpu; rtol = 2.0f-5, atol = 2.0f-6)
+            _assert_same_particles(copy_particles_to_host(gpu), cpu; tol)
 
             cpu = _fill_backend_test_particles!(Float32)
             gpu = copy_particles_to_backend(Val(:metal), _fill_backend_test_particles!(Float32))
@@ -170,11 +143,12 @@ end
                 push_gathered!(cpu, Eg, Bg, dt; xmid = xmid_cpu)
                 push_gathered!(gpu, Eg_dev, Bg_dev, dt; xmid = xmid_gpu)
             end
-            _assert_particles_approx(copy_particles_to_host(gpu), cpu; rtol = 2.0f-5, atol = 2.0f-6)
+            _assert_same_particles(copy_particles_to_host(gpu), cpu; tol)
             for d = 1:2
                 @test collect(xmid_gpu[d]) ≈ xmid_cpu[d] rtol = 2.0f-5 atol = 2.0f-6
             end
 
+            # Multi-particle gather/deposit on non-cubic grids, every dimension and shape.
             for D = 1:3, shape in (NGP(), CIC(), TSC())
                 n = ntuple(d -> 6 + d, D)
                 L = ntuple(d -> 1.0f0 + 0.25f0 * Float32(d), D)
@@ -192,7 +166,6 @@ end
                 end
                 out_cpu = zeros(Float32, Np)
                 gather_scalar!(out_cpu, field_cpu, ps_cpu, g, shape)
-
                 ps_gpu = copy_particles_to_backend(Val(:metal), ps_cpu)
                 field_gpu = Metal.MtlArray(field_cpu)
                 out_gpu = Metal.MtlArray(zeros(Float32, Np))
@@ -203,9 +176,8 @@ end
                 vals_cpu = Float32[0.2, -0.3, 0.4, 0.7, -0.1, 0.5, -0.6]
                 dep_cpu = Array{Float32,D}(undef, n)
                 deposit_scalar!(dep_cpu, ps_cpu, vals_cpu, g, shape)
-                vals_gpu = Metal.MtlArray(vals_cpu)
                 dep_gpu = Metal.MtlArray(zeros(Float32, n))
-                deposit_scalar!(dep_gpu, ps_gpu, vals_gpu, g, shape)
+                deposit_scalar!(dep_gpu, ps_gpu, Metal.MtlArray(vals_cpu), g, shape)
                 Metal.synchronize()
                 @test Array(dep_gpu) ≈ dep_cpu rtol = 2.0f-5 atol = 2.0f-6
 

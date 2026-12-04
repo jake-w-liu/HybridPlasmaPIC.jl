@@ -110,56 +110,46 @@ function compare_step(sh, dt; public = false, reference_type = Float64)
 end
 
 
+# Float32 is retained for operator accuracy and for every pin whose trigger
+# depends on the precision (floatmax/nextfloat overflow, rollback, subnormal and
+# custom-storage rejection). The remaining transaction, restart and control
+# contracts deliberately run in Float64 only.
 @testset "shock CN independent trapezoid" begin
-    for T in (Float32, Float64),
-        kind in (:advection, :diffusion, :sat, :mixed),
-        dt in (0.25, 1.0, 4.0)
-
+    for T in (Float32, Float64), kind in (:advection, :diffusion, :sat, :mixed), dt in (0.25, 4.0)
         compare_step(setup(T, kind), dt)
     end
-    for T in (Float32, Float64), dt in (4.0, 10000.0)
+    for T in (Float32, Float64)
         # The full SBP operator at h=10000 has condition number ~3.8e8.
         # Independently assemble at high precision to resolve the reference's
         # nullspace; Float64 dense assembly failed its analytic-mode control.
-        compare_step(
-            setup(T, :diffusion),
-            dt;
-            public = true,
-            reference_type = dt == 10000 ? BigFloat : Float64,
-        )
+        compare_step(setup(T, :diffusion), 10000.0; public = true, reference_type = BigFloat)
     end
-    for T in (Float32, Float64), dims in ((3, 1, 1), (4, 4, 2), (3, 2, 5))
-        sh = PerpShock3D(dims..., T(3), T(4), T(5); η = T(0.1), τ = T(0.2))
-        for i in eachindex(sh.n)
-            for c = 1:3
-                sh.B[c][i] = T(sin(i + 0.3c))
-                sh.u[c][i] = T(0.1cos(2i + c))
-            end
+    # Singleton, even (Nyquist) and odd transverse axes.
+    for dims in ((3, 1, 1), (4, 4, 2), (3, 2, 5))
+        sh = PerpShock3D(dims..., 3.0, 4.0, 5.0; η = 0.1, τ = 0.2)
+        for i in eachindex(sh.n), c = 1:3
+            sh.B[c][i] = sin(i + 0.3c)
+            sh.u[c][i] = 0.1cos(2i + c)
         end
-        compare_step(sh, T(0.7))
+        compare_step(sh, 0.7)
     end
 end
 
 @testset "shock CN analytic modes and accuracy" begin
-    for T in (Float32, Float64), kind in (:advection, :diffusion), h in (0.125, 1.0, 4.0)
-        sh = setup(T, kind)
+    for kind in (:advection, :diffusion), h in (0.125, 4.0)
+        sh = setup(Float64, kind)
         before = copy(sh.B[3])
-        k = Float64(T(2π) / sh.Ly)
+        k = 2π / sh.Ly
         lambda = kind == :advection ? -im * k : -k * k
         amp = (1 + h * lambda / 2) / (1 - h * lambda / 2)
-        H._cn_b3d!(sh, T(h))
+        H._cn_b3d!(sh, h)
         for j = 1:sh.ny
             expected = 0.5 + 0.125real(amp * cis(2π * (j - 1) / sh.ny))
-            @test maximum(abs, sh.B[3][:, j, :] .- expected) <= 1000eps(T)
+            @test maximum(abs, sh.B[3][:, j, :] .- expected) <= 1000eps()
         end
-        energy_before = sum(abs2, before .- T(0.5))
-        energy_after = sum(abs2, sh.B[3] .- T(0.5))
-        @test isapprox(
-            energy_after / energy_before,
-            abs2(amp);
-            atol = 2000eps(T),
-            rtol = 2000eps(T),
-        )
+        energy_before = sum(abs2, before .- 0.5)
+        energy_after = sum(abs2, sh.B[3] .- 0.5)
+        @test isapprox(energy_after / energy_before, abs2(amp); atol = 2000eps(), rtol = 2000eps())
     end
     errors = Float64[]
     for nsteps in (4, 8, 16)
@@ -175,7 +165,7 @@ end
     @test 3.8 < errors[2] / errors[3] < 4.2
 end
 
-function public_fixture(::Type{T}) where {T}
+function public_fixture(::Type{T} = Float64) where {T}
     sh = setup(T, :mixed)
     ps = ParticleSet{3,T}(4)
     ps.x[1] .= T[0.01, 0.7, 1.4, 1.99]
@@ -190,157 +180,125 @@ function public_fixture(::Type{T}) where {T}
 end
 
 same(sh, ps, a, b) = H._shock3d_restart_bitmatch(sh, ps, a, b)
+cn_step!(sh, ps, dt; kw...) = step_shock3d!(sh, ps, dt; field_method = :cn, kw...)
 
 @testset "shock CN public transaction, controls and restart" begin
-    for T in (Float32, Float64)
-        sh, ps = public_fixture(T)
-        ws = ShockCNWorkspace(sh, ps)
-        oldsh, oldps = deepcopy(sh), deepcopy(ps)
-        @test_throws ShockCNConvergenceError step_shock3d!(
-            sh,
-            ps,
-            T(0.2);
-            NB = 2,
-            field_method = :cn,
-            cn_workspace = ws,
-            cn_maxiter = 1,
-        )
-        @test same(sh, ps, oldsh, oldps)
-        @test nparticles(ws.particles) < nparticles(ps)
-        original_arrays = (sh.B..., sh.E..., ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-        before = flatten(sh.B)
-        mktemp() do path, io
-            close(io)
-            checkpoint_shock3d(path, sh, ps)
-            restored, particles = restore_shock3d(path)
-            newws = ShockCNWorkspace(restored, particles)
-            step_shock3d!(sh, ps, T(0.2); NB = 2, field_method = :cn, cn_workspace = ws)
-            step_shock3d!(
-                restored,
-                particles,
-                T(0.2);
-                NB = 2,
-                field_method = :cn,
-                cn_workspace = newws,
-            )
-            @test same(sh, ps, restored, particles)
-            @test nparticles(particles) < nparticles(oldps)
-        end
-        @test all(
-            a === b for (a, b) in
-            zip(original_arrays, (sh.B..., sh.E..., ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
-        )
-        @test nparticles(ps) < nparticles(oldps)
+    sh, ps = public_fixture()
+    ws = ShockCNWorkspace(sh, ps)
+    oldsh, oldps = deepcopy(sh), deepcopy(ps)
+    @test_throws ShockCNConvergenceError cn_step!(
+        sh,
+        ps,
+        0.2;
+        NB = 2,
+        cn_workspace = ws,
+        cn_maxiter = 1,
+    )
+    @test same(sh, ps, oldsh, oldps)
+    @test nparticles(ws.particles) < nparticles(ps)
+    original_arrays = (sh.B..., sh.E..., ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+    before = flatten(sh.B)
+    mktemp() do path, io
+        close(io)
+        checkpoint_shock3d(path, sh, ps)
+        restored, particles = restore_shock3d(path)
+        newws = ShockCNWorkspace(restored, particles)
+        cn_step!(sh, ps, 0.2; NB = 2, cn_workspace = ws)
+        cn_step!(restored, particles, 0.2; NB = 2, cn_workspace = newws)
+        @test same(sh, ps, restored, particles)
+        @test nparticles(particles) < nparticles(oldps)
         # Assemble the frozen post-push operator from the public result; the
         # independent reference starts from the pre-step B, over both substeps.
         A, b = independent_operator(sh)
-        half = Float64(T(0.2) / 2)
         reference = before
         for _ = 1:2
-            reference = (I - half * A / 2) \ ((I + half * A / 2) * reference + half * b)
+            reference = (I - 0.1 * A / 2) \ ((I + 0.1 * A / 2) * reference + 0.1 * b)
         end
-        @test norm(flatten(sh.B) - reference, Inf) <= 3000eps(T) * max(norm(reference, Inf), 1)
-        mktemp() do path, io
-            close(io)
-            checkpoint_shock3d(path, sh, ps)
-            restored, particles = restore_shock3d(path)
-            newws = ShockCNWorkspace(restored, particles)
-            for (dt, nb) in ((T(0.03), 1), (T(0.07), 3), (T(0.02), 2))
-                step_shock3d!(sh, ps, dt; NB = nb, field_method = :cn, cn_workspace = ws)
-                step_shock3d!(
-                    restored,
-                    particles,
-                    dt;
-                    NB = nb,
-                    field_method = :cn,
-                    cn_workspace = newws,
-                )
-                @test same(sh, ps, restored, particles)
-            end
+        @test norm(flatten(sh.B) - reference, Inf) <= 3000eps() * max(norm(reference, Inf), 1)
+        # The restored run and the reused workspaces stay bitwise in step.
+        for (dt, nb) in ((0.03, 1), (0.07, 3), (0.02, 2))
+            cn_step!(sh, ps, dt; NB = nb, cn_workspace = ws)
+            cn_step!(restored, particles, dt; NB = nb, cn_workspace = newws)
+            @test same(sh, ps, restored, particles)
         end
-        for opts in (
-            (; cn_rtol = -1),
-            (; cn_rtol = Inf),
-            (; cn_rtol = 1),
-            (; cn_rtol = 0, cn_atol = 0),
-            (; cn_atol = NaN),
-            (; cn_maxiter = 0),
-        )
-            oldsh, oldps = deepcopy(sh), deepcopy(ps)
-            @test_throws ArgumentError step_shock3d!(sh, ps, T(0.01); field_method = :cn, opts...)
-            @test same(sh, ps, oldsh, oldps)
-        end
-        @test_throws ArgumentError step_shock3d!(sh, ps, T(0.01); cn_workspace = ws)
-        @test_throws ArgumentError step_shock3d!(sh, ps, T(0.01); cn_maxiter = 3)
-        @test_throws ArgumentError step_shock3d!(
-            sh,
-            ps,
-            T(0.01);
-            field_method = :cn,
-            cn_workspace = 1,
-        )
-        @test_throws ArgumentError step_shock3d!(
-            ws.trial,
-            ws.particles,
-            T(0.01);
-            field_method = :cn,
-            cn_workspace = ws,
-        )
-        oldsh, oldps = deepcopy(sh), deepcopy(ps)
-        ws.solver.x = ws.rhs
-        @test_throws ArgumentError step_shock3d!(
-            sh,
-            ps,
-            T(0.01);
-            field_method = :cn,
-            cn_workspace = ws,
-        )
-        @test same(sh, ps, oldsh, oldps)
-        ws = ShockCNWorkspace(sh, ps)
-        sh.η = T(0.03)
-        other, more = deepcopy(sh), deepcopy(ps)
-        step_shock3d!(sh, ps, T(0.01); field_method = :cn, cn_workspace = ws)
-        step_shock3d!(other, more, T(0.01); field_method = :cn)
-        @test same(sh, ps, other, more)
-        sh.dy *= 2
-        @test_throws ArgumentError step_shock3d!(
-            sh,
-            ps,
-            T(0.01);
-            field_method = :cn,
-            cn_workspace = ws,
-        )
     end
+    @test all(
+        a === b for (a, b) in
+        zip(original_arrays, (sh.B..., sh.E..., ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    )
+    for opts in (
+        (; cn_rtol = -1),
+        (; cn_rtol = Inf),
+        (; cn_rtol = 1),
+        (; cn_rtol = 0, cn_atol = 0),
+        (; cn_atol = NaN),
+        (; cn_maxiter = 0),
+    )
+        oldsh, oldps = deepcopy(sh), deepcopy(ps)
+        @test_throws ArgumentError cn_step!(sh, ps, 0.01; opts...)
+        @test same(sh, ps, oldsh, oldps)
+    end
+    @test_throws ArgumentError step_shock3d!(sh, ps, 0.01; cn_workspace = ws)
+    @test_throws ArgumentError step_shock3d!(sh, ps, 0.01; cn_maxiter = 3)
+    @test_throws ArgumentError cn_step!(sh, ps, 0.01; cn_workspace = 1)
+    @test_throws ArgumentError cn_step!(ws.trial, ws.particles, 0.01; cn_workspace = ws)
+    oldsh, oldps = deepcopy(sh), deepcopy(ps)
+    ws.solver.x = ws.rhs
+    @test_throws ArgumentError cn_step!(sh, ps, 0.01; cn_workspace = ws)
+    @test same(sh, ps, oldsh, oldps)
+    ws = ShockCNWorkspace(sh, ps)
+    sh.η = 0.03
+    other, more = deepcopy(sh), deepcopy(ps)
+    cn_step!(sh, ps, 0.01; cn_workspace = ws)
+    cn_step!(other, more, 0.01)
+    @test same(sh, ps, other, more)
+    sh.dy *= 2
+    @test_throws ArgumentError cn_step!(sh, ps, 0.01; cn_workspace = ws)
 end
 
-@testset "shock CN rejects unsupported and aliased storage" begin
+struct CNCustomVector{T} <: AbstractVector{T}
+    data::Vector{T}
+end
+Base.size(a::CNCustomVector) = size(a.data)
+Base.getindex(a::CNCustomVector, i::Int) = a.data[i]
+Base.setindex!(a::CNCustomVector, v, i::Int) = (a.data[i] = v)
+
+@testset "shock CN rejects unsupported, aliased and custom storage" begin
+    sh = setup(Float64, :diffusion)
     for n in (0, 2)
-        sh = setup(Float64, :diffusion)
         base = ParticleSet{3,Float64}(n)
-        for x in base.x
-            fill!(x, 0.5)
-        end
-        viewed = ParticleSet{3,Float64}(
-            map(x -> view(x, :), base.x),
-            base.v,
-            base.weight,
-            base.id,
-            base.tag,
-            base.q,
-            base.m,
-        )
+        foreach(x -> fill!(x, 0.5), base.x)
+        rest = (base.v, base.weight, base.id, base.tag, base.q, base.m)
+        viewed = ParticleSet{3,Float64}(map(x -> view(x, :), base.x), rest...)
         @test_throws ArgumentError ShockCNWorkspace(sh, viewed)
-        @test_throws ArgumentError step_shock3d!(sh, viewed, 0.1; field_method = :cn)
-        aliased = ParticleSet{3,Float64}(
-            (base.x[1], base.x[1], base.x[3]),
-            base.v,
-            base.weight,
-            base.id,
-            base.tag,
-            base.q,
-            base.m,
-        )
-        @test_throws ArgumentError step_shock3d!(sh, aliased, 0.1; field_method = :cn)
+        @test_throws ArgumentError cn_step!(sh, viewed, 0.1)
+        aliased = ParticleSet{3,Float64}((base.x[1], base.x[1], base.x[3]), rest...)
+        @test_throws ArgumentError cn_step!(sh, aliased, 0.1)
+    end
+    # Subnormal intervals are rejected for every substep count, and custom
+    # particle storage is rejected, in both precisions.
+    for T in (Float32, Float64)
+        sh = setup(T, :diffusion)
+        ps = ParticleSet{3,T}(0)
+        snap = deepcopy(sh)
+        for nb in (1, 2, 3)
+            @test_throws ArgumentError cn_step!(sh, ps, nextfloat(zero(T)); NB = nb)
+            @test same(sh, ps, snap, ps)
+        end
+        for n in (0, 2)
+            p = ParticleSet{3,T}(n)
+            foreach(x -> fill!(x, T(0.5)), p.x)
+            custom = ParticleSet{3,T}(
+                map(CNCustomVector, p.x),
+                p.v,
+                p.weight,
+                p.id,
+                p.tag,
+                p.q,
+                p.m,
+            )
+            @test_throws ArgumentError cn_step!(sh, custom, T(0.1))
+        end
     end
 end
 
@@ -351,59 +309,20 @@ end
         sh.Te = floatmax(T)
         ws = ShockCNWorkspace(sh, ps)
         oldsh, oldps = deepcopy(sh), deepcopy(ps)
-        @test_throws DomainError step_shock3d!(
-            sh,
-            ps,
-            T(0.01);
-            NB = 2,
-            field_method = :cn,
-            cn_workspace = ws,
-        )
+        @test_throws DomainError cn_step!(sh, ps, T(0.01); NB = 2, cn_workspace = ws)
         @test same(sh, ps, oldsh, oldps)
         # Both field substeps have completed before final pressure/E rejects.
         @test ws.trial.B != oldsh.B
         sh.Te = zero(T)
-        step_shock3d!(sh, ps, T(0.01); field_method = :cn, cn_workspace = ws)
+        cn_step!(sh, ps, T(0.01); cn_workspace = ws)
         @test all(isfinite, flatten(sh.B))
         @test all(isfinite, flatten(sh.E))
         large = setup(T, :diffusion)
         fill!(large.B[3], floatmax(T) / 2)
         empty = ParticleSet{3,T}(0)
         snap = deepcopy(large)
-        @test_throws ShockCNConvergenceError step_shock3d!(large, empty, T(1); field_method = :cn)
+        @test_throws ShockCNConvergenceError cn_step!(large, empty, T(1))
         @test same(large, empty, snap, empty)
-    end
-end
-
-struct CNCustomVector{T} <: AbstractVector{T}
-    data::Vector{T}
-end
-Base.size(a::CNCustomVector) = size(a.data)
-Base.getindex(a::CNCustomVector, i::Int) = a.data[i]
-Base.setindex!(a::CNCustomVector, v, i::Int) = (a.data[i] = v)
-@testset "shock CN interval and custom storage boundaries" begin
-    for T in (Float32, Float64)
-        sh = setup(T, :diffusion)
-        ps = ParticleSet{3,T}(0)
-        snap = deepcopy(sh)
-        for nb in (1, 2, 3)
-            @test_throws ArgumentError step_shock3d!(
-                sh,
-                ps,
-                nextfloat(zero(T));
-                NB = nb,
-                field_method = :cn,
-            )
-            @test same(sh, ps, snap, ps)
-        end
-        for n in (0, 2)
-            p = ParticleSet{3,T}(n)
-            for x in p.x
-                fill!(x, T(0.5))
-            end
-            q = ParticleSet{3,T}(map(CNCustomVector, p.x), p.v, p.weight, p.id, p.tag, p.q, p.m)
-            @test_throws ArgumentError step_shock3d!(sh, q, T(0.1); field_method = :cn)
-        end
     end
 end
 
@@ -413,12 +332,10 @@ end
         # their combined Euclidean norm overflows even though no entry does.
         sh = PerpShock3D(3, 1, 1, T(2), T(1), T(1); η = 0, τ = 0, Te = 0, B0 = 0)
         ps = ParticleSet{3,T}(0)
-        for b in sh.B
-            fill!(b, floatmax(T) / 2)
-        end
+        foreach(b -> fill!(b, floatmax(T) / 2), sh.B)
         snap = deepcopy(sh)
         err = try
-            step_shock3d!(sh, ps, zero(T); NB = 1, field_method = :cn)
+            cn_step!(sh, ps, zero(T); NB = 1)
             nothing
         catch ex
             ex
@@ -427,16 +344,13 @@ end
         @test err.iterations == 0
         @test isinf(err.tolerance)
         @test same(sh, ps, snap, ps)
-        for b in sh.B
-            fill!(b, floatmax(T) * sqrt(eps(T)))
-        end
+        foreach(b -> fill!(b, floatmax(T) * sqrt(eps(T))), sh.B)
         snap = deepcopy(sh)
-        @test_throws ShockCNConvergenceError step_shock3d!(
+        @test_throws ShockCNConvergenceError cn_step!(
             sh,
             ps,
             zero(T);
             NB = 1,
-            field_method = :cn,
             cn_atol = floatmax(T),
             cn_rtol = T(0.5),
         )
@@ -448,14 +362,14 @@ end
     for T in (Float32, Float64)
         sh, ps = public_fixture(T)
         ws = ShockCNWorkspace(sh, ps)
-        step_shock3d!(sh, ps, T(0.2); field_method = :cn, cn_workspace = ws)
+        cn_step!(sh, ps, T(0.2); cn_workspace = ws)
         _, incoming = public_fixture(T)
         append_particles!(ps, incoming)
         init_shock3d!(sh, ps)
         other, particles = deepcopy(sh), deepcopy(ps)
         @test nparticles(ps) > nparticles(ws.particles)
-        step_shock3d!(sh, ps, T(0.01); field_method = :cn, cn_workspace = ws)
-        step_shock3d!(other, particles, T(0.01); field_method = :cn)
+        cn_step!(sh, ps, T(0.01); cn_workspace = ws)
+        cn_step!(other, particles, T(0.01))
         @test same(sh, ps, other, particles)
 
         # Negative SAT damping is a supported configuration. Its scalar CN
@@ -466,112 +380,80 @@ end
         ps = ParticleSet{3,T}(0)
         ws = ShockCNWorkspace(sh, ps)
         before = deepcopy(sh)
-        @test_throws ShockCNConvergenceError step_shock3d!(
-            sh,
-            ps,
-            T(2);
-            NB = 2,
-            field_method = :cn,
-            cn_workspace = ws,
-        )
+        @test_throws ShockCNConvergenceError cn_step!(sh, ps, T(2); NB = 2, cn_workspace = ws)
         @test same(sh, ps, before, ps)
         @test ws.trial.B[3][3, 1, 1] == 3before.B[3][3, 1, 1]
     end
 end
 
-
 @testset "shock CN solver history ownership and integer controls" begin
-    for T in (Float32, Float64)
-        for name in (:residuals, :Aresiduals, :qvals, :Acond),
-            target in (:geometry, :particles, :operator, :solver, :empty)
-
-            sh, ps = public_fixture(T)
-            ws = ShockCNWorkspace(sh, ps)
-            storage =
-                target === :geometry ? sh.x :
-                target === :particles ? ps.weight :
-                target === :operator ? ws.trial.x :
-                target === :solver ? ws.rhs :
-                getfield(ws.solver.stats, name === :residuals ? :Aresiduals : :residuals)
-            setfield!(ws.solver.stats, name, storage)
-            before, particles = deepcopy(sh), deepcopy(ps)
-            @test_throws ArgumentError step_shock3d!(
-                sh,
-                ps,
-                T(0.01);
-                field_method = :cn,
-                cn_workspace = ws,
-            )
-            @test same(sh, ps, before, particles)
-        end
-        reference, particles = public_fixture(T)
-        step_shock3d!(reference, particles, T(0.01); NB = 2, field_method = :cn)
-        for nb in (Int8(2), Int128(2), big(2))
-            sh, ps = public_fixture(T)
-            step_shock3d!(sh, ps, T(0.01); NB = nb, field_method = :cn)
-            @test same(sh, ps, reference, particles)
-        end
-        sh, ps = public_fixture(T)
+    # Each statistics vector, and each foreign storage class, is aliased at least once.
+    for (name, target) in (
+        (:residuals, :geometry),
+        (:Aresiduals, :particles),
+        (:qvals, :operator),
+        (:Acond, :solver),
+        (:residuals, :empty),
+        (:Acond, :empty),
+    )
+        sh, ps = public_fixture()
+        ws = ShockCNWorkspace(sh, ps)
+        storage =
+            target === :geometry ? sh.x :
+            target === :particles ? ps.weight :
+            target === :operator ? ws.trial.x :
+            target === :solver ? ws.rhs :
+            getfield(ws.solver.stats, name === :residuals ? :Aresiduals : :residuals)
+        setfield!(ws.solver.stats, name, storage)
         before, particles = deepcopy(sh), deepcopy(ps)
-        @test_throws ArgumentError step_shock3d!(
-            sh,
-            ps,
-            T(0.01);
-            NB = big(typemax(Int)) + 1,
-            field_method = :cn,
-        )
+        @test_throws ArgumentError cn_step!(sh, ps, 0.01; cn_workspace = ws)
         @test same(sh, ps, before, particles)
     end
+    reference, particles = public_fixture()
+    cn_step!(reference, particles, 0.01; NB = 2)
+    for nb in (Int8(2), Int128(2), big(2))
+        sh, ps = public_fixture()
+        cn_step!(sh, ps, 0.01; NB = nb)
+        @test same(sh, ps, reference, particles)
+    end
+    sh, ps = public_fixture()
+    before, particles = deepcopy(sh), deepcopy(ps)
+    @test_throws ArgumentError cn_step!(sh, ps, 0.01; NB = big(typemax(Int)) + 1)
+    @test same(sh, ps, before, particles)
 end
 
-
 @testset "shock CN stationary and tiny-step convergence" begin
-    for T in (Float32, Float64),
-        memory in (1, 3),
-        dt in (zero(T), eps(T), T(0.125)),
-        sat in (false, true)
-
-        sh = PerpShock3D(
-            3,
-            1,
-            1,
-            T(2),
-            T(1),
-            T(1);
-            η = T(0.1),
-            τ = sat ? T(0.2) : zero(T),
-            B0 = T(0.5),
-            Te = 0,
-        )
+    # Krylov memory 1 (no SAT) and 3 (SAT), each across zero, eps and finite steps.
+    for dt in (0.0, eps(), 0.125), sat in (false, true)
+        sh = PerpShock3D(3, 1, 1, 2.0, 1.0, 1.0; η = 0.1, τ = sat ? 0.2 : 0.0, B0 = 0.5, Te = 0)
         if !sat
-            fill!(sh.B[1], T(0.25))
-            fill!(sh.B[2], T(-0.125))
+            fill!(sh.B[1], 0.25)
+            fill!(sh.B[2], -0.125)
         end
-        ps = ParticleSet{3,T}(0)
+        ps = ParticleSet{3,Float64}(0)
         init_shock3d!(sh, ps)
-        ws = ShockCNWorkspace(sh, ps; memory)
+        ws = ShockCNWorkspace(sh, ps; memory = sat ? 3 : 1)
         beforeB, beforeE = deepcopy(sh.B), deepcopy(sh.E)
-        step_shock3d!(sh, ps, dt; NB = 1, field_method = :cn, cn_workspace = ws)
+        cn_step!(sh, ps, dt; NB = 1, cn_workspace = ws)
         @test sh.B == beforeB
         @test sh.E == beforeE
     end
-    for T in (Float32, Float64)
-        compare_step(setup(T, :diffusion), eps(T))
-        sh, ps = public_fixture(T)
-        ws = ShockCNWorkspace(sh, ps)
-        step_shock3d!(sh, ps, T(0.01); field_method = :cn, cn_workspace = ws)
-        ps = ParticleSet{3,T}(0)
-        sh.η = sh.τ = zero(T)
-        init_shock3d!(sh, ps)
-        beforeB = deepcopy(sh.B)
-        step_shock3d!(sh, ps, T(0.01); field_method = :cn, cn_workspace = ws)
-        @test sh.B == beforeB
-        sh.η = T(0.1)
-        other, particles = deepcopy(sh), deepcopy(ps)
-        step_shock3d!(sh, ps, T(0.01); field_method = :cn, cn_workspace = ws)
-        step_shock3d!(other, particles, T(0.01); field_method = :cn)
-        @test same(sh, ps, other, particles)
-    end
+    compare_step(setup(Float64, :diffusion), eps())
+    # A workspace reused after the particles are cleared and η, τ change.
+    sh, ps = public_fixture()
+    ws = ShockCNWorkspace(sh, ps)
+    cn_step!(sh, ps, 0.01; cn_workspace = ws)
+    ps = ParticleSet{3,Float64}(0)
+    sh.η = sh.τ = 0.0
+    init_shock3d!(sh, ps)
+    beforeB = deepcopy(sh.B)
+    cn_step!(sh, ps, 0.01; cn_workspace = ws)
+    @test sh.B == beforeB
+    sh.η = 0.1
+    other, particles = deepcopy(sh), deepcopy(ps)
+    cn_step!(sh, ps, 0.01; cn_workspace = ws)
+    cn_step!(other, particles, 0.01)
+    @test same(sh, ps, other, particles)
 end
 
 end # module

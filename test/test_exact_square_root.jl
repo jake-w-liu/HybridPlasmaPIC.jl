@@ -70,12 +70,31 @@ function hardware_cases(::Type{T}, rng) where {T}
         push!(cases, (boundary + direction * tiny * dyadic(-tail))^2)
     end
     append!(cases, (maximum^2, dyadic(2 * (emax + 100)), dyadic(2 * (emin - p - 100))))
-    for _ = 1:100
-        numerator = BigInt(rand(rng, UInt128)) + 1
-        denominator = BigInt(rand(rng, UInt128)) + 1
-        push!(cases, (numerator // denominator) * dyadic(rand(rng, (2*(emin-p-20)):(2*(emax+20)))))
+    append!(cases, random_cases(rng, (2*(emin-p-20)):(2*(emax+20))))
+    return cases
+end
+
+# Random positive rationals with 128-bit numerators and denominators.
+function random_cases(rng, powers)
+    cases = Rational{BigInt}[]
+    for _ = 1:32
+        ratio = (BigInt(rand(rng, UInt128)) + 1) // (BigInt(rand(rng, UInt128)) + 1)
+        push!(cases, ratio * dyadic(rand(rng, powers)))
     end
     return cases
+end
+
+# Run `f` under each representative caller BigFloat precision and rounding.
+function in_contexts(f, contexts)
+    for (bits, mode) in contexts
+        setprecision(BigFloat, bits) do
+            setrounding(BigFloat, mode) do
+                f()
+                @test precision(BigFloat) == bits
+                @test rounding(BigFloat) == mode
+            end
+        end
+    end
 end
 
 function check_bigfloat_cell(exact)
@@ -114,17 +133,9 @@ end
     @testset "IEEE boundaries and independent rational cells" begin
         for T in (Float16, Float32, Float64)
             cases = hardware_cases(T, rng)
-            for bits in (24, 96, 256), mode in (RoundNearest, RoundUp, RoundDown)
-                setprecision(BigFloat, bits) do
-                    setrounding(BigFloat, mode) do
-                        for exact in cases
-                            check_hardware_cell(T, exact)
-                        end
-                        @test_throws DomainError H._sqrt_from_exact(T, BigInt(-1) // BigInt(3))
-                        @test precision(BigFloat) == bits
-                        @test rounding(BigFloat) == mode
-                    end
-                end
+            in_contexts(((24, RoundNearest), (96, RoundUp), (256, RoundDown))) do
+                foreach(exact -> check_hardware_cell(T, exact), cases)
+                @test_throws DomainError H._sqrt_from_exact(T, BigInt(-1) // BigInt(3))
             end
         end
     end
@@ -134,7 +145,7 @@ end
     end
     exact_stored = stored_rational.(stored)
     @testset "BigFloat working precision and caller rounding" begin
-        for bits in (96, 128, 256)
+        for (bits, mode) in ((96, RoundNearest), (128, RoundUp), (256, RoundDown))
             cases = Rational{BigInt}[0//1, 1//3, 2//1, 4//1]
             append!(cases, exact_stored)
             for power in (-1200, -1, 0, 1, 1200), offset in (0, 1)
@@ -147,28 +158,11 @@ end
                     push!(cases, midpoint^2 + direction * quantum^2 * dyadic(-tail) / 3)
                 end
             end
-            for _ = 1:100
-                push!(
-                    cases,
-                    ((BigInt(rand(rng, UInt128)) + 1) // (BigInt(rand(rng, UInt128)) + 1)) *
-                    dyadic(rand(rng, -2400:2400)),
-                )
-            end
-            setprecision(BigFloat, bits) do
-                for mode in (RoundNearest, RoundUp, RoundDown)
-                    setrounding(BigFloat, mode) do
-                        @test H._exact_rational.(stored) == exact_stored
-                        for exact in cases
-                            check_bigfloat_cell(exact)
-                        end
-                        @test_throws DomainError H._sqrt_from_exact(
-                            BigFloat,
-                            BigInt(-1) // BigInt(3),
-                        )
-                        @test precision(BigFloat) == bits
-                        @test rounding(BigFloat) == mode
-                    end
-                end
+            append!(cases, random_cases(rng, -2400:2400))
+            in_contexts(((bits, mode),)) do
+                @test H._exact_rational.(stored) == exact_stored
+                foreach(check_bigfloat_cell, cases)
+                @test_throws DomainError H._sqrt_from_exact(BigFloat, BigInt(-1) // BigInt(3))
             end
         end
     end
@@ -202,25 +196,19 @@ end
             expected = sign * (1 + dyadic(2 - bits)) * dyadic(power)
             push!(cases, (value, expected))
         end
-        for bits in (24, 128), mode in (RoundNearest, RoundUp, RoundDown)
-            setprecision(BigFloat, bits) do
-                setrounding(BigFloat, mode) do
-                    actual = Vector{Rational{BigInt}}(undef, length(cases))
-                    preserved = Vector{Bool}(undef, length(cases))
-                    Threads.@threads for i in eachindex(cases)
-                        before = precision(BigFloat), rounding(BigFloat)
-                        actual[i] = H._exact_rational(cases[i][1])
-                        preserved[i] = (precision(BigFloat), rounding(BigFloat)) == before
-                    end
-                    @test actual == last.(cases)
-                    @test all(preserved)
-                    @test precision(BigFloat) == bits
-                    @test rounding(BigFloat) == mode
-                    @test H._exact_rational(BigFloat(Inf)) == BigInt(1) // BigInt(0)
-                    @test H._exact_rational(BigFloat(-Inf)) == BigInt(-1) // BigInt(0)
-                    @test_throws ArgumentError H._exact_rational(BigFloat(NaN))
-                end
+        in_contexts(((24, RoundUp), (128, RoundDown))) do
+            actual = Vector{Rational{BigInt}}(undef, length(cases))
+            preserved = Vector{Bool}(undef, length(cases))
+            Threads.@threads for i in eachindex(cases)
+                before = precision(BigFloat), rounding(BigFloat)
+                actual[i] = H._exact_rational(cases[i][1])
+                preserved[i] = (precision(BigFloat), rounding(BigFloat)) == before
             end
+            @test actual == last.(cases)
+            @test all(preserved)
+            @test H._exact_rational(BigFloat(Inf)) == BigInt(1) // BigInt(0)
+            @test H._exact_rational(BigFloat(-Inf)) == BigInt(-1) // BigInt(0)
+            @test_throws ArgumentError H._exact_rational(BigFloat(NaN))
         end
     end
 

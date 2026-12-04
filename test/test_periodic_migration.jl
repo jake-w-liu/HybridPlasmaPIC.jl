@@ -1,8 +1,11 @@
 module PeriodicMigrationTests
 using HybridPlasmaPIC, Test
 
+# Seam wrapping is generic in the float type; Float64 covers the rounding-to-hi fold.
+const T = Float64
+
 @testset "Periodic rank lookup and migration use the half-open seam" begin
-    for T in (Float32, Float64), D = 1:3, axis = 1:D, mask = 0:(2^D-1)
+    for D = 1:3, axis = 1:D, mask = 0:(2^D-1)
         periodic = ntuple(d -> !iszero(mask & (1 << (d - 1))), D)
         grid = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(T), D))
         layout = LogicalRankLayout(ntuple(_ -> 2, D); periodic)
@@ -28,9 +31,7 @@ using HybridPlasmaPIC, Test
             for c = 1:3
                 ps.v[c][1] = T(c) / T(8)
             end
-            ps.weight[1] = T(1.25)
-            ps.id[1] = 123
-            ps.tag[1] = 456
+            ps.weight[1], ps.id[1], ps.tag[1] = T(1.25), 123, 456
             reference = deepcopy(ps)
             periodic[axis] && apply_periodic!(reference, ntuple(_ -> zero(T), D), grid.L)
             populations = [ParticleSet{D,T}(0; q = ps.q, m = ps.m) for _ = 1:nranks(layout)]
@@ -39,25 +40,21 @@ using HybridPlasmaPIC, Test
             @test populations[1] === ps
             @test result == (moved = !escaped && expected != 1 ? 1 : 0, lost = escaped ? 1 : 0)
             @test sum(nparticles, populations) == (escaped ? 0 : 1)
-            if !escaped
-                destination = populations[expected]
-                @test nparticles(destination) == 1
-                @test destination.x == reference.x
-                @test destination.v == reference.v
-                @test destination.weight == reference.weight
-                @test destination.id == reference.id
-                @test destination.tag == reference.tag
-                @test destination.q === reference.q && destination.m === reference.m
-                @test all(d -> zero(T) <= destination.x[d][1] < grid.L[d], 1:D)
-                @test rank_of_position(ntuple(d -> destination.x[d][1], D), grid, layout) ==
-                      expected
-            end
+            escaped && continue
+            destination = populations[expected]
+            @test nparticles(destination) == 1
+            @test (destination.x, destination.v, destination.weight) ==
+                  (reference.x, reference.v, reference.weight)
+            @test (destination.id, destination.tag) == (reference.id, reference.tag)
+            @test destination.q === reference.q && destination.m === reference.m
+            @test all(d -> zero(T) <= destination.x[d][1] < grid.L[d], 1:D)
+            @test rank_of_position(ntuple(d -> destination.x[d][1], D), grid, layout) == expected
         end
     end
 end
 
 @testset "Periodic translation and nonunit seam" begin
-    for T in (Float32, Float64), D = 1:3
+    for D = 1:3
         # Binary endpoints put the predecessor of lo halfway between hi and
         # its predecessor after translation; ties round to hi, which folds to lo.
         lo, hi = ntuple(_ -> one(T), D), ntuple(_ -> T(1.125), D)

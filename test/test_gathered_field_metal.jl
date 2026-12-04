@@ -11,33 +11,26 @@ import Metal
         E = ntuple(_ -> Metal.MtlArray(zeros(Float32, N)), 3)
         B = ntuple(_ -> Metal.MtlArray(zeros(Float32, N)), 3)
         midpoint = ntuple(_ -> Metal.MtlArray(zeros(Float32, N)), D)
-        function rejected_unchanged(fields, magnetic, mid, dt)
-            arrays = (
-                ps.x...,
-                ps.v...,
-                ps.weight,
-                ps.id,
-                ps.tag,
-                fields...,
-                magnetic...,
-                (mid === nothing ? () : mid)...,
-            )
+        # Storage admission precedes dt validation, so one dt covers the check.
+        function rejected_unchanged(fields, magnetic, mid)
+            particle = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+            arrays = (particle..., fields..., magnetic..., (mid === nothing ? () : mid)...)
             before = map(Array, arrays)
-            @test_throws ArgumentError push_gathered!(ps, fields, magnetic, dt; xmid = mid)
+            @test_throws ArgumentError push_gathered!(ps, fields, magnetic, 0.5f0; xmid = mid)
             Metal.synchronize()
             @test isequal(map(Array, arrays), before)
         end
-        for mid in (nothing, midpoint), source in (ps.x..., ps.v...), c = 1:3, dt in (0.0f0, 0.5f0)
-            rejected_unchanged(Base.setindex(E, source, c), B, mid, dt)
-            rejected_unchanged(E, Base.setindex(B, source, c), mid, dt)
+        for mid in (nothing, midpoint), source in (ps.x..., ps.v...), c = 1:3
+            rejected_unchanged(Base.setindex(E, source, c), B, mid)
+            rejected_unchanged(E, Base.setindex(B, source, c), mid)
             if N > 0
                 # Contiguous views remain native MtlArray inputs to the device method.
                 wrapped = view(source, 1:N)
                 @test wrapped isa Metal.MtlArray{Float32,1}
                 @test wrapped !== source && Base.dataids(wrapped) == Base.dataids(source)
                 @test HybridPlasmaPIC._particle_arrays_mightalias(wrapped, source)
-                rejected_unchanged(Base.setindex(E, wrapped, c), B, mid, dt)
-                rejected_unchanged(E, Base.setindex(B, wrapped, c), mid, dt)
+                rejected_unchanged(Base.setindex(E, wrapped, c), B, mid)
+                rejected_unchanged(E, Base.setindex(B, wrapped, c), mid)
             end
         end
         # The weights are read-only during the push, so sharing them remains valid.

@@ -28,6 +28,7 @@ using Test
         @test signbit(actual) == (exact < 0)
     end
 
+    # Each IEEE format has its own boundaries, so all three formats are kept.
     rng = MersenneTwister(821)
     for T in (Float16, Float32, Float64)
         emin, emax, p = exponent(floatmin(T)), exponent(floatmax(T)), precision(T)
@@ -63,7 +64,8 @@ using Test
             n, d = BigInt(rand(rng, Int128)), BigInt(rand(rng, UInt128)) + 1
             push!(cases, (n // d) * dyadic(rand(rng, (emin-p-50):(emax+50))))
         end
-        for bits in (16, 53, 256, 2048), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
+        # Hardware results must not depend on, or disturb, the BigFloat context.
+        for bits in (16, 2048), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
             setprecision(bits) do
                 setrounding(BigFloat, mode) do
                     for exact in cases
@@ -75,68 +77,10 @@ using Test
             end
         end
     end
-
-    stored, expected = setprecision(512) do
-        values = BigFloat[1+BigFloat(2)^(-400), -1-BigFloat(2)^(-400), BigFloat(2)^(-500)]
-        values, Rational{BigInt}.(values)
-    end
-    for bits in (24, 128), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
-        setprecision(bits) do
-            setrounding(BigFloat, mode) do
-                @test HybridPlasmaPIC._exact_rational.(stored) == expected
-                @test precision(BigFloat) == bits
-                @test rounding(BigFloat) == mode
-            end
-        end
-    end
-
-    # Non-dyadic quotients must honor the caller's BigFloat rounding mode too.
-    # Bound exponents so neighbor-to-Rational conversion is a practical oracle.
-    cases = Rational{BigInt}[0//1, 1//3, -1//3]
-    for sign in (-1, 1)
-        push!(cases, sign * dyadic(-200) / (1 + dyadic(-200)))
-    end
-    for _ = 1:100
-        push!(
-            cases,
-            (BigInt(rand(rng, Int128)) // (BigInt(rand(rng, UInt128)) + 1)) *
-            dyadic(rand(rng, -100:100)),
-        )
-    end
-    for bits in (16, 64, 128), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
-        setprecision(bits) do
-            setrounding(BigFloat, mode) do
-                for exact in cases
-                    actual = HybridPlasmaPIC._from_exact(BigFloat, exact)
-                    @test precision(actual) == bits
-                    if iszero(exact)
-                        @test iszero(actual)
-                        continue
-                    end
-                    value = Rational{BigInt}(actual)
-                    previous, following =
-                        Rational{BigInt}(prevfloat(actual)), Rational{BigInt}(nextfloat(actual))
-                    if mode == RoundNearest
-                        distance = abs(exact - value)
-                        @test distance <= abs(exact - previous)
-                        @test distance <= abs(exact - following)
-                        even = iseven(numerator(value / dyadic(exponent(abs(actual)) - bits + 1)))
-                        @test (
-                            distance != abs(exact - previous) && distance != abs(exact - following)
-                        ) || even
-                    elseif mode == RoundDown || (mode == RoundToZero && exact > 0)
-                        @test value <= exact < following
-                    else
-                        @test previous < exact <= value
-                    end
-                end
-                @test precision(BigFloat) == bits
-                @test rounding(BigFloat) == mode
-            end
-        end
-    end
 end
 
+# BigFloat rounding cells for every mode, and stored-BigFloat conversion, are
+# covered by this fixture and by test_exact_square_root.jl.
 @testset "Complete BigFloat conversion in an isolated process" begin
     project = Base.active_project()
     @test project !== nothing

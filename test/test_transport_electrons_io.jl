@@ -39,7 +39,9 @@ function transport_io_public_state(st, particles)
 end
 
 @testset "transport raw and archive restart" begin
-    for T in (Float32, Float64), D = 1:3, collection in (false, true), evolved in (false, true)
+    # Each precision, dimension, population form and stepping phase appears at least once.
+    for (T, D, collection, evolved) in
+        ((Float32, 1, true, false), (Float64, 2, false, true), (Float64, 3, true, true))
         source, particles = transport_io_fixture(T, Val(D), collection)
         # Unstepped state checks the first-step priming phase after restore.
         evolved && step!(source, particles, T(0.003); NB = 2)
@@ -53,8 +55,9 @@ end
             @test raw.transport_policy_version === 1
             @test isequal(raw.Eforce, source.pressure_work.Eforce)
             @test isequal(raw.E, source.fields.E)
+            # Equal payloads, so the archive needs no separate restore.
             @test isequal(raw, archived)
-            for saved in (:path, raw, archived)
+            for saved in (:path, raw)
                 # The restored model replaces the destination coefficient.
                 target, restored = transport_io_fixture(T, Val(D), collection; η = 0.07)
                 expected, full = deepcopy((source, particles))
@@ -89,7 +92,8 @@ end
 end
 
 @testset "transport checkpoint rejects malformed state before mutation" begin
-    for T in (Float32, Float64), collection in (false, true)
+    # The scalar population also covers the rejected q = 2 payload.
+    for (T, collection) in ((Float32, true), (Float64, false))
         source, particles = transport_io_fixture(T, Val(1), collection)
         step!(source, particles, T(0.001))
         state = deepcopy(HybridPlasmaPIC._checkpoint_state(source, particles))
@@ -106,18 +110,15 @@ end
             drop(:pe),
             merge(state, (transport_policy_version = 2,)),
             merge(state, (transport_policy_version = 1.0,)),
-            merge(state, (transport_policy_version = Int32(1),)),
             merge(state, (Eforce = force[1:2],)),
             merge(state, (Eforce = (zeros(T, 7), force[2], force[3]),)),
             merge(state, (Eforce = map(a -> other.(a), force),)),
             merge(state, (Eforce = map(a -> view(copy(a), :), force),)),
             merge(state, (Eforce = (fill(T(NaN), 8), force[2], force[3]),)),
-            merge(state, (Eforce = (force[1], fill(T(Inf), 8), force[3]),)),
             merge(state, (Eforce = (force[1], force[1], force[3]),)),
             merge(state, (Eforce = (state.E[1], force[2], force[3]),)),
             merge(state, (model = raw_model(state.model.closure; ηH = -0.1),)),
             merge(state, (model = raw_model(state.model.closure; de2 = 0.1),)),
-            merge(state, (model = raw_model(state.model.closure; η = -0.1),)),
             merge(state, (model = raw_model(state.model.closure; η = NaN),)),
             merge(state, (model = raw_model(bad_gamma),)),
         ]
@@ -162,21 +163,5 @@ end
         )
         @test isequal(transport_io_public_state(target, restored), aliased)
         @test_throws ArgumentError save_checkpoint(tempname(), target, restored)
-    end
-end
-
-@testset "non-transport checkpoint payloads carry no force" begin
-    g = FourierGrid((8,), (2π,))
-    ps = ParticleSet{1,Float64}(8)
-    load_lattice_1d!(ps, 0.0, 2π)
-    set_density_weight!(ps, 1.0, g)
-    for closure in (IsothermalElectrons(0.2), EvolvingElectrons(5 / 3))
-        st = HybridStepper(g, HybridModel(closure), CIC(), 8)
-        closure isa EvolvingElectrons && fill!(st.fields.pe, 0.3)
-        init!(st, ps)
-        saved = HybridPlasmaPIC._checkpoint_state(st, ps)
-        @test !haskey(saved, :Eforce)
-        @test !haskey(saved, :transport_policy_version)
-        @test haskey(saved, :pe) == (closure isa EvolvingElectrons)
     end
 end

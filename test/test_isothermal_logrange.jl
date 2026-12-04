@@ -39,7 +39,6 @@ using .Oracle: Q, oracle_log
         end
     end
 end
-println("ISOTHERMAL_REDUCED_LOG_BOUNDS_COMPLETE")
 
 function measured(n, te, dx)
     g = FourierGrid(size(n), ntuple(i -> eltype(n)(size(n, i)) * dx[i], ndims(n)))
@@ -47,8 +46,6 @@ function measured(n, te, dx)
     electron_internal_energy(n, closure, g)
     return @timed electron_internal_energy(n, closure, g)
 end
-println((VERSION,))
-flush(stdout)
 @testset "Extreme-density normal integrals retain zero whole-call allocation" begin
     for T in (Float32, Float64), count in (256, 4194304)
         for (density, te) in (
@@ -76,20 +73,9 @@ flush(stdout)
             end
             @test result.bytes == 0
             @test first(n) == last(n) == density
-            println((
-                T,
-                count,
-                density,
-                te,
-                value = result.value,
-                reference,
-                bytes = result.bytes,
-                seconds = result.time,
-            ))
-            flush(stdout)
+            @info "Isothermal extreme density" T count density te result.value result.time
         end
     end
 end
-println("ISOTHERMAL_EXTREME_RESOURCES_COMPLETE")
 
 end

@@ -1,89 +1,59 @@
 # Hybrid field model: HYB-001 algebraic equilibrium plus each generalized
-# Ohm's-law term, Faraday, divergence control, and the density floor — every
-# term checked against a closed-form oracle (band-limited fields → spectrally
-# exact). Full time-evolution HYB-001..008 come with the integrator (Phase 5).
+# Ohm's-law term, Faraday, divergence control and the density floor, each
+# checked against a closed-form oracle (band-limited fields are spectrally
+# exact); then step!/compute_moments! validation, workspace resizing, the
+# dt=0 no-op and the second-order temporal convergence regression.
 
 using HybridPlasmaPIC, Test, LinearAlgebra, Random, Statistics
 
 coords1d(g) = [(i - 1) * g.dx[1] for i = 1:g.n[1]]
 
-@testset "electron closure parameter validation" begin
+@testset "electron closure, model and dimension validation" begin
     @test IsothermalElectrons(0.0).Te == 0.0
-    @test IsothermalElectrons(0.5).Te == 0.5
     @test_throws ArgumentError IsothermalElectrons(NaN)
-    @test_throws ArgumentError IsothermalElectrons(Inf)
-    @test_throws ArgumentError IsothermalElectrons(-1.0)
-
     clo = PolytropicElectrons(0.5, 1.0, 5 / 3)
-    @test clo.pe0 == 0.5
-    @test clo.n0 == 1.0
+    @test (clo.pe0, clo.n0) == (0.5, 1.0)
     @test clo.γ ≈ 5 / 3
     @test PolytropicElectrons(0.0, 1.0, 1.0).pe0 == 0.0
-    @test_throws ArgumentError PolytropicElectrons(NaN, 1.0, 5 / 3)
+    # One rejection per validated parameter (pe0 ≥ 0, n0 > 0, γ > 0).
     @test_throws ArgumentError PolytropicElectrons(-0.1, 1.0, 5 / 3)
     @test_throws ArgumentError PolytropicElectrons(0.5, 0.0, 5 / 3)
-    @test_throws ArgumentError PolytropicElectrons(0.5, -1.0, 5 / 3)
-    @test_throws ArgumentError PolytropicElectrons(0.5, 1.0, NaN)
     @test_throws ArgumentError PolytropicElectrons(0.5, 1.0, 0.0)
-    @test_throws ArgumentError PolytropicElectrons(0.5, 1.0, -1.0)
-end
 
-@testset "HybridModel parameter validation" begin
     model = HybridModel(IsothermalElectrons(0.0); η = 0.1, ηH = 0.05, nfloor = 1e-3)
-    @test model.η == 0.1
-    @test model.ηH == 0.05
-    @test model.nfloor == 1e-3
+    @test (model.η, model.ηH, model.nfloor) == (0.1, 0.05, 1e-3)
     @test_throws ArgumentError HybridModel(IsothermalElectrons(0.0); η = NaN)
-    @test_throws ArgumentError HybridModel(IsothermalElectrons(0.0); η = -0.1)
-    @test_throws ArgumentError HybridModel(IsothermalElectrons(0.0); ηH = NaN)
     @test_throws ArgumentError HybridModel(IsothermalElectrons(0.0); ηH = -0.1)
     @test_throws ArgumentError HybridModel(IsothermalElectrons(0.0); nfloor = 0.0)
-    @test_throws ArgumentError HybridModel(IsothermalElectrons(0.0); nfloor = NaN)
-end
 
-@testset "spatial dimension validation" begin
+    # D must be an Int in 1:3 for fields and both steppers.
     g4 = FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0))
     model = HybridModel(IsothermalElectrons(0.0))
     @test_throws ArgumentError HybridFields{4,Float64}(g4.n)
     @test_throws ArgumentError HybridFields{4,Float64}(g4.n; anisotropic = true)
     @test_throws ArgumentError HybridFields{true,Float64}((2,))
-    @test_throws ArgumentError HybridFields{Int8(1),Float64}((2,))
-    @test_throws ArgumentError HybridFields{UInt(2),Float64}((2, 2))
     @test_throws ArgumentError HybridStepper(g4, model, NGP(), 1)
     @test_throws ArgumentError CAMCLStepper(g4, model, NGP(), 1)
 end
 
-@testset "HYB-001 algebraic uniform equilibrium" begin
+@testset "HYB-001 uniform equilibrium and Ohm motional term E = −u_i×B" begin
+    T = Float64
     for D = 1:3
-        T = Float64
         nc = ntuple(_ -> 16, D)
         g = FourierGrid(nc, ntuple(_ -> 2π, D))
         f = HybridFields{D,T}(nc)
         fill!(f.n, 1.0)
         fill!(f.B[3], 1.0)                       # ui=0, B=ẑ
         ohms_law!(f, HybridModel(IsothermalElectrons(0.5)), g)
-        for c = 1:3
-            @test maximum(abs, f.J[c]) < 1e-12
-            @test maximum(abs, f.E[c]) < 1e-12
-        end
+        @test all(maximum(abs, f.J[c]) < 1e-12 && maximum(abs, f.E[c]) < 1e-12 for c = 1:3)
         @test f.floor_count[] == 0
-    end
-end
-
-@testset "Ohm motional term E = −u_i×B" begin
-    for D = 1:3
-        T = Float64
-        nc = ntuple(_ -> 16, D)
-        g = FourierGrid(nc, ntuple(_ -> 2π, D))
-        f = HybridFields{D,T}(nc)
-        fill!(f.n, 1.0)
-        u0 = (0.3, -0.1, 0.2)
-        B0 = (0.2, 0.5, 1.0)
+        # Te=0 and uniform fields ⇒ only the motional term.
+        u0, B0 = (0.3, -0.1, 0.2), (0.2, 0.5, 1.0)
         for c = 1:3
             fill!(f.ui[c], u0[c])
             fill!(f.B[c], B0[c])
         end
-        ohms_law!(f, HybridModel(IsothermalElectrons(0.0)), g)   # Te=0, uniform ⇒ only motional
+        ohms_law!(f, HybridModel(IsothermalElectrons(0.0)), g)
         ex = -(u0[2] * B0[3] - u0[3] * B0[2])
         ey = -(u0[3] * B0[1] - u0[1] * B0[3])
         ez = -(u0[1] * B0[2] - u0[2] * B0[1])
@@ -93,49 +63,32 @@ end
     end
 end
 
-@testset "Ohm Hall term (1D analytic J×B/n)" begin
+@testset "Ohm Hall and pressure terms, Faraday (1D analytic)" begin
     T = Float64
     n = 64
-    L = 2π
-    g = FourierGrid((n,), (L,))
+    g = FourierGrid((n,), (2π,))
+    x = coords1d(g)
+    # Hall: Bz=cos(kx) ⇒ J=(0, k sin kx, 0), E = J×B/n.
+    k = 3.0
     f = HybridFields{1,T}((n,))
     fill!(f.n, 1.0)
-    x = coords1d(g)
-    k = 3.0
-    f.B[3] .= cos.(k .* x)                       # Bz=cos(kx) ⇒ J=(0, k sin kx, 0)
+    f.B[3] .= cos.(k .* x)
     ohms_law!(f, HybridModel(IsothermalElectrons(0.0)), g)
     @test maximum(abs, f.J[2] .- (k .* sin.(k .* x))) < 1e-10
     @test maximum(abs, f.E[1] .- (@. k * sin(k * x) * cos(k * x))) < 1e-10
     @test maximum(abs, f.E[2]) < 1e-10
     @test maximum(abs, f.E[3]) < 1e-10
-end
-
-@testset "Ohm electron-pressure term (1D analytic)" begin
-    T = Float64
-    n = 64
-    L = 2π
-    g = FourierGrid((n,), (L,))
+    # Pressure: B=0, ui=0 ⇒ only −∇p_e/n.
+    kp, amp, Te = 2.0, 0.2, 0.5
     f = HybridFields{1,T}((n,))
-    x = coords1d(g)
-    k = 2.0
-    amp = 0.2
-    Te = 0.5
-    f.n .= 1 .+ amp .* cos.(k .* x)              # B=0, ui=0 ⇒ only −∇p_e/n
+    f.n .= 1 .+ amp .* cos.(kp .* x)
     ohms_law!(f, HybridModel(IsothermalElectrons(Te)), g)
-    Ex = @. -(Te * (-amp * k * sin(k * x))) / (1 + amp * cos(k * x))
+    Ex = @. -(Te * (-amp * kp * sin(kp * x))) / (1 + amp * cos(kp * x))
     @test maximum(abs, f.E[1] .- Ex) < 1e-10
     @test maximum(abs, f.E[2]) < 1e-10
     @test maximum(abs, f.E[3]) < 1e-10
-end
-
-@testset "Faraday dB/dt = −∇×E (1D analytic)" begin
-    T = Float64
-    n = 64
-    L = 2π
-    g = FourierGrid((n,), (L,))
-    x = coords1d(g)
-    k = 3.0
-    E = (zeros(T, n), zeros(T, n), cos.(k .* x))  # Ez=cos(kx) ⇒ ∇×E=(0, k sin kx, 0)
+    # Faraday: Ez=cos(kx) ⇒ ∇×E=(0, k sin kx, 0), dB/dt = −∇×E.
+    E = (zeros(T, n), zeros(T, n), cos.(k .* x))
     dB = (zeros(T, n), zeros(T, n), zeros(T, n))
     faraday_rhs!(dB, E, g)
     @test maximum(abs, dB[1]) < 1e-10
@@ -182,61 +135,31 @@ end
     T = Float64
     g = FourierGrid((8,), (2π,))
     model = HybridModel(IsothermalElectrons(0.5))
-
-    f = HybridFields{1,T}((8,))
-    f.ninv = zeros(T, 7)
-    @test_throws DimensionMismatch ohms_law!(f, model, g)
-
-    f = HybridFields{1,T}((8,))
-    f.ui = (zeros(T, 7), zeros(T, 8), zeros(T, 8))
-    @test_throws DimensionMismatch ohms_law!(f, model, g)
-
-    f = HybridFields{1,T}((8,))
-    f.E = (zeros(T, 7), zeros(T, 8), zeros(T, 8))
-    @test_throws DimensionMismatch ohms_law!(f, model, g)
+    for field in (:ninv, :ui, :E)
+        f = HybridFields{1,T}((8,))
+        bad = field === :ninv ? zeros(T, 7) : (zeros(T, 7), zeros(T, 8), zeros(T, 8))
+        setproperty!(f, field, bad)
+        @test_throws DimensionMismatch ohms_law!(f, model, g)
+    end
 end
 
-@testset "step! validates timestep and subcycles before mutation" begin
+@testset "step! validates timestep, subcycles and mass before mutation" begin
     T = Float64
     g = FourierGrid((4,), (2π,))
-    ps = ParticleSet{1,T}(4)
-    load_lattice_1d!(ps, 0.0, 2π)
-    set_density_weight!(ps, 1.0, g)
-    st = HybridStepper(g, HybridModel(IsothermalElectrons(0.0)), NGP(), nparticles(ps))
-    fill!(st.fields.B[3], 1.0)
-    init!(st, ps)
-
-    x0 = ntuple(d -> copy(ps.x[d]), 1)
-    v0 = ntuple(c -> copy(ps.v[c]), 3)
-    B0 = ntuple(c -> copy(st.fields.B[c]), 3)
-    time0 = st.time[]
-    step0 = st.step[]
-
-    @test_throws ArgumentError step!(st, ps, 0.1; NB = 0)
-    @test_throws ArgumentError step!(st, ps, NaN; NB = 1)
-    @test_throws ArgumentError step!(st, ps, -0.1; NB = 1)
-    @test st.time[] == time0
-    @test st.step[] == step0
-    @test all(ps.x[d] == x0[d] for d = 1:1)
-    @test all(ps.v[c] == v0[c] for c = 1:3)
-    @test all(st.fields.B[c] == B0[c] for c = 1:3)
-
-    ps_bad = ParticleSet{1,T}(4; q = 1.0, m = 0.0)
-    load_lattice_1d!(ps_bad, 0.0, 2π)
-    set_density_weight!(ps_bad, 1.0, g)
-    st_bad = HybridStepper(g, HybridModel(IsothermalElectrons(0.0)), NGP(), nparticles(ps_bad))
-    fill!(st_bad.fields.B[3], 1.0)
-    init!(st_bad, ps_bad)
-    x_bad0 = ntuple(d -> copy(ps_bad.x[d]), 1)
-    v_bad0 = ntuple(c -> copy(ps_bad.v[c]), 3)
-    Ep_bad0 = ntuple(c -> copy(st_bad.Ep[c]), 3)
-    Bp_bad0 = ntuple(c -> copy(st_bad.Bp[c]), 3)
-    @test_throws ArgumentError step!(st_bad, ps_bad, 0.1; NB = 1)
-    @test st_bad.step[] == 0
-    @test all(ps_bad.x[d] == x_bad0[d] for d = 1:1)
-    @test all(ps_bad.v[c] == v_bad0[c] for c = 1:3)
-    @test all(st_bad.Ep[c] == Ep_bad0[c] for c = 1:3)
-    @test all(st_bad.Bp[c] == Bp_bad0[c] for c = 1:3)
+    for (m, bad_steps) in ((1.0, ((0.1, 0), (NaN, 1), (-0.1, 1))), (0.0, ((0.1, 1),)))
+        ps = ParticleSet{1,T}(4; q = 1.0, m)
+        load_lattice_1d!(ps, 0.0, 2π)
+        set_density_weight!(ps, 1.0, g)
+        st = HybridStepper(g, HybridModel(IsothermalElectrons(0.0)), NGP(), nparticles(ps))
+        fill!(st.fields.B[3], 1.0)
+        init!(st, ps)
+        state() = (st.time[], st.step[], ps.x..., ps.v..., st.fields.B..., st.Ep..., st.Bp...)
+        before = map(copy, state())
+        for (dt, NB) in bad_steps
+            @test_throws ArgumentError step!(st, ps, dt; NB)
+        end
+        @test all(isequal(a, b) for (a, b) in zip(state(), before))
+    end
 end
 
 @testset "step! resizes particle workspaces after particle count changes" begin
@@ -302,27 +225,15 @@ end
 @testset "compute_moments! validates density floor before mutation" begin
     T = Float64
     g = FourierGrid((8,), (2π,))
-    ps = ParticleSet{1,T}(0)
     f = HybridFields{1,T}((8,))
     fill!(f.n, 1.0)
-    fill!(f.ui[1], 2.0)
-    fill!(f.ui[2], 3.0)
-    fill!(f.ui[3], 4.0)
-
-    @test_throws ArgumentError compute_moments!(f, ps, g, NGP(), 0.0)
+    foreach(c -> fill!(f.ui[c], c + 1.0), 1:3)
+    @test_throws ArgumentError compute_moments!(f, ParticleSet{1,T}(0), g, NGP(), 0.0)
     @test all(==(1.0), f.n)
-    @test all(==(2.0), f.ui[1])
-    @test all(==(3.0), f.ui[2])
-    @test all(==(4.0), f.ui[3])
-
-    @test_throws ArgumentError compute_moments!(f, ps, g, NGP(), NaN)
-    @test all(==(1.0), f.n)
-    @test all(==(2.0), f.ui[1])
-    @test all(==(3.0), f.ui[2])
-    @test all(==(4.0), f.ui[3])
+    @test all(all(==(c + 1.0), f.ui[c]) for c = 1:3)
 end
 
-@testset "HYB-order: magnetized hybrid step! is 2nd-order in dt" begin
+@testset "HYB-order: magnetized hybrid step! is 2nd-order in dt; dt=0 is a no-op" begin
     # The carried-E u_i re-centering (predictor) + one-time leapfrog velocity priming make a
     # real init!+step! run 2nd-order accurate on a magnetized problem (previously 1st-order:
     # the carried E used the half-step-lagged u_i^{n+1/2}, and the loaded v^0 was used as
@@ -331,20 +242,23 @@ end
     T = Float64
     L = 2π
     k = 2π / L
-    function bE(nsteps, Tf)
-        n = 16
-        N = 1000 * n
+    n = 16
+    function magnetized(N, seed)
         g = FourierGrid((n,), (T(L),))
         ps = ParticleSet{1,T}(N)
         load_lattice_1d!(ps, 0.0, T(L))
         set_density_weight!(ps, 1.0, g)
-        load_quiet_velocities!(ps, MersenneTwister(7), (0.0, 0.0, 0.0), (0.02, 0.02, 0.02))
+        load_quiet_velocities!(ps, MersenneTwister(seed), (0.0, 0.0, 0.0), (0.02, 0.02, 0.02))
         st = HybridStepper(g, HybridModel(IsothermalElectrons(0.5)), CIC(), N)
-        x = [(i - 1) * g.dx[1] for i = 1:n]
+        x = coords1d(g)
         fill!(st.fields.B[1], 1.0)
         st.fields.B[2] .= 0.01 .* cos.(k .* x)
         st.fields.B[3] .= 0.01 .* sin.(k .* x)
         init!(st, ps)
+        return st, ps, g
+    end
+    function bE(nsteps, Tf)
+        st, ps, g = magnetized(1000 * n, 7)
         dt = Tf / nsteps
         for _ = 1:nsteps
             step!(st, ps, dt; NB = 4)
@@ -358,30 +272,12 @@ end
     r2 = log2(abs(v[2] - v[3]) / abs(v[3] - v[4]))
     @test r1 > 1.6        # ≈2.0 with the fix; ≈1.0 (would fail) without it
     @test r2 > 1.6
-end
 
-@testset "step! dt=0 is a true no-op (preserves state and the priming guard)" begin
-    T = Float64
-    L = 2π
-    n = 16
-    N = 2000
-    g = FourierGrid((n,), (T(L),))
-    ps = ParticleSet{1,T}(N)
-    load_lattice_1d!(ps, 0.0, T(L))
-    set_density_weight!(ps, 1.0, g)
-    load_quiet_velocities!(ps, MersenneTwister(3), (0.0, 0.0, 0.0), (0.02, 0.02, 0.02))
-    st = HybridStepper(g, HybridModel(IsothermalElectrons(0.5)), CIC(), N)
-    fill!(st.fields.B[1], 1.0)
-    x = [(i - 1) * g.dx[1] for i = 1:n]
-    st.fields.B[2] .= 0.01 .* cos.(2π / L .* x)
-    init!(st, ps)
-    x0 = copy(ps.x[1])
-    v0 = copy(ps.v[1])
-    B0 = copy(st.fields.B[2])
-    s0 = st.step[]
-    step!(st, ps, 0.0; NB = 4)
-    # a dt=0 step advances nothing AND must NOT consume the one-time leapfrog priming (step==0),
-    # which would otherwise silently drop the run back to 1st-order.
-    @test ps.x[1] == x0 && ps.v[1] == v0 && st.fields.B[2] == B0
-    @test st.step[] == s0
+    # A dt=0 step advances nothing AND must NOT consume the one-time leapfrog
+    # priming (step==0), which would otherwise silently drop the run to 1st order.
+    st0, ps0, _ = magnetized(2000, 3)
+    x0, v0, B0, s0 = copy(ps0.x[1]), copy(ps0.v[1]), copy(st0.fields.B[2]), st0.step[]
+    step!(st0, ps0, 0.0; NB = 4)
+    @test ps0.x[1] == x0 && ps0.v[1] == v0 && st0.fields.B[2] == B0
+    @test st0.step[] == s0
 end

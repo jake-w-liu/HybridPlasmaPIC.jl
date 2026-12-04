@@ -29,10 +29,12 @@ function fresh_density(st, species)
 end
 
 @testset "CGL charged composition, full anisotropic phase and source invariants" begin
-    for (T, D, shape) in
-        ((Float32, 1, NGP()), (Float64, 1, CIC()), (Float32, 2, TSC()), (Float64, 3, CIC())),
-        R in (Xoshiro, MersenneTwister)
-
+    for (T, D, shape, R) in (
+        (Float32, 1, NGP(), Xoshiro),
+        (Float64, 1, CIC(), MersenneTwister),
+        (Float32, 2, TSC(), MersenneTwister),
+        (Float64, 3, CIC(), Xoshiro),
+    )
         st, ps = fixture(T; D, shape, R)
         reference, rps = fixture(T; D, shape, R)
         @test st.transaction.Eforce === nothing
@@ -126,22 +128,16 @@ end
     end
     request = ElectronIonThermalExchange(; electron_mass = 1 / 16, coulomb_log = 1.0)
     @test_throws ArgumentError wrap(st.inner; electron_ion = request)
+    # CGL de2 is rejected in test_collisional_hybrid.jl; η and ηH share the same
+    # ideal-closure condition (collisional_hybrid.jl `η = ηH = de2 = 0`).
     for c in (
         CGLElectrons{Float64}(-1.0, 0.1),
         CGLElectrons{Float64}(0.1, Inf),
-        CGLElectrons{Float64}(NaN, 0.1),
         CGLElectrons{Union{Float32,Float64}}(0.1f0, 0.1),
     )
         @test_throws ArgumentError wrap(
             HybridStepper(st.grid, HybridModel(c), CIC(), sum(nparticles, ps)),
         )
-    end
-    for name in (:η, :ηH, :de2)
-        model =
-            name === :η ? HybridModel(st.model.closure; η = eps()) :
-            name === :ηH ? HybridModel(st.model.closure; ηH = eps()) :
-            HybridModel(st.model.closure; de2 = eps())
-        @test_throws ArgumentError wrap(HybridStepper(st.grid, model, CIC(), sum(nparticles, ps)))
     end
     init!(st, ps)
     saved = st.transaction.fields

@@ -1,6 +1,8 @@
 module RankClassificationTests
 using HybridPlasmaPIC, Test
 const H = HybridPlasmaPIC
+# Classification is generic in the float type; Float64 covers it.
+const T = Float64
 function rank_oracle(layout, coords)
     result = big(1)
     stride = big(1)
@@ -27,7 +29,6 @@ function captured_error(f)
 end
 function check_range_error(f, label)
     err = captured_error(f)
-    @test err isa ArgumentError
     @test err isa ArgumentError && err.msg == "$label must fit in Int"
 end
 function classification_bytes(layout, coords, g, x)
@@ -53,8 +54,8 @@ end
             @test rank_index(layout, coords) == expected
             @test rank_index(layout, map(BigInt, coords)) == expected
         end
-        for T in (Float32, Float64), dimension = 1:D, numerator in (-5, -1, 0, 1, 2, 3, 4, 5, 9)
-            g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(T), D))
+        g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(T), D))
+        for dimension = 1:D, numerator in (-5, -1, 0, 1, 2, 3, 4, 5, 9)
             x = ntuple(d -> T(d == dimension ? numerator : 1) / T(4), D)
             rational = ntuple(d -> (d == dimension ? numerator : 1) // big(4), D)
             escaped = any(!periodic[d] && !(0 <= rational[d] < 1) for d = 1:D)
@@ -111,11 +112,12 @@ end
     end
 end
 @testset "Ordinary classification does not allocate indexed error labels" begin
-    for T in (Float32, Float64), D = 1:3, periodic in (false, true)
+    # Allocation guards keep both precisions.
+    for S in (Float32, Float64), D = 1:3, periodic in (false, true)
         layout = LogicalRankLayout(ntuple(_ -> 2, D); periodic = ntuple(_ -> periodic, D))
-        g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(T), D))
+        g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(S), D))
         coords = ntuple(_ -> 1, D)
-        x = ntuple(_ -> T(0.25), D)
+        x = ntuple(_ -> S(0.25), D)
         classification_bytes(layout, coords, g, x)
         @test classification_bytes(layout, coords, g, x) == (0, 0)
     end
@@ -146,7 +148,6 @@ end
             () -> pencil_owner(dec, (1, 1, 1), orientation),
         )
             err = captured_error(f)
-            @test err isa ArgumentError
             @test err isa ArgumentError &&
                   err.msg == "pencil orientation must be :x, :y, or :z, got bad"
         end

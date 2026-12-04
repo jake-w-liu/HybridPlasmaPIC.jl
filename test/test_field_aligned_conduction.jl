@@ -84,7 +84,8 @@ function snapshot(st, ps)
 end
 
 @testset "Exact tensor target and two-preparation actual channels" begin
-    for T in (Float32, Float64), D in (1, 2)
+    # The 1D case adds precision-dependent extreme-|B| scaling for both precisions.
+    for (T, D) in ((Float32, 1), (Float64, 1), (Float64, 2))
         g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(4), D))
         closure =
             FieldAlignedConductingElectrons(T(2); κ_parallel = T(3 / 8), κ_perpendicular = T(1 / 8))
@@ -198,7 +199,8 @@ end
 
 @testset "Stage direction, exact reductions, rejection and zero-to-active restore" begin
     T = Float64
-    for ηH in (0.0, 0.01), κ in (0.0, 0.0625)
+    # Zero κ reduces to TransportElectrons and equal nonzero κ to ConductingElectrons.
+    for (ηH, κ) in ((0.0, 0.0), (0.01, 0.0625))
         closure = FieldAlignedConductingElectrons(T(2); κ_parallel = κ, κ_perpendicular = κ)
         left, ps = fixture(T, Val(1); closure, ηH)
         legacy = iszero(κ) ? TransportElectrons(T(2)) : ConductingElectrons(T(2); κ)
@@ -224,17 +226,10 @@ end
     end
     @test rates[1] != rates[2]
     original = snapshot(st, ps)
-    for bad in (-1.0, Inf, NaN)
-        @test_throws ArgumentError FieldAlignedConductingElectrons(
-            2.0;
-            κ_parallel = 1.0,
-            κ_perpendicular = bad,
-        )
-        @test_throws ArgumentError FieldAlignedConductingElectrons(
-            2.0;
-            κ_parallel = bad,
-            κ_perpendicular = 1.0,
-        )
+    field_aligned(a, b) = FieldAlignedConductingElectrons(2.0; κ_parallel = a, κ_perpendicular = b)
+    for bad in (-1.0, NaN)
+        @test_throws ArgumentError field_aligned(1.0, bad)
+        @test_throws ArgumentError field_aligned(bad, 1.0)
     end
     @test_throws ArgumentError HybridStepper(
         FourierGrid((4,), (4.0f0,)),

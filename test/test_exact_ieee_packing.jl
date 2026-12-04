@@ -38,6 +38,9 @@ function ieee_checks(::Type{T}, ::Type{U}, p, bias) where {T,U}
     saved = Base.Rounding.rounding_raw(Float64), get_zero_subnormals()
     for hardware in (RoundNearest, RoundDown, RoundUp, RoundToZero), flush in (false, true)
         raw = Base.Rounding.to_fenv(hardware)
+        # Result plus the hardware controls observed after the call.
+        seen(op) = observed(op, raw, flush)
+        bits(op) = seen(() -> reinterpret(U, op()))
         for negative in (false, true)
             sign = negative ? signmask : zero(U)
             for code in inputs
@@ -46,54 +49,32 @@ function ieee_checks(::Type{T}, ::Type{U}, p, bias) where {T,U}
                 magnitude = dyadic(n, (field == 0 ? 1 : field) - bias - f)
                 exact = negative ? -magnitude : magnitude
                 value = reinterpret(T, code | sign)
-                @test observed(() -> H._exact_rational(value), raw, flush) == (exact, raw, flush)
+                @test seen(() -> H._exact_rational(value)) == (exact, raw, flush)
             end
-            @test observed(
-                () -> reinterpret(U, H._pack_rounded_ieee(T, 0, minq, negative)),
-                raw,
-                flush,
-            ) == (sign, raw, flush)
+            @test bits(() -> H._pack_rounded_ieee(T, 0, minq, negative)) == (sign, raw, flush)
             for (magnitude, code) in outputs
                 exact = negative ? -magnitude : magnitude
                 scaled, square = exact / 8, exact * exact
-                @test observed(() -> reinterpret(U, H._from_exact(T, exact)), raw, flush) ==
-                      (code | sign, raw, flush)
-                @test observed(
-                    () -> reinterpret(U, H._from_exact(T, scaled, Int128(3))),
-                    raw,
-                    flush,
-                ) == (code | sign, raw, flush)
-                @test observed(
-                    () -> reinterpret(
-                        U,
-                        H._sqrt_from_exact(T, square, Int128(0), RoundNearest, negative),
-                    ),
-                    raw,
-                    flush,
-                ) == (code | sign, raw, flush)
+                expected = (code | sign, raw, flush)
+                @test bits(() -> H._from_exact(T, exact)) == expected
+                @test bits(() -> H._from_exact(T, scaled, Int128(3))) == expected
+                @test bits(
+                    () -> H._sqrt_from_exact(T, square, Int128(0), RoundNearest, negative),
+                ) == expected
             end
             midpoint = 1 + dyadic(1, -p)
             for mode in (RoundNearest, RoundDown, RoundUp, RoundToZero, RoundFromZero)
                 away = mode === RoundFromZero || (negative ? mode === RoundDown : mode === RoundUp)
-                expected = (onecode + U(away)) | sign
-                @test observed(
-                    () -> reinterpret(
-                        U,
-                        H._sqrt_from_exact(T, midpoint^2, Int128(0), mode, negative),
-                    ),
-                    raw,
-                    flush,
-                ) == (expected, raw, flush)
+                expected = ((onecode + U(away)) | sign, raw, flush)
+                @test bits(
+                    () -> H._sqrt_from_exact(T, midpoint^2, Int128(0), mode, negative),
+                ) == expected
             end
             if T !== Float16
                 n = negative ? Int128(-1) : Int128(1)
-                @test observed(() -> reinterpret(U, H._from_exact(T, n, minq)), raw, flush) ==
-                      (one(U) | sign, raw, flush)
-                @test observed(
-                    () -> reinterpret(U, H._from_exact(T, n, UInt64(1), minq)),
-                    raw,
-                    flush,
-                ) == (one(U) | sign, raw, flush)
+                expected = (one(U) | sign, raw, flush)
+                @test bits(() -> H._from_exact(T, n, minq)) == expected
+                @test bits(() -> H._from_exact(T, n, UInt64(1), minq)) == expected
             end
         end
     end
@@ -112,6 +93,8 @@ function fixed_bytes(::Type{T}) where {T}
     return @allocated(fixed_dyadic(T, n, e)), @allocated(fixed_ratio(T, n, d, e))
 end
 
+# Stored-BigFloat _exact_rational under caller contexts is covered in
+# test_exact_square_root.jl.
 @testset "Canonical IEEE exact conversion boundaries" begin
     # Binary16/32/64 precision and maximum unbiased exponent are format constants.
     for (T, U, p, bias) in
@@ -120,17 +103,6 @@ end
     end
     @test H._exact_rational(Int128(-17)) == BigInt(-17) // BigInt(1)
     @test H._exact_rational(7 // 11) == BigInt(7) // BigInt(11)
-    stored = setprecision(BigFloat, 512) do
-        BigFloat(1) + ldexp(BigFloat(1), -400)
-    end
-    for bits in (24, 128), mode in (RoundNearest, RoundDown, RoundUp, RoundToZero)
-        setprecision(BigFloat, bits) do
-            setrounding(BigFloat, mode) do
-                @test H._exact_rational(stored) == 1 + dyadic(1, -400)
-                @test precision(BigFloat) == bits && rounding(BigFloat) === mode
-            end
-        end
-    end
     for T in (Float32, Float64)
         fixed_bytes(T)
         @test fixed_bytes(T) == (0, 0)

@@ -15,10 +15,8 @@ import CUDA
     for operation in (init!, step!, cuda_hybrid_host_snapshot, cuda_hybrid_host_diagnostics)
         @test hasmethod(operation, Tuple{resident})
     end
-    @test hasmethod(save_checkpoint, Tuple{String,resident})
-    @test hasmethod(load_checkpoint!, Tuple{resident,String})
-    @test hasmethod(archive_run, Tuple{String,resident})
-    @test hasmethod(load_archive!, Tuple{resident,String})
+    @test all(op -> hasmethod(op, Tuple{String,resident}), (save_checkpoint, archive_run))
+    @test all(op -> hasmethod(op, Tuple{resident,String}), (load_checkpoint!, load_archive!))
 
     # No context, device, stream, plan, CuArray or functional() call is made here.
     @test HybridPlasmaPIC._boris_accuracy_mode()

@@ -98,7 +98,7 @@ end
     Q = Rational{BigInt}
 
     # Serial HybridStepper kick: first step h, then last_dt/2 + h/2.
-    for (a, b) in ((H, H / 2), (H / 2, 3H / 4), (3H / 4, H), (H, H))
+    for (a, b) in ((H, H / 2), (H / 2, 3H / 4))
         kick = ext._ch_kick_interval(true, a, b)
         @test kick === a / 2 + b / 2
         # Dyadic intervals make the average exact; independent rational oracle.
@@ -106,31 +106,29 @@ end
         @test ext._ch_kick_interval(false, a, b) === b
     end
 
-    # Any admitted interval is accepted without the old fixed-dt requirement;
-    # the fixed form remains for the other CUDA families.
+    # Any admitted interval is accepted without the old fixed-dt requirement
+    # (the fixed form is checked in test_cuda_hybrid_host.jl).
     @test ext._ch_duration(H / 2) === H / 2
-    @test_throws ArgumentError ext._ch_duration(H / 2, H)
     @test ext._ch_fixed_step(3H / 4, NB) == (3H / 4, NB)
     # floatmin is normal, but its half-step is subnormal.
     @test_throws ArgumentError ext._ch_fixed_step(floatmin(Float64), NB)
 
-    # Phase history follows the serial rule 0 < last_dt <= time.
+    # Phase history follows the serial rule 0 < last_dt <= time, with a normal
+    # last_dt/2 (floatmin is normal, its half is not).
     @test ext._ch_phase(true, true, 1.5H, 2, H / 2) === nothing
-    @test ext._ch_phase(true, true, H, 3, H) === nothing
     @test_throws ArgumentError ext._ch_phase(true, true, H / 4, 2, H / 2)
     @test_throws ArgumentError ext._ch_phase(true, true, H, 2, nextfloat(0.0))
     @test_throws ArgumentError ext._ch_phase(true, true, H, 2, floatmin(Float64))
     @test_throws ArgumentError ext._ch_phase(true, true, H, 2, 0.0)
-    @test_throws ArgumentError ext._ch_phase(true, false, H, 1, H)
     @test_throws ArgumentError ext._ch_phase(false, true, H, 1, H; ready = false)
     @test_throws ArgumentError ext._ch_phase(true, true, H, 1, Inf)
 
     cic = destination(ext, CIC())
     tsc = destination(ext, TSC())
     @test (ext._ch_schema(CIC()), ext._ch_schema(TSC())) == (3, 4)
-    @test ext._ch_host_state(payload(ext, cic; schema = 3, last = H / 2, time = 1.5H), cic) ===
-          nothing
-    @test isequal(payload(ext, cic; schema = 3, last = H / 2, time = 1.5H).velocity_offset, -H / 4)
+    variable = payload(ext, cic; schema = 3, last = H / 2, time = 1.5H)
+    @test isequal(variable.velocity_offset, -H / 4)
+    @test ext._ch_host_state(variable, cic) === nothing
     @test ext._ch_host_state(
         payload(ext, cic; schema = 3, last = 0.0, time = 0.0, step = 0),
         cic,
@@ -138,51 +136,19 @@ end
     @test ext._ch_host_state(payload(ext, tsc; schema = 4, last = 3H / 4, time = 2H), tsc) ===
           nothing
 
-    # Retired fixed-interval schemas 1 (CIC) and 2 (TSC) are rejected.
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 1, last = H, time = 2H, legacy = true),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, tsc; schema = 2, last = H, time = 2H, legacy = true),
-        tsc,
-    )
-
-    # Velocity offset must be -last_dt/2, not -dt/2.
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 3, last = H / 2, time = 1.5H, offset = -H / 2),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 3, last = H, time = H / 2),
-        cic,
-    )
-
-    # Only the current key layout with its own shape schema is admitted.
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 2, last = H, time = 2H, legacy = true),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 4, last = H, time = 2H),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 1, last = H, time = 2H),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 3, last = H, time = 2H, legacy = true),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, cic; schema = 3, last = H, time = 2H, interval_policy = :fixed),
-        cic,
-    )
-    @test_throws ArgumentError ext._ch_host_state(
-        payload(ext, tsc; schema = 3, last = H, time = 2H),
-        tsc,
-    )
+    # One rejection per admission check: retired key layout (schema 1 without
+    # interval_policy), other shape's schema, fixed interval policy, velocity
+    # offset -dt/2 instead of -last_dt/2, last_dt beyond time, non-NamedTuple.
+    function reject(st; kwargs...)
+        @test_throws ArgumentError ext._ch_host_state(payload(ext, st; kwargs...), st)
+    end
+    reject(cic; schema = 1, last = H, time = 2H, legacy = true)
+    reject(tsc; schema = 2, last = H, time = 2H, legacy = true)
+    reject(cic; schema = 4, last = H, time = 2H)
+    reject(tsc; schema = 3, last = H, time = 2H)
+    reject(cic; schema = 3, last = H, time = 2H, interval_policy = :fixed)
+    reject(cic; schema = 3, last = H / 2, time = 1.5H, offset = -H / 2)
+    reject(cic; schema = 3, last = H, time = H / 2)
     @test_throws ArgumentError ext._ch_host_state(Dict(:schema => 3), cic)
 end
 end

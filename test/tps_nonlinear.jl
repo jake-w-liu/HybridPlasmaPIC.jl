@@ -32,9 +32,8 @@ end
 
 using LinearAlgebra
 @testset "tps_nonlinear coupled Radau against an independent semidiscretization" begin
-    # Direct matrix differences and signed Fourier convolution. Picard on the
-    # entire independent RHS (including E') is safe only on this small h;
-    # unlike the production solver it has no Schur elimination/stage transform.
+    # Independent Radau IIA by Picard on direct differences and signed Fourier
+    # convolution (no Schur elimination); valid only for this small h.
     v = collect(range(-7.0, 7.0; length = 55))
     dv = v[2] - v[1]
     H = 3
@@ -170,23 +169,14 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "panels
         cp = (; code_sha = "code", input_sha = "inputs", run_sha, status = "step_limit")
         checkpoint = joinpath(path, "checkpoint.jls")
         serialize(checkpoint, cp)
-        @test resumable_checkpoint(path, "reference", "code", "inputs") == cp
+        id = ("code", "inputs")
+        @test resumable_checkpoint(path, "reference", id...) == cp
         cfg["case"] = "half_amplitude"
         write_toml(runfile, cfg)
-        @test_throws "different or unbound run" resumable_checkpoint(
-            path,
-            "half_amplitude",
-            "code",
-            "inputs",
-        )
+        @test_throws "different or unbound run" resumable_checkpoint(path, "half_amplitude", id...)
         write_toml(runfile, merge(cfg, Dict("case" => "reference")))
         serialize(checkpoint, merge(cp, (; status = "inadmissible")))
-        @test_throws "not a resumable checkpoint" resumable_checkpoint(
-            path,
-            "reference",
-            "code",
-            "inputs",
-        )
+        @test_throws "not a resumable checkpoint" resumable_checkpoint(path, "reference", id...)
         file = joinpath(path, "history.tsv")
         prefix = "step\ttau\n1\t160.12\n100\t160.135\n"
         tail = "125\t160.136\n150\tinterrupted"

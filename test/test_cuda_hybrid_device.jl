@@ -57,6 +57,42 @@ function physical_close(actual, fields, particles)
     end
 end
 
+# Fixed-step and variable-interval maps share their CPU reference setup.
+const H, NB = 1 / 128, 2
+const MODEL = HybridModel(IsothermalElectrons(1 / 16); nfloor = 1e-8)
+
+function seeded_stepper(n, particles)
+    x = Float64.(0:(n-1))
+    seed = (fill(0.5, n), cospi.(2 .* x ./ n) ./ 16, sinpi.(4 .* x ./ n) ./ 32)
+    B = map(dev, seed)
+    st = cuda_hybrid_stepper((n,), (Float64(n),), MODEL, particles; dt = H, NB, B)
+    return st, seed
+end
+
+function cpu_reference(n)
+    host = loaded_species(n, 4)
+    particles = map(device_particle, host)
+    st, seed = seeded_stepper(n, particles)
+    cpu = HybridStepper(FourierGrid((n,), (Float64(n),)), MODEL, CIC(), 0)
+    foreach(copyto!, cpu.fields.B, seed)
+    init!(cpu, host)
+    init!(st)
+    return st, cpu, host, particles, seed
+end
+
+# Restores into an initialized (optionally advanced) stepper built for a
+# different particle count.
+function restored(n, restore!, path, saved; advance = false)
+    changed = map(device_particle, loaded_species(n, 2))
+    target, _ = seeded_stepper(n, changed)
+    init!(target)
+    advance && step!(target)
+    @test length(changed[1].weight) != length(saved.species[1].weight)
+    restore!(target, path)
+    @test isequal(cuda_hybrid_host_snapshot(target), saved)
+    return target
+end
+
 @testset "Actual resident CUDA lifecycle" begin
     @test CUDA.functional()
     @test CUDA.cuFFT.functional()
@@ -81,111 +117,61 @@ end
         end
         @test_throws ErrorException particles[1].x[1][1]
     end
-    for n in (8, 9)
-        @testset "CPU discrete map and continuation N=$n" begin
-            h, nb = 1 / 128, 2
-            model = HybridModel(IsothermalElectrons(1 / 16); nfloor = 1e-8)
-            host = loaded_species(n, 4)
-            particles = map(device_particle, host)
-            x = Float64.(0:(n-1))
-            seed = (fill(0.5, n), cospi.(2 .* x ./ n) ./ 16, sinpi.(4 .* x ./ n) ./ 32)
-            cpu = HybridStepper(FourierGrid((n,), (Float64(n),)), model, CIC(), 0)
-            foreach(copyto!, cpu.fields.B, seed)
-            st = cuda_hybrid_stepper(
-                (n,),
-                (Float64(n),),
-                model,
-                particles;
-                dt = h,
-                NB = nb,
-                B = map(dev, seed),
-            )
-            init!(cpu, host)
-            init!(st)
-            initial = cuda_hybrid_host_snapshot(st)
-            physical_close(initial, cpu.fields, host)
-            @test initial.velocity_phase === :loaded_integer && !initial.primed
-            for k = 1:2
-                step!(cpu, host, h; NB = nb)
-                step!(st)
-                actual = cuda_hybrid_host_snapshot(st)
-                physical_close(actual, cpu.fields, host)
-                @test actual.time == cpu.time[] && actual.step == cpu.step[]
-                @test actual.primed && actual.velocity_offset == -h / 2
-                @test actual.velocity_phase === :integer_fields_half_velocity
-                @test isequal(actual.fields.B[1], seed[1])
-            end
-            saved = cuda_hybrid_host_snapshot(st)
-            @test maximum(abs, saved.fields.B[2] - seed[2]) > 1e-8
-            roles = public_roles(st, particles)
-            @test step!(st; dt = 0.0) === st
-            @test step!(st; dt = -0.0) === st
-            @test_throws ArgumentError step!(st; dt = -h)
-            # Normal interval whose half-step is subnormal: rejected before device work.
-            @test_throws ArgumentError step!(st; dt = floatmin(Float64))
-            @test_throws ArgumentError step!(st; dt = nextfloat(0.0))
-            @test isequal(cuda_hybrid_host_snapshot(st), saved)
-            @test all(a === b for (a, b) in zip(public_roles(st, particles), roles))
-            diagnostics = cuda_hybrid_host_diagnostics(st)
-            @test isfinite(diagnostics.energy.total)
-            @test diagnostics.time == saved.time && diagnostics.velocity_offset == -h / 2
+    @testset "CPU discrete map and continuation N=8" begin
+        n = 8
+        st, cpu, host, particles, seed = cpu_reference(n)
+        initial = cuda_hybrid_host_snapshot(st)
+        physical_close(initial, cpu.fields, host)
+        @test initial.velocity_phase === :loaded_integer && !initial.primed
+        for k = 1:2
+            step!(cpu, host, H; NB)
+            step!(st)
+            actual = cuda_hybrid_host_snapshot(st)
+            physical_close(actual, cpu.fields, host)
+            @test actual.time == cpu.time[] && actual.step == cpu.step[]
+            @test actual.primed && actual.velocity_offset == -H / 2
+            @test actual.velocity_phase === :integer_fields_half_velocity
+            @test isequal(actual.fields.B[1], seed[1])
+        end
+        saved = cuda_hybrid_host_snapshot(st)
+        @test maximum(abs, saved.fields.B[2] - seed[2]) > 1e-8
+        roles = public_roles(st, particles)
+        @test step!(st; dt = 0.0) === st
+        @test step!(st; dt = -0.0) === st
+        @test_throws ArgumentError step!(st; dt = -H)
+        # Normal interval whose half-step is subnormal: rejected before device work.
+        @test_throws ArgumentError step!(st; dt = floatmin(Float64))
+        @test_throws ArgumentError step!(st; dt = nextfloat(0.0))
+        @test isequal(cuda_hybrid_host_snapshot(st), saved)
+        @test all(a === b for (a, b) in zip(public_roles(st, particles), roles))
+        diagnostics = cuda_hybrid_host_diagnostics(st)
+        @test isfinite(diagnostics.energy.total)
+        @test diagnostics.time == saved.time && diagnostics.velocity_offset == -H / 2
 
-            mktempdir() do directory
-                raw, archive = joinpath(directory, "cuda.chk"), joinpath(directory, "cuda.run")
-                save_checkpoint(raw, st)
-                archive_run(archive, st; rng_seed = 0)
-                step!(st)
-                continuation = cuda_hybrid_host_snapshot(st)
-                for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
-                    changed = map(device_particle, loaded_species(n, 2))
-                    target = cuda_hybrid_stepper(
-                        (n,),
-                        (Float64(n),),
-                        model,
-                        changed;
-                        dt = h,
-                        NB = nb,
-                        B = map(dev, seed),
-                    )
-                    init!(target)
-                    step!(target)
-                    @test length(changed[1].weight) != length(saved.species[1].weight)
-                    restore!(target, path)
-                    @test isequal(cuda_hybrid_host_snapshot(target), saved)
-                    step!(target)
-                    resumed = cuda_hybrid_host_snapshot(target)
-                    physical_close(resumed, continuation.fields, continuation.species)
-                    @test (resumed.time, resumed.step, resumed.primed) ==
-                          (continuation.time, continuation.step, continuation.primed)
-                end
+        mktempdir() do directory
+            raw, archive = joinpath(directory, "cuda.chk"), joinpath(directory, "cuda.run")
+            save_checkpoint(raw, st)
+            archive_run(archive, st; rng_seed = 0)
+            step!(st)
+            continuation = cuda_hybrid_host_snapshot(st)
+            for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                target = restored(n, restore!, path, saved; advance = true)
+                step!(target)
+                resumed = cuda_hybrid_host_snapshot(target)
+                physical_close(resumed, continuation.fields, continuation.species)
+                @test (resumed.time, resumed.step, resumed.primed) ==
+                      (continuation.time, continuation.step, continuation.primed)
             end
         end
     end
 
-    @testset "variable leapfrog intervals match the CPU map N=$n" for n in (8, 9)
-        h, nb = 1 / 128, 2
-        model = HybridModel(IsothermalElectrons(1 / 16); nfloor = 1e-8)
-        host = loaded_species(n, 4)
-        particles = map(device_particle, host)
-        x = Float64.(0:(n-1))
-        seed = (fill(0.5, n), cospi.(2 .* x ./ n) ./ 16, sinpi.(4 .* x ./ n) ./ 32)
-        cpu = HybridStepper(FourierGrid((n,), (Float64(n),)), model, CIC(), 0)
-        foreach(copyto!, cpu.fields.B, seed)
-        st = cuda_hybrid_stepper(
-            (n,),
-            (Float64(n),),
-            model,
-            particles;
-            dt = h,
-            NB = nb,
-            B = map(dev, seed),
-        )
-        init!(cpu, host)
-        init!(st)
+    @testset "variable leapfrog intervals match the CPU map N=9" begin
+        n = 9
+        st, cpu, host, _, seed = cpu_reference(n)
         # The first interval differs from the constructor default, so the
         # unprimed prime uses that interval's half step.
-        for (k, interval) in enumerate((h / 2, 3h / 4, h))
-            step!(cpu, host, interval; NB = nb)
+        for (k, interval) in enumerate((H / 2, 3H / 4, H))
+            step!(cpu, host, interval; NB)
             step!(st; dt = interval)
             actual = cuda_hybrid_host_snapshot(st)
             physical_close(actual, cpu.fields, host)
@@ -202,22 +188,10 @@ end
             save_checkpoint(raw, st)
             archive_run(archive, st; rng_seed = 0)
             saved = cuda_hybrid_host_snapshot(st)
-            resume = 5h / 8
-            step!(cpu, host, resume; NB = nb)
+            resume = 5H / 8
+            step!(cpu, host, resume; NB)
             for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
-                changed = map(device_particle, loaded_species(n, 2))
-                target = cuda_hybrid_stepper(
-                    (n,),
-                    (Float64(n),),
-                    model,
-                    changed;
-                    dt = h,
-                    NB = nb,
-                    B = map(dev, seed),
-                )
-                init!(target)
-                restore!(target, path)
-                @test isequal(cuda_hybrid_host_snapshot(target), saved)
+                target = restored(n, restore!, path, saved)
                 # A different interval after restore continues the CPU map.
                 step!(target; dt = resume)
                 resumed = cuda_hybrid_host_snapshot(target)

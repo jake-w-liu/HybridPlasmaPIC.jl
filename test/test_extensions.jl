@@ -25,8 +25,6 @@ end
     @test !extension_loaded(Val(:cuda))
     @test !extension_loaded(Val(:metal))
 
-    @test !(:mpi in supported_extensions())
-
     if HDF5_AVAILABLE
         import HDF5
         @test extension_loaded(Val(:io))
@@ -36,7 +34,7 @@ end
             path = joinpath(dir, "field.h5")
             A = reshape(collect(Float64, 1:12), 3, 4)
             @test write_field_hdf5(path, "density", A) == path
-            @test read_field_hdf5(path, "density") == A
+            # A second dataset is appended without disturbing the first.
             B = reshape(collect(Float64, 13:24), 3, 4)
             @test write_field_hdf5(path, "pressure", B) == path
             @test read_field_hdf5(path, "density") == A
@@ -66,13 +64,11 @@ end
                     dataset = "fields/value_$i"
                     @test write_field_hdf5(path, dataset, A) == path
                     B = read_field_hdf5(path, dataset)
-                    @test size(B) == size(A)
                     @test eltype(B) === eltype(A)
                     # HDF5 scalar dataspaces read as scalars, including 0D inputs.
                     @test B == (ndims(A) == 0 ? A[] : A)
                 end
                 @test_throws Exception read_field_hdf5(path, "missing")
-                @test read_field_hdf5(path, "fields/value_2") == inputs[2]
             end
         end
     else

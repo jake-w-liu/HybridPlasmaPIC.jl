@@ -1,8 +1,8 @@
 # Phase-11 2D perpendicular shock. Robust checks (noise-averaged): the y-averaged
-# profile reduces to the 1D shock (frozen-in flux freezing, supercritical
-# compression), and a y-perturbed run develops more transverse structure than the
-# y-uniform run. Per-column x_s(y) is provided (shock_surface) but, at this test
-# resolution, is noise-limited so it is not asserted tightly.
+# profile reduces to the 1D shock (flux freezing, supercritical compression), and
+# a y-perturbed run develops a coherent transverse ripple absent from the
+# y-uniform run. Per-column x_s(y) (shock_surface) is noise-limited at this
+# resolution, so only its finiteness is asserted.
 
 using HybridPlasmaPIC, Test, Random, Statistics
 
@@ -36,7 +36,7 @@ function ripple_mode(sh, xlo, xhi, m)
     return abs(acc) / sh.ny
 end
 
-@testset "step_shock2d! validates timestep and subcycles before mutation" begin
+@testset "PerpShock2D validation, moments and resistivity" begin
     T = Float64
     sh = PerpShock2D(8, 4, T(1.0), T(1.0))
     ps = ParticleSet{2,T}(2)
@@ -47,32 +47,20 @@ end
     ps.v[3] .= (T(0.0), T(0.0))
     ps.weight .= shock2d_density_weight(T(1.0), T(1.0), T(1.0), nparticles(ps))
     init_shock2d!(sh, ps)
+    snapshot = deepcopy((ps.x, ps.v, sh.Bz, sh.n))
+    # Invalid timestep and subcycle counts are rejected before any mutation.
+    for (dt, NB) in ((0.1, 0), (NaN, 1), (-0.1, 1))
+        @test_throws ArgumentError step_shock2d!(sh, ps, dt; NB)
+    end
+    @test (ps.x, ps.v, sh.Bz, sh.n) == snapshot
 
-    x0 = ntuple(d -> copy(ps.x[d]), 2)
-    v0 = ntuple(c -> copy(ps.v[c]), 3)
-    B0 = copy(sh.Bz)
-    n0 = copy(sh.n)
-
-    @test_throws ArgumentError step_shock2d!(sh, ps, 0.1; NB = 0)
-    @test_throws ArgumentError step_shock2d!(sh, ps, NaN; NB = 1)
-    @test_throws ArgumentError step_shock2d!(sh, ps, -0.1; NB = 1)
-    @test all(ps.x[d] == x0[d] for d = 1:2)
-    @test all(ps.v[c] == v0[c] for c = 1:3)
-    @test sh.Bz == B0
-    @test sh.n == n0
-end
-
-@testset "PerpShock2D validates physical parameters" begin
     @test_throws ArgumentError PerpShock2D(8, 4, 1.0, 0.0)
-    @test_throws ArgumentError PerpShock2D(8, 4, 1.0, 1.0; Te = -0.1)
-    @test_throws ArgumentError PerpShock2D(8, 4, 1.0, 1.0; γe = 1.0)
-    @test_throws ArgumentError PerpShock2D(8, 4, 1.0, 1.0; η = NaN)
-    @test_throws ArgumentError PerpShock2D(8, 4, 1.0, 1.0; η = -0.1)
+    for kw in ((; Te = -0.1), (; γe = 1.0), (; η = NaN), (; η = -0.1))
+        @test_throws ArgumentError PerpShock2D(8, 4, 1.0, 1.0; kw...)
+    end
     @test_throws ArgumentError shock2d_density_weight(1.0, 1.0, 1.0, 0)
-end
 
-@testset "PerpShock2D moment velocity floor uses density units" begin
-    T = Float64
+    # The moment velocity floor compares against density units.
     sh = PerpShock2D(3, 4, T(1.0), T(1.0); nfloor = T(0.2))
     ps = ParticleSet{2,T}(1)
     ps.x[1][1] = T(0.5)
@@ -82,16 +70,8 @@ end
     deposit_moments2d!(sh, ps)
     @test sh.n[2, 1] > sh.nfloor
     @test sh.ux[2, 1] ≈ 1.0
-end
 
-@testset "PerpShock2D transverse FFT workspace" begin
-    sh = PerpShock2D(9, 8, 1.0, 2π)
-    @test sh.ywork isa FourierDerivYWorkspace
-    compute_E2d!(sh)
-    @test (@allocated compute_E2d!(sh)) == 0
-end
-
-@testset "PerpShock2D resistivity diffuses transverse Bz modes" begin
+    # Resistivity diffuses a transverse Bz mode: ∂t Bz = η ∂²y Bz = -η sin(y).
     η = 0.1
     sh = PerpShock2D(5, 16, 1.0, 2π; η, τ = 0.0, B0 = 0.0, Te = 0.0)
     for j = 1:sh.ny, i = 1:sh.nx
@@ -104,38 +84,37 @@ end
     @test maximum(abs, K .- expected) < 1e-12
 end
 
+@testset "PerpShock2D transverse FFT workspace" begin
+    sh = PerpShock2D(9, 8, 1.0, 2π)
+    @test sh.ywork isa FourierDerivYWorkspace
+    compute_E2d!(sh)
+    @test (@allocated compute_E2d!(sh)) == 0
+end
+
 @testset "Phase-11 2D perpendicular shock" begin
-    T = Float64
-    nx = 160
-    ny = 8
-    Lx = 120.0
-    Ly = 12.0
-    U0 = 3.0
+    nx, ny, Lx, Ly, U0 = 160, 8, 120.0, 12.0, 3.0
+    function run2d(ripple)   # names distinct from the testset's `sh` (closure scope)
+        run_sh, run_ps = setup2d(nx, ny, Lx, Ly, U0; nppc = 32, seed = 1, ripple)
+        for _ = 1:700
+            step_shock2d!(run_sh, run_ps, 0.02; NB = 2)
+        end
+        @test all(isfinite, run_sh.Bz)
+        return run_sh
+    end
 
     # y-uniform load → reduces to the 1D shock on the y-averaged profile
-    sh, ps = setup2d(nx, ny, Lx, Ly, U0; nppc = 32, seed = 1, ripple = 0.0)
-    for _ = 1:700
-        step_shock2d!(sh, ps, 0.02; NB = 2)
-    end
-    @test all(isfinite, sh.Bz)
-    nprof = vec(mean(sh.n; dims = 2))            # y-averaged density profile
-    bzprof = vec(mean(sh.Bz; dims = 2))
-    # downstream plateau between the wall buffer and the shock ramp (well inside x<20)
+    sh = run2d(0.0)
+    # downstream plateau between the wall buffer and the shock ramp
     dmask = (sh.x .> 2.0) .& (sh.x .< 14.0)
-    n2 = mean(nprof[dmask])
-    bz2 = mean(bzprof[dmask])
+    n2 = mean(vec(mean(sh.n; dims = 2))[dmask])
+    bz2 = mean(vec(mean(sh.Bz; dims = 2))[dmask])
     @test 2.0 < n2 < 4.0                          # supercritical compression
-    @test abs((bz2 / 1.0) / n2 - 1) < 0.05        # frozen-in Bz2/Bz1 = n2/n1
+    @test abs(bz2 / n2 - 1) < 0.05                # frozen-in Bz2/Bz1 = n2/n1 (B0 = 1)
     m1_uniform = ripple_mode(sh, 2.0, 14.0, 1)
 
     # y-perturbed load → a coherent m_y=1 ripple in the downstream compression
-    sh2, ps2 = setup2d(nx, ny, Lx, Ly, U0; nppc = 32, seed = 1, ripple = 0.2)
-    for _ = 1:700
-        step_shock2d!(sh2, ps2, 0.02; NB = 2)
-    end
-    @test all(isfinite, sh2.Bz)
-    m1_ripple = ripple_mode(sh2, 2.0, 14.0, 1)
-    @test m1_ripple > 2 * m1_uniform             # coherent ripple ≫ uniform-run m=1 noise
+    sh2 = run2d(0.2)
+    @test ripple_mode(sh2, 2.0, 14.0, 1) > 2 * m1_uniform
 
     # shock_surface returns a finite front for every transverse column
     xs, mxs, σs = shock_surface(sh)

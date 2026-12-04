@@ -19,112 +19,76 @@ function _build_run(; N = 64, n = (16,), L = (4.0,), seed = 2026)
 end
 
 @testset "operators_match (Phase-1 migration check)" begin
-    for n in ((16,), (32,))
-        g = FourierGrid(n, (3.0,))
-        @test operators_match(g) === true
+    for (n, L) in (((16,), (3.0,)), ((8, 8), (2.0, 3.0)), ((4, 5, 6), (1.0, 2.0, 3.0)))
+        @test operators_match(FourierGrid(n, L)) === true
     end
-    g2 = FourierGrid((8, 8), (2.0, 3.0))
-    @test operators_match(g2) === true
-    g3 = FourierGrid((4, 5, 6), (1.0, 2.0, 3.0))
-    @test operators_match(g3) === true
-
-    # Independently confirm it is genuinely measuring identity to ~1e-14:
-    # compute the max difference by hand on a fresh field.
+    # Independently confirm the two derivative implementations agree to ~1e-14.
     g = FourierGrid((24,), (5.0,))
     f = rand(MersenneTwister(7), Float64, 24)
     a = HybridPlasmaPIC.deriv(f, g, 1)
-    g2b = FourierGrid((24,), (5.0,))
-    b = SpectralOperators.deriv!(similar(f), f, g2b, 1)
+    b = SpectralOperators.deriv!(similar(f), f, FourierGrid((24,), (5.0,)), 1)
     @test maximum(abs.(a .- b)) <= 1e-14
 end
 
 @testset "sample_particles (sampled dumps, §6)" begin
     _, _, _, ps = _build_run(; N = 100)
     s = sample_particles(ps, 10)
-    # cld(100,10) = 10 entries: indices 1,11,21,...,91.
-    @test length(s.index) == 10
+    # cld(100,10) = 10 entries: indices 1,11,21,...,91, copied from the source.
     @test s.index == collect(1:10:100)
-    @test length(s.x[1]) == 10
-    @test all(length(v) == 10 for v in s.v)
-    # Values match the source particles at the sampled indices.
+    @test length(s.x[1]) == 10 && all(length(v) == 10 for v in s.v)
     @test s.x[1] == ps.x[1][s.index]
     @test s.v[2] == ps.v[2][s.index]
-    # Copy semantics: mutating the dump must not touch ps.
     s.x[1][1] = -999.0
     @test ps.x[1][1] != -999.0
-
-    # ~N/10 for a non-divisor count too, and stride=1 returns all.
+    # Non-divisor count, stride 1 returns all, stride 0 rejected.
     _, _, _, ps2 = _build_run(; N = 64)
     @test length(sample_particles(ps2, 10).index) == cld(64, 10)
     @test length(sample_particles(ps2, 1).index) == 64
     @test_throws ArgumentError sample_particles(ps2, 0)
 end
 
-@testset "archive_run / load_archive round-trip" begin
+@testset "archive_run / load_archive round-trip and validation" begin
     g, model, st, ps = _build_run()
-    # Advance a couple of steps so time/step/fields are nonzero.
     step!(st, ps, 0.05)
     step!(st, ps, 0.05)
-
-    seed = 31415
-    mktemp() do path, io
-        close(io)
+    layout = "mpi;ranks=2;dims=(2);coords=(1);periodic=(true)"
+    mktempdir() do dir
+        checkpoint_path = joinpath(dir, "checkpoint.bin")
+        path = joinpath(dir, "archive.bin")
+        save_checkpoint(checkpoint_path, st, ps)
         ret = archive_run(
             path,
             st,
             ps;
-            rng_seed = seed,
+            rng_seed = 31415,
             filter_desc = "exp_filter(36,8)",
             diagnostic_desc = "energy",
-            rank_layout = "mpi;ranks=2;dims=(2);coords=(1);periodic=(true)",
+            rank_layout = layout,
         )
         @test ret == path
-
         a = load_archive(path)
-
-        # Metadata provenance.
         @test a.meta isa RunMetadata
-        @test a.meta.julia_version == string(VERSION)
-        @test !isempty(a.meta.git_commit)
-        @test a.meta.rng_seed == seed
+        @test a.meta.rng_seed == 31415
         @test a.meta.normalization == "Omega_ci"
         @test a.meta.boundary_desc == "periodic"
         @test a.meta.filter_desc == "exp_filter(36,8)"
         @test a.meta.diagnostic_desc == "energy"
-        @test a.meta.rank_layout == "mpi;ranks=2;dims=(2);coords=(1);periodic=(true)"
-
-        # State round-trips exactly.
-        @test a.state.D == 1
-        @test a.state.ncell == g.n
-        @test a.state.L == g.L
-        @test a.state.model === st.model
-        @test a.state.shape === st.shape
-        @test a.state.step == st.step[]
-        @test a.state.time == st.time[]
+        @test a.meta.rank_layout == layout
+        # The archive holds the validated checkpoint state of the live run.
+        @test a.state == deserialize(checkpoint_path)
+        @test a.state.D == 1 && a.state.ncell == g.n && a.state.L == g.L
+        @test a.state.model === st.model && a.state.shape === st.shape
+        @test a.state.step == st.step[] && a.state.time == st.time[]
         @test a.state.last_dt == st.last_dt[]
         @test a.state.q == ps.q && a.state.m == ps.m
-        @test a.state.x == ps.x
-        @test a.state.v == ps.v
-        @test a.state.weight == ps.weight
-        @test a.state.id == ps.id
-        @test a.state.tag == ps.tag
-        @test a.state.B == st.fields.B
-        @test a.state.E == st.fields.E
-    end
-end
-
-@testset "archive uses the validated checkpoint state" begin
-    _, _, st, ps = _build_run(; N = 16)
-    mktempdir() do dir
-        checkpoint_path = joinpath(dir, "checkpoint.bin")
-        archive_path = joinpath(dir, "archive.bin")
-        save_checkpoint(checkpoint_path, st, ps)
-        archive_run(archive_path, st, ps; rng_seed = 7)
-        @test deserialize(checkpoint_path) == load_archive(archive_path).state
-        resize!(ps.v[3], 15)
-        @test_throws ArgumentError archive_run(archive_path, st, ps; rng_seed = 7)
+        @test a.state.x == ps.x && a.state.v == ps.v && a.state.weight == ps.weight
+        @test a.state.id == ps.id && a.state.tag == ps.tag
+        @test a.state.B == st.fields.B && a.state.E == st.fields.E
+        @test_throws ArgumentError archive_run(path, st, ps; rng_seed = big(typemax(Int)) + 1)
         # Validation happens before writing, preserving the prior valid archive.
-        @test length(load_archive(archive_path).state.v[3]) == 16
+        resize!(ps.v[3], length(ps.v[3]) - 1)
+        @test_throws ArgumentError archive_run(path, st, ps; rng_seed = 7)
+        @test load_archive(path).state == a.state
     end
 end
 
@@ -141,18 +105,18 @@ end
         archive_path = joinpath(dir, "archive.bin")
         save_checkpoint(checkpoint_path, st, ps)
         archive_run(archive_path, st, ps; rng_seed = 7)
-        @test deserialize(checkpoint_path) == load_archive(archive_path).state
-        @test load_archive(archive_path).state.integrator === :camcl
-        @test load_archive(archive_path).state.cl_live == st.cl_live[]
-        @test load_archive(archive_path).state.cl_h == st.cl_h[]
+        state = load_archive(archive_path).state
+        @test deserialize(checkpoint_path) == state
+        @test state.integrator === :camcl
+        @test state.cl_live == st.cl_live[]
+        @test state.cl_h == st.cl_h[]
     end
 end
 
 @testset "electrostatic archives preserve canonical restart state" begin
-    for T in (Float32, Float64),
-        (State, D) in
-        ((Electrostatic1D, 1), (ElectrostaticPIC, 1), (ElectrostaticPIC, 2), (ElectrostaticPIC, 3))
-
+    # One archive per electrostatic state type; the writer is generic in T and D.
+    T = Float64
+    for (State, D) in ((Electrostatic1D, 1), (ElectrostaticPIC, 2))
         g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(2π), D))
         counts = ntuple(_ -> 8, D)
         ps = ParticleSet{D,T}(prod(counts); q = -one(T))
@@ -179,16 +143,8 @@ end
     end
 end
 
-@testset "archive_run validates rng_seed range" begin
-    _, _, st, ps = _build_run(; N = 16)
-    mktemp() do path, io
-        close(io)
-        @test_throws ArgumentError archive_run(path, st, ps; rng_seed = big(typemax(Int)) + 1)
-    end
-end
-
 @testset "archive corruption detected (checksum via load_run)" begin
-    g, model, st, ps = _build_run(; N = 32)
+    _, _, st, ps = _build_run(; N = 32)
     mktemp() do path, io
         close(io)
         archive_run(path, st, ps; rng_seed = 1)

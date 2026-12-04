@@ -3,19 +3,23 @@ using Test
 include(joinpath(@__DIR__, "..", "validation", "reference_provenance.jl"))
 const RP = ReferenceProvenance
 
+const GIT = Sys.which("git")
+quiet(cmd) = run(pipeline(cmd; stdout = devnull, stderr = devnull))
+function commit(src, args...)
+    quiet(
+        `$GIT -C $src -c user.name=ReferenceTest -c user.email=reference@example.invalid -c commit.gpgsign=false commit $args`,
+    )
+end
+
 function make_attempt(dir)
     root = joinpath(dir, "attempt with spaces")
     src = joinpath(root, "source")
     mkpath(src)
-    git = Sys.which("git")
-    quiet(cmd) = run(pipeline(cmd; stdout = devnull, stderr = devnull))
-    quiet(`$git init $src`)
+    quiet(`$GIT init $src`)
     write(joinpath(src, "input.dat"), "independent test input\n")
-    quiet(`$git -C $src add input.dat`)
-    quiet(
-        `$git -C $src -c user.name=ReferenceTest -c user.email=reference@example.invalid -c commit.gpgsign=false commit -m fixture`,
-    )
-    revision = strip(read(`$git -C $src rev-parse HEAD`, String))
+    quiet(`$GIT -C $src add input.dat`)
+    commit(src, "-m", "fixture")
+    revision = strip(read(`$GIT -C $src rev-parse HEAD`, String))
     identity = Dict(
         "source" => Dict("revision" => revision, "output" => "output.dat"),
         "tool" => "fixture",
@@ -34,28 +38,27 @@ end
 @testset "Pinned reference cache rejects altered artifacts" begin
     mktempdir() do dir
         root, identity, record = make_attempt(dir)
+        rejects(id = identity) = @test_throws RP.ReferenceFailure RP._verify_attempt(root, id)
         result = RP._verify_attempt(root, identity)
         @test result.output == joinpath(root, "output.dat")
         @test read(result.output, String) == "independent test output\n"
         @test RP._read_record(result.provenance) == record
         original = read(result.provenance)
-        for rel in ("output.dat", "source/input.dat")
-            path = joinpath(root, rel)
-            bytes = read(path)
-            write(path, reverse(bytes))
-            @test_throws RP.ReferenceFailure RP._verify_attempt(root, identity)
-            write(path, bytes)
-            @test RP._verify_attempt(root, identity) == result
-            rm(path)
-            @test_throws RP.ReferenceFailure RP._verify_attempt(root, identity)
-            write(path, bytes)
-        end
+        # Altered output, deleted source input, then an unexpected extra file.
+        output, input = joinpath(root, "output.dat"), joinpath(root, "source", "input.dat")
+        bytes = read(output)
+        write(output, reverse(bytes))
+        rejects()
+        write(output, bytes)
+        @test RP._verify_attempt(root, identity) == result
+        bytes = read(input)
+        rm(input)
+        rejects()
+        write(input, bytes)
         write(joinpath(root, "extra.dat"), "unexpected artifact")
-        @test_throws RP.ReferenceFailure RP._verify_attempt(root, identity)
+        rejects()
         rm(joinpath(root, "extra.dat"))
-        other = deepcopy(identity)
-        other["tool"] = "changed compiler"
-        @test_throws RP.ReferenceFailure RP._verify_attempt(root, other)
+        rejects(merge(identity, Dict("tool" => "changed compiler")))
         for mutation in (
             Dict("schema" => 99),
             Dict("output" => "../outside"),
@@ -63,35 +66,28 @@ end
             Dict("files" => Dict()),
         )
             RP._write_record(result.provenance, merge(record, mutation))
-            @test_throws RP.ReferenceFailure RP._verify_attempt(root, identity)
+            rejects()
         end
         write(result.provenance, "invalid = [")
-        @test_throws RP.ReferenceFailure RP._verify_attempt(root, identity)
+        rejects()
         write(result.provenance, original)
         for path in ("", "/outside", "../outside", "source/../../outside", "./output.dat")
             @test_throws RP.ReferenceFailure RP._inside(root, path)
         end
-        outside = joinpath(dir, "outside")
-        write(outside, "external content")
-        symlink(outside, joinpath(root, "linked.dat"))
-        @test_throws RP.ReferenceFailure RP._inventory(root)
-        rm(joinpath(root, "linked.dat"))
+        # Symlinked files and directories may not escape the attempt.
+        write(joinpath(dir, "outside"), "external content")
         mkdir(joinpath(dir, "external directory"))
-        symlink(joinpath(dir, "external directory"), joinpath(root, "linked directory"))
-        @test_throws RP.ReferenceFailure RP._inventory(root)
-        rm(joinpath(root, "linked directory"))
+        for (target, link) in
+            (("outside", "linked.dat"), ("external directory", "linked directory"))
+
+            symlink(joinpath(dir, target), joinpath(root, link))
+            @test_throws RP.ReferenceFailure RP._inventory(root)
+            rm(joinpath(root, link))
+        end
         @test RP._verify_attempt(root, identity) == result
         @test length(readdir(root)) == 3
-        git = Sys.which("git")
-        source = joinpath(root, "source")
-        run(
-            pipeline(
-                `$git -C $source -c user.name=ReferenceTest -c user.email=reference@example.invalid -c commit.gpgsign=false commit --allow-empty -m changed-revision`;
-                stdout = devnull,
-                stderr = devnull,
-            ),
-        )
-        @test_throws RP.ReferenceFailure RP._verify_attempt(root, identity)
+        commit(joinpath(root, "source"), "--allow-empty", "-m", "changed-revision")
+        rejects()
     end
 end
 

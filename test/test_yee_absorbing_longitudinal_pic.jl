@@ -4,6 +4,9 @@ import JET
 include("yee_charge_oracle.jl")
 const O = YeeChargeOracle
 const H = HybridPlasmaPIC
+# Float64 only: the model is generic in T; the Float32 checkpoint-bit and
+# mixed-width paths are exercised by test_yee_longitudinal_pic.jl. The shared
+# signed-zero field-restore regression is pinned in test_yee_impact_longitudinal_pic.jl.
 
 function particles(::Type{T}, x, v; q = zero(T), m = one(T), weights = ones(T, length(x))) where {T}
     ps = ParticleSet{1,T}(length(x); q, m)
@@ -55,7 +58,8 @@ function death_reference(charge, side, n, L, a)
 end
 
 @testset "Independent finite-tail death continuity" begin
-    for T in (Float32, Float64), a in (Float64(1 / 16), 2.0), side in (1, 2), charge in (-1, 1)
+    T = Float64
+    for a in (Float64(1 / 16), 2.0), side in (1, 2), charge in (-1, 1)
         g = YeeGrid((4,), (one(T),))
         raw = H._yee_cloud_death_sums(O.rat(charge), side, g, YeeTriangularCloud(a))
         expected = death_reference(charge, side, 4, one(T), a)
@@ -69,7 +73,8 @@ end
 end
 
 @testset "Stable capture and exact passive ledgers" begin
-    for T in (Float32, Float64), side in (1, 2)
+    T = Float64
+    for side in (1, 2)
         ps = particles(T, side == 1 ? T[0.25, 0.6] : T[0.75, 0.4], side == 1 ? T[-1, 0] : T[1, 0])
         ps.tag .= UInt32[17, 29]
         st = state(T, ps)
@@ -89,7 +94,7 @@ end
         @test sum(x -> x[], st.cumulative_wall_count) == 1
         @test all(iszero, yee_absorbing_longitudinal_diagnostics(st, ps).gauss_residual)
     end
-    for T in (Float32, Float64)
+    let T = Float64
         ps = particles(T, T[1/128, 1/8], T[-1, 0]; q = one(T), weights = T[1, 0])
         initial = deepcopy(ps)
         st = state(T, ps; sigma = T(-2))
@@ -194,7 +199,7 @@ end
 end
 
 @testset "Passive/late-compaction failure and reusable binding" begin
-    for T in (Float32, Float64)
+    let T = Float64
         terminal = particles(T, T[0.25], T[-1])
         terminal_state = state(T, terminal)
         terminal_before = snapshot(terminal_state, terminal)
@@ -216,7 +221,7 @@ end
         @test_throws ArgumentError step!(st, ps, T(1 / 512))
         @test isequal(snapshot(st, ps), before) && st._binding[] === binding
         @test any(!iszero, st._death_fields.E[1])
-        eta = reinterpret(T, T === Float32 ? UInt32(1) : UInt64(1))
+        eta = nextfloat(zero(T))
         x = ldexp(one(T), exponent(eta) + exponent(floatmax(T)) - 1)
         captured = particles(T, T[x], T[-floatmax(T)]; m = floatmin(T), weights = T[floatmin(T)])
         fast = prevfloat(prevfloat(prevfloat(prevfloat(floatmax(T)))))
@@ -243,7 +248,7 @@ end
 end
 
 @testset "Strict detached capture restart" begin
-    for T in (Float32, Float64)
+    let T = Float64
         ps = particles(T, T[1/128, 1/8], T[-1, 0]; q = one(T), weights = T[1, 0])
         st = state(T, ps; sigma = T(-2))
         step!(st, ps, T(1 / 64))
@@ -277,19 +282,6 @@ end
         before = snapshot(resumed, view_target)
         @test_throws ArgumentError H._restore_checkpoint_state!(resumed, view_target, saved)
         @test isequal(snapshot(resumed, view_target), before)
-        resumed.fields.E[2] .= -zero(T)
-        swapped = merge(
-            saved,
-            (
-                fields = (
-                    E = (saved.fields.E[1], resumed.fields.E[3], resumed.fields.E[2]),
-                    B = saved.fields.B,
-                ),
-            ),
-        )
-        H._restore_checkpoint_state!(resumed, target, swapped)
-        @test all(x -> isequal(x, -zero(T)), resumed.fields.E[3])
-        H._restore_checkpoint_state!(resumed, target, saved)
         mktempdir() do directory
             checkpoint, archive =
                 joinpath(directory, "capture.bin"), joinpath(directory, "capture.archive")
@@ -314,10 +306,7 @@ end
         )
         for (f, types) in calls
             report = JET.report_call(f, types)
-            if !isempty(JET.get_reports(report))
-                show(stdout, MIME"text/plain"(), report)
-                println()
-            end
+            isempty(JET.get_reports(report)) || show(stdout, MIME"text/plain"(), report)
             @test isempty(JET.get_reports(report))
         end
     end

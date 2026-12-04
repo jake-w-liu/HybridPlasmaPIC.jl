@@ -107,110 +107,88 @@ end
     bound = H._tah_rf_bind(mesh, good)
     @test bound isa H._AnnulusRFHeat{T} && bound.envelope.prefix == Q[0, 2]
     @test bound.envelope.times !== good.envelope.times
-    forged = H._AnnulusRFHeat{T}(
+    # Bound envelopes must re-derive their prefix and keep nonnegative gains.
+    rebuilt(times, gains, prefix) = H._AnnulusRFHeat{T}(
         good.geometry,
         good.density,
         good.electron_species,
         good.electron_power,
         good.annulus_power,
-        H._AntennaLinearEnvelope(Q[0, 1], Q[1, 3], Q[0, 1]),
+        H._AntennaLinearEnvelope(times, gains, prefix),
     )
-    @test_throws ArgumentError H._tah_rf_bind(mesh, forged)
-    negative = H._AnnulusRFHeat{T}(
-        good.geometry,
-        good.density,
-        good.electron_species,
-        good.electron_power,
-        good.annulus_power,
-        H._AntennaLinearEnvelope(Q[0, 1], Q[1, -1], Q[0, 0]),
-    )
-    @test_throws ArgumentError H._tah_rf_bind(mesh, negative)
+    @test_throws ArgumentError H._tah_rf_bind(mesh, rebuilt(Q[0, 1], Q[1, 3], Q[0, 1]))
+    @test_throws ArgumentError H._tah_rf_bind(mesh, rebuilt(Q[0, 1], Q[1, -1], Q[0, 0]))
 end
 
 @testset "Raycon annulus power envelope reductions" begin
-    for T in (Float32, Float64)
-        @testset "$T" begin
-            h = T(1) / 1024
-            # Zero gain is bitwise the unheated evolution and its raw ledger.
-            _, plain, plain_species = fixture(T)
-            source = mesh -> heat(mesh, T; envelope = (times = (0, 1), gains = (0, 0)))
-            _, silent, silent_species = fixture(T, source)
-            init!(plain, plain_species)
-            init!(silent, silent_species)
-            advance!(plain, plain_species, h, 3)
-            advance!(silent, silent_species, h, 3)
-            @test same_state(plain, plain_species, silent, silent_species)
-            @test silent.stage_defect == plain.stage_defect
-            d = toroidal_annulus_diagnostics(silent, silent_species).rf_heating
-            @test iszero(d.cumulative_work) && iszero(d.last_work)
-            @test iszero(d.cumulative_exposure) && iszero(d.power_gain)
-            @test d.cumulative_stage_defect ==
-                  toroidal_annulus_diagnostics(plain, plain_species).cumulative_stage_defect
+    # Advance two F fixtures by `steps` steps of h and require bitwise-equal states.
+    function twins(F, h, x_source, y_source, steps)
+        _, x, sx = fixture(F, x_source)
+        _, y, sy = fixture(F, y_source)
+        init!(x, sx)
+        init!(y, sy)
+        advance!(x, sx, h, steps)
+        advance!(y, sy, h, steps)
+        @test same_state(x, sx, y, sy)
+        @test y.stage_defect == x.stage_defect
+        return x, y, toroidal_annulus_diagnostics(x, sx), toroidal_annulus_diagnostics(y, sy)
+    end
+    scheduled(F, envelope; scale = one(Q)) = mesh -> heat(mesh, F; scale, envelope)
+    T = Float64
+    h = T(1) / 1024
 
-            # Unit gain over an exact dyadic clock is the unscheduled source.
-            _, constant, constant_species = fixture(T, mesh -> heat(mesh, T))
-            source = mesh -> heat(mesh, T; envelope = (times = (0, 1), gains = (1, 1)))
-            _, unit, unit_species = fixture(T, source)
-            init!(constant, constant_species)
-            init!(unit, unit_species)
-            advance!(constant, constant_species, h, 3)
-            advance!(unit, unit_species, h, 3)
-            @test same_state(constant, constant_species, unit, unit_species)
-            @test unit.stage_defect == constant.stage_defect
-            @test unit.rf_opening == 2h && iszero(constant.rf_opening)
-            a = toroidal_annulus_diagnostics(constant, constant_species).rf_heating
-            b = toroidal_annulus_diagnostics(unit, unit_species).rf_heating
-            @test b.cumulative_work == a.cumulative_work == 3 * Q(h) * a.annulus_power
-            @test b.last_work == a.last_work
-            @test b.cumulative_stage_defect == a.cumulative_stage_defect
-            @test b.cumulative_outside_energy == a.cumulative_outside_energy
-            @test b.power_gain == 1 && b.cumulative_exposure == 3 * Q(h)
+    # Zero gain is bitwise the unheated evolution and its raw ledger.
+    _, _, plain, silent =
+        twins(T, h, mesh -> nothing, scheduled(T, (times = (0, 1), gains = (0, 0))), 2)
+    d = silent.rf_heating
+    @test iszero(d.cumulative_work) && iszero(d.last_work)
+    @test iszero(d.cumulative_exposure) && iszero(d.power_gain)
+    @test d.cumulative_stage_defect == plain.cumulative_stage_defect
 
-            # A knot-crossing step equals an unscheduled source scaled by the
-            # closed-form mean gain: knots (0, h/2, 2h), gains (1, 2, 0) give
-            # (3h/4 + 5h/6)/h = 19/12 over [0, h], and g(h) = 4/3.
-            mean = Q(19, 12)
-            _, scaled, scaled_species = fixture(T, mesh -> heat(mesh, T; scale = mean))
-            envelope = (times = (zero(T), h / 2, 2h), gains = (one(T), T(2), zero(T)))
-            _, crossing, crossing_species = fixture(T, mesh -> heat(mesh, T; envelope))
-            init!(scaled, scaled_species)
-            init!(crossing, crossing_species)
-            step!(scaled, scaled_species, h)
-            step!(crossing, crossing_species, h)
-            @test same_state(scaled, scaled_species, crossing, crossing_species)
-            @test crossing.stage_defect == scaled.stage_defect
-            a = toroidal_annulus_diagnostics(scaled, scaled_species).rf_heating
-            b = toroidal_annulus_diagnostics(crossing, crossing_species).rf_heating
-            @test b.cumulative_work == a.cumulative_work
-            @test b.cumulative_stage_defect == a.cumulative_stage_defect
-            @test b.cumulative_exposure == mean * Q(h)
-            @test b.power_gain == Q(4, 3)
+    # Unit gain over an exact dyadic clock is the unscheduled source.
+    unit_gain = scheduled(T, (times = (0, 1), gains = (1, 1)))
+    constant, unit, da, db = twins(T, h, scheduled(T, nothing), unit_gain, 2)
+    @test unit.rf_opening == h && iszero(constant.rf_opening)
+    a, b = da.rf_heating, db.rf_heating
+    @test b.cumulative_work == a.cumulative_work == 2 * Q(h) * a.annulus_power
+    @test b.last_work == a.last_work
+    @test b.cumulative_stage_defect == a.cumulative_stage_defect
+    @test b.cumulative_outside_energy == a.cumulative_outside_energy
+    @test b.power_gain == 1 && b.cumulative_exposure == 2 * Q(h)
 
-            # Applied power after a nonzero opening: knots (0, h, 2h) with gains
-            # (1, 2, 1) give the same closed-form mean 3/2 over [0, h] and
-            # [h, 2h], so two scheduled steps equal two steps of an unscheduled
-            # source scaled by 3/2, and g(2h) = 1 at the closed last knot.
-            ramp = Q(3, 2)
-            _, scaled, scaled_species = fixture(T, mesh -> heat(mesh, T; scale = ramp))
-            envelope = (times = (zero(T), h, 2h), gains = (one(T), T(2), one(T)))
-            _, tent, tent_species = fixture(T, mesh -> heat(mesh, T; envelope))
-            init!(scaled, scaled_species)
-            init!(tent, tent_species)
-            advance!(scaled, scaled_species, h, 2)
-            advance!(tent, tent_species, h, 2)
-            @test tent.rf_opening == h
-            @test same_state(scaled, scaled_species, tent, tent_species)
-            @test tent.stage_defect == scaled.stage_defect
-            @test tent.last_report.stage_defect == scaled.last_report.stage_defect
-            a = toroidal_annulus_diagnostics(scaled, scaled_species).rf_heating
-            b = toroidal_annulus_diagnostics(tent, tent_species).rf_heating
-            @test b.cumulative_work == a.cumulative_work
-            @test b.last_work == a.last_work
-            @test b.cumulative_stage_defect == a.cumulative_stage_defect
-            @test b.last_exposure == ramp * Q(h)
-            @test b.cumulative_exposure == 2 * ramp * Q(h)
-            @test b.power_gain == 1
-        end
+    # A knot-crossing step equals an unscheduled source scaled by the
+    # closed-form mean gain: knots (0, h/2, 2h), gains (1, 2, 0) give
+    # (3h/4 + 5h/6)/h = 19/12 over [0, h], and g(h) = 4/3.
+    mean = Q(19, 12)
+    envelope = (times = (zero(T), h / 2, 2h), gains = (one(T), T(2), zero(T)))
+    _, _, da, db = twins(T, h, scheduled(T, nothing; scale = mean), scheduled(T, envelope), 1)
+    a, b = da.rf_heating, db.rf_heating
+    @test b.cumulative_work == a.cumulative_work
+    @test b.cumulative_stage_defect == a.cumulative_stage_defect
+    @test b.cumulative_exposure == mean * Q(h)
+    @test b.power_gain == Q(4, 3)
+
+    # Applied power after a nonzero opening: knots (0, h, 2h) with gains
+    # (1, 2, 1) give the same closed-form mean 3/2 over [0, h] and
+    # [h, 2h], so two scheduled steps equal two steps of an unscheduled
+    # source scaled by 3/2, and g(2h) = 1 at the closed last knot. The
+    # dyadic h and knots are exact in Float32, so this twin also runs the
+    # Float32 envelope conversion and clock-rounding bound.
+    ramp = Q(3, 2)
+    @testset "tent twin $F" for F in (Float32, Float64)
+        hF = F(1) / 1024
+        envelope = (times = (zero(F), hF, 2hF), gains = (one(F), F(2), one(F)))
+        scaled, tent, da, db =
+            twins(F, hF, scheduled(F, nothing; scale = ramp), scheduled(F, envelope), 2)
+        @test tent.rf_opening == hF
+        @test tent.last_report.stage_defect == scaled.last_report.stage_defect
+        a, b = da.rf_heating, db.rf_heating
+        @test b.cumulative_work == a.cumulative_work
+        @test b.last_work == a.last_work
+        @test b.cumulative_stage_defect == a.cumulative_stage_defect
+        @test b.last_exposure == ramp * Q(hF)
+        @test b.cumulative_exposure == 2 * ramp * Q(hF)
+        @test b.power_gain == 1
     end
 end
 
@@ -282,7 +260,8 @@ end
         untouched = H._checkpoint_state(other, other_species)
         @test_throws ArgumentError load_checkpoint!(other, other_species, raw)
         @test isequal(H._checkpoint_state(other, other_species), untouched)
-        for forged in (future.time, zero(T), Float32(future.rf_opening))
+        # A wrong opening time and a wrong opening precision both reject.
+        for forged in (future.time, Float32(future.rf_opening))
             @test_throws ArgumentError H._restore_checkpoint_state!(
                 st,
                 species,

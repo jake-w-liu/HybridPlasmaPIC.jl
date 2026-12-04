@@ -248,17 +248,24 @@ function check_report(st, species, reference, refspecies)
     return r
 end
 
+# Steps an enabled fixture beside its disabled reference.
+function stepped_pair(T, shape; kw...)
+    st, ps = fixture(T, shape; kw...)
+    ref, rps = fixture(T, shape; kw..., enabled = false)
+    step!(ref, rps, ref.dt)
+    step!(st, ps, st.dt)
+    return st, ps, ref, rps
+end
+
 @testset "CIC/TSC stored overlap, physical rates, causal energy and actual feedback" begin
-    for T in (Float32, Float64), shape in (CIC(), TSC()), D = 1:3
-        st, ps = fixture(T, shape; D)
-        ref, rps = fixture(T, shape; D, enabled = false)
-        step!(ref, rps, ref.dt)
-        step!(st, ps, st.dt)
-        report = check_report(st, ps, ref, rps)
+    # Both shapes, D=1:3 and both precisions, one configuration each.
+    for (T, shape, D) in ((Float64, CIC(), 3), (Float64, TSC(), 1), (Float32, TSC(), 2))
+        st, ps, ref, rps = stepped_pair(T, shape; D)
+        check_report(st, ps, ref, rps)
         @test any(abs.(st.inner.fields.pe - ref.inner.fields.pe) .> 0)
         @test any(maximum(abs, e) > 0 for e in st.inner.fields.E)
-        detached = electron_ion_exchange_diagnostics(st, ps)
-        empty!(detached.edges)
+        # Diagnostics return a detached copy.
+        empty!(electron_ion_exchange_diagnostics(st, ps).edges)
         @test !isempty(electron_ion_exchange_diagnostics(st, ps).edges)
         @test all(
             a -> all(c -> isequal(ps[a].v[c][3:3:end], rps[a].v[c][3:3:end]), 1:3),
@@ -266,11 +273,7 @@ end
         )
     end
     # TSC's 27 images collapse onto two actual nodes on this periodic mesh.
-    st, ps = fixture(Float64, TSC(); D = 3, dims = (2, 1, 1))
-    ref, rps = fixture(Float64, TSC(); D = 3, dims = (2, 1, 1), enabled = false)
-    step!(ref, rps, ref.dt)
-    step!(st, ps, st.dt)
-    r = check_report(st, ps, ref, rps)
+    r = check_report(stepped_pair(Float64, TSC(); D = 3, dims = (2, 1, 1))...)
     @test length(r.incidence) == 8
     # F32 rounds 1-2^-26 to one. Keep its physical frame capacity distinct
     # from the resulting stored-shape sum, rather than renormalizing H.
@@ -285,10 +288,7 @@ end
     step!(st, ps, st.dt)
     r = check_report(st, ps, ref, rps)
     @test r.frame_partition[1] == 4Q(Float32(2)^(-26)) > 0
-    st, ps = fixture(Float64, CIC(); closure = TransportElectrons(5 / 3))
-    ref, rps = fixture(Float64, CIC(); closure = TransportElectrons(5 / 3), enabled = false)
-    step!(ref, rps, ref.dt)
-    step!(st, ps, st.dt)
+    st, ps, ref, rps = stepped_pair(Float64, CIC(); closure = TransportElectrons(5 / 3))
     check_report(st, ps, ref, rps)
     gradient = similar(st.inner.fields.pe)
     deriv!(gradient, st.inner.fields.pe, st.grid, 1)
@@ -302,7 +302,7 @@ end
 end
 
 @testset "Overlap cold draws, global sparse preflight, late undo and zero reduction" begin
-    for T in (Float32, Float64), shape in (CIC(), TSC()), R in (Xoshiro, MersenneTwister)
+    for (T, shape, R) in ((Float64, CIC(), Xoshiro), (Float32, TSC(), MersenneTwister))
         st, ps = fixture(T, shape; ns = 1, cold = true, R)
         expected = deepcopy(st.rng)
         for _ = 1:24

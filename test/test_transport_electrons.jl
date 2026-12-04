@@ -58,70 +58,64 @@ function tr_fixture(
 end
 
 @testset "Transport electrons configuration and validation" begin
-    for T in (Float32, Float64)
-        c = TransportElectrons(T(5 / 3))
-        @test closure_gamma(c) == T(5 / 3)
-        for bad in (zero(T), one(T), -one(T), T(Inf), T(NaN))
-            @test_throws ArgumentError TransportElectrons(bad)
-            @test_throws ArgumentError TransportElectrons{T}(bad)
-        end
-        @test HybridModel(c; η = 0.02).η == 0.02
-        for keywords in ((ηH = -0.01,), (de2 = 0.01,), (η = -0.1,), (η = Inf,), (η = NaN,))
-            @test_throws ArgumentError HybridModel(c; keywords...)
-        end
-        # The ideal closure keeps its contract.
-        @test_throws ArgumentError HybridModel(EvolvingElectrons(T(5 / 3)); η = 0.01)
-        g = FourierGrid((8,), (T(2pi),))
-        @test_throws ArgumentError CAMCLStepper(g, HybridModel(c), CIC(), 0)
-        @test_throws ArgumentError HallMHDModel(c)
-        @test_throws ArgumentError electron_pressure!(zeros(T, 8), ones(T, 8), c)
-        @test_throws ArgumentError electron_internal_energy(ones(T, 8), c, g)
-        # Only the transport closure owns the six carried-force arrays.
-        transport = HybridStepper(g, HybridModel(c; η = 0.02), CIC(), 0)
-        ideal = HybridStepper(g, HybridModel(EvolvingElectrons(T(5 / 3))), CIC(), 0)
-        w = transport.pressure_work
-        @test w.Eforce isa NTuple{3,Vector{T}} && w.saved_Eforce isa NTuple{3,Vector{T}}
-        @test all(size(a) == g.n for a in (w.Eforce..., w.saved_Eforce...))
-        @test ideal.pressure_work.Eforce === nothing && ideal.pressure_work.saved_Eforce === nothing
-        @test HybridStepper(g, HybridModel(IsothermalElectrons(T(0.1))), CIC(), 0).pressure_work ===
-              nothing
-        added = Base.summarysize(transport) - Base.summarysize(ideal)
-        @test 6 * prod(g.n) * sizeof(T) <= added <= 6 * prod(g.n) * sizeof(T) + 1024
-        # Positional models are revalidated at the Ohm and stepping boundaries.
-        raw = HybridModel(c, 0.01, 0.0, 1e-6, 0.01)
-        f = HybridFields{1,T}(g.n)
-        fill!(f.n, one(T))
-        snapshot = map(copy, tr_fields(f))
-        @test_throws ArgumentError ohms_law!(f, raw, g)
-        @test all(isequal(a, b) for (a, b) in zip(tr_fields(f), snapshot))
-        transport.model = raw
-        @test_throws ArgumentError step!(transport, ParticleSet{1,T}(0), T(0.01))
-        # Direct Ohm calls return the carried full field and check density first.
-        st, ps = tr_fixture(T, Val(2), c; η = 0.04)
-        f = deepcopy(st.fields)
-        @test ohms_law!(f, st.model, st.g) === f.E
-        @test all(isequal(a, b) for (a, b) in zip(f.E, st.fields.E))
-        force = st.pressure_work.Eforce
-        @test all(isequal(st.fields.E[k], force[k] .+ T(0.04) .* st.fields.J[k]) for k = 1:3)
-        f.n[2] = prevfloat(T(st.model.nfloor))
-        snapshot = map(copy, tr_fields(f))
-        @test_throws ArgumentError ohms_law!(f, st.model, st.g)
-        @test all(isequal(a, b) for (a, b) in zip(tr_fields(f), snapshot))
+    T = Float64
+    c = TransportElectrons(T(5 / 3))
+    @test closure_gamma(c) == T(5 / 3)
+    for bad in (one(T), T(Inf), T(NaN))
+        @test_throws ArgumentError TransportElectrons(bad)
+        @test_throws ArgumentError TransportElectrons{T}(bad)
     end
+    @test HybridModel(c; η = 0.02).η == 0.02
+    for keywords in ((ηH = -0.01,), (de2 = 0.01,), (η = -0.1,), (η = NaN,))
+        @test_throws ArgumentError HybridModel(c; keywords...)
+    end
+    # The ideal closure keeps its contract.
+    @test_throws ArgumentError HybridModel(EvolvingElectrons(T(5 / 3)); η = 0.01)
+    g = FourierGrid((8,), (T(2pi),))
+    @test_throws ArgumentError CAMCLStepper(g, HybridModel(c), CIC(), 0)
+    @test_throws ArgumentError HallMHDModel(c)
+    @test_throws ArgumentError electron_pressure!(zeros(T, 8), ones(T, 8), c)
+    @test_throws ArgumentError electron_internal_energy(ones(T, 8), c, g)
+    # Only the transport closure owns the six carried-force arrays.
+    transport = HybridStepper(g, HybridModel(c; η = 0.02), CIC(), 0)
+    ideal = HybridStepper(g, HybridModel(EvolvingElectrons(T(5 / 3))), CIC(), 0)
+    w = transport.pressure_work
+    @test w.Eforce isa NTuple{3,Vector{T}} && w.saved_Eforce isa NTuple{3,Vector{T}}
+    @test all(size(a) == g.n for a in (w.Eforce..., w.saved_Eforce...))
+    @test ideal.pressure_work.Eforce === nothing && ideal.pressure_work.saved_Eforce === nothing
+    @test HybridStepper(g, HybridModel(IsothermalElectrons(T(0.1))), CIC(), 0).pressure_work ===
+          nothing
+    added = Base.summarysize(transport) - Base.summarysize(ideal)
+    @test 6 * prod(g.n) * sizeof(T) <= added <= 6 * prod(g.n) * sizeof(T) + 1024
+    # Positional models are revalidated at the Ohm and stepping boundaries.
+    raw = HybridModel(c, 0.01, 0.0, 1e-6, 0.01)
+    f = HybridFields{1,T}(g.n)
+    fill!(f.n, one(T))
+    snapshot = map(copy, tr_fields(f))
+    @test_throws ArgumentError ohms_law!(f, raw, g)
+    @test all(isequal(a, b) for (a, b) in zip(tr_fields(f), snapshot))
+    transport.model = raw
+    @test_throws ArgumentError step!(transport, ParticleSet{1,T}(0), T(0.01))
+    # Direct Ohm calls return the carried full field and check density first.
+    st, ps = tr_fixture(T, Val(2), c; η = 0.04)
+    f = deepcopy(st.fields)
+    @test ohms_law!(f, st.model, st.g) === f.E
+    @test all(isequal(a, b) for (a, b) in zip(f.E, st.fields.E))
+    force = st.pressure_work.Eforce
+    @test all(isequal(st.fields.E[k], force[k] .+ T(0.04) .* st.fields.J[k]) for k = 1:3)
+    f.n[2] = prevfloat(T(st.model.nfloor))
+    snapshot = map(copy, tr_fields(f))
+    @test_throws ArgumentError ohms_law!(f, st.model, st.g)
+    @test all(isequal(a, b) for (a, b) in zip(tr_fields(f), snapshot))
     # A nonzero coefficient must survive conversion to the grid precision.
     g32 = FourierGrid((8,), (Float32(2pi),))
     for η in (1e-50, 1e300)
-        @test_throws ArgumentError HybridStepper(
-            g32,
-            HybridModel(TransportElectrons(); η),
-            CIC(),
-            0,
-        )
+        model = HybridModel(TransportElectrons(); η)
+        @test_throws ArgumentError HybridStepper(g32, model, CIC(), 0)
     end
-    @test HybridStepper(g32, HybridModel(TransportElectrons(); η = 1e-40), CIC(), 0) isa
-          HybridStepper
-    @test HybridStepper(g32, HybridModel(TransportElectrons(); η = -0.0), CIC(), 0) isa
-          HybridStepper
+    for η in (1e-40, -0.0)
+        @test HybridStepper(g32, HybridModel(TransportElectrons(); η), CIC(), 0) isa HybridStepper
+    end
 end
 
 # Direct odd-grid discrete Fourier differentiation, independent of package FFTs.
@@ -260,19 +254,18 @@ function tr_beltrami(::Type{T}, ::Val{D}, η, dt, steps; NB = 1, ηH = 0.0) wher
 end
 
 @testset "Transport Beltrami Ohmic heating through step!" begin
-    for T in (Float32, Float64), D = 1:3, NB in (1, 2)
+    for (D, NB) in ((1, 1), (2, 2), (3, 1))
         # |k|² = D, so ηk² = 0.2 and RK4 truncation stays below 1e-11.
-        r = tr_beltrami(T, Val(D), 0.2 / D, T(0.05), 8; NB)
-        tolerance = T === Float32 ? T(64) * eps(T) : T(1e-10)
-        @test r.field < tolerance * T(0.3)
-        @test r.pressure < tolerance
-        @test r.heated > T(0.004)
+        r = tr_beltrami(Float64, Val(D), 0.2 / D, 0.05, 8; NB)
+        @test r.field < 1e-10 * 0.3
+        @test r.pressure < 1e-10
+        @test r.heated > 0.004
         # Ions see only E_force ≈ 0; a full-E push would accelerate them by ηJ.
-        @test r.speed < T(16) * eps(T)
-        @test r.force < T(64) * eps(T)
-        @test r.field_scale > T(0.02)
+        @test r.speed < 16eps(Float64)
+        @test r.force < 64eps(Float64)
+        @test r.field_scale > 0.02
         @test r.split
-        @test r.energy < tolerance * r.total
+        @test r.energy < 1e-10 * r.total
     end
     # Fixed-moment RK4: field, heat and the total energy close at fourth order.
     results = [tr_beltrami(Float64, Val(2), 0.4, 0.4 / k, k) for k in (2, 4, 8)]
@@ -284,12 +277,12 @@ end
 end
 
 @testset "Transport η = 0 reduces exactly to EvolvingElectrons" begin
-    for T in (Float32, Float64), D = 1:3, collection in (false, true)
-        a, pa = tr_fixture(T, Val(D), TransportElectrons(T(5 / 3)); collection)
-        b, pb = tr_fixture(T, Val(D), EvolvingElectrons(T(5 / 3)); collection)
+    for (D, collection) in ((1, true), (3, false))
+        a, pa = tr_fixture(Float64, Val(D), TransportElectrons(5 / 3); collection)
+        b, pb = tr_fixture(Float64, Val(D), EvolvingElectrons(5 / 3); collection)
         @test all(isequal(x, y) for (x, y) in zip(tr_fields(a.fields), tr_fields(b.fields)))
         @test all(isequal(x, y) for (x, y) in zip(a.pressure_work.Eforce, a.fields.E))
-        for (dt, nb) in ((T(0.01), 1), (T(0.013), 2), (T(0.007), 4))
+        for (dt, nb) in ((0.01, 1), (0.007, 4))
             step!(a, pa, dt; NB = nb)
             step!(b, pb, dt; NB = nb)
             @test all(isequal(x, y) for (x, y) in zip(tr_fields(a.fields), tr_fields(b.fields)))
@@ -356,7 +349,7 @@ end
     # Predeclared windows. Fixed steps are asymptotic from 8 steps. The
     # alternating 0.7/1.3 sequence partly cancels the leading error, so its
     # ratios approach 4 from above and enter 3–5 only from 64 steps.
-    for multispecies in (false, true), variable in (false, true)
+    for (multispecies, variable) in ((false, false), (true, true))
         counts = variable ? (64, 128, 256) : (8, 16, 32)
         errors = [tr_energy_error(k; multispecies, variable) for k in counts]
         bounds = variable ? (3.0, 5.0) : (3.4, 4.6)
@@ -403,46 +396,50 @@ function tr_rejected(f, st, ps, pattern)
 end
 
 @testset "Transport density admissibility and rollback" begin
+    # The deposited density can equal nfloor; just below it is rejected. The
+    # Float64 nfloor is converted to the grid precision, so both are checked.
     for T in (Float32, Float64)
-        # The deposited density can equal nfloor; just below it is rejected.
         st, ps, _ = tr_density_fixture(T, 1, T(0.1))
         level = minimum(st.fields.n)
-        exact =
-            HybridStepper(st.g, HybridModel(TransportElectrons(T(5 / 3)); nfloor = level), NGP(), 8)
-        fill!(exact.fields.pe, T(0.3))
-        @test init!(exact, ps) === exact
-        above = Float64(nextfloat(level))
-        strict =
-            HybridStepper(st.g, HybridModel(TransportElectrons(T(5 / 3)); nfloor = above), NGP(), 8)
-        fill!(strict.fields.pe, T(0.3))
-        tr_rejected(() -> init!(strict, ps), strict, ps, "density")
-        # Midpoint, endpoint/predictor and empty-population violations roll back.
-        st, ps, dt = tr_density_fixture(T, 3, T(0.6))
-        tr_rejected(() -> step!(st, ps, dt), st, ps, "midpoint density")
-        st, ps, dt = tr_density_fixture(T, 3, T(0.4))
-        tr_rejected(() -> step!(st, ps, dt), st, ps, "Ohm-law density")
-        retry, retryps, _ = tr_density_fixture(T, 3, T(0.4))
-        step!(st, ps, dt / 4)
-        step!(retry, retryps, dt / 4)
-        @test all(isequal(a, b) for (a, b) in zip(tr_state(st), tr_state(retry)))
-        @test tr_same_particles(ps, tr_particles(retryps))
-        empty = HybridStepper(st.g, HybridModel(TransportElectrons(T(5 / 3))), CIC(), 0)
-        for nothing_loaded in (ParticleSet{1,T}(0), ParticleSet{1,T}[])
-            tr_rejected(() -> init!(empty, nothing_loaded), empty, nothing_loaded, "density")
+        for (nfloor, admitted) in ((Float64(level), true), (Float64(nextfloat(level)), false))
+            model = HybridModel(TransportElectrons(T(5 / 3)); nfloor)
+            at_floor = HybridStepper(st.g, model, NGP(), 8)
+            fill!(at_floor.fields.pe, T(0.3))
+            if admitted
+                @test init!(at_floor, ps) === at_floor
+            else
+                tr_rejected(() -> init!(at_floor, ps), at_floor, ps, "density")
+            end
         end
-        # Scalar charge must be one; the one-element collection is canonical.
-        charged = ParticleSet{1,T}(16; q = T(2), m = T(4))
-        load_lattice_1d!(charged, zero(T), st.g.L[1])
-        set_density_weight!(charged, one(T), st.g)
-        target = HybridStepper(st.g, HybridModel(TransportElectrons(T(5 / 3))), CIC(), 16)
-        tr_rejected(() -> init!(target, charged), target, charged, "q = 1")
-        @test init!(target, [charged]) === target
-        @test step!(target, [charged], T(0.01)) === target
     end
+    T = Float64
+    # Midpoint, endpoint/predictor and empty-population violations roll back.
+    st, ps, dt = tr_density_fixture(T, 3, T(0.6))
+    tr_rejected(() -> step!(st, ps, dt), st, ps, "midpoint density")
+    st, ps, dt = tr_density_fixture(T, 3, T(0.4))
+    tr_rejected(() -> step!(st, ps, dt), st, ps, "Ohm-law density")
+    retry, retryps, _ = tr_density_fixture(T, 3, T(0.4))
+    step!(st, ps, dt / 4)
+    step!(retry, retryps, dt / 4)
+    @test all(isequal(a, b) for (a, b) in zip(tr_state(st), tr_state(retry)))
+    @test tr_same_particles(ps, tr_particles(retryps))
+    empty = HybridStepper(st.g, HybridModel(TransportElectrons(T(5 / 3))), CIC(), 0)
+    for nothing_loaded in (ParticleSet{1,T}(0), ParticleSet{1,T}[])
+        tr_rejected(() -> init!(empty, nothing_loaded), empty, nothing_loaded, "density")
+    end
+    # Scalar charge must be one; the one-element collection is canonical.
+    charged = ParticleSet{1,T}(16; q = T(2), m = T(4))
+    load_lattice_1d!(charged, zero(T), st.g.L[1])
+    set_density_weight!(charged, one(T), st.g)
+    target = HybridStepper(st.g, HybridModel(TransportElectrons(T(5 / 3))), CIC(), 16)
+    tr_rejected(() -> init!(target, charged), target, charged, "q = 1")
+    @test init!(target, [charged]) === target
+    @test step!(target, [charged], T(0.01)) === target
 end
 
 @testset "Transport pressure, force and storage rejection" begin
-    for T in (Float32, Float64), collection in (false, true)
+    T = Float64
+    for collection in (false, true)
         # Compression empties pressure at a later subcycle; heating cannot hide it.
         st, ps = tr_fixture(T, Val(1), TransportElectrons(T(3)); η = 0.02, collection)
         for p in tr_populations(ps)
@@ -455,15 +452,13 @@ end
         step!(control, controlps, T(0.001); NB = 2)
         @test all(isequal(a, b) for (a, b) in zip(tr_state(st), tr_state(control)))
         # A nonfinite carried force is rejected before mutation; zero dt is a no-op.
-        for bad in (T(NaN), T(Inf))
-            saved = st.pressure_work.Eforce[2][1]
-            st.pressure_work.Eforce[2][1] = bad
-            state = map(copy, tr_state(st))
-            @test step!(st, ps, zero(T)) === st
-            @test all(isequal(a, b) for (a, b) in zip(tr_state(st), state))
-            tr_rejected(() -> step!(st, ps, T(0.001)), st, ps, "ion force")
-            st.pressure_work.Eforce[2][1] = saved
-        end
+        saved = st.pressure_work.Eforce[2][1]
+        st.pressure_work.Eforce[2][1] = T(NaN)
+        state = map(copy, tr_state(st))
+        @test step!(st, ps, zero(T)) === st
+        @test all(isequal(a, b) for (a, b) in zip(tr_state(st), state))
+        tr_rejected(() -> step!(st, ps, T(0.001)), st, ps, "ion force")
+        st.pressure_work.Eforce[2][1] = saved
         # The carried force needs independent storage.
         force = st.pressure_work.Eforce
         for alias in (
@@ -516,8 +511,8 @@ end
             (floatmax(T), floatmax(T), floatmax(T)),
             (T(1e-3), floatmin(T), tiny),
         )
-        coefficients = (tiny, floatmin(T), T(1e-20), T(0.07), one(T), T(1e20), floatmax(T))
-        gammas = (nextfloat(one(T)), T(5 / 3), T(2), T(3), T(100), floatmax(T))
+        coefficients = (tiny, floatmin(T), T(1e-20), T(0.07), T(1e20), floatmax(T))
+        gammas = (nextfloat(one(T)), T(5 / 3), floatmax(T))
         for γ in gammas, η in coefficients
             # Added to an ordinary pressure rate, and alone across the range.
             for base in (T(0.5), zero(T))

@@ -2,9 +2,9 @@ module TestCoulombWeightMean
 using HybridPlasmaPIC, Random, Test
 const H = HybridPlasmaPIC
 
-# Count equal native inputs before constructing the independent exact mean.
-# This keeps large, sparse reference populations inexpensive without reusing
-# the implementation's accumulation order or floating-point accumulator.
+# Exact rational mean of the max-normalized weights. Equal native inputs are
+# counted first, which keeps large sparse populations inexpensive without
+# reusing the implementation's accumulation order or accumulator.
 function exact_mean(weights)
     scale = maximum(weights)
     counts = Dict{eltype(weights),Int}()
@@ -41,10 +41,11 @@ function population_weights(::Type{T}, n, pattern) where {T}
 end
 
 @testset "Compensated population means preserve count and small contributions" begin
-    for T in (Float16, Float32, Float64, BigFloat)
-        counts =
-            T === BigFloat ? (2, 3, 127, 128, 129, 513) :
-            (2, 3, 2047, 2048, 2049, 4095, 4096, 4097, 65503, 65504, 65505, 65535, 65536, 65537)
+    # Hardware floats share one Float64 compensated accumulator; Float16 counts
+    # straddle its exact-integer (2048) and overflow (65504) limits. BigFloat has
+    # its own MPFR accumulator.
+    for T in (Float16, Float64, BigFloat)
+        counts = T === BigFloat ? (3, 129) : (2, 2049, 65505, 65537)
         # The minimum BigFloat subnormal has a huge default binary exponent;
         # exact-rational materialization of it is outside this hardware repair.
         patterns =
@@ -53,10 +54,7 @@ end
         for n in counts, pattern in patterns
             weights = population_weights(T, n, pattern)
             target = exact_mean(weights)
-            for order in (:forward, :reverse, :shuffled)
-                input =
-                    order === :forward ? weights :
-                    order === :reverse ? reverse(weights) : shuffle(MersenneTwister(471), weights)
+            for input in (weights, reverse(weights), shuffle(MersenneTwister(471), weights))
                 mean = H._coulomb_normalized_mean(input, maximum(input))
                 A = promote_type(T, Float64)
                 @test mean isa A
@@ -81,8 +79,7 @@ end
 
 @testset "Population mean remains wider than sparse Float16 storage" begin
     n = 2^25 + 1
-    weights = SparseWeights{Float16}(n)
-    mean = H._coulomb_normalized_mean(weights, Float16(1))
+    mean = H._coulomb_normalized_mean(SparseWeights{Float16}(n), Float16(1))
     @test mean === 1.0 / n
     @test mean > 0 && iszero(Float16(mean))
 end
@@ -97,10 +94,32 @@ for T in (Float16, Float32, Float64, BigFloat)
     @eval Random.rand(rng::MeanRNG, ::Type{$T}) = (push!(rng.events, :uniform); zero($T))
 end
 
+# Expected pair velocities for a unit relative velocity along x with Gaussian
+# tangent δ (φ = 0), or the isotropic cosθ = -1 swap when the variance exceeds one.
+function pair_update(variance, draw, prec)
+    return setprecision(BigFloat, prec) do
+        if variance > 1
+            ((BigFloat(1), BigFloat(0), BigFloat(0)), (BigFloat(0), BigFloat(0), BigFloat(0)))
+        else
+            tangent = sqrt(BigFloat(variance)) * BigFloat(draw)
+            x = tangent^2 / (1 + tangent^2)
+            z = -tangent / (1 + tangent^2)
+            ((x, zero(x), z), (1 - x, zero(x), -z))
+        end
+    end
+end
+
+# Relative 32eps(T) accuracy, or correct rounding of a target near zero.
+function within(actual, target, T)
+    bound = max(BigFloat(32eps(T)) * abs(target), BigFloat(eps(T(target))) / 2)
+    return abs(BigFloat(actual) - target) <= bound
+end
+
 @testset "Wide sparse mean composes with scaled sampler and complete update" begin
-    for T in (Float16, Float32, Float64), power in (25, 30, 40, 50, 60), strong in (false, true)
-        count = (Int(1) << power) + 1
-        mean = 2.0 / count
+    # Each hardware type has its own complete-update branch (Float32 widened,
+    # Float64 compensated, Float16 exact).
+    for T in (Float16, Float32, Float64), power in (25, 60), strong in (false, true)
+        mean = 2.0 / ((Int(1) << power) + 1)
         rate = strong ? one(T) : ldexp(one(T), T === Float16 ? -24 : T === Float32 ? -80 : -500)
         variance = Rational{BigInt}(rate)^2 / Rational{BigInt}(mean)
         sample = H._coulomb_sample_increment(
@@ -125,27 +144,18 @@ end
             one(T),
             sample,
         )
-        expected = setprecision(BigFloat, 4096) do
-            if variance > 1
-                ((BigFloat(1), BigFloat(0), BigFloat(0)), (BigFloat(0), BigFloat(0), BigFloat(0)))
-            else
-                delta = sqrt(BigFloat(variance))
-                x = delta^2 / (1 + delta^2)
-                z = -delta / (1 + delta^2)
-                ((x, zero(x), z), (1 - x, zero(x), -z))
-            end
-        end
+        expected = pair_update(variance, 1, 4096)
         for (actual, target) in zip((a..., b...), (expected[1]..., expected[2]...))
             @test isfinite(actual)
-            @test abs(BigFloat(actual) - target) <=
-                  max(BigFloat(32eps(T)) * abs(target), BigFloat(eps(T(target))) / 2)
+            @test within(actual, target, T)
         end
     end
 end
 
 @testset "Public collision uses the whole-population mean" begin
+    # Counts beyond Float16's exact-integer range, uniform and sparse weights.
     for T in (Float16, Float32, Float64),
-        n in (4094, 4096, 4098, 65534, 65536, 65538),
+        n in (4098, 65538),
         pattern in (:uniform, :sparse),
         draw in (zero(T), T(0.5))
 
@@ -156,71 +166,50 @@ end
             ps.weight[1:2] .= one(T)
         end
         gc = pattern === :uniform ? T(0.5) : T(0.001)
-        dt = gc
-        variance = Rational{BigInt}(gc) * Rational{BigInt}(dt) / exact_mean(ps.weight)
+        variance = Rational{BigInt}(gc) * Rational{BigInt}(gc) / exact_mean(ps.weight)
         @test 0 < variance < 1
-        expected = setprecision(BigFloat, 256) do
-            tangent = sqrt(BigFloat(variance)) * BigFloat(draw)
-            longitudinal = tangent^2 / (1 + tangent^2)
-            transverse = -tangent / (1 + tangent^2)
-            (
-                (longitudinal, zero(longitudinal), transverse),
-                (1 - longitudinal, zero(longitudinal), -transverse),
-            )
-        end
+        expected = pair_update(variance, draw, 256)
         rng = MeanRNG(draw, Symbol[])
         before = map(copy, ps.v)
-        @test collide_coulomb!(ps, gc, dt; rng, index_work = zeros(Int, n)) === ps
+        @test collide_coulomb!(ps, gc, gc; rng, index_work = zeros(Int, n)) === ps
         @test rng.events == [:shuffle, :normal, :uniform]
         if iszero(draw)
             @test isequal(ps.v, before)
         else
-            for p = 1:2, c = 1:3
-                target = expected[p][c]
-                bound = max(BigFloat(32eps(T)) * abs(target), BigFloat(eps(T(target))) / 2)
-                @test abs(BigFloat(ps.v[c][p]) - target) <= bound
-            end
+            @test all(within(ps.v[c][p], expected[p][c], T) for p = 1:2, c = 1:3)
             @test all(c -> all(iszero, @view ps.v[c][3:end]), 1:3)
         end
     end
 end
 
 @testset "Normalization failures leave particles, RNG and caller scratch untouched" begin
-    for T in (Float16, Float32, Float64)
-        ps = ParticleSet{1,T}(4)
-        ps.v[1][2] = one(T)
-        ps.weight .= T[floatmax(T), nextfloat(zero(T)), 0, 1]
-        before = deepcopy(ps)
-        work = ntuple(_ -> fill(T(-7), 4), 3)
-        indices = fill(-3, 4)
-        rng = MeanRNG(one(T), Symbol[])
-        @test_throws ArgumentError collide_coulomb!(
-            ps,
-            one(T),
-            one(T);
-            rng,
-            work,
-            index_work = indices,
-        )
-        @test isequal(ps.v, before.v) && isequal(ps.weight, before.weight)
-        @test isempty(rng.events)
-        @test all(v -> all(==(T(-7)), v), work) && all(==(-3), indices)
-        fill!(ps.weight, zero(T))
-        @test collide_coulomb!(ps, one(T), one(T); rng, work, index_work = indices) === ps
-        @test isempty(rng.events) && isequal(ps.v, before.v)
-    end
+    ps = ParticleSet{1,Float64}(4)
+    ps.v[1][2] = 1.0
+    ps.weight .= (floatmax(Float64), nextfloat(0.0), 0.0, 1.0)
+    before = deepcopy(ps)
+    work = ntuple(_ -> fill(-7.0, 4), 3)
+    indices = fill(-3, 4)
+    rng = MeanRNG(1.0, Symbol[])
+    @test_throws ArgumentError collide_coulomb!(ps, 1.0, 1.0; rng, work, index_work = indices)
+    @test isequal(ps.v, before.v) && isequal(ps.weight, before.weight)
+    @test isempty(rng.events)
+    @test all(v -> all(==(-7.0), v), work) && all(==(-3), indices)
+    # An all-zero population has no collision partners: a no-op without draws.
+    fill!(ps.weight, 0.0)
+    @test collide_coulomb!(ps, 1.0, 1.0; rng, work, index_work = indices) === ps
+    @test isempty(rng.events) && isequal(ps.v, before.v)
 end
 
 original_precision = precision(BigFloat)
 @testset "Coarse BigFloat population mean follow-up" begin
-    for prec in (4, 8, 16), multiple in (1, 2, 4)
+    for prec in (4, 16), multiple in (1, 4)
         setprecision(BigFloat, prec) do
             n = multiple * (1 << prec)
             ps = ParticleSet{1,BigFloat}(n)
             ps.v[1][2] = 1
             rng = MeanRNG(zero(BigFloat), Symbol[])
             before = map(copy, ps.v)
-            mean = HybridPlasmaPIC._coulomb_normalized_mean(ps.weight, BigFloat(1))
+            mean = H._coulomb_normalized_mean(ps.weight, BigFloat(1))
             collide_coulomb!(ps, BigFloat(1), BigFloat(1); rng, index_work = zeros(Int, n))
             @test mean == 1
             @test rng.events == [:shuffle, :normal, :uniform]
@@ -232,25 +221,18 @@ end
 
 initial = (precision(BigFloat), rounding(BigFloat))
 @testset "Local accumulator precision, independent means and rounding settings" begin
-    for prec in (4, 8, 16, 24, 53, 64, 128, 256),
-        mode in (RoundNearest, RoundToZero, RoundDown, RoundUp, RoundFromZero)
-
+    modes = (RoundNearest, RoundToZero, RoundDown, RoundUp, RoundFromZero)
+    for prec in (4, 53, 256), mode in modes
         setprecision(BigFloat, prec) do
             setrounding(BigFloat, mode) do
-                for n in (3, 16, 1024), pattern in (:mixed, :tiny, :uniform)
+                for n in (3, 1024), pattern in (:mixed, :tiny, :uniform)
                     w =
                         pattern === :mixed ? [BigFloat(mod(i, 7)) / 8 for i = 1:n] :
                         pattern === :tiny ? fill(eps(BigFloat) / 4, n) : ones(BigFloat, n)
                     w[1] = 1
-                    scale = maximum(w)
-                    counts = Dict{BigFloat,Int}()
-                    for v in w
-                        value = v / scale
-                        counts[value] = get(counts, value, 0) + 1
-                    end
-                    target = sum(Rational{BigInt}(v) * n for (v, n) in counts) / n
+                    target = exact_mean(w)
                     for input in (w, reverse(w))
-                        mean = HybridPlasmaPIC._coulomb_normalized_mean(input, scale)
+                        mean = H._coulomb_normalized_mean(input, maximum(w))
                         @test isfinite(mean) && mean > 0 && precision(mean) == prec
                         @test abs(Rational{BigInt}(mean) - target) <=
                               4Rational{BigInt}(eps(BigFloat)) * target
@@ -271,13 +253,12 @@ end
     try
         @test ccall((:mpfr_set_emin, Base.MPFR.libmpfr), Cint, (Clong,), -20) == 0
         @test ccall((:mpfr_set_emax, Base.MPFR.libmpfr), Cint, (Clong,), 4) == 0
-        for p in (4, 8, 64, 256)
+        for p in (4, 256)
             setprecision(BigFloat, p) do
                 w = zeros(BigFloat, 128)
                 w[1:2] .= 1
                 @test !isfinite(BigFloat(length(w)))
-                @test HybridPlasmaPIC._coulomb_normalized_mean(w, BigFloat(1)) ==
-                      ldexp(BigFloat(1), -6)
+                @test H._coulomb_normalized_mean(w, BigFloat(1)) == ldexp(BigFloat(1), -6)
             end
         end
     finally

@@ -4,7 +4,8 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "onset_iv", "measure
 
 @testset "Causal trapezoidal Vlasov response" begin
     # Constant kernel G=g, F=1: CN multiplier exactly determines every sample.
-    for n in (1, 2, 63, 64, 65, 128, 629)
+    # Sizes: single sample, direct block limit (64), first FFT level, multi-level.
+    for n in (1, 64, 65, 629)
         dt, g = 0.015, 0.4 + 0.7im
         cn = (1 - dt * g / 2) / (1 + dt * g / 2)
         sol = IV.volterra_field(fill(g, n), ones(n), dt)
@@ -72,33 +73,19 @@ end
     @test_throws ArgumentError IV.beam_characteristic(h, (-1e4, 0), K, dt, n)
     @test_throws ArgumentError IV.beam_characteristic(w -> -1.0, (-5.0, -1.0), K, dt, n)
     @test_throws ArgumentError IV.beam_characteristic(h, (0.0, 1e-10), K, dt, n)
-    @test_throws OverflowError IV.beam_characteristic(
-        h,
-        (-1.0, 1.0),
-        K,
-        dt,
-        2;
-        padding = typemax(Int) ÷ 2,
-    )
-    s = IV.neutral_seed_field(ce, ci, b.response, 1.0, 1.1, 1836.0, K, dt)
+    huge_pad = typemax(Int) ÷ 2
+    @test_throws OverflowError IV.beam_characteristic(h, (-1.0, 1.0), K, dt, 2; padding = huge_pad)
+    seed = (1.0, 1.1, 1836.0, K, dt)
+    s = IV.neutral_seed_field(ce, ci, b.response, seed...)
     @test s.field[1] == 0
     @test s.defect < 2e-13
     # Two cold stationary ambient species have identical characteristic functions.
     cold = LinRange(1.0, 1.0, big(65))
     neutral = IV.neutral_seed_field(cold, ones(65), zeros(65), 1.0, 1.0, 1836.0, K, dt)
     @test iszero(neutral.field) && iszero(neutral.defect)
-    s2 = IV.neutral_seed_field(ce, ci, b.response, 1.0, 1.1, 1836.0, K, dt; amplitude = 7.0e-12)
+    s2 = IV.neutral_seed_field(ce, ci, b.response, seed...; amplitude = 7.0e-12)
     @test s2.field ≈ 7 .* s.field rtol = 1e-12
-    @test_throws DimensionMismatch IV.neutral_seed_field(
-        ce,
-        ci,
-        b.response[1:4],
-        1.0,
-        1.1,
-        1836.0,
-        K,
-        dt,
-    )
+    @test_throws DimensionMismatch IV.neutral_seed_field(ce, ci, b.response[1:4], seed...)
 end
 
 @testset "Measurement independent of dispersion poles" begin

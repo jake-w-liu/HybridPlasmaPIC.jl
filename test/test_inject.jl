@@ -6,8 +6,7 @@ using HybridPlasmaPIC, Test, Random, Statistics
 # independent oracle: ⟨v_n⟩ of p(s) ∝ s·exp(−(s−a)²/2σ²) by quadrature
 function flux_mean_oracle(a, σ)
     N = 400_000
-    smax = a + 14σ
-    ds = smax / N
+    ds = (a + 14σ) / N
     num = 0.0
     den = 0.0
     for i = 1:N
@@ -19,6 +18,7 @@ function flux_mean_oracle(a, σ)
     return num / den
 end
 
+# BigFloat quadrature of the outward-drift (a < 0) flux and mean speed
 function negative_flux_oracle(a, σ)
     b = BigFloat(-a / σ)
     xmax = max(BigFloat(2), BigFloat(12) / b)
@@ -32,12 +32,11 @@ function negative_flux_oracle(a, σ)
         den += wt
         num += x * wt
     end
-    shape = den * dx
-    flux = BigFloat(σ) / sqrt(BigFloat(2) * BigFloat(π)) * exp(-(b^2) / 2) * shape
-    mean_speed = BigFloat(σ) * num / den
-    return Float64(flux), Float64(mean_speed)
+    flux = BigFloat(σ) / sqrt(BigFloat(2) * BigFloat(π)) * exp(-(b^2) / 2) * den * dx
+    return Float64(flux), Float64(BigFloat(σ) * num / den)
 end
 
+# 1024-bit optimally truncated asymptotic series for the deep tail
 function negative_shape_asymptotic_oracle(b::BigFloat)
     invb2 = inv(b)^2
     term = invb2
@@ -65,7 +64,8 @@ end
 @testset "flux sampler reproduces inward-flux moments (LOAD)" begin
     rng = MersenneTwister(1)
     M = 400_000   # SE ≪ rtol for this M
-    for (a, σ) in ((0.0, 1.0), (1.5, 1.0), (3.0, 0.7))
+    # a = 0 is the Rayleigh inverse-CDF path; a > 0 is the erf-CDF bisection
+    for (a, σ) in ((0.0, 1.0), (1.5, 1.0))
         ss = [flux_speed(rng, a, σ) for _ = 1:M]
         @test isapprox(mean(ss), flux_mean_oracle(a, σ); rtol = 0.01)
         if a == 0
@@ -82,8 +82,7 @@ end
     @test flux_speed(rng, 2.0, 0.0) == 2.0
     @test flux_speed(rng, 0.0, 0.0) == 0.0
 
-    T = Float64
-    ps = ParticleSet{1,T}(0)
+    ps = ParticleSet{1,Float64}(0)
     acc = Ref(0.0)
     nid = Ref(UInt64(1))
     ninj = inject_face_1d!(ps, rng, 0.0, +1, 1.0, 2.0, 0.0, (0.0, 0.0), 0.3, 1.0, 0.5, acc, nid)
@@ -94,22 +93,20 @@ end
 end
 
 @testset "flux sampler resolves the strong outward-drift tail" begin
+    # b = -a/σ = 5: erfcx flux shape and the Gamma-envelope rejection sampler
     rng = MersenneTwister(11)
-    for (a, σ) in ((-0.5, 0.1), (-1.5, 0.1))
-        flux_ref, mean_ref = negative_flux_oracle(a, σ)
-        @test isapprox(flux_per_density(a, σ), flux_ref; rtol = 2e-5)
-        samples = [flux_speed(rng, a, σ) for _ = 1:100_000]
-        @test all(>(0), samples)
-        @test isapprox(mean(samples), mean_ref; rtol = 0.01)
-    end
-    @test flux_per_density(-1.5, 0.1) > 0
-    # the reachable, positive-flux regime is unchanged and stays strictly positive
-    for _ = 1:1000
-        @test flux_speed(rng, 2.0, 1.0) > 0
-    end
+    a, σ = -0.5, 0.1
+    flux_ref, mean_ref = negative_flux_oracle(a, σ)
+    @test isapprox(flux_per_density(a, σ), flux_ref; rtol = 2e-5)
+    samples = [flux_speed(rng, a, σ) for _ = 1:100_000]
+    @test all(>(0), samples)
+    @test isapprox(mean(samples), mean_ref; rtol = 0.01)
 end
 
 @testset "negative-tail flux survives Gaussian underflow" begin
+    # The asymptotic-series shape (b ≥ 6) on the normal, split-decay and zero
+    # paths, in Float64 and Float32: the branch thresholds derive from T, so
+    # each precision has its own tail points, boundary and clamps.
     for (T, σ, tail_points) in (
         (Float64, 1.0e300, (30.0, 38.0, 40.0, 50.0, 55.0)),
         (Float32, 1.0f30, (10.0f0, 14.0f0, 15.0f0, 18.0f0, 21.0f0)),
@@ -132,10 +129,9 @@ end
         for b in (prevfloat(gaussian_normal_limit), nextfloat(gaussian_normal_limit))
             a = -b * σ
             expected = T(negative_tail_flux_oracle(σ, -a / σ))
-            actual = flux_per_density(a, σ)
             # The tail is conditioned by exp(-b²/2): one rounding error in
             # b² is amplified by O(b²), even when the returned flux is normal.
-            @test isapprox(actual, expected; rtol = 4b^2 * eps(T), atol = 2tiny)
+            @test isapprox(flux_per_density(a, σ), expected; rtol = 4b^2 * eps(T), atol = 2tiny)
         end
 
         @test flux_per_density(-floatmax(T), one(T)) == zero(T)
@@ -152,10 +148,9 @@ end
 
 @testset "flux arithmetic is scale-stable near the Float64 range" begin
     scale = 1.0e200
-    unit_flux = flux_per_density(1.0, 1.0)
     scaled_flux = flux_per_density(scale, scale)
     @test isfinite(scaled_flux)
-    @test scaled_flux / scale ≈ unit_flux rtol = 2eps(Float64)
+    @test scaled_flux / scale ≈ flux_per_density(1.0, 1.0) rtol = 2eps(Float64)
 
     unit_speed = flux_speed(MersenneTwister(19), 1.0, 1.0)
     scaled_speed = flux_speed(MersenneTwister(19), scale, scale)
@@ -188,211 +183,45 @@ end
     @test nextid[] == UInt64(2)
 end
 
-@testset "inject_face_1d! validates inputs before mutation" begin
+@testset "inject_face_1d! rejects invalid inputs before mutation" begin
     rng = MersenneTwister(3)
-
-    function snapshot()
-        ps = ParticleSet{1,Float64}(0)
-        acc = Ref(10.0)
-        nid = Ref(UInt64(1))
-        return ps, acc, nid
-    end
-
-    for kwargs in (
-        (;
-            face_x = NaN,
-            inward = +1,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = 0.3,
-            dt = 1.0,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = 0,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = 0.3,
-            dt = 1.0,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = 2,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = 0.3,
-            dt = 1.0,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = +1,
-            n0 = -1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = 0.3,
-            dt = 1.0,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = +1,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (NaN, 0.0),
-            σt = 0.3,
-            dt = 1.0,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = +1,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = NaN,
-            dt = 1.0,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = +1,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = 0.3,
-            dt = NaN,
-            w = 1.0,
-        ),
-        (;
-            face_x = 0.0,
-            inward = +1,
-            n0 = 1.0,
-            a = 2.0,
-            σ = 0.5,
-            ut = (0.0, 0.0),
-            σt = 0.3,
-            dt = 1.0,
-            w = 0.0,
-        ),
+    # Arguments are positional (face_x, inward, n0, a, σ, ut, σt, dt, w). Each case
+    # overrides some of them and sets the initial (acc, nextid): one bad face_x,
+    # inward, n0, ut, σt, dt and w; an overflowing metered count; a non-finite
+    # acc[]; a non-positive nextid[]; and an exhausted id counter.
+    base = (0.0, +1, 1.0, 2.0, 0.5, (0.0, 0.0), 0.3, 1.0, 1.0)
+    for (overrides, acc0, nid0) in (
+        (((1, NaN),), 10.0, UInt64(1)),
+        (((2, 0),), 10.0, UInt64(1)),
+        (((3, -1.0),), 10.0, UInt64(1)),
+        (((6, (NaN, 0.0)),), 10.0, UInt64(1)),
+        (((7, NaN),), 10.0, UInt64(1)),
+        (((8, NaN),), 10.0, UInt64(1)),
+        (((9, 0.0),), 10.0, UInt64(1)),
+        (((3, floatmax(Float64)), (5, 0.0), (8, 2.0)), 10.0, UInt64(1)),
+        ((), NaN, UInt64(1)),
+        ((), 0.0, UInt64(0)),
+        ((), 0.0, typemax(UInt64)),
     )
-        ps, acc, nid = snapshot()
-        @test_throws ArgumentError inject_face_1d!(
-            ps,
-            rng,
-            kwargs.face_x,
-            kwargs.inward,
-            kwargs.n0,
-            kwargs.a,
-            kwargs.σ,
-            kwargs.ut,
-            kwargs.σt,
-            kwargs.dt,
-            kwargs.w,
-            acc,
-            nid,
-        )
+        args = collect(Any, base)
+        for (i, v) in overrides
+            args[i] = v
+        end
+        ps = ParticleSet{1,Float64}(0)
+        acc = Ref(acc0)
+        nid = Ref(nid0)
+        @test_throws ArgumentError inject_face_1d!(ps, rng, args..., acc, nid)
         @test nparticles(ps) == 0
         @test isempty(ps.x[1]) && isempty(ps.v[1]) && isempty(ps.v[2]) && isempty(ps.v[3])
         @test isempty(ps.weight) && isempty(ps.id) && isempty(ps.tag)
-        @test acc[] == 10.0
-        @test nid[] == UInt64(1)
-    end
-end
-
-@testset "inject_face_1d! rejects invalid metering state before mutation" begin
-    rng = MersenneTwister(13)
-    for acc0 in (-1.0, NaN, Inf)
-        ps = ParticleSet{1,Float64}(0)
-        acc = Ref(acc0)
-        nid = Ref(UInt64(1))
-        @test_throws ArgumentError inject_face_1d!(
-            ps,
-            rng,
-            0.0,
-            +1,
-            0.0,
-            1.0,
-            0.0,
-            (0.0, 0.0),
-            0.0,
-            1.0,
-            1.0,
-            acc,
-            nid,
-        )
-        @test nparticles(ps) == 0
         @test isequal(acc[], acc0)
-        @test nid[] == UInt64(1)
-    end
-
-    for nid0 in (UInt64(0), typemax(UInt64))
-        ps = ParticleSet{1,Float64}(0)
-        acc = Ref(0.0)
-        nid = Ref(nid0)
-        @test_throws ArgumentError inject_face_1d!(
-            ps,
-            rng,
-            0.0,
-            +1,
-            1.0,
-            1.0,
-            0.0,
-            (0.0, 0.0),
-            0.0,
-            1.0,
-            1.0,
-            acc,
-            nid,
-        )
-        @test nparticles(ps) == 0
-        @test acc[] == 0.0
         @test nid[] == nid0
     end
-
-    ps = ParticleSet{1,Float64}(0)
-    acc = Ref(0.0)
-    nid = Ref(UInt64(1))
-    @test_throws ArgumentError inject_face_1d!(
-        ps,
-        rng,
-        0.0,
-        +1,
-        floatmax(Float64),
-        1.0,
-        0.0,
-        (0.0, 0.0),
-        0.0,
-        2.0,
-        1.0,
-        acc,
-        nid,
-    )
-    @test nparticles(ps) == 0
-    @test acc[] == 0.0
-    @test nid[] == UInt64(1)
 end
 
 @testset "inject_face_1d! delivers the target number flux" begin
-    T = Float64
-    n0 = 1.0
-    a = 2.0
-    σ = 0.5
-    w = 0.01
-    dt = 0.02
-    ps = ParticleSet{1,T}(0)                     # empty box, inject at x=0 toward +x
+    n0, a, σ, w, dt = 1.0, 2.0, 0.5, 0.01, 0.02
+    ps = ParticleSet{1,Float64}(0)                # empty box, inject at x=0 toward +x
     acc = Ref(0.0)
     nid = Ref(UInt64(1))
     rng = MersenneTwister(7)
@@ -400,9 +229,8 @@ end
     for _ = 1:nsteps
         inject_face_1d!(ps, rng, 0.0, +1, n0, a, σ, (0.0, 0.0), 0.3, dt, w, acc, nid)
     end
-    Ttot = nsteps * dt
     flux = n0 * flux_per_density(a, σ)           # particles per unit area per time
-    @test isapprox(sum(ps.weight), flux * Ttot; rtol = 0.02)        # number flux
+    @test isapprox(sum(ps.weight), flux * nsteps * dt; rtol = 0.02)     # number flux
     @test isapprox(mean(ps.v[1]), flux_mean_oracle(a, σ); rtol = 0.02)  # flux-weighted ⟨v_n⟩
     @test all(>(0), ps.v[1])                     # all injected moving inward
     @test allunique(ps.id)                       # unique ids

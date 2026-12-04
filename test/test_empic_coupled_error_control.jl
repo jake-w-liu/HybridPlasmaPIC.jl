@@ -1,64 +1,13 @@
 module EMPICCoupledErrorControlTests
 using HybridPlasmaPIC, Test, Serialization
+# control(T; ...) and population(T, D; ...) are shared with the fresh-process replay.
+include("empic_controller_replay_fixture.jl")
+using .EMPICControllerReplayFixture: control, population
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 cross3(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
 
-function control(
-    ::Type{T};
-    hmax = T(1 / 64),
-    hmin = hmax / T(64),
-    tol = T(1 / 4),
-    trials = 128,
-) where {T}
-    return (
-        pair = :projected_euler_heun_v1,
-        metric = :component_max_v1,
-        domain = :cic_tsc_continuous_v1,
-        atol = (x = tol, v = tol, E = tol, B = tol, clock = T(128) * eps(T)),
-        rtol = (x = zero(T), v = zero(T), E = zero(T), B = zero(T), clock = zero(T)),
-        h_min = hmin,
-        h_max = hmax,
-        max_trials = trials,
-        max_force_evals = 100_000,
-        max_deposits = 1_000_000,
-        max_fft_calls = 100_000,
-        max_report_cells = 2_000_000,
-    )
-end
-function population(
-    ::Type{T},
-    D;
-    weighted = false,
-    count = 1,
-    knot = nothing,
-    seam = false,
-) where {T}
-    rows = [
-        ParticleSet{D,T}(count; q = -2, m = 3),
-        ParticleSet{D,T}(1; q = 1, m = 5),
-        ParticleSet{D,T}(1; q = 0, m = 1),
-        ParticleSet{D,T}(0; q = 3, m = 7),
-    ]
-    for (s, ps) in enumerate(rows), p in eachindex(ps.weight), d = 1:D
-        ps.x[d][p] = T(s == 1 ? (d == 1 ? 7 / 32 : 5 / 16) : (s == 2 ? 21 / 32 : 3 / 4))
-        ps.weight[p] = weighted && s <= 2 ? (s == 1 ? T(1 / 2) / T(count) : one(T)) : zero(T)
-        if s <= 2
-            ps.v[d][p] = T(s == 1 ? 1 / 8 : -1 / 16)
-        end
-    end
-    for ps in rows[1:2]
-        fill!(ps.v[2], T(1 / 32))
-    end
-    if knot !== nothing
-        fill!(rows[1].x[1], T(knot))
-    end
-    if seam
-        fill!(rows[1].x[1], prevfloat(one(T)))
-        fill!(rows[1].v[1], T(1 / 8))
-    end
-    return rows
-end
+# The shared replay fixture, plus an uninitialized option.
 function fixture(
     ::Type{T},
     Model;
@@ -330,14 +279,23 @@ function check_fields(actual, E, B, tolerance)
     end
 end
 
+# The coupled controller is generic in T. One cheap Float32 case per model keeps
+# that precision instantiated at runtime; later testsets run in Float64 only.
 @testset "Projected Euler-Heun independent coupled reference" begin
-    cases = vec([
-        (T, Model, 1, shape) for T in (Float32, Float64), Model in (EMPIC, EMPIC1D),
-        shape in (CIC(), TSC())
-    ])
-    append!(cases, [(Float64, EMPIC, D, CIC()) for D in (2, 3)])
+    cases = (
+        (Float32, EMPIC, 1, CIC()),
+        (Float32, EMPIC1D, 1, CIC()),
+        (Float64, EMPIC, 1, CIC()),
+        (Float64, EMPIC, 1, TSC()),
+        (Float64, EMPIC1D, 1, CIC()),
+        (Float64, EMPIC1D, 1, TSC()),
+        (Float64, EMPIC, 2, CIC()),
+        (Float64, EMPIC, 3, CIC()),
+    )
     for (T, Model, D, shape) in cases
         @testset "$T $Model D=$D $(typeof(shape))" begin
+            tolerance = T === Float32 ? 1024eps(T) : 2e-10
+            near(a, b) = isapprox(a, b; rtol = tolerance, atol = tolerance)
             h = T(1 / 64)
             es, ps = fixture(T, Model; D, shape, weighted = true)
             @test ps[1].v[1][1] == T(1 / 8) # Initialization is physically full time.
@@ -355,43 +313,27 @@ end
             @test d.source_time == Q(h) && d.public_clock_defect == Q(es.time[]) - d.source_time
             @test length(r.intervals) == 1 && only(r.intervals).dt == h
             @test r.costs.trials == r.admission_costs.trials + r.verification_costs.trials + 1
-            @test r.costs.force_evals >= 4 &&
-                  r.costs.fft_calls > 0 &&
-                  only(r.intervals).costs.trials == 1
             interval = only(r.intervals)
+            @test r.costs.force_evals >= 4 && r.costs.fft_calls > 0 && interval.costs.trials == 1
             @test interval.source_before == 0 && interval.source_after == Q(h) && interval.norm <= 1
-            tolerance = T === Float32 ? 1024eps(T) : 2e-10
             check_particles(ps, reference.high, tolerance)
             check_particles(interval.low.species, reference.low, tolerance)
             check_fields(interval.low.fields, reference.E_low, reference.B_low, tolerance)
             check_fields(interval.high.fields, reference.E_high, reference.B_high, tolerance)
             current = es isa EMPIC ? es.J : (es.Jx, es.Jy, zeros(T, es.g.n))
             for c = 1:3
-                @test isapprox(current[c], reference.J_high[c]; rtol = tolerance, atol = tolerance)
-                if es isa EMPIC
-                    @test isapprox(
-                        es.Jraw[c],
-                        reference.Jraw_high[c];
-                        rtol = tolerance,
-                        atol = tolerance,
-                    )
-                end
+                @test near(current[c], reference.J_high[c])
+                es isa EMPIC && @test near(es.Jraw[c], reference.Jraw_high[c])
             end
-            @test isapprox(es.rho_np1, reference.rho_high; rtol = tolerance, atol = tolerance)
+            @test near(es.rho_np1, reference.rho_high)
             @test maximum(a -> maximum(abs, a), reference.longitudinal) > 1e-12
             # Removing G(rhoH-rhoE) cannot satisfy this actual branch comparison.
-            lowE =
-                es isa EMPIC ? interval.low.fields.E :
-                (interval.low.fields.Ex, interval.low.fields.Ey, zeros(T, es.g.n))
-            highE =
-                es isa EMPIC ? interval.high.fields.E :
-                (interval.high.fields.Ex, interval.high.fields.Ey, zeros(T, es.g.n))
+            electric(f) = es isa EMPIC ? f.E : (f.Ex, f.Ey, zeros(T, es.g.n))
+            lowE, highE = electric(interval.low.fields), electric(interval.high.fields)
             for c = 1:3
-                @test isapprox(
+                @test near(
                     Float64.(highE[c]) .- Float64.(lowE[c]),
-                    Float64.(reference.E_high[c]) .- Float64.(reference.E_low[c]);
-                    rtol = tolerance,
-                    atol = tolerance,
+                    Float64.(reference.E_high[c]) .- Float64.(reference.E_low[c]),
                 )
             end
             @test (
@@ -410,19 +352,10 @@ end
                 end
             end
             for c = 1:3
-                @test isapprox(
-                    sum(current[c]),
-                    sum(reference.Jraw_high[c]);
-                    rtol = tolerance,
-                    atol = tolerance,
-                )
+                @test near(sum(current[c]), sum(reference.Jraw_high[c]))
             end
-            @test any(
-                c ->
-                    es isa EMPIC ? es.E[c] != before.E[c] || es.B[c] != before.B[c] :
-                    (c == 1 ? es.Ex != before.E[1] : es.Ey != before.E[2]),
-                1:3,
-            )
+            after = eb(es)
+            @test after.E != before.E || (es isa EMPIC && after.B != before.B)
         end
     end
 end
@@ -447,12 +380,12 @@ function physical_parts(v, E, B, q, m, h, c)
     return (coefficient = coefficient, gap = gap)
 end
 @testset "Planar initialization retains the longitudinal Gauss null modes" begin
-    for T in (Float32, Float64),
-        (seed, expected) in (
-            ((3 / 8, -1 / 8, 1 / 4, -1 / 4), (5 / 16, -3 / 16, 5 / 16, -3 / 16)),
-            ((1 / 8, 1 / 4, 3 / 8), (1 / 4, 1 / 4, 1 / 4)),
-        )
-
+    T = Float64
+    # Even (Nyquist) and odd grids.
+    for (seed, expected) in (
+        ((3 / 8, -1 / 8, 1 / 4, -1 / 4), (5 / 16, -3 / 16, 5 / 16, -3 / 16)),
+        ((1 / 8, 1 / 4, 3 / 8), (1 / 4, 1 / 4, 1 / 4)),
+    )
         g = FourierGrid((length(seed),), (one(T),))
         species = [ParticleSet{1,T}(1; q = zero(T))]
         st = EMPIC1D(g, species; species_dt = T[1/2], event_budget = 32, error_control = control(T))
@@ -465,80 +398,66 @@ end
 end
 
 @testset "Original-factor and canonical radical scalar outputs" begin
-    for T in (Float32, Float64)
-        z = zero(T)
-        v = (z, -z, z)
-        E = (nextfloat(z), z, z)
-        B = (z, z, z)
-        row = ParticleSet{1,T}(0; q = floatmax(T), m = floatmin(T))
-        factor = H._validated_boris_factor(row)
-        h = Q(nextfloat(z))
-        parts = H._em_lorentz_scaled_parts(v, E, B, factor, h, one(T), Val(false))
-        expected = ntuple(c -> T(Q(v[c]) + h * Q(row.q) / Q(row.m) * Q(E[c])), 3)
-        @test H._em_lorentz_pair_output(v, parts, nothing, one(T), Val(false)) == expected
-        inert = H._em_lorentz_scaled_parts(v, B, B, factor, h, one(T), Val(true))
-        @test isequal(H._em_lorentz_pair_output(v, inert, nothing, one(T), Val(true)), v)
-        tiny = ParticleSet{1,T}(0; q = nextfloat(z), m = floatmax(T))
-        rescued = H._em_lorentz_scaled_parts(
-            v,
-            (one(T), z, z),
-            B,
-            H._validated_boris_factor(tiny),
-            Q(tiny.m),
-            one(T),
-            Val(false),
-        )
-        @test H._em_lorentz_pair_output(v, rescued, nothing, one(T), Val(false))[1] == nextfloat(z)
-        # sqrt(3/4)=(3/2)*sqrt(1/3): two distinct radicands cancel exactly.
-        cancel0 = (coefficient = (one(Q), one(Q), one(Q)), gap = Q(3) / 4)
-        cancel1 = (coefficient = ntuple(_ -> -Q(3) / 2, 3), gap = Q(1) / 3)
-        @test isequal(H._em_lorentz_pair_output(v, cancel0, cancel1, T(6), Val(true)), v)
-        # c=5,v=3 has rational sqrt(g)=4/5. The parallel increment is an
-        # exact midpoint at3, then just ABOVE it; raw uncanonicalized roots fail.
-        v = (T(3), z, z)
-        E = (one(T), z, z)
-        B = (z, z, z)
-        c = T(5)
-        factor = H._validated_boris_factor(ParticleSet{1,T}(0))
-        h = Q(125) / 64 * Q(eps(T(3))) / 2
-        for electric in (E, (nextfloat(one(T)), z, z))
-            own = physical_parts(v, electric, B, one(T), one(T), h, c)
-            actual = H._em_lorentz_scaled_parts(v, electric, B, factor, h, c, Val(true))
-            @test actual == own
-            expected = electric[1] == one(T) ? T(3) : nextfloat(T(3))
-            @test first(H._em_lorentz_pair_output(v, actual, nothing, c, Val(true))) == expected
-        end
-        E, B = (T(1 / 8), T(1 / 32), z), (z, z, T(1 / 16))
-        h = Q(1) / 64
-        p0 = physical_parts(v, E, B, one(T), one(T), h, c)
-        low = radical_reference(v, p0, nothing, T)
-        p1 = physical_parts(low, E, B, one(T), one(T), h, c)
-        a0 = H._em_lorentz_scaled_parts(v, E, B, factor, h, c, Val(true))
-        a1 = H._em_lorentz_scaled_parts(low, E, B, factor, h, c, Val(true))
-        @test H._em_lorentz_pair_output(v, a0, a1, c, Val(true)) == radical_reference(v, p0, p1, T)
-        @test_throws ArgumentError H._em_lorentz_scaled_parts(
-            (one(T), z, z),
-            E,
-            B,
-            factor,
-            h,
-            one(T),
-            Val(true),
-        )
-        invalid = (coefficient = (Q(2), zero(Q), zero(Q)), gap = one(Q))
-        outside = H._em_lorentz_pair_output((z, z, z), invalid, nothing, one(T), Val(true))
-        @test !H._supported_relativistic_output(outside, one(T)) # Publication owns rejection.
-        near = (prevfloat(one(T)), z, z)
-        stationary =
-            H._em_lorentz_scaled_parts(near, (z, z, z), (z, z, z), factor, h, one(T), Val(true))
-        @test H._em_lorentz_pair_output(near, stationary, nothing, one(T), Val(true)) == near
+    T = Float64
+    z = zero(T)
+    v = (z, -z, z)
+    E = (nextfloat(z), z, z)
+    B = (z, z, z)
+    row = ParticleSet{1,T}(0; q = floatmax(T), m = floatmin(T))
+    factor = H._validated_boris_factor(row)
+    h = Q(nextfloat(z))
+    parts = H._em_lorentz_scaled_parts(v, E, B, factor, h, one(T), Val(false))
+    expected = ntuple(c -> T(Q(v[c]) + h * Q(row.q) / Q(row.m) * Q(E[c])), 3)
+    @test H._em_lorentz_pair_output(v, parts, nothing, one(T), Val(false)) == expected
+    inert = H._em_lorentz_scaled_parts(v, B, B, factor, h, one(T), Val(true))
+    @test isequal(H._em_lorentz_pair_output(v, inert, nothing, one(T), Val(true)), v)
+    tiny = ParticleSet{1,T}(0; q = nextfloat(z), m = floatmax(T))
+    tiny_factor = H._validated_boris_factor(tiny)
+    rescued =
+        H._em_lorentz_scaled_parts(v, (one(T), z, z), B, tiny_factor, Q(tiny.m), one(T), Val(false))
+    @test H._em_lorentz_pair_output(v, rescued, nothing, one(T), Val(false))[1] == nextfloat(z)
+    # sqrt(3/4)=(3/2)*sqrt(1/3): two distinct radicands cancel exactly.
+    cancel0 = (coefficient = (one(Q), one(Q), one(Q)), gap = Q(3) / 4)
+    cancel1 = (coefficient = ntuple(_ -> -Q(3) / 2, 3), gap = Q(1) / 3)
+    @test isequal(H._em_lorentz_pair_output(v, cancel0, cancel1, T(6), Val(true)), v)
+    # c=5,v=3 has rational sqrt(g)=4/5. The parallel increment is an
+    # exact midpoint at3, then just ABOVE it; raw uncanonicalized roots fail.
+    v = (T(3), z, z)
+    E = (one(T), z, z)
+    c = T(5)
+    factor = H._validated_boris_factor(ParticleSet{1,T}(0))
+    h = Q(125) / 64 * Q(eps(T(3))) / 2
+    for electric in (E, (nextfloat(one(T)), z, z))
+        own = physical_parts(v, electric, B, one(T), one(T), h, c)
+        actual = H._em_lorentz_scaled_parts(v, electric, B, factor, h, c, Val(true))
+        @test actual == own
+        expected = electric[1] == one(T) ? T(3) : nextfloat(T(3))
+        @test first(H._em_lorentz_pair_output(v, actual, nothing, c, Val(true))) == expected
     end
+    E, B = (T(1 / 8), T(1 / 32), z), (z, z, T(1 / 16))
+    h = Q(1) / 64
+    p0 = physical_parts(v, E, B, one(T), one(T), h, c)
+    low = radical_reference(v, p0, nothing, T)
+    p1 = physical_parts(low, E, B, one(T), one(T), h, c)
+    a0 = H._em_lorentz_scaled_parts(v, E, B, factor, h, c, Val(true))
+    a1 = H._em_lorentz_scaled_parts(low, E, B, factor, h, c, Val(true))
+    @test H._em_lorentz_pair_output(v, a0, a1, c, Val(true)) == radical_reference(v, p0, p1, T)
+    luminal, unit = (one(T), z, z), one(T)
+    @test_throws ArgumentError H._em_lorentz_scaled_parts(luminal, E, B, factor, h, unit, Val(true))
+    invalid = (coefficient = (Q(2), zero(Q), zero(Q)), gap = one(Q))
+    outside = H._em_lorentz_pair_output((z, z, z), invalid, nothing, one(T), Val(true))
+    @test !H._supported_relativistic_output(outside, one(T)) # Publication owns rejection.
+    near = (prevfloat(one(T)), z, z)
+    stationary =
+        H._em_lorentz_scaled_parts(near, (z, z, z), (z, z, z), factor, h, one(T), Val(true))
+    @test H._em_lorentz_pair_output(near, stationary, nothing, one(T), Val(true)) == near
 end
 
 @testset "Continuous cuts, seam and pending full-time force" begin
-    for T in (Float32, Float64), Model in (EMPIC, EMPIC1D), shape in (CIC(), TSC())
-        knot = shape isa CIC ? T(1 / 4) : T(3 / 8)
-        for seam in (false, true)
+    T = Float64
+    for Model in (EMPIC, EMPIC1D)
+        for shape in (CIC(), TSC()), seam in (false, true)
+            knot = shape isa CIC ? T(1 / 4) : T(3 / 8)
             es, ps = fixture(T, Model; shape, knot, seam)
             step_empic!(es, ps, T(1 / 64))
             d = electromagnetic_diagnostics(es, ps)
@@ -561,7 +480,7 @@ end
             d = electromagnetic_diagnostics(es, ps)
             @test d.next_deadline == pending && isempty(d.last_error_control_report.decisions)
             @test ps[1].v != before
-            check_particles(ps, reference.high, T === Float32 ? 1024eps(T) : 2e-10)
+            check_particles(ps, reference.high, 2e-10)
         end
         # Closed new-policy restriction is distinct from old NGP support.
         @test_throws ArgumentError fixture(T, Model; shape = NGP())
@@ -581,7 +500,8 @@ end
 end
 
 @testset "Controller rejection, late rollback and complete schema4 restart" begin
-    for T in (Float32, Float64), Model in (EMPIC, EMPIC1D)
+    T = Float64
+    for Model in (EMPIC, EMPIC1D)
         h = T(1 / 32)
         tight = control(T; hmax = h, tol = T(1 / 4096))
         es, ps = fixture(T, Model; proposal = tight)
@@ -595,27 +515,21 @@ end
               length(report.intervals) +
               length(report.rejections)
         @test d.actual_elapsed == sum(Q(i.dt) for i in report.intervals)
-        oldreport = deepcopy(report)
+        oldbytes = let io = IOBuffer()
+            serialize(io, report)
+            take!(io)
+        end
         pending = deepcopy(d.next_deadline)
         # A future smaller trial budget must not invalidate the historical
         # report that actually used a larger budget and retained rejections.
         future = control(T; trials = 1)
         setfuture(es; error_control = future, species_dt = T[3/4, 1, 0, 1/2])
-        d = electromagnetic_diagnostics(es, ps)
-        hint = d.controller_next_h
-        setfuture(
-            es;
-            error_control = merge(
-                future,
-                (h_min = min(future.h_min, hint / T(4)), h_max = hint / T(2)),
-            ),
-        )
+        hint = electromagnetic_diagnostics(es, ps).controller_next_h
+        bounds = (h_min = min(future.h_min, hint / T(4)), h_max = hint / T(2))
+        setfuture(es; error_control = merge(future, bounds))
         setfuture(es; error_control = future)
         d = electromagnetic_diagnostics(es, ps)
         @test d.controller_next_h == hint
-        io = IOBuffer()
-        serialize(io, oldreport)
-        oldbytes = take!(io)
         io = IOBuffer()
         serialize(io, d.last_error_control_report)
         @test take!(io) == oldbytes && d.next_deadline == pending
@@ -624,41 +538,15 @@ end
         @test saved.schema_version === 4 &&
               saved.schedule_policy === 3 &&
               saved.phase_policy === :full_time_coupled
-        @test_throws ArgumentError H._restore_checkpoint_state!(
-            es,
-            ps,
-            merge(saved, (phase_policy = :persistent_event,)),
-        )
-        @test_throws ArgumentError H._restore_checkpoint_state!(
-            es,
-            ps,
-            merge(saved, (spectral_signature = saved.spectral_signature * "x",)),
-        )
-        @test_throws ArgumentError H._restore_checkpoint_state!(
-            es,
-            ps,
-            merge(
-                saved,
-                (
-                    coupled_control = merge(
-                        saved.coupled_control,
-                        (h_max = Q(saved.coupled_control.h_max),),
-                    ),
-                ),
-            ),
-        )
+        rejects(bad) = @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, bad)
+        rejects(merge(saved, (phase_policy = :persistent_event,)))
+        rejects(merge(saved, (spectral_signature = saved.spectral_signature * "x",)))
+        rational_hmax = (h_max = Q(saved.coupled_control.h_max),)
+        rejects(merge(saved, (coupled_control = merge(saved.coupled_control, rational_hmax),)))
+        coupled(report) = merge(saved, (coupled_phase = merge(saved.coupled_phase, (; report)),))
         cycle = Any[]
         push!(cycle, cycle)
-        cyclic = merge(
-            saved,
-            (
-                coupled_phase = merge(
-                    saved.coupled_phase,
-                    (report = merge(saved.coupled_phase.report, (intervals = cycle,)),),
-                ),
-            ),
-        )
-        @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, cyclic)
+        rejects(coupled(merge(saved.coupled_phase.report, (intervals = cycle,))))
         report = saved.coupled_phase.report
         @test report.verification_costs.force_evals > 0
         undercount = costs -> merge(costs, (force_evals = costs.force_evals - 1,))
@@ -671,28 +559,18 @@ end
             ),
         )
         phase = merge(saved.coupled_phase, (report = edited, costs = edited.cost_after))
-        @test_throws ArgumentError H._restore_checkpoint_state!(
-            es,
-            ps,
-            merge(saved, (coupled_phase = phase,)),
-        )
+        rejects(merge(saved, (coupled_phase = phase,)))
         # Both source arrays are numerically zero, so this packet differs only
         # in its original role graph, before any deepcopy could conceal it.
         @test all(iszero, saved.fields.rho_n) && all(iszero, saved.fields.rho_np1)
-        bad = merge(saved, (fields = merge(saved.fields, (rho_np1 = saved.fields.rho_n,)),))
-        @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, bad)
-        order = reverse(keys(saved.fields))
-        reordered = merge(saved, (fields = NamedTuple{order}(saved.fields),))
-        @test_throws ArgumentError H._restore_checkpoint_state!(es, ps, reordered)
+        rejects(merge(saved, (fields = merge(saved.fields, (rho_np1 = saved.fields.rho_n,)),)))
+        reordered = NamedTuple{reverse(keys(saved.fields))}(saved.fields)
+        rejects(merge(saved, (fields = reordered,)))
         livefields =
             es isa EMPIC ?
             merge(saved.fields, (E = (saved.fields.E[1], es.E[2], saved.fields.E[3]),)) :
             merge(saved.fields, (Ey = es.Ey,))
-        @test_throws ArgumentError H._restore_checkpoint_state!(
-            es,
-            ps,
-            merge(saved, (fields = livefields,)),
-        )
+        rejects(merge(saved, (fields = livefields,)))
         @test snapshot(es, ps) == before
         @test_throws ArgumentError setfuture(
             es;
@@ -706,10 +584,9 @@ end
             other, rows = fixture(T, Model; count = 2)
             @test other.g !== es.g && other.g.plan !== es.g.plan # Fresh target grid/plans.
             owner = rows[1]
+            # Every overwritten destination value starts invalid.
             for row in rows
-                for a in (row.x..., row.v..., row.weight)
-                    fill!(a, T(NaN))
-                end
+                foreach(a -> fill!(a, T(NaN)), (row.x..., row.v..., row.weight))
                 row.q, row.m = T(NaN), -one(T)
             end
             for a in (
@@ -722,9 +599,8 @@ end
             other.time[], other.step[], other.last_dt[], other.last_sub_dt[] =
                 T(Inf), -1, T(Inf), T(Inf)
             load_checkpoint!(other, rows, raw)
-            @test rows[1] === owner &&
-                  length(rows[1].weight) == 1 &&
-                  snapshot(other, rows) == before
+            @test rows[1] === owner && length(rows[1].weight) == 1
+            @test snapshot(other, rows) == before
             # A positive operation must also pay for historical admission and
             # final verification replay, unlike capture of valid saved history.
             setfuture(es; error_control = control(T))
@@ -755,7 +631,8 @@ end
 end
 
 @testset "Full-time physical-v relativistic caller and C1 rollback" begin
-    for T in (Float32, Float64), Model in (EMPIC, EMPIC1D)
+    T = Float64
+    for Model in (EMPIC, EMPIC1D)
         es, ps = fixture(T, Model; relativistic = true)
         fields = es isa EMPIC ? (es.E..., es.B...) : (es.Ex, es.Ey, es.Bz)
         foreach(a -> fill!(a, zero(T)), fields)
@@ -796,7 +673,8 @@ end
 end
 
 @testset "Exact right edge and non-dyadic source/public clocks" begin
-    for T in (Float32, Float64), Model in (EMPIC, EMPIC1D)
+    T = Float64
+    for Model in (EMPIC, EMPIC1D)
         h = T(1 / 64)
         es, ps = fixture(T, Model)
         setfuture(es; species_dt = T[h, 2h, 0, h])
@@ -808,12 +686,8 @@ end
         @test snapshot(es, ps) == before
         step_empic!(es, ps, h)
         @test electromagnetic_diagnostics(es, ps).last_deadline[1] == Q(h)
-        clock, rows = fixture(
-            T,
-            Model;
-            proposal = control(T; hmax = T(1 / 32), hmin = T(1 / 65536)),
-            n_sub = 3,
-        )
+        proposal = control(T; hmax = T(1 / 32), hmin = T(1 / 65536))
+        clock, rows = fixture(T, Model; proposal, n_sub = 3)
         step_empic!(clock, rows, T(0.1))
         d = electromagnetic_diagnostics(clock, rows)
         r = d.last_error_control_report
@@ -825,7 +699,8 @@ end
 end
 
 @testset "Uninitialized schema4 seeds and ordinary view destinations" begin
-    for T in (Float32, Float64), Model in (EMPIC, EMPIC1D)
+    T = Float64
+    for Model in (EMPIC, EMPIC1D)
         es, ps = fixture(T, Model; initialize = false)
         old_id = ps[1].id
         ps[1].id = es.collection.mobile.chunks
@@ -837,29 +712,32 @@ end
         target, rows = fixture(T, Model; count = 2)
         H._restore_checkpoint_state!(target, rows, saved)
         @test !target.collection.initialized[] && snapshot(target, rows) == snapshot(es, ps)
-        bad =
-            merge(saved, (coupled_phase = merge(saved.coupled_phase, (initial_energy = one(Q),)),))
+        energy = merge(saved.coupled_phase, (initial_energy = one(Q),))
         before = snapshot(target, rows)
-        @test_throws ArgumentError H._restore_checkpoint_state!(target, rows, bad)
+        @test_throws ArgumentError H._restore_checkpoint_state!(
+            target,
+            rows,
+            merge(saved, (coupled_phase = energy,)),
+        )
         @test snapshot(target, rows) == before
         init_empic!(target, rows)
         init_empic!(es, ps)
         zero_state = H._checkpoint_state(target, rows)
         zero_before = snapshot(target, rows)
+        # Initialized sources must match their particles, not merely be finite.
         bad = deepcopy(zero_state)
         bad.fields.rho_n[1] += one(T)
         @test_throws ArgumentError H._restore_checkpoint_state!(target, rows, bad)
         bad = deepcopy(zero_state)
-        current = target isa EMPIC ? bad.fields.J[1] : bad.fields.Jx
-        current[1] = one(T)
+        (target isa EMPIC ? bad.fields.J[1] : bad.fields.Jx)[1] = one(T)
         @test_throws ArgumentError H._restore_checkpoint_state!(target, rows, bad)
         @test snapshot(target, rows) == zero_before
         step_empic!(target, rows, T(1 / 64))
         step_empic!(es, ps, T(1 / 64))
         @test snapshot(target, rows) == snapshot(es, ps)
     end
+    leaves(p) = (p.x..., p.v..., p.weight, p.id, p.tag)
     for Model in (EMPIC, EMPIC1D)
-        original = population(Float64, 1)
         rows = [
             ParticleSet{1,Float64}(
                 map(leaf_view, p.x),
@@ -869,7 +747,7 @@ end
                 leaf_view(p.tag),
                 p.q,
                 p.m,
-            ) for p in original
+            ) for p in population(Float64, 1)
         ]
         es = Model(
             FourierGrid((4,), (1.0,)),
@@ -885,17 +763,11 @@ end
         saved = H._checkpoint_state(es, rows)
         before = snapshot(es, rows)
         @test all(p -> p.x isa Tuple{Vector{Float64}}, saved.species)
-        leaves = [(p.x..., p.v..., p.weight, p.id, p.tag) for p in rows]
+        identities = map(leaves, rows)
         step_empic!(es, rows, 1 / 64)
         H._restore_checkpoint_state!(es, rows, saved)
         @test snapshot(es, rows) == before
-        @test all(
-            pair -> all(
-                p -> p[1] === p[2],
-                zip(pair[1], (pair[2].x..., pair[2].v..., pair[2].weight, pair[2].id, pair[2].tag)),
-            ),
-            zip(leaves, rows),
-        )
+        @test all(all(map(===, old, leaves(p))) for (old, p) in zip(identities, rows))
     end
 end
 end

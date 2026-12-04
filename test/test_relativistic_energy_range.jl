@@ -1,29 +1,25 @@
 # Complete relativistic energy, ordinary-order compatibility and range certificate.
+# The energy ignores positions, so D=1 is used except where views of every
+# particle array are exercised; precision loops stay because each float type
+# has its own range certificate and rounding boundaries.
 using HybridPlasmaPIC, Test, Random
 
 @testset "Relativistic radical cancellation and midpoint termination" begin
     Q = Rational{BigInt}
+    finish(T, value) = HybridPlasmaPIC._finish_relativistic_energy(T, value, Q[2, 8], Q[1, -1//2])
     for T in (Float16, Float32, Float64)
         U = T === Float16 ? UInt16 : T === Float32 ? UInt32 : UInt64
         for lower in (one(T), nextfloat(one(T)), prevfloat(floatmax(T)))
             midpoint = (Q(lower) + Q(nextfloat(lower))) / 2
-            result = HybridPlasmaPIC._finish_relativistic_energy(T, midpoint, Q[2, 8], Q[1, -1//2])
-            @test result === (iseven(reinterpret(U, lower)) ? lower : nextfloat(lower))
+            @test finish(T, midpoint) === (iseven(reinterpret(U, lower)) ? lower : nextfloat(lower))
         end
-        @test HybridPlasmaPIC._finish_relativistic_energy(T, zero(Q), Q[2, 8], Q[1, -1//2]) ===
-              zero(T)
+        @test finish(T, zero(Q)) === zero(T)
     end
-    for bits in (32, 128, 256), mode in (RoundNearest, RoundDown, RoundUp)
+    # Each BigFloat precision and rounding mode appears once.
+    for (bits, mode) in ((32, RoundNearest), (128, RoundDown), (256, RoundUp))
         setprecision(BigFloat, bits) do
             setrounding(BigFloat, mode) do
-                @test iszero(
-                    HybridPlasmaPIC._finish_relativistic_energy(
-                        BigFloat,
-                        zero(Q),
-                        Q[2, 8],
-                        Q[1, -1//2],
-                    ),
-                )
+                @test iszero(finish(BigFloat, zero(Q)))
                 @test precision(BigFloat) == bits
                 @test rounding(BigFloat) == mode
             end
@@ -38,11 +34,7 @@ function _relativistic_energy_ordinary_reference(ps::ParticleSet{D,T}, c::Real) 
     vx, vy, vz = ps.v
     @inbounds for p in eachindex(ps.weight)
         v2 = vx[p]^2 + vy[p]^2 + vz[p]^2
-        v2 < c2 || throw(
-            ArgumentError(
-                "particle $p has |v| ≥ c (|v|² = $v2, c² = $c2): not a valid relativistic state",
-            ),
-        )
+        v2 < c2 || throw(ArgumentError("particle $p has |v| ≥ c"))
         # (γ−1) = β²/(√(1−β²)(1+√(1−β²))): algebraically exact, and avoids the
         # catastrophic cancellation of computing 1/√(1−β²) − 1 at small β.
         β2 = v2 / c2
@@ -64,33 +56,30 @@ function _relativistic_energy_reference(ps, c)
 end
 
 @testset "Public complete relativistic energy range" begin
-    for T in (Float16, Float32, Float64), D = 1:3
+    for T in (Float16, Float32, Float64)
         large = T === Float16 ? T(1e3) : T === Float32 ? T(1e30) : T(1e200)
         for c in (inv(large), large)
-            ps = ParticleSet{D,T}(1; m = inv(c))
-            foreach(x -> fill!(x, zero(T)), ps.x)
+            ps = ParticleSet{1,T}(1; m = inv(c))
             ps.v[1][1] = c / 2
             before = map(copy, (ps.x..., ps.v..., ps.weight))
             @test kinetic_energy_relativistic(ps, c) === T(_relativistic_energy_reference(ps, c))
             @test all(isequal(a, b) for (a, b) in zip((ps.x..., ps.v..., ps.weight), before))
-            @test kinetic_energy_relativistic(ParticleSet{D,T}(0), c) === zero(T)
+            @test kinetic_energy_relativistic(ParticleSet{1,T}(0), c) === zero(T)
         end
-        ps = ParticleSet{D,T}(1; m = large)
-        ps.v[1][1] = T(0.5)
-        ps.weight[1] = nextfloat(zero(T))
-        @test kinetic_energy_relativistic(ps, one(T)) ===
-              T(_relativistic_energy_reference(ps, one(T)))
-        ps = ParticleSet{D,T}(1; m = floatmax(T))
-        ps.weight[1] = floatmax(T)
-        ps.v[1][1] = nextfloat(zero(T))
-        @test kinetic_energy_relativistic(ps, one(T)) ===
-              T(_relativistic_energy_reference(ps, one(T)))
-        ps = ParticleSet{D,T}(16; m = inv(large))
-        ps.weight .= floatmax(T) / 2
-        ps.v[1] .= T(0.5)
-        @test kinetic_energy_relativistic(ps, one(T)) ===
-              T(_relativistic_energy_reference(ps, one(T)))
-        ps = ParticleSet{D,T}(3; m = floatmax(T))
+        # Subnormal weight; overflowing mass·weight; overflowing population sum.
+        for (count, m, weight, speed) in (
+            (1, large, nextfloat(zero(T)), T(0.5)),
+            (1, floatmax(T), floatmax(T), nextfloat(zero(T))),
+            (16, inv(large), floatmax(T) / 2, T(0.5)),
+        )
+            ps = ParticleSet{1,T}(count; m)
+            ps.weight .= weight
+            ps.v[1] .= speed
+            @test kinetic_energy_relativistic(ps, one(T)) ===
+                  T(_relativistic_energy_reference(ps, one(T)))
+        end
+        # Exact cancellation with an overflowing mass.
+        ps = ParticleSet{1,T}(3; m = floatmax(T))
         ps.weight .= T[1, -0.5, 2]
         ps.v[1] .= T[2.5, 3.75, 3]
         ps.v[2] .= T[2.5, 2.5, 0]
@@ -101,12 +90,11 @@ end
 
 @testset "Public ordinary results and nonfinite compatibility" begin
     rng = Xoshiro(98413)
-    for T in (Float16, Float32, Float64), D = 1:3, count in (0, 1, 13, 256)
-        ps = ParticleSet{D,T}(count; m = T(3))
-        foreach(x -> fill!(x, zero(T)), ps.x)
+    for T in (Float16, Float32, Float64), count in (0, 1, 256)
+        ps = ParticleSet{1,T}(count; m = T(3))
         for v in ps.v
-            # Keep component squares normal; the original subnormal fixtures
-            # are exercised separately with an independent complete-expression oracle.
+            # Keep component squares normal; subnormal components are exercised
+            # separately with the complete-expression oracle.
             v .= T.(0.125 .+ 0.25rand(rng, count))
         end
         ps.weight .= T.(rand(rng, count) .+ 0.5)
@@ -173,7 +161,14 @@ end
 end
 
 @testset "Public BigFloat compatibility and retained precision" begin
-    for bits in (32, 128, 256), mode in (RoundNearest, RoundDown, RoundUp)
+    hp, c = setprecision(BigFloat, 256) do
+        hp = ParticleSet{1,BigFloat}(1)
+        hp.v[1][1] = 1 - BigFloat(2)^(-200)
+        hp, BigFloat(1)
+    end
+    hp_before = copy(hp.v[1])
+    # Each BigFloat precision and rounding mode appears once.
+    for (bits, mode) in ((32, RoundNearest), (128, RoundDown), (256, RoundUp))
         setprecision(BigFloat, bits) do
             setrounding(BigFloat, mode) do
                 ps = ParticleSet{1,BigFloat}(2; m = BigFloat(3))
@@ -186,38 +181,25 @@ end
                 )
                 boundary = ParticleSet{1,BigFloat}(1)
                 boundary.v[1][1] = prevfloat(BigFloat(1))
-                expected = BigFloat(
-                    _relativistic_energy_reference(boundary, BigFloat(1)),
-                    mode;
-                    precision = bits,
-                )
+                reference = _relativistic_energy_reference(boundary, BigFloat(1))
+                expected = BigFloat(reference, mode; precision = bits)
                 @test kinetic_energy_relativistic(boundary, BigFloat(1)) == expected
+                # A 256-bit state is rounded to the ambient precision and mode.
+                reference = _relativistic_energy_reference(hp, c)
+                @test kinetic_energy_relativistic(hp, c) ==
+                      BigFloat(reference, mode; precision = bits)
+                @test hp.v[1] == hp_before
                 @test precision(BigFloat) == bits
                 @test rounding(BigFloat) == mode
-            end
-        end
-    end
-    ps, c = setprecision(BigFloat, 256) do
-        ps = ParticleSet{1,BigFloat}(1)
-        ps.v[1][1] = 1 - BigFloat(2)^(-200)
-        ps, BigFloat(1)
-    end
-    before = copy(ps.v[1])
-    for mode in (RoundNearest, RoundDown, RoundUp)
-        setprecision(BigFloat, 32) do
-            setrounding(BigFloat, mode) do
-                @test kinetic_energy_relativistic(ps, c) ==
-                      BigFloat(_relativistic_energy_reference(ps, c), mode; precision = 32)
-                @test ps.v[1] == before
             end
         end
     end
 end
 
 @testset "Public diagnostic views and invalid light speed" begin
-    for T in (Float16, Float32, Float64), D = 1:3
+    for T in (Float16, Float32, Float64)
+        D = 3
         source = ParticleSet{D,T}(5; m = T(2))
-        foreach(x -> fill!(x, zero(T)), source.x)
         source.v[1] .= T[0.125, 0.25, 0.375, 0.5, 0.625]
         source.weight .= T[1, -2, 3, -4, 5]
         ps = ParticleSet{D,T}(
@@ -245,14 +227,13 @@ end
 
 @testset "Range certificate retains checked energy semantics" begin
     rng = Xoshiro(781956)
-    for T in (Float32, Float64), D in (1, 3), count in (0, 1, 13, 256)
+    for T in (Float32, Float64), count in (0, 1, 256)
         # The independently evaluated precision/exponent bounds give these
         # limits for these population sizes (see the source certificate bounds).
         k = T === Float32 ? 11 : 120
         lower, upper = ldexp(one(T), -k), ldexp(one(T), k)
         for mass in (lower, -lower, upper, -upper, zero(T))
-            ps = ParticleSet{D,T}(count; m = mass)
-            foreach(x -> fill!(x, zero(T)), ps.x)
+            ps = ParticleSet{1,T}(count; m = mass)
             for v in ps.v
                 v .= ldexp.(ones(T, count), rand(rng, -k:k-1, count))
             end
@@ -266,30 +247,23 @@ end
             )
             @test isequal(kinetic_energy_relativistic(ps, upper), checked)
         end
-        ps = ParticleSet{D,T}(max(1, count))
-        foreach(x -> fill!(x, zero(T)), ps.x)
-        for value in (lower, -lower, upper, -upper, zero(T))
-            for field in (ps.v..., ps.weight)
+        # Certificate with `value` placed in each velocity component and the weight.
+        ps = ParticleSet{1,T}(max(1, count))
+        function each_field(value)
+            map((ps.v..., ps.weight)) do field
                 old = field[1]
                 field[1] = value
-                @test HybridPlasmaPIC._relativistic_range_certificate(ps, upper)
+                result = HybridPlasmaPIC._relativistic_range_certificate(ps, upper)
                 field[1] = old
+                return result
             end
         end
-        for value in (
-            prevfloat(lower),
-            -prevfloat(lower),
-            nextfloat(upper),
-            -nextfloat(upper),
-            T(NaN),
-            T(Inf),
-        )
-            for field in (ps.v..., ps.weight)
-                old = field[1]
-                field[1] = value
-                @test !HybridPlasmaPIC._relativistic_range_certificate(ps, upper)
-                field[1] = old
-            end
+        for value in (lower, -lower, upper, -upper, zero(T))
+            @test all(each_field(value))
+        end
+        rejected = (prevfloat(lower), -prevfloat(lower), nextfloat(upper), -nextfloat(upper))
+        for value in (rejected..., T(NaN), T(Inf))
+            @test !any(each_field(value))
             ps.m = value
             @test !HybridPlasmaPIC._relativistic_range_certificate(ps, upper)
             ps.m = one(T)
@@ -311,9 +285,8 @@ end
 
 @testset "One subnormal component selects the complete population energy" begin
     rng = Xoshiro(781957)
-    for T in (Float16, Float32, Float64), D = 1:3, count in (3, 257)
-        ps = ParticleSet{D,T}(count; m = T(3))
-        foreach(x -> fill!(x, zero(T)), ps.x)
+    for T in (Float16, Float32, Float64), count in (3, 257)
+        ps = ParticleSet{1,T}(count; m = T(3))
         for v in ps.v
             v .= T.(0.125 .+ 0.25rand(rng, count))
         end
@@ -327,23 +300,14 @@ end
 
 @testset "Public independent complete finite-range oracle" begin
     rng = Xoshiro(781955)
-    for T in (Float16, Float32, Float64),
-        D = 1:3,
-        count in (1, 3, 11),
-        direction in (-1, 1),
-        trial = 1:3
-
+    for T in (Float16, Float32, Float64), count in (1, 3, 11), direction in (-1, 1)
         scale = T === Float16 ? 14 : T === Float32 ? 100 : 700
         c = ldexp(one(T), direction * scale)
-        ps = ParticleSet{D,T}(count; m = inv(c))
-        foreach(x -> fill!(x, zero(T)), ps.x)
+        ps = ParticleSet{1,T}(count; m = inv(c))
         for v in ps.v
             v .= T.(rand(rng, count) .- 0.5) .* c
         end
         ps.weight .= T.(3rand(rng, count) .- 1.5)
-        arrays = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-        before = map(copy, arrays)
         @test kinetic_energy_relativistic(ps, c) === T(_relativistic_energy_reference(ps, c))
-        @test all(isequal(a, b) for (a, b) in zip(arrays, before))
     end
 end

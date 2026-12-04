@@ -78,13 +78,19 @@ function public_state(model)
     ))
 end
 
-@testset "Yee fluid saturated scalar heat ($T)" for T in (Float32, Float64)
-    @testset "face transfers match the harmonic hot-donor reference" begin
+# The heat map and admission are generic in the grid precision; the
+# prevfloat bound and the schema 15 restart also run in Float32.
+@testset "Yee fluid saturated scalar heat" begin
+    T = Float64
+    @testset "face transfers and classical, saturated and zero limits" begin
         before = T[1//5, 1//5, 3, 1//4, 1//4]
         density = T[1, 9//10, 11//10, 1, 1]
         γ, κ, mass, limit = T(5 // 3), one(T), T(1 // 4), T(3 // 10)
         h, dx = Q(T(1 // 20)), Q(T(1 // 2))
-        result, stored, faces = heat_map(before, density, γ, κ, h, dx, mass, limit, T)
+        map_heat(κ, limit) = heat_map(before, density, γ, κ, h, dx, mass, limit, T)
+
+        # Face transfers match the harmonic hot-donor reference.
+        result, stored, faces = map_heat(κ, limit)
         transfer, cap = reference_faces(before, density, γ, κ, h, dx, mass, limit)
         for i in eachindex(faces)
             @test close_to(faces[i], transfer[i], 4eps(T))
@@ -97,7 +103,6 @@ end
         @test maximum(fractions) > 1 // 10
         # Equal temperatures on face 4 carry no heat and no cap demand.
         @test iszero(faces[4])
-
         ideal = periodic_ideal(before, faces, dx)
         @test sum(ideal) == sum(Q, before)
         @test result.storage == dx * sum(Q(stored[i]) - Q(before[i]) for i in eachindex(before))
@@ -105,24 +110,19 @@ end
             @test stored[i] > zero(T)
             @test abs(Q(stored[i]) - ideal[i]) <= Q(eps(T)) * abs(ideal[i])
         end
-    end
 
-    @testset "classical, saturated and zero limits" begin
-        before = T[1//5, 1//5, 3, 1//4, 1//4]
-        density = T[1, 9//10, 11//10, 1, 1]
-        γ, κ, mass = T(5 // 3), one(T), T(1 // 4)
-        h, dx = Q(T(1 // 20)), Q(T(1 // 2))
-        linear, _, linear_faces = heat_map(before, density, γ, κ, h, dx, mass, nothing, T)
+        # No limit is the classical map; a huge limit approaches it.
+        linear, _, linear_faces = map_heat(κ, nothing)
         @test iszero(linear.cap_fraction_squared)
-
-        wide, _, wide_faces = heat_map(before, density, γ, κ, h, dx, mass, T(1e12), T)
+        wide, _, wide_faces = map_heat(κ, T(1e12))
         for i in eachindex(wide_faces)
             @test abs(wide_faces[i] - linear_faces[i]) <= abs(linear_faces[i]) // 10^9
         end
         @test wide.cap_fraction_squared < Q(1 // 10^18)
 
+        # A tiny limit drives every heated face to just below its cap.
         tight_limit = T(1e-8)
-        tight, _, tight_faces = heat_map(before, density, γ, κ, h, dx, mass, tight_limit, T)
+        tight, _, tight_faces = map_heat(κ, tight_limit)
         _, tight_cap = reference_faces(before, density, γ, κ, h, dx, mass, tight_limit)
         setprecision(BigFloat, 256) do
             for i in eachindex(tight_faces)
@@ -138,14 +138,13 @@ end
         @test 1 - tight.cap_fraction_squared < Q(1 // 10^6)
         @test tight.cap_fraction_squared < 1
 
-        zero_heat, zero_stored, zero_faces =
-            heat_map(before, density, γ, zero(T), h, dx, mass, T(1 // 2), T)
+        zero_heat, zero_stored, zero_faces = map_heat(zero(T), T(1 // 2))
         @test all(iszero, zero_faces)
         @test iszero(zero_heat.storage) && iszero(zero_heat.cap_fraction_squared)
         @test isequal(zero_stored, before)
     end
 
-    @testset "positivity at the unchanged diffusion bound" begin
+    @testset "positivity at the unchanged diffusion bound ($T)" for T in (Float32, Float64)
         # 2*dt*κ*(γ-1)/dx is just below dx*min(n) = 1, leaving the smallest
         # positive center weight 1-2c of the linear map.
         before = T[1//1000, 4, 1//1000, 4]
@@ -169,39 +168,26 @@ end
         g = YeeGrid((4,), (T(4),); boundaries = (:periodic,))
         build(; kwargs...) =
             YeeColdElectronFluid(g; ion_charge = ones(T, 4), electron_mass = one(T), kwargs...)
+        conducting = (adiabatic_index = T(3 // 2), electron_conductivity = one(T))
         @test_throws ArgumentError build(
             ten_moment = true,
             electron_conductivity = one(T),
             electron_heat_flux_limit = T(1 // 2),
         )
-        @test_throws ArgumentError build(
-            electron_conductivity = one(T),
-            electron_heat_flux_limit = T(1 // 2),
-        )
+        # The limit requires both adiabatic electrons and a positive conductivity.
         @test_throws ArgumentError build(
             adiabatic_index = T(3 // 2),
             electron_heat_flux_limit = T(1 // 2),
         )
-        for bad in (0, -1, T(-0.0), Inf, NaN)
-            @test_throws ArgumentError build(
-                adiabatic_index = T(3 // 2),
-                electron_conductivity = one(T),
-                electron_heat_flux_limit = bad,
-            )
+        for bad in (T(-0.0), NaN)
+            @test_throws ArgumentError build(; conducting..., electron_heat_flux_limit = bad)
         end
         # A positive limit that rounds to zero in the grid precision is rejected.
-        @test_throws ArgumentError build(
-            adiabatic_index = T(3 // 2),
-            electron_conductivity = one(T),
-            electron_heat_flux_limit = BigFloat(2)^-2000,
-        )
-        accepted = build(
-            adiabatic_index = T(3 // 2),
-            electron_conductivity = one(T),
-            electron_heat_flux_limit = 1 // 2,
-        )
+        tiny = BigFloat(2)^-2000
+        @test_throws ArgumentError build(; conducting..., electron_heat_flux_limit = tiny)
+        accepted = build(; conducting..., electron_heat_flux_limit = 1 // 2)
         @test accepted._conduction.saturation === T(1 // 2)
-        linear = build(adiabatic_index = T(3 // 2), electron_conductivity = one(T))
+        linear = build(; conducting...)
         @test linear._conduction.saturation === nothing
         @test H._electron_fluid_checkpoint_policy(linear) == (5, :periodic_conducting_euler_v5)
         adiabatic = build(adiabatic_index = T(3 // 2))
@@ -211,7 +197,7 @@ end
               (15, :periodic_saturated_conducting_euler_v15)
     end
 
-    @testset "stepping, diagnostics and schema 15 restart" begin
+    @testset "stepping, diagnostics and schema 15 restart ($T)" for T in (Float32, Float64)
         model = fluid(T)
         unstepped = yee_cold_electron_diagnostics(model)
         @test iszero(unstepped.conduction.last_max_cap_fraction_squared)

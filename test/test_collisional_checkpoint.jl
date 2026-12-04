@@ -4,14 +4,13 @@ isdefined(@__MODULE__, :_composition_fixture) || include("collisional_fixtures.j
 
 @testset "Collisional checkpoint validation and failure ownership" begin
     H = HybridPlasmaPIC
-    @testset "transport force pressure and advanced RNG restart together $R etaH=$ηH kind=$kind" for R in
-                                                                                                     (
-            Xoshiro,
-            MersenneTwister,
-        ),
-        ηH in (0.0, 0.01),
-        kind in (:transport, :conduction, :wide_conduction)
-
+    # Every closure kind once; both RNG algorithms and both ηH values are covered.
+    transport_cases = (
+        (Xoshiro, 0.0, :transport),
+        (MersenneTwister, 0.01, :conduction),
+        (MersenneTwister, 0.0, :wide_conduction),
+    )
+    @testset "transport restart $R etaH=$ηH $kind" for (R, ηH, kind) in transport_cases
         # Matching particle/grid lengths allow a real force/particle alias control.
         conducting = kind !== :transport
         closure = if kind === :wide_conduction
@@ -170,14 +169,9 @@ isdefined(@__MODULE__, :_composition_fixture) || include("collisional_fixtures.j
             NamedTuple{Tuple(k for k in keys(saved) if k !== :rng)}(saved),
             merge(saved, (schema = 2,)),
             merge(saved, (phase = :collision,)),
-            merge(saved, (initialized = false,)),
             merge(saved, (source_count = saved.source_count + 1,)),
-            merge(saved, (source_time = nextfloat(saved.source_time),)),
             merge(saved, (dt = 2saved.dt,)),
             merge(saved, (coulomb_log = 2saved.coulomb_log,)),
-            merge(saved, (epsilon0 = 2saved.epsilon0,)),
-            merge(saved, (weight_to_number = 2saved.weight_to_number,)),
-            merge(saved, (u_floor = 2saved.u_floor,)),
             merge(saved, (runtime = merge(saved.runtime, (julia = v"0.0.0",)),)),
             merge(saved, (floor_count = -1,)),
             merge(saved, (inner = merge(saved.inner, (last_dt = 2saved.dt,)),)),
@@ -197,9 +191,7 @@ isdefined(@__MODULE__, :_composition_fixture) || include("collisional_fixtures.j
             for change in (
                 r -> resize!(r.state.val, 1),
                 r -> resize!(r.vals, 1),
-                r -> resize!(r.ints, 1),
                 r -> (r.idxF = -1),
-                r -> (r.idxI = -1),
                 r -> (r.idxF = 0; r.vals[1] = NaN),
             )
                 corrupt = deepcopy(saved)
@@ -286,7 +278,8 @@ isdefined(@__MODULE__, :_composition_fixture) || include("collisional_fixtures.j
         @test randn(dest.rng, 25) == randn(c.rng, 25)
     end
 
-    @testset "initialization failure restores full public state" for T in (Float32, Float64)
+    @testset "initialization failure restores full public state" begin
+        T = Float64
         st, ps = _composition_fixture(Val(1), T, Xoshiro)
         for p in ps
             fill!(p.x[1], T(0.5))

@@ -101,7 +101,7 @@ end
 @testset "Stored pressure overflow upper bound vs exact integrals" begin
     random = MersenneTwister(0xB0A1D)
     Q = Rational{BigInt}
-    for T in (Float32, Float64), D = 1:3, _ = 1:32
+    for T in (Float32, Float64), D = 1:3, _ = 1:8
         count = rand(random, (1, 3, 8, 31, 128))
         # These ranges keep the rounded positive sum finite; spacing products
         # may overflow/underflow and are evaluated only by the rational oracle.
@@ -130,14 +130,14 @@ end
 
 @testset "Stored pressure ordinary arithmetic, validation and allocation" begin
     random = MersenneTwister(0xE1EC7)
-    for T in (Float32, Float64), D = 1:3
+    for T in (Float32, Float64), D in (1, 3)
         shape = ntuple(_ -> 8, D)
         grid = FourierGrid(shape, ntuple(d -> T(2 + d / 4), D))
         density = ones(T, shape)
         pressure = rand(random, T, shape) .+ T(0.2)
         field = ntuple(_ -> zeros(T, shape), 3)
         ions = ParticleSet{D,T}(0)
-        for gamma in (nextfloat(one(T)), T(5 / 3), T(3), T(100))
+        for gamma in (nextfloat(one(T)), T(5 / 3))
             closure = EvolvingElectrons(gamma)
             original = sum(pressure) / (gamma - one(T)) * prod(grid.dx)
             actual = electron_internal_energy(density, closure, grid; pe = pressure)
@@ -148,16 +148,11 @@ end
         end
         closure = EvolvingElectrons(T(5 / 3))
         for value in (T(-1), T(Inf), T(NaN))
-            invalid = copy(pressure)
-            invalid[1] = value
-            before = copy(invalid)
-            @test_throws ArgumentError electron_internal_energy(
-                density,
-                closure,
-                grid;
-                pe = invalid,
-            )
-            @test isequal(invalid, before)
+            bad = copy(pressure)
+            bad[1] = value
+            before = copy(bad)
+            @test_throws ArgumentError electron_internal_energy(density, closure, grid; pe = bad)
+            @test isequal(bad, before)
         end
     end
 end

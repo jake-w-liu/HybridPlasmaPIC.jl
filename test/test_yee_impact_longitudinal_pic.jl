@@ -4,6 +4,8 @@ import JET
 include("yee_charge_oracle.jl")
 const O = YeeChargeOracle
 const H = HybridPlasmaPIC
+# Float64 only: the model is generic in T; the Float32 checkpoint-bit and
+# mixed-width paths are exercised by test_yee_longitudinal_pic.jl.
 
 function population(::Type{T}, x, v; q = zero(T), m = one(T), w = one(T)) where {T}
     ps = ParticleSet{1,T}(length(x); q, m)
@@ -52,7 +54,7 @@ function snapshot(st, particles)
 end
 
 @testset "Exact ballistic cluster, source work and wall ledgers" begin
-    for T in (Float32, Float64)
+    let T = Float64
         ps = population(T, T[0.25, 0.75, 0.5], T[-1, 1, 0])
         st = state(T, ps)
         identities = (ps.x[1], ps.v[1], st.fields.E[1], st.last_impulse[1], st.last_work)
@@ -165,7 +167,7 @@ end
     end
     # Nonzero charged local currents/work are checked from actual accepted
     # constrained endpoints and each independently rounded stage source.
-    for T in (Float32, Float64)
+    let T = Float64
         ps = population(T, T[1/128, 0.5], T[-1, 0]; q = one(T), w = T[1, 1/128])
         st = state(T, ps; sigma = T(-2))
         x0, E0, K0 = copy(ps.x[1]), copy(st.fields.E[1]), H._kinetic_energy_rational([ps])
@@ -199,7 +201,7 @@ end
     @test H._yi_first_root((q(1), q(-4), q(4)), q(2), 1, 1) !== nothing
     @test_throws ArgumentError H._yi_first_root((q(1), q(-2), q(2)), q(2), 1, 1)
     @test_throws ArgumentError H._yi_first_root((q(1), q(-1), q(0)), q(1), 1, 1)
-    for T in (Float32, Float64)
+    let T = Float64
         ps = population(T, T[0.25], T[3])
         st = state(T, ps)
         before = snapshot(st, ps)
@@ -231,7 +233,7 @@ end
         # while original q/m and the postreflection final kick cross overflow.
         # At the wall half the cloud is outside, so its gathered field is 8,
         # half the stored 16. The doubled charge reaches the late overflow.
-        eta = reinterpret(T, T === Float32 ? UInt32(1) : UInt64(1))
+        eta = nextfloat(zero(T))
         x = ldexp(one(T), exponent(eta) + exponent(floatmax(T)) - 1)
         tracer = population(
             T,
@@ -254,7 +256,7 @@ end
 end
 
 @testset "Detached complete restart and storage" begin
-    for T in (Float32, Float64)
+    let T = Float64
         ps = population(T, T[0.25], T[-1])
         st = state(T, ps; width = Float64(0.125))
         step!(st, ps, T(0.5))
@@ -351,16 +353,13 @@ end
         )
         for (f, types) in calls
             report = JET.report_call(f, types)
-            if !isempty(JET.get_reports(report))
-                show(stdout, MIME"text/plain"(), report)
-                println()
-            end
+            isempty(JET.get_reports(report)) || show(stdout, MIME"text/plain"(), report)
             @test isempty(JET.get_reports(report))
         end
     end
 end
 @testset "Per-wall passive restitution, phase and restart" begin
-    for T in (Float32, Float64)
+    let T = Float64
         e = (T(1 / 2), T(3 / 4))
         ps = population(T, T[1/4, 3/4, 1/2], T[-1, 1, 0])
         st = state(T, ps; normal_restitution = e)

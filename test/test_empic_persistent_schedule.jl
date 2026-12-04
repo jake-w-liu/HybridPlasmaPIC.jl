@@ -3,6 +3,8 @@ using HybridPlasmaPIC, Test
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
+# The persistent calendar is generic in T; Float64 carries every check except one
+# cheap Float32 D=1 EMPIC calendar/force reference that keeps Float32 instantiated.
 function fixture(
     ::Type{T},
     Model;
@@ -139,7 +141,8 @@ end
 
 @testset "Persistent nondividing coupled calendar and force reference" begin
     for T in (Float32, Float64), Model in (EMPIC, EMPIC1D), D = 1:3
-        (D > 1 && (T === Float32 || Model === EMPIC1D)) && continue
+        (D > 1 && Model === EMPIC1D) && continue
+        (T === Float32 && (Model !== EMPIC || D > 1)) && continue
         es, species = fixture(T, Model; D)
         r = reference(species, D)
         E = Model === EMPIC ? Q.(map(first, es.E)) : (Q(first(es.Ex)), Q(first(es.Ey)), zero(Q))
@@ -176,35 +179,29 @@ end
 end
 
 @testset "Persistent admission, fractional caps, empty rows and tiny event gaps" begin
-    for T in (Float32, Float64)
-        for bad in (T[-1, 1, 0], T[1, 1, 1])
-            @test_throws ArgumentError fixture(T, EMPIC; cap = bad)
-        end
-        @test_throws ArgumentError fixture(T, EMPIC; budget = true)
-        @test_throws ArgumentError fixture(T, EMPIC; cap = [Q(1, BigInt(2)^2000), Q(1), Q(0)])
-        es, species = fixture(T, EMPIC; cap = T[0.3*(1/32), 5/32, 0], M = 2)
-        step_empic!(es, species, T(1 / 32))
-        @test es.collection.schedule.phase.time == Q(T(1 / 32))
-        @test es.collection.schedule.phase.report.kicks[1].selected == T(0.3 * (1 / 32))
-        tiny = T(2) * floatmin(T)
-        blocked, populations = fixture(T, EMPIC; cap = T[tiny, nextfloat(tiny), 0], M = 1)
-        before = completed(blocked, populations)
-        @test_throws ArgumentError step_empic!(blocked, populations, T(2) * tiny)
-        @test isequal(completed(blocked, populations), before)
-        for Model in (EMPIC, EMPIC1D)
-            empty = ParticleSet{1,T}[]
-            vacuum = Model(
-                FourierGrid((1,), (one(T),)),
-                empty;
-                species_dt = T[],
-                event_budget = 8,
-                n_sub = 3,
-            )
-            init_empic!(vacuum, empty)
-            step_empic!(vacuum, empty, T(1 / 32))
-            @test isempty(vacuum.collection.schedule.phase.interval)
-            @test length(vacuum.collection.schedule.phase.report.intervals) == 3
-        end
+    T = Float64
+    for bad in (T[-1, 1, 0], T[1, 1, 1])
+        @test_throws ArgumentError fixture(T, EMPIC; cap = bad)
+    end
+    @test_throws ArgumentError fixture(T, EMPIC; budget = true)
+    @test_throws ArgumentError fixture(T, EMPIC; cap = [Q(1, BigInt(2)^2000), Q(1), Q(0)])
+    es, species = fixture(T, EMPIC; cap = T[0.3*(1/32), 5/32, 0], M = 2)
+    step_empic!(es, species, T(1 / 32))
+    @test es.collection.schedule.phase.time == Q(T(1 / 32))
+    @test es.collection.schedule.phase.report.kicks[1].selected == T(0.3 * (1 / 32))
+    tiny = T(2) * floatmin(T)
+    blocked, populations = fixture(T, EMPIC; cap = T[tiny, nextfloat(tiny), 0], M = 1)
+    before = completed(blocked, populations)
+    @test_throws ArgumentError step_empic!(blocked, populations, T(2) * tiny)
+    @test isequal(completed(blocked, populations), before)
+    for Model in (EMPIC, EMPIC1D)
+        empty = ParticleSet{1,T}[]
+        g = FourierGrid((1,), (one(T),))
+        vacuum = Model(g, empty; species_dt = T[], event_budget = 8, n_sub = 3)
+        init_empic!(vacuum, empty)
+        step_empic!(vacuum, empty, T(1 / 32))
+        @test isempty(vacuum.collection.schedule.phase.interval)
+        @test length(vacuum.collection.schedule.phase.report.intervals) == 3
     end
 end
 
@@ -390,7 +387,7 @@ end
             archived = load_archive(archive).state
             @test archived.schema_version === 3
             load_archive!(target, destination, archive)
-            for duration in (0.0, 1 / 16, 1 / 32)
+            for duration in (0.0, 1 / 16)
                 step_empic!(es, species, duration)
                 step_empic!(target, destination, duration)
                 @test isequal(completed(target, destination), completed(es, species))

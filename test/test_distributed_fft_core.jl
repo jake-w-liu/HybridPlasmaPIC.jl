@@ -7,14 +7,7 @@ import PencilFFTs
     @test extension_loaded(Val(:pencilfft))
     @test extension_dependency_module(Val(:pencilfft)) == (PencilFFTs, PencilArrays)
 
-    @test_throws ArgumentError distributed_fft_plan((8, 6); comm = MPI.COMM_SELF)
-    @test_throws ArgumentError distributed_fft_plan((8, 6, 0); comm = MPI.COMM_SELF)
-    @test_throws ArgumentError distributed_fft_plan(
-        (8, 6, 4);
-        comm = MPI.COMM_SELF,
-        periodic = (true, false, true),
-    )
-
+    # Plan validation runs collectively in test_distributed_fft_collective.jl.
     plan = distributed_fft_plan((8, 6, 4); comm = MPI.COMM_SELF)
     input = distributed_fft_input(plan)
     output = distributed_fft_output(plan)
@@ -37,11 +30,7 @@ import PencilFFTs
 end
 
 include("test_distributed_fft_collective.jl")
-
 include("test_distributed_fft_diagnostic.jl")
-
 include("test_distributed_derivative.jl")
-
 include("test_distributed_operators.jl")
-
 include("test_distributed_inverse_headroom.jl")

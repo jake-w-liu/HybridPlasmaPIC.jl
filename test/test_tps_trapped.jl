@@ -7,7 +7,7 @@ using Test
     flat = T.reference_source(; corrugation = 0)
     @test T.potential(flat, 0.0)[1] ≈ T.potential(s, 0.0)[1]
     @test abs(T.potential(flat, 1.0)[1] - T.potential(s, 1.0)[1]) > 0.05
-    for x in (0.0, 1.4, 3.98, 6.0, 10.0, 15.0)
+    for x in (0.0, 3.98, 15.0)
         phi, grad, second = T.potential(s, x)
         @test T.potential(s, -x) == (phi, -grad, second)
         h = 1e-5

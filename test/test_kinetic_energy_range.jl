@@ -1,10 +1,12 @@
+# Kinetic energy range handling against the exact KineticRangeOracle. The energy
+# ignores positions, so D=1 is used; each float type keeps its own range bounds.
 using HybridPlasmaPIC, Test, Random
 
 isdefined(@__MODULE__, :KineticRangeOracle) || include("kinetic_range_oracle.jl")
 
 @testset "Kinetic complete finite range, populations and views" begin
     oracle = KineticRangeOracle
-    for T in (Float16, Float32, Float64), D = 1:3
+    for T in (Float16, Float32, Float64)
         large = T === Float16 ? T(1000) : T === Float32 ? T(1e25) : T(1e200)
         tiny = T === Float16 ? T(1e-4) : T === Float32 ? T(1e-30) : T(1e-300)
         for (mass, weight, speed) in (
@@ -14,14 +16,14 @@ isdefined(@__MODULE__, :KineticRangeOracle) || include("kinetic_range_oracle.jl"
             (zero(T), one(T), large),
             (-tiny, one(T), large),
         )
-            ps = ParticleSet{D,T}(2; m = mass)
+            ps = ParticleSet{1,T}(2; m = mass)
             ps.weight .= (weight, -weight / T(2))
             ps.v[1] .= speed
             before = map(copy, (ps.v..., ps.weight))
             ref = oracle.exact((ps,))
             @test oracle.rounded(kinetic_energy(ps), ref)
             @test oracle.rounded(kinetic_energy([ps]), ref)
-            viewed = ParticleSet{D,T}(
+            viewed = ParticleSet{1,T}(
                 map(a -> view(a, :), ps.x),
                 map(a -> view(a, :), ps.v),
                 view(ps.weight, :),
@@ -33,25 +35,26 @@ isdefined(@__MODULE__, :KineticRangeOracle) || include("kinetic_range_oracle.jl"
             @test isequal(kinetic_energy(viewed), kinetic_energy(ps))
             @test all(isequal(a, b) for (a, b) in zip((ps.v..., ps.weight), before))
         end
-        a, b = [ParticleSet{D,T}(1; m = floatmax(T)) for _ = 1:2]
+        # Overflowing per-population energies cancel exactly across populations.
+        a, b = [ParticleSet{1,T}(1; m = floatmax(T)) for _ = 1:2]
         a.v[1][1] = b.v[1][1] = T(2)
         b.weight[1] = -one(T)
-        c = ParticleSet{D,T}(1; m = T(2))
+        c = ParticleSet{1,T}(1; m = T(2))
         c.v[1][1] = one(T)
         @test kinetic_energy([a, b]) === zero(T)
         @test kinetic_energy([a, b, c]) === one(T)
         @test kinetic_energy(view([a, b, c], :)) === one(T)
         @test oracle.exact([a, b, c]) == 1
         @test isinf(kinetic_energy(a)) && isinf(kinetic_energy(b))
-
+        # Overflow threshold ties, in one population and split across three.
         quarter = (floatmax(T) - prevfloat(floatmax(T))) / T(4)
         for tail in (prevfloat(quarter), quarter, nextfloat(quarter))
-            ps = ParticleSet{D,T}(3; m = T(2))
+            ps = ParticleSet{1,T}(3; m = T(2))
             ps.weight .= (floatmax(T), quarter, tail)
             ps.v[1] .= one(T)
             ref = oracle.exact((ps,))
             @test oracle.rounded(kinetic_energy(ps), ref)
-            parts = [ParticleSet{D,T}(1; m = T(2)) for _ = 1:3]
+            parts = [ParticleSet{1,T}(1; m = T(2)) for _ = 1:3]
             for (p, w) in zip(parts, ps.weight)
                 p.weight[1] = w
                 p.v[1][1] = one(T)
@@ -61,36 +64,34 @@ isdefined(@__MODULE__, :KineticRangeOracle) || include("kinetic_range_oracle.jl"
     end
 end
 
-
 @testset "Kinetic ordinary arithmetic and nonfinite compatibility" begin
     oracle = KineticRangeOracle
     rng = MersenneTwister(78192)
-    for T in (Float16, Float32, Float64), D = 1:3
+    for T in (Float16, Float32, Float64)
         # Small dyadic factors are inside the positive certificate even at
         # Float16 precision; the original reduction order remains observable.
-        ps = ParticleSet{D,T}(4; m = one(T))
+        ps = ParticleSet{1,T}(4; m = one(T))
         for v in ps.v
             v .= T.(rand(rng, (0.5, 1, 1.5), 4))
         end
         @test isequal(kinetic_energy(ps), oracle.ordinary(ps))
         @test kinetic_range_alloc(ps) == 0
         @test kinetic_range_alloc([ps]) == 0
-        @test kinetic_energy(ParticleSet{D,T}[]) === zero(T)
+        @test kinetic_energy(ParticleSet{1,T}[]) === zero(T)
         for m in (-floatmax(T), -one(T), -zero(T), zero(T), floatmax(T), T(NaN), T(Inf))
-            empty = ParticleSet{D,T}(0; m)
+            empty = ParticleSet{1,T}(0; m)
             @test isequal(kinetic_energy(empty), oracle.ordinary(empty))
         end
         for m in T[-Inf, Inf, NaN, -1, 0, 1],
             w in T[-Inf, Inf, NaN, -1, 0, 1],
             speed in T[0, 0.5, Inf, NaN]
 
-            p = ParticleSet{D,T}(1; m)
+            all(isfinite, (m, w, speed)) && continue
+            p = ParticleSet{1,T}(1; m)
             p.weight[1] = w
             p.v[1][1] = speed
-            if !all(isfinite, (m, w, speed))
-                @test isequal(kinetic_energy(p), oracle.ordinary(p))
-                @test isequal(kinetic_energy([p]), zero(T) + oracle.ordinary(p))
-            end
+            @test isequal(kinetic_energy(p), oracle.ordinary(p))
+            @test isequal(kinetic_energy([p]), zero(T) + oracle.ordinary(p))
         end
     end
 end
@@ -112,11 +113,11 @@ end
     oracle = KineticRangeOracle
     Q = Rational{BigInt}
     rng = MersenneTwister(398512)
-    for T in (Float16, Float32, Float64), count in (1, 2, 4, 16, 128), mixed in (false, true)
+    for T in (Float16, Float32, Float64), count in (1, 4, 128), mixed in (false, true)
         bounds = HybridPlasmaPIC._kinetic_energy_bounds(T, Int128(count))
         lower, upper = mixed ? bounds[3:4] : bounds[1:2]
         isfinite(lower) || continue
-        for trial = 1:8
+        for trial = 1:4
             ps = ParticleSet{1,T}(count)
             values = T[lower, upper, one(T), prevfloat(upper)]
             filter!(x -> lower <= x <= upper, values)

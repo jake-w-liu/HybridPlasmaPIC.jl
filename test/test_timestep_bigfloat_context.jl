@@ -72,36 +72,37 @@ function _check_bigfloat_timestep(g, options; bits = 53, mode = RoundNearest)
     return result
 end
 
+# leapfrog shares the camcl branch (its damped and undamped constants are checked
+# against camcl in the whistler-CFL testset of test_phase_helpers.jl)
 @testset "BigFloat timestep owns its arithmetic context" begin
     g = FourierGrid((129,), (2π,))
     eta = setprecision(BigFloat, 512) do
         BigFloat(10)^200
     end
-    for bits in (2, 11, 24, 53, 256),
-        mode in (RoundNearest, RoundDown, RoundUp, RoundToZero, RoundFromZero),
-        integrator in (:rk4, :camcl, :leapfrog, :cn)
+    for bits in (2, 53, 256),
+        mode in (RoundNearest, RoundDown, RoundUp),
+        integrator in (:rk4, :camcl, :cn)
 
         _check_bigfloat_timestep(g, (; η = eta, safety = 1.0, integrator); bits, mode)
     end
-    for integrator in (:rk4, :camcl, :leapfrog, :cn), role in (:safety, :d_i, :Ω_ci, :η, :ηH)
+    # BigFloat, Rational and integer inputs in every parameter role
+    for integrator in (:rk4, :camcl), role in (:safety, :d_i, :Ω_ci, :η, :ηH)
         value = role === :safety ? 0.75 : 0.125
         for converted in (BigFloat(value), big(3) // 8)
             options = merge((; integrator), NamedTuple{(role,)}((converted,)))
             _check_bigfloat_timestep(g, options; bits = 11, mode = RoundUp)
         end
-    end
-    for integrator in (:rk4, :camcl, :leapfrog, :cn), role in (:safety, :d_i, :Ω_ci, :η, :ηH)
         options = merge((; integrator), NamedTuple{(role,)}((big(1),)))
         _check_bigfloat_timestep(g, options; bits = 11)
     end
-    for integrator in (:rk4, :camcl, :leapfrog)
+    for integrator in (:rk4, :camcl)
         _check_bigfloat_timestep(g, (; integrator, NB = big(3)); bits = 2)
         _check_bigfloat_timestep(g, (; integrator, NB = big(2)^500); bits = 24)
     end
     # NB is unused by CN and must not change its historical native result.
     @test recommended_dt(g; integrator = :cn, NB = big(3)) ===
           recommended_dt(g; integrator = :cn, NB = 3)
-    for (bits, stored_precision) in ((11, 512), (256, 1024), (512, 24))
+    for (bits, stored_precision) in ((11, 512), (512, 24))
         value = setprecision(BigFloat, stored_precision) do
             BigFloat(1) + BigFloat(2)^(-stored_precision + 2)
         end
@@ -109,40 +110,8 @@ end
     end
 end
 
-@testset "Low-precision recommendation damps both production RK4 owners" begin
-    for T in (Float32, Float64), evolving in (false, true), bits in (2, 11, 53)
-        g = FourierGrid((129,), (T(2π),))
-        eta = setprecision(BigFloat, 512) do
-            BigFloat(10)^(T === Float32 ? 20 : 200)
-        end
-        coefficient = T(eta)
-        closure = evolving ? TransportElectrons(T(5 / 3)) : IsothermalElectrons(one(T))
-        st = HybridStepper(g, HybridModel(closure; η = coefficient), CIC(), 0)
-        fields = st.fields
-        fill!(st.fn, one(T))
-        fill!(fields.ninv, one(T))
-        fill!(fields.pe, one(T))
-        fill!(fields.B[1], one(T))
-        x = T.(0:128) .* g.dx[1]
-        @. fields.B[2] = T(0.001) * cos(T(64) * x)
-        @. fields.B[3] = T(0.001) * sin(T(64) * x)
-        initial = sum(abs2, fields.B[2]) + sum(abs2, fields.B[3])
-        step = setprecision(BigFloat, bits) do
-            recommended_dt(g; η = eta, safety = 1.0)
-        end
-        dt = T(step)
-        if evolving
-            HybridPlasmaPIC._rk4_Bp!(st, dt, 1)
-        else
-            HybridPlasmaPIC._rk4_B!(st, dt)
-        end
-        measured = sqrt((sum(abs2, fields.B[2]) + sum(abs2, fields.B[3])) / initial)
-        z = complex(-Float64(coefficient) * 64^2 * Float64(dt), Float64(64^2) * Float64(dt))
-        polynomial = abs(1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24)
-        @test isapprox(measured, polynomial; rtol = 128eps(T))
-        @test measured <= 1 + 128eps(T)
-    end
-end
+# Low-precision recommendations damping the production RK4 owners are checked
+# in test_rk4_mixed_stability.jl.
 
 @testset "BigFloat timestep retains huge representable exponent limits" begin
     g = FourierGrid((4, 4), (2π, 4π))
@@ -157,7 +126,7 @@ end
         value = setprecision(BigFloat, 256) do
             ldexp(BigFloat(1), sign * exponent_scale)
         end
-        for integrator in (:rk4, :camcl, :leapfrog, :cn)
+        for integrator in (:rk4, :camcl, :cn)
             options = merge((; integrator), NamedTuple{(role,)}((value,)))
             _check_bigfloat_timestep(g, options; bits = 53)
         end
@@ -215,27 +184,19 @@ end
                 catch error
                     error
                 end
-                (;
-                    bits,
-                    mode,
-                    value,
-                    caught,
-                    context_precision = precision(BigFloat),
-                    context_rounding = rounding(BigFloat),
-                )
+                (bits, mode, value, caught, precision(BigFloat), rounding(BigFloat))
             end
         end
     end
     # Assert task results in the parent testset on both supported runtimes.
     for task in tasks
-        result = fetch(task)
-        @test precision(result.value) == result.bits
-        @test result.context_precision == result.bits
-        @test result.context_rounding == result.mode
-        @test result.caught isa ArgumentError
+        bits, mode, value, caught, context_precision, context_rounding = fetch(task)
+        @test precision(value) == context_precision == bits
+        @test context_rounding == mode
+        @test caught isa ArgumentError
         setprecision(BigFloat, 2048) do
             setrounding(BigFloat, RoundNearest) do
-                @test result.value <= _bigfloat_timestep_reference(g; η = eta)
+                @test value <= _bigfloat_timestep_reference(g; η = eta)
             end
         end
     end

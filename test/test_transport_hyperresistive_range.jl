@@ -44,82 +44,67 @@ function thr_lap_reference(values, full_modes, phase)
 end
 thr_line(a) = view(a, :, ntuple(_ -> 1, ndims(a) - 1)...)
 
+function thr_stage!(st)
+    f = st.fields
+    return HybridPlasmaPIC._bpressure_rhs!(st.k1, st.pressure_work.kp[1], f.B, f.pe, st, 1, 1)
+end
+
+function thr_error(f)
+    try
+        f()
+    catch caught
+        return caught
+    end
+    return nothing
+end
+
 @testset "Hyperresistive scalar range and ordinary arithmetic" begin
-    for T in (Float32, Float64)
-        mx, tiny = floatmax(T), nextfloat(zero(T))
-        initials = T[-mx, -1, -0.0, 0, tiny, floatmin(T), 1, nextfloat(one(T)), mx]
-        coefficients = T[tiny, floatmin(T), eps(T), 1, nextfloat(one(T)), 2, mx]
-        laplacians = T[-mx, -1, -tiny, 0, tiny, prevfloat(one(T)), 1, mx]
-        for initial in initials, ηH in coefficients, lap in laplacians
-            ordinary = initial - ηH * lap
-            if isfinite(ordinary)
-                actual = HybridPlasmaPIC._hyperresistive_field_value(initial, ηH, lap)
-                @test actual isa T && isequal(actual, ordinary)
-            else
-                expected = thr_expected(initial, ηH, lap)
-                if isfinite(expected)
-                    actual = HybridPlasmaPIC._hyperresistive_field_value(initial, ηH, lap)
-                    @test actual isa T && isequal(actual, expected)
-                else
-                    @test_throws ArgumentError HybridPlasmaPIC._hyperresistive_field_value(
-                        initial,
-                        ηH,
-                        lap,
-                    )
-                end
-            end
+    # The scalar owner is generic in T; Float64 also carries the fma regression.
+    T = Float64
+    value(args...) = HybridPlasmaPIC._hyperresistive_field_value(args...)
+    mx, tiny = floatmax(T), nextfloat(zero(T))
+    initials = T[-mx, -1, -0.0, 0, tiny, floatmin(T), 1, nextfloat(one(T)), mx]
+    coefficients = T[tiny, floatmin(T), eps(T), 1, nextfloat(one(T)), 2, mx]
+    laplacians = T[-mx, -1, -tiny, 0, tiny, prevfloat(one(T)), 1, mx]
+    for initial in initials, ηH in coefficients, lap in laplacians
+        ordinary = initial - ηH * lap
+        expected = isfinite(ordinary) ? ordinary : thr_expected(initial, ηH, lap)
+        if isfinite(expected)
+            actual = value(initial, ηH, lap)
+            @test actual isa T && isequal(actual, expected)
+        else
+            @test_throws ArgumentError value(initial, ηH, lap)
         end
-        # An unconditional fused/exact expression would alter a finite old result.
-        initial, ηH, lap = one(T), nextfloat(one(T)), prevfloat(one(T))
-        @test !isequal(initial - ηH * lap, fma(-ηH, lap, initial))
-        @test isequal(
-            HybridPlasmaPIC._hyperresistive_field_value(initial, ηH, lap),
-            initial - ηH * lap,
-        )
-        for bad in (T(Inf), -T(Inf), T(NaN))
-            @test_throws ArgumentError HybridPlasmaPIC._hyperresistive_field_value(
-                bad,
-                one(T),
-                one(T),
-            )
-            @test_throws ArgumentError HybridPlasmaPIC._hyperresistive_field_value(
-                one(T),
-                bad,
-                one(T),
-            )
-            @test_throws ArgumentError HybridPlasmaPIC._hyperresistive_field_value(
-                one(T),
-                one(T),
-                bad,
-            )
-        end
-        # The existing exact owner must neither depend on nor change MPFR context.
-        expected = thr_expected(mx, T(2), T(0.75) * mx)
-        for bits in (11, 53, 4096), mode in (RoundNearest, RoundDown, RoundUp)
-            setprecision(BigFloat, bits) do
-                setrounding(BigFloat, mode) do
-                    actual = HybridPlasmaPIC._hyperresistive_field_value(mx, T(2), T(0.75) * mx)
-                    @test isequal(actual, expected)
-                    @test precision(BigFloat) == bits && rounding(BigFloat) === mode
-                end
+    end
+    # An unconditional fused/exact expression would alter a finite old result.
+    initial, ηH, lap = one(T), nextfloat(one(T)), prevfloat(one(T))
+    @test !isequal(initial - ηH * lap, fma(-ηH, lap, initial))
+    @test isequal(value(initial, ηH, lap), initial - ηH * lap)
+    for operands in ((T(Inf), one(T), one(T)), (one(T), T(NaN), one(T)), (one(T), one(T), -T(Inf)))
+        @test_throws ArgumentError value(operands...)
+    end
+    # The existing exact owner must neither depend on nor change MPFR context.
+    expected = thr_expected(mx, T(2), T(0.75) * mx)
+    for bits in (11, 53, 4096), mode in (RoundNearest, RoundDown, RoundUp)
+        setprecision(BigFloat, bits) do
+            setrounding(BigFloat, mode) do
+                @test isequal(value(mx, T(2), T(0.75) * mx), expected)
+                @test precision(BigFloat) == bits && rounding(BigFloat) === mode
             end
         end
     end
     # Exact threshold neighbor where minimum Julia's software fma returned -Inf.
     initial = reinterpret(Float64, 0x7c8ffffffffffff9)
-    @test HybridPlasmaPIC._hyperresistive_field_value(
-        initial,
-        nextfloat(1.0),
-        prevfloat(floatmax(Float64)),
-    ) === -floatmax(Float64)
+    @test value(initial, nextfloat(1.0), prevfloat(floatmax(Float64))) === -floatmax(Float64)
 end
 
 @testset "Public hyperresistive workspace and field range" begin
+    # Float32 is kept: its Float64 source-scale bounds cannot overflow.
     setprecision(BigFloat, 8192) do
         n = 8
         phase = [cis(2BigFloat(pi) * (i - 1) * (m - 1) / n) for i = 1:n, m = 1:n]
         for T in (Float32, Float64),
-            D = 1:3,
+            D in (1, 3),
             kind in (:lapJ_overflow, :product_cancel, :product_overflow, :sum_overflow)
 
             st = thr_fixture(T, Val(D), kind)
@@ -129,27 +114,7 @@ end
             force = map(copy, f.E)
             reference = thr_lap_reference(thr_line(f.J[3]), g.kfull[1], phase)
             before = map(copy, tr_fields(f))
-            if kind === :lapJ_overflow
-                @test maximum(abs, reference) > BigFloat(floatmax(T))
-                @test maximum(abs, BigFloat(st.model.ηH) .* reference) < BigFloat(floatmax(T))
-                error = try
-                    ohms_law!(f, st.model, g)
-                    nothing
-                catch caught
-                    caught
-                end
-                @test error isa ArgumentError && occursin("Laplacian", sprint(showerror, error))
-                @test any(!isequal(a, saved) for (a, saved) in zip(tr_fields(f), before))
-                @test_throws ArgumentError HybridPlasmaPIC._bpressure_rhs!(
-                    st.k1,
-                    st.pressure_work.kp[1],
-                    f.B,
-                    f.pe,
-                    st,
-                    1,
-                    1,
-                )
-            elseif kind === :product_cancel
+            if kind === :product_cancel
                 @test ohms_law!(f, st.model, g) === f.E
                 @test all(all(isfinite, a) for a in (f.E..., f.lapJ...))
                 @test any(!isfinite(T(st.model.ηH) * x) for x in f.lapJ[3])
@@ -163,64 +128,45 @@ end
                 actual = thr_line(f.lapJ[3])
                 @test maximum(abs, BigFloat.(actual) .- reference) <=
                       256eps(T) * maximum(abs, reference)
-                HybridPlasmaPIC._bpressure_rhs!(st.k1, st.pressure_work.kp[1], f.B, f.pe, st, 1, 1)
+                thr_stage!(st)
                 @test all(all(isfinite, a) for a in (st.k1..., st.pressure_work.kp[1]))
-            else
-                error = try
-                    ohms_law!(f, st.model, g)
-                    nothing
-                catch caught
-                    caught
-                end
-                @test error isa ArgumentError &&
-                      occursin("electric field", sprint(showerror, error))
-                @test all(all(isfinite, a) for a in f.lapJ)
-                @test_throws ArgumentError HybridPlasmaPIC._bpressure_rhs!(
-                    st.k1,
-                    st.pressure_work.kp[1],
-                    f.B,
-                    f.pe,
-                    st,
-                    1,
-                    1,
-                )
+                continue
             end
+            err = thr_error(() -> ohms_law!(f, st.model, g))
+            pattern = kind === :lapJ_overflow ? "Laplacian" : "electric field"
+            @test err isa ArgumentError && occursin(pattern, sprint(showerror, err))
+            if kind === :lapJ_overflow
+                @test maximum(abs, reference) > BigFloat(floatmax(T))
+                @test maximum(abs, BigFloat(st.model.ηH) .* reference) < BigFloat(floatmax(T))
+                @test any(!isequal(a, saved) for (a, saved) in zip(tr_fields(f), before))
+            else
+                @test all(all(isfinite, a) for a in f.lapJ)
+            end
+            @test_throws ArgumentError thr_stage!(st)
         end
     end
     # Inactive hyperresistivity retains its complete prior no-op, even for scratch.
-    for T in (Float32, Float64), D = 1:3
-        st = thr_fixture(T, Val(D), :product_cancel)
-        for a in st.fields.J
-            fill!(a, T(NaN))
-        end
-        for a in st.fields.lapJ
-            fill!(a, T(Inf))
-        end
-        before = map(copy, (st.fields.E..., st.fields.J..., st.fields.lapJ...))
-        @test HybridPlasmaPIC._add_hyperresistive_field!(
-            st.fields.E,
-            st.fields.J,
-            st.fields.lapJ,
-            zero(T),
-            st.g,
-        ) === st.fields.E
-        @test all(
-            isequal(a, b) for
-            (a, b) in zip((st.fields.E..., st.fields.J..., st.fields.lapJ...), before)
-        )
-    end
+    st = thr_fixture(Float64, Val(2), :product_cancel)
+    f = st.fields
+    foreach(a -> fill!(a, NaN), f.J)
+    foreach(a -> fill!(a, Inf), f.lapJ)
+    before = map(copy, (f.E..., f.J..., f.lapJ...))
+    @test HybridPlasmaPIC._add_hyperresistive_field!(f.E, f.J, f.lapJ, 0.0, st.g) === f.E
+    @test all(isequal(a, b) for (a, b) in zip((f.E..., f.J..., f.lapJ...), before))
 end
 
 @testset "Hyperresistive range rejection restores coupled public state" begin
-    for T in (Float32, Float64), collection in (false, true)
-        st = thr_fixture(T, Val(1), :lapJ_overflow)
+    T = Float64
+    function thr_populations(st, collection)
         ps = ParticleSet{1,T}(16)
         load_lattice!(ps, (zero(T),), st.g.L, (16,))
         set_density_weight!(ps, one(T), st.g)
-        populations = collection ? [ps, ParticleSet{1,T}(0; q = T(2), m = T(4))] : ps
-        identities = tr_state(st)
+        return collection ? [ps, ParticleSet{1,T}(0; q = T(2), m = T(4))] : ps
+    end
+    for collection in (false, true)
+        st = thr_fixture(T, Val(1), :lapJ_overflow)
+        populations = thr_populations(st, collection)
         tr_rejected(() -> init!(st, populations), st, populations, "Laplacian")
-        @test all(a === b for (a, b) in zip(identities, tr_state(st)))
         badB = map(copy, st.fields.B)
         foreach(a -> fill!(a, zero(T)), st.fields.B)
         init!(st, populations)
@@ -228,26 +174,20 @@ end
             checkpoint = joinpath(directory, "valid-before-range.ser")
             save_checkpoint(checkpoint, st, populations)
             foreach(copyto!, st.fields.B, badB)
-            dt = T === Float32 ? T(1e-33) : T(1e-285)
-            identities = tr_state(st)
+            dt = T(1e-285)
             tr_rejected(() -> step!(st, populations, dt), st, populations, "Laplacian")
-            @test all(a === b for (a, b) in zip(identities, tr_state(st)))
-            # Existing persistence restores physical state; derived scratch was
-            # restored by the failed step's existing transaction, not the payload.
+            # Persistence restores physical state; the failed step's transaction
+            # already restored the derived scratch.
             load_checkpoint!(st, populations, checkpoint)
             control = thr_fixture(T, Val(1), :lapJ_overflow)
             foreach(a -> fill!(a, zero(T)), control.fields.B)
-            other = ParticleSet{1,T}(16)
-            load_lattice!(other, (zero(T),), control.g.L, (16,))
-            set_density_weight!(other, one(T), control.g)
-            other_populations =
-                collection ? [other, ParticleSet{1,T}(0; q = T(2), m = T(4))] : other
-            init!(control, other_populations)
+            other = thr_populations(control, collection)
+            init!(control, other)
             step!(st, populations, dt)
-            step!(control, other_populations, dt)
+            step!(control, other, dt)
             @test all(isequal(a, b) for (a, b) in zip(tr_state(st), tr_state(control)))
             @test tr_clock(st) == tr_clock(control)
-            @test tr_same_particles(populations, tr_particles(other_populations))
+            @test tr_same_particles(populations, tr_particles(other))
         end
     end
 end

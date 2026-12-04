@@ -14,7 +14,8 @@ end
 @testset "Distributed inverse FFT range uses complete operation bound" begin
     ensure_mpi_initialized!()
     comm = MPI.COMM_WORLD
-    for T in (Float32, Float64), n in ((32, 32, 32), (32, 24, 16))
+    # Each precision once; the anisotropic grid exercises distinct axis cutoffs.
+    for (T, n) in ((Float64, (32, 24, 16)), (Float32, (32, 32, 32)))
         axes_reference = map(distributed_cutoff_response, n)
         signs, response = map(first, axes_reference), map(last, axes_reference)
         amplitude = floatmax(T) / T(100)

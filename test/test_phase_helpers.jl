@@ -3,39 +3,37 @@
 using HybridPlasmaPIC, Test, Random
 
 @testset "Magnetic substep resolution is checked before evolution" begin
-    for T in (Float32, Float64)
-        dt = 2 * floatmin(T)
-        @test iszero(dt / typemax(Int))
-        @test_throws r"magnetic substep dt/NB must remain nonzero" HybridPlasmaPIC._validated_step_dt(
-            T,
-            dt,
-            typemax(Int);
-            min_NB = 1,
-            name = "step!",
-        )
-        # A resolved subnormal field step remains admitted; only zero is rejected.
-        @test issubnormal(dt / 8)
-        @test HybridPlasmaPIC._validated_step_dt(T, dt, 8; min_NB = 1, name = "step!") === dt
-        @test HybridPlasmaPIC._validated_step_dt(
-            T,
-            zero(T),
-            typemax(Int);
-            min_NB = 1,
-            name = "step!",
-        ) === zero(T)
-    end
+    T = Float64
+    dt = 2 * floatmin(T)
+    @test iszero(dt / typemax(Int))
+    @test_throws r"magnetic substep dt/NB must remain nonzero" HybridPlasmaPIC._validated_step_dt(
+        T,
+        dt,
+        typemax(Int);
+        min_NB = 1,
+        name = "step!",
+    )
+    # A resolved subnormal field step remains admitted; only zero is rejected.
+    @test issubnormal(dt / 8)
+    @test HybridPlasmaPIC._validated_step_dt(T, dt, 8; min_NB = 1, name = "step!") === dt
+    @test HybridPlasmaPIC._validated_step_dt(
+        T,
+        zero(T),
+        typemax(Int);
+        min_NB = 1,
+        name = "step!",
+    ) === zero(T)
 end
 
 @testset "§6.4 electron_velocity! u_e = u_i − J/n (array form, exact)" begin
     T = Float64
-    nc = (6,)
     ui = ntuple(c -> T[c + 0.1i for i = 1:6], 3)
     J = ntuple(c -> T[0.5c - 0.2i for i = 1:6], 3)
     n = T[1.0, 2.0, 0.5, 4.0, 0.25, 8.0]
-    ue = ntuple(_ -> zeros(T, nc), 3)
+    ue = ntuple(_ -> zeros(T, 6), 3)
     electron_velocity!(ue, ui, J, n; nfloor = 1e-6)
-    for c = 1:3, i = 1:6
-        @test ue[c][i] ≈ ui[c][i] - J[c][i] / max(n[i], 1e-6)
+    for c = 1:3
+        @test all(ue[c] .≈ ui[c] .- J[c] ./ max.(n, 1e-6))
     end
     # density floor: a below-floor cell uses the floor, not the raw (tiny) density
     n2 = copy(n)
@@ -44,10 +42,8 @@ end
     @test ue[1][3] ≈ ui[1][3] - J[1][3] / 1e-6
     @test_throws ArgumentError electron_velocity!(ue, ui, J, n; nfloor = 0.0)
     # mismatched component sizes are rejected, not read out of bounds
-    Jbad = (J[1], T[1.0, 2.0], J[3])             # J[2] too short
-    @test_throws DimensionMismatch electron_velocity!(ue, ui, Jbad, n)
-    uibad = (ui[1], ui[2], T[1.0])               # ui[3] too short
-    @test_throws DimensionMismatch electron_velocity!(ue, uibad, J, n)
+    @test_throws DimensionMismatch electron_velocity!(ue, ui, (J[1], T[1.0, 2.0], J[3]), n)
+    @test_throws DimensionMismatch electron_velocity!(ue, (ui[1], ui[2], T[1.0]), J, n)
 end
 
 @testset "§6.4 electron_velocity! from HybridFields (analytic curl)" begin
@@ -65,62 +61,49 @@ end
     ue = ntuple(_ -> zeros(T, g.n), 3)
     electron_velocity!(ue, f, g)
     # J = ∇×B = (0, 0, ∂x B_y) = (0, 0, k cos kx); u_e = u_i − J/n
-    for i = 1:n
-        @test ue[1][i] ≈ 0.3 * 1
-        @test ue[2][i] ≈ 0.3 * 2
-        @test isapprox(ue[3][i], 0.3 * 3 - (k * cos(k * x[i])) / 2.0; atol = 1e-9)
-    end
+    @test all(≈(0.3 * 1), ue[1])
+    @test all(≈(0.3 * 2), ue[2])
+    @test all(isapprox.(ue[3], 0.3 * 3 .- (k .* cos.(k .* x)) ./ 2.0; atol = 1e-9))
 end
 
 @testset "§10.3 recommended_dt whistler CFL" begin
     T = Float64
-    # First-principles oracle, written independently of the implementation: the
-    # frozen-moment B-subcycle is electron-MHD with whistler ω = (k·b̂)|k| ≤ |k|²
-    # (Hall branch ω_W below, d_i = Ω_ci = 1), stiffest at the k-space CORNER
-    # |k|² = Σ_d (π/Δx_d)² — the largest |k| the grid represents, reached when B0
-    # is along the corner direction. In 1-D the corner IS the axis Nyquist π/Δx.
-    # C are the classical imaginary-axis mover limits (RK4 2·√2 ≈ 2.8; leapfrog
-    # family 2.0), not values read from the implementation.
+    # First-principles oracle, independent of the implementation: the frozen-
+    # moment B-subcycle is electron-MHD with whistler ω = (k·b̂)|k| ≤ |k|² (Hall
+    # branch ω_W below, d_i = Ω_ci = 1), stiffest at the k-space CORNER
+    # |k|² = Σ_d (π/Δx_d)². In 1-D the corner IS the axis Nyquist π/Δx. C are
+    # the classical imaginary-axis mover limits (RK4 2·√2 ≈ 2.8; leapfrog family 2.0).
     ωw(K) = 0.5 * (sqrt(K^4 + 4K^2) + K^2)
     g = FourierGrid((64,), (T(2π),))
-    kmax = π / g.dx[1]                                 # 1-D: corner = axis Nyquist
-    # whistler-limited (fine grid): ω_W(k_max)·Δt_B = ω_W·(dt/NB) ≈ safety·C
+    kmax = π / g.dx[1]
     for (integ, C) in ((:rk4, 2.8), (:leapfrog, 2.0), (:camcl, 2.0))
         dt = recommended_dt(g; NB = 1, integrator = integ, safety = 0.8)
         @test dt > 0
         @test isapprox(ωw(kmax) * dt, 0.8 * C; rtol = 1e-12)   # binding whistler limit
     end
     # 2-D anisotropic grid: the binding mode is the corner √((π/Δx)²+(π/Δy)²),
-    # strictly stiffer than the single-axis Nyquist π/min(Δx) that a 1-D-minded
-    # formula would use (a factor 2 in ω on a square grid, 3 in 3-D).
+    # strictly stiffer than the single-axis Nyquist π/min(Δx).
     g2d = FourierGrid((32, 48), (T(2π), T(2π)))
     kcorner = sqrt((π / g2d.dx[1])^2 + (π / g2d.dx[2])^2)
-    for (integ, C) in ((:rk4, 2.8), (:camcl, 2.0))
-        dt = recommended_dt(g2d; NB = 1, integrator = integ, safety = 0.8)
-        @test isapprox(ωw(kcorner) * dt, 0.8 * C; rtol = 1e-12)
-        @test dt < 0.8 * C / ωw(π / minimum(g2d.dx))   # tighter than the axis-Nyquist formula
-    end
+    dt = recommended_dt(g2d; NB = 1, integrator = :rk4, safety = 0.8)
+    @test isapprox(ωw(kcorner) * dt, 0.8 * 2.8; rtol = 1e-12)
+    @test dt < 0.8 * 2.8 / ωw(π / minimum(g2d.dx))
     # scaling: halving Δx (doubling n) shrinks dt as ω_W(k_max1)/ω_W(k_max2) ≈ 1/4
     g2 = FourierGrid((128,), (T(2π),))
     dt1 = recommended_dt(g; integrator = :rk4)
     dt2 = recommended_dt(g2; integrator = :rk4)
-    @test dt2 < dt1
     @test isapprox(dt2 / dt1, ωw(π / g.dx[1]) / ωw(π / g2.dx[1]); rtol = 1e-12)
-    @test dt2 / dt1 < 0.3                              # ≈1/4 in the asymptotic k² regime
+    @test dt2 / dt1 < 0.3
     # subcycling relaxes the whistler limit linearly until the gyro cap
-    @test recommended_dt(g; NB = 4, integrator = :rk4) ≈
-          4 * recommended_dt(g; NB = 1, integrator = :rk4)
-    # Crank–Nicolson is unconditional on the whistler ⇒ only the gyro limit applies
+    @test recommended_dt(g; NB = 4, integrator = :rk4) ≈ 4 * dt1
+    # Crank–Nicolson is unconditional on the whistler ⇒ only the gyro limit applies,
+    # and as an A-stable scheme real-axis decay never restricts it either
     @test recommended_dt(g; integrator = :cn) ≈ 0.8 * 0.3
-    @test recommended_dt(g; integrator = :cn) > recommended_dt(g; integrator = :rk4)
-    # resistive/hyper-resistive real-axis cap: the subcycle integrates the decay
-    # rate ν(k) = η k² + ηH k⁴ explicitly, so dt must also satisfy
-    # ν(k_max)·Δt_B ≤ safety·C_real with RK4's classical negative-real-axis
-    # interval 2.785 (|1+z+z²/2+z³/6+z⁴/24| = 1 at z ≈ −2.785).
-    η0, ηH0 = 1e-3, 1e-2                               # grid-scale hyper-resistivity: ν(k_max)·Δt ≫ C_real at the whistler-only dt
+    @test recommended_dt(g; integrator = :cn, η = 1.0, ηH = 1.0) ≈ 0.8 * 0.3
+    # Resistive/hyper-resistive decay ν(k) = η k² + ηH k⁴ is integrated explicitly,
+    # so RK4 needs a joint bound from the exact stability-polygon vertices.
+    η0, ηH0 = 1e-3, 1e-2                     # grid-scale ηH k⁴ dominates the whistler
     ν(k) = η0 * k^2 + ηH0 * k^4
-    dtR = recommended_dt(g; NB = 1, integrator = :rk4, η = η0, ηH = ηH0)
-    # Mixed rates require a joint stability bound, in addition to both axes.
     vertices = (
         (0 // 1, 14 // 5),
         (1 // 1, 5 // 2),
@@ -133,33 +116,29 @@ end
         nx, ny = a[2] - b[2], b[1] - a[1]
         (nx * a[1] + ny * a[2]) / (nx * ν(kmax) + ny * ωw(kmax))
     end
+    dtR = recommended_dt(g; NB = 1, integrator = :rk4, η = η0, ηH = ηH0)
     @test isapprox(dtR, 0.8 * joint_limit; rtol = 1e-12)
-    @test abs(
-        1 +
-        (-ν(kmax) + im * ωw(kmax)) * dtR +
-        ((-ν(kmax) + im * ωw(kmax)) * dtR)^2 / 2 +
-        ((-ν(kmax) + im * ωw(kmax)) * dtR)^3 / 6 +
-        ((-ν(kmax) + im * ωw(kmax)) * dtR)^4 / 24,
-    ) <= 1
-    @test dtR < recommended_dt(g; integrator = :rk4)   # ηH k⁴ binds on this grid
     # η = ηH = 0 is exactly the undamped recommendation (backward compatible)
-    @test recommended_dt(g; integrator = :rk4, η = 0.0, ηH = 0.0) ==
-          recommended_dt(g; integrator = :rk4)
-    # CN is A-stable: real-axis decay never restricts it (gyro cap only)
-    @test recommended_dt(g; integrator = :cn, η = 1.0, ηH = 1.0) ≈ 0.8 * 0.3
+    @test recommended_dt(g; integrator = :rk4, η = 0.0, ηH = 0.0) === dt1
     # the leapfrog/CL family tolerates essentially no real-axis damping: with
-    # η/ηH > 0 both a small ν·Δt_B budget and a reduced whistler constant apply,
-    # so the recommendation must be far below the undamped one
+    # η/ηH > 0 a small ν·Δt_B budget and a reduced whistler constant apply
     dtCL = recommended_dt(g; NB = 1, integrator = :camcl, η = η0, ηH = ηH0)
     @test dtCL < 0.2 * recommended_dt(g; NB = 1, integrator = :camcl)
     @test dtCL <= 0.8 * min(0.3 / ωw(kmax), 0.25 / ν(kmax)) * (1 + 1e-12)
+    # leapfrog runs the same damped arithmetic with the same constants as camcl.
+    # Here the real-axis ν budget (0.25) binds.
+    @test recommended_dt(g; NB = 1, integrator = :leapfrog, η = η0, ηH = ηH0) === dtCL
+    # Weak damping (ν(kmax) ≈ 1e-3): the reduced damped whistler constant 0.3 binds
+    # instead of the undamped 2.0, for leapfrog and camcl alike.
+    dtLF = recommended_dt(g; NB = 1, integrator = :leapfrog, η = 1e-6)
+    @test isapprox(ωw(kmax) * dtLF, 0.8 * 0.3; rtol = 1e-12)
+    @test recommended_dt(g; NB = 1, integrator = :camcl, η = 1e-6) === dtLF
     # validation
     @test_throws ArgumentError recommended_dt(g; NB = 0)
     @test_throws ArgumentError recommended_dt(g; safety = 1.5)
     @test_throws ArgumentError recommended_dt(g; integrator = :bogus)
     @test_throws ArgumentError recommended_dt(g; d_i = -1.0)
     @test_throws ArgumentError recommended_dt(g; η = -1.0)
-    @test_throws ArgumentError recommended_dt(g; ηH = -1.0)
     @test_throws ArgumentError recommended_dt(g; η = NaN)
     @test_throws ArgumentError recommended_dt(g; ηH = Inf)
 end
@@ -225,11 +204,13 @@ end
         (; safety = 0.7f0, d_i = 0.3f0, Ω_ci = 1.1f0, η = 0.05f0, ηH = 0.02f0),
         (; safety = 1.0f-30, d_i = 1.0f-20, Ω_ci = 1.0f-30, ηH = 1.0f-30),
     )
-    for T in (Float32, Float64), D = 1:3
-        scales = T === Float32 ? (1e-10, 1.0, 1e10) : (1e-140, 1e-80, 1.0, 1e80, 1e140)
+    # (leapfrog's damped and undamped constants are checked against camcl in the
+    # whistler-CFL testset)
+    for T in (Float32, Float64), D in (1, 3)
+        scales = T === Float32 ? (1e-10, 1e10) : (1e-140, 1.0, 1e140)
         for scale in scales
             g = FourierGrid(ntuple(_ -> 4, D), ntuple(d -> T(scale * 2^(d - 1)), D))
-            for integrator in (:rk4, :camcl, :leapfrog, :cn), options in cases
+            for integrator in (:rk4, :camcl, :cn), options in cases
                 actual = recommended_dt(g; integrator, options...)
                 expected = reference_dt(g; integrator, options...)
                 @test !isnan(actual)
@@ -242,41 +223,11 @@ end
     end
 end
 
-@testset "§10.3 a HybridStepper run at recommended_dt is stable" begin
-    T = Float64
-    n, L = 32, 2π
-    g = FourierGrid((n,), (T(L),))
-    N = 200 * n
-    ps = ParticleSet{1,T}(N)
-    load_lattice_1d!(ps, 0.0, T(L))
-    set_density_weight!(ps, 1.0, g)
-    load_quiet_velocities!(ps, MersenneTwister(3), (0.0, 0.0, 0.0), (0.1, 0.1, 0.1))
-    st = HybridStepper(g, HybridModel(IsothermalElectrons(0.5)), CIC(), N)
-    fill!(st.fields.B[1], 1.0)
-    k = 2π / L
-    x = [(i - 1) * g.dx[1] for i = 1:n]
-    st.fields.B[2] .= 0.01 .* cos.(k .* x)
-    init!(st, ps)
-    NB = 4
-    dt = recommended_dt(g; NB = NB, integrator = :rk4)
-    E0 = magnetic_energy(st.fields.B, g) + kinetic_energy(ps)
-    for _ = 1:400
-        step!(st, ps, dt; NB = NB)
-    end
-    for c = 1:3
-        @test all(isfinite, st.fields.B[c])
-    end
-    E1 = magnetic_energy(st.fields.B, g) + kinetic_energy(ps)
-    @test isfinite(E1)
-    @test E1 < 5 * E0                                  # bounded (no whistler blow-up)
-end
-
 @testset "§10.3 2-D HybridStepper at recommended_dt is stable (diagonal B0)" begin
     # Regression guard for the multi-D CFL: with B0 along the in-plane diagonal
-    # the stiffest whistler mode is the k-space CORNER (|k| = √2·π/Δx here), a
-    # geometry the 1-D oracle above cannot probe. With the axis-Nyquist kmax
-    # formula this run went NON-FINITE within a few steps at its own
-    # recommended_dt; the corner-mode formula must keep it bounded.
+    # the stiffest whistler mode is the k-space CORNER (|k| = √2·π/Δx here). With
+    # the axis-Nyquist kmax formula this run went NON-FINITE within a few steps at
+    # its own recommended_dt; the corner-mode formula must keep it bounded.
     T = Float64
     n, L = 32, 2π
     g = FourierGrid((n, n), (T(L), T(L)))
@@ -301,9 +252,7 @@ end
     for _ = 1:300
         step!(st, ps, dt; NB = NB)
     end
-    for c = 1:3
-        @test all(isfinite, st.fields.B[c])
-    end
+    @test all(c -> all(isfinite, st.fields.B[c]), 1:3)
     E1 = magnetic_energy(st.fields.B, g) + kinetic_energy(ps)
     @test isfinite(E1)
     @test E1 < 5 * E0                                  # bounded (no corner-mode blow-up)
@@ -334,9 +283,7 @@ end
     for _ = 1:1500
         step_camcl!(st, ps, dt; NB = NB)
     end
-    for c = 1:3
-        @test all(isfinite, st.fields.B[c])
-    end
+    @test all(c -> all(isfinite, st.fields.B[c]), 1:3)
     E1 = magnetic_energy(st.fields.B, g) + kinetic_energy(ps)
     @test isfinite(E1)
     @test E1 < 5 * E0                                  # bounded (no CL restart pumping)

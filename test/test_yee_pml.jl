@@ -1,23 +1,20 @@
 using HybridPlasmaPIC, Test
 
-# YeePML must construct, initialize and advance a seeded pulse through its
-# public operations in every supported dimension and precision.
-function yee_pml_pulse(::Type{T}, D) where {T}
-    n = ntuple(d -> 24 + 2d, D)
-    g = YeeGrid(n, ntuple(d -> T(d + 1), D); boundaries = ntuple(_ -> :pec, D))
-    vacuum = MaxwellVacuum(g; c = T(1))
-    for c = 1:3, a in (vacuum.fields.E[c], vacuum.fields.B[c])
-        for I in CartesianIndices(a)
-            a[I] = T(sin(0.3 * sum(Tuple(I)) + c) * exp(-0.01 * sum(abs2, Tuple(I) .- 12)))
+# test_yee_cpml.jl steps YeePML in Float64 only (D = 1 :quadratic oracle,
+# D = 1:3 :cubic identity). This smoke check keeps the documented Float32
+# path: a seeded pulse through every dimension must stay finite.
+@testset "YeePML Float32 constructs and advances" begin
+    for D = 1:3
+        T = Float32
+        n = ntuple(d -> 24 + 2d, D)
+        g = YeeGrid(n, ntuple(d -> T(d + 1), D); boundaries = ntuple(_ -> :pec, D))
+        vacuum = MaxwellVacuum(g; c = T(1))
+        for c = 1:3, a in (vacuum.fields.E[c], vacuum.fields.B[c])
+            for I in CartesianIndices(a)
+                a[I] = T(sin(0.3 * sum(Tuple(I)) + c) * exp(-0.01 * sum(abs2, Tuple(I) .- 12)))
+            end
         end
-    end
-    apply_yee_pec!(vacuum.fields, g)
-    return vacuum
-end
-
-@testset "YeePML constructs and advances" begin
-    for T in (Float32, Float64), D = 1:3
-        vacuum = yee_pml_pulse(T, D)
+        apply_yee_pec!(vacuum.fields, g)
         h = T(0.4) * maxwell_cfl(vacuum)
         pml = YeePML(
             vacuum;
@@ -35,11 +32,13 @@ end
     end
 end
 
+# YeeConductiveLayer face accounting, run in both documented precisions.
 module ConductiveLayerFaceTests
 using HybridPlasmaPIC, Test
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
+# D2: lower x and y layers (rates 2 and 6) overlap at the seeded Ez corner sample.
 function corner_fixture(::Type{T}; face_accounting = true) where {T}
     g = YeeGrid((4, 4), (T(4), T(4)); boundaries = (:pec, :pec))
     vacuum = MaxwellVacuum(g; c = one(T))
@@ -54,9 +53,8 @@ function corner_fixture(::Type{T}; face_accounting = true) where {T}
     return init!(layer)
 end
 
-# Independent geometry using physical component staggering and lower-face
-# profiles for this two-face fixture. Each nonzero rate shares the measured
-# decrease of the same stored sample, including in the overlap corner.
+# Independent face split from staggered coordinates and quadratic lower-face
+# profiles: each nonzero rate shares the exact decrease of the same sample.
 function corner_loss(layer, old, new)
     g = layer.inner.g
     face = zeros(Q, 2)
@@ -94,8 +92,7 @@ end
         @test isequal(layer.inner.fields.B, untracked.inner.fields.B)
         @test layer._predamped.E[3][2, 2] == T(35 // 36)
 
-        # Replay only the canonical vacuum middle field map, starting from
-        # the independent first half solution for the seeded corner sample.
+        # Replay the vacuum middle map from the independent first-half corner value.
         middle = MaxwellVacuum(layer.inner.g; c = one(T))
         middle.fields.E[3][2, 2] = T(35 // 36)
         step_maxwell!(middle, layer.dt)
@@ -114,8 +111,7 @@ end
         @test legacy.schema_version === 1 && !haskey(legacy, :last_face_loss)
         @test_throws ArgumentError H._restore_checkpoint_state!(untracked, saved)
         @test_throws ArgumentError H._restore_checkpoint_state!(layer, legacy)
-        # Moving a valid positive loss to an inactive face preserves the
-        # global ledger but is still an invalid physical allocation.
+        # Moving loss to an inactive face keeps the global ledger but is invalid.
         invalid_faces = (reverse(saved.last_face_loss[1]), saved.last_face_loss[2])
         corrupt = merge(saved, (last_face_loss = invalid_faces, total_face_loss = invalid_faces))
         @test_throws ArgumentError H._restore_checkpoint_state!(layer, corrupt)
@@ -173,9 +169,8 @@ function seed_pulse(g)
     return model
 end
 
+# Energy of the inward characteristic E - cB (B centred on interior E samples).
 function return_energy(m)
-    # E - cB is the inward characteristic at the high x face. Centering
-    # adjacent staggered B at every interior E sample gives a fixed monitor.
     E, B = m.fields.E[2], m.fields.B[3]
     x = only(yee_coordinates(m.g, :electric, 2))
     return m.g.dx[1] *

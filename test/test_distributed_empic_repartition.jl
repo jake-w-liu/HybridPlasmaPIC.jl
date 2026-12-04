@@ -1,33 +1,11 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
-# This reader is included by test_distributed_models_core.jl. The global
-# observation is test-only: one contributor per field sample and marker ID.
-Base.@nospecializeinfer function _empic_repartition_bits(
-    @nospecialize(model),
-    @nospecialize(species),
-    comm,
-)
-    fields = zeros(UInt64, 4, 4, 4, 11)
-    particles = zeros(UInt64, 9, 64)
-    if model !== nothing
-        for (c, array) in
-            enumerate((model.E..., model.B..., model.J..., model.rho_n, model.rho_np1))
-            field = PencilArrays.global_view(array)
-            for I in CartesianIndices(field)
-                fields[Tuple(I)..., c] = reinterpret(UInt64, field[I])
-            end
-        end
-        for ps in species, (p, id) in enumerate(ps.id)
-            for d = 1:3
-                particles[d, id] = reinterpret(UInt64, ps.x[d][p])
-                particles[d+3, id] = reinterpret(UInt64, ps.v[d][p])
-            end
-            particles[7, id] = reinterpret(UInt64, ps.weight[p])
-            particles[8, id] = UInt64(ps.tag[p])
-            particles[9, id] += 1
-        end
-    end
-    return MPI.Allreduce(fields, +, comm), MPI.Allreduce(particles, +, comm)
+# Included by test_distributed_models_core.jl after the Maxwell repartition file,
+# which defines the shared _repartition_* helpers.
+function _empic_repartition_bits(model, species, comm)
+    model === nothing && return _repartition_global_bits((), (), 11, comm)
+    arrays = (model.E..., model.B..., model.J..., model.rho_n, model.rho_np1)
+    return _repartition_global_bits(arrays, species, 11, comm)
 end
 
 # The saved arrays really use the new parent order. Both file and manifest
@@ -90,9 +68,7 @@ end
             manifest = ext._pencil_empic_manifest(manifest_path, source, half)
             path = joinpath(directory, manifest.generation, manifest.rank_files[1])
             state = ext._pencil_empic_rank_state(path, manifest.rank_sha256[1])
-            inverse = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
-            order = (2, 3, 1)
-            reorder(array) = permutedims(permutedims(array, inverse), order)
+            order, reorder = _repartition_reorder(state)
             saved = state.fields
             data = (
                 E = map(reorder, saved.E),
@@ -120,13 +96,7 @@ end
         box = MPI.bcast(rank == 0 ? fixture[3].owned_ranges[1] : nothing, 0, comm)
         owned = PencilArrays.range_local(model.rho_np1, PencilArrays.LogicalOrder())
         overlaps = all(d -> !isdisjoint(owned[d], box[d]), 1:3)
-        caught = try
-            load_mpi_checkpoint!(model, directory; repartition = true)
-            nothing
-        catch err
-            err isa Union{ArgumentError,ErrorException} || rethrow()
-            err
-        end
+        caught = _repartition_load_error(model, directory)
         @test caught isa (overlaps ? ArgumentError : ErrorException)
         if caught isa Exception
             message = overlaps ? "rank phase differs from the manifest" : "failed on another rank"
@@ -163,12 +133,7 @@ end
         step_empic!(model, species, 3 / 128)
         continued = _empic_repartition_bits(model, species, comm)
         @test model.step[] == 2 && model.time[] == 7 / 128 && model.last_dt[] == 3 / 128
-        @test continued[2][7:9, :] == expected_next[2][7:9, :]
-        for (dest, reference) in
-            ((continued[1], expected_next[1]), (continued[2][1:6, :], expected_next[2][1:6, :]))
-            values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
-            @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
-        end
+        _repartition_continuation_check(continued, expected_next)
         _pencil_inventory(species, model.rho_np1, comm)
     finally
         MPI.Barrier(comm)

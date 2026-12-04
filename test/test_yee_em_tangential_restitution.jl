@@ -82,52 +82,52 @@ function pathnodes(x, y, g, a)
     ]
 end
 
+# Every helper is generic in T and admission has no precision branch, so the
+# testsets run Float64 only.
 @testset "Tangential restitution admission and smooth normalization" begin
-    for T in (Float32, Float64)
-        for bad in (
-            rough(-1 // 10),
-            rough(11 // 10),
-            rough(T(NaN)),
-            rough(T(Inf)),
-            rough(true),
-            rough(false),
-            rough("half"),
-            rough(1 - Q(eps(T)) / 8),
-            rough(Q(nextfloat(zero(T))) / 4),
-            (law = :restitution, coefficient = 1, tangential = 1 // 2, extra = 1),
-            (law = :restitution, tangential = 1 // 2, extra = 1),
-            (law = :thermal, temperature = (1, 1, 1), tangential = 1 // 2),
-            (law = :restitution, coefficient = 0, tangential = 1 // 2),
-        )
-            @test_throws ArgumentError model(T, bad)
-            @test_throws ArgumentError model(T, :specular, bad)
-        end
-        # A rough-only pair has no diffuse plate, so a seed is rejected.
-        @test_throws ArgumentError YeeElectromagneticPIC(
-            YeeGrid((8,), (one(T),));
-            shape = YeeTriangularCloud(T(3 // 16)),
-            particle_boundary = :mixed,
-            wall_laws = (rough(1 // 2), :specular),
-            wall_seed = 3,
-        )
-
-        smooth = model(T, rough(1))
-        @test H._ye_mixed_reflection(smooth).laws === (:specular, :specular)
-        @test H._ye_checkpoint_schema(smooth) === 13
-        passive = model(T, rough(1.0; e_n = 3 // 4))
-        @test H._ye_mixed_reflection(passive).laws[1] ===
-              (law = :restitution, coefficient = T(3 // 4))
-        @test H._ye_checkpoint_schema(passive) === 13
-        rough_model = model(T, :specular, rough(1 // 3; e_n = 3 // 4))
-        @test H._ye_mixed_reflection(rough_model).laws[2] ===
-              (law = :restitution, coefficient = T(3 // 4), tangential = T(1 // 3))
-        @test H._ye_checkpoint_schema(rough_model) === 16
-        @test H._ye_mixed_reflection(model(T, rough(-0.0))).laws[1].tangential === zero(T)
+    T = Float64
+    # One representative per admission predicate: range, finiteness, Bool,
+    # non-Real, distinct from one, nonzero at grid precision, law shape.
+    for bad in (
+        rough(-1 // 10),
+        rough(T(NaN)),
+        rough(true),
+        rough("half"),
+        rough(1 - Q(eps(T)) / 8),
+        rough(Q(nextfloat(zero(T))) / 4),
+        (law = :restitution, coefficient = 1, tangential = 1 // 2, extra = 1),
+        (law = :restitution, tangential = 1 // 2, extra = 1),
+        (law = :thermal, temperature = (1, 1, 1), tangential = 1 // 2),
+        (law = :restitution, coefficient = 0, tangential = 1 // 2),
+    )
+        @test_throws ArgumentError model(T, bad)
+        @test_throws ArgumentError model(T, :specular, bad)
     end
+    # A rough-only pair has no diffuse plate, so a seed is rejected.
+    @test_throws ArgumentError YeeElectromagneticPIC(
+        YeeGrid((8,), (one(T),));
+        shape = YeeTriangularCloud(T(3 // 16)),
+        particle_boundary = :mixed,
+        wall_laws = (rough(1 // 2), :specular),
+        wall_seed = 3,
+    )
+
+    smooth = model(T, rough(1))
+    @test H._ye_mixed_reflection(smooth).laws === (:specular, :specular)
+    @test H._ye_checkpoint_schema(smooth) === 13
+    passive = model(T, rough(1.0; e_n = 3 // 4))
+    @test H._ye_mixed_reflection(passive).laws[1] === (law = :restitution, coefficient = T(3 // 4))
+    @test H._ye_checkpoint_schema(passive) === 13
+    rough_model = model(T, :specular, rough(1 // 3; e_n = 3 // 4))
+    @test H._ye_mixed_reflection(rough_model).laws[2] ===
+          (law = :restitution, coefficient = T(3 // 4), tangential = T(1 // 3))
+    @test H._ye_checkpoint_schema(rough_model) === 16
+    @test H._ye_mixed_reflection(model(T, rough(-0.0))).laws[1].tangential === zero(T)
 end
 
 @testset "Rough left plate: exact three-contact receipts and wall ledger" begin
-    for T in (Float32, Float64), e_t in (1 // 2, 0 // 1, 1 // 3)
+    T = Float64
+    for e_t in (1 // 2, 0 // 1, 1 // 3)
         st, ps = fixture(T, rough(e_t))
         before = kinetic(ps)
         step!(st, ps, T(TANGENTIAL_DT))
@@ -138,8 +138,7 @@ end
         legs = wall.legs
         @test length(legs) == 4
         tangents = [Q.(leg.velocity[2:3]) for leg in legs]
-        @test tangents[1] == t0
-        @test tangents[3] == tangents[2]
+        @test tangents[1] == t0 && tangents[3] == tangents[2]
         # Each left contact rounds the exact scaled stored tangent to nearest.
         for (incoming, outgoing) in ((tangents[1], tangents[2]), (tangents[3], tangents[4])),
             c = 1:2
@@ -173,31 +172,23 @@ end
             outgoing = (normals[k+1], tangents[k+1]...)
             heat = M * (sum(abs2, incoming) - sum(abs2, outgoing)) / 2
             impulse = map((u, v) -> M * (u - v), incoming, outgoing)
-            push!(heats, heat)
-            push!(impulses, impulse)
-            @test entry.contact.side === sides[k]
-            @test entry.contact.elapsed == closed[k]
-            @test entry.ordinal == k
-            @test entry.incoming == incoming
-            @test entry.ideal_outgoing == outgoing
-            if k == 3
-                @test entry.stored_outgoing == outgoing
-            else
-                @test entry.stored_outgoing === nothing
-            end
+            push!(heats, heat), push!(impulses, impulse)
+            @test (entry.contact.side, entry.contact.elapsed, entry.ordinal) ==
+                  (sides[k], closed[k], k)
+            @test (entry.incoming, entry.ideal_outgoing, entry.wall_impulse) ==
+                  (incoming, outgoing, impulse)
+            # Only the final contact's outgoing velocity is stored.
+            @test entry.stored_outgoing == (k == 3 ? outgoing : nothing)
             @test entry.wall_heat == heat >= 0
-            @test entry.wall_impulse == impulse
-            @test entry.velocity_rounding_work == 0
             @test entry.contact.wall_momentum == impulse[1]
-            @test entry.contact.position_rounding == 0
+            @test entry.velocity_rounding_work == entry.contact.position_rounding == 0
         end
         # The smooth right plate receives only the normal impulse 48M.
         @test heats[2] == 0 && impulses[2] == (48M, zero(Q), zero(Q))
         @test wall.wall_heat == (heats[1] + heats[3], zero(Q))
         @test wall.wall_vector_impulse == (map(+, impulses[1], impulses[3]), impulses[2])
         @test wall.wall_momentum == (-96M, 48M)
-        @test wall.velocity_rounding_work == (zero(Q), zero(Q))
-        @test wall.wall_work == (zero(Q), zero(Q))
+        @test wall.velocity_rounding_work == wall.wall_work == (zero(Q), zero(Q))
         # A zero-charge marker keeps its drift through both kicks, so the
         # summed wall heat is exactly the measured kinetic loss.
         @test wall.represented_kinetic_loss == heats[1] + heats[3] == before - kinetic(ps)
@@ -212,136 +203,129 @@ end
 end
 
 @testset "Rough plate changes the transverse current of later legs" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T, rough(1 // 2); q = T(1 // 4))
-        step!(st, ps, T(TANGENTIAL_DT))
-        legs = yee_electromagnetic_diagnostics(st, ps).specular_wall.legs
-        @test length(legs) == 4
-        t0 = (Q(OPENING[3]), Q(OPENING[4]))
-        expected_tangents = (t0, t0 ./ 2, t0 ./ 2, t0 ./ 4)
-        for (k, leg) in enumerate(legs)
-            @test Q.(leg.velocity[2:3]) == expected_tangents[k]
-            @test leg.start + (leg.closed - leg.opened) * leg.velocity[1] == leg.ideal_finish
-            if k < 4
-                @test leg.ideal_finish == leg.deposited_finish
-                @test leg.ideal_finish == (isodd(k) ? 0 : 1)
-                @test legs[k+1].start == leg.ideal_finish
-                @test legs[k+1].opened == leg.closed
-                @test legs[k+1].velocity[1] == -leg.velocity[1]
-            else
-                @test leg.closed == TANGENTIAL_DT
-            end
+    T = Float64
+    st, ps = fixture(T, rough(1 // 2); q = T(1 // 4))
+    step!(st, ps, T(TANGENTIAL_DT))
+    legs = yee_electromagnetic_diagnostics(st, ps).specular_wall.legs
+    @test length(legs) == 4
+    t0 = (Q(OPENING[3]), Q(OPENING[4]))
+    expected_tangents = (t0, t0 ./ 2, t0 ./ 2, t0 ./ 4)
+    @test [Q.(leg.velocity[2:3]) for leg in legs] == collect(expected_tangents)
+    @test all(l -> l.start + (l.closed - l.opened) * l.velocity[1] == l.ideal_finish, legs)
+    @test [(l.ideal_finish, l.deposited_finish) for l in legs[1:3]] ==
+          [(Q(w), Q(w)) for w in (0, 1, 0)]
+    @test legs[1].start == OPENING[1] && legs[4].closed == TANGENTIAL_DT
+    # Legs chain: each starts at the previous finish and close time, normal velocity reversed.
+    @test legs[1].opened == 0
+    for k = 1:3
+        @test (legs[k+1].start, legs[k+1].opened) == (legs[k].ideal_finish, legs[k].closed)
+        @test legs[k+1].velocity[1] == -legs[k].velocity[1]
+    end
+    g, a = st.g, st.shape.half_width
+    weight = Q(ps.q) * Q(ps.weight[1]) / Q(g.dx[1])
+    for c = 2:3
+        @test iszero(st.last_impulse[c][1]) && iszero(st.last_impulse[c][end])
+        exact = zeros(Q, g.n[1] + 1)
+        for leg in legs
+            nodes = pathnodes(leg.start, leg.deposited_finish, g, a)
+            exact .+= weight * (leg.closed - leg.opened) * leg.velocity[c] .* nodes
         end
-        @test legs[1].opened == 0 && legs[1].start == OPENING[1]
-        g, a = st.g, st.shape.half_width
-        weight = Q(ps.q) * Q(ps.weight[1]) / Q(g.dx[1])
-        for c = 2:3
-            @test iszero(st.last_impulse[c][1]) && iszero(st.last_impulse[c][end])
-            exact = zeros(Q, g.n[1] + 1)
-            for leg in legs
-                nodes = pathnodes(leg.start, leg.deposited_finish, g, a)
-                exact .+= weight * (leg.closed - leg.opened) * leg.velocity[c] .* nodes
-            end
-            for j = 2:g.n[1]
-                @test O.rounded(st.last_impulse[c][j], exact[j])
-            end
-            @test any(!iszero, st.last_impulse[c])
+        for j = 2:g.n[1]
+            @test O.rounded(st.last_impulse[c][j], exact[j])
         end
+        @test any(!iszero, st.last_impulse[c])
     end
 end
 
 @testset "Contact budget rejection leaves the rough state unchanged" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T, rough(1 // 2); contacts = 2)
-        before = snapshot(st, ps)
-        @test_throws ArgumentError step!(st, ps, T(TANGENTIAL_DT))
-        @test isequal(snapshot(st, ps), before)
-        @test st._specular.history[] === nothing
-    end
+    T = Float64
+    st, ps = fixture(T, rough(1 // 2); contacts = 2)
+    before = snapshot(st, ps)
+    @test_throws ArgumentError step!(st, ps, T(TANGENTIAL_DT))
+    @test isequal(snapshot(st, ps), before)
+    @test st._specular.history[] === nothing
 end
 
 @testset "Schema 16 checkpoint, archive and continuation" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T, rough(1 // 2))
-        step!(st, ps, T(TANGENTIAL_DT))
-        mktempdir() do dir
-            path, archive = joinpath(dir, "rough.bin"), joinpath(dir, "rough_archive.bin")
-            save_checkpoint(path, st, ps)
-            archive_run(archive, st, ps; rng_seed = 5)
-            saved = deserialize(path)
-            @test saved.integrator === :yee_electromagnetic_pic && saved.schema_version === 16
-            @test saved.event_policy === :stationary_mixed_tangential_restitution_bounded_reflection
-            @test saved.mixed_wall.laws ===
-                  ((law = :restitution, coefficient = one(T), tangential = T(1 // 2)), :specular)
-            @test saved.mixed_wall.seed === nothing
-            state = load_archive(archive).state
-            @test isequal(without_history(saved), without_history(state))
-            @test isequal(
-                receipt_values(saved.specular_history),
-                receipt_values(state.specular_history),
-            )
-            @test saved.specular_history isa H._YeeEMMixedReflectionReceipt{T}
+    T = Float64
+    st, ps = fixture(T, rough(1 // 2))
+    step!(st, ps, T(TANGENTIAL_DT))
+    mktempdir() do dir
+        path, archive = joinpath(dir, "rough.bin"), joinpath(dir, "rough_archive.bin")
+        save_checkpoint(path, st, ps)
+        archive_run(archive, st, ps; rng_seed = 5)
+        saved = deserialize(path)
+        @test saved.integrator === :yee_electromagnetic_pic && saved.schema_version === 16
+        @test saved.event_policy === :stationary_mixed_tangential_restitution_bounded_reflection
+        @test saved.mixed_wall.laws ===
+              ((law = :restitution, coefficient = one(T), tangential = T(1 // 2)), :specular)
+        @test saved.mixed_wall.seed === nothing
+        state = load_archive(archive).state
+        @test isequal(without_history(saved), without_history(state))
+        @test isequal(
+            receipt_values(saved.specular_history),
+            receipt_values(state.specular_history),
+        )
+        @test saved.specular_history isa H._YeeEMMixedReflectionReceipt{T}
 
-            restored, other = fixture(T, rough(1 // 2))
-            load_checkpoint!(restored, other, path)
-            @test isequal(snapshot(restored, other), snapshot(st, ps))
-            @test isequal(
-                yee_electromagnetic_diagnostics(restored, other).specular_wall,
-                yee_electromagnetic_diagnostics(st, ps).specular_wall,
-            )
-            archived, archived_ps = fixture(T, rough(1 // 2))
-            load_archive!(archived, archived_ps, archive)
-            @test isequal(snapshot(archived, archived_ps), snapshot(st, ps))
+        restored, other = fixture(T, rough(1 // 2))
+        load_checkpoint!(restored, other, path)
+        @test isequal(snapshot(restored, other), snapshot(st, ps))
+        @test isequal(
+            yee_electromagnetic_diagnostics(restored, other).specular_wall,
+            yee_electromagnetic_diagnostics(st, ps).specular_wall,
+        )
+        archived, archived_ps = fixture(T, rough(1 // 2))
+        load_archive!(archived, archived_ps, archive)
+        @test isequal(snapshot(archived, archived_ps), snapshot(st, ps))
 
-            laws = saved.mixed_wall.laws
-            tampered(left) =
-                merge(saved, (mixed_wall = merge(saved.mixed_wall, (laws = (left, laws[2]),)),))
-            for bad in (
-                tampered(merge(laws[1], (tangential = T(1 // 4),))),
-                tampered((law = :restitution, coefficient = laws[1].coefficient)),
-                tampered(:specular),
-                merge(saved, (schema_version = 13,)),
-                merge(saved, (event_policy = :stationary_mixed_bounded_reflection,)),
-            )
-                target, target_ps = fixture(T, rough(1 // 2))
-                before = snapshot(target, target_ps)
-                @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, bad)
-                @test isequal(snapshot(target, target_ps), before)
-            end
-            # A rough checkpoint cannot enter a smooth or differently rough model.
-            for law in (rough(1), rough(1 // 4))
-                target, target_ps = fixture(T, law)
-                before = snapshot(target, target_ps)
-                @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, saved)
-                @test isequal(snapshot(target, target_ps), before)
-            end
-
-            # The next step reflects right, left (rough), right and closes at 1/4.
-            step!(st, ps, T(TANGENTIAL_DT))
-            step!(restored, other, T(TANGENTIAL_DT))
-            @test isequal(snapshot(restored, other), snapshot(st, ps))
-            @test Q(ps.x[1][1]) == 1 // 4
-            @test (Q(ps.v[1][1]), Q(ps.v[2][1]), Q(ps.v[3][1])) == (-24, 3 // 64, -5 // 128)
-            sides = [e.contact.side for e in st._specular.history[].contacts]
-            @test sides == [:right, :left, :right]
+        laws = saved.mixed_wall.laws
+        tampered(left) =
+            merge(saved, (mixed_wall = merge(saved.mixed_wall, (laws = (left, laws[2]),)),))
+        for bad in (
+            tampered(merge(laws[1], (tangential = T(1 // 4),))),
+            tampered((law = :restitution, coefficient = laws[1].coefficient)),
+            tampered(:specular),
+            merge(saved, (schema_version = 13,)),
+            merge(saved, (event_policy = :stationary_mixed_bounded_reflection,)),
+        )
+            target, target_ps = fixture(T, rough(1 // 2))
+            before = snapshot(target, target_ps)
+            @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, bad)
+            @test isequal(snapshot(target, target_ps), before)
         end
+        # A rough checkpoint cannot enter a smooth or differently rough model.
+        for law in (rough(1), rough(1 // 4))
+            target, target_ps = fixture(T, law)
+            before = snapshot(target, target_ps)
+            @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, saved)
+            @test isequal(snapshot(target, target_ps), before)
+        end
+
+        # The next step reflects right, left (rough), right and closes at 1/4.
+        step!(st, ps, T(TANGENTIAL_DT))
+        step!(restored, other, T(TANGENTIAL_DT))
+        @test isequal(snapshot(restored, other), snapshot(st, ps))
+        @test Q(ps.x[1][1]) == 1 // 4
+        @test (Q(ps.v[1][1]), Q(ps.v[2][1]), Q(ps.v[3][1])) == (-24, 3 // 64, -5 // 128)
+        sides = [e.contact.side for e in st._specular.history[].contacts]
+        @test sides == [:right, :left, :right]
     end
 end
 
 @testset "Unit tangential coefficient keeps schema 13 and smooth tangents" begin
-    for T in (Float32, Float64)
-        st, ps = fixture(T, rough(1))
-        step!(st, ps, T(TANGENTIAL_DT))
-        saved = H._checkpoint_state(st, ps)
-        @test saved.schema_version === 13
-        @test saved.event_policy === :stationary_mixed_bounded_reflection
-        @test (Q(ps.v[1][1]), Q(ps.v[2][1]), Q(ps.v[3][1])) == (24, OPENING[3], OPENING[4])
-        @test yee_electromagnetic_diagnostics(st, ps).specular_wall.wall_heat == (zero(Q), zero(Q))
-        restored, other = fixture(T, :specular)
-        H._restore_checkpoint_state!(restored, other, saved)
-        @test isequal(snapshot(restored, other), snapshot(st, ps))
-        target, target_ps = fixture(T, rough(1 // 2))
-        @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, saved)
-    end
+    T = Float64
+    st, ps = fixture(T, rough(1))
+    step!(st, ps, T(TANGENTIAL_DT))
+    saved = H._checkpoint_state(st, ps)
+    @test saved.schema_version === 13
+    @test saved.event_policy === :stationary_mixed_bounded_reflection
+    @test (Q(ps.v[1][1]), Q(ps.v[2][1]), Q(ps.v[3][1])) == (24, OPENING[3], OPENING[4])
+    @test yee_electromagnetic_diagnostics(st, ps).specular_wall.wall_heat == (zero(Q), zero(Q))
+    restored, other = fixture(T, :specular)
+    H._restore_checkpoint_state!(restored, other, saved)
+    @test isequal(snapshot(restored, other), snapshot(st, ps))
+    target, target_ps = fixture(T, rough(1 // 2))
+    @test_throws ArgumentError H._restore_checkpoint_state!(target, target_ps, saved)
 end
 end

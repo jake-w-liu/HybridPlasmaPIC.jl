@@ -19,9 +19,7 @@ function profile(::Type{T}, D, n, species_count, collection) where {T}
     grid = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> T(8), D))
     parts = ntuple(s -> ParticleSet{D,T}(n; m = T(s), q = T(s)), species_count)
     for (s, ps) in enumerate(parts)
-        for x in ps.x
-            fill!(x, T(0.25))
-        end
+        foreach(x -> fill!(x, T(0.25)), ps.x)
         for c = 1:3, p = 1:n
             ps.v[c][p] = T(s + c + mod(p, 11)) / 4
         end
@@ -33,14 +31,14 @@ function profile(::Type{T}, D, n, species_count, collection) where {T}
         call!(species, grid, workspace, rng)
     end
     samples = ntuple(_ -> allocation_call(species, grid, workspace, rng), 3)
-    @info "local allocation profile" T D n species_count collection samples
     @test all(iszero, samples)
 end
 @testset "Warmed reusable local collision allocations" begin
+    # Empty and populated cells, single and multiple species, both containers.
     for T in (Float32, Float64),
-        D = 1:3,
-        n in (0, 16, 4096),
-        s in (1, 2, 4),
+        D in (1, 3),
+        n in (0, 4096),
+        s in (1, 4),
         collection in (:tuple, :vector)
 
         profile(T, D, n, s, collection)

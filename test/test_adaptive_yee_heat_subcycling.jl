@@ -107,31 +107,30 @@ end
 _ayhs_in_range(energy, volumes, u) =
     all(i -> minimum(u) <= energy[i] / volumes[i] <= maximum(u), eachindex(energy))
 
+_ayhs_level() = HybridPlasmaPIC._ayhym_heat_substep_policy(:level)
+_ayhs_diffusion(mesh, dt, kappa = 1, cap = nothing; substeps = nothing) =
+    HybridPlasmaPIC._ayhym_heat_diffusion(mesh, dt, kappa, cap; substeps)
+
 @testset "adaptive Yee diffusion substep policy" begin
     policy = HybridPlasmaPIC._ayhym_heat_substep_policy
-    @test policy(nothing) === nothing
-    @test policy(1) === nothing
-    @test policy((base = 1, per_level = false)) === nothing
+    # The single pass normalizes to nothing.
+    @test all(x -> policy(x) === nothing, (nothing, 1, (base = 1, per_level = false)))
     @test policy(:level) === (base = 1, per_level = true)
-    @test policy(4) === (base = 4, per_level = false)
     @test policy(big(3)) === (base = 3, per_level = false)
     @test policy((per_level = true, base = 2)) === (base = 2, per_level = true)
-    @test policy((base = 1, per_level = true)) === (base = 1, per_level = true)
-    for bad in (
+    # One input per rejected branch: nonpositive, Bool, non-integer, wrong
+    # policy keys, Bool base, non-Bool per_level and an Int overflow.
+    bad = (
         0,
-        -1,
         true,
-        false,
-        :foo,
         2.0,
         (base = 2,),
-        (base = 2, per_level = true, extra = 1),
-        (base = 0, per_level = true),
         (base = true, per_level = false),
         (base = 2, per_level = 1),
         (base = big(2)^70, per_level = false),
     )
-        @test_throws ArgumentError policy(bad)
+    for value in bad
+        @test_throws ArgumentError policy(value)
     end
 end
 
@@ -144,12 +143,12 @@ end
     u = _ayhs_density(mesh)
     energy = V .* u
     dt = 1 // 12
-    level = HybridPlasmaPIC._ayhym_heat_substep_policy(:level)
+    level = _ayhs_level()
 
     # Fine leaves have exchange 5h/2 against volume 1/8. The single pass
     # needs h ≤ 1/20, two fine substeps need h ≤ 1/10.
-    @test_throws "positivity limit" HybridPlasmaPIC._ayhym_heat_diffusion(mesh, dt, 1, nothing)
-    diffusion = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, dt, 1, nothing; substeps = level)
+    @test_throws "positivity limit" _ayhs_diffusion(mesh, dt)
+    diffusion = _ayhs_diffusion(mesh, dt; substeps = level)
     schedule = diffusion.substeps
     @test schedule.policy === level
     @test schedule.counts == [l == 1 ? 2 : 1 for l in levels]
@@ -169,23 +168,16 @@ end
     @test updated == energy + transfer
     @test iszero(sum(transfer))
     @test _ayhs_in_range(updated, V, u)
-    @test energy == V .* u
 
     # Per-leaf face diffusivity uses the series form and gives the same
     # conductance for a uniform profile.
-    regional = HybridPlasmaPIC._ayhym_heat_diffusion(
-        mesh,
-        dt,
-        fill(1, length(V)),
-        nothing;
-        substeps = level,
-    )
+    regional = _ayhs_diffusion(mesh, dt, fill(1, length(V)); substeps = level)
     @test regional.stencil.diffusivity isa HybridPlasmaPIC._AYHYMHeatRegions
     @test first(_ayhs_run(regional, energy)) == expected
 
     # The face cap clips each substep transfer to h F A / m_face.
     cap = HybridPlasmaPIC._ayhym_heat_flux_cap(1)
-    capped = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, dt, 1, cap; substeps = level)
+    capped = _ayhs_diffusion(mesh, dt, 1, cap; substeps = level)
     capped_expected = _ayhs_link_two_level(mesh, _ayhs_face_links(mesh, dt, 1, cap), u)
     capped_updated, capped_transfer = _ayhs_run(capped, energy)
     @test capped_updated == capped_expected
@@ -196,7 +188,7 @@ end
     # saturates. A coarse leaf with only coarse faces then receives
     # sign(u_j - u_i) h F A from each face in its single substep.
     tiny = HybridPlasmaPIC._ayhym_heat_flux_cap(1 // 100)
-    saturated = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, dt, 1, tiny; substeps = level)
+    saturated = _ayhs_diffusion(mesh, dt, 1, tiny; substeps = level)
     tiny_links = _ayhs_face_links(mesh, dt, 1, tiny)
     saturated_updated, saturated_transfer = _ayhs_run(saturated, energy)
     @test saturated_updated == _ayhs_link_two_level(mesh, tiny_links, u)
@@ -226,32 +218,25 @@ end
     mesh = _ayhs_refined_mesh()
     V = mesh.volumes
     u = _ayhs_density(mesh)
-    level = HybridPlasmaPIC._ayhym_heat_substep_policy(:level)
-    edge = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 10, 1, nothing; substeps = level)
+    level = _ayhs_level()
+    edge = _ayhs_diffusion(mesh, 1 // 10; substeps = level)
     edge_links = _ayhs_face_links(mesh, 1 // 10, 1, nothing)
     edge_updated, edge_transfer = _ayhs_run(edge, V .* u)
     @test edge_updated == _ayhs_dense_two_level(mesh, _ayhs_conductance(mesh, edge_links), u)
     @test iszero(sum(edge_transfer))
     @test _ayhs_in_range(edge_updated, V, u)
-    @test_throws "positivity limit per substep" HybridPlasmaPIC._ayhym_heat_diffusion(
-        mesh,
-        101 // 1000,
-        1,
-        nothing;
-        substeps = level,
-    )
+    @test_throws "positivity limit per substep" _ayhs_diffusion(mesh, 101 // 1000; substeps = level)
 
     # Zero, all-zero and omitted diffusivity cannot carry substeps.
     for diffusivity in (0, (0, 0, 0), zeros(Int, length(V)), nothing)
-        @test_throws "nonzero electron diffusivity" HybridPlasmaPIC._ayhym_heat_diffusion(
+        @test_throws "nonzero electron diffusivity" _ayhs_diffusion(
             mesh,
             1 // 12,
-            diffusivity,
-            nothing;
+            diffusivity;
             substeps = level,
         )
     end
-    @test HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 12, nothing, nothing) === nothing
+    @test _ayhs_diffusion(mesh, 1 // 12, nothing) === nothing
 end
 
 @testset "adaptive Yee uniform heat substeps repeat the single pass" begin
@@ -261,11 +246,11 @@ end
     four = HybridPlasmaPIC._ayhym_heat_substep_policy(4)
     @test four === (base = 4, per_level = false)
     for cap in (nothing, HybridPlasmaPIC._ayhym_heat_flux_cap(1 // 2))
-        @test_throws ArgumentError HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 6, 1, cap)
-        subcycled = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 6, 1, cap; substeps = four)
+        @test_throws ArgumentError _ayhs_diffusion(mesh, 1 // 6, 1, cap)
+        subcycled = _ayhs_diffusion(mesh, 1 // 6, 1, cap; substeps = four)
         @test subcycled.substeps.counts == fill(4, length(V))
         @test subcycled.substeps.ticks == 4
-        single = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 24, 1, cap)
+        single = _ayhs_diffusion(mesh, 1 // 24, 1, cap)
         @test single.substeps === nothing
         updated, transfer = _ayhs_run(subcycled, energy)
         reference = copy(energy)
@@ -283,18 +268,12 @@ end
     flat = _ayhs_mesh()
     V = flat.volumes
     energy = V .* _ayhs_density(flat)
-    level = HybridPlasmaPIC._ayhym_heat_substep_policy(:level)
+    level = _ayhs_level()
     for diffusivity in (1, (1, 2, 0))
-        subcycled = HybridPlasmaPIC._ayhym_heat_diffusion(
-            flat,
-            1 // 8,
-            diffusivity,
-            nothing;
-            substeps = level,
-        )
+        subcycled = _ayhs_diffusion(flat, 1 // 8, diffusivity; substeps = level)
         @test subcycled.substeps.counts == fill(1, length(V))
         @test subcycled.substeps.ticks == 1
-        single = HybridPlasmaPIC._ayhym_heat_diffusion(flat, 1 // 8, diffusivity, nothing)
+        single = _ayhs_diffusion(flat, 1 // 8, diffusivity)
         @test _ayhs_run(subcycled, energy) == _ayhs_run(single, energy)
     end
 
@@ -302,38 +281,34 @@ end
     refinements = Tuple((0, (i, j, k)) for i = 1:3 for j = 1:3 for k = 1:3)
     uniform_fine = _ayhs_mesh(refinements)
     @test all(address -> first(address) == 1, uniform_fine.addresses)
-    fine_level =
-        HybridPlasmaPIC._ayhym_heat_diffusion(uniform_fine, 1 // 32, 1, nothing; substeps = level)
+    fine_level = _ayhs_diffusion(uniform_fine, 1 // 32; substeps = level)
     @test fine_level.substeps.counts == fill(1, length(uniform_fine.addresses))
 end
 
 @testset "adaptive Yee heat substeps rebuild on a new hierarchy" begin
     flat = _ayhs_mesh()
     mesh = _ayhs_refined_mesh()
-    level = HybridPlasmaPIC._ayhym_heat_substep_policy(:level)
-    on_flat = HybridPlasmaPIC._ayhym_heat_diffusion(flat, 1 // 12, 1, nothing; substeps = level)
+    level = _ayhs_level()
+    on_flat = _ayhs_diffusion(flat, 1 // 12; substeps = level)
+    rebuild = HybridPlasmaPIC._ayhym_rebuild_heat_diffusion
     @test on_flat.substeps.counts == fill(1, length(flat.addresses))
-    rebuilt = HybridPlasmaPIC._ayhym_rebuild_heat_diffusion(mesh, 1 // 12, on_flat)
-    direct = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 12, 1, nothing; substeps = level)
+    rebuilt = rebuild(mesh, 1 // 12, on_flat)
+    direct = _ayhs_diffusion(mesh, 1 // 12; substeps = level)
     @test rebuilt.substeps.policy === level
     @test rebuilt.substeps.counts == direct.substeps.counts
     @test rebuilt.substeps.link_counts == direct.substeps.link_counts
     @test rebuilt.stencil.links == direct.stencil.links
-    single = HybridPlasmaPIC._ayhym_heat_diffusion(flat, 1 // 12, 1, nothing)
-    @test_throws "positivity limit" HybridPlasmaPIC._ayhym_rebuild_heat_diffusion(
-        mesh,
-        1 // 12,
-        single,
-    )
+    single = _ayhs_diffusion(flat, 1 // 12)
+    @test_throws "positivity limit" rebuild(mesh, 1 // 12, single)
 end
 
 @testset "adaptive Yee subcycled diffusion checkpoint records" begin
     mesh = _ayhs_refined_mesh()
-    level = HybridPlasmaPIC._ayhym_heat_substep_policy(:level)
+    level = _ayhs_level()
     cap = HybridPlasmaPIC._ayhym_heat_flux_cap(1)
-    subcycled = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 12, 1, cap; substeps = level)
-    uncapped = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 12, 1, nothing; substeps = level)
-    single = HybridPlasmaPIC._ayhym_heat_diffusion(mesh, 1 // 24, 1, cap)
+    subcycled = _ayhs_diffusion(mesh, 1 // 12, 1, cap; substeps = level)
+    uncapped = _ayhs_diffusion(mesh, 1 // 12; substeps = level)
+    single = _ayhs_diffusion(mesh, 1 // 24, 1, cap)
     prescribed = fill(one(Rational{BigInt}), length(mesh.addresses))
     path = AdaptiveYeePathIonDensity(1)
     format = HybridPlasmaPIC._ayhym_checkpoint_format

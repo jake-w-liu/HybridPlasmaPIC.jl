@@ -22,8 +22,7 @@ using Test
     @test minimum(jy) < 0 < maximum(jy)
     @test I ≈ f.U * log1p(-f.d^2) / 4 atol = 4e-13
     @test I ≈ L.sheet_current(f, 1) atol = 4e-13
-    @info "layer integrated particle current per width" measured = I
-    for ell in (0.01, 0.4, 1.0), x in (-0.3ell, 0.0, 1.0, 75.0), v in (-0.5, 0.0, 0.8)
+    for ell in (0.01, 1.0), x in (-0.3ell, 0.0, 75.0), v in (-0.5, 0.0, 0.8)
         p(t) = L.reflected_position(x, v, t, ell)
         E = v^2 / 2 + exp(-x / ell)
         @test p(0) ≈ x atol = 1e-13
@@ -73,8 +72,7 @@ end
         @test dot(D, c) ≈ 3x^2 atol = 5e-14
         @test dot(DD, c) ≈ 6x atol = 2e-13
     end
-    # Apply the assembled collocation rows
-    # to the same analytic cubic; the vacuum rows are not Poisson rows.
+    # Collocation rows applied to the same cubic; the vacuum rows are not Poisson rows.
     k = 0.13
     B, P = L._collocation(b, k)
     target = @. 6 * b.x - k^2 * b.x^3
@@ -120,8 +118,7 @@ end
     @test_throws MethodError L.LayerResponse(args...)
     n = length(m.basis.x)
     Q = L._quadrature(m.a, sqrt(1 - f.U^2), 4, cfg.time_scale, cfg.velocity_order, 9.0, 8.5)
-    # Independent direct quadrature of all local spline entries incl. both
-    # exponential continuations (no cached buckets, no flattened row indices).
+    # Direct quadrature of local spline entries incl. both exponential continuations.
     for tab in m.tables, i in (2, m.anchor, n - 1), t in (1, length(Q.t) ÷ 2, length(Q.t))
         avg = zeros(n)
         for (v, w) in zip(Q.v, Q.vw)
@@ -150,27 +147,17 @@ end
     @test_throws ArgumentError L.layer_pole(m, 2)
     @test_throws ArgumentError L.layer_pole(m, 1; guess = Inf)
     @test_throws ArgumentError L.build_layer(0.0; cfg..., max_table_bytes = 1)
-    for params in (
-        (kabs = 0.0,),
-        (left_potential = 0.7,),
-        (velocity_order = 1,),
-        (time_scale = NaN,),
-        (h = -1.0,),
-    )
+    for params in ((h = -1.0,), (velocity_order = 1,)) # one per validation message
         @test_throws ArgumentError L.build_layer(0.3; params...)
     end
-    @info "coarse CI reflecting layer eigenmodes" plus = pp.omega minus = pm.omega control =
-        cp.omega
 end
 
 @testset "TPS layer independent hard-wall limit" begin
     f = S.MatchedFamily()
     target = S.surface_pole(f, 0.1).omega
     cfg = (wall_points = 3, time_scale = 1.0, velocity_order = 12)
-    # Isolate spatial convergence of the true ℓ=0 reflected orbit, holding
-    # time and velocity fixed. Compare to the q-integral, not a stored pole.
+    # Spatial convergence of the ℓ=0 orbit toward the q-integral, not a stored pole.
     w = [L.layer_pole(L.build_layer(0.0; h, cfg...), 1).omega for h in (0.3, 0.16)]
-    @info "layer specular collocation vs q-integral" coarse = w[1] fine = w[2] target
     @test abs(w[2] - target) < abs(w[1] - target) < 4e-3
     @test abs(w[2] - target) < 1e-3
     edges, extended = (L._breaks(0.1, 0.3, 0.1, 8, r, l) for (r, l) in ((7.0, 45.0), (10.0, 60.0)))

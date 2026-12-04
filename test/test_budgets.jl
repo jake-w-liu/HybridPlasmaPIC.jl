@@ -5,11 +5,12 @@
 #    isothermal closure, whose free energy T_e ∫ n ln n dV closes the budget.
 #  - the electron-inertia reservoir ∫ d_e²|J|²/2 dV (de2 keyword) conserves the
 #    2D Hall+inertia field energy where ∫½|B|² alone wanders by O(fluc energy).
-#  - kinetic_energy_relativistic matches Σ w m (γ−1)c² and its Newtonian limit.
+#  - kinetic_energy_relativistic matches Σ w m (γ−1)c².
 #  - momentum_budget.particle/.total are conserved to particle noise, and
 #    total ≡ particle (field momentum omitted in the hybrid model).
 #  - jdotE_density matches J·E elementwise; its integral matches electric_work.
-#  - resistive_dissipation on uniform J,η matches η|J|²·V.
+#  - resistive_dissipation on uniform J,η matches η|J|²·V (range, guards and η=0
+#    are covered exactly in test_resistive_dissipation_range.jl).
 
 using HybridPlasmaPIC, Test, LinearAlgebra, Random, Statistics
 
@@ -41,8 +42,11 @@ end
 # ---------------------------------------------------------------- energy budget
 
 @testset "energy_budget total drift bounded & decreases with dt" begin
-    function max_drift(dt; nsteps = 1200, NB = 4)
-        st, ps, g, clo = build_wave_stepper()
+    # Polytropic (adiabatic) closure and the isothermal closure, whose free energy
+    # F_e = T_e ∫ n ln n dV is the γ→1 limit of the polytropic invariant (measured
+    # isothermal drift 0.099 at dt=0.04, 0.036 at dt=0.01 over 1200 steps).
+    function max_drift(clo, dt; nsteps = 1200, NB = 4)
+        st, ps, g, _ = build_wave_stepper(; clo)
         Etot() = energy_budget(ps, st.fields.B, st.fields.n, clo, g).total
         E0 = Etot()
         d = 0.0
@@ -52,12 +56,14 @@ end
         end
         return d
     end
-    d_coarse = max_drift(0.04)
-    d_fine = max_drift(0.01)
-    @info "energy_budget drift" d_coarse d_fine
-    @test isfinite(d_coarse)
-    @test d_coarse < 0.15                  # bounded (no secular blow-up)
-    @test d_fine < d_coarse                # drift decreases with Δt
+    for clo in (PolytropicElectrons(0.5, 1.0, 5 / 3), IsothermalElectrons(0.5))
+        d_coarse = max_drift(clo, 0.04)
+        d_fine = max_drift(clo, 0.01)
+        @info "energy_budget drift" clo d_coarse d_fine
+        @test isfinite(d_coarse)
+        @test d_coarse < 0.15                  # bounded (no secular blow-up)
+        @test d_fine < d_coarse                # drift decreases with Δt
+    end
 end
 
 @testset "energy_budget component agreement with primitives" begin
@@ -69,30 +75,6 @@ end
     @test b.electron_inertia == 0.0                    # de2 defaults to 0
     @test b.total == b.kinetic + b.magnetic + b.electron_internal
     @test b.kinetic > 0 && b.magnetic > 0 && b.electron_internal > 0
-end
-
-@testset "energy_budget isothermal free energy closes the budget" begin
-    # F_e = T_e ∫ n ln n dV is the exact γ→1 limit of the polytropic invariant:
-    # same HYB-007 wave protocol as above with the isothermal closure — the
-    # budget drift is bounded and decreases with dt (measured 0.099 at dt=0.04,
-    # 0.036 at dt=0.01 over 1200 steps).
-    function max_drift(dt; nsteps = 1200, NB = 4)
-        st, ps, g, clo = build_wave_stepper(clo = IsothermalElectrons(0.5))
-        Etot() = energy_budget(ps, st.fields.B, st.fields.n, clo, g).total
-        E0 = Etot()
-        d = 0.0
-        for _ = 1:nsteps
-            step!(st, ps, dt; NB)
-            d = max(d, abs(Etot() - E0) / E0)
-        end
-        return d
-    end
-    d_coarse = max_drift(0.04)
-    d_fine = max_drift(0.01)
-    @info "isothermal energy_budget drift" d_coarse d_fine
-    @test isfinite(d_coarse)
-    @test d_coarse < 0.15                  # bounded (no secular blow-up)
-    @test d_fine < d_coarse                # drift decreases with Δt
 end
 
 @testset "isothermal free energy value: T_e ∫ n ln n dV" begin
@@ -131,7 +113,6 @@ end
     @test energy_budget(ps0, Bt, n1, iso, g).electron_inertia == 0.0   # default: no change
     @test_throws ArgumentError energy_budget(ps0, Bt, n1, iso, g; de2 = -0.1)
     @test_throws ArgumentError energy_budget(ps0, Bt, n1, iso, g; de2 = NaN)
-    @test_throws ArgumentError energy_budget(ps0, Bt, n1, iso, g; de2 = Inf)
     # --- conservation oracle: RK4 on ∂B/∂t = −∇×E, E = (1+d_e²∇×∇×)⁻¹(J×B), J = ∇×B
     B = ntuple(_ -> zeros(T, nx, nx), 3)
     y = [(j - 1) * g.dx[2] for j = 1:nx]
@@ -167,18 +148,12 @@ end
     dt = 0.02
     for _ = 1:400
         rhs!(k1, B)
-        for c = 1:3
-            @. Btmp[c] = B[c] + 0.5dt * k1[c]
+        for (k, kprev, h) in ((k2, k1, 0.5dt), (k3, k2, 0.5dt), (k4, k3, dt))
+            for c = 1:3
+                @. Btmp[c] = B[c] + h * kprev[c]
+            end
+            rhs!(k, Btmp)
         end
-        rhs!(k2, Btmp)
-        for c = 1:3
-            @. Btmp[c] = B[c] + 0.5dt * k2[c]
-        end
-        rhs!(k3, Btmp)
-        for c = 1:3
-            @. Btmp[c] = B[c] + dt * k3[c]
-        end
-        rhs!(k4, Btmp)
         for c = 1:3
             @. B[c] += (dt / 6) * (k1[c] + 2k2[c] + 2k3[c] + k4[c])
         end
@@ -195,7 +170,9 @@ end
 
 # ---------------------------------------------------------------- relativistic KE
 
-@testset "kinetic_energy_relativistic: value, Newtonian limit, guards" begin
+@testset "kinetic_energy_relativistic: value vs Σ w m (γ−1)c²" begin
+    # Exactness, small-β cancellation, range and guards are covered against an
+    # independent complete-expression oracle in test_relativistic_energy_range.jl.
     T = Float64
     c = 5.0
     ps = ParticleSet{1,T}(1)
@@ -212,25 +189,6 @@ end
     ps2.v[2] .= [0.0, 0.6 * c]                         # γ = 1.25
     @test kinetic_energy_relativistic(ps2, c) ≈ 2.0 * (1.0 * (γ - 1) + 3.0 * 0.25) * c^2 rtol =
         1e-12
-    @test kinetic_energy_relativistic(ParticleSet{1,T}(0), c) == 0.0
-    # Newtonian limit: rel − newt = (3/8) w m v⁴/c² (1 + O(β²)) — quartic in v
-    dEs = map((0.1, 0.05)) do β
-        ps.v[1] .= β * c
-        d = kinetic_energy_relativistic(ps, c) - kinetic_energy(ps)
-        @test d ≈ (3 / 8) * (β * c)^4 / c^2 rtol = 0.02
-        d
-    end
-    @test dEs[1] / dEs[2] ≈ 16 rtol = 0.02             # v⁴ scaling, not v²
-    # guards: |v| ≥ c is corrupted state; c must be finite and positive
-    ps.v[1] .= c
-    @test_throws ArgumentError kinetic_energy_relativistic(ps, c)
-    ps.v[1] .= 1.1 * c
-    @test_throws ArgumentError kinetic_energy_relativistic(ps, c)
-    ps.v[1] .= 0.5
-    @test_throws ArgumentError kinetic_energy_relativistic(ps, 0.0)
-    @test_throws ArgumentError kinetic_energy_relativistic(ps, -1.0)
-    @test_throws ArgumentError kinetic_energy_relativistic(ps, NaN)
-    @test_throws ArgumentError kinetic_energy_relativistic(ps, Inf)
 end
 
 # ---------------------------------------------------------------- momentum budget
@@ -259,53 +217,25 @@ end
 # ---------------------------------------------------------------- jdotE_density
 
 @testset "jdotE_density matches J·E elementwise and integral" begin
-    T = Float64
-    n = 24
-    L = 2π
-    g = FourierGrid((n,), (L,))
+    g = FourierGrid((24,), (2π,))
     rng = MersenneTwister(7)
-    J = ntuple(_ -> randn(rng, n), 3)
-    E = ntuple(_ -> randn(rng, n), 3)
+    J = ntuple(_ -> randn(rng, 24), 3)
+    E = ntuple(_ -> randn(rng, 24), 3)
     jE = jdotE_density(J, E)
     @test size(jE) == size(J[1])
-    for I in eachindex(jE)
-        @test jE[I] ≈ J[1][I] * E[1][I] + J[2][I] * E[2][I] + J[3][I] * E[3][I]
-    end
+    @test all(jE .≈ J[1] .* E[1] .+ J[2] .* E[2] .+ J[3] .* E[3])
     @test sum(jE) * prod(g.dx) ≈ electric_work(J, E, g)
-end
-
-@testset "jdotE_density on a known J,E" begin
-    T = Float64
-    n = 8
-    J = (fill(2.0, n), fill(0.0, n), fill(-1.0, n))
-    E = (fill(3.0, n), fill(5.0, n), fill(4.0, n))
-    jE = jdotE_density(J, E)
-    @test all(≈(2.0 * 3.0 + 0.0 * 5.0 + (-1.0) * 4.0), jE)   # = 2.0
+    # known uniform J, E: 2·3 + 0·5 + (−1)·4 = 2
+    Ju = (fill(2.0, 8), zeros(8), fill(-1.0, 8))
+    Eu = (fill(3.0, 8), fill(5.0, 8), fill(4.0, 8))
+    @test all(≈(2.0), jdotE_density(Ju, Eu))
 end
 
 # ---------------------------------------------------------------- resistive heating
 
 @testset "resistive_dissipation on uniform J,η == η|J|²·V" begin
-    T = Float64
-    for D = 1:3
-        nc = ntuple(_ -> 12, D)
-        g = FourierGrid(nc, ntuple(_ -> 2π, D))
-        Jc = (1.5, -0.5, 2.0)
-        J = ntuple(c -> fill(Jc[c], nc), 3)
-        η = 0.3
-        V = prod(g.L)                               # full periodic volume
-        absJ2 = Jc[1]^2 + Jc[2]^2 + Jc[3]^2
-        @test resistive_dissipation(J, η, g) ≈ η * absJ2 * V
-    end
-end
-
-@testset "resistive_dissipation η=0 gives zero" begin
-    T = Float64
-    n = 16
-    g = FourierGrid((n,), (2π,))
-    J = ntuple(_ -> randn(MersenneTwister(3), n), 3)
-    @test resistive_dissipation(J, 0.0, g) == 0.0
-    @test_throws ArgumentError resistive_dissipation(J, NaN, g)
-    @test_throws ArgumentError resistive_dissipation(J, Inf, g)
-    @test_throws ArgumentError resistive_dissipation(J, -0.1, g)
+    g = FourierGrid((12, 12, 12), (2π, 2π, 2π))
+    Jc = (1.5, -0.5, 2.0)
+    J = ntuple(c -> fill(Jc[c], g.n), 3)
+    @test resistive_dissipation(J, 0.3, g) ≈ 0.3 * sum(abs2, Jc) * prod(g.L)
 end

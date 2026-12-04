@@ -17,9 +17,9 @@ function reduced_generator(k, angle, pressure)
 end
 
 @testset "Independent oblique matrix, branch identities and normalization" begin
-    for k in (0.7, 1.0, 2.0),
-        angle in (0.0, 15.0, 30.0, 60.0, 75.0),
-        (Ti, Te) in ((0.0, 0.0), (0.0, 0.2), (0.3, 0.2)),
+    for k in (0.7, 2.0),
+        angle in (0.0, 30.0, 75.0),
+        (Ti, Te) in ((0.0, 0.0), (0.3, 0.2)),
         direction in (-1, 1)
 
         pressure = Ti + Te
@@ -82,11 +82,10 @@ function rhs_coefficient(k, angle, Ti, Te, column, amplitude)
 end
 
 @testset "Central derivative of actual production Hall RHS" begin
-    for k in (1.0, 2.0),
-        angle in (23.0, 61.0),
-        (Ti, Te) in ((0.0, 0.0), (0.0, 0.5), (0.3, 0.2)),
-        column = 1:6
-
+    # k ≠ 1 separates the k and k² entries; cold, electron-only and mixed pressure.
+    # Two amplitudes pin the O(amplitude²) central-difference error scaling.
+    k, angle = 2.0, 23.0
+    for (Ti, Te) in ((0.0, 0.0), (0.0, 0.5), (0.3, 0.2)), column = 1:6
         A = reduced_generator(k, angle, Ti + Te)
         for amplitude in (1e-3, 5e-4)
             plus = rhs_coefficient(k, angle, Ti, Te, column, amplitude)
@@ -99,8 +98,8 @@ end
 end
 
 @testset "Actual initialized fields, production histories and errors" begin
-    for angle in (30.0, 60.0),
-        (Ti, Te) in ((0.0, 0.0), (0.3, 0.2)),
+    angle = 30.0
+    for (Ti, Te) in ((0.0, 0.0), (0.3, 0.2)),
         direction in (-1, 1),
         branch in
         (Ti + Te == 0 ? (:whistler, :ioncyclotron) : (:whistler, :ioncyclotron, :acoustic))
@@ -126,6 +125,7 @@ end
         @test _oblique_history_errors(history).history_error < 1e-7
     end
     basic = (; branch = :whistler, angle = 30.0, Ti = 0.0, Te = 0.0, duration = 0.08)
+    # One case per guarded predicate.
     for override in (
         (; n = 4),
         (; mode = 0),

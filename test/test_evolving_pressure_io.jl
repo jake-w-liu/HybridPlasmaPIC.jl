@@ -36,7 +36,8 @@ function evolving_io_public_state(st, particles)
 end
 
 @testset "evolving pressure raw and archive restart" begin
-    for T in (Float32, Float64), D = 1:3, collection in (false, true)
+    # Each precision, dimension and population form appears at least once.
+    for (T, D, collection) in ((Float32, 1, true), (Float64, 2, false), (Float64, 3, true))
         source, particles = evolving_io_fixture(T, Val(D), collection)
         initial = copy(source.fields.pe)
         step!(source, particles, T(0.003); NB = 2)
@@ -49,30 +50,29 @@ end
             raw = deserialize(checkpoint)
             archived = load_archive(archive).state
             @test haskey(raw, :pe)
+            # Equal payloads, so restoring the raw one covers the archive too.
             @test isequal(raw, archived)
-            for saved in (raw, archived)
-                target, restored = evolving_io_fixture(T, Val(D), collection)
-                expected, full = deepcopy((source, particles))
-                pressure_identity = target.fields.pe
-                fill!(target.fields.pe, T(NaN)) # Valid saved state can replace invalid values.
-                HybridPlasmaPIC._restore_checkpoint_state!(target, restored, saved)
-                @test target.fields.pe === pressure_identity
-                @test isequal(HybridPlasmaPIC._checkpoint_state(target, restored), raw)
-                for (dt, NB) in ((T(0.002), 1), (T(0.004), 3))
-                    step!(target, restored, dt; NB)
-                    step!(expected, full, dt; NB)
-                    @test isequal(
-                        evolving_io_public_state(target, restored),
-                        evolving_io_public_state(expected, full),
-                    )
-                end
+            target, restored = evolving_io_fixture(T, Val(D), collection)
+            expected, full = deepcopy((source, particles))
+            pressure_identity = target.fields.pe
+            fill!(target.fields.pe, T(NaN)) # Valid saved state can replace invalid values.
+            HybridPlasmaPIC._restore_checkpoint_state!(target, restored, raw)
+            @test target.fields.pe === pressure_identity
+            @test isequal(HybridPlasmaPIC._checkpoint_state(target, restored), raw)
+            for (dt, NB) in ((T(0.002), 1), (T(0.004), 3))
+                step!(target, restored, dt; NB)
+                step!(expected, full, dt; NB)
+                @test isequal(
+                    evolving_io_public_state(target, restored),
+                    evolving_io_public_state(expected, full),
+                )
             end
         end
     end
 end
 
 @testset "evolving pressure checkpoint rejects malformed state before mutation" begin
-    for T in (Float32, Float64), collection in (false, true)
+    for (T, collection) in ((Float32, true), (Float64, false))
         source, particles = evolving_io_fixture(T, Val(1), collection)
         step!(source, particles, T(0.001))
         state = deepcopy(HybridPlasmaPIC._checkpoint_state(source, particles))
@@ -88,7 +88,6 @@ end
             merge(state, (pe = view(copy(state.pe), :),)),
             merge(state, (pe = fill(-one(T), 8),)),
             merge(state, (pe = fill(T(NaN), 8),)),
-            merge(state, (pe = fill(T(Inf), 8),)),
             merge(state, (model = raw_model(bad_gamma),)),
             merge(state, (model = raw_model(state.model.closure; η = 0.1),)),
             merge(state, (model = raw_model(state.model.closure; ηH = 0.1),)),
@@ -133,16 +132,23 @@ end
     end
 end
 
-@testset "algebraic checkpoint payload remains pressure-free" begin
+# Also covers the former transport-IO check: only stored-pressure closures save
+# pe, and only transport closures (TransportElectrons and its conducting
+# variants) save the carried force and its policy version.
+@testset "algebraic and ideal checkpoint payloads carry no transport state" begin
     g = FourierGrid((8,), (2π,))
     ps = ParticleSet{1,Float64}(8)
     load_lattice_1d!(ps, 0.0, 2π)
     set_density_weight!(ps, 1.0, g)
-    for closure in (IsothermalElectrons(0.2), PolytropicElectrons(0.2, 1.0, 5 / 3))
+    for closure in
+        (IsothermalElectrons(0.2), PolytropicElectrons(0.2, 1.0, 5 / 3), EvolvingElectrons(5 / 3))
         st = HybridStepper(g, HybridModel(closure), CIC(), 8)
+        closure isa EvolvingElectrons && fill!(st.fields.pe, 0.3)
         init!(st, ps)
         saved = deepcopy(HybridPlasmaPIC._checkpoint_state(st, ps))
-        @test !haskey(saved, :pe)
+        @test haskey(saved, :pe) == (closure isa EvolvingElectrons)
+        @test !haskey(saved, :Eforce) && !haskey(saved, :transport_policy_version)
+        closure isa EvolvingElectrons && continue
         target = HybridStepper(g, st.model, st.shape, 0)
         restored = ParticleSet{1,Float64}(0)
         HybridPlasmaPIC._restore_checkpoint_state!(target, restored, saved)

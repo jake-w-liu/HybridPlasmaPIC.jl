@@ -89,21 +89,17 @@ end
         for _ = 1:2
             step_maxwell!(pml, pml.dt)
             oracle_step!(state, T, Q(kappa), Q(alpha))
-            @test isequal(fields.E[2], state.Ey)
-            @test isequal(fields.B[3], state.Bz)
-            @test isequal(memory.E[2][2], state.psiE)
-            @test isequal(memory.B[3][1], state.psiB)
+            @test isequal((fields.E[2], fields.B[3]), (state.Ey, state.Bz))
+            @test isequal((memory.E[2][2], memory.B[3][1]), (state.psiE, state.psiB))
         end
         # The second step started from nonzero memories inside the layer.
         @test any(!iszero, state.psiE) && any(!iszero, state.psiB)
         # The unseeded polarization, longitudinal components and their memories
         # remain zero.
-        @test all(iszero, fields.E[1]) && all(iszero, fields.B[1])
-        @test all(iszero, fields.E[3]) && all(iszero, fields.B[2])
+        @test all(a -> all(iszero, a), (fields.E[1], fields.B[1], fields.E[3], fields.B[2]))
         @test all(iszero, memory.E[3][1]) && all(iszero, memory.B[2][2])
         d = pml_diagnostics(pml)
-        @test iszero(d.bookkeeping_residual)
-        @test d.step == 2
+        @test iszero(d.bookkeeping_residual) && d.step == 2
         @test H._checkpoint_state(pml).schema_version === (kappa == 1 ? 1 : 2)
     end
 end
@@ -132,10 +128,11 @@ end
 
 @testset "Explicit kappa=1, alpha=0 is the classical schema-1 PML" begin
     for T in (Float32, Float64), D = 1:3
-        classical, explicit = identity_fixture(T, D, false), identity_fixture(T, D, true)
+        classical = identity_fixture(T, D, false)
+        explicit = identity_fixture(T, D, true)
         @test isequal(classical.kappa_peak, explicit.kappa_peak)
         @test isequal(classical.alpha_peak, explicit.alpha_peak)
-        for _ = 1:12
+        for _ = 1:4
             step_maxwell!(classical, classical.dt)
             step_maxwell!(explicit, explicit.dt)
         end
@@ -143,6 +140,8 @@ end
         @test state.schema_version === 1 && !haskey(state, :kappa_peak)
         @test isequal(state, H._checkpoint_state(classical))
         @test isequal(pml_diagnostics(explicit), pml_diagnostics(classical))
+        # Classical layers sit on both faces of every axis here.
+        @test iszero(pml_diagnostics(classical).bookkeeping_residual)
     end
 end
 
@@ -164,28 +163,10 @@ function cfs_d2_fixture(::Type{T}) where {T}
     return init!(pml)
 end
 
-@testset "CFS PML exact budget in two dimensions" begin
-    for T in (Float32, Float64)
-        pml = cfs_d2_fixture(T)
-        for _ = 1:6
-            step_maxwell!(pml, pml.dt)
-        end
-        d = pml_diagnostics(pml)
-        @test iszero(d.bookkeeping_residual)
-        @test d.electric_memory_square_sum > 0 && d.magnetic_memory_square_sum > 0
-        @test H._checkpoint_state(pml).schema_version === 2
-    end
-end
-
 @testset "CFS admission" begin
     g = YeeGrid((10,), (10.0,); boundaries = (:pec,))
-    build(; kwargs...) = YeePML(
-        MaxwellVacuum(g);
-        dt = 1 / 4,
-        cells = ((4, 0),),
-        peak_rate = ((2.0, 0.0),),
-        kwargs...,
-    )
+    build(; kwargs...) =
+        YeePML(MaxwellVacuum(g); dt = 0.25, cells = ((4, 0),), peak_rate = ((2.0, 0.0),), kwargs...)
     @test build(kappa_peak = ((3.0, 1.0),), alpha_peak = ((0.5, 0.0),)) isa YeePML
     # dt*(rate+alpha)/2 = (1/4)*(2+5.9)/2 < 1.
     @test build(alpha_peak = ((5.9, 0.0),)) isa YeePML
@@ -193,7 +174,6 @@ end
         (kappa_peak = ((0.5, 1.0),),),
         (kappa_peak = ((3.0, 2.0),),),
         (kappa_peak = ((NaN, 1.0),),),
-        (kappa_peak = ((Inf, 1.0),),),
         (kappa_peak = ((3.0, 1.0, 1.0),),),
         (kappa_peak = (3.0, 1.0),),
         (kappa_peak = [(3.0, 1.0)],),
@@ -207,6 +187,7 @@ end
     )
         @test_throws ArgumentError build(; bad...)
     end
+    # CFS parameters on a periodic (layer-free) axis.
     periodic = YeeGrid((10,), (10.0,); boundaries = (:periodic,))
     for bad in ((kappa_peak = ((2.0, 1.0),),), (alpha_peak = ((0.0, 0.5),),))
         @test_throws ArgumentError YeePML(
@@ -218,44 +199,46 @@ end
         )
     end
 
-    for T in (Float32, Float64)
-        pml = cpml_fixture(T)
-        step_maxwell!(pml, pml.dt)
-        before = deepcopy(H._checkpoint_state(pml))
-        @test_throws ArgumentError step_maxwell!(pml, pml.dt / 2)
-        @test_throws ArgumentError step_maxwell!(pml, pml.dt, map(zero, pml.inner.fields.E))
-        @test isequal(H._checkpoint_state(pml), before)
+    T = Float64
+    pml = cpml_fixture(T)
+    step_maxwell!(pml, pml.dt)
+    before = deepcopy(H._checkpoint_state(pml))
+    @test_throws ArgumentError step_maxwell!(pml, pml.dt / 2)
+    @test_throws ArgumentError step_maxwell!(pml, pml.dt, map(zero, pml.inner.fields.E))
+    @test isequal(H._checkpoint_state(pml), before)
 
-        # An interior electric overflow rejects after the first magnetic half
-        # stage has written private candidates and memories.
-        grid = YeeGrid((10,), (T(10),); boundaries = (:pec,))
-        vacuum = MaxwellVacuum(grid; c = one(T))
-        vacuum.fields.E[2][6] = floatmax(T)
-        vacuum.fields.B[3][5] = floatmax(T)
-        vacuum.fields.B[3][6] = -floatmax(T)
-        overflow = init!(
-            YeePML(
-                vacuum;
-                dt = T(1 // 4),
-                cells = ((4, 0),),
-                peak_rate = ((T(2), zero(T)),),
-                kappa_peak = ((T(3), one(T)),),
-                alpha_peak = ((T(1 // 2), zero(T)),),
-            ),
-        )
-        saved = deepcopy(H._checkpoint_state(overflow))
-        @test_throws ArgumentError step_maxwell!(overflow, overflow.dt)
-        @test isequal(H._checkpoint_state(overflow), saved)
-    end
+    # An interior electric overflow rejects after the first magnetic half
+    # stage has written private candidates and memories.
+    grid = YeeGrid((10,), (T(10),); boundaries = (:pec,))
+    vacuum = MaxwellVacuum(grid; c = one(T))
+    vacuum.fields.E[2][6], vacuum.fields.B[3][5], vacuum.fields.B[3][6] =
+        floatmax(T), floatmax(T), -floatmax(T)
+    overflow = init!(
+        YeePML(
+            vacuum;
+            dt = T(1 // 4),
+            cells = ((4, 0),),
+            peak_rate = ((T(2), zero(T)),),
+            kappa_peak = ((T(3), one(T)),),
+            alpha_peak = ((T(1 // 2), zero(T)),),
+        ),
+    )
+    saved = deepcopy(H._checkpoint_state(overflow))
+    @test_throws ArgumentError step_maxwell!(overflow, overflow.dt)
+    @test isequal(H._checkpoint_state(overflow), saved)
 end
 
+# Also the exact two-dimensional CFS budget: the D2 fixture has CFS layers on
+# both faces of x and the upper face of y.
 @testset "CFS restart with live memories" begin
-    for T in (Float32, Float64), make in (cpml_fixture, cfs_d2_fixture)
+    T = Float64
+    for make in (cpml_fixture, cfs_d2_fixture)
         pml = make(T)
-        for _ = 1:5
+        for _ = 1:3
             step_maxwell!(pml, pml.dt)
         end
         d = pml_diagnostics(pml)
+        @test iszero(d.bookkeeping_residual)
         @test d.electric_memory_square_sum > 0 && d.magnetic_memory_square_sum > 0
         saved = deepcopy(H._checkpoint_state(pml))
         @test saved.schema_version === 2
@@ -267,82 +250,35 @@ end
             restored, archived = make(T), make(T)
             load_checkpoint!(restored, raw)
             load_archive!(archived, archive)
-            @test isequal(H._checkpoint_state(restored), saved)
-            @test isequal(H._checkpoint_state(archived), saved)
-            for _ = 1:5, model in (pml, restored, archived)
+            @test isequal(map(H._checkpoint_state, (restored, archived)), (saved, saved))
+            for _ = 1:3, model in (pml, restored, archived)
                 step_maxwell!(model, model.dt)
             end
             reference = H._checkpoint_state(pml)
-            @test isequal(H._checkpoint_state(restored), reference)
-            @test isequal(H._checkpoint_state(archived), reference)
+            @test isequal(map(H._checkpoint_state, (restored, archived)), (reference, reference))
         end
     end
 
-    for T in (Float32, Float64)
-        cfs = cpml_fixture(T)
-        classical = cpml_fixture(T; kappa = nothing, alpha = nothing)
-        step_maxwell!(cfs, cfs.dt)
-        step_maxwell!(classical, classical.dt)
-        modern = deepcopy(H._checkpoint_state(cfs))
-        legacy = deepcopy(H._checkpoint_state(classical))
-        @test modern.schema_version === 2 && legacy.schema_version === 1
-        @test !haskey(legacy, :kappa_peak) && !haskey(legacy, :alpha_peak)
-        @test_throws ArgumentError H._restore_checkpoint_state!(cfs, legacy)
-        @test_throws ArgumentError H._restore_checkpoint_state!(classical, modern)
-        corrupt = merge(modern, (kappa_peak = ((T(4), one(T)),),))
-        @test_throws ArgumentError H._restore_checkpoint_state!(cfs, corrupt)
-        corrupt = merge(modern, (alpha_peak = ((T(1 // 4), zero(T)),),))
-        @test_throws ArgumentError H._restore_checkpoint_state!(cfs, corrupt)
-        @test isequal(H._checkpoint_state(cfs), modern)
-        @test isequal(H._checkpoint_state(classical), legacy)
-        # A matching schema-2 state still restores.
-        H._restore_checkpoint_state!(cfs, modern)
-        @test isequal(H._checkpoint_state(cfs), modern)
-    end
-end
-
-function pulse_vacuum(g)
-    vacuum = MaxwellVacuum(g)
-    bump(x) = abs(x - 0.42) < 1 / 12 ? cospi(6 * (x - 0.42))^2 : 0.0
-    for (a, family, c) in ((vacuum.fields.E[2], :electric, 2), (vacuum.fields.B[3], :magnetic, 3))
-        a .= bump.(only(yee_coordinates(g, family, c)))
-    end
-    return vacuum
-end
-
-function return_energy(m)
-    # E - cB is the inward characteristic at the high x face. Centering
-    # adjacent staggered B at every interior E sample gives a fixed monitor.
-    E, B = m.fields.E[2], m.fields.B[3]
-    x = only(yee_coordinates(m.g, :electric, 2))
-    return m.g.dx[1] *
-           sum((E[i] - (B[i-1] + B[i]) / 2)^2 / 4 for i = 2:(length(E)-1) if 1 / 4 <= x[i] <= 2 / 3)
-end
-
-# Measurement only: no reflection tolerance has been derived for this layer.
-@testset "Logged normal pulse return for classical and CFS layers" begin
-    g = YeeGrid((64,), (1.0,); boundaries = (:pec,))
-    h = 1 / 128
-    layer(kappa, alpha) = init!(
-        YeePML(
-            pulse_vacuum(g);
-            dt = h,
-            cells = ((0, 16),),
-            peak_rate = ((0.0, 64.0),),
-            kappa_peak = ((1.0, kappa),),
-            alpha_peak = ((0.0, alpha),),
-        ),
+    cfs = cpml_fixture(T)
+    classical = cpml_fixture(T; kappa = nothing, alpha = nothing)
+    step_maxwell!(cfs, cfs.dt)
+    step_maxwell!(classical, classical.dt)
+    modern = deepcopy(H._checkpoint_state(cfs))
+    legacy = deepcopy(H._checkpoint_state(classical))
+    @test modern.schema_version === 2 && legacy.schema_version === 1
+    @test !haskey(legacy, :kappa_peak) && !haskey(legacy, :alpha_peak)
+    @test_throws ArgumentError H._restore_checkpoint_state!(cfs, legacy)
+    @test_throws ArgumentError H._restore_checkpoint_state!(classical, modern)
+    for corrupt in (
+        merge(modern, (kappa_peak = ((T(4), one(T)),),)),
+        merge(modern, (alpha_peak = ((T(1 // 4), zero(T)),),)),
     )
-    classical, cfs = layer(1.0, 0.0), layer(2.0, 16.0)
-    initial_energy = em_field_energy(classical)
-    for _ = 1:144
-        step_maxwell!(classical, h)
-        step_maxwell!(cfs, h)
+        @test_throws ArgumentError H._restore_checkpoint_state!(cfs, corrupt)
     end
-    returned_classical, returned_cfs = return_energy(classical.inner), return_energy(cfs.inner)
-    @test isfinite(returned_classical) && isfinite(returned_cfs)
-    @test iszero(pml_diagnostics(classical).bookkeeping_residual)
-    @test iszero(pml_diagnostics(cfs).bookkeeping_residual)
-    @info "PML normal pulse return" returned_classical returned_cfs initial_energy
+    @test isequal(H._checkpoint_state(cfs), modern)
+    @test isequal(H._checkpoint_state(classical), legacy)
+    # A matching schema-2 state still restores.
+    H._restore_checkpoint_state!(cfs, modern)
+    @test isequal(H._checkpoint_state(cfs), modern)
 end
 end

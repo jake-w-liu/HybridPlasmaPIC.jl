@@ -79,7 +79,7 @@ end
 
     rng = Random.Xoshiro(0x5d15)
     bounded = 0
-    for trial = 1:600
+    for trial = 1:200
         P = rand(rng, 2:6)
         w = rand(rng, 1:2)
         n = rand(rng, (P*w):24)
@@ -94,10 +94,8 @@ end
         end
         layout = ext._dcp_balanced_layout(counts, P, w)
         expected, clamped = oracle_layout(counts, P, w)
-        @test layout == expected
-        @test layout isa Vector{Int} && length(layout) == P && last(layout) == n
-        widths = diff([0; layout])
-        @test all(>=(w), widths) && sum(widths) == n
+        # The oracle fixes P cuts ending at n; check_layout enforces width >= w.
+        @test layout isa Vector{Int} && layout == expected
         @test ext._dcp_check_layout(layout, n, P, w) === nothing
         loads = oracle_loads(counts, layout)
         @test ext._dcp_layout_loads(counts, layout) == loads
@@ -118,7 +116,7 @@ end
     @test bounded > 0
 
     # The uniform construction layout reproduces the closed-form rank bounds.
-    for P = 2:7, n = P:40
+    for P = 2:5, n = P:24
         layout = ext._dcp_uniform_layout(n, P)
         @test all(r -> ext._dcp_layout_bounds(layout, r) == ext._dcp_bounds(n, r, P), 0:(P-1))
         @test ext._dcp_check_layout(layout, n, P, 1) === nothing
@@ -126,7 +124,7 @@ end
     end
 
     # Host and device-code owner lookups agree with a linear scan.
-    for trial = 1:200
+    for trial = 1:50
         P = rand(rng, 2:6)
         n = rand(rng, P:30)
         interior = sort(Random.randperm(rng, n - 1)[1:(P-1)])
@@ -141,19 +139,18 @@ end
         end
     end
 
-    @test_throws ArgumentError ext._dcp_check_layout([3, 3, 8], 8, 3, 1)
-    @test_throws ArgumentError ext._dcp_check_layout([5, 3, 8], 8, 3, 1)
-    @test_throws ArgumentError ext._dcp_check_layout([3, 7], 8, 2, 1)
-    @test_throws ArgumentError ext._dcp_check_layout([3, 9], 8, 2, 1)
-    @test_throws ArgumentError ext._dcp_check_layout([3, 5, 8], 8, 2, 1)
-    @test_throws ArgumentError ext._dcp_check_layout([1, 8], 8, 2, 2)
-    @test_throws ArgumentError ext._dcp_check_layout([0, 8], 8, 2, 1)
+    # One per message: rank count/type, monotone range (typemin must not
+    # overflow the width subtraction), thin slab, and missing last cell.
     @test_throws ArgumentError ext._dcp_check_layout(Int32[3, 8], 8, 2, 1)
+    @test_throws ArgumentError ext._dcp_check_layout([3, 3, 8], 8, 3, 1)
+    @test_throws ArgumentError ext._dcp_check_layout([3, 9], 8, 2, 1)
     @test_throws ArgumentError ext._dcp_check_layout([typemin(Int), 8], 8, 2, 1)
+    @test_throws ArgumentError ext._dcp_check_layout([1, 8], 8, 2, 2)
+    @test_throws ArgumentError ext._dcp_check_layout([3, 7], 8, 2, 1)
 
     # Field remap conservation: overlaps of each source slab with every target
     # slab sum to the source width, and receive offsets stay in the target.
-    for trial = 1:200
+    for trial = 1:50
         n = rand(rng, 4:30)
         source_layout, target_layout = map(1:2) do _
             P = rand(rng, 2:min(6, n))

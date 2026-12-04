@@ -86,18 +86,15 @@ end
             B[1][1:count] .= amplitude
             @test oracle.rounded(magnetic_energy(B, g), oracle.integral(B, g.dx))
         end
-        g = FourierGrid((4,), (T(4),))
-        B = ntuple(_ -> zeros(T, g.n), 3)
-        B[1][1] = one(T)
-        if T === Float32
-            B[1][2] = ldexp(one(T), -12)
-        else
-            B[1][2:3] .= ldexp(one(T), -27)
-        end
-        B[1][4] = nextfloat(zero(T))
-        @test oracle.rounded(magnetic_energy(B, g), oracle.integral(B, g.dx))
-        @test magnetic_energy(B, g) === nextfloat(T(0.5))
     end
+    # Float64 decisive tail; the Float32 analogue is in test_field_energy_accuracy.jl.
+    g = FourierGrid((4,), (4.0,))
+    B = ntuple(_ -> zeros(g.n), 3)
+    B[1][1] = 1.0
+    B[1][2:3] .= ldexp(1.0, -27)
+    B[1][4] = nextfloat(0.0)
+    @test oracle.rounded(magnetic_energy(B, g), oracle.integral(B, g.dx))
+    @test magnetic_energy(B, g) === nextfloat(0.5)
 end
 
 @testset "Field energy finite-looking output overflow boundaries" begin
@@ -136,15 +133,12 @@ end
 @testset "Hybrid magnetic ordinary output, allocation and nonfinite compatibility" begin
     oracle = HybridFieldEnergyRangeOracle
     rng = MersenneTwister(932167)
-    for T in (Float32, Float64), D = 1:3, count in (4, 8, 16)
-        g = FourierGrid(ntuple(_ -> count, D), ntuple(d -> T(d + 1), D))
-        B = ntuple(_ -> randn(rng, T, g.n), 3)
+    # Float32 ordinary rounding and allocations are in test_field_energy_accuracy.jl.
+    for D = 1:3, count in (4, 16)
+        g = FourierGrid(ntuple(_ -> count, D), ntuple(d -> Float64(d + 1), D))
+        B = ntuple(_ -> randn(rng, Float64, g.n), 3)
         before = map(copy, B)
-        if T === Float32
-            @test oracle.rounded(magnetic_energy(B, g), oracle.integral(B, g.dx))
-        else
-            @test magnetic_energy(B, g) === oracle.original(B, g.dx)
-        end
+        @test magnetic_energy(B, g) === oracle.original(B, g.dx)
         @test oracle.allocations(B, g) == 0
         @test all(isequal.(B, before))
     end

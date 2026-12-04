@@ -3,7 +3,8 @@ using HybridPlasmaPIC, LinearAlgebra, Test
 const H = HybridPlasmaPIC
 
 # The dense Fourier-series and SBP/curl references are copied from
-# test_shock_cn.jl; neither uses the production FFTs.
+# test_shock_cn.jl; neither uses the production FFTs. The cache is generic in
+# T (no precision branch), so every testset runs Float64.
 function periodic_matrix(n, length, ::Type{T}, ::Type{R} = Float64) where {T,R}
     D = zeros(R, n, n)
     for i = 0:n-1, j = 0:n-1, mode = 0:n-1
@@ -96,7 +97,9 @@ end
 field_vector(sh) = vcat(map(vec, sh.B)...)
 
 @testset "cached CN Fourier derivative matches dense series and legacy" begin
-    for T in (Float32, Float64), dims in ((3, 5, 3), (4, 4, 2), (3, 1, 6), (5, 6, 1))
+    T = Float64
+    # Odd and even (Nyquist-zeroed) transverse sizes, and singleton y and z.
+    for dims in ((3, 5, 3), (4, 4, 2), (3, 1, 6), (5, 6, 1))
         sh = filled_shock(T, dims)
         cache = H._ShockCNFourier(T, size(sh.n))
         H._refresh_shock_cn_fourier!(cache, sh)
@@ -119,7 +122,8 @@ field_vector(sh) = vcat(map(vec, sh.B)...)
 end
 
 @testset "cached CN operator equals the dense trapezoid matrix" begin
-    for T in (Float32, Float64), dims in ((3, 1, 1), (4, 4, 2), (3, 2, 5))
+    T = Float64
+    for dims in ((3, 1, 1), (4, 4, 2), (3, 2, 5))
         sh = filled_shock(T, dims)
         ws = ShockCNWorkspace(sh)
         H._refresh_shock_cn_fourier!(ws.fourier, sh)
@@ -151,20 +155,19 @@ function legacy_rhs_bytes(K, Bt, sh)
 end
 
 @testset "cached CN operator removes per-derivative FFT buffers" begin
-    for T in (Float32, Float64)
-        sh = filled_shock(T, (6, 8, 8))
-        ws = ShockCNWorkspace(sh)
-        H._refresh_shock_cn_fourier!(ws.fourier, sh)
-        op = H._ShockCNOperator(sh, T(0.25), ws.fourier)
-        x = field_vector(sh)
-        out = similar(x)
-        buffer = sizeof(Complex{T}) * length(sh.n)
-        @test operator_bytes(out, op, x) < buffer
-        # Discriminator: the uncached operator allocates one spectrum per
-        # derivative, eight per right-hand side, besides its FFT plans.
-        K = map(similar, sh.B)
-        @test legacy_rhs_bytes(K, sh.B, sh) >= 8buffer
-    end
+    T = Float64
+    sh = filled_shock(T, (6, 8, 8))
+    ws = ShockCNWorkspace(sh)
+    H._refresh_shock_cn_fourier!(ws.fourier, sh)
+    op = H._ShockCNOperator(sh, T(0.25), ws.fourier)
+    x = field_vector(sh)
+    out = similar(x)
+    buffer = sizeof(Complex{T}) * length(sh.n)
+    @test operator_bytes(out, op, x) < buffer
+    # Discriminator: the uncached operator allocates one spectrum per
+    # derivative, eight per right-hand side, besides its FFT plans.
+    K = map(similar, sh.B)
+    @test legacy_rhs_bytes(K, sh.B, sh) >= 8buffer
 end
 
 function reference_public_step!(sh, ws, dt)
@@ -189,124 +192,91 @@ end
 
 function set_transverse_lengths!(sh, Ly, Lz)
     T = eltype(sh.n)
-    sh.Ly = T(Ly)
-    sh.Lz = T(Lz)
-    sh.dy = sh.Ly / sh.ny
-    sh.dz = sh.Lz / sh.nz
+    sh.Ly, sh.Lz = T(Ly), T(Lz)
+    sh.dy, sh.dz = sh.Ly / sh.ny, sh.Lz / sh.nz
     sh.y .= [(j - 1) * sh.Ly / sh.ny for j = 1:sh.ny]
     sh.z .= [(k - 1) * sh.Lz / sh.nz for k = 1:sh.nz]
     return sh
 end
 
 @testset "CN Fourier cache follows transverse period changes" begin
-    for T in (Float32, Float64)
-        sh = diffusion_shock(T)
-        ws = ShockCNWorkspace(sh)
-        reference_public_step!(sh, ws, 0.25)
-        @test ws.fourier.lengths == [sh.Ly, sh.Lz]
-        set_transverse_lengths!(sh, 3, 5)
-        reference_public_step!(sh, ws, 0.25)
-        @test ws.fourier.lengths == [sh.Ly, sh.Lz]
+    T = Float64
+    sh = diffusion_shock(T)
+    ws = ShockCNWorkspace(sh)
+    reference_public_step!(sh, ws, 0.25)
+    @test ws.fourier.lengths == [sh.Ly, sh.Lz]
 
-        # A cache whose recorded period differs from the requested one is stale.
-        H._refresh_shock_cn_fourier!(ws.fourier, sh)
-        ws.fourier.lengths[1] = 2sh.Ly
-        @test_throws ArgumentError H._fourier_d!(similar(sh.n), sh.B[3], sh.Ly, 2, ws.fourier)
-        x = field_vector(sh)
-        op = H._ShockCNOperator(sh, T(0.1), ws.fourier)
-        @test_throws ArgumentError mul!(similar(x), op, x)
-        # The public step refreshes the cache before its first operator use.
-        set_transverse_lengths!(sh, 2, 4)
-        reference_public_step!(sh, ws, 0.25)
-        @test ws.fourier.lengths == [sh.Ly, sh.Lz]
-    end
+    # A cache whose recorded period differs from the requested one is stale.
+    H._refresh_shock_cn_fourier!(ws.fourier, sh)
+    ws.fourier.lengths[1] = 2sh.Ly
+    @test_throws ArgumentError H._fourier_d!(similar(sh.n), sh.B[3], sh.Ly, 2, ws.fourier)
+    x = field_vector(sh)
+    op = H._ShockCNOperator(sh, T(0.1), ws.fourier)
+    @test_throws ArgumentError mul!(similar(x), op, x)
+    # At new periods the public step refreshes the cache before its first
+    # operator use.
+    set_transverse_lengths!(sh, 3, 5)
+    reference_public_step!(sh, ws, 0.25)
+    @test ws.fourier.lengths == [sh.Ly, sh.Lz]
 end
 
 copied_workspace(sh, ps) = deepcopy(ShockCNWorkspace(sh, ps))
 
 @testset "CN workspace deepcopy owns its Fourier cache" begin
-    for T in (Float32, Float64)
-        sh, ps = public_fixture(T)
-        ws = ShockCNWorkspace(sh, ps)
-        ws2 = deepcopy(ws)
-        c, c2 = ws.fourier, ws2.fourier
-        @test typeof(c2) === typeof(c)
-        @test c2.spectrum !== c.spectrum
-        @test !Base.mightalias(c2.spectrum, c.spectrum)
-        @test all(c2.forward[i] !== c.forward[i] for i = 1:2)
-        @test all(c2.inverse[i] !== c.inverse[i] for i = 1:2)
-        @test (c2.ky, c2.kz, c2.lengths) == (c.ky, c.kz, c.lengths)
-        @test c2.ky !== c.ky && c2.kz !== c.kz && c2.lengths !== c.lengths
-        other, more = deepcopy(sh), deepcopy(ps)
-        step_shock3d!(sh, ps, T(0.05); NB = 2, field_method = :cn, cn_workspace = ws)
-        step_shock3d!(other, more, T(0.05); NB = 2, field_method = :cn, cn_workspace = ws2)
-        @test same(sh, ps, other, more)
+    T = Float64
+    sh, ps = public_fixture(T)
+    ws = ShockCNWorkspace(sh, ps)
+    ws2 = deepcopy(ws)
+    c, c2 = ws.fourier, ws2.fourier
+    @test typeof(c2) === typeof(c) && !Base.mightalias(c2.spectrum, c.spectrum)
+    @test all(c2.forward[i] !== c.forward[i] && c2.inverse[i] !== c.inverse[i] for i = 1:2)
+    @test (c2.ky, c2.kz, c2.lengths) == (c.ky, c.kz, c.lengths)
+    @test c2.ky !== c.ky && c2.kz !== c.kz && c2.lengths !== c.lengths
+    other, more = deepcopy(sh), deepcopy(ps)
+    step_shock3d!(sh, ps, T(0.05); NB = 2, field_method = :cn, cn_workspace = ws)
+    step_shock3d!(other, more, T(0.05); NB = 2, field_method = :cn, cn_workspace = ws2)
+    @test same(sh, ps, other, more)
 
-        # The original of `survivor` is unreachable once the helper returns, and
-        # `ws2` is released here; collection must not free plans still in use.
-        survivor = copied_workspace(sh, ps)
-        c2 = nothing
-        ws2 = nothing
-        GC.gc(true)
-        third, particles = deepcopy(sh), deepcopy(ps)
-        step_shock3d!(sh, ps, T(0.05); field_method = :cn, cn_workspace = ws)
-        step_shock3d!(third, particles, T(0.05); field_method = :cn, cn_workspace = survivor)
-        @test same(sh, ps, third, particles)
-        @test all(isfinite, flatten(sh.B))
-    end
+    # The original of `survivor` is unreachable once the helper returns, and
+    # `ws2` is released here; collection must not free plans still in use.
+    survivor = copied_workspace(sh, ps)
+    c2 = ws2 = nothing
+    GC.gc(true)
+    third, particles = deepcopy(sh), deepcopy(ps)
+    step_shock3d!(sh, ps, T(0.05); field_method = :cn, cn_workspace = ws)
+    step_shock3d!(third, particles, T(0.05); field_method = :cn, cn_workspace = survivor)
+    @test same(sh, ps, third, particles)
+    @test all(isfinite, flatten(sh.B))
 end
 
 @testset "CN Fourier cache dimension admission" begin
-    for T in (Float32, Float64)
-        sh = filled_shock(T, (4, 4, 2))
-        ps = ParticleSet{3,T}(0)
-        init_shock3d!(sh, ps)
-        snapshot = deepcopy(sh)
-        # Same total size, different transverse layout: only the cache differs.
-        transposed = ShockCNWorkspace(filled_shock(T, (4, 2, 4)))
-        @test_throws DimensionMismatch H._cn_b3d!(sh, T(0.1); workspace = transposed)
-        @test same(sh, ps, snapshot, ps)
-        @test_throws DimensionMismatch step_shock3d!(
-            sh,
-            ps,
-            T(0.1);
-            field_method = :cn,
-            cn_workspace = transposed,
-        )
-        @test same(sh, ps, snapshot, ps)
+    T = Float64
+    sh = filled_shock(T, (4, 4, 2))
+    ps = ParticleSet{3,T}(0)
+    init_shock3d!(sh, ps)
+    snapshot = deepcopy(sh)
+    cn_step(ws) = step_shock3d!(sh, ps, T(0.1); field_method = :cn, cn_workspace = ws)
+    # Same total size, different transverse layout: only the cache differs.
+    transposed = ShockCNWorkspace(filled_shock(T, (4, 2, 4)))
+    @test_throws DimensionMismatch H._cn_b3d!(sh, T(0.1); workspace = transposed)
+    @test same(sh, ps, snapshot, ps)
+    @test_throws DimensionMismatch cn_step(transposed)
+    @test same(sh, ps, snapshot, ps)
 
-        good = ShockCNWorkspace(sh, ps)
-        cache = H._ShockCNFourier(T, (4, 2, 4))
-        mixed = ShockCNWorkspace{T,typeof(cache)}(
-            good.trial,
-            good.particles,
-            good.solver,
-            good.rhs,
-            good.guess,
-            good.residual,
-            cache,
-        )
-        @test_throws DimensionMismatch step_shock3d!(
-            sh,
-            ps,
-            T(0.1);
-            field_method = :cn,
-            cn_workspace = mixed,
-        )
-        @test same(sh, ps, snapshot, ps)
-        @test_throws DimensionMismatch H._refresh_shock_cn_fourier!(cache, sh)
-        @test_throws DimensionMismatch H._fourier_d!(similar(sh.n), sh.n, sh.Ly, 2, cache)
-        resize!(good.fourier.kz, 1)
-        @test_throws DimensionMismatch step_shock3d!(
-            sh,
-            ps,
-            T(0.1);
-            field_method = :cn,
-            cn_workspace = good,
-        )
-        @test same(sh, ps, snapshot, ps)
-        @test_throws ArgumentError H._ShockCNFourier(T, (4, 0, 2))
-    end
+    good = ShockCNWorkspace(sh, ps)
+    cache = H._ShockCNFourier(T, (4, 2, 4))
+    mixed = ShockCNWorkspace{T,typeof(cache)}(
+        (getfield(good, f) for f in (:trial, :particles, :solver, :rhs, :guess, :residual))...,
+        cache,
+    )
+    @test_throws DimensionMismatch cn_step(mixed)
+    @test same(sh, ps, snapshot, ps)
+    @test_throws DimensionMismatch H._refresh_shock_cn_fourier!(cache, sh)
+    @test_throws DimensionMismatch H._fourier_d!(similar(sh.n), sh.n, sh.Ly, 2, cache)
+    resize!(good.fourier.kz, 1)
+    @test_throws DimensionMismatch cn_step(good)
+    @test same(sh, ps, snapshot, ps)
+    @test_throws ArgumentError H._ShockCNFourier(T, (4, 0, 2))
 end
 
 end # module

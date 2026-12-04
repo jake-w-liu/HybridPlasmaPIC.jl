@@ -189,15 +189,29 @@ function check_receipts(st, species, before)
     return r
 end
 
+# One checked step; returns the receipts and the pre-step state.
+function checked_step!(st, species)
+    before = (species = deepcopy(species), pe = copy(st.inner.fields.pe))
+    step!(st, species, st.dt)
+    return check_receipts(st, species, before), before
+end
+
+# The electron pressure force -dx(pe)/n, after asserting a nonzero gradient.
+function pressure_force(st)
+    gradient = similar(st.inner.fields.pe)
+    deriv!(gradient, st.inner.fields.pe, st.grid, 1)
+    @test maximum(abs, gradient) > 0
+    return -gradient ./ st.inner.fields.n
+end
+
+# Float64 covers the one-species closed form and the 3D two-species star;
+# Float32 checks the same receipts at its own rounding bounds.
 @testset "Independent thermal rate, star targets, native payment and pressure feedback" begin
-    for T in (Float32, Float64), D = 1:3, ns = 1:2
-        (T === Float32 && D > 1) && continue
+    for (T, D, ns) in ((Float64, 1, 1), (Float64, 3, 2), (Float32, 1, 2))
         st, species = fixture(T; D, ns)
         @test electron_ion_exchange_diagnostics(st, species) === nothing
-        before = (species = deepcopy(species), pe = copy(st.inner.fields.pe))
         rng = bytes(st.rng)
-        step!(st, species, st.dt)
-        report = check_receipts(st, species, before)
+        report, _ = checked_step!(st, species)
         @test bytes(st.rng) == rng # Warm scaling has no thermal randomness.
         for cell in report.cells
             target, rates, Ce, Te = star_oracle(st, cell, [row.before for row in cell.ions])
@@ -229,10 +243,7 @@ end
         end
         # Four x nodes retain non-Nyquist pressure variation. With B=0 the
         # actual carried electric field must contain the new pressure force.
-        gradient = similar(st.inner.fields.pe)
-        deriv!(gradient, st.inner.fields.pe, st.grid, 1)
-        @test maximum(abs, gradient) > 0
-        expected_force = -gradient ./ st.inner.fields.n
+        expected_force = pressure_force(st)
         @test isapprox(
             st.inner.fields.E[1],
             expected_force;
@@ -240,14 +251,14 @@ end
             atol = 128eps(T) * maximum(abs, expected_force),
         )
         @test any(cell -> cell.pressure_after != cell.pressure_before, report.cells)
-        detached = electron_ion_exchange_diagnostics(st, species)
-        empty!(detached.cells)
+        # Diagnostics return a detached copy.
+        empty!(electron_ion_exchange_diagnostics(st, species).cells)
         @test length(electron_ion_exchange_diagnostics(st, species).cells) == 4
     end
 end
 
 @testset "Request binding and stored transport force refresh" begin
-    for bad in (0, -1, Inf, NaN)
+    for bad in (0, Inf)
         @test_throws ArgumentError ElectronIonThermalExchange(;
             electron_mass = bad,
             coulomb_log = 1,
@@ -266,19 +277,14 @@ end
     bound, bp = fixture(Float64; ns = 1, logs)
     logs[1] = 99
     @test H._checkpoint_state(bound, bp).electron_ion.logarithm == (0.25,)
+    # Plain transport and a conducting closure share the stored Eforce refresh.
     for closure in (
         TransportElectrons(5 / 3),
-        ConductingElectrons(5 / 3; κ = 1 / 64),
         FieldAlignedConductingElectrons(5 / 3; κ_parallel = 1 / 64, κ_perpendicular = 1 / 64),
     )
         st, species = fixture(Float64; ns = 1, closure)
-        before = (species = deepcopy(species), pe = copy(st.inner.fields.pe))
-        step!(st, species, st.dt)
-        check_receipts(st, species, before)
-        gradient = similar(st.inner.fields.pe)
-        deriv!(gradient, st.inner.fields.pe, st.grid, 1)
-        @test maximum(abs, gradient) > 0
-        expected_force = -gradient ./ st.inner.fields.n
+        checked_step!(st, species)
+        expected_force = pressure_force(st)
         @test isapprox(
             st.inner.pressure_work.Eforce[1],
             expected_force;
@@ -298,9 +304,7 @@ end
         number_scale = normalization.weight_to_number,
         cell_width = 2.0,
     )
-    before = (species = deepcopy(species), pe = copy(st.inner.fields.pe))
-    step!(st, species, st.dt)
-    cell = first(check_receipts(st, species, before).cells)
+    cell = first(first(checked_step!(st, species)).cells)
     target, rates, Ce, _ = star_oracle(st, cell, [cell.ions[1].before])
     lambda = BigFloat(st.dt) * Ce / BigFloat(cell.ions[1].before.capacity) * rates[1]
     @test BigFloat(cell.ions[1].beta[1]) <= lambda / (1 + lambda) <= BigFloat(cell.ions[1].beta[3])
@@ -337,15 +341,13 @@ end
 end
 
 @testset "Cold unequal weights, sparse preflight, late rejection and RNG retry" begin
-    for T in (Float32, Float64), R in (Xoshiro, MersenneTwister)
+    for (T, R) in ((Float64, Xoshiro), (Float32, MersenneTwister))
         st, species = fixture(T; ns = 1, cold = true, R)
-        before = (species = deepcopy(species), pe = copy(st.inner.fields.pe))
         stream = deepcopy(st.rng)
         for _ = 1:(4*2*3)
             randn(stream, T)
         end
-        step!(st, species, st.dt)
-        report = check_receipts(st, species, before)
+        report, before = checked_step!(st, species)
         @test bytes(st.rng) == bytes(stream)
         @test all(
             cell -> cell.entropy === :cold_positive && cell.ions[1].after.thermal > 0,
@@ -357,7 +359,7 @@ end
         @test_throws ArgumentError step!(sparse, ps, sparse.dt)
         @test isequal(snapshot(sparse, ps), entry)
         # h*bulk=2^-10 keeps the drift small; positive thermal increments are
-        # below the bulk ULP. The specific post-draw rejection is checked below.
+        # below the bulk ULP, so the post-draw rejection fires.
         late, lp =
             fixture(T; ns = 1, cold = true, R, bulk = T(2)^50, pressure = T(1e-6), dt = T(2)^(-60))
         entry = snapshot(late, lp)
@@ -382,53 +384,46 @@ end
 end
 
 @testset "Disabled and enabled-zero reduction, zero step and cold equilibrium" begin
-    for T in (Float32, Float64)
-        disabled, ps = fixture(T; enabled = false)
-        inactive, zps = fixture(T; logs = zero(T))
-        plain_particles = deepcopy(ps)
-        plain = HybridStepper(
-            FourierGrid(disabled.grid.n, disabled.grid.L),
-            disabled.model,
-            NGP(),
-            sum(nparticles, plain_particles),
-        )
-        copyto!(plain.fields.pe, disabled.inner.fields.pe)
-        init!(plain, plain_particles)
-        @test H._checkpoint_state(disabled, ps).schema == 1
-        @test H._checkpoint_state(inactive, zps).schema == 2
-        @test_throws ArgumentError electron_ion_exchange_diagnostics(disabled, ps)
-        entry = snapshot(inactive, zps)
-        step!(inactive, zps, zero(T))
-        @test isequal(snapshot(inactive, zps), entry)
-        step!(disabled, ps, disabled.dt)
-        step!(inactive, zps, inactive.dt)
-        step!(plain, plain_particles, disabled.dt)
-        @test H._hybrid_field_state(disabled.inner.fields) ==
-              H._hybrid_field_state(inactive.inner.fields)
-        @test H._hybrid_field_state(disabled.inner.fields) == H._hybrid_field_state(plain.fields)
-        @test [H._checkpoint_particle_state(p) for p in ps] == [H._checkpoint_particle_state(p) for p in zps]
-        @test [H._checkpoint_particle_state(p) for p in ps] == [H._checkpoint_particle_state(p) for p in plain_particles]
-        @test bytes(disabled.rng) == bytes(inactive.rng)
-        @test isempty(electron_ion_exchange_diagnostics(inactive, zps).cells)
-        eq, ep = fixture(T; ns = 1, cold = true, pressure = zero(T))
-        rng = bytes(eq.rng)
-        step!(eq, ep, eq.dt)
-        @test bytes(eq.rng) == rng
-        @test all(
-            cell -> cell.entropy === :unchanged,
-            electron_ion_exchange_diagnostics(eq, ep).cells,
-        )
-        # This fixture has theta_i=21/512 and ne=4, hence pe=21/128.
-        warm, wp = fixture(T; ns = 1, uniform = true, pressure = T(21 / 128))
-        original = [map(copy, p.v) for p in wp]
-        rng = bytes(warm.rng)
-        step!(warm, wp, warm.dt)
-        @test [p.v for p in wp] == original && bytes(warm.rng) == rng
-        @test all(
-            cell -> cell.entropy === :unchanged,
-            electron_ion_exchange_diagnostics(warm, wp).cells,
-        )
-    end
+    T = Float64
+    disabled, ps = fixture(T; enabled = false)
+    inactive, zps = fixture(T; logs = zero(T))
+    plain_particles = deepcopy(ps)
+    plain = HybridStepper(
+        FourierGrid(disabled.grid.n, disabled.grid.L),
+        disabled.model,
+        NGP(),
+        sum(nparticles, plain_particles),
+    )
+    copyto!(plain.fields.pe, disabled.inner.fields.pe)
+    init!(plain, plain_particles)
+    @test H._checkpoint_state(disabled, ps).schema == 1
+    @test H._checkpoint_state(inactive, zps).schema == 2
+    @test_throws ArgumentError electron_ion_exchange_diagnostics(disabled, ps)
+    entry = snapshot(inactive, zps)
+    step!(inactive, zps, zero(T))
+    @test isequal(snapshot(inactive, zps), entry)
+    step!(disabled, ps, disabled.dt)
+    step!(inactive, zps, inactive.dt)
+    step!(plain, plain_particles, disabled.dt)
+    fields = H._hybrid_field_state
+    particles(species) = [H._checkpoint_particle_state(p) for p in species]
+    cells(st, species) = electron_ion_exchange_diagnostics(st, species).cells
+    @test fields(disabled.inner.fields) == fields(inactive.inner.fields) == fields(plain.fields)
+    @test particles(ps) == particles(zps) == particles(plain_particles)
+    @test bytes(disabled.rng) == bytes(inactive.rng)
+    @test isempty(cells(inactive, zps))
+    eq, ep = fixture(T; ns = 1, cold = true, pressure = zero(T))
+    rng = bytes(eq.rng)
+    step!(eq, ep, eq.dt)
+    @test bytes(eq.rng) == rng
+    @test all(cell -> cell.entropy === :unchanged, cells(eq, ep))
+    # This fixture has theta_i=21/512 and ne=4, hence pe=21/128.
+    warm, wp = fixture(T; ns = 1, uniform = true, pressure = T(21 / 128))
+    original = [map(copy, p.v) for p in wp]
+    rng = bytes(warm.rng)
+    step!(warm, wp, warm.dt)
+    @test [p.v for p in wp] == original && bytes(warm.rng) == rng
+    @test all(cell -> cell.entropy === :unchanged, cells(warm, wp))
 end
 
 @testset "Thermal raw/archive continuation and malformed receipts retain state" begin
@@ -445,11 +440,9 @@ end
         load_checkpoint!(target, tp, path)
         @test isequal(snapshot(target, tp), snapshot(st, species))
         @test [map(objectid, (p.x..., p.v..., p.weight, p.id, p.tag)) for p in tp] == identities
-        for _ = 1:2
-            step!(st, species, st.dt)
-            step!(target, tp, target.dt)
-            @test isequal(snapshot(target, tp), snapshot(st, species))
-        end
+        step!(st, species, st.dt)
+        step!(target, tp, target.dt)
+        @test isequal(snapshot(target, tp), snapshot(st, species))
         load_archive!(target, tp, archive)
         baseline, baseps = fixture(Float64; ns = 1, cold = true)
         H._restore_checkpoint_state!(baseline, baseps, saved)

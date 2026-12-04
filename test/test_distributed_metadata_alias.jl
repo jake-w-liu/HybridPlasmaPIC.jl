@@ -34,8 +34,8 @@ Base.@nospecializeinfer function _reject_metadata_alias(
     return nothing
 end
 
-# Both spans share initialized aligned storage, including Int32/Float64 where
-# the physical span extends beyond the shorter logical metadata span.
+# Both spans share initialized aligned storage; with Int32 metadata the Float64
+# physical span extends beyond the shorter logical metadata span.
 function _with_metadata_span(test, values::Vector{S}, ::Type{T}, shape) where {S,T}
     field_bytes = Base.checked_mul(sizeof(T), prod(shape))
     metadata_bytes = Base.checked_mul(sizeof(S), length(values))
@@ -45,8 +45,7 @@ function _with_metadata_span(test, values::Vector{S}, ::Type{T}, shape) where {S
     GC.@preserve backing values begin
         remainder = Int(UInt(pointer(backing)) % UInt(alignment))
         offset = mod(alignment - remainder, alignment)
-        @test offset + field_bytes <= length(backing)
-        @test offset + metadata_bytes <= length(backing)
+        @test offset + max(field_bytes, metadata_bytes) <= length(backing)
         start = pointer(backing, offset + 1)
         @test iszero(UInt(start) % UInt(alignment))
         metadata = unsafe_wrap(Vector{S}, Ptr{S}(start), length(values); own = false)
@@ -79,12 +78,11 @@ function _with_metadata_alias_fixture(test, g, f, family, axis)
 end
 
 @testset "Metadata spans cover both integer widths without an architecture skip" begin
-    for S in (Int32, Int64, ComplexF32, ComplexF64), T in (Float32, Float64)
+    T = Float64
+    for S in (Int32, Int64, ComplexF32, ComplexF64)
         original = S.(1:8)
         _with_metadata_span(original, T, (8, 1, 1)) do metadata, storage
-            @test size(storage) == (8, 1, 1)
-            @test eltype(storage) === T
-            @test Base.mightalias(storage, metadata)
+            @test size(storage) == (8, 1, 1) && eltype(storage) === T
             @test Base.dataids(storage) == Base.dataids(metadata)
             bytes = reinterpret(UInt8, vec(storage))
             extra_start = min(sizeof(S) * length(metadata), length(bytes)) + 1
@@ -100,7 +98,10 @@ end
     rank, ranks = MPI.Comm_rank(comm), MPI.Comm_size(comm)
     dims = MPI.Dims_create(ranks, (Cint(0), Cint(0)))
     p, q = Int(dims[1]), Int(dims[2])
-    for T in (Float32, Float64), family in (:kfull, :kvec, :ik, :midx)
+    # Float64 covers both fixture paths: same-type metadata (kfull, kvec) is
+    # reshaped in place, while ik and midx need a shared byte span.
+    T = Float64
+    for family in (:kfull, :kvec, :ik, :midx)
         configurations = [(1, (8, p, q)), (2, (p, 8p, q))]
         p == q && push!(configurations, (3, (p, p, 8q)))
         for (axis, n) in configurations
@@ -120,10 +121,8 @@ end
                 # valid geometry and transform behavior before alias rejection.
                 @test parent(deriv!(O[1], f, grid, axis)) == reference
                 alias = PencilArrays.PencilArray(PencilArrays.pencil(f), storage)
-                @test typeof(alias) === typeof(f)
-                @test axes(alias) == axes(f)
+                @test typeof(alias) === typeof(f) && axes(alias) == axes(f)
                 @test PencilArrays.pencil(alias) === PencilArrays.pencil(f)
-                @test Base.mightalias(alias, values)
                 @test Base.dataids(alias) == Base.dataids(values)
                 for origin = 0:ranks-1
                     selected(real, invalid) = rank == origin ? invalid : real

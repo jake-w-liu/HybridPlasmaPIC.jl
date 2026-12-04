@@ -41,7 +41,7 @@ mutable struct PublicationFaultIO{F,G} <: IO
     after_close::G
 end
 
-function PublicationFaultIO(
+PublicationFaultIO(
     io;
     remaining = typemax(Int),
     write_error = nothing,
@@ -49,17 +49,15 @@ function PublicationFaultIO(
     close_error = nothing,
     before_close = () -> nothing,
     after_close = () -> nothing,
+) = PublicationFaultIO(
+    io,
+    remaining,
+    write_error,
+    flush_error,
+    close_error,
+    before_close,
+    after_close,
 )
-    return PublicationFaultIO(
-        io,
-        remaining,
-        write_error,
-        flush_error,
-        close_error,
-        before_close,
-        after_close,
-    )
-end
 
 Base.stat(io::PublicationFaultIO) = stat(io.inner)
 Base.isopen(io::PublicationFaultIO) = isopen(io.inner)
@@ -108,26 +106,7 @@ function publication_run()
     return state, particles
 end
 
-@testset "Serial publication retains previous checkpoints on serializer errors" begin
-    state, particles = publication_run()
-    mktempdir() do dir
-        path = joinpath(dir, "checkpoint")
-        @test save_checkpoint(path, state, particles) == path
-        before, entries = read(path), readdir(dir)
-        state.model = HybridModel(PublicationElectrons(0.1, true))
-        err = publication_error(() -> save_checkpoint(path, state, particles))
-        @test err isa PublicationFailure
-        @test err.stage === :serialize
-        @test read(path) == before
-        @test readdir(dir) == entries
-        state.model = HybridModel(PublicationElectrons(0.2, false))
-        @test save_checkpoint(path, state, particles) == path
-        @test deserialize(path).model.closure.temperature == 0.2
-        @test readdir(dir) == entries
-    end
-end
-
-@testset "Atomic writer preserves bytes, return values and owned resources" begin
+@testset "Atomic writer preserves bytes and owned resources" begin
     for stage in (:write, :flush, :close, :close_before)
         mktempdir() do dir
             target = joinpath(dir, "checkpoint")
@@ -162,11 +141,6 @@ end
             @test read(target) == before
             @test read(unrelated, String) == "retain"
             @test sort(readdir(dir)) == ["checkpoint", "unrelated"]
-            @test HybridPlasmaPIC._atomic_serialize(
-                target,
-                PublicationValue([4, 5], false, :saved),
-            ) === :saved
-            @test deserialize(target).values == [4, 5]
         end
     end
     # A close that still fails on cleanup remains observable, and the test owns
@@ -233,8 +207,11 @@ end
     end
 end
 
+# The symlink and regular-file replacements fail the staging identity check;
+# the dangling link checks that cleanup detects the replacement with lstat
+# instead of following it (which would report the path missing).
 @testset "Atomic publication preserves replacement staging entries" begin
-    for replacement in (:symlink, :dangling_link, :file, :directory), fail_write in (false, true)
+    for replacement in (:symlink, :dangling_link, :file), fail_write in (false, true)
         mktempdir() do dir
             target = joinpath(dir, "checkpoint")
             serialize(target, :previous)
@@ -253,11 +230,8 @@ end
                     symlink(external, temporary)
                 elseif replacement === :dangling_link
                     symlink(joinpath(dir, "absent"), temporary)
-                elseif replacement === :file
-                    write(temporary, "unrelated")
                 else
-                    mkdir(temporary)
-                    write(joinpath(temporary, "unrelated"), "retain")
+                    write(temporary, "unrelated")
                 end
             end
             io = PublicationFaultIO(
@@ -285,10 +259,8 @@ end
                 @test islink(temporary)
                 @test readlink(temporary) ==
                       (replacement === :symlink ? external : joinpath(dir, "absent"))
-            elseif replacement === :file
-                @test read(temporary, String) == "unrelated"
             else
-                @test read(joinpath(temporary, "unrelated"), String) == "retain"
+                @test read(temporary, String) == "unrelated"
             end
         end
     end
@@ -455,10 +427,12 @@ end
             @test islink(joinpath(dir, "a")) && islink(joinpath(dir, "b"))
         end
     end
+    # Validation and serializer failures leave existing and missing checkpoint
+    # destinations untouched; a later valid save publishes normally.
     state, particles = publication_run()
     mktempdir() do dir
         target = joinpath(dir, "checkpoint")
-        save_checkpoint(target, state, particles)
+        @test save_checkpoint(target, state, particles) == target
         before, entries = read(target), readdir(dir)
         state.time[] = NaN
         @test_throws ArgumentError save_checkpoint(target, state, particles)
@@ -467,11 +441,18 @@ end
         missing = joinpath(dir, "new")
         state.time[] = 0.0
         state.model = HybridModel(PublicationElectrons(0.1, true))
-        @test_throws PublicationFailure save_checkpoint(missing, state, particles)
-        @test !ispath(missing)
-        @test readdir(dir) == entries
+        for path in (target, missing)
+            err = publication_error(() -> save_checkpoint(path, state, particles))
+            @test err isa PublicationFailure && err.stage === :serialize
+            @test readdir(dir) == entries
+        end
+        @test read(target) == before
         state.model = HybridModel(PublicationElectrons(0.1, false))
         @test save_checkpoint(missing, state, particles) == missing
         @test read(missing) == before
+        state.model = HybridModel(PublicationElectrons(0.2, false))
+        @test save_checkpoint(target, state, particles) == target
+        @test deserialize(target).model.closure.temperature == 0.2
+        @test readdir(dir) == ["checkpoint", "new"]
     end
 end

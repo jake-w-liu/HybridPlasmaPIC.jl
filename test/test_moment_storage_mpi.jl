@@ -4,24 +4,25 @@ import MPI
 @testset "MPI moment buffers validate collectively before deposition" begin
     ensure_mpi_initialized!()
     ranks = MPI.Comm_size(MPI.COMM_WORLD)
-    for T in (Float32, Float64), D = 1:3
+    # Validation is generic in T and D: one Float64 1-D and one Float32 3-D layout.
+    for (T, D) in ((Float64, 1), (Float32, 3))
         layout =
             LogicalRankLayout(ntuple(d -> d == 1 ? ranks : 1, D); periodic = ntuple(_ -> true, D))
         ctx = create_cartesian_communicator(layout; reorder = false)
         try
             g = FourierGrid(ntuple(_ -> 3, D), ntuple(_ -> one(T), D))
             count = prod(g.n)
-            for collection in (false, true),
-                failure in (
-                    :particle_work,
-                    :output_work,
-                    :outputs,
-                    :output_particle,
-                    :late_shape,
-                    :work_length,
-                    :position,
-                )
-
+            failures = (
+                :particle_work,
+                :output_work,
+                :outputs,
+                :output_particle,
+                :late_shape,
+                :work_length,
+                :position,
+            )
+            # Single populations and ordered collections take separate preflight methods.
+            for collection in (false, true), failure in failures
                 ps = ParticleSet{D,T}(count)
                 foreach(a -> fill!(a, T(0.2)), ps.x)
                 foreach(a -> fill!(a, T(0.3)), ps.v)
@@ -72,15 +73,8 @@ import MPI
                 ps.weight .= T(0.4 / ranks)
                 f = HybridFields{D,T}(g.n)
                 population = collection ? [ps] : ps
-                mpi_compute_moments!(
-                    f,
-                    population,
-                    g,
-                    CIC(),
-                    T(0.01),
-                    ctx;
-                    work = zeros(T, nparticles(ps)),
-                )
+                work = zeros(T, nparticles(ps))
+                mpi_compute_moments!(f, population, g, CIC(), T(0.01), ctx; work)
                 total_weight = empty ? zero(T) : T(0.4 / ranks) * T(ranks * count)
                 tolerance = 256eps(T)
                 @test sum(f.n) * prod(g.dx) ≈ total_weight rtol = tolerance atol = tolerance

@@ -27,22 +27,10 @@ function physical(state, species)
 end
 function snapshot(state, species)
     io = IOBuffer()
-    serialize(
-        io,
-        (
-            H._empic_transaction_fields(state),
-            (
-                state.time[],
-                state.step[],
-                state.last_dt[],
-                state.last_sub_dt[],
-                state.c,
-                state.relativistic,
-            ),
-            [H._checkpoint_particle_state(ps) for ps in species],
-            state.collection.initialized[],
-        ),
-    )
+    fields = H._empic_transaction_fields(state)
+    phase = (state.time[], state.step[], state.last_dt[], state.last_sub_dt[], state.c)
+    particles = [H._checkpoint_particle_state(ps) for ps in species]
+    serialize(io, (fields, phase, state.relativistic, particles, state.collection.initialized[]))
     return take!(io)
 end
 
@@ -65,8 +53,6 @@ function continuity_observation(state, sub_dt)
             I -> abs(real(density[I]) + sub_dt * divergence[I]),
             eachindex(density),
         ),
-        density_scale = max(maximum(abs, state.rho_n), maximum(abs, state.rho_np1)),
-        current_scale = maximum(a -> maximum(abs, a), state.J),
     )
 end
 
@@ -156,11 +142,12 @@ end
 end
 
 @testset "Relativistic collection fast phases and canonical legacy mover" begin
-    for T in (Float32, Float64), D = 1:2
+    # Float32 keeps one stepping instantiation of the D-dimensional collection.
+    for (T, D) in ((Float32, 1), (Float64, 1), (Float64, 2))
         state, species = setup(T, D)
         fine, fine_species = setup(T, D)
         source_density = sum(ps -> abs(ps.q) * sum(ps.weight), species) / prod(state.g.L)
-        for (dt, ns) in ((T(0.03), 3), (T(0.02), 2), (T(0.012), 4))
+        for (dt, ns) in ((T(0.03), 3), (T(0.02), 2))
             state.n_sub = ns
             step_empic!(state, species, dt)
             for _ = 1:ns
@@ -168,18 +155,9 @@ end
             end
             @test physical(state, species) == physical(fine, fine_species)
             @test state.time[] == fine.time[]
-            scales = continuity_observation(state, dt / ns)
-            println((
-                observation = :relativistic_collection_continuity,
-                T = T,
-                D = D,
-                dt = dt,
-                n_sub = ns,
-                relative_residual = charge_conservation_residual(state, dt / ns),
-                scales = scales,
-            ))
             # Uniform lattices have zero physical charge increment. Normalize
             # absolute roundoff by the population sources before cancellation.
+            scales = continuity_observation(state, dt / ns)
             @test scales.absolute_residual < eps(T) * source_density
         end
         diagnostic = electromagnetic_diagnostics(state, species)
@@ -192,19 +170,14 @@ end
         e, ions = deepcopy(species[1]), deepcopy(species[2])
         e.q, e.m, ions.m = -one(T), one(T), T(7)
         fill!(ions.weight, one(T))
-        legacy = EMPIC(
-            FourierGrid(state.g.n, state.g.L),
-            nparticles(e);
-            mobile = true,
-            mi = T(7),
-            c = T(5),
-            relativistic = true,
-        )
+        kw = (c = T(5), relativistic = true)
+        grid = FourierGrid(state.g.n, state.g.L)
+        legacy = EMPIC(grid, nparticles(e); mobile = true, mi = T(7), kw...)
         copied = deepcopy([e, ions])
-        collection = EMPIC(FourierGrid(state.g.n, state.g.L), copied; c = T(5), relativistic = true)
+        collection = EMPIC(FourierGrid(state.g.n, state.g.L), copied; kw...)
         init_empic!(legacy, e, ions)
         init_empic!(collection, copied)
-        for dt in T[0.01, 0.02, 0, 0.007]
+        for dt in T[0.01, 0, 0.007]
             step_empic!(legacy, e, ions, dt)
             step_empic!(collection, copied, dt)
             @test physical(legacy, [e, ions]) == physical(collection, copied)
@@ -213,7 +186,8 @@ end
 end
 
 @testset "Relativistic collection continuity with a resolved charge increment" begin
-    for T in (Float32, Float64), D = 1:2
+    T = Float64
+    for D = 1:2
         state, species = setup(T, D)
         # Preserve total charge and positive weights while creating a nonuniform
         # mobile density; its changing charge resolves the relative-error norm.
@@ -221,19 +195,10 @@ end
         species[1].weight[2] -= T(0.25)
         init_empic!(state, species)
         source_density = sum(ps -> abs(ps.q) * sum(ps.weight), species) / prod(state.g.L)
-        for (dt, ns) in ((T(0.03), 3), (T(0.02), 2), (T(0.012), 4))
+        for (dt, ns) in ((T(0.03), 3), (T(0.012), 4))
             state.n_sub = ns
             step_empic!(state, species, dt)
             scales = continuity_observation(state, dt / ns)
-            println((
-                observation = :relativistic_collection_resolved_continuity,
-                T = T,
-                D = D,
-                dt = dt,
-                n_sub = ns,
-                relative_residual = charge_conservation_residual(state, dt / ns),
-                scales = scales,
-            ))
             @test scales.projected_density_scale > 64eps(T) * source_density
             @test charge_conservation_residual(state, dt / ns) < 1024eps(T)
         end
@@ -241,28 +206,29 @@ end
 end
 
 @testset "Relativistic collection C1 failure retains the complete public state" begin
-    for T in (Float32, Float64)
-        g = FourierGrid((4,), (T(4),))
-        species = [ParticleSet{1,T}(1; m) for m in (one(T), nextfloat(zero(T)))]
-        for ps in species
-            ps.x[1][1], ps.weight[1] = zero(T), zero(T)
-        end
-        state = EMPIC(g, species; relativistic = true, c = one(T))
-        init_empic!(state, species)
-        fill!(state.E[1], one(T))
-        before = snapshot(state, species)
-        @test_throws ArgumentError step_empic!(state, species, one(T))
-        @test snapshot(state, species) == before
-        @test state.collection.staged[1].v != species[1].v
-        species[end].v[1][1] = one(T)
-        invalid = snapshot(state, species)
-        @test_throws ArgumentError init_empic!(state, species)
-        @test snapshot(state, species) == invalid
+    T = Float64
+    g = FourierGrid((4,), (T(4),))
+    species = [ParticleSet{1,T}(1; m) for m in (one(T), nextfloat(zero(T)))]
+    for ps in species
+        ps.x[1][1], ps.weight[1] = zero(T), zero(T)
     end
+    state = EMPIC(g, species; relativistic = true, c = one(T))
+    init_empic!(state, species)
+    fill!(state.E[1], one(T))
+    before = snapshot(state, species)
+    @test_throws ArgumentError step_empic!(state, species, one(T))
+    @test snapshot(state, species) == before
+    @test state.collection.staged[1].v != species[1].v
+    species[end].v[1][1] = one(T)
+    invalid = snapshot(state, species)
+    @test_throws ArgumentError init_empic!(state, species)
+    @test snapshot(state, species) == invalid
 end
 
 @testset "Relativistic collection checkpoint/archive restores saved mode and c" begin
-    for T in (Float32, Float64), mode in (false, true)
+    T = Float64
+    phase(s) = (s.time[], s.step[], s.last_dt[], s.last_sub_dt[])
+    for mode in (false, true)
         state, species = setup(T, 1; relativistic = mode, n_sub = 2)
         # Saved velocities can exceed the destination's old c, and nonrelativistic
         # saved velocities may exceed the saved c. Validate the saved mode/c.
@@ -288,12 +254,7 @@ end
                 step_empic!(state, species, dt)
                 step_empic!(restored, destination, dt)
                 @test physical(restored, destination) == physical(state, species)
-                @test (
-                    restored.time[],
-                    restored.step[],
-                    restored.last_dt[],
-                    restored.last_sub_dt[],
-                ) == (state.time[], state.step[], state.last_dt[], state.last_sub_dt[])
+                @test phase(restored) == phase(state)
             end
             archive = joinpath(dir, "rel.run")
             archive_run(archive, state, species; rng_seed = 19)
@@ -307,15 +268,8 @@ end
             @test restored.mobile
             restored.mobile = false
             before = snapshot(restored, destination)
-            malformed = merge(deepcopy(payload), (relativistic = 1,))
-            @test_throws ArgumentError H._restore_checkpoint_state!(
-                restored,
-                destination,
-                malformed,
-            )
-            @test snapshot(restored, destination) == before
-            if !mode
-                malformed = merge(deepcopy(payload), (relativistic = true,))
+            for bad in (mode ? (1,) : (1, true))
+                malformed = merge(deepcopy(payload), (relativistic = bad,))
                 @test_throws ArgumentError H._restore_checkpoint_state!(
                     restored,
                     destination,

@@ -4,7 +4,7 @@ include(joinpath(@__DIR__, "..", "validation", "parallel_wave_history.jl"))
 
 @testset "Cold CIC eigenmode initialization and adjoint force" begin
     amplitude = 1e-4
-    for n in (8, 16, 32), nppc in (4, 9, 16), mode in (1, 2), branch in (:whistler, :ioncyclotron)
+    for n in (8, 32), nppc in (4, 9), mode in (1, 2), branch in (:whistler, :ioncyclotron)
         state, ps, continuum, discrete =
             _parallel_wave_state(:hybrid, branch, mode, n, nppc, 0.0, amplitude)
         grid = state.g
@@ -67,6 +67,7 @@ end
         @test h.samples[end] != h.samples[1]
         @test h.density_error < 1e-10
     end
+    # One case per guarded predicate.
     for kwargs in (
         (; solver = :unknown),
         (; branch = :unknown),

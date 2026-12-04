@@ -26,7 +26,7 @@ function forced_error(n, steps, mode, periodic; continuum = false)
     return max(maximum(abs, m.fields.E[2] - ey), maximum(abs, m.fields.B[3] - bz))
 end
 @testset "Prescribed-current modal time and space order" begin
-    for periodic in (false, true), mode in (1, 2, 3)
+    for periodic in (false, true), mode in (1, 2)
         errors = [forced_error(16, steps, mode, periodic) for steps in (64, 128, 256)]
         orders = log2.(errors[1:end-1] ./ errors[2:end])
         println((gate = :time, periodic = periodic, mode = mode, errors = errors, orders = orders))

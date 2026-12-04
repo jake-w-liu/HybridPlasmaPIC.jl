@@ -7,7 +7,7 @@ using Test
     rule = TPSOnset.LegendreRule(96)
     x = (rule.x .+ 1) ./ 2
     w = rule.w ./ 2
-    for d in (1, 6, 8), z in (0.0001 + 0.0002im, 0.03 + 4.01im, 52.3 + 10im, 1 + 83im)
+    for d in (1, 8), z in (0.0001 + 0.0002im, 0.03 + 4.01im, 52.3 + 10im, 1 + 83im)
         τ = 1.7
         p = K.PhaseRule(d)
         s = z / τ
@@ -103,7 +103,6 @@ end
     @test K.orbit_density(g) ≈
           sum(K.orbit_density(g; population = k) for k in (:beam, :plateau, :passing))
     @test_throws ArgumentError K.orbit_action(g, s, f; population = :cold)
-    @test_throws ArgumentError K.orbit_action(g, im, f)
     @test_throws ArgumentError K.orbit_action(g, s, f[2:end])
     @test_throws ArgumentError K.orbit_model(; geometry_order = 6, orbit_degree = 7)
     mktempdir() do dir

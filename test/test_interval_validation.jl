@@ -34,23 +34,19 @@ function operation!(op, ps::ParticleSet{D}, lo, hi, rng) where {D}
 end
 
 @testset "Interval errors preserve indexed messages, order and state" begin
-    for T in (Float32, Float64), D = 1:3, axis = 1:D
+    # The interval checks are generic in T; Float64 covers them.
+    T = Float64
+    for (D, axis) in ((1, 1), (3, 2))
         good_lo, good_hi = ntuple(_ -> zero(T), D), ntuple(_ -> one(T), D)
-        invalid = Tuple[]
-        for bad in (T(NaN), T(Inf), T(-Inf))
-            push!(invalid, (Base.setindex(good_lo, bad, axis), good_hi, "lo[$axis] must be finite"))
-            push!(invalid, (good_lo, Base.setindex(good_hi, bad, axis), "hi[$axis] must be finite"))
-        end
-        push!(
-            invalid,
+        # lo is validated on every axis before hi, even when hi[1] is invalid.
+        invalid = (
+            (Base.setindex(good_lo, T(NaN), axis), good_hi, "lo[$axis] must be finite"),
+            (good_lo, Base.setindex(good_hi, -T(Inf), axis), "hi[$axis] must be finite"),
             (
                 good_lo,
                 Base.setindex(good_hi, zero(T), axis),
                 "hi[$axis] must be greater than lo[$axis]",
             ),
-        )
-        push!(
-            invalid,
             (
                 Base.setindex(good_lo, T(Inf), axis),
                 Base.setindex(good_hi, T(NaN), 1),
@@ -66,10 +62,7 @@ end
             rng = MersenneTwister(0x5566)
             reference_rng = copy(rng)
             err = caught(() -> operation!(op, ps, lo, hi, rng))
-            @test err isa ArgumentError
-            if err isa ArgumentError
-                @test err.msg == message
-            end
+            @test err isa ArgumentError && err.msg == message
             @test isequal(state(ps), before)
             @test all(
                 (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)[i] === refs[i] for i in eachindex(refs)
@@ -79,12 +72,10 @@ end
     end
     # Finite source values may overflow when converted to the destination type.
     err = caught(() -> H._validated_open_interval((0.0,), (floatmax(Float64),), Float32))
-    @test err isa ArgumentError
-    @test err.msg == "hi[1] must be finite"
+    @test err isa ArgumentError && err.msg == "hi[1] must be finite"
     @test H._require_finite_real("control", 2, Float32) === 2.0f0
     err = caught(() -> H._require_finite_real("control", Inf, Float32))
-    @test err isa ArgumentError
-    @test err.msg == "control must be finite"
+    @test err isa ArgumentError && err.msg == "control must be finite"
 end
 
 function allocation_samples(f::F, args::A) where {F,A<:Tuple}
@@ -100,7 +91,8 @@ function interval_allocation_samples(lo, hi, ::Type{T}) where {T}
     return [@allocated(H._validated_open_interval(lo, hi, T)) for _ = 1:3]
 end
 @testset "Finite interval and public boundary allocation" begin
-    for T in (Float32, Float64), D = 1:3
+    T = Float64
+    for D = 1:3
         lo, hi = ntuple(_ -> zero(T), D), ntuple(_ -> one(T), D)
         @test H._validated_open_interval(lo, hi, T) === (lo, hi)
         @test interval_allocation_samples(lo, hi, T) == zeros(Int, 3)
@@ -118,8 +110,7 @@ end
         @test actual == (lo, hi)
         @test all(precision(x) == 113 for interval in actual for x in interval)
         err = caught(() -> H._validated_open_interval(lo, (BigFloat(Inf),), BigFloat))
-        @test err isa ArgumentError
-        @test err.msg == "hi[1] must be finite"
+        @test err isa ArgumentError && err.msg == "hi[1] must be finite"
     end
 end
 end

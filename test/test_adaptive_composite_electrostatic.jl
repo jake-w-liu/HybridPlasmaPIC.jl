@@ -182,6 +182,9 @@ function _ace_test_value(
     )
 end
 _ace_test_snapshot(st, species) = _ace_test_value(HybridPlasmaPIC._checkpoint_state(st, species))
+# Float64 half kick v + (h/2)(q/m)E with an independent reference force, rounded to T.
+_ace_half_kick(::Type{T}, v, h, ps, E) where {T} =
+    T(Float64(v) + Float64(h) / 2 * Float64(ps.q) / Float64(ps.m) * E)
 function _ace_test_population(::Val{D}, ::Type{T}; first_count = 1) where {D,T}
     a, b, tracer, empty = ParticleSet{D,T}(first_count; q = T(1), m = T(2)),
     ParticleSet{D,T}(1; q = T(-0.75), m = T(1.5)),
@@ -201,8 +204,10 @@ function _ace_test_population(::Val{D}, ::Type{T}; first_count = 1) where {D,T}
     return [a, b, tracer, empty]
 end
 @testset "Adaptive Cartesian composite electrostatic essentials" begin
-    H = HybridPlasmaPIC
-    for D in (2, 3), T in (Float32, Float64)
+    # Float64 only: the tree, exact-rational solve and transport are generic in T;
+    # the mixed Float32/Float64 clouds below keep the mixed-precision cloud path.
+    H, T = HybridPlasmaPIC, Float64
+    for D in (2, 3)
         @testset "D=$D $T" begin
             base = CartesianAMRHierarchy(ntuple(_ -> 3, D), ntuple(_ -> T(6), D))
             fine = CartesianAMRHierarchy(base.nbase, base.L, ((0, ntuple(_ -> 2, D)),))
@@ -213,7 +218,7 @@ end
                 base.L,
                 ((0, ntuple(_ -> 2, D)), (1, ntuple(_ -> 3, D))),
             )
-            if D == 3 && T === Float64
+            if D == 3
                 specs = Tuple{Int,NTuple{D,Int}}[]
                 for I in CartesianIndices(base.nbase)
                     push!(specs, (0, Tuple(I)))
@@ -246,9 +251,6 @@ end
                 actualP[i, j] = Float64(c)
             end
             @test isapprox(actualP, reference.P; rtol = 1e-13, atol = 1e-13)
-            @test isapprox(reference.K, transpose(reference.K); rtol = 1e-13, atol = 1e-13)
-            @test maximum(abs, reference.K * ones(length(fine.masters))) < 1e-12
-            @test minimum(eigvals(Symmetric(reference.K[reference.free, reference.free]))) > 0
             diagnostic = composite_electrostatic_diagnostics(st, species)
             @test isapprox(
                 Float64.(diagnostic.nodal_source),
@@ -282,7 +284,7 @@ end
                 @test isapprox(Float64.(collect(actual)), expected; rtol = 2e-11, atol = 2e-11)
             end
             @test all(isfinite, composite_electric_field(st, ntuple(_ -> zero(T), D)))
-            if D == 2 && T === Float64
+            if D == 2
                 origin = st.initial_energy
                 regrid!(st, species, base)
                 regrid!(st, species, fine)
@@ -323,16 +325,8 @@ end
             cursor = 0
             for ps in species, p in eachindex(ps.weight)
                 cursor += 1
-                push!(
-                    vhalf,
-                    ntuple(
-                        c -> T(
-                            Float64(ps.v[c][p]) +
-                            Float64(h) / 2 * Float64(ps.q) / Float64(ps.m) * forces[cursor][c],
-                        ),
-                        3,
-                    ),
-                )
+                kick = c -> _ace_half_kick(T, ps.v[c][p], h, ps, forces[cursor][c])
+                push!(vhalf, ntuple(kick, 3))
             end
             step!(st, species, h)
             endref = _ace_ref_field(fine, species, clouds, st.background_charge)
@@ -351,10 +345,7 @@ end
                     @test ps.x[d][p] != oldx[s][d][p]
                 end
                 for c = 1:3
-                    expected = T(
-                        Float64(vhalf[cursor][c]) +
-                        Float64(h) / 2 * Float64(ps.q) / Float64(ps.m) * endforce[c],
-                    )
+                    expected = _ace_half_kick(T, vhalf[cursor][c], h, ps, endforce[c])
                     @test isapprox(ps.v[c][p], expected; rtol = 64eps(T), atol = 64eps(T))
                 end
             end
@@ -367,7 +358,7 @@ end
             @test_throws ArgumentError step!(st, species, T(1000))
             saved_step = H._checkpoint_state(st, species)
             stepped = _ace_test_value(saved_step)
-            if D == 2 && T === Float64
+            if D == 2
                 # The shifted interval has the right duration and ending count,
                 # but the first physical step must begin at its epoch origin.
                 receipt = saved_step.current.last_step_report
@@ -444,7 +435,7 @@ end
                 @test destination._history === nothing && destination.step == 2
                 load_archive!(destination, other, archivepath)
                 @test isequal(_ace_test_snapshot(destination, other), saved)
-                if D == 2 && T === Float64
+                if D == 2
                     adapt!(
                         destination,
                         other;

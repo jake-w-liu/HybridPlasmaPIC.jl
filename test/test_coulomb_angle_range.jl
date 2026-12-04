@@ -37,48 +37,15 @@ function cases(::Type{T}) where {T}
     speed_exp, rate_exp, draw_exp, tiny_rate, tiny_speed, large_rate, large_speed = exponents
     speed = T === Float16 ? T(100) : T === Float32 ? T(1e12) : T(1e100)
     rate = T === Float16 ? T(0.001) : T === Float32 ? T(1e-12) : T(1e-100)
+    pow2(e) = ldexp(one(T), e)
+    row(name, speed, rate, dt, draw, exchange = false) = (; name, speed, rate, dt, draw, exchange)
     return (
-        (name = :variance, speed, rate, dt = one(T), draw = one(T), exchange = false),
-        (
-            name = :tangent,
-            speed = ldexp(one(T), speed_exp),
-            rate = ldexp(one(T), rate_exp),
-            dt = one(T),
-            draw = ldexp(one(T), draw_exp),
-            exchange = false,
-        ),
-        (
-            name = :rate_underflow,
-            speed = ldexp(one(T), tiny_speed),
-            rate = ldexp(one(T), tiny_rate),
-            dt = ldexp(one(T), tiny_rate),
-            draw = one(T),
-            exchange = false,
-        ),
-        (
-            name = :rate_overflow,
-            speed = ldexp(one(T), large_speed),
-            rate = ldexp(one(T), large_rate),
-            dt = ldexp(one(T), large_rate),
-            draw = one(T),
-            exchange = false,
-        ),
-        (
-            name = :small_draw,
-            speed = one(T),
-            rate = T(0.25),
-            dt = one(T),
-            draw = eps(one(T)),
-            exchange = false,
-        ),
-        (
-            name = :near_backscatter,
-            speed = one(T),
-            rate = T(0.25),
-            dt = one(T),
-            draw = inv(eps(one(T))),
-            exchange = true,
-        ),
+        row(:variance, speed, rate, one(T), one(T)),
+        row(:tangent, pow2(speed_exp), pow2(rate_exp), one(T), pow2(draw_exp)),
+        row(:rate_underflow, pow2(tiny_speed), pow2(tiny_rate), pow2(tiny_rate), one(T)),
+        row(:rate_overflow, pow2(large_speed), pow2(large_rate), pow2(large_rate), one(T)),
+        row(:small_draw, one(T), T(0.25), one(T), eps(one(T))),
+        row(:near_backscatter, one(T), T(0.25), one(T), inv(eps(one(T))), true),
     )
 end
 
@@ -125,15 +92,17 @@ function reference(ps, row, phase, floor)
 end
 
 @testset "Complete Coulomb rate, tangent and velocity expression" begin
+    # Every precision branch and range row, for each relative-velocity axis
+    # (non-oblique axis 3 is g ∥ z), with equal and rejection-sampled unequal
+    # weights. The spatial dimension, velocity sign and phase follow the axis.
     for T in (Float16, Float32, Float64, BigFloat),
         row in cases(T),
-        D in (1, 3),
         axis in (1, 2, 3),
         oblique in (false, true),
-        direction in (-1, 1),
         unequal in (false, true)
 
-        ps = ParticleSet{D,T}(2)
+        direction = iseven(axis) ? -1 : 1
+        ps = ParticleSet{axis,T}(2)
         foreach(x -> fill!(x, T(0.25)), ps.x)
         for c = 1:3
             component = mod1(c + axis - 1, 3)
@@ -172,7 +141,7 @@ end
 end
 
 @testset "Coulomb subnormal weight quotient retains the original factors" begin
-    for T in (Float16, Float32, Float64), units in (1, 2, 3, 7)
+    for T in (Float16, Float32, Float64), units in (1, 7)
         ps = ParticleSet{1,T}(6)
         ps.v[1][2] = one(T)
         weight = T(units) * nextfloat(zero(T))

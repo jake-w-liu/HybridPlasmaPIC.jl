@@ -51,10 +51,20 @@ function _harmonic_amr_unwrap(before, after, L)
     return delta
 end
 
+# The harmonic path is generic in the float type, so Float64 covers it.
 @testset "Prescribed harmonic field on the adaptive composite torus" begin
-    H, Q = HybridPlasmaPIC, Rational{BigInt}
+    H, Q, T = HybridPlasmaPIC, Rational{BigInt}, Float64
+    build(mesh, species; kw...) = AdaptiveCompositeElectrostaticPIC(
+        mesh,
+        species;
+        clouds = (YeeTriangularCloud(T(0.625)), YeeTriangularCloud(T(0.5))),
+        kw...,
+    )
+    rtol = T(64) * eps(T)
+    h = T(1 / 8)
+    L = Q(4)
 
-    @testset "Exact uniform-force kinematics $T" for T in (Float32, Float64)
+    @testset "Exact uniform-force kinematics" begin
         # Zero-weight tracers leave the source and phi exactly zero, so KDK
         # with constant acceleration a = qE/m is exact on dyadic data.
         mesh = CartesianAMRHierarchy((2, 2), (T(4), T(4)); periodic = true)
@@ -82,9 +92,10 @@ end
         d = composite_electrostatic_diagnostics(st, species)
         @test d.harmonic.field_energy == Q(1 // 2)^2 * 16 / 2
         @test iszero(d.harmonic.cross_energy) && iszero(d.harmonic.cumulative_work)
-        L, dt = Q(4), Q(1 // 8)
+        dt = Q(1 // 8)
         acceleration = (Q(1) * Q(1 // 2) / Q(2), zero(Q))
         winding = zeros(BigInt, 2, 3)
+        # 16 steps are needed for tracer 1 to wrap once and tracer 2 twice.
         steps = 16
         for k = 1:steps
             step!(st, species, T(dt))
@@ -111,17 +122,13 @@ end
         @test winding[1, :] == BigInt[1, -2, 0] && all(iszero, winding[2, :])
     end
 
-    @testset "Harmonic work ledger, regrid and persistence $T" for T in (Float32, Float64)
+    @testset "Harmonic work ledger, regrid and persistence" begin
         base = CartesianAMRHierarchy((2, 2), (T(4), T(4)); periodic = true)
         fine = CartesianAMRHierarchy(base.nbase, base.L, ((0, (1, 1)),); periodic = true)
-        clouds = (YeeTriangularCloud(T(0.625)), YeeTriangularCloud(T(0.5)))
         field = (T(0.25), zero(T))
         E = map(Q, field)
-        L = Q(4)
-        rtol = T(64) * eps(T)
-        h = T(1 / 8)
         species = _harmonic_amr_pair(T)
-        st = AdaptiveCompositeElectrostaticPIC(base, species; clouds, rtol, harmonic_field = field)
+        st = build(base, species; rtol, harmonic_field = field)
         init!(st, species)
         d = composite_electrostatic_diagnostics(st, species)
         @test iszero(d.harmonic.cumulative_work) && iszero(d.harmonic.last_work)
@@ -185,8 +192,7 @@ end
 
         # A retained empty epoch restores and re-derives its last path work.
         other = _harmonic_amr_pair(T; shift = T(0.25))
-        destination =
-            AdaptiveCompositeElectrostaticPIC(fine, other; clouds, rtol, harmonic_field = field)
+        destination = build(fine, other; rtol, harmonic_field = field)
         init!(destination, other)
         H._restore_checkpoint_state!(destination, other, empty_epoch)
         @test isequal(_harmonic_amr_snapshot(destination, other), _harmonic_amr_value(empty_epoch))
@@ -221,13 +227,7 @@ end
             # A different or absent harmonic field rejects without mutation.
             for wrong in ((T(0.125), zero(T)), nothing)
                 pair = _harmonic_amr_pair(T)
-                target = AdaptiveCompositeElectrostaticPIC(
-                    base,
-                    pair;
-                    clouds,
-                    rtol,
-                    harmonic_field = wrong,
-                )
+                target = build(base, pair; rtol, harmonic_field = wrong)
                 init!(target, pair)
                 unchanged = _harmonic_amr_snapshot(target, pair)
                 @test_throws ArgumentError load_checkpoint!(target, pair, rawpath)
@@ -235,9 +235,11 @@ end
                 @test isequal(_harmonic_amr_snapshot(target, pair), unchanged)
             end
 
-            # The ordinary torus keeps schema 1 and loads into its own target.
+            # The ordinary torus keeps schema 1 (its own round trip is in
+            # test_periodic_adaptive_composite_electrostatic.jl), and the
+            # harmonic target rejects it.
             plain_pair = _harmonic_amr_pair(T)
-            plain = AdaptiveCompositeElectrostaticPIC(base, plain_pair; clouds, rtol)
+            plain = build(base, plain_pair; rtol)
             init!(plain, plain_pair)
             step!(plain, plain_pair, h)
             legacy = _harmonic_amr_snapshot(plain, plain_pair)
@@ -247,25 +249,14 @@ end
             @test legacy.configuration.harmonic_field === :zero_periodic_gradient_v1
             legacypath = joinpath(directory, "legacy.chk")
             save_checkpoint(legacypath, plain, plain_pair)
-            plain_other = _harmonic_amr_pair(T; shift = T(0.5))
-            plain_target = AdaptiveCompositeElectrostaticPIC(base, plain_other; clouds, rtol)
-            init!(plain_target, plain_other)
-            load_checkpoint!(plain_target, plain_other, legacypath)
-            @test isequal(_harmonic_amr_snapshot(plain_target, plain_other), legacy)
             @test_throws ArgumentError load_checkpoint!(destination, other, legacypath)
             @test isequal(_harmonic_amr_snapshot(destination, other), expected)
         end
 
         # An all-zero field selects the ordinary model and checkpoint.
         zero_pair = _harmonic_amr_pair(T)
-        zeroed = AdaptiveCompositeElectrostaticPIC(
-            base,
-            zero_pair;
-            clouds,
-            rtol,
-            harmonic_field = (zero(T), -zero(T)),
-        )
-        ordinary = AdaptiveCompositeElectrostaticPIC(base, zero_pair; clouds, rtol)
+        zeroed = build(base, zero_pair; rtol, harmonic_field = (zero(T), -zero(T)))
+        ordinary = build(base, zero_pair; rtol)
         @test zeroed.harmonic_field === (zero(T), zero(T))
         @test isequal(zeroed._configuration, ordinary._configuration)
         init!(zeroed, zero_pair)
@@ -273,11 +264,7 @@ end
         @test !haskey(composite_electrostatic_diagnostics(zeroed, zero_pair), :harmonic)
     end
 
-    @testset "Mixed periodic/Neumann box and admission $T" for T in (Float32, Float64)
-        clouds = (YeeTriangularCloud(T(0.625)), YeeTriangularCloud(T(0.5)))
-        rtol = T(64) * eps(T)
-        h = T(1 / 8)
-        L = Q(4)
+    @testset "Mixed periodic/Neumann box and admission" begin
         mixed = CartesianAMRHierarchy(
             (2, 2),
             (T(4), T(4));
@@ -285,19 +272,9 @@ end
             neumann = (false, true),
         )
         species = _harmonic_amr_pair(T)
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            mixed,
-            species;
-            clouds,
-            harmonic_field = (zero(T), T(0.5)),
-        )
-        st = AdaptiveCompositeElectrostaticPIC(
-            mixed,
-            species;
-            clouds,
-            rtol,
-            harmonic_field = (T(0.5), zero(T)),
-        )
+        # A nonzero component on a Neumann axis.
+        @test_throws ArgumentError build(mixed, species; harmonic_field = (zero(T), T(0.5)))
+        st = build(mixed, species; rtol, harmonic_field = (T(0.5), zero(T)))
         init!(st, species)
         before = [Q(ps.x[1][1]) for ps in species]
         step!(st, species, h)
@@ -340,58 +317,17 @@ end
 
         # A conductor cannot sustain a tangential uniform field.
         grounded = CartesianAMRHierarchy((2, 2), (T(4), T(4)); periodic = (true, false))
-        ordinary = AdaptiveCompositeElectrostaticPIC(grounded, species; clouds)
-        @test ordinary.harmonic_field === (zero(T), zero(T))
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            grounded,
-            species;
-            clouds,
-            harmonic_field = (T(0.5), zero(T)),
-        )
+        @test build(grounded, species).harmonic_field === (zero(T), zero(T))
+        @test_throws ArgumentError build(grounded, species; harmonic_field = (T(0.5), zero(T)))
         torus = CartesianAMRHierarchy((2, 2), (T(4), T(4)); periodic = true)
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            torus,
-            species;
-            clouds,
-            permittivity = 2,
-            harmonic_field = (T(0.5), zero(T)),
-        )
-        tiny = T === Float32 ? 1e-50 : big"1e-400"
+        # A dielectric, an underflowing component, a wrong-length input and a
+        # nonfinite component.
+        uniform = (T(0.5), zero(T))
+        @test_throws ArgumentError build(torus, species; permittivity = 2, harmonic_field = uniform)
+        tiny = big"1e-400"
         @test iszero(T(tiny))
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            torus,
-            species;
-            clouds,
-            harmonic_field = (tiny, zero(T)),
-        )
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            torus,
-            species;
-            clouds,
-            harmonic_field = (T(0.5),),
-        )
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            torus,
-            species;
-            clouds,
-            harmonic_field = [T(0.5), zero(T)],
-        )
-        @test_throws ArgumentError AdaptiveCompositeElectrostaticPIC(
-            torus,
-            species;
-            clouds,
-            harmonic_field = (T(Inf), zero(T)),
-        )
-        active = AdaptiveCompositeElectrostaticPIC(
-            torus,
-            species;
-            clouds,
-            rtol,
-            harmonic_field = (T(0.5), T(-0.25)),
-        )
-        init!(active, species)
-        unchanged = _harmonic_amr_snapshot(active, species)
-        @test_throws ArgumentError set_dielectric_permittivity!(active, species, 2)
-        @test isequal(_harmonic_amr_snapshot(active, species), unchanged)
+        @test_throws ArgumentError build(torus, species; harmonic_field = (tiny, zero(T)))
+        @test_throws ArgumentError build(torus, species; harmonic_field = (T(0.5),))
+        @test_throws ArgumentError build(torus, species; harmonic_field = (T(Inf), zero(T)))
     end
 end

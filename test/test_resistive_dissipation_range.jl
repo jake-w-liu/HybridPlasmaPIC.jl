@@ -56,21 +56,16 @@ cost(J, eta, g) = @allocated resistive_dissipation(J, eta, g)
                 @test all(isequal.(J, snapshot))
             end
         end
-        # D=3 spacing products can overflow/underflow and then return to a
-        # representable volume; all six orderings exercise prod association.
-        if D == 3
-            for L in (
-                (small, small, large),
-                (small, large, small),
-                (large, small, small),
-                (large, large, small),
-                (large, small, large),
-                (small, large, large),
-            )
-                g = FourierGrid((1, 1, 1), L)
-                J = (ones(T, g.n), zeros(T, g.n), zeros(T, g.n))
-                @test rounded(resistive_dissipation(J, one(T), g), exact(J, one(T), g))
-            end
+    end
+    # D=3 spacing products can overflow/underflow and then return to a
+    # representable volume; every small/large ordering exercises prod association.
+    for T in (Float32, Float64)
+        e = T === Float32 ? 80 : 600
+        small, large = ldexp(one(T), -e), ldexp(one(T), e)
+        for L in Iterators.product((small, large), (small, large), (small, large))
+            g = FourierGrid((1, 1, 1), L)
+            J = (ones(T, g.n), zeros(T, g.n), zeros(T, g.n))
+            @test rounded(resistive_dissipation(J, one(T), g), exact(J, one(T), g))
         end
     end
 end

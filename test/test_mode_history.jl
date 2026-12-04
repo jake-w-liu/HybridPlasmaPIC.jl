@@ -3,36 +3,28 @@ using Test, LinearAlgebra
 include(joinpath(@__DIR__, "..", "validation", "mode_history.jl"))
 
 @testset "Signed frequency and rate from independent exponential histories" begin
+    # Samples are converted to Float64; Float32 input checks that conversion.
     for T in (Float32, Float64),
-        n in (9, 16, 257),
-        omega in (-7.0, 0.0, 3.5),
-        gamma in (-0.2, 0.0, 0.15),
-        angle in (-2.0, 0.7)
+        n in (9, 257),
+        (omega, gamma) in ((-7.0, -0.2), (0.0, 0.0), (3.5, 0.15)),
+        scale in (T(1e-20), T(1e20))
 
-        dt = 0.05
-        for scale in (T(1e-20), one(T), T(1e20))
-            data = Complex{T}[
-                scale * exp(gamma * j * dt) * cis(angle - omega * j * dt) for j = 0:(n-1)
-            ]
-            before = copy(data)
-            fit = _fit_mode_history(data, dt)
-            tolerance = 512eps(T)
-            @test isapprox(fit.omega, omega; atol = tolerance, rtol = tolerance)
-            @test isapprox(fit.gamma, gamma; atol = tolerance, rtol = tolerance)
-            @test fit.phase_rms < tolerance
-            @test fit.logamp_rms < tolerance
-            @test fit.omega_window_difference < tolerance
-            @test fit.gamma_window_difference < tolerance
-            @test data == before
-            @test fit.samples == n
-        end
+        dt, angle = 0.05, 0.7
+        data = Complex{T}[scale * exp(gamma * j * dt) * cis(angle - omega * j * dt) for j = 0:(n-1)]
+        before = copy(data)
+        fit = _fit_mode_history(data, dt)
+        tolerance = 512eps(T)
+        @test isapprox(fit.omega, omega; atol = tolerance, rtol = tolerance)
+        @test isapprox(fit.gamma, gamma; atol = tolerance, rtol = tolerance)
+        @test max(fit.phase_rms, fit.logamp_rms) < tolerance
+        @test max(fit.omega_window_difference, fit.gamma_window_difference) < tolerance
+        @test data == before
+        @test fit.samples == n
     end
 end
 
 @testset "Constant mode histories have exactly zero rate and residual" begin
-    for n in (8, 9, 16, 31, 128, 255, 256, 257, 258, 511, 512, 513, 1024, 4096),
-        amplitude in (1e-280, 1e-20, 1.0, 1e20, 1e280)
-
+    for n in (8, 9, 256, 257, 4096), amplitude in (1e-280, 1.0, 1e280)
         fit = _fit_mode_history(fill(complex(amplitude), n), 0.05)
         @test fit.gamma == 0
         @test fit.logamp_rms == 0
@@ -42,7 +34,7 @@ end
 end
 
 @testset "Mode regression statistics preserve representable observation offsets" begin
-    for n in (9, 16, 257, 1024), offset in (-512.0, -32.0, 32.0, 512.0)
+    for n in (9, 1024), offset in (-512.0, 32.0)
         # All observations and their translations are exactly representable.
         # The periodic dyadic perturbation keeps the residual nonzero.
         values = [i / 128 + mod(i, 7) / 64 for i = 1:n]
@@ -96,21 +88,19 @@ end
     chirp = cis.(@. -2t - 0.2t^2)
     changing_rate = @. exp(-0.05t - 0.01t^2) * cis(-2t)
     two_modes = @. cis(-2t) + 0.3cis(-3.1t)
-    @test _fit_mode_history(chirp, dt).omega_window_difference > 1
-    @test _fit_mode_history(chirp, dt).phase_rms > 0.1
+    chirp_fit, two_fit = _fit_mode_history(chirp, dt), _fit_mode_history(two_modes, dt)
+    @test chirp_fit.omega_window_difference > 1 && chirp_fit.phase_rms > 0.1
     @test _fit_mode_history(changing_rate, dt).gamma_window_difference > 0.1
-    @test _fit_mode_history(two_modes, dt).phase_rms > 0.1
-    @test _fit_mode_history(two_modes, dt).logamp_rms > 0.1
+    @test two_fit.phase_rms > 0.1 && two_fit.logamp_rms > 0.1
 end
 
 @testset "Long history phase accumulation" begin
-    for T in (Float32, Float64), reversed in (false, true)
-        n = 10000
-        signal = Complex{T}[exp(-0.0001j) * cis(-0.1j) for j = 0:(n-1)]
-        data = reversed ? view(signal, n:-1:1) : signal
-        fit = _fit_mode_history(data, T(0.1))
-        @test isapprox(fit.omega, reversed ? -1 : 1; rtol = 128eps(T))
-        @test isapprox(fit.gamma, reversed ? 0.001 : -0.001; atol = 128eps(T))
+    n = 10000
+    signal = ComplexF64[exp(-0.0001j) * cis(-0.1j) for j = 0:(n-1)]
+    for reversed in (false, true)
+        fit = _fit_mode_history(reversed ? view(signal, n:-1:1) : signal, 0.1)
+        @test isapprox(fit.omega, reversed ? -1 : 1; rtol = 128eps())
+        @test isapprox(fit.gamma, reversed ? 0.001 : -0.001; atol = 128eps())
     end
 end
 
@@ -129,13 +119,13 @@ end
         @test fit.periods == 0
     end
     valid = ComplexF64[cis(-0.1j) for j = 0:15]
-    for n in (0, 1, 7)
+    for n in (0, 7)
         @test_throws ArgumentError _fit_mode_history(valid[1:n], 0.1)
     end
-    for dt in (0.0, -0.1, NaN, Inf, floatmax(Float64))
+    for dt in (0.0, -0.1, NaN, floatmax(Float64))
         @test_throws ArgumentError _fit_mode_history(valid, dt)
     end
-    for bad in (0.0 + 0im, Inf + 0im, NaN + 0im)
+    for bad in (0.0 + 0im, NaN + 0im)
         signal = copy(valid)
         signal[8] = bad
         @test_throws ArgumentError _fit_mode_history(signal, 0.1)

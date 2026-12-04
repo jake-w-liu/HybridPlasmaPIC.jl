@@ -62,7 +62,8 @@ function diagnostic_oracle(species, B, density, closure, g, de2)
 end
 
 @testset "Multispecies energy and momentum budgets" begin
-    for T in (Float32, Float64), D = 1:3
+    # Budgets have Float32-specific rounding branches; D is generic.
+    for (T, D) in ((Float64, 3), (Float32, 1))
         species = diagnostic_populations(T, Val(D))
         g = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> T(2π), D))
         B = ntuple(_ -> zeros(T, g.n), 3)
@@ -76,22 +77,15 @@ end
             PolytropicElectrons(T(0.2), one(T), T(5 / 3)),
             CGLElectrons(T(0.2), T(0.3), one(T), one(T)),
         )
-        for closure in closures, de2 in (zero(T), T(0.2))
+        # Each closure once; de2 = 0 and de2 > 0 both occur.
+        for (closure, de2) in zip(closures, (zero(T), T(0.2), T(0.2)))
             expected = diagnostic_oracle(species, B, density, closure, g, de2)
             actual = energy_budget(species, B, density, closure, g; de2)
             momentum = momentum_budget(species, B, g)
             # Field reductions span up to 512 cells; allow accumulated roundoff
             # in each production precision, far below an omitted population.
-            for (value, reference) in zip(
-                values(actual),
-                (
-                    expected.energy,
-                    expected.magnetic,
-                    expected.electron,
-                    expected.inertia,
-                    expected.total,
-                ),
-            )
+            reservoirs = (:energy, :magnetic, :electron, :inertia, :total)
+            for (value, reference) in zip(values(actual), getindex.(Ref(expected), reservoirs))
                 @test isapprox(value, reference; rtol = 128eps(T), atol = 128eps(T))
                 @test value isa T
             end
@@ -138,7 +132,8 @@ end
         @test kinetic_energy(view(species, 1:2)) == kinetic_energy(species)
         @test energy_budget(viewed, B, density, closures[1], g) ==
               energy_budget(species, B, density, closures[1], g)
-        for invalid in (-one(T), T(Inf), T(NaN))
+        # Negative and non-finite values have separate messages.
+        for invalid in (-one(T), T(Inf))
             @test_throws ArgumentError energy_budget(
                 species,
                 B,

@@ -2,87 +2,76 @@ using HybridPlasmaPIC, Test, Random
 
 isdefined(@__MODULE__, :CGLEnergyRangeOracle) || include("cgl_energy_range_oracle.jl")
 
+# Range tests use Float64 fields. The ordinary-output and certificate sweeps run
+# (T, C) = (Float64, Float32), (Float64, Float64) and (Float32, Float64): the last
+# makes the field precision the smaller one in the certificate's
+# min(precision(T), precision(C)) and narrows the closure-to-field conversion.
 @testset "CGL complete norm, pressure and volume ranges" begin
     O = CGLEnergyRangeOracle
-    for T in (Float32, Float64), D = 1:3
-        k = T === Float32 ? 100 : 600
-        large, small = ldexp(one(T), k), ldexp(one(T), -k)
-        g = FourierGrid(ntuple(_ -> 2, D), ntuple(_ -> one(T), D))
-        for amplitude in (large, small)
-            B = (fill(amplitude, g.n), zeros(T, g.n), zeros(T, g.n))
-            for (n, c) in (
-                (ones(T, g.n), CGLElectrons(inv(amplitude), zero(T), one(T), one(T))),
-                (fill(amplitude, g.n), CGLElectrons(zero(T), one(T), one(T), one(T))),
-            )
-                exact = O.interval(n, B, c, g.dx)
-                before = map(copy, (n, B...))
-                @test !isfinite(O.ordinary(n, B, c, g.dx)) || iszero(O.ordinary(n, B, c, g.dx))
-                value = electron_internal_energy(n, B, c, g)
-                @test isfinite(value) && value > 0
-                @test O.rounded(value, exact...)
-                @test all(isequal.(before, (n, B...)))
-            end
-        end
-        # Two nonzero components require an irrational norm; volume and
-        # invariant coefficients compensate their square-range excursion.
-        for sign in (-one(T), one(T)), inverse in (false, true)
-            amplitude = inverse ? small : large
-            n = fill(sign, g.n)
-            B = (fill(amplitude, g.n), fill(amplitude, g.n), zeros(T, g.n))
-            c = CGLElectrons(inv(amplitude), zero(T), one(T), one(T))
-            @test O.rounded(electron_internal_energy(n, B, c, g), O.interval(n, B, c, g.dx)...)
+    large, small = ldexp(1.0, 600), ldexp(1.0, -600)
+    g = FourierGrid((2, 2, 2), (1.0, 1.0, 1.0))
+    for amplitude in (large, small)
+        B = (fill(amplitude, g.n), zeros(g.n), zeros(g.n))
+        for (n, c) in (
+            (ones(g.n), CGLElectrons(inv(amplitude), 0.0, 1.0, 1.0)),
+            (fill(amplitude, g.n), CGLElectrons(0.0, 1.0, 1.0, 1.0)),
+        )
+            before = map(copy, (n, B...))
+            @test !isfinite(O.ordinary(n, B, c, g.dx)) || iszero(O.ordinary(n, B, c, g.dx))
+            value = electron_internal_energy(n, B, c, g)
+            @test isfinite(value) && value > 0
+            @test O.rounded(value, O.interval(n, B, c, g.dx)...)
+            @test all(isequal.(before, (n, B...)))
         end
     end
-    for T in (Float32, Float64)
-        k = T === Float32 ? 80 : 600
-        large, small = ldexp(one(T), k), ldexp(one(T), -k)
-        for lengths in ((large, large, small), (small, small, large), (small, large, small))
-            g = FourierGrid((2, 2, 2), lengths)
-            n = ones(T, g.n)
-            B = (ones(T, g.n), zeros(T, g.n), zeros(T, g.n))
-            c = CGLElectrons(T(1), T(1), T(1), T(1))
-            @test CGLEnergyRangeOracle.rounded(
-                electron_internal_energy(n, B, c, g),
-                CGLEnergyRangeOracle.interval(n, B, c, g.dx)...,
-            )
-        end
+    # Two nonzero components require an irrational norm; volume and invariant
+    # coefficients compensate their square-range excursion.
+    for sign in (-1.0, 1.0), amplitude in (large, small)
+        n = fill(sign, g.n)
+        B = (fill(amplitude, g.n), fill(amplitude, g.n), zeros(g.n))
+        c = CGLElectrons(inv(amplitude), 0.0, 1.0, 1.0)
+        @test O.rounded(electron_internal_energy(n, B, c, g), O.interval(n, B, c, g.dx)...)
+    end
+    # Overflowing, underflowing and compensating partial volume products.
+    for lengths in ((large, large, small), (small, small, large), (small, large, small))
+        h = FourierGrid((2, 2, 2), lengths)
+        n, B = ones(h.n), (ones(h.n), zeros(h.n), zeros(h.n))
+        c = CGLElectrons(1.0, 1.0, 1.0, 1.0)
+        @test O.rounded(electron_internal_energy(n, B, c, h), O.interval(n, B, c, h.dx)...)
     end
 end
 
 @testset "CGL equivalent radicals, midpoint tails and output overflow" begin
     O = CGLEnergyRangeOracle
-    for T in (Float32, Float64)
-        g = FourierGrid((4,), (T(4),))
-        n = T[2, -1, 0, 0]
-        k = T === Float32 ? 80 : 550
-        a = ldexp(one(T), k)
-        B = (T[a, 2a, 0, 0], T[a, 2a, 0, 0], zeros(T, 4))
-        c = CGLElectrons(inv(a), zero(T), one(T), one(T))
-        @test electron_internal_energy(n, B, c, g) === zero(T)
-        c2 = CGLElectrons(inv(a), one(T), one(T), one(T))
-        @test O.rounded(electron_internal_energy(n, B, c2, g), O.interval(n, B, c2, g.dx)...)
-        # A rational norm makes exact rounding-cell boundaries independent of
-        # the square-root interval. Very small fields exercise norm underflow.
-        q = nextfloat(zero(T))
-        B = (fill(q, 4), zeros(T, 4), zeros(T, 4))
-        c = CGLElectrons(one(T), zero(T), one(T), one(T))
-        for density in (T(0.5), T(1.5), T(2.5))
-            fill!(n, zero(T))
-            n[1] = density
-            @test O.rounded(electron_internal_energy(n, B, c, g), O.interval(n, B, c, g.dx)...)
-        end
-        fill!(n, one(T))
-        B = (fill(floatmax(T), 4), zeros(T, 4), zeros(T, 4))
-        @test electron_internal_energy(n, B, c, g) === T(Inf)
-        fill!(n, -one(T))
-        @test electron_internal_energy(n, B, c, g) === T(-Inf)
+    g = FourierGrid((4,), (4.0,))
+    n = [2.0, -1.0, 0.0, 0.0]
+    a = ldexp(1.0, 550)
+    B = ([a, 2a, 0, 0], [a, 2a, 0, 0], zeros(4))
+    @test electron_internal_energy(n, B, CGLElectrons(inv(a), 0.0, 1.0, 1.0), g) === 0.0
+    c = CGLElectrons(inv(a), 1.0, 1.0, 1.0)
+    @test O.rounded(electron_internal_energy(n, B, c, g), O.interval(n, B, c, g.dx)...)
+    # A rational norm makes exact rounding-cell boundaries independent of the
+    # square-root interval. A subnormal field exercises norm underflow.
+    B = (fill(nextfloat(0.0), 4), zeros(4), zeros(4))
+    c = CGLElectrons(1.0, 0.0, 1.0, 1.0)
+    for density in (0.5, 1.5, 2.5)
+        n .= (density, 0, 0, 0)
+        @test O.rounded(electron_internal_energy(n, B, c, g), O.interval(n, B, c, g.dx)...)
     end
+    fill!(n, 1.0)
+    B = (fill(floatmax(Float64), 4), zeros(4), zeros(4))
+    @test electron_internal_energy(n, B, c, g) === Inf
+    fill!(n, -1.0)
+    @test electron_internal_energy(n, B, c, g) === -Inf
 end
 
 @testset "CGL ordinary output, allocation, singularity and nonfinite behavior" begin
     O = CGLEnergyRangeOracle
     rng = MersenneTwister(192841)
-    for T in (Float32, Float64), C in (Float32, Float64), D = 1:3, mixed in (false, true)
+    for (T, C) in ((Float64, Float32), (Float64, Float64), (Float32, Float64)),
+        D in (1, 3),
+        mixed in (false, true)
+
         g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> one(T), D))
         n = T(0.5) .+ rand(rng, T, g.n)
         mixed && (n[1:2:end] .*= -one(T))
@@ -94,44 +83,44 @@ end
         @test O.allocated(n, B, c, g) == 0
         @test all(isequal.(before, (n, B...)))
     end
-    for T in (Float32, Float64)
-        g = FourierGrid((2,), (one(T),))
-        n = ones(T, 2)
-        B = ntuple(_ -> zeros(T, 2), 3)
-        for ppar in (zero(T), one(T)), density in (zero(T), one(T), -one(T))
-            c = CGLElectrons(one(T), ppar, one(T), one(T))
-            fill!(n, density)
-            @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
-        end
-        c = CGLElectrons(one(T), one(T), one(T), one(T))
-        n .= (one(T), -one(T))
-        @test isnan(electron_internal_energy(n, B, c, g))
-        for value in (T(Inf), T(-Inf), T(NaN))
-            fill!(n, one(T))
-            fill!(B[1], one(T))
-            n[1] = value
-            @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
-            fill!(n, one(T))
-            B[1][1] = value
-            @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
-        end
-        @test_throws ArgumentError electron_internal_energy(n, B, c, g; pe = ones(T, 2))
-        @test isnan(electron_internal_energy(n, c, g))
+    g = FourierGrid((2,), (1.0,))
+    n = ones(2)
+    B = ntuple(_ -> zeros(2), 3)
+    for ppar in (0.0, 1.0), density in (0.0, 1.0, -1.0)
+        c = CGLElectrons(1.0, ppar, 1.0, 1.0)
+        fill!(n, density)
+        @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
     end
+    c = CGLElectrons(1.0, 1.0, 1.0, 1.0)
+    n .= (1.0, -1.0)
+    @test isnan(electron_internal_energy(n, B, c, g))
+    for value in (Inf, -Inf, NaN)
+        fill!(n, 1.0)
+        fill!(B[1], 1.0)
+        n[1] = value
+        @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
+        fill!(n, 1.0)
+        B[1][1] = value
+        @test isequal(electron_internal_energy(n, B, c, g), O.ordinary(n, B, c, g.dx))
+    end
+    @test_throws ArgumentError electron_internal_energy(n, B, c, g; pe = ones(2))
+    @test isnan(electron_internal_energy(n, c, g))
 end
 
 @testset "CGL mixed-precision complete factors and independent error enclosures" begin
     O = CGLEnergyRangeOracle
     Q = O.Q
     rng = MersenneTwister(391887)
-    checked = 0
-    accepted = 0
+    checked = accepted = 0
     g = FourierGrid((2,), (1.0,))
     n = fill(ldexp(1.0, 200), 2)
     B = (ones(2), zeros(2), zeros(2))
     c = CGLElectrons(ldexp(1.0f0, -100), 0.0f0, 1.0f0, 1.0f0)
     @test O.rounded(electron_internal_energy(n, B, c, g), O.interval(n, B, c, g.dx)...)
-    for T in (Float32, Float64), C in (Float32, Float64), count in (2, 4, 16), trial = 1:16
+    for (T, C) in ((Float64, Float32), (Float64, Float64), (Float32, Float64)),
+        count in (2, 16),
+        trial = 1:16
+
         g = FourierGrid((count,), (one(T),))
         n = zeros(T, count)
         B = ntuple(_ -> zeros(T, count), 3)

@@ -4,17 +4,17 @@ using Test
 
 @testset "tps_prepare angular law and conservative pair map" begin
     h = TPSPrepare.HeatTable()
-    # Deterministic angular quadrature against the exact heat semigroup, not
-    # another inverse table or a saved trajectory. Include both exterior laws.
-    for s in (0.0005, 0.002, 0.036, 0.453, 2.23, 19.0, 24.0)
+    # Deterministic angular quadrature against the exact heat semigroup.
+    # Small-s law (s < 0.002), first table node, truncated-angle interior (0.036),
+    # full-angle interior, near the s = 20 table end, s > 20 law.
+    for s in (0.0005, 0.002, 0.036, 0.453, 19.0, 24.0)
         c = [TPSPrepare.heat_cosine(h, s, (j - 0.5) / 10000) for j = 1:10000]
         @test maximum(abs, c) <= 1
         @test sum(c) / length(c) ≈ exp(-s) atol = 4e-5
         @test sum(x -> (3x * x - 1) / 2, c) / length(c) ≈ exp(-3s) atol = 8e-5
     end
     @test TPSPrepare.heat_cosine(h, 0.0, 0.0) == 1.0
-    # Particlewise two-body invariants, including the axial case. Then a full
-    # odd-count sweep with Ni > Ne, untouched capacity and no net energy loss.
+    # Two-body invariants (incl. axial), then an odd-count Ni > Ne sweep.
     rng = Xoshiro(502)
     for d in ([0.0, 0.0, 1.0], [0.4, -0.3, 0.91], zeros(3))
         e = reshape(copy(d), 3, 1)

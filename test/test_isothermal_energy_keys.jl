@@ -63,8 +63,5 @@ using .Oracle: Q, oracle_integral
         end
     end
     @test checked > 1000
-    println((checked_positive_finite_densities = checked,))
 end
-println("ISOTHERMAL_KEY_BOUND_COMPLETE")
-
 end

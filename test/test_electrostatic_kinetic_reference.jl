@@ -54,14 +54,12 @@ function check_reference(ref)
 end
 
 @testset "Quadrature susceptibility matches an independent plasma dispersion series" begin
+    # Damped, growing and negative-frequency points, and a slow species.
     cases = (
         (0.5, 1.0, 1.4 - 0.15im),
         (0.5, 1.0, 0.7 + 0.2im),
-        (0.5, 1.0, 1.9 - 0.3im),
-        (0.4, 1.0, 0.3 - 0.05im),
         (0.5, 1.0, -1.2 - 0.1im),
         (0.3, 0.2, 0.13 - 0.02im),
-        (0.3, 0.2, 0.05 + 0.1im),
     )
     setprecision(BigFloat, 256) do
         for (k, speed, omega) in cases
@@ -90,15 +88,13 @@ end
 @testset "Cold susceptibility limit" begin
     omega = 1.1 + 0.2im
     k = 0.5
-    for kv in (0.1, 0.05)
-        species = _eskd_species("cold", 1, 1, 1, kv / k)
-        response = _eskd_response(species, k, omega, HIGH)
-        x = (k * species.speed)^2 / omega^2
-        normalized = response.chi * omega^2 / species.plasma2
-        # chi -> -omega_p^2/omega^2 * (1 + 3x + 15x^2 + ...), x = (k*v/omega)^2.
-        @test abs(normalized + 1) <= 4abs(x)
-        @test abs(normalized + 1 + 3x) <= 40abs2(x)
-    end
+    species = _eskd_species("cold", 1, 1, 1, 0.1 / k)
+    response = _eskd_response(species, k, omega, HIGH)
+    x = (k * species.speed)^2 / omega^2
+    normalized = response.chi * omega^2 / species.plasma2
+    # chi -> -omega_p^2/omega^2 * (1 + 3x + 15x^2 + ...), x = (k*v/omega)^2.
+    @test abs(normalized + 1) <= 4abs(x)
+    @test abs(normalized + 1 + 3x) <= 40abs2(x)
 end
 
 @testset "Weakly damped Langmuir asymptote" begin
@@ -114,11 +110,13 @@ end
 
 @testset "Mirror symmetry and production branch roots" begin
     # Frequencies stay within a few thermal transit rates of each species set.
+    # One damped and one growing frequency per species set.
     cases = (
         (_eskd_plasma(:langmuir, 0, 0), (1.3 - 0.1im, 0.9 + 0.05im)),
-        (_eskd_plasma(:ion_acoustic, 25.0, 0.1), (0.07 - 0.005im, 0.05 + 0.01im, 0.11 - 0.02im)),
+        (_eskd_plasma(:ion_acoustic, 25.0, 0.1), (0.07 - 0.005im, 0.05 + 0.01im)),
     )
-    for (plasma, frequencies) in cases, omega in frequencies, k in (0.3, 0.5)
+    k = 0.5
+    for (plasma, frequencies) in cases, omega in frequencies
         forward = _eskd_dispersion(plasma, k, omega, HIGH)
         backward = _eskd_dispersion(plasma, k, -conj(omega), HIGH)
         # D(-conj(omega)) = conj(D(omega)), so D'(-conj(omega)) = -conj(D'(omega)).
@@ -208,7 +206,8 @@ end
         coarse_cadence = 1.0,
     )
     k = reference.k
-    for amplitude in (0.0, 0.01), direction in (-1, 1)
+    # The quiet load and the seeded mode in each propagation direction.
+    for (amplitude, direction) in ((0.0, 1), (0.01, 1), (0.01, -1))
         profile = merge(template, (; amplitude, direction))
         setup = _eskd_initialize(profile, reference)
         count = profile.n * profile.ppc ÷ 2

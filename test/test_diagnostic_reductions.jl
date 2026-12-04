@@ -64,19 +64,11 @@ end
     vz = [2.0, 0.0, -1.0, 1.0, -0.5]
 
     serial = _weighted_particles(weights, vx, vy, vz)
-    left = _weighted_particles(weights[1:2], vx[1:2], vy[1:2], vz[1:2])
-    mid = _weighted_particles(weights[3:4], vx[3:4], vy[3:4], vz[3:4])
-    right = _weighted_particles(weights[5:5], vx[5:5], vy[5:5], vz[5:5])
-
-    local_diagnostics = [
-        (number = sum(left.weight), momentum = total_momentum(left)),
-        (number = sum(mid.weight), momentum = total_momentum(mid)),
-        (number = sum(right.weight), momentum = total_momentum(right)),
-    ]
-    reduced = sum_diagnostics(local_diagnostics)
-
+    parts = [_weighted_particles(weights[r], vx[r], vy[r], vz[r]) for r in (1:2, 3:4, 5:5)]
+    locals = [(number = sum(p.weight), momentum = total_momentum(p)) for p in parts]
+    reduced = sum_diagnostics(locals)
     @test reduced.number ≈ sum(serial.weight)
-    @test reduced.momentum[1] ≈ total_momentum(serial)[1]
-    @test reduced.momentum[2] ≈ total_momentum(serial)[2]
-    @test reduced.momentum[3] ≈ total_momentum(serial)[3]
+    for c = 1:3
+        @test reduced.momentum[c] ≈ total_momentum(serial)[c]
+    end
 end

@@ -35,15 +35,8 @@ function evolving_mpi_public_state(st, particles)
         value isa Ref ? value[] : value
     end
     populations = particles isa ParticleSet ? (particles,) : particles
-    return deepcopy((
-        st.model,
-        st.shape,
-        fields,
-        [(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for ps in populations],
-        st.time[],
-        st.step[],
-        st.last_dt[],
-    ))
+    states = [(ps.x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for ps in populations]
+    return deepcopy((st.model, st.shape, fields, states, (st.time[], st.step[], st.last_dt[])))
 end
 
 function evolving_mpi_compare(st, particles, reference, originals, ctx, migrated)
@@ -81,7 +74,10 @@ end
     world = MPI.Comm_size(MPI.COMM_WORLD)
     ctx = create_cartesian_communicator(LogicalRankLayout((world,)); reorder = false)
     try
-        for T in (Float32, Float64), collection in (false, true), migrate in (false, true)
+        # The pressure path is generic in T; single populations and collections take
+        # separate methods, with and without migration.
+        T = Float64
+        for collection in (false, true), migrate in (false, true)
             st, particles, originals = evolving_mpi_fixture(T, collection, ctx)
             reference = deepcopy(st)
             init!(reference, originals)
@@ -119,12 +115,8 @@ end
                 end
                 MPI.Barrier(ctx.comm)
                 before = evolving_mpi_public_state(target, restored)
-                @test_throws Union{ArgumentError,ErrorException} load_mpi_checkpoint!(
-                    target,
-                    restored,
-                    dir,
-                    ctx,
-                )
+                load_error = Union{ArgumentError,ErrorException}
+                @test_throws load_error load_mpi_checkpoint!(target, restored, dir, ctx)
                 @test isequal(evolving_mpi_public_state(target, restored), before)
             finally
                 MPI.Barrier(ctx.comm)
@@ -182,11 +174,10 @@ end
     world = MPI.Comm_size(MPI.COMM_WORLD)
     ctx = create_cartesian_communicator(LogicalRankLayout((world,)); reorder = false)
     try
-        for T in (Float32, Float64),
-            collection in (false, true),
-            mixed in (false, true),
-            ηH in (0.0, 0.03)
-
+        T = Float64
+        for collection in (false, true), mixed in (false, true)
+            # Rejection depends on the closure only; alternate the hyperresistivity.
+            ηH = collection ? 0.03 : 0.0
             st, particles, _ = evolving_mpi_fixture(T, collection, ctx)
             # Mixed-model negative control: only the last rank selects transport.
             if !mixed || ctx.mpi_rank == world - 1
@@ -209,12 +200,8 @@ end
             end
             dir = MPI.bcast(ctx.mpi_rank == 0 ? mktempdir() : "", 0, ctx.comm)
             try
-                @test_throws Union{ArgumentError,ErrorException} save_mpi_checkpoint(
-                    dir,
-                    st,
-                    particles,
-                    ctx,
-                )
+                save_error = Union{ArgumentError,ErrorException}
+                @test_throws save_error save_mpi_checkpoint(dir, st, particles, ctx)
                 @test !isfile(joinpath(dir, "mpi_checkpoint_manifest.ser"))
                 # Without a manifest, ideal ranks fail on I/O instead; the
                 # transport rejection precedes every read on transport ranks.
@@ -236,7 +223,8 @@ end
     world = MPI.Comm_size(MPI.COMM_WORLD)
     ctx = create_cartesian_communicator(LogicalRankLayout((world,)); reorder = false)
     try
-        for T in (Float32, Float64), collection in (false, true)
+        T = Float64
+        for collection in (false, true)
             for invalid in (:negative, :nan, :shape, :alias, :model, :xlength, :vlength)
                 st, particles, _ = evolving_mpi_fixture(T, collection, ctx)
                 # Rank zero owns particles; shortening an empty rank cannot

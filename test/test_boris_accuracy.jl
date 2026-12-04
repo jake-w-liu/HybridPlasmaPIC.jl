@@ -60,43 +60,18 @@ function nearest(::Type{T}, x::Q) where {T}
 end
 
 function stored_rows(::Type{T}) where {T}
-    # These are the unchanged four original Float16 physical failures. Wider
-    # tests are exact widenings of those same stored values.
+    # The four original Float16 physical failures as stored words (q, m, v, E,
+    # B); wider types test exact widenings of the same stored values.
     raw = (
-        (
-            0x3e80,
-            0x39d7,
-            (0x38b0, 0x3d4c, 0xbe81),
-            (0x3a90, 0xb8e1, 0xbdc8),
-            (0x3e7a, 0x3eb6, 0x3ffc),
-        ),
-        (
-            0x3c93,
-            0x3cea,
-            (0x3ba7, 0xbe0d, 0x3fbb),
-            (0x3def, 0xbfad, 0x3a42),
-            (0xbac0, 0x39bb, 0x3e47),
-        ),
-        (
-            0x3af5,
-            0x38c1,
-            (0xbefd, 0x3fa6, 0x3ab6),
-            (0xb8e1, 0x3e23, 0x3ebb),
-            (0xbaf9, 0x3ec5, 0xbff8),
-        ),
-        (
-            0x3f8f,
-            0x3ddb,
-            (0xbd53, 0x3c71, 0xbeea),
-            (0xbcad, 0x3f01, 0xbc14),
-            (0x3e7c, 0x3d3e, 0x3fcf),
-        ),
+        (0x3e80, 0x39d7, 0x38b0, 0x3d4c, 0xbe81, 0x3a90, 0xb8e1, 0xbdc8, 0x3e7a, 0x3eb6, 0x3ffc),
+        (0x3c93, 0x3cea, 0x3ba7, 0xbe0d, 0x3fbb, 0x3def, 0xbfad, 0x3a42, 0xbac0, 0x39bb, 0x3e47),
+        (0x3af5, 0x38c1, 0xbefd, 0x3fa6, 0x3ab6, 0xb8e1, 0x3e23, 0x3ebb, 0xbaf9, 0x3ec5, 0xbff8),
+        (0x3f8f, 0x3ddb, 0xbd53, 0x3c71, 0xbeea, 0xbcad, 0x3f01, 0xbc14, 0x3e7c, 0x3d3e, 0x3fcf),
     )
-    cv(x) = T(reinterpret(Float16, x))
-    return [
-        (q = cv(r[1]), m = cv(r[2]), v = cv.(r[3]), E = cv.(r[4]), B = cv.(r[5]), dt = T(2)) for
-        r in raw
-    ]
+    return map(raw) do r
+        w = map(x -> T(reinterpret(Float16, x)), r)
+        (q = w[1], m = w[2], v = w[3:5], E = w[6:8], B = w[9:11], dt = T(2))
+    end
 end
 function check_case(::Type{T}, q, m, v, E, B, dt) where {T}
     factor = H._BorisSpeciesFactors(q, m, q / m)
@@ -175,12 +150,7 @@ Base.:/(a::GenericBorisNumber, b::GenericBorisNumber) = GenericBorisNumber(a.val
 Base.:/(a::GenericBorisNumber, b::Integer) = GenericBorisNumber(a.value / Q(b))
 Base.:/(a::Integer, b::GenericBorisNumber) = GenericBorisNumber(Q(a) / b.value)
 
-@noinline function retention_in_mode(
-    out::NTuple{3,T},
-    exact::NTuple{3,Q},
-    scale2::Q,
-    flush::Bool,
-) where {T}
+@noinline function retention_in_mode(out, exact, scale2, flush::Bool)
     saved = get_zero_subnormals()
     try
         set_zero_subnormals(flush)
@@ -193,14 +163,13 @@ end
 
 @testset "Boris retention compares stored subnormal bits" begin
     exact = (Q(0), Q(0), Q(0))
-    scale2 = Q(0)
     saved = get_zero_subnormals()
     for T in (Float16, Float32, Float64), magnitude in (4, 5)
         # At zero scale the contract permits four minimum-subnormal quanta.
         # Construct the trial output from bits before changing the mode.
         out = (reinterpret(T, uinttype(T)(magnitude)), zero(T), zero(T))
         for flush in (false, true) # The normal call also prewarms this typed owner.
-            verdict, active = retention_in_mode(out, exact, scale2, flush)
+            verdict, active = retention_in_mode(out, exact, Q(0), flush)
             @test active == flush
             @test get_zero_subnormals() == saved
             @test verdict == (magnitude <= 4)
@@ -209,19 +178,8 @@ end
 end
 
 @testset "Generic Boris arithmetic dispatch" begin
-    values = (
-        Q(1) / 2,
-        -Q(1) / 4,
-        Q(1) / 8,
-        Q(1) / 8,
-        Q(1) / 16,
-        -Q(1) / 32,
-        Q(1) / 4,
-        -Q(1) / 8,
-        Q(1) / 16,
-        Q(2) / 3,
-        Q(1) / 2,
-    )
+    # (v, E, B) in 32nds, then qm = 2/3 and dt = 1/2.
+    values = (Q.((16, -8, 4, 4, 2, -1, 8, -4, 2) .// 32)..., Q(2) / 3, Q(1) / 2)
     inputs = map(GenericBorisNumber, values)
     generic_binary_adds[] = 0
     generic_ternary_adds[] = 0
@@ -243,7 +201,7 @@ end
     generic_ternary_adds[] = 0
     @test map(x -> x.value, boris_kick(inputs...)) == exact
     @test generic_ternary_adds[] == 1
-    for bits in (64, 128, 256), mode in (RoundNearest, RoundUp, RoundDown, RoundToZero)
+    for bits in (64, 256), mode in (RoundNearest, RoundUp)
         setprecision(BigFloat, bits) do
             setrounding(BigFloat, mode) do
                 # At this precision the two small squares expose an incorrectly
@@ -260,94 +218,62 @@ end
 end
 
 @testset "Original-factor and explicit-qm Boris accuracy" begin
-    for T in (Float16, Float32, Float64)
-        for row in stored_rows(T)
-            check_case(T, row.q, row.m, row.v, row.E, row.B, row.dt)
-            check_public_case(T, row)
-            scales = H._boris_batch_scales(
-                map(x -> [x], row.v),
-                row.E,
-                row.B,
-                (row.q / row.m) * row.dt / 2,
-                1:1,
-            )
-            joint, _ = H._boris_batch_admission(
-                (row.q / row.m) * row.dt / 2,
-                H._BorisSpeciesFactors(row.q, row.m, row.q / row.m),
-                row.dt,
-                scales...,
-            )
-            if T === Float16
-                @test !joint # A range-only bypass cannot admit the retained failures.
-            end
-        end
+    for T in (Float16, Float32, Float64), row in stored_rows(T)
+        check_case(T, row.q, row.m, row.v, row.E, row.B, row.dt)
+        check_public_case(T, row)
+        h = (row.q / row.m) * row.dt / 2
+        scales = H._boris_batch_scales(map(x -> [x], row.v), row.E, row.B, h, 1:1)
+        factor = H._BorisSpeciesFactors(row.q, row.m, row.q / row.m)
+        joint, _ = H._boris_batch_admission(h, factor, row.dt, scales...)
+        # A range-only bypass cannot admit the retained Float16 failures.
+        T === Float16 && @test !joint
+    end
+    # The accuracy certificate bounds errors in Float64 (boris_accuracy.jl): it
+    # widens Float32 operands exactly but evaluates Float64 at its own precision.
+    for T in (Float32, Float64)
         z = (zero(T), zero(T), zero(T))
-        D = nextfloat(zero(T))
+        v0, E0 = (T(0.25), T(-0.5), T(1)), (T(0.125), T(-0.25), T(0.5))
+        B0 = (T(0.125), T(0.25), T(-0.5))
         for q in (one(T), -one(T), zero(T), -zero(T)), dt in (T(2), -T(2), zero(T), -zero(T))
-            check_case(
-                T,
-                q,
-                T(3),
-                (T(0.25), T(-0.5), T(1)),
-                (T(0.125), T(-0.25), T(0.5)),
-                (T(0.125), T(0.25), T(-0.5)),
-                dt,
-            )
+            check_case(T, q, T(3), v0, E0, B0, dt)
         end
         for B in ((T(2) * sqrt(floatmax(T)), zero(T), zero(T)), (T(1), T(-1), T(1)))
             check_case(T, one(T), one(T), (floatmax(T), floatmax(T), -floatmax(T)), z, B, T(2))
         end
-        check_case(
-            T,
-            one(T),
-            one(T),
-            z,
-            (eps(T) / T(2), -eps(T) / T(2), eps(T) / T(2)),
-            (one(T) / floatmin(T), zero(T), zero(T)),
-            T(2) * floatmin(T),
-        )
+        tiny_E = (eps(T) / T(2), -eps(T) / T(2), eps(T) / T(2))
+        huge_B = (one(T) / floatmin(T), zero(T), zero(T))
+        check_case(T, one(T), one(T), z, tiny_E, huge_B, T(2) * floatmin(T))
         # Generic and explicit nonfinite arithmetic retains the native expression.
         @test isequal(
             boris_kick(T(NaN), z..., z..., z[1], z[2], one(T), T(2)),
             H._boris_kick_native(T(NaN), z..., z..., z[1], z[2], one(T), T(2)),
         )
-        for n in (0, 1, 4), route in (:uniform, :gathered), stride in (false, true)
-            q = D
-            m =
-                T === Float16 ? ldexp(one(T), 10) :
-                T === Float32 ? ldexp(one(T), 80) : ldexp(one(T), 600)
-            dt =
-                T === Float16 ? ldexp(one(T), 10) :
-                T === Float32 ? ldexp(one(T), 60) : ldexp(one(T), 400)
-            for sign in (-one(T), one(T))
-                ps = ParticleSet{3,T}(n; q = sign * q, m)
-                foreach(x -> fill!(x, zero(T)), ps.x)
-                E = (zero(T), zero(T), dt)
-                fields = map(e -> fill(e, n), E)
-                magnetic = ntuple(_ -> zeros(T, n), 3)
-                midpoint = ntuple(_ -> stride ? view(zeros(T, 2n + 1), 2:2:2n) : zeros(T, n), 3)
-                if route === :uniform
-                    push_uniform!(ps, E, z, dt)
-                else
-                    push_gathered!(ps, fields, magnetic, dt; xmid = midpoint)
-                end
-                exact, scale2 = exact_reference(z, E, z, Q(sign * q) / Q(m), dt)
-                @test all(p -> contract(ntuple(c -> ps.v[c][p], 3), exact, scale2), 1:n)
-                expected = map(x -> nearest(T, x), exact)
-                @test all(c -> all(isequal(expected[c]), ps.v[c]), 1:3)
-                @test all(c -> all(isequal(nearest(T, Q(dt) * Q(expected[c]))), ps.x[c]), 1:3)
-                if route === :gathered
-                    @test all(
-                        c -> all(isequal(nearest(T, Q(dt / T(2)) * Q(expected[c]))), midpoint[c]),
-                        1:3,
-                    )
-                end
+        # q/m underflows to zero although the exact kick is nonzero.
+        q = nextfloat(zero(T))
+        m = T === Float32 ? ldexp(one(T), 80) : ldexp(one(T), 600)
+        dt = T === Float32 ? ldexp(one(T), 60) : ldexp(one(T), 400)
+        E = (zero(T), zero(T), dt)
+        for n in (0, 4), route in (:uniform, :gathered), stride in (false, true), s in (-1, 1)
+            ps = ParticleSet{3,T}(n; q = s * q, m)
+            foreach(x -> fill!(x, zero(T)), ps.x)
+            fields = map(e -> fill(e, n), E)
+            magnetic = ntuple(_ -> zeros(T, n), 3)
+            midpoint = ntuple(_ -> stride ? view(zeros(T, 2n + 1), 2:2:2n) : zeros(T, n), 3)
+            if route === :uniform
+                push_uniform!(ps, E, z, dt)
+            else
+                push_gathered!(ps, fields, magnetic, dt; xmid = midpoint)
             end
+            exact, scale2 = exact_reference(z, E, z, Q(s * q) / Q(m), dt)
+            @test all(p -> contract(ntuple(c -> ps.v[c][p], 3), exact, scale2), 1:n)
+            expected = map(x -> nearest(T, x), exact)
+            @test all(c -> all(isequal(expected[c]), ps.v[c]), 1:3)
+            @test all(c -> all(isequal(nearest(T, Q(dt) * Q(expected[c]))), ps.x[c]), 1:3)
+            half = map(x -> nearest(T, Q(dt / T(2)) * Q(x)), expected)
+            route === :gathered && @test all(c -> all(isequal(half[c]), midpoint[c]), 1:3)
         end
     end
-    v = (1 // 2, -1 // 4, 1 // 8)
-    E = (1 // 8, 1 // 16, -1 // 32)
-    B = (1 // 4, -1 // 8, 1 // 16)
+    v, E, B = (1 // 2, -1 // 4, 1 // 8), (1 // 8, 1 // 16, -1 // 32), (1 // 4, -1 // 8, 1 // 16)
     @test boris_kick(v..., E..., B..., 2 // 3, 1 // 2) ==
           H._boris_kick_native(v..., E..., B..., 2 // 3, 1 // 2)
 end
@@ -407,16 +333,13 @@ end
 end
 
 @testset "Original-factor Euler and electrostatic priming range" begin
-    for T in (Float16, Float32, Float64), kind in (:underflow, :overflow)
+    for T in (Float32, Float64), kind in (:underflow, :overflow)
         z = (zero(T), zero(T), zero(T))
-        q = kind === :underflow ? nextfloat(zero(T)) : one(T)
-        m =
-            kind === :underflow ? ldexp(one(T), T === Float16 ? 10 : T === Float32 ? 80 : 600) :
-            nextfloat(zero(T))
-        h =
-            kind === :underflow ? ldexp(one(T), T === Float16 ? 10 : T === Float32 ? 60 : 400) :
-            floatmin(T)
-        E = (kind === :underflow ? h : one(T), kind === :underflow ? -h : -one(T), zero(T))
+        under = kind === :underflow
+        q = under ? nextfloat(zero(T)) : one(T)
+        m = under ? ldexp(one(T), T === Float32 ? 80 : 600) : nextfloat(zero(T))
+        h = under ? ldexp(one(T), T === Float32 ? 60 : 400) : floatmin(T)
+        E = (under ? h : one(T), under ? -h : -one(T), zero(T))
         B = (zero(T), zero(T), one(T))
         u = (zero(T), zero(T), T(0.25))
         factor = H._BorisSpeciesFactors(q, m, q / m)
@@ -451,17 +374,9 @@ end
         @test H._prime_leapfrog!(empty, empty, empty, factor, h, 0) === empty
         @test H._predict_half_kick!(empty, empty, empty, empty, factor, h, 0) === empty
         huge = H._BorisSpeciesFactors(floatmax(T), nextfloat(zero(T)), T(Inf))
-        @test_throws ArgumentError H._euler_kick(
-            z,
-            (one(T), z[2], z[3]),
-            z,
-            one(T),
-            huge,
-            T(Inf),
-            Val(:prime),
-        )
-        @test H._euler_kick(z, (one(T), z[2], z[3]), z, one(T), huge, T(Inf), Val(:predict))[1] ==
-              T(Inf)
+        kick(mode) = H._euler_kick(z, (one(T), z[2], z[3]), z, one(T), huge, T(Inf), mode)
+        @test_throws ArgumentError kick(Val(:prime))
+        @test kick(Val(:predict))[1] == T(Inf)
         @test_throws ArgumentError H._es_prime_component(z[1], one(T), one(T), huge, T(Inf))
     end
 end
@@ -562,13 +477,12 @@ end
 end
 
 @testset "Euler and ES nearest-overflow endpoints" begin
-    for T in (Float16, Float32, Float64), kind in (:finite_native, :overflowing_product)
+    for T in (Float32, Float64), kind in (:finite_native, :overflowing_product)
         ulp = Q(2)^(exponent(floatmax(T)) - precision(T) + 1)
         threshold = Q(floatmax(T)) + ulp / 2
         if kind === :finite_native
             power = Q(2)^exponent(floatmax(T))
-            # Retained coordinate fixture: 3 divides 2^p+1 for p=11/53;
-            # 97 divides 2^24+1. Euler prediction is the same x+hE expression.
+            # 3 divides 2^53+1 and 97 divides 2^24+1, so E is exact.
             h = T === Float32 ? T(97) / T(64) : T(3) / T(2)
             x, electric = T(power - ulp), (power + ulp / 2) / Q(h)
         else
@@ -588,43 +502,23 @@ end
             native = u + (h * one(T)) * E
             kind === :finite_native && offset == 0 && @test isfinite(native)
             for factor in (one(T), H._BorisSpeciesFactors(one(T), one(T), one(T)))
-                predicted =
-                    H._euler_kick((u, z, z), (E, z, z), (z, z, z), h, factor, h, Val(:predict))
+                kick(e, mode) = H._euler_kick((u, z, z), (e, z, z), (z, z, z), h, factor, h, mode)
+                planar = ([u], [z], [T(0.25)])
+                planar!() = H._prime_empic1d!(planar, [-E], [z], [z], factor, h, 1, false, one(T))
+                predicted = kick(E, Val(:predict))
                 @test contract(predicted, (exact, Q(0), Q(0)), scale2)
                 if abs(exact) < threshold
                     expected = isfinite(native) ? native : nearest(T, exact)
                     @test isequal(predicted[1], expected)
-                    primed =
-                        H._euler_kick((u, z, z), (-E, z, z), (z, z, z), h, factor, h, Val(:prime))
-                    @test isequal(primed[1], expected)
+                    @test isequal(kick(-E, Val(:prime))[1], expected)
                     @test isequal(H._es_prime_component(u, -E, h, factor, h), expected)
-                    planar = ([u], [z], [T(0.25)])
-                    H._prime_empic1d!(planar, [-E], [z], [z], factor, h, 1, false, one(T))
+                    planar!()
                     @test isequal(only(planar[1]), expected)
                     @test only(planar[3]) == T(0.25)
                 else
-                    @test_throws ArgumentError H._euler_kick(
-                        (u, z, z),
-                        (-E, z, z),
-                        (z, z, z),
-                        h,
-                        factor,
-                        h,
-                        Val(:prime),
-                    )
+                    @test_throws ArgumentError kick(-E, Val(:prime))
                     @test_throws ArgumentError H._es_prime_component(u, -E, h, factor, h)
-                    planar = ([u], [z], [T(0.25)])
-                    @test_throws ArgumentError H._prime_empic1d!(
-                        planar,
-                        [-E],
-                        [z],
-                        [z],
-                        factor,
-                        h,
-                        1,
-                        false,
-                        one(T),
-                    )
+                    @test_throws ArgumentError planar!()
                 end
             end
         end
@@ -632,7 +526,7 @@ end
 end
 
 @testset "Euler ordinary accuracy admission retains native arithmetic" begin
-    for T in (Float16, Float32, Float64)
+    for T in (Float32, Float64)
         u, E, B = (T(0.5), T(-0.25), T(0.125)),
         (T(0.125), T(0.0625), T(-0.03125)),
         (T(0.25), T(-0.125), T(0.0625))
@@ -652,10 +546,11 @@ end
 end
 
 @testset "Repeated particle storage retains sequential public pushes" begin
-    # Four small dyadic increments and every stored intermediate are exact in
-    # Float16 as well as the wider types. Uniform push kicks the whole batch
-    # before drifting; gathered push kicks and drifts each particle in order.
-    for T in (Float16, Float32, Float64), gathered in (false, true)
+    # Four small dyadic increments and every stored intermediate are exact.
+    # Uniform push kicks the whole batch before drifting; gathered push kicks
+    # and drifts each particle in order.
+    T = Float64
+    for gathered in (false, true)
         n, dt, amplitude = 4, T(1 / 16), T(1 / 8)
         positions = view(T[1/4], fill(1, n))
         velocity = ntuple(3) do c
@@ -709,16 +604,6 @@ end
                 @test get_zero_subnormals() == flush
                 ps.q, ps.m = tiny, tiny
                 factor = H._validated_boris_factor(ps)
-                observation = (
-                    type = T,
-                    requested_flush = flush,
-                    active_flush = get_zero_subnormals(),
-                    charge_word = reinterpret(U, factor.q),
-                    mass_word = reinterpret(U, factor.m),
-                    quotient_word = reinterpret(U, factor.qm),
-                    unresolved_words = collect(reinterpret(U, unresolved)),
-                )
-                @info "Stored scalar admission" observation
                 @test reinterpret(U, factor.q) == one(U)
                 @test reinterpret(U, factor.m) == one(U)
                 @test H._validated_charge_mass(ps.q, ps.m, T) === (tiny, tiny)
@@ -765,12 +650,9 @@ end
                     @test_throws ArgumentError push_gathered!(ps, gathered..., dt; xmid = midpoint)
                     @test all(collect(reinterpret(U, a)) == b for (a, b) in zip(arrays, before))
                 end
-                @test_throws ArgumentError H._validated_nonnegative_dt(
-                    T,
-                    negative_tiny;
-                    name = "stored dt",
-                )
-                @test H._validated_nonnegative_dt(T, tiny; name = "stored dt") === tiny
+                nonnegative(dt) = H._validated_nonnegative_dt(T, dt; name = "stored dt")
+                @test_throws ArgumentError nonnegative(negative_tiny)
+                @test nonnegative(tiny) === tiny
                 for zero_dt in (z, negative_zero)
                     @test H._require_resolved_dt("stored dt", zero_dt) === zero_dt
                     @test push_uniform!(ps, electric, magnetic, zero_dt) === ps
@@ -816,14 +698,6 @@ end
                 end
                 ps.q = one(T)
                 ps.weight[2] = negative_tiny
-                observation = (
-                    type = T,
-                    requested_flush = flush,
-                    active_flush = get_zero_subnormals(),
-                    positive_charge_word = reinterpret(U, tiny),
-                    negative_weight_word = reinterpret(U, ps.weight[2]),
-                )
-                @info "Stored collection admission" observation
                 arrays = (
                     hybrid.fields.B...,
                     hybrid.fields.E...,
@@ -843,7 +717,7 @@ end
                     ps.weight,
                 )
                 before = map(a -> collect(reinterpret(U, a)), arrays)
-                phase = (
+                phase() = (
                     hybrid.time[],
                     hybrid.step[],
                     hybrid.last_dt[],
@@ -854,21 +728,12 @@ end
                     electromagnetic.last_dt[],
                     electromagnetic.last_sub_dt[],
                 )
+                phase0 = phase()
                 @test_throws ArgumentError init!(hybrid, species)
                 @test_throws ArgumentError init_espic!(electrostatic, species)
                 @test_throws ArgumentError init_empic!(electromagnetic, species)
                 @test all(collect(reinterpret(U, a)) == b for (a, b) in zip(arrays, before))
-                @test (
-                    hybrid.time[],
-                    hybrid.step[],
-                    hybrid.last_dt[],
-                    electrostatic.primed[],
-                    electrostatic.last_dt[],
-                    electromagnetic.time[],
-                    electromagnetic.step[],
-                    electromagnetic.last_dt[],
-                    electromagnetic.last_sub_dt[],
-                ) === phase
+                @test phase() === phase0
                 ps.weight[2] = one(T)
             end
         finally

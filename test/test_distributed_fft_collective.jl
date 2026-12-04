@@ -43,28 +43,20 @@ end
 @testset "Distributed FFT collective validation and agreement" begin
     defaults =
         (n = (8, 6, 4), transform = F.FFT(), periodic = (true, true, true), real_type = Float64)
+    # One representative per shape, periodicity, transform and precision failure.
     invalid = (
         (n = (8, 6),),
         (n = [8, 6, 4],),
         (n = (8.0, 6, 4),),
         (n = (8, 0, 4),),
-        (n = (8, -1, 4),),
         (n = (BigInt(typemax(Int)) + 1, 6, 4),),
         (periodic = (true, false, true),),
-        (periodic = (true, true),),
         (periodic = (1, 1, 1),),
         (transform = :fft,),
-        (transform = (F.FFT(), F.FFT()),),
         (transform = (F.FFT(), F.RFFT(), F.FFT()),),
         (transform = (F.FFT!(), F.FFT(), F.FFT()),),
         (transform = SerializationFailure(),),
         (real_type = Float16,),
-        (real_type = BigFloat,),
-        (real_type = Int,),
-        (real_type = ComplexF64,),
-        (real_type = 32,),
-        (real_type = nothing,),
-        (real_type = "Float32",),
     )
     for origin = 0:SIZE-1, bad in invalid
         settings = RANK == origin ? merge(defaults, bad) : defaults
@@ -128,7 +120,9 @@ end
         (:rfft_inplace, F.RFFT!()),
         (:r2r_inplace, F.R2R!(FFTW.REDFT10)),
     )
-    for T in (Float32, Float64), n in ((8, 6, 4), (9, 7, 5)), (kind, requested) in configurations
+    # Even and odd sizes in Float64; Float32 repeats the even grid.
+    cases = ((Float64, (8, 6, 4)), (Float64, (9, 7, 5)), (Float32, (8, 6, 4)))
+    for (T, n) in cases, (kind, requested) in configurations
         # Single-transform and expanded forms must describe the same plan.
         transforms = requested isa Tuple ? requested : F.expand_dims(requested, Val(3))
         argument = isodd(RANK) ? transforms : requested

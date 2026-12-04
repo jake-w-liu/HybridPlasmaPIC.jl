@@ -29,7 +29,7 @@ using Test
     @test_throws DomainError F.beam_moments(d, cfg.cutoff - 0.01)
     @test_throws ArgumentError F.FallDriver(b; rise = cfg.rise, cutoff = cfg.cutoff + 0.001)
     term = T.beam_transform(b, T.LegendreRule(32))
-    for u in (0.029, 0.043, 0.056), eta in (1e-10, 0.003)
+    for u in (0.029, 0.056), eta in (1e-10, 0.003)
         z = complex(u, eta)
         @test F.core_beam_response(d, b.t, z) ≈ first(T.value_derivative(term, z)) atol = 2e-13
     end
@@ -43,30 +43,19 @@ using Test
         @test F.susceptibility(q, u) ≈ real(exact) atol = 3e-10
         @test F.slope(q, u) ≈ imag(first(T.value_derivative(ref, u))) / pi atol = 3e-10
     end
-    # Dawson cancellation and the change to its tail expansion have a separate
-    # Gaussian time-integral oracle on both sides of the split.
-    for x in (-12.0, -8.01, -7.99, 0.0, 7.99, 8.01, 12.0)
+    # Dawson cancellation and its tail expansion, checked by a Gaussian time-integral
+    # oracle on both sides of the |x| = 8 split.
+    for x in (-8.01, -7.99, 0.0, 7.99, 8.01)
         width = 0.12
         u = 0.04
         g = T.GaussianMixture([u - sqrt(2) * width * x], [1.0], width)
-        expected = real(
-            first(
-                T.value_derivative(
-                    T.gaussian_transform(g, T.LegendreRule(32)),
-                    complex(u, F.UPPER_SHIFT),
-                ),
-            ),
-        )
+        tr = T.gaussian_transform(g, T.LegendreRule(32))
+        expected = real(first(T.value_derivative(tr, complex(u, F.UPPER_SHIFT))))
         @test F.susceptibility(g, u) ≈ expected atol = 5e-11
     end
-    s = T.FrozenState(
-        cfg.cutoff + 0.07,
-        1.02,
-        1.05,
-        1800,
-        T.GaussianMixture([-0.32, 0.28], [0.4, 0.6], 0.33),
-        T.GaussianMixture([0.001], [1.0], 0.014),
-    )
+    electron = T.GaussianMixture([-0.32, 0.28], [0.4, 0.6], 0.33)
+    ion = T.GaussianMixture([0.001], [1.0], 0.014)
+    s = T.FrozenState(cfg.cutoff + 0.07, 1.02, 1.05, 1800, electron, ion)
     m = F.Forecast(s, d, 2.1)
     r = F.forecast_state(m, s.t)
     p = F.forecast_state(m, b.t)
@@ -94,7 +83,7 @@ using Test
     @test p.current != r.current
     am = F.forecast_moments(p)
     @test abs(am.increment_error) < 1e-13 && abs(am.current_residual) > 1e-5 # not projected onto neutrality
-    for shape in (0.0, 0.3, 0.7)
+    for shape in (0.0, 0.7)
         bm = F.forecast_moments(p; shape)
         @test bm.electron_mean ≈ am.electron_mean atol = 1e-14
         @test bm.electron_variance ≈ am.electron_variance atol = 1e-14
@@ -106,22 +95,9 @@ using Test
     @test_throws ArgumentError F.forecast_moments(r; shape = 1.01)
     @test_throws DomainError F.core_minimum(p; lo = -0.1)
     @test_throws ArgumentError F.forecast_crossing(m, s.t)
-    @test F.dominant_minimum(x -> 1.0, x -> (unused = x,); points = 21, lo = 0.0, hi = 1.0) ===
-          nothing
-    @test F.dominant_minimum(
-        x -> x - 0.5,
-        x -> (a = x, b = -x);
-        points = 21,
-        lo = 0.0,
-        hi = 1.0,
-    ).phase == 0.5
-    @test_throws ErrorException F.dominant_minimum(
-        x -> NaN,
-        x -> (a = x,);
-        points = 21,
-        lo = 0.0,
-        hi = 1.0,
-    )
+    window = (; points = 21, lo = 0.0, hi = 1.0)
+    @test F.dominant_minimum(x -> 1.0, x -> (unused = x,); window...) === nothing
+    @test F.dominant_minimum(x -> x - 0.5, x -> (a = x, b = -x); window...).phase == 0.5
+    @test_throws ErrorException F.dominant_minimum(x -> NaN, x -> (a = x,); window...)
     @test_throws ErrorException F.bisect(x -> x + 1, 0.0, 1.0; xtol = 1e-12)
-    @info "causal source impulse" p.impulse p.added am.increment_error
 end

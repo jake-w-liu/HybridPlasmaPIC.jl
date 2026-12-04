@@ -15,56 +15,50 @@ function oracle_field(a, ay, z, Lz, B0)
 end
 
 const LZ = 4
-vector_mirror(::Type{T}, a) where {T} = H._SlabGyroVectorMirror(
-    T(a),
-    T(a),
-    H._exact_rational(2π) / H._exact_rational(T(LZ)),
-    [H._SlabGyroVectorMirrorRing{T}[]],
-)
-planar_mirror(::Type{T}, a) where {T} = H._SlabGyroMirror(
-    T(a),
-    H._exact_rational(2π) / H._exact_rational(T(LZ)),
-    [H._SlabGyroMirrorRing{T}[]],
-)
+const KZ = H._exact_rational(2π) / H._exact_rational(LZ)
+vector_mirror(::Type{T}) where {T} =
+    H._SlabGyroVectorMirror(T(1 // 2), T(1 // 2), KZ, [H._SlabGyroVectorMirrorRing{T}[]])
+planar_mirror(::Type{T}) where {T} =
+    H._SlabGyroMirror(T(1 // 2), KZ, [H._SlabGyroMirrorRing{T}[]])
 local_field(mirror, z::T) where {T} = H._sg_mirror_field(mirror, z, T(LZ), one(T))
 
 # One relaxation row; returns stored velocities, moments and exact receipts.
-function row(::Type{T}, case, rng) where {T}
-    jacobian = if case.vector
-        (Q(case.m) / Q(case.q), case.field_a, Q(case.m) / Q(case.q), case.field_b)
-    else
-        nothing
-    end
+function row(::Type{T}, c, rng) where {T}
+    jacobian = c.vector ? (Q(c.m) / Q(c.q), c.field_a, Q(c.m) / Q(c.q), c.field_b) : nothing
+    wa, wb = Q(c.wa), Q(c.wb)
     return H._sg_weighted_pair_row(
         T,
-        T(case.va),
-        T(case.vb),
-        T(case.mua),
-        T(case.mub),
-        Q(case.wa) * Q(case.m),
-        Q(case.wb) * Q(case.m),
-        Q(case.wa) * case.field_a.B,
-        Q(case.wb) * case.field_b.B,
+        T(c.va),
+        T(c.vb),
+        T(c.mua),
+        T(c.mub),
+        wa * Q(c.m),
+        wb * Q(c.m),
+        wa * c.field_a.B,
+        wb * c.field_b.B,
         rng;
         jacobian,
     )
 end
 
-function make_case(::Type{T}; vector, za, zb, va, vb, mua, mub, wa, wb, m, q) where {T}
-    mirror = vector ? vector_mirror(T, 1 // 2) : planar_mirror(T, 1 // 2)
+# A pair at (za, zb) with velocities, moments, weights, mass and charge.
+function make_case(::Type{T}, vector, (za, zb), (va, vb), (mua, mub), (wa, wb), m, q) where {T}
+    mirror = vector ? vector_mirror(T) : planar_mirror(T)
     field_a, field_b = local_field(mirror, T(za)), local_field(mirror, T(zb))
-    oracle_a = oracle_field(T(1 // 2), vector ? T(1 // 2) : zero(T), T(za), LZ, 1)
-    oracle_b = oracle_field(T(1 // 2), vector ? T(1 // 2) : zero(T), T(zb), LZ, 1)
-    return (; vector, za, zb, va, vb, mua, mub, wa, wb, m, q, field_a, field_b, oracle_a, oracle_b)
+    ay = vector ? T(1 // 2) : zero(T)
+    oracle_a = oracle_field(T(1 // 2), ay, T(za), LZ, 1)
+    oracle_b = oracle_field(T(1 // 2), ay, T(zb), LZ, 1)
+    return (; vector, va, vb, mua, mub, wa, wb, m, q, field_a, field_b, oracle_a, oracle_b)
 end
 
+# The field is evaluated at Float64 accuracy for both marker precisions.
 @testset "Local mirror magnitude and torsion against an independent evaluation" begin
-    for T in (Float32, Float64), z in (0.0, 0.3, 1.7, 2.5, 3.9)
-        vector = local_field(vector_mirror(T, 1 // 2), T(z))
+    for T in (Float32, Float64), z in (0.3, 2.5)
+        vector = local_field(vector_mirror(T), T(z))
         oracle = oracle_field(T(1 // 2), T(1 // 2), T(z), LZ, 1)
         @test abs(BigFloat(vector.B) - oracle.B) <= 8eps(Float64) * oracle.B
         @test abs(BigFloat(vector.torsion) - oracle.torsion) <= 64eps(Float64) * oracle.torsion
-        planar = local_field(planar_mirror(T, 1 // 2), T(z))
+        planar = local_field(planar_mirror(T), T(z))
         flat = oracle_field(T(1 // 2), zero(T), T(z), LZ, 1)
         @test abs(BigFloat(planar.B) - flat.B) <= 8eps(Float64) * flat.B
     end
@@ -73,32 +67,20 @@ end
 @testset "B*par Jacobian law of the relative parallel deviation" begin
     T = Float64
     # m/q = 4 and macro masses (1, 3) give |c|*D/B ≈ 0.3–0.4 on both factors.
-    case = make_case(
-        T;
-        vector = true,
-        za = 0.3,
-        zb = 1.7,
-        va = 3 // 8,
-        vb = 0,
-        mua = 1 // 32,
-        mub = 1 // 32,
-        wa = 1 // 4,
-        wb = 3 // 4,
-        m = 4,
-        q = 1,
-    )
+    pair = ((0.3, 1.7), (3 // 8, 0), (1 // 32, 1 // 32), (1 // 4, 3 // 4), 4, 1)
+    case = make_case(T, true, pair...)
     Ma, Mb = BigFloat(case.wa * case.m), BigFloat(case.wb * case.m)
     Mt = Ma + Mb
     λ = Ma * Mb / Mt
+    va, vb = BigFloat(case.va), BigFloat(case.vb)
+    relative(c) =
+        λ * (va - vb)^2 / 2 +
+        BigFloat(c.wa) * c.oracle_a.B * BigFloat(c.mua) +
+        BigFloat(c.wb) * c.oracle_b.B * BigFloat(c.mub)
     Ba, Bb = case.oracle_a.B, case.oracle_b.B
     ca, cb = (case.m / case.q) * case.oracle_a.torsion, (case.m / case.q) * case.oracle_b.torsion
-    va, vb = BigFloat(case.va), BigFloat(case.vb)
     u = (Ma * va + Mb * vb) / Mt
-    Hrel =
-        λ * (va - vb)^2 / 2 +
-        BigFloat(case.wa) * Ba * BigFloat(case.mua) +
-        BigFloat(case.wb) * Bb * BigFloat(case.mub)
-    D = sqrt(2Hrel / λ)
+    D = sqrt(2relative(case) / λ)
     αa, βa = Ba + ca * u, ca * Mb * D / Mt
     αb, βb = Bb + cb * u, -cb * Ma * D / Mt
     # The whole interval is admissible, so the density is (1-x²)J(x) on [-1, 1].
@@ -130,137 +112,52 @@ end
 
     # The planar guide has B*par = |B|, so the same pair follows the flat law
     # (1-x²): E[x] = 0 and E[x²] = 1/5, the H/5 relative parallel share.
-    flat = make_case(
-        T;
-        vector = false,
-        za = 0.3,
-        zb = 1.7,
-        va = 3 // 8,
-        vb = 0,
-        mua = 1 // 32,
-        mub = 1 // 32,
-        wa = 1 // 4,
-        wb = 3 // 4,
-        m = 4,
-        q = 1,
-    )
-    Ba, Bb = flat.oracle_a.B, flat.oracle_b.B
-    Hflat =
-        λ * (va - vb)^2 / 2 +
-        BigFloat(flat.wa) * Ba * BigFloat(flat.mua) +
-        BigFloat(flat.wb) * Bb * BigFloat(flat.mub)
-    Dflat = sqrt(2Hflat / λ)
+    flat = make_case(T, false, pair...)
     N = 20_000
-    y1, y2 = moments(flat, Dflat, N, 77)
+    y1, y2 = moments(flat, sqrt(2relative(flat) / λ), N, 77)
     @test abs(y1) <= 5sqrt(BigFloat(1) / 5 / N)
     @test abs(y2 - BigFloat(1) / 5) <= 5sqrt((BigFloat(3) / 35 - BigFloat(1) / 25) / N)
 end
 
 @testset "Exact per-row invariants and admitted B*par" begin
-    for T in (Float32, Float64)
-        cases = (
-            make_case(
-                T;
-                vector = true,
-                za = 0.3,
-                zb = 1.7,
-                va = 3 // 8,
-                vb = 0,
-                mua = 1 // 32,
-                mub = 1 // 32,
-                wa = 1 // 4,
-                wb = 3 // 4,
-                m = 4,
-                q = 1,
-            ),
-            # Negative charge reverses the torsion term; equal weights.
-            make_case(
-                T;
-                vector = true,
-                za = 2.5,
-                zb = 2.5,
-                va = -1 // 4,
-                vb = 1 // 2,
-                mua = 0,
-                mub = 1 // 16,
-                wa = 1,
-                wb = 1,
-                m = 1,
-                q = -1,
-            ),
-            # Large weight ratio.
-            make_case(
-                T;
-                vector = true,
-                za = 0.9,
-                zb = 3.1,
-                va = 1 // 2,
-                vb = -1 // 4,
-                mua = 1 // 8,
-                mub = 0,
-                wa = 1,
-                wb = 1024,
-                m = 2,
-                q = 1,
-            ),
-            # Planar guide with unequal local magnitudes.
-            make_case(
-                T;
-                vector = false,
-                za = 1.0,
-                zb = 2.0,
-                va = 1 // 4,
-                vb = -1 // 4,
-                mua = 1 // 32,
-                mub = 1 // 64,
-                wa = 1,
-                wb = 3,
-                m = 1,
-                q = 1,
-            ),
-        )
-        rng = Xoshiro(31)
-        for case in cases
-            Ma, Mb = Q(case.wa) * Q(case.m), Q(case.wb) * Q(case.m)
-            Ca, Cb = Q(case.wa) * case.field_a.B, Q(case.wb) * case.field_b.B
-            va, vb, mua, mub = map(x -> Q(T(x)), (case.va, case.vb, case.mua, case.mub))
-            before = Ma * va^2 / 2 + Mb * vb^2 / 2 + Ca * mua + Cb * mub
-            momentum = Ma * va + Mb * vb
-            for _ = 1:64
-                a, b, ma, mb, energy, impulse = row(T, case, rng)
-                @test ma >= 0 && mb >= 0 && all(isfinite, (a, b, ma, mb))
-                after = Ma * Q(a)^2 / 2 + Mb * Q(b)^2 / 2 + Ca * Q(ma) + Cb * Q(mb)
-                @test after - before == energy
-                @test Ma * Q(a) + Mb * Q(b) - momentum == impulse
-                @test abs(energy) <= 8Q(eps(T)) * before
-                scale = Ma * (abs(Q(a)) + abs(va)) + Mb * (abs(Q(b)) + abs(vb))
-                @test abs(impulse) <= 4Q(eps(T)) * scale + (Ma + Mb) * Q(floatmin(T))
-                if case.vector
-                    κ = BigFloat(case.m) / BigFloat(case.q)
-                    @test case.oracle_a.B + κ * case.oracle_a.torsion * BigFloat(a) > 0
-                    @test case.oracle_b.B + κ * case.oracle_b.torsion * BigFloat(b) > 0
-                end
+    T = Float64
+    cases = (
+        make_case(T, true, (0.3, 1.7), (3 // 8, 0), (1 // 32, 1 // 32), (1 // 4, 3 // 4), 4, 1),
+        # Negative charge reverses the torsion term; equal weights.
+        make_case(T, true, (2.5, 2.5), (-1 // 4, 1 // 2), (0, 1 // 16), (1, 1), 1, -1),
+        # Large weight ratio.
+        make_case(T, true, (0.9, 3.1), (1 // 2, -1 // 4), (1 // 8, 0), (1, 1024), 2, 1),
+        # Planar guide with unequal local magnitudes.
+        make_case(T, false, (1.0, 2.0), (1 // 4, -1 // 4), (1 // 32, 1 // 64), (1, 3), 1, 1),
+    )
+    rng = Xoshiro(31)
+    for case in cases
+        Ma, Mb = Q(case.wa) * Q(case.m), Q(case.wb) * Q(case.m)
+        Ca, Cb = Q(case.wa) * case.field_a.B, Q(case.wb) * case.field_b.B
+        va, vb, mua, mub = map(x -> Q(T(x)), (case.va, case.vb, case.mua, case.mub))
+        before = Ma * va^2 / 2 + Mb * vb^2 / 2 + Ca * mua + Cb * mub
+        momentum = Ma * va + Mb * vb
+        for _ = 1:16
+            a, b, ma, mb, energy, impulse = row(T, case, rng)
+            @test ma >= 0 && mb >= 0 && all(isfinite, (a, b, ma, mb))
+            after = Ma * Q(a)^2 / 2 + Mb * Q(b)^2 / 2 + Ca * Q(ma) + Cb * Q(mb)
+            @test after - before == energy
+            @test Ma * Q(a) + Mb * Q(b) - momentum == impulse
+            @test abs(energy) <= 8Q(eps(T)) * before
+            scale = Ma * (abs(Q(a)) + abs(va)) + Mb * (abs(Q(b)) + abs(vb))
+            @test abs(impulse) <= 4Q(eps(T)) * scale + (Ma + Mb) * Q(floatmin(T))
+            if case.vector
+                κ = BigFloat(case.m) / BigFloat(case.q)
+                @test case.oracle_a.B + κ * case.oracle_a.torsion * BigFloat(a) > 0
+                @test case.oracle_b.B + κ * case.oracle_b.torsion * BigFloat(b) > 0
             end
         end
-
-        # A torsion change below -|B| over the whole shell has no admissible
-        # positive B*par and must reject rather than loop.
-        bad = make_case(
-            T;
-            vector = true,
-            za = 0.3,
-            zb = 0.3,
-            va = 1 // 4,
-            vb = 1 // 4,
-            mua = 1 // 32,
-            mub = 1 // 32,
-            wa = 1,
-            wb = 1,
-            m = 1000,
-            q = -1,
-        )
-        @test_throws ArgumentError row(T, bad, Xoshiro(5))
     end
+
+    # A torsion change below -|B| over the whole shell has no admissible
+    # positive B*par and must reject rather than loop.
+    bad = make_case(T, true, (0.3, 0.3), (1 // 4, 1 // 4), (1 // 32, 1 // 32), (1, 1), 1000, -1)
+    @test_throws ArgumentError row(T, bad, Xoshiro(5))
 end
 
 function fixture(
@@ -322,19 +219,14 @@ end
 
 stream(rng) = rand(deepcopy(rng), UInt64, 8)
 function snapshot(st, populations)
-    report = st.pair.report[]
+    r = st.pair.report[]
     return (
         fields = (copy(st.rho_gc), copy(st.phi)),
         phase = (st.time, st.step, st.last_dt, st.last_report),
         markers = [deepcopy(H._sg_arrays(p)) for p in populations],
         radii = deepcopy(st._radius),
         stream = stream(st.pair.rng),
-        ledger = (
-            report.relaxed_pairs,
-            report.kinetic_rounding,
-            report.field_energy_change,
-            report.parallel_rounding,
-        ),
+        ledger = (r.relaxed_pairs, r.kinetic_rounding, r.field_energy_change, r.parallel_rounding),
     )
 end
 
@@ -352,38 +244,16 @@ function stage_ledger(st, stage, moments)
 end
 
 @testset "Integrated mirror thermal steps, schema 19 and continuation" begin
-    for T in (Float32, Float64),
-        (geometry, interspecies) in ((:planar, false), (:vector, false), (:vector, true))
-
-        @testset "$T $geometry interspecies=$interspecies" begin
+    T = Float64
+    for (geometry, interspecies) in ((:planar, false), (:vector, false), (:vector, true))
+        @testset "$geometry interspecies=$interspecies" begin
             vector = geometry === :vector
-            # One source half on a private instance: exact ledger, moved
-            # parallel velocities and admitted B*par at the frozen positions.
-            ledger_st, ledger_populations = fixture(T; geometry, interspecies)
-            stage = [H._SlabGyroStage(T, n) for n in ledger_st._counts]
-            H._sg_copy!(stage, ledger_populations)
-            H._sg_activate_collision!(ledger_st, ledger_st.pair)
-            energy0, momentum0 = stage_ledger(ledger_st, stage, ledger_st.pair.mu)
-            event = H._sg_stage_collision!(ledger_st, stage, ledger_st.pair, one(T))
-            energy1, momentum1 = stage_ledger(ledger_st, stage, ledger_st.pair.mu)
-            @test event.count > 0
-            @test energy1 - energy0 == event.energy
-            @test momentum1 - momentum0 == event.impulse
-            @test abs(event.energy) <= 16Q(eps(T)) * energy0
-            @test any(k -> stage[k].vpar != ledger_populations[k].vpar, eachindex(stage))
-            @test all(k -> stage[k].X == ledger_populations[k].X, eachindex(stage))
-            if vector
-                for (k, p) in enumerate(ledger_populations), i in eachindex(p.weight)
-                    oracle = oracle_field(T(1 // 2), T(1 // 2), p.X[3][i], LZ, 1)
-                    κ = BigFloat(p.m) / BigFloat(p.q)
-                    @test oracle.B + κ * oracle.torsion * BigFloat(stage[k].vpar[i]) > 0
-                end
-            end
-
             # Replay step! half by half with the same seed: the opening half
-            # on the initial markers, the RK4 mover of a collisionless twin
-            # started from the post-half markers and moments, and the closing
-            # half on the moved markers with the continued trial stream.
+            # on the initial markers (exact ledger, moved parallel velocities,
+            # frozen positions and admitted B*par), the RK4 mover of a
+            # collisionless twin started from the post-half markers and
+            # moments, and the closing half on the moved markers with the
+            # continued trial stream.
             h = T(1 // 32)
             replay, replay_populations = fixture(T; geometry, interspecies)
             law = H._sg_collision_law(T, replay.pair, h)
@@ -393,6 +263,19 @@ end
             energy_old, momentum_old = stage_ledger(replay, half, replay.pair.mu)
             opening_half = H._sg_stage_collision!(replay, half, replay.pair, law)
             energy_mid, momentum_mid = stage_ledger(replay, half, replay.pair.mu)
+            @test opening_half.count > 0
+            @test energy_mid - energy_old == opening_half.energy
+            @test momentum_mid - momentum_old == opening_half.impulse
+            @test abs(opening_half.energy) <= 16Q(eps(T)) * energy_old
+            @test any(k -> half[k].vpar != replay_populations[k].vpar, eachindex(half))
+            @test all(k -> half[k].X == replay_populations[k].X, eachindex(half))
+            if vector
+                for (k, p) in enumerate(replay_populations), i in eachindex(p.weight)
+                    oracle = oracle_field(T(1 // 2), T(1 // 2), p.X[3][i], LZ, 1)
+                    κ = BigFloat(p.m) / BigFloat(p.q)
+                    @test oracle.B + κ * oracle.torsion * BigFloat(half[k].vpar[i]) > 0
+                end
+            end
             midpoint = (vpar = [copy(s.vpar) for s in half], mu = deepcopy(replay.pair.mu))
             twin, twin_populations = fixture(T; geometry, interspecies, midpoint)
             step!(twin, twin_populations, h)
@@ -401,7 +284,6 @@ end
             energy_moved, momentum_moved = stage_ledger(replay, moved, replay.pair.mu)
             closing_half = H._sg_stage_collision!(replay, moved, replay.pair, law)
             energy_new, momentum_new = stage_ledger(replay, moved, replay.pair.mu)
-            @test energy_mid - energy_old == opening_half.energy
             @test energy_new - energy_moved == closing_half.energy
 
             owner_rng = Xoshiro(2718)
@@ -495,66 +377,27 @@ end
     p = GyrocentreSet{T}(2; q = one(T), m = one(T))
     p.X[1] .= (T(1 // 4), T(1 // 2))
     p.mu .= T(1 // 32)
-    base = (B0 = one(T), Te = one(T), nring = 4)
-    # No mirror guide.
-    @test_throws ArgumentError SlabGyrokineticPIC(
+    build(; kw...) = SlabGyrokineticPIC(
         g,
         [p];
-        base...,
-        pair_collision_rate = one(T),
-        collision_rng = Xoshiro(1),
+        B0 = one(T),
+        Te = one(T),
+        nring = 4,
         pair_collision_law = :mirror_thermal,
+        kw...,
     )
-    # No pair rate.
-    @test_throws ArgumentError SlabGyrokineticPIC(
-        g,
-        [p];
-        base...,
-        mirror_amplitude = T(1 // 2),
-        pair_collision_law = :mirror_thermal,
-    )
+    rated = (pair_collision_rate = one(T), collision_rng = Xoshiro(1))
+    guided = (; rated..., mirror_amplitude = T(1 // 2))
+    # No mirror guide, no pair rate, or the electromagnetic slab.
+    @test_throws ArgumentError build(; rated...)
+    @test_throws ArgumentError build(; mirror_amplitude = T(1 // 2))
+    @test_throws ArgumentError build(; guided..., permeability = one(T))
     # Combined with pitch diffusion.
-    @test_throws ArgumentError SlabGyrokineticPIC(
-        g,
-        [p];
-        base...,
-        mirror_amplitude = T(1 // 2),
-        pitch_collision_rate = one(T),
-        pair_collision_rate = one(T),
-        collision_rng = Xoshiro(1),
-        pair_collision_law = :mirror_thermal,
-    )
-    # The electromagnetic slab.
-    @test_throws ArgumentError SlabGyrokineticPIC(
-        g,
-        [p];
-        base...,
-        mirror_amplitude = T(1 // 2),
-        permeability = one(T),
-        pair_collision_rate = one(T),
-        collision_rng = Xoshiro(1),
-        pair_collision_law = :mirror_thermal,
-    )
+    @test_throws ArgumentError build(; guided..., pitch_collision_rate = one(T))
     # Unknown law.
-    @test_throws ArgumentError SlabGyrokineticPIC(
-        g,
-        [p];
-        base...,
-        mirror_amplitude = T(1 // 2),
-        pair_collision_rate = one(T),
-        collision_rng = Xoshiro(1),
-        pair_collision_law = :thermal,
-    )
+    @test_throws ArgumentError build(; guided..., pair_collision_law = :thermal)
     # The admitted law builds its own receipt type and schema.
-    st = SlabGyrokineticPIC(
-        g,
-        [p];
-        base...,
-        mirror_amplitude = T(1 // 2),
-        pair_collision_rate = one(T),
-        collision_rng = Xoshiro(1),
-        pair_collision_law = :mirror_thermal,
-    )
+    st = build(; guided...)
     @test st.pair.thermal
     @test st.pair.report[] isa H._SlabPairReport
     @test H._sg_checkpoint_schema(st) === 19

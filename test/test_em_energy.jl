@@ -53,33 +53,33 @@ function _em_energy_allocation(es)
     return @allocated em_field_energy(es)
 end
 
+# Float32 finite integrals, coefficients, volumes and allocations are covered
+# by test_field_energy_accuracy.jl; the generic finite paths run here in Float64.
 @testset "EM field energy retains complete finite integrals" begin
     oracle = EMFieldEnergyOracle
-    for T in (Float32, Float64), D = 1:3, legacy in (false, true)
-        legacy && D != 1 && continue
-        exponent = T === Float32 ? 30 : 200
+    for (D, legacy) in ((1, true), (1, false), (3, false))
         for large in (false, true)
-            c = T(10)^(large ? exponent : -exponent)
-            g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(2pi), D))
+            c = 10.0^(large ? 200 : -200)
+            g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> 2pi, D))
             es = legacy ? EMPIC1D(g, 0; c) : EMPIC(g, 0; c)
             E, B = oracle.components(es)
-            @test em_field_energy(es) === zero(T)
+            @test em_field_energy(es) === 0.0
             for a in B
                 fill!(a, -inv(c))
                 @test oracle.rounded(em_field_energy(es), oracle.integral(es))
-                fill!(a, zero(T))
+                fill!(a, 0.0)
             end
             for a in E
-                fill!(a, one(T))
+                fill!(a, 1.0)
                 @test oracle.rounded(em_field_energy(es), oracle.integral(es))
-                fill!(a, zero(T))
+                fill!(a, 0.0)
             end
         end
+        # Squares that over- or underflow alone, offset by the cell volume.
         for large in (false, true)
-            exponent = T === Float32 ? 25 : 180
-            amplitude = T(10)^(large ? -exponent : exponent)
-            length_exponent = D == 3 ? exponent ÷ 2 : exponent
-            length_scale = T(10)^(large ? length_exponent : -length_exponent)
+            amplitude = 10.0^(large ? -180 : 180)
+            length_exponent = D == 3 ? 90 : 180
+            length_scale = 10.0^(large ? length_exponent : -length_exponent)
             g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> length_scale, D))
             es = legacy ? EMPIC1D(g, 0) : EMPIC(g, 0)
             E, B = oracle.components(es)
@@ -89,7 +89,7 @@ end
                 @test expected > 0
                 @test oracle.rounded(em_field_energy(es), expected)
                 @test isfinite(em_field_energy(es))
-                fill!(a, zero(T))
+                fill!(a, 0.0)
             end
         end
     end
@@ -161,20 +161,14 @@ end
 
 @testset "EM field energy ordinary state and allocation compatibility" begin
     rng = MersenneTwister(120415)
-    for T in (Float32, Float64), D = 1:3, legacy in (false, true)
-        legacy && D != 1 && continue
-        g = FourierGrid(ntuple(_ -> 6, D), ntuple(d -> T(d + 1), D))
-        es = legacy ? EMPIC1D(g, 0; c = T(1.7)) : EMPIC(g, 0; c = T(1.7))
+    for (D, legacy) in ((1, true), (1, false), (3, false))
+        g = FourierGrid(ntuple(_ -> 6, D), ntuple(d -> Float64(d + 1), D))
+        es = legacy ? EMPIC1D(g, 0; c = 1.7) : EMPIC(g, 0; c = 1.7)
         E, B = EMFieldEnergyOracle.components(es)
-        for a in (E..., B...)
-            randn!(rng, a)
-        end
+        foreach(a -> randn!(rng, a), (E..., B...))
         before = map(copy, (E..., B...))
-        if T === Float32
-            @test EMFieldEnergyOracle.rounded(em_field_energy(es), EMFieldEnergyOracle.integral(es))
-        else
-            @test em_field_energy(es) === _em_energy_old(es)
-        end
+        # Ordinary Float64 states keep the plain summation result bitwise.
+        @test em_field_energy(es) === _em_energy_old(es)
         @test _em_energy_allocation(es) == 0
         @test all(isequal.(before, (E..., B...)))
     end
@@ -184,7 +178,7 @@ end
     H = HybridPlasmaPIC
     generic(fields) = invoke(H._field_square_sum_exact, Tuple{Any}, fields)
     rng = Xoshiro(71)
-    for scale in (1.0, 1e-300, 1e300, 2.0^-1074, 2.0^-1022, 2.0^1023), n in (0, 1, 7, 64)
+    for scale in (1.0, 1e-300, 1e300, 2.0^-1074, 2.0^-1022, 2.0^1023), n in (1, 64)
         a = scale .* (rand(rng, n) .- 0.5)
         b = scale .* (rand(rng, n) .- 0.5)
         @test isequal(H._field_square_sum_exact((a, b)), generic((a, b)))

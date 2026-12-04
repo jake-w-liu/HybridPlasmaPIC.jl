@@ -1,34 +1,12 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
-# Independent test-only global observation on the 4^3 lattice. Each raw
-# sample and each particle-ID column has one contributor.
-Base.@nospecializeinfer function _hybrid_repartition_bits(
-    @nospecialize(model),
-    @nospecialize(species),
-    comm,
-)
-    fields = zeros(UInt64, 4, 4, 4, 18)
-    particles = zeros(UInt64, 9, 64)
-    if model !== nothing
-        f = model.fields
-        for (c, array) in
-            enumerate((f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv))
-            field = PencilArrays.global_view(array)
-            for I in CartesianIndices(field)
-                fields[Tuple(I)..., c] = reinterpret(UInt64, field[I])
-            end
-        end
-        for ps in species, (p, id) in enumerate(ps.id)
-            for d = 1:3
-                particles[d, id] = reinterpret(UInt64, ps.x[d][p])
-                particles[d+3, id] = reinterpret(UInt64, ps.v[d][p])
-            end
-            particles[7, id] = reinterpret(UInt64, ps.weight[p])
-            particles[8, id] = UInt64(ps.tag[p])
-            particles[9, id] += 1
-        end
-    end
-    return MPI.Allreduce(fields, +, comm), MPI.Allreduce(particles, +, comm)
+# Included by test_distributed_models_core.jl after the Maxwell repartition file,
+# which defines the shared _repartition_* helpers.
+function _hybrid_repartition_bits(model, species, comm)
+    model === nothing && return _repartition_global_bits((), (), 18, comm)
+    f = model.fields
+    arrays = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
+    return _repartition_global_bits(arrays, species, 18, comm)
 end
 
 function _hybrid_write_rank_fixture(path, manifest_path, manifest, state, ext)
@@ -67,14 +45,8 @@ end
         f = model.fields
         fields = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
         parents, owner = map(parent, fields), only(species)
-        phase = (
-            model.initialized,
-            model.primed,
-            model.last_dt,
-            model.time,
-            model.step,
-            model._floor_count,
-        )
+        phase = (model.initialized, model.primed, model.last_dt, model.time, model.step)
+        phase = (phase..., model._floor_count)
         caches = (model._species_scalars, model._population_counts)
         model.time[], model.step[], model._floor_count[] = NaN, -1, 3
         fill!(model._population_counts, -1)
@@ -87,9 +59,7 @@ end
             manifest = ext._pencil_hybrid_manifest(manifest_path, source, half)
             path = joinpath(directory, manifest.generation, manifest.rank_files[1])
             state = ext._pencil_hybrid_rank_state(path, manifest.rank_sha256[1])
-            inverse = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
-            order = (2, 3, 1)
-            reorder(array) = permutedims(permutedims(array, inverse), order)
+            order, reorder = _repartition_reorder(state)
             data = map(
                 value -> value isa Tuple ? map(reorder, value) : reorder(value),
                 state.fields,
@@ -107,13 +77,7 @@ end
         box = MPI.bcast(rank == 0 ? fixture[3].owned_ranges[1] : nothing, 0, comm)
         owned = PencilArrays.range_local(f.n, PencilArrays.LogicalOrder())
         overlaps = all(d -> !isdisjoint(owned[d], box[d]), 1:3)
-        caught = try
-            load_mpi_checkpoint!(model, directory; repartition = true)
-            nothing
-        catch err
-            err isa Union{ArgumentError,ErrorException} || rethrow()
-            err
-        end
+        caught = _repartition_load_error(model, directory)
         @test caught isa (overlaps ? ArgumentError : ErrorException)
         if caught isa Exception
             marker =
@@ -138,12 +102,7 @@ end
         step!(model, species, 3 / 128; NB = 2)
         continued = _hybrid_repartition_bits(model, species, comm)
         @test model.step[] == 2 && model.time[] == 7 / 128 && model.last_dt[] == 3 / 128
-        @test continued[2][7:9, :] == expected_next[2][7:9, :]
-        for (dest, reference) in
-            ((continued[1], expected_next[1]), (continued[2][1:6, :], expected_next[2][1:6, :]))
-            values, oracle = reinterpret(Float64, dest), reinterpret(Float64, reference)
-            @test maximum(abs, values .- oracle) <= 2048eps(Float64) * max(1, maximum(abs, oracle))
-        end
+        _repartition_continuation_check(continued, expected_next)
         _pencil_inventory(species, f.n, comm)
     finally
         MPI.Barrier(comm)

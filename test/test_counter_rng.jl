@@ -99,12 +99,8 @@ end
     ]
     base = admit(_CRNG_BASE...)
     streams = [admit(args...) for args in variants]
-    for k = 1:3
-        @test streams[k].key != base.key
-    end
-    for k = 4:7
-        @test streams[k].key == base.key
-    end
+    @test all(streams[k].key != base.key for k = 1:3)
+    @test all(streams[k].key == base.key for k = 4:7)
     first_blocks = [Tuple(first(_crng_words(s, 2))) for s in vcat([base], streams)]
     @test allunique(first_blocks)
     @test allunique(first(block) for block in first_blocks)
@@ -174,7 +170,7 @@ end
 
     rng = HybridPlasmaPIC._CounterCellRNG(stream)
     cursor = HybridPlasmaPIC._counter_cursor()
-    for _ = 1:16, T in (Float64, Float32)
+    for _ = 1:4, T in (Float64, Float32)
         value = randn(rng, T)
         reference, cursor = _crng_normal_reference(stream, cursor, T)
         @test value isa T
@@ -217,17 +213,16 @@ end
 
 @testset "Cell stream admission" begin
     admit = HybridPlasmaPIC._counter_cell_stream
+    # Cell and step words: below their lower bound or above typemax(UInt32).
     @test_throws ArgumentError admit(1, 3, 0, 1, 0, 1, 1)
-    @test_throws ArgumentError admit(1, 3, 0, 1, Int64(2)^32, 1, 1)
-    @test_throws ArgumentError admit(1, 3, 0, Int64(2)^32, 1, 1, 1)
     @test_throws ArgumentError admit(1, 3, 0, -1, 1, 1, 1)
-    @test_throws ArgumentError admit(1, 3, 0, 1, 1, 0, 1)
+    @test_throws ArgumentError admit(1, 3, 0, 1, Int64(2)^32, 1, 1)
+    # Channel ordinals: a > b and b above 0xffff.
     @test_throws ArgumentError admit(1, 3, 0, 1, 1, 2, 1)
     @test_throws ArgumentError admit(1, 3, 0, 1, 1, 1, 0x10000)
+    # Key words (seed, family, epoch share one validator): negative or past UInt64.
     @test_throws ArgumentError admit(-1, 3, 0, 1, 1, 1, 1)
     @test_throws ArgumentError admit(big(2)^64, 3, 0, 1, 1, 1, 1)
-    @test_throws ArgumentError admit(1, -1, 0, 1, 1, 1, 1)
-    @test_throws ArgumentError admit(1, 3, -1, 1, 1, 1, 1)
     edge = admit(typemax(UInt64), 3, 0, typemax(UInt32), typemax(UInt32), 0xffff, 0xffff)
     @test edge.cell === typemax(UInt32)
     @test edge.step === typemax(UInt32)

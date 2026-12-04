@@ -164,7 +164,8 @@ end
     # One NGP particle per cell moves without crossing a cell boundary, keeping
     # the spatial map fixed. Amplitude 1e-7 separates temporal error from the
     # nonlinear O(amplitude^2) correction. Expected ions use their half time.
-    for multi in (false, true), variable in (false, true), nb in (1, 2, 4)
+    # Each species count, step sequence and subcycle count appears at least once.
+    for (multi, variable, nb) in ((false, false, 1), (true, false, 2), (true, true, 4))
         errors = [ep_acoustic_error(k; multispecies = multi, variable, nb) for k in (8, 16, 32)]
         @test all(r -> 3.4 < r < 4.6, errors[1:2] ./ errors[2:3])
         @test errors[end] < 5e-5
@@ -212,35 +213,27 @@ end
     end
 end
 
-
 @testset "Evolving pressure genuine 3D mixed-grid translation" begin
-    for T in (Float32, Float64)
-        g = FourierGrid((7, 9, 11), (T(2pi), T(2pi), T(2pi)))
-        st = HybridStepper(g, HybridModel(EvolvingElectrons(T(5 / 3))), CIC(), 0)
-        x = reshape(T.(0:6) .* g.dx[1], 7, 1, 1)
-        y = reshape(T.(0:8) .* g.dx[2], 1, 9, 1)
-        z = reshape(T.(0:10) .* g.dx[3], 1, 1, 11)
-        phase = @. x + 2y + 3z
-        velocity = (T(0.13), T(-0.07), T(0.11))
-        omega = velocity[1] + 2velocity[2] + 3velocity[3]
-        fill!(st.fn, one(T))
-        for c = 1:3
-            fill!(st.fui[c], velocity[c])
-        end
-        st.fields.pe .= @. one(T) + T(0.07) * cos(phase)
-        initial = copy(st.fields.pe)
-        h = T(0.025)
-        for _ = 1:12
-            HybridPlasmaPIC._advance_hybrid_fields!(st, h, 1)
-        end
-        exact = @. one(T) + T(0.07) * cos(phase - omega * (12h))
-        # The analytic Fourier phase uses all three spatial derivatives. The
-        # Float64 tolerance exceeds the RK4 phase truncation (~3e-13 here);
-        # Float32 includes FFT/accumulation roundoff over twelve steps.
-        tolerance = T === Float32 ? T(64) * eps(T) : T(4e-12)
-        @test maximum(abs, st.fields.pe .- exact) < tolerance
-        @test maximum(abs, st.fields.pe .- initial) > T(0.005)
-        @test maximum(maximum(abs, b) for b in st.fields.B) < T(64) * eps(T)
-        @test all(p -> isfinite(p) && p > zero(T), st.fields.pe)
+    g = FourierGrid((7, 9, 11), (2pi, 2pi, 2pi))
+    st = HybridStepper(g, HybridModel(EvolvingElectrons(5 / 3)), CIC(), 0)
+    x = reshape((0:6) .* g.dx[1], 7, 1, 1)
+    y = reshape((0:8) .* g.dx[2], 1, 9, 1)
+    z = reshape((0:10) .* g.dx[3], 1, 1, 11)
+    phase = @. x + 2y + 3z
+    velocity = (0.13, -0.07, 0.11)
+    omega = velocity[1] + 2velocity[2] + 3velocity[3]
+    fill!(st.fn, 1.0)
+    foreach(fill!, st.fui, velocity)
+    st.fields.pe .= @. 1 + 0.07 * cos(phase)
+    initial = copy(st.fields.pe)
+    h = 0.025
+    for _ = 1:12
+        HybridPlasmaPIC._advance_hybrid_fields!(st, h, 1)
     end
+    # The analytic Fourier phase uses all three spatial derivatives; the
+    # tolerance exceeds the RK4 phase truncation (~3e-13 here).
+    @test maximum(abs, st.fields.pe .- (@. 1 + 0.07 * cos(phase - omega * (12h)))) < 4e-12
+    @test maximum(abs, st.fields.pe .- initial) > 0.005
+    @test maximum(maximum(abs, b) for b in st.fields.B) < 64eps(Float64)
+    @test all(p -> isfinite(p) && p > 0, st.fields.pe)
 end

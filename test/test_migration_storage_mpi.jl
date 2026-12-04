@@ -34,7 +34,8 @@ Base.getindex(a::FixedMigrationTags, i::Int) = a.data[i]
 Base.getindex(a::FixedMigrationTags, i::AbstractVector{<:Integer}) = FixedMigrationTags(a.data[i])
 Base.parent(a::FixedMigrationTags) = a.data
 
-state(ps) = (map(copy, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)), ps.q, ps.m)
+components(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+state(ps) = (map(copy, components(ps)), ps.q, ps.m)
 function rejection(f, local_type; peer_text, local_exception = nothing)
     err = try
         f()
@@ -139,7 +140,7 @@ end
 function migrate_recovery(D, T, ctx, g)
     ps = population(D, T, ctx)
     original = state(ps)
-    arrays = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+    arrays = components(ps)
     stats = mpi_migrate_particles!(ps, g, ctx)
     source = mod(ctx.logical_rank - 2, SIZE) + 1
     @test stats == (
@@ -158,52 +159,47 @@ function migrate_recovery(D, T, ctx, g)
 end
 
 @testset "MPI migration rejection preserves every rank and recovers" begin
+    # Rejection and transport are generic in the float type; Float64 covers them.
+    T = Float64
     D = SIZE == 8 ? 3 : SIZE == 4 ? 2 : 1
     shape = SIZE in (4, 8) ? ntuple(_ -> 2, D) : (SIZE,)
-    layout = LogicalRankLayout(shape)
-    ctx = create_cartesian_communicator(layout; comm = COMM)
-    for T in (Float32, Float64)
-        g = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> one(T), D))
-        for failure in (:axes, :position_read, :conversion, :assembly)
-            SIZE == 1 && failure == :assembly && continue
-            ps = population(D, T, ctx)
-            fail_read = Ref(false)
-            if RANK == 0
-                if failure == :axes
-                    pop!(ps.tag)
-                elseif failure == :position_read
-                    positions = map(a -> FailingMigrationPosition(a, fail_read), ps.x)
-                    ps = ParticleSet{D,T}(positions, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-                else
-                    tag = failure == :conversion ? view(ps.tag, :) : FixedMigrationTags(ps.tag)
-                    ps = ParticleSet{D,T}(ps.x, ps.v, ps.weight, ps.id, tag, ps.q, ps.m)
-                end
-            end
-            before = state(ps)
-            refs = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-            local_type = failure == :conversion ? MethodError : ArgumentError
-            fail_read[] = failure == :position_read
-            local_exception = failure == :position_read ? POSITION_READ_FAILURE : nothing
-            rejection(local_type; peer_text = "MPI particle migration", local_exception) do
-                mpi_migrate_particles!(ps, g, ctx)
-            end
-            fail_read[] = false
-            @test state(ps) == before
-            @test all(
-                (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)[k] === refs[k] for k in eachindex(refs)
-            )
-            migrate_recovery(D, T, ctx, g)
-        end
-        # Positions may share read-only inputs with weights; wrapping must not change weights.
+    ctx = create_cartesian_communicator(LogicalRankLayout(shape); comm = COMM)
+    g = FourierGrid(ntuple(_ -> 8, D), ntuple(_ -> one(T), D))
+    for failure in (:axes, :position_read, :conversion, :assembly)
+        SIZE == 1 && failure == :assembly && continue
         ps = population(D, T, ctx)
-        ps.weight = ps.x[1]
-        original_weight = copy(ps.weight)
-        expected_source = mod(ctx.logical_rank - 2, SIZE) + 1
-        all_weights = MPI.Allgather(original_weight[1], ctx.comm)
-        mpi_migrate_particles!(ps, g, ctx)
-        source_mpi = H._mpi_rank_for_logical(ctx, expected_source)
-        @test ps.weight == T[all_weights[source_mpi+1]]
-        @test !H._particle_components_mightalias(ps)
+        fail_read = Ref(false)
+        if RANK == 0
+            if failure == :axes
+                pop!(ps.tag)
+            elseif failure == :position_read
+                positions = map(a -> FailingMigrationPosition(a, fail_read), ps.x)
+                ps = ParticleSet{D,T}(positions, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+            else
+                tag = failure == :conversion ? view(ps.tag, :) : FixedMigrationTags(ps.tag)
+                ps = ParticleSet{D,T}(ps.x, ps.v, ps.weight, ps.id, tag, ps.q, ps.m)
+            end
+        end
+        before = state(ps)
+        refs = components(ps)
+        local_type = failure == :conversion ? MethodError : ArgumentError
+        fail_read[] = failure == :position_read
+        local_exception = failure == :position_read ? POSITION_READ_FAILURE : nothing
+        rejection(local_type; peer_text = "MPI particle migration", local_exception) do
+            mpi_migrate_particles!(ps, g, ctx)
+        end
+        fail_read[] = false
+        @test state(ps) == before
+        @test all(components(ps)[k] === refs[k] for k in eachindex(refs))
+        migrate_recovery(D, T, ctx, g)
     end
+    # Positions may share read-only inputs with weights; wrapping must not change weights.
+    ps = population(D, T, ctx)
+    ps.weight = ps.x[1]
+    all_weights = MPI.Allgather(ps.weight[1], ctx.comm)
+    mpi_migrate_particles!(ps, g, ctx)
+    source_mpi = H._mpi_rank_for_logical(ctx, mod(ctx.logical_rank - 2, SIZE) + 1)
+    @test ps.weight == T[all_weights[source_mpi+1]]
+    @test !H._particle_components_mightalias(ps)
 end
 end

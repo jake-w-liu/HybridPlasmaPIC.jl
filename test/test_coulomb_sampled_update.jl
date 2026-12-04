@@ -7,29 +7,17 @@ mutable struct ReplayAngle{T} <: AbstractRNG
     index::Int
     events::Vector{Symbol}
 end
-function Random.shuffle!(rng::ReplayAngle, values::AbstractVector)
-    push!(rng.events, :shuffle)
-    return values
-end
-function normal(rng::ReplayAngle{T}) where {T}
-    push!(rng.events, :normal)
-    return rng.draw
-end
-function uniform(rng::ReplayAngle{T}) where {T}
-    push!(rng.events, :uniform)
-    rng.index += 1
-    return rng.uniforms[rng.index]
-end
+Random.shuffle!(rng::ReplayAngle, values::AbstractVector) = (push!(rng.events, :shuffle); values)
+normal(rng::ReplayAngle) = (push!(rng.events, :normal); rng.draw)
+uniform(rng::ReplayAngle) = (push!(rng.events, :uniform); rng.index += 1; rng.uniforms[rng.index])
 for T in (Float16, Float32, Float64, BigFloat)
     @eval Random.randn(rng::ReplayAngle{$T}, ::Type{$T}) = normal(rng)
     @eval Random.rand(rng::ReplayAngle{$T}, ::Type{$T}) = uniform(rng)
 end
 
-# Independent Rodrigues rotation with a spherical orthogonal basis, followed
-# by the physical half kick. No production arithmetic helper is called.
-# The random angle uses the original finite rate factors; geometry uses the
-# exact input-vector direction. Native azimuth samples are retained.
-function reference(a, b, rate, dt, draw, phase, isotropic, polar)
+# Independent Rodrigues rotation in a spherical basis, then the physical half
+# kick; no production arithmetic helper is called.
+function reference(a, b, rate, draw, phase, isotropic, polar)
     T = eltype(a)
     native_g = a .- b
     speed = hypot(native_g...)
@@ -55,7 +43,7 @@ function reference(a, b, rate, dt, draw, phase, isotropic, polar)
             cosine = BigFloat(2polar - one(T))
             sine = BigFloat(sqrt(max(zero(T), one(T) - T(cosine)^2)))
         else
-            variance = BigFloat(rate) * BigFloat(dt) / BigFloat(speed)^3
+            variance = BigFloat(rate) / BigFloat(speed)^3
             angle = 2atan(sqrt(variance) * BigFloat(draw))
             sine, cosine = sincos(angle)
         end
@@ -65,9 +53,8 @@ function reference(a, b, rate, dt, draw, phase, isotropic, polar)
     end
 end
 
-
-# Independent matrix action for the arithmetic contract: all sampled scalar
-# operands are captured at particle precision before the high-precision block.
+# Independent matrix action for the arithmetic contract: sampled scalar operands
+# are captured at particle precision before the high-precision block.
 function sampled_reference(a, b, rate, draw, phase, isotropic, polar)
     T = eltype(a)
     g = a .- b
@@ -104,7 +91,7 @@ end
         speed = hypot((a .- b)...)
         rate = speed^3 * (isotropic ? T(2) : T(0.125))
         expected = sampled_reference(a, b, rate, draw, phase, isotropic, polar)
-        physical = reference(a, b, rate, one(T), draw, phase, isotropic, polar)
+        physical = reference(a, b, rate, draw, phase, isotropic, polar)
         ps = ParticleSet{1,T}(2)
         fill!(ps.x[1], T(0.25))
         for c = 1:3
@@ -118,14 +105,10 @@ end
         pair_scale = max(physical_scale, norm(BigFloat.(a .- b)))
         for p = 1:2, c = 1:3
             actual, target = BigFloat(ps.v[c][p]), expected[p][c]
-            # Normwise standard: near-cancelling components keep fast rounding
-            # and may differ from the sampled-expression reference by a few ulps
-            # of the pair scale (16 covers the rotate-and-update chain).
+            # Near-cancelling components may differ by a few ulps of the pair scale.
             bound = max(BigFloat(32eps(T)) * abs(target), 16 * BigFloat(eps(T)) * pair_scale)
             @test abs(actual - target) <= bound
-            # Native angle/geometry rounding can amplify relative error in a
-            # nearly zero final component; the physical rotation uses a
-            # normwise bound, separately from sampled-expression arithmetic.
+            # The physical rotation uses a normwise bound.
             @test abs(actual - physical[p][c]) <= BigFloat(32eps(T)) * physical_scale
         end
     end

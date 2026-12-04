@@ -1,5 +1,7 @@
 @testset "Hyperresistive singleton and mixed-axis Nyquist modes" begin
-    for T in (Float32, Float64), D = 1:3, axis = 1:D
+    T = Float64
+    # One axis per dimension, including a y-component case in D3 (resolved axis 3).
+    for (D, axis) in ((1, 1), (2, 1), (3, 2))
         # In D1 both singleton and pure-Nyquist current vanish. In higher D,
         # keep a separate resolved direction so every axis has a nonzero channel.
         resolved = D == 1 ? 1 : mod1(axis + 1, D)
@@ -13,10 +15,7 @@
                 0,
             )
             f = st.fields
-            fill!(f.n, one(T))
-            fill!(f.ninv, one(T))
-            fill!(st.fn, one(T))
-            fill!(f.pe, one(T))
+            foreach(a -> fill!(a, one(T)), (f.n, f.ninv, st.fn, f.pe))
             component = resolved == 3 ? 2 : 3
             for I in CartesianIndices(n)
                 phase = T(I[resolved] - 1) * g.dx[resolved]
@@ -25,12 +24,8 @@
             end
             reference = th_reference(f.B, f.pe, f.n, st.fui, g.L, T(5 / 3), 0.02, 0.03)
             HybridPlasmaPIC._bpressure_rhs!(st.k1, st.pressure_work.kp[1], f.B, f.pe, st, 1, 1)
-            for c = 1:3
-                @test maximum(abs, st.k1[c] .- reference.outB[c]) <=
-                      512eps(T) * max(1.0, maximum(abs, reference.outB[c]))
-            end
-            @test maximum(abs, st.pressure_work.kp[1] .- reference.outp) <=
-                  512eps(T) * max(1.0, maximum(abs, reference.outp))
+            @test thyp_close(st.k1, reference.outB)
+            @test thyp_close(st.pressure_work.kp[1], reference.outp)
             if D == 1
                 @test all(iszero, st.pressure_work.kp[1])
             elseif !singleton

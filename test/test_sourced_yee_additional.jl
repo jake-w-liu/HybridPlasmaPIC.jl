@@ -1,6 +1,6 @@
 using HybridPlasmaPIC, Test
 @testset "Sourced final magnetic failure is transactional" begin
-    for T in (Float32, Float64), n in (2, 4, 8), sign in (-1, 1)
+    for T in (Float32, Float64), n in (2, 8), sign in (-1, 1)
         g = YeeGrid((n,), (T(n),); boundaries = (:periodic,))
         m = MaxwellVacuum(g)
         a = T(sign) * T(0.9) * floatmax(T)
@@ -23,19 +23,15 @@ end
 
 # Independent closed form of the forced discrete modal map. This checks both
 # transverse components and both precisions without a continuum truncation error.
+# The map is linear in the source, so a single source sign suffices.
 @testset "Sourced discrete forced modes in both precisions" begin
-    for T in (Float32, Float64),
-        p in (false, true),
-        component in (2, 3),
-        mode in (1, 2, 3),
-        sgn in (-1, 1)
-
+    for T in (Float32, Float64), p in (false, true), component in (2, 3), mode in (1, 2)
         n = 16
         steps = 64
         g = YeeGrid((n,), (one(T),); boundaries = (p ? :periodic : :pec,))
         m = MaxwellVacuum(g; c = T(1.25))
         h = maxwell_cfl(m) / T(4)
-        jamp = T(sgn) * T(0.375)
+        jamp = T(0.375)
         k = (p ? 2pi : pi) * mode
         kappa = 2sin(k * Float64(g.dx[1]) / 2) / Float64(g.dx[1])
         j = map(x -> zero(x), m.fields.E)

@@ -105,19 +105,9 @@ function rounding_cell(x::T, exact::Q) where {T<:Union{Float32,Float64}}
            (exact < upper || (even && exact == upper))
 end
 function check_range(s)
-    before = map(
-        copy,
-        (
-            s.e.x...,
-            s.ions.x...,
-            s.e.v...,
-            s.ions.v...,
-            s.e.weight,
-            s.ions.weight,
-            s.emid...,
-            s.imid...,
-        ),
-    )
+    stored(s) = (s.e.x..., s.ions.x..., s.e.v..., s.ions.v..., s.e.weight, s.ions.weight)
+    state(s) = (stored(s)..., s.emid..., s.imid...)
+    before = map(copy, state(s))
     components = s.es isa EMPIC1D ? (2,) : (1, 2, 3)
     exact = map(c -> exact_current(s, c), components)
     output = deposit(s)
@@ -125,17 +115,7 @@ function check_range(s)
         @test isequal(actual, map(x -> H._from_exact(eltype(actual), x), expected))
         @test all(rounding_cell(x, y) for (x, y) in zip(actual, expected))
     end
-    after = (
-        s.e.x...,
-        s.ions.x...,
-        s.e.v...,
-        s.ions.v...,
-        s.e.weight,
-        s.ions.weight,
-        s.emid...,
-        s.imid...,
-    )
-    @test all(isequal(a, b) for (a, b) in zip(before, after))
+    @test all(isequal(a, b) for (a, b) in zip(before, state(s)))
     if s.es isa EMPIC1D
         @test isequal(s.es.Eyp, s.e.weight .* s.e.v[2])
         @test isequal(s.es.Eyi, s.ions.weight .* s.ions.v[2])
@@ -159,36 +139,37 @@ function check_range(s)
     end
 end
 
+# Current combination is generic in T; Float64 carries every range case.
 @testset "Complete species currents use their own midpoints" begin
-    for T in (Float32, Float64), D = 1:3, legacy in (false, true)
-        legacy && D != 1 && continue
-        for shape in (
-                NGP(),
-                CIC(),
-                TSC(),
-                CurrentFixedShape((T(0.25), T(0.75))),
-                CurrentFixedShape((1 // 3, 2 // 3)),
-            ),
-            views in (false, true)
+    T = Float64
+    for (D, legacy) in ((1, false), (1, true), (3, false)),
+        shape in (
+            NGP(),
+            CIC(),
+            TSC(),
+            CurrentFixedShape((0.25, 0.75)),
+            CurrentFixedShape((1 // 3, 2 // 3)),
+        ),
+        views in (false, true)
 
-            s = setup(D, T, legacy; shape, views)
-            fill!(s.e.weight, floatmax(T) / 4)
-            fill!(s.ions.weight, floatmax(T) / 4)
-            s.ions.weight[end] = T(1.3)
-            for d = 1:D
-                s.imid[d][end] = T(0.375) * s.es.g.dx[d]
-            end
-            check_range(s)
+        s = setup(D, T, legacy; shape, views)
+        fill!(s.e.weight, floatmax(T) / 4)
+        fill!(s.ions.weight, floatmax(T) / 4)
+        s.ions.weight[end] = 1.3
+        for d = 1:D
+            s.imid[d][end] = 0.375 * s.es.g.dx[d]
         end
+        check_range(s)
     end
 end
 
 @testset "Combined current subnormal and tie-to-even boundaries" begin
-    for T in (Float32, Float64), legacy in (false, true)
-        u = nextfloat(zero(T))
-        s = setup(1, T, legacy; counts = (1, 1), width = T(8))
-        foreach(v -> fill!(v, -one(T)), s.e.v)
-        foreach(v -> fill!(v, one(T)), s.ions.v)
+    T = Float64
+    u = nextfloat(zero(T))
+    for legacy in (false, true)
+        s = setup(1, T, legacy; counts = (1, 1), width = 8.0)
+        foreach(v -> fill!(v, -1.0), s.e.v)
+        foreach(v -> fill!(v, 1.0), s.ions.v)
         s.e.weight[1] = 3u
         s.ions.weight[1] = 3u
         output = deposit(s)
@@ -197,86 +178,82 @@ end
         @test rounding_cell(first(first(output)), 3Q(u) / 4)
         s.e.weight[1] = 6u
         s.ions.weight[1] = 2u
-        foreach(v -> fill!(v, -one(T)), s.ions.v)
+        foreach(v -> fill!(v, -1.0), s.ions.v)
         output = deposit(s)
         @test all(iszero(first(a)) for a in output)
         @test exact_current(s, 2)[1] == Q(u) / 2
         @test rounding_cell(first(first(output)), Q(u) / 2)
-        if legacy
-            s.e.weight[1] = 9u
-            s.ions.weight[1] = 9u
-            foreach(v -> fill!(v, one(T)), s.ions.v)
-            @test H._combined_Jx0(s.es, s.e, s.ions) == u
-            s.e.weight[1] = 18u
-            s.ions.weight[1] = 6u
-            foreach(v -> fill!(v, -one(T)), s.ions.v)
-            @test iszero(H._combined_Jx0(s.es, s.e, s.ions))
-        end
+        legacy || continue
+        s.e.weight[1] = 9u
+        s.ions.weight[1] = 9u
+        foreach(v -> fill!(v, 1.0), s.ions.v)
+        @test H._combined_Jx0(s.es, s.e, s.ions) == u
+        s.e.weight[1] = 18u
+        s.ions.weight[1] = 6u
+        foreach(v -> fill!(v, -1.0), s.ions.v)
+        @test iszero(H._combined_Jx0(s.es, s.e, s.ions))
     end
 end
 
 @testset "Range status survives cell volume and retained coefficient precision" begin
-    for T in (Float32, Float64)
-        for width in (T === Float32 ? T(1e25) : T(1e200), T === Float32 ? T(1e-25) : T(1e-200))
-            s = setup(2, T, false; counts = (1, 1), width)
-            w =
-                width > one(T) ? (T === Float32 ? T(1e30) : T(1e300)) :
-                (T === Float32 ? T(1e-30) : T(1e-300))
-            s.e.weight[1] = w
-            s.ions.weight[1] = nextfloat(w)
-            check_range(s)
-        end
-        shape = setprecision(BigFloat, 256) do
-            CurrentFixedShape((BigFloat(1) / 3, BigFloat(2) / 3))
-        end
-        s = setup(1, T, false; shape)
-        fill!(s.e.weight, floatmax(T) / 4)
-        fill!(s.ions.weight, floatmax(T) / 4)
-        s.ions.weight[end] = T(1.3)
-        s.imid[1][end] = T(0.375)
-        # At two-bit ambient precision the original third-component sums incur
-        # no range event. The archived implementation also returns zero here;
-        # ordinary rounded cancellation remains part of the contract.
-        setprecision(BigFloat, 2) do
-            @test all(iszero, deposit(s)[3])
-        end
-        # Force a native weighted-velocity overflow before BigFloat stencil
-        # arithmetic, so every component must retain the stored exact operands.
-        for ps in (s.e, s.ions), c = 1:3
-            fill!(ps.v[c], (T(8), T(-16), T(32))[c])
-        end
-        @test all(isinf(s.e.weight[1] * s.e.v[c][1]) for c = 1:3)
-        expected = setprecision(BigFloat, 256) do
-            map(c -> exact_current(s, c), (1, 2, 3))
-        end
-        for bits in (2, 4, 8, 64, 256)
-            setprecision(BigFloat, bits) do
-                output = deposit(s)
-                @test all(
-                    all(rounding_cell(x, y) for (x, y) in zip(a, b)) for
-                    (a, b) in zip(output, expected)
-                )
-                @test precision(shape.coefficients[1]) == 256
-                @test precision(BigFloat) == bits
-            end
+    T = Float64
+    for (width, w) in ((1e200, 1e300), (1e-200, 1e-300))
+        s = setup(2, T, false; counts = (1, 1), width)
+        s.e.weight[1] = w
+        s.ions.weight[1] = nextfloat(w)
+        check_range(s)
+    end
+    shape = setprecision(BigFloat, 256) do
+        CurrentFixedShape((BigFloat(1) / 3, BigFloat(2) / 3))
+    end
+    s = setup(1, T, false; shape)
+    fill!(s.e.weight, floatmax(T) / 4)
+    fill!(s.ions.weight, floatmax(T) / 4)
+    s.ions.weight[end] = 1.3
+    s.imid[1][end] = 0.375
+    # At two-bit ambient precision the original third-component sums incur
+    # no range event. The archived implementation also returns zero here;
+    # ordinary rounded cancellation remains part of the contract.
+    setprecision(BigFloat, 2) do
+        @test all(iszero, deposit(s)[3])
+    end
+    # Force a native weighted-velocity overflow before BigFloat stencil
+    # arithmetic, so every component must retain the stored exact operands.
+    for ps in (s.e, s.ions), c = 1:3
+        fill!(ps.v[c], (8.0, -16.0, 32.0)[c])
+    end
+    @test all(isinf(s.e.weight[1] * s.e.v[c][1]) for c = 1:3)
+    expected = setprecision(BigFloat, 256) do
+        map(c -> exact_current(s, c), (1, 2, 3))
+    end
+    for bits in (2, 256)
+        setprecision(BigFloat, bits) do
+            output = deposit(s)
+            @test all(
+                all(rounding_cell(x, y) for (x, y) in zip(a, b)) for
+                (a, b) in zip(output, expected)
+            )
+            @test precision(shape.coefficients[1]) == 256
+            @test precision(BigFloat) == bits
         end
     end
 end
 
 @testset "Current combination keeps empty and nonfinite behavior" begin
-    for T in (Float32, Float64), legacy in (false, true), mobile in (false, true)
+    T = Float64
+    for legacy in (false, true), mobile in (false, true)
         s = setup(1, T, legacy; counts = (0, 0), mobile)
         @test all(all(iszero, a) for a in deposit(s))
         s = setup(1, T, legacy; counts = (1, 1), mobile)
-        s.e.v[2][1] = T(Inf)
-        s.ions.v[2][1] = T(Inf)
-        output = deposit(s)
-        @test mobile ? isnan(legacy ? output[1][1] : output[2][1]) :
-              (legacy ? output[1][1] : output[2][1]) == -T(Inf)
-        @test all(==(T(1.75)), s.e.x[1])
-        @test all(==(T(1.75)), s.ions.x[1])
+        s.e.v[2][1] = Inf
+        s.ions.v[2][1] = Inf
+        Jy = deposit(s)[legacy ? 1 : 2][1]
+        @test mobile ? isnan(Jy) : Jy == -Inf
+        @test all(==(1.75), s.e.x[1])
+        @test all(==(1.75), s.ions.x[1])
     end
-    for T in (Float32, Float64), legacy in (false, true), extreme in (false, true)
+    # Symbolic coefficients are ineligible for replay: ordinary arithmetic kept.
+    for legacy in (false, true), extreme in (false, true)
         s = setup(1, T, legacy; counts = (32, 32), shape = CurrentSymbolicShape())
         if extreme
             fill!(s.e.weight, floatmax(T) / 4)
@@ -284,8 +261,8 @@ end
         end
         output = deposit(s)
         @test extreme ? any(any(isnan, a) for a in output) : all(all(iszero, a) for a in output)
-        @test all(==(T(1.75)), s.e.x[1])
-        @test all(==(T(1.75)), s.ions.x[1])
+        @test all(==(1.75), s.e.x[1])
+        @test all(==(1.75), s.ions.x[1])
     end
 end
 

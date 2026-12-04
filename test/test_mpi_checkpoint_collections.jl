@@ -32,28 +32,11 @@ mpi_restart_views(ps::ParticleSet{D,T}) where {D,T} = ParticleSet{D,T}(
     ps.m,
 )
 mpi_restart_state(st, particles) = deepcopy(HybridPlasmaPIC._checkpoint_state(st, particles))
+# Serialized checkpoint state plus every stepper buffer, for exact before/after comparison.
 function mpi_restart_bytes(st, particles)
+    names = (:Ep, :Bp, :vpred, :xmid, :work, :fields, :fn, :fui, :Escr, :k1, :k2, :k3, :k4, :Btmp)
     io = IOBuffer()
-    serialize(
-        io,
-        (
-            HybridPlasmaPIC._checkpoint_state(st, particles),
-            st.Ep,
-            st.Bp,
-            st.vpred,
-            st.xmid,
-            st.work,
-            st.fields,
-            st.fn,
-            st.fui,
-            st.Escr,
-            st.k1,
-            st.k2,
-            st.k3,
-            st.k4,
-            st.Btmp,
-        ),
-    )
+    serialize(io, (HybridPlasmaPIC._checkpoint_state(st, particles), getfield.(Ref(st), names)))
     return take!(io)
 end
 function mpi_restart_error(f)
@@ -68,7 +51,8 @@ end
 @testset "MPI ordered collection checkpoint continuation" begin
     ensure_mpi_initialized!()
     world = MPI.Comm_size(MPI.COMM_WORLD)
-    for T in (Float32, Float64), D = 1:3
+    # Checkpointing is generic in T, D and shape: three configurations cover each value once.
+    for (T, D, shape) in ((Float64, 1, NGP()), (Float32, 2, TSC()), (Float64, 3, CIC()))
         ctx = create_cartesian_communicator(
             LogicalRankLayout(ntuple(d -> d == 1 ? world : 1, D));
             reorder = false,
@@ -77,76 +61,63 @@ end
         try
             g = FourierGrid(ntuple(_ -> 4, D), ntuple(_ -> T(2π), D))
             model = HybridModel(IsothermalElectrons(T(0.02)); nfloor = T(0.1))
-            for shape in (NGP(), CIC(), TSC())
-                source = HybridStepper(g, model, shape, 0)
-                species = mpi_restart_species(g, ctx)
-                fill!(source.fields.B[3], one(T))
-                mpi_init!(source, species, ctx)
-                counts = nparticles.(species)
-                identifiers = [sum(ps.id; init = UInt64(0)) for ps in species]
-                global_counts = MPI.Allreduce(counts, +, ctx.comm)
-                global_ids = MPI.Allreduce(identifiers, +, ctx.comm)
-                mpi_step!(source, species, ctx, T(0.001); NB = 2)
-                @test MPI.Allreduce(nparticles.(species), +, ctx.comm) == global_counts
-                @test MPI.Allreduce(
-                    [sum(ps.id; init = UInt64(0)) for ps in species],
-                    +,
-                    ctx.comm,
-                ) == global_ids
-                if world > 1
-                    @test MPI.Allreduce(Int(counts != nparticles.(species)), max, ctx.comm) == 1
-                end
-                path = save_mpi_checkpoint(dir, source, species, ctx)
-                manifest = deserialize(path)
-                @test manifest.schema == 2
-                @test isdir(joinpath(dir, manifest.generation))
-                @test readdir(dir) == sort([basename(path), manifest.generation])
-                for views in (false, true)
-                    expected, expected_species = deepcopy((source, species))
-                    target = HybridStepper(g, model, shape, 1)
-                    destination =
-                        views ? map(mpi_restart_views, deepcopy(species)) :
-                        [ParticleSet{D,T}(1) for _ in species]
-                    identities =
-                        [(ps.x..., ps.v..., ps.weight, ps.id, ps.tag) for ps in destination]
-                    @test load_mpi_checkpoint!(target, destination, dir, ctx) === target
+            source = HybridStepper(g, model, shape, 0)
+            species = mpi_restart_species(g, ctx)
+            fill!(source.fields.B[3], one(T))
+            mpi_init!(source, species, ctx)
+            counts = nparticles.(species)
+            identifiers = [sum(ps.id; init = UInt64(0)) for ps in species]
+            global_counts = MPI.Allreduce(counts, +, ctx.comm)
+            global_ids = MPI.Allreduce(identifiers, +, ctx.comm)
+            mpi_step!(source, species, ctx, T(0.001); NB = 2)
+            @test MPI.Allreduce(nparticles.(species), +, ctx.comm) == global_counts
+            ids = [sum(ps.id; init = UInt64(0)) for ps in species]
+            @test MPI.Allreduce(ids, +, ctx.comm) == global_ids
+            if world > 1
+                @test MPI.Allreduce(Int(counts != nparticles.(species)), max, ctx.comm) == 1
+            end
+            path = save_mpi_checkpoint(dir, source, species, ctx)
+            manifest = deserialize(path)
+            @test manifest.schema == 2
+            @test isdir(joinpath(dir, manifest.generation))
+            @test readdir(dir) == sort([basename(path), manifest.generation])
+            for views in (false, true)
+                expected, expected_species = deepcopy((source, species))
+                target = HybridStepper(g, model, shape, 1)
+                destination =
+                    views ? map(mpi_restart_views, deepcopy(species)) :
+                    [ParticleSet{D,T}(1) for _ in species]
+                identities = [(ps.x..., ps.v..., ps.weight, ps.id, ps.tag) for ps in destination]
+                @test load_mpi_checkpoint!(target, destination, dir, ctx) === target
+                @test isequal(
+                    mpi_restart_state(target, destination),
+                    mpi_restart_state(source, species),
+                )
+                @test length(target.work) == sum(nparticles, destination)
+                for (dt, NB) in ((T(0.0007), 3), (T(0.0012), 1))
+                    mpi_step!(expected, expected_species, ctx, dt; NB, migrate_particles = !views)
+                    mpi_step!(target, destination, ctx, dt; NB, migrate_particles = !views)
                     @test isequal(
                         mpi_restart_state(target, destination),
-                        mpi_restart_state(source, species),
+                        mpi_restart_state(expected, expected_species),
                     )
-                    @test length(target.work) == sum(nparticles, destination)
-                    for (dt, NB) in ((T(0.0007), 3), (T(0.0012), 1))
-                        mpi_step!(
-                            expected,
-                            expected_species,
-                            ctx,
-                            dt;
-                            NB,
-                            migrate_particles = !views,
-                        )
-                        mpi_step!(target, destination, ctx, dt; NB, migrate_particles = !views)
-                        @test isequal(
-                            mpi_restart_state(target, destination),
-                            mpi_restart_state(expected, expected_species),
-                        )
-                    end
-                    if views
-                        @test all(
-                            a === b for (ps, arrays) in zip(destination, identities) for
-                            (a, b) in zip((ps.x..., ps.v..., ps.weight, ps.id, ps.tag), arrays)
-                        )
-                    end
                 end
-                # Global emptiness retains the ordered representation and zero workspace.
-                empty_species = ParticleSet{D,T}[]
-                empty_st = HybridStepper(g, model, shape, 0)
-                mpi_init!(empty_st, empty_species, ctx)
-                save_mpi_checkpoint(dir, empty_st, empty_species, ctx)
-                restored = HybridStepper(g, model, shape, 2)
-                @test load_mpi_checkpoint!(restored, ParticleSet{D,T}[], dir, ctx) === restored
-                @test isempty(restored.work)
-                @test !ispath(joinpath(dir, manifest.generation))
+                if views
+                    @test all(
+                        a === b for (ps, arrays) in zip(destination, identities) for
+                        (a, b) in zip((ps.x..., ps.v..., ps.weight, ps.id, ps.tag), arrays)
+                    )
+                end
             end
+            # Global emptiness retains the ordered representation and zero workspace.
+            empty_species = ParticleSet{D,T}[]
+            empty_st = HybridStepper(g, model, shape, 0)
+            mpi_init!(empty_st, empty_species, ctx)
+            save_mpi_checkpoint(dir, empty_st, empty_species, ctx)
+            restored = HybridStepper(g, model, shape, 2)
+            @test load_mpi_checkpoint!(restored, ParticleSet{D,T}[], dir, ctx) === restored
+            @test isempty(restored.work)
+            @test !ispath(joinpath(dir, manifest.generation))
         finally
             MPI.Barrier(ctx.comm)
             ctx.mpi_rank == 0 && rm(dir; recursive = true)
@@ -456,15 +427,13 @@ end
             rm(joinpath(dir, old_generation))
         end
         MPI.Barrier(ctx.comm)
-        # Repeated successful saves leave exactly the active generation and manifest.
-        for origin in (2.0, 3.0)
-            st.time[] = origin
-            previous = manifest.generation
-            save_mpi_checkpoint(dir, st, ps, ctx)
-            manifest = deserialize(path)
-            @test !ispath(joinpath(dir, previous))
-            @test readdir(dir) == sort([basename(path), manifest.generation])
-        end
+        # A clean successful save leaves exactly the active generation and manifest.
+        st.time[] = 2.0
+        previous = manifest.generation
+        save_mpi_checkpoint(dir, st, ps, ctx)
+        manifest = deserialize(path)
+        @test !ispath(joinpath(dir, previous))
+        @test readdir(dir) == sort([basename(path), manifest.generation])
     finally
         MPI.Barrier(ctx.comm)
         ctx.mpi_rank == 0 && rm(dir; recursive = true)

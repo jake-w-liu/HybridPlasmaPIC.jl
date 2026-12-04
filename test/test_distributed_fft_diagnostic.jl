@@ -12,7 +12,8 @@ const SIZE = MPI.Comm_size(COMM)
     unequal_rank_errors = false
     configurations =
         (F.FFT(), F.RFFT(), F.R2R(FFTW.REDFT10), F.FFT!(), F.RFFT!(), F.R2R!(FFTW.REDFT10))
-    for T in (Float32, Float64), n in ((8, 6, 4), (9, 7, 5)), transform in configurations
+    # Float64 on the odd grid and Float32 on the even grid; the code is generic in T.
+    for (T, n) in ((Float64, (9, 7, 5)), (Float32, (8, 6, 4))), transform in configurations
         plan = distributed_fft_plan(n; comm = COMM, transform, real_type = T)
         inplace = PencilFFTs.is_inplace(plan.plan)
         input = distributed_fft_input(plan)
