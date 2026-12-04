@@ -95,9 +95,9 @@ Permanent controls test exact rational interval endpoints, underflow,
 cancellation, uncertain denominators, ambiguous rounding cells, independently
 rounded stages and actual EMPIC full steps. The broader audit also checks
 minimum/latest Julia, concurrent caller BigFloat scopes, actual Metal,
-compiler reports and warm allocations. See
-[KINEMATICS_AUDIT_20261027.md](KINEMATICS_AUDIT_20261027.md) for current gate
-status and limitations. A finite corpus and source review are not a formal
+compiler reports and warm allocations. See the
+[kinematics qualification](PARTICLE_KINEMATICS_RANGE_PLAN.md#relativistic-accuracy-and-qualification)
+for the recorded evidence and its limits. A finite corpus and source review are not a formal
 machine-checked proof. Accurate component rounding alone can put a limiting
 velocity on the public strict-cone boundary. The separate
 [publication repair](../handoff/history/RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md) keeps that domain

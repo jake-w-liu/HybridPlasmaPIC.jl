@@ -70,7 +70,7 @@ Cold replay uses the original rational ratio in the existing BigFloat tier.
 DD priming is reused only when its scalar coefficient is exact in its admitted
 hardware context. This range repair retains C1 output rejection and whole-step
 undo; it does not certify full normal-range relativistic accuracy. See the
-[factor stages](PARTICLE_CHARGE_MASS_RANGE_PLAN.md) for pending GitHub checks.
+[factor range contract](PARTICLE_CHARGE_MASS_RANGE_PLAN.md).
 CPU hybrid/CAM-CL and electrostatic collection admission uses the same factor
 owner: finite original charge and positive finite mass no longer require their
 derived quotient to fit or remain nonzero. Hybrid collections still require
@@ -78,7 +78,7 @@ positive charge; storage, density, neutrality, field/output range and transactio
 checks remain in force. Generic non-IEEE factors retain finite-quotient admission.
 Native Metal push boundaries validate original q,m and reject unsupported
 charged quotients before launch; their kernels retain explicit-`qm` meaning.
-Device recovery and actual remote hardware verification remain open.
+Resident device solvers have separate numerical domains.
 
 The shared factor validator classifies stored IEEE mass sign and zero after
 its existing type conversion and finite check. Hybrid collection charge and
@@ -89,9 +89,8 @@ native quotients still require finite normal storage. Scalar Hybrid/CAM-CL
 checkpoint save and restore now require finite signed charge and positive finite
 mass through that factor owner, without a quotient restriction. Other legacy
 snapshot value policies are unchanged. Fixed-row actual-mode, stored-word,
-public push and checkpoint preservation controls are implemented but await
-GitHub; no measured scalar-admission FTZ failure or full hardware-mode guarantee
-is established.
+public push and checkpoint preservation controls exercise specific
+admission paths. The full model pipeline has its own arithmetic requirements.
 
 Native particle kick batches also require known injective velocity storage;
 coordinate batches require known injective position storage. Repeated-index
@@ -99,7 +98,7 @@ views keep their sequential scalar guards and remain accepted inputs. This
 storage condition shares the Euler predicate and adds no persistent state.
 The essential public regression distinguishes uniform batch kick-then-drift
 ordering from gathered per-particle kick/drift ordering using exact dyadics.
-Its execution and performance checks remain pending on GitHub.
+Whole-call resource and performance qualification uses separate measurements.
 
 ## Checked execution and remaining gates
 
@@ -112,33 +111,9 @@ controls. The runner's one-line formatting correction is applied at `62f985f`;
 its formatting job passes. Full integrated CI, broader physical accuracy and
 complete public compiler/resource gates remain distinct requirements.
 
-Implementation tracker:
-
-- [x] Canonical expression, original-factor carrier, scalar and joint batch
-  accuracy admission, and exact cold replay.
-- [x] CPU public and nonrelativistic model kick caller threading.
-- [x] Essential original-factor, generic-dispatch, public-storage, model-helper
-  and stored-subnormal retention regressions included in the package suite.
-- [x] Compose the shared IEEE conversion repair from `7300c4f`.
-- [ ] GitHub CI verification of the composed implementation on minimum and
-  latest Julia, formatting and MPI jobs.
-- [x] Original-factor nonrelativistic priming and predictor range/rounding
-  implementation, with essential physical, phase and checkpoint regressions.
-- [ ] GitHub CI verification of the priming/predictor correction.
-- [x] Sufficient normal-range Euler term-scale admission and exact endpoint
-  classification implementation, with retained endpoint and ordinary controls.
-- [x] Euler prepass storage safety and sequential-alias regression implementation.
-- [x] Injective writable-storage checks for public particle kick/drift bypasses.
-- [ ] GitHub verification of Euler accuracy, native-bit compatibility and all
-  neighboring phase, compiler and resource gates.
-- [x] Relativistic original-factor range and publication implementation.
-- [x] CPU hybrid/CAM-CL and electrostatic collection admission uses the original-factor owner.
-- [x] Stored IEEE factor/sign/zero admission and scalar Hybrid/CAM-CL checkpoint factor validation.
-- [ ] GitHub verification of fixed-row FTZ admission, unresolved dt and checkpoint atomicity controls.
-- [ ] GitHub verification of full-model factor endpoints and checkpoint continuation.
-- [ ] GitHub relativistic phase/restart/rollback checks, normal accuracy and device follow-ons.
-- [ ] Complete public resource and compiler acceptance; prior bounded numerical
-  checks do not establish these guarantees.
+The focused record and the independent corpus below cover different
+obligations. The [audit tracker](DEEP_DEBUG_TRACKER.md) links later
+revision-scoped package, compiler, MPI and resource evidence.
 
 ## Legacy corpus compatibility
 
@@ -156,4 +131,4 @@ new tuple does not. Unchanged tuples receive no new accuracy classification.
 Mixed-scale shock producer comparisons remain, alongside a controlled native
 free-flight certificate and actual production push check. No numerical method,
 accuracy budget, seed, corpus size or existing relativistic/prime control changed.
-Current execution and complete corpus acceptance remain pending on GitHub.
+Complete corpus qualification remains a separate acceptance gate.

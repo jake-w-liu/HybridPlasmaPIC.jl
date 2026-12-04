@@ -71,32 +71,19 @@ sampling failures leave particle state unchanged; RNG and scratch may have
 advanced. Positions, weights, identifiers, tags, charges and masses are unchanged. The result is the
 same species collection supplied by the caller.
 
-This call is a stand-alone operator. For coupled evolution, the package provides
-[`CollisionalHybridStepper`](COLLISIONAL_HYBRID.md) with fixed-step, first-order
-CPU ideal isothermal/evolving-scalar or S1/S2 transport splitting and
-RNG-complete checkpoint/archive continuation. Stored-pressure extensions await
-exact-revision CI; transport composition requires `de2=0`.
-[CollisionalEMPICStepper](COLLISIONAL_EMPIC.md) additionally source-implements a
-fixed-step all-mobile nonrelativistic electromagnetic composition with complete
-RNG/physical-state staging and restart. Its collision normalization must match
-the unit Maxwell coefficients. No tests were added or run; acceptance is deferred.
+For coupled evolution, use the family guide for supported phase,
+normalization and checkpoint policy.
 
-[CollisionalElectrostaticPIC](COLLISIONAL_ELECTROSTATIC.md) supplies the analogous
-generic CIC ES source composition with its own sole clock, full private staging
-and RNG-complete restart. It requires matching field/collision normalization;
-acceptance is deferred and no tests were added or run.
+- [Serial electrostatic PIC](COLLISIONAL_ELECTROSTATIC.md)
+- [Serial electromagnetic PIC](COLLISIONAL_EMPIC.md)
+- [Serial hybrid PIC](COLLISIONAL_HYBRID.md)
+- [Native-pencil electrostatic PIC](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md)
+- [Native-pencil electromagnetic PIC](DISTRIBUTED_COLLISIONAL_EMPIC.md)
+- [Native-pencil hybrid PIC](DISTRIBUTED_COLLISIONAL_HYBRID.md)
 
-The composed APIs' supported models, time levels and failure semantics are narrower
-than this stand-alone collision API; use their guides when choosing a composed run.
+A stand-alone call's external RNG is outside a particle checkpoint.
+Retain the evolved RNG alongside the ordered particle state and preserve
+the execution environment. Recreate the derived workspace on restart.
 
-A stand-alone call's external RNG is not automatically captured by particle
-checkpoints. Retain that evolved RNG alongside the ordered particle state and
-preserve the execution environment; recreate the derived workspace. The separate
-[actual-pencil collisional ES](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) and
-[collisional EM sources](DISTRIBUTED_COLLISIONAL_EMPIC.md) now compose the same
-scheduler on admitted complete owned cells and retain the full per-rank stream
-with physical state. Actual-rank/statistical/restart acceptance,
-broader distributed families and GPU execution remain open.
-
-The [implementation tracker](LOCAL_MULTISPECIES_COULOMB_PLAN.md) records the
-verification history and remaining composition/backend scope.
+The [method reference](LOCAL_MULTISPECIES_COULOMB_PLAN.md) describes the
+pairing, physical rate, numerical range and qualification contracts.

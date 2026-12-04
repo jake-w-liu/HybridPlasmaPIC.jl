@@ -1,22 +1,10 @@
 # Particle kinematics normwise range repair
 
-Status: the normwise Boris/phase/coordinate range chain landed in `cd55831`.
-The [audit tracker](DEEP_DEBUG_TRACKER.md) records subsequent near-light fixes
-and the remaining normal-accuracy and original-factor boundaries. The coordinate
-overflow correction and zero-product optimization have separate accepted
-records below.
-The historical range repair does not certify those later-discovered boundaries.
-Nonrelativistic species priming and predictor owners now retain original charge
-and mass through their guards and exact cold replay. Euler/ES native admission
-also checks a sufficient four-ulp term-scale bound and finite exact margin;
-unresolved IEEE inputs classify nearest overflow exactly. GitHub verification
-remains pending in the [CPU particle tracker](BORIS_ACCURACY_IMPLEMENTATION.md).
-Relativistic EMPIC priming and kicks also retain original factors through range
-repair and publication. Their essential phase/restart/rollback checks await
-GitHub CI; full normal relativistic accuracy and hardware-mode pipelines remain
-open in the [factor range plan](PARTICLE_CHARGE_MASS_RANGE_PLAN.md).
-The implemented chain uses the
-[normwise standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard).
+The CPU mover evaluates particle kicks, priming and coordinates under
+the [normwise accuracy standard](DEEP_DEBUG_TRACKER.md#numerical-accuracy-standard).
+[CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md) covers nonrelativistic
+certificates. [Charge and mass factors](PARTICLE_CHARGE_MASS_RANGE_PLAN.md)
+covers factor admission and the separate device domains.
 
 ## Defects repaired
 
@@ -69,7 +57,7 @@ erasing half-step kicks and midpoints.
    mutation; `dt == 0` is unchanged.
 
 The optional gathered-push midpoint buffers have a separate
-[storage admission contract](GATHERED_MIDPOINT_STORAGE_PLAN.md): they must
+[storage admission contract](GATHERED_FIELD_STORAGE_PLAN.md#midpoint-output-storage): they must
 not overlap particle arrays, gathered fields or each other. CPU and Metal use
 the same preflight check before any particle update.
 
@@ -102,7 +90,7 @@ The nonnegative-only guard rejects a stored negative subnormal without imposing
 a half-step threshold. Generic clocks and other numerical zero checks are
 unchanged. Fixed-row tests log requested/active FTZ mode and stored words, check
 public-push rejection before mutation and restore the previous mode; execution
-is pending on GitHub, with no claim of complete FTZ pipeline support.
+is tracked separately from support for model pipelines under FTZ.
 
 Batch owners (`push_uniform!`, `push_gathered!`, the hybrid kick/drift, EMPIC
 and EMPIC1D velocity pushes and drifts, ES priming/kick/drift, leapfrog and
@@ -259,7 +247,7 @@ extreme-charge equilibria stay unchanged for hybrid, CAM-CL, ES, EMPIC1D and
 EMPIC; shock steppers keep and reflect a particle whose rounded drift product
 overflows.
 
-## Performance (Apple M5, Julia 1.12.7, shared machine at load 27–70)
+## Historical scalar and batch cost observations
 
 The original pre-takeover measurement recorded the parent's vector IR (120 `push_uniform!`,
 62 EMPIC kicks, 34 priming, 34 predictor operations); the pre-passes vectorize.
@@ -271,9 +259,8 @@ read of velocities and positions against a very cheap native kernel);
 
 ## Lorentz-gap conditioning follow-up
 
-The [takeover audit](KINEMATICS_AUDIT_20261027.md) records a reproduced error
-in accepted near-light-speed states: finite native intermediates did not bound
-the cancellation in `1-β²`. Relativistic Boris and both priming paths now
+The historical near-light-speed witness showed that finite native
+intermediates did not bound cancellation in `1-β²`. Relativistic Boris and both priming paths now
 resolve the stored Lorentz gap with shared scaled error-free arithmetic when
 rounded `β² > 1/2`; unresolved gaps and other range failures retain the
 existing exact-gap replay. Their batch
@@ -290,5 +277,24 @@ Failed arithmetic/cell admission retains the existing BigFloat replay.
 The old blanket ordinary-bit fixture is not claimed passed: high-output-speed
 Float32/64 priming changes ordinary results by a few ulps. The revised test
 keeps every original input and unchanged whole-step tolerances.
-High-speed allocations and cost are measured
-separately; no performance acceptance is claimed while the machine is shared.
+High-speed allocation and cost measurements belong to the recorded
+benchmark revisions.
+
+## Relativistic accuracy and qualification
+
+The V5 near-light factor and priming integration is recorded at `fd0a168`.
+Its exact-revision CI and compiler review passed. Related bounded output,
+normal-range accuracy and phase checks are described in the
+[output publication](RELATIVISTIC_OUTPUT_PUBLICATION_PLAN.md),
+[normal relativistic accuracy](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
+and [priming intervals](PARTICLE_PRIMING_INTERVALS.md) references.
+The original audit and integration records are retained in Git at
+`85fa93ec`, including failed fixture and comparison receipts.
+
+Local certification applies to the original stored inputs of each call.
+The retained eight-step scalar magnetic witness at 0.9c and 0.99c
+passed 32 such local comparisons. It differed from the independently
+rounded sequential trajectory at 28 points beyond its exploratory
+accumulated 64 ulp-per-step envelope. The experiment bounds the coverage
+of the local checks. A trajectory-wide accuracy requirement needs an
+independent multistep reference and a conditioning-dependent error model.

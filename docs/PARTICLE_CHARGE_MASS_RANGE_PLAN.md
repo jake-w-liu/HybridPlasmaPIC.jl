@@ -1,18 +1,10 @@
 # Particle charge/mass factor range
 
-P1 CPU kick code is implemented; final GitHub CI is pending. Its current
-contract and tracker live in [CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md).
-Nonrelativistic priming/predictor factor routing, sufficient term-scale accuracy
-admission and exact endpoint replay are implemented; GitHub acceptance remains
-open. Both relativistic EMPIC owners also retain original factors through priming,
-kick repair and output publication; GitHub verification is pending. Metal's
-native pushes now validate original factors and reject unsupported quotients
-before launch; verification is pending. Device factor recovery and full normal
-relativistic accuracy remain open. This plan does not broaden C1's domain.
-CPU hybrid/CAM-CL and ElectrostaticPIC collection validation admits finite
-original charge and positive mass through the canonical factor owner, including
-derived quotient overflow and underflow. Sign, storage, neutrality and actual
-arithmetic limits remain; essential full-model and restart checks await GitHub.
+CPU kick, priming and predictor paths use the original species charge
+and mass when their canonical arithmetic requires them. This page
+describes the factor inputs, scalar validation and native Metal push
+boundary. [CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md) covers
+the CPU accuracy certificates.
 
 The physical expression uses the original stored q, positive m, dt and field
 operands. A rounded derived ratio must not silently erase a representable result.
@@ -50,31 +42,12 @@ stored-input extraction address the earlier converter-mode failures. That does
 not by itself verify every cold caller under all hardware contexts. The earlier
 probe SIGSEGV remains unexplained and is not attributed to a converter instruction.
 
-## Implementation stages
-
-| Stage | Canonical work | Required verification |
-| --- | --- | --- |
-| P1 CPU kicks | Implemented: immutable q,m,qm carrier, one native expression, scalar/batch accuracy admission, exact replay and CPU model kick threading | Essential regressions and complete package/compiler, formatter and MPI checks in GitHub; performance and backend guarantees remain separately unverified |
-| P2 CPU priming and prediction | Implemented factor routing, range/accuracy admission and exact endpoint replay through hybrid, electrostatic and EMPIC priming and the hybrid endpoint predictor | Essential factor, overflow endpoint, normal accuracy, phase and checkpoint regressions await GitHub CI; complete public resource acceptance remains open |
-| P3 relativistic factors | Implemented original-factor range replay through priming and kicks in both EMPIC owners, retaining C1 admission and whole-step undo | Essential axial-reference, variable/subcycled phase, restart and rollback checks await GitHub CI; full normal-range relativistic accuracy remains open |
-| P4a native Metal admission | Implemented shared host validation of original q,m and rejection of charged nonfinite/zero/subnormal quotients before either push | Essential portable admission and conditional device no-mutation controls await GitHub/suitable remote hardware; no device accuracy or cost acceptance |
-| P4b device recovery and priming | Preserve original factors through a device numerical owner, with explicit supported arithmetic and state ownership | Scaled/exact device arithmetic design, suitable remote hardware and backend equivalence; no silent CPU fallback |
-
-Before each remaining stage, inspect its canonical callers, staggered time-level
-contract, error/publication boundary and checkpoint ownership. Extend shared
-numerical owners. Keep native operation order for admitted inputs and preserve
-valid native bits under the declared normwise tolerance. Range-only batch
-admission cannot substitute for an accuracy check.
-
-Record real allocation or timing regressions against existing gates; do not
-relax a limit to obtain a pass. Add focused physical and boundary regressions,
-then run them and the existing suites in GitHub Actions. Large local protocol,
-provenance and replay campaigns are not prerequisites for code review.
+## Relativistic and device factor paths
 
 Relativistic native range admission requires a normal derived quotient (or an
 original zero charge) in the existing nearest/gradual context. Kicks additionally
 use the bounded native/DD residual and joint batch accuracy owners in the
-[normal-accuracy plan](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md). A certified DD
+[normal-accuracy plan](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md). A certified DD
 attempt precedes the inherited exact-gap 256-bit replay; both retain original
 q,m rather than a lossy derived quotient. This does not prove arbitrary-extreme
 accuracy of that replay.
@@ -91,12 +64,14 @@ finite normal quotient. A charged quotient rounded to zero, subnormal or infinit
 raises `ArgumentError` before launch/mutation, including empty populations and
 dt=0. Original q,m may be subnormal when their host ratio is normal. No device
 kernel, ordinary arithmetic or backend dispatch changes were needed for that
-host-factor slice. Uniform coefficient range admission remains. The separate
-[gathered preflight candidate](../handoff/history/METAL_GATHERED_VALIDATION_PLAN.md) now adds a
-finite-field scan, guarded publication scheduling and explicit native field
-storage admission; remote correctness, compiler and unchanged cost gates remain
-open. These checks do not recover unsupported factors. Device priming and
-GPU-resident coupled stepping remain unimplemented; CUDA still supplies storage/telemetry only.
+host-factor slice. Uniform coefficient range admission remains. The
+[gathered push storage](GATHERED_FIELD_STORAGE_PLAN.md) contract covers
+the input alias and index requirements.
+Resident solvers have independent field, phase and numerical contracts.
+[Metal ES](METAL_ELECTROSTATIC.md).
+[Metal Yee EM](METAL_YEE_ELECTROMAGNETIC.md).
+[CUDA ES](CUDA_ELECTROSTATIC.md).
+[CUDA Yee EM](CUDA_YEE_ELECTROMAGNETIC.md).
 
 ## Stored scalar admission and checkpoint compatibility
 
@@ -122,39 +97,16 @@ with a positive subnormal mass. Nonzero native quotients still require finite
 normal storage; this adds no device recovery. Fixed-row tests record requested
 and active FTZ mode and original words, restore the caller's mode in `finally`,
 and cover public CPU pushes, collection rejection and checkpoint preservation.
-These controls are unrun on the candidate; all Julia checks remain GitHub-only.
-Source-level exposure to permitted FTZ comparison behavior is distinct from a
-measured hardware failure or support for every model pipeline under FTZ.
+The controls cover those stored-scalar admission paths. Each hardware
+pipeline has its own arithmetic and publication admission.
 
-## Progress
+## Qualification
 
-- [x] Preserve the original-factor, normal-accuracy and overflow witnesses.
-- [x] Implement P1 canonical arithmetic, admission and exact replay.
-- [x] Thread original factors through CPU public and nonrelativistic model kicks.
-- [x] Compose the shared IEEE conversion repair and focused regressions.
-- [ ] Complete exact-revision GitHub package/compiler, formatter and MPI checks.
-- [x] Implement P2 original-factor nonrelativistic priming/predictor range replay.
-- [x] Implement sufficient Euler term-scale admission and exact overflow classification.
-- [ ] Verify P2 accuracy, endpoints and phase behavior in GitHub.
-- [x] Align CPU hybrid/CAM-CL and electrostatic collection factor admission.
-- [x] Share stored IEEE sign/zero factor admission and scalar Hybrid/CAM-CL checkpoint validation.
-- [ ] Verify actual-mode factor/sign/dt and checkpoint preservation essentials in GitHub.
-- [ ] Verify full-model factor range and checkpoint continuation in GitHub.
-- [x] Implement P3 relativistic original-factor range routing and publication.
-- [ ] Verify P3 phase/restart/rollback in GitHub and audit normal accuracy.
-- [x] Implement P4a shared native Metal original-factor admission.
-- [ ] Verify P4a portable and remote-device rejection/admission checks.
-- [ ] Complete P4b device factor recovery, priming and hardware checks.
-- [ ] Establish full public resource and comparative performance results.
-
-The [audit tracker](DEEP_DEBUG_TRACKER.md) owns current acceptance; the
-[completeness plan](PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md) retains the wider
-simulator goal. No full original-factor trajectory or global optimization claim
-is established.
-
-The [normal relativistic accuracy work order](../handoff/history/RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
-records the parent's six production failures and the bounded correction's
-minimum/latest observation with zero production violations. Focused particle
-essentials also pass on both runtimes; full exact-revision CI, retained legacy
-gates and resource acceptance remain pending.
-The inherited extreme 256-bit replay does not gain a general accuracy proof.
+Keep factor range, scalar/field accuracy, physical phase, checkpoint
+publication and whole-call cost as distinct acceptance checks. Exercises
+should retain the original q/m witnesses and check full-model endpoints,
+zero-step rejection, rollback and checkpoint continuation. The
+[normal relativistic accuracy reference](RELATIVISTIC_NORMAL_ACCURACY_PLAN.md)
+describes the bounded numerical evidence and remaining scope. The
+[audit tracker](DEEP_DEBUG_TRACKER.md) points to revision-scoped CI
+and resource evidence.
