@@ -216,6 +216,7 @@ mutable struct ImplicitHybridStepper{D,T,G,M}
     const _species_scalars::Vector{Tuple{T,T}}
     const _population_counts::Vector{Int}
     const controls::_ImplicitHybridControls{T}
+    const subcycles::Int
     const work::_ImplicitHybridWorkspace{D,T}
     const initialized::Base.RefValue{Bool}
     const time::Base.RefValue{T}
@@ -286,7 +287,42 @@ end
 _implicit_hybrid_preconditioned(w::_ImplicitHybridWorkspace) =
     w.hall !== nothing || w.advection !== nothing
 
-function _implicit_hybrid_configuration(st::ImplicitHybridStepper{D,T}) where {D,T}
+# Each interval h is split into N = subcycles particle substeps of exact
+# duration h/N. A power of two keeps h/N exact while it remains normal, so the
+# substep durations sum exactly to h. Bool is not an admitted count.
+function _implicit_hybrid_subcycles(value)
+    value isa Integer && !(value isa Bool) && 1 <= value <= typemax(Int) && ispow2(Int(value)) ||
+        throw(
+            ArgumentError("implicit hybrid subcycles must be a positive power-of-two Int-sized integer"),
+        )
+    return Int(value)
+end
+
+# The substep must resolve its own half step. The guard compares the stored
+# quotient, which is exact whenever it is at least floatmin(T).
+function _implicit_hybrid_substep_duration(st::ImplicitHybridStepper{D,T}, h::T) where {D,T}
+    dtau = h / st.subcycles
+    dtau >= 2 * floatmin(T) || throw(
+        ArgumentError(
+            "implicit hybrid substep dt/subcycles must be at least 2*floatmin($T) (got $dtau)",
+        ),
+    )
+    return dtau
+end
+
+function _implicit_hybrid_configuration(st::ImplicitHybridStepper)
+    configuration = _implicit_hybrid_midpoint_configuration(st)
+    st.subcycles == 1 && return configuration
+    return merge(
+        configuration,
+        (
+            quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1,
+            subcycles = st.subcycles,
+        ),
+    )
+end
+
+function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T}) where {D,T}
     nf = _implicit_hybrid_model(st.model, T)
     c = st.controls
     configuration = (
@@ -507,6 +543,8 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
             throw(ArgumentError("implicit hybrid isothermal report policy differs"))
         r::ImplicitHybridSolveReport{T}
     end
+    # A completed interval of a subcycled stepper resolved every substep.
+    _implicit_hybrid_substep_duration(st, solver.dt)
     c = st.controls
     expected = _from_exact(
         T,
@@ -690,14 +728,17 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         a -> length(a) == n,
         (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.zero, w.action),
     ) || throw(DimensionMismatch("implicit hybrid nonlinear vector dimensions differ"))
+    _implicit_hybrid_subcycles(st.subcycles)
     old_count = 0
     for ps in w.old_species
         old_count = Base.checked_add(old_count, length(ps.weight))
     end
+    # Every particle owns one velocity unknown and one gather slot per substep.
+    slots = Base.checked_mul(old_count, st.subcycles)
     size(w.pressure_rate) == (st.model.closure isa _ImplicitHybridPressureClosure ? g.n : ntuple(_ -> 0, D)) ||
         throw(DimensionMismatch("implicit hybrid pressure-rate storage differs"))
-    n == _implicit_hybrid_dimension(g, old_count, st.model.closure isa _ImplicitHybridPressureClosure) &&
-        all(a -> length(a) == old_count, (w.Ep..., w.Bp...)) ||
+    n == _implicit_hybrid_dimension(g, slots, st.model.closure isa _ImplicitHybridPressureClosure) &&
+        all(a -> length(a) == slots, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
     # Writers, cached bindings and particle containers are separate roles even
     # when empty. Read-only Fourier metadata may share only with other metadata.
@@ -888,12 +929,13 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
     for ps in species
         total = Base.checked_add(total, length(ps.weight))
     end
-    n = _implicit_hybrid_dimension(st.g, total, st.model.closure isa _ImplicitHybridPressureClosure)
+    slots = Base.checked_mul(total, st.subcycles)
+    n = _implicit_hybrid_dimension(st.g, slots, st.model.closure isa _ImplicitHybridPressureClosure)
     for stages in (w.old_species, w.midpoint_species, w.endpoint_species)
         _pic_prepare_species_stages!(stages, species)
     end
     for a in (w.Ep..., w.Bp...)
-        resize!(a, total)
+        resize!(a, slots)
     end
     for a in (
         w.z,
@@ -922,7 +964,7 @@ end
 """
     ImplicitHybridStepper(g, model, CIC(), species; nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
-        max_backtrack=12, max_jv_shrink=8, preconditioner=:identity)
+        max_backtrack=12, max_jv_shrink=8, preconditioner=:identity, subcycles=1)
 
 Allocate a synchronous periodic CPU Float32/64 massless hybrid with
 isothermal or independently evolving scalar electron pressure. Use
@@ -934,7 +976,10 @@ magnetic block with a frozen homogeneous Hall operator. Use
 `preconditioner=:hall_advection` to also include the homogeneous transport
 of magnetic field and evolving pressure at the current Newton base.
 The dimensionless solver defaults set bounded iteration and convergence policies.
-The particle path uses a single lifted midpoint for deposition and gathering.
+With the default `subcycles=1` the particle path uses a single lifted midpoint
+for deposition and gathering. A power-of-two `subcycles=N > 1` instead solves N
+chained Boris substeps of duration `dt/N` per particle inside the same joint
+solve; Ohm, Faraday and pressure use the orbit-averaged midpoint moments.
 See `docs/IMPLICIT_HYBRID.md` for the represented residual and work limitations.
 """
 function ImplicitHybridStepper(
@@ -950,12 +995,14 @@ function ImplicitHybridStepper(
     max_backtrack = 12,
     max_jv_shrink = 8,
     preconditioner = :identity,
+    subcycles = 1,
 ) where {D,T}
     _implicit_hybrid_mode(T)
     preconditioner isa Symbol && preconditioner in (:identity, :hall, :hall_advection) ||
         throw(
             ArgumentError("implicit hybrid preconditioner must be :identity, :hall or :hall_advection"),
         )
+    N = _implicit_hybrid_subcycles(subcycles)
     _implicit_hybrid_model(model, T)
     species isa Vector{<:ParticleSet{D,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
@@ -984,9 +1031,10 @@ function ImplicitHybridStepper(
         Tuple{T,T}[(ps.q, ps.m) for ps in owners],
         Int[length(ps.weight) for ps in owners],
         controls,
+        N,
         _implicit_hybrid_workspace(
             g,
-            total,
+            Base.checked_mul(total, N),
             controls,
             model.closure isa _ImplicitHybridPressureClosure,
             !iszero(model.η),
@@ -1011,25 +1059,53 @@ end
 end
 
 function _implicit_hybrid_moments!(
-    st::ImplicitHybridStepper{D,T},
+    st::ImplicitHybridStepper,
     f,
     species;
     keep_momentum::Bool = false,
-) where {D,T}
-    w = st.work
+)
     _zero_ion_moments!(f.n, f.ui)
     for ps in species
-        _accumulate_charge_moments!(
-            f.n,
-            f.ui,
-            ps,
-            st.g,
-            st.shape,
-            w.density_scratch,
-            w.moment_scratch,
-            nothing,
-        )
+        _implicit_hybrid_accumulate_moments!(st, f, ps)
     end
+    return _implicit_hybrid_complete_moments!(st, f; keep_momentum)
+end
+
+function _implicit_hybrid_accumulate_moments!(st::ImplicitHybridStepper, f, ps)
+    w = st.work
+    _accumulate_charge_moments!(
+        f.n,
+        f.ui,
+        ps,
+        st.g,
+        st.shape,
+        w.density_scratch,
+        w.moment_scratch,
+        nothing,
+    )
+    return nothing
+end
+
+# Raw charge density and momentum summed over N power-of-two substeps become
+# their orbit average. Division by a power of two is exact unless it underflows.
+function _implicit_hybrid_orbit_average!(f, subcycles::T) where {T}
+    for I in eachindex(f.n)
+        f.n[I] /= subcycles
+    end
+    for a in f.ui, I in eachindex(a)
+        a[I] /= subcycles
+    end
+    return nothing
+end
+
+# Only the moments that enter Ohm's law are checked: the orbit-averaged
+# density for subcycled residuals, never an individual substep density.
+function _implicit_hybrid_complete_moments!(
+    st::ImplicitHybridStepper{D,T},
+    f;
+    keep_momentum::Bool = false,
+) where {D,T}
+    w = st.work
     nf = T(st.model.nfloor)
     all(n -> isfinite(n) && n >= nf, f.n) || throw(_ImplicitHybridTrialError(:strict_density))
     all(a -> all(isfinite, a), f.ui) || throw(_ImplicitHybridTrialError(:momentum_range))
@@ -1054,6 +1130,44 @@ function _implicit_hybrid_ohm!(st::ImplicitHybridStepper, f, ion_electric = noth
     return nothing
 end
 
+# Velocity unknowns are population-major. Population s with n particles and
+# earlier particle count off owns z[3N*off+1 : 3N*(off+n)], ordered by
+# substep k, component c and particle p. Gather slots use N*off+(k-1)*n+p.
+# With N = 1 both layouts are the single-midpoint layout.
+#
+# Fill midpoint_species[s] with the stored-input mean velocity and wrapped
+# lifted midpoint of substep k, and advance the wrapped position chain kept in
+# endpoint_species[s].x. The chain is private scratch until the endpoint
+# reconstruction overwrites it with the same values.
+function _implicit_hybrid_substep!(
+    st::ImplicitHybridStepper{D,T},
+    s::Int,
+    k::Int,
+    z::Vector{T},
+    base::Int,
+    dtau::T,
+) where {D,T}
+    w, g = st.work, st.g
+    old, mid, chain = w.old_species[s], w.midpoint_species[s], w.endpoint_species[s]
+    n = length(old.weight)
+    block = base + (k - 1) * 3n
+    for c = 1:3, p in eachindex(old.weight)
+        current = z[block+(c-1)*n+p]
+        previous = k == 1 ? old.v[c][p] : z[block-3n+(c-1)*n+p]
+        mid.v[c][p] = _implicit_hybrid_mean(previous, current)
+    end
+    for d = 1:D, p in eachindex(old.weight)
+        start = k == 1 ? old.x[d][p] : chain.x[d][p]
+        lifted = _coordinate_eval(Val(true), start, mid.v[d][p], dtau / 2)
+        endpoint_lift = _coordinate_eval(Val(true), start, mid.v[d][p], dtau)
+        isfinite(lifted) && isfinite(endpoint_lift) ||
+            throw(_ImplicitHybridTrialError(:lift_range))
+        mid.x[d][p] = _periodic_coordinate(lifted, zero(T), g.L[d], g.L[d])
+        chain.x[d][p] = _periodic_coordinate(endpoint_lift, zero(T), g.L[d], g.L[d])
+    end
+    return nothing
+end
+
 function _implicit_hybrid_residual!(
     out::Vector{T},
     st::ImplicitHybridStepper{D,T},
@@ -1069,20 +1183,20 @@ function _implicit_hybrid_residual!(
     w.pressure_residual = pressure ? T(Inf) : zero(T)
     pressure && (w.exact_pressure_residual = zero(Rational{BigInt}))
     all(isfinite, z) || throw(_ImplicitHybridTrialError(:iterate_range))
-    i = 0
-    for (mid, old) in zip(w.midpoint_species, w.old_species)
-        for c = 1:3, p in eachindex(old.weight)
-            i += 1
-            mid.v[c][p] = _implicit_hybrid_mean(old.v[c][p], z[i])
+    N = st.subcycles
+    dtau = w.h / N
+    # Pass 1 deposits every substep midpoint into one raw moment sum.
+    _zero_ion_moments!(w.midpoint.n, w.midpoint.ui)
+    base = 0
+    for s in eachindex(w.old_species)
+        n = length(w.old_species[s].weight)
+        for k = 1:N
+            _implicit_hybrid_substep!(st, s, k, z, base, dtau)
+            _implicit_hybrid_accumulate_moments!(st, w.midpoint, w.midpoint_species[s])
         end
-        for d = 1:D, p in eachindex(old.weight)
-            lifted = _coordinate_eval(Val(true), old.x[d][p], mid.v[d][p], w.h / 2)
-            endpoint_lift = _coordinate_eval(Val(true), old.x[d][p], mid.v[d][p], w.h)
-            isfinite(lifted) && isfinite(endpoint_lift) ||
-                throw(_ImplicitHybridTrialError(:lift_range))
-            mid.x[d][p] = _periodic_coordinate(lifted, zero(T), g.L[d], g.L[d])
-        end
+        base += 3N * n
     end
+    i = base
     for c = 1:3, I in eachindex(w.midpoint.B[c])
         i += 1
         w.midpoint.B[c][I] = _implicit_hybrid_mean(w.old.B[c][I], z[i])
@@ -1094,7 +1208,8 @@ function _implicit_hybrid_residual!(
             w.midpoint.pe[I] = _implicit_hybrid_mean(w.old.pe[I], z[i])
         end
     end
-    _implicit_hybrid_moments!(st, w.midpoint, w.midpoint_species; keep_momentum = true)
+    N == 1 || _implicit_hybrid_orbit_average!(w.midpoint, T(N))
+    _implicit_hybrid_complete_moments!(st, w.midpoint; keep_momentum = true)
     _implicit_hybrid_ohm!(st, w.midpoint, w.ion_electric)
     ion_electric = w.ion_electric === nothing ? w.midpoint.E : w.ion_electric
     eta = T(st.model.η)
@@ -1136,50 +1251,63 @@ function _implicit_hybrid_residual!(
         )
         all(isfinite, w.pressure_rate) || throw(_ImplicitHybridTrialError(:pressure_rate_range))
     end
-    i, offset = 0, 0
+    i = base
     vmax = zero(T)
     Q = _exact_rational
     Qh = Q(w.h)
     Qvscale = Q(w.velocity_scale)
     Qbscale = Q(w.magnetic_scale)
     Qpscale = Q(w.pressure_scale)
-    for (mid, old) in zip(w.midpoint_species, w.old_species)
+    # Pass 2 gathers the orbit-averaged fields at each substep midpoint. With
+    # N = 1, pass 1 already left the only substep in midpoint_species.
+    base, slot = 0, 0
+    for s in eachindex(w.old_species)
+        mid, old = w.midpoint_species[s], w.old_species[s]
         n = length(old.weight)
-        indices = (offset+1):(offset+n)
-        Ep = ntuple(c -> view(w.Ep[c], indices), 3)
-        Bp = ntuple(c -> view(w.Bp[c], indices), 3)
-        gather_vector!(Ep, ion_electric, mid, g, st.shape)
-        gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
-        all(a -> all(isfinite, a), (Ep..., Bp...)) ||
-            throw(_ImplicitHybridTrialError(:gather_range))
         factor = _validated_boris_factor(old)
-        # The unknown uses component-major storage within each population.
-        for p in eachindex(old.weight)
-            kicked = _kick_eval(
-                Val(true),
-                old.v[1][p],
-                old.v[2][p],
-                old.v[3][p],
-                Ep[1][p],
-                Ep[2][p],
-                Ep[3][p],
-                Bp[1][p],
-                Bp[2][p],
-                Bp[3][p],
-                factor,
-                w.h,
-            )
-            all(isfinite, kicked) || throw(_ImplicitHybridTrialError(:boris_range))
-            for c = 1:3
-                index = i + (c - 1) * n + p
-                value = _from_exact(T, (Q(z[index]) - Q(kicked[c])) / Qvscale)
-                isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
-                out[index] = value
-                vmax = max(vmax, abs(value))
+        for k = 1:N
+            N == 1 || _implicit_hybrid_substep!(st, s, k, z, base, dtau)
+            indices = (slot+1):(slot+n)
+            Ep = ntuple(c -> view(w.Ep[c], indices), 3)
+            Bp = ntuple(c -> view(w.Bp[c], indices), 3)
+            gather_vector!(Ep, ion_electric, mid, g, st.shape)
+            gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
+            all(a -> all(isfinite, a), (Ep..., Bp...)) ||
+                throw(_ImplicitHybridTrialError(:gather_range))
+            block = base + (k - 1) * 3n
+            # The unknown uses component-major storage within each substep block.
+            for p in eachindex(old.weight)
+                if k == 1
+                    vx, vy, vz = old.v[1][p], old.v[2][p], old.v[3][p]
+                else
+                    vx, vy, vz = z[block-3n+p], z[block-2n+p], z[block-n+p]
+                end
+                kicked = _kick_eval(
+                    Val(true),
+                    vx,
+                    vy,
+                    vz,
+                    Ep[1][p],
+                    Ep[2][p],
+                    Ep[3][p],
+                    Bp[1][p],
+                    Bp[2][p],
+                    Bp[3][p],
+                    factor,
+                    dtau,
+                )
+                all(isfinite, kicked) || throw(_ImplicitHybridTrialError(:boris_range))
+                for c = 1:3
+                    index = block + (c - 1) * n + p
+                    value = _from_exact(T, (Q(z[index]) - Q(kicked[c])) / Qvscale)
+                    isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
+                    out[index] = value
+                    vmax = max(vmax, abs(value))
+                end
             end
+            slot += n
         end
-        i += 3n
-        offset += n
+        base += 3N * n
     end
     w.velocity_residual = vmax
     if iszero(eta)
@@ -1394,8 +1522,9 @@ function _implicit_hybrid_stage!(st::ImplicitHybridStepper{D,T}, species, h::T) 
     w.linear_iterations = 0
     w.residual_evaluations = 0
     w.backtracks = 0
+    # Every substep block starts from the old velocity; Sv uses v0 only.
     i = 0
-    for ps in w.old_species, c = 1:3, p in eachindex(ps.weight)
+    for ps in w.old_species, _ = 1:st.subcycles, c = 1:3, p in eachindex(ps.weight)
         i += 1
         value = ps.v[c][p]
         w.z[i] = value
@@ -1418,19 +1547,24 @@ function _implicit_hybrid_stage!(st::ImplicitHybridStepper{D,T}, species, h::T) 
 end
 
 function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
-    w, g = st.work, st.g
-    i = 0
-    for (endpoint, midpoint, old) in zip(w.endpoint_species, w.midpoint_species, w.old_species)
+    w = st.work
+    N = st.subcycles
+    dtau = w.h / N
+    base = 0
+    for s in eachindex(w.old_species)
+        endpoint, old = w.endpoint_species[s], w.old_species[s]
+        n = length(old.weight)
+        block = base + (N - 1) * 3n
         for c = 1:3, p in eachindex(old.weight)
-            i += 1
-            endpoint.v[c][p] = w.z[i]
+            endpoint.v[c][p] = w.z[block+(c-1)*n+p]
         end
-        for d = 1:D, p in eachindex(old.weight)
-            lifted = _coordinate_eval(Val(true), old.x[d][p], midpoint.v[d][p], w.h)
-            isfinite(lifted) || throw(_ImplicitHybridTrialError(:lift_range))
-            endpoint.x[d][p] = _periodic_coordinate(lifted, zero(T), g.L[d], g.L[d])
+        # Recompute the accepted chain; it leaves the wrapped x_N in endpoint.x.
+        for k = 1:N
+            _implicit_hybrid_substep!(st, s, k, w.z, base, dtau)
         end
+        base += 3N * n
     end
+    i = base
     for c = 1:3, I in eachindex(w.endpoint.B[c])
         i += 1
         w.endpoint.B[c][I] = w.z[i]
@@ -1466,14 +1600,23 @@ function _implicit_hybrid_pressure_report(
     delta_electron =
         _stored_pressure_energy_rational(w.endpoint.pe, gamma, st.g.dx) -
         _stored_pressure_energy_rational(w.old.pe, gamma, st.g.dx)
+    # Each substep works with its exact mean velocity and its gathered force.
+    N = st.subcycles
+    tau = Q(w.h / N)
     particle_work = zero(Rational{BigInt})
-    offset = 0
-    for (old, endpoint) in zip(w.old_species, w.endpoint_species)
-        for p in eachindex(old.weight), c = 1:3
-            average = (Q(old.v[c][p]) + Q(endpoint.v[c][p])) / 2
-            particle_work += h * Q(old.q) * Q(old.weight[p]) * average * Q(w.Ep[c][offset+p])
+    base, slot = 0, 0
+    for old in w.old_species
+        n = length(old.weight)
+        for k = 1:N
+            block = base + (k - 1) * 3n
+            for p in eachindex(old.weight), c = 1:3
+                previous = k == 1 ? Q(old.v[c][p]) : Q(w.z[block-3n+(c-1)*n+p])
+                average = (previous + Q(w.z[block+(c-1)*n+p])) / 2
+                particle_work += tau * Q(old.q) * Q(old.weight[p]) * average * Q(w.Ep[c][slot+p])
+            end
+            slot += n
         end
-        offset += length(old.weight)
+        base += 3N * n
     end
     ion_work = current_work = rate_work = residual_energy = zero(Rational{BigInt})
     for I in eachindex(w.old.pe)
@@ -1687,8 +1830,9 @@ end
 Solve one synchronous joint velocity/B and, when active, scalar-pressure interval.
 A zero stored timestep is a
 validated no-op only for an originally zero input. Nonzero inputs must survive
-conversion. Positive timesteps require resolved half steps and strict clock
-progress. Newton/GMRES/probe/backtracking budgets are fixed; failure never retries
+conversion. Positive timesteps require resolved half steps, a substep
+`dt/subcycles >= 2*floatmin(T)` and strict clock progress.
+Newton/GMRES/probe/backtracking budgets are fixed; failure never retries
 with a different timestep and leaves the public state and prior report intact.
 """
 function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real) where {D,T}
@@ -1708,6 +1852,7 @@ function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real
         time, count = _validated_step_clock(st.time[], st.step[], h)
         time > st.time[] ||
             throw(ArgumentError("implicit hybrid clock must advance at stored precision"))
+        _implicit_hybrid_substep_duration(st, h)
         _implicit_hybrid_stage!(st, species, h)
         _implicit_hybrid_solve!(st)
         report = try
@@ -1789,7 +1934,9 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         _implicit_hybrid_log_sum(2log_half_hall, 2log_fast) / 2,
     )
     log_ohmic = log(Float64(T(st.model.η))) + 2log_k
-    return max(log_crossing, log_qm + log_B, log_transport, log_wave, log_ohmic)
+    # Particle travel and gyration are resolved per substep of duration h/N.
+    log_N = log(Float64(st.subcycles))
+    return max(log_crossing - log_N, log_qm + log_B - log_N, log_transport, log_wave, log_ohmic)
 end
 
 """
@@ -1798,11 +1945,13 @@ end
 Estimate a timestep from the initialized integer-time state using a shared
 cell-crossing fraction and phase budget `safety ∈ (0, 1]`. The estimate uses
 particle motion and gyromotion, electron transport and frozen Hall/fast-wave
-scales on the grid's odd Fourier symbols. `max_dt` is a positive finite cap at
-grid precision and sets the interval when all estimated rates vanish. Returns
-zero if the capped estimate cannot resolve a half step or advance the clock
-and step count. This is accuracy advice. Nonlinear convergence, pressure
-positivity and accuracy of a particular step still require independent checks.
+scales on the grid's odd Fourier symbols. With `subcycles=N`, the particle
+travel and gyration rates apply to the substep `dt/N`. `max_dt` is a positive
+finite cap at grid precision and sets the interval when all estimated rates
+vanish. Returns zero if the capped estimate cannot resolve a half substep or
+advance the clock and step count. This is accuracy advice. Nonlinear
+convergence, pressure positivity and accuracy of a particular step still
+require independent checks.
 """
 function recommended_dt(
     st::ImplicitHybridStepper{D,T};
@@ -1823,7 +1972,8 @@ function recommended_dt(
         # The floating subtraction can round headroom up. One predecessor then
         # falls below the exact headroom if the sum would overflow.
         isfinite(time + h) || (h = prevfloat(h))
-        return h >= 2 * floatmin(T) && time + h > time && st.step[] < typemax(Int) ? h : zero(T)
+        return h / st.subcycles >= 2 * floatmin(T) && time + h > time && st.step[] < typemax(Int) ?
+               h : zero(T)
     finally
         st.busy = false
     end

@@ -36,7 +36,15 @@ function _implicit_hybrid_checkpoint_report(
     return nothing
 end
 
+# Single-midpoint schemas 1-9 enumerate closure x preconditioner. Orbit-averaged
+# subcycling (subcycles > 1) keeps that enumeration offset by nine (10-18);
+# its configuration also binds the subcycle count and quadrature policy.
 function _implicit_hybrid_checkpoint_schema(st::ImplicitHybridStepper)
+    schema = _implicit_hybrid_midpoint_checkpoint_schema(st)
+    return st.subcycles == 1 ? schema : schema + 9
+end
+
+function _implicit_hybrid_midpoint_checkpoint_schema(st::ImplicitHybridStepper)
     if st.model.closure isa TransportElectrons
         st.work.advection !== nothing && return 9
         return st.work.hall === nothing ? 7 : 8
@@ -205,8 +213,9 @@ particles, synchronous clock/history, fixed physics and solver policy, and the
 last accepted scalar report. Identity preconditioning uses schemas 1 and 2 for
 isothermal and evolving pressure, respectively. Hall preconditioning uses
 schemas 3 and 4. Hall advection uses schemas 5 and 6. Ohmic transport uses
-schemas 7–9 for identity, Hall and Hall advection. Only initialized
-completed boundaries can be saved.
+schemas 7–9 for identity, Hall and Hall advection. A stepper constructed with
+`subcycles > 1` uses the corresponding schema plus nine (10–18) and binds its
+subcycle count. Only initialized completed boundaries can be saved.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitHybridStepper, species::AbstractVector)
     _acquire_implicit_hybrid!(st)

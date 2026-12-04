@@ -17,8 +17,9 @@ nonnegative; the density floor must remain positive at that precision.
 that remains finite and greater than one at grid precision. Exact zero pressure
 is admitted. Original gamma type/value remains fixed restart configuration.
 `TransportElectrons` permits constant `η ≥ 0`. The isothermal and ideal pressure
-closures use `η = 0`, and all three use `ηH = de2 = 0`. Sources, collisions,
-subcycles, orbit averaging, device and distributed execution remain open.
+closures use `η = 0`, and all three use `ηH = de2 = 0`. Power-of-two particle
+subcycles with orbit-averaged moments are available through `subcycles=N`.
+Sources, collisions, device and distributed execution remain open.
 
 The stored normalization is the existing hybrid ion/Alfvén convention:
 `n = sum(q_s*n_s)`, `ui = sum(q_s*n_s*u_s)/n`, `J = curl(B)`, and
@@ -46,7 +47,8 @@ For each residual evaluation, form complete stored-input means
 coordinate operation. Both must remain finite and representable. Wrap `ellmid`
 for the common deposition/gather stencil; publish wrapped `ell1` only after
 success. Wrapped endpoints are never averaged, and no minimum-image path is
-chosen. Multicell lifts are admitted; there is no orbit average.
+chosen. Multicell lifts are admitted. The default `subcycles=1` described here
+has no orbit average; see [orbit-averaged subcycles](#orbit-averaged-subcycles).
 
 Deposit midpoint charge density and raw charge momentum `Mbar` with the canonical
 collection moments and `vbar`. Require every actual midpoint density to be finite
@@ -82,6 +84,63 @@ is not an exact-arithmetic Lorentz equation, physical-energy certificate,
 unconditional stability guarantee or accuracy estimate for a multicell orbit.
 The represented odd Fourier derivatives retain their canonical zero-Nyquist
 policy. No new divergence projection or exact discrete continuity law is added.
+
+## Orbit-averaged subcycles
+
+`ImplicitHybridStepper(...; subcycles=N)` splits every particle orbit of the
+interval into `N` Boris substeps of duration `tau = h/N` inside the same joint
+solve. `N` must be a positive power-of-two Int-sized integer (`Bool` and
+non-integers are rejected). A power of two keeps `tau` exact while it is
+normal, so `N*tau = h` exactly. `step!` rejects `tau < 2*floatmin(T)` before
+staging; history and saved reports must satisfy the same bound.
+
+The unknown holds `v^1 ... v^N` for every particle, followed by `B1` and, when
+active, `p1`. Its size is `3*N*Nparticles + 3*Ncells` (+`Ncells`). Velocities
+are population-major: population `s` with `n_s` particles after `o_s` earlier
+particles owns index `3N*o_s + (k-1)*3n_s + (c-1)*n_s + p` for substep `k`,
+component `c` and particle `p`. Each substep block starts at `v0`, and `Sv`
+uses `v0` only. With `x_0 = x0` and `v^0 = v0`, each substep forms
+
+```text
+vbar_k = RN((v^(k-1) + v^k)/2)
+xmid_k = wrap(x_(k-1) + (tau/2)*vbar_k)
+x_k    = wrap(x_(k-1) + tau*vbar_k)
+```
+
+with the guarded coordinate operation; both lifts must be finite. Every
+substep midpoint is deposited into one raw charge-density/momentum sum, which
+is then divided by `N` (exact for a power of two unless the quotient
+underflows). Only these orbit-averaged `nbar` and `Mbar` are checked against
+`nfloor`, normalized and passed to Ohm, the electron velocity, the pressure row
+and the reports. Individual substep densities never enter Ohm and are not
+checked. `Emid` (the ion force for Ohmic transport) and `Bbar` are gathered at
+every `xmid_k`, and the velocity rows become
+
+```text
+Gv_k = RN_T((Q(v^k) - Q(Boris_tau(v^(k-1); Emid(xmid_k), Bbar(xmid_k)))) / Q(Sv))
+```
+
+The Faraday and pressure rows keep the full `h`. The endpoint publishes `v^N`
+and the wrapped `x_N`, both recomputed from the accepted unknown. With `N = 1`
+every index, rounding and operation order is that of the single-midpoint
+method, so results are bitwise identical.
+
+The work receipt sums the particle work over substeps,
+`Wp = sum_(k,markers) tau*q*w*((Q(v^(k-1))+Q(v^k))/2) dot Q(Egather_k)`, while `Wi`
+uses the orbit-averaged raw `Mbar`. Since `sum_k tau*sum_p q*w*vbar*S(xmid_k)
+= h*V*Mbar` cellwise, CIC deposit/gather duality leaves only deposit, gather and
+mean rounding in `Wp-Wi`. The Boris identity
+`|v^k|^2-|v^(k-1)|^2 = 2*(q/m)*tau*vbar dot E` leaves only the velocity
+residual and Boris rounding in `deltaK-Wp`. The six-term identities, the
+continuity defect and the isothermal report keep their definitions.
+
+Each residual evaluation costs about `N` times the single-midpoint particle work,
+because a second pass recomputes the substep chain for gathering. Krylov
+vectors grow by the same factor in the particle block. GMRES must also resolve
+the lower block-bidiagonal substep chain, which can need about `N` extra Arnoldi
+iterations per solve; large `N` may need larger `max_linear` and `memory`. No
+chain preconditioner exists; the Hall and Hall-advection inverses act only on
+the magnetic and pressure blocks.
 
 ## Joint evolving pressure and physical work
 
@@ -299,6 +358,10 @@ coupled waves    H/2 + hypot(H/2, F), with H = K^2 * Bmax / nmin
                  and F = K * sqrt(a * (Bmax^2/nmin + c_p))
 ```
 
+With `subcycles=N`, the particle travel and gyro rates apply to the substep
+`dt/N`, so both are divided by `N`; the electron flow, wave and Ohmic rates
+are unchanged. The returned interval must also resolve a half substep.
+
 The electron rate uses the triangle bound on `ui - J/n`. The wave model
 recovers the upper parallel Hall branch for a uniform cold single-ion state
 with the field along the wavevector, and the acoustic estimate for unmagnetized
@@ -377,7 +440,12 @@ single-midpoint represented-map method.
 identity schemas 1 and 2 for isothermal and evolving pressure, respectively.
 The Hall option uses schemas 3 and 4 for those respective closures.
 Hall advection uses schemas 5 and 6. Ohmic transport uses schemas 7–9 and
-binds its coefficient and matching preconditioner. Archive restore verifies the `load_run`
+binds its coefficient and matching preconditioner. A stepper with
+`subcycles > 1` uses the corresponding schema plus nine (10–18), and its
+configuration adds `subcycles = N` and
+`quadrature_policy = :orbit_averaged_power_two_substep_midpoint_v1`.
+`subcycles = 1` keeps schemas 1–9 and their configurations unchanged, so
+restore across different subcycle counts is rejected. Archive restore verifies the `load_run`
 checksum and delegates to the same guarded prepared restore.
 The existing atomic writer and schema-4 archive
 checksum remain the file owners. The seed is provenance; this family has no RNG.
@@ -474,4 +542,6 @@ full schema2 raw/archive and original BigFloat coefficient controls remain
 unexecuted pending exact-revision GitHub. The focused workflow also generates
 advanced schema1 raw/archive files at pinned pre-pressure b8a5e7d in a separate
 process and requires new-code restore/further continuation on both Julia lines;
-that compatibility execution is pending.
+that compatibility execution is pending. `test_implicit_hybrid_subcycle.jl`
+covers `subcycles` (N=1 identity, BigFloat substep oracle, momentum invariant,
+work duality, schemas 10/11 and admission); its hosted execution is pending.
