@@ -115,6 +115,8 @@ A birth that reaches a face before the endpoint also contributes to
 `exits`. The final state retains the exact flux carry and next IDs.
 [Sampling and ledger conventions](DISTRIBUTED_MIXED_HALL_RESERVOIR.md).
 
+### Profiled face flux
+
 Use `source_flux_profiles` to vary the injection rates independently. It
 follows the same species and `(low, high)` order as `sources`. Supply
 `nothing` for any face that keeps its constant rate.

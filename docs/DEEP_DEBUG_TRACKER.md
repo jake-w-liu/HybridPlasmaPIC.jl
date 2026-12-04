@@ -195,7 +195,7 @@ Native Open Hall can now schedule each ion source face independently.
 It integrates accepted exposure once per face and maps the existing
 per-ID age draw to the exact birth time. Schemas 17–24 validate carry,
 IDs and most recent birth counts across matching and changed layouts.
-Actual-rank birth timing, rollback and restart qualify this slice.
+Actual-rank birth timing, rollback and restart checks remain due.
 [Profiled face flux](DISTRIBUTED_MIXED_HALL_PIC.md#profiled-face-flux).
 
 Exceptional EMPIC current recovery now reuses an unnormalized transform
