@@ -144,19 +144,43 @@ end
 const _AYHYMHeatStencil =
     Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil,_AYHYMAlignedHeatStencil}
 
+const _AYHYMHeatSubstepPolicy = @NamedTuple{base::Int, per_level::Bool}
+
+# Leaf i takes counts[i] equal substeps of the fixed interval, and each face
+# link uses the finer count of its two leaves. Every count divides `ticks`,
+# the finest count. The groups list leaves and links by count in ascending
+# order, so each tick visits only the groups that act at that tick.
+struct _AYHYMHeatSubsteps
+    policy::_AYHYMHeatSubstepPolicy
+    counts::Vector{Int}
+    ticks::Int
+    link_counts::Vector{Int}
+    leaf_groups::Vector{Pair{Int,Vector{Int}}}
+    link_groups::Vector{Pair{Int,Vector{Int}}}
+end
+
 struct _AYHYMHeatDiffusion{S<:_AYHYMHeatStencil}
     stencil::S
     inverse_volume::Vector{_CompositeQ}
     flux_cap::Union{Nothing,_CompositeQ}
     maximum_transfer::Union{Nothing,Vector{_CompositeQ}}
+    substeps::Union{Nothing,_AYHYMHeatSubsteps}
 
     function _AYHYMHeatDiffusion(
         stencil::S,
         inverse_volume::Vector{_CompositeQ},
         flux_cap::Union{Nothing,_CompositeQ},
         maximum_transfer::Union{Nothing,Vector{_CompositeQ}},
+        substeps::Union{Nothing,_AYHYMHeatSubsteps},
     ) where {S<:_AYHYMHeatStencil}
-        return new{S}(stencil, inverse_volume, flux_cap, maximum_transfer)
+        if substeps !== nothing
+            stencil isa _AYHYMFixedHeatStencil{<:_AYHYMFaceHeatDiffusivity} &&
+                length(substeps.counts) == length(inverse_volume) &&
+                length(substeps.link_counts) == length(stencil.links) || throw(
+                ArgumentError("adaptive Yee diffusion substeps require a fixed face diffusivity"),
+            )
+        end
+        return new{S}(stencil, inverse_volume, flux_cap, maximum_transfer, substeps)
     end
 end
 
@@ -307,7 +331,8 @@ end
                          max_iterations, max_orbit_iterations, resistivity=nothing,
                          electron_heat=nothing, electron_diffusivity=nothing,
                          electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
-                         electron_heat_envelope=nothing, electron_pressure=nothing)
+                         electron_heat_envelope=nothing, electron_pressure=nothing,
+                         electron_diffusion_substeps=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -341,6 +366,12 @@ Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
 per unit area and time. For tensor transport, each overlap uses its volume
 divided by the dominant-axis displacement as its projected area. The fixed
 interval must satisfy the diffusion positivity limit on every mesh.
+For a scalar, per-axis or per-leaf face diffusivity, `electron_diffusion_substeps`
+splits the diffusion stage into equal leaf substeps. Pass a positive integer `m`
+for `m` substeps on every leaf, `:level` for `2^(level-coarsest)` substeps per leaf, or
+`(base=m, per_level=flag)`. Each coarse-fine face uses the finer leaf's substeps,
+and the coarse leaf receives the summed face transfers at the end of its own
+substep. Each leaf then needs only `h Σ κ A/d ≤ m_leaf V`.
 With ideal Hall and path ion density, a positive `electron_pressure`
 coefficient enables the conservative barotropic pressure law `p=κ*n²/2`
 without the separate heat reservoir. Regridding accounts for the
@@ -497,9 +528,87 @@ function _ayhym_diffusion_coefficient(values::NTuple{3,_AycScalar})
     return all(==(isotropic), axes) ? isotropic : axes
 end
 
-_ayhym_heat_diffusion(mesh, dt, ::Nothing, ::Nothing) = nothing
-function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::_CompositeQ)
+function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::Nothing; substeps = nothing)
+    substeps === nothing || throw(
+        ArgumentError("adaptive Yee diffusion substeps require nonzero electron diffusivity"),
+    )
+    return nothing
+end
+function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::_CompositeQ; substeps = nothing)
     throw(ArgumentError("adaptive Yee heat flux cap requires nonzero electron diffusivity"))
+end
+
+_ayhym_heat_substep_policy(::Nothing) = nothing
+
+# Normalize the public substep option. The legacy single pass maps to
+# `nothing`, so models without subcycling keep their schemas and records.
+function _ayhym_heat_substep_policy(value)
+    base, per_level = if value === :level
+        (1, true)
+    elseif value isa Integer && !(value isa Bool)
+        (value, false)
+    elseif value isa NamedTuple
+        length(value) == 2 && haskey(value, :base) && haskey(value, :per_level) ||
+            throw(ArgumentError("adaptive Yee diffusion substeps require only base and per_level"))
+        (value.base, value.per_level)
+    else
+        throw(ArgumentError("adaptive Yee diffusion substeps need an integer, :level or a policy"))
+    end
+    base isa Integer && !(base isa Bool) && 1 <= base <= typemax(Int) ||
+        throw(ArgumentError("adaptive Yee diffusion substep base must be a positive Int"))
+    per_level isa Bool ||
+        throw(ArgumentError("adaptive Yee diffusion substep per_level must be a Bool"))
+    policy = _AYHYMHeatSubstepPolicy((Int(base), per_level))
+    return policy.base == 1 && !policy.per_level ? nothing : policy
+end
+
+function _ayhym_heat_substep_groups(counts::Vector{Int})
+    groups = Dict{Int,Vector{Int}}()
+    for (index, count) in enumerate(counts)
+        push!(get!(Vector{Int}, groups, count), index)
+    end
+    return sort!(collect(groups); by = first)
+end
+
+function _ayhym_heat_substeps(mesh, links, policy::_AYHYMHeatSubstepPolicy)
+    levels = map(first, mesh.addresses)
+    coarsest = minimum(levels)
+    counts = Vector{Int}(undef, length(levels))
+    for (index, level) in enumerate(levels)
+        count = policy.base
+        if policy.per_level
+            for _ = 1:(level-coarsest)
+                count = try
+                    Base.checked_mul(count, 2)
+                catch err
+                    err isa OverflowError || rethrow()
+                    throw(ArgumentError("adaptive Yee diffusion substep count overflows Int"))
+                end
+            end
+        end
+        counts[index] = count
+    end
+    ticks = maximum(counts)
+    all(count -> iszero(ticks % count), counts) ||
+        throw(ArgumentError("adaptive Yee diffusion substep counts must divide the finest count"))
+    link_counts = Vector{Int}(undef, length(links))
+    for (index, link) in enumerate(links)
+        left, right = counts[link.left], counts[link.right]
+        count = max(left, right)
+        # On a dyadic schedule the finer count is a multiple of the coarser.
+        iszero(count % left) && iszero(count % right) || throw(
+            ArgumentError("adaptive Yee diffusion face substeps must nest both leaf substeps"),
+        )
+        link_counts[index] = count
+    end
+    return _AYHYMHeatSubsteps(
+        policy,
+        counts,
+        ticks,
+        link_counts,
+        _ayhym_heat_substep_groups(counts),
+        _ayhym_heat_substep_groups(link_counts),
+    )
 end
 
 _ayhym_heat_flux_cap(::Nothing) = nothing
@@ -511,7 +620,17 @@ end
 
 _ayhym_rebuild_heat_diffusion(mesh, dt, ::Nothing) = nothing
 function _ayhym_rebuild_heat_diffusion(mesh, dt, diffusion::_AYHYMHeatDiffusion)
-    return _ayhym_heat_diffusion(mesh, dt, _ayhym_diffusivity(diffusion), diffusion.flux_cap)
+    diffusivity = _ayhym_diffusivity(diffusion)
+    schedule = diffusion.substeps
+    schedule === nothing && return _ayhym_heat_diffusion(mesh, dt, diffusivity, diffusion.flux_cap)
+    # Recompute the leaf and face counts from the levels of the new hierarchy.
+    return _ayhym_heat_diffusion(
+        mesh,
+        dt,
+        diffusivity,
+        diffusion.flux_cap;
+        substeps = schedule.policy,
+    )
 end
 
 _ayhym_heat_diagonal(value::_CompositeQ) = ntuple(_ -> value, Val(3))
@@ -549,18 +668,20 @@ function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3},
     dt,
     diffusivity::_AYHYMHeatDiffusivityInput,
-    flux_cap,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 )
     coefficient = _ayhym_diffusion_coefficient(diffusivity)
     coefficient isa _CompositeQ &&
         iszero(coefficient) &&
-        return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap)
+        return _ayhym_heat_diffusion(mesh, dt, nothing, flux_cap; substeps)
     return _ayhym_build_heat_diffusion(
         mesh,
         dt,
         coefficient,
         _ayhym_heat_diagonal(coefficient),
-        flux_cap,
+        flux_cap;
+        substeps,
     )
 end
 
@@ -568,16 +689,19 @@ function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3},
     dt,
     profile::AbstractVector,
-    flux_cap,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 )
-    return _ayhym_heat_diffusion(mesh, dt, _ayhym_heat_regions(mesh, profile), flux_cap)
+    regions = _ayhym_heat_regions(mesh, profile)
+    return _ayhym_heat_diffusion(mesh, dt, regions, flux_cap; substeps)
 end
 
 function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3},
     dt,
     regions::_AYHYMHeatRegions,
-    flux_cap,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 )
     diagonals = Vector{_AYHYMHeatDiagonal}(undef, length(mesh.addresses))
     for (index, address) in enumerate(mesh.addresses)
@@ -586,7 +710,7 @@ function _ayhym_heat_diffusion(
             throw(ArgumentError("adaptive Yee heat remesh must preserve diffusivity interfaces"))
         diagonals[index] = diagonal
     end
-    return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals, flux_cap)
+    return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals, flux_cap; substeps)
 end
 
 function _ayhym_heat_diffusion(
@@ -709,7 +833,7 @@ function _ayhym_heat_diffusion(
         half_step * _ayhym_aligned_maximum(law.parallel_diffusivity) / distance^2,
         limit,
     )
-    return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, nothing)
+    return _AYHYMHeatDiffusion(stencil, map(inv, mesh.volumes), flux_cap, nothing, nothing)
 end
 
 function _ayhym_tensor_heat_directions(law::_AYHYMHeatTensor)
@@ -823,7 +947,8 @@ function _ayhym_build_heat_diffusion(
     dt,
     coefficient::_AYHYMHeatDiffusivity,
     diagonals,
-    flux_cap,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 )
     step = _exact_rational(dt)
     double_step = 2 * step
@@ -875,14 +1000,40 @@ function _ayhym_build_heat_diffusion(
         outgoing[l] += exchange
         outgoing[r] += exchange
     end
-    return _ayhym_finish_heat_diffusion(mesh.volumes, stencil, outgoing, flux_cap, maximum_transfer)
+    schedule = substeps === nothing ? nothing : _ayhym_heat_substeps(mesh, links, substeps)
+    return _ayhym_finish_heat_diffusion(
+        mesh.volumes,
+        stencil,
+        outgoing,
+        flux_cap,
+        maximum_transfer,
+        schedule,
+    )
 end
 
-function _ayhym_finish_heat_diffusion(volumes, stencil, outgoing, flux_cap, maximum_transfer)
-    all(i -> outgoing[i] <= volumes[i], eachindex(outgoing)) || throw(
-        ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
-    )
-    return _AYHYMHeatDiffusion(stencil, map(inv, volumes), flux_cap, maximum_transfer)
+function _ayhym_finish_heat_diffusion(
+    volumes,
+    stencil,
+    outgoing,
+    flux_cap,
+    maximum_transfer,
+    substeps::Union{Nothing,_AYHYMHeatSubsteps} = nothing,
+)
+    if substeps === nothing
+        all(i -> outgoing[i] <= volumes[i], eachindex(outgoing)) || throw(
+            ArgumentError("adaptive Yee fixed dt exceeds the electron diffusion positivity limit"),
+        )
+    else
+        # A leaf with m substeps sees each incident face exchange divided by
+        # its face count, applied face-count/m times per leaf substep.
+        counts = substeps.counts
+        all(i -> outgoing[i] <= counts[i] * volumes[i], eachindex(outgoing)) || throw(
+            ArgumentError(
+                "adaptive Yee fixed dt exceeds the electron diffusion positivity limit per substep",
+            ),
+        )
+    end
+    return _AYHYMHeatDiffusion(stencil, map(inv, volumes), flux_cap, maximum_transfer, substeps)
 end
 
 _ayhym_stationary_diffusion(::Nothing) = nothing
@@ -968,12 +1119,70 @@ function _ayhym_finish_heat_transfer!(energy, transfer)
     return transfer
 end
 
+function _ayhym_subcycle_heat!(
+    energy::Vector{_CompositeQ},
+    stencil::_AYHYMFixedHeatStencil,
+    diffusion::_AYHYMHeatDiffusion,
+    substeps::_AYHYMHeatSubsteps,
+)
+    links, limits = stencil.links, diffusion.maximum_transfer
+    inverse_volume = diffusion.inverse_volume
+    z = zero(_CompositeQ)
+    current = copy(energy)
+    # Each leaf holds its density from the start of its own substep. A face
+    # acts at the finer leaf's substep starts with 1/m_face of its full-step
+    # exchange and cap. The coarser leaf accumulates those transfers and
+    # applies them at the end of its substep, which is the flux register.
+    held = map(*, current, inverse_volume)
+    pending = fill(z, length(energy))
+    transfer = fill(z, length(energy))
+    ticks = substeps.ticks
+    for tick = 0:(ticks-1)
+        for (count, members) in substeps.link_groups
+            iszero(tick % (ticks ÷ count)) || continue
+            for index in members
+                link = links[index]
+                limit = limits === nothing ? nothing : limits[index] / count
+                exchange = link.exchange / count
+                _ayhym_exchange_heat!(pending, held, link.left, link.right, exchange, limit)
+            end
+        end
+        for (count, members) in substeps.leaf_groups
+            iszero((tick + 1) % (ticks ÷ count)) || continue
+            for index in members
+                increment = pending[index]
+                current[index] += increment
+                transfer[index] += increment
+                pending[index] = z
+                current[index] >= z ||
+                    throw(ArgumentError("adaptive Yee diffusion substep produced negative energy"))
+                held[index] = current[index] * inverse_volume[index]
+            end
+        end
+    end
+    all(iszero, pending) ||
+        throw(ArgumentError("adaptive Yee subcycled electron diffusion left an unapplied transfer"))
+    return _ayhym_finish_heat_transfer!(energy, transfer)
+end
+
+function _ayhym_subcycle_heat!(
+    energy::Vector{_CompositeQ},
+    ::_AYHYMSpitzerHeatStencil,
+    diffusion::_AYHYMHeatDiffusion,
+    substeps::_AYHYMHeatSubsteps,
+)
+    throw(ArgumentError("adaptive Yee diffusion substeps require a fixed face diffusivity"))
+end
+
 function _ayhym_diffuse_heat!(
     energy::Vector{_CompositeQ},
     diffusion::_AYHYMHeatDiffusion{S},
     coupling,
     magnetic,
 ) where {S<:Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil}}
+    substeps = diffusion.substeps
+    substeps === nothing ||
+        return _ayhym_subcycle_heat!(energy, diffusion.stencil, diffusion, substeps)
     density = map(*, energy, diffusion.inverse_volume)
     transfer = fill(zero(_CompositeQ), length(energy))
     limits = diffusion.maximum_transfer
@@ -1160,17 +1369,26 @@ function AdaptiveYeeHybridPIC(
     electron_heat_power_density::Union{Nothing,_AycScalar,AbstractArray{<:Real,3}} = nothing,
     electron_heat_envelope = nothing,
     electron_pressure = nothing,
+    electron_diffusion_substeps = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
         throw(ArgumentError("adaptive Yee hybrid model requires all axes to be periodic"))
     stored_dt = _ayhym_duration(T, dt)
     stored_dt > 0 || throw(ArgumentError("adaptive Yee hybrid model requires positive fixed dt"))
+    substeps = _ayhym_heat_substep_policy(electron_diffusion_substeps)
+    substeps !== nothing &&
+        electron_diffusivity isa NamedTuple &&
+        throw(ArgumentError("adaptive Yee diffusion substeps require a fixed face diffusivity"))
     coupling = AdaptiveYeeCoupling(mesh)
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
     heat = _ayhym_initial_heat(operator, electron_heat)
     flux_cap = _ayhym_heat_flux_cap(electron_heat_flux_cap)
-    diffusion = _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
+    diffusion = if substeps === nothing
+        _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap)
+    else
+        _ayhym_heat_diffusion(coupling.mesh, stored_dt, electron_diffusivity, flux_cap; substeps)
+    end
     heat_envelope = _ayhym_heat_envelope(electron_heat_envelope, T)
     external_heat = _ayhym_external_heating(
         coupling.mesh,
@@ -1367,6 +1585,11 @@ function adaptive_yee_hybrid_state(model::AdaptiveYeeHybridPIC)
         if source !== nothing
             external = _ayhym_external_heat_state(source, model.dt, state.step)
             state = (; state..., electron_external_heat = external)
+        end
+        diffusion = context.diffusion
+        schedule = diffusion === nothing ? nothing : diffusion.substeps
+        if schedule !== nothing
+            state = (; state..., electron_diffusion_substeps = copy(schedule.counts))
         end
         remesh = context.remesh
         remesh === nothing && return deepcopy(state)

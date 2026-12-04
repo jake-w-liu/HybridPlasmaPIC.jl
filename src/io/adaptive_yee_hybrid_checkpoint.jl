@@ -25,6 +25,11 @@ function _ayhym_checkpoint_format(
     electron_pressure = nothing,
 )
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
+    if diffusion !== nothing && diffusion.substeps !== nothing
+        return density isa AdaptiveYeePathIonDensity ?
+               (46, :periodic_subcycled_electron_diffusion_path_density_v1) :
+               (45, :periodic_subcycled_electron_diffusion_prescribed_density_v1)
+    end
     diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMAlignedHeatLaw
         if diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer
@@ -97,6 +102,9 @@ end
 
 function _ayhym_regrid_format(operator, heating::Bool, diffusion, external_heat, pressure = nothing)
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
+    if diffusion !== nothing && diffusion.substeps !== nothing
+        return (47, :periodic_subcycled_electron_diffusion_completed_remesh_v1)
+    end
     diffusivity = _ayhym_diffusivity(diffusion)
     if diffusivity isa _AYHYMAlignedHeatLaw
         return diffusivity.parallel_diffusivity isa _AYHYMHeatSpitzer ?
@@ -202,7 +210,10 @@ function _ayhym_configuration(
             electron_diffusivity = _ayhym_diffusivity_record(diffusivity),
         )
         cap = diffusion.flux_cap
-        return cap === nothing ? configuration : (; configuration..., electron_heat_flux_cap = cap)
+        cap === nothing || (configuration = (; configuration..., electron_heat_flux_cap = cap))
+        schedule = diffusion.substeps
+        schedule === nothing && return configuration
+        return (; configuration..., electron_diffusion_substeps = schedule.policy)
     end
     heating || return configuration
     policy = resistivity === nothing ? :leaf_external_heat_v1 : :leaf_joule_work_v1

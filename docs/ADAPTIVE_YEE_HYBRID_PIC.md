@@ -3,7 +3,8 @@
 `AdaptiveYeeHybridPIC(mesh, magnetic, ions, nq; dt, edge_atol, face_atol,
 position_atol, velocity_atol, max_iterations, max_orbit_iterations,
 resistivity=nothing, electron_heat=nothing, electron_diffusivity=nothing,
-electron_heat_flux_cap=nothing, electron_pressure=nothing)`
+electron_heat_flux_cap=nothing, electron_pressure=nothing,
+electron_diffusion_substeps=nothing)`
 owns the completed state of the
 [coupled adaptive Hall and ion step](ADAPTIVE_YEE_HYBRID_STEP.md).
 The domain is fully periodic. The closure uses normalized
@@ -403,6 +404,51 @@ diffusivity, schemas 19 and 20 bind the cap for prescribed and path-derived
 density. Schema 21 also rebuilds the historical meshes and replays the
 latest physical transfer.
 
+### Level-local diffusion substeps
+
+The single diffusion pass needs `h Σ_f κ A_f/d_f ≤ V_i` on every leaf, so
+the finest leaves limit the whole hierarchy. Set
+`electron_diffusion_substeps` to split the diffusion stage into equal
+leaf substeps:
+
+- a positive integer `m` gives every leaf `m` substeps;
+- `:level` gives leaf `i` the count `m_i = 2^(ℓ_i-ℓ_min)`, where `ℓ_min`
+  is the coarsest leaf level of the current hierarchy;
+- `(base=m, per_level=flag)` gives `m_i = m 2^(ℓ_i-ℓ_min)` when `flag`
+  is true and `m_i = m` otherwise.
+
+`m=1` without level scaling is the single pass and keeps the existing
+schemas. Each face segment `e` between leaves `l` and `r` uses
+`m_e = max(m_l, m_r)`. The hierarchy is dyadic, so `m_e` is a multiple of
+both leaf counts, and every count divides `M = max_i m_i`. The stage runs
+`M` ticks. At tick `k` a face acts when `k` is a multiple of `M/m_e`, with
+transfer `(X_e/m_e)(ū_l-ū_r)`, where `X_e = 2hκA/(w_l+w_r)` (or the series
+form for regional coefficients) is the full-step exchange. Each `ū` is the
+density held from the start of the leaf's current substep. With a flux cap
+the transfer is clipped to `±hFA/m_e`. A leaf applies its accumulated face
+transfers at the end of each of its own substeps and then refreshes its
+held density. A coarse leaf thus holds piecewise-constant time data while
+its fine neighbor subcycles, and it receives the sum of the fine face
+transfers as a flux register.
+
+Every face transfer enters its two leaves with opposite signs, so the
+total energy is exactly conserved. Within one substep of leaf `i`, each
+incident face contributes a total weight `X_e/m_i`, so the per-leaf bound
+`h Σ_f κ A_f/d_f ≤ m_i V_i` keeps every new density a convex combination
+of held densities. That preserves nonnegativity and the initial density
+range, and the cap only reduces these weights. With equal counts `m`, the
+stage equals `m` single passes at `h/m`. With all counts 1, it equals the
+single pass. Joule work and external heat enter before the subcycled
+stage, and a failed bound or a negative leaf rejects the whole step.
+`adaptive_yee_hybrid_state` reports the per-leaf counts as
+`electron_diffusion_substeps`.
+
+Subcycling requires a scalar, per-axis or per-leaf face diffusivity.
+Spitzer, tensor and field-aligned laws are rejected, as are zero
+diffusivity and all-zero regions. Regrid and restore recompute the counts
+from the levels of each hierarchy. Fields and ions still advance with the
+single global `dt`.
+
 ## Regrid an accepted boundary
 
 An active resistivity profile follows the same exact intensive transfer
@@ -522,6 +568,14 @@ the diffusion stencil on each historical hierarchy, recomputes the latest
 step's Joule inputs and diffusion transfer, and validates the accepted
 reservoir before replacing any part of the target.
 
+Subcycled diffusion uses schemas 45 and 46 for prescribed and path-derived
+density, whatever its Joule, external-heat, cap or regional options. Schema
+47 is the pending remesh. The configuration appends
+`electron_diffusion_substeps=(base=m, per_level=flag)` after the optional
+heat-flux cap. Replay rebuilds the counts on each hierarchy and repeats the
+subcycled transfer. Models without substeps keep their earlier schemas and
+configuration keys.
+
 Barotropic pressure uses schema 37 for fixed-phase raw and archive checkpoints.
 The restore target must supply the same coefficient, hierarchy and
 path-density background. Replay rebuilds the pressure form from the
@@ -606,3 +660,8 @@ and diffusion, rollback, and raw/archive replay before and after remesh.
 For the pulse, check a step crossing multiple knots, zero exposure at
 both exterior intervals, source-clock rounding, and rejection of altered
 times or gains on restore.
+
+`test/test_adaptive_yee_heat_subcycling.jl` compares level-local substeps
+with an exact two-level dense oracle and with repeated single passes.
+Hosted acceptance of these tests and of model-level replay for schemas
+45–47 is pending.
