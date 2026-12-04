@@ -214,6 +214,15 @@ preserves trace and rounds the tensor once. Schema 13 binds both original
 laws for fixed and live ions. Hosted compiler, mixed-rate physics,
 rollback and restart checks remain due. [Electron fluid](YEE_COLD_ELECTRON_FLUID.md).
 
+The toroidal annulus can seed normalized electron pressure from the same
+sampled poloidal flux label that sets the magnetic field. G-EQDSK import
+requires an explicit electron pressure scale and binds a separate
+pressure profile extension choice. The checkpoint retains the physical
+field. Source review covered interpolation, both flux orientations,
+independent boundary coverage and nonnegative storage. Hosted import,
+equilibrium and restart checks remain due.
+[Annulus initialization](TOROIDAL_ANNULUS_HYBRID.md#imported-axisymmetric-magnetic-seed).
+
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
 and zero package-located findings. It includes the rotating mixed walls,
