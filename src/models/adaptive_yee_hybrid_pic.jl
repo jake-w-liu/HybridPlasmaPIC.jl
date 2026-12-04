@@ -529,9 +529,8 @@ function _ayhym_diffusion_coefficient(values::NTuple{3,_AycScalar})
 end
 
 function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::Nothing; substeps = nothing)
-    substeps === nothing || throw(
-        ArgumentError("adaptive Yee diffusion substeps require nonzero electron diffusivity"),
-    )
+    substeps === nothing ||
+        throw(ArgumentError("adaptive Yee diffusion substeps require nonzero electron diffusivity"))
     return nothing
 end
 function _ayhym_heat_diffusion(mesh, dt, ::Nothing, ::_CompositeQ; substeps = nothing)
@@ -548,8 +547,9 @@ function _ayhym_heat_substep_policy(value)
     elseif value isa Integer && !(value isa Bool)
         (value, false)
     elseif value isa NamedTuple
-        length(value) == 2 && haskey(value, :base) && haskey(value, :per_level) ||
-            throw(ArgumentError("adaptive Yee diffusion substeps require only base and per_level"))
+        length(value) == 2 && haskey(value, :base) && haskey(value, :per_level) || throw(
+            ArgumentError("adaptive Yee diffusion substeps require only base and per_level"),
+        )
         (value.base, value.per_level)
     else
         throw(ArgumentError("adaptive Yee diffusion substeps need an integer, :level or a policy"))

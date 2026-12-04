@@ -270,8 +270,7 @@ end
             archive_run(archive, st, ps; rng_seed = 5)
             saved = deserialize(path)
             @test saved.integrator === :yee_electromagnetic_pic && saved.schema_version === 16
-            @test saved.event_policy ===
-                  :stationary_mixed_tangential_restitution_bounded_reflection
+            @test saved.event_policy === :stationary_mixed_tangential_restitution_bounded_reflection
             @test saved.mixed_wall.laws ===
                   ((law = :restitution, coefficient = one(T), tangential = T(1 // 2)), :specular)
             @test saved.mixed_wall.seed === nothing
@@ -337,8 +336,7 @@ end
         @test saved.schema_version === 13
         @test saved.event_policy === :stationary_mixed_bounded_reflection
         @test (Q(ps.v[1][1]), Q(ps.v[2][1]), Q(ps.v[3][1])) == (24, OPENING[3], OPENING[4])
-        @test yee_electromagnetic_diagnostics(st, ps).specular_wall.wall_heat ==
-              (zero(Q), zero(Q))
+        @test yee_electromagnetic_diagnostics(st, ps).specular_wall.wall_heat == (zero(Q), zero(Q))
         restored, other = fixture(T, :specular)
         H._restore_checkpoint_state!(restored, other, saved)
         @test isequal(snapshot(restored, other), snapshot(st, ps))

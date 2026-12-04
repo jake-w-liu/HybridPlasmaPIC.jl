@@ -19,13 +19,7 @@ const _ESKD_RESIDUAL = 1e-9
 
 _eskd_k(mode::Integer) = 2pi * mode / _ESKD_BOX_LENGTH
 
-function _eskd_species(
-    name::AbstractString,
-    charge::Real,
-    mass::Real,
-    density::Real,
-    speed::Real,
-)
+function _eskd_species(name::AbstractString, charge::Real, mass::Real, density::Real, speed::Real)
     q, m, n, v = Float64(charge), Float64(mass), Float64(density), Float64(speed)
     all(isfinite, (q, m, n, v)) && !iszero(q) && m > 0 && n > 0 && v > 0 || throw(
         ArgumentError(

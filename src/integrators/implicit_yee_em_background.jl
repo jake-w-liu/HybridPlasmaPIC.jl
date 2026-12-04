@@ -41,8 +41,7 @@ function _pyee_background(g::YeeGrid{D,T}, density::Array{T,D}) where {D,T}
     density_sum = zero(Rational{BigInt})
     active = false
     for value in density
-        isfinite(value) ||
-            throw(ArgumentError("compatible Yee nodal background must be finite"))
+        isfinite(value) || throw(ArgumentError("compatible Yee nodal background must be finite"))
         if !_particle_stored_zero(value)
             density_sum += Q(value)
             active = true

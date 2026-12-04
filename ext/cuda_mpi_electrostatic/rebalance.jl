@@ -172,7 +172,8 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
         fields, species = _dcp_stage(st, "rebalance candidate allocation") do
             lower, upper = _dcp_layout_bounds(layout, st.rank)
             count = upper - lower + 1
-            candidate = (rho = Vector{Float64}(undef, count), Ex = Vector{Float64}(undef, count))
+            candidate =
+                (rho = Vector{Float64}(undef, count), Ex = Vector{Float64}(undef, count))
             (candidate, [_dcp_restart_population(q, m) for (q, m) in cfg.species])
         end
         # Each rank reads only its own snapshot: one round, one shard per reader.

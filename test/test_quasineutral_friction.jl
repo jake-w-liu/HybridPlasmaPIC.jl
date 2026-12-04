@@ -28,11 +28,7 @@ species(::Type{T} = Float64; drifts = DRIFTS) where {T} =
     [population(T, MASSES[s], drifts[s]) for s = 1:2]
 grid(::Type{T} = Float64) where {T} = YeeGrid((CELLS,), (T(LENGTH),); boundaries = (:periodic,))
 
-function frictional_model(;
-    electron_mass = ELECTRON_MASS,
-    collision_rates = RATES,
-    drifts = DRIFTS,
-)
+function frictional_model(; electron_mass = ELECTRON_MASS, collision_rates = RATES, drifts = DRIFTS)
     return QuasineutralInertialHybrid(
         grid(),
         species(; drifts);
@@ -109,8 +105,8 @@ end
 
 # Total momentum is ion momentum plus mₑ dx Σ nuₑ = mₑ Σₚ q w v (J sums to zero).
 total_momentum(particles) = sum(
-    Q(ps.weight[p]) * (Q(ps.m) + Q(ELECTRON_MASS) * Q(ps.q)) * Q(ps.v[2][p]) for
-    ps in particles for p in eachindex(ps.weight)
+    Q(ps.weight[p]) * (Q(ps.m) + Q(ELECTRON_MASS) * Q(ps.q)) * Q(ps.v[2][p]) for ps in particles for
+    p in eachindex(ps.weight)
 )
 
 @testset "quasineutral electron-ion friction" begin
@@ -177,10 +173,8 @@ total_momentum(particles) = sum(
         # Each stored marker velocity is rounded once per step by at most
         # half an ulp (|v| < 1/8), and every exact stage rate conserves p.
         momentum_bound =
-            steps * sum(
-                Q(WEIGHT) * (Q(MASSES[s]) + Q(ELECTRON_MASS)) * CELLS * Q(eps(0.1)) / 2 for
-                s = 1:2
-            )
+            steps *
+            sum(Q(WEIGHT) * (Q(MASSES[s]) + Q(ELECTRON_MASS)) * CELLS * Q(eps(0.1)) / 2 for s = 1:2)
         separation = abs(DRIFTS[1] - DRIFTS[2])
         for _ = 1:steps
             step!(model, QNF_DT)

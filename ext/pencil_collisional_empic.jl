@@ -159,8 +159,9 @@ function _pencil_cem_boundary(st)
             inner.last_dt[],
         )
     else
-        (inner.step[] == 0 || isequal(inner.last_dt[], st.dt)) ||
-            throw(ArgumentError("distributed collisional EMPIC carried interval differs from fixed dt"))
+        (inner.step[] == 0 || isequal(inner.last_dt[], st.dt)) || throw(
+            ArgumentError("distributed collisional EMPIC carried interval differs from fixed dt"),
+        )
     end
     _pencil_empic_finite_fields(_pencil_empic_physical(inner))
     return nothing
@@ -258,8 +259,9 @@ function HybridPlasmaPIC.distributed_collisional_empic(
         )
         h < inner._cfl ||
             throw(ArgumentError("the collisional EMPIC dt bound must be strictly sub-CFL"))
-        step_policy isa Symbol && step_policy in (:fixed, :variable) ||
-            throw(ArgumentError("distributed collisional EMPIC step policy must be :fixed or :variable"))
+        step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
+            ArgumentError("distributed collisional EMPIC step policy must be :fixed or :variable"),
+        )
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
         ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
         isequal(ep, ns) ||

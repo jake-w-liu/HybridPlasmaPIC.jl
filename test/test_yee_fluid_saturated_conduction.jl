@@ -10,16 +10,7 @@ function heat_map(before, density, γ, κ, h, dx, mass, limit, ::Type{T}) where 
     stored = Vector{T}(undef, count)
     faces = Vector{Q}(undef, count)
     saturation = limit === nothing ? nothing : Q(limit)^2 / Q(mass)
-    result = H._yee_electron_heat_map(
-        before,
-        density,
-        γ,
-        κ,
-        h,
-        dx,
-        T;
-        saturation,
-    ) do i, value, face
+    result = H._yee_electron_heat_map(before, density, γ, κ, h, dx, T; saturation) do i, value, face
         stored[i] = value
         faces[i] = face
     end
@@ -54,9 +45,7 @@ end
 
 function periodic_ideal(before, faces, dx)
     count = length(before)
-    return [
-        Q(before[i]) + (faces[i == 1 ? count : i - 1] - faces[i]) / dx for i = 1:count
-    ]
+    return [Q(before[i]) + (faces[i == 1 ? count : i - 1] - faces[i]) / dx for i = 1:count]
 end
 
 function fluid(::Type{T}; limit = T(1 // 2), κ = T(2)) where {T}
@@ -70,7 +59,7 @@ function fluid(::Type{T}; limit = T(1 // 2), κ = T(2)) where {T}
         electron_heat_flux_limit = limit,
     )
     model.density .= one(T)
-    model.internal_energy .= T[2, 2, 2, 1 // 2, 1 // 2, 1 // 2, 1 // 2, 2]
+    model.internal_energy .= T[2, 2, 2, 1//2, 1//2, 1//2, 1//2, 2]
     init!(model)
     return model
 end
@@ -91,8 +80,8 @@ end
 
 @testset "Yee fluid saturated scalar heat ($T)" for T in (Float32, Float64)
     @testset "face transfers match the harmonic hot-donor reference" begin
-        before = T[1 // 5, 1 // 5, 3, 1 // 4, 1 // 4]
-        density = T[1, 9 // 10, 11 // 10, 1, 1]
+        before = T[1//5, 1//5, 3, 1//4, 1//4]
+        density = T[1, 9//10, 11//10, 1, 1]
         γ, κ, mass, limit = T(5 // 3), one(T), T(1 // 4), T(3 // 10)
         h, dx = Q(T(1 // 20)), Q(T(1 // 2))
         result, stored, faces = heat_map(before, density, γ, κ, h, dx, mass, limit, T)
@@ -119,8 +108,8 @@ end
     end
 
     @testset "classical, saturated and zero limits" begin
-        before = T[1 // 5, 1 // 5, 3, 1 // 4, 1 // 4]
-        density = T[1, 9 // 10, 11 // 10, 1, 1]
+        before = T[1//5, 1//5, 3, 1//4, 1//4]
+        density = T[1, 9//10, 11//10, 1, 1]
         γ, κ, mass = T(5 // 3), one(T), T(1 // 4)
         h, dx = Q(T(1 // 20)), Q(T(1 // 2))
         linear, _, linear_faces = heat_map(before, density, γ, κ, h, dx, mass, nothing, T)
@@ -159,7 +148,7 @@ end
     @testset "positivity at the unchanged diffusion bound" begin
         # 2*dt*κ*(γ-1)/dx is just below dx*min(n) = 1, leaving the smallest
         # positive center weight 1-2c of the linear map.
-        before = T[1 // 1000, 4, 1 // 1000, 4]
+        before = T[1//1000, 4, 1//1000, 4]
         density = ones(T, 4)
         γ, mass, h, dx = T(3 // 2), one(T), Q(1 // 2), Q(1)
         κ = prevfloat(T(2))

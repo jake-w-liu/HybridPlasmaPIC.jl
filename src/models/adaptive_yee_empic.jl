@@ -428,7 +428,8 @@ function _aep_collector_configuration(faces, policy, periodic)
     faces isa NTuple{3,NTuple{2,Bool}} ||
         throw(ArgumentError("collector_faces requires Boolean lower/upper pairs in axis order"))
     for d = 1:3
-        periodic[d] && any(faces[d]) &&
+        periodic[d] &&
+            any(faces[d]) &&
             throw(ArgumentError("adaptive EMPIC periodic faces cannot collect particles"))
     end
     default = map(p -> (!p, !p), periodic)
@@ -444,7 +445,8 @@ function _aep_require_collecting_faces(model, sides)
     model.collector_faces === nothing && return nothing
     for d in eachindex(sides)
         side = sides[d]
-        iszero(side) || _aep_collecting_face(model, d, _aep_face_index(side)) ||
+        iszero(side) ||
+            _aep_collecting_face(model, d, _aep_face_index(side)) ||
             throw(ArgumentError("adaptive EMPIC flight reached a PEC face outside collector_faces"))
     end
     return nothing

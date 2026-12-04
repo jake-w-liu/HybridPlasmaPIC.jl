@@ -7,8 +7,7 @@
 end
 
 @inline _dcp_shape_position(::_CH.CIC, x, L, dx, n) = true
-@inline _dcp_shape_position(shape::_CH.TSC, x, L, dx, n) =
-    last(_cye_location(shape, x, L, dx, n))
+@inline _dcp_shape_position(shape::_CH.TSC, x, L, dx, n) = last(_cye_location(shape, x, L, dx, n))
 
 # At a negative nearest-node offset the center is the right node of the
 # floor-owned cell, including the nearest-even choice at a half-cell tie.

@@ -77,12 +77,11 @@ function _ch_phase(initialized, primed, time, count, last; ready = true)
             last > 0 &&
             _ch_supported(last / 2) &&
             last / 2 > 0 &&
-            last <= time ||
-            throw(
-                ArgumentError(
-                    "CUDA hybrid advanced phase requires primed normal last_dt≤time with normal last_dt/2",
-                ),
-            )
+            last <= time || throw(
+            ArgumentError(
+                "CUDA hybrid advanced phase requires primed normal last_dt≤time with normal last_dt/2",
+            ),
+        )
     end
     return nothing
 end

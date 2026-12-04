@@ -124,12 +124,7 @@ function _ionizing_es_checkpoint_policy(st)
             20,
             :tabulated_maxwellian_bath_post_drift_backprime,
             _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-        ) :
-               (
-            19,
-            :maxwellian_bath_post_drift_backprime,
-            _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS,
-        )
+        ) : (19, :maxwellian_bath_post_drift_backprime, _MAXWELL_IONIZING_ES_CHECKPOINT_KEYS)
     end
     if st.neutral_streams !== nothing
         return tabulated ?
@@ -381,12 +376,7 @@ function _validate_ionizing_es_checkpoint(
     thermal_bath = st.thermal_bath
     if thermal_bath !== nothing
         owned = merge(owned, (thermal_bath = thermal_bath,))
-        streams = (
-            streams...,
-            s.birth_target_velocities,
-            s.bath_witnesses,
-            s.bath_batch_rng_before,
-        )
+        streams = (streams..., s.birth_target_velocities, s.bath_witnesses, s.bath_batch_rng_before)
     end
     if streamed
         _validate_checkpoint_configuration(

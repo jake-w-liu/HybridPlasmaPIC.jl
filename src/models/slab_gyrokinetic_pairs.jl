@@ -369,8 +369,7 @@ function _sg_pair_sample(rng, ::Type{T}) where {T}
 end
 
 # Exact `m/q` of each marker with its frozen full-vector local field.
-const _SlabBstarJacobian =
-    Tuple{_SlabPitchQ,_SlabGyroVectorField,_SlabPitchQ,_SlabGyroVectorField}
+const _SlabBstarJacobian = Tuple{_SlabPitchQ,_SlabGyroVectorField,_SlabPitchQ,_SlabGyroVectorField}
 
 # Restrict [lo, hi] to points x where offset + slope*x > 0. An empty result
 # has lo >= hi and stays empty under further restriction.
@@ -587,12 +586,7 @@ function _sg_thermal_mirror_fields(st, mirror, za, zb, population_a, population_
     field_a = _sg_mirror_field(mirror, za, st.g.L[3], st.B0)
     field_b = za == zb ? field_a : _sg_mirror_field(mirror, zb, st.g.L[3], st.B0)
     jacobian = if mirror isa _SlabGyroVectorMirror
-        (
-            Q(population_a.m) / Q(population_a.q),
-            field_a,
-            Q(population_b.m) / Q(population_b.q),
-            field_b,
-        )
+        (Q(population_a.m) / Q(population_a.q), field_a, Q(population_b.m) / Q(population_b.q), field_b)
     else
         nothing
     end
@@ -687,14 +681,8 @@ function _sg_stage_interspecies!(
             rand(rng, T) < probability || continue
             wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
             next_parallel = if !fixed_parallel && mirror !== nothing
-                field_a, field_b, jacobian = _sg_thermal_mirror_fields(
-                    st,
-                    mirror,
-                    row_a.X[3][a],
-                    row_b.X[3][b],
-                    pa,
-                    pb,
-                )
+                field_a, field_b, jacobian =
+                    _sg_thermal_mirror_fields(st, mirror, row_a.X[3][a], row_b.X[3][b], pa, pb)
                 na, nb, ma, mb, de, dp = _sg_weighted_pair_row(
                     T,
                     va,

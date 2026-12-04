@@ -1186,11 +1186,8 @@ function _ionizing_es_react!(
     history = st.stream_history
     products = batch isa _IonizationProductBatch
     sampled = batch isa _IonizationMaxwellBatch
-    cooling = _IonizingESCooling(
-        z,
-        (z, z, z),
-        history !== nothing || products || sampled ? z : nothing,
-    )
+    cooling =
+        _IonizingESCooling(z, (z, z, z), history !== nothing || products || sampled ? z : nothing)
     receipt = if products
         _IonizingESProductCooling(cooling, Tuple{NTuple{3,T},NTuple{3,T}}[])
     else

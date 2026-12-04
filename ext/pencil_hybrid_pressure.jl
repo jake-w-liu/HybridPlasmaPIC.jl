@@ -63,16 +63,16 @@ struct _PencilHybridPressure{R,C,H,D}
     history::Base.RefValue{Union{Nothing,H}}
 end
 
-_pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) =
-    nothing
+_pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) = nothing
 
 _pencil_diagonal_conductivity(::Nothing, closure, ::Type{T}) where {T} = nothing
 function _pencil_diagonal_conductivity(input, closure, ::Type{T}) where {T}
     closure isa HybridPlasmaPIC.ConductingElectrons &&
         HybridPlasmaPIC._particle_stored_zero(closure.κ) ||
         throw(ArgumentError("directional heat requires ConductingElectrons with zero scalar κ"))
-    input isa NTuple{3,Real} ||
-        throw(ArgumentError("distributed directional conductivity requires three real coefficients"))
+    input isa NTuple{3,Real} || throw(
+        ArgumentError("distributed directional conductivity requires three real coefficients"),
+    )
     return ntuple(Val(3)) do axis
         factor = input[axis]
         stored = HybridPlasmaPIC._require_finite_nonnegative_real(
@@ -80,8 +80,13 @@ function _pencil_diagonal_conductivity(input, closure, ::Type{T}) where {T}
             factor,
             T,
         )
-        iszero(factor) || !iszero(stored) ||
-            throw(ArgumentError("nonzero distributed directional conductivity was lost on conversion"))
+        iszero(factor) ||
+            !iszero(stored) ||
+            throw(
+                ArgumentError(
+                    "nonzero distributed directional conductivity was lost on conversion",
+                ),
+            )
         stored
     end
 end
@@ -108,9 +113,10 @@ function _pencil_diagonal_heat(g::DistributedFourierGrid{T}, coefficients::NTupl
 end
 
 function _pencil_weighted_laplacian!(field, g::DistributedFourierGrid{T}, symbol, context) where {T}
-    local_max = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "directional heat input") do
-        _finite_magnitude(field)
-    end
+    local_max =
+        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "directional heat input") do
+            _finite_magnitude(field)
+        end
     scale = _agreed_scale(g, local_max, one(T))
     _forward_field!(g.spectral, field, g, scale, context)
     HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "directional heat modes") do
@@ -118,14 +124,16 @@ function _pencil_weighted_laplacian!(field, g::DistributedFourierGrid{T}, symbol
         for i in eachindex(modes, weights)
             opening, coefficient = modes[i], weights[i]
             value = coefficient * opening
-            isfinite(value) || throw(
-                ArgumentError("distributed directional conduction produced a nonfinite mode"),
-            )
+            isfinite(value) ||
+                throw(ArgumentError("distributed directional conduction produced a nonfinite mode"))
             if !iszero(coefficient)
-                lost = (!iszero(real(opening)) && iszero(real(value))) ||
-                       (!iszero(imag(opening)) && iszero(imag(value)))
+                lost =
+                    (!iszero(real(opening)) && iszero(real(value))) ||
+                    (!iszero(imag(opening)) && iszero(imag(value)))
                 lost && throw(
-                    ArgumentError("distributed directional conduction lost an active Fourier operand"),
+                    ArgumentError(
+                        "distributed directional conduction lost an active Fourier operand",
+                    ),
                 )
             end
             modes[i] = value
@@ -614,9 +622,9 @@ function _pencil_conduction_decay(model, density)
     Q = HybridPlasmaPIC._exact_rational
     closure = model.physics.closure
     directional = model._pressure.directional
-    gain = directional === nothing ?
-           Q(closure.κ) * HybridPlasmaPIC._conduction_laplacian_gain(model.g) :
-           directional.gain
+    gain =
+        directional === nothing ?
+        Q(closure.κ) * HybridPlasmaPIC._conduction_laplacian_gain(model.g) : directional.gain
     return (Q(closure.γ) - 1) * gain / Q(density)
 end
 

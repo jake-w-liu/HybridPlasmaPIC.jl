@@ -87,7 +87,10 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
         base = merge(base, (schema = 16 + div(base.schema, 2),))
     end
     if thermal !== nothing && _mixed_pencil_relaxing_bath(thermal.bath_faces)
-        base = merge(base, (schema = base.schema + 24, heat_policy = :relaxing_robin_source_time_rk4_v1))
+        base = merge(
+            base,
+            (schema = base.schema + 24, heat_policy = :relaxing_robin_source_time_rk4_v1),
+        )
     end
     controller = sim.controller
     controller === nothing && return base

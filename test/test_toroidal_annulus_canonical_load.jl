@@ -35,10 +35,8 @@ function population(mesh; missing_markers = 0)
 end
 
 # The represented node height uses the documented Z = kappa*r*sin(theta) rule.
-node_height(mesh, i, j) = H._from_exact(
-    Float64,
-    Q(mesh.elongation) * Q(mesh.r[i]) * Q(H._tah_poloidal(mesh, j)[1]),
-)
+node_height(mesh, i, j) =
+    H._from_exact(Float64, Q(mesh.elongation) * Q(mesh.r[i]) * Q(H._tah_poloidal(mesh, j)[1]))
 
 # One spatial point per logical cell (particles_per_cell = (1,1,1)), in the
 # loader's cell order. Returns the stored point, its geometry and the exact
@@ -62,10 +60,8 @@ function load_points(mesh, p)
     return points
 end
 
-marker_flux(mesh, geo) = linear_flux(
-    geo.R,
-    H._from_exact(Float64, Q(mesh.elongation) * Q(geo.r) * Q(geo.trig[1])),
-)
+marker_flux(mesh, geo) =
+    linear_flux(geo.R, H._from_exact(Float64, Q(mesh.elongation) * Q(geo.r) * Q(geo.trig[1])))
 
 stored_rounding(weights) = sum(w -> Q(eps(w)), weights) / 2
 
@@ -106,8 +102,8 @@ function reference_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where
         throw(DimensionMismatch("annular equilibrium psi must be a matrix indexed by R and Z"))
     Base.require_one_based_indexing(input)
     table = H._CompositeQ[
-        H._tah_equilibrium_number(input[i, j], "annular poloidal flux") for
-        i in R_order, j in Z_order
+        H._tah_equilibrium_number(input[i, j], "annular poloidal flux") for i in R_order,
+        j in Z_order
     ]
     toroidal_profile = equilibrium.F
     F =
@@ -192,8 +188,12 @@ function reference_seed(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
         for J in CartesianIndices(psi)
             i, j = Tuple(J)
             p = H._tah_equilibrium_value(pressure_profile, psi[J], "electron pressure flux")
-            stored =
-                H._tah_round(T, p, "annular imported electron pressure"; preserve_nonzero = true)
+            stored = H._tah_round(
+                T,
+                p,
+                "annular imported electron pressure";
+                preserve_nonzero = true,
+            )
             for k = 1:mesh.n[3]
                 field[i, j, k] = stored
             end
@@ -243,8 +243,7 @@ same_bits(a, b) = size(a) == size(b) && all(map(===, a, b))
             numerators = [prod(NUMERATORS[s[c]] for c = 1:3) for s in CartesianIndices((3, 3, 3))]
             stored = sum(Q(weights[k]) * L[k] for k = 1:27)
             exact = DENSITY_B * gyration * volume / 216 * sum(numerators[k] * L[k]^2 for k = 1:27)
-            @test abs(stored - exact) <=
-                  sum(Q(eps(weights[k])) * abs(L[k]) for k = 1:27) / 2
+            @test abs(stored - exact) <= sum(Q(eps(weights[k])) * abs(L[k]) for k = 1:27) / 2
             analytic = DENSITY_B * (X[1]^2 + X[2]^2) * Q(TI) * volume / Q(CHARGE)
             @test abs(exact - analytic) <= abs(analytic) / BigInt(10)^12
         end
@@ -304,10 +303,7 @@ end
         for i = 1:mesh.n[1], j = 1:mesh.n[2]
             @test psi[i, j] == linear_flux(mesh.R[i, j], node_height(mesh, i, j))
         end
-        seed = H._tah_axisymmetric_equilibrium_seed(
-            mesh,
-            merge(table, (pressure = DENSITY_TABLE,)),
-        )
+        seed = H._tah_axisymmetric_equilibrium_seed(mesh, merge(table, (pressure = DENSITY_TABLE,)))
         @test all(b -> size(b) == mesh.n && all(isfinite, b), seed.beta)
         for i = 1:mesh.n[1], j = 1:mesh.n[2]
             expected = H._from_exact(Float64, linear_density(psi[i, j]))

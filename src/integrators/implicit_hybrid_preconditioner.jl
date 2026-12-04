@@ -126,7 +126,8 @@ function _implicit_hybrid_advection_inverse(
         order[partner] < order[mode] && continue
         physical = map(getindex, axes_k, Tuple(mode))
         k = (physical..., padding...)
-        magnetic, pressure = _implicit_hybrid_advective_mode(T, k, flow, guide, ohmic, cap, identity)
+        magnetic, pressure =
+            _implicit_hybrid_advective_mode(T, k, flow, guide, ohmic, cap, identity)
         work.magnetic_inverse[mode] = magnetic
         work.magnetic_inverse[partner] = map(conj, magnetic)
         magnetic_active |= magnetic != identity

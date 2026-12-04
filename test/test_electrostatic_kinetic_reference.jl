@@ -246,10 +246,8 @@ end
     @test_throws ArgumentError _eskd_clock(merge(template, (; window_stop = 7.5)))
 
     langmuir = _eskd_reference(:langmuir, 4)
-    profile = merge(
-        template,
-        (; family = :langmuir, mode = 4, ion_mass = 0.0, temperature_ratio = 0.0),
-    )
+    profile =
+        merge(template, (; family = :langmuir, mode = 4, ion_mass = 0.0, temperature_ratio = 0.0))
     setup = _eskd_initialize(profile, langmuir)
     @test length(setup.species) == 1
     net = electrostatic_diagnostics(setup.es, setup.species).net_charge
@@ -306,13 +304,7 @@ end
 module ElectrostaticKineticCaseTests
 using Test, TOML
 include(
-    joinpath(
-        @__DIR__,
-        "..",
-        "validation",
-        "37_production_electrostatic_kinetic_damping",
-        "run.jl",
-    ),
+    joinpath(@__DIR__, "..", "validation", "37_production_electrostatic_kinetic_damping", "run.jl"),
 )
 
 const RECEIPT = "$(_ESKD_ID)_provenance.toml"

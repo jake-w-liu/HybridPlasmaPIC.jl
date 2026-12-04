@@ -75,7 +75,8 @@ function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
     # The evolving receipt is a known exact numeric record, validated by its
     # report owner. It is not opaque configuration or retained storage metadata.
     metadata =
-        st.model.closure isa _ImplicitHybridPressureClosure ? configuration : (configuration, st.last_report)
+        st.model.closure isa _ImplicitHybridPressureClosure ? configuration :
+        (configuration, st.last_report)
     _validate_checkpoint_configuration(state, st, metadata)
     # Capture itself is detached so the shared writer's validation observes the
     # same independent ordinary arrays that a deserialized payload must own.
@@ -167,7 +168,8 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         end
     end
     metadata =
-        st.model.closure isa _ImplicitHybridPressureClosure ? s.configuration : (s.configuration, s.last_report)
+        st.model.closure isa _ImplicitHybridPressureClosure ? s.configuration :
+        (s.configuration, s.last_report)
     _validate_checkpoint_configuration(s, st, metadata)
     return nothing
 end

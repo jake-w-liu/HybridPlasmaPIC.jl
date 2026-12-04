@@ -151,9 +151,7 @@ function _ece_reference(
     h = record.dt::T
     N = 1 << level
     hs = ldexp(h, -level)
-    hs > zero(T) &&
-        isfinite(hs) &&
-        _exact_rational(hs) * N == _exact_rational(h) ||
+    hs > zero(T) && isfinite(hs) && _exact_rational(hs) * N == _exact_rational(h) ||
         throw(ArgumentError("effectivity reference substep h/$N is not exactly representable"))
     _require_resolved_dt("effectivity reference substep", hs)
     Hs = _exact_rational(hs)

@@ -215,10 +215,9 @@ function _validate_collisional_empic_fixed_logs(logs, mobile)
     for i in eachindex(mobile)
         mobile[i] && continue
         for j in eachindex(mobile)
-            _particle_stored_zero(logs[i, j]) && _particle_stored_zero(logs[j, i]) ||
-                throw(
-                    ArgumentError("fixed EMPIC populations require zero incident Coulomb logarithms"),
-                )
+            _particle_stored_zero(logs[i, j]) && _particle_stored_zero(logs[j, i]) || throw(
+                ArgumentError("fixed EMPIC populations require zero incident Coulomb logarithms"),
+            )
         end
     end
     return nothing

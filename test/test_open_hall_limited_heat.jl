@@ -126,12 +126,7 @@ end
             )
         end
         pe(op) = fill(one(T), op.n)
-        @test_throws ArgumentError _limited_heat_model(
-            T,
-            CIC(),
-            merge(base, (alpha = one(T),)),
-            pe,
-        )
+        @test_throws ArgumentError _limited_heat_model(T, CIC(), merge(base, (alpha = one(T),)), pe)
         @test_throws ArgumentError _limited_heat_model(
             T,
             CIC(),

@@ -145,8 +145,9 @@ function _pencil_ces_boundary(st)
             inner.last_dt[],
         )
     else
-        (inner.step[] == 0 || isequal(inner.last_dt[], st.dt)) ||
-            throw(ArgumentError("distributed collisional ES carried interval differs from fixed dt"))
+        (inner.step[] == 0 || isequal(inner.last_dt[], st.dt)) || throw(
+            ArgumentError("distributed collisional ES carried interval differs from fixed dt"),
+        )
     end
     _finite_vector_magnitude(inner.E)
     _finite_magnitude(inner.rho)
@@ -240,8 +241,9 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
             context,
             HybridPlasmaPIC._require_finite_positive_real("dt", dt, T),
         )
-        step_policy isa Symbol && step_policy in (:fixed, :variable) ||
-            throw(ArgumentError("distributed collisional ES step policy must be :fixed or :variable"))
+        step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
+            ArgumentError("distributed collisional ES step policy must be :fixed or :variable"),
+        )
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)
         ns = HybridPlasmaPIC._require_finite_positive_real("weight_to_number", weight_to_number, T)
         isequal(ep, ns) ||

@@ -636,9 +636,11 @@ _yee_tensor_aligned_heat(work::_YeeElectronConduction) = work.coefficient isa Na
 function _yee_tensor_heat_parameters(conductivity::Real, _fields, density, h, dx, flux_cap)
     # Match the scalar Fourier energy flux at isotropy, where tr(P) = 3p.
     coefficient = 2 * h * _exact_rational(conductivity) / (3dx)
-    flux_cap !== nothing || 2 * coefficient < dx * _exact_rational(minimum(density)) || throw(
-        ArgumentError("tensor heat requires 4*dt*electron_conductivity < 3*dx^2*min(density)"),
-    )
+    flux_cap !== nothing ||
+        2 * coefficient < dx * _exact_rational(minimum(density)) ||
+        throw(
+            ArgumentError("tensor heat requires 4*dt*electron_conductivity < 3*dx^2*min(density)"),
+        )
     return coefficient
 end
 
@@ -697,8 +699,8 @@ function _yee_tensor_face_transfer(
 ) where {T}
     difference = map(-, left, right)
     # The off-diagonal entries occur twice in the Frobenius norm.
-    norm_squared = sum(abs2, difference) +
-                   abs2(difference[4]) + abs2(difference[5]) + abs2(difference[6])
+    norm_squared =
+        sum(abs2, difference) + abs2(difference[4]) + abs2(difference[5]) + abs2(difference[6])
     if coefficient^2 * norm_squared > squared_limit
         coefficient = _scaled_positive_rational_root(T, squared_limit / norm_squared, RoundDown)
     end
@@ -740,9 +742,8 @@ function _yee_tensor_heat_map!(
         previous = current.pressure
         outgoing = i == count ? closing : face(i, current.temperature, right.temperature)
         if flux_cap !== nothing || parameters isa NamedTuple
-            incoming.coefficient + outgoing.coefficient < dx * current.n || throw(
-                ArgumentError("tensor heat exceeds its diffusion bound at node $i"),
-            )
+            incoming.coefficient + outgoing.coefficient < dx * current.n ||
+                throw(ArgumentError("tensor heat exceeds its diffusion bound at node $i"))
         end
         candidate =
             map((p, a, b) -> p + (a - b) / dx, previous, incoming.transfer, outgoing.transfer)

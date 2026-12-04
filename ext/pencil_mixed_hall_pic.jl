@@ -81,9 +81,8 @@ function _mixed_pencil_controller(
     evolving::Bool,
 ) where {T}
     if max_levels === nothing
-        all(isnothing, (field_rtol, field_atol, pressure_rtol, pressure_atol)) || throw(
-            ArgumentError("mixed Hall PIC controller tolerances require max_levels"),
-        )
+        all(isnothing, (field_rtol, field_atol, pressure_rtol, pressure_atol)) ||
+            throw(ArgumentError("mixed Hall PIC controller tolerances require max_levels"))
         return nothing
     end
     levels = HybridPlasmaPIC._open_hall_limit("max_levels", max_levels)
@@ -110,9 +109,8 @@ function _mixed_pencil_controller(
         patol = tolerance("pressure_atol", pressure_atol, zero(T))
         pr = HybridPlasmaPIC._require_finite_nonnegative_real("pressure_rtol", prtol, T)
         pa = HybridPlasmaPIC._require_finite_nonnegative_real("pressure_atol", patol, T)
-        (iszero(prtol) || pr > 0) && (iszero(patol) || pa > 0) || throw(
-            ArgumentError("mixed Hall PIC pressure tolerance disappears at grid precision"),
-        )
+        (iszero(prtol) || pr > 0) && (iszero(patol) || pa > 0) ||
+            throw(ArgumentError("mixed Hall PIC pressure tolerance disappears at grid precision"))
     else
         pressure_rtol === nothing && pressure_atol === nothing || throw(
             ArgumentError("mixed Hall PIC pressure tolerances require evolving electron pressure"),
@@ -572,8 +570,7 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
                 half = vector_field(),
                 fine = vector_field(),
                 pressure = evolving ?
-                           (coarse = scalar_field(), half = scalar_field(), fine = scalar_field()) :
-                           nothing,
+                           (coarse = scalar_field(), half = scalar_field(), fine = scalar_field()) : nothing,
             )
         return vector_field(), evolving ? scalar_field() : nothing, trials
     end

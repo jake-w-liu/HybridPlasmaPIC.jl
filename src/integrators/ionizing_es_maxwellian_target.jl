@@ -52,9 +52,8 @@ function _ionizing_es_maxwell_setup(::Type{T}, value, neutral) where {T}
     thermal = _require_finite_nonnegative_real("neutral_thermal_energy", value, T)
     value >= 0 && (iszero(value) || thermal > 0) ||
         throw(ArgumentError("positive neutral_thermal_energy must survive grid conversion"))
-    neutral > 0 || throw(
-        ArgumentError("a Maxwellian ionization bath requires a positive neutral_inventory"),
-    )
+    neutral > 0 ||
+        throw(ArgumentError("a Maxwellian ionization bath requires a positive neutral_inventory"))
     z = _ionizing_es_maxwell_zero_debit()
     q = zero(_IonizingESQ)
     return _IonizingESMaxwellBath{T}(
@@ -104,13 +103,13 @@ end
 
 function _ionizing_es_maxwell_parameters(st, bath::_IonizingESMaxwellBath{T}, debit) where {T}
     state = _ionizing_es_maxwell_state(st, bath, debit)
-    state.mass > 0 || throw(
-        ArgumentError("an exhausted Maxwellian ionization bath has no velocity distribution"),
-    )
+    state.mass > 0 ||
+        throw(ArgumentError("an exhausted Maxwellian ionization bath has no velocity distribution"))
     drift = map(state.momentum) do component
         value = _from_exact(T, component / state.mass)
-        isfinite(value) && (iszero(component) || !iszero(value)) ||
-            throw(ArgumentError("Maxwellian ionization bath bulk velocity must remain represented"))
+        isfinite(value) && (iszero(component) || !iszero(value)) || throw(
+            ArgumentError("Maxwellian ionization bath bulk velocity must remain represented"),
+        )
         value
     end
     thermal = _sqrt_from_exact(T, 2 * state.thermal_energy / (3 * state.mass))
@@ -177,8 +176,7 @@ function _ionization_select_target!(
     else
         ntuple(c -> batch.drift[c] + batch.thermal * randn(rng, T), Val(3))
     end
-    all(isfinite, u) ||
-        throw(ArgumentError("sampled Maxwellian ionization targets must be finite"))
+    all(isfinite, u) || throw(ArgumentError("sampled Maxwellian ionization targets must be finite"))
     Q = _exact_rational
     frame = map(Q, u)
     speed_squared = sum(abs2, map(-, map(Q, velocity), frame))
@@ -196,9 +194,8 @@ function _ionization_select_target!(
 end
 
 function _ionizing_es_maxwell_debit(unit_mass, samples, weights)
-    length(samples) == length(weights) || throw(
-        ArgumentError("Maxwellian ionization bath requires one target for each birth pair"),
-    )
+    length(samples) == length(weights) ||
+        throw(ArgumentError("Maxwellian ionization bath requires one target for each birth pair"))
     Q = _exact_rational
     z = zero(_IonizingESQ)
     weight = energy = z

@@ -1029,8 +1029,17 @@ function ImplicitYeeEMPICStepper(
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
-    config =
-        _pyee_configuration(g, shape, speed, scalars, controls, constraints, mode, limit, background)
+    config = _pyee_configuration(
+        g,
+        shape,
+        speed,
+        scalars,
+        controls,
+        constraints,
+        mode,
+        limit,
+        background,
+    )
     st = ImplicitYeeEMPICStepper(
         g,
         shape,

@@ -53,17 +53,14 @@ function bath_state(st, species)
         packet,
         (
             rng = rand(copy(packet.rng), UInt64, 8),
-            bath_batch_rng_before = before === nothing ? nothing :
-                                    rand(copy(before), UInt64, 8),
+            bath_batch_rng_before = before === nothing ? nothing : rand(copy(before), UInt64, 8),
         ),
     )
 end
 
 same_particles(a, b) = all(
-    k -> isequal(
-        (a[k].x, a[k].v, a[k].weight, a[k].id),
-        (b[k].x, b[k].v, b[k].weight, b[k].id),
-    ),
+    k ->
+        isequal((a[k].x, a[k].v, a[k].weight, a[k].id), (b[k].x, b[k].v, b[k].weight, b[k].id)),
     1:2,
 )
 
@@ -105,18 +102,14 @@ end
         neutral_inventory = 0.0,
         neutral_thermal_energy = 1.0,
     )
-    @test_throws ArgumentError(
-        "a Maxwellian ionization bath requires its own reaction source",
-    ) IonizingElectrostaticPIC(
+    @test_throws ArgumentError("a Maxwellian ionization bath requires its own reaction source") IonizingElectrostaticPIC(
         g,
         species;
         base...,
         neutral_thermal_energy = 1.0,
         neutral_streams = ((fraction = 1, velocity = (0.5, 0.0, 0.0)),),
     )
-    @test_throws ArgumentError(
-        "a Maxwellian ionization bath requires its own reaction source",
-    ) IonizingElectrostaticPIC(
+    @test_throws ArgumentError("a Maxwellian ionization bath requires its own reaction source") IonizingElectrostaticPIC(
         g,
         species;
         base...,
@@ -225,8 +218,7 @@ end
     @test 0 < remaining.thermal_energy < 96
     @test d.neutral_bath.last.debit ==
           (mass = δ, energy = δ * sum(abs2, u) / 2, momentum = map(c -> δ * c, u))
-    @test d.neutral_bath.last.bath_work ==
-          sum(c -> u[c] * d.last_ionization.recoil[c], 1:3)
+    @test d.neutral_bath.last.bath_work == sum(c -> u[c] * d.last_ionization.recoil[c], 1:3)
     witness = only(st.thermal_bath.witnesses)
     @test witness.primary_id == species[1].id[1] && witness.incoming[1] != species[1].v[1][1]
 end

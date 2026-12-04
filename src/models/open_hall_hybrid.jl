@@ -312,7 +312,8 @@ _open_hall_has_prescribed_heat(bath) = any(_open_hall_prescribed_heat, bath.face
 _open_hall_has_affine_heat(::Nothing) = false
 _open_hall_has_affine_heat(bath::_OpenHallElectronBath) = any(_open_hall_affine_heat, bath.faces)
 _open_hall_has_relaxing_bath(::Nothing) = false
-_open_hall_has_relaxing_bath(bath::_OpenHallElectronBath) = any(_open_hall_relaxing_bath, bath.faces)
+_open_hall_has_relaxing_bath(bath::_OpenHallElectronBath) =
+    any(_open_hall_relaxing_bath, bath.faces)
 _open_hall_has_timed_heat(::Nothing) = false
 _open_hall_has_timed_heat(bath::_OpenHallElectronBath) = any(_open_hall_timed_heat, bath.faces)
 _open_hall_has_robin_heat(::Nothing) = false

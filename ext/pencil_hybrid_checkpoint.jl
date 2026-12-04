@@ -178,8 +178,7 @@ function _pencil_hybrid_checkpoint_common(
             record.electron_thermal,
             record.step;
             history_type,
-            active = hasproperty(expected, :directional_gain) ?
-                     !iszero(expected.directional_gain) :
+            active = hasproperty(expected, :directional_gain) ? !iszero(expected.directional_gain) :
                      hasproperty(expected, :κ) && !iszero(expected.κ),
             resistive = transport && !iszero(expected.grid_resistivity),
         )

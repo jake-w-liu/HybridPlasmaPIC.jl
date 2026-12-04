@@ -203,10 +203,8 @@ end
     fine = [first(address) == 1 for address in mesh.addresses]
     touches(link, i) = link.left == i || link.right == i
     interior = [
-        i for i in eachindex(V) if !fine[i] && all(
-            link -> !touches(link, i) || !(fine[link.left] || fine[link.right]),
-            tiny_links,
-        )
+        i for i in eachindex(V) if !fine[i] &&
+        all(link -> !touches(link, i) || !(fine[link.left] || fine[link.right]), tiny_links)
     ]
     @test length(interior) == 20
     for i in interior
@@ -304,13 +302,8 @@ end
     refinements = Tuple((0, (i, j, k)) for i = 1:3 for j = 1:3 for k = 1:3)
     uniform_fine = _ayhs_mesh(refinements)
     @test all(address -> first(address) == 1, uniform_fine.addresses)
-    fine_level = HybridPlasmaPIC._ayhym_heat_diffusion(
-        uniform_fine,
-        1 // 32,
-        1,
-        nothing;
-        substeps = level,
-    )
+    fine_level =
+        HybridPlasmaPIC._ayhym_heat_diffusion(uniform_fine, 1 // 32, 1, nothing; substeps = level)
     @test fine_level.substeps.counts == fill(1, length(uniform_fine.addresses))
 end
 

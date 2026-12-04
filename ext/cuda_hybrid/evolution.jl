@@ -364,7 +364,8 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 st.primed || _ch_euler_stage!(st, w, w.v, w.v, st.factors[s], Val(:prime), h)
                 hk = st.factors[s].qm * kick / 2
                 scales = _ch_scales(st, w, w.v, hk, Val(:boris))
-                admitted, vbound = _CH._boris_batch_admission(hk, st.factors[s], kick, scales...)
+                admitted, vbound =
+                    _CH._boris_batch_admission(hk, st.factors[s], kick, scales...)
                 xmax = isempty(ps.x[1]) ? 0.0 : maximum(abs, ps.x[1])
                 admitted && _CH._coordinate_batch_certified(xmax, h, vbound) || throw(
                     ArgumentError("CUDA hybrid Boris/drift needs unavailable native completion"),

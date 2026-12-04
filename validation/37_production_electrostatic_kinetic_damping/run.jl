@@ -192,8 +192,7 @@ function _eskd_write_references(dir, references)
                 imag(moment.xi),
                 real(moment.u),
                 imag(moment.u),
-            ) for ref in ordered for
-            (direction, pole) in ((1, ref.forward), (-1, ref.backward)) for
+            ) for ref in ordered for (direction, pole) in ((1, ref.forward), (-1, ref.backward)) for
             (species, moment) in zip(ref.plasma, pole.moments)
         ),
     )
@@ -256,10 +255,8 @@ function _eskd_measure!(metrics, label, profile, history, fit, reference, path)
     relative("gamma", f.gamma, gref, family.damping_relative)
     signed = Int(profile.direction * f.omega > 0 && f.gamma < 0)
     _eskd_metric!(metrics, label, "signed_damped_branch", signed, 1, 1 - signed, 0, path)
-    for (name, observed, limit) in (
-        ("periods", f.periods, g.periods),
-        ("signal_floor", heldout.signal_floor, g.signal_floor),
-    )
+    for (name, observed, limit) in
+        (("periods", f.periods, g.periods), ("signal_floor", heldout.signal_floor, g.signal_floor))
         _eskd_metric!(
             metrics,
             label,

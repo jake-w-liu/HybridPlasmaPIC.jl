@@ -248,7 +248,8 @@ function _implicit_hybrid_model(model::HybridModel, ::Type{T}) where {T}
             ),
         )
     end
-    iszero(model.ηH) && iszero(model.de2) &&
+    iszero(model.ηH) &&
+        iszero(model.de2) &&
         (model.closure isa TransportElectrons || iszero(model.η)) || throw(
         ArgumentError("implicit hybrid requires etaH = de2 = 0 and TransportElectrons for eta > 0"),
     )
@@ -293,7 +294,9 @@ _implicit_hybrid_preconditioned(w::_ImplicitHybridWorkspace) =
 function _implicit_hybrid_subcycles(value)
     value isa Integer && !(value isa Bool) && 1 <= value <= typemax(Int) && ispow2(Int(value)) ||
         throw(
-            ArgumentError("implicit hybrid subcycles must be a positive power-of-two Int-sized integer"),
+            ArgumentError(
+                "implicit hybrid subcycles must be a positive power-of-two Int-sized integer",
+            ),
         )
     return Int(value)
 end
@@ -530,8 +533,9 @@ end
 function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where {D,T}
     r === nothing && return nothing
     solver = if st.model.closure isa _ImplicitHybridPressureClosure
-        report_type = st.model.closure isa TransportElectrons ?
-                      _ImplicitHybridTransportReport{T} : _ImplicitHybridEvolvingReport{T}
+        report_type =
+            st.model.closure isa TransportElectrons ? _ImplicitHybridTransportReport{T} :
+            _ImplicitHybridEvolvingReport{T}
         r isa report_type ||
             throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
         isequal(r.pressure.gamma, T(st.model.closure.γ)) &&
@@ -735,9 +739,11 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     end
     # Every particle owns one velocity unknown and one gather slot per substep.
     slots = Base.checked_mul(old_count, st.subcycles)
-    size(w.pressure_rate) == (st.model.closure isa _ImplicitHybridPressureClosure ? g.n : ntuple(_ -> 0, D)) ||
+    size(w.pressure_rate) ==
+    (st.model.closure isa _ImplicitHybridPressureClosure ? g.n : ntuple(_ -> 0, D)) ||
         throw(DimensionMismatch("implicit hybrid pressure-rate storage differs"))
-    n == _implicit_hybrid_dimension(g, slots, st.model.closure isa _ImplicitHybridPressureClosure) &&
+    n ==
+    _implicit_hybrid_dimension(g, slots, st.model.closure isa _ImplicitHybridPressureClosure) &&
         all(a -> length(a) == slots, (w.Ep..., w.Bp...)) ||
         throw(DimensionMismatch("implicit hybrid particle work dimensions differ"))
     # Writers, cached bindings and particle containers are separate roles even
@@ -829,7 +835,8 @@ function _implicit_hybrid_boundary(st::ImplicitHybridStepper{D,T}) where {D,T}
         st.fields.floor_count[] == 0 || throw(
         ArgumentError("implicit hybrid public fields must be finite with inactive density floor"),
     )
-    st.model.closure isa _ImplicitHybridPressureClosure && _validate_evolving_pressure(st.fields.pe, st.g)
+    st.model.closure isa _ImplicitHybridPressureClosure &&
+        _validate_evolving_pressure(st.fields.pe, st.g)
     return nothing
 end
 
@@ -998,10 +1005,9 @@ function ImplicitHybridStepper(
     subcycles = 1,
 ) where {D,T}
     _implicit_hybrid_mode(T)
-    preconditioner isa Symbol && preconditioner in (:identity, :hall, :hall_advection) ||
-        throw(
-            ArgumentError("implicit hybrid preconditioner must be :identity, :hall or :hall_advection"),
-        )
+    preconditioner isa Symbol && preconditioner in (:identity, :hall, :hall_advection) || throw(
+        ArgumentError("implicit hybrid preconditioner must be :identity, :hall or :hall_advection"),
+    )
     N = _implicit_hybrid_subcycles(subcycles)
     _implicit_hybrid_model(model, T)
     species isa Vector{<:ParticleSet{D,T}} &&
@@ -1160,8 +1166,7 @@ function _implicit_hybrid_substep!(
         start = k == 1 ? old.x[d][p] : chain.x[d][p]
         lifted = _coordinate_eval(Val(true), start, mid.v[d][p], dtau / 2)
         endpoint_lift = _coordinate_eval(Val(true), start, mid.v[d][p], dtau)
-        isfinite(lifted) && isfinite(endpoint_lift) ||
-            throw(_ImplicitHybridTrialError(:lift_range))
+        isfinite(lifted) && isfinite(endpoint_lift) || throw(_ImplicitHybridTrialError(:lift_range))
         mid.x[d][p] = _periodic_coordinate(lifted, zero(T), g.L[d], g.L[d])
         chain.x[d][p] = _periodic_coordinate(endpoint_lift, zero(T), g.L[d], g.L[d])
     end
@@ -1517,7 +1522,8 @@ function _implicit_hybrid_stage!(st::ImplicitHybridStepper{D,T}, species, h::T) 
     w.velocity_residual = zero(T)
     w.magnetic_residual = zero(T)
     w.pressure_residual = zero(T)
-    st.model.closure isa _ImplicitHybridPressureClosure && (w.exact_pressure_residual = zero(Rational{BigInt}))
+    st.model.closure isa _ImplicitHybridPressureClosure &&
+        (w.exact_pressure_residual = zero(Rational{BigInt}))
     w.newton_iterations = 0
     w.linear_iterations = 0
     w.residual_evaluations = 0
@@ -1698,10 +1704,12 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     continuity_defect = _from_exact(T, continuity_exact)
     finite_energy = isfinite(before) && isfinite(after)
     transport = st.model.closure isa TransportElectrons
-    joule_work = w.ion_electric === nothing ? zero(Rational{BigInt}) :
-                 Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
-    defect = finite_energy ?
-             _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work) : nothing
+    joule_work =
+        w.ion_electric === nothing ? zero(Rational{BigInt}) :
+        Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
+    defect =
+        finite_energy ? _from_exact(T, Q(after) - Q(before) + pressure_work_exact - joule_work) :
+        nothing
     report = ImplicitHybridSolveReport{T}(
         step,
         time,
@@ -1786,7 +1794,8 @@ function init!(st::ImplicitHybridStepper{D,T}, species::AbstractVector) where {D
         _implicit_hybrid_binding(st, species)
         all(a -> all(isfinite, a), st.fields.B) ||
             throw(ArgumentError("implicit hybrid initial magnetic field must be finite"))
-        st.model.closure isa _ImplicitHybridPressureClosure && _validate_evolving_pressure(st.fields.pe, st.g)
+        st.model.closure isa _ImplicitHybridPressureClosure &&
+            _validate_evolving_pressure(st.fields.pe, st.g)
         _implicit_hybrid_stage!(st, species, zero(T))
         w = st.work
         for ps in w.endpoint_species, d = 1:D, p in eachindex(ps.weight)

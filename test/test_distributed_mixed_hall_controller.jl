@@ -132,11 +132,8 @@ end
     # Level-0 discrepancy from the public fixed-moment advance.
     op, physics, probe = _mhc_model(comm; max_levels = 0, field_rtol = 0.5)
     start = mixed_hall_pic_state(probe)
-    work = distributed_mixed_hall_step_workspace(
-        op;
-        targets = _MHC_TARGETS,
-        sat_speeds = _MHC_SPEEDS,
-    )
+    work =
+        distributed_mixed_hall_step_workspace(op; targets = _MHC_TARGETS, sat_speeds = _MHC_SPEEDS)
     B0, n0, ui0 = _mhc_copy(op, start.fields.B), start.fields.n, start.fields.ui
     vector() = ntuple(_ -> distributed_field(op), 3)
     coarse, half, fine = vector(), vector(), vector()
@@ -152,10 +149,7 @@ end
     end
     discrepancy = _mhc_global_max_difference(coarse, fine, comm)
     @test discrepancy > 0
-    local_scale = maximum(
-        c -> max(maximum(abs, parent(B0[c])), maximum(abs, parent(fine[c]))),
-        1:3,
-    )
+    local_scale = maximum(c -> max(maximum(abs, parent(B0[c])), maximum(abs, parent(fine[c]))), 1:3)
     scale = MPI.Allreduce(local_scale, MPI.MAX, comm)
 
     @testset "Level 0 accepts the public fine pair" begin
@@ -195,7 +189,8 @@ end
     end
 
     @testset "Tolerance below the discrepancy accepts level 1" begin
-        _, _, below = _mhc_model(comm; max_levels = 1, field_rtol = 0.0, field_atol = discrepancy / 2)
+        _, _, below =
+            _mhc_model(comm; max_levels = 1, field_rtol = 0.0, field_atol = discrepancy / 2)
         step!(below, h)
         state = mixed_hall_pic_state(below)
         report = state.report.field

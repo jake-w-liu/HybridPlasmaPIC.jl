@@ -179,8 +179,11 @@ function _qni_friction(rates, moments, electron, mass)
                 du = velocity[c]
                 force[c][i] -= coefficient * own.density[i] * du[i]
                 current_rate[c][i] +=
-                    coefficient *
-                    (own.diagonal[i] * du[i] + own.edge[left] * du[left] + own.edge[i] * du[right])
+                    coefficient * (
+                        own.diagonal[i] * du[i] +
+                        own.edge[left] * du[left] +
+                        own.edge[i] * du[right]
+                    )
             end
         end
         (; coefficient, velocity)
@@ -410,8 +413,7 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
             end
         end
         for i in eachindex(flow)
-            electron_work +=
-                sum(c -> fields.electron_velocity[c][i] * friction.force[c][i], 1:3)
+            electron_work += sum(c -> fields.electron_velocity[c][i] * friction.force[c][i], 1:3)
         end
         electron_work *= dx
     end

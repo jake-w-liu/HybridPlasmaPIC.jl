@@ -132,8 +132,10 @@ end
     @test ext._ch_host_state(payload(ext, cic; schema = 3, last = H / 2, time = 1.5H), cic) ===
           nothing
     @test isequal(payload(ext, cic; schema = 3, last = H / 2, time = 1.5H).velocity_offset, -H / 4)
-    @test ext._ch_host_state(payload(ext, cic; schema = 3, last = 0.0, time = 0.0, step = 0), cic) ===
-          nothing
+    @test ext._ch_host_state(
+        payload(ext, cic; schema = 3, last = 0.0, time = 0.0, step = 0),
+        cic,
+    ) === nothing
     @test ext._ch_host_state(payload(ext, tsc; schema = 4, last = 3H / 4, time = 2H), tsc) ===
           nothing
 

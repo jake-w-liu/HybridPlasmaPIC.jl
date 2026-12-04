@@ -132,11 +132,7 @@ function substep_oracle(v0, charge_mass, ns, B0, h, N)
         shift = [tau * N * mean_velocity(s)[1] for s in eachindex(chains)]
         u1 = ntuple(c -> sum(weights[s] * v1[s][c] for s in eachindex(chains)) / nbar, 3)
         E1 = .-cross3(u1, B)
-        return (
-            [Float64.(v) for v in v1],
-            Float64.(mod.(shift, 1)),
-            Float64.(E1),
-        )
+        return ([Float64.(v) for v in v1], Float64.(mod.(shift, 1)), Float64.(E1))
     end
 end
 
@@ -156,7 +152,10 @@ end
                 step!(st, species, T(1 / 128))
             end
             @test explicit.step[] == 2
-            @test isequal(snapshot(explicit, explicit_species), snapshot(reference, reference_species))
+            @test isequal(
+                snapshot(explicit, explicit_species),
+                snapshot(reference, reference_species),
+            )
             a = H._implicit_hybrid_configuration(explicit)
             b = H._implicit_hybrid_configuration(reference)
             @test typeof(a) === typeof(b) && isequal(a, b)
@@ -336,7 +335,11 @@ end
                 @test deserialize(single_path).schema === schema - 9
                 subcycled, subcycled_species = make(; subcycles = 2)
                 before = snapshot(subcycled, subcycled_species)
-                @test_throws ArgumentError load_checkpoint!(subcycled, subcycled_species, single_path)
+                @test_throws ArgumentError load_checkpoint!(
+                    subcycled,
+                    subcycled_species,
+                    single_path,
+                )
                 @test isequal(snapshot(subcycled, subcycled_species), before)
             end
         end

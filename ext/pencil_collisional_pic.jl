@@ -397,13 +397,7 @@ function _pencil_collision_incoming_configuration(st, inner, logs, rng)
     return nothing
 end
 
-function _pencil_collision_validate_elapsed(
-    st,
-    elapsed,
-    time::T,
-    count,
-    interval,
-) where {T}
+function _pencil_collision_validate_elapsed(st, elapsed, time::T, count, interval) where {T}
     Q = HybridPlasmaPIC._exact_rational
     elapsed isa Rational{BigInt} &&
         0 < denominator(elapsed) <= denominator(Q(nextfloat(zero(T)))) &&

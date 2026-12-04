@@ -186,7 +186,8 @@ function _dcp_restore_remapped!(st, base, manifest, saved_layout)
         saved = _dcp_stage(st, "changed-layout checkpoint shard validation") do
             rank = _dcp_restart_rank(st.rank, round, quotient, remainder)
             rank === nothing && return nothing
-            shard = _dcp_read_shard(base, manifest, rank, _dcp_layout_bounds(saved_layout, rank))
+            shard =
+                _dcp_read_shard(base, manifest, rank, _dcp_layout_bounds(saved_layout, rank))
             for (i, p) in enumerate(shard.species)
                 original_counts[i] += length(p.weight)
             end

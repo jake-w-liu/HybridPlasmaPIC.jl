@@ -489,11 +489,7 @@ function _yp_stage!(
             terms = ntuple(2) do slot
                 axis = slot == 1 ? ja : jb
                 if axis > D
-                    return (
-                        flux = zero(_YeeLayerQ),
-                        correction = zero(_YeeLayerQ),
-                        after = nothing,
-                    )
+                    return (flux = zero(_YeeLayerQ), correction = zero(_YeeLayerQ), after = nothing)
                 end
                 source_component = slot == 1 ? jb : ja
                 derivative =

@@ -558,9 +558,8 @@ end
 function _mixed_pencil_compose_advance(a, b)
     keys(a) == keys(b) ||
         throw(ArgumentError("mixed Hall controller receipts must share their active channels"))
-    a.magnetic_energy_after == b.magnetic_energy_before || throw(
-        ArgumentError("mixed Hall controller magnetic receipts are not consecutive"),
-    )
+    a.magnetic_energy_after == b.magnetic_energy_before ||
+        throw(ArgumentError("mixed Hall controller magnetic receipts are not consecutive"))
     report = (
         dt = a.dt,
         magnetic_energy_before = a.magnetic_energy_before,
@@ -570,9 +569,8 @@ function _mixed_pencil_compose_advance(a, b)
     )
     haskey(a, :thermal) || return report
     x, y = a.thermal, b.thermal
-    keys(x) == keys(y) && x.energy_after == y.energy_before || throw(
-        ArgumentError("mixed Hall controller thermal receipts are not consecutive"),
-    )
+    keys(x) == keys(y) && x.energy_after == y.energy_before ||
+        throw(ArgumentError("mixed Hall controller thermal receipts are not consecutive"))
     thermal = (
         energy_before = x.energy_before,
         energy_after = y.energy_after,
@@ -583,9 +581,8 @@ function _mixed_pencil_compose_advance(a, b)
         thermal = merge(thermal, (; conduction))
     end
     if haskey(x, :boundary_heat)
-        keys(x.boundary_heat) == keys(y.boundary_heat) || throw(
-            ArgumentError("mixed Hall controller boundary heat receipts differ in policy"),
-        )
+        keys(x.boundary_heat) == keys(y.boundary_heat) ||
+            throw(ArgumentError("mixed Hall controller boundary heat receipts differ in policy"))
         boundary_heat = map(_mixed_pencil_receipt_add, x.boundary_heat, y.boundary_heat)
         thermal = merge(thermal, (; boundary_heat))
     end
@@ -596,14 +593,12 @@ end
 function _mixed_pencil_validate_composed(report, thermal_work, h, op, source_time, count)
     HybridPlasmaPIC._open_hall_field_ledger_valid(report.field)
     faces = report.faces
-    report.magnetic_energy_after - report.magnetic_energy_before ==
-    report.field.delta_magnetic &&
+    report.magnetic_energy_after - report.magnetic_energy_before == report.field.delta_magnetic &&
         sum(faces.outward_poynting) == report.field.outward_poynting &&
         sum(faces.sat_work) == report.field.sat_work &&
         sum(faces.assembly_work) == report.field.assembly_work &&
-        map(-, faces.sat_work, faces.ideal_sat_work) == faces.sat_rounding_work || throw(
-        ArgumentError("mixed Hall controller magnetic receipt does not close"),
-    )
+        map(-, faces.sat_work, faces.ideal_sat_work) == faces.sat_rounding_work ||
+        throw(ArgumentError("mixed Hall controller magnetic receipt does not close"))
     haskey(report, :thermal) || return nothing
     thermal = report.thermal
     thermal.energy_after - thermal.energy_before == thermal.ledger.delta_energy ||
@@ -810,11 +805,8 @@ function _mixed_pencil_controlled_advance!(
                     pressure_error, pressure_tolerance = pressure_difference, limit
                 end
                 if pressure_difference > limit
-                    detail = (
-                        segment = segment,
-                        pressure_error = pressure_difference,
-                        tolerance = limit,
-                    )
+                    detail =
+                        (segment = segment, pressure_error = pressure_difference, tolerance = limit)
                     accepted = false
                     break
                 end

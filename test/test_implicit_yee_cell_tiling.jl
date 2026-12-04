@@ -53,10 +53,8 @@ end
 
 function _cell_tiling_pair(::Type{T}, positions, velocities) where {T}
     D = length(first(positions))
-    species = [
-        ParticleSet{D,T}(1; q = -one(T), m = one(T)),
-        ParticleSet{D,T}(1; q = one(T), m = one(T)),
-    ]
+    species =
+        [ParticleSet{D,T}(1; q = -one(T), m = one(T)), ParticleSet{D,T}(1; q = one(T), m = one(T))]
     for (s, ps) in enumerate(species)
         for d = 1:D
             ps.x[d][1] = positions[s][d]

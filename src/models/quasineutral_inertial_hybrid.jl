@@ -104,17 +104,19 @@ function _qni_collision_rates(rates, count, ::Type{T}) where {T}
     rates === nothing && return ntuple(_ -> zero(T), count)
     length(rates) == count ||
         throw(DimensionMismatch("quasineutral friction needs one rate per ion population"))
-    return Tuple(map(collect(rates)) do rate
-        rate isa Real || throw(ArgumentError("quasineutral collision rates must be real"))
-        isfinite(rate) && _stored_nonnegative(rate) ||
-            throw(ArgumentError("quasineutral collision rates must be finite and nonnegative"))
-        stored = _require_finite_nonnegative_real("quasineutral collision rate", rate, T)
-        _particle_stored_zero(stored) &&
-            !_particle_stored_zero(rate) &&
-            throw(ArgumentError("nonzero quasineutral collision rate must be representable"))
-        # A signed zero is stored as +0 so equal laws compare equal on restore.
-        _particle_stored_zero(stored) ? zero(T) : stored
-    end)
+    return Tuple(
+        map(collect(rates)) do rate
+            rate isa Real || throw(ArgumentError("quasineutral collision rates must be real"))
+            isfinite(rate) && _stored_nonnegative(rate) ||
+                throw(ArgumentError("quasineutral collision rates must be finite and nonnegative"))
+            stored = _require_finite_nonnegative_real("quasineutral collision rate", rate, T)
+            _particle_stored_zero(stored) &&
+                !_particle_stored_zero(rate) &&
+                throw(ArgumentError("nonzero quasineutral collision rate must be representable"))
+            # A signed zero is stored as +0 so equal laws compare equal on restore.
+            _particle_stored_zero(stored) ? zero(T) : stored
+        end,
+    )
 end
 
 _qni_frictional(model::QuasineutralInertialHybrid) = any(r -> !iszero(r), model.collision_rates)

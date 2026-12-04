@@ -82,8 +82,7 @@ _eskd_branch_label(family, mode, ion_mass, direction) =
     _eskd_plasma_label(family, mode, ion_mass) * "_sign$(direction)"
 
 _eskd_label(p) =
-    _eskd_branch_label(p.family, p.mode, p.ion_mass, p.direction) *
-    "_seed$(p.seed)_$(p.refinement)"
+    _eskd_branch_label(p.family, p.mode, p.ion_mass, p.direction) * "_seed$(p.seed)_$(p.refinement)"
 
 # Integer step counts carry the clock; the collection state has no time field.
 function _eskd_clock(profile)

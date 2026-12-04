@@ -1308,8 +1308,9 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
         )
     end
     if schedule.endpoint_coulomb
-        es isa EMPIC && !es.relativistic && radiation === nothing ||
-            throw(ArgumentError("endpoint Coulomb requires nonrelativistic EMPIC without radiation"))
+        es isa EMPIC && !es.relativistic && radiation === nothing || throw(
+            ArgumentError("endpoint Coulomb requires nonrelativistic EMPIC without radiation"),
+        )
     end
     es.shape isa Union{CIC,TSC} || throw(ArgumentError("coupled error control admits CIC/TSC only"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T)) ||
@@ -2171,8 +2172,11 @@ function _empic_coupled_step!(
             # duration without another field-time interval or source row.
             _collisional_empic_coupled_candidate!(endpoint, work.staged, duration)
             previous = _ec_coulomb_total(original.coulomb)
-            transfer =
-                _ec_endpoint_coulomb_transfer(last(intervals).high.species, work.staged, work.mobile)
+            transfer = _ec_endpoint_coulomb_transfer(
+                last(intervals).high.species,
+                work.staged,
+                work.mobile,
+            )
             coulomb =
                 (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
         end
@@ -2704,7 +2708,7 @@ function _ec_report_check(
             throw(ArgumentError("coupled report ending particles differ"))
     else
         coulomb.last ==
-            _ec_endpoint_coulomb_transfer(previous_high.species, species, es.collection.mobile) ||
+        _ec_endpoint_coulomb_transfer(previous_high.species, species, es.collection.mobile) ||
             throw(ArgumentError("coupled endpoint Coulomb represented transfer differs"))
     end
     expected_cost = _ec_cost_add(_ec_cost_add(r.admission_costs, r.verification_costs), trial_cost)

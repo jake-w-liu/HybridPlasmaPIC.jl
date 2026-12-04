@@ -83,9 +83,8 @@ function _ionizing_es_replay_maxwell_batch(
             throw(ArgumentError("Maxwellian ionization selected primaries differ from RNG replay"))
         selected && push!(rows, p)
     end
-    length(rows) == length(witnesses) && isequal(batch.samples, last_targets) || throw(
-        ArgumentError("Maxwellian ionization sampled targets differ from the batch replay"),
-    )
+    length(rows) == length(witnesses) && isequal(batch.samples, last_targets) ||
+        throw(ArgumentError("Maxwellian ionization sampled targets differ from the batch replay"))
     all(k -> isequal(getfield(replay, k), getfield(s.rng, k)), fieldnames(typeof(replay))) ||
         throw(ArgumentError("Maxwellian ionization final RNG differs from the batch replay"))
     z = zero(_IonizingESQ)

@@ -60,11 +60,7 @@ end
         mesh = CartesianAMRHierarchy((2, 2), (T(4), T(4)); periodic = true)
         tracers = ParticleSet{2,T}(3; q = T(1), m = T(2))
         x0 = ((T(0.5), T(3.75), T(2)), (T(0.75), T(1.25), T(3.5)))
-        v0 = (
-            (T(3), T(-5), T(0.25)),
-            (T(0.25), T(-0.5), zero(T)),
-            (T(0.125), zero(T), T(-0.375)),
-        )
+        v0 = ((T(3), T(-5), T(0.25)), (T(0.25), T(-0.5), zero(T)), (T(0.125), zero(T), T(-0.375)))
         for p = 1:3
             tracers.x[1][p], tracers.x[2][p] = x0[1][p], x0[2][p]
             for c = 1:3
@@ -189,19 +185,11 @@ end
 
         # A retained empty epoch restores and re-derives its last path work.
         other = _harmonic_amr_pair(T; shift = T(0.25))
-        destination = AdaptiveCompositeElectrostaticPIC(
-            fine,
-            other;
-            clouds,
-            rtol,
-            harmonic_field = field,
-        )
+        destination =
+            AdaptiveCompositeElectrostaticPIC(fine, other; clouds, rtol, harmonic_field = field)
         init!(destination, other)
         H._restore_checkpoint_state!(destination, other, empty_epoch)
-        @test isequal(
-            _harmonic_amr_snapshot(destination, other),
-            _harmonic_amr_value(empty_epoch),
-        )
+        @test isequal(_harmonic_amr_snapshot(destination, other), _harmonic_amr_value(empty_epoch))
         restored = composite_electrostatic_diagnostics(destination, other)
         @test restored.harmonic.last_work == empty_work[1]
         @test restored.harmonic.cumulative_work == empty_work[2]

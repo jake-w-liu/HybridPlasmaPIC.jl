@@ -362,9 +362,8 @@ function _ye_tangential_restitution(value, ::Type{T}) where {T}
             "partial tangential restitution must remain distinct from one at grid precision",
         ),
     )
-    iszero(value) == iszero(stored) || throw(
-        ArgumentError("nonzero tangential restitution must remain nonzero at grid precision"),
-    )
+    iszero(value) == iszero(stored) ||
+        throw(ArgumentError("nonzero tangential restitution must remain nonzero at grid precision"))
     return stored
 end
 

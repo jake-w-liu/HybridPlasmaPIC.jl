@@ -173,11 +173,7 @@ end
         @test_throws ArgumentError make(; split = :coulomb_field_coulomb)
         request = ElectronIonThermalExchange(; electron_mass = 1 / 1836, coulomb_log = 1.0)
         failure = try
-            make(;
-                variable_intervals = true,
-                split = :coulomb_field_coulomb,
-                electron_ion = request,
-            )
+            make(; variable_intervals = true, split = :coulomb_field_coulomb, electron_ion = request)
             nothing
         catch error
             error

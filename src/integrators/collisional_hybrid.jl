@@ -888,10 +888,7 @@ function _collisional_hybrid_receipts(st::CollisionalHybridStepper, ::Nothing)
     return (zero_work, zero_work, st.cumulative_work)
 end
 
-function _collisional_hybrid_receipts(
-    st::CollisionalHybridStepper,
-    initial::_CollisionalHybridWork,
-)
+function _collisional_hybrid_receipts(st::CollisionalHybridStepper, initial::_CollisionalHybridWork)
     endpoint = st.pending_endpoint_work
     endpoint === nothing &&
         throw(ArgumentError("two-sided collisional hybrid endpoint half did not run"))
