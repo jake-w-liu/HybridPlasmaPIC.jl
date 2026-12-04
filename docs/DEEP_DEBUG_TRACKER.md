@@ -107,8 +107,9 @@ compiler gates remain in effect.
 
 The repaired wall candidate passed 286 assertions on each Julia version,
 with 86 and 76 total findings and zero package-located findings. Its
-JuliaFormatter run produced an empty patch.
-[Repaired source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239755031).
+JuliaFormatter run produced an empty patch. Revision `454b7df2` carries
+that source into the complete 41-job qualification matrix.
+[Repaired source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Formatter](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239755031) · [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150).
 
 The later pressure-remesh candidate reported 89 and 79 total findings
 with one package-located report on each runtime. The compiler reported
@@ -467,8 +468,8 @@ The separate linked paper worktree was relocated intact into
 `.research-worktree-archive/`. The relocation is recorded in
 `workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
 HybridPlasmaPIC has one local branch, `main`. The qualification branch
-was retired after publication of `5d05412a`. The temporary source branch
-retains focused qualification for the next implementation batch.
+was retired after publication of `5d05412a`. GitHub retains the staged
+source branch and the full qualification branch for the next batch.
 The superseded qualifier `7b5a6695` was retired after all its jobs
 finished, and its exact tip remains archived. Three original annulus,
 orthotropic dielectric and radiating EMPIC worker checkouts were removed
