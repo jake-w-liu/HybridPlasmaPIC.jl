@@ -168,5 +168,5 @@ payload, so later matching-layout restores are bitwise again. The checkpoint
 schema is unchanged.
 
 `test/test_distributed_collisional_rank_streams.jl` covers this policy for
-collisional ES at 2, 4 and 8 ranks. No test yet exercises seeded ES/EM streams
+collisional ES at 2 and 4 ranks. No test yet exercises seeded ES/EM streams
 or seeded repartition.

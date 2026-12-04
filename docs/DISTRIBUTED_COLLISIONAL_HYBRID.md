@@ -92,7 +92,7 @@ run into a new checkpoint directory.
 ## Tests
 
 `test/test_distributed_collisional_hybrid.jl`, run by
-`test/test_distributed_models_extended.jl` at 2, 4 and 8 MPI ranks, checks the
+`test/test_distributed_models_extended.jl` at 2 and 4 MPI ranks, checks the
 schema-10 identity for the isothermal record and, for evolving and resistive
 transport closures, zero-log bitwise parity with the bare hybrid, an active
 step whose positions, B, pressure and thermal ledger match the bare step
