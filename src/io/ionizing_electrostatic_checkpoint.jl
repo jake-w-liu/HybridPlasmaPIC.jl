@@ -750,7 +750,8 @@ function _restore_checkpoint_state!(
     else
         history isa _IonizingESMaxwellReplay{T} ||
             throw(ArgumentError("invalid detached Maxwellian ionization bath checkpoint phase"))
-        history
+        # The parametric check above does not narrow a static-parameter type.
+        history::_IonizingESMaxwellReplay
     end
     stream_phase, product_phase = if product_stock === nothing
         history isa Union{Nothing,_IonizingESStreamHistory,_IonizingESMaxwellReplay{T}} ||
@@ -760,13 +761,14 @@ function _restore_checkpoint_state!(
         history isa _IonizingESProductReplay{T} &&
             snapshot.product_uses isa typeof(product_stock.uses) ||
             throw(ArgumentError("invalid detached neutral product checkpoint phase"))
+        replay = history::_IonizingESProductReplay
         nothing,
         (
             stock = product_stock,
-            available = history.available,
+            available = replay.available,
             uses = snapshot.product_uses,
-            last_bath_work = history.last_bath_work,
-            bath_work = history.bath_work,
+            last_bath_work = replay.last_bath_work,
+            bath_work = replay.bath_work,
         )
     end
     impact = st.impact_recoil

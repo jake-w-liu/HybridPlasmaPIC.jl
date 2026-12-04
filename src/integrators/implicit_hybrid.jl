@@ -533,15 +533,20 @@ end
 function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where {D,T}
     r === nothing && return nothing
     solver = if st.model.closure isa _ImplicitHybridPressureClosure
-        report_type =
-            st.model.closure isa TransportElectrons ? _ImplicitHybridTransportReport{T} :
-            _ImplicitHybridEvolvingReport{T}
-        r isa report_type ||
+        # Narrow with literal types so the field access below is inferable.
+        pressure_report = if st.model.closure isa TransportElectrons
+            r isa _ImplicitHybridTransportReport{T} ||
+                throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
+            r::_ImplicitHybridTransportReport{T}
+        else
+            r isa _ImplicitHybridEvolvingReport{T} ||
+                throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
+            r::_ImplicitHybridEvolvingReport{T}
+        end
+        isequal(pressure_report.pressure.gamma, T(st.model.closure.γ)) &&
+            (!iszero(st.model.η) || iszero(_implicit_hybrid_joule_work(pressure_report))) ||
             throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
-        isequal(r.pressure.gamma, T(st.model.closure.γ)) &&
-            (!iszero(st.model.η) || iszero(_implicit_hybrid_joule_work(r))) ||
-            throw(ArgumentError("implicit hybrid evolving report/model policy differs"))
-        r.solver
+        pressure_report.solver
     else
         r isa ImplicitHybridSolveReport{T} ||
             throw(ArgumentError("implicit hybrid isothermal report policy differs"))

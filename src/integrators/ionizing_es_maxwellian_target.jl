@@ -21,6 +21,31 @@ struct _IonizationMaxwellBatch{T,C}
     frames::Vector{NTuple{3,_IonizingESQ}}
     primaries::Vector{Int}
     incoming::Vector{NTuple{3,T}}
+    # Same signature as the default outer constructor, without the converting
+    # `{T,C}` constructor: every field is built with its exact type.
+    function _IonizationMaxwellBatch(
+        drift::NTuple{3,T},
+        thermal::T,
+        rate::_IonizingESQ,
+        threshold_speed_squared::_IonizingESQ,
+        cross_section::C,
+        samples::Vector{NTuple{3,T}},
+        frames::Vector{NTuple{3,_IonizingESQ}},
+        primaries::Vector{Int},
+        incoming::Vector{NTuple{3,T}},
+    ) where {T,C}
+        return new{T,C}(
+            drift,
+            thermal,
+            rate,
+            threshold_speed_squared,
+            cross_section,
+            samples,
+            frames,
+            primaries,
+            incoming,
+        )
+    end
 end
 
 mutable struct _IonizingESMaxwellBath{T}

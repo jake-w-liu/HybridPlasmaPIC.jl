@@ -283,11 +283,11 @@ end
         @test ledger.last_face_loss == ledger.total_face_loss == losses
         work = source_work(plain_opening, plain.fields.E, plain.last_impulse)
         @test ledger.last_work == ledger.total_work == work
-        @test O.rounded(layered.last_work, work)
+        @test O.rounded(layered.last_work[], work)
         U0, U1 = field_energy(opening...), field_energy(layered.fields.E, layered.fields.B)
         @test ledger.initial_energy == U0
         @test ledger.last_defect == ledger.total_defect == U1 - U0 + sum(losses) + work
-        @test O.rounded(layered.last_physical_energy_change, kinetic(ps) - K0 + U1 - U0)
+        @test O.rounded(layered.last_physical_energy_change[], kinetic(ps) - K0 + U1 - U0)
 
         diagnostics = yee_electromagnetic_diagnostics(layered, ps)
         @test diagnostics.conductive_layer.last_face_loss == losses
@@ -313,8 +313,8 @@ end
             loss = ledger.last_face_loss
             @test all(>=(0), loss)
             @test ledger.last_defect == U1 - U0 + sum(loss) + ledger.last_work
-            @test O.rounded(st.last_work, ledger.last_work)
-            @test O.rounded(st.last_physical_energy_change, K1 + U1 - K0 - U0)
+            @test O.rounded(st.last_work[], ledger.last_work)
+            @test O.rounded(st.last_physical_energy_change[], K1 + U1 - K0 - U0)
             faces = map(+, faces, loss)
             work += ledger.last_work
             defect += ledger.last_defect

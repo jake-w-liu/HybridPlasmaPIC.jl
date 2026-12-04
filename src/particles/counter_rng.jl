@@ -63,6 +63,9 @@ struct _CounterCellStream
     channel::UInt32
     cell::UInt32
     step::UInt32
+    # Typed constructor only: `_counter_cell_stream` admits every word first.
+    _CounterCellStream(key::NTuple{2,UInt32}, channel::UInt32, cell::UInt32, step::UInt32) =
+        new(key, channel, cell, step)
 end
 
 """

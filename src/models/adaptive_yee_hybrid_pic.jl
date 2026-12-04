@@ -157,6 +157,15 @@ struct _AYHYMHeatSubsteps
     link_counts::Vector{Int}
     leaf_groups::Vector{Pair{Int,Vector{Int}}}
     link_groups::Vector{Pair{Int,Vector{Int}}}
+    # Typed constructor only: `_ayhym_heat_substeps` builds every field exactly.
+    _AYHYMHeatSubsteps(
+        policy::_AYHYMHeatSubstepPolicy,
+        counts::Vector{Int},
+        ticks::Int,
+        link_counts::Vector{Int},
+        leaf_groups::Vector{Pair{Int,Vector{Int}}},
+        link_groups::Vector{Pair{Int,Vector{Int}}},
+    ) = new(policy, counts, ticks, link_counts, leaf_groups, link_groups)
 end
 
 struct _AYHYMHeatDiffusion{S<:_AYHYMHeatStencil}
@@ -713,12 +722,20 @@ function _ayhym_heat_diffusion(
     return _ayhym_build_heat_diffusion(mesh, dt, regions, diagonals, flux_cap; substeps)
 end
 
+# Subcycling needs a fixed face diffusivity; tensor, field-aligned and Spitzer
+# laws accept the keyword only to reject it with the constructor's message.
+_ayhym_require_no_substeps(::Nothing) = nothing
+_ayhym_require_no_substeps(::_AYHYMHeatSubstepPolicy) =
+    throw(ArgumentError("adaptive Yee diffusion substeps require a fixed face diffusivity"))
+
 function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3,T},
     dt,
     spec::NamedTuple,
-    cap,
+    cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 ) where {T}
+    _ayhym_require_no_substeps(substeps)
     if haskey(spec, :parallel_diffusivity)
         return _ayhym_aligned_heat_input(mesh, dt, spec, cap)
     elseif haskey(spec, :tensor) || haskey(spec, :displacement)
@@ -757,8 +774,10 @@ function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3,T},
     dt,
     law::_AYHYMHeatSpitzer{T},
-    flux_cap,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 ) where {T}
+    _ayhym_require_no_substeps(substeps)
     # The half-cell series conductance increases in each diffusivity. A face
     # with both leaves at the configured maximum gives its reachable bound.
     diagonal = _ayhym_heat_diagonal(law.maximum_diffusivity)
@@ -816,8 +835,10 @@ function _ayhym_heat_diffusion(
     mesh::CartesianAMRHierarchy{3},
     dt,
     law::_AYHYMAlignedHeatLaw,
-    flux_cap,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 )
+    _ayhym_require_no_substeps(substeps)
     periods = map(_exact_rational, mesh.L)
     distance = law.displacement
     0 < distance <= minimum(periods) / 2 || throw(
@@ -911,7 +932,14 @@ function _ayhym_tensor_heat_overlaps!(
     return nothing
 end
 
-function _ayhym_heat_diffusion(mesh::CartesianAMRHierarchy{3}, dt, law::_AYHYMHeatTensor, flux_cap)
+function _ayhym_heat_diffusion(
+    mesh::CartesianAMRHierarchy{3},
+    dt,
+    law::_AYHYMHeatTensor,
+    flux_cap;
+    substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
+)
+    _ayhym_require_no_substeps(substeps)
     periods = map(_exact_rational, mesh.L)
     0 < law.displacement <= minimum(periods) / 2 || throw(
         ArgumentError("adaptive Yee tensor heat displacement exceeds half the shortest period"),

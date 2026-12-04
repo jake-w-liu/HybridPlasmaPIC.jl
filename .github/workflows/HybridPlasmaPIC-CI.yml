@@ -199,14 +199,6 @@ jobs:
           julia --project=. tools/ci_distributed_fft.jl models \
             "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models.log
-      - name: Run extended physical-pencil model lifecycles
-        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 30 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl models-extended \
-            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-models-extended.log
       - name: Retain physical-pencil output
         if: always()
         uses: actions/upload-artifact@v7
@@ -215,6 +207,61 @@ jobs:
           path: |
             distributed-models-setup.log
             distributed-models.log
+          if-no-files-found: warn
+
+  distributed-models-extended:
+    # One MPI launch per lifecycle part, so each part gets its own time limit.
+    # Hosted runners oversubscribe 8 ranks; observed 1.12 8-rank parts take
+    # up to ~30 minutes (EMPIC fixed populations) before this split.
+    name: Physical-pencil ${{ matrix.part }} (${{ matrix.julia-label }}, ${{ matrix.ranks }}-rank)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        julia-version: ['1.12', '1']
+        ranks: [2, 4, 8]
+        part: [staggered, empic-fixed, collisional-hybrid, rank-streams, mixed-hall]
+        include:
+          - julia-version: '1.12'
+            julia-label: Julia 1.12
+            artifact-channel: minimum
+          - julia-version: '1'
+            julia-label: latest Julia
+            artifact-channel: latest
+    env:
+      MPI_RANKS: ${{ matrix.ranks }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.julia-version }}
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - name: Prepare physical-pencil environment
+        timeout-minutes: ${{ (matrix.julia-version == '1' || matrix.ranks == 8) && 30 || 20 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --project=. tools/ci_distributed_fft.jl prepare \
+            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
+            2>&1 | tee distributed-models-setup.log
+      - name: Run extended physical-pencil lifecycle part
+        timeout-minutes: ${{ matrix.ranks == 8 && 90 || 45 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --project=. tools/ci_distributed_fft.jl models-extended \
+            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" "${{ matrix.part }}" \
+            2>&1 | tee distributed-models-extended.log
+      - name: Retain physical-pencil output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: distributed-models-extended-${{ matrix.part }}-${{ matrix.artifact-channel }}-${{ matrix.ranks }}-ranks-${{ github.sha }}
+          path: |
+            distributed-models-setup.log
             distributed-models-extended.log
           if-no-files-found: warn
 

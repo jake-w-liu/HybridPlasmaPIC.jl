@@ -17,9 +17,8 @@ The plot environment needs PlotlySupply 1.8.0, DelimitedFiles and TOML (see
 refuses to overwrite an existing receipt or raw history. It is not in the
 default suite (`default = false`).
 
-Known issue: `_oblique_source_hashes` in [`run.jl`](run.jl) still hashes
-`docs/OBLIQUE_HALL_VALIDATION_PLAN.md`, which no longer exists, so the case
-stops with a file error before the first profile until that entry is removed.
+The receipt hashes every `src/` file, `Project.toml`, the shared validation
+helpers, the dispersion oracle and this README.
 
 The reference, initializer and sampler live in
 [`oblique_hall_history.jl`](../oblique_hall_history.jl); the eigenproblem comes

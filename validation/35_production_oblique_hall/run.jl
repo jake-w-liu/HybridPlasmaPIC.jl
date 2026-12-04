@@ -72,7 +72,9 @@ function _oblique_source_hashes()
             joinpath(@__DIR__, "..", "mode_history.jl"),
             joinpath(@__DIR__, "..", "oblique_hall_history.jl"),
             joinpath(@__DIR__, "..", "..", "test", "oracles", "hybrid_dispersion_oracle.jl"),
-            joinpath(@__DIR__, "..", "..", "docs", "OBLIQUE_HALL_VALIDATION_PLAN.md"),
+            # The case README holds the reference equations and acceptance rules
+            # (the separate validation plan was retired with the old handoff docs).
+            joinpath(@__DIR__, "README.md"),
         ],
     )
     return Dict(abspath(p) => bytes2hex(sha256(read(p))) for p in paths)
