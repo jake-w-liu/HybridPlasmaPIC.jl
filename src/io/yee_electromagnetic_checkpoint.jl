@@ -86,9 +86,9 @@ function _ye_checkpoint_boundary_policies(st)
         else
             :deterministic_thermal_inflow_grouped_drift_capture
         end
-        current = st.capture_newborns ?
-                  :grouped_opening_birth_and_complete_first_drift_with_capture :
-                  :grouped_opening_birth_and_segmented_live_path_and_death
+        current =
+            st.capture_newborns ? :grouped_opening_birth_and_complete_first_drift_with_capture :
+            :grouped_opening_birth_and_segmented_live_path_and_death
         return (:isolated_dynamic_free_plates, current, event)
     end
     if st._capture === nothing
