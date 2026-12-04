@@ -113,7 +113,8 @@ MPI checks remain open. [Hosted serial Open Hall checks](https://github.com/jake
 native pencil antennas stage constant-power reservoir replenishment.
 Adaptive Hall heat now stages periodic Cartesian tensor transport on
 exact leaf overlaps. These implementations have source review.
-Their direct runtime, replay and resource gates remain open.
+The existing antenna suite passed 42,077 assertions on each Julia runtime.
+Direct power, thermal and resource checks remain open. [Hosted antenna checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47228793768).
 [Open Hall heat](OPEN_HALL_THERMAL_BATH.md#affine-prescribed-heat-flux) · [Pencil reservoir](DISTRIBUTED_HYBRID_ANTENNA.md#constant-power-supply) · [Adaptive tensor heat](ADAPTIVE_YEE_HYBRID_PIC.md#constant-tensor-transport).
 The mixed-wall preflight reported 12 package-located checks on both
 runtimes for a possibly absent RNG captured by the axis loop. Minimum
@@ -128,6 +129,14 @@ PIC adds periodic TSC with the same stencil for charge and both force
 gathers. Both additions have source review. Actual-rank and NVIDIA runtime
 and restart qualification remain open.
 [Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
+The finite-mass impact source binds its exact CM threshold, Jacobi draws
+and latest birth phase in schema 15. The finite-mass Yee tensor source
+adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
+external heat binds the base-cell power profile through remesh.
+The quasineutral electric solver writes its eliminated tail into the
+result storage and still checks each original electric row. Hosted
+qualification and measured costs remain open.
+[Impact source](IONIZING_ELECTROSTATIC.md#finite-mass-impact-recoil) · [Yee tensor](YEE_COLD_ELECTRON_FLUID.md#magnetic-axis-pressure-relaxation) · [External heat](ADAPTIVE_YEE_HYBRID_PIC.md#prescribed-external-electron-heat).
 The following integration stages passive inner and outer annulus restitution
 with schemas 17–20. The wall records ideal normal kinetic loss and velocity
 rounding separately and replays the latest impacted Cartesian trajectories.
@@ -540,6 +549,8 @@ with their original revisions and reflogs pinned. The local receipts are
 `retired-native-hybrid-collision-worker-20261204.tsv`,
 `retired-equivalent-model-worktrees-20261204.jsonl` and
 `retired-reconciled-model-workers-20261204.tsv` under `workspace-cleanup/`.
+`retired-cuda-tsc-and-impact-recoil-workers-20261204.tsv` preserves the
+clean original snapshots for the same CUDA and finite-mass impact features.
 
 The final layout and green-main branch checks are tracked in
 the [workspace workflow](IMPLEMENTATION_WORKFLOW.md#workspace-consolidation).
