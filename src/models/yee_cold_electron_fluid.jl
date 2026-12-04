@@ -68,8 +68,9 @@ const _YeeElectronHeatHistory = @NamedTuple{
     cumulative_storage_energy::_YeeColdElectronQ,
 }
 
-struct _YeeElectronConduction{C,A}
+struct _YeeElectronConduction{C,A,F}
     coefficient::C
+    flux_cap::F
     before::A
     candidate_before::A
     history::Base.RefValue{_YeeElectronHeatHistory}
@@ -132,7 +133,9 @@ Use `ten_moment=true` independently of the scalar laws to evolve all six
 pressure components. Positive conductivity then diffuses the temperature tensor
 after conservative ten-moment transport. For field-aligned tensor heat, pass
 `electron_conductivity=(parallel=κ₁, perpendicular=κ₂, magnetic_scale=B₀)`
-with an optional positive `reference_temperature`. Seed the pressure components
+with an optional positive `reference_temperature`. A positive
+`electron_heat_flux_cap` bounds the full tensor flux for either conductivity.
+Seed the pressure components
 through `yee_electron_pressure_tensor(model)` before `init!`. An optional
 nonnegative `electron_isotropization_rate` relaxes that tensor toward isotropy.
 Set `electron_isotropization_rate=(coefficient=C, maximum_rate=νmax)` for a
@@ -188,6 +191,7 @@ function YeeColdElectronFluid(
     pressure_coefficient::Real = 0,
     adiabatic_index::Union{Nothing,Real} = nothing,
     electron_conductivity::Union{Real,NamedTuple} = 0,
+    electron_heat_flux_cap::Union{Nothing,Real} = nothing,
     ten_moment::Bool = false,
     electron_isotropization_rate::Union{Real,NamedTuple} = 0,
     electron_gyrotropization_rate::Union{Real,NamedTuple} = 0,
@@ -233,6 +237,15 @@ function YeeColdElectronFluid(
         !ten_moment &&
         throw(ArgumentError("field-aligned electron conductivity requires ten_moment=true"))
     conductivity = _yee_electron_conductivity(electron_conductivity, T)
+    flux_cap = if electron_heat_flux_cap === nothing
+        nothing
+    else
+        ten_moment && !_yee_conductivity_inactive(conductivity) ||
+            throw(ArgumentError("electron_heat_flux_cap requires ten-moment conduction"))
+        isfinite(electron_heat_flux_cap) && _stored_positive(electron_heat_flux_cap) ||
+            throw(ArgumentError("electron_heat_flux_cap must be finite and positive"))
+        _require_finite_positive_real("electron_heat_flux_cap", electron_heat_flux_cap, T)
+    end
     if ten_moment
         iszero(pressure) && iszero(γ) ||
             throw(ArgumentError("ten-moment electrons require their own tensor pressure law"))
@@ -254,6 +267,7 @@ function YeeColdElectronFluid(
         heat_state() = ten_moment ? ntuple(_ -> zeros(T, n), Val(6)) : zeros(T, n)
         _YeeElectronConduction(
             conductivity,
+            flux_cap,
             heat_state(),
             heat_state(),
             Ref(_yee_electron_initial_heat_history()),

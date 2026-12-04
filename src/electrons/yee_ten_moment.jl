@@ -633,16 +633,16 @@ _yee_conductivity_inactive(coefficient::Real) = _particle_stored_zero(coefficien
 _yee_conductivity_inactive(coefficient::NamedTuple) = _particle_stored_zero(coefficient.parallel)
 _yee_tensor_aligned_heat(work::_YeeElectronConduction) = work.coefficient isa NamedTuple
 
-function _yee_tensor_heat_parameters(conductivity::Real, _fields, density, h, dx)
+function _yee_tensor_heat_parameters(conductivity::Real, _fields, density, h, dx, flux_cap)
     # Match the scalar Fourier energy flux at isotropy, where tr(P) = 3p.
     coefficient = 2 * h * _exact_rational(conductivity) / (3dx)
-    2 * coefficient < dx * _exact_rational(minimum(density)) || throw(
+    flux_cap !== nothing || 2 * coefficient < dx * _exact_rational(minimum(density)) || throw(
         ArgumentError("tensor heat requires 4*dt*electron_conductivity < 3*dx^2*min(density)"),
     )
     return coefficient
 end
 
-function _yee_tensor_heat_parameters(spec::NamedTuple, fields, _density, h, dx)
+function _yee_tensor_heat_parameters(spec::NamedTuple, fields, _density, h, dx, _flux_cap)
     Q = _exact_rational
     factor = 2h / (3dx)
     parallel, perpendicular = factor * Q(spec.parallel), factor * Q(spec.perpendicular)
@@ -685,6 +685,26 @@ function _yee_tensor_face_coefficient(
     return coefficient
 end
 
+_yee_tensor_face_transfer(coefficient, left, right, ::Nothing, ::Type) =
+    (; coefficient, transfer = map((a, b) -> coefficient * (a - b), left, right))
+
+function _yee_tensor_face_transfer(
+    coefficient,
+    left,
+    right,
+    squared_limit::_YeeColdElectronQ,
+    ::Type{T},
+) where {T}
+    difference = map(-, left, right)
+    # The off-diagonal entries occur twice in the Frobenius norm.
+    norm_squared = sum(abs2, difference) +
+                   abs2(difference[4]) + abs2(difference[5]) + abs2(difference[6])
+    if coefficient^2 * norm_squared > squared_limit
+        coefficient = _scaled_positive_rational_root(T, squared_limit / norm_squared, RoundDown)
+    end
+    return (; coefficient, transfer = map(value -> coefficient * value, difference))
+end
+
 function _yee_tensor_heat_map!(
     visit,
     dest,
@@ -694,9 +714,13 @@ function _yee_tensor_heat_map!(
     h,
     dx,
     fields,
+    flux_cap,
     ::Type{T},
 ) where {T}
-    parameters = _yee_tensor_heat_parameters(conductivity, fields, density, h, dx)
+    parameters = _yee_tensor_heat_parameters(conductivity, fields, density, h, dx, flux_cap)
+    # Bound sqrt(3)/2 times the full pressure-flux norm. This also bounds
+    # half its absolute trace, the physical energy flux.
+    squared_limit = flux_cap === nothing ? nothing : (2h * _exact_rational(flux_cap))^2 / 3
     function row(i)
         pressure = _yee_tensor_exact(before, i)
         n = _exact_rational(density[i])
@@ -704,7 +728,7 @@ function _yee_tensor_heat_map!(
     end
     function face(i, left, right)
         coefficient = _yee_tensor_face_coefficient(parameters, fields, i, left, right, T)
-        return (; coefficient, transfer = map((a, b) -> coefficient * (a - b), left, right))
+        return _yee_tensor_face_transfer(coefficient, left, right, squared_limit, T)
     end
     count = length(density)
     first_row, last_row = row(1), row(count)
@@ -715,9 +739,9 @@ function _yee_tensor_heat_map!(
         right = i == count ? first_row : i == count - 1 ? last_row : row(i + 1)
         previous = current.pressure
         outgoing = i == count ? closing : face(i, current.temperature, right.temperature)
-        if parameters isa NamedTuple
+        if flux_cap !== nothing || parameters isa NamedTuple
             incoming.coefficient + outgoing.coefficient < dx * current.n || throw(
-                ArgumentError("field-aligned tensor heat exceeds its diffusion bound at node $i"),
+                ArgumentError("tensor heat exceeds its diffusion bound at node $i"),
             )
         end
         candidate =
@@ -757,6 +781,7 @@ function _yee_fluid_stage_heat!(
         h,
         dx,
         fields,
+        work.flux_cap,
         T,
     )
     return _yee_fluid_heat_receipt(work, storage), tensor.half
@@ -788,8 +813,18 @@ function _yee_fluid_validate_heat(
         throw(ArgumentError("ten-moment conductive history requires a finite positive timestep"))
     h, dx = _exact_rational(dt), _exact_rational(only(model.g.dx))
     replay = ntuple(_ -> Vector{T}(undef, length(density)), Val(6))
-    storage =
-        _yee_tensor_heat_map!(visit, replay, before, density, work.coefficient, h, dx, fields, T)
+    storage = _yee_tensor_heat_map!(
+        visit,
+        replay,
+        before,
+        density,
+        work.coefficient,
+        h,
+        dx,
+        fields,
+        work.flux_cap,
+        T,
+    )
     storage == history.last_storage_energy &&
         (step != 1 || storage == history.cumulative_storage_energy) ||
         throw(ArgumentError("ten-moment conductive storage differs from its face update"))
@@ -815,9 +850,9 @@ function _yee_fluid_heat_diagnostics(
     history = work.history[]
     count = only(model.g.n)
     face_energy = zeros(_YeeColdElectronQ, count)
-    aligned = _yee_tensor_aligned_heat(work)
-    face_pressure = aligned ? ntuple(_ -> zeros(_YeeColdElectronQ, count), Val(6)) : nothing
-    face_conductivity = aligned ? zeros(_YeeColdElectronQ, count) : nothing
+    detailed_faces = _yee_tensor_aligned_heat(work) || work.flux_cap !== nothing
+    face_pressure = detailed_faces ? ntuple(_ -> zeros(_YeeColdElectronQ, count), Val(6)) : nothing
+    face_conductivity = detailed_faces ? zeros(_YeeColdElectronQ, count) : nothing
     dt = model.last_dt[]
     duration = _exact_rational(dt)
     conductivity_scale =
@@ -845,7 +880,7 @@ function _yee_fluid_heat_diagnostics(
         face_conductivity === nothing || (face_conductivity[i] = conductivity_scale * coefficient)
     end
     report = merge(history, (last_face_energy = face_energy, last_duration = duration))
-    aligned || return report
+    detailed_faces || return report
     return merge(
         report,
         (last_face_pressure_transfer = face_pressure, last_face_conductivity = face_conductivity),

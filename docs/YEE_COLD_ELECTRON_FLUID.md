@@ -385,6 +385,24 @@ Schema 9 binds the conductivity tuple and replays the accepted heat
 stage and final half-kick with the saved magnetic field. Fixed and
 mobile ions use separate policy tags.
 
+### Bounded tensor heat flux
+
+Set `electron_heat_flux_cap` to a finite positive value with ten-moment
+conduction. Both scalar and field-aligned conductivity accept the cap. For
+face transfer `H` and accepted duration `h`, the bound is
+`sqrt(3) * norm(H, Frobenius)/(2h) ≤ electron_heat_flux_cap`. Half the
+absolute trace of `H/h` is the physical energy flux and satisfies the same
+bound. The limiting expression reduces to the absolute scalar energy flux
+for isotropic pressure and also bounds transfer between unequal tensors
+with equal trace.
+
+When the bound is active, the face lowers its one shared coefficient using
+a downward-rounded square root. All six components retain equal and
+opposite transfers across that face. The reduced coefficients must still
+pass the original positive-weight row condition with the represented
+density, followed by the stored positive-definiteness check. Diagnostics
+give the integrated tensor transfers and the effective face conductivities.
+
 ## Electron heat conduction
 
 Set `electron_conductivity=κ` with finite `κ>0` and an adiabatic index to
@@ -563,7 +581,9 @@ for fixed or mobile ions. Both verify the same opening and closing source
 operands, including the closing heat stage when present. Schema 13 binds
 both relaxation controls and replays their exact composition with those
 same operands, with distinct fixed- and mobile-ion tags. Setting one
-control to zero retains the existing schema for the other. The raw moments
+control to zero selects the policy for the other. Schema 14 binds the
+tensor flux cap and replays the same limited face transfers and closing
+source half-kick, with separate fixed- and mobile-ion tags. The raw moments
 and stage tensors are rebuilt for the next step.
 
 Runtime qualification remains open for anisotropic wave speeds, magnetic

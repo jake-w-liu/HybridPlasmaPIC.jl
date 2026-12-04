@@ -52,6 +52,12 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
         end
     end
     heat === nothing || (config = merge(config, (electron_conductivity = heat.coefficient,)))
+    if heat !== nothing && heat.flux_cap !== nothing
+        config = merge(
+            config,
+            (electron_heat_flux_cap = heat.flux_cap, tensor_heat_limiter = :frobenius_face_v1),
+        )
+    end
     ions = model._ions
     ions === nothing && return config
     return merge(config, (ion_cloud_width = ions.shape.half_width, species = ions.binding))
@@ -64,6 +70,11 @@ _yee_tensor_checkpoint_receipt(tensor) =
 function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
+        heat = model._conduction
+        if heat !== nothing && heat.flux_cap !== nothing
+            return model._ions === nothing ? (14, :periodic_limited_heat_ten_moment_yee_v14) :
+                   (14, :periodic_cloud_limited_heat_ten_moment_ions_v14)
+        end
         relaxation = tensor.pressure_relaxation
         if relaxation isa _YeeTenMomentCombinedRelaxation
             return model._ions === nothing ? (13, :periodic_combined_relaxing_ten_moment_yee_v13) :
