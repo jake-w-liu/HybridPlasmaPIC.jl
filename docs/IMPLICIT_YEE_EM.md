@@ -31,6 +31,23 @@ All geometries require Float32/64 nearest rounding with gradual underflow,
 ordinary Vector-backed ordered mobile populations, finite signed q, positive m,
 nonnegative weights and exact physical neutrality. Empty populations and typed
 empty collections support vacuum. Normalization is epsilon0=1, mu0=1/c².
+
+Set `background_charge` to a fixed signed charge density. A uniform scalar
+uses its original finite integer, rational or floating value. An ordinary
+array of the grid's precision and shape supplies one density per periodic
+nodal dual cell in the same order as the charge array. The stepper owns
+the supplied profile independently of the input array.
+
+Let `ΔV = prod(dx)`. The extensive background charge at node `i` is
+`ΔV * background_charge[i]`, with the same density at every node in the
+uniform case. The exact integral is `ΔV * sum(background_charge)` for the
+profile and `prod(L) * background_charge` for the scalar. Admission
+requires that integral and the exact sum of mobile `q*w` cancel. Both
+charge snapshots include the same background loads, so the fixed term
+cancels exactly in continuity. Gauss uses the full source. Only mobile
+markers enter the trajectory current and paired electric work.
+For an active background, diagnostics give `background_charge` and
+`mobile_charge` as separate exact totals.
 In 1D, both transverse polarizations evolve. Bx must be exactly constant and may be
 nonzero. Its stored entries, including signed zeros, copy unchanged.
 
@@ -322,6 +339,15 @@ kinematics use schema 4, and restore requires the matching kinematic policy.
 Three-dimensional checkpoints use schema 5 with a distinct tensor geometry and
 orbit policy. They store three-dimensional fields, currents, and exact charges.
 Schemas 1 through 4 retain their original dimensional and kinematic contracts.
+Without a background or with zero density everywhere, the original schemas
+1–5 apply. A nonzero fixed background uses schema 6 for nonrelativistic 1D,
+7 for relativistic 1D, 8 for 2D and 9 for 3D. The fixed policy stores the
+uniform density as exact numerator and denominator strings or the full
+nodal profile as original little-endian IEEE bytes in grid order. The
+destination must match that configuration exactly. Restore redeposits
+incoming endpoint charge in scratch with the fixed load, then runs the
+existing continuity, electric Gauss and magnetic Gauss checks before
+publishing the recorded fields and source snapshots.
 
 Broader spacing and width, bounded walls, collisions, schedules and
 distributed or device execution remain open. Relativistic numerical, restart,

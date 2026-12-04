@@ -1,0 +1,113 @@
+struct _PyeeUniformBackground
+    density_numerator::String
+    density_denominator::String
+    node_charge::Rational{BigInt}
+    total_charge::Rational{BigInt}
+end
+
+struct _PyeeNodalBackground{T}
+    density_bits::String
+    total_charge::Rational{BigInt}
+end
+
+_pyee_background(g::YeeGrid, ::Nothing) = nothing
+
+function _pyee_background(
+    g::YeeGrid,
+    density::Union{Integer,Rational,Float16,Float32,Float64,BigFloat},
+)
+    isfinite(density) || throw(ArgumentError("compatible Yee background density must be finite"))
+    _particle_stored_zero(density) && return nothing
+    Q = _exact_rational
+    value = deepcopy(Q(density))
+    return _PyeeUniformBackground(
+        string(numerator(value)),
+        string(denominator(value)),
+        value * prod(Q, g.dx),
+        value * prod(Q, g.L),
+    )
+end
+
+_pyee_background_word(::Type{Float32}) = UInt32
+_pyee_background_word(::Type{Float64}) = UInt64
+
+function _pyee_background(g::YeeGrid{D,T}, density::Array{T,D}) where {D,T}
+    size(density) == g.n ||
+        throw(ArgumentError("compatible Yee nodal background must match the grid size"))
+    # Encode the same samples used for the exact integral. The string owns
+    # their original IEEE bits in little-endian order.
+    packed = IOBuffer()
+    U, Q = _pyee_background_word(T), _exact_rational
+    density_sum = zero(Rational{BigInt})
+    active = false
+    for value in density
+        isfinite(value) ||
+            throw(ArgumentError("compatible Yee nodal background must be finite"))
+        if !_particle_stored_zero(value)
+            density_sum += Q(value)
+            active = true
+        end
+        write(packed, Base.htol(reinterpret(U, value)))
+    end
+    active || return nothing
+    total = prod(Q, g.dx) * density_sum
+    return _PyeeNodalBackground{T}(String(take!(packed)), total)
+end
+
+function _pyee_background(g, density)
+    throw(
+        ArgumentError(
+            "compatible Yee background must be a finite scalar or a nodal array at grid precision",
+        ),
+    )
+end
+
+_pyee_background_total(::Nothing) = zero(Rational{BigInt})
+_pyee_background_total(background::Union{_PyeeUniformBackground,_PyeeNodalBackground}) =
+    background.total_charge
+
+_pyee_background_configuration(background::_PyeeUniformBackground) = (
+    background = :fixed_uniform_density_v1,
+    background_numerator = background.density_numerator,
+    background_denominator = background.density_denominator,
+)
+
+_pyee_background_configuration(background::_PyeeNodalBackground) = (
+    background = :fixed_nodal_dual_cell_density_v1,
+    background_density_bits = background.density_bits,
+)
+
+_pyee_add_background!(out, ::Nothing, g) = nothing
+
+function _pyee_add_background!(out, background::_PyeeUniformBackground, g)
+    for i in eachindex(out)
+        out[i] += background.node_charge
+    end
+    return nothing
+end
+
+@inline function _pyee_nodal_background_value(background::_PyeeNodalBackground{T}, i) where {T}
+    U = _pyee_background_word(T)
+    first_byte = (i - 1) * sizeof(T) + 1
+    bits = zero(U)
+    for offset = 0:(sizeof(T)-1)
+        bits |= U(codeunit(background.density_bits, first_byte + offset)) << (8offset)
+    end
+    return reinterpret(T, bits)
+end
+
+function _pyee_add_background!(out, background::_PyeeNodalBackground, g)
+    Q = _exact_rational
+    volume = prod(Q, g.dx)
+    for i in eachindex(out)
+        density = _pyee_nodal_background_value(background, i)
+        _particle_stored_zero(density) || (out[i] += volume * Q(density))
+    end
+    return nothing
+end
+
+function _pyee_charge!(out, species, st::ImplicitYeeEMPICStepper)
+    _pyee_charge!(out, species, st.g, st.shape)
+    _pyee_add_background!(out, st._background, st.g)
+    return out
+end

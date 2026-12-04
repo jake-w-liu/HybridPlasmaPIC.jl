@@ -127,7 +127,7 @@ function _pyee_constraints(
 end
 function _pyee_ready!(st)
     isequal(st.work.charge0, st.charge_np1) ||
-        throw(ArgumentError("compatible Yee cached endpoint charge differs from particles"))
+        throw(ArgumentError("compatible Yee cached endpoint charge differs from its sources"))
     return _pyee_constraints(
         st,
         st.work.old_fields,
@@ -343,6 +343,16 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
             current_time_offset = st.step[] == 0 ? zero(T) : -st.last_dt[] / 2,
             last_report = deepcopy(st.last_report),
         )
+        if st._background !== nothing
+            background = _pyee_background_total(st._background)
+            result = merge(
+                result,
+                (
+                    background_charge = deepcopy(background),
+                    mobile_charge = result.charge - background,
+                ),
+            )
+        end
         if !(st.g isa YeeGrid{1})
             result = merge(result, (magnetic_gauss = _pyee_magnetic_gauss(st.fields, st.g),))
         end

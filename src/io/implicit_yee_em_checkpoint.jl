@@ -22,9 +22,14 @@ function _pyee_checkpoint_keys(s, required)
     return nothing
 end
 function _pyee_checkpoint_schema(st)
-    st.g isa YeeGrid{3} && return 5
-    st.g isa YeeGrid{2} && return 4
-    return _pyee_is_relativistic(st) ? 3 : 2
+    geometry = if st.g isa YeeGrid{3}
+        5
+    elseif st.g isa YeeGrid{2}
+        4
+    else
+        _pyee_is_relativistic(st) ? 3 : 2
+    end
+    return st._background === nothing ? geometry : geometry + 4
 end
 function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where {T,S,K,M,D}
     _pyee_binding(st, st.owners; values = false, counts = false, sources = false)
@@ -37,16 +42,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported compatible Yee family/schema/phase"))
-    configuration = _pyee_configuration(
-        st.g,
-        st.shape,
-        st.c,
-        st._species_scalars,
-        st.controls,
-        st.constraint_tolerances,
-        st._kinematics,
-        st.max_orbit_segments,
-    )
+    configuration = _pyee_configuration(st)
     if s.schema === 1
         configuration = merge(configuration, (path = :straight_less_than_one_period_v1,))
     end
@@ -105,14 +101,14 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
             )
         end
     end
-    # Configuration is a fixed scalar/type/policy tuple. Q source/report records
+    # Configuration contains detached value metadata. Q source/report records
     # have their explicit numeric owner; shared BigInt values are not metadata.
     _validate_checkpoint_configuration(s, st, s.configuration)
     fields = YeeFields{D,T}(s.fields.E, s.fields.B)
     _pyee_field_values(fields, st.g)
-    _pyee_charge!(st.work.charge1, populations, st.g, st.shape)
+    _pyee_charge!(st.work.charge1, populations, st)
     isequal(st.work.charge1, s.charge_np1) ||
-        throw(ArgumentError("compatible Yee incoming endpoint charge differs from its particles"))
+        throw(ArgumentError("compatible Yee incoming endpoint charge differs from its sources"))
     if s.step == 0
         all(a -> all(_particle_stored_zero, a), s.current) && isequal(s.charge_n, s.charge_np1) ||
             throw(
@@ -169,16 +165,7 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
     state = (
         integrator = :implicit_periodic_yee_cloud_midpoint,
         schema = _pyee_checkpoint_schema(st),
-        configuration = _pyee_configuration(
-            st.g,
-            st.shape,
-            st.c,
-            st._species_scalars,
-            st.controls,
-            st.constraint_tolerances,
-            st._kinematics,
-            st.max_orbit_segments,
-        ),
+        configuration = _pyee_configuration(st),
         phase = :synchronous_integer,
         initialized = true,
         species = [_checkpoint_particle_state(ps) for ps in species],

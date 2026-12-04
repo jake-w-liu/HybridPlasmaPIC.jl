@@ -111,7 +111,7 @@ mutable struct _CompatibleYeeWork{T,D}
     backtracks::Int
     const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
 end
-mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D}
+mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B}
     const g::YeeGrid{D,T}
     const shape::S
     const c::T
@@ -127,6 +127,7 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D}
     const constraint_tolerances::Tuple{T,T}
     const _configuration::K
     const _kinematics::M
+    const _background::B
     const max_orbit_segments::Int
     const work::_CompatibleYeeWork{T,D}
     const initialized::Base.RefValue{Bool}
@@ -136,6 +137,8 @@ mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D}
     last_report::Union{Nothing,CompatibleYeeSolveReport{T},RelativisticYeeSolveReport{T}}
     const busy::Threads.Atomic{Bool}
 end
+include("implicit_yee_em_background.jl")
+
 _pyee_fields(f::YeeFields) = (f.E..., f.B...)
 _pyee_is_relativistic(model::ImplicitYeeEMPICStepper) = _pyee_is_relativistic(model._kinematics)
 _pyee_is_relativistic(mode::Val) = mode isa Val{:relativistic}
@@ -153,7 +156,7 @@ function _pyee_geometry(g::YeeGrid{D,T}, shape::YeeTriangularCloud) where {D,T}
     end
     return nothing
 end
-function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, limit)
+function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, limit, background)
     configuration = (
         T = typeof(c),
         ncell = g.n,
@@ -190,6 +193,8 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, 
         end
         configuration = merge(configuration, (; geometry, path, max_orbit_segments = limit))
     end
+    background === nothing ||
+        (configuration = merge(configuration, _pyee_background_configuration(background)))
     _pyee_is_relativistic(mode) || return configuration
     return merge(
         configuration,
@@ -200,6 +205,17 @@ function _pyee_configuration(g, shape, c, scalars, controls, constraints, mode, 
         ),
     )
 end
+_pyee_configuration(st::ImplicitYeeEMPICStepper) = _pyee_configuration(
+    st.g,
+    st.shape,
+    st.c,
+    st._species_scalars,
+    st.controls,
+    st.constraint_tolerances,
+    st._kinematics,
+    st.max_orbit_segments,
+    st._background,
+)
 _pyee_magnetic_components(::YeeGrid{1}) = 2:3
 _pyee_magnetic_components(::YeeGrid) = 1:3
 _pyee_dimension(g, particles) = Base.checked_add(
@@ -433,7 +449,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     return nothing
 end
 function _pyee_particles(st, species)
-    total = zero(Rational{BigInt})
+    total = _pyee_background_total(st._background)
     for ps in species
         _check_particle_storage_axes(ps)
         _require_particle_ordinary_stores(ps, "compatible implicit Yee")
@@ -463,19 +479,8 @@ function _pyee_binding(
 ) where {T,S,K,M,D}
     _pyee_geometry(st.g, st.shape)
     _require_finite_positive_real("compatible Yee c", st.c, T)
-    isequal(
-        st._configuration,
-        _pyee_configuration(
-            st.g,
-            st.shape,
-            st.c,
-            st._species_scalars,
-            st.controls,
-            st.constraint_tolerances,
-            st._kinematics,
-            st.max_orbit_segments,
-        ),
-    ) || throw(ArgumentError("compatible Yee fixed configuration changed"))
+    isequal(st._configuration, _pyee_configuration(st)) ||
+        throw(ArgumentError("compatible Yee fixed configuration changed"))
     species isa AbstractVector && length(species) == length(st.owners) ||
         throw(ArgumentError("compatible Yee requires its ordered species"))
     _pyee_storage(st)
@@ -692,7 +697,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         i += 1
         w.endpoint.B[c][index] = z[i]
     end
-    _pyee_charge!(w.charge1, w.endpoint_species, g, st.shape)
+    _pyee_charge!(w.charge1, w.endpoint_species, st)
     failure = _CompatibleYeeTrialError(:field_range)
     _pyee_condition_electric!(st, g, w.charge1, failure)
     _pyee_condition_magnetic!(w, g, failure)
@@ -807,7 +812,7 @@ function _pyee_stage!(st::ImplicitYeeEMPICStepper{T}, species, h::T) where {T}
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     w.exact_residuals = ntuple(_ -> zero(Rational{BigInt}), 3)
     w.newton_iterations = w.linear_iterations = w.residual_evaluations = w.backtracks = 0
-    _pyee_charge!(w.charge0, w.old_species, st.g, st.shape)
+    _pyee_charge!(w.charge0, w.old_species, st)
     w.charge_scale = _pyee_charge_scale(st, st.fields, species, w.charge0)
     i = 0
     for ps in species, c = 1:3, value in ps.v[c]
@@ -896,13 +901,16 @@ end
 
 """
     ImplicitYeeEMPICStepper(g::YeeGrid, species; shape::YeeTriangularCloud, c=1,
-                            kinematics=:nonrelativistic, kwargs...)
+                            kinematics=:nonrelativistic, background_charge=0, kwargs...)
 
 Synchronous periodic CPU cloud midpoint PIC in one, two or three spatial
 dimensions with three velocity components. Paired orbit current and electric
 gather share exact coefficients. Requires exact stored tiling, width <= L/2
-on every axis and exact neutrality. The orbit integrals retain signed full-period
-windings in 1D. In 2D and 3D, exact tensor integration admits at most
+on every axis and exact neutrality. `background_charge` is an optional fixed
+signed charge density, either a uniform scalar or an ordinary grid-precision
+array of nodal dual-cell densities. Its exact integral participates in neutrality.
+The orbit integrals retain signed full-period windings in 1D. In 2D and 3D,
+exact tensor integration admits at most
 `max_orbit_segments` segments per path (default 4096).
 One-dimensional Bx may be a nonzero constant.
 With `kinematics=:relativistic`, particle velocity slots store synchronized
@@ -916,6 +924,7 @@ function ImplicitYeeEMPICStepper(
     shape::YeeTriangularCloud,
     c = 1,
     kinematics::Symbol = :nonrelativistic,
+    background_charge = 0,
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
     max_newton = 20,
@@ -928,6 +937,7 @@ function ImplicitYeeEMPICStepper(
     max_orbit_segments = nothing,
 ) where {D,T}
     _pyee_geometry(g, shape)
+    background = _pyee_background(g, background_charge)
     limit = if D == 1
         max_orbit_segments === nothing ||
             throw(ArgumentError("max_orbit_segments applies to compatible Yee in 2D and 3D"))
@@ -967,7 +977,8 @@ function ImplicitYeeEMPICStepper(
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners)
-    config = _pyee_configuration(g, shape, speed, scalars, controls, constraints, mode, limit)
+    config =
+        _pyee_configuration(g, shape, speed, scalars, controls, constraints, mode, limit, background)
     st = ImplicitYeeEMPICStepper(
         g,
         shape,
@@ -984,6 +995,7 @@ function ImplicitYeeEMPICStepper(
         constraints,
         config,
         mode,
+        background,
         limit,
         _pyee_work(g, owners, controls, mode),
         Ref(false),
