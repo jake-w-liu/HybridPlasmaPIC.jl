@@ -33,10 +33,10 @@ import CUDA
     @test_throws ArgumentError ext._ch_duration(h / 2, h)
     @test_throws ArgumentError ext._ch_duration(nextfloat(0.0), h)
     @test_throws ArgumentError ext._ch_positive("q", -1.0)
-    @test ext._ch_phase(true, false, 0.0, 0, 0.0, h) === nothing
-    @test ext._ch_phase(true, true, h, 1, h, h) === nothing
-    @test_throws ArgumentError ext._ch_phase(true, true, 0.0, 0, 0.0, h)
-    @test_throws ArgumentError ext._ch_phase(true, false, h, 1, h, h)
+    @test ext._ch_phase(true, false, 0.0, 0, 0.0) === nothing
+    @test ext._ch_phase(true, true, h, 1, h) === nothing
+    @test_throws ArgumentError ext._ch_phase(true, true, 0.0, 0, 0.0)
+    @test_throws ArgumentError ext._ch_phase(true, false, h, 1, h)
 
     model = HybridModel(IsothermalElectrons(1 / 16); nfloor = 1e-8)
     factory_types = Tuple{Tuple{Int},Tuple{Float64},typeof(model),Vector{ParticleSet{1,Float64}}}
@@ -69,3 +69,6 @@ import CUDA
     @test admitted && HybridPlasmaPIC._coordinate_batch_certified(3.0, 1 / 8, vbound)
 end
 end
+
+# Variable-interval host admission shares this fresh CUDA-loaded process.
+include("test_cuda_hybrid_intervals_host.jl")

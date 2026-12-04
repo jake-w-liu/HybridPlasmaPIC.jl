@@ -37,6 +37,8 @@ function _ch_duration(dt::Real, fixed::Union{Nothing,Float64} = nothing)
     return value
 end
 
+# Admits one positive step interval h together with every derived duration the
+# step uses: h/2 (prime and predictor), h/NB and its RK4 tableau fractions.
 function _ch_fixed_step(dt::Real, NB::Integer)
     h = _ch_duration(dt)
     _ch_positive("dt", h)
@@ -53,7 +55,10 @@ function _ch_fixed_step(dt::Real, NB::Integer)
     return h, count
 end
 
-function _ch_phase(initialized, primed, time, count, last, h; ready = true)
+# Serial `_validate_hybrid_clock_phase` history rule: an advanced state stores a
+# positive previous interval no longer than its clock. The averaged kick also
+# needs last_dt/2 to remain positive normal.
+function _ch_phase(initialized, primed, time, count, last; ready = true)
     initialized isa Bool &&
         primed isa Bool &&
         time isa Float64 &&
@@ -66,11 +71,27 @@ function _ch_phase(initialized, primed, time, count, last, h; ready = true)
         !primed && _ch_zero(time) && _ch_zero(last) ||
             throw(ArgumentError("CUDA hybrid count zero requires unprimed time0/last0"))
     else
-        initialized && primed && last == h && h <= time ||
-            throw(ArgumentError("CUDA hybrid advanced phase requires primed last_dt=h≤time"))
+        initialized &&
+            primed &&
+            _ch_supported(last) &&
+            last > 0 &&
+            _ch_supported(last / 2) &&
+            last / 2 > 0 &&
+            last <= time ||
+            throw(
+                ArgumentError(
+                    "CUDA hybrid advanced phase requires primed normal last_dt≤time with normal last_dt/2",
+                ),
+            )
     end
     return nothing
 end
+
+# Serial HybridStepper kick interval (extrapolated_leapfrog.jl `_step_hybrid!`):
+# the first step primes by h/2 and kicks by h; later steps kick across the two
+# adjacent half intervals with the same Float64 operation order.
+_ch_kick_interval(primed::Bool, last::Float64, h::Float64) =
+    primed ? _ch_positive("leapfrog kick interval", last / 2 + h / 2) : h
 
 function _ch_acquire(st::_ResidentCUDAHybrid)
     Threads.atomic_cas!(st.busy, false, true) == false ||
@@ -256,7 +277,7 @@ end
 
 function _ch_boundary(st, species = st.species)
     _ch_storage(st, species)
-    _ch_phase(st.initialized, st.primed, st.time, st.step, st.last_dt, st.dt)
+    _ch_phase(st.initialized, st.primed, st.time, st.step, st.last_dt)
     _ch_values(st, species)
     _ch_fields_values(st, st.fields)
     return nothing

@@ -150,8 +150,9 @@ function _ch_scales(st, w, v, coefficient, mode)
     return (maximum(w.scales[1]), maximum(w.scales[2]), maximum(w.scales[3]), minimum(w.scales[4]))
 end
 
-function _ch_euler_stage!(st, w, out, v, factor, mode)
-    half = st.dt / 2
+# Prime and predictor Euler half-kicks over h/2 of the current step interval h.
+function _ch_euler_stage!(st, w, out, v, factor, mode, h)
+    half = h / 2
     hq = half * factor.qm
     scales = _ch_scales(st, w, v, hq, Val(:euler))
     _CH._euler_batch_certificate(half, factor, hq, scales...) ||
@@ -243,9 +244,9 @@ function _ch_rhs!(st, out, B)
     return nothing
 end
 
-function _ch_advance_B!(st, B)
+function _ch_advance_B!(st, B, h)
     w = st.work
-    hb = st.dt / st.NB
+    hb = h / st.NB
     half, whole, finish = _CH._RK4Affine(hb, 2), _CH._RK4Affine(hb, 1), _CH._RK4Affine(hb, 6)
     for _ = 1:st.NB
         _ch_rhs!(st, w.rates[1], B)
@@ -340,26 +341,30 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
     end
 end
 
+# `dt` defaults to the constructor interval; any admitted positive interval may
+# follow any earlier one. Interval admission precedes the device scope.
 function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species; dt::Real = st.dt)
     _ch_acquire(st)
     try
-        h = _ch_duration(dt, st.dt)
+        h = _ch_duration(dt)
+        _ch_zero(h) || _ch_fixed_step(h, st.NB)
         prepared = _ch_scope(st) do
             _ch_boundary(st, species)
             _ch_zero(h) && return nothing
             time, count = _CH._validated_step_clock(st.time, st.step, h)
             time > st.time ||
                 throw(ArgumentError("CUDA hybrid dt does not advance stored time"))
+            kick = _ch_kick_interval(st.primed, st.last_dt, h)
             _ch_copy_fields!(st.candidate, st.fields)
             for (s, ps) in enumerate(species)
                 w = st.motion[s]
                 foreach(copyto!, w.x, ps.x)
                 foreach(copyto!, w.v, ps.v)
                 _ch_gather_fields!(st, w, ps.x[1], st.fields.E, st.fields.B)
-                st.primed || _ch_euler_stage!(st, w, w.v, w.v, st.factors[s], Val(:prime))
-                hk = st.factors[s].qm * h / 2
+                st.primed || _ch_euler_stage!(st, w, w.v, w.v, st.factors[s], Val(:prime), h)
+                hk = st.factors[s].qm * kick / 2
                 scales = _ch_scales(st, w, w.v, hk, Val(:boris))
-                admitted, vbound = _CH._boris_batch_admission(hk, st.factors[s], h, scales...)
+                admitted, vbound = _CH._boris_batch_admission(hk, st.factors[s], kick, scales...)
                 xmax = isempty(ps.x[1]) ? 0.0 : maximum(abs, ps.x[1])
                 admitted && _CH._coordinate_batch_certified(xmax, h, vbound) || throw(
                     ArgumentError("CUDA hybrid Boris/drift needs unavailable native completion"),
@@ -377,6 +382,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                     w.Ep,
                     w.Bp,
                     st.factors[s].qm,
+                    kick,
                     h,
                     st.g.L[1],
                 )
@@ -391,7 +397,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 species,
             )
             _ch_pressure_prepare!(st, w.pe, w.gradp, w.ninv, w.frozen_n)
-            _ch_advance_B!(st, st.candidate.B)
+            _ch_advance_B!(st, st.candidate.B, h)
             positions = [m.x for m in st.motion]
             _ch_moments!(
                 st,
@@ -404,7 +410,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             _ch_prepare_fields!(st, st.candidate)
             for (s, m) in enumerate(st.motion)
                 _ch_gather_fields!(st, m, m.x[1], st.candidate.E, st.candidate.B)
-                _ch_euler_stage!(st, m, m.vpred, m.v, st.factors[s], Val(:predict))
+                _ch_euler_stage!(st, m, m.vpred, m.v, st.factors[s], Val(:predict), h)
             end
             _ch_moments!(
                 st,
@@ -428,7 +434,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                     st.g.L[1],
                 )
             end
-            _ch_phase(true, true, time, count, h, h)
+            _ch_phase(true, true, time, count, h)
             binding = [
                 (m.x[1], m.v..., ps.weight, ps.id, ps.tag) for (ps, m) in zip(species, st.motion)
             ]

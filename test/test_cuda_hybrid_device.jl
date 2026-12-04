@@ -121,7 +121,8 @@ end
             @test step!(st; dt = 0.0) === st
             @test step!(st; dt = -0.0) === st
             @test_throws ArgumentError step!(st; dt = -h)
-            @test_throws ArgumentError step!(st; dt = h / 2)
+            # Normal interval whose half-step is subnormal: rejected before device work.
+            @test_throws ArgumentError step!(st; dt = floatmin(Float64))
             @test_throws ArgumentError step!(st; dt = nextfloat(0.0))
             @test isequal(cuda_hybrid_host_snapshot(st), saved)
             @test all(a === b for (a, b) in zip(public_roles(st, particles), roles))
@@ -157,6 +158,73 @@ end
                     @test (resumed.time, resumed.step, resumed.primed) ==
                           (continuation.time, continuation.step, continuation.primed)
                 end
+            end
+        end
+    end
+
+    @testset "variable leapfrog intervals match the CPU map N=$n" for n in (8, 9)
+        h, nb = 1 / 128, 2
+        model = HybridModel(IsothermalElectrons(1 / 16); nfloor = 1e-8)
+        host = loaded_species(n, 4)
+        particles = map(device_particle, host)
+        x = Float64.(0:(n-1))
+        seed = (fill(0.5, n), cospi.(2 .* x ./ n) ./ 16, sinpi.(4 .* x ./ n) ./ 32)
+        cpu = HybridStepper(FourierGrid((n,), (Float64(n),)), model, CIC(), 0)
+        foreach(copyto!, cpu.fields.B, seed)
+        st = cuda_hybrid_stepper(
+            (n,),
+            (Float64(n),),
+            model,
+            particles;
+            dt = h,
+            NB = nb,
+            B = map(dev, seed),
+        )
+        init!(cpu, host)
+        init!(st)
+        # The first interval differs from the constructor default, so the
+        # unprimed prime uses that interval's half step.
+        for (k, interval) in enumerate((h / 2, 3h / 4, h))
+            step!(cpu, host, interval; NB = nb)
+            step!(st; dt = interval)
+            actual = cuda_hybrid_host_snapshot(st)
+            physical_close(actual, cpu.fields, host)
+            @test (actual.time, actual.step, actual.last_dt) ==
+                  (cpu.time[], cpu.step[], cpu.last_dt[])
+            @test actual.step == k && actual.last_dt == interval
+            @test actual.primed && actual.velocity_offset == -interval / 2
+            @test actual.schema == 3 && actual.interval_policy === :variable_leapfrog_average_kick
+            @test isequal(actual.fields.B[1], seed[1])
+        end
+
+        mktempdir() do directory
+            raw, archive = joinpath(directory, "variable.chk"), joinpath(directory, "variable.run")
+            save_checkpoint(raw, st)
+            archive_run(archive, st; rng_seed = 0)
+            saved = cuda_hybrid_host_snapshot(st)
+            resume = 5h / 8
+            step!(cpu, host, resume; NB = nb)
+            for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                changed = map(device_particle, loaded_species(n, 2))
+                target = cuda_hybrid_stepper(
+                    (n,),
+                    (Float64(n),),
+                    model,
+                    changed;
+                    dt = h,
+                    NB = nb,
+                    B = map(dev, seed),
+                )
+                init!(target)
+                restore!(target, path)
+                @test isequal(cuda_hybrid_host_snapshot(target), saved)
+                # A different interval after restore continues the CPU map.
+                step!(target; dt = resume)
+                resumed = cuda_hybrid_host_snapshot(target)
+                physical_close(resumed, cpu.fields, host)
+                @test (resumed.time, resumed.step, resumed.last_dt) ==
+                      (cpu.time[], cpu.step[], cpu.last_dt[])
+                @test resumed.velocity_offset == -resume / 2
             end
         end
     end

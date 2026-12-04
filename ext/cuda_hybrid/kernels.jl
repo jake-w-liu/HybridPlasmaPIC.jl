@@ -151,7 +151,9 @@ function _ch_euler!(status, out, v, E, B, hq, mode, count)
     return nothing
 end
 
-function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, h, L, count)
+# The Boris rotation spans the leapfrog kick interval `kick`; the drift spans
+# the step interval h, with the frozen-moment midpoint at h/2.
+function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -167,7 +169,7 @@ function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, h, L, count)
                     B[2][p],
                     B[3][p],
                     qm,
-                    h,
+                    kick,
                     Val(false),
                     _CUDARNOps(),
                 ),

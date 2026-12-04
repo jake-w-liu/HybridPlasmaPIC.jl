@@ -37,11 +37,15 @@ from the ordinary extension tests. The main CI matrix checks exact CUDA 6.4.1
 on minimum Julia and supported CUDA 6.x on latest Julia. It imports the complete
 extension and checks dispatch, dependency provenance and pure host admission;
 it performs no resident evolution and establishes no NVIDIA numerical result.
+It includes `test/test_cuda_hybrid_intervals_host.jl`, which checks the kick
+interval, phase history and schema 1–4 payload admission against duck-typed
+host states. Hosted acceptance of the variable-interval source is pending.
 Both hosted CUDA jobs passed at `f3fba9a` in [run 46798933951](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/46798933951), with Julia 1.12.7 and 1.13.4. They cover host admission and extension loading. NVIDIA execution remains pending.
 
 `test/test_cuda_hybrid_device.jl` requires functional CUDA/cuFFT and has no
 hardware skip. Its small odd/even cases compare complete resident evolution
-with the CPU discrete method, exercise an empty species, complete changed-count
+with the CPU discrete method, including a variable interval sequence and a
+restore followed by a new interval, exercise an empty species, complete changed-count
 raw/archive continuation, and require a specific late private density rejection
 with unchanged public state. The device controls are source-reviewed and remain
 unexecuted at this integration checkpoint.
@@ -79,17 +83,21 @@ B = (dev(ones(N)), dev(zeros(N)), dev(zeros(N)))
 model = HybridModel(IsothermalElectrons(0.1); nfloor=1e-8)
 st = cuda_hybrid_stepper((N,), (L,), model, species; dt=1e-4, NB=2, B=B)
 init!(st)
-step!(st)
+step!(st)            # constructor interval dt
+step!(st; dt=5e-5)   # any admitted positive interval
 snapshot = cuda_hybrid_host_snapshot(st)
 budget = cuda_hybrid_host_diagnostics(st)
 ```
 
-Select the fixed timestep/subcycle count to resolve the actual problem. The
+Select the timestep and subcycle count to resolve the actual problem. The
 example is not a stability or accuracy bound. The scalar particle convenience
 `cuda_hybrid_stepper((N,), (L,), model, ions; ...)` delegates to the same
-one-row collection convention. Positive steps must retain the saved dt;
-`step!(st; dt=0.0)` validates the ready boundary and advances nothing.
-Nonzero durations disappearing during Float64 conversion are errors.
+one-row collection convention. The constructor `dt` is the default interval of
+`step!(st)`; `step!(st; dt=h)` advances by any admitted positive interval, and
+consecutive intervals may differ. `NB` stays fixed for the state, so every step
+uses `NB` magnetic subcycles of `h/NB` (the CPU `HybridStepper` also accepts a
+per-step `NB`). `step!(st; dt=0.0)` validates the ready boundary and advances
+nothing. Nonzero durations disappearing during Float64 conversion are errors.
 
 ## Model and numerical map
 
@@ -108,11 +116,16 @@ contributions accumulate at the same node.
 The equations are `pe=Te*n`, `J=curl(B)`,
 `E=-ui×B+(J×B)/n-grad(pe)/n`, and `Bdot=-curl(E)`.
 Particles use the canonical nonrelativistic finite-step Boris/Euler rows.
-The complete positive step primes once if needed, pushes/drifts all populations,
-deposits frozen midpoint moments, performs all four RK4 stages in every magnetic
-subcycle, deposits endpoint moments, computes a forward half-kick predictor,
-and redeposits/recomputes the carried integer electric field. Predictor velocity
-does not replace the carried half-time velocity.
+A positive step of interval `h` follows the CPU `HybridStepper` variable-interval
+map. An unprimed state first takes an Euler half-kick of `h/2`. The Boris kick
+then spans `h` on the first step and `last_dt/2 + h/2` afterward, evaluated in
+that Float64 order. Every population drifts by `h`, with the frozen-moment midpoint at
+`h/2`. The step deposits frozen midpoint moments and performs all four RK4
+stages in each of the `NB` magnetic subcycles of `h/NB`. It then deposits endpoint moments,
+computes a forward half-kick predictor over `h/2`, and redeposits/recomputes
+the carried integer electric field. Predictor velocity does not replace the
+carried half-time velocity. The Boris certificate uses the kick interval and
+the coordinate certificate uses the drift interval `h`.
 
 The collocated Fourier operator uses the package's full mode metadata and
 centered first derivative with even-grid Nyquist zero. Resident cuFFT transforms
@@ -125,8 +138,9 @@ No exact discrete energy theorem or general nonlinear stability is asserted.
 ## Admission, ownership and failure
 
 This family requires CIC or TSC, finite Te≥0, positive normal nfloor, and original
-η=ηH=de2=0; `2≤N≤typemax(Int32)-2`; positive normal L/dx/dt and all required
-half/subcycle/tableau durations. Original q,m and q/m must be positive normal
+η=ηH=de2=0; `2≤N≤typemax(Int32)-2`; positive normal L/dx, and for every
+positive step interval h positive normal h, h/2, h/NB, h/NB/2, h/NB/6 and kick
+interval. These interval checks run before any device work. Original q,m and q/m must be positive normal
 Float64. Physical Float64 inputs/results must be stored zero or normal;
 unsupported native certificate, deposition replay, Ohm source-risk, RK4
 completion or FFT rescaling-loss events reject. Actual density must remain
@@ -167,9 +181,11 @@ the caller's scoped setting.
 ## Phase, diagnostics and continuation
 
 After init, x/B/E and loaded physical v are at time0, unprimed. After a positive
-step, x/B/carried E are at integer time and live v is at nominal time-dt/2.
-Advanced live/saved states require `dt≤time`, primed=true and last_dt=dt;
-time is preserved as stored, without a time=step*dt requirement. Density,
+step, x/B/carried E are at integer time and live v is at nominal
+time-last_dt/2, where last_dt is the most recent interval. Advanced live/saved
+states require primed=true, positive normal last_dt and last_dt/2, and
+`last_dt≤time` (the CPU hybrid clock rule). Time is preserved as stored, without
+a time=Σdt requirement. Density,
 velocity moments and pressure/gradient/reciprocal/current are the final carried
 predictor fields and are part of the saved state.
 
@@ -188,11 +204,16 @@ load_archive!(st, "cuda-hybrid.run")
 # Explicit species forms are also available; load_archive(path) only inspects.
 ```
 
-The `:cuda_hybrid_d1` family uses schema 1 for CIC and schema 2 for TSC
+The `:cuda_hybrid_d1` family writes schema 3 for CIC and schema 4 for TSC
 under numerical policy 1. Both persist all sixteen physical fields,
 all ordered x/v/weight/id/tag/q/m records, full grid metadata, fixed model,
-time step, magnetic subcycles, shape and actual phase verbatim. Restore
-requires the same shape as the saved configuration. The run archive uses the existing metadata/checksum
+default interval, magnetic subcycles, shape and actual phase verbatim, plus
+`interval_policy=:variable_leapfrog_average_kick` after `last_dt`. The saved
+`velocity_offset` is `-last_dt/2` after a positive step. Restore requires the
+same shape, default interval and NB as the saved configuration; the next step
+may use any admitted interval. Fixed-interval schema 1 (CIC) and 2 (TSC)
+payloads, which have no `interval_policy` key, still restore when advanced
+states satisfy `last_dt=dt`. Each key layout admits only its own schema pair. The run archive uses the existing metadata/checksum
 container; rng_seed is provenance, as this family owns no RNG.
 Raw checkpoints use canonical atomic serialization. Only ordinary host payloads
 are serialized; plans/streams/contexts/device pointers/private work are omitted.
@@ -210,6 +231,6 @@ solve. Bounded scalar status/max/min/certificate transfers are intentional and
 synchronize the device. No zero-host-traffic, allocation or speed claim follows.
 Real device/compiler/numerical/rollback/transfer and repeated-step memory gates
 remain necessary before acceptance. D2/3, Float32, other shapes/closures,
-variable stepping, full-range device cold repair, sources/collisions,
+per-step NB, full-range device cold repair, sources/collisions,
 relativistic/ES/EM models, walls, Metal resident and multi-GPU remain separate
 implementation tracks.

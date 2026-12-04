@@ -1,6 +1,27 @@
 import Serialization
 
+# Current schemas 3 (CIC) and 4 (TSC) record the variable-interval policy.
 const _CH_SNAPSHOT_KEYS = (
+    :integrator,
+    :schema,
+    :policy,
+    :configuration,
+    :metadata,
+    :initialized,
+    :primed,
+    :time,
+    :step,
+    :last_dt,
+    :interval_policy,
+    :velocity_phase,
+    :velocity_offset,
+    :species,
+    :fields,
+    :floor_count,
+    :runtime,
+)
+# Fixed-interval schemas 1 (CIC) and 2 (TSC): the exact pre-interval key set.
+const _CH_LEGACY_SNAPSHOT_KEYS = (
     :integrator,
     :schema,
     :policy,
@@ -43,20 +64,30 @@ function _ch_host_supported(arrays)
 end
 
 function _ch_host_state(s, st)
-    _ch_keys(s, _CH_SNAPSHOT_KEYS)
+    # The exact key set selects the layout; each layout admits only its own schema.
+    legacy = s isa NamedTuple && Base.keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
+    _ch_keys(s, legacy ? _CH_LEGACY_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS)
     s.integrator === :cuda_hybrid_d1 &&
-        s.schema === _ch_schema(st.shape) &&
+        s.schema === (legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape)) &&
         s.policy === _CH_POLICY ||
         throw(ArgumentError("unsupported CUDA hybrid checkpoint family/schema/policy"))
+    legacy ||
+        s.interval_policy === _CH_INTERVAL_POLICY ||
+        throw(ArgumentError("unsupported CUDA hybrid checkpoint interval policy"))
     typeof(s.configuration) === typeof(st.configuration) &&
         isequal(s.configuration, st.configuration) ||
         throw(ArgumentError("CUDA hybrid checkpoint fixed configuration must match"))
     metadata = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
     typeof(s.metadata) === typeof(metadata) && isequal(s.metadata, metadata) ||
         throw(ArgumentError("CUDA hybrid checkpoint Fourier metadata must match exactly"))
-    _ch_phase(s.initialized, s.primed, s.time, s.step, s.last_dt, st.dt)
+    _ch_phase(s.initialized, s.primed, s.time, s.step, s.last_dt)
+    # Fixed-interval payloads advanced only by the configured dt.
+    legacy &&
+        s.step > 0 &&
+        !isequal(s.last_dt, st.dt) &&
+        throw(ArgumentError("CUDA hybrid legacy checkpoint last_dt must equal its fixed dt"))
     s.velocity_offset isa Float64 &&
-        isequal(s.velocity_offset, s.step == 0 ? 0.0 : -st.dt / 2) &&
+        isequal(s.velocity_offset, s.step == 0 ? 0.0 : -s.last_dt / 2) &&
         s.velocity_phase === (s.step == 0 ? :loaded_integer : :integer_fields_half_velocity) ||
         throw(ArgumentError("CUDA hybrid checkpoint velocity phase is inconsistent"))
     s.floor_count === 0 || throw(ArgumentError("CUDA hybrid requires inactive density floor"))

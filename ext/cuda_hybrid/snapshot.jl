@@ -63,8 +63,9 @@ function _ch_snapshot_locked(st, species)
             time = st.time,
             step = st.step,
             last_dt = st.last_dt,
+            interval_policy = _CH_INTERVAL_POLICY,
             velocity_phase = st.step == 0 ? :loaded_integer : :integer_fields_half_velocity,
-            velocity_offset = st.step == 0 ? 0.0 : -st.dt / 2,
+            velocity_offset = st.step == 0 ? 0.0 : -st.last_dt / 2,
             species = [_ch_host_particle(ps) for ps in species],
             fields = _ch_host_fields(st.fields),
             floor_count = 0,
@@ -80,6 +81,7 @@ end
 
 Synchronize an initialized completed CUDA state and return detached ordinary
 host particles, all sixteen physical fields, fixed metadata and actual phase.
+After a positive step, live velocity lags the fields by `last_dt/2`.
 This explicit full transfer does not prime, recenter or recompute saved fields.
 Refetch live device leaves after mutating operations; snapshots remain detached.
 """
