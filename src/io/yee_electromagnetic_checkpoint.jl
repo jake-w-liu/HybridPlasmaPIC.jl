@@ -245,7 +245,8 @@ function _ye_thermal_checkpoint_opening(thermal, step, dt)
         channels = _ye_thermal_schedule(thermal, step, duration),
     )
     _ye_profiled_thermal_state(thermal) || return evidence
-    temperatures = map(source -> _ye_thermal_at_opening(source.temperature, opening), thermal.sources)
+    temperatures =
+        map(source -> _ye_thermal_at_opening(source.temperature, opening), thermal.sources)
     drifts = map(source -> _ye_thermal_at_opening(source.drift, opening), thermal.sources)
     return (; evidence..., temperatures, drifts)
 end
