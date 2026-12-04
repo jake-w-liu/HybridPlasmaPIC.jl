@@ -88,6 +88,124 @@ function rejects(f, ::Type{E}, fragment) where {E}
     return false
 end
 
+# Refactor guard: the pre-split node sampler and imported seed (a3eef87f),
+# kept verbatim except for module qualification. It inlines the admission,
+# node-height rounding and bilinear flux expression that the split moved into
+# _tah_equilibrium_table, _tah_equilibrium_height and _tah_equilibrium_psi.
+function reference_flux_samples(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
+    equilibrium isa NamedTuple &&
+        length(equilibrium) == 4 + hasproperty(equilibrium, :pressure) &&
+        all(key -> hasproperty(equilibrium, key), (:R, :Z, :psi, :F)) || throw(
+        ArgumentError("axisymmetric_equilibrium requires R, Z, psi and F with optional pressure"),
+    )
+    R, R_order = H._tah_equilibrium_axis(equilibrium.R, "annular equilibrium R axis")
+    Z, Z_order = H._tah_equilibrium_axis(equilibrium.Z, "annular equilibrium Z axis")
+    first(R) >= 0 || throw(ArgumentError("annular equilibrium R ordinates must be nonnegative"))
+    input = equilibrium.psi
+    input isa AbstractMatrix && size(input) == (length(R), length(Z)) ||
+        throw(DimensionMismatch("annular equilibrium psi must be a matrix indexed by R and Z"))
+    Base.require_one_based_indexing(input)
+    table = H._CompositeQ[
+        H._tah_equilibrium_number(input[i, j], "annular poloidal flux") for
+        i in R_order, j in Z_order
+    ]
+    toroidal_profile = equilibrium.F
+    F =
+        toroidal_profile isa Real ?
+        H._tah_equilibrium_number(toroidal_profile, "annular equilibrium F") :
+        H._tah_equilibrium_profile(toroidal_profile, "F")
+    pressure_profile = if hasproperty(equilibrium, :pressure)
+        profile = H._tah_equilibrium_profile(equilibrium.pressure, "electron pressure")
+        all(>=(0), profile.values) ||
+            throw(ArgumentError("annular equilibrium electron pressure must be nonnegative"))
+        profile
+    else
+        nothing
+    end
+    QX = H._exact_rational
+    psi, toroidal = similar(mesh.R, H._CompositeQ), similar(mesh.R, H._CompositeQ)
+    for J in CartesianIndices(psi)
+        i, j = Tuple(J)
+        sine = QX(H._tah_poloidal(mesh, j)[1])
+        z = H._tah_round(
+            T,
+            QX(mesh.elongation) * QX(mesh.r[i]) * sine,
+            "annular equilibrium node Z",
+        )
+        a, x = H._tah_equilibrium_bracket(R, QX(mesh.R[J]), "R")
+        b, y = H._tah_equilibrium_bracket(Z, QX(z), "Z")
+        lower = (1 - x) * table[a, b] + x * table[a+1, b]
+        upper = (1 - x) * table[a, b+1] + x * table[a+1, b+1]
+        psi[J] = (1 - y) * lower + y * upper
+        toroidal[J] = H._tah_equilibrium_value(F, psi[J], "toroidal F flux")
+    end
+    return psi, toroidal, pressure_profile
+end
+
+function reference_seed(mesh::ToroidalAnnulusGrid{T}, equilibrium) where {T}
+    psi, toroidal, pressure_profile = reference_flux_samples(mesh, equilibrium)
+    QX = H._exact_rational
+    minimum_psi, maximum_psi = extrema(psi)
+    span = maximum_psi - minimum_psi
+    dpsi = ntuple(_ -> zeros(T, size(psi)), 2)
+    scale = one(H._CompositeQ)
+    if !iszero(span)
+        center = (minimum_psi + maximum_psi) / 2
+        power = ndigits(numerator(span); base = 2) - ndigits(denominator(span); base = 2)
+        scale = H._exact_binary_scale(one(H._CompositeQ), power)
+        normalized = map(psi) do value
+            H._tah_round(
+                T,
+                (value - center) / scale,
+                "annular normalized poloidal flux";
+                preserve_nonzero = true,
+            )
+        end
+        op = H.MixedShockOperators(size(psi), (mesh.L[1], mesh.L[2]))
+        H.mixed_gradient!(dpsi, normalized, op)
+        for i in axes(psi, 1)
+            all(j -> psi[i, j] == psi[i, 1], axes(psi, 2)) || continue
+            for j in axes(psi, 2)
+                dpsi[2][i, j] = zero(T)
+            end
+        end
+    end
+    gain = QX(mesh.tau) * scale
+    beta = ntuple(_ -> Array{T,3}(undef, mesh.n), 3)
+    for J in CartesianIndices(psi)
+        i, j = Tuple(J)
+        metric, volume = H._tah_metric(mesh, CartesianIndex(i, j, 1))
+        poloidal = (-gain * QX(dpsi[2][J]), gain * QX(dpsi[1][J]))
+        ring = volume * toroidal[J] / (metric[3] * QX(mesh.R[J]))
+        flux = map(
+            x -> H._tah_round(T, x, "annular imported primary flux"; preserve_nonzero = true),
+            (poloidal..., ring),
+        )
+        for c = 1:3, k = 1:mesh.n[3]
+            beta[c][i, j, k] = flux[c]
+        end
+    end
+    pressure = if pressure_profile === nothing
+        nothing
+    else
+        field = Array{T,3}(undef, mesh.n)
+        for J in CartesianIndices(psi)
+            i, j = Tuple(J)
+            p = H._tah_equilibrium_value(pressure_profile, psi[J], "electron pressure flux")
+            stored =
+                H._tah_round(T, p, "annular imported electron pressure"; preserve_nonzero = true)
+            for k = 1:mesh.n[3]
+                field[i, j, k] = stored
+            end
+        end
+        field
+    end
+    return (; beta, pressure)
+end
+
+# Bitwise equality of two floating-point arrays (distinguishes -0.0 from 0.0).
+same_bits(a, b) = size(a) == size(b) && all(map(===, a, b))
+
 @testset "Canonical load: linear moments in a manufactured field" begin
     for kappa in (1.0, 1.6)
         mesh = annulus(kappa)
@@ -208,6 +326,36 @@ end
         for i = 1:mesh.n[1], j = 1:mesh.n[2]
             @test all(==(pe[i, j, 1]), pe[i, j, :])
         end
+    end
+end
+
+@testset "Canonical load: imported seed matches the pre-split sampler bitwise" begin
+    # A non-bilinear flux (so the interpolation weights matter), a descending Z
+    # axis (so the parser's reordering is exercised), and flux-dependent F and
+    # pressure profiles. All table entries are exact binary fractions.
+    R_data = collect(1.5:0.5:4.5)
+    Z_data = collect(2.0:-0.5:-2.0)
+    curved = [0.25 * R^2 - 0.375 * R * Z + 0.125 * Z^2 for R in R_data, Z in Z_data]
+    table = (
+        R = R_data,
+        Z = Z_data,
+        psi = curved,
+        F = (psi = [-10.0, 10.0], values = [2.5, 3.5]),
+        pressure = (psi = [-10.0, 10.0], values = [0.5, 1.5]),
+    )
+    for kappa in (1.0, 1.6)
+        mesh = annulus(kappa)
+        psi, toroidal, pressure_profile = H._tah_equilibrium_flux_samples(mesh, table)
+        reference_psi, reference_toroidal, reference_profile = reference_flux_samples(mesh, table)
+        @test psi == reference_psi
+        @test toroidal == reference_toroidal
+        @test pressure_profile == reference_profile
+        @test length(unique(psi)) > 1
+        seed = H._tah_axisymmetric_equilibrium_seed(mesh, table)
+        reference = reference_seed(mesh, table)
+        @test all(c -> same_bits(seed.beta[c], reference.beta[c]), 1:3)
+        @test seed.pressure !== nothing && reference.pressure !== nothing
+        @test same_bits(seed.pressure, reference.pressure)
     end
 end
 
