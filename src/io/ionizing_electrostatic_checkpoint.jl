@@ -95,11 +95,13 @@ include("ionizing_es_product_reuse_checkpoint.jl")
 function _ionizing_es_checkpoint_policy(st)
     if st.impact_recoil !== nothing
         if st.stream_history !== nothing
-            return st.cross_section isa _IonizingESTabulatedSection ? (
+            return st.cross_section isa _IonizingESTabulatedSection ?
+                   (
                 18,
                 :finite_mass_jacobi_tabulated_stream_impact_post_drift,
                 _STREAM_IMPACT_IONIZING_ES_CHECKPOINT_KEYS,
-            ) : (
+            ) :
+                   (
                 17,
                 :finite_mass_jacobi_stream_impact_post_drift,
                 _STREAM_IMPACT_IONIZING_ES_CHECKPOINT_KEYS,

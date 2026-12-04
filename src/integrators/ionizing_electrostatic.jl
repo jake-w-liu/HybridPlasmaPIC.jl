@@ -546,11 +546,7 @@ function IonizingElectrostaticPIC(
             reuse_products === false &&
             residence_budget === nothing
         ) ||
-        throw(
-            ArgumentError(
-                "finite-mass impact requires its own reaction source",
-            ),
-        )
+        throw(ArgumentError("finite-mass impact requires its own reaction source"))
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
     elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
