@@ -118,14 +118,14 @@ precisions during adaptive ion storage. The repair admits matching
 receipts and rounds velocities using the actual represented step scalar.
 [Minimum Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488472) · [Latest Julia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239878124/job/144728488652).
 
-The balanced electromagnetic current preflight on Julia 1.13.4 reported
-two package-located findings. One was the pressure receipt already
-identified above. The other was an inferred `Nothing` reaching the
-inverse transform's `BigInt` assertion. The corrected path admits
-all three factors as a typed tuple before starting any inverse transform.
-The existing compiler caps and direct extreme-range acceptance stay open
-on this revision.
-[Latest Julia compiler diagnostics](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47240806545/job/144731590852).
+The balanced electromagnetic current preflight reported two package-located
+findings on both Julia versions. A second run confirmed that the pressure
+receipt finding was gone and that the remaining report came from an inferred
+`Nothing` reaching the inverse transform's `BigInt` assertion. The corrected
+path admits all three factors as a typed tuple before starting any inverse
+transform. The existing compiler caps still apply. Direct extreme-range
+acceptance remains open.
+[First findings](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47240806545) · [Pressure repair retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47241510857) · [Current inverse retest](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47243899523).
 
 The subsequent source snapshot `3f24e646` passed all 286 existing
 preflight assertions on each runtime, with 85 and 76 total JET findings
@@ -473,6 +473,12 @@ and `receipt-2b90783-source-workers.jsonl` in the shared Git metadata.
 
 The four primary project checkouts are clean and have only local `main`.
 The workspace root also contains the audit evidence and reference directories.
+The other three repositories each have only GitHub `main`. Their primary
+checkouts and the HybridPlasmaPIC checkout retain their local data. Historical
+checkouts with tracked, untracked or ignored files remain available in the
+hidden workspace archives. The checkout inventory is
+`workspace-cleanup/worktree-content-inventory-20261204.json` in the primary
+Git directory.
 The separate linked paper worktree was relocated intact into
 `.research-worktree-archive/`. The relocation is recorded in
 `workspace-cleanup/relocated-priority3-maintenance-20261204.jsonl`.
@@ -494,6 +500,16 @@ scratch checkouts outside the workspace were removed after checking
 their patches against `main`. Their Git refs, audit logs and research
 data remain available. The receipt is
 `workspace-cleanup/retired-tps-scratch-source-checkouts-20261204.jsonl`.
+The seven remaining TPS scratch checkouts were then retired after their
+tracked content was matched to published history. Their original manifests
+and worktree metadata are under
+`.hpic-worktree-archive/tps-scratch-manifests-20261204/`. The receipt records
+their source revisions and manifest hashes in
+`workspace-cleanup/retired-tps-scratch-manifest-checkouts-20261204.jsonl`.
+Another 23 local checkouts whose commits are reachable from `main` were
+retired after preserving their only local files and Git metadata in
+`.hpic-worktree-archive/integrated-manifest-recovery-20261204/`. See
+`workspace-cleanup/retired-integrated-manifest-checkouts-20261204.jsonl`.
 
 An earlier pass removed twelve clean archived worktrees after matching
 their changed file bytes to published history and pinning their original
