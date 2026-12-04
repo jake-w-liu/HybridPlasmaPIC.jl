@@ -140,14 +140,15 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
         length(species) == length(st.species) ||
         throw(ArgumentError("CUDA hybrid requires its bound ordered populations"))
     _ch_model(st.model)
-    isequal(_ch_configuration(st.g, st.model, st.dt, st.NB, st.scalars), st.configuration) ||
-        throw(ArgumentError("CUDA hybrid fixed configuration changed"))
+    isequal(
+        _ch_configuration(st.g, st.model, st.dt, st.NB, st.scalars, st.shape),
+        st.configuration,
+    ) || throw(ArgumentError("CUDA hybrid fixed configuration changed"))
     all(
         length(a) == length(st.species) for
         a in (st.scalars, st.factors, st.counts, st.binding, st.motion)
     ) || throw(ArgumentError("CUDA hybrid population workspace/binding layout changed"))
     _ch_fixed_step(st.dt, st.NB)
-    st.shape isa _CH.CIC || throw(ArgumentError("CUDA hybrid requires CIC"))
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
     for (s, ps) in enumerate(species)

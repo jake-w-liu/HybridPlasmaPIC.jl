@@ -23,6 +23,7 @@ function _CH.cuda_hybrid_stepper(
     species::AbstractVector;
     dt::Real,
     NB::Integer = 1,
+    shape = _CH.CIC(),
     B = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
@@ -32,6 +33,7 @@ function _CH.cuda_hybrid_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds its D1 index domain"))
     _ch_positive("L", L[1])
     _ch_model(model)
+    shape isa Union{_CH.CIC,_CH.TSC} || throw(ArgumentError("CUDA hybrid requires CIC or TSC"))
     h, nb = _ch_fixed_step(dt, NB)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA hybrid requires host nearest rounding and gradual underflow"))
@@ -81,10 +83,10 @@ function _CH.cuda_hybrid_stepper(
             state = _ResidentCUDAHybrid(
                 g,
                 model,
-                _CH.CIC(),
+                shape,
                 h,
                 nb,
-                _ch_configuration(g, model, h, nb, scalars),
+                _ch_configuration(g, model, h, nb, scalars, shape),
                 owners,
                 scalars,
                 factors,
@@ -135,8 +137,9 @@ end
 
 function _ch_gather_fields!(st, w, x, E, B)
     n = length(x)
-    _ch_launch!(st, "electric gather", _ch_gather!, n, w.Ep, E, x, st.g.L[1], st.g.dx[1], st.g.n[1])
-    _ch_launch!(st, "magnetic gather", _ch_gather!, n, w.Bp, B, x, st.g.L[1], st.g.dx[1], st.g.n[1])
+    geometry = (st.g.L[1], st.g.dx[1], st.g.n[1], st.shape)
+    _ch_launch!(st, "electric gather", _ch_gather!, n, w.Ep, E, x, geometry...)
+    _ch_launch!(st, "magnetic gather", _ch_gather!, n, w.Bp, B, x, geometry...)
     return nothing
 end
 
@@ -174,6 +177,7 @@ function _ch_moments!(st, n, u, positions, velocities, species)
             st.g.L[1],
             st.g.dx[1],
             st.g.n[1],
+            st.shape,
         )
         _ch_launch!(
             st,

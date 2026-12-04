@@ -54,11 +54,12 @@ presence, a focused test or a green primitive does not close a package.
 ## Current progress
 
 The [audit and implementation tracker](docs/DEEP_DEBUG_TRACKER.md) records the
-workspace cleanup and exact-revision CI. Published `537efb81` passed all 38
+workspace cleanup and exact-revision CI. Published `5d05412a` passed all 41
 qualification jobs on Julia 1.12.7 and 1.13.4. It carries the simulator's
-TPS study integrations and the subsequent collision, clock, field and
-checkpoint changes. The next staged revision has a 41-job qualification.
-[Published revision qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47210293525) · [Implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md).
+TPS studies, collision and clock changes, adaptive materials, wall and
+inflow policies, and heat checkpoints. The GitHub push run tracks the
+published revision. Newer implementations remain under qualification.
+[Published revision qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Main push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891) · [Implementation workflow](docs/IMPLEMENTATION_WORKFLOW.md).
 
 ## Progress snapshot at goal start
 

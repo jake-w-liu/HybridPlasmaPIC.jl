@@ -63,9 +63,13 @@ E = -u_i × B + (J × B)/n - grad(p_e)/n
 ```
 
 The solver admits finite nonnegative Te and requires exact zero η, ηH,
-and de². Nodal CIC gathers E and B and scatters each population's number
-and momentum before applying its original charge and cell width. Ion
-leapfrog starts with the canonical Euler back-prime. Every step then uses
+and de². The default `shape=CIC()` and optional `shape=TSC()` use the
+same periodic nodal weights to gather E and B and to scatter each
+population's number and momentum before scaling by its charge and cell
+width. TSC uses the quadratic weights and chart selection shared with
+Metal electrostatics. Half-node ties choose the next chart, where the
+two active weights agree with the previous chart's limit. Ion leapfrog
+starts with the canonical Euler back-prime. Every step then uses
 Boris rotation, a periodic drift, frozen midpoint moments for all RK4
 subcycles, and an endpoint Euler predictor for the carried electric
 field. Stored ion velocity stays at nominal time `t - dt/2` after a
@@ -98,9 +102,10 @@ load_checkpoint!(state, "metal-hybrid.chk")
 load_archive!(state, "metal-hybrid.run")
 ```
 
-`:metal_hybrid_d1` schema 1 binds grid, stepping, closure and original
-population factors. It stores the sixteen carried field and moment
-arrays, ordered particles and time phase. Save and diagnostics synchronize
+`:metal_hybrid_d1` uses schema 1 for CIC and schema 2 for TSC. Both
+bind grid, stepping, closure, particle shape and original population
+factors and store the sixteen carried field and moment arrays,
+ordered particles and time phase. Save and diagnostics synchronize
 and transfer all physical values explicitly. During restore the active
 device reconstructs the force from the stored moments and compares its
 derived field rows before committing. It uses the saved particle velocity

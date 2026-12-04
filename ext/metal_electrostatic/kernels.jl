@@ -62,6 +62,9 @@ end
 @inline HybridPlasmaPIC._scalar_sub(ops::_MetalESTSCOps, a, b) =
     _mes_tsc_checked(ops, _mes_add(a, -Float32(b)))
 
+@inline _mes_tsc_nodal_weights(flag, delta) =
+    HybridPlasmaPIC._tsc_weights(delta, 0, _MetalESTSCOps(flag))
+
 @inline function _mes_scatter!(flag, out, i, value)
     if !_mes_zero(value)
         previous = Metal.atomic_fetch_add_explicit(pointer(out, i), value)
@@ -142,8 +145,7 @@ end
         return nothing
     end
     _mes_zero(amplitude) && return nothing
-    ops = _MetalESTSCOps(flag)
-    weights = HybridPlasmaPIC._tsc_weights(delta, 0, ops)
+    weights = _mes_tsc_nodal_weights(flag, delta)
     _mes_failed(flag) && return nothing
     for o in eachindex(weights)
         value, valid = _mes_mul(density, weights[o])

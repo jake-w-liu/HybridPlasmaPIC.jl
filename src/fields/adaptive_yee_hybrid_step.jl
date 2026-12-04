@@ -1,6 +1,8 @@
 const _AdaptiveYeeHybridIon{T} =
     NamedTuple{(:position, :velocity, :charge, :mass),Tuple{NTuple{3,T},NTuple{3,T},T,T}}
 
+include("adaptive_yee_hybrid_pressure.jl")
+
 function _ayhy_require_complex(operator, coupling)
     a, b = operator.topology, coupling.topology
     all(a.periodic_axes) ||
@@ -66,6 +68,7 @@ function _ayhy_trial(
     ions::Vector{_AdaptiveYeeHybridIon{T}},
     electric::Vector{T},
     density,
+    pressure,
     controls,
 ) where {T}
     topology = operator.topology
@@ -95,7 +98,10 @@ function _ayhy_trial(
         ampere,
     )
     hall = _ayhi_complete_induction(operator, ideal, ampere, ohmic)
-    edge_residual = exact_electric - hall.electric
+    pressure_exchange = _ayhy_pressure_exchange(pressure, topology, current)
+    target =
+        pressure_exchange === nothing ? hall.electric : hall.electric + pressure_exchange.electric
+    edge_residual = exact_electric - target
     face_residual = increment - h * hall.magnetic_rate
     return (;
         magnetic,
@@ -103,6 +109,8 @@ function _ayhy_trial(
         orbits,
         current,
         hall,
+        target,
+        pressure = pressure_exchange,
         ideal_electric = ideal.electric,
         ohmic,
         exact_electric,
@@ -172,6 +180,9 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     magnetic_energy_after = magnetic_energy_before
     magnetic_applied_work = zero(_CompositeQ)
     joule_work = zero(_CompositeQ)
+    pressure = accepted.pressure
+    pressure_work = pressure === nothing ? zero(_CompositeQ) : pressure.ion_work
+    pressure_change = pressure === nothing ? zero(_CompositeQ) : pressure.energy_change
     if accepted.hall !== nothing
         hall = accepted.hall
         accepted.face_residual == -h * adaptive_yee_curl(topology, accepted.edge_residual) ||
@@ -190,6 +201,9 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
         ohmic = accepted.ohmic
         joule_work = ohmic === nothing ? zero(_CompositeQ) : h * ohmic.power
         magnetic_applied_work = -h * _ayh_dot(hall.current_load, accepted.exact_electric)
+        pressure === nothing ||
+            iszero(_ayh_dot(hall.current_load, pressure.electric)) ||
+            throw(ArgumentError("adaptive Yee barotropic pressure did work on the Ampère current"))
         h * hall.magnetic_energy_rate == -ideal_ion_work - joule_work ||
             throw(ArgumentError("adaptive Yee hybrid ideal Hall and ion powers do not pair"))
     else
@@ -201,12 +215,15 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     total_energy_change = magnetic_energy_change + ion.kinetic_change
     orbit_residual_work = ion.velocity_residual_work + ion.drift_residual_work
     field_residual_work = face_residual_work + edge_residual_work
-    ion.ion_electric_work == applied_ion_work == ideal_ion_work + edge_residual_work &&
+    ion.ion_electric_work ==
+    applied_ion_work ==
+    ideal_ion_work + pressure_work + edge_residual_work &&
         ion.kinetic_change == applied_ion_work + orbit_residual_work &&
         magnetic_energy_change ==
         magnetic_applied_work ==
         face_residual_work - ideal_ion_work - joule_work &&
-        total_energy_change + joule_work == field_residual_work + orbit_residual_work ||
+        total_energy_change + pressure_change + joule_work ==
+        field_residual_work + orbit_residual_work ||
         throw(ArgumentError("adaptive Yee hybrid step violated its exact coupled work identity"))
     work = (;
         magnetic_energy_before,
@@ -256,6 +273,14 @@ function _ayhy_result(
     result = (; electric, accepted.magnetic, ions = final_ions, accepted.orbits, current, receipt)
     density = accepted.density_result
     density === nothing || (result = (; result..., density...))
+    pressure = accepted.pressure
+    if pressure !== nothing
+        pressure_receipt = _AdaptiveYeePressureReceipt((
+            values(pressure)...,
+            work.total_energy_change + pressure.energy_change,
+        ))
+        result = (; result..., electron_pressure = pressure_receipt)
+    end
     operator._resistivity === nothing && return result
     ohmic = accepted.ohmic
     resistive_electric =
@@ -274,7 +299,7 @@ end
 """
     adaptive_yee_hybrid_step(operator, coupling, magnetic, ions, ion_charge_density, dt;
                              edge_atol, face_atol, position_atol, velocity_atol,
-                             max_iterations, max_orbit_iterations)
+                             max_iterations, max_orbit_iterations, electron_pressure=nothing)
 
 Return one coupled Hall and nonrelativistic ion step on matching fixed,
 fully periodic adaptive Yee complexes. Provide one-based ion records
@@ -288,6 +313,8 @@ A resistive operator uses the full electric field in Faraday and the
 electron-ion friction correction in the ion kick. Its result adds the
 resistive electric cochain and Joule work in `ohmic`.
 Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
+An optional positive `electron_pressure` coefficient selects the conservative
+barotropic law `p=electron_pressure*n²/2` with path ion density and ideal Hall.
 A zero step rematerializes the stationary charge and leaves the state
 unchanged. Inputs are read-only.
 """
@@ -298,6 +325,23 @@ function adaptive_yee_hybrid_step(
     ions::AbstractVector,
     ion_charge_density,
     dt::_AycScalar;
+    electron_pressure = nothing,
+    kwargs...,
+) where {T}
+    coefficient = _ayhy_pressure_coefficient(electron_pressure)
+    return _ayhy_step(
+        operator, coupling, magnetic, ions, ion_charge_density, dt, coefficient; kwargs...,
+    )
+end
+
+function _ayhy_step(
+    operator::AdaptiveYeeHallInduction{T},
+    coupling::AdaptiveYeeCoupling{T},
+    magnetic::AbstractVector,
+    ions::AbstractVector,
+    ion_charge_density,
+    dt::_AycScalar,
+    pressure_input;
     edge_atol::_AycScalar,
     face_atol::_AycScalar,
     position_atol::_AycScalar,
@@ -331,6 +375,9 @@ function adaptive_yee_hybrid_step(
 
     before = collect(_ayhi_magnetic_values(operator, magnetic))
     density = _ayhy_prepare_density(operator, ion_charge_density)
+    pressure_input === nothing || operator._resistivity === nothing ||
+        throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
+    pressure = _ayhy_pressure_form(coupling, density, pressure_input)
     input = _ayhy_ions(coupling, ions, T)
     electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))
     if iszero(h)
@@ -342,6 +389,7 @@ function adaptive_yee_hybrid_step(
             orbits,
             deposited.current,
             hall = nothing,
+            pressure = _ayhy_pressure_exchange(pressure, operator.topology, deposited.current),
             ideal_electric = exact_electric,
             ohmic = nothing,
             exact_electric,
@@ -367,10 +415,27 @@ function adaptive_yee_hybrid_step(
     limit = Int(max_iterations)
     proposed = Vector{T}(undef, length(electric))
     for iteration = 1:limit
-        trial = _ayhy_trial(operator, coupling, before, input, electric, density, orbit_controls)
+        trial = _ayhy_trial(
+            operator,
+            coupling,
+            before,
+            input,
+            electric,
+            density,
+            pressure,
+            orbit_controls,
+        )
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
-            accepted =
-                _ayhy_trial(operator, coupling, before, input, electric, density, orbit_controls)
+            accepted = _ayhy_trial(
+                operator,
+                coupling,
+                before,
+                input,
+                electric,
+                density,
+                pressure,
+                orbit_controls,
+            )
             _ayhy_within_tolerances(accepted, edge_tolerance, face_tolerance) ||
                 throw(ErrorException("adaptive Yee hybrid step failed fresh residual checks"))
             return _ayhy_result(
@@ -389,7 +454,7 @@ function adaptive_yee_hybrid_step(
 
         iteration == limit && break
         for i in eachindex(electric)
-            value = _from_exact(T, trial.hall.electric[i])
+            value = _from_exact(T, trial.target[i])
             isfinite(value) ||
                 throw(OverflowError("adaptive Yee hybrid electric edge $i overflows"))
             proposed[i] = value

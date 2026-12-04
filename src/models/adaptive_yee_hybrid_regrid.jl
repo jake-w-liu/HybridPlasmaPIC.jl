@@ -1,5 +1,5 @@
 function _ayhym_regrid_report(report::_AYHYMRegridReport)
-    return (;
+    data = (;
         report.time,
         report.step,
         report.before_refinements,
@@ -8,6 +8,7 @@ function _ayhym_regrid_report(report::_AYHYMRegridReport)
         report.magnetic_energy_after,
         report.mesh_work,
     )
+    return report.electron_pressure === nothing ? data : (; data..., report.electron_pressure)
 end
 
 function _ayhym_require_regrid_domain(before, after)
@@ -83,6 +84,9 @@ function _ayhym_prepare_regrid(
     end
     operator = AdaptiveYeeHallInduction{T}(after; resistivity)
     density = _ayhym_transfer_density(context.density, before.mesh, after.mesh)
+    coefficient = _ayhy_pressure_setting(context.pressure)
+    pressure = _ayhym_build_pressure(operator, after, density, coefficient)
+    _ayhym_regrid_check_pressure_background(context.pressure, pressure)
     old = context.phase
     magnetic = map(only, _ayc_transfer_face_cochains(before, after, (old.magnetic,)))
     _ayc_verify_divergence_transfer(before, after, old.magnetic, magnetic)
@@ -93,7 +97,7 @@ function _ayhym_prepare_regrid(
     # At this boundary there is no new physical trajectory or applied E.
     # Use the canonical zero solve to redeposit the stored ions and admit
     # the density policy on the new mesh.
-    solved = _ayhym_solve(operator, after, density, controls, magnetic, old.ions, zero(T))
+    solved = _ayhym_solve(operator, after, density, controls, magnetic, old.ions, zero(T); pressure)
     isequal(solved.ions, old.ions) &&
         sum(solved.current.charge_after) == sum(old.current.charge_after) ||
         throw(ArgumentError("adaptive Yee hybrid regrid changed the physical ion inventory"))
@@ -108,6 +112,7 @@ function _ayhym_prepare_regrid(
     )
     energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
     energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
+    pressure_report = _ayhym_pressure_remesh(old.electron_pressure, phase.electron_pressure)
     report = _AYHYMRegridReport(
         old.time,
         old.step,
@@ -116,6 +121,7 @@ function _ayhym_prepare_regrid(
         energy_before,
         energy_after,
         energy_after - energy_before,
+        pressure_report,
     )
     previous = context.remesh
     if previous === nothing
@@ -129,7 +135,8 @@ function _ayhym_prepare_regrid(
         push!(meshes, after.mesh.refinements)
         mesh_work = previous.mesh_work + report.mesh_work
     end
-    remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work)
+    pressure_mesh_work = _ayhym_pressure_mesh_work(pressure_report, previous, origin)
+    remesh = _AYHYMPendingRegrid(origin, meshes, report, mesh_work, pressure_mesh_work)
     return _AdaptiveYeeHybridContext(
         operator,
         after,
@@ -138,7 +145,44 @@ function _ayhym_prepare_regrid(
         remesh,
         diffusion,
         external_heat,
+        pressure,
     )
+end
+
+_ayhym_regrid_check_pressure_background(::Nothing, ::Nothing) = nothing
+function _ayhym_regrid_check_pressure_background(
+    before::_AdaptiveYeeBarotropicPressure, after::_AdaptiveYeeBarotropicPressure,
+)
+    before.coefficient == after.coefficient &&
+        sum(before.background_charge) == sum(after.background_charge) ||
+        throw(ArgumentError("adaptive Yee pressure regrid changed its coefficient or total background charge"))
+    return nothing
+end
+
+_ayhym_pressure_remesh(::Nothing, ::Nothing) = nothing
+function _ayhym_pressure_remesh(before::_AdaptiveYeePressureReceipt, after::_AdaptiveYeePressureReceipt)
+    after.energy_before == after.energy_after &&
+        iszero(after.energy_change) &&
+        iszero(after.ion_work) &&
+        iszero(after.coupled_energy_change) ||
+        throw(ArgumentError("adaptive Yee pressure remesh advanced the physical work ledger"))
+    energy_before, energy_after = before.energy_after, after.energy_after
+    return (; energy_before, energy_after, mesh_work = energy_after - energy_before)
+end
+
+_ayhym_pressure_mesh_work(::Nothing, previous, origin) = nothing
+function _ayhym_pressure_mesh_work(pressure::_AYHYMPressureMeshWork, previous, origin)
+    work = pressure.mesh_work
+    if previous !== nothing
+        last, accumulated = previous.last.electron_pressure, previous.pressure_mesh_work
+        last !== nothing && accumulated !== nothing && last.energy_after == pressure.energy_before ||
+            throw(ArgumentError("adaptive Yee remesh pressure energy disagrees with its preceding hop"))
+        work += accumulated
+    end
+    origin_energy = origin.phase.electron_pressure.energy_after
+    work == pressure.energy_after - origin_energy ||
+        throw(ArgumentError("adaptive Yee pressure mesh work does not telescope to its physical origin"))
+    return work
 end
 
 """
@@ -148,7 +192,8 @@ Transfer the accepted magnetic cochain and redeposit the stored ions onto
 a new hierarchy with the same fully periodic base and domain. The transfer
 preserves exact integrated magnetic divergence and periodic seam flux.
 The clock does not advance. The new phase uses stationary paths, zero
-applied electric field and a separate signed magnetic mesh-work receipt.
+applied electric field and signed mesh-work receipts for magnetic flux
+and any active barotropic electron pressure.
 """
 function regrid!(model::AdaptiveYeeHybridPIC{T}, mesh::CartesianAMRHierarchy{3,T}) where {T}
     _ayhym_acquire(model)
