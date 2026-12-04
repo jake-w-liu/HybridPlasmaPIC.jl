@@ -104,6 +104,11 @@ if Sys.isapple() && Base.find_package("Metal") !== nothing
         @test_throws ArgumentError configure(resistive_model(); n = 2, Lx = tiny)
         ohmic = HybridModel(IsothermalElectrons(0.0f0); η = 1e-2, nfloor = 1e-8)
         @test first(configure(ohmic; n = 2, Lx = tiny)).etaH === 0.0f0
+        # On this four-node grid every wavenumber is a normal Float32, but
+        # (π/dx)² ≈ 1.6e-58 underflows to zero and must also be rejected.
+        huge = 1.0f30
+        @test_throws ArgumentError configure(resistive_model(); n = 4, Lx = huge)
+        @test first(configure(ohmic; n = 4, Lx = huge)).etaH === 0.0f0
 
         for (shape, current, legacy, other) in ((CIC(), 3, 1, 2), (TSC(), 4, 2, 1))
             zero_cfg = first(configure(ideal_model(); shape))

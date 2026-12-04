@@ -194,8 +194,16 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
     full = only(grid.kfull)
     _mes_supported(dx) && dx > 0 && all(_mes_supported, modes) && all(_mes_supported, full) ||
         throw(ArgumentError("$_MHY_CONTEXT spectral grid exceeds its native range"))
-    if !iszero(etaH) && !_mes_supported(maximum(abs, full)^2)
-        throw(ArgumentError("$_MHY_CONTEXT hyper-resistive squared wavenumber exceeds Float32"))
+    # Every admitted grid (n >= 2) has a nonzero Nyquist entry, so the squared
+    # largest wavenumber must be a normal Float32: overflow, a subnormal and an
+    # underflow to zero are all rejected.
+    if !iszero(etaH)
+        k2 = maximum(abs, full)^2
+        _mes_supported(k2) && !_mes_zero(k2) || throw(
+            ArgumentError(
+                "$_MHY_CONTEXT hyper-resistive squared wavenumber is not a normal Float32",
+            ),
+        )
     end
     factors = Tuple((ps.q, ps.m) for ps in owners)
     half_kick = map(factors) do (q, m)

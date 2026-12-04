@@ -67,7 +67,9 @@ The solver admits finite nonnegative Te. η and ηH are converted to
 Float32 and must each be zero or a nonnegative normal Float32 that keeps
 a nonzero model value nonzero; signed zero is stored as +0. Electron
 inertia is not implemented, so de² must be exactly zero. With ηH ≠ 0 the
-squared largest wavenumber, (π/dx)², must also be a normal Float32.
+squared largest wavenumber, (π/dx)², must also be a normal Float32;
+construction rejects one that overflows, is subnormal or underflows to
+zero.
 
 The default `shape=CIC()` and optional `shape=TSC()` use the
 same periodic nodal weights to gather E and B and to scatter each
