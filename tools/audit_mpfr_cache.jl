@@ -72,7 +72,7 @@ function audit_mpfr_cache()
         flush(stdout)
     end
     failures == 0 ||
-        error("MPFR returned $failures incorrect constants; see docs/MPFR_CONCURRENCY_PLAN.md")
+        error("MPFR returned $failures incorrect constants; see handoff/history/MPFR_UPSTREAM_REPORT.md")
     println(
         "No incorrect constants observed in this fresh process; this is not a thread-safety certification.",
     )

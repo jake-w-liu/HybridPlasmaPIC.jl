@@ -57,6 +57,9 @@ records which capabilities have test and CI evidence, and the
   faces (schema 2; classical configurations keep schema 1). [Yee PML](docs/YEE_PML.md)
 - Bounded 1D3V Yee mixed plates accept a passive tangential restitution law
   (schema 16). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
+- Stationary reflecting plates (specular, restitution, multi-contact, rough
+  and diffuse thermal) compose with the transverse conductive layer
+  (schema 17). [Bounded Yee walls](docs/YEE_TERMINAL_CAPTURE.md)
 - Adaptive Yee EM adds selectable absorbing faces. [Adaptive Yee](docs/ADAPTIVE_YEE_EMPIC.md)
 
 #### Electrostatic PIC and ionization

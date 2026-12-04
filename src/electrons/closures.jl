@@ -69,7 +69,7 @@ split into the ion force and the resistive field,
 
 with `ue = ui − J/n` and positive hyperresistive heat `H_H`. Current-gradient
 squares plus the full-Laplacian Nyquist channel pair the periodic magnetic
-loss; see `docs/TRANSPORT_HYPERRESISTIVITY_PLAN.md`. Faraday's law uses the full `E`, while the first-step
+loss; see `docs/EVOLVING_ELECTRONS.md`. Faraday's law uses the full `E`, while the first-step
 priming, every Boris kick and the endpoint predictor use `E_force`. The
 resistive friction is thus paired with its ion recoil, and its heat `η|J|²` enters
 the single electron reservoir `∫pe/(γ−1) dV`. This is a prescribed reduced

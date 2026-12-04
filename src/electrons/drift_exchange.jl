@@ -167,7 +167,7 @@ per population. Each species receives a common velocity shift and the electrons
 receive the opposite impulse. All removed drift energy goes into electron heat.
 Returns exact represented before/after reservoirs, modeled heating and signed
 rounding defects. Prepares all endpoints and the report before publishing any
-state. See `docs/ELECTRON_ION_DRIFT_EXCHANGE.md` for the split and domain.
+state. See `docs/ELECTRON_ION_CELL_DRAG.md` for the split and domain.
 """
 function electron_ion_drift_exchange!(
     electrons::ElectronDriftReservoir{T},

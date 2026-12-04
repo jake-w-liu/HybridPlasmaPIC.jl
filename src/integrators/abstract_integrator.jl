@@ -139,7 +139,7 @@ const _CL_DAMPED_WHISTLER_LIMIT = 0.3
 # Four positive-normal edges of an inscribed RK4 stability polygon, in
 # (a,b) = (decay*dt, abs(frequency)*dt). Downward closure bounds every rate
 # below the supplied maxima. The vertices and exact polynomial certificate
-# are recorded in RK4_MIXED_STABILITY_PLAN.md and test_rk4_mixed_stability.jl.
+# are checked in test/test_rk4_mixed_stability.jl.
 # Normalize the rates before adding them so a representable timestep is not
 # lost to an overflowing rate or an underflowing intermediate reciprocal.
 @inline function _rk4_damped_log_limit(log_ν, log_ω)

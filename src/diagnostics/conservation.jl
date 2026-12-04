@@ -267,7 +267,7 @@ For scalar closures with `de2 = 0` and inactive floors, dissipative Ohm terms
 The ion pusher receives the full electric field, including R, while the
 algebraic electron pressure has no independently evolving heat reservoir.
 Consequently [`resistive_dissipation`](@ref) alone is not the net tracked-energy
-loss. See `docs/HYBRID_ENERGY_MODEL_PLAN.md` for the balance and witnesses.
+loss. See `docs/EVOLVING_ELECTRONS.md` for the energy balance.
 [`TransportElectrons`](@ref) removes R from the ion force and adds positive
 Ohmic/hyperresistive heat, pairing the periodic magnetic loss; pass stored
 `pe = stepper.fields.pe`. The explicit integrator closes the total to its order.

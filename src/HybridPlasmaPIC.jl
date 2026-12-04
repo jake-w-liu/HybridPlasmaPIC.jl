@@ -5,7 +5,7 @@ Plasma simulation toolkit with electrostatic and electromagnetic PIC,
 kinetic-ion hybrid models, and finite-mass electron fluids. Model families use
 periodic spectral operators, Yee differences, or adaptive meshes. Spectral
 operators are supplied by SpectralOperators.jl. See
-`docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md` for the implementation checklist.
+`docs/OPENCODE_PACKAGE_STATUS.md` for implementation status.
 """
 module HybridPlasmaPIC
 
