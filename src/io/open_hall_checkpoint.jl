@@ -23,6 +23,7 @@ function _open_hall_base_checkpoint_schema(st)
     st.thermal === nothing && return 1
     conduction = _open_hall_conduction(st)
     bath = _open_hall_electron_bath(st)
+    _open_hall_has_relaxing_bath(bath) && return 17
     _open_hall_has_affine_heat(bath) && return 15
     _open_hall_aligned_conduction(conduction) && return 7
     _open_hall_directional_conduction(conduction) && return 6
@@ -32,7 +33,7 @@ end
 
 function _open_hall_checkpoint_schema(st)
     schema = _open_hall_base_checkpoint_schema(st)
-    schema == 15 && return st.shape isa TSC ? 16 : 15
+    schema >= 15 && return st.shape isa TSC ? schema + 1 : schema
     # TSC uses the corresponding thermal layouts under distinct policy IDs.
     return st.shape isa TSC ? schema + 7 : schema
 end
@@ -311,7 +312,8 @@ diagonal conductivity tuple and either boundary heat policy. Schema 7 binds
 the capped field-aligned conductivity configuration and the same stage
 receipts. TSC uses schemas 8–14 with the matching thermal layouts and
 fixed folded TSC deposit and gather policies. Affine prescribed heat flux
-uses schema 15 with CIC and 16 with TSC. Save initialized completed
+uses schemas 15/16. A relaxing Robin temperature uses schemas 17/18,
+with CIC first in each pair. Save initialized completed
 boundaries. The raw checkpoint has no
 separate checksum. `archive_run` uses the existing checksummed run container.
 """

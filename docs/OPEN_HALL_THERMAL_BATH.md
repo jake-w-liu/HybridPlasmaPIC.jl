@@ -10,8 +10,8 @@ Pass a left/right pair through `electron_thermal_bath`. Each side is either
 `nothing` for an insulated face, a named tuple with heat transfer coefficient
 and positive bath temperature, or `(outward_flux = value,)`. The values are
 uniform over each face. The prescribed flux may be constant or affine in
-physical source time. A zero Robin coefficient or constant zero flux disables
-that side.
+physical source time. A Robin temperature may be fixed or follow a bounded
+transition. A zero Robin coefficient or constant zero flux disables that side.
 Both sides disabled retain the insulated checkpoint policy.
 
 ```julia
@@ -23,10 +23,9 @@ electron_thermal_bath = (
 
 Provide the usual positive seed `pe` and pair of positive
 `electron_inflow_pressure` values. Interior scalar, diagonal or field-aligned
-`electron_conductivity` may be supplied independently. The bath represents an external thermostat
-whose temperature remains fixed while the ledger accounts for its heat
-exchange. It evolves neither a finite reservoir heat capacity nor the ion
-reservoir's particle distribution.
+`electron_conductivity` may be supplied independently. The bath is an external
+thermostat with prescribed temperature. The ledger tracks its heat exchange
+with the electron fluid. Ion reservoirs are configured separately.
 
 ## Stage source and pressure admission
 
@@ -56,6 +55,24 @@ Euler row. The actual coupled RK4 pressure stages and endpoint must each
 remain finite and strictly positive. The field/pressure error and projection
 checks can also reject a trial. Only the accepted fine RK4 stages contribute
 to the bath ledger and a failed step publishes no new source history.
+
+### Relaxing Robin temperature
+
+```julia
+electron_thermal_bath = (
+    (coefficient = 0.04, temperature = (initial = 1.25, asymptote = 2.0, timescale = 0.5)),
+    nothing,
+)
+```
+
+The stage bath temperature is `(τ*initial + t*asymptote)/(τ+t)`, where
+`τ` is `timescale` and `t` is exact elapsed source time. Both temperatures
+and `τ` must be finite and positive in grid precision. The transition reaches
+its halfway temperature at `t = τ` and approaches `asymptote` monotonically.
+Equal endpoints select the fixed bath. Each RK4 stage uses its own temperature
+in both the Robin power and the reciprocal-temperature entropy term. The
+existing conductance bound and pressure checks apply. The same policy is
+available in the native-pencil solver.
 
 ### Prescribed heat flux
 
@@ -158,3 +175,8 @@ inward and outward totals retain the accepted stage quadratures from
 earlier steps. Hosted qualification should include sign changes between
 stage nodes, nonzero pressure-rate rounding, a rejected coarse trial,
 opposite face laws and raw/archive replay after variable durations.
+
+A relaxing bath uses schema 17 with CIC or 18 with TSC. The checkpoint binds
+both positive temperatures and the timescale and restores the exact source
+clock. The Robin heat and entropy ledgers reflect the accepted plasma stage
+pressures. An affine face on the other side retains its analytic net-work check.

@@ -55,6 +55,11 @@ _mixed_pencil_robin(faces::Tuple) = any(HybridPlasmaPIC._open_hall_robin_heat, f
 _mixed_pencil_affine_heat(::Nothing) = false
 _mixed_pencil_affine_heat(faces::Tuple) = any(HybridPlasmaPIC._open_hall_affine_heat, faces)
 _mixed_pencil_affine_heat(w::_MixedPencilThermalWork) = _mixed_pencil_affine_heat(w.bath_faces)
+_mixed_pencil_relaxing_bath(::Nothing) = false
+_mixed_pencil_relaxing_bath(faces::Tuple) = any(HybridPlasmaPIC._open_hall_relaxing_bath, faces)
+_mixed_pencil_timed_heat(::Nothing) = false
+_mixed_pencil_timed_heat(faces::Tuple) = any(HybridPlasmaPIC._open_hall_timed_heat, faces)
+_mixed_pencil_timed_heat(w::_MixedPencilThermalWork) = _mixed_pencil_timed_heat(w.bath_faces)
 _mixed_pencil_directional_heat(faces) =
     _mixed_pencil_robin(faces) || _mixed_pencil_affine_heat(faces)
 

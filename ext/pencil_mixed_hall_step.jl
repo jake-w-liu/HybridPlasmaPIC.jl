@@ -143,8 +143,8 @@ function _mixed_pencil_advance_preflight(
         dt isa Real || throw(ArgumentError("distributed mixed Hall advance dt must be real"))
         h = HybridPlasmaPIC._require_finite_positive_real("dt", dt, T)
         opening = if source_time === nothing
-            _mixed_pencil_affine_heat(thermal) && throw(
-                ArgumentError("mixed Hall affine heat requires an opening source_time"),
+            _mixed_pencil_timed_heat(thermal) && throw(
+                ArgumentError("mixed Hall time-dependent heat requires an opening source_time"),
             )
             nothing
         else
@@ -374,7 +374,7 @@ grid-precision `EvolvingElectrons` and provide the two fixed inflow electron
 pressures at workspace construction. The receipt adds exact thermal work,
 signed face enthalpy, and configured conductive or boundary heat receipts.
 The explicit conduction interval must satisfy its local diffusion bound on
-all ranks. For an affine heat face, give the opening physical time as
+all ranks. For an affine heat face or relaxing Robin bath, give the opening physical time as
 `source_time`, a finite nonnegative integer, rational or binary floating-point
 number. Its exact represented value sets the RK4 stage times. Both outputs
 publish together on success.

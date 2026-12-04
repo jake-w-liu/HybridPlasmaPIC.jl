@@ -84,7 +84,10 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     reservoir = sim.reservoir
     if reservoir !== nothing && _mixed_pencil_profiled_reservoir(reservoir)
         # Legacy reservoir schemas are the even entries in 2 through 16.
-        return merge(base, (schema = 16 + div(base.schema, 2),))
+        base = merge(base, (schema = 16 + div(base.schema, 2),))
+    end
+    if thermal !== nothing && _mixed_pencil_relaxing_bath(thermal.bath_faces)
+        return merge(base, (schema = base.schema + 24, heat_policy = :relaxing_robin_source_time_rk4_v1))
     end
     return base
 end
@@ -206,7 +209,7 @@ function _mixed_pic_checkpoint_heat_phase(record, reservoir_phase)
     _mixed_pic_checkpoint_keys(record, (:elapsed, :cumulative))
     elapsed = record.elapsed
     elapsed isa Rational{BigInt} && elapsed >= 0 ||
-        throw(ArgumentError("mixed Hall checkpoint needs nonnegative exact affine heat time"))
+        throw(ArgumentError("mixed Hall checkpoint needs nonnegative exact boundary heat time"))
     HybridPlasmaPIC._open_hall_finite_scalars(elapsed)
     cumulative =
         _mixed_pic_checkpoint_ledger(HybridPlasmaPIC._OpenHallBathLedger, record.cumulative)
@@ -224,7 +227,7 @@ function _mixed_pic_checkpoint_heat_opening(heat, h, time, step)
     else
         spacing = exact(time) - exact(prevfloat(time))
         elapsed > duration && abs(elapsed - exact(time)) <= step * spacing ||
-            throw(ArgumentError("mixed Hall checkpoint affine heat time differs from its clock"))
+            throw(ArgumentError("mixed Hall checkpoint boundary heat time differs from its clock"))
     end
     return elapsed - duration
 end
@@ -312,8 +315,8 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     config = sim.reservoir
     keys = (:time, :step, :totals, :report)
     config === nothing || (keys = (keys..., :reservoir_phase))
-    affine = _mixed_pencil_affine_heat(sim.work.thermal)
-    affine && (keys = (keys..., :heat_phase))
+    timed_heat = _mixed_pencil_timed_heat(sim.work.thermal)
+    timed_heat && (keys = (keys..., :heat_phase))
     _mixed_pic_checkpoint_keys(record, keys)
     T = eltype(sim.op.L)
     HybridPlasmaPIC._validate_checkpoint_clock_state(record, T)
@@ -330,7 +333,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         phase
     end
     heat_phase =
-        affine ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) : nothing
+        timed_heat ? _mixed_pic_checkpoint_heat_phase(record.heat_phase, reservoir_phase) : nothing
     if iszero(step)
         isequal(time, zero(T)) && record.report === nothing || throw(
             ArgumentError("mixed Hall checkpoint step zero must have zero time and no report"),
@@ -346,7 +349,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
             iszero(heat_phase.elapsed) &&
                 _mixed_pic_checkpoint_wire(heat_phase.cumulative) ==
                 _mixed_pic_checkpoint_wire(HybridPlasmaPIC._OpenHallBathLedger()) ||
-                throw(ArgumentError("step-zero mixed Hall affine heat phase must be empty"))
+                throw(ArgumentError("step-zero mixed Hall time-dependent heat phase must be empty"))
         end
         return (; time, step, totals, reservoir_phase, report = nothing, heat_phase)
     end

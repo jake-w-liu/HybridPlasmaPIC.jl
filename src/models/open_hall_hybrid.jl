@@ -306,9 +306,15 @@ _open_hall_bath_cumulative(history::_OpenHallBathHistory) = history.cumulative
 _open_hall_prescribed_heat(face) = face !== nothing && haskey(face, :outward_flux)
 _open_hall_affine_heat(face) = _open_hall_prescribed_heat(face) && face.outward_flux isa NamedTuple
 _open_hall_robin_heat(face) = face !== nothing && !_open_hall_prescribed_heat(face)
+_open_hall_relaxing_bath(face) = _open_hall_robin_heat(face) && face.temperature isa NamedTuple
+_open_hall_timed_heat(face) = _open_hall_affine_heat(face) || _open_hall_relaxing_bath(face)
 _open_hall_has_prescribed_heat(bath) = any(_open_hall_prescribed_heat, bath.faces)
 _open_hall_has_affine_heat(::Nothing) = false
 _open_hall_has_affine_heat(bath::_OpenHallElectronBath) = any(_open_hall_affine_heat, bath.faces)
+_open_hall_has_relaxing_bath(::Nothing) = false
+_open_hall_has_relaxing_bath(bath::_OpenHallElectronBath) = any(_open_hall_relaxing_bath, bath.faces)
+_open_hall_has_timed_heat(::Nothing) = false
+_open_hall_has_timed_heat(bath::_OpenHallElectronBath) = any(_open_hall_timed_heat, bath.faces)
 _open_hall_has_robin_heat(::Nothing) = false
 _open_hall_has_robin_heat(bath::_OpenHallElectronBath) = any(_open_hall_robin_heat, bath.faces)
 
@@ -326,6 +332,40 @@ function _open_hall_flux_at(flux::NamedTuple, source_time)
         throw(ArgumentError("open Hall affine heat flux requires its exact stage time"))
     Q = _exact_rational
     return Q(flux.intercept) + Q(flux.slope) * source_time
+end
+
+function _open_hall_bath_parameter(::Type{T}, name, value) where {T}
+    value isa Real && isfinite(value) && _stored_positive(value) ||
+        throw(ArgumentError("open Hall bath $name must be finite and positive"))
+    return _require_finite_positive_real("open Hall bath $name", value, T)
+end
+
+_open_hall_bath_temperature(::Type{T}, value) where {T} =
+    _open_hall_bath_parameter(T, "temperature", value)
+
+function _open_hall_bath_temperature(::Type{T}, spec::NamedTuple) where {T}
+    length(spec) == 3 && all(key -> haskey(spec, key), (:initial, :asymptote, :timescale)) ||
+        throw(ArgumentError("open Hall bath temperature needs (initial, asymptote, timescale)"))
+    initial = _open_hall_bath_parameter(T, "initial temperature", spec.initial)
+    asymptote = _open_hall_bath_parameter(T, "asymptotic temperature", spec.asymptote)
+    timescale = _open_hall_bath_parameter(T, "timescale", spec.timescale)
+    if initial == asymptote
+        spec.initial == spec.asymptote ||
+            throw(ArgumentError("open Hall bath temperature change disappears at grid precision"))
+        return initial
+    end
+    return (; initial, asymptote, timescale)
+end
+
+_open_hall_temperature_at(temperature::Real, source_time) = _exact_rational(temperature)
+function _open_hall_temperature_at(temperature::NamedTuple, source_time)
+    source_time isa _OpenHallQ && source_time >= 0 ||
+        throw(ArgumentError("open Hall relaxing bath requires nonnegative exact stage time"))
+    Q = _exact_rational
+    timescale = Q(temperature.timescale)
+    # This positive weighted average avoids cancellation during a deep cooldown.
+    return (timescale * Q(temperature.initial) + source_time * Q(temperature.asymptote)) /
+           (timescale + source_time)
 end
 
 function _open_hall_bath_face(spec, ::Type{T}; allow_affine::Bool = false) where {T}
@@ -353,13 +393,10 @@ function _open_hall_bath_face(spec, ::Type{T}; allow_affine::Bool = false) where
         ArgumentError("open Hall thermal face needs (coefficient, temperature) or outward_flux"),
     )
     κ, θ = spec.coefficient, spec.temperature
-    κ isa Real && isfinite(κ) && κ >= 0 && θ isa Real && isfinite(θ) && θ > 0 || throw(
-        ArgumentError(
-            "open Hall bath requires finite nonnegative conductance and positive temperature",
-        ),
-    )
+    κ isa Real && isfinite(κ) && κ >= 0 ||
+        throw(ArgumentError("open Hall bath requires finite nonnegative conductance"))
     coefficient = _require_finite_nonnegative_real("open Hall bath conductance", κ, T)
-    temperature = _require_finite_positive_real("open Hall bath temperature", θ, T)
+    temperature = _open_hall_bath_temperature(T, θ)
     iszero(κ) && return nothing
     coefficient > 0 ||
         throw(ArgumentError("open Hall bath conductance disappears at grid precision"))
@@ -518,6 +555,7 @@ function _open_hall_thermal_config(thermal)
     bath = thermal.bath
     bath === nothing && return config
     policy =
+        _open_hall_has_relaxing_bath(bath) ? :relaxing_robin_sbp_face_v1 :
         _open_hall_has_affine_heat(bath) ? :affine_prescribed_robin_sbp_face_v1 :
         _open_hall_has_prescribed_heat(bath) ? :mixed_prescribed_robin_sbp_face_v1 :
         :local_robin_sbp_face_v1
@@ -1690,7 +1728,9 @@ Conductive edges have an insulated exterior by default. With `electron_thermal_b
 `nothing`, `(coefficient=..., temperature=...)` for local Robin heat exchange,
 or `(outward_flux=...,)` for a signed prescribed heat flux per unit area.
 A prescribed flux can be constant or `(intercept=..., slope=...)` in exact
-physical source time.
+physical source time. A Robin temperature can change from `initial` toward
+`asymptote` using `(initial=..., asymptote=..., timescale=...)`. Both
+temperatures and the half-transition time must be strictly positive.
 The intended perpendicular space has Bx=Jx=0 at both x faces; represented
 residual gates apply.
 Transverse axes are periodic. This is a restrictive
@@ -2508,7 +2548,7 @@ function _open_hall_bath_stage_faces(faces::Tuple, area, source_time = nothing)
         face === nothing && return nothing
         _open_hall_prescribed_heat(face) &&
             return (inward = -area * _open_hall_flux_at(face.outward_flux, source_time),)
-        temperature = Q(face.temperature)
+        temperature = _open_hall_temperature_at(face.temperature, source_time)
         return (
             conductance = area * Q(face.coefficient),
             temperature = temperature,
@@ -2839,7 +2879,7 @@ function _open_hall_field_flow!(st, h)
     w, thermal = st.work, st.thermal
     conduction = _open_hall_conduction(st)
     bath = _open_hall_electron_bath(st)
-    source_clock = _open_hall_has_affine_heat(bath) ? st.source_elapsed : nothing
+    source_clock = _open_hall_has_timed_heat(bath) ? st.source_elapsed : nothing
     strict_heat_bound = _open_hall_has_robin_heat(bath) || _open_hall_aligned_conduction(conduction)
     heat_rowsum = _open_hall_heat_rowsum(st, conduction, bath)
     pressure =

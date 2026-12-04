@@ -18,7 +18,7 @@ _mixed_pencil_heat_opening(::Nothing, reservoir_phase) = nothing
 function _mixed_pencil_heat_opening(heat::_MixedPencilHeatPhase, reservoir_phase)
     reservoir_phase === nothing && return heat.elapsed
     heat.elapsed == reservoir_phase.elapsed ||
-        throw(ArgumentError("mixed Hall affine heat and reservoir clocks differ"))
+        throw(ArgumentError("mixed Hall boundary heat and reservoir clocks differ"))
     return reservoir_phase.elapsed
 end
 
@@ -128,8 +128,8 @@ shape on each rank. It folds at physical x endpoints and wraps transversely.
 Ion seeds are detached and routed to their lower-cell owners. The initial
 magnetic field is projected, and ion moments and Ohm fields are set from
 the synchronized particles. Supply stored pressure and inflow pressures for
-evolving electrons. A face can prescribe an affine outward electron heat flux
-through `electron_thermal_bath`. The two x faces absorb
+evolving electrons. A face can prescribe an affine outward heat flux or use
+a relaxing Robin temperature through `electron_thermal_bath`. The two x faces absorb
 outgoing particle centers and have independent magnetic and thermal conditions.
 The transverse dimensions are periodic. Supply explicit source records and a
 reservoir seed to inject ions. Optional `source_flux_profiles` assigns
@@ -261,7 +261,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         "initial publication",
     ) do
         heat_phase =
-            _mixed_pencil_affine_heat(work.thermal) ?
+            _mixed_pencil_timed_heat(work.thermal) ?
             (elapsed = zero(Rational{BigInt}), cumulative = HybridPlasmaPIC._OpenHallBathLedger()) :
             nothing
         snapshot = _MixedPencilPICState(

@@ -50,9 +50,9 @@ For an evolved-pressure face, set
 to prescribe outward flux on the low x face and insulate the high x face.
 Each transverse owner contributes one represented face-cell area per
 x-line. The global integral uses the corresponding full face area.
-Each face can independently use insulation, constant flux, an affine
-profile or a Robin bath. A zero slope selects the corresponding constant
-policy.
+Each face can independently use insulation, constant flux, an affine flux
+or a Robin bath with fixed or relaxing temperature. A zero slope selects
+the corresponding constant flux.
 
 The accepted represented step length `h` advances an exact physical
 source clock. On an interval opening at `t`, the four RK4 pressure
@@ -69,9 +69,10 @@ reservoir source clocks agree exactly. Variable step lengths are allowed.
 A failed field, heat, or particle candidate leaves the accepted source
 clock, cumulative heat, particles and fields unchanged.
 
-The fixed-moment pressure advance uses the same affine stages. Its caller
-supplies the opening time with `source_time`
-and owns the clock across calls.
+The [relaxing Robin temperature](OPEN_HALL_THERMAL_BATH.md#relaxing-robin-temperature)
+uses the same stage clock in its heat and entropy rates. The caller of the
+fixed-moment pressure advance supplies `source_time` for either timed law
+and owns that clock across calls.
 
 ## State, phase and exit work
 
@@ -187,7 +188,9 @@ values across sign changes depend on the accepted step partition.
 Profiled injection uses schemas 17–24 for the same injection shape,
 thermal and affine-flux combinations as the even schemas 2–16. Both
 layouts bind the exact face profiles together with the reservoir configuration,
-elapsed source time, carry and IDs. Constant-source checkpoint schemas
+elapsed source time, carry and IDs. An active relaxing Robin bath adds 24 to
+the corresponding schema ID and retains the same exact heat-phase ledger.
+Constant-source checkpoint schemas
 retain their existing fields. Continuation uses the bound Xoshiro runtime.
 The reader recomputes the carry and last birth counts from exact
 integrated face flux, verifies global ID

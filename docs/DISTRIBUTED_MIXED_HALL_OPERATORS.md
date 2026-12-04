@@ -186,11 +186,13 @@ A Robin face adds inward power `A*g*(Θb-pe/n)` at each owned node, where
 cool others at the same RK stage. The other face may use any law. The
 two keyword forms can coexist if they specify different active faces.
 A prescribed face also accepts
-`(outward_flux=(intercept=q0, slope=q1),)`. Give the opening
+`(outward_flux=(intercept=q0, slope=q1),)`. A Robin face can use a
+[relaxing temperature](OPEN_HALL_THERMAL_BATH.md#relaxing-robin-temperature).
+For either timed law, give the opening
 `source_time` to `advance_mixed_hall_field!`, for example
 `source_time=0` for the first advance. The exact represented opening can
 come from an integer, rational or supported binary float. The pressure stages sample
-the affine flux at the two interval ends and twice at its midpoint.
+the boundary law at the two interval ends and twice at its midpoint.
 The caller advances its source clock between prescribed-moment calls.
 
 Set `electron_conductivity = κ` for constant isotropic conduction, or supply
