@@ -128,7 +128,8 @@ function _ionizing_es_replay_impact(
     Q = _exact_rational
     exchange = _ionizing_es_zero_impact()
     opening_rows = first(last_e) - 1
-    primary_rows = _ionizing_es_replay_impact_rng(saved, st, impact, e, witnesses, opening_rows, history)
+    primary_rows =
+        _ionizing_es_replay_impact_rng(saved, st, impact, e, witnesses, opening_rows, history)
     previous_events = saved.total.events - saved.last.events
     outcomes = _IonizingESImpactOutcome{T}[]
     sizehint!(outcomes, length(witnesses))

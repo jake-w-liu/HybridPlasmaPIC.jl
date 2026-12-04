@@ -223,15 +223,19 @@ preserves each coefficient's least binary place. Relative to scaling by
 `M`, the highest binary place advances by at most `w`. This bounds the
 possible band window by one additional band. It places no fixed count
 on occupied bands, since the product can fill gaps in the window. Each
-FFT actually launched is charged to the existing work meter. The grid
-inverse already divides by `N`, so the code divides by `C` before rounding
-to the field precision. All three inverse factors must pass admission
-before the recovery runs any inverse or publishes any current.
+FFT actually launched is charged to the existing work meter. The real
+unnormalized inverse is the real part of the forward transform of the
+conjugated spectrum. Recovery reuses the forward plan on the staged
+spectrum and divides the reconstructed real result by `C * N` exactly
+before rounding to field precision. This avoids applying a floating-point
+`1/N` separately to each band, including on grids with an odd cell count.
+All three inverse factors must pass admission before the recovery runs any
+inverse or publishes any current.
 
 Hosted checks for the extended inverse remain pending. They should cover
-bitwise equivalence for previously admitted factors, unrelated factors
-below and above the new bound, signed real and imaginary coefficients,
-DC and Nyquist controls, normalized current against independent Fourier
-sums, and a metered failure that leaves all current components unchanged.
+ordinary-path bitwise equivalence, unrelated factors below and above the new
+bound, signed real and imaginary coefficients, DC and Nyquist controls,
+normalized current against independent Fourier sums on even and odd grids,
+and a metered failure that leaves all current components unchanged.
 Spectra outside the bounded policy, ES and Gauss range, and severe FFTW
 cancellation on arbitrary grids remain open.

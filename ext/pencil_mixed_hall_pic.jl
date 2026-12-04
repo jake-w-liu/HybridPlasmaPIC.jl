@@ -120,7 +120,8 @@ end
 
 """
     distributed_mixed_hall_pic(op, physics, species, B; shape=CIC(), pressure=nothing,
-                               electron_inflow_pressure=nothing, sources=nothing, ...)
+                               electron_inflow_pressure=nothing, sources=nothing,
+                               source_flux_profiles=nothing, ...)
 
 Initialize a rank-owned D2/D3 Hall PIC state. Use the same `CIC()` or `TSC()`
 shape on each rank. It folds at physical x endpoints and wraps transversely.
@@ -131,7 +132,9 @@ evolving electrons. A face can prescribe an affine outward electron heat flux
 through `electron_thermal_bath`. The two x faces absorb
 outgoing particle centers and have independent magnetic and thermal conditions.
 The transverse dimensions are periodic. Supply explicit source records and a
-reservoir seed to inject ions. See `docs/DISTRIBUTED_MIXED_HALL_PIC.md`.
+reservoir seed to inject ions. Optional `source_flux_profiles` assigns
+independent time-dependent flux multipliers to source faces.
+See `docs/DISTRIBUTED_MIXED_HALL_PIC.md`.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_pic(
     op::DistributedMixedShockOperators{D,T},
@@ -147,6 +150,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     electron_thermal_bath = nothing,
     electron_outward_heat_flux = nothing,
     sources = nothing,
+    source_flux_profiles = nothing,
     namespaces = nothing,
     reservoir_seed = nothing,
     max_births = nothing,
@@ -224,6 +228,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         op,
         particles;
         sources,
+        source_flux_profiles,
         namespaces,
         reservoir_seed,
         max_births,

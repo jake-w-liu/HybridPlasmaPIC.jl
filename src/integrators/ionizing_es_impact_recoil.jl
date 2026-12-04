@@ -286,7 +286,11 @@ function _ionizing_es_impact_diagnostics(st, impact, remaining, stream_stock = n
 end
 
 function _ionization_prepare_events(
-    source::Union{_IonizationImpactFrame{T},_IonizationTabulatedImpact{T},_IonizationStreamBatch{T}},
+    source::Union{
+        _IonizationImpactFrame{T},
+        _IonizationTabulatedImpact{T},
+        _IonizationStreamBatch{T},
+    },
     work::_IonizingESImpactWork{T},
     electrons,
     born,
@@ -305,9 +309,9 @@ function _ionization_prepare_events(
             electron_direction = electron_direction,
             ion_direction = ion_direction,
         )
-        frame = source isa _IonizationStreamBatch ?
-                _ionizing_es_impact_frame(work.frame, _ionization_event_frame(source, k)) :
-                work.frame
+        frame =
+            source isa _IonizationStreamBatch ?
+            _ionizing_es_impact_frame(work.frame, _ionization_event_frame(source, k)) : work.frame
         outcome, exchange = _ionizing_es_impact_outcome(frame, details, me, mi, Eiz)
         work.exchange = _ionizing_es_impact_combine(
             +,

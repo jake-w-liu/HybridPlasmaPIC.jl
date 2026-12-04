@@ -3209,10 +3209,17 @@ function _empic_balanced_current(Jraw, rho_n, rho_np1, g::FourierGrid{D,T}, dt, 
             mean = _from_exact(T, real(modes[dc]) / length(modes))
             return fill(mean, size(modes))
         end
-        dyadic = isone(common) ? modes : map(value -> common * value, modes)
-        # The grid inverse already applies 1/N. Undo only the odd factor.
-        spatial = _em_dyadic_transform(dyadic, g, true, meter)
-        map(value -> _from_exact(T, real(value) / common), spatial)
+        # A forward transform of the conjugate gives the unnormalized inverse
+        # up to output conjugation. Only the real part will be materialized.
+        # Apply the grid and odd-factor normalization once after summing bands.
+        unit = isone(common)
+        @inbounds for I in eachindex(modes)
+            value = conj(modes[I])
+            modes[I] = unit ? value : common * value
+        end
+        spatial = _em_dyadic_transform(modes, g, false, meter)
+        normalizer = common * length(modes)
+        map(value -> _from_exact(T, real(value) / normalizer), spatial)
     end
 end
 
