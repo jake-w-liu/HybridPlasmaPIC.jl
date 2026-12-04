@@ -79,6 +79,8 @@ function _ye_checkpoint_boundary_policies(st)
         thermal = st._thermal_inflow
         event = if thermal === nothing
             :prescribed_opening_inflow_grouped_drift_capture
+        elseif _ye_profiled_thermal_state(thermal)
+            :profiled_thermal_state_inflow_grouped_drift_capture
         elseif _ye_profiled_thermal(thermal)
             :profiled_thermal_inflow_grouped_drift_capture
         else
@@ -189,6 +191,26 @@ function _ye_mixed_wall_checkpoint_configuration(mixed)
 end
 
 function _ye_thermal_checkpoint_configuration(thermal)
+    if _ye_profiled_thermal_state(thermal)
+        sources = map(thermal.sources) do source
+            return merge(
+                source,
+                (
+                    flux = _ye_thermal_checkpoint_flux(source.flux),
+                    temperature = _ye_thermal_checkpoint_profile(source.temperature),
+                    drift = _ye_thermal_checkpoint_profile(source.drift),
+                ),
+            )
+        end
+        return merge(
+            thermal,
+            (
+                sources = sources,
+                policy = :floor_exact_flux_with_profiled_thermal_opening_and_keyed_draws,
+                runtime = _collisional_runtime(),
+            ),
+        )
+    end
     if _ye_profiled_thermal(thermal)
         sources = map(
             source -> merge(source, (flux = _ye_thermal_checkpoint_flux(source.flux),)),
@@ -215,17 +237,21 @@ end
 function _ye_thermal_checkpoint_opening(thermal, step, dt)
     duration = _exact_rational(dt)
     opening, closing = _ye_thermal_opening_window(step, duration)
-    return (
+    evidence = (
         step = step,
         phase = :opening,
         opening_time = opening,
         closing_time = closing,
         channels = _ye_thermal_schedule(thermal, step, duration),
     )
+    _ye_profiled_thermal_state(thermal) || return evidence
+    temperatures = map(source -> _ye_thermal_at_opening(source.temperature, opening), thermal.sources)
+    drifts = map(source -> _ye_thermal_at_opening(source.drift, opening), thermal.sources)
+    return (; evidence..., temperatures, drifts)
 end
 
 function _ye_validate_thermal_checkpoint_opening(s, thermal)
-    if _ye_profiled_thermal(thermal)
+    if _ye_thermal_opening_evidence(thermal)
         _validate_checkpoint_container(s, (:thermal_opening_schedule,))
         expected = _ye_thermal_checkpoint_opening(thermal, s.step, s.last_dt)
         typeof(s.thermal_opening_schedule) === typeof(expected) &&
@@ -247,6 +273,7 @@ function _ye_checkpoint_schema(st)
     _ye_multi_reflection(st) && return 12
     _ye_restitution_coefficients(st) !== nothing && return 11
     st._specular !== nothing && return 10
+    _ye_profiled_thermal_state(st._thermal_inflow) && return 14
     _ye_profiled_thermal(st._thermal_inflow) && return 9
     st._thermal_inflow !== nothing && return 8
     st._inflow !== nothing && return 7
@@ -619,7 +646,7 @@ function _ye_checkpoint_state(st::YeeElectromagneticPIC{T}, species, layout) whe
                 config,
                 (thermal_inflow = deepcopy(_ye_thermal_checkpoint_configuration(thermal)),),
             )
-            if _ye_profiled_thermal(thermal)
+            if _ye_thermal_opening_evidence(thermal)
                 opening = _ye_thermal_checkpoint_opening(thermal, st.step[], st.last_dt[])
                 config = merge(config, (thermal_opening_schedule = opening,))
             end

@@ -494,8 +494,10 @@ The closing endpoint of every newborn must lie strictly inside the domain.
 An optional `thermal_inflow` configures a fixed flux or an exact
 piecewise-linear flux profile for each source, with flux-weighted thermal
 emission at these same openings. Assign `flux=(times=..., values=...)` for
-a profile that is zero outside its knots. The reservoir supplies the rows
-internally and advances only when the physical step is accepted.
+a profile that is zero outside its knots. Thermal energy and tangential
+drift profiles use their interpolated value at the opening and hold the
+endpoint values outside their knots. The reservoir advances only when
+the physical step is accepted.
 
 `last_modified_energy_defect` is rounded-diagnostic DeltaK minus field source
 work. `last_physical_energy_change` is the complete original-input change of
@@ -2214,7 +2216,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
             throw(ArgumentError("prescribed inflow cannot override the thermal reservoir"))
         st.step[] == 0 && _ye_thermal_velocity_support(st, species, duration)
         phase = _ye_thermal_schedule(thermal, next_step, duration)
-        _ye_thermal_opening_rows(st, phase, species, duration, inflow_history.last_id)
+        _ye_thermal_opening_rows(st, phase, species, next_step, duration, inflow_history.last_id)
     end
     half = duration / 2
     capture = nothing

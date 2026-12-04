@@ -71,8 +71,8 @@ function _aep_inflow_checkpoint_configuration(inflow)
                 source,
                 (
                     flux = _ye_thermal_checkpoint_flux(source.flux),
-                    temperature = _aep_checkpoint_profile(source.temperature),
-                    drift = _aep_checkpoint_profile(source.drift),
+                    temperature = _ye_thermal_checkpoint_profile(source.temperature),
+                    drift = _ye_thermal_checkpoint_profile(source.drift),
                 ),
             )
             patch = get(source, :patch, nothing)

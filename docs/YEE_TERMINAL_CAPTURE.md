@@ -307,6 +307,14 @@ between consecutive knots and zero before the first and after the last.
 The integral reaches its final value at the last knot even when the last
 flux value is positive. Scalar and profiled sources can share a reservoir.
 
+Temperature and drift also accept profiles with the same time format.
+For example, `temperature=(times=(0, 1), values=((1, 1, 1), (2, 3, 4)))`
+sets the Cartesian energies between two knots. Each temperature value
+is a triple of positive energies, and each drift value is a pair of
+finite tangential velocities. These profiles interpolate exactly at the
+step opening and hold their first and last value outside the knot
+interval. Only the flux profile determines how many markers are emitted.
+
 Let `F(t)` denote the integral of one source's flux from time zero to `t`.
 At completed step `k`, its cumulative count is
 `floor(F(k * dt) / weight)`. The computation uses the exact represented
@@ -327,7 +335,9 @@ Gaussians with the corresponding thermal scales and prescribed means.
 Their deterministic streams are keyed by the source order and its
 cumulative emission ordinal. On the initial step, every source capable of
 emitting a whole marker must have valid rounded interior endpoints for both
-extreme normal samples on the open uniform grid during a full flight. A range or capacity
+extreme normal samples on the open uniform grid during a full flight.
+For a profiled temperature this admission covers its smallest and largest
+normal energy. A range or capacity
 failure leaves the source counts and all accepted physical fields
 and particles unchanged.
 
@@ -341,8 +351,10 @@ source is profiled, schema 9 binds its exact knots and zero exterior
 extension. It also retains the latest opening cohort's exact clock interval,
 per-source cumulative counts at both ends and pending weight. Before raw
 or archive restore, the loader recomputes that schedule and verifies the
-ordinary opening rows and deterministic draws. Scalar-only reservoirs keep
-schema 8.
+ordinary opening rows and deterministic draws. Schema 14 additionally binds
+temperature or drift profiles and replays their exact opening values as
+well as the latest cohort. Constant sources retain schema 8, and sources
+with only a flux profile retain schema 9.
 
 Sampling statistics, cold and hot admission limits, independently checked
 work, rollback, fresh-process continuation and resource usage still need
