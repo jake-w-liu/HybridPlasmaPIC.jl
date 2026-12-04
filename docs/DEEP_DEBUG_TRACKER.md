@@ -133,7 +133,7 @@ gathers. Both additions have source review. Actual-rank and NVIDIA runtime
 and restart qualification remain open.
 [Native collisions](DISTRIBUTED_COLLISIONAL_HYBRID.md) · [CUDA electrostatics](CUDA_ELECTROSTATIC.md).
 The finite-mass impact source binds its exact CM threshold, Jacobi draws
-and latest birth phase in schema 15. The finite-mass Yee tensor source
+and latest birth phase in schemas 15/16, with scalar or CM-tabulated cross section. The finite-mass Yee tensor source
 adds magnetic-axis relaxation with schema-11 replay. Adaptive Yee
 external heat binds the base-cell power profile through remesh.
 The quasineutral electric solver writes its eliminated tail into the

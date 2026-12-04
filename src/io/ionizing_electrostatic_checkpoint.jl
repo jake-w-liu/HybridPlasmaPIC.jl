@@ -95,6 +95,9 @@ include("ionizing_es_product_reuse_checkpoint.jl")
 
 function _ionizing_es_checkpoint_policy(st)
     if st.impact_recoil !== nothing
+        if st.cross_section isa _IonizingESTabulatedSection
+            return (16, :finite_mass_jacobi_tabulated_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
+        end
         return (15, :finite_mass_jacobi_impact_post_drift, _IMPACT_IONIZING_ES_CHECKPOINT_KEYS)
     end
     tabulated = st.cross_section isa _IonizingESTabulatedSection
