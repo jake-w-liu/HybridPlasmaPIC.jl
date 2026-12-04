@@ -36,16 +36,20 @@ adaptive electrostatic restart across mesh and profile changes, and the
 TPS paper integrations.
 [Published diff](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/compare/a4bf04b5...5d05412a) · [Qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47222855423) · [Published CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891).
 
+A sixth revision, `454b7df2`, passed 41 of 41 qualification jobs and
+reached `main`. It changes 58 production files relative to `5d05412a`.
+Its own push-triggered run started on the published revision.
+[Published diff](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/compare/5d05412a...454b7df2) · [Qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150) · [Published CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47256842189).
+
 | Completed source slice | Verification at recorded revision |
 | --- | --- |
-| Bounded diffuse Yee walls, affine Open Hall heat, driven adaptive heat and cold-target finite-mass recoil replay | Both source/compiler jobs passed at the matching source revision. Full qualification of `454b7df2` is tracked separately. [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150). |
+| Bounded diffuse Yee walls, affine Open Hall heat, driven adaptive heat and cold-target finite-mass recoil replay | Both source/compiler jobs passed at the matching source revision. The full qualification and publication of `454b7df2` followed. [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239758232) · [Full qualification](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47242571150). |
 | Bounded Yee opening-state profiles and first-drift capture, barotropic pressure and field-aligned heat on adaptive Yee, and bounded electromagnetic current recovery | The combined snapshot `4cf3dc26` passed all 286 existing source checks on each Julia version. Direct model, restart and resource checks remain due. [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47246704066). |
 | Unequal-weight finite-Larmor exchange on identical ring rows | The `cc821d63` snapshot passed all 286 existing source checks on each Julia version. Direct simulation and restart qualification remain due. [Finite-Larmor exchange](SLAB_GYROKINETIC.md#finite-larmor-parallel-exchange-on-equal-ring-rows) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47248954492). |
 | Scheduled antenna power and moving-stream impact recoil | The combined snapshot `d9b9ff07` passed all 286 existing source checks on each Julia version. Direct source, depletion, MPI and restart checks remain due. [Antenna power](ANTENNA_HYBRID.md) · [Moving-stream recoil](IONIZING_ELECTROSTATIC.md) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47253679424). |
 | Field-aligned Spitzer heat and exact annular wall report dispatch | The joint snapshot `409d126f` passed all 286 existing source checks on each Julia version. Direct heat and wall replay remain due. [Adaptive heat](ADAPTIVE_YEE_HYBRID_PIC.md) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47252930335). |
-| Moving-stream impact recoil | Source review and hosted formatting complete. Kinetic, depletion and restart qualification remain due. [Moving-stream recoil](IONIZING_ELECTROSTATIC.md) · [Source follow-up](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47253679424). |
 | Scheduled native MPI Hall ion inflow and current inverse normalization | Source reviewed. Direct rank, flux, rollback and restart qualification for the inflow and independent numerical and resource checks for current recovery remain due. [Profiled birth phase](DISTRIBUTED_MIXED_HALL_PIC.md#profiled-face-flux) · [Current range](EMPIC_RANGE_PLAN.md). |
-| Combined ten-moment electron pressure relaxation | Source review traced both original rate laws, the exact convex composition, null-field behavior and both source halves through schema 13. Hosted qualification remains due. [Electron fluid](YEE_COLD_ELECTRON_FLUID.md). |
+| Combined ten-moment electron pressure relaxation | The combined source snapshot `7ba865d2` passed all 286 existing checks on both Julia versions. Direct mixed-rate, rollback and restart qualification remain due. [Electron fluid](YEE_COLD_ELECTRON_FLUID.md) · [Source checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47255173664). |
 
 ## Package evidence
 
