@@ -658,8 +658,9 @@ end
 
 function _ayhym_aligned_parallel_diffusivity(::Type{T}, spec::NamedTuple) where {T}
     required = _AYHYM_SPITZER_COEFFICIENT_KEYS
-    length(spec) == length(required) && all(k -> haskey(spec, k), required) ||
-        throw(ArgumentError("adaptive Yee aligned Spitzer heat requires reference and maximum values"))
+    length(spec) == length(required) && all(k -> haskey(spec, k), required) || throw(
+        ArgumentError("adaptive Yee aligned Spitzer heat requires reference and maximum values"),
+    )
     return _ayhym_spitzer_law(T, spec, false)
 end
 
