@@ -757,7 +757,7 @@ function _tah_material_report(
     stages,
     endpoint,
     events,
-    wall,
+    wall::Union{_TAHMaterialWallTotals,_TAHThermalWallTotals,_TAHRotatingWallTotals},
 ) where {T}
     half = _tah_material_half_time(h)
     integrate(value) = _tah_integral(stages[1], half, value) + _tah_integral(stages[2], half, value)
@@ -766,41 +766,23 @@ function _tah_material_report(
     defect = integrate(r -> r.balance_defect)
     powers = integrate(r -> r.kinetic_power + r.magnetic_power + r.thermal_power)
     rk = sum(after) - sum(before) - _tah_wall_energy(wall) - powers
+    work = (outward, controller, defect, rk)
     if wall isa _TAHMaterialWallTotals
         events isa Vector{_TAHMaterialWallEvent{T}} ||
             throw(ArgumentError("annular material events differ from their wall receipt"))
         return _TAHMaterialStepReport(
-            time,
-            count,
-            h,
-            before,
-            after,
-            stages,
-            endpoint,
-            events,
-            wall,
-            outward,
-            controller,
-            defect,
-            rk,
+            time, count, h, before, after, stages, endpoint, events, wall, work...,
         )
     end
-    report_type =
-        haskey(wall, :mechanical) ? _TAHRotatingMaterialStepReport : _TAHThermalMaterialStepReport
-    return report_type(
-        time,
-        count,
-        h,
-        before,
-        after,
-        stages,
-        endpoint,
-        events,
-        wall,
-        outward,
-        controller,
-        defect,
-        rk,
+    events isa Vector{_TAHThermalMaterialWallEvent{T}} ||
+        throw(ArgumentError("annular thermal material events differ from their wall receipt"))
+    if wall isa _TAHRotatingWallTotals
+        return _TAHRotatingMaterialStepReport{T}(
+            time, count, h, before, after, stages, endpoint, events, wall, work...,
+        )
+    end
+    return _TAHThermalMaterialStepReport(
+        time, count, h, before, after, stages, endpoint, events, wall, work...,
     )
 end
 
