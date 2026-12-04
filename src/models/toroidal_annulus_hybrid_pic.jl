@@ -502,7 +502,8 @@ function ToroidalAnnulusHybridPIC(
         nothing
     else
         beta0 === nothing || throw(ArgumentError("supply beta0 or axisymmetric_equilibrium"))
-        pe0 === nothing || !hasproperty(axisymmetric_equilibrium, :pressure) ||
+        pe0 === nothing ||
+            !hasproperty(axisymmetric_equilibrium, :pressure) ||
             throw(ArgumentError("supply pe0 or the equilibrium electron pressure profile"))
         _tah_axisymmetric_equilibrium_seed(mesh, axisymmetric_equilibrium)
     end

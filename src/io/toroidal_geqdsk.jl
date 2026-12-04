@@ -144,8 +144,10 @@ function read_toroidal_geqdsk(
             throw(ArgumentError("G-EQDSK pressure_exterior requires electron_pressure_scale"))
         nothing
     else
-        converted = _tah_equilibrium_number(electron_pressure_scale, "G-EQDSK electron pressure scale")
-        converted > 0 || throw(ArgumentError("G-EQDSK electron pressure scale must be positive"))
+        converted =
+            _tah_equilibrium_number(electron_pressure_scale, "G-EQDSK electron pressure scale")
+        converted > 0 ||
+            throw(ArgumentError("G-EQDSK electron pressure scale must be positive"))
         converted
     end
     if z_origin isa Symbol && z_origin !== :magnetic_axis
