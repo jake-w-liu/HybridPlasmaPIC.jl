@@ -137,16 +137,19 @@ end
                 shape = shape1,
                 c = T(10),
             )
+            # Period n*dx is 1-2^-54 (Float64: a = 1 exceeds it) or 1+2^-25
+            # (Float32: the 16-length plasma lies outside it).
             @test_throws ArgumentError ImplicitYeeEMPICStepper(
                 YeeGrid((3,), (one(T),); boundaries = (:periodic,)),
                 species;
                 shape = shape1,
                 c = T(10),
             )
+            # The support policy admits 0 < a <= n*dx = 16 on this grid.
             @test_throws ArgumentError ImplicitYeeEMPICStepper(
                 grid(),
                 species;
-                shape = YeeTriangularCloud(T(9)),
+                shape = YeeTriangularCloud(nextfloat(T(16))),
                 c = T(10),
             )
             electrons = [ParticleSet{1,T}(4; q = -one(T), m = one(T))]
