@@ -115,6 +115,37 @@ A birth that reaches a face before the endpoint also contributes to
 `exits`. The final state retains the exact flux carry and next IDs.
 [Sampling and ledger conventions](DISTRIBUTED_MIXED_HALL_RESERVOIR.md).
 
+Use `source_flux_profiles` to vary the injection rates independently. It
+follows the same species and `(low, high)` order as `sources`. Supply
+`nothing` for any face that keeps its constant rate.
+
+```julia
+source_flux_profiles = (
+    ((times = (1, 2, 3, 4), multipliers = (1, 0, 1)), nothing),
+)
+```
+
+A profile has one nonnegative multiplier for each interval between
+successive nonnegative, strictly increasing times. It is constant on
+each half-open knot interval and zero outside the supplied window.
+Integer, rational and Float16/32/64 inputs retain their exact represented
+values. The multiplier scales only the configured flux rate. It leaves the
+sampled velocity law and marker weight unchanged. A profile of zeros
+creates no births and uses no draws. When all entries are `nothing`,
+the model uses the original constant-source configuration.
+
+The exact source clock accumulates accepted represented durations. On
+`[t₀,t₁]` a profiled face adds `rate * (F(t₁)-F(t₀))` to its carry,
+where `F` is the integral of its multiplier. The ordinary birth and
+population caps apply before the field advance. A profiled birth uses
+the same per-ID uniform draw `u` as a constant source. If
+`E=F(t₁)-F(t₀)`, it is born at the earliest time whose dose since
+`t₀` reaches `(1-u)*E`. It drifts for the exact time remaining to `t₁`.
+Prefix integration and inversion include every crossed interval. In the
+example, a step from 0 to 4 and a draw of `1/2` choose birth time 2 at
+the start of the flat dose interval. A rejected collective step leaves
+the accepted source clock, carry, IDs and fields unchanged.
+
 ## Checkpoint and restart
 
 Call `save_mpi_checkpoint(dir, sim)` and `load_mpi_checkpoint!(sim, dir)`
@@ -151,10 +182,13 @@ analytic cumulative net work for the affine faces. The older inward and
 outward stage sums are retained as measured aggregates. Their individual
 values across sign changes depend on the accepted step partition.
 [Aligned thermal law](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
-Injection records store the reservoir configuration, exact elapsed
-source time, carry and IDs. Continuation uses the bound Xoshiro runtime.
-The reader recomputes the
-last birth counts from exact elapsed face flux, verifies global ID
+Profiled injection uses schemas 17–24 for the same injection shape,
+thermal and affine-flux combinations as the even schemas 2–16. Both
+layouts bind the exact face profiles together with the reservoir configuration,
+elapsed source time, carry and IDs. Constant-source checkpoint schemas
+retain their existing fields. Continuation uses the bound Xoshiro runtime.
+The reader recomputes the carry and last birth counts from exact
+integrated face flux, verifies global ID
 uniqueness and checks that all live IDs precede the saved next indices.
 Restore reads magnetic fields and evolved pressure unchanged and derives
 the ion moments, Ohm electric field, current and isothermal pressure.
@@ -174,8 +208,9 @@ Finite material laws and device execution remain open. MPI qualification
 should cover independent
 one-rank/serial comparisons, unequal-width and corner migration, exit at
 the endpoint, invariant birth samples across rank layouts, exact particle
-and thermal ledgers, an oblique aligned-heat front across an unequal
-pencil boundary, TSC gathers and moments at both x endpoints and across
+and thermal ledgers, a profiled birth spanning multiple knots or a
+flat-dose tie, zero-exposure preservation and changed-profile rejection,
+an oblique aligned-heat front across an unequal pencil boundary, TSC gathers and moments at both x endpoints and across
 transverse owner boundaries, checkpoint continuation on the same or changed
 layout with each shape and closure, rejection of corrupted or mismatched
 checkpoints, late collective rollback and complete-call cost.

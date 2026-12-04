@@ -1,11 +1,101 @@
 const _MIXED_PENCIL_RESERVOIR = "Distributed mixed Hall reservoirs"
 const _MIXED_PENCIL_RESERVOIR_POLICY = :represented_face_flux_xoshiro_by_particle_id_v1
+const _MIXED_PENCIL_PROFILED_RESERVOIR_POLICY =
+    :profiled_face_flux_inverse_exposure_xoshiro_by_particle_id_v1
 const _MIXED_PENCIL_RESERVOIR_STREAM = UInt64(0x4850494342495254)
+
+_mixed_pencil_flux_profile(::Nothing) = nothing
+
+function _mixed_pencil_flux_values(input, label)
+    values = Vector{Rational{BigInt}}(undef, length(input))
+    for (i, value) in enumerate(input)
+        value isa Union{Integer,Rational,Float16,Float32,Float64} &&
+            isfinite(value) &&
+            HybridPlasmaPIC._stored_nonnegative(value) ||
+            throw(ArgumentError("mixed Hall source flux profile $label must be finite and nonnegative"))
+        values[i] = HybridPlasmaPIC._exact_rational(value)
+    end
+    return values
+end
+
+function _mixed_pencil_flux_profile(spec)
+    spec isa NamedTuple &&
+        length(spec) == 2 &&
+        haskey(spec, :times) &&
+        haskey(spec, :multipliers) ||
+        throw(ArgumentError("mixed Hall source flux profile requires times and multipliers"))
+    times, multipliers = spec.times, spec.multipliers
+    times isa Union{Tuple,AbstractVector} &&
+        multipliers isa Union{Tuple,AbstractVector} &&
+        length(times) >= 2 &&
+        length(multipliers) == length(times) - 1 || throw(
+        ArgumentError("mixed Hall source flux profile needs one multiplier per knot interval"),
+    )
+    knots = _mixed_pencil_flux_values(times, "times")
+    gains = _mixed_pencil_flux_values(multipliers, "multipliers")
+    prefix = zeros(Rational{BigInt}, length(knots))
+    for i in eachindex(gains)
+        width = knots[i+1] - knots[i]
+        width > 0 ||
+            throw(ArgumentError("mixed Hall source flux profile times must strictly increase"))
+        prefix[i+1] = prefix[i] + width * gains[i]
+    end
+    return (times = knots, multipliers = gains, prefix = prefix)
+end
+
+_mixed_pencil_flux_profiles(::Nothing, n) = nothing
+function _mixed_pencil_flux_profiles(spec, n)
+    spec isa Union{Tuple,AbstractVector} &&
+        length(spec) == n &&
+        all(pair -> pair isa Tuple && length(pair) == 2, spec) ||
+        throw(ArgumentError("mixed Hall source flux profiles require two face entries per species"))
+    profiles = Tuple(_mixed_pencil_flux_profile(face) for pair in spec for face in pair)
+    return all(isnothing, profiles) ? nothing : profiles
+end
+
+function _mixed_pencil_flux_exposure(profile, time)
+    i = searchsortedlast(profile.times, time)
+    i == 0 && return zero(time)
+    i == length(profile.times) && return profile.prefix[i]
+    return profile.prefix[i] + (time - profile.times[i]) * profile.multipliers[i]
+end
+
+_mixed_pencil_profiled_reservoir(config) = haskey(config, :flux_profiles)
+
+function _mixed_pencil_reservoir_cumulative(config, slot, elapsed)
+    rate = config.rates[slot]
+    profiles = get(config, :flux_profiles, nothing)
+    profile = profiles === nothing ? nothing : profiles[slot]
+    return profile === nothing ? elapsed * rate : _mixed_pencil_flux_exposure(profile, elapsed) * rate
+end
+
+_mixed_pencil_flux_window(::Nothing, opening, closing) = nothing
+function _mixed_pencil_flux_window(profile, opening, closing)
+    before = _mixed_pencil_flux_exposure(profile, opening)
+    exposure = _mixed_pencil_flux_exposure(profile, closing) - before
+    return (; before, exposure, closing)
+end
+
+function _mixed_pencil_flux_birth_age(profile, window, draw, duration)
+    window.exposure > 0 ||
+        throw(ArgumentError("mixed Hall profiled birth requires positive interval exposure"))
+    target = window.before + (1 - HybridPlasmaPIC._exact_rational(draw)) * window.exposure
+    # The first prefix at the target is the end of a positive interval.
+    # At a flat-prefix tie this selects the earliest physical birth time.
+    interval = searchsortedfirst(profile.prefix, target) - 1
+    birth = profile.times[interval] +
+            (target - profile.prefix[interval]) / profile.multipliers[interval]
+    age = window.closing - birth
+    0 <= age < duration ||
+        throw(ArgumentError("mixed Hall profiled birth is outside its accepted source interval"))
+    return age
+end
 
 function _mixed_pencil_reservoir_configuration(
     op::DistributedMixedShockOperators{D,T},
     species;
     sources = nothing,
+    source_flux_profiles = nothing,
     namespaces = nothing,
     reservoir_seed = nothing,
     max_births = nothing,
@@ -14,7 +104,10 @@ function _mixed_pencil_reservoir_configuration(
 ) where {D,T}
     (config,) = _agree_configuration(op.comm, _MIXED_PENCIL_RESERVOIR) do
         if sources === nothing
-            all(isnothing, (namespaces, reservoir_seed, max_births, max_particles, max_draws)) || throw(ArgumentError("mixed Hall ion reservoir controls require sources"))
+            all(
+                isnothing,
+                (source_flux_profiles, namespaces, reservoir_seed, max_births, max_particles, max_draws),
+            ) || throw(ArgumentError("mixed Hall ion reservoir controls require sources"))
             return (nothing,)
         end
         ns = length(species)
@@ -57,8 +150,9 @@ function _mixed_pencil_reservoir_configuration(
             rate(record, HybridPlasmaPIC._open_hall_source(record), area) for
             pair in records for record in pair
         )
+        profiles = _mixed_pencil_flux_profiles(source_flux_profiles, ns)
         limit = HybridPlasmaPIC._open_hall_limit
-        return ((
+        record = (
             policy = _MIXED_PENCIL_RESERVOIR_POLICY,
             sources = records,
             namespaces = ids,
@@ -68,7 +162,13 @@ function _mixed_pencil_reservoir_configuration(
             max_particles = limit("max_particles", max_particles),
             max_draws = limit("max_draws", max_draws),
             runtime = HybridPlasmaPIC._collisional_runtime(),
-        ),)
+        )
+        profiles === nothing && return (record,)
+        profiled = merge(
+            record,
+            (policy = _MIXED_PENCIL_PROFILED_RESERVOIR_POLICY, flux_profiles = profiles),
+        )
+        return (profiled,)
     end
     return config
 end
@@ -170,7 +270,8 @@ function _mixed_pencil_reservoir_validate_phase(config, phase)
             throw(ArgumentError("mixed Hall reservoir ID phase is out of range"))
         produced = BigInt(0)
         for i = (2s-1):2s
-            n, carry = HybridPlasmaPIC._open_hall_split_carry(phase.elapsed * config.rates[i])
+            cumulative = _mixed_pencil_reservoir_cumulative(config, i, phase.elapsed)
+            n, carry = HybridPlasmaPIC._open_hall_split_carry(cumulative)
             carry == phase.alpha[i] || throw(
                 ArgumentError("mixed Hall reservoir face carry differs from exact elapsed flux"),
             )
@@ -191,8 +292,19 @@ function _mixed_pencil_reservoir_plan(config, phase, h::T, global_old_count::Int
         0 <= global_old_count <= config.max_particles ||
             throw(ArgumentError("mixed Hall reservoir old count exceeds max_particles"))
         duration = HybridPlasmaPIC._exact_rational(h)
-        exact_plan = map(phase.alpha, config.rates) do carry, rate
-            HybridPlasmaPIC._open_hall_split_carry(carry + rate * duration)
+        closing = phase.elapsed + duration
+        profiles = get(config, :flux_profiles, nothing)
+        windows = profiles === nothing ? nothing :
+                  map(profile -> _mixed_pencil_flux_window(profile, phase.elapsed, closing), profiles)
+        exact_plan = if windows === nothing
+            map(phase.alpha, config.rates) do carry, rate
+                HybridPlasmaPIC._open_hall_split_carry(carry + rate * duration)
+            end
+        else
+            map(phase.alpha, config.rates, windows) do carry, rate, window
+                exposure = window === nothing ? duration : window.exposure
+                HybridPlasmaPIC._open_hall_split_carry(carry + rate * exposure)
+            end
         end
         total = sum(first, exact_plan)
         total <= config.max_births ||
@@ -215,15 +327,16 @@ function _mixed_pencil_reservoir_plan(config, phase, h::T, global_old_count::Int
             alpha = alpha,
             next_index = next,
             initial_next_index = phase.initial_next_index,
-            elapsed = phase.elapsed + duration,
+            elapsed = closing,
         )
         _mixed_pencil_reservoir_validate_phase(config, proposed)
-        return ((
+        reservation = (
             counts = counts,
             first_index = phase.next_index,
             phase = proposed,
             total = Int(total),
-        ),)
+        )
+        return windows === nothing ? (reservation,) : (merge(reservation, (; windows)),)
     end
     return plan
 end
@@ -251,6 +364,8 @@ function _mixed_pencil_reservoir_births(
     add = HybridPlasmaPIC._open_hall_exchange_add
     exact = HybridPlasmaPIC._exact_rational
     duration = exact(h)
+    windows = get(plan, :windows, nothing)
+    profiles = get(config, :flux_profiles, nothing)
     start = 0
     particles = P[]
     for (s, ps) in enumerate(retained)
@@ -276,6 +391,8 @@ function _mixed_pencil_reservoir_births(
         for face = 1:2
             slot = 2(s - 1) + face
             source = config.sources[s][face]
+            window = windows === nothing ? nothing : windows[slot]
+            profile = window === nothing ? nothing : (profiles::Tuple)[slot]
             first_index = plan.first_index[s] + UInt64(face == 1 ? 0 : nleft)
             for i in ordinals[face]
                 index = first_index + UInt64(i - 1)
@@ -285,12 +402,12 @@ function _mixed_pencil_reservoir_births(
                 velocity = sampled.velocity
                 receipt = event(ps, source.weight, velocity)
                 born[slot] = add(born[slot], receipt)
-                path = HybridPlasmaPIC._open_hall_ballistic(
-                    sampled.position,
-                    velocity,
-                    duration * exact(sampled.age_draw),
-                    op.L,
-                )
+                age = if window === nothing
+                    duration * exact(sampled.age_draw)
+                else
+                    _mixed_pencil_flux_birth_age(profile, window, sampled.age_draw, duration)
+                end
+                path = HybridPlasmaPIC._open_hall_ballistic(sampled.position, velocity, age, op.L)
                 if path.face == 0
                     n += 1
                     HybridPlasmaPIC._open_hall_put_particle!(

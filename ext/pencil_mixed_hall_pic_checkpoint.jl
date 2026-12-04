@@ -75,11 +75,18 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
             ),
         )
     end
-    _mixed_pencil_affine_heat(thermal) || return base
-    return merge(
-        base,
-        (schema = base.schema + 8, heat_policy = :affine_prescribed_source_time_rk4_v1),
-    )
+    if _mixed_pencil_affine_heat(thermal)
+        base = merge(
+            base,
+            (schema = base.schema + 8, heat_policy = :affine_prescribed_source_time_rk4_v1),
+        )
+    end
+    reservoir = sim.reservoir
+    if reservoir !== nothing && _mixed_pencil_profiled_reservoir(reservoir)
+        # Legacy reservoir schemas are the even entries in 2 through 16.
+        return merge(base, (schema = 16 + div(base.schema, 2),))
+    end
+    return base
 end
 
 function _mixed_pic_checkpoint_keys(record, required)
@@ -439,9 +446,10 @@ function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, specie
     total = BigInt(0)
     for (s, (q, m)) in enumerate(species), face = 1:2
         slot = 2 * (s - 1) + face
-        rate = config.rates[slot]
-        n, _ = HybridPlasmaPIC._open_hall_split_carry(elapsed * rate)
-        previous, _ = HybridPlasmaPIC._open_hall_split_carry((elapsed - duration) * rate)
+        closing_count = _mixed_pencil_reservoir_cumulative(config, slot, elapsed)
+        opening_count = _mixed_pencil_reservoir_cumulative(config, slot, elapsed - duration)
+        n, _ = HybridPlasmaPIC._open_hall_split_carry(closing_count)
+        previous, _ = HybridPlasmaPIC._open_hall_split_carry(opening_count)
         count = n - previous
         weight = exact(config.sources[s][face].weight) * count
         receipt = births[slot]
