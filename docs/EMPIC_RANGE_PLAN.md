@@ -203,11 +203,35 @@ Julia versions pass 29,113 affected-caller assertions. [Final diagnostic contrac
 
 The staged general EMPIC current correction preserves exact original density
 differences, uses signed binary FFTW bands, and projects an unrounded spectrum
-before materializing the three current components. It handles spectra whose odd
-denominators divide a common factor present in each inverse component. Cold
-inputs supported only on DC and excluded Nyquist modes avoid a forward FFT,
-and a pure DC current is normalized directly from the exact charge-weighted
-deposit. These are current-path source changes. Direct extreme-range runtime
-acceptance, other odd denominators, ES and Gauss range, and severe arbitrary-grid
-cancellation remain open.
-[Compiler checks for the balanced inverse](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47243899523).
+before materializing the three current components. Cold inputs supported only
+on DC and excluded Nyquist modes avoid a forward FFT. A pure DC current is
+normalized directly from the exact charge-weighted deposit.
+[Compiler checks for the initial balanced inverse](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47243899523).
+
+For each inverse component, let `M` be the largest odd part of the real or
+imaginary denominators. The inverse still uses `M` directly when all odd
+parts divide it. Otherwise the candidate extends `M` to their exact least
+common multiple `C` within `M * 2^w`, where
+`w = max(1, precision(T) - ceil(log₂(N)) - 2)` is the transform's binary
+band width for `N` grid cells. Each new factor `d` adds only `d/gcd(C,d)`,
+and the bound is checked before multiplying. Any later common multiple is
+at least as large as the current one, so exceeding the bound returns to
+the existing native current path.
+
+Multiplication by `C` leaves power-of-two denominators, and odd scaling
+preserves each coefficient's least binary place. Relative to scaling by
+`M`, the highest binary place advances by at most `w`. This bounds the
+possible band window by one additional band. It places no fixed count
+on occupied bands, since the product can fill gaps in the window. Each
+FFT actually launched is charged to the existing work meter. The grid
+inverse already divides by `N`, so the code divides by `C` before rounding
+to the field precision. All three inverse factors must pass admission
+before the recovery runs any inverse or publishes any current.
+
+Hosted checks for the extended inverse remain pending. They should cover
+bitwise equivalence for previously admitted factors, unrelated factors
+below and above the new bound, signed real and imaginary coefficients,
+DC and Nyquist controls, normalized current against independent Fourier
+sums, and a metered failure that leaves all current components unchanged.
+Spectra outside the bounded policy, ES and Gauss range, and severe FFTW
+cancellation on arbitrary grids remain open.
