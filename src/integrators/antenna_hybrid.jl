@@ -149,8 +149,7 @@ _antenna_powered(power::_AntennaWorkQ) = !iszero(power)
 _antenna_powered(::_AntennaPowerSchedule) = true
 
 _antenna_power_record(power::_AntennaWorkQ) = power
-_antenna_power_record(power::_AntennaPowerSchedule) =
-    (times = power.times, powers = power.gains)
+_antenna_power_record(power::_AntennaPowerSchedule) = (times = power.times, powers = power.gains)
 
 _antenna_power_arrays(::_AntennaWorkQ) = ()
 _antenna_power_arrays(power::_AntennaPowerSchedule) = _antenna_envelope_arrays(power)
