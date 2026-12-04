@@ -792,7 +792,9 @@ prevents reentry; callers must not mutate live state concurrently.
 Profiled reservoirs use schemas 29 through 56, corresponding to the
 geometry, RF and material choices in scalar schemas 1 through 28.
 Restore requires the same nodal pressure profiles and checks their
-storage alongside the particle and field data.
+storage alongside the particle and field data. A
+[scheduled RF launch power](RAYCON_ANNULUS_HEATING.md#time-dependent-launch-power)
+adds 56 to its RF schema and stores the opening of the last RF interval.
 
 The distinct closed schema `:toroidal_annulus_hybrid` records fixed geometry,
 operator/shape/component/source policies, closure, tolerances, pressure

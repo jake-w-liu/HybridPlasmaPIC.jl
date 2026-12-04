@@ -978,13 +978,17 @@ end
 function _tah_material_advance!(st, species, h, time, count)
     w = st.work
     half = _tah_material_half_time(h)
+    # Both source halves use the full-step mean gain. Since 2*half == h exactly,
+    # their RF work sums to annulus_power * (I(time) - I(st.time)).
+    rf_opening = _tah_rf_next_opening(st, st.time)
+    rf_gain = _tah_rf_step_gain(st, st.time, time, h)
     before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
     _tah_copy!(w.old, species, st.beta, st.fields.pe)
-    first = _tah_rk4_stages!(st, half)
+    first = _tah_rk4_stages!(st, half, rf_gain)
     history, events, wall = _tah_material_drift!(st, w.endpoint, h, count)
     _tah_copy!(w.old, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
-    second = _tah_rk4_stages!(st, half)
-    endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h)
+    second = _tah_rk4_stages!(st, half, rf_gain)
+    endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time))
     _tah_material_positions(st, history, w.endpoint.species)
     after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
     report =
@@ -1009,6 +1013,7 @@ function _tah_material_advance!(st, species, h, time, count)
         report,
         endpoint,
         rf_elapsed;
+        rf_opening,
         material_history = history,
     )
     _tah_storage(st, species)
@@ -1027,6 +1032,7 @@ function _tah_material_advance!(st, species, h, time, count)
         report,
         endpoint,
         rf_elapsed;
+        rf_opening,
         material_history = history,
     )
 end

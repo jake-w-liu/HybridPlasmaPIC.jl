@@ -171,8 +171,17 @@ function toroidal_annulus_diagnostics(
         heat = st.rf_heating
         heat === nothing && return result
         outside = heat.electron_power - heat.annulus_power
-        work = st.rf_elapsed * heat.annulus_power
-        last_work = Q(st.last_dt) * heat.annulus_power
+        envelope = heat.envelope
+        # Unscheduled heat has unit gain over the exact represented exposure.
+        # A schedule's exposure is I(time); its last interval is [rf_opening, time].
+        exposure, last_exposure = if envelope === nothing
+            (st.rf_elapsed, Q(st.last_dt))
+        else
+            total = _tah_rf_exposure(envelope, st.time)
+            (total, total - _tah_rf_exposure(envelope, st.rf_opening))
+        end
+        work = exposure * heat.annulus_power
+        last_work = last_exposure * heat.annulus_power
         rf = (
             electron_species = heat.electron_species,
             power_density = heat.density,
@@ -181,11 +190,20 @@ function toroidal_annulus_diagnostics(
             outside_power = outside,
             last_work = last_work,
             cumulative_work = work,
-            cumulative_outside_energy = st.rf_elapsed * outside,
+            cumulative_outside_energy = exposure * outside,
             last_stage_defect = st.last_report === nothing ? zero(_CompositeQ) :
                                 st.last_report.stage_defect - last_work,
             cumulative_stage_defect = st.stage_defect - work,
         )
+        if envelope !== nothing
+            scheduled = (
+                envelope = (times = envelope.times, gains = envelope.gains),
+                power_gain = _tah_rf_envelope_gain(envelope, st.time),
+                last_exposure = last_exposure,
+                cumulative_exposure = exposure,
+            )
+            rf = merge(rf, scheduled)
+        end
         return merge(result, (rf_heating = deepcopy(rf),))
     finally
         _tah_release(st)

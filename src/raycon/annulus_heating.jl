@@ -18,8 +18,10 @@ function _tah_ray_midpoint!(power, mesh::ToroidalAnnulusGrid{T}, R, Z, amount) w
 end
 
 """
-    raycon_annulus_heating(mesh, prob, normalized_trace; electron_species, electron_power)
-    raycon_annulus_heating(mesh, units, prob; electron_species, electron_power, launch...)
+    raycon_annulus_heating(mesh, prob, normalized_trace; electron_species, electron_power,
+        power_envelope=nothing)
+    raycon_annulus_heating(mesh, units, prob; electron_species, electron_power,
+        power_envelope=nothing, launch...)
 
 Prepare a fixed axisymmetric RF source for `ToroidalAnnulusHybridPIC(...; rf_heating)`.
 Supply a completed normalized `Raycon.trace_rays(units, prob; amplitude=true, ...)`
@@ -27,6 +29,11 @@ result, or trace it with the launch keywords. `electron_power` is the calibrated
 power in the selected negative-charge channel, in the hybrid energy per time
 unit. Each nonnegative deposition increment is placed at its poloidal midpoint.
 Power outside the annulus is reported and does not heat its electrons.
+
+`power_envelope=(times=..., gains=...)` scales the launch power by a
+nonnegative piecewise-linear gain of the simulation time. Knots are rounded to
+the mesh precision and must be nonnegative and strictly increasing; the gain is
+zero outside the knots. `electron_power` remains the power at gain one.
 """
 function raycon_annulus_heating(
     mesh::ToroidalAnnulusGrid{T},
@@ -34,8 +41,10 @@ function raycon_annulus_heating(
     normalized_trace::NamedTuple;
     electron_species::Integer,
     electron_power::Real,
+    power_envelope = nothing,
 ) where {T}
     _tah_geometry(mesh)
+    envelope = _tah_rf_envelope(power_envelope, T)
     1 <= electron_species <= length(prob.acharge) && prob.acharge[electron_species] < 0 ||
         throw(ArgumentError("Raycon electron_species must select a negative-charge channel"))
     calibrated = _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
@@ -96,17 +105,28 @@ function raycon_annulus_heating(
         Int(electron_species),
         Q(calibrated),
         mapped * scale,
+        envelope,
     )
 end
 
 function raycon_annulus_heating(
-    mesh::ToroidalAnnulusGrid,
+    mesh::ToroidalAnnulusGrid{T},
     units::PlasmaUnits,
     prob::Raycon.RayconProblem;
     electron_species::Integer,
     electron_power::Real,
+    power_envelope = nothing,
     launch...,
-)
+) where {T}
+    # Reject an invalid schedule before the trace.
+    _tah_rf_envelope(power_envelope, T)
     traced = Raycon.trace_rays(units, prob; launch..., amplitude = true)
-    return raycon_annulus_heating(mesh, prob, traced; electron_species, electron_power)
+    return raycon_annulus_heating(
+        mesh,
+        prob,
+        traced;
+        electron_species,
+        electron_power,
+        power_envelope,
+    )
 end

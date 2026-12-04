@@ -55,8 +55,8 @@ annulus_power  = sum(node_volume * deposited_power_density)
 The fixed source is one-way and axisymmetric. The hybrid evolution does
 not retrace the rays or change the selected-channel power. Ray resolution
 controls the midpoint approximation, especially near the radial surfaces.
-Other Raycon species, wave momentum transfer, evolving launch power and
-self-consistent deposition feedback remain open.
+Other Raycon species, wave momentum transfer, launch power that responds
+to the plasma and self-consistent deposition feedback remain open.
 
 ## Evolution, work and restart
 
@@ -77,6 +77,47 @@ heating and schema 1 without it. Elongated meshes use schemas 4 and 3,
 respectively. Restore requires the matching mesh, fixed profile and model
 and checks the completed endpoint and exposure before publication. Only
 accepted steps add source work.
+
+## Time-dependent launch power
+
+`power_envelope=(times=..., gains=...)` on either `raycon_annulus_heating`
+method prescribes a nonnegative piecewise-linear gain `g(t)` of the
+simulation clock. The knots round to the mesh precision, must be
+nonnegative and strictly increasing, and then become exact rationals. The
+gain is zero before the first and after the last knot, with closed ends.
+`electron_power` stays the calibrated power at unit gain, so the applied
+annulus power is `g(t)*annulus_power`. The exact exposure is
+
+```text
+I(t) = integral_0^t g(s) ds        (exact trapezoid prefix per segment)
+```
+
+A step from clock `t0` to the rounded clock `t1` of represented duration
+`h` uses one exact mean gain `G = (I(t1) - I(t0))/h` at every RK stage. The
+two source halves of a material step use the same `G`. The RK weights sum
+to one, so the step adds exactly `annulus_power*(I(t1) - I(t0))` to the raw
+stage defect, and the cumulative work telescopes to `annulus_power*I(time)`.
+The delivered energy is exact. The mean gain resolves an envelope kink
+inside a step only to first order; the RK order holds only between knots.
+Endpoint observations at initialization, after a step, before the next
+operation and at restore use the instantaneous gain `g(time)`.
+
+The state records `rf_opening`, the start `t0` of the last accepted RF
+interval. It is zero before the first step and for unscheduled heat.
+Validation requires `rf_opening + h` to round to the published clock, zero
+at the first step and a positive value afterwards. The diagnostics add
+`power_gain = g(time)`, `cumulative_exposure = I(time)`, `last_exposure =
+I(time) - I(rf_opening)` and the knots. Their `cumulative_work`,
+`last_work`, `cumulative_outside_energy` and stage-defect splits use these
+exposures. Unit gain over an exactly represented clock reproduces the
+unscheduled source bitwise, and zero gain reproduces the unheated evolution.
+
+A scheduled source binds its knots in the fixed configuration and stores
+`rf_opening` in the checkpoint. Its schema is the unscheduled RF schema plus
+56, so scheduled schemas start at 58 and never overlap schemas 1 through 56.
+Unscheduled checkpoints keep their layout and schemas. The schedule is
+prescribed and one-way; the plasma does not change the launch power.
+Hosted acceptance of the scheduled source is pending.
 
 Exact-revision runtime, spatial deposition refinement, absorption
 calibration, equilibrium response, restart continuation and resource

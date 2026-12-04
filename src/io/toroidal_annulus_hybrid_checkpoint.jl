@@ -20,10 +20,15 @@ const _TAH_CHECKPOINT_KEYS = (
     :last_endpoint,
 )
 const _TAH_RF_CHECKPOINT_KEYS = (_TAH_CHECKPOINT_KEYS..., :rf_elapsed)
+const _TAH_SCHEDULED_RF_CHECKPOINT_KEYS = (_TAH_RF_CHECKPOINT_KEYS..., :rf_opening)
+# Unscheduled schemas reach at most 4 + 28 + 24 = 56, so a scheduled RF
+# envelope adds 56 and its schemas (58 and above) stay disjoint.
+const _TAH_SCHEDULED_RF_SCHEMA_OFFSET = 56
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
 
 function _tah_checkpoint_schema(st)
     base = (isone(st.mesh.elongation) ? 1 : 3) + (st.rf_heating !== nothing)
+    _tah_rf_schedule(st) === nothing || (base += _TAH_SCHEDULED_RF_SCHEMA_OFFSET)
     _tah_profiled_pressure(st) && (base += 28)
     mixed = _tah_mixed_walls(st)
     mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
@@ -123,8 +128,10 @@ end
 function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
     _tah_storage(st, st.owners; values = false)
     rf = st.rf_heating !== nothing
+    scheduled = _tah_rf_schedule(st) !== nothing
     material = st.material !== nothing
     phase_keys = rf ? _TAH_RF_CHECKPOINT_KEYS : _TAH_CHECKPOINT_KEYS
+    scheduled && (phase_keys = _TAH_SCHEDULED_RF_CHECKPOINT_KEYS)
     _tah_checkpoint_keys(saved, material ? (phase_keys..., :material_history) : phase_keys)
     saved.integrator === :toroidal_annulus_hybrid &&
         saved.schema === _tah_checkpoint_schema(st) &&
@@ -136,6 +143,8 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         ArgumentError("annular checkpoint fixed geometry/source/closure/boundary policy differs"),
     )
     report_type = _tah_material_report_type(st, T)
+    (!scheduled || saved.rf_opening isa T) ||
+        throw(ArgumentError("annular checkpoint RF opening time precision differs"))
     saved.time isa T &&
         saved.step isa Int &&
         saved.last_dt isa T &&
@@ -213,6 +222,7 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         saved.last_report,
         saved.last_endpoint,
         get(saved, :rf_elapsed, zero(_CompositeQ));
+        rf_opening = get(saved, :rf_opening, zero(T)),
         material_history = get(saved, :material_history, nothing),
     )
     if st.material !== nothing && saved.last_report !== nothing
@@ -227,7 +237,13 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
     end
     stage = _tah_make_stage(populations, saved.beta, saved.fields.pe, T)
     _tah_checkpoint_stage_graph(stage, saved, populations, st)
-    refreshed = _tah_rhs!(st.work.endpoint_rate, st, stage, saved.last_dt)
+    refreshed = _tah_rhs!(
+        st.work.endpoint_rate,
+        st,
+        stage,
+        saved.last_dt,
+        _tah_rf_instant_gain(st, saved.time),
+    )
     _tah_refresh(saved.fields, st.work.fields, st.refresh_rtol)
     _tah_endpoint_receipt(saved.last_endpoint, refreshed, saved.fields, st)
     return stage
@@ -269,11 +285,16 @@ function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
         last_endpoint = st.last_endpoint,
     )
     rf && (state = merge(state, (rf_elapsed = st.rf_elapsed,)))
+    _tah_rf_schedule(st) === nothing || (state = merge(state, (rf_opening = st.rf_opening,)))
     st.material === nothing || (state = merge(state, (material_history = st.material.history,)))
     return deepcopy(state)
 end
 
-function _tah_restore_checkpoint_locked!(st::ToroidalAnnulusHybridPIC, species, incoming)
+function _tah_restore_checkpoint_locked!(
+    st::ToroidalAnnulusHybridPIC{T},
+    species,
+    incoming,
+) where {T}
     _tah_storage(st, species; values = false)
     # The original graph must reject before deepcopy can conceal its aliases.
     _tah_checkpoint_layout(incoming, st)
@@ -294,6 +315,7 @@ function _tah_restore_checkpoint_locked!(st::ToroidalAnnulusHybridPIC, species, 
         saved.last_report,
         saved.last_endpoint,
         get(saved, :rf_elapsed, zero(_CompositeQ));
+        rf_opening = get(saved, :rf_opening, zero(T)),
         provenance = true,
         material_history = get(saved, :material_history, nothing),
     )

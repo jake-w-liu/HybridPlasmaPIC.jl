@@ -243,7 +243,9 @@ function _tah_endpoint_receipt(saved, refreshed, fields, st)
     return nothing
 end
 
-function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
+# `rf_gain` is `nothing` for unscheduled or absent heat, else the exact
+# rational gain that multiplies the fixed RF power density at this stage.
+function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain) where {T}
     mesh, w, Q = st.mesh, st.work, _exact_rational
     f = w.fields
     foreach(p -> _tah_particle_values(p, mesh), stage.species)
@@ -352,7 +354,10 @@ function _tah_prepare_fields!(st, stage, rate, h::T) where {T}
         Q(h) * frequency <= 1 ||
             throw(ArgumentError("annular h*nu exceeds the SAT-only relaxation bound"))
         complete = raw + source
-        heat === nothing || (complete += (gamma - 1) * heat.density[I[1], I[2]])
+        if heat !== nothing
+            supplied = (gamma - 1) * heat.density[I[1], I[2]]
+            complete += rf_gain === nothing ? supplied : supplied * rf_gain
+        end
         rate.pe[I] =
             _tah_round(T, complete, "annular complete pressure rate"; preserve_nonzero = true)
         volume = _tah_volume(mesh, I)

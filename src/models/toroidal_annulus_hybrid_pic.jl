@@ -112,6 +112,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
     rf_elapsed::_CompositeQ
+    rf_opening::T
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
@@ -146,6 +147,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
         rf_elapsed::_CompositeQ,
+        rf_opening::T,
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
@@ -180,6 +182,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
             stage_defect,
             rk_defect,
             rf_elapsed,
+            rf_opening,
             last_report,
             last_endpoint,
             busy,
@@ -338,6 +341,18 @@ function _tah_owned_arrays(st)
     ]
     if st.rf_heating !== nothing
         push!(arrays, st.rf_heating.density, st._configuration.rf_heating.density)
+        envelope = st.rf_heating.envelope
+        if envelope !== nothing
+            reference = st._configuration.rf_heating.envelope
+            push!(
+                arrays,
+                envelope.times,
+                envelope.gains,
+                envelope.prefix,
+                reference.times,
+                reference.gains,
+            )
+        end
     end
     for (profile, reference) in zip(st.pressure_reservoir, st._configuration.pressure_reservoir)
         profile isa Matrix && push!(arrays, profile, reference)
@@ -659,6 +674,7 @@ function ToroidalAnnulusHybridPIC(
             z,
             z,
             z,
+            zero(T),
             nothing,
             nothing,
             Threads.Atomic{Bool}(false),
@@ -684,8 +700,8 @@ function _tah_copy!(destination, species, beta, pe)
     return nothing
 end
 
-function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T) where {T}
-    data = _tah_prepare_fields!(st, stage, rate, h)
+function _tah_rhs!(rate, st::ToroidalAnnulusHybridPIC{T}, stage, h::T, rf_gain) where {T}
+    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain)
     kinetic = particle = zero(_CompositeQ)
     Q = _exact_rational
     for (p, output) in zip(stage.species, rate.particles), marker in eachindex(p.weight)
@@ -740,16 +756,17 @@ function _tah_affine!(destination, original, rates, affine, components)
     return nothing
 end
 
-function _tah_rk4_stages!(st, h)
+# One RF gain serves all four stages; see `_tah_rf_step_gain`.
+function _tah_rk4_stages!(st, h, rf_gain)
     w = st.work
     components = st.material === nothing ? (:x, :v) : (:v,)
-    p1 = _tah_rhs!(w.rates[1], st, w.old, h)
+    p1 = _tah_rhs!(w.rates[1], st, w.old, h, rf_gain)
     _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
-    p2 = _tah_rhs!(w.rates[2], st, w.trial, h)
+    p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain)
     _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
-    p3 = _tah_rhs!(w.rates[3], st, w.trial, h)
+    p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain)
     _tah_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1), components)
-    p4 = _tah_rhs!(w.rates[4], st, w.trial, h)
+    p4 = _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain)
     _tah_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6), components)
     return (p1, p2, p3, p4)
 end
@@ -910,6 +927,7 @@ function _tah_phase(
     report,
     endpoint,
     rf_elapsed;
+    rf_opening,
     material_history = nothing,
 )
     T = eltype(st.beta[1])
@@ -934,7 +952,7 @@ function _tah_phase(
         defect + rk &&
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
-    _tah_rf_phase(st, time, count, h, rf_elapsed)
+    _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
     _tah_report_valid(endpoint)
     isequal(endpoint.dt, h) ||
         throw(ArgumentError("annular endpoint duration differs from completed interval"))
@@ -1023,9 +1041,16 @@ function _tah_ready(st, species)
         st.last_report,
         st.last_endpoint,
         st.rf_elapsed;
+        rf_opening = st.rf_opening,
         material_history,
     )
-    observed = _tah_rhs!(st.work.endpoint_rate, st, st._committed, st.last_dt)
+    observed = _tah_rhs!(
+        st.work.endpoint_rate,
+        st,
+        st._committed,
+        st.last_dt,
+        _tah_rf_instant_gain(st, st.time),
+    )
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
     _tah_contact_fields(st, st.fields)
     _tah_endpoint_receipt(st.last_endpoint, observed, st.fields, st)
@@ -1047,6 +1072,7 @@ function _tah_publish!(
     report,
     endpoint,
     rf_elapsed;
+    rf_opening,
     provenance = false,
     material_history = nothing,
 )
@@ -1069,7 +1095,7 @@ function _tah_publish!(
     st.time, st.step, st.last_dt = time, count, h
     st.initial_energy, st.outward_work, st.controller_work = initial, outward, controller
     st.stage_defect, st.rk_defect = defect, rk
-    st.rf_elapsed = rf_elapsed
+    st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening
     st.material === nothing || (st.material.history = material_history)
     st.last_report, st.last_endpoint = report, endpoint
     st.initialized = true
@@ -1083,7 +1109,13 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         _tah_copy!(st.work.endpoint, species, st.beta, st.fields.pe)
         _tah_wrap!(st.work.endpoint)
         material_history = _tah_material_start!(st, st.work.endpoint)
-        endpoint = _tah_rhs!(st.work.endpoint_rate, st, st.work.endpoint, zero(T))
+        endpoint = _tah_rhs!(
+            st.work.endpoint_rate,
+            st,
+            st.work.endpoint,
+            zero(T),
+            _tah_rf_instant_gain(st, zero(T)),
+        )
         reservoirs = _tah_reservoirs(
             st,
             st.work.endpoint.species,
@@ -1106,6 +1138,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             nothing,
             endpoint,
             z;
+            rf_opening = zero(T),
             material_history,
         )
         _tah_storage(st, species)
@@ -1124,6 +1157,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             nothing,
             endpoint,
             z;
+            rf_opening = zero(T),
             material_history,
         )
     finally
@@ -1146,11 +1180,13 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         time > st.time || throw(ArgumentError("annular global clock must advance"))
         st.material === nothing || return _tah_material_advance!(st, species, h, time, count)
         w = st.work
+        rf_opening = _tah_rf_next_opening(st, st.time)
+        rf_gain = _tah_rf_step_gain(st, st.time, time, h)
         before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
-        stages = _tah_rk4_stages!(st, h)
+        stages = _tah_rk4_stages!(st, h, rf_gain)
         _tah_wrap!(w.endpoint)
-        endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h)
+        endpoint = _tah_rhs!(w.endpoint_rate, st, w.endpoint, h, _tah_rf_instant_gain(st, time))
         after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
         report = _tah_step_report(time, count, h, before, after, stages, endpoint)
         outward, controller =
@@ -1171,7 +1207,8 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             rk,
             report,
             endpoint,
-            rf_elapsed,
+            rf_elapsed;
+            rf_opening,
         )
         _tah_storage(st, species)
         return _tah_publish!(
@@ -1188,7 +1225,8 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             rk,
             report,
             endpoint,
-            rf_elapsed,
+            rf_elapsed;
+            rf_opening,
         )
     finally
         _tah_release(st)
