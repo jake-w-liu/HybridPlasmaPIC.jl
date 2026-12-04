@@ -320,6 +320,17 @@ struct _YeeEMMixedReflectionReceipt{T}
     velocities::Vector{NTuple{3,Vector{T}}}
     contacts::Vector{_YeeEMMixedReflectionContact}
     legs::Vector{_YeeEMMixedReflectionLeg}
+
+    function _YeeEMMixedReflectionReceipt{T}(
+        time::T,
+        fields::YeeFields{1,T},
+        positions::Vector{Vector{T}},
+        velocities::Vector{NTuple{3,Vector{T}}},
+        contacts::Vector{_YeeEMMixedReflectionContact},
+        legs::Vector{_YeeEMMixedReflectionLeg},
+    ) where {T}
+        return new{T}(time, fields, positions, velocities, contacts, legs)
+    end
 end
 
 struct _YeeEMReflectingWall{C,R,M}

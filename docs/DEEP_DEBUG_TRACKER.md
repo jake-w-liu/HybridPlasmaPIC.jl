@@ -123,6 +123,10 @@ The repair dispatches deterministic and diffuse contacts before forming
 their axis loops and binds the normalized face pair type. Requalification
 is queued.
 [Minimum Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682139928) · [Latest Julia witness](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47226515626/job/144682140455) · [Repair preflight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47230212520).
+The repair passed 286 existing assertions per runtime, with 85 whole-package
+JET findings on minimum Julia, 75 on latest and zero package-located
+findings on both. This validates the compiler gate. The mixed wall's
+direct physical and continuation checks remain open.
 The native isothermal CIC or TSC hybrid now has a global-cell Coulomb source
 with carried Ohm refresh and native schema-10 restart. CUDA electrostatic
 PIC adds periodic TSC with the same stencil for charge and both force
