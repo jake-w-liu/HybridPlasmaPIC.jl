@@ -33,8 +33,12 @@ collections, particle storage, clocks) and group 15 (configuration ownership,
 publication, serialization, scalar factors). Group 16 holds the newest serial
 regression files, so their failures stay isolated from the older groups.
 
+Step time limits in the MPI jobs are hang guards, set to about three times
+the slowest measured step: hosted runners ran identical MPI work up to 2.8
+times slower than on other runs (2026-12-04).
+
 **MPI smoke.** Each rank uses one Julia thread and one BLAS thread. `core`
-runs `test/test_mpi_multirank.jl --core-only` (limit 20 min, 40 min at 8
+runs `test/test_mpi_multirank.jl --core-only` (limit 20 min, 45 min at 8
 ranks). `pressure` runs `test/test_evolving_pressure_mpi.jl` (limit 20 min)
 and still runs after a core failure, so both results are reported. Running
 `test/test_mpi_multirank.jl` directly without `--core-only` runs both suites.
@@ -43,16 +47,15 @@ and still runs after a core failure, so both results are reported. Running
 PencilArrays and PencilFFTs and the package in development mode. `core` runs
 `test/test_distributed_fft_core.jl` and `metadata` runs
 `test/test_distributed_metadata_alias.jl`, each in its own MPI launch
-(limit 30 min at 8 ranks, 20 min otherwise). Metadata runs after a core
+(core 45 min and metadata 30 min at 8 ranks, 20 min otherwise). Metadata runs after a core
 failure; the job stays red. `test/test_distributed_fft.jl` includes both files
 for the single-process package suite.
 
 **Physical-pencil models.** `models` runs `test/test_distributed_models_core.jl`
-(limit 45 min at 8 ranks, 30 min otherwise) and `models-extended` runs
+(limit 90 min at 8 ranks, 45 min otherwise) and `models-extended` runs
 `test/test_distributed_models_extended.jl` at 2 and 4 ranks only (limit
-45 min; it took 30 min at 4 ranks on latest Julia, 16 of them in the
-collisional hybrid closure testset).
-On the 4-vCPU runners 8 ranks are oversubscribed, and the collective-heavy
+90 min; it has taken 21–30 min at 4 ranks, most of it in the collisional
+hybrid closure testset). On the 4-vCPU runners 8 ranks are oversubscribed, and the collective-heavy
 mixed Hall controller then ran about 25 times slower per step. Setup gets
 30 min on latest Julia or at 8 ranks, 20 min otherwise. Both files are
 MPI-only and are not in any package group. The core file builds charged

@@ -51,6 +51,8 @@ jobs:
           path: test-log.txt
           if-no-files-found: warn
 
+  # Step limits are hang guards set to about 3x the slowest measured step:
+  # hosted runners ran identical MPI work up to 2.8x slower (2026-12-04).
   mpi-smoke:
     name: Real MPI smoke (${{ matrix.ranks }}-rank)
     runs-on: ubuntu-latest
@@ -72,7 +74,7 @@ jobs:
         timeout-minutes: 20
         run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
       - name: Run real MPI core regressions
-        timeout-minutes: ${{ matrix.ranks == 8 && 40 || 20 }}
+        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 20 }}
         env:
           MPI_RANKS: ${{ matrix.ranks }}
           JULIA_NUM_THREADS: '1'
@@ -127,7 +129,7 @@ jobs:
             "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
             2>&1 | tee distributed-fft-setup.log
       - name: Run distributed FFT core regressions
-        timeout-minutes: ${{ matrix.ranks == 8 && 30 || 20 }}
+        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 20 }}
         env:
           MPI_RANKS: ${{ matrix.ranks }}
         run: |
@@ -192,7 +194,7 @@ jobs:
             "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
             2>&1 | tee distributed-models-setup.log
       - name: Run physical-pencil model lifecycles
-        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 30 }}
+        timeout-minutes: ${{ matrix.ranks == 8 && 90 || 45 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -202,10 +204,8 @@ jobs:
       - name: Run extended physical-pencil model lifecycles
         # Hosted runners have 4 vCPUs; at 8 ranks the collective-heavy mixed
         # Hall controller ran ~25x slower per step (probe, 2026-12-04).
-        # At 4 ranks on latest Julia the suite took 30 min (2026-12-04), 16 of
-        # them in the collisional hybrid closure testset.
         if: matrix.ranks != 8
-        timeout-minutes: 45
+        timeout-minutes: 90
         shell: bash
         run: |
           set -euo pipefail
