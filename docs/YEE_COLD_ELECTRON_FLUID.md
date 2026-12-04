@@ -247,9 +247,9 @@ The coefficient sets its strength, with no additional ion energy exchange.
 
 ### Magnetic-axis pressure relaxation
 
-With `ten_moment=true`, use `electron_gyrotropization_rate=ν` and leave
-isotropization at zero to relax toward gyrotropy about the local stored
-magnetic field. At nonzero `B`, the target keeps the parallel pressure
+With `ten_moment=true`, use `electron_gyrotropization_rate=ν` to relax
+toward gyrotropy about the local stored magnetic field. A zero
+isotropization rate selects magnetic-axis relaxation alone. At nonzero `B`, the target keeps the parallel pressure
 `p∥ = Bᵀ Π B / (Bᵀ B)` and sets perpendicular pressure to
 `p⊥ = (tr(Π) − p∥)/2`. The tensor target is
 `p⊥ I + (p∥ − p⊥) B Bᵀ / (Bᵀ B)`. Exact arithmetic uses the original
@@ -258,7 +258,7 @@ represented field with no square root or normalization rounding.
 The same positive factor `r` retains the fraction of the Cayley-rotated
 pressure away from this target in each half-kick. Positive definiteness,
 trace and parallel pressure hold before the common component storage.
-The source leaves the pressure unchanged at an exact magnetic null.
+The magnetic-axis source leaves the pressure unchanged at an exact magnetic null.
 It leaves density, momentum and ion motion to their existing updates.
 The model reports the configured rate and the combined pressure-source
 storage receipt.
@@ -278,6 +278,32 @@ keeps `Πxx=5` and contracts the rotated perpendicular deviator by `r`.
 Hosted acceptance includes non-axis-aligned fields, zero-field and zero-rate
 reduction, both trace receipts, rollback, and raw/archive restart through
 nonuniform scalar or field-aligned tensor heat.
+
+### Simultaneous isotropization and gyrotropization
+
+Set both relaxation controls to positive values with `ten_moment=true`.
+Each control independently accepts a constant or a density–temperature law
+with an optional maximum. At each half-kick, evaluate both controls from
+the same original represented density and exact pressure trace. After
+transport, the second half-kick uses the updated density and the tensor
+after any conduction.
+
+Let `βᵢ` and `βg` be the respective positive deviation retentions,
+`G_B(Π)` the magnetic-axis target, and `I₀ = tr(Π) I/3`. At nonzero
+magnetic field the exact update is
+`Π′ = βᵢ βg R Π Rᵀ + βᵢ (1-βg) G_B(Π) + (1-βᵢ) I₀`.
+The targets are invariant under the Cayley rotation about `B`, and
+the gyrotropic projection leaves the isotropic target fixed. The three
+nonnegative weights sum to one. The combined map therefore preserves
+the exact trace and positive definiteness before one rounding of each
+component. The represented tensor still passes the existing SPD check.
+At an exact magnetic null, only isotropization applies.
+
+Gyrotropization preserves the original parallel pressure. With both
+sources active, the parallel pressure is
+`βᵢ p∥ + (1-βᵢ) tr(Π)/3`. The diagnostic reports both configured
+controls and one `tensor_source_storage` trace-energy receipt per
+half-kick. The existing kick ledger includes each receipt once.
 
 ### Tensor heat conduction
 
@@ -534,14 +560,20 @@ source half-kick and the six replayed closing pressure components. Initial
 checkpoints carry no source operands. Constant magnetic-axis relaxation
 uses schema 11. Schema 12 binds the state-dependent magnetic-axis law
 for fixed or mobile ions. Both verify the same opening and closing source
-operands, including the closing heat stage when present. The raw moments
+operands, including the closing heat stage when present. Schema 13 binds
+both relaxation controls and replays their exact composition with those
+same operands, with distinct fixed- and mobile-ion tags. Setting one
+control to zero retains the existing schema for the other. The raw moments
 and stage tensors are rebuilt for the next step.
 
 Runtime qualification remains open for anisotropic wave speeds, magnetic
 rotation, transported off-diagonal pressure, pressure relaxation, tensor heat,
 energy accounting, rollback, restart and complete-call cost. The state-dependent
 law also needs density and temperature scaling controls, cap activation, and
-restart through a nonuniform conducted state.
+restart through a nonuniform conducted state. Combined relaxation needs
+independent nonaligned tensor and magnetic-field controls, separate cap
+activation, magnetic-null reduction, represented trace storage and exact
+raw and archive continuation with and without conduction.
 
 Qualification remains open on supported Julia runtimes. It includes independent
 two-fluid plasma and acoustic dispersion, advected internal energy and the Euler

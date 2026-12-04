@@ -65,6 +65,10 @@ function _electron_fluid_checkpoint_policy(model)
     tensor = model._tensor
     if tensor !== nothing
         relaxation = tensor.pressure_relaxation
+        if relaxation isa _YeeTenMomentCombinedRelaxation
+            return model._ions === nothing ? (13, :periodic_combined_relaxing_ten_moment_yee_v13) :
+                   (13, :periodic_cloud_combined_relaxing_ten_moment_ions_v13)
+        end
         if relaxation isa _YeeTenMomentGyrotropization{<:NamedTuple}
             return model._ions === nothing ?
                    (12, :periodic_state_gyrotropizing_ten_moment_yee_v12) :
@@ -553,8 +557,9 @@ binds the field-aligned conductivity policy and replays it with the saved
 Yee magnetic field. Schema 10 binds the density-temperature rate and retains
 the last opening source operands. It validates both stored trace changes and
 the final tensor, using the last heat replay where configured.
-Schema 11 binds the magnetic-axis pressure relaxation rate and replays the
-same opening and closing source operands.
+Schemas 11 and 12 bind constant and state-dependent magnetic-axis relaxation.
+Schema 13 binds both isotropic and magnetic-axis relaxation controls and replays
+the same opening and closing source operands.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)

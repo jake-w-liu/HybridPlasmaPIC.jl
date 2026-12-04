@@ -111,9 +111,20 @@ Later numerical implementations require their own exact-revision acceptance.
 In the accepted `537efb81` qualification, group 7 ran only
 [`test_io.jl`](../test/test_io.jl). Its file timer recorded 2,955.5 seconds on
 Julia 1.12.7 and 2,517.4 seconds on Julia 1.13.4. These measurements include
-testing and compilation within the file. The runner keeps the same group.
-Individual restart-case and startup costs remain unmeasured.
-[Minimum Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576952751) · [Latest Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47196776406/job/144576953030).
+testing and compilation within the file. The published `5d05412a` jobs
+took 48m27s and 47m55s, respectively, from runner start to completion.
+[Minimum Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891/job/144728952847) · [Latest Julia job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/47239579891/job/144728952939).
+
+The staged workflow distributes the existing restart cases across groups
+7, 14 and 15 on both Julia versions. Group 7 runs the scalar hybrid and
+electrostatic cases, group 14 runs electromagnetic, Hall, collection,
+particle storage and clock cases, and group 15 runs configuration
+ownership, publication, serialization and scalar-factor admission.
+Ownership and serialization share one process because serialization
+uses ownership fixtures. The default runner and direct aggregate
+preserve the original include order. Git checks verified the relocated
+test bodies and group membership. Hosted timings are due for the split.
+[Package runner](../test/runtests.jl) · [Direct restart suite](../test/test_io.jl).
 
 ## Historical checkpoint at 61356f1
 

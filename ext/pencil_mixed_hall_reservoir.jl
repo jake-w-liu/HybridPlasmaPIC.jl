@@ -11,8 +11,9 @@ function _mixed_pencil_flux_values(input, label)
     for (i, value) in enumerate(input)
         value isa Union{Integer,Rational,Float16,Float32,Float64} &&
             isfinite(value) &&
-            HybridPlasmaPIC._stored_nonnegative(value) ||
-            throw(ArgumentError("mixed Hall source flux profile $label must be finite and nonnegative"))
+            HybridPlasmaPIC._stored_nonnegative(value) || throw(
+            ArgumentError("mixed Hall source flux profile $label must be finite and nonnegative"),
+        )
         values[i] = HybridPlasmaPIC._exact_rational(value)
     end
     return values
@@ -66,7 +67,8 @@ function _mixed_pencil_reservoir_cumulative(config, slot, elapsed)
     rate = config.rates[slot]
     profiles = get(config, :flux_profiles, nothing)
     profile = profiles === nothing ? nothing : profiles[slot]
-    return profile === nothing ? elapsed * rate : _mixed_pencil_flux_exposure(profile, elapsed) * rate
+    return profile === nothing ? elapsed * rate :
+           _mixed_pencil_flux_exposure(profile, elapsed) * rate
 end
 
 _mixed_pencil_flux_window(::Nothing, opening, closing) = nothing
@@ -83,8 +85,9 @@ function _mixed_pencil_flux_birth_age(profile, window, draw, duration)
     # The first prefix at the target is the end of a positive interval.
     # At a flat-prefix tie this selects the earliest physical birth time.
     interval = searchsortedfirst(profile.prefix, target) - 1
-    birth = profile.times[interval] +
-            (target - profile.prefix[interval]) / profile.multipliers[interval]
+    birth =
+        profile.times[interval] +
+        (target - profile.prefix[interval]) / profile.multipliers[interval]
     age = window.closing - birth
     0 <= age < duration ||
         throw(ArgumentError("mixed Hall profiled birth is outside its accepted source interval"))
@@ -106,7 +109,14 @@ function _mixed_pencil_reservoir_configuration(
         if sources === nothing
             all(
                 isnothing,
-                (source_flux_profiles, namespaces, reservoir_seed, max_births, max_particles, max_draws),
+                (
+                    source_flux_profiles,
+                    namespaces,
+                    reservoir_seed,
+                    max_births,
+                    max_particles,
+                    max_draws,
+                ),
             ) || throw(ArgumentError("mixed Hall ion reservoir controls require sources"))
             return (nothing,)
         end
@@ -294,8 +304,9 @@ function _mixed_pencil_reservoir_plan(config, phase, h::T, global_old_count::Int
         duration = HybridPlasmaPIC._exact_rational(h)
         closing = phase.elapsed + duration
         profiles = get(config, :flux_profiles, nothing)
-        windows = profiles === nothing ? nothing :
-                  map(profile -> _mixed_pencil_flux_window(profile, phase.elapsed, closing), profiles)
+        windows =
+            profiles === nothing ? nothing :
+            map(profile -> _mixed_pencil_flux_window(profile, phase.elapsed, closing), profiles)
         exact_plan = if windows === nothing
             map(phase.alpha, config.rates) do carry, rate
                 HybridPlasmaPIC._open_hall_split_carry(carry + rate * duration)
