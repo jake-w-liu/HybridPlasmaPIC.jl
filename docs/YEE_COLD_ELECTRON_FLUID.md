@@ -437,6 +437,33 @@ rounding changes from conduction. Ideal conduction has zero net work. Its
 represented energy change is included in the existing `transport_storage`
 term, so the total fluid work ledger accounts for it once.
 
+### Saturated scalar heat flux
+
+Set `electron_heat_flux_limit=α` with a finite represented `α>0` to bound
+each scalar face flux by the free-streaming scale of its hotter node. The
+option needs adiabatic electrons and a positive scalar conductivity.
+Ten-moment runs reject it and use `electron_heat_flux_cap` instead. With
+`H_cl[i]` the linear transfer above and `k` the node of larger `θ` on that
+face, the step uses
+
+```text
+H_cap[i] = dt*α*pₑ[k]*sqrt(θ[k]/m),    pₑ[k] = (γ-1)*e*[k]
+H[i]     = H_cl[i]*H_cap[i]/(H_cap[i] + |H_cl[i]|)
+```
+
+where `m` is the represented `electron_mass`. A downward-rounded square root
+gives `H_cap`. All other face and node arithmetic is exact. A face with equal
+temperatures carries no heat. As `α` grows, `H` approaches the linear transfer.
+As `α` falls, `|H|` approaches `H_cap`, and `|H| < H_cap` always holds. The
+limited face lowers only its effective coefficient, to
+`H_cap/(H_cap+|H_cl|)` times the linear coefficient. The unchanged
+`2*dt*κ*(γ-1) < dx^2*minimum(n*)` condition therefore still leaves a
+positive center weight at every node. Each face still enters its two nodes
+with opposite signs, so the exact update conserves energy.
+`diagnostics.conduction.last_max_cap_fraction_squared` reports the largest
+exact `(H/H_cap)^2` of the last heat map. Restart replays that map rather
+than storing the value.
+
 ## Mobile kinetic ions
 
 Pass a nonempty vector of ordinary grid-precision `ParticleSet{1}`
@@ -556,7 +583,10 @@ and the payload retains the last preconduction energy at each node and
 its last and cumulative storage work. Restore checks the preconduction
 acoustic limit and replays the last heat map against the stored nodal
 energy and exact storage receipt. Conductivity zero uses the original
-pressure-law schema.
+pressure-law schema. Saturated scalar heat uses schema 15, with separate
+fixed- and mobile-ion tags. It keeps the schema-5 payload and also binds
+`electron_heat_flux_limit` and the `:harmonic_hot_donor_v1` limiter, then
+replays the limited heat map on restore.
 
 The ten-moment policy uses schema 6, with separate fixed- and mobile-ion
 tags. Restore checks six stored pressure vectors, positive definiteness,
@@ -600,4 +630,5 @@ two-fluid plasma and acoustic dispersion, advected internal energy and the Euler
 material-energy flux, signed ion windings and combined continuity, positivity
 at admission, work, late rollback, exact restart and complete-call cost. The
 conductive path also needs an independent periodic decay case and qualification
-of variable-density heat flux, the diffusion bound and active restart.
+of variable-density heat flux, the diffusion bound and active restart,
+including saturated scalar heat.

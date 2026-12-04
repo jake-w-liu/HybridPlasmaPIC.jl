@@ -68,9 +68,11 @@ const _YeeElectronHeatHistory = @NamedTuple{
     cumulative_storage_energy::_YeeColdElectronQ,
 }
 
-struct _YeeElectronConduction{C,A,F}
+struct _YeeElectronConduction{C,A,F,S}
     coefficient::C
     flux_cap::F
+    # Represented scalar saturation factor α, or nothing for linear heat.
+    saturation::S
     before::A
     candidate_before::A
     history::Base.RefValue{_YeeElectronHeatHistory}
@@ -111,7 +113,8 @@ end
 """
     YeeColdElectronFluid(g::YeeGrid{1}; ion_charge, electron_mass, electron_charge=-1,
                          c=1, mean_electric_x=0, pressure_coefficient=0,
-                         adiabatic_index=nothing, electron_conductivity=0, ten_moment=false,
+                         adiabatic_index=nothing, electron_conductivity=0,
+                         electron_heat_flux_limit=nothing, ten_moment=false,
                          electron_isotropization_rate=0, electron_gyrotropization_rate=0,
                          mobile_ions=nothing, ion_shape=nothing)
 
@@ -129,6 +132,8 @@ independent pressure `pe=(adiabatic_index-1)*internal_energy`. Seed strictly
 positive `model.internal_energy` at every node before `init!`.
 A positive `electron_conductivity` adds periodic Fourier heat exchange to the
 adiabatic model, using the temperature after the conservative Euler transport.
+A positive `electron_heat_flux_limit=α` saturates that scalar face flux
+harmonically toward `α*pₑ*sqrt(θ/electron_mass)` of the hotter node.
 Use `ten_moment=true` independently of the scalar laws to evolve all six
 pressure components. Positive conductivity then diffuses the temperature tensor
 after conservative ten-moment transport. For field-aligned tensor heat, pass
@@ -192,6 +197,7 @@ function YeeColdElectronFluid(
     adiabatic_index::Union{Nothing,Real} = nothing,
     electron_conductivity::Union{Real,NamedTuple} = 0,
     electron_heat_flux_cap::Union{Nothing,Real} = nothing,
+    electron_heat_flux_limit::Union{Nothing,Real} = nothing,
     ten_moment::Bool = false,
     electron_isotropization_rate::Union{Real,NamedTuple} = 0,
     electron_gyrotropization_rate::Union{Real,NamedTuple} = 0,
@@ -246,6 +252,24 @@ function YeeColdElectronFluid(
             throw(ArgumentError("electron_heat_flux_cap must be finite and positive"))
         _require_finite_positive_real("electron_heat_flux_cap", electron_heat_flux_cap, T)
     end
+    saturation = if electron_heat_flux_limit === nothing
+        nothing
+    else
+        ten_moment && throw(
+            ArgumentError(
+                "electron_heat_flux_limit applies to scalar heat; use electron_heat_flux_cap " *
+                "for ten-moment conduction",
+            ),
+        )
+        !iszero(γ) && !_yee_conductivity_inactive(conductivity) || throw(
+            ArgumentError(
+                "electron_heat_flux_limit requires adiabatic electrons with positive conductivity",
+            ),
+        )
+        isfinite(electron_heat_flux_limit) && _stored_positive(electron_heat_flux_limit) ||
+            throw(ArgumentError("electron_heat_flux_limit must be finite and positive"))
+        _require_finite_positive_real("electron_heat_flux_limit", electron_heat_flux_limit, T)
+    end
     if ten_moment
         iszero(pressure) && iszero(γ) ||
             throw(ArgumentError("ten-moment electrons require their own tensor pressure law"))
@@ -268,6 +292,7 @@ function YeeColdElectronFluid(
         _YeeElectronConduction(
             conductivity,
             flux_cap,
+            saturation,
             heat_state(),
             heat_state(),
             Ref(_yee_electron_initial_heat_history()),
@@ -948,31 +973,67 @@ end
 
 # A signed face transfer is positive from node i to i+1. The left face of
 # node 1 is the last face on the ring, also for the two-node Yee mesh.
-function _yee_electron_heat_map(visit, before, density, γ, conductivity, h, dx, ::Type{T}) where {T}
+# `saturation` is nothing or the exact α²/mₑ of the harmonic hot-donor cap.
+# Returns the exact storage work and the largest squared face cap fraction.
+function _yee_electron_heat_map(
+    visit,
+    before,
+    density,
+    γ,
+    conductivity,
+    h,
+    dx,
+    ::Type{T};
+    saturation = nothing,
+) where {T}
     Q = _exact_rational
     count = length(before)
+    γ_minus_one = Q(γ) - 1
     # Temperature is (γ-1)*e/n. Factor γ-1 out of the two face temperatures
     # before their difference. The bound leaves a positive center weight in
     # every exact temperature row with the post-advection density held fixed.
-    transfer_coefficient = h * Q(conductivity) * (Q(γ) - 1) / dx
+    # A saturated face only lowers its effective coefficient, so it keeps
+    # the same bound.
+    transfer_coefficient = h * Q(conductivity) * γ_minus_one / dx
     2 * transfer_coefficient < dx * Q(minimum(density)) || throw(
         ArgumentError(
             "electron conduction requires 2*dt*electron_conductivity*(γ-1) < dx^2*min(density)",
         ),
     )
+    # The integrated hot-side cap is dt*α*pₑ*sqrt(θ/mₑ). With pₑ=(γ-1)e and
+    # θ=(γ-1)s, its square is dt²(α²/mₑ)(γ-1)³e²s for the hotter row (e,s).
+    cap_scale = saturation === nothing ? nothing : h^2 * saturation * γ_minus_one^3
+    function face(left, right)
+        classical = transfer_coefficient * (left[2] - right[2])
+        if cap_scale === nothing || iszero(classical)
+            return (classical, zero(_YeeColdElectronQ))
+        end
+        energy, specific_internal = left[2] > right[2] ? left : right
+        cap = _scaled_positive_rational_root(T, cap_scale * energy^2 * specific_internal, RoundDown)
+        transfer = classical * cap / (cap + abs(classical))
+        fraction = (transfer / cap)^2
+        fraction < 1 || error("electron heat transfer exceeded its hot-donor cap")
+        return (transfer, fraction)
+    end
     function thermal_row(i)
         energy = Q(before[i])
         return energy, energy / Q(density[i])
     end
     first_row, last_row = thermal_row(1), thermal_row(count)
-    closing_face = transfer_coefficient * (last_row[2] - first_row[2])
+    closing_face, peak = face(last_row, first_row)
     incoming = closing_face
     current = first_row
     stored_change = zero(_YeeColdElectronQ)
     for i in eachindex(before)
         right = i == count ? first_row : i == count - 1 ? last_row : thermal_row(i + 1)
-        old, specific_internal = current
-        outgoing = i == count ? closing_face : transfer_coefficient * (specific_internal - right[2])
+        old = current[1]
+        outgoing = if i == count
+            closing_face
+        else
+            limited, fraction = face(current, right)
+            peak = max(peak, fraction)
+            limited
+        end
         ideal = old + (incoming - outgoing) / dx
         stored = ideal == old ? before[i] : _cold_represent(T, ideal, "conductive internal energy")
         stored > zero(T) || throw(
@@ -984,25 +1045,30 @@ function _yee_electron_heat_map(visit, before, density, γ, conductivity, h, dx,
     end
     # The exact divergence telescopes. Only the final storage can change
     # the global energy in this source step.
-    return dx * stored_change
+    return (storage = dx * stored_change, cap_fraction_squared = peak)
 end
+
+_yee_electron_heat_saturation(model, work) =
+    work.saturation === nothing ? nothing :
+    _exact_rational(work.saturation)^2 / _exact_rational(model.electron_mass)
 
 function _yee_fluid_stage_heat!(model::YeeColdElectronFluid{T}, work, h, dx, _fields) where {T}
     stage = model._stage
     before = work.candidate_before
     copyto!(before, stage.internal_energy)
-    storage = _yee_electron_heat_map(
+    heat = _yee_electron_heat_map(
         before,
         stage.density,
         model.adiabatic_index,
         work.coefficient,
         h,
         dx,
-        T,
+        T;
+        saturation = _yee_electron_heat_saturation(model, work),
     ) do i, stored, _
         stage.internal_energy[i] = stored
     end
-    return _yee_fluid_heat_receipt(work, storage), stage.internal_energy
+    return _yee_fluid_heat_receipt(work, heat.storage), stage.internal_energy
 end
 
 _yee_fluid_heat_receipt(work, storage) = (
@@ -1042,29 +1108,32 @@ function _yee_fluid_validate_heat(
         isequal(dt, zero(T)) && all(iszero, history) && isequal(before, internal) || throw(
             ArgumentError("unstepped electron conductive history must match its initial state"),
         )
-        return nothing
+        return zero(_YeeColdElectronQ)
     end
     isfinite(dt) && dt > zero(T) ||
         throw(ArgumentError("electron conductive history requires a finite positive timestep"))
     h, dx = _exact_rational(dt), _exact_rational(only(model.g.dx))
-    storage = _yee_electron_heat_map(
+    heat = _yee_electron_heat_map(
         before,
         density,
         model.adiabatic_index,
         work.coefficient,
         h,
         dx,
-        T,
+        T;
+        saturation = _yee_electron_heat_saturation(model, work),
     ) do i, stored, face_energy
         isequal(stored, internal[i]) || throw(
             ArgumentError("electron conductive internal energy differs from its face update"),
         )
         visit(i, face_energy)
     end
+    storage = heat.storage
     storage == history.last_storage_energy &&
         (step != 1 || storage == history.cumulative_storage_energy) ||
         throw(ArgumentError("electron conductive storage receipts differ from their heat update"))
-    return nothing
+    # The largest squared hot-donor cap fraction, zero for linear heat.
+    return heat.cap_fraction_squared
 end
 
 function _cold_charge_stage(model, dx, q, ions)
@@ -1431,7 +1500,7 @@ function _yee_fluid_heat_diagnostics(model, work)
     history = work.history[]
     face_energy = zeros(_YeeColdElectronQ, only(model.g.n))
     dt = model.last_dt[]
-    _yee_fluid_validate_heat(
+    peak = _yee_fluid_validate_heat(
         model,
         work,
         work.before,
@@ -1443,7 +1512,9 @@ function _yee_fluid_heat_diagnostics(model, work)
     ) do i, energy
         face_energy[i] = energy
     end
-    return merge(history, (last_face_energy = face_energy, last_duration = _exact_rational(dt)))
+    report = merge(history, (last_face_energy = face_energy, last_duration = _exact_rational(dt)))
+    work.saturation === nothing && return report
+    return merge(report, (last_max_cap_fraction_squared = peak,))
 end
 
 """
@@ -1457,6 +1528,8 @@ range and cancellation in the diagnostic totals. The local non-dyadic fluid
 energy/work samples are rounded before accumulation.
 With electron conduction, `conduction.last_face_energy[i]` is the signed
 last transfer from node `i` to the next periodic node, before nodal rounding.
+A saturated scalar conductor also reports `last_max_cap_fraction_squared`,
+the largest exact `(H/H_cap)^2` of the last heat map, replayed from storage.
 """
 function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
     _cold_acquire(model)

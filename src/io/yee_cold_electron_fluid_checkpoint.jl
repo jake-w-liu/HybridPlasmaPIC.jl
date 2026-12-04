@@ -58,6 +58,15 @@ function _cold_checkpoint_config(model::YeeColdElectronFluid{T}) where {T}
             (electron_heat_flux_cap = heat.flux_cap, tensor_heat_limiter = :frobenius_face_v1),
         )
     end
+    if heat !== nothing && heat.saturation !== nothing
+        config = merge(
+            config,
+            (
+                electron_heat_flux_limit = heat.saturation,
+                scalar_heat_limiter = :harmonic_hot_donor_v1,
+            ),
+        )
+    end
     ions = model._ions
     ions === nothing && return config
     return merge(config, (ion_cloud_width = ions.shape.half_width, species = ions.binding))
@@ -108,7 +117,12 @@ function _electron_fluid_checkpoint_policy(model)
         return model._ions === nothing ? (6, :periodic_ten_moment_yee_v6) :
                (6, :periodic_cloud_ten_moment_ions_v6)
     end
-    if model._conduction !== nothing
+    heat = model._conduction
+    if heat !== nothing && heat.saturation !== nothing
+        return model._ions === nothing ? (15, :periodic_saturated_conducting_euler_v15) :
+               (15, :periodic_cloud_saturated_conducting_euler_ions_v15)
+    end
+    if heat !== nothing
         return model._ions === nothing ? (5, :periodic_conducting_euler_v5) :
                (5, :periodic_cloud_conducting_euler_ions_v5)
     end
@@ -570,7 +584,9 @@ the last opening source operands. It validates both stored trace changes and
 the final tensor, using the last heat replay where configured.
 Schemas 11 and 12 bind constant and state-dependent magnetic-axis relaxation.
 Schema 13 binds both isotropic and magnetic-axis relaxation controls and replays
-the same opening and closing source operands.
+the same opening and closing source operands. Schema 14 binds the ten-moment
+tensor flux cap. Schema 15 keeps the schema-5 payload and binds the scalar
+hot-donor saturation factor, whose last limited heat map is replayed on restore.
 """
 function save_checkpoint(path::AbstractString, model::YeeColdElectronFluid)
     _cold_acquire(model)
