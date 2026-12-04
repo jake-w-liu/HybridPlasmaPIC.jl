@@ -2,6 +2,9 @@ _ye_reflected_normal(normal, ::Nothing, face) = -normal
 _ye_reflected_normal(normal, coefficients::NTuple{2,_YeeLayerQ}, face) =
     -coefficients[face] * normal
 
+@inline _ye_mixed_plate_lane(seed::UInt64, lane::Int) =
+    Random.Xoshiro(_combine_seed(seed, UInt64(lane)))
+
 function _ye_mixed_plate_departure(
     ::Type{T},
     mixed,
@@ -27,18 +30,18 @@ function _ye_mixed_plate_departure(
     for key in keys
         seed = _combine_seed(seed, UInt64(key))
     end
-    lane_rng(c) = Random.Xoshiro(_combine_seed(seed, UInt64(c)))
     temperature = map(Q, law.temperature)
     speed = _ye_thermal_normal(
         T,
-        _ye_thermal_open_uniform(lane_rng(1)),
+        _ye_thermal_open_uniform(_ye_mixed_plate_lane(seed, 1)),
         temperature[1],
         mass,
         "thermal wall",
     )
-    outgoing = ntuple(Val(2)) do c
-        _ye_thermal_tangent(T, lane_rng(c + 1), temperature[c+1], mass, "thermal wall")
-    end
+    outgoing = (
+        _ye_thermal_tangent(T, _ye_mixed_plate_lane(seed, 2), temperature[2], mass, "thermal wall"),
+        _ye_thermal_tangent(T, _ye_mixed_plate_lane(seed, 3), temperature[3], mass, "thermal wall"),
+    )
     return (face == 1 ? Q(speed) : -Q(speed)), outgoing
 end
 
