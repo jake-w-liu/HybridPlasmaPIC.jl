@@ -4,7 +4,7 @@ Historical record for the revisions and runs identified below. See the
 [package tracker](../../docs/OPENCODE_PACKAGE_STATUS.md) for current status.
 
 Historical design/port record. Implementation and later repairs supersede
-its planning state; use the [README](../../README.md#models-and-backends) for the
+its planning state; use the [README](../../docs/DOCUMENTATION_MAP.md) for the
 current interface and the [audit tracker](../../docs/DEEP_DEBUG_TRACKER.md) for open work.
 
 Date: 2026-07-05
