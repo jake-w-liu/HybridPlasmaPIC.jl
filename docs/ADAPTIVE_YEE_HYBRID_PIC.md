@@ -173,6 +173,30 @@ prescribed and path-derived ion density. Schema 27 replays a completed
 remesh with the same policy and positivity check. Cold-front convergence,
 including at refinement interfaces, still needs independent qualification.
 
+### Prescribed external electron heat
+
+Set `electron_heat_power_density` to a nonnegative scalar or a 3D array
+with shape `mesh.nbase`. Every refined leaf inherits the power density
+of its base cell. Supply the initial reservoir with `electron_heat`, which
+may be zero. An all-zero source uses the existing configuration.
+
+The accepted interval of represented length `dt` adds exactly
+`dt * leaf_volume * power_density` to each leaf after Joule deposition
+and before any diffusion. The Joule receipt still measures only Ohmic
+work. The external source can operate with zero resistivity and zero
+diffusivity. The heat remains in the passive reservoir.
+
+`adaptive_yee_hybrid_state(model).electron_external_heat` reports the
+base profile, `next_leaf_supply` in canonical leaf order, the latest
+physical step's total supply and the exact cumulative supply. A remesh
+rebuilds the per-leaf supply from the original profile and preserves the
+total per step. Remeshing and rejected steps add no heat.
+
+Schemas 31 and 32 bind the original power profile and replay the
+latest heat update with either density policy. Schema 33 also
+replays the pending mesh sequence. Restore requires the same
+external power and, when active, the same diffusion and resistivity.
+
 ### Constant tensor transport
 
 Use a symmetric positive-semidefinite Cartesian tensor and a physical
@@ -388,3 +412,9 @@ gradients, full-rank and rank-deficient tensors, indefinite input
 rejection, periodic coarse/fine overlap coverage, tensor and cap
 checkpoint rejection, and exact raw/archive continuation before and
 after a remesh. Hosted runtime and complete-call cost remain open.
+
+An external power density of 2 on a unit-volume base cell supplies
+`1/2` at `dt=1/4`. If the cell is split into eight equal leaves, its
+next step supplies `1/16` per child. Check both mesh precisions, a
+nonuniform base profile, partition conservation, combined Joule heat
+and diffusion, rollback, and raw/archive replay before and after remesh.
