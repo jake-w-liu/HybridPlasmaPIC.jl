@@ -67,6 +67,24 @@ function _dcp_layout_loads(counts, layout)
     return loads
 end
 
+# Loads of the current and planned layouts over the same global occupancy.
+# The quantile planner can raise the maximum per-rank load, so the planned
+# layout is adopted only when it strictly lowers that maximum.
+function _dcp_rebalance_loads(counts, previous, layout)
+    before = _dcp_layout_loads(counts, previous)
+    after = _dcp_layout_loads(counts, layout)
+    total = reduce(Base.checked_add, before; init = Int64(0))
+    total == reduce(Base.checked_add, after; init = Int64(0)) ||
+        throw(ArgumentError("MPI/CUDA slab rebalance load accounting differs"))
+    previous_max, planned_max = maximum(before), maximum(after)
+    return (
+        previous_max = previous_max,
+        max = planned_max,
+        total = total,
+        adopt = layout != previous && planned_max < previous_max,
+    )
+end
+
 # Owned per-cell marker counts of a rank-local snapshot, summed over species.
 # Ownership uses the same represented floor cell as checkpoint routing.
 function _dcp_occupancy(saved, cfg)
@@ -93,14 +111,17 @@ end
 Collectively move the slab boundaries of an initialized MPI/CUDA electrostatic
 state to balance the global marker count per rank. The planner places the
 `k`-th cut at the first cell whose global marker prefix reaches `k/P` of the
-total, subject to the particle shape's minimum slab width. Fields keep their
+total, subject to the particle shape's minimum slab width. The planned layout
+is adopted only when it strictly lowers the maximum per-rank marker load;
+otherwise nothing moves and `changed` is false. Fields keep their
 bits and move by geometric overlap; particle records move to their new owners
 through checked host buffers. The clock and winding receipt are unchanged and
 the per-rank migration receipt restarts at zero. All ranks admit the new
 layout before any rank publishes it.
 
 Returns `(changed, previous_layout, layout, previous_max_load, max_load,
-total_markers, local_host_staging, local_host_staged_bytes)`. The staging
+total_markers, local_host_staging, local_host_staged_bytes)`, where `layout`
+and `max_load` describe the layout in effect after the call. The staging
 receipt counts this rank's device-to-host snapshot, its host MPI payload sent
 to other ranks and its host-to-device upload in bytes.
 """
@@ -127,12 +148,7 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
         layout = _dcp_agree(st.comm, "rebalance layout", planned)
         loads = _dcp_stage(st, "rebalance layout admission") do
             _dcp_check_layout(layout, n, ranks, width)
-            before = _dcp_layout_loads(gathered, previous)
-            after = _dcp_layout_loads(gathered, layout)
-            total = reduce(Base.checked_add, before; init = Int64(0))
-            total == reduce(Base.checked_add, after; init = Int64(0)) ||
-                throw(ArgumentError("MPI/CUDA slab rebalance load accounting differs"))
-            (previous_max = maximum(before), max = maximum(after), total = total)
+            _dcp_rebalance_loads(gathered, previous, layout)
         end
         cell_bytes = _DCP_CELL_HOST_BYTES * BigInt(length(saved.fields.rho))
         download = _dcp_host_particle_bytes(saved.species) + cell_bytes
@@ -141,15 +157,17 @@ function _CH.cuda_mpi_electrostatic_rebalance!(st::_ResidentCUDAMPIES)
             return (
                 changed = changed,
                 previous_layout = Tuple(previous),
-                layout = Tuple(layout),
+                layout = Tuple(changed ? layout : previous),
                 previous_max_load = loads.previous_max,
-                max_load = loads.max,
+                max_load = changed ? loads.max : loads.previous_max,
                 total_markers = loads.total,
                 local_host_staging = (download = download, exchange = exchange, upload = upload),
                 local_host_staged_bytes = download + exchange + upload,
             )
         end
-        layout == previous && return receipt(false, occupancy, BigInt(0))
+        # Every rank holds the same occupancy and agreed layouts, so this
+        # decision is collective.
+        loads.adopt || return receipt(false, occupancy, BigInt(0))
 
         fields, species = _dcp_stage(st, "rebalance candidate allocation") do
             lower, upper = _dcp_layout_bounds(layout, st.rank)

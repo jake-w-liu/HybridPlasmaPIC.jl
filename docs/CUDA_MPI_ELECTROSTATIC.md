@@ -212,10 +212,13 @@ assembles the global count vector `c[1:N]`, with total `T` and prefix
 and 2 for TSC. The last upper bound is `N`. A zero total plans the uniform
 layout. Without clamping, every slab load is strictly below
 `T/P + max(c)`. The planner balances marker counts only. It does not
-minimize the maximum load.
+minimize the maximum load, and its layout can have a larger maximum load
+than the current one.
 
-The ranks agree on the planned layout before any data moves. An unchanged
-layout returns at that point. Otherwise field values move by geometric
+The ranks agree on the planned layout before any data moves. The call
+adopts it only when it differs from the current layout and strictly lowers
+the maximum per-rank marker load. Otherwise it returns with
+`changed = false` and moves nothing. Otherwise field values move by geometric
 overlap and keep their bits. Particle records move to their new owners
 through checked host buffers. Local stayers precede arrivals in
 source-rank order. A global per-species inventory check and device
@@ -225,7 +228,8 @@ Diagnostics report the current `layout`. Later trajectories can round
 differently as scatter order and the distributed Gauss reduction change.
 
 The receipt holds `changed`, `previous_layout`, `layout`,
-`previous_max_load`, `max_load` and `total_markers`. Its
+`previous_max_load`, `max_load` and `total_markers`. `layout` and
+`max_load` describe the layout in effect after the call. Its
 `local_host_staging` field reports this rank's host traffic in bytes:
 `download` is the snapshot (52 bytes per particle and 16 per cell),
 `exchange` is the payload sent to other ranks (8 bytes per contributed

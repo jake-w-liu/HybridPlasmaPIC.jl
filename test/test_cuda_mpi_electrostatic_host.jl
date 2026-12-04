@@ -41,6 +41,7 @@ end
     @test ext !== nothing
     resident = ext._ResidentCUDAMPIES{Nothing}
     @test isconcretetype(resident) && resident <: CUDAMPIElectrostaticStepper
+    @test :cuda_mpi_electrostatic_rebalance! in names(HybridPlasmaPIC)
     rebalance = HybridPlasmaPIC.cuda_mpi_electrostatic_rebalance!
     @test which(rebalance, Tuple{resident}).module === ext
     @test hasmethod(save_mpi_checkpoint, Tuple{String,resident})
@@ -57,6 +58,24 @@ end
     @test_throws ArgumentError ext._dcp_balanced_layout(ones(Int64, 5), 3, 2)
     @test_throws ArgumentError ext._dcp_balanced_layout(Int64[1, -1, 2, 0], 2, 1)
     @test_throws OverflowError ext._dcp_balanced_layout(fill(typemax(Int64), 4), 2, 1)
+
+    # No-regression rule: from the uniform layout [1, 3], counts [2, 3, 1]
+    # have loads (2, 4); the planned cut [2, 3] has loads (5, 1) and is kept out.
+    counts = Int64[2, 3, 1]
+    uniform = ext._dcp_uniform_layout(3, 2)
+    planned = ext._dcp_balanced_layout(counts, 2, 1)
+    @test uniform == [1, 3] && planned == [2, 3]
+    @test ext._dcp_rebalance_loads(counts, uniform, planned) ==
+          (previous_max = 4, max = 5, total = 6, adopt = false)
+    # A strictly lower maximum is adopted: loads (10, 0) become (5, 5).
+    counts = Int64[5, 5, 0, 0]
+    planned = ext._dcp_balanced_layout(counts, 2, 1)
+    @test planned == [1, 4]
+    @test ext._dcp_rebalance_loads(counts, [2, 4], planned) ==
+          (previous_max = 10, max = 5, total = 10, adopt = true)
+    # An equal maximum or an unchanged layout moves nothing.
+    @test !ext._dcp_rebalance_loads(Int64[0, 0, 10, 0, 0, 0, 0, 2], [4, 8], [3, 8]).adopt
+    @test !ext._dcp_rebalance_loads(counts, [1, 4], [1, 4]).adopt
 
     rng = Random.Xoshiro(0x5d15)
     bounded = 0
@@ -83,6 +102,12 @@ end
         loads = oracle_loads(counts, layout)
         @test ext._dcp_layout_loads(counts, layout) == loads
         @test sum(loads) == sum(counts)
+        current = ext._dcp_uniform_layout(n, P)
+        decision = ext._dcp_rebalance_loads(counts, current, layout)
+        current_loads = oracle_loads(counts, current)
+        @test decision.previous_max == maximum(current_loads)
+        @test decision.max == maximum(loads) && decision.total == sum(counts)
+        @test decision.adopt == (layout != current && maximum(loads) < maximum(current_loads))
         T = sum(counts)
         if T > 0 && !clamped
             # max load < T/P + max(counts), in exact integer form.
