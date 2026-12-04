@@ -174,6 +174,9 @@ Adaptive Yee Hall also stages barotropic pressure with path density.
 Schema 37 replays the physical ion–electron work pair and schema 38
 replays signed electron mesh work separately from magnetic mesh work.
 The pressure form is cached between physical steps on the same hierarchy.
+Bounded Yee schema 14 also replays exact opening-time temperature and
+tangential drift profiles with the shared adaptive interpolation.
+[Bounded inflow](YEE_TERMINAL_CAPTURE.md#kinetic-thermal-inflow).
 The quasineutral electric solver writes its eliminated tail into the
 result storage and still checks each original electric row. Hosted
 qualification and measured costs remain open.

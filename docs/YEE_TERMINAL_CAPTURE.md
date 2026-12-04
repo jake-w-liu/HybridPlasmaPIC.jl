@@ -346,8 +346,8 @@ current, final kick and signed plate and reservoir budgets. Schema 8
 binds source order, flux, weights, temperatures, drift, tags, seed, birth
 limit and RNG runtime. It verifies the analytically scheduled species
 and face inventories, redraws the latest thermal velocities, and then
-restores the same field and particle phase as prescribed inflow. If any
-source is profiled, schema 9 binds its exact knots and zero exterior
+restores the same field and particle phase as prescribed inflow. For
+flux-only profiles, schema 9 binds the exact knots and zero exterior
 extension. It also retains the latest opening cohort's exact clock interval,
 per-source cumulative counts at both ends and pending weight. Before raw
 or archive restore, the loader recomputes that schedule and verifies the
