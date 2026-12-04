@@ -49,6 +49,8 @@ _ces_motion(n) = _CUDAESMotion(_ch_float(n), _ch_float(n))
 _ces_arrays(f::_CUDAESFields) = (f.rho, f.Ex)
 _ces_arrays(w::_CUDAESMotion) = (w.x, w.vx)
 _ces_scope(f, st) = _ch_scope(f, st.context, st.stream)
+_ces_shape_tag(::_CH.CIC) = :CIC
+_ces_shape_tag(::_CH.TSC) = :TSC
 
 function _ces_acquire(st)
     Threads.atomic_cas!(st.busy, false, true) == false ||
@@ -109,7 +111,7 @@ function _ces_configuration(g, dt, background, species, kicks, shape)
         background_charge = background,
         species = Tuple((ps.q, ps.m) for ps in species),
         half_kick = Tuple(kicks),
-        shape = _ch_shape_tag(shape),
+        shape = _ces_shape_tag(shape),
         boundary = :periodic,
         field_policy = :poisson_projected_dc_nyquist,
         motion_policy = :synchronized_velocity_verlet,
@@ -233,7 +235,7 @@ end
 function _ces_storage(st, species; bound = true)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA electrostatic requires nearest rounding and gradual underflow"))
-    st.configuration.shape === _ch_shape_tag(st.shape) ||
+    st.configuration.shape === _ces_shape_tag(st.shape) ||
         throw(ArgumentError("CUDA electrostatic shape differs from its configured binding"))
     species isa AbstractVector && axes(species, 1) == Base.OneTo(length(st.species)) ||
         throw(ArgumentError("CUDA electrostatic requires its bound ordered populations"))

@@ -182,7 +182,6 @@ struct _AdaptiveYeeHybridPhase{T}
     ohmic::Union{Nothing,_AYHYMOhmic}
     electron_heat::Union{Nothing,_AYHYMElectronHeat}
     electron_diffusion::Union{Nothing,Vector{_CompositeQ}}
-    electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -198,7 +197,6 @@ struct _AdaptiveYeeHybridPhase{T}
         ohmic::Union{Nothing,_AYHYMOhmic},
         electron_heat::Union{Nothing,_AYHYMElectronHeat},
         electron_diffusion::Union{Nothing,Vector{_CompositeQ}},
-        electron_pressure::Union{Nothing,_AdaptiveYeePressureReceipt},
     ) where {T}
         return new{T}(
             time,
@@ -214,7 +212,6 @@ struct _AdaptiveYeeHybridPhase{T}
             ohmic,
             electron_heat,
             electron_diffusion,
-            electron_pressure,
         )
     end
 end
@@ -253,7 +250,6 @@ struct _AdaptiveYeeHybridContext{T<:Union{Float32,Float64},N,C<:AdaptiveYeeCoupl
     remesh::Union{Nothing,_AYHYMPendingRegrid{T}}
     diffusion::Union{Nothing,_AYHYMHeatDiffusion}
     external_heat::Union{Nothing,_AYHYMExternalHeating}
-    electron_pressure::Union{Nothing,_CompositeQ}
 end
 
 """
@@ -262,7 +258,7 @@ end
                          max_iterations, max_orbit_iterations, resistivity=nothing,
                          electron_heat=nothing, electron_diffusivity=nothing,
                          electron_heat_flux_cap=nothing, electron_heat_power_density=nothing,
-                         electron_heat_envelope=nothing, electron_pressure=nothing)
+                         electron_heat_envelope=nothing)
 
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
@@ -292,9 +288,6 @@ Set `electron_heat_flux_cap` to a positive finite maximum energy transfer
 per unit area and time. For tensor transport, each overlap uses its volume
 divided by the dominant-axis displacement as its projected area. The fixed
 interval must satisfy the diffusion positivity limit on every mesh.
-With ideal Hall and path ion density, a positive `electron_pressure`
-coefficient enables the conservative barotropic pressure law `p=κ*n²/2`
-on a fixed hierarchy without the separate heat reservoir.
 """
 struct AdaptiveYeeHybridPIC{T<:Union{Float32,Float64},N}
     _controls::_AYHYMControls
@@ -914,7 +907,6 @@ function _ayhym_phase(
         get(solved, :ohmic, nothing),
         electron_heat,
         electron_diffusion,
-        get(solved, :electron_pressure, nothing),
     )
 end
 
@@ -936,7 +928,6 @@ function AdaptiveYeeHybridPIC(
     electron_heat_flux_cap::Union{Nothing,_AycScalar} = nothing,
     electron_heat_power_density::Union{Nothing,_AycScalar,AbstractArray{<:Real,3}} = nothing,
     electron_heat_envelope = nothing,
-    electron_pressure = nothing,
 ) where {T}
     _amv_mode(T)
     all(mesh.periodic_axes) ||
@@ -967,9 +958,6 @@ function AdaptiveYeeHybridPIC(
         operator._resistivity === nothing &&
         throw(ArgumentError("adaptive Yee electron heat requires resistivity or diffusion"))
     density = _ayhym_density(ion_charge_density, length(operator.topology.addresses))
-    pressure = _ayhy_pressure_coefficient(electron_pressure)
-    pressure === nothing || heat === nothing ||
-        throw(ArgumentError("adaptive Yee barotropic pressure uses its own electron energy"))
     initial = adaptive_yee_hybrid_step(
         operator,
         coupling,
@@ -983,7 +971,6 @@ function AdaptiveYeeHybridPIC(
         velocity_atol,
         max_iterations,
         max_orbit_iterations,
-        electron_pressure = pressure,
     )
     controls = (;
         edge_atol = _exact_rational(edge_atol),
@@ -1002,7 +989,6 @@ function AdaptiveYeeHybridPIC(
         nothing,
         diffusion,
         external_heat,
-        pressure,
     )
     return AdaptiveYeeHybridPIC{T,typeof(density)}(
         controls,
@@ -1020,10 +1006,7 @@ end
 
 _ayhym_release(model) = (Threads.atomic_xchg!(model._busy, false); nothing)
 
-function _ayhym_solve(
-    operator, coupling, density, controls, magnetic, ions, dt;
-    heating = false, electron_pressure = nothing,
-)
+function _ayhym_solve(operator, coupling, density, controls, magnetic, ions, dt; heating = false)
     leaf_joule_work = heating && operator._resistivity !== nothing
     return adaptive_yee_hybrid_step(
         operator,
@@ -1034,7 +1017,6 @@ function _ayhym_solve(
         dt;
         controls...,
         leaf_joule_work,
-        electron_pressure,
     )
 end
 
@@ -1053,16 +1035,9 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         old.ions,
         stored_dt;
         heating = heat !== nothing,
-        electron_pressure = context.electron_pressure,
     )
     solved.current.charge_before == old.current.charge_after ||
         throw(ArgumentError("adaptive Yee hybrid step does not start at its accepted charge"))
-    if old.electron_pressure !== nothing
-        pressure = get(solved, :electron_pressure, nothing)
-        pressure isa _AdaptiveYeePressureReceipt &&
-            pressure.energy_before == old.electron_pressure.energy_after ||
-            throw(ArgumentError("adaptive Yee pressure step does not start at its accepted energy"))
-    end
     previous = (; old.magnetic, old.ions)
     diffusion, external_heat = context.diffusion, context.external_heat
     resistive = operator._resistivity !== nothing
@@ -1086,7 +1061,6 @@ function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
         nothing,
         diffusion,
         external_heat,
-        context.electron_pressure,
     )
 end
 
@@ -1112,8 +1086,7 @@ function _ayhym_phase_data(s)
     density === nothing || (state = (; state..., density...))
     s.ohmic === nothing || (state = (; state..., s.ohmic))
     s.electron_heat === nothing || (state = (; state..., s.electron_heat))
-    s.electron_diffusion === nothing || (state = (; state..., s.electron_diffusion))
-    return s.electron_pressure === nothing ? state : (; state..., s.electron_pressure)
+    return s.electron_diffusion === nothing ? state : (; state..., s.electron_diffusion)
 end
 
 """Return a detached snapshot of the accepted fields, ions, charge and signed work."""

@@ -96,14 +96,9 @@ Nonzero durations disappearing during Float64 conversion are errors.
 Units are Ωci-normalized, with normalized elementary charge and μ0 equal to
 one. Each population retains its own original positive charge q, mass m and
 number weights w. The grid density is the charge-equivalent electron density
-`n=Σ q_s n_s`; ion bulk velocity is `Σ q_s n_s u_s/n`. Per-species raw
+`n=Σ q_s n_s`; ion bulk velocity is `Σ q_s n_s u_s/n`. Per-species CIC raw
 moments are divided by stored dx, multiplied by q and combined in order before
-one common normalization. The default `shape=CIC()` and optional `shape=TSC()`
-pair the same periodic stencil with the moment scatter and the electric and
-magnetic gathers at every stage. TSC uses the shared CUDA electrostatic
-three-node stencil with nearest-even centers and separate Float64 RNE
-operations. When two nodes alias on the smallest periodic grid, both
-contributions accumulate at the same node.
+one common normalization. Scatter and gather share the canonical CIC geometry.
 
 The equations are `pe=Te*n`, `J=curl(B)`,
 `E=-ui×B+(J×B)/n-grad(pe)/n`, and `Bdot=-curl(E)`.
@@ -124,7 +119,7 @@ No exact discrete energy theorem or general nonlinear stability is asserted.
 
 ## Admission, ownership and failure
 
-This family requires CIC or TSC, finite Te≥0, positive normal nfloor, and original
+This family requires CIC; finite Te≥0; positive normal nfloor; original
 η=ηH=de2=0; `2≤N≤typemax(Int32)-2`; positive normal L/dx/dt and all required
 half/subcycle/tableau durations. Original q,m and q/m must be positive normal
 Float64. Physical Float64 inputs/results must be stored zero or normal;
@@ -188,11 +183,9 @@ load_archive!(st, "cuda-hybrid.run")
 # Explicit species forms are also available; load_archive(path) only inspects.
 ```
 
-The `:cuda_hybrid_d1` family uses schema 1 for CIC and schema 2 for TSC
-under numerical policy 1. Both persist all sixteen physical fields,
-all ordered x/v/weight/id/tag/q/m records, full grid metadata, fixed model,
-time step, magnetic subcycles, shape and actual phase verbatim. Restore
-requires the same shape as the saved configuration. The run archive uses the existing metadata/checksum
+Distinct schema1/policy1 `:cuda_hybrid_d1` persists all sixteen physical fields,
+all ordered x/v/weight/id/tag/q/m records, full grid metadata, fixed model/dt/NB
+and actual phase verbatim. The run archive uses the existing metadata/checksum
 container; rng_seed is provenance, as this family owns no RNG.
 Raw checkpoints use canonical atomic serialization. Only ordinary host payloads
 are serialized; plans/streams/contexts/device pointers/private work are omitted.

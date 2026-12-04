@@ -85,7 +85,7 @@ _ch_work_arrays(w::_CUDAHybridWork) = (
 mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     g::G
     model::_CHModel
-    const shape::Union{_CH.CIC,_CH.TSC}
+    shape::_CH.CIC
     dt::Float64
     NB::Int
     configuration::C
@@ -111,12 +111,7 @@ mutable struct _ResidentCUDAHybrid{G,F,C} <: _CH.CUDAHybridStepper
     busy::Threads.Atomic{Bool}
 end
 
-_ch_shape_tag(::_CH.CIC) = :CIC
-_ch_shape_tag(::_CH.TSC) = :TSC
-_ch_schema(::_CH.CIC) = 1
-_ch_schema(::_CH.TSC) = 2
-
-function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
+function _ch_configuration(g, model, h, NB, scalars)
     return (
         n = g.n,
         L = g.L,
@@ -129,7 +124,7 @@ function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
         de2 = model.de2,
         dt = h,
         NB = NB,
-        shape = _ch_shape_tag(shape),
+        shape = :CIC,
         policy = _CH_POLICY,
         scalars = Tuple(scalars),
         spectral = :release018_all_three_centered,

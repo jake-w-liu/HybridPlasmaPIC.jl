@@ -70,8 +70,6 @@ function _ayhym_prepare_regrid(
     origin,
     dt,
 ) where {T}
-    context.electron_pressure === nothing ||
-        throw(ArgumentError("adaptive Yee pressure regrid requires a pressure mesh-work ledger"))
     before = context.coupling
     _ayhym_require_regrid_domain(before.mesh, mesh)
     before.mesh.refinements != mesh.refinements ||
@@ -140,7 +138,6 @@ function _ayhym_prepare_regrid(
         remesh,
         diffusion,
         external_heat,
-        nothing,
     )
 end
 

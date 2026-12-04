@@ -70,25 +70,10 @@ end
     return ((integer_base, _CH._cic_weights(s, integer_base, _CUDARNOps())),), true
 end
 
-@inline _ch_stencil(::_CH.CIC, x, L, dx, n) = _ch_stencil(x, L, dx, n)
-
-@inline function _ch_stencil(::_CH.TSC, x, L, dx, n)
-    s = _CH._periodic_cell_position(x, L, dx)
-    lower = floor(s)
-    invalid = ((0, (0.0, 0.0, 0.0)),)
-    isfinite(s) && 0 <= lower <= n || return (invalid, false)
-    base = unsafe_trunc(Int, lower)
-    fraction = CUDA.sub_rn(s, lower)
-    # Match CPU TSC's nearest-even center without rounding s+0.5 into a tie.
-    center = (fraction > 0.5 || (fraction == 0.5 && isodd(base))) ? base + 1 : base
-    center <= n || return (invalid, false)
-    return ((center - 1, _CH._tsc_weights(s, center, _CUDARNOps())),), true
-end
-
-function _ch_gather!(status, out, field, x, L, dx, n, shape, count)
+function _ch_gather!(status, out, field, x, L, dx, n, count)
     p = _ch_index()
     if p <= count
-        @inbounds st, valid = _ch_stencil(shape, x[p], L, dx, n)
+        @inbounds st, valid = _ch_stencil(x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing
@@ -96,7 +81,7 @@ function _ch_gather!(status, out, field, x, L, dx, n, shape, count)
         value = _CH._gather_vector_stencil(
             st,
             (n,),
-            CartesianIndices((length(st[1][2]),)),
+            CartesianIndices((2,)),
             Float64,
             Val(:periodic),
             Val(false),
@@ -188,10 +173,10 @@ function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, h, L, count)
     return nothing
 end
 
-function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
+function _ch_deposit!(status, raw, x, v, weight, L, dx, n, count)
     p = _ch_index()
     if p <= count
-        @inbounds st, valid = _ch_stencil(shape, x[p], L, dx, n)
+        @inbounds st, valid = _ch_stencil(x[p], L, dx, n)
         if !valid
             _ch_flag!(status, 3, p, 0)
             return nothing
@@ -212,7 +197,7 @@ function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
                 return nothing
             end
         end
-        @inbounds for o in eachindex(st[1][2])
+        @inbounds for o = 1:2
             sfactors = (st[1][2][o],)
             if !all(_CH._deposition_exact_operand, sfactors)
                 _ch_flag!(status, 5, p, 0)
